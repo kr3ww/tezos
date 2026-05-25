@@ -1,7 +1,7 @@
 # SWRR formal — FILES
 
 Per-file inventory of the project. Update at every structural change.
-Last refresh: 2026-05-25 (cont. 58 — TC_C11 high-credit-winner deactivation, Tier-2 row 2 closed).
+Last refresh: 2026-05-25 (cont. 59 — TC_C10a + TC_C10b cycle-transition row, Tier-2 row 1 fully closed).
 
 ## Directory layout
 
@@ -82,7 +82,7 @@ Total: 4729 Rocq LoC across 4 theories (post cont. 45 dead-code audit removing 1
 |---|---|---|
 | `test_helpers/coverage_probe.ml` | 181 | 7-dim eq-class probe (delegate_count, round, stake_distribution_shape, prior_credit_bucket, selection_event, tie_present, cycle_offset) |
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
-| `test/test_swrr_proto_conformance.ml` | 2481 | Phase 6.1–6.13 conformance harness: TC_S1 pure model + TC_C1 v0/v1/v2/v3 (3-delegate shape / single-cycle round-trip / multi-cycle via init_first_cycles / production-path carry across cycle boundary) + TC_C3 singleton (Tier-1) + TC_C4 feature flag (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model (Tier-3, 3 sub-scenarios) + TC_C9 equal-stakes tie-break (Tier-3, P1 tie-break-invariant) + TC_C11 high-credit-winner deactivation (Tier-2 row 2, baking-driven natural inactivity → Def 3.6 + P1 cycle m+1) + TC_C12 mid-cycle stake snapshot drift (Tier-2 row 3, composition-boundary negative test via Op.transaction between bootstrap delegates within cycle 0).  All Tier-1 closed; all 6 Tier-3 closed.  Tier-2: row 2 (deactivation) closed via TC_C11; row 3 (snapshot drift) closed via TC_C12; row 1 (cycle-transition) partially closed (carry half via TC_C1 v3, drop/new deferred to TC_C10).  CMBT chain item 4 GREEN. |
+| `test/test_swrr_proto_conformance.ml` | 3209 | Phase 6.1–6.15 conformance harness: TC_S1 pure model + TC_C1 v0/v1/v2/v3 (3-delegate shape / single-cycle round-trip / multi-cycle via init_first_cycles / production-path carry across cycle boundary) + TC_C3 singleton (Tier-1) + TC_C4 feature flag (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model (Tier-3, 3 sub-scenarios) + TC_C9 equal-stakes tie-break (Tier-3, P1 tie-break-invariant) + TC_C10a cycle-transition drop half (Tier-2 row 1, two-phase bake + model round-trip across deactivation boundary) + TC_C10b cycle-transition new-delegate half (Tier-2 row 1, mid-chain Register_as_delegate + stake + model round-trip on cycle 3 with D'=4) + TC_C11 high-credit-winner deactivation (Tier-2 row 2, baking-driven natural inactivity → Def 3.6 + P1 cycle m+1) + TC_C12 mid-cycle stake snapshot drift (Tier-2 row 3, composition-boundary negative test via Op.transaction between bootstrap delegates within cycle 0).  All Tier-1 closed; all 3 Tier-2 closed (row 1 carry+drop+new via TC_C1 v3 / TC_C10a / TC_C10b, row 2 via TC_C11, row 3 via TC_C12); all 6 Tier-3 closed.  All policy-mandated MUST-cover work satisfied; remaining open work is Tier-4 SHOULD-cover (50+ delegates, bimodal stake, alternating de/reactivate).  CMBT chain item 4 GREEN. |
 
 ## Experiments (`experiments/a2_sweep/`)
 

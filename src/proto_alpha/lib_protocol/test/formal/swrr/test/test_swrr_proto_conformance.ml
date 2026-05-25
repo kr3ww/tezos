@@ -2418,6 +2418,726 @@ let tc_c11_high_credit_winner_deactivation () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C10a — drop half of the Tier-2 cycle-transition row
+   ========================================================================= *)
+
+(** Closes the DROP half of Tier-2 row "Cycle transition mixing carry /
+    drop / new-delegate" from [findings/UNCOVERED_EDGE_CASES.md].  The
+    carry half is closed by TC_C1 v3 (stable delegate set across the
+    boundary, chained priors); this test closes the drop half by
+    asserting the extracted [SwrrModel.precompute_cycle] correctly
+    predicts the post-deactivation cycle's [Selected_bakers]
+    position-by-position when a delegate has been dropped from the
+    active set across the cycle transition.  The new-delegate half is
+    deferred to TC_C10b (heavier — needs the [Register_as_delegate]
+    op + reveal + funding flow).
+
+    Builds on TC_C11's natural-inactivity baking-driven deactivation
+    pattern: a small-stake bootstrap delegate is excluded from the
+    baker rotation via [Block.bake_until_n_cycle_end ~policy:Excluding]
+    until [Delegate_cycles.update_activity] flips them to inactive at
+    the cycle-(crd+tip)=4 cycle-end, removing them from the active set
+    and excluding them from the post-deactivation SWRR fire.  Where
+    TC_C11 stops at the exclusion-and-Def-3.6 assertions, TC_C10a goes
+    one step further: it builds the model state for the
+    POST-DEACTIVATION cycle (cycle [n_pre_deact + 1 + crd = 7]) with
+    target dropped (D' = 2 instead of 3), runs
+    [SwrrModel.precompute_cycle], and diffs position-by-position against
+    proto's [Selected_bakers 7].  This is the strongest closure of the
+    drop half: the model and the proto agree not only on EXCLUSION
+    (target absent) but on the full SELECTION (the remaining D-1
+    delegates' positions match exactly).
+
+    Two-phase bake design (necessary because of where credits are
+    written): the post-deactivation cycle (7) fires at cycle 4's
+    [cycle_end].  Cycle 7's INITIAL credits are the SWRR_credit values
+    AT THE MOMENT cycle 4's [cycle_end] begins, which equal cycle 6's
+    FINAL credits (i.e., the priors for cycle 7's fire).  These priors
+    are NOT readable after cycle 7 has fired — the fire overwrites
+    SWRR_credit with cycle 7's final credits (= cycle 8's initial).
+    So the test bakes in two phases:
+      Phase 1: bake [n_pre_deact = crd + tip = 4] cycle-ends (target
+        not yet deactivated; SWRR has fired for cycles 3, 4, 5, 6).
+        Read SWRR_credit at this point for the two non-target
+        delegates — these are exactly cycle 7's priors at fire moment.
+      Phase 2: bake 1 more cycle-end (cycle 4 ends; target deactivated;
+        cycle 7 fires WITHOUT target).  Read
+        [Selected_distribution_for_cycle 7] (for stakes_pk) and
+        [Selected_bakers 7] (the oracle to diff against).
+    The priors captured in Phase 1 remain valid for cycle 7's fire
+    because between cycle 6's fire-end and cycle 4's cycle_end, no
+    non-target credits are modified (only target's, via reset_credit;
+    irrelevant since target is excluded from the cycle-7 fire's
+    stakes_pk).  Target's credit IS reset to zero before the cycle-7
+    fire, but since target isn't in cycle 7's stakes_pk the reset
+    value never enters the algorithm; we drop target from the model
+    state entirely, parallel to how the proto drops them from
+    [stakes_pk].
+
+    [init_credit_list] iteration order: identical convention to TC_C1
+    v1 — resort [Selected_distribution_for_cycle] DESCENDING by pkh to
+    recover the proto's iteration order over the stake-distribution
+    fold (see TC_C1 v1's commentary for the
+    [selected_distribution_storage]/[delegate_sampler]/[swrr_sampler]
+    fold-reversal chain).
+
+    Tie-break caveat carries from TC_C1 v1: under distinct stakes
+    [2M; 4M] (the two non-target delegates), ticks are empirically
+    tie-free, so the model's [default_int_order = (<)] tie-break
+    can't disagree with the proto's stateful "first in credit_list"
+    on any tick. *)
+
+let tc_c10a_n_pre_deact_cycle_ends : int = 4
+(** = [crd + tip] for default constants.  At this point in the bake,
+    target's [last_cycle_before_deactivation] (= [crd + tip = 4]) has
+    not yet been triggered (it triggers at cycle [last_cycle = 4]'s
+    cycle_end, which is the 5th cycle_end overall).  SWRR has fired
+    for cycles [crd+1..crd+n_pre_deact = 3..6]; SWRR_credit holds
+    cycle 6's final = cycle 7's initial priors. *)
+
+let tc_c10a_drop_with_model_roundtrip () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants_blk = block.constants in
+    let crd = constants_blk.consensus_rights_delay in
+    let tip = constants_blk.tolerated_inactivity_period in
+    let r_int = Int32.to_int constants_blk.blocks_per_cycle in
+    let r = Z.of_int32 constants_blk.blocks_per_cycle in
+    (* Target = SMALLEST-stake delegate (1M tez), same rationale as
+       TC_C11: avoids the all-rounds-blocked risk that targeting the
+       4M-tez delegate would create under the [Excluding] policy. *)
+    let target_pkh, non_target_pkhs =
+      match accounts with
+      | (a : Tezos_alpha_test_helpers.Account.t) :: rest ->
+          ( a.pkh,
+            List.map
+              (fun (acc : Tezos_alpha_test_helpers.Account.t) -> acc.pkh)
+              rest )
+      | [] -> assert false
+    in
+    (* Sanity: n_pre_deact must be < crd + tip + 1 (the minimum trigger
+       point) but >= 0 (so SWRR has fired enough cycles to populate
+       SWRR_credit non-trivially). *)
+    if
+      tc_c10a_n_pre_deact_cycle_ends <> crd + tip
+      || tc_c10a_n_pre_deact_cycle_ends < 1
+    then
+      Alcotest.failf
+        "TC_C10a: n_pre_deact = %d but crd + tip = %d; the test assumes \
+         these are equal (target's [last_cycle_before_deactivation = \
+         crd + tip], so the cycle-end immediately AFTER \
+         n_pre_deact = crd + tip cycle-ends is the one that triggers \
+         deactivation)"
+        tc_c10a_n_pre_deact_cycle_ends (crd + tip) ;
+    (* Phase 1: bake [n_pre_deact] cycle-ends, target still active.
+       After this, SWRR has fired for cycles
+       [crd+1..n_pre_deact+crd] = [3..6] and SWRR_credit holds the
+       cycle-6 final credits (= cycle-7 initial priors). *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        ~policy:(Tezos_alpha_test_helpers.Block.Excluding [target_pkh])
+        tc_c10a_n_pre_deact_cycle_ends
+        block
+    in
+    let* alpha_ctxt_mid =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_mid =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_mid
+    in
+    (* Sanity: target still active at this point. *)
+    let* still_active =
+      lift_proto
+        (Delegate_activation_storage.is_inactive raw_ctxt_mid target_pkh)
+    in
+    if still_active then
+      Alcotest.failf
+        "TC_C10a: target pkh %a is already inactive after only %d \
+         cycle-ends (expected active until cycle-end %d; crd=%d, tip=%d)"
+        Signature.Public_key_hash.pp target_pkh
+        tc_c10a_n_pre_deact_cycle_ends
+        (tc_c10a_n_pre_deact_cycle_ends + 1)
+        crd tip ;
+    (* Read SWRR_credit for each non-target pkh.  Default to Z.zero on
+       [None] (matches the proto's [Option.value ~default:Z.zero] at
+       [swrr_sampler.ml:141-145]).  Used as cycle-7 initial priors in
+       the model state. *)
+    let rec collect_priors acc pkhs =
+      match pkhs with
+      | [] -> return (List.rev acc)
+      | pkh :: rest ->
+          let* credit_opt =
+            lift_proto
+              (Storage.Contract.SWRR_credit.find
+                 raw_ctxt_mid
+                 (Contract_repr.Implicit pkh))
+          in
+          let credit =
+            match credit_opt with Some z -> z | None -> Z.zero
+          in
+          collect_priors ((pkh, credit) :: acc) rest
+    in
+    let* non_target_priors = collect_priors [] non_target_pkhs in
+    (* Phase 2: bake 1 more cycle-end.  Cycle 4 ends → update_activity
+       sees target's last_cycle_before_deactivation (=4) <= last_cycle
+       (=4), so target is set_inactive.  reset_credit clears target's
+       SWRR_credit.  Then select_new_distribution_at_cycle_end runs
+       with target excluded from the active set, firing SWRR for cycle
+       new_cycle+crd = 5+2 = 7 and writing Selected_*for cycle 7. *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        ~policy:(Tezos_alpha_test_helpers.Block.Excluding [target_pkh])
+        1 block
+    in
+    let* alpha_ctxt_post =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_post =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_post
+    in
+    (* Sanity: target now inactive. *)
+    let* inactive_after =
+      lift_proto
+        (Delegate_activation_storage.is_inactive raw_ctxt_post target_pkh)
+    in
+    if not inactive_after then
+      Alcotest.failf
+        "TC_C10a: target pkh %a still active after %d+1 cycle-ends \
+         (expected inactive; crd=%d, tip=%d)"
+        Signature.Public_key_hash.pp target_pkh
+        tc_c10a_n_pre_deact_cycle_ends crd tip ;
+    let probe_cycle =
+      Cycle_repr.of_int32_exn
+        (Int32.of_int (tc_c10a_n_pre_deact_cycle_ends + 1 + crd))
+    in
+    (* Read Selected_distribution_for_cycle 7.  Must contain exactly
+       the 2 non-target delegates. *)
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt_post probe_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C10a: Selected_distribution_for_cycle missing for \
+             probe cycle %a"
+            Cycle_repr.pp probe_cycle
+    in
+    let n_active = List.length distribution in
+    if n_active <> 2 then
+      Alcotest.failf
+        "TC_C10a: post-deactivation Selected_distribution_for_cycle %a \
+         has %d delegates (expected 2 — D-1 after target dropped)"
+        Cycle_repr.pp probe_cycle n_active ;
+    (* Verify target NOT in distribution (sanity overlap with TC_C11). *)
+    if
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.equal pkh target_pkh)
+        distribution
+    then
+      Alcotest.failf
+        "TC_C10a: deactivated target %a still in \
+         Selected_distribution_for_cycle %a"
+        Signature.Public_key_hash.pp target_pkh
+        Cycle_repr.pp probe_cycle ;
+    (* Reconstruct [init_credit_list] iteration order — DESC by pkh.
+       Same convention as TC_C1 v1. *)
+    let init_credit_list_order =
+      List.sort
+        (fun (a, _) (b, _) -> Signature.Public_key_hash.compare b a)
+        distribution
+    in
+    (* Build the model state in init_credit_list order.  Each (pkh,
+       stake) pair gets a fresh id (0, 1) and its prior from the
+       non_target_priors map captured in Phase 1. *)
+    let state, id_to_pkh =
+      let state_rev, pkh_rev, _ =
+        List.fold_left
+          (fun (state_acc, pkh_acc, i) (pkh, stake) ->
+            let credit =
+              match
+                List.find_opt
+                  (fun (p, _) -> Signature.Public_key_hash.equal p pkh)
+                  non_target_priors
+              with
+              | Some (_, c) -> c
+              | None ->
+                  Alcotest.failf
+                    "TC_C10a: prior missing for pkh %a (not in \
+                     non_target_priors captured at Phase 1 — \
+                     non_target pkh set has drifted between phases?)"
+                    Signature.Public_key_hash.pp pkh
+            in
+            let st_entry =
+              SwrrModel.mk_delegate_state
+                ~id:i
+                ~stake:(Z.of_int64 (Stake_repr.staking_weight stake))
+                ~credit
+            in
+            (st_entry :: state_acc, pkh :: pkh_acc, i + 1))
+          ([], [], 0)
+          init_credit_list_order
+      in
+      (List.rev state_rev, Array.of_list (List.rev pkh_rev))
+    in
+    let cfg = SwrrModel.make_config ~r () in
+    let model_selected, _final_state =
+      SwrrModel.precompute_cycle cfg state
+    in
+    (* Read proto's Selected_bakers for cycle 7. *)
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt_post probe_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C10a: Selected_bakers missing for probe cycle %a"
+            Cycle_repr.pp probe_cycle
+    in
+    Alcotest.(check int)
+      "TC_C10a: model selected length = R"
+      r_int
+      (List.length model_selected) ;
+    Alcotest.(check int)
+      "TC_C10a: proto Selected_bakers length = R"
+      r_int
+      (FA.length selected_bakers) ;
+    (* Position-by-position diff. *)
+    let pos = ref 0 in
+    let mismatch = ref None in
+    List.iter
+      (fun id ->
+        if !mismatch = None then (
+          let proto_pkh =
+            (FA.get selected_bakers !pos : Raw_context.consensus_pk)
+              .delegate
+          in
+          let model_pkh = id_to_pkh.(id) in
+          if not (Signature.Public_key_hash.equal proto_pkh model_pkh)
+          then mismatch := Some (!pos, proto_pkh, id, model_pkh)) ;
+        incr pos)
+      model_selected ;
+    (match !mismatch with
+    | None -> ()
+    | Some (p, proto_pkh, id, model_pkh) ->
+        Alcotest.failf
+          "TC_C10a: divergence at position %d in cycle %a: proto=%a, \
+           model id=%d pkh=%a"
+          p Cycle_repr.pp probe_cycle
+          Signature.Public_key_hash.pp proto_pkh id
+          Signature.Public_key_hash.pp model_pkh) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C10a: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C10b — new-delegate half of the Tier-2 cycle-transition row
+   ========================================================================= *)
+
+(** Closes the NEW-DELEGATE half of Tier-2 row "Cycle transition mixing
+    carry / drop / new-delegate" from [findings/UNCOVERED_EDGE_CASES.md],
+    completing the row's MUST-cover lock requirement when paired with
+    TC_C1 v3 (carry) and TC_C10a (drop).
+
+    Approach: mid-chain registration of a fresh delegate via the
+    natural production path [Op.transaction (funding) →
+    Op.delegation ~force_reveal:true (self-delegate, registers as
+    delegate) → Op.transaction ~entrypoint:Entrypoint.stake (freezes
+    own_frozen ≥ minimal_frozen_stake)].  After registration, cycle 0's
+    [cycle_end] runs [Delegate_sampler.select_new_distribution_at_cycle_end
+    ~new_cycle:1, for_cycle:3], which iterates the current
+    [Active_delegates_with_minimal_stake] (now includes the new
+    delegate) and computes [Selected_distribution_for_cycle 3] over all
+    D' = D + 1 = 4 delegates.  The new delegate enters
+    [Swrr_sampler.select_bakers_at_cycle_end]'s [init_credit_list] with
+    [SWRR_credit.find _ new_pkh = None], defaulting to [Z.zero] per
+    [swrr_sampler.ml:141-145] — the spec's zero-credit-newcomer
+    semantics (tested in isolation by TC_C5 at the storage-default
+    layer).
+
+    The test then runs [SwrrModel.precompute_cycle] on the 4-delegate
+    cycle-3 state and diffs position-by-position against proto's
+    [Selected_bakers 3].  Position-level match across all R = 12
+    positions confirms Def 3.5 (cycle transition with delegate-set
+    growth) + P1 (proportionality over the new D = 4) at the
+    boundary.
+
+    Pre-cycle-0-end priors capture: [SwrrSpec.precompute_cycle]'s
+    initial credits for cycle 3 are the [SWRR_credit] values AT THE
+    MOMENT cycle 0's [cycle_end] runs.  Since [init_first_cycles]
+    fires SWRR for cycles 0..crd = 0..2 at genesis (each fire updates
+    SWRR_credit), the post-init state has SWRR_credit = cycle 2's
+    final = cycle 3's initial priors for the 3 bootstrap delegates.
+    Manager ops (transfer / delegation / stake) do NOT modify
+    SWRR_credit — only [cycle_end]'s [select_bakers_at_cycle_end] +
+    [reset_credit_for_deactivated_delegates] do.  So the priors are
+    safely readable from the genesis ctxt before injecting any ops.
+    For the new delegate, no SWRR_credit entry exists at cycle 3's
+    fire, so the model's initial credit for them is Z.zero (matching
+    the proto's [Option.value ~default:Z.zero] default).
+
+    Funding/staking amounts: 10_000 tez transfer + 1_000 tez stake
+    are chosen to easily clear both [minimal_stake = 6_000 tez] (for
+    [Active_delegates_with_minimal_stake] inclusion via [set_active])
+    and [minimal_frozen_stake = 600 tez] (for [get_stakes]'s
+    [has_minimal_frozen_stake] check).  10_000 tez out of the funding
+    bootstrap's 4M tez is a 0.25% perturbation — small enough to leave
+    that bootstrap's stake distribution roughly intact, but the
+    [Selected_distribution_for_cycle 3] reads the current
+    staking_balance fresh (no snapshot) so the test uses whatever the
+    proto computes, not the pre-funding stake.
+
+    Tie-break caveat (same as TC_C1 v1 / TC_C10a): the model's
+    [default_int_order = (<)] tie-break can disagree with the proto's
+    stateful "first in credit_list" order when ticks tie at the max.
+    With 4 delegates of distinct stakes (1M / 2M / 4M-funding-loss /
+    new-delegate's ~10_000 tez), ticks are empirically tie-free; the
+    first divergence position is reported so a tie-break mismatch is
+    locally diagnosable when it surfaces in denser-tie
+    configurations. *)
+
+let tc_c10b_funding_amount_mutez : int64 = 100_000_000_000L
+(** 100 000 tez transferred from the funding bootstrap to the new
+    delegate.  Must clear the COMBINED [get_stakes] inclusion check
+    [own_frozen + weighted_delegated >= minimal_stake (= 6_000 tez)]
+    where [weighted_delegated = delegated /
+    adaptive_issuance_edge_of_staking_over_delegation (= 3)].  With
+    own_frozen = [tc_c10b_stake_amount_mutez], delegated =
+    [funding − stake], and edge = 3, total = stake + (funding − stake)/3
+    must be ≥ 6_000 tez.  At funding=100_000 / stake=50_000 we get
+    total ≈ 50_000 + 16_666 = 66_666 tez, well above the threshold. *)
+
+let tc_c10b_stake_amount_mutez : int64 = 50_000_000_000L
+(** 50 000 tez frozen via [Op.transaction ~entrypoint:Entrypoint.stake].
+    Comfortably exceeds [minimal_frozen_stake = 600 tez] AND drives
+    the [own_frozen + weighted_delegated] sum above the
+    [has_minimal_stake_to_participate] threshold even after the
+    [min_delegated_in_cycle] discount applied by [Stake_context.apply_limits]
+    in [delegate_sampler.ml:335].  Without this margin a mid-cycle-
+    registered delegate is silently excluded from
+    [Selected_distribution_for_cycle] despite being in
+    [Active_delegates_with_minimal_stake]. *)
+
+let tc_c10b_new_delegate_registration () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants_blk = block.constants in
+    let crd = constants_blk.consensus_rights_delay in
+    let r_int = Int32.to_int constants_blk.blocks_per_cycle in
+    let r = Z.of_int32 constants_blk.blocks_per_cycle in
+    (* Bootstrap_pkhs: from accounts list, in [Account.generate_accounts]
+       order.  Funding bootstrap = the 4M-tez delegate (last in the
+       balance vector); using the smallest would leave it below
+       [minimal_stake] post-funding.  This becomes [funding_pkh]. *)
+    let bootstrap_pkhs =
+      List.map
+        (fun (a : Tezos_alpha_test_helpers.Account.t) -> a.pkh)
+        accounts
+    in
+    let funding_account =
+      match List.rev accounts with
+      | last :: _ -> last
+      | [] -> assert false
+    in
+    let funding_pkh = funding_account.pkh in
+    let funding_contract = Alpha_context.Contract.Implicit funding_pkh in
+    (* Phase 1: read post-init SWRR_credit for the 3 bootstrap
+       delegates.  These are the priors for cycle 3's fire (which
+       happens at cycle 0's cycle_end).  Manager ops do NOT modify
+       SWRR_credit, so reading at genesis is equivalent to reading
+       just before cycle 0's cycle_end. *)
+    let* alpha_ctxt_genesis =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_genesis =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_genesis
+    in
+    let rec collect_bootstrap_priors acc pkhs =
+      match pkhs with
+      | [] -> return (List.rev acc)
+      | pkh :: rest ->
+          let* credit_opt =
+            lift_proto
+              (Storage.Contract.SWRR_credit.find
+                 raw_ctxt_genesis
+                 (Contract_repr.Implicit pkh))
+          in
+          let credit =
+            match credit_opt with Some z -> z | None -> Z.zero
+          in
+          collect_bootstrap_priors ((pkh, credit) :: acc) rest
+    in
+    let* bootstrap_priors = collect_bootstrap_priors [] bootstrap_pkhs in
+    (* Create the fresh delegate account.  [Account.new_account ()]
+       returns an [Account.t] with a fresh pk/pkh/sk triple; the test
+       helper registers the keys in its global map so subsequent
+       [Op.*] helpers can sign with the secret key. *)
+    let new_account = Tezos_alpha_test_helpers.Account.new_account () in
+    let new_pkh = new_account.pkh in
+    let new_contract = Alpha_context.Contract.Implicit new_pkh in
+    (* Phase 2: inject the 3 registration-chain ops.  Each in its own
+       block so [force_reveal] can chain correctly across the
+       reveal/delegate boundary (the reveal-of-source must precede
+       the delegate op; [force_reveal=true] handles this in one
+       packed op, but separating per-op blocks makes the sequence
+       easier to debug if it fails). *)
+    (* Op 1: transfer funding from bootstrap to new account. *)
+    let* op_transfer =
+      Tezos_alpha_test_helpers.Op.transaction
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        funding_contract
+        new_contract
+        (Alpha_context.Tez.of_mutez_exn tc_c10b_funding_amount_mutez)
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake ~operation:op_transfer block
+    in
+    (* Op 2: self-delegation = registration as delegate.  Uses
+       [force_reveal=true] to chain a Reveal op for the new account's
+       public key, since the account has just been funded but never
+       sent an op (so the pkh -> pk mapping isn't yet revealed on-
+       chain).  After this op, [Stake_storage.set_active] is called
+       internally, adding the new pkh to
+       [Active_delegates_with_minimal_stake] (the funding amount
+       exceeds [minimal_stake = 6_000 tez], so the check passes). *)
+    let* op_delegate =
+      Tezos_alpha_test_helpers.Op.delegation
+        ~force_reveal:true
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        new_contract
+        (Some new_pkh)
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake ~operation:op_delegate block
+    in
+    (* Op 3: stake some tez to satisfy [get_stakes]'s
+       [has_minimal_frozen_stake] check.  Without this, the new
+       delegate is in [Active_delegates_with_minimal_stake] but
+       gets filtered out of [Selected_distribution_for_cycle].  The
+       stake op is [Op.transaction] with the [Entrypoint.stake]
+       pseudo-entrypoint, source = dest = the staker's own contract;
+       see [adaptive_issuance_helpers.ml:54-61]. *)
+    let* op_stake =
+      Tezos_alpha_test_helpers.Op.transaction
+        ~entrypoint:Alpha_context.Entrypoint.stake
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        new_contract
+        new_contract
+        (Alpha_context.Tez.of_mutez_exn tc_c10b_stake_amount_mutez)
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake ~operation:op_stake block
+    in
+    (* Phase 3: bake until cycle 0 ends.  This triggers
+       [Delegate_cycles.cycle_end ctxt last_cycle:0], which runs
+       [Delegate_sampler.select_new_distribution_at_cycle_end
+       ~new_cycle:1, for_cycle:3].  [get_stakes] iterates the
+       current [Active_delegates_with_minimal_stake] (4 entries:
+       3 bootstraps + new delegate) and filters by
+       [has_minimal_frozen_stake] (new delegate's 1_000 tez frozen
+       >= 600 tez, passes).  Result: [Selected_distribution_for_cycle
+       3] has 4 (pkh, stake) entries.  [select_bakers_at_cycle_end]
+       runs the SWRR algorithm on the 4-delegate state with the new
+       delegate's prior defaulting to [Z.zero] (no SWRR_credit
+       entry yet). *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end 1 block
+    in
+    let* alpha_ctxt_post =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_post =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_post
+    in
+    (* Probe cycle 3 = the first cycle whose fire happened AFTER the
+       new delegate was added to the active set. *)
+    let probe_cycle =
+      Cycle_repr.of_int32_exn (Int32.of_int (1 + crd))
+    in
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt_post probe_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C10b: Selected_distribution_for_cycle missing for \
+             probe cycle %a"
+            Cycle_repr.pp probe_cycle
+    in
+    let n_active = List.length distribution in
+    if n_active <> 4 then
+      Alcotest.failf
+        "TC_C10b: Selected_distribution_for_cycle %a has %d delegates \
+         (expected 4 — 3 bootstrap + 1 new); registration / staking \
+         flow may have failed silently"
+        Cycle_repr.pp probe_cycle n_active ;
+    (* Verify new delegate IS in the distribution. *)
+    let new_in_dist =
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.equal pkh new_pkh)
+        distribution
+    in
+    if not new_in_dist then
+      Alcotest.failf
+        "TC_C10b: new delegate %a NOT in Selected_distribution_for_cycle \
+         %a despite 4-entry size (impossible? logic bug in this test)"
+        Signature.Public_key_hash.pp new_pkh Cycle_repr.pp probe_cycle ;
+    (* Reconstruct [init_credit_list] iteration order — DESC by pkh,
+       same convention as TC_C1 v1.  This produces a 4-element list. *)
+    let init_credit_list_order =
+      List.sort
+        (fun (a, _) (b, _) -> Signature.Public_key_hash.compare b a)
+        distribution
+    in
+    (* Build the 4-delegate model state.  For each pkh:
+       - If a bootstrap, prior = bootstrap_priors[pkh] (read at Phase 1).
+       - If the new delegate, prior = Z.zero (newcomer default). *)
+    let state, id_to_pkh =
+      let state_rev, pkh_rev, _ =
+        List.fold_left
+          (fun (state_acc, pkh_acc, i) (pkh, stake) ->
+            let credit =
+              if Signature.Public_key_hash.equal pkh new_pkh then Z.zero
+              else
+                match
+                  List.find_opt
+                    (fun (p, _) ->
+                      Signature.Public_key_hash.equal p pkh)
+                    bootstrap_priors
+                with
+                | Some (_, c) -> c
+                | None ->
+                    Alcotest.failf
+                      "TC_C10b: pkh %a in Selected_distribution_for_cycle \
+                       %a is neither the new delegate nor a known \
+                       bootstrap (active-set drift?)"
+                      Signature.Public_key_hash.pp pkh
+                      Cycle_repr.pp probe_cycle
+            in
+            let st_entry =
+              SwrrModel.mk_delegate_state
+                ~id:i
+                ~stake:(Z.of_int64 (Stake_repr.staking_weight stake))
+                ~credit
+            in
+            (st_entry :: state_acc, pkh :: pkh_acc, i + 1))
+          ([], [], 0)
+          init_credit_list_order
+      in
+      (List.rev state_rev, Array.of_list (List.rev pkh_rev))
+    in
+    let cfg = SwrrModel.make_config ~r () in
+    let model_selected, _final_state =
+      SwrrModel.precompute_cycle cfg state
+    in
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt_post probe_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C10b: Selected_bakers missing for probe cycle %a"
+            Cycle_repr.pp probe_cycle
+    in
+    Alcotest.(check int)
+      "TC_C10b: model selected length = R"
+      r_int
+      (List.length model_selected) ;
+    Alcotest.(check int)
+      "TC_C10b: proto Selected_bakers length = R"
+      r_int
+      (FA.length selected_bakers) ;
+    (* Position-by-position diff. *)
+    let pos = ref 0 in
+    let mismatch = ref None in
+    List.iter
+      (fun id ->
+        if !mismatch = None then (
+          let proto_pkh =
+            (FA.get selected_bakers !pos : Raw_context.consensus_pk)
+              .delegate
+          in
+          let model_pkh = id_to_pkh.(id) in
+          if not (Signature.Public_key_hash.equal proto_pkh model_pkh)
+          then mismatch := Some (!pos, proto_pkh, id, model_pkh)) ;
+        incr pos)
+      model_selected ;
+    (match !mismatch with
+    | None -> ()
+    | Some (p, proto_pkh, id, model_pkh) ->
+        Alcotest.failf
+          "TC_C10b: divergence at position %d in cycle %a: proto=%a, \
+           model id=%d pkh=%a%s"
+          p Cycle_repr.pp probe_cycle
+          Signature.Public_key_hash.pp proto_pkh id
+          Signature.Public_key_hash.pp model_pkh
+          (if Signature.Public_key_hash.equal proto_pkh new_pkh
+              || Signature.Public_key_hash.equal model_pkh new_pkh
+           then " [new delegate involved]"
+           else "")) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C10b: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -2467,6 +3187,14 @@ let tests =
       "TC_C9: equal-stakes tie-break (P1 tie-break-invariant)"
       `Slow
       tc_c9_equal_stakes_tiebreak;
+    Alcotest.test_case
+      "TC_C10a: drop half of cycle-transition row (model round-trip)"
+      `Slow
+      tc_c10a_drop_with_model_roundtrip;
+    Alcotest.test_case
+      "TC_C10b: new-delegate half of cycle-transition row (registration + model round-trip)"
+      `Slow
+      tc_c10b_new_delegate_registration;
     Alcotest.test_case
       "TC_C11: high-credit-winner deactivation (Def 3.6 + P1 cycle m+1)"
       `Slow
