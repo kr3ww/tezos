@@ -13,30 +13,29 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 59 OCaml conformance Phase 6.14 + 6.15 GREEN (TC_C10a +
-TC_C10b closing the drop and new-delegate halves of Tier-2 row 1,
-completing the row with full model round-trip fidelity).  TC_C10a
-two-phase bake captures cycle-7's initial priors at the moment
-between cycle 6's fire-end and cycle 4's cycle_end (which would
-overwrite them with cycle 7's final), then deactivates the target
-via natural inactivity and runs `SwrrModel.precompute_cycle` on the
-resulting 2-delegate state, diffing position-by-position against
-proto's `Selected_bakers 7`.  TC_C10b mid-cycle-0 registers a fresh
-delegate via the natural production path (`Op.transaction` funding
-+ `Op.delegation ~force_reveal:true` self-delegate + `Op.transaction
-~entrypoint:Entrypoint.stake` freeze), bakes cycle 0 to its end so
-cycle 3 fires with D'=4 (3 bootstrap + 1 new with zero-credit
-newcomer default), and runs the same position-by-position round-
-trip on `Selected_bakers 3`.  **All policy-mandated MUST-cover
-coverage requirements are now satisfied**: Tier-1 4/4 closed, Tier-2
-3/3 closed (row 1 carry+drop+new via TC_C1 v3 / TC_C10a / TC_C10b,
-row 2 via TC_C11, row 3 via TC_C12), Tier-3 6/6 closed.  Remaining
-open work is Tier-4 SHOULD-cover (50+ delegates, bimodal stake,
-alternating de/reactivate) and discretionary research (F-03
-axiomfree closure, Monolith generator extension, lens-3 audit,
-push).  HEAD is `965386ebb5` (cont. 58 landed) on top of master
-`23802d1074`; cont. 59 (TC_C10a + TC_C10b + doc-sync) queued as
-working-tree changes on top.  Four Rocq theories compile end-to-end:
+Post cont. 60 OCaml conformance Phase 6.16 GREEN (TC_F02 proto-side
+F-02 credit-bound empirical check across 11 cycle boundaries).
+**All policy-mandated MUST-cover coverage requirements are satisfied
+as of cont. 59 + 60 closes a previously-implicit transfer gap**:
+F-02 (research-grade Section Hypothesis from Lemma 3.1) was
+empirically validated at the MODEL layer (11.6 M scenarios + mainnet
+10800-tick sweep, both 0 CEs) but only indirectly transferred to the
+proto layer via TC_C1 v1/v2/v3 + TC_C10a/b position-by-position
+conformance.  TC_F02 closes the inferential gap: bakes 10 cycle-ends
+past a distinct-stake genesis, reads
+`Selected_distribution_for_cycle (crd + k)` + `Storage.Contract.SWRR_credit`
+at each of 11 boundary points, asserts strict `-S0 < credit < S0` —
+0 violations / 33 (cycle, delegate) checks at the live proto layer.
+Tier-1 4/4 closed, Tier-2 3/3 closed (row 1 carry+drop+new via TC_C1
+v3 / TC_C10a / TC_C10b, row 2 via TC_C11, row 3 via TC_C12), Tier-3
+6/6 closed.  Remaining open work is Tier-4 SHOULD-cover (50+
+delegates, bimodal stake, alternating de/reactivate), op-axis
+extensions (TC_C13 unstake, TC_C14 reactivation, multi-op
+composition), and discretionary research (F-03 axiomfree closure,
+Monolith generator extension, lens-3 audit, push).  HEAD is
+`a7fd32923a` (cont. 59 landed) on top of master `23802d1074`; cont.
+60 (TC_F02 + doc-sync) queued as working-tree changes on top.  Four
+Rocq theories compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -80,8 +79,8 @@ Empirical validation of the research-grade content:
 
 **Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 + 6.2
 + 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 + 6.10 + 6.11 + 6.12 + 6.13
-+ 6.14 + 6.15 LIVE (`test_swrr_proto_conformance.exe` GREEN, 16
-tests run, 0.173s):
++ 6.14 + 6.15 + 6.16 LIVE (`test_swrr_proto_conformance.exe` GREEN,
+17 tests run, 0.267s):
 
 - **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
   on a single-delegate input, asserts P4 conservation (every position
@@ -277,6 +276,34 @@ tests run, 0.173s):
   100 tez spendable, destination gains 100 tez) but does NOT
   propagate into the in-flight SWRR storage entries for that
   cycle.  GREEN.
+- **TC_F02** (Phase 6.16) — proto-side cycle-boundary F-02
+  empirical check.  Closes the inferential gap that previously
+  transferred F-02 empirical validation from the model layer
+  (11.6 M scenarios + mainnet 10800-tick sweep) to the proto
+  layer via TC_C1 v1/v2/v3 + TC_C10a/b position-by-position
+  conformance.  Bakes `tc_f02_n_extra_cycles = 10` cycle-ends on
+  a 3-delegate distinct-stake genesis (`[1M;2M;4M]` tez, same
+  as TC_C1 v1+).  At each step `k ∈ {0, 1, ..., 10}`: latest
+  fired cycle = `crd + k`; reads
+  `Storage.Stake.Selected_distribution_for_cycle (crd + k)` to
+  derive `S0 = Σ staking_weight`; reads
+  `Storage.Contract.SWRR_credit` per delegate (defaulting
+  `None → Z.zero` per `swrr_sampler.ml:141-145`); asserts strict
+  `-S0 < credit < S0` (= F-02 `credit_bound_inv` at the boundary).
+  3 delegates × 11 boundary points = 33 (cycle, delegate)
+  individual checks.  GREEN.  Covers cycles 2..12 inclusive
+  (`crd = 2`, `crd + N = 12`): cycle 2 is the post-`init_first_cycles`
+  state (sequential fires of cycles 0, 1, 2 at chain init);
+  cycles 3..12 are production-path fires via
+  `Delegate_cycles.cycle_end → select_new_distribution_at_cycle_end
+  → select_bakers_at_cycle_end`.  Intra-cycle (tick-level) F-02
+  isn't directly observable from the proto (SWRR fires
+  atomically per `cycle_end`); the cycle-boundary form is what
+  F-02's `reachable_in_cycle` covers visibly without
+  instrumentation.  Future complement: a TC_F02b that runs
+  `SwrrModel.precompute_cycle` capturing per-tick intermediates
+  and asserts F-02 at every tick (transfers to proto via
+  conformance).
 - **TC_C9** (Phase 6.10) — equal-stakes tie-break closing
   the LAST Tier-3 row.  3-delegate genesis with EQUAL
   bootstrap balances (4M tez each) forces post-credit-
@@ -465,7 +492,7 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 16 (`test_swrr_proto_conformance.exe`:
+- Alcotest scenarios: 17 (`test_swrr_proto_conformance.exe`:
   TC_S1 pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle
   full round-trip + TC_C1 v2 multi-cycle round-trip via
   init_first_cycles + TC_C1 v3 production-path carry across
@@ -475,7 +502,8 @@ logic, no simulation proof needed).
   pure-model + TC_C9 equal-stakes tie-break + TC_C10a drop-half
   cycle-transition + TC_C10b new-delegate-half cycle-transition
   + TC_C11 high-credit-winner deactivation + TC_C12 mid-cycle
-  stake snapshot drift)
+  stake snapshot drift + TC_F02 proto-side F-02 credit-bound
+  boundary check)
 - Conformance Tezt tests: 0
 - Total step-level projection checks: 151 (TC_C1 v1's 12 + TC_C1
   v2's 3 cycles × 12 = 36 + TC_C1 v3's 5 cycles × 12 = 60 +
@@ -500,14 +528,19 @@ logic, no simulation proof needed).
   probe-cycle assertions verifying target_pkh is absent from
   Selected_distribution_for_cycle 8, absent from each of
   R=12 Selected_bakers 8 entries, and that FA.length = R)
+- F-02 credit-bound proto-layer empirical checks: 33 (TC_F02's
+  3 delegates × 11 cycle boundaries; 0 violations across all
+  checks — direct PROTO-LAYER validation complementing the
+  prior MODEL-LAYER 11.6 M-scenario sweep)
 - Model-only liveness applications: 0
-- Production-path SWRR fires exercised: 14 (TC_C1 v3 bakes 2
+- Production-path SWRR fires exercised: 24 (TC_C1 v3 bakes 2
   cycle-ends past genesis, firing
   `Swrr_sampler.select_bakers_at_cycle_end` for cycles crd+1
   and crd+2 = 3 and 4; TC_C11 bakes 6 cycle-ends, firing for
   cycles 3..8; TC_C10a bakes 5 cycle-ends, firing for cycles
   3..7; TC_C10b bakes 1 cycle-end post-registration, firing for
-  cycle 3 with D' = 4; all via the production path
+  cycle 3 with D' = 4; TC_F02 bakes 10 cycle-ends, firing for
+  cycles 3..12; all via the production path
   `Delegate_cycles.cycle_end`)
 - Manager operations exercised: 4 (TC_C12's `Op.transaction`
   100 tez between bootstrap delegates 0 and 1; TC_C10b's
@@ -562,8 +595,10 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   `credit_bound_discharged` modulo a single Prop precondition
   `at_most_zero_case_T_globally` (equivalently, via §12 iff, the alternative
   threshold surface `at_most_one_above_threshold_globally`).  Both surfaces
-  are axiomfree at D ≤ 3 under `no_zero_stakes_at` via §9.6.  Two open
-  axiomfree-extension paths:
+  are axiomfree at D ≤ 3 under `no_zero_stakes_at` via §9.6.  Empirical
+  validation post cont. 60: 0 violations across MODEL-LAYER 11.6 M
+  scenarios + 10 800 mainnet ticks + PROTO-LAYER 33 (cycle, delegate)
+  boundary checks via TC_F02.  Two open axiomfree-extension paths:
     - **D = 2 + D = 3 under `no_zero_stakes_at`** — already closed by §9.6
       `credit_strict_lower` (axiomfree, no D restriction beyond the
       `no_zero_stakes_at` assumption).
@@ -618,6 +653,91 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 60 (2026-05-25) — Phase 6.16 TC_F02 proto-side F-02 credit-bound boundary check
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`a7fd32923a` (cont. 59 landed).  Single-cont. atomic, stack depth 1.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+186 LoC, 3209 → 3395):
+  adds `tc_f02_n_extra_cycles` constant + 5-page docstring +
+  `tc_f02_credit_bound_check` Alcotest case + registration.  No `.v`
+  / no manifest / no proto edits.
+- `findings/DIVERGENCE_FINDINGS.md`: F-02 entry's §Path / empirical
+  validation gets a new bullet documenting the proto-side
+  cycle-boundary check + 0/33 violation count.
+- `FILES.md`: test-row LoC 3209 → 3395; descriptor extended to
+  Phase 6.1–6.16 with TC_F02 summary + F-02 proto-layer empirical
+  validation marker; refresh-line bumped to cont. 60.
+- `STATUS.md`: §State summary refreshed (post cont. 60 / Phase 6.16
+  / F-02 proto-layer validated); TC_F02 entry added to the test
+  list; §Test intensity bumped to 17 scenarios + F-02 boundary-
+  check counter (33) + production-path-fires counter 14 → 24; F-02
+  follow-up bullet updated with the new empirical evidence; this
+  §History archive entry.
+
+**Approach**: closes the inferential gap that previously transferred
+F-02 empirical validation from the model layer (`credit_neg_s0_screen.ml`
+11.6 M scenarios + mainnet 10800-tick sweep, both 0 CEs) to the proto
+layer via TC_C1 v1/v2/v3 + TC_C10a/b position-by-position conformance.
+Direct proto-layer check is a stronger signal: catches any
+proto-implementation drift that wouldn't surface in the extracted
+model (e.g., a hand-written OCaml shim divergence, a storage-layer
+bug, or a recent constants change).
+
+  Step-by-step bake loop: at each step k ∈ {0, 1, ..., 10}, the
+  latest fired cycle is `crd + k` (crd = 2 from
+  `init_first_cycles`; subsequent fires from
+  `Delegate_cycles.cycle_end → select_new_distribution_at_cycle_end`).
+  Read `Selected_distribution_for_cycle (crd + k)` for the stake
+  distribution (3 entries at D = 3 since no perturbations) and
+  `Storage.Contract.SWRR_credit` per delegate (defaulting `None →
+  Z.zero` per `swrr_sampler.ml:141-145`).  S0 = total
+  staking_weight; assert strict `-S0 < credit < S0` per F-02
+  Lemma 3.1.  At step 0 (no extra bakes), the check covers the
+  post-`init_first_cycles` state; at steps 1..10, post-each-bake.
+
+  Coverage: 11 cycle boundaries × 3 delegates = 33 individual
+  F-02 boundary checks at the proto layer.  All passed.
+
+  Intra-cycle (tick-level) states aren't directly observable from
+  the proto — SWRR fires atomically inside one `cycle_end` →
+  `select_bakers_at_cycle_end` call.  The cycle-boundary form is
+  what F-02's `reachable_in_cycle` covers visibly without proto
+  instrumentation.  A complementary pure-model TC_F02b (intra-
+  cycle states via `SwrrModel.precompute_cycle` instrumentation)
+  would transfer to the proto via the existing TC_C1 v1/v2/v3 +
+  TC_C10a/b conformance; left as a discretionary follow-up.
+
+**Iteration log** (1 attempt): wrote the test, built clean (only
+macOS-ld duplicate-library warnings), ran GREEN on the first
+execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**17 tests run, 0.267s, all GREEN**.  TC_F02 contributes ~94 ms
+(10 cycle-ends baked at D=3 + 11 boundary reads).
+
+**Net state**:
+- HEAD: `a7fd32923a` (unchanged from cont. 59).  TC_F02 + doc-sync
+  queued locally as working-tree change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/DIVERGENCE_FINDINGS.md`.
+- **Stack depth: 1** (single cont. atomic; resumed normal
+  anti-stacking discipline after cont. 59's user-directed
+  TC_C10a+TC_C10b bundle).
+- **Coverage state**: unchanged at Tier-1 4/4, Tier-2 3/3, Tier-3
+  6/6 (this cont. is empirical-validation work, not new tier
+  coverage).
+- **F-02 empirical validation**: now spans 4 layers:
+  (1) MODEL `credit_neg_s0_screen.ml` 11.6 M scenarios at D ∈ {2,
+  3, 4}, S0 ∈ [3, 200];
+  (2) MODEL mainnet 10800-tick proto-style sweep on live validator
+  set;
+  (3) PROTO TC_F02 11 cycle-boundary checks at D = 3, crd = 2;
+  (4) MODEL↔PROTO conformance via TC_C1 v1/v2/v3 + TC_C10a/b
+  (transferring (1) and (2) to proto indirectly).
+  Layer (3) is the new direct-proto evidence added by this cont.
 
 ### cont. 59 (2026-05-25) — Phase 6.14 + 6.15 TC_C10a + TC_C10b — Tier-2 row 1 fully closed; all MUST-cover satisfied
 

@@ -151,6 +151,19 @@ discharge.  See cont. 43 partie B in STATUS.md §Current version.
     `[max_stake_third_bound]` filters the entry state.
   - **Mainnet sweep**: 10800-tick proto-style sweep on the live
     validator set reports 0 A2 events and `max |c| < S0`.
+  - **Proto-side cycle-boundary check** (cont. 60, 2026-05-25,
+    `test/test_swrr_proto_conformance.ml` TC_F02): bakes
+    [tc_f02_n_extra_cycles = 10] cycle-ends on a 3-delegate
+    distinct-stake genesis ([1M;2M;4M] tez), reads
+    [Storage.Stake.Selected_distribution_for_cycle (crd + k)] and
+    [Storage.Contract.SWRR_credit] for every delegate at each of
+    11 boundary points [k ∈ {0, 1, ..., 10}].  Asserts strict
+    `-S0 < credit < S0` at each.  **0 violations / 33 (cycle,
+    delegate) checks** at the live proto layer.  Complements the
+    model-layer 11.6 M scenarios with direct PROTO-LAYER empirical
+    validation, closing the inferential gap that previously
+    transferred via TC_C1 v1/v2/v3 + TC_C10a/b position-by-
+    position conformance.
 - **Impact**: INFO.  Tezos mainnet bakingPower distribution
   satisfies the entry preconditions trivially (top baker ~10% of
   `S0`, well inside `S0/3`); the conjecture is production-safe

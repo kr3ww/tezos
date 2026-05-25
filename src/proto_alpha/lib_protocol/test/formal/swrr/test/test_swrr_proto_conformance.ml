@@ -3138,6 +3138,188 @@ let tc_c10b_new_delegate_registration () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_F02 — proto-side cycle-boundary F-02 empirical check
+   ========================================================================= *)
+
+(** Proto-side empirical validation of F-02 ([credit_bound]) — Lemma 3.1
+    from [SWRRSpec.tex] / [SwrrSpec.v]:
+
+      [credit_bound_inv st = Forall (fun d =>
+         -S0 < d_credit d /\ d_credit d < S0)]
+
+    where [S0 = total_stake st].  F-02 is currently a Section
+    [Hypothesis] in [SwrrSpec.v] (research-grade reachability claim),
+    discharged closed-form by [DeltaInv.credit_bound_discharged] modulo
+    a single Prop precondition.  Empirical validation to date has been
+    at the MODEL layer ([credit_neg_s0_screen.ml] 0 CEs / 11.6M
+    scenarios; mainnet sweep 0 A2 / 10800 ticks).  TC_F02 adds direct
+    PROTO-LAYER empirical validation: bake [N] cycle-ends and at each
+    boundary read the live proto's [Selected_distribution_for_cycle]
+    and [Storage.Contract.SWRR_credit], assert F-02 strictly.
+
+    Why this matters: the chain "TC_C1 v1/v2/v3 + TC_C10a/b establish
+    proto↔model position-by-position conformance + model-side F-02
+    empirical validation ⟹ proto-side F-02 empirical validation"
+    transfers F-02 indirectly.  TC_F02 closes the inferential gap by
+    checking F-02 directly at the proto layer, no intermediate model.
+    Intra-cycle (tick-level) states aren't directly observable from
+    the proto (SWRR fires atomically per [cycle_end]); the
+    cycle-boundary form is what F-02 ([reachable_in_cycle]) covers
+    visibly without instrumentation.  A complementary intra-cycle
+    pure-model check (a future TC_F02b) would transfer via
+    conformance.
+
+    Design: bake one cycle-end at a time, between bakes read the
+    LATEST fired cycle's storage and the current SWRR_credit (which
+    equals that cycle's post-fire state).  S0 is computed from
+    [Selected_distribution_for_cycle (crd + k)]'s total
+    [staking_weight].  For each delegate in that distribution,
+    SWRR_credit is read with [None → Z.zero] default (the proto's
+    [Option.value ~default:Z.zero] at [swrr_sampler.ml:141-145]).
+    Assertion: [-S0 < credit < S0] strictly.
+
+    Cycle coverage:
+      - k = 0 (post-init): latest fire = cycle [crd].  Verifies
+        [init_first_cycles]'s sequential fires of cycles 0..crd
+        produced an F-02-respecting post-state.
+      - k = 1..N: latest fire = cycle [crd + k].  Each is a
+        production-path fire via [Delegate_cycles.cycle_end →
+        select_new_distribution_at_cycle_end].
+
+    Total cycles checked: [N + 1] boundary points across [N + 1]
+    distinct firings of [select_bakers_at_cycle_end].  At D = 3 with
+    [1M;2M;4M] tez (same genesis as TC_C1 v1/v2/v3), credits oscillate
+    within a tight band (P1 dictates each delegate's credit returns
+    close to zero each cycle since stakes give exact integer slot
+    counts at R = 12: 12·1/7 ≈ 1.7, 12·2/7 ≈ 3.4, 12·4/7 ≈ 6.9 — no
+    delegate gets exactly its proportional share, so credit drifts
+    but stays well below S0 = 7M tez).  [N = 10] cycles is enough
+    margin to exercise the algorithm across many fires while keeping
+    the test sub-second.
+
+    Static delegate set (no register / deactivate / unstake ops) —
+    the dynamic-perturbation form of F-02 validation is deferred to
+    a future TC_F02_dyn (or a Monolith-driven fuzzer feeding random
+    op sequences). *)
+
+let tc_f02_n_extra_cycles : int = 10
+(** Number of additional production-path cycle-ends baked past
+    genesis.  Combined with [init_first_cycles]'s [crd + 1 = 3]
+    pre-baked cycles, gives [crd + N + 1 = 13] cycle fires checked
+    in total (cycles 0..2 implicit via post-init state +
+    cycle 3..12 = [crd + 1..crd + N] via production-path bakes). *)
+
+let tc_f02_credit_bound_check () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants_blk = block.constants in
+    let crd = constants_blk.consensus_rights_delay in
+    (* Step k: latest-fired cycle = crd + k.  At step 0 (post-init, no
+       extra bakes), it's the crd cycle written by [init_first_cycles].
+       At step k ≥ 1, it's the cycle most recently fired by the
+       production path. *)
+    let check_one_step block step =
+      let latest_fired = crd + step in
+      let target_cycle =
+        Cycle_repr.of_int32_exn (Int32.of_int latest_fired)
+      in
+      let* alpha_ctxt =
+        Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+      in
+      let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+      let* dist_opt =
+        lift_proto
+          (Storage.Stake.Selected_distribution_for_cycle.find
+             raw_ctxt target_cycle)
+      in
+      let distribution =
+        match dist_opt with
+        | Some d -> d
+        | None ->
+            Alcotest.failf
+              "TC_F02: Selected_distribution_for_cycle missing for \
+               step %d (cycle %a); storage retention may be tighter \
+               than expected for the test horizon"
+              step Cycle_repr.pp target_cycle
+      in
+      (* S0 = total staking weight at cycle [target_cycle] = sum over
+         the distribution.  Z.t to match SWRR_credit's domain. *)
+      let s0 =
+        List.fold_left
+          (fun acc (_, stake) ->
+            Z.add acc (Z.of_int64 (Stake_repr.staking_weight stake)))
+          Z.zero distribution
+      in
+      if Z.leq s0 Z.zero then
+        Alcotest.failf
+          "TC_F02: S0 = %s ≤ 0 at step %d (cycle %a); SWRR algorithm \
+           is undefined for an unstaked active set"
+          (Z.to_string s0) step Cycle_repr.pp target_cycle ;
+      let rec check_delegates = function
+        | [] -> return_unit
+        | (pkh, _) :: rest ->
+            let* credit_opt =
+              lift_proto
+                (Storage.Contract.SWRR_credit.find
+                   raw_ctxt
+                   (Contract_repr.Implicit pkh))
+            in
+            let credit =
+              match credit_opt with Some z -> z | None -> Z.zero
+            in
+            (* F-02 strict: -S0 < credit < S0.  Equivalent to
+               Z.abs credit < S0 (since S0 > 0). *)
+            if Z.geq (Z.abs credit) s0 then
+              Alcotest.failf
+                "TC_F02: F-02 violation at step %d (cycle %a, latest \
+                 fired by [init_first_cycles] or \
+                 [select_new_distribution_at_cycle_end]): \
+                 pkh %a SWRR_credit = %s, |credit| = %s, S0 = %s; \
+                 F-02 requires -S0 < credit < S0 strictly (Lemma 3.1)"
+                step Cycle_repr.pp target_cycle
+                Signature.Public_key_hash.pp pkh
+                (Z.to_string credit)
+                (Z.to_string (Z.abs credit))
+                (Z.to_string s0)
+            else check_delegates rest
+      in
+      check_delegates distribution
+    in
+    let rec loop step block =
+      let* () = check_one_step block step in
+      if step >= tc_f02_n_extra_cycles then return_unit
+      else
+        let* block' =
+          Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end 1 block
+        in
+        loop (step + 1) block'
+    in
+    loop 0 block
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_F02: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -3203,6 +3385,10 @@ let tests =
       "TC_C12: mid-cycle stake snapshot drift (composition boundary)"
       `Slow
       tc_c12_mid_cycle_stake_snapshot_drift;
+    Alcotest.test_case
+      "TC_F02: proto-side F-02 credit-bound empirical check (Lemma 3.1)"
+      `Slow
+      tc_f02_credit_bound_check;
   ]
 
 let () =
