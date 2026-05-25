@@ -36,3 +36,11 @@ experiments/**/*.o
 experiments/a2_sweep/a2_sweep
 experiments/a2_sweep/nodup_sweep
 experiments/a2_sweep/mainnet_sweep
+experiments/a2_sweep/nodup_sweep_extended
+experiments/a2_sweep/third_sweep
+experiments/a2_sweep/diff_pair_sweep
+experiments/a2_sweep/phi_a_sweep
+experiments/a2_sweep/min_win_freq_sweep
+experiments/a2_sweep/argmax_c_freq_sweep
+experiments/a2_sweep/lyapunov_screen
+experiments/a2_sweep/lyapunov_boundedness_screen

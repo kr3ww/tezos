@@ -164,6 +164,108 @@ Assumptions the conformance chain rests on:
   broader (covers `S0/4 < max ≤ S0/3` regime previously excluded).
   Mainnet still satisfies the bound trivially (top baker ~10% S0).
 
+  Session 2026-05-23 (PhiABound Option B — full closure, steps 1-5).
+  All five steps of the Σc² Lyapunov work plan landed in
+  `theories/PhiABound.v`.  Empirical justification: 624M ticks from
+  `experiments/a2_sweep/lyapunov_boundedness_screen.ml` show Σc² has a
+  clean sub-level-set property at K = ½·S0² (bucket [0.50, 0.75)·S0²
+  avg-Δ = −34; [2.00, ∞)·S0² is EMPTY across all observed ticks).
+
+  The new Section Hypothesis `sigma_csq_sublevel_set` states the
+  per-tick local form of this property — single per-tick conditional,
+  no n-tick history, no h-1 inversion (contrast with
+  `alpha_alpha_caseA_combinatorial_narrow`'s 4-way combinatorial fact +
+  bracket_inv at all earlier steps).  This is a *relocation* of the
+  residual to a structurally simpler surface; the underlying
+  anti-correlation content remains the open mathematical question.
+
+  Discharged lemmas:
+    - `tick_sum_csquared_jump_bound` — axiom-free.  Per-tick algebra
+      Δ(Σc²) = 2B + Σs² − 2·S0·(c_w + s_w) + S0² + AM-GM 2B ≤ Σc² + Σs²
+      + winner-credit-plus-stake-pos (from sum_credits = 0 +
+      pick_winner_max) ⟹ Σc²(post) ≤ 2·Σc²(pre) + 3·S0².
+    - `sum_csquared_valid_entry_bound` / `sum_csquared_reachable_bound`
+      — axiom-free modulo `sigma_csq_sublevel_set`.  Induction on
+      is_valid_cycle_entry + reachable_in_cycle; case-split on whether
+      2·Σc²(st) ≥ S0² (Hypothesis fires) or below (jump bound applies).
+      Both branches preserve the invariant Σc² ≤ 4·S0².
+    - `phi_a_bound : phi_a st <= 4 · total_stake st_entry` — axiom-free
+      modulo `sigma_csq_sublevel_set`.  From Σc² ≤ 4·S0² + max_c ≥ 0 +
+      min_c ≤ 0 (under sum_credits = 0), `Z.square_le_simpl_nonneg`
+      gives max_c ≤ 2·S0 and min_c ≥ −2·S0; their difference ≤ 4·S0.
+    - `credit_bound_via_phi_a : −2·S0 ≤ d_credit d ≤ 2·S0` (non-strict)
+      — axiom-free modulo `sigma_csq_sublevel_set`.  Direct chain via
+      c_d² ≤ Σc² ≤ 4·S0² + `Z.square_le_simpl_nonneg`.  The constant
+      MATCHES the original credit_bound's 2·S0; strictness is lost
+      (`≤` vs `<`).
+
+  Trade-off vs the credit_bound chain (W1-narrowed
+  `alpha_alpha_caseA_combinatorial_narrow`):
+    - Same |c_d| ≤ 2·S0 constant on credits.
+    - Strict vs non-strict bound (`<` lost).
+    - phi_a bound loosened from 2·S0 (original) to 4·S0 (Option B).
+    - Residual Hypothesis structurally simpler (per-tick local form).
+
+  ~570 LoC of new axiom-free Rocq across the five steps.  The old
+  `argmax_c_wins_frequency` Section Hypothesis is now genuinely
+  vestigial (no proof depends on it) and may be removed in a later
+  cleanup pass.  All seven new axiom-free helpers from step 1
+  (`sum_csquared_cons`, `c_squared_nonneg`, `sum_csquared_nonneg`,
+  `sum_csquared_clean_genesis`, `c_squared_le_sum_csquared`,
+  `max_c_squared_le_sum_csquared`, `min_c_squared_le_sum_csquared`)
+  plus the new step-2/3/4/5 helpers (`sum_sq_stakes_le_total_sq`,
+  `winner_credit_plus_stake_pos`, `sum_csquared_credit_increment`,
+  `sum_csquared_deduct_winner`, `two_sum_cross_cs_le`,
+  `is_valid_cycle_entry_sum_credits_zero`, `sum_csquared_valid_entry_bound`,
+  `sum_csquared_reachable_bound`) report "Closed under the global
+  context".
+
+  Same session — Option B's parallel P1 derivation landed as
+  `P1_proportionality_via_phi_a` (~30 LoC).  Bound K=4 (non-strict)
+  rather than the original P1's K=2 (strict) — the factor-2 looseness
+  flows directly from credit_bound_via_phi_a's `|c_d| ≤ 2·S0` vs the
+  original credit_bound's `|c_d| < S0`.  Proof template mirrors
+  SwrrSpec's `P1_proportionality` exactly, substituting
+  credit_bound_via_phi_a for credit_bound.  Axiom-free modulo the
+  `sigma_csq_sublevel_set` Hypothesis.
+
+  Same session — cleanup + closure-attempt pass.  The vestigial
+  `argmax_c_wins_frequency` Section Hypothesis (Lemma 3 from the
+  superseded frequency-based approach) has been removed; the project
+  no longer carries it as a discharged parameter.  A new axiom-free
+  Lemma `sum_csquared_post_tick_decomp` provides the exact per-tick
+  algebraic identity Δ(Σc²) = 2·B + Σs² − 2·S0·(c_w + s_w) + S0², so
+  the algebraic content is now explicitly available without going
+  through `tick_sum_csquared_jump_bound`.  An attempt to close
+  `sigma_csq_sublevel_set` from wf_state + max_stake_third +
+  sum_credits = 0 alone is documented in PhiABound.v's comment block
+  preceding the Hypothesis: rigorous analysis shows closure requires
+  either max_c ≥ 13·S0/12 in high-Σc² states (false under credit_bound)
+  or a tight Cauchy-Schwarz residual on B (factor 5x loose in the
+  worst case).  Both fail because reachable-state structural facts
+  (credit-stake anti-correlation, max_c concentration) are not
+  derivable from the algebraic axioms — they require the same
+  win-count integrality / bracket_inv content as the (α, α) chain.
+  The conclusion stands: `sigma_csq_sublevel_set` remains the single
+  research-grade Section Hypothesis in PhiABound.v, and closing it
+  to zero is open research.
+
+  Same session — full vestige sweep of PhiABound.v.  Ten now-unused
+  items from the superseded frequency-based approach (Lemma 1/2/3 chain)
+  and the session-1 strict-bound stubs were removed: `is_argmax_c`
+  Definition; `phi_a_clean_genesis`, `phi_a_nonneg`,
+  `phi_a_bound_implies_credit_bound`, `fold_left_max_triple_upper`,
+  `max_c_triple_upper_nonempty`, `tick_max_c_growth_bound`,
+  `argmax_c_wins_drops_max`, `argmax_c_loses_grows_max` Lemmas;
+  plus three orphaned section-header comments and the stale
+  `argmax_c_wins_frequency` cross-reference.  ~111 LoC removed.
+  File 1144 → 1033 lines.  Final compile clean; all six theorems
+  in the working chain (`sum_csquared_post_tick_decomp`,
+  `tick_sum_csquared_jump_bound`, `sum_csquared_reachable_bound`,
+  `phi_a_bound`, `credit_bound_via_phi_a`,
+  `P1_proportionality_via_phi_a`) report "Closed under the global
+  context".
+
 ## Test intensity
 
 - Alcotest scenarios: 0

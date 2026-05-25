@@ -903,20 +903,6 @@ Proof.
   apply IH; auto.
 Qed.
 
-Lemma state_at_step_preserves_stake_multiplicity_bound : forall n st,
-  wf_state st ->
-  stake_multiplicity_bound st ->
-  stake_multiplicity_bound (state_at_step n st).
-Proof.
-  induction n as [|k IH]; intros st Hwf Hsm; [exact Hsm|].
-  cbn [state_at_step].
-  destruct (tick st) as [[w st']|] eqn:Htick; [|exact Hsm].
-  assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-  assert (Hsm' : stake_multiplicity_bound st')
-    by (eapply tick_preserves_stake_multiplicity_bound; eauto).
-  apply IH; auto.
-Qed.
-
 (* The recursive accumulator of [precompute_aux] is the reverse of the prefix
    already computed; the remaining suffix is [winners_at]. *)
 Lemma precompute_aux_winners_at :
@@ -964,23 +950,6 @@ Proof.
       rewrite Htick in Hsome. discriminate.
 Qed.
 
-(* Selected/tick correspondence: if the [k]-th selected delegate is [i],
-   then the [(k+1)]-th tick (from [state_at_step k st]) produces [i]. *)
-Lemma selected_nth_tick :
-  forall st (k : nat) i,
-  wf_state st ->
-  (Z.of_nat k < R) ->
-  nth_error (selected_of st) k = Some i ->
-  exists st', tick (state_at_step k st) = Some (i, st').
-Proof.
-  intros st k i Hwf Hk Hnth.
-  rewrite (selected_of_winners_at st Hwf) in Hnth.
-  rewrite winners_at_nth in Hnth;
-    [|exact Hwf|apply Nat2Z.inj_lt; rewrite Z2Nat.id by lia; exact Hk].
-  destruct (tick (state_at_step k st)) as [[w st']|] eqn:Heq.
-  - injection Hnth as <-. exists st'. reflexivity.
-  - discriminate.
-Qed.
 
 (* sum_credits — sum of all delegate credits.  Used as a sum-zero invariant
    in the inequality manipulation of [P3_dispersion]. *)
@@ -1268,20 +1237,6 @@ Proof.
     rewrite Hid in Hcontra. rewrite Nat.eqb_refl in Hcontra. discriminate.
 Qed.
 
-(* Bridge: [lookup_stake] is preserved across [state_at_step]. *)
-Lemma lookup_stake_state_at_step : forall n st i,
-  wf_state st -> lookup_stake (state_at_step n st) i = lookup_stake st i.
-Proof.
-  induction n as [|k IH]; intros st i Hwf; [reflexivity|].
-  cbn [state_at_step].
-  destruct (tick st) as [[w st']|] eqn:Htick.
-  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-    rewrite (IH st' i Hwf').
-    eapply lookup_stake_tick; eauto.
-  - exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hsome]].
-    rewrite Htick in Hsome. discriminate.
-Qed.
-
 (* (d) The Nemkovych structural relation: after [n] ticks starting from
    [st_entry], credit of [i] equals entry credit + (n · stake) − (wins · S). *)
 Theorem nemkovych_structural_relation :
@@ -1316,315 +1271,6 @@ Proof.
         rewrite Hiw. rewrite Nat2Z.inj_succ. lia.
     + exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hsome]].
       rewrite Htick in Hsome. discriminate.
-Qed.
-
-(* =========================================================================
-   § 4.y' — k-frame infrastructure (Phase 6 step 1, hybrid track).
-
-   Restates bracket in terms of integer win counts.  By Nemkovych
-   [c_d = n·s_d − k_d·S] (from clean genesis), the bracket condition
-   c_d ∈ {r, r − S} (r := n·s_d mod S) becomes k_d ∈ {⌊n·s_d/S⌋,
-   ⌊n·s_d/S⌋+1}.  The k-frame exposes algebraic constraints that the
-   c-frame hides:
-
-   (1) [k_count] : the win-count of delegate i in the first n ticks.
-   (2) [winners_at_length] : one winner per tick (length = n).
-   (3) [arith_nB n s_l S] : the case-B-eligible-count function
-       ⌊(n+1)·s_l/S⌋ − ⌊n·s_l/S⌋ — purely arithmetic.
-   (4) [sum_residues_eq_S_times_nB_total] : Σ_d ((n·s_d) mod S) =
-       S · (n − Σ_d ⌊n·s_d/S⌋).  Pure arithmetic identity (no
-       reachability needed).
-   (5) [nA2_arith_le_nB_plus_1] : the number of delegates with
-       (n·s_d mod S) + s_d ≥ S (the "A2-eligible" arithmetic
-       predicate, i.e. floor crosses at the next tick) is at most
-       (n − Σ_d ⌊n·s_d/S⌋) + 1.  Follows from (4) + s_d > 0.
-
-   Status note: this block is the new ingredient for the hybrid
-   k-frame + history attack on [at_most_one_A2_preservation].  Pure
-   arithmetic alone cannot rule out |A2| = 2 (counterexample: stakes
-   (4,4,1,1)/S=10/n=4: the bracket-consistent k-state (1,1,1,1) has
-   |A2| = 2 but is unreachable from clean genesis under the
-   selection-rule dynamics).  These identities are state-independent
-   building blocks for the eventual reachability argument.
-
-   This block is purely additive; the §4.z bracket section and the
-   Strategy #10 sub-section that follows remain unchanged.
-   ========================================================================= *)
-
-(* (1) Number of wins of delegate [i] in the first [n] ticks. *)
-Definition k_count (n : nat) (st_clean : state) (i : delegate) : Z :=
-  Z.of_nat (count_occ Nat.eq_dec (winners_at n st_clean) i).
-
-(* (2) One winner per tick. *)
-Lemma winners_at_length : forall n st,
-  wf_state st -> length (winners_at n st) = n.
-Proof.
-  induction n as [|k IH]; intros st Hwf; cbn [winners_at length].
-  - reflexivity.
-  - destruct (tick st) as [[w st']|] eqn:Htick.
-    + assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-      cbn [length]. f_equal. apply IH. exact Hwf'.
-    + exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hsome]].
-      rewrite Htick in Hsome. discriminate.
-Qed.
-
-(* Every winner is one of the genesis delegates' ids. *)
-Lemma winners_at_in_ids : forall n st,
-  wf_state st ->
-  forall w, In w (winners_at n st) -> In w (map d_id st).
-Proof.
-  induction n as [|k IH]; intros st Hwf w Hin; cbn [winners_at] in Hin.
-  - inversion Hin.
-  - destruct (tick st) as [[w0 st']|] eqn:Htick.
-    + destruct Hin as [<-|Htail].
-      * eapply tick_winner_in_ids; eauto.
-      * assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-        assert (Hids : map d_id st' = map d_id st)
-          by (eapply tick_preserves_d_ids; eauto).
-        rewrite <- Hids. apply IH; auto.
-    + inversion Hin.
-Qed.
-
-(* (3) Σ_d k_count(n, st, d_id d) = n.  One winner per tick + distinct ids. *)
-Definition sum_k_count (n : nat) (st_clean : state) : Z :=
-  fold_left (fun acc d => acc + k_count n st_clean (d_id d)) st_clean 0.
-
-Lemma sum_k_count_eq_n : forall n st_clean,
-  wf_state st_clean ->
-  sum_k_count n st_clean = Z.of_nat n.
-Proof.
-  intros n st_clean Hwf. unfold sum_k_count, k_count.
-  (* Reduce the fold-over-states to the fold-over-ids form covered by
-     [fold_count_eq_length].  Bridge is parametric in [sel] so the
-     induction on [l] does not change [sel]. *)
-  assert (Hbridge :
-    forall (sel : list delegate) (l : state) (z : Z),
-    fold_left (fun acc d => acc + Z.of_nat
-                  (count_occ Nat.eq_dec sel (d_id d))) l z
-    = fold_left (fun acc i => acc + Z.of_nat
-                  (count_occ Nat.eq_dec sel i)) (map d_id l) z).
-  { intros sel l. induction l as [|d rest IH]; intros z; cbn;
-      [reflexivity | apply IH]. }
-  rewrite (Hbridge (winners_at n st_clean) st_clean 0).
-  rewrite fold_count_eq_length.
-  - rewrite (winners_at_length n st_clean Hwf). reflexivity.
-  - apply (proj1 (proj2 Hwf)).
-  - intros i Hi. eapply winners_at_in_ids; eauto.
-Qed.
-
-(* (4) Pure-arithmetic identity Σ_d r_n_d = S · nB(n).
-
-   Define [sum_floors n l] = Σ_d ⌊n·s_d/S⌋ and [sum_residues n l] =
-   Σ_d ((n·s_d) mod S) over delegates in list [l]; then
-   [arith_nB n l := n − sum_floors n l] is the "case-B count" arithmetic
-   upper bound.  By [Z.div_mod] per-d and summation: Σ r_d = S · arith_nB.
-
-   These quantities depend only on [(n, stakes, S)], not on any state
-   dynamics.  S := total_stake st_clean is the cycle total. *)
-
-Definition sum_floors (n : nat) (st_clean : state) : Z :=
-  fold_left (fun acc d => acc +
-                (Z.of_nat n * d_stake d) / (total_stake st_clean))
-            st_clean 0.
-
-Definition sum_residues (n : nat) (st_clean : state) : Z :=
-  fold_left (fun acc d => acc +
-                Z.modulo (Z.of_nat n * d_stake d) (total_stake st_clean))
-            st_clean 0.
-
-Definition arith_nB (n : nat) (st_clean : state) : Z :=
-  Z.of_nat n - sum_floors n st_clean.
-
-(* Combined fold identity: per-delegate Z.div_mod summed.
-
-   For any [l : state] and [S0 > 0]:
-     Σ_d r_d + S0 · Σ_d floor_d = n · Σ_d s_d
-   where r_d = (n·s_d) mod S0 and floor_d = (n·s_d) / S0.  Proof by
-   induction on [l], using [fold_left_add_split] to extract the head's
-   contribution from the seed-shifted recursive fold. *)
-Lemma fold_combined_div_mod : forall (l : state) (S0 : Z) (n : nat),
-  S0 > 0 ->
-  fold_left (fun acc d => acc + Z.modulo (Z.of_nat n * d_stake d) S0) l 0
-  + S0 * fold_left (fun acc d => acc + (Z.of_nat n * d_stake d) / S0) l 0
-  = Z.of_nat n
-    * fold_left (fun acc d => acc + d_stake d) l 0.
-Proof.
-  intros l S0 n HS0_pos.
-  assert (HS0_neq : S0 <> 0) by lia.
-  induction l as [|d rest IH]; cbn [fold_left]; [lia|].
-  rewrite (fold_left_add_split
-            (fun d0 => Z.modulo (Z.of_nat n * d_stake d0) S0) rest
-            (0 + Z.modulo (Z.of_nat n * d_stake d) S0)).
-  rewrite (fold_left_add_split
-            (fun d0 => (Z.of_nat n * d_stake d0) / S0) rest
-            (0 + (Z.of_nat n * d_stake d) / S0)).
-  rewrite (fold_left_add_split
-            d_stake rest (0 + d_stake d)).
-  pose proof (Z.div_mod (Z.of_nat n * d_stake d) S0 HS0_neq) as Hdm.
-  nia.
-Qed.
-
-Lemma sum_residues_eq_S_times_nB : forall n st_clean,
-  wf_state st_clean ->
-  sum_residues n st_clean
-  = total_stake st_clean * arith_nB n st_clean.
-Proof.
-  intros n st_clean Hwf.
-  unfold sum_residues, arith_nB, sum_floors.
-  pose proof (proj2 (proj2 Hwf)) as HS0.
-  pose proof (fold_combined_div_mod st_clean (total_stake st_clean) n HS0)
-    as Hid.
-  unfold total_stake in *. nia.
-Qed.
-
-(* Cross-residue identity.
-
-   For any S0 > 0 and stakes s1, s2, the residues r_i = (n·s_i) mod S0
-   share a common multiplier [n], so they satisfy
-     r_i · s_j ≡ r_j · s_i  (mod S0)
-   equivalently: there exists k such that r_1·s_2 − r_2·s_1 = k·S0.
-
-   This captures the algebraic content of the shared [n] parameter and
-   is the building block for any modular argument that compares two
-   delegates' residues against their stakes. *)
-Lemma cross_residue : forall (n : nat) (s1 s2 S0 : Z),
-  S0 > 0 ->
-  exists k : Z,
-    ((Z.of_nat n * s1) mod S0) * s2
-    - ((Z.of_nat n * s2) mod S0) * s1
-    = k * S0.
-Proof.
-  intros n s1 s2 S0 HS0_pos.
-  assert (HS0_neq : S0 <> 0) by lia.
-  pose proof (Z.div_mod (Z.of_nat n * s1) S0 HS0_neq) as Hdm1.
-  pose proof (Z.div_mod (Z.of_nat n * s2) S0 HS0_neq) as Hdm2.
-  exists ((Z.of_nat n * s2 / S0) * s1 - (Z.of_nat n * s1 / S0) * s2).
-  nia.
-Qed.
-
-(* (5) Number of arithmetically-A2-eligible delegates ≤ arith_nB + 1.
-
-   A delegate d is "A2-eligible at n" if (n·s_d mod S) + s_d ≥ S, i.e.
-   d's floor crosses at step n+1.  Define [is_A2_arith] as the 0/1
-   indicator.  The bound follows from:
-
-     Σ_d r_d ≥ nA2*S - Σ_{A2} s_d     [per-d residue bound]
-     Σ_{A2} s_d ≤ S                   [stakes are non-negative]
-     Σ_d r_d = S · arith_nB           [sum_residues_eq_S_times_nB]
-
-   chained as nA2*S - S ≤ Σ_d r_d = S·arith_nB, hence nA2 ≤ arith_nB+1. *)
-
-Definition is_A2_arith (n : nat) (S0 : Z) (d : delegate_state) : Z :=
-  if Z.geb (Z.modulo (Z.of_nat n * d_stake d) S0 + d_stake d) S0
-  then 1 else 0.
-
-Definition nA2_arith_count (n : nat) (st_clean : state) : Z :=
-  fold_left (fun acc d => acc + is_A2_arith n (total_stake st_clean) d)
-            st_clean 0.
-
-(* Per-d residue lower bound: r_d ≥ S·1{A2} − 1{A2}·s_d.
-   A2-elig branch: r_d ≥ S − s_d (definition).  Non-A2 branch: r_d ≥ 0
-   (Z.mod_pos_bound). *)
-Lemma per_d_residue_ge_A2 : forall (d : delegate_state) (n : nat) (S0 : Z),
-  S0 > 0 -> 0 <= d_stake d ->
-  Z.modulo (Z.of_nat n * d_stake d) S0
-  >= S0 * is_A2_arith n S0 d - is_A2_arith n S0 d * d_stake d.
-Proof.
-  intros d n S0 HS0 Hs. unfold is_A2_arith.
-  destruct (Z.geb (Z.modulo (Z.of_nat n * d_stake d) S0 + d_stake d) S0)
-    eqn:Hcond.
-  - apply Z.geb_le in Hcond. lia.
-  - assert (HS0' : 0 < S0) by lia.
-    pose proof (Z.mod_pos_bound (Z.of_nat n * d_stake d) S0 HS0') as [Hr_lo _].
-    lia.
-Qed.
-
-(* Folded inequality: Σ r_d ≥ S · nA2 − Σ (1{A2}·s_d). *)
-Lemma fold_residues_ge_nA2_S_minus_debt :
-  forall (l : state) (S0 : Z) (n : nat),
-  S0 > 0 ->
-  Forall (fun d => 0 <= d_stake d) l ->
-  fold_left (fun acc d => acc + Z.modulo (Z.of_nat n * d_stake d) S0) l 0
-  >= S0 * fold_left (fun acc d => acc + is_A2_arith n S0 d) l 0
-   - fold_left (fun acc d => acc + is_A2_arith n S0 d * d_stake d) l 0.
-Proof.
-  intros l S0 n HS0 Hnn.
-  induction l as [|d rest IH]; cbn [fold_left]; [lia|].
-  inversion Hnn as [|? ? Hs Hrest]; subst.
-  rewrite (fold_left_add_split
-            (fun d0 => Z.modulo (Z.of_nat n * d_stake d0) S0) rest
-            (0 + Z.modulo (Z.of_nat n * d_stake d) S0)).
-  rewrite (fold_left_add_split
-            (fun d0 => is_A2_arith n S0 d0) rest
-            (0 + is_A2_arith n S0 d)).
-  rewrite (fold_left_add_split
-            (fun d0 => is_A2_arith n S0 d0 * d_stake d0) rest
-            (0 + is_A2_arith n S0 d * d_stake d)).
-  pose proof (per_d_residue_ge_A2 d n S0 HS0 Hs) as Hpd.
-  pose proof (IH Hrest) as Hih.
-  nia.
-Qed.
-
-(* Sum of (1{A2}·s_d) ≤ Σ s_d = total_stake (since 0 ≤ 1{A2} ≤ 1 and s_d ≥ 0). *)
-Lemma fold_A2_stakes_le_total :
-  forall (l : state) (S0 : Z) (n : nat),
-  Forall (fun d => 0 <= d_stake d) l ->
-  fold_left (fun acc d => acc + is_A2_arith n S0 d * d_stake d) l 0
-  <= fold_left (fun acc d => acc + d_stake d) l 0.
-Proof.
-  intros l S0 n Hnn.
-  induction l as [|d rest IH]; cbn [fold_left]; [lia|].
-  inversion Hnn as [|? ? Hs Hrest]; subst.
-  rewrite (fold_left_add_split
-            (fun d0 => is_A2_arith n S0 d0 * d_stake d0) rest
-            (0 + is_A2_arith n S0 d * d_stake d)).
-  rewrite (fold_left_add_split d_stake rest (0 + d_stake d)).
-  pose proof (IH Hrest) as Hih.
-  (* Bound the head's A2*stake contribution by 0 or d_stake d separately,
-     then conclude via Hih and Hs. *)
-  assert (Hbound : is_A2_arith n S0 d * d_stake d <= d_stake d).
-  { unfold is_A2_arith.
-    destruct (Z.geb (Z.modulo (Z.of_nat n * d_stake d) S0 + d_stake d) S0);
-      lia. }
-  assert (Hbound0 : 0 <= is_A2_arith n S0 d * d_stake d).
-  { unfold is_A2_arith.
-    destruct (Z.geb (Z.modulo (Z.of_nat n * d_stake d) S0 + d_stake d) S0);
-      lia. }
-  lia.
-Qed.
-
-Lemma nA2_arith_count_le_nB_plus_1 : forall n st_clean,
-  wf_state st_clean ->
-  nA2_arith_count n st_clean <= arith_nB n st_clean + 1.
-Proof.
-  intros n st_clean Hwf.
-  pose proof (proj1 Hwf) as Hnn.
-  pose proof (proj2 (proj2 Hwf)) as HS0.
-  pose proof (sum_residues_eq_S_times_nB n st_clean Hwf) as Hid.
-  pose proof (fold_residues_ge_nA2_S_minus_debt st_clean
-                (total_stake st_clean) n HS0 Hnn) as Hbd.
-  pose proof (fold_A2_stakes_le_total st_clean (total_stake st_clean) n Hnn)
-    as Hdbt.
-  unfold sum_residues, nA2_arith_count, arith_nB, sum_floors in *.
-  fold (total_stake st_clean) in Hdbt.
-  rewrite Hid in Hbd.
-  (* Abstract the fold_lefts so [nia] sees flat algebra: S>0, S·X≥S·A−AS,
-     AS≤S, |- A ≤ X+1.  Order matters: remember S first, then folds. *)
-  remember (total_stake st_clean) as S0 eqn:HeqS0.
-  remember (fold_left
-              (fun acc d => acc + (Z.of_nat n * d_stake d) / S0) st_clean 0)
-    as Fsum eqn:HeqF.
-  remember (fold_left (fun acc d => acc + is_A2_arith n S0 d) st_clean 0)
-    as Asum eqn:HeqA.
-  remember (fold_left
-              (fun acc d => acc + is_A2_arith n S0 d * d_stake d) st_clean 0)
-    as ASsum eqn:HeqAS.
-  (* Goal: Asum <= (Z.of_nat n - Fsum) + 1
-     Hbd: S0 * (Z.of_nat n - Fsum) >= S0 * Asum - ASsum
-     Hdbt: ASsum <= S0
-     HS0: S0 > 0 *)
-  assert (Hmul : S0 * Asum <= S0 * ((Z.of_nat n - Fsum) + 1)) by nia.
-  apply (Z.mul_le_mono_pos_l _ _ S0); [lia | exact Hmul].
 Qed.
 
 (* =========================================================================
@@ -1739,58 +1385,6 @@ Proof.
   exists w_prev, st_pre. split; [reflexivity | exact Htick_pre].
 Qed.
 
-(* =========================================================================
-   § Strategy #10 — history-aware invariant (Phase 6 step 1, 2026-05-19).
-
-   Re-attack [at_most_one_A2_preservation] by exposing the win history
-   h = [w_0; w_1; ...; w_{n-1}] as a first-class object in the inductive
-   structure.  By Nemkovych, this trace determines [st] fully; the
-   selection-rule dynamics encode constraints on [h] that the summary
-   view [state_at_step n] hides.
-
-   This block is purely additive: existing infrastructure is unchanged.
-   The canonical bridge [history_inv_state] lifts properties between
-   the history view and the [state_at_step] view.
-   ========================================================================= *)
-
-Inductive history_inv (st_clean : state) : list delegate -> state -> Prop :=
-  | hist_genesis :
-      wf_state st_clean ->
-      (forall d, In d st_clean -> d_credit d = 0) ->
-      history_inv st_clean [] st_clean
-  | hist_step : forall h st w st',
-      history_inv st_clean h st ->
-      tick st = Some (w, st') ->
-      history_inv st_clean (h ++ [w]) st'.
-
-(* Genesis wf-state is carried by every history. *)
-Lemma history_inv_wf_clean : forall st_c h st,
-  history_inv st_c h st -> wf_state st_c.
-Proof.
-  induction 1 as [Hwf _ | ? ? ? ? _ IH _]; [exact Hwf | exact IH].
-Qed.
-
-(* Genesis clean-credit condition is carried by every history. *)
-Lemma history_inv_clean : forall st_c h st,
-  history_inv st_c h st -> forall d, In d st_c -> d_credit d = 0.
-Proof.
-  induction 1 as [_ Hclean | ? ? ? ? _ IH _]; [exact Hclean | exact IH].
-Qed.
-
-(* Bridge: a history of length [n] from [st_c] arrives at [state_at_step n st_c]. *)
-Lemma history_inv_state : forall st_c h st,
-  history_inv st_c h st -> st = state_at_step (length h) st_c.
-Proof.
-  induction 1 as [Hwf Hclean | h st w st' Hh IH Htick].
-  - cbn [state_at_step length]. reflexivity.
-  - assert (Hlen : length (h ++ [w]) = S (length h))
-      by (rewrite length_app; cbn [length]; lia).
-    rewrite Hlen.
-    symmetry. eapply state_at_step_succ.
-    + apply (history_inv_wf_clean _ _ _ Hh).
-    + rewrite <- IH. exact Htick.
-Qed.
-
 Lemma is_valid_cycle_entry_unfold :
   forall st,
   is_valid_cycle_entry st ->
@@ -1844,12 +1438,6 @@ Proof.
   rewrite Z.mul_0_l. rewrite Zmod_0_l.
   left. apply Hclean; exact Hd.
 Qed.
-
-(* total_stake is preserved by state_at_step + tick. *)
-Lemma total_stake_state_at_step : forall n st_clean,
-  wf_state st_clean ->
-  total_stake (state_at_step n st_clean) = total_stake st_clean.
-Proof. apply state_at_step_preserves_total_stake. Qed.
 
 (* bracket_inv ⇒ credit_bound_inv.
 
@@ -2173,34 +1761,6 @@ Proof.
       * pose proof (IH d1 d2 d3 Hrest Hd1 Hd2 Hd3 Hne12 Hne13 Hne23). lia.
 Qed.
 
-(* === D-stratification helpers (Phase 6 step 2, 2026-05-19c) ============== *
-   Length preservation under [tick] / [state_at_step], plus length-bound
-   lemmas from distinct [d_id]s and length-2 list decomposition.  Used by
-   [at_most_one_A2_preservation] to close the D = 2 sub-case axiom-free. *)
-
-Lemma tick_preserves_length : forall st w st',
-  tick st = Some (w, st') -> length st' = length st.
-Proof.
-  intros st w st' Htick. unfold tick in Htick.
-  destruct (pick_winner (credit_increment st)) as [winner|] eqn:Hpw;
-    [|discriminate].
-  injection Htick as <- <-.
-  rewrite map_length. apply credit_increment_length.
-Qed.
-
-Lemma state_at_step_preserves_length : forall n st,
-  wf_state st ->
-  length (state_at_step n st) = length st.
-Proof.
-  induction n as [|k IH]; intros st Hwf; [reflexivity|].
-  cbn [state_at_step].
-  destruct (tick st) as [[w st']|] eqn:Htick.
-  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-    rewrite (IH st' Hwf').
-    eapply tick_preserves_length; eauto.
-  - reflexivity.
-Qed.
-
 (* NoDup on d_id makes d_id "injective on st": two elements with same d_id are equal. *)
 Lemma nodup_map_d_id_inj : forall st d1 d2,
   NoDup (map d_id st) ->
@@ -2232,20 +1792,6 @@ Proof.
       exists d'. split; [right; exact Hd'_in|exact Hd'_pos].
 Qed.
 
-(* Dual of [sum_credits_pos_exists]: a list with sum_credits < 0 has at
-   least one negatively-credited element. *)
-Lemma sum_credits_neg_exists : forall l,
-  sum_credits l < 0 -> exists d, In d l /\ d_credit d < 0.
-Proof.
-  induction l as [|d rest IH]; intros Hsum.
-  - cbn in Hsum. unfold sum_credits in Hsum. cbn in Hsum. lia.
-  - rewrite sum_credits_cons in Hsum.
-    destruct (Z_lt_le_dec (d_credit d) 0) as [Hd|Hd].
-    + exists d. split; [left; reflexivity|lia].
-    + assert (Hrest_neg : sum_credits rest < 0) by lia.
-      destruct (IH Hrest_neg) as [d' [Hd'_in Hd'_neg]].
-      exists d'. split; [right; exact Hd'_in|exact Hd'_neg].
-Qed.
 
 (* === List-decomposition helpers (Phase 6 step 3, 2026-05-20 third session). *)
 (* Filter by [d_id ≠ i] is the identity when no element of [l] has id [i]. *)
@@ -2306,58 +1852,6 @@ Proof.
     + cbn [negb].
       rewrite !sum_credits_cons.
       rewrite (IH d Hr_nd Hin). lia.
-Qed.
-
-(* Three-delegate extraction: sum_credits l = c_a + c_b + c_c + sum_credits rest.
-   The [rest] is exhibited as a triple-filter; downstream proofs can characterise
-   its membership via [filter_In] / [filter_nodup_d_id]. *)
-Lemma sum_credits_extract_three :
-  forall l d_a d_b d_c,
-  NoDup (map d_id l) ->
-  In d_a l -> In d_b l -> In d_c l ->
-  d_id d_a <> d_id d_b ->
-  d_id d_a <> d_id d_c ->
-  d_id d_b <> d_id d_c ->
-  exists rest,
-    sum_credits l = d_credit d_a + d_credit d_b + d_credit d_c + sum_credits rest
-    /\ NoDup (map d_id rest)
-    /\ (forall d, In d rest -> In d l).
-Proof.
-  intros l d_a d_b d_c Hnd Hin_a Hin_b Hin_c Hab Hac Hbc.
-  set (rest_a := filter (fun d' => negb (Nat.eqb (d_id d') (d_id d_a))) l).
-  set (rest_ab := filter (fun d' => negb (Nat.eqb (d_id d') (d_id d_b))) rest_a).
-  set (rest := filter (fun d' => negb (Nat.eqb (d_id d') (d_id d_c))) rest_ab).
-  exists rest.
-  split; [|split].
-  - (* Equation. *)
-    rewrite (sum_credits_extract_one l d_a Hnd Hin_a). fold rest_a.
-    assert (Hnd_a : NoDup (map d_id rest_a))
-      by (apply filter_nodup_d_id; exact Hnd).
-    assert (Hin_b_a : In d_b rest_a).
-    { unfold rest_a. apply filter_In. split; [exact Hin_b|].
-      apply negb_true_iff. apply Nat.eqb_neq.
-      intros He. apply Hab. symmetry. exact He. }
-    rewrite (sum_credits_extract_one rest_a d_b Hnd_a Hin_b_a). fold rest_ab.
-    assert (Hnd_ab : NoDup (map d_id rest_ab))
-      by (apply filter_nodup_d_id; exact Hnd_a).
-    assert (Hin_c_ab : In d_c rest_ab).
-    { unfold rest_ab. apply filter_In. split.
-      - unfold rest_a. apply filter_In. split; [exact Hin_c|].
-        apply negb_true_iff. apply Nat.eqb_neq.
-        intros He. apply Hac. symmetry. exact He.
-      - apply negb_true_iff. apply Nat.eqb_neq.
-        intros He. apply Hbc. symmetry. exact He. }
-    rewrite (sum_credits_extract_one rest_ab d_c Hnd_ab Hin_c_ab). fold rest.
-    lia.
-  - (* NoDup on rest. *)
-    apply filter_nodup_d_id. apply filter_nodup_d_id. apply filter_nodup_d_id.
-    exact Hnd.
-  - (* Membership of rest in l. *)
-    intros d Hd.
-    unfold rest in Hd. apply filter_In in Hd. destruct Hd as [Hd _].
-    unfold rest_ab in Hd. apply filter_In in Hd. destruct Hd as [Hd _].
-    unfold rest_a in Hd. apply filter_In in Hd. destruct Hd as [Hd _].
-    exact Hd.
 Qed.
 
 (* The winner's pre-tick (c+s) is ≥ any other delegate's (c+s).
