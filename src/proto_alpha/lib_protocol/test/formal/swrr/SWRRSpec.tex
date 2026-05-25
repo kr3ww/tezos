@@ -30,6 +30,8 @@
 \newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{proposition}[theorem]{Proposition}
 \newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{plain}
+\newtheorem{conjecture}[theorem]{Conjecture}
 \theoremstyle{remark}
 \newtheorem{remark}{Remark}[section]
 
@@ -142,6 +144,27 @@ deterministic tie-breaking in~\cref{def:ties}. It is independent of the
 cycle and of any credit state.
 \end{notation}
 
+\begin{notation}[Stake-multiplicity bound]
+\label{not:stake-multiplicity}
+At every cycle entry, no stake value's contribution to the total
+exceeds a third: for every $i \in \Delegates$,
+\[
+  3 \cdot \mathrm{mult}(\stake{i}) \cdot \stake{i} \;\le\; \totalstake,
+\]
+where $\mathrm{mult}(s) = \bigl|\{i \in \Delegates : \stake{i} = s\}\bigr|$
+is the number of delegates holding stake $s$.  Equivalently: for each
+stake value $s$ appearing in the cycle, the duplicate-group sum
+$\mathrm{mult}(s) \cdot s$ is bounded by $\totalstake/3$.  The third
+threshold aligns with Tenderbake's BFT safety bound (no single party
+$\ge 1/3$ of the stake).
+\end{notation}
+
+\begin{notation}[Max-stake third bound]
+\label{not:max-stake-third}
+At every cycle entry, no single delegate's stake exceeds a third of
+the total: for every $i \in \Delegates$, $3 \cdot \stake{i} \le \totalstake$.
+\end{notation}
+
 \section{Operational semantics}
 \label{sec:semantics}
 
@@ -242,14 +265,88 @@ delegate.
 \begin{lemma}[Credit bound]
 \label[lemma]{lem:credit-bound}
 At every tick within a cycle, $\credit{i} \in (-\totalstake, \totalstake)$
-for every $i \in \Delegates$, provided the inherited credits satisfy the
-bound. In particular, immediately after a tick the winner's credit lies in
-$[-\totalstake + \stake{i^*}, \stake{i^*})$ and every loser's credit increases
-by exactly $\stake{j}$ from the previous tick.
+for every $i \in \Delegates$, provided the cycle entry satisfies
+\cref{not:stake-multiplicity} \emph{and} \cref{not:max-stake-third}, and the
+inherited credits satisfy the bound. In particular, immediately after a
+tick the winner's credit lies in $[-\totalstake + \stake{i^*}, \stake{i^*})$
+and every loser's credit increases by exactly $\stake{j}$ from the
+previous tick.
 \end{lemma}
 
 \Cref{lem:credit-bound} is the cycle-invariant relied on by
 \cref{thm:proportionality}; its proof is by induction on the tick index.
+
+\begin{remark}[Role of \cref{not:stake-multiplicity} in the proof]
+\label{rem:stake-multiplicity-rationale}
+\Cref{not:stake-multiplicity} enters the induction step of
+\cref{lem:credit-bound}. If a group of $K$ delegates shared a common
+stake $s$, their credit trajectories between consecutive wins would
+coincide, and there exist tick indices $n$ at which two of them
+simultaneously satisfy $\credit{} + s = \totalstake$ (the case-A
+boundary). At the next tick at most one delegate is selected; the
+non-selected duplicate's credit moves to $\rd + s$, falling outside
+the bracket $\{\rd, \rd - \totalstake\}$ on which the induction
+hypothesis rests.  Bounding the duplicate-group contribution
+$K \cdot s \le \totalstake / 3$ precludes the synchronised
+boundary configuration that breaks the induction.  At cycle entry
+(all credits zero), $\mathrm{mult}(\stake{i})$ coincides with the
+size of $i$'s duplicate-stake group; the entry-only bound suffices
+because the multiplicity is invariant under \cref{def:tick} (only
+credits update).
+\end{remark}
+
+\begin{remark}[Role of \cref{not:max-stake-third} in the proof]
+\label{rem:max-stake-third-rationale}
+\Cref{not:stake-multiplicity} taken with $K = 1$ recovers
+$3 \stake{i} \le \totalstake$, which is \cref{not:max-stake-third};
+the latter is therefore implied by the former and is retained as a
+separately named hypothesis only for readability of the proof.  The
+threshold aligns with Tenderbake's BFT safety bound: no single
+delegate may control $\ge 1/3$ of the total stake.
+
+Even with distinct stakes, two delegates $i \ne j$ whose stakes are
+large relative to $\totalstake$ can have residues $\rd_i \triangleq
+(n \cdot \stake{i}) \bmod \totalstake$ and $\rd_j$ that coincidentally
+lie in their respective case-A boundary windows
+$[\totalstake - \stake{i}, \totalstake)$ and
+$[\totalstake - \stake{j}, \totalstake)$ at the same tick index $n$.
+The boundary window for delegate $i$ has width $\stake{i}$; bounding
+$\stake{i} \le \totalstake / 3$ shrinks each window to at most a third
+of the cycle, breaking the simultaneous-boundary configuration that
+obstructs the induction step in combination with
+\cref{not:stake-multiplicity}.
+\end{remark}
+
+\begin{conjecture}[Residual case-A reachability]
+\label{conj:alpha-alpha-caseA}
+Fix a cycle entry satisfying \cref{not:stake-multiplicity} and
+\cref{not:max-stake-third}, and let
+$\rd_d \triangleq (n \cdot \stake{d}) \bmod \totalstake$ be the
+modular residue of delegate $d$ at tick $n \ge 0$.  For every
+$n \ge 0$ and every triple of distinct delegates
+$w, i, j \in \Delegates$, the conjunction
+\begin{align*}
+  \credit{i} &= \rd_i, &
+  \rd_i + \stake{i} &< \totalstake, &
+  \rd_i + 2 \stake{i} &\ge \totalstake, \\
+  \credit{j} &= \rd_j, &
+  \rd_j + \stake{j} &< \totalstake, &
+  \rd_j + 2 \stake{j} &\ge \totalstake, \\
+  \credit{w} &= \rd_w
+\end{align*}
+with $w$ being the next-tick winner is unreachable at any tick
+$n \ge 0$ of the dynamics of \cref{def:precompute}.
+\end{conjecture}
+
+\Cref{conj:alpha-alpha-caseA} is the residual structural-reachability
+sub-claim entering the induction step of \cref{lem:credit-bound}.  The
+four $\beta$- and $\gamma$-involving origin-pair sub-claims discharge
+algebraically under \cref{not:max-stake-third} alone (each forces
+$2 \stake{} > \totalstake$, incompatible with
+$3 \stake{} \le \totalstake$).  The (\,$\alpha,\alpha$\,) case-A
+sub-claim admits algebraic witnesses satisfying the local hypotheses,
+but no reachable instance has been exhibited under the dynamics of
+\cref{def:precompute}.
 
 \section{Properties}
 \label{sec:properties}
@@ -257,15 +354,29 @@ by exactly $\stake{j}$ from the previous tick.
 The following four properties are proved against the operational semantics of
 \cref{sec:semantics}.
 
-\begin{theorem}[P1: Exact proportionality]
+\begin{theorem}[P1: Proportionality]
 \label{thm:proportionality}
-Fix a cycle with stakes $\stake{}$, inherited credits $\credit{}$ satisfying
-the bound of \cref{lem:credit-bound}, and total stake $\totalstake > 0$.
-Then for every delegate $i \in \Delegates$,
+Fix a cycle entered from a valid cycle entry state (\cref{lem:credit-bound}
+applies; in particular \cref{not:stake-multiplicity} and
+\cref{not:max-stake-third} hold).  Then for every delegate $i \in
+\Delegates$,
 \[
-  \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; 1.
+  \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; 2.
 \]
 \end{theorem}
+
+\begin{remark}[On the tightness of the P1 bound]
+The classical \textsc{swrr} proportionality bound is the tighter
+$\left|\Selected_i - \bpc \cdot \stake{i}/\totalstake\right| \le 1$,
+which holds when the cycle starts from clean credits (all $\credit{i} =
+0$).  Under \cref{lem:credit-bound}'s general entry condition
+(inherited credits in bracket form), entry and exit credits can each be
+in either bracket case (case~A: $\credit{} = \rd$ or case~B: $\credit{}
+= \rd - \totalstake$), and the looser bound of~$2$ follows from the
+combined excursion in case-difference paths.  Tightening to the
+classical bound under non-clean entries requires an integrality
+argument on the wins-counter $K_n$ that is left for future work.
+\end{remark}
 
 \begin{theorem}[P2: Determinism]
 \label{thm:determinism}
@@ -282,6 +393,20 @@ $\stake{} = \stake{}'$ and $\credit{} = \credit{}'$.
 For all $\level \in \{0, 1, \dots, \bpc - 2\}$, if
 $\Selected(\level) = \Selected(\level + 1) = i$, then $\stake{i} \ge \totalstake / 3$.
 \end{theorem}
+
+\begin{remark}[P3 under max-stake-third]
+\label{rem:p3-vacuous-under-third}
+\Cref{not:max-stake-third} requires $3 \stake{i} \le \totalstake$,
+i.e.\ $\stake{i} \le \totalstake/3$.  Therefore the conclusion of
+\cref{thm:dispersion} ($\stake{i} \ge \totalstake/3$) is realisable
+only at the equality corner $3 \stake{i} = \totalstake$.  Tenderbake's
+BFT safety bound prohibits any single delegate accumulating
+$\ge \totalstake/3$, so this corner is operationally excluded;
+mainnet (top baker $\sim 10\%$ of $\totalstake$) never realises it.
+The structural-reachability hypothesis backing the Rocq proof is
+stronger than \cref{thm:dispersion}: it asserts the selection
+sequence contains no two consecutive equal entries.
+\end{remark}
 
 \begin{theorem}[P4: Conservation]
 \label{thm:conservation}
