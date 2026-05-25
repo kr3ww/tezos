@@ -13,7 +13,7 @@
         delta_d(n) := k_d(n) − ⌊n · s_d / S0⌋
 
     where k_d(n) is the per-delegate win count (Nemkovych structural
-    relation, axiomfree via PhiABound.v's [lookup_credit_state_at_step_clean]).
+    relation, axiomfree via SwrrInfra.v's [lookup_credit_state_at_step_clean]).
 
     Under this reformulation, by Nemkovych
         c_d(n) = n · s_d − k_d(n) · S0 = r_d(n) − delta_d(n) · S0
@@ -48,7 +48,7 @@
       - [stake_div_mod_decomp] (n·s = f·S0 + r identity, axiomfree);
       - [r_residue_bound] (0 ≤ r_d < S0, axiomfree);
       - [lookup_credit_via_delta] (the c_d = r_d − Δ·S0 identity,
-        axiomfree modulo PhiABound's [lookup_credit_state_at_step_clean]).
+        axiomfree modulo SwrrInfra's [lookup_credit_state_at_step_clean]).
 
     Subsequent phases (deferred to later sessions):
       Phase 2 — Δ ≤ 1 + conservation + corollary c_d ≥ -S0.
@@ -63,13 +63,13 @@ From Stdlib Require Import Arith List ZArith Lia Bool.
 
 Import ListNotations.
 
-From SwrrSpec Require Import SwrrSpec PhiABound.
+From SwrrSpec Require Import SwrrSpec SwrrInfra.
 
 Local Open Scope Z_scope.
 
 Section DeltaInv.
 
-(* === Section variables (mirroring SwrrSpec.v / PhiABound.v / StrideInv.v) === *)
+(* === Section variables (mirroring SwrrSpec.v / SwrrInfra.v) === *)
 
 Variable R : Z.
 Hypothesis R_pos : R > 0.
@@ -91,7 +91,7 @@ Hypothesis order_trans :
    [state_at_step order n st_entry].
 
    Since [lookup_stake (state_at_step order n st_entry) i = lookup_stake
-   st_entry i] (PhiABound's [lookup_stake_state_at_step]), the [r_d] and
+   st_entry i] (SwrrInfra's [lookup_stake_state_at_step]), the [r_d] and
    [floor_ideal] computed against [st_entry]'s stake list match the
    values that would be computed against the reachable state. *)
 
@@ -160,7 +160,7 @@ Qed.
    (case-A [c = r], case-B [c = r − S0]) and the win-count formulation
    used here.
 
-   Derived from PhiABound.v's [lookup_credit_state_at_step_clean]
+   Derived from SwrrInfra.v's [lookup_credit_state_at_step_clean]
    (per-delegate Nemkovych under clean genesis), restated in terms of
    [r_residue] and [delta_d].
 
@@ -3011,7 +3011,7 @@ Qed.
      - Loser branch: c_d(S k) = c_d(k) + s_d.  IH gives c_d(k) > −S0
        (strict); [wf_state] gives s_d ≥ 0 → c_d(S k) > −S0 by [lia].
      - Winner branch: c_d(S k) = c_d(k) + s_d − S0.
-       [winner_credit_plus_stake_pos] (PhiABound.v, axiomfree, all-D)
+       [winner_credit_plus_stake_pos] (SwrrInfra.v, axiomfree, all-D)
        gives c_d(k) + s_d > 0 under [sum_credits = 0], which Phase 2.H's
        [sum_credits_state_at_step_clean] provides axiomfree from clean
        genesis → c_d(S k) > −S0 by [lia].
@@ -3154,7 +3154,7 @@ Qed.
 
    The Hypothesis declared inside [Section SWRRSpec] in SwrrSpec.v
    cannot be syntactically replaced in-place: the import direction is
-   [SwrrSpec ← PhiABound ← DeltaInv], so SwrrSpec.v cannot reference
+   [SwrrSpec ← SwrrInfra ← DeltaInv], so SwrrSpec.v cannot reference
    DeltaInv content.  This Theorem lives here in DeltaInv.v and
    provides the EXTERNAL DISCHARGE: callers of [P1_proportionality]
    (and any future consumer that inherits the Section [Hypothesis
@@ -3231,6 +3231,459 @@ Proof.
   apply (credit_bound_inv_at_state_at_step_under_pred n st_entry Hwf Hclean).
   apply (bracket_inv_delta_globally_under_two_preds st_entry Hwf Hclean Hno_T).
   apply (at_most_zero_boundary_globally_axiomfree st_entry Hwf Hclean).
+Qed.
+
+(* =========================================================================
+   PHASE 11 — alternative single-state Hypothesis surface via
+              [at_most_one_above_threshold]                       [cont. 44]
+
+   Architecture.  Phase 10's [credit_bound_discharged] takes
+   [at_most_zero_case_T_globally] as the sole research-grade Prop
+   precondition — a predicate that quantifies over BOTH [n] (every step
+   in the cycle) AND every delegate.  This Phase introduces a strictly
+   more local alternative that quantifies only over delegates within a
+   single state, and proves that the local form composed over all
+   reachable states implies the original [at_most_zero_case_T_globally].
+
+   Structural content.  At any state, define [above threshold] for
+   delegate [d] iff [c_d + s_d >= S0].  The crucial fact (empirically
+   corroborated across all observed reachable trajectories from clean
+   genesis, not yet axiomfree) is: at every reachable state, AT MOST
+   ONE delegate is above threshold — and by [pick_winner_max] that
+   unique delegate (if any) is necessarily the [pick_winner] target.
+
+   The equivalence chain to [at_most_zero_case_T_globally].  Phase 8.4
+   ([winner_delta_eq_0_when_non_winner_delta_0_cross]): if a non-winner
+   is in [Δ=0+cross], the winner is also in [Δ=0+cross].  Both
+   contribute [c + s = r + s >= S0] in the underlying state (with
+   [Δ=0] ⟹ [c = r]).  So if [at_most_one_above_threshold] holds at
+   that state, no non-winner can be in [Δ=0+cross], which is exactly
+   the inductive step needed to preserve [Δ >= 0] forward across tick.
+
+   Audit gain.  The new Hypothesis is:
+     - quantified over a SINGLE n-step state (not over all n);
+     - empirically testable PER-STATE (not per-trajectory);
+     - directly readable as "at most one delegate breaches the
+       single-tick credit ceiling at any reachable moment" — a
+       semantic concept the algorithm enforces by design.
+
+   This is the AXIOMFREE BRIDGE.  The new Hypothesis itself remains
+   research-grade (no axiomfree closure attempted in this Phase), but
+   it provides a strictly cleaner audit surface than Phase 10's
+   [at_most_zero_case_T_globally] (single-state vs trajectory-quantified).
+
+   Architecture:
+     - § 11.1 [at_most_one_above_threshold] — single-state predicate.
+     - § 11.2 [at_most_one_above_threshold_globally] — over all
+                state_at_step n from clean genesis.
+     - § 11.3 [delta_d_ge_0_succ_via_threshold] — per-step preservation
+                lemma (axiomfree contradiction via § 11.1, replacing
+                § 8.6's D ≤ 3 + no_zero_stakes algebra).
+     - § 11.4 [at_most_zero_case_T_globally_via_threshold] — main
+                implication (induction on n + § 11.3).
+     - § 11.5 [credit_bound_discharged_via_threshold] — Phase 10
+                variant consuming the new Hypothesis directly. *)
+
+(* === § 11.1 — single-state predicate =================================== *)
+
+(** At a given state [st], at most one delegate has [c + s >= S0].
+    By [pick_winner_max], that unique delegate (if any) is necessarily
+    the [pick_winner] target.  The single-state form (no quantification
+    over [n]) makes this strictly more local than
+    [at_most_zero_case_T_globally]. *)
+Definition at_most_one_above_threshold (st : state) : Prop :=
+  forall d1 d2,
+    In d1 st -> In d2 st ->
+    d_credit d1 + d_stake d1 >= total_stake st ->
+    d_credit d2 + d_stake d2 >= total_stake st ->
+    d_id d1 = d_id d2.
+
+(* === § 11.2 — global form over reachable states ======================= *)
+
+(** "At every state reachable from [st_entry] via [state_at_step], at
+    most one delegate is above threshold."  This is Phase 11's
+    research-grade Hypothesis surface (single-state, single-tick-local,
+    empirically testable on a per-state basis). *)
+Definition at_most_one_above_threshold_globally (st_entry : state) : Prop :=
+  forall n, at_most_one_above_threshold (state_at_step order n st_entry).
+
+(* === § 11.3 — per-step preservation via the threshold predicate ======== *)
+
+(** Axiomfree analog of § 8.6 [delta_d_ge_0_succ_at_D3]: per-step
+    preservation of [delta_d_ge_0_at] uniformly in D, replacing the
+    D ≤ 3 + no_zero_stakes algebraic contradiction by a direct
+    contradiction via [at_most_one_above_threshold] at the current
+    state.
+
+    Proof strategy.  The same case structure as § 8.6:
+      - winner / non-winner Δ >= 1 / non-winner Δ = 0 + no-cross : close
+        via lia from IH + floor_jump_bound (identical to § 8.6).
+      - non-winner Δ = 0 + cross : § 8.4 extracts a second delegate
+        d_w (the winner) also at Δ = 0 + cross.  Both contribute
+        c (at state_at_step n) + s = r + s >= S0 (with [Δ=0] making
+        [c = r] via [lookup_credit_via_delta]).  So two distinct
+        delegates above threshold at [state_at_step n st_entry] —
+        contradicting [at_most_one_above_threshold]. *)
+Lemma delta_d_ge_0_succ_via_threshold :
+  forall n st_entry,
+    wf_state st_entry ->
+    (forall d', In d' st_entry -> d_credit d' = 0) ->
+    delta_d_ge_0_at n st_entry ->
+    at_most_one_above_threshold (state_at_step order n st_entry) ->
+    delta_d_ge_0_at (S n) st_entry.
+Proof.
+  intros n st_entry Hwf Hclean Hge Hone.
+  unfold delta_d_ge_0_at. intros d Hd.
+  pose proof Hwf as Hwf'. destruct Hwf' as [Hstk_all [Hnd_all Hpos]].
+  rewrite Forall_forall in Hstk_all.
+  assert (Hwf_n : wf_state (state_at_step order n st_entry))
+    by (apply state_at_step_preserves_wf; auto).
+  destruct (tick_some_on_wf order (state_at_step order n st_entry) Hwf_n)
+    as [w [st_next Htick]].
+  rewrite (delta_d_succ_recurrence n st_entry w st_next (d_id d) Hwf Htick).
+  pose proof (floor_jump_bound n st_entry (d_id d) Hpos
+                (lookup_stake_in_range st_entry d Hwf Hd)) as Hfj.
+  pose proof (Hge d Hd) as HΔd.
+  destruct (Nat.eq_dec (d_id d) w) as [Heq|Hne].
+  - (* Winner: Δ_d(n) + 1 - floor_jump >= 0. *)
+    subst w.
+    destruct (Nat.eq_dec (d_id d) (d_id d)) as [_|Hnoteq]; [|contradiction].
+    lia.
+  - (* Non-winner: Δ_d(n) - floor_jump. *)
+    destruct (Nat.eq_dec (d_id d) w) as [Heq|_]; [contradiction|].
+    destruct (Z_le_dec 1 (delta_d n st_entry (d_id d))) as [Hge1|Hlt1].
+    + lia.
+    + assert (HΔd_eq : delta_d n st_entry (d_id d) = 0) by lia.
+      destruct (Z_lt_le_dec (r_residue n st_entry (d_id d)
+                              + lookup_stake st_entry (d_id d))
+                            (total_stake st_entry)) as [Hno_cross|Hcross].
+      * (* No cross: floor_jump = 0, Δ_d(n+1) = 0. *)
+        apply (floor_jump_zero_iff n st_entry (d_id d) Hpos
+                 (lookup_stake_in_range st_entry d Hwf Hd)) in Hno_cross.
+        lia.
+      * (* Cross: derive contradiction via at_most_one_above_threshold
+           at [state_at_step n st_entry]. *)
+        exfalso.
+        assert (Hcross_ge : r_residue n st_entry (d_id d)
+                             + lookup_stake st_entry (d_id d)
+                             >= total_stake st_entry) by lia.
+        (* § 8.4: there exists d_w ∈ st_entry with d_w gagnant à
+                  state_at_step n, Δ_w(n) = 0, et r_w + s_w >= S0. *)
+        destruct (winner_delta_eq_0_when_non_winner_delta_0_cross
+                    n st_entry w st_next d Hwf Hd Hclean Hge HΔd_eq Hcross_ge
+                    Hne Htick)
+          as [d_w [Hd_w_in [Hd_w_id [HΔ_w_eq_0_w Hcross_w_w]]]].
+        (* Convert w to d_id d_w. *)
+        rewrite <- Hd_w_id in HΔ_w_eq_0_w, Hcross_w_w.
+        rewrite (lookup_stake_eq st_entry (d_id d_w) d_w Hwf Hd_w_in eq_refl)
+          in Hcross_w_w.
+        rewrite (lookup_stake_eq st_entry (d_id d) d Hwf Hd eq_refl)
+          in Hcross_ge.
+        assert (Hd_ne_dw : d_id d <> d_id d_w)
+          by (rewrite Hd_w_id; exact Hne).
+        (* Build d_step, d_w_step ∈ state_at_step n st_entry with matching d_ids. *)
+        pose proof (state_at_step_preserves_d_ids order n st_entry Hwf)
+          as Hids.
+        assert (Hd_in_step :
+                  In (d_id d) (map d_id (state_at_step order n st_entry))).
+        { rewrite Hids. apply in_map_iff.
+          exists d; split; [reflexivity|exact Hd]. }
+        apply in_map_iff in Hd_in_step.
+        destruct Hd_in_step as [d_step [Hd_step_id Hd_step_in]].
+        assert (Hd_w_in_step :
+                  In (d_id d_w) (map d_id (state_at_step order n st_entry))).
+        { rewrite Hids. apply in_map_iff.
+          exists d_w; split; [reflexivity|exact Hd_w_in]. }
+        apply in_map_iff in Hd_w_in_step.
+        destruct Hd_w_in_step as [d_w_step [Hd_w_step_id Hd_w_step_in]].
+        (* Both d_step and d_w_step are above threshold at state_at_step n. *)
+        assert (Htot_eq :
+          total_stake (state_at_step order n st_entry) = total_stake st_entry).
+        { apply state_at_step_preserves_total_stake; auto. }
+        assert (Hd_step_ge :
+          d_credit d_step + d_stake d_step >=
+          total_stake (state_at_step order n st_entry)).
+        { rewrite Htot_eq.
+          pose proof (lookup_credit_eq (state_at_step order n st_entry)
+                                        (d_id d_step) d_step
+                                        Hwf_n Hd_step_in eq_refl) as Hlc.
+          rewrite <- Hlc, Hd_step_id.
+          rewrite (lookup_credit_via_delta n st_entry d Hwf Hd Hclean).
+          rewrite HΔd_eq.
+          pose proof (lookup_stake_eq (state_at_step order n st_entry)
+                                       (d_id d_step) d_step
+                                       Hwf_n Hd_step_in eq_refl) as Hls.
+          rewrite <- Hls, Hd_step_id.
+          rewrite (lookup_stake_state_at_step order n st_entry (d_id d) Hwf).
+          rewrite (lookup_stake_eq st_entry (d_id d) d Hwf Hd eq_refl).
+          lia. }
+        assert (Hd_w_step_ge :
+          d_credit d_w_step + d_stake d_w_step >=
+          total_stake (state_at_step order n st_entry)).
+        { rewrite Htot_eq.
+          pose proof (lookup_credit_eq (state_at_step order n st_entry)
+                                        (d_id d_w_step) d_w_step
+                                        Hwf_n Hd_w_step_in eq_refl) as Hlc.
+          rewrite <- Hlc, Hd_w_step_id.
+          rewrite (lookup_credit_via_delta n st_entry d_w Hwf Hd_w_in Hclean).
+          rewrite HΔ_w_eq_0_w.
+          pose proof (lookup_stake_eq (state_at_step order n st_entry)
+                                       (d_id d_w_step) d_w_step
+                                       Hwf_n Hd_w_step_in eq_refl) as Hls.
+          rewrite <- Hls, Hd_w_step_id.
+          rewrite (lookup_stake_state_at_step order n st_entry (d_id d_w) Hwf).
+          rewrite (lookup_stake_eq st_entry (d_id d_w) d_w Hwf Hd_w_in eq_refl).
+          lia. }
+        (* Apply at_most_one_above_threshold at state_at_step n. *)
+        pose proof (Hone d_step d_w_step Hd_step_in Hd_w_step_in
+                         Hd_step_ge Hd_w_step_ge) as Hid_eq.
+        rewrite Hd_step_id, Hd_w_step_id in Hid_eq.
+        contradiction.
+Qed.
+
+(* === § 11.4 — main implication theorem ================================ *)
+
+(** Phase 11 headline.  [at_most_one_above_threshold_globally] implies
+    [at_most_zero_case_T_globally] axiomfree, uniformly in D, without
+    [no_zero_stakes_at].  Induction on n with base case via
+    [delta_d_clean_genesis] and step case via § 11.3. *)
+Theorem at_most_zero_case_T_globally_via_threshold :
+  forall st_entry,
+    wf_state st_entry ->
+    (forall d, In d st_entry -> d_credit d = 0) ->
+    at_most_one_above_threshold_globally st_entry ->
+    at_most_zero_case_T_globally st_entry.
+Proof.
+  intros st_entry Hwf Hclean Hone.
+  unfold at_most_zero_case_T_globally.
+  assert (Hge : forall n, delta_d_ge_0_at n st_entry).
+  { induction n as [|k IH].
+    - intros d _. rewrite delta_d_clean_genesis. lia.
+    - apply (delta_d_ge_0_succ_via_threshold k st_entry Hwf Hclean IH).
+      apply Hone. }
+  intros n d Hd. apply (Hge n d Hd).
+Qed.
+
+(* === § 11.5 — Phase 10 variant consuming the threshold predicate ====== *)
+
+(** Closed-form variant of Phase 10 [credit_bound_discharged] taking
+    [at_most_one_above_threshold_globally] directly.  Pure composition
+    of Phase 11.4 with Phase 10. *)
+Theorem credit_bound_discharged_via_threshold :
+  forall st_entry,
+    is_valid_cycle_entry order st_entry ->
+    (forall d, In d st_entry -> d_credit d = 0) ->
+    at_most_one_above_threshold_globally st_entry ->
+    forall st,
+      reachable_in_cycle order st_entry st ->
+      credit_bound_inv st.
+Proof.
+  intros st_entry Hentry Hclean Hone st Hreach.
+  assert (Hwf : wf_state st_entry)
+    by (eapply is_valid_cycle_entry_wf; eassumption).
+  apply (credit_bound_discharged st_entry Hentry Hclean
+           (at_most_zero_case_T_globally_via_threshold
+              st_entry Hwf Hclean Hone)
+           st Hreach).
+Qed.
+
+(* =========================================================================
+   PHASE 12 — Reverse direction: [at_most_zero] ⟹ [at_most_one]
+                                                              [cont. 44]
+
+   Phase 11.4 established [at_most_one_above_threshold_globally] ⟹
+   [at_most_zero_case_T_globally] axiomfree.  Phase 12 establishes the
+   converse axiomfree, completing the iff.  Result: the two
+   research-grade Hypothesis surfaces (Phase 9's
+   [at_most_zero_case_T_globally] and Phase 11's
+   [at_most_one_above_threshold_globally]) are STRICTLY EQUIVALENT
+   axiomfree from clean genesis.
+
+   Proof strategy.  Take two delegates d1, d2 ∈ state_at_step n
+   with [c + s ≥ S0] each and [d_id d1 ≠ d_id d2].  Bridge to
+   [d1_orig], [d2_orig ∈ st_entry] via [state_at_step_preserves_d_ids].
+   Under [at_most_zero] ([Δ ≥ 0]) + [delta_d_upper_bound] ([Δ ≤ 1]) +
+   [r_residue_bound] (r ∈ [0, S0)) + [d_stake_le_total] (s ≤ S0),
+   force [Δ_orig_i = 0] for both (since [Δ = 1] would need
+   [r + s ≥ 2·S0] which is algebraically impossible).  At [Δ = 0],
+   [c + s ≥ S0] gives cross [r + s ≥ S0].  The tick winner is unique
+   ([tick_some_on_wf]); at most one of [d1_orig, d2_orig] is the
+   winner.  The non-winner satisfies [delta_d (S n) = 0 + 0 -
+   floor_jump n = -1] via [delta_d_succ_recurrence] +
+   [floor_jump_one_iff], contradicting [at_most_zero] applied to
+   step (S n).
+
+   Architecture:
+     - § 12.1 [at_most_zero_case_T_globally_implies_at_most_one] —
+                main reverse-direction theorem.
+     - § 12.2 [at_most_one_above_threshold_globally_iff_at_most_zero] —
+                iff corollary combining Phase 11.4 + § 12.1.
+
+   Audit interpretation.  Cont. 44 introduced Phase 11 as an
+   alternative Hypothesis surface for [credit_bound_discharged].
+   Phase 12 confirms that the choice is purely a presentation
+   choice: the two surfaces have identical formal strength under
+   clean genesis + wf.  A future axiomfree closure of either one
+   axiomfree-discharges the other for free. *)
+
+(* === § 12.1 — Reverse direction theorem =============================== *)
+
+(** [at_most_zero_case_T_globally] implies [at_most_one_above_threshold_
+    globally] axiomfree.  Uniform in D, no [no_zero_stakes_at], no
+    [max_stake_third_bound] (the algebraic step [Δ = 1 → r + s ≥ 2·S0]
+    impossible already from r < S0 + s ≤ S0). *)
+Theorem at_most_zero_case_T_globally_implies_at_most_one :
+  forall st_entry,
+    wf_state st_entry ->
+    (forall d, In d st_entry -> d_credit d = 0) ->
+    at_most_zero_case_T_globally st_entry ->
+    at_most_one_above_threshold_globally st_entry.
+Proof.
+  intros st_entry Hwf Hclean Hno_T n.
+  unfold at_most_one_above_threshold.
+  intros d1 d2 Hd1_in Hd2_in Hd1_ge Hd2_ge.
+  destruct (Nat.eq_dec (d_id d1) (d_id d2)) as [Heq|Hne]; [exact Heq|exfalso].
+  pose proof Hwf as Hwf'. destruct Hwf' as [Hstk_all [Hnd_all Hpos]].
+  rewrite Forall_forall in Hstk_all.
+  assert (Hwf_n : wf_state (state_at_step order n st_entry))
+    by (apply state_at_step_preserves_wf; auto).
+  pose proof (state_at_step_preserves_d_ids order n st_entry Hwf) as Hids.
+  assert (Htot_eq :
+    total_stake (state_at_step order n st_entry) = total_stake st_entry).
+  { apply state_at_step_preserves_total_stake; auto. }
+  (* Bridge d1, d2 ∈ state_at_step to d1_orig, d2_orig ∈ st_entry. *)
+  assert (Hd1_id_in : In (d_id d1) (map d_id st_entry)).
+  { rewrite <- Hids. apply in_map_iff.
+    exists d1; split; [reflexivity|exact Hd1_in]. }
+  apply in_map_iff in Hd1_id_in.
+  destruct Hd1_id_in as [d1_orig [Hd1_orig_id Hd1_orig_in]].
+  assert (Hd2_id_in : In (d_id d2) (map d_id st_entry)).
+  { rewrite <- Hids. apply in_map_iff.
+    exists d2; split; [reflexivity|exact Hd2_in]. }
+  apply in_map_iff in Hd2_id_in.
+  destruct Hd2_id_in as [d2_orig [Hd2_orig_id Hd2_orig_in]].
+  assert (Hne_orig : d_id d1_orig <> d_id d2_orig)
+    by (rewrite Hd1_orig_id, Hd2_orig_id; exact Hne).
+  (* Translate Hd1_ge to [r + s - Δ·S0 ≥ S0] form for d1_orig. *)
+  assert (Hge_orig_1 :
+    r_residue n st_entry (d_id d1_orig) + d_stake d1_orig
+    - delta_d n st_entry (d_id d1_orig) * total_stake st_entry
+    >= total_stake st_entry).
+  { rewrite Htot_eq in Hd1_ge.
+    pose proof (lookup_credit_eq (state_at_step order n st_entry)
+                                  (d_id d1) d1
+                                  Hwf_n Hd1_in eq_refl) as Hlc1.
+    pose proof (lookup_stake_eq (state_at_step order n st_entry)
+                                 (d_id d1) d1
+                                 Hwf_n Hd1_in eq_refl) as Hls1.
+    rewrite <- Hlc1, <- Hls1 in Hd1_ge.
+    rewrite <- Hd1_orig_id in Hd1_ge.
+    rewrite (lookup_credit_via_delta n st_entry d1_orig Hwf Hd1_orig_in Hclean)
+      in Hd1_ge.
+    rewrite (lookup_stake_state_at_step order n st_entry (d_id d1_orig) Hwf)
+      in Hd1_ge.
+    rewrite (lookup_stake_eq st_entry (d_id d1_orig) d1_orig
+                              Hwf Hd1_orig_in eq_refl)
+      in Hd1_ge.
+    lia. }
+  assert (Hge_orig_2 :
+    r_residue n st_entry (d_id d2_orig) + d_stake d2_orig
+    - delta_d n st_entry (d_id d2_orig) * total_stake st_entry
+    >= total_stake st_entry).
+  { rewrite Htot_eq in Hd2_ge.
+    pose proof (lookup_credit_eq (state_at_step order n st_entry)
+                                  (d_id d2) d2
+                                  Hwf_n Hd2_in eq_refl) as Hlc2.
+    pose proof (lookup_stake_eq (state_at_step order n st_entry)
+                                 (d_id d2) d2
+                                 Hwf_n Hd2_in eq_refl) as Hls2.
+    rewrite <- Hlc2, <- Hls2 in Hd2_ge.
+    rewrite <- Hd2_orig_id in Hd2_ge.
+    rewrite (lookup_credit_via_delta n st_entry d2_orig Hwf Hd2_orig_in Hclean)
+      in Hd2_ge.
+    rewrite (lookup_stake_state_at_step order n st_entry (d_id d2_orig) Hwf)
+      in Hd2_ge.
+    rewrite (lookup_stake_eq st_entry (d_id d2_orig) d2_orig
+                              Hwf Hd2_orig_in eq_refl)
+      in Hd2_ge.
+    lia. }
+  (* Force Δ_d1_orig(n) = 0 via at_most_zero + delta_d_upper_bound + r < S0 + s ≤ S0. *)
+  pose proof (Hno_T n d1_orig Hd1_orig_in) as HΔ_1_ge.
+  pose proof (delta_d_upper_bound n st_entry Hwf Hclean d1_orig Hd1_orig_in)
+    as HΔ_1_le.
+  pose proof (r_residue_bound n st_entry (d_id d1_orig) Hpos) as Hr_1.
+  pose proof (d_stake_le_total st_entry d1_orig Hwf Hd1_orig_in) as Hs_1_le.
+  pose proof (Hstk_all d1_orig Hd1_orig_in) as Hs_1_nn.
+  assert (HΔ_1_eq : delta_d n st_entry (d_id d1_orig) = 0) by nia.
+  pose proof (Hno_T n d2_orig Hd2_orig_in) as HΔ_2_ge.
+  pose proof (delta_d_upper_bound n st_entry Hwf Hclean d2_orig Hd2_orig_in)
+    as HΔ_2_le.
+  pose proof (r_residue_bound n st_entry (d_id d2_orig) Hpos) as Hr_2.
+  pose proof (d_stake_le_total st_entry d2_orig Hwf Hd2_orig_in) as Hs_2_le.
+  pose proof (Hstk_all d2_orig Hd2_orig_in) as Hs_2_nn.
+  assert (HΔ_2_eq : delta_d n st_entry (d_id d2_orig) = 0) by nia.
+  (* Cross at both. *)
+  assert (Hcross_1 :
+    r_residue n st_entry (d_id d1_orig) + d_stake d1_orig
+    >= total_stake st_entry) by (rewrite HΔ_1_eq in Hge_orig_1; lia).
+  assert (Hcross_2 :
+    r_residue n st_entry (d_id d2_orig) + d_stake d2_orig
+    >= total_stake st_entry) by (rewrite HΔ_2_eq in Hge_orig_2; lia).
+  (* Get tick winner. *)
+  destruct (tick_some_on_wf order (state_at_step order n st_entry) Hwf_n)
+    as [w [st_next Htick]].
+  (* At most one of d1_orig, d2_orig is the winner. *)
+  destruct (Nat.eq_dec (d_id d1_orig) w) as [Heq_w1|Hne_w1].
+  - (* d1_orig is the winner ⟹ d2_orig is non-winner. *)
+    assert (Hne_w2 : d_id d2_orig <> w)
+      by (rewrite <- Heq_w1; congruence).
+    (* Compute Δ_d2_orig(n+1) = -1. *)
+    pose proof (lookup_stake_in_range st_entry d2_orig Hwf Hd2_orig_in)
+      as Hs_2_range.
+    pose proof (floor_jump_one_iff n st_entry (d_id d2_orig) Hpos Hs_2_range)
+      as Hfj_iff_2.
+    rewrite (lookup_stake_eq st_entry (d_id d2_orig) d2_orig Hwf Hd2_orig_in eq_refl)
+      in Hfj_iff_2.
+    assert (Hfj_2 : floor_jump n st_entry (d_id d2_orig) = 1)
+      by (apply Hfj_iff_2; exact Hcross_2).
+    pose proof (delta_d_succ_recurrence n st_entry w st_next (d_id d2_orig)
+                                          Hwf Htick) as Hrec.
+    destruct (Nat.eq_dec (d_id d2_orig) w) as [Heq|_]; [contradiction|].
+    rewrite HΔ_2_eq, Hfj_2 in Hrec.
+    pose proof (Hno_T (S n) d2_orig Hd2_orig_in) as HΔ_2_ge_Sn. lia.
+  - (* d1_orig is a non-winner. *)
+    pose proof (lookup_stake_in_range st_entry d1_orig Hwf Hd1_orig_in)
+      as Hs_1_range.
+    pose proof (floor_jump_one_iff n st_entry (d_id d1_orig) Hpos Hs_1_range)
+      as Hfj_iff_1.
+    rewrite (lookup_stake_eq st_entry (d_id d1_orig) d1_orig Hwf Hd1_orig_in eq_refl)
+      in Hfj_iff_1.
+    assert (Hfj_1 : floor_jump n st_entry (d_id d1_orig) = 1)
+      by (apply Hfj_iff_1; exact Hcross_1).
+    pose proof (delta_d_succ_recurrence n st_entry w st_next (d_id d1_orig)
+                                          Hwf Htick) as Hrec.
+    destruct (Nat.eq_dec (d_id d1_orig) w) as [Heq|_]; [contradiction|].
+    rewrite HΔ_1_eq, Hfj_1 in Hrec.
+    pose proof (Hno_T (S n) d1_orig Hd1_orig_in) as HΔ_1_ge_Sn. lia.
+Qed.
+
+(* === § 12.2 — Iff corollary =========================================== *)
+
+(** The two research-grade Hypothesis surfaces are strictly equivalent
+    axiomfree under clean genesis + wf.  Audit consequence: choosing
+    Phase 9's [at_most_zero_case_T_globally] vs Phase 11's
+    [at_most_one_above_threshold_globally] is a presentation choice;
+    formal closure cost is identical. *)
+Theorem at_most_one_above_threshold_globally_iff_at_most_zero_case_T :
+  forall st_entry,
+    wf_state st_entry ->
+    (forall d, In d st_entry -> d_credit d = 0) ->
+    (at_most_one_above_threshold_globally st_entry
+     <-> at_most_zero_case_T_globally st_entry).
+Proof.
+  intros st_entry Hwf Hclean. split.
+  - apply at_most_zero_case_T_globally_via_threshold; auto.
+  - apply at_most_zero_case_T_globally_implies_at_most_one; auto.
 Qed.
 
 End DeltaInv.

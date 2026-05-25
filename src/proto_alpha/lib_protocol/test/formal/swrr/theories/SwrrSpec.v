@@ -1583,7 +1583,7 @@ Proof.
 Qed.
 
 (* The winner's pre-tick (c + s) is strictly positive (under sum_credits=0
-   and wf-state).  Externally referenced by StrideInv.v. *)
+   and wf-state).  Used by DeltaInv § 9.6.1 ([credit_strict_lower]). *)
 Lemma winner_credit_plus_stake_pos :
   forall st w st',
   wf_state st ->

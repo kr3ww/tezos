@@ -1,6 +1,5 @@
 -R theories SwrrSpec
 theories/SwrrSpec.v
-theories/PhiABound.v
+theories/SwrrInfra.v
 theories/DeltaInv.v
-theories/StrideInv.v
 theories/SwrrExtraction.v

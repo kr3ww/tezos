@@ -68,9 +68,11 @@ Assumptions the conformance chain rests on:
   below).  Residual reachability claims live as explicit Section
   Hypotheses: `credit_bound` (uniform-D, F-02, replacing the retired
   W1/W2-narrowed `alpha_alpha_caseA_combinatorial_narrow` 2026-05-24
-  cont. 41), `no_consecutive_repeats` (F-03), and
-  `stride_inv_winner_loser_residual` (F-05 path 1,
-  reachability-keyed).  P1's bound was loosened from `≤ 1` to `≤ 2`
+  cont. 41) and `no_consecutive_repeats` (F-03).  (The earlier F-05
+  path 1 alternative chain `stride_inv_credit_bound` via Waldspurger
+  stride-INV was retired 2026-05-25 cont. 44 as logically redundant
+  to F-02; see cont. 44 §StrideInv cleanup below.)  P1's bound was
+  loosened from `≤ 1` to `≤ 2`
   to match the provable bound under non-clean cycle entry; the
   tighter classical bound is left as future work.  Harness
   scaffolding IN PROGRESS.
@@ -1127,6 +1129,243 @@ Assumptions the conformance chain rests on:
   Doc-sync (this session): DIVERGENCE_FINDINGS.md §F-02 +
   STATUS.md cont. 43 entries (this block) + FILES.md LoC refresh
   (DeltaInv.v 2717 → 3236, SwrrSpec.v 1859 → 1886).
+
+  Session 2026-05-25 (cont. 44 — DeltaInv Phase 11 alternative
+  Hypothesis surface).  One commit (`6ed8222cbd`), one file:
+  DeltaInv.v 3236 → 3490 LoC (+254).
+
+  Motivation.  Phase 10's `credit_bound_discharged` takes
+  `at_most_zero_case_T_globally` as the sole research-grade Prop
+  precondition — a predicate quantifying over BOTH `n` (every step
+  in the cycle) AND every delegate.  Cont. 44 explores whether a
+  strictly more local Hypothesis can deliver the same conclusion
+  axiomfree, improving the audit surface without changing the
+  closure cost.
+
+  Pre-attempt analysis (this session, no code).  Re-derived the
+  algebraic obstacle of Phase 8.6 from first principles + the full
+  constraint cluster (A structural givens, B preconditions, C
+  axiomfree state-level facts, D bad-case deductions).  Two new
+  facts emerged for the record:
+    - **D ≥ 3 is forced uniformly** by B4 `max_stake_third_bound`
+      (composition of B1 `is_valid_cycle_entry` via
+      `stake_multiplicity_bound_implies_max_stake_third_bound`)
+      + A5 `Σ s = S0`.  So the effective regime for cont. 44 is
+      D ≥ 4 (D = 3 already closed by Phase 8.6).
+    - **m_1nc ≥ K ≥ 2** in the bad case at any D ≥ 4: combining
+      strict C5 (c > −S0) with `Σ c_post = S0` + the pointwise
+      lower bound `1 − S0` on c_post for delegates at Δ=1+no-cross
+      under no_zero_stakes.  Not landed as a standalone Lemma
+      (subsumed by Phase 11's contradiction route).
+
+  Dual analysis of § 9.6.1 vs the target `c < S0`.  Identified the
+  exact asymmetry: § 9.6.1 closes `c > −S0` strict uniformly via
+  `winner_credit_plus_stake_pos` on the winner branch.  The dual
+  `c < S0` strict would need `loser_credit_plus_stake_lt_S0`, which
+  does not exist axiomfree: the credit-priority mechanism's argmax
+  selection bounds the winner from below, but there is no
+  corresponding argmin bound on losers.  This asymmetry is
+  intrinsic to SWRR's dynamics, not a presentation artefact.
+
+  Cycle-periodicity angle (F-05) ruled out.  Even as a Hypothesis,
+  state_at_step S0 = st_entry constrains the orbit's CLOSURE but
+  not its INTERIOR.  No axiomfree path from cycle-periodicity to
+  inner-cycle Δ ≥ 0.  Trade-off would be Hypothesis-for-Hypothesis
+  of equivalent research grade.
+
+  Phase 11 landing (five Qed results, all "Closed under the global
+  context"):
+    - § 11.1 [at_most_one_above_threshold] — single-state predicate.
+      "At most one delegate has c + s ≥ S0".  By pick_winner_max
+      that unique delegate (if any) is the tick winner.
+    - § 11.2 [at_most_one_above_threshold_globally] — over all
+      [state_at_step n st_entry].  This is Phase 11's research-grade
+      Hypothesis surface: single-state, single-tick-local,
+      empirically testable per-state (not per-trajectory).
+    - § 11.3 [delta_d_ge_0_succ_via_threshold] — per-step preservation
+      lemma adapted from § 8.6's structure.  Replaces § 8.6's
+      D ≤ 3 + no_zero_stakes algebraic contradiction (Σ lb ≤ Σ c_post
+      forced to S0 with K ≥ 2) by a direct contradiction via
+      § 11.1 applied to [state_at_step n st_entry].  Bridge from
+      st_entry to state_at_step n uses
+      [state_at_step_preserves_d_ids] + [lookup_credit_eq] +
+      [lookup_credit_via_delta] + [lookup_stake_state_at_step].
+    - § 11.4 [at_most_zero_case_T_globally_via_threshold] — main
+      implication.  Axiomfree, **uniform in D**, **without
+      no_zero_stakes_at**.  Induction on n + base case via
+      [delta_d_clean_genesis] + step case via § 11.3.
+    - § 11.5 [credit_bound_discharged_via_threshold] — Phase 10
+      variant consuming the new Hypothesis directly.  Pure
+      composition of § 11.4 with Phase 10.2.
+
+  Post-Section type confirms (`Check
+  at_most_zero_case_T_globally_via_threshold`):
+    forall order st_entry,
+      wf_state st_entry ->
+      (forall d, In d st_entry -> d_credit d = 0) ->
+      at_most_one_above_threshold_globally order st_entry ->
+      at_most_zero_case_T_globally order st_entry.
+
+  No Section Hypothesis baked into the post-Section type beyond the
+  new explicit `at_most_one_above_threshold_globally` Prop premise.
+  Per [[feedback-print-assumptions-section-pitfall]]: `Print
+  Assumptions` says "Closed under the global context" for all three
+  new Qed results.
+
+  Audit gain.  The new Hypothesis is:
+    - quantified over a SINGLE n-step state (not over all n);
+    - empirically testable PER-STATE (not per-trajectory);
+    - directly readable as "at most one delegate breaches the
+      single-tick credit ceiling at any reachable moment" — a
+      semantic concept the credit-priority mechanism enforces
+      by design.
+
+  Phase 10 unchanged.  The two Hypothesis surfaces cohabit: callers
+  may instantiate `credit_bound_discharged` with either
+  `at_most_zero_case_T_globally` (Phase 9 trajectory-quantified
+  surface) or `at_most_one_above_threshold_globally` (Phase 11
+  single-state surface).
+
+  No empirical sweep landed for `at_most_one_above_threshold`
+  per-state validation (deferred — straightforward to script if
+  needed).  Working-tree screens `at_most_one_stage1_screen.ml` +
+  `credit_neg_s0_screen.ml` remain working-tree per SWRR no-push
+  directive.  Per [[feedback-d-stratification-non-converging]]:
+  no D-stratification.  Zero `Admitted`, zero `admit`.
+
+  Phase 12 — reverse direction + iff equivalence (same session).
+  DeltaInv.v 3490 → 3689 LoC (+199).  Three angles (stride_inv
+  composition, backward induction, sharper algebraic lb) for
+  axiomfree closure of `at_most_one_above_threshold_globally`
+  ruled out analytically — all bute on the same structural-
+  reachability content as `at_most_zero_case_T_globally` (CE at
+  D=4 S0=10 stakes (3,3,3,1) credits (8,8,−9,−7) verifies the
+  local Lemma is false; not reachable from clean genesis but
+  algebraically consistent under wf + Σc=0 + B4 strict + C5
+  strict + stride_inv).  The right move was the REVERSE direction:
+
+    - § 12.1 [at_most_zero_case_T_globally_implies_at_most_one] —
+              axiomfree, uniform in D, no [no_zero_stakes_at], no
+              [max_stake_third_bound] needed (the algebraic step
+              [Δ = 1 → r + s ≥ 2·S0] impossible already from
+              [r < S0] + [s ≤ S0]).  Proof: bridge state_at_step
+              to st_entry via [state_at_step_preserves_d_ids]; force
+              [Δ = 0] for both above-threshold delegates via
+              [at_most_zero] + [delta_d_upper_bound] + [r_residue_
+              bound] + [d_stake_le_total]; one of them is a
+              non-winner; [delta_d_succ_recurrence] +
+              [floor_jump_one_iff] give [delta_d (S n) = −1];
+              contradicts [at_most_zero] at step (S n).
+    - § 12.2 [at_most_one_above_threshold_globally_iff_at_most_
+              zero_case_T] — iff combining Phase 11.4 + § 12.1.
+
+  Both report "Closed under the global context"; post-Section type
+  shows no Section Hypothesis baked in.
+
+  Audit interpretation.  Cont. 44 introduced Phase 11 as an
+  alternative Hypothesis surface for credit_bound_discharged.
+  Phase 12 confirms that the choice is **purely a presentation
+  choice**: the two surfaces (`at_most_zero_case_T_globally` and
+  `at_most_one_above_threshold_globally`) have strictly identical
+  formal strength under clean genesis + wf.  Future axiomfree
+  closure of either one axiomfree-discharges the other for free.
+  Phase 11's audit advantage (single-state, per-state-testable)
+  is therefore "free" — no formal cost.
+
+  Doc-sync (this session, post-Phase 12): FILES.md (header date,
+  DeltaInv.v row 3490 → 3689, total LoC 8069 → 8268) + STATUS.md
+  cont. 44 entry (this block + Phase 12 sub-section).
+
+  PhiABound cleanup (same session).  Removed dead Σc² Option B chain
+  per cont. 41 deferred-cleanup note: refuted Section `Hypothesis
+  sigma_csq_sublevel_set` (R-02 — 3561 violations of Δ(Σc²) ≤ 0 in
+  per-tick conditional sweep, see findings/DIVERGENCE_FINDINGS.md
+  §R-02) + 12 gated theorems (sum_csquared_credit_increment,
+  sum_csquared_deduct_winner, sum_csquared_post_tick_decomp,
+  two_sum_cross_cs_le, neg_two_sum_cross_cs_le,
+  tick_sum_csquared_jump_bound, is_valid_cycle_entry_sum_credits_zero,
+  sum_csquared_valid_entry_bound, sum_csquared_reachable_bound,
+  phi_a_bound, credit_bound_via_phi_a, P1_proportionality_via_phi_a)
+  + B = sum_cross_cs infrastructure (sum_cross_cs_*, sum_sq_stakes_*,
+  tick_sum_cross_cs_delta, sum_cross_cs_state_at_step_general,
+  sum_cross_cs_nemkovych).  PhiABound.v 1467 → 697 LoC (−770).
+
+  Salvaged for downstream consumers: `winner_credit_plus_stake_pos`,
+  `lookup_credit_state_at_step_clean`, `lookup_stake_state_at_step`,
+  `d_stake_le_total`, `wf_state_stakes_nonneg`, `stake_weighted_wins`
+  Fixpoint, `stake_weighted_wins_via_lookup`, `win_count` Definition +
+  helpers, plus the Σc² primitive defs as building blocks.
+
+  Post-cleanup verification.  `make -f Makefile.coq` clean rebuild.
+  `Print Assumptions` on key downstream theorems (credit_bound_
+  discharged, credit_bound_discharged_via_threshold,
+  at_most_one_above_threshold_globally_iff_at_most_zero_case_T,
+  credit_strict_lower, winner_credit_plus_stake_pos, lookup_credit_
+  state_at_step_clean, lookup_stake_state_at_step) all report
+  "Closed under the global context".  Hypothesis surface: 7 Section
+  Hypotheses (R_pos + 4×order_*, credit_bound F-02, no_consecutive_
+  repeats F-03) + `stride_inv_winner_loser_residual` on StrideInv
+  parallel chain.  The R-02 refuted Hypothesis is now gone.
+
+  Project-wide LoC: 8268 → 7498 (−770).  Net cont. 44 LoC change
+  (cleanup + Phase 11 + Phase 12 + doc-sync): +254 - 770 + 199 = −317
+  (net reduction with axiomfree gain).
+
+  StrideInv cleanup (same session).  Removed `theories/StrideInv.v`
+  entirely (1166 LoC) along with its `_CoqProject` entry.  Rationale:
+  StrideInv.v provided an alternative chain to `credit_bound_inv` via
+  Waldspurger stride scheduling (F-05 path 1), gated on Section
+  `Hypothesis stride_inv_credit_bound` — but that Hypothesis is
+  LOGICALLY EQUIVALENT to F-02 `credit_bound` (per StrideInv.v:82-88
+  comment), so the chain adds no new research-grade content beyond
+  F-02.  Its conclusion `|c_d| ≤ (D−2)·s_d + S0` is non-strict —
+  strictly weaker than DeltaInv Phase 10's `|c_d| < S0` strict.  Net:
+  redundant alternative path, removed for clarity.
+
+  Cleanup details:
+    - Deleted `theories/StrideInv.v` (1166 LoC).
+    - Removed `theories/StrideInv.v` entry from `_CoqProject`.
+    - Updated 2 informational references in `theories/SwrrSpec.v`
+      (line 1586 winner_credit_plus_stake_pos doc-comment) and
+      `theories/DeltaInv.v` (line 72 Section variables doc-comment).
+
+  Hypothesis surface AFTER StrideInv removal: 6 Section Hypotheses
+  total (R_pos + 4×order_*, credit_bound F-02, no_consecutive_repeats
+  F-03).  F-05 path 1 `stride_inv_credit_bound` is gone from Rocq;
+  the F-05 cycle-periodicity observation remains documented in
+  `findings/DIVERGENCE_FINDINGS.md` §F-05 as an open structural
+  observation (no Rocq materialization).
+
+  Project-wide LoC: 7498 → 6332 (−1166 from StrideInv removal).
+  Total cont. 44 LoC delta: +254 + 199 − 770 − 1166 = −1483
+  (huge net reduction, with axiomfree gain via Phase 11 + Phase 12).
+
+  PhiABound → SwrrInfra rename + content cleanup (same session).
+  After the Σc² Option B chain removal + StrideInv retirement, ~80%
+  of PhiABound.v became orphan (max_c / min_c / phi_a + 8 fold
+  helpers + 2 member lemmas + 2 const lemmas; sum_credits_pos_when_
+  all_pos + sum_credits_neg_when_all_neg + min/max_c_le/ge_zero_when_
+  sum_zero; c_squared + sum_csquared + 6 supporting lemmas;
+  sum_sq_stakes + sum_cross_cs + helpers + wf_state_stakes_nonneg;
+  stake_weighted_wins Fixpoint + fold_right_lookup_stake_ext +
+  stake_weighted_wins_via_lookup).  All removed; file renamed
+  PhiABound.v → SwrrInfra.v (697 → 265 LoC, −432 additional).
+
+  Post-rename surviving content (axiomfree primitives required by
+  DeltaInv): total_stake_nonneg, d_stake_le_total_of_forall,
+  d_stake_le_total; not_forall_implies_exists_neg, sum_credits_nonpos_
+  when_all_nonpos, sum_credits_pos_implies_exists_pos; winner_credit_
+  plus_stake_pos; win_count + win_count_nonneg; lookup_stake_state_at_
+  step; lookup_credit_state_at_step_clean.  File header rewritten;
+  Section name PhiABound → SwrrInfra; DeltaInv.v Require Import +
+  6 comment references updated; _CoqProject updated.
+
+  Build verification: rocq makefile -f _CoqProject -o Makefile.coq
+  + make -f Makefile.coq clean.  All 4 remaining theories compile.
+
+  Final SWRR Rocq LoC: 6332 → 5900 (−432).  Total cont. 44 delta:
+  +254 + 199 − 770 − 1166 − 432 = −1915 net (with axiomfree gain
+  via Phase 11 + Phase 12 iff).
 
 ## Test intensity
 

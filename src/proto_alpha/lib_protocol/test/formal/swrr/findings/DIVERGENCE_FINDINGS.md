@@ -286,6 +286,84 @@ sweep (`experiments/a2_sweep/credit_neg_s0_screen.ml`, 11.6 M scenarios
 at D ∈ {2, 3, 4} from clean genesis) supplies 0 CEs across all swept
 configurations.
 
+#### Alternative Hypothesis surface via DeltaInv Phase 11 + Phase 12 (cont. 44)
+
+Phase 11 (commit `6ed8222cbd`, 2026-05-25) introduces an alternative
+single-state Hypothesis surface for `credit_bound_discharged`:
+
+```
+Definition at_most_one_above_threshold (st : state) : Prop :=
+  forall d1 d2,
+    In d1 st -> In d2 st ->
+    d_credit d1 + d_stake d1 >= total_stake st ->
+    d_credit d2 + d_stake d2 >= total_stake st ->
+    d_id d1 = d_id d2.
+
+Definition at_most_one_above_threshold_globally (st_entry : state) : Prop :=
+  forall n, at_most_one_above_threshold (state_at_step order n st_entry).
+```
+
+Semantic content: "at every reachable state from clean genesis, at
+most one delegate has `c + s ≥ S0`".  By `pick_winner_max` that
+unique delegate (if any) is necessarily the tick winner.  Phase 11.4
+proves axiomfree:
+
+```
+Theorem at_most_zero_case_T_globally_via_threshold :
+  forall st_entry,
+    wf_state st_entry ->
+    (forall d, In d st_entry -> d_credit d = 0) ->
+    at_most_one_above_threshold_globally st_entry ->
+    at_most_zero_case_T_globally st_entry.
+```
+
+Phase 11.5 packages `credit_bound_discharged_via_threshold` —
+composition with Phase 10.2 yielding `credit_bound_inv` directly
+from the new Hypothesis.
+
+Phase 12 (commit `04e964a510`, same day) closes the REVERSE direction
+axiomfree (uniform in D, no `no_zero_stakes_at`, no `max_stake_third_
+bound`):
+
+```
+Theorem at_most_zero_case_T_globally_implies_at_most_one : ...
+Theorem at_most_one_above_threshold_globally_iff_at_most_zero_case_T : ...
+```
+
+The iff establishes that the two Hypothesis surfaces (Phase 9's
+`at_most_zero_case_T_globally` and Phase 11's
+`at_most_one_above_threshold_globally`) are STRICTLY EQUIVALENT
+axiomfree under clean genesis + wf.  **Audit consequence**: the
+choice of which Hypothesis to instantiate `credit_bound_discharged`
+with is a pure presentation choice — formal closure cost is
+identical between the two.  A future axiomfree closure of either
+one axiomfree-discharges the other for free.
+
+**Three closure angles for `at_most_one_above_threshold_globally`
+ruled out analytically (cont. 44)**:
+  - (a) stride_inv composition: the stride bound is satisfied by
+        algebraically-consistent CE states; doesn't force K ≤ 1.
+  - (b) Backward induction on trace: loser ratchet propagates the
+        above-threshold set across ticks; IH at_most_one ∧ c<S0
+        doesn't preserve.
+  - (c) Sharper algebraic lb (m_0 / m_1c / m_1nc decomposition):
+        gives `K ≤ m_1nc + 1`; combined with conservation Σ Δ +
+        Σ r identity, K=2 at D=4 remains admissible.
+
+CE documenting local-Lemma falsity: D=4, S0=10, stakes (3,3,3,1),
+credits (8,8,-9,-7).  Satisfies wf + Σc=0 + B4 strict (`3·3<10`) +
+C5 strict (`-9 > -10`) + stride_inv but violates
+`at_most_one_above_threshold` (d_1, d_2 distinct above threshold).
+Not reachable from clean genesis (Nemkovych incompatibility:
+n ≡ 6 (mod 9) and n ≡ 3 (mod 9) simultaneously impossible).
+
+All three angles bute on the same structural-reachability obstacle
+identified for the original `at_most_zero_case_T_globally`.  Closing
+either Hypothesis axiomfree uniform-D requires reachability content
+equivalent to F-02.  Phase 11's audit advantage (single-state,
+per-state-testable, semantically interpretable) comes "free" — strict
+gain in presentation, zero formal cost.
+
 #### Production monitor proposal
 
 A run-time invariant monitor on Tezos baker nodes could observe
@@ -705,6 +783,26 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
     bound `X ≥ −S0·s_w` from argmax on (c+s); upper bound is
     automatic from pre-INV.  Estimated 200–400 LoC across 5 sub-
     lemmas + 2 corollary theorems to land the full F-05 path 1.
+
+- **Path 1 Rocq materialization RETIRED (2026-05-25 cont. 44)**:
+  `theories/StrideInv.v` was deleted in its entirety (1166 LoC).
+  Rationale: the full chain landed cont. 11–17 (`stride_inv_credit_
+  increment`, `stride_inv_post_tick_*`, `tick_preserves_stride_inv`,
+  `stride_inv_at_state_at_step`, `credit_bound_via_stride`,
+  `P1_proportionality_via_stride`) was gated on a Section
+  Hypothesis `stride_inv_credit_bound : ∀ st, is_valid_cycle_entry
+  order st → credit_bound_inv st` which is LOGICALLY EQUIVALENT
+  to F-02 `credit_bound` (per the StrideInv.v:82-88 comment).  So
+  the chain provided no new research-grade content beyond F-02,
+  while its conclusion (`|c_d| ≤ (D−2)·s_d + S0` non-strict) is
+  strictly looser than DeltaInv Phase 10's `|c_d| < S0` strict.
+  Net: redundant alternative path, removed for clarity.  The F-05
+  cycle-periodicity STRUCTURAL OBSERVATION (this entry above)
+  remains valid as an open problem; the Waldspurger pairwise
+  invariant `INV(st) := ∀ i j, |c_i·s_j − c_j·s_i| ≤ S0·(s_i + s_j)`
+  is still empirically validated (65.83 M tick checks / 0 violations)
+  and could be re-materialized in Rocq if needed by a future closure
+  attempt.  See `STATUS.md` cont. 44 §StrideInv cleanup.
 
 ## Out-of-scope clusters
 
