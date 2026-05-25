@@ -619,6 +619,730 @@ let tc_c1_v2_multi_cycle_round_trip () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C3 — singleton-delegate live round-trip (Tier 1)
+   ========================================================================= *)
+
+(** Tier-1 trust-root scenario from [findings/UNCOVERED_EDGE_CASES.md]:
+    a chain with one active delegate.  The SWRR tick reduces to identity
+    on the delegate's credit (post-increment - S0 = stake_0 + credit_0 -
+    stake_0 = credit_0), so the same delegate is selected at every
+    position.  P4 conservation degenerates to "all R positions belong to
+    the unique delegate".
+
+    Exercises:
+      (i)   the proto's [assert (total_stake > 0)] at
+            [swrr_sampler.ml:159] is satisfied,
+      (ii)  the model's argmax-over-a-singleton tie-break path,
+      (iii) a full live-chain round-trip diff in the degenerate-stakes
+            configuration (no ties possible — only one candidate per
+            tick).
+
+    Genesis uses 4M tez for the lone delegate (same magnitude as
+    TC_C1 v1's top balance) so the minimal-stake threshold is well
+    cleared. *)
+let tc_c3_singleton_delegate_balance : int64 = 4_000_000_000_000L
+
+let tc_c3_singleton_delegate () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts = Tezos_alpha_test_helpers.Account.generate_accounts 1 in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:[tc_c3_singleton_delegate_balance]
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let target_cycle = Cycle_repr.root in
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt target_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C3: Selected_distribution_for_cycle missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    Alcotest.(check int)
+      "TC_C3: exactly 1 active delegate"
+      1 (List.length distribution) ;
+    let unique_pkh, unique_stake =
+      match distribution with
+      | [(pkh, stake)] -> (pkh, stake)
+      | _ -> assert false
+    in
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C3: Selected_bakers missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    Alcotest.(check int)
+      "TC_C3: Selected_bakers length = blocks_per_cycle"
+      r_int (FA.length selected_bakers) ;
+    (* P4 degenerate: every position belongs to the unique delegate. *)
+    let proto_bad = ref None in
+    for i = 0 to r_int - 1 do
+      if !proto_bad = None then
+        let pkh =
+          (FA.get selected_bakers i : Raw_context.consensus_pk).delegate
+        in
+        if not (Signature.Public_key_hash.equal pkh unique_pkh) then
+          proto_bad := Some (i, pkh)
+    done ;
+    (match !proto_bad with
+    | None -> ()
+    | Some (pos, pkh) ->
+        Alcotest.failf
+          "TC_C3: proto Selected_bakers[%d].delegate = %a, expected %a"
+          pos
+          Signature.Public_key_hash.pp pkh
+          Signature.Public_key_hash.pp unique_pkh) ;
+    (* Round-trip the extracted model.  With one delegate the priors
+       are trivially zero and the selection is determined. *)
+    let r = Z.of_int32 constants.blocks_per_cycle in
+    let cfg = SwrrModel.make_config ~r () in
+    let state =
+      [
+        SwrrModel.mk_delegate_state
+          ~id:0
+          ~stake:(Z.of_int64 (Stake_repr.staking_weight unique_stake))
+          ~credit:Z.zero;
+      ]
+    in
+    let model_selected, _final = SwrrModel.precompute_cycle cfg state in
+    Alcotest.(check int)
+      "TC_C3: model selected length = R"
+      r_int (List.length model_selected) ;
+    List.iteri
+      (fun i d ->
+        Alcotest.(check int)
+          (Printf.sprintf "TC_C3: model selected[%d] = 0" i)
+          0 d)
+      model_selected ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C3: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C4 — feature flag = false guard (Tier 1)
+   ========================================================================= *)
+
+(** Tier-1 trust-root scenario from [findings/UNCOVERED_EDGE_CASES.md]:
+    when [swrr_new_baker_lottery_enable = false], the proto routes
+    cycle-end baker selection through [Delegate_sampler_state]
+    (Alias / Sampler path; see [delegate_sampler.ml:413-418]),
+    NOT through [Swrr_sampler.select_bakers_at_cycle_end].  In that
+    case [Storage.Stake.Selected_bakers] is never written and its
+    [find] must return [None] for every cycle.
+
+    The model side of the harness is irrelevant here (extracted
+    [SwrrModel] should not run when the flag is off; the conformance
+    contract reduces to "proto storage absent → harness refuses to
+    run the round-trip path").  This test exercises the negative
+    branch: same genesis path as TC_C1 v0, but with the flag flipped
+    off, then asserts [Selected_bakers.find] returns [None] at
+    [Cycle_repr.root] (the same cycle TC_C1 v1 / v2 / TC_C3 read
+    from the genesis context). *)
+let swrr_test_constants_disabled () =
+  let c =
+    Tezos_protocol_alpha_parameters.Default_parameters.constants_test
+  in
+  {c with
+    swrr_new_baker_lottery_enable = false;
+    consensus_threshold_size = 0}
+
+let tc_c4_feature_flag_disabled () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants_disabled () in
+    let*? accounts = Tezos_alpha_test_helpers.Account.generate_accounts 3 in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let target_cycle = Cycle_repr.root in
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+    in
+    (match sb_opt with
+    | None -> ()
+    | Some fa ->
+        Alcotest.failf
+          "TC_C4: Selected_bakers UNEXPECTEDLY present at cycle %a \
+           (length %d) with swrr_new_baker_lottery_enable = false"
+          Cycle_repr.pp target_cycle
+          (FA.length fa)) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C4: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C5 — newcomer zero-credit semantics (Tier 1)
+   ========================================================================= *)
+
+(** Tier-1 trust-root scenario from [findings/UNCOVERED_EDGE_CASES.md]:
+    when a delegate enters [stakes_pk] without a prior [SWRR_credit]
+    storage entry — the "newcomer" case — the proto initialises its
+    credit to zero via [Option.value ~default:Z.zero credit_opt] at
+    [swrr_sampler.ml:141-145].  This test exercises the storage-level
+    semantics behind that property.
+
+    Two-part assertion:
+
+      (a) Bootstrap-delegate population.  After [init_first_cycles]
+          fires SWRR for cycles 0..[consensus_rights_delay] at
+          genesis, every bootstrap delegate appears in
+          [Storage.Contract.SWRR_credit] (per [swrr_sampler.ml:236-244]
+          which adds an entry for each delegate in [stakes_pk] at the
+          end of each cycle fire).  We check [find = Some _] for each
+          bootstrap pkh AND assert at least one entry is non-zero
+          (rules out the trivial "all zeros" failure mode of the
+          storage layer).
+
+      (b) Non-registered-pkh absence.  A fresh
+          [Account.new_account ()] that has NOT been added to the
+          bootstrap set returns [None] from
+          [Storage.Contract.SWRR_credit.find].  This [None] is exactly
+          the case that [swrr_sampler.ml:145] defaults to [Z.zero] —
+          so this account, were it ever to enter [stakes_pk] at any
+          future cycle, would do so at zero credit.
+
+    Equivalent specification target: the model's [cycle_transition]
+    initialises new delegates' credits to zero ([SwrrSpec.v]).  This
+    test provides the storage-level grounding for that model
+    behaviour without requiring a mid-chain delegate registration
+    (which would need [register_as_delegate] op encoding + a
+    deeper baking harness; deferred for a richer TC_C5 extension). *)
+let tc_c5_newcomer_zero_credit_semantics () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    (* Same distinct-balance genesis as TC_C1 v1 so init_first_cycles
+       fires SWRR non-trivially across cycles 0..crd. *)
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let bootstrap_pkhs =
+      List.map
+        (fun (acc : Tezos_alpha_test_helpers.Account.t) -> acc.pkh)
+        accounts
+    in
+    (* (a) Bootstrap delegates have SWRR_credit entries after
+       init_first_cycles.  Read each pkh sequentially via a small
+       recursive helper (avoids relying on a particular Lwt
+       list-iter variant from the protocol env). *)
+    let rec scan_bootstraps pkhs acc =
+      match pkhs with
+      | [] -> return (List.rev acc)
+      | pkh :: rest ->
+          let* credit_opt =
+            lift_proto
+              (Storage.Contract.SWRR_credit.find
+                 raw_ctxt
+                 (Contract_repr.Implicit pkh))
+          in
+          scan_bootstraps rest ((pkh, credit_opt) :: acc)
+    in
+    let* bootstrap_credits = scan_bootstraps bootstrap_pkhs [] in
+    List.iter
+      (fun (pkh, opt) ->
+        match opt with
+        | Some _ -> ()
+        | None ->
+            Alcotest.failf
+              "TC_C5: bootstrap pkh %a UNEXPECTEDLY absent from \
+               SWRR_credit storage (expected Some _ after \
+               init_first_cycles)"
+              Signature.Public_key_hash.pp pkh)
+      bootstrap_credits ;
+    let any_nonzero =
+      List.exists
+        (fun (_, opt) ->
+          match opt with
+          | Some z -> not (Z.equal z Z.zero)
+          | None -> false)
+        bootstrap_credits
+    in
+    Alcotest.(check bool)
+      "TC_C5: at least one bootstrap delegate has non-zero credit \
+       after init_first_cycles (rules out trivial all-zeros storage)"
+      true any_nonzero ;
+    (* (b) Fresh non-registered pkh returns None from SWRR_credit
+       storage, i.e. the newcomer entry-point at zero credit per
+       [swrr_sampler.ml:141-145]'s [Option.value ~default:Z.zero]. *)
+    let fresh_account = Tezos_alpha_test_helpers.Account.new_account () in
+    let bootstrap_set =
+      List.fold_left
+        (fun acc pkh -> Signature.Public_key_hash.Set.add pkh acc)
+        Signature.Public_key_hash.Set.empty
+        bootstrap_pkhs
+    in
+    Alcotest.(check bool)
+      "TC_C5: fresh account pkh is distinct from the bootstrap set"
+      false
+      (Signature.Public_key_hash.Set.mem fresh_account.pkh bootstrap_set) ;
+    let* fresh_credit_opt =
+      lift_proto
+        (Storage.Contract.SWRR_credit.find
+           raw_ctxt
+           (Contract_repr.Implicit fresh_account.pkh))
+    in
+    (match fresh_credit_opt with
+    | None -> ()
+    | Some z ->
+        Alcotest.failf
+          "TC_C5: fresh pkh %a UNEXPECTEDLY present in SWRR_credit \
+           storage with credit %s (expected None for a non-delegate \
+           pkh; would break the [Option.value ~default:Z.zero] \
+           newcomer semantics at swrr_sampler.ml:145)"
+          Signature.Public_key_hash.pp fresh_account.pkh
+          (Z.to_string z)) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C5: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C6 — deactivation credit reset (Tier 1)
+   ========================================================================= *)
+
+(** Tier-1 trust-root scenario from [findings/UNCOVERED_EDGE_CASES.md]:
+    "Deactivation reset clears negative credit".  Per
+    [swrr_sampler.ml:272-297]
+    ([reset_credit_for_deactivated_delegates]), when a delegate is
+    deactivated at cycle-end, its [SWRR_credit] entry is overwritten
+    to [Z.zero] via [Storage.Contract.SWRR_credit.add ctxt (Implicit
+    pkh) Z.zero].  This prevents large negative credits accumulated
+    during deactivation periods from disadvantaging a reactivated
+    delegate (rationale documented at [swrr_sampler.ml:274-278]).
+
+    The test drives the reset function directly (rather than baking
+    through enough cycles to trigger natural deactivation) so the
+    contract under test is the reset itself, not the inactivity
+    detection that produces the deactivated-delegates list.  Two
+    assertions:
+
+      (a) Target delegate's credit is reset to exactly [Z.zero] —
+          even when the pre-reset value is NEGATIVE (the case the
+          Tier-1 row specifically calls out).  We seed a guaranteed
+          negative value via direct [SWRR_credit.add] so the reset
+          has something to clear, then drive the reset and confirm
+          the post-reset value is [Some Z.zero] (the storage uses
+          [.add] which creates-or-overwrites, hence [Some] not
+          [None]).
+
+      (b) Bystander delegate's credit is unchanged.  Confirms the
+          reset is scoped strictly to the input pkh list and does
+          not perturb other delegates' state.
+
+    Open extension (deferred): full baking-driven scenario that
+    exercises [Delegate_cycles.update_activity] → integration with
+    [reset_credit_for_deactivated_delegates] across a real
+    [tolerated_inactivity_period] gap.  Tracked in
+    `findings/UNCOVERED_EDGE_CASES.md §Settled`. *)
+let tc_c6_deactivation_credit_reset () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt0 = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let bootstrap_pkhs =
+      List.map
+        (fun (acc : Tezos_alpha_test_helpers.Account.t) -> acc.pkh)
+        accounts
+    in
+    let target_pkh, bystander_pkh =
+      match bootstrap_pkhs with
+      | a :: b :: _ -> (a, b)
+      | _ -> assert false
+    in
+    (* Seed the target delegate's SWRR_credit to a guaranteed
+       negative value, overwriting whatever init_first_cycles
+       wrote.  -100_000 is sufficiently large in absolute value
+       to be unambiguously distinct from any naturally-occurring
+       post-init credit (which is on the order of ±(R - 1) * S0
+       scaled by the smallest stake; for stakes 1M/2M/4M tez and
+       R = 12 across crd+1 cycles, magnitudes stay below 1e9). *)
+    let target_seed = Z.of_int (-100_000) in
+    let*! seed_res =
+      Storage.Contract.SWRR_credit.add
+        raw_ctxt0
+        (Contract_repr.Implicit target_pkh)
+        target_seed
+    in
+    let*? raw_ctxt1 = Environment.wrap_tzresult (Ok seed_res) in
+    (* Snapshot the bystander credit BEFORE the reset call so we
+       can assert it's unchanged after. *)
+    let* bystander_before =
+      lift_proto
+        (Storage.Contract.SWRR_credit.find
+           raw_ctxt1
+           (Contract_repr.Implicit bystander_pkh))
+    in
+    let bystander_before_credit =
+      match bystander_before with
+      | Some z -> z
+      | None ->
+          Alcotest.failf
+            "TC_C6: bystander pkh %a missing from SWRR_credit \
+             pre-reset (expected Some _ after init_first_cycles)"
+            Signature.Public_key_hash.pp bystander_pkh
+    in
+    (* Drive the function under test. *)
+    let* raw_ctxt2 =
+      lift_proto
+        (Swrr_sampler.reset_credit_for_deactivated_delegates
+           raw_ctxt1
+           [target_pkh])
+    in
+    (* (a) Target's credit is now exactly Z.zero. *)
+    let* target_after =
+      lift_proto
+        (Storage.Contract.SWRR_credit.find
+           raw_ctxt2
+           (Contract_repr.Implicit target_pkh))
+    in
+    (match target_after with
+    | Some z when Z.equal z Z.zero -> ()
+    | Some z ->
+        Alcotest.failf
+          "TC_C6: target pkh %a SWRR_credit post-reset = %s \
+           (pre-reset seed = %s); expected 0"
+          Signature.Public_key_hash.pp target_pkh
+          (Z.to_string z)
+          (Z.to_string target_seed)
+    | None ->
+        Alcotest.failf
+          "TC_C6: target pkh %a SWRR_credit post-reset is None; \
+           expected Some 0 (reset uses [.add] which creates or \
+           overwrites)"
+          Signature.Public_key_hash.pp target_pkh) ;
+    (* (b) Bystander's credit unchanged. *)
+    let* bystander_after =
+      lift_proto
+        (Storage.Contract.SWRR_credit.find
+           raw_ctxt2
+           (Contract_repr.Implicit bystander_pkh))
+    in
+    (match bystander_after with
+    | Some z when Z.equal z bystander_before_credit -> ()
+    | Some z ->
+        Alcotest.failf
+          "TC_C6: bystander pkh %a SWRR_credit changed by reset \
+           call: before = %s, after = %s (expected unchanged)"
+          Signature.Public_key_hash.pp bystander_pkh
+          (Z.to_string bystander_before_credit)
+          (Z.to_string z)
+    | None ->
+        Alcotest.failf
+          "TC_C6: bystander pkh %a SWRR_credit disappeared after \
+           reset call (expected unchanged)"
+          Signature.Public_key_hash.pp bystander_pkh) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C6: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C7 — round mod-wrap + level boundary (Tier 3)
+   ========================================================================= *)
+
+(** Tier-3 boundary-value scenarios from
+    [findings/UNCOVERED_EDGE_CASES.md]:
+
+      - Level = 0 (cycle_position = 0) lookup, round 0 (Def 3.4).
+      - Level = R - 1 lookup, round 0.
+      - Round mod-wrap boundary: round 0, 1, R - 1, R, 2 R + 1.
+
+    These are unified into a single test exercising
+    [Swrr_sampler.get_baker]'s idx formula
+      [idx = (cycle_position + 3 * round) mod R]
+    ([swrr_sampler.ml:265]) directly.  For each (cycle_position p,
+    round r) test point in cycle 0, we (1) construct the
+    [Level_repr.t] via [Level_storage.first_level_in_cycle] +
+    [Level_storage.add p], (2) construct the [Round_repr.t] via
+    [Round_repr.of_int r], (3) call [Swrr_sampler.get_baker
+    raw_ctxt level round], and (4) assert the returned
+    [consensus_pk.delegate] equals [Selected_bakers[(p + 3*r) mod
+    R].delegate] — using the proto's own [Selected_bakers] storage
+    as the oracle.
+
+    This verifies Def 3.4 against the proto's implementation across
+    7 boundary points:
+      (0, 0)           — first slot, round 0.
+      (R - 1, 0)       — last slot, round 0.
+      (0, 1)           — round-1 idx step (+3 mod R).
+      (0, R - 1)       — large round within first wrap.
+      (0, R)           — exact mod-wrap (3 R mod R = 0; same as r=0).
+      (1, 2 R + 1)     — double wrap; idx = (1 + 6 R + 3) mod R = 4.
+      (R - 1, R - 1)   — both arguments near the boundary
+                         simultaneously. *)
+let tc_c7_round_modwrap_boundary () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let target_cycle = Cycle_repr.root in
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C7: Selected_bakers missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    Alcotest.(check int)
+      "TC_C7: Selected_bakers length = blocks_per_cycle"
+      r_int (FA.length selected_bakers) ;
+    let first_level =
+      Level_storage.first_level_in_cycle raw_ctxt target_cycle
+    in
+    let check_point p r =
+      let level = Level_storage.add raw_ctxt first_level p in
+      let*? round_repr =
+        Environment.wrap_tzresult (Round_repr.of_int r)
+      in
+      let* _ctxt, baker_opt =
+        lift_proto (Swrr_sampler.get_baker raw_ctxt level round_repr)
+      in
+      let proto_pkh =
+        match baker_opt with
+        | Some (pk : Raw_context.consensus_pk) -> pk.delegate
+        | None ->
+            Alcotest.failf
+              "TC_C7: get_baker returned None at (cycle_position %d, \
+               round %d) — expected Some _"
+              p r
+      in
+      let expected_idx = (p + (3 * r)) mod r_int in
+      let expected_pkh =
+        (FA.get selected_bakers expected_idx : Raw_context.consensus_pk)
+          .delegate
+      in
+      Alcotest.(check bool)
+        (Printf.sprintf
+           "TC_C7: get_baker(cycle_position=%d, round=%d) = \
+            Selected_bakers[%d] (Def 3.4 idx formula)"
+           p r expected_idx)
+        true
+        (Signature.Public_key_hash.equal proto_pkh expected_pkh) ;
+      return_unit
+    in
+    let* () = check_point 0 0 in
+    let* () = check_point (r_int - 1) 0 in
+    let* () = check_point 0 1 in
+    let* () = check_point 0 (r_int - 1) in
+    let* () = check_point 0 r_int in
+    let* () = check_point 1 ((2 * r_int) + 1) in
+    let* () = check_point (r_int - 1) (r_int - 1) in
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C7: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C8 — credit boundary pure-model coverage (Tier 3)
+   ========================================================================= *)
+
+(** Tier-3 boundary-value scenarios from
+    [findings/UNCOVERED_EDGE_CASES.md]:
+
+      - Credit = -(S - 1) (just inside lower bound) — Lemma 3.1.
+      - Credit = S - 1 (just inside upper bound) — Lemma 3.1.
+
+    Exercises the extracted [SwrrModel.precompute_cycle] on
+    three-delegate states with initial credits at the boundary of
+    the [credit_bound] Lemma 3.1 territory (|c| <= S during cycle
+    execution).  Three sub-scenarios:
+
+      - Upper boundary: priors `(S-1, 0, 0)` — delegate 0 enters
+        the cycle with maximally-positive credit.
+      - Lower boundary: priors `(-(S-1), 0, 0)` — delegate 0 enters
+        with maximally-negative credit (the case
+        `reset_credit_for_deactivated_delegates` exists to clean
+        up; see TC_C6).
+      - Mixed: priors `(S-1, 0, -(S-1))` — both boundaries
+        present simultaneously, sum = 0 (cleanest conservation
+        check).
+
+    For each scenario assert (i) [precompute_cycle] returns
+    exactly [R] selections, (ii) every selected id is a valid
+    delegate id, (iii) the conservation identity
+    [sum(final_credits) = sum(initial_credits)] holds (P4 at the
+    one-cycle level — since [sum_stake = S0] cancels with the
+    per-tick winner deduction, the cumulative drift is zero).
+
+    This is a pure-model coverage test (no proto interaction), in
+    the same family as TC_S1.  A full conformance round-trip with
+    seeded priors and a real cycle-end fire would require
+    [Alpha_context.Internal_for_tests.from_raw] (currently not
+    exposed) or direct invocation of
+    [Swrr_sampler.select_bakers_at_cycle_end] with synthetic
+    [stakes_pk] (consensus_pk construction is non-trivial in a
+    test).  Both deferred. *)
+let tc_c8_credit_boundary_pure_model () =
+  let r_int = 12 in
+  let r = Z.of_int r_int in
+  let cfg = SwrrModel.make_config ~r () in
+  let stake_0 = Z.of_int 3 in
+  let stake_1 = Z.of_int 2 in
+  let stake_2 = Z.of_int 4 in
+  let total_stake = Z.of_int 9 in
+  let upper = Z.sub total_stake Z.one in
+  let lower = Z.neg upper in
+  let check name (c0, c1, c2) =
+    let initial_sum = Z.add c0 (Z.add c1 c2) in
+    let state =
+      [
+        SwrrModel.mk_delegate_state ~id:0 ~stake:stake_0 ~credit:c0;
+        SwrrModel.mk_delegate_state ~id:1 ~stake:stake_1 ~credit:c1;
+        SwrrModel.mk_delegate_state ~id:2 ~stake:stake_2 ~credit:c2;
+      ]
+    in
+    let selected, final = SwrrModel.precompute_cycle cfg state in
+    Alcotest.(check int)
+      (Printf.sprintf "TC_C8 %s: selected length = R" name)
+      r_int (List.length selected) ;
+    List.iter
+      (fun id ->
+        if not (id = 0 || id = 1 || id = 2) then
+          Alcotest.failf
+            "TC_C8 %s: selected id %d out of valid delegate range \
+             {0,1,2}"
+            name id)
+      selected ;
+    let final_sum =
+      List.fold_left
+        (fun acc (st : SwrrModel.delegate_state) -> Z.add acc st.d_credit)
+        Z.zero
+        final
+    in
+    if not (Z.equal final_sum initial_sum) then
+      Alcotest.failf
+        "TC_C8 %s: conservation broken — sum(final_credits) = %s, \
+         sum(initial_credits) = %s (P4: sum_stake = S0, so per-tick \
+         drift = sum_stake - S0 = 0; cumulative drift over R ticks \
+         must be 0)"
+        name
+        (Z.to_string final_sum)
+        (Z.to_string initial_sum)
+  in
+  check "upper boundary" (upper, Z.zero, Z.zero) ;
+  check "lower boundary" (lower, Z.zero, Z.zero) ;
+  check "mixed boundaries" (upper, Z.zero, lower)
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -636,6 +1360,30 @@ let tests =
       "TC_C1 v2: 3-delegate multi-cycle round-trip diff"
       `Slow
       tc_c1_v2_multi_cycle_round_trip;
+    Alcotest.test_case
+      "TC_C3: singleton-delegate degenerate round-trip"
+      `Slow
+      tc_c3_singleton_delegate;
+    Alcotest.test_case
+      "TC_C4: feature flag = false guard (Selected_bakers absent)"
+      `Slow
+      tc_c4_feature_flag_disabled;
+    Alcotest.test_case
+      "TC_C5: newcomer zero-credit semantics (SWRR_credit defaults)"
+      `Slow
+      tc_c5_newcomer_zero_credit_semantics;
+    Alcotest.test_case
+      "TC_C6: deactivation credit reset (negative -> zero)"
+      `Slow
+      tc_c6_deactivation_credit_reset;
+    Alcotest.test_case
+      "TC_C7: get_baker round mod-wrap + level boundary"
+      `Slow
+      tc_c7_round_modwrap_boundary;
+    Alcotest.test_case
+      "TC_C8: credit boundary pure-model coverage"
+      `Quick
+      tc_c8_credit_boundary_pure_model;
   ]
 
 let () =

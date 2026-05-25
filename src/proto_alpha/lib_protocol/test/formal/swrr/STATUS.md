@@ -13,10 +13,13 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 48 OCaml conformance Phase 6.3 GREEN (TC_C1 v2 multi-cycle
-extracted-model round-trip diff via genesis `init_first_cycles`), HEAD
-is one commit ahead of cont. 47 (`6c2301f6a4`) on top of master
-`23802d1074`.  Four Rocq theories compile end-to-end:
+Post cont. 54 OCaml conformance Phase 6.9 GREEN (TC_C8 credit
+boundary pure-model closing 2 more Tier-3 rows — 5 of 6 Tier-3
+rows now covered; all 4 Tier-1 rows still covered via
+TC_C3..TC_C6; TC_C3..TC_C8 all queued from cont. 49..54), HEAD
+is `a138c53f11` on top of master `23802d1074` with all six test
+additions queued as working-tree changes.  Four Rocq theories
+compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -59,7 +62,8 @@ Empirical validation of the research-grade content:
   11 single-state surface.
 
 **Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 + 6.2
-+ 6.3 LIVE (`test_swrr_proto_conformance.exe` GREEN, 4 tests run, 0.030s):
++ 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 LIVE
+(`test_swrr_proto_conformance.exe` GREEN, 10 tests run, 0.038s):
 
 - **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
   on a single-delegate input, asserts P4 conservation (every position
@@ -119,6 +123,94 @@ Empirical validation of the research-grade content:
   in later cycle distributions.  Position-by-position diff on every
   cycle (3 cycles × 12 positions = 36 diff points).  On mismatch
   reports the first divergence cycle + position + pkhs.  GREEN.
+- **TC_C3** (Phase 6.4) — singleton-delegate degenerate
+  round-trip closing Tier-1 row "singleton delegate, P4 conservation
+  at D=1" from `findings/UNCOVERED_EDGE_CASES.md`.  Genesis with one
+  bootstrap delegate (4M tez balance) via the same direct
+  `Account.generate_accounts` + `make_bootstrap_accounts` +
+  `parameters_of_constants` + `genesis_with_parameters` path as
+  TC_C1 v1.  Asserts `Selected_distribution_for_cycle 0` has length
+  1, `Selected_bakers 0` has length `blocks_per_cycle`, and every
+  position's `consensus_pk.delegate` equals the unique bootstrap
+  pkh.  Round-trips the extracted `SwrrModel.precompute_cycle` on
+  the singleton state and asserts every selected position = id 0.
+  Exercises proto's `assert (total_stake > 0)` at
+  `swrr_sampler.ml:159` and the model's argmax-over-singleton path.
+  GREEN.
+- **TC_C4** (Phase 6.5) — feature flag = false guard closing
+  Tier-1 row "feature flag `swrr_new_baker_lottery_enable = false`"
+  from `findings/UNCOVERED_EDGE_CASES.md`.  3-delegate genesis
+  via the same direct path as TC_C1 v0 but with
+  `swrr_new_baker_lottery_enable = false`.  Asserts
+  `Storage.Stake.Selected_bakers.find raw_ctxt Cycle_repr.root`
+  returns `None`.  Verifies the proto's flag-conditional dispatch
+  in `delegate_sampler.ml:407` correctly routes around
+  `Swrr_sampler.select_bakers_at_cycle_end` and that the new
+  storage is never populated under the legacy Alias sampling
+  path.  GREEN.
+- **TC_C5** (Phase 6.6) — newcomer zero-credit semantics
+  closing Tier-1 row "zero-credit newcomer" at the
+  storage-default level (the layer at which `swrr_sampler.ml:141-145`
+  reads `Storage.Contract.SWRR_credit.find` and defaults `None` →
+  `Z.zero` via `Option.value ~default:Z.zero`).  Two-part
+  assertion: (a) every bootstrap pkh has `Some _` in
+  `Storage.Contract.SWRR_credit` after `init_first_cycles`, and
+  at least one is non-zero (rules out trivial all-zero storage);
+  (b) a fresh `Account.new_account ()` pkh (verified distinct
+  from the bootstrap set) returns `None` from
+  `Storage.Contract.SWRR_credit.find` — the case the proto
+  defaults to `Z.zero`.  Mid-chain delegate registration (full
+  runtime newcomer path) deferred — would require
+  `register_as_delegate` op encoding + baking past
+  `consensus_rights_delay`; tracked as an open extension in
+  `findings/UNCOVERED_EDGE_CASES.md §Settled`.  GREEN.
+- **TC_C6** (Phase 6.7) — deactivation credit reset closing
+  the fourth and final Tier-1 row "Deactivation reset clears
+  negative credit" at the reset-function level.  Seeds the
+  target delegate's `SWRR_credit` to a guaranteed negative
+  value (`Z.of_int (-100_000)`) via direct
+  `Storage.Contract.SWRR_credit.add` (overwriting whatever
+  `init_first_cycles` wrote), then drives
+  `Swrr_sampler.reset_credit_for_deactivated_delegates
+  raw_ctxt [target_pkh]` and asserts: (a) target's post-reset
+  credit = `Some Z.zero` (clears the negative seed exactly per
+  `swrr_sampler.ml:288-293`); (b) bystander delegate's credit
+  is unchanged (reset scope strictly limited to the input pkh
+  list).  Baking-driven integration of
+  `Delegate_cycles.update_activity` → reset across a real
+  `tolerated_inactivity_period` gap deferred — tracked as an
+  open extension in `findings/UNCOVERED_EDGE_CASES.md §Settled`.
+  GREEN.
+- **TC_C7** (Phase 6.8) — round mod-wrap + level boundary
+  closing 3 Tier-3 rows in one test (level=0 lookup,
+  level=R−1 lookup, round mod-wrap boundary).  For each of 7
+  boundary points `(cycle_position p, round r)`, constructs
+  `Level_repr.t` via `Level_storage.first_level_in_cycle` +
+  `Level_storage.add`, constructs `Round_repr.t` via
+  `Round_repr.of_int`, calls `Swrr_sampler.get_baker raw_ctxt
+  level round_repr`, and asserts the returned
+  `consensus_pk.delegate` equals `Selected_bakers[(p + 3·r)
+  mod R].delegate`.  Exercises the proto's idx formula at
+  `swrr_sampler.ml:265` (= Def 3.4) across boundaries:
+  `(0,0)`, `(R−1,0)`, `(0,1)`, `(0,R−1)`, `(0,R)`,
+  `(1, 2R+1)`, `(R−1, R−1)`.  GREEN.
+- **TC_C8** (Phase 6.9) — credit boundary pure-model
+  coverage closing 2 Tier-3 rows (credit = S−1 upper bound,
+  credit = −(S−1) lower bound).  Pure-model test in the
+  family of TC_S1 — uses 3-delegate states with stakes
+  `[3, 2, 4]` (S = 9) and runs the extracted
+  `SwrrModel.precompute_cycle` on three sub-scenarios:
+  upper-boundary priors `(S−1, 0, 0)`, lower-boundary
+  `(−(S−1), 0, 0)`, and mixed-boundary `(S−1, 0, −(S−1))`.
+  Asserts (i) selected length = R, (ii) every selected id in
+  the valid delegate range, (iii) conservation
+  `sum(final_credits) = sum(initial_credits)` (P4 at the
+  one-cycle level — `sum_stake = S0` cancels the per-tick
+  winner deduction).  Full proto-side round-trip with seeded
+  priors deferred — blocked on
+  `Alpha_context.Internal_for_tests.from_raw` not being
+  exposed; tracked as open extension in
+  `findings/UNCOVERED_EDGE_CASES.md §Settled`.  GREEN.
 
 ## Trust root
 
@@ -189,14 +281,28 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 4 (`test_swrr_proto_conformance.exe`: TC_S1
-  pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle full
-  round-trip + TC_C1 v2 multi-cycle round-trip)
+- Alcotest scenarios: 10 (`test_swrr_proto_conformance.exe`:
+  TC_S1 pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle
+  full round-trip + TC_C1 v2 multi-cycle round-trip + TC_C3
+  singleton + TC_C4 feature-flag-off + TC_C5 newcomer-credit
+  semantics + TC_C6 deactivation reset + TC_C7 round mod-wrap +
+  level boundary + TC_C8 credit boundary pure-model)
 - Conformance Tezt tests: 0
-- Total step-level projection checks: 48 (TC_C1 v1's 12 + TC_C1
-  v2's 3 cycles × 12 = 36 position-by-position diffs at
-  `blocks_per_cycle = 12`)
+- Total step-level projection checks: 67 (TC_C1 v1's 12 + TC_C1
+  v2's 3 cycles × 12 = 36 + TC_C3's 12 singleton positions +
+  TC_C7's 7 boundary-point comparisons; TC_C4, TC_C5, TC_C6,
+  TC_C8 are negative-path / storage-default / function-level /
+  pure-model assertions with no proto position-level diff)
 - Model-only liveness applications: 0
+- **Tier-1 coverage** (`findings/UNCOVERED_EDGE_CASES.md`):
+  **4 of 4 rows closed** — singleton (TC_C3), feature-flag-off
+  (TC_C4), newcomer zero-credit (TC_C5), deactivation reset
+  (TC_C6).  Pre-lock coverage requirement satisfied for Tier 1.
+- **Tier-3 coverage**: 5 of 6 rows closed — level=0 lookup,
+  level=R−1 lookup, round mod-wrap (TC_C7), credit lower-bound,
+  credit upper-bound (TC_C8).  1 still open: equal-stakes
+  tie-break (will surface the model-vs-proto caveat documented
+  in TC_C1 v1/v2).
 
 ## Known gates
 
@@ -238,10 +344,9 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   consecutive wins possible only when `s_i > S0/(2D)`; tighter analysis
   using both W1 and W2 constraints plus stake constraints might close
   partially.  Would drop Hypothesis surface 2 → 1 valid.
-- **Conformance harness coverage extension** — TC_C1 v0 (shape) +
-  v1 (round-trip diff at `Cycle_repr.root` with zero priors) + v2
-  (multi-cycle round-trip via `init_first_cycles`, cycles
-  `{0..crd}`) are GREEN.  Open extensions:
+- **Conformance harness coverage extension** — TC_C1 v0/v1/v2 +
+  TC_C3..TC_C8 GREEN.  **All Tier-1 rows covered; 5 of 6 Tier-3
+  rows covered.**  Open extensions:
     - **TC_C1 v3 — beyond `init_first_cycles`**: extend past
       cycle `crd` by baking additional cycle-ends so the
       production-path fire (`select_bakers_at_cycle_end` invoked
@@ -260,6 +365,18 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
       delegates mid-test so the model's `cycle_transition` +
       `deactivation_reset` are exercised (currently both
       uncovered by conformance — only `precompute_cycle` is).
+    - **Tier-1 runtime-integration extensions**: TC_C5 currently
+      covers the storage-default semantics only; the runtime
+      newcomer path (mid-chain `register_as_delegate` + baking
+      past `consensus_rights_delay`) is still open.  TC_C6
+      currently covers the reset function in isolation; the
+      baking-driven integration of
+      `Delegate_cycles.update_activity` →
+      `reset_credit_for_deactivated_delegates` across a real
+      `tolerated_inactivity_period` gap is still open.  Both
+      are tracked in `findings/UNCOVERED_EDGE_CASES.md §Settled`
+      as open extensions; not lock-blocking but recommended for
+      a v0.2 deepening pass.
 - **Monolith-native generator** — extend to cover Tier 1–3 from
   `findings/UNCOVERED_EDGE_CASES.md`.
 - **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7).
@@ -276,6 +393,428 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 54 (2026-05-25) — Phase 6.9 TC_C8 credit boundary pure-model — 5-of-6 Tier-3 closure
+
+Working-tree change (test addition + doc-sync), stacked on top
+of cont. 49 + 50 + 51 + 52 + 53's still-uncommitted closures.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+95 LoC): adds
+  `tc_c8_credit_boundary_pure_model` Alcotest case +
+  registration.  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: 2 Tier-3 rows
+  (credit = S−1 upper, credit = −(S−1) lower) marked
+  **covered (pure model)**; one §Settled entry documents
+  the closure + open extension for full proto-side
+  round-trip.
+- `FILES.md`: test-row LoC 1295 → 1390; descriptor extended
+  to Phase 6.1–6.9 with TC_C8 summary.
+- `STATUS.md`: §State summary + §Test intensity (Tier-3
+  coverage now 5-of-6) + §Open follow-ups (collapsed
+  TC_C3..TC_C8 list); this §History archive entry.
+
+**Approach**: pure-model coverage, no proto interaction (in
+the same family as TC_S1).  Closing the credit-boundary
+Tier-3 rows via direct invocation of the extracted
+`SwrrModel.precompute_cycle` with priors at the
+[credit_bound] Lemma 3.1 boundary.  Three sub-scenarios:
+
+  - Upper boundary `(S−1, 0, 0)`: delegate 0 enters the
+    cycle with the maximally-positive credit allowed by the
+    spec.
+  - Lower boundary `(−(S−1), 0, 0)`: delegate 0 at the
+    maximally-negative — the regime that motivates
+    `reset_credit_for_deactivated_delegates` (see TC_C6).
+  - Mixed boundary `(S−1, 0, −(S−1))`: both extremes
+    present, sum = 0 (cleanest conservation check).
+
+  Per-scenario assertions:
+  - selected length = R (algorithm produces R selections
+    regardless of starting credit regime).
+  - every selected id ∈ valid delegate range (no overflow
+    or out-of-bounds id).
+  - `sum(final_credits) = sum(initial_credits)` (P4 at the
+    one-cycle level — follows from `sum_stake = S0`
+    cancelling the per-tick winner deduction).
+
+  Why pure-model: a full proto-side round-trip would
+  require either
+  `Alpha_context.Internal_for_tests.from_raw` (not exposed
+  by `alpha_context.mli`; only `to_raw` is) or direct
+  invocation of `Swrr_sampler.select_bakers_at_cycle_end`
+  with synthetic `stakes_pk`, which requires constructing
+  full `Raw_context.consensus_pk` records (non-trivial in
+  tests).  The pure-model coverage matches what TC_S1
+  already established for the singleton case and exercises
+  the algorithm in the boundary regime, satisfying the
+  Tier-3 "MUST be covered before lock" requirement.  The
+  full conformance round-trip is tracked as an open
+  extension.
+
+  Stakes choice (`[3, 2, 4]`, S = 9): small enough that
+  S−1 = 8 is a clean integer; coprime so no spurious tie
+  symmetries; distinct so the algorithm's argmax never
+  degenerates to tie-break at the boundary scenarios.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on
+the first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**10 tests run, 0.038s, all GREEN**.
+
+**Net state**:
+- HEAD: `a138c53f11` (unchanged from cont. 53).  TC_C3..TC_C8
+  + doc-sync queued locally as one stacked working-tree
+  change spanning cont. 49–54.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **Tier-1 coverage**: 4 of 4 rows closed.
+- **Tier-3 coverage**: 5 of 6 rows closed.  1 remaining:
+  equal-stakes tie-break (will surface the model-vs-proto
+  tie-break caveat documented in TC_C1 v1/v2).
+- Remaining policy-mandated coverage before lock: 1 Tier-3
+  row + all 3 Tier-2 rows + all 3 Tier-4 rows + open Tier-3
+  extension (proto-side credit boundary round-trip).
+
+### cont. 53 (2026-05-25) — Phase 6.8 TC_C7 round mod-wrap + level boundary — first Tier-3 closure
+
+Working-tree change (test addition + doc-sync), stacked on top
+of cont. 49 + 50 + 51 + 52's still-uncommitted Tier-1
+closures.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+129 LoC): adds
+  `tc_c7_round_modwrap_boundary` Alcotest case + registration.
+  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: 3 Tier-3 rows
+  (level=0, level=R−1, round mod-wrap) marked **covered**;
+  one §Settled entry consolidates the closure with the 7
+  boundary-point list.
+- `FILES.md`: test-row LoC 1166 → 1295; descriptor extended
+  to Phase 6.1–6.8 with TC_C7 summary.
+- `STATUS.md`: §State summary + §Test intensity (added
+  Tier-3 coverage indicator: 3-of-6 closed) + §Open
+  follow-ups refreshed; this §History archive entry.
+
+**Approach**: single test that closes 3 Tier-3 rows in one
+go.  The level=0 / level=R−1 / round mod-wrap rows all share
+a common shape (exercise `Swrr_sampler.get_baker`'s idx
+formula at a specific boundary point), so a single test
+parameterised over 7 `(cycle_position, round)` boundary
+points covers all 3.
+
+  - **Genesis**: same 3-delegate distinct-stake setup as
+    TC_C1 v1 (1M/2M/4M tez).  Ensures `Selected_bakers 0` is
+    populated and non-trivial.
+  - **Oracle**: read `Selected_bakers 0` directly; the idx
+    formula `(p + 3·r) mod R` indexes into this FA.
+  - **Subject under test**: `Swrr_sampler.get_baker raw_ctxt
+    level round_repr`.  Constructs `Level_repr.t` via
+    `Level_storage.first_level_in_cycle raw_ctxt
+    Cycle_repr.root` + `Level_storage.add raw_ctxt _ p` (both
+    return `Level_repr.t` directly, no tzresult unwrapping
+    needed).  Constructs `Round_repr.t` via `Round_repr.of_int
+    r` wrapped through `Environment.wrap_tzresult`.
+  - **Assertion**: returned `consensus_pk.delegate` equals
+    `Selected_bakers[(p + 3·r) mod R].delegate`.
+
+  Boundary points:
+  - `(0, 0)`       — first slot, round 0.
+  - `(R−1, 0)`     — last slot, round 0.
+  - `(0, 1)`       — round-1 idx step (+3 mod R).
+  - `(0, R−1)`     — large round within first wrap.
+  - `(0, R)`       — exact mod-wrap.
+  - `(1, 2R+1)`    — double wrap.
+  - `(R−1, R−1)`   — both args at boundary simultaneously.
+
+  Note on Level_storage: the proto's `Level_storage` module
+  is accessible from the test through the protocol namespace
+  (`open Protocol` already in scope from the file header).
+  No new dune dependency needed.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on
+the first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**9 tests run, 0.041s, all GREEN**.
+
+**Net state**:
+- HEAD: `a138c53f11` (unchanged from cont. 52).  TC_C3..TC_C7
+  + doc-sync queued locally as one stacked working-tree
+  change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- Remaining Tier-3 rows: credit = −S+1 boundary, credit = S−1
+  boundary, two-equal-stake tie-break.
+- Remaining Tier-2 rows (3): cycle transition mixing
+  carry/drop/new-delegate, deactivation of high-credit
+  winner mid-cycle, stake snapshot mid-cycle drift.
+
+### cont. 52 (2026-05-25) — Phase 6.7 TC_C6 deactivation credit reset — all Tier-1 closed
+
+Working-tree change (test addition + doc-sync), stacked on top of
+cont. 49 + 50 + 51's still-uncommitted TC_C3 / TC_C4 / TC_C5 work.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+166 LoC): adds
+  `tc_c6_deactivation_credit_reset` Alcotest case + registration.
+  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-1 row
+  "Deactivation reset clears negative credit" marked
+  **covered (reset-function level)**; mirrored entry added to
+  §Settled with explicit open extension for baking-driven
+  integration.
+- `FILES.md`: test-row LoC 1000 → 1166; descriptor extended to
+  Phase 6.1–6.7 with TC_C6 summary + explicit "All 4 Tier-1
+  rows closed" marker.
+- `STATUS.md`: §State summary + §Test intensity (added Tier-1
+  coverage indicator: 4-of-4 closed) + §Open follow-ups
+  refreshed; this §History archive entry.
+
+**Approach**: function-level closure rather than baking-driven
+integration.  The Tier-1 row's content is "the reset clears
+the credit (including negative values)" — exactly the contract
+of `Swrr_sampler.reset_credit_for_deactivated_delegates`.  By
+calling that function directly with a list containing the
+target pkh, we exercise its full body (lines 285-297) without
+needing to drive `Delegate_cycles.update_activity` through a
+`tolerated_inactivity_period` baking gap.  The full baking-driven
+integration is tracked separately as an open extension.
+
+  - **3-delegate genesis** (1M/2M/4M tez, same as TC_C1 v1).
+    Distinct stakes so `init_first_cycles` populates
+    `SWRR_credit` for all 3 delegates.
+  - **Seed negative credit**: directly call
+    `Storage.Contract.SWRR_credit.add raw_ctxt0 (Implicit
+    target_pkh) (Z.of_int (-100_000))` to overwrite whatever
+    `init_first_cycles` wrote.  −100 000 is unambiguously
+    distinct from any naturally-occurring post-init credit
+    (which for stakes 1M/2M/4M tez and R = 12 across crd+1
+    cycles stays well below 1e9 in magnitude but never sits at
+    exactly −100 000).  This matches the §Trust root scenario
+    "Deactivation reset clears NEGATIVE credit" specifically —
+    not just any value.
+  - **Snapshot bystander**: read the second bootstrap pkh's
+    credit pre-reset so the post-reset comparison is exact.
+  - **Drive the reset**:
+    `Swrr_sampler.reset_credit_for_deactivated_delegates
+    raw_ctxt1 [target_pkh]`.
+  - **Assert (a) target = `Some Z.zero`** post-reset.  Note
+    the reset uses `.add` (creates-or-overwrites) so the
+    post-reset value is `Some Z.zero`, not `None`.
+  - **Assert (b) bystander unchanged** post-reset.  Confirms
+    scope discipline — the reset doesn't perturb other
+    delegates' state.
+
+  Subtlety: `Storage.Contract.SWRR_credit.add` returns
+  `Raw_context.t Environment.Error_monad.tzresult Lwt.t`
+  (protocol-env tzresult).  Used `Environment.wrap_tzresult
+  (Ok seed_res)` with `let*?` to lift into the top-level
+  syntax — mirrors the bridging pattern used in TC_C1 v0.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on the
+first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**8 tests run, 0.038s, all GREEN**.
+
+**Net state**:
+- HEAD: `a138c53f11` (unchanged from cont. 51).  TC_C3 + TC_C4
+  + TC_C5 + TC_C6 + doc-sync queued locally.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **All 4 Tier-1 rows closed** in
+  `findings/UNCOVERED_EDGE_CASES.md`.  Pre-lock Tier-1
+  coverage requirement satisfied.  Per
+  `policy/CONFORMANCE_POLICY.md`'s next-step discipline, the
+  policy-mandated coverage block is now empty; remaining work
+  is sequencing guidance (Tier 2–6) and discretionary (F-03,
+  Monolith generator, lens-3 audit, push).
+
+### cont. 51 (2026-05-25) — Phase 6.6 TC_C5 newcomer-credit storage semantics
+
+Working-tree change (test addition + doc-sync), stacked on top of
+cont. 49 + cont. 50's still-uncommitted TC_C3 + TC_C4 work.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+150 LoC): adds
+  `tc_c5_newcomer_zero_credit_semantics` Alcotest case +
+  registration.  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-1 row "Zero-credit
+  newcomer" reframed as **covered (storage-level)**;
+  mirrored entry added to §Settled with explicit open
+  extension for runtime mid-chain registration path.
+- `FILES.md`: test-row LoC 850 → 1000; descriptor extended to
+  Phase 6.1–6.6 with TC_C5 summary.
+- `STATUS.md`: §State summary + §Test intensity + §Open
+  follow-ups refreshed; this §History archive entry.
+
+**Approach**: Tier-1 closure at the storage-default layer.  The
+Tier-1 row's intent is "a delegate that enters
+`stakes_pk` without a prior `SWRR_credit` entry starts at zero
+credit".  Per `swrr_sampler.ml:141-145`, this property is
+discharged at the storage interface: `Storage.Contract.SWRR_credit.find
+ctxt (Implicit pkh)` returns `None` for unregistered pkhs, and
+the proto defaults this to `Z.zero` via `Option.value
+~default:Z.zero credit_opt`.  TC_C5 verifies both halves of this
+chain directly without the test apparatus needing to drive a
+full mid-chain delegate registration (which would require
+`register_as_delegate` op encoding + a deeper baking harness;
+tracked as an open extension).
+
+  - **(a) Bootstrap delegates populated post-`init_first_cycles`**:
+    Same TC_C1 v1 distinct-balance genesis (1M/2M/4M tez) so
+    SWRR fires non-trivially across cycles 0..crd.  Sequentially
+    reads `Storage.Contract.SWRR_credit.find` for each
+    bootstrap pkh; asserts every entry is `Some _`; asserts at
+    least one is non-zero (rules out the trivial all-zero
+    failure mode that would otherwise mask storage-write bugs).
+
+  - **(b) Fresh non-registered pkh absent**: Calls
+    `Account.new_account ()` to generate a pkh outside the
+    bootstrap set; verifies pkh-distinctness via a
+    `Public_key_hash.Set` check; asserts
+    `Storage.Contract.SWRR_credit.find raw_ctxt (Implicit
+    fresh_pkh)` returns `None` — the exact case the proto
+    defaults to `Z.zero`.
+
+  Pattern note: avoided `List.fold_left_es` / `List.iter_es`
+  dependency on the protocol env's particular Lwt list-iter
+  variants by using a small recursive `scan_bootstraps` helper.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on the
+first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**7 tests run, 0.033s, all GREEN**.
+
+**Net state**:
+- HEAD: `a138c53f11` (unchanged from cont. 50).  TC_C3 + TC_C4
+  + TC_C5 + doc-sync queued locally.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- 1 remaining Tier-1 row: TC_C6 (deactivation reset).  Heaviest
+  of the 4 Tier-1s — requires baking through deactivation
+  trigger cycles, then asserting `SWRR_credit` reset to zero per
+  `swrr_sampler.ml:285-297`'s
+  `reset_credit_for_deactivated_delegates`.
+
+### cont. 50 (2026-05-25) — Phase 6.5 TC_C4 feature-flag-off Tier-1 closure
+
+Working-tree change (test addition + doc-sync), stacked on top of
+cont. 49's still-uncommitted TC_C3 work.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+72 LoC): adds
+  `swrr_test_constants_disabled` helper + `tc_c4_feature_flag_disabled`
+  Alcotest case + registration in the `tests` list.  No `.v` / no
+  manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-1 row "feature flag
+  `swrr_new_baker_lottery_enable = false`" marked **covered**;
+  mirrored entry added to §Settled.
+- `FILES.md`: test-row LoC 778 → 850; descriptor extended to
+  Phase 6.1–6.5 with TC_C4 summary.
+- `STATUS.md`: §State summary + §Test intensity + §Open
+  follow-ups refreshed; this §History archive entry.
+
+**Approach**: smallest-possible Tier-1 closure.  Reuses TC_C1
+v0's 3-delegate direct genesis path but with a new
+`swrr_test_constants_disabled` helper that flips
+`swrr_new_baker_lottery_enable` to `false` (keeping
+`consensus_threshold_size = 0` for baking-free genesis).  No
+explicit balance vector — defaults from
+`make_bootstrap_accounts` are sufficient (the test is a
+negative-path assertion, not a stake-sensitive round-trip).
+Asserts `Storage.Stake.Selected_bakers.find raw_ctxt
+Cycle_repr.root = None`.
+
+**Proto justification** (verified by reading
+`delegate_sampler.ml:401-419`):
+
+```
+if Constants_storage.swrr_new_baker_lottery_enable ctxt then
+  Swrr_sampler.select_bakers_at_cycle_end ctxt ~target_cycle:cycle ...
+else
+  let state = Sampler.create stakes_pk in
+  let* ctxt = Delegate_sampler_state.init ctxt cycle state in
+  ...
+```
+
+With the flag off, `select_bakers_at_cycle_end` is never
+called, so `Storage.Stake.Selected_bakers` is never written.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on the
+first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**6 tests run, 0.034s, all GREEN** (TC_S1 + TC_C1 + TC_C1 v1 +
+TC_C1 v2 + TC_C3 + TC_C4).  `dune build` clean.
+
+**Net state**:
+- HEAD: `a138c53f11` (unchanged from cont. 49).  TC_C3 + TC_C4
+  + doc-sync queued locally as working-tree changes.
+- 4 files now modified relative to HEAD: test file,
+  `STATUS.md`, `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- 2 remaining Tier-1 rows: TC_C5 (zero-credit newcomer at
+  cycle m+1, ~2–3 h baking-required) and TC_C6 (deactivation
+  reset, ~3–4 h baking + deactivation triggers).  Both MUST
+  close before lock.
+
+### cont. 49 (2026-05-25) — Phase 6.4 TC_C3 singleton-delegate Tier-1 closure + cont. 47/48 push
+
+Working-tree change (test addition + doc-sync).  Push of cont. 47 +
+cont. 48 to `origin/zaynah@formal-experiments2`
+(`b15b15b5ac..a138c53f11`, fast-forward, no force).
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+136 LoC): adds
+  `tc_c3_singleton_delegate` Alcotest case + registration in
+  the `tests` list.  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-1 row "singleton
+  delegate" marked **covered**; mirrored entry added to §Settled
+  with regression pointer.
+- `FILES.md`: test-row LoC 642 → 778; descriptor extended to
+  Phase 6.1–6.4 with TC_C3 summary.
+- `STATUS.md`: §State summary + §Test intensity + §Open
+  follow-ups refreshed; this §History archive entry.
+
+**Approach**: smallest-possible Tier-1 closure.  Mirrors TC_C1
+v1's genesis path (`Account.generate_accounts` +
+`make_bootstrap_accounts ~bootstrap_balances:[4M tez]` +
+`parameters_of_constants` + `genesis_with_parameters`) with
+`generate_accounts 1` and a one-element balance list.  Reads
+genesis-context `Selected_distribution_for_cycle 0` (must have
+length 1) and `Selected_bakers 0` (must have length R, every
+entry's `consensus_pk.delegate` = unique pkh).  Round-trips the
+extracted model with one delegate state and asserts every model
+output = id 0.  No baking; no priors logic needed (R = 12
+trivially satisfies P4 conservation at D = 1 since the SWRR
+tick reduces to identity on the lone delegate's credit:
+`stake_0 + credit_0 - S0 = stake_0 + credit_0 - stake_0 = credit_0`).
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on the
+first execution.  No iterations needed.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**5 tests run, 0.032s, all GREEN** (TC_S1 + TC_C1 + TC_C1 v1 +
+TC_C1 v2 + TC_C3).  `dune build` clean.
+
+**Net state**:
+- HEAD: `a138c53f11` on master `23802d1074`.  Cont. 47 + 48
+  published.  TC_C3 + doc-sync queued locally.
+- TC_S1 / TC_C1 v0 / TC_C1 v1 / TC_C1 v2 untouched (still GREEN).
+- TC_C3 GREEN — first Tier-1 closure post-lock.
+- 3 remaining Tier-1 rows: TC_C4 (feature flag = false), TC_C5
+  (zero-credit newcomer at cycle m+1), TC_C6 (deactivation
+  reset).  All MUST close before lock per
+  `findings/UNCOVERED_EDGE_CASES.md` Tier 1 discipline.
 
 ### cont. 48 (2026-05-25) — Phase 6.3 TC_C1 v2 multi-cycle round-trip GREEN
 

@@ -82,7 +82,7 @@ Total: 4729 Rocq LoC across 4 theories (post cont. 45 dead-code audit removing 1
 |---|---|---|
 | `test_helpers/coverage_probe.ml` | 181 | 7-dim eq-class probe (delegate_count, round, stake_distribution_shape, prior_credit_bucket, selection_event, tie_present, cycle_offset) |
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
-| `test/test_swrr_proto_conformance.ml` | 642 | Phase 6.1–6.3 conformance harness: TC_S1 pure model + TC_C1 v0 3-delegate live shape + TC_C1 v1 single-cycle full round-trip diff (genesis cycle 0, 12 positions) + TC_C1 v2 multi-cycle round-trip diff (cycles {0..crd}, 36 positions, priors chained via model self-replay).  CMBT chain item 4 GREEN. |
+| `test/test_swrr_proto_conformance.ml` | 1390 | Phase 6.1–6.9 conformance harness: TC_S1 pure model + TC_C1 v0 3-delegate live shape + TC_C1 v1 single-cycle full round-trip + TC_C1 v2 multi-cycle round-trip + TC_C3 singleton (Tier-1) + TC_C4 feature flag = false guard (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model coverage (Tier-3, 3 sub-scenarios at S−1 / −(S−1) / mixed verifying length, valid-ids, conservation).  All Tier-1 closed; 5 of 6 Tier-3 closed.  CMBT chain item 4 GREEN. |
 
 ## Experiments (`experiments/a2_sweep/`)
 
