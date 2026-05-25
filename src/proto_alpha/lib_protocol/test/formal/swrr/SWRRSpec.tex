@@ -359,8 +359,23 @@ counterexamples, and an 11.6 M-scenario sweep targeting the
 remaining $c_d = -\totalstake$ boundary
 (\texttt{experiments/a2\_sweep/credit\_neg\_s0\_screen.ml}) reports
 zero counterexamples at $D \le 4$.  See §F-02 for the empirical
-record, the DeltaInv-chain discharge route, and the open closure
-paths.
+record, the DeltaInv-chain discharge route\footnote{The Rocq
+discharge is structured as three composable layers in
+\texttt{theories/DeltaInv.v}.  Phase 10 packages the closed-form
+theorem \texttt{credit\_bound\_discharged}, whose signature matches
+\cref{lem:credit-bound} modulo a single research-grade Prop
+precondition \texttt{at\_most\_zero\_case\_T\_globally}.  Phase 11
+introduces an alternative single-state surface
+\texttt{at\_most\_one\_above\_threshold\_globally} together with an
+axiom-free implication
+\texttt{at\_most\_zero\_case\_T\_globally\_via\_threshold}.
+Phase 12 closes the reverse direction and packages the two surfaces
+as a strict equivalence
+\texttt{at\_most\_one\_above\_threshold\_globally\_iff\_at\_most\_zero\_case\_T}.
+Both surfaces are axiom-free at $D \le 3$ under
+\texttt{no\_zero\_stakes\_at} via \texttt{credit\_strict\_lower}
+(§\,9.6).  All discharge theorems report ``Closed under the global
+context''.}, and the open closure paths.
 \end{remark}
 
 \section{Properties}

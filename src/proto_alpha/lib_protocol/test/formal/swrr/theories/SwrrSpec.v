@@ -385,11 +385,7 @@ Proof.
   intros st [_ [_ Htot]] Heq. subst. rewrite total_stake_nil in Htot. lia.
 Qed.
 
-(* credit_increment preserves shape (length, ids, stakes, total_stake). *)
-Lemma credit_increment_length : forall st,
-  length (credit_increment st) = length st.
-Proof. intros. unfold credit_increment. apply length_map. Qed.
-
+(* credit_increment preserves shape (ids, total_stake). *)
 Lemma credit_increment_d_ids : forall st,
   map d_id (credit_increment st) = map d_id st.
 Proof.
@@ -464,69 +460,6 @@ Proof.
   apply Haux.
 Qed.
 
-(* tick preserves [max_stake_third_bound] — d_stake values and
-   total_stake are both preserved by [tick]. *)
-Lemma tick_preserves_max_stake_third_bound : forall st w st',
-  max_stake_third_bound st ->
-  tick st = Some (w, st') ->
-  max_stake_third_bound st'.
-Proof.
-  intros st w st' Hmb Htick.
-  unfold max_stake_third_bound in *.
-  pose proof (tick_preserves_d_stakes _ _ _ Htick) as Hstakes_eq.
-  rewrite (tick_preserves_total_stake _ _ _ Htick).
-  rewrite Forall_forall in *.
-  intros d Hd.
-  assert (Hstake_in : In (d_stake d) (map d_stake st))
-    by (rewrite <- Hstakes_eq; apply in_map; exact Hd).
-  apply in_map_iff in Hstake_in.
-  destruct Hstake_in as [d_old [Heq_s Hd_old]].
-  rewrite <- Heq_s.
-  apply Hmb. exact Hd_old.
-Qed.
-
-(* tick preserves [stake_multiplicity_bound] — same justification: the
-   stake list is invariant under tick, and so are stake multiplicities and
-   total_stake. *)
-Lemma tick_preserves_stake_multiplicity_bound : forall st w st',
-  stake_multiplicity_bound st ->
-  tick st = Some (w, st') ->
-  stake_multiplicity_bound st'.
-Proof.
-  intros st w st' Hsm Htick.
-  unfold stake_multiplicity_bound in *.
-  pose proof (tick_preserves_d_stakes _ _ _ Htick) as Hstakes_eq.
-  rewrite (tick_preserves_total_stake _ _ _ Htick).
-  rewrite Hstakes_eq.
-  rewrite Forall_forall in *.
-  intros d Hd.
-  assert (Hstake_in : In (d_stake d) (map d_stake st))
-    by (rewrite <- Hstakes_eq; apply in_map; exact Hd).
-  apply in_map_iff in Hstake_in.
-  destruct Hstake_in as [d_old [Heq_s Hd_old]].
-  rewrite <- Heq_s.
-  apply Hsm. exact Hd_old.
-Qed.
-
-(* [stake_multiplicity_bound] implies [max_stake_third_bound]:
-   multiplicity is ≥ 1 (d itself contributes), so [3·s ≤ 3·mult·s ≤ S0]. *)
-Lemma stake_multiplicity_bound_implies_max_stake_third_bound :
-  forall st, wf_state st -> stake_multiplicity_bound st ->
-  max_stake_third_bound st.
-Proof.
-  intros st [Hnn _] Hsm.
-  unfold stake_multiplicity_bound, max_stake_third_bound in *.
-  rewrite Forall_forall in *.
-  intros d Hd.
-  pose proof (Hsm d Hd) as Hsm_d.
-  pose proof (Hnn d Hd) as Hd_nn.
-  assert (Hmult_ge1 :
-    (1 <= count_occ Z.eq_dec (map d_stake st) (d_stake d))%nat).
-  { apply (count_occ_In Z.eq_dec). apply in_map. exact Hd. }
-  assert (1 <= Z.of_nat (count_occ Z.eq_dec (map d_stake st) (d_stake d)))
-    by lia.
-  nia.
-Qed.
 
 Lemma tick_preserves_stakes_nonneg : forall st w st',
   Forall (fun d => 0 <= d_stake d) st ->
@@ -896,20 +829,6 @@ Proof.
   eapply tick_preserves_total_stake; eauto.
 Qed.
 
-Lemma state_at_step_preserves_max_stake_third_bound : forall n st,
-  wf_state st ->
-  max_stake_third_bound st ->
-  max_stake_third_bound (state_at_step n st).
-Proof.
-  induction n as [|k IH]; intros st Hwf Hmb; [exact Hmb|].
-  cbn [state_at_step].
-  destruct (tick st) as [[w st']|] eqn:Htick; [|exact Hmb].
-  assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-  assert (Hmb' : max_stake_third_bound st')
-    by (eapply tick_preserves_max_stake_third_bound; eauto).
-  apply IH; auto.
-Qed.
-
 (* The recursive accumulator of [precompute_aux] is the reverse of the prefix
    already computed; the remaining suffix is [winners_at]. *)
 Lemma precompute_aux_winners_at :
@@ -936,27 +855,6 @@ Proof.
   rewrite (precompute_aux_winners_at _ st [] Hwf).
   reflexivity.
 Qed.
-
-Lemma winners_at_nth :
-  forall (n k : nat) (st : state),
-  wf_state st ->
-  (k < n)%nat ->
-  nth_error (winners_at n st) k
-  = match tick (state_at_step k st) with
-    | Some (w, _) => Some w
-    | None => None
-    end.
-Proof.
-  induction n as [|n' IH]; intros k st Hwf Hk; [lia|].
-  destruct k as [|k']; cbn.
-  - destruct (tick st) as [[w st']|]; reflexivity.
-  - destruct (tick st) as [[w st']|] eqn:Htick.
-    + assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
-      apply IH; [exact Hwf' | lia].
-    + exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hsome]].
-      rewrite Htick in Hsome. discriminate.
-Qed.
-
 
 (* sum_credits — sum of all delegate credits.  Used as a sum-zero invariant
    in the inequality manipulation of [P3_dispersion]. *)
@@ -1310,36 +1208,6 @@ Proof.
   eapply tick_preserves_wf; eauto.
 Qed.
 
-Lemma is_valid_cycle_entry_stake_multiplicity_bound : forall st,
-  is_valid_cycle_entry st -> stake_multiplicity_bound st.
-Proof.
-  induction 1 as [|st w st' Hvalid IH Htick]; auto.
-  eapply tick_preserves_stake_multiplicity_bound; eauto.
-Qed.
-
-(* [max_stake_third_bound] is implied by [stake_multiplicity_bound]
-   (the multiplicity is ≥ 1 for every present stake). *)
-Lemma is_valid_cycle_entry_max_stake_bound : forall st,
-  is_valid_cycle_entry st -> max_stake_third_bound st.
-Proof.
-  intros st Hvalid.
-  apply stake_multiplicity_bound_implies_max_stake_third_bound.
-  - apply is_valid_cycle_entry_wf; auto.
-  - apply is_valid_cycle_entry_stake_multiplicity_bound; auto.
-Qed.
-
-Lemma is_valid_cycle_entry_reachable_closed :
-  forall st_entry st,
-  is_valid_cycle_entry st_entry ->
-  reachable_in_cycle st_entry st ->
-  is_valid_cycle_entry st.
-Proof.
-  intros st_entry st Hentry Hreach.
-  induction Hreach as [|st0 w st0' Hreach IH Htick]; [exact Hentry|].
-  eapply reach_step; eauto.
-Qed.
-
-
 (* The bracket invariant.  For clean entries, every delegate's credit is
    equal to either [r] or [r − S], where [r := (n · d_stake d) mod S].
    Equivalently, [d_credit d + k·S = n · d_stake d] for k ∈ {⌊⌋, ⌈⌉}
@@ -1515,56 +1383,6 @@ Proof.
   - exfalso. apply Hnotin. apply in_map_iff. exists d1.
     rewrite Hid, Heq2. split; reflexivity || exact H1.
   - apply IH; auto.
-Qed.
-
-(* === List-decomposition helpers (Phase 6 step 3, 2026-05-20 third session). *)
-(* Filter by [d_id ≠ i] is the identity when no element of [l] has id [i]. *)
-Lemma filter_keeps_all_id_neq :
-  forall (l : list delegate_state) (i : delegate),
-    ~ In i (map d_id l) ->
-    filter (fun d' => negb (Nat.eqb (d_id d') i)) l = l.
-Proof.
-  induction l as [|h r IH]; intros i Hnotin; cbn; [reflexivity|].
-  assert (Hh_ne : Nat.eqb (d_id h) i = false).
-  { apply Nat.eqb_neq. intros Heq.
-    apply Hnotin. cbn. left. exact Heq. }
-  rewrite Hh_ne. cbn [negb]. f_equal.
-  apply IH. intros Hin; apply Hnotin. cbn. right. exact Hin.
-Qed.
-
-(* The winner's pre-tick (c+s) is ≥ any other delegate's (c+s).
-   (Selection-rule max property, lifted to pre-increment credits.) *)
-Lemma winner_credit_plus_stake_ge :
-  forall st w st',
-  wf_state st ->
-  tick st = Some (w, st') ->
-  forall d_old, In d_old st ->
-  exists d_w_old,
-    In d_w_old st /\ d_id d_w_old = w
-    /\ d_credit d_old + d_stake d_old
-       <= d_credit d_w_old + d_stake d_w_old.
-Proof.
-  intros st w st' Hwf_st Htick d_old Hd_old_in.
-  unfold tick in Htick.
-  destruct (pick_winner (credit_increment st)) as [winner|] eqn:Hpw;
-    [|discriminate].
-  injection Htick as <- _.
-  (* d_inc(d_old) in credit_increment has d_credit = c_old + s_old. *)
-  set (d_inc_old := mkDelegateState (d_id d_old) (d_stake d_old)
-                                    (d_credit d_old + d_stake d_old)).
-  assert (Hd_inc_old_in : In d_inc_old (credit_increment st)).
-  { unfold credit_increment. apply in_map_iff.
-    exists d_old. split; [reflexivity | exact Hd_old_in]. }
-  pose proof (pick_winner_max _ _ Hpw d_inc_old Hd_inc_old_in)
-    as [d_w_inc [Hd_w_inc_in [Hd_w_inc_id Hd_w_inc_ge]]].
-  unfold d_inc_old in Hd_w_inc_ge. cbn [d_credit] in Hd_w_inc_ge.
-  (* d_w_inc corresponds to d_w_old' in st. *)
-  unfold credit_increment in Hd_w_inc_in.
-  apply in_map_iff in Hd_w_inc_in.
-  destruct Hd_w_inc_in as [d_w_old [Hd_w_inc_eq Hd_w_old_in]].
-  exists d_w_old. split; [exact Hd_w_old_in|].
-  subst d_w_inc. cbn [d_id d_credit] in Hd_w_inc_id, Hd_w_inc_ge.
-  split; [exact Hd_w_inc_id | exact Hd_w_inc_ge].
 Qed.
 
 (* A list with sum_credits > 0 has at least one positively-credited element.

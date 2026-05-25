@@ -503,12 +503,13 @@ operationally.
 
 ### F-04 — Σc² sub-level-set monotonicity reachability conjecture
 
-- **Module**: `theories/PhiABound.v` `sigma_csq_sublevel_set` (declared
-  as a Section `Hypothesis`).  Gates the Option B parallel proof
-  chain: `phi_a_bound`, `credit_bound_via_phi_a`, and
-  `P1_proportionality_via_phi_a` are axiom-free modulo this single
-  Hypothesis (see `STATUS.md §Current version` 2026-05-23 PhiABound
-  Option B closure entry).
+- **Module**: formerly `theories/PhiABound.v` `sigma_csq_sublevel_set`
+  (declared as a Section `Hypothesis`); gated the Option B parallel
+  proof chain (`phi_a_bound`, `credit_bound_via_phi_a`,
+  `P1_proportionality_via_phi_a`).  **REMOVED 2026-05-25 cont. 44** as
+  refuted (R-02); PhiABound.v renamed to `SwrrInfra.v` after the dead
+  chain + ~80% of the original PhiABound content was deleted, see
+  `STATUS.md §History archive cont. 44` and §R-02 §Disposition.
 - **Scenario goal**: Σc² has a sub-level-set monotonicity property
   in the high-energy regime.  Per-tick statement: **if the pre-tick
   state has `2·Σc² ≥ S0²` and satisfies `wf_state` + `max_stake_
@@ -575,27 +576,24 @@ operationally.
 
   **Implications for the project**.  The Option B closure chain
   (`phi_a_bound`, `credit_bound_via_phi_a`,
-  `P1_proportionality_via_phi_a` in `theories/PhiABound.v`) is
-  gated on a Section Hypothesis with no satisfiable instance on
+  `P1_proportionality_via_phi_a`, originally in `theories/PhiABound.v`)
+  was gated on a Section Hypothesis with no satisfiable instance on
   reachable states beyond the trivial low-`Σc²` regime where the
-  implication is vacuous.  All three theorems remain formally
+  implication is vacuous.  All three theorems remained formally
   axiom-free (the Hypothesis is a universal precondition per
   `[[feedback-print-assumptions-section-pitfall]]`), but the
-  precondition is empirically false on the production-relevant
+  precondition was empirically false on the production-relevant
   state space.  The original (α, α) chain via F-02
   `alpha_alpha_caseA_combinatorial_narrow` was unaffected at the
   time of this refutation (2026-05-23) and remained the primary
-  `credit_bound` proof; it has since been superseded by the
+  `credit_bound` proof until it was itself superseded by the
   uniform-D `credit_bound` Section Hypothesis (2026-05-24 cont. 41
-  — see §F-02 History).  Project-wide research-grade Hypothesis
-  surface as of this refutation: 3 to 2 valid
-  (`alpha_alpha_caseA_combinatorial_narrow`,
-  `no_consecutive_repeats`) plus 1 refuted (this Hypothesis,
-  recorded in §R-02).  Current surface post-cleanup: see STATUS.md
-  §Current version.  Cleanup of the dead PhiABound.v theorems
-  is deferred to a separate commit pending direction choice
-  (full removal vs salvaging axiom-free helpers vs replacing
-  with the stride/VTRR scheme described in §F-05).
+  — see §F-02 History).  The full dead PhiABound chain (Hypothesis
+  + 12 gated theorems + B = sum_cross_cs infrastructure, ~770 LoC)
+  was REMOVED 2026-05-25 cont. 44 along with the StrideInv parallel
+  chain (F-05 path 1); the surviving axiom-free primitives were
+  renamed PhiABound.v → SwrrInfra.v (697 → 265 LoC).  Current
+  surface: see STATUS.md §State summary.
 
   Why the existing empirical evidence didn't catch this:
   `lyapunov_boundedness_screen.ml` (624M ticks) measured **avg-Δ
@@ -697,7 +695,9 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
   the algorithm, not just an artifact of the spec's static-totalisation
   abstraction.  The spec ↔ proto bridge is not at risk for this
   property.
-- **Lens-3 enumeration**: PhiABound — cycle-level / amortized Lyapunov.
+- **Lens-3 enumeration**: cycle-level / amortized Lyapunov (originally
+  proposed under §4.y PhiABound; PhiABound.v retired cont. 44 along
+  with the Σc² Option B chain — see §R-02 §Disposition).
 - **Lens-2 composition (literature)**: this is essentially the
   cycle-zero property of **Waldspurger & Weihl 1995** ("Stride
   Scheduling", MIT/LCS/TM-528) and **Nieh & Vaill 2001** ("VTRR:
@@ -803,6 +803,47 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
   is still empirically validated (65.83 M tick checks / 0 violations)
   and could be re-materialized in Rocq if needed by a future closure
   attempt.  See `STATUS.md` cont. 44 §StrideInv cleanup.
+
+### F-06 — Cycle-periodicity ruled out as a direct route to inner-cycle Δ ≥ 0
+
+- **Module**: DeltaInv chain.  Cont. 44 pre-attempt analysis (no code
+  landed); recorded here so future Claude sessions don't re-propose
+  the same route.
+- **Candidate route**: use the F-05 empirical observation (`state_at_step
+  order S0 st_entry = st_entry` from clean genesis, P = total_stake) as
+  a Hypothesis to axiomfree-close the `at_most_zero_case_T_globally`
+  Prop precondition gating `credit_bound_discharged` (DeltaInv §10).
+  Specifically: under cycle-periodicity, every delegate wins exactly
+  `s_d` times in `S0` ticks, which forces `Δ_d(S0) = 0` everywhere
+  (boundary case); the hope was that this would propagate backward to
+  `Δ_d(n) ≥ 0` for `n ∈ [0, S0]` (the inner-cycle range required by
+  the discharge).
+- **Why it doesn't work**: cycle-periodicity constrains the orbit's
+  CLOSURE (the n = S0 boundary state) but NOT its INTERIOR.  A
+  Hypothesis of the form `state_at_step S0 st_entry = st_entry` is
+  satisfied by trajectories that take large interior excursions (Δ_d
+  arbitrarily negative for `0 < n < S0`) before returning to clean
+  genesis.  The boundary-only constraint cannot rule out inner-cycle
+  Δ ≥ -1 violations algebraically.  Trade-off would be Hypothesis-for-
+  Hypothesis of equivalent research grade: F-05 cycle-periodicity has
+  the same structural-reachability content as F-02 / `at_most_zero_
+  case_T_globally`, transposed to a boundary surface that doesn't
+  axiomfree-discharge the inner-cycle Prop.
+- **Impact**: INFO.  This rules out a candidate route, not a proof
+  obligation.  The F-05 cycle-periodicity observation remains valid
+  as an open structural property of SWRR (see §F-05); only the
+  proposal to use it as a Hypothesis-surface for the DeltaInv
+  discharge is rejected.
+- **Cross-references**:
+  - F-02 / `at_most_zero_case_T_globally` (still the primary
+    research-grade content).
+  - F-05 (the observation itself).
+  - §R-02 (analogous failure mode at a different precondition
+    surface).
+- **Lesson captured**: a boundary-only Hypothesis (constrains
+  `state_at_step P` for fixed P) cannot replace an inner-trajectory
+  Hypothesis (constrains every reachable state) without additional
+  structural content.
 
 ## Out-of-scope clusters
 
@@ -912,11 +953,13 @@ uncertain.
 
 ### R-02 — `sigma_csq_sublevel_set` (per-tick Σc² monotonicity in high regime)
 
-- **Module**: `theories/PhiABound.v` Section Hypothesis
+- **Module**: formerly `theories/PhiABound.v` Section Hypothesis
   `sigma_csq_sublevel_set` (originally landed 2026-05-23 PhiABound
   Option B; declared as the per-tick form to bypass the cumulative
   R-01 obstruction; empirically refuted same week 2026-05-23 by
-  the per-tick screen).
+  the per-tick screen).  **REMOVED 2026-05-25 cont. 44** along with
+  the 12 gated theorems + B = sum_cross_cs infrastructure
+  (commit `8f6e5f7989`).  See §Disposition below.
 - **Candidate Hypothesis (REFUTED)**:
 
   ```
@@ -1014,12 +1057,17 @@ uncertain.
   (state returns to clean genesis at `state_at_step S0` from
   clean-genesis entries — Waldspurger stride scheduling
   literature) with its own honest probability landscape.
-- **Disposition**: Section Hypothesis remains in
-  `theories/PhiABound.v` pending direction choice for the dead
-  Option B chain (full removal vs salvaging axiom-free helpers
-  vs replacement by the stride invariant in §F-05).  Header
-  comment block in PhiABound.v will be updated in the same
-  follow-up commit.
+- **Disposition (RESOLVED 2026-05-25 cont. 44, commit `8f6e5f7989`)**:
+  full removal of the Section Hypothesis + 12 gated theorems +
+  B = sum_cross_cs infrastructure (PhiABound.v 1467 → 697 LoC, −770).
+  Surviving axiom-free primitives were preserved through the
+  PhiABound.v → SwrrInfra.v rename (commit `d61838ab25`, 697 → 265,
+  −432), keeping `winner_credit_plus_stake_pos`,
+  `lookup_credit_state_at_step_clean`, `lookup_stake_state_at_step`,
+  `d_stake_le_total`, `wf_state_stakes_nonneg`, `stake_weighted_wins`
+  + `win_count` + helpers.  Total cont. 44 reduction across PhiABound
+  + StrideInv cleanups: −1936 LoC (with axiomfree gain via DeltaInv
+  Phase 11 + 12 iff).  See `STATUS.md §History archive cont. 44`.
 - **Lesson captured**: avg-Δ in a Σc²/S0² bucket is NOT a
   sufficient signal for a `∀-tick` monotonicity Hypothesis — the
   Hypothesis statement is a universal claim, and even one CE

@@ -141,23 +141,32 @@ Required 7 links. Update as the project builds out.
 - [x] `extraction/` mapping spec to OCaml/Zarith
 - [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across
       `theories/`.  `Print Assumptions` reports "Closed under the global
-      context" for all named theorems (`P2_determinism`,
-      `P4_conservation`, `P1_proportionality`, `P3_dispersion`,
-      `phi_a_bound`, `credit_bound_via_phi_a`,
-      `P1_proportionality_via_phi_a`, plus the StrideInv-path
-      `credit_bound_via_stride` and `P1_proportionality_via_stride`,
-      plus DeltaInv Phase 7's `credit_bound_inv_at_state_at_step_under_
-      pred`).  Research-grade Section `Hypothesis` declarations remain
-      as explicit theorem preconditions (acceptable per
+      context" for all eleven named headline theorems:
+      `SwrrSpec.v` carries `P1_proportionality`, `P2_determinism`,
+      `P3_dispersion`, `P4_conservation`, `nemkovych_structural_relation`;
+      `DeltaInv.v` carries `credit_bound_discharged` (Phase 10
+      closed-form discharge of SwrrSpec.v's `Hypothesis credit_bound`),
+      `credit_bound_discharged_via_threshold` (Phase 11.5 alternative
+      surface), `at_most_one_above_threshold_globally_iff_at_most_zero_
+      case_T` (Phase 12 iff equivalence),
+      `at_most_zero_case_T_globally_via_threshold` (Phase 11.4),
+      `at_most_zero_case_T_globally_implies_at_most_one` (Phase 12
+      reverse direction), `credit_strict_lower` (§ 9.6 uniform-D
+      axiomfree clause-3 closure under `no_zero_stakes_at`).
+      Research-grade Section `Hypothesis` declarations remain as
+      explicit theorem preconditions (acceptable per
       `~/.claude/skills/formal-apparatus/docs/methodology.md` §CMBT
       completeness chain item 3): `credit_bound` (F-02, uniform-D,
-      replacing the retired narrow form 2026-05-24 cont. 41),
-      `no_consecutive_repeats` (F-03), both in `SwrrSpec.v`;
-      `stride_inv_winner_loser_residual` (F-05 path 1,
-      reachability-keyed) in `StrideInv.v`; `sigma_csq_sublevel_set`
-      (R-02, refuted) in `PhiABound.v`.  All four documented as
-      reachability conjectures (or, for R-02, as a refuted candidate)
-      in `findings/DIVERGENCE_FINDINGS.md` with empirical validation.
+      replacing the retired narrow form 2026-05-24 cont. 41) and
+      `no_consecutive_repeats` (F-03), both in `SwrrSpec.v`.  Both
+      documented in `findings/DIVERGENCE_FINDINGS.md` (§F-02, §F-03)
+      with empirical validation.  The earlier R-02
+      `sigma_csq_sublevel_set` (in `PhiABound.v`) and F-05 path 1
+      `stride_inv_winner_loser_residual` (in `StrideInv.v`)
+      Hypotheses + their gated theorem chains were removed in cont. 44
+      (PhiABound.v renamed to SwrrInfra.v after 80% content cleanup;
+      StrideInv.v deleted entirely); see §R-02 §Disposition and
+      §F-05 path 1 retirement.
 - [ ] `test/` with conformance harness (skeleton present at
       `test/test_swrr_proto_conformance.ml`; live `Block.alpha_context`
       round trip Phase 6+)
