@@ -73,6 +73,39 @@ Hypothesis order_irrefl : forall d, order d d = false.
 Hypothesis order_trans :
   forall a b c, order a b = true -> order b c = true -> order a c = true.
 
+(* === Section Hypothesis: credit_bound on valid cycle entries ============
+
+   Research-grade Section Hypothesis: every state reachable through
+   [is_valid_cycle_entry] satisfies the strict per-delegate credit bound
+   [|c_d| < S0].
+
+   Logically equivalent to [SwrrSpec.credit_bound] (a uniform-D Section
+   Hypothesis post-2026-05-24 cont. 41, replacing the prior W1/W2-
+   narrowed [alpha_alpha_caseA_combinatorial_narrow]; see DIVERGENCE_
+   FINDINGS.md §F-02).  Stated here as a single short Hypothesis rather
+   than reusing the SwrrSpec form so this file can discharge
+   [stride_inv_winner_loser_residual] axiom-free without depending on
+   the full SwrrSpec wire-up.
+
+   Effect on Hypothesis surface (2026-05-23 cont. 20):
+     - Before: F-05 [stride_inv_winner_loser_residual] is a Section
+       Hypothesis in this file, gated on [is_valid_cycle_entry].
+     - After: [stride_inv_winner_loser_residual] is a Lemma proven from
+       this credit-bound Hypothesis + argmax + [max_stake_third_bound] +
+       [s_j < s_w].  The named F-05 Hypothesis is absorbed into the same
+       equivalence class as F-02 (i.e., follows from credit_bound).
+
+   The reachability-keyed [is_valid_cycle_entry] premise is REQUIRED:
+   without reachability, the LP refutation at D = 7, S0 = 21, stakes
+   [6;6;5;1;1;1;1], credits [20;4;0;25;-17;-17;-15] satisfies the
+   algebraic premises but violates the strict credit bound on the
+   loser (|c_j| = 25 > 21 = S0), so it is excluded by this
+   Hypothesis. *)
+Hypothesis stride_inv_credit_bound :
+  forall st,
+    is_valid_cycle_entry order st ->
+    credit_bound_inv st.
+
 (* === Predicate ========================================================== *)
 
 (** Pairwise relative-credit bound: for every pair of delegates [d1],
@@ -249,66 +282,47 @@ Proof.
   exact HINV.
 Qed.
 
-(* === Winner-loser preservation: residual Section Hypothesis ============= *)
+(* === Winner-loser preservation: residual Lemma ========================== *)
 
-(** Residual Section Hypothesis: winner-loser bound when [s_j < s_w].
+(** Winner-loser cross-product lower bound, [s_j_o < s_w_o] case.
 
     For a pair (d_w_o, d_j_o) in the pre-tick state with [d_w_o] the
-    tick winner and [d_j_o] a loser, and STRICTLY smaller loser stake
-    [s_j_o < s_w_o], we assert the cross-product lower bound
+    tick winner and [d_j_o] a loser of STRICTLY smaller stake, we prove
+    the cross-product lower bound
 
       − S0 · s_w_o  ≤  c_w_o · s_j_o − c_j_o · s_w_o     (Y_pre ≥ −S0·s_w_o)
 
-    Status: research-grade Section Hypothesis (analogous in shape to
-    F-02's [alpha_alpha_caseA_combinatorial_narrow], R-02 [sigma_csq_
-    sublevel_set], F-03 [no_consecutive_repeats]).
+    Status (2026-05-23 cont. 20): closed as a Lemma from the
+    [stride_inv_credit_bound] Section Hypothesis (logically equivalent
+    to F-02 via [SwrrSpec.credit_bound]).
 
-    Empirical backing: the [stride_inv] forward-trajectory screen
-    (S0 ∈ [3, 100], D ∈ [2, 12], 5 tiebreaks, 5·S0 ticks from clean
-    genesis, ~65.83 M tick checks, 0 violations — see
-    [experiments/a2_sweep/stride_inv_screen.ml]) confirms preservation
-    of [stride_inv] on REACHABLE states, which transitively implies
-    this residual lower bound on every reachable pre-tick state with
-    a winner-loser pair of strictly-decreasing stake.  The screen does
-    NOT validate single-step preservation from an arbitrary pre-INV
-    state, hence the residual is research-grade.
+    Algebraic crux.  Letting S0 = total_stake st, c_w = d_credit d_w_o,
+    s_w = d_stake d_w_o, c_j = d_credit d_j_o, s_j = d_stake d_j_o:
 
-    Why the bound cannot be closed axiom-free from
-    [stride_inv st + sum_credits st = 0 + max_stake_third_bound st]
-    alone: an adversarial pre-INV state at D = 12 with s_w = S0/3,
-    s_j = 1 saturates the pairwise pre-INV bound at the level needed
-    for a tight per-delegate corollary, and the chain through the
-    "per-delegate sum-of-pairs" bound
-      |c_d| ≤ (D − 2) · s_d + S0
-    yields the looser bound Y_pre ≥ −(D − 1) · s_w · (s_w − s_j) − S0·s_j
-    which fails for D ≥ 5 with extreme stakes.  Closing the
-    Hypothesis requires structural reachability content equivalent
-    to [F-02]'s win-count integrality, kept separately as open
-    research.
+      (argmax) · s_j  ⟹  c_w · s_j ≥ c_j · s_j + s_j² − s_w · s_j
+                    ⟹  c_j · s_w − c_w · s_j ≤ (c_j + s_j) · (s_w − s_j).
 
-    NOTE on tightness: the bound is one-sided; the symmetric upper
-    bound Y_pre ≤ S0·(s_w + 2·s_j) follows axiom-free from pre-INV
-    alone (since S0·s_j ≥ 0).  The Hypothesis isolates *exactly* the
-    minimal information needed for [stride_inv_post_tick_winner_loser]
-    to close.
+      (S0 − 1 − c_j) · (s_w − s_j) ≥ 0     [credit_bound on j: c_j ≤ S0 − 1]
+      (S0 − 3·s_w)  · s_j        ≥ 0     [max_stake_third on w]
+      (s_w − s_j − 1) · s_j      ≥ 0     [s_j < s_w]
+      argmax · s_j                ≥ 0     [argmax + s_j ≥ 0]
 
-    Shape-A REACHABILITY PREMISE (2026-05-23 cont. 19):
-    The Hypothesis is conjoined with [is_valid_cycle_entry order st].
-    Without this, the residual is REFUTED on premise-satisfying states
-    (LP-relaxation counterexample at D = 7, S0 = 21, stakes
-    [6;6;5;1;1;1;1], credits [20;4;0;25;-17;-17;-15]; tightening
-    [max_stake_third_bound] to strict [3·s < S0] does not rescue it;
-    [stake_multiplicity_bound] does not rescue it either at D ≥ 7 with
-    distinct stakes).  See [theories/StrideInvResidualAttempt.v] for the
-    explicit stuck-point goal display under the axiom-free toolchain,
-    and [STATUS.md §2026-05-23 cont. 19] for the refutation+LP record.
+    Summing these four nonneg products with multipliers 1 each yields a
+    Positivstellensatz witness for the goal (degree 2; nia closes).
 
-    With the [is_valid_cycle_entry] premise threaded, the empirical
-    screen (~65.83 M tick checks on reachable states, 0 violations —
-    see [experiments/a2_sweep/stride_inv_screen.ml]) directly justifies
-    the assertion; axiom-free closure remains research-grade (analogous
-    to F-02 / F-03 reachability-keyed Hypotheses). *)
-Hypothesis stride_inv_winner_loser_residual :
+    Why the [is_valid_cycle_entry] premise is necessary: without
+    reachability, the residual is REFUTED by the integer
+    counterexample at D = 7, S0 = 21, stakes [6;6;5;1;1;1;1],
+    credits [20;4;0;25;-17;-17;-15].  In that state, |c_j| = 25 >
+    21 = S0 violates the strict per-delegate credit bound, so the
+    state is excluded by [stride_inv_credit_bound].
+
+    Why the bound cannot be closed without the credit-bound chain: the
+    axiom-free [credit_bound_via_stride_state] bound
+    |c_d| ≤ (D − 2)·s_d + S0 is loose by a factor of D; the LP CE
+    family is admitted by it.  Closing the residual axiom-free is
+    therefore equivalent to closing F-02, which remains open research. *)
+Lemma stride_inv_winner_loser_residual :
   forall (st : state) (w : delegate) (st' : state),
     is_valid_cycle_entry order st ->
     wf_state st ->
@@ -325,6 +339,35 @@ Hypothesis stride_inv_winner_loser_residual :
       - total_stake st * d_stake d_w_old
         <= d_credit d_w_old * d_stake d_j_old
            - d_credit d_j_old * d_stake d_w_old.
+Proof.
+  intros st w st' Hvalid Hwf Hmax Hsum HINV Htick
+         d_w d_j H_w_in H_j_in H_w_id H_j_id Hsj_lt_sw.
+  (* credit_bound on st from the [stride_inv_credit_bound] Hypothesis. *)
+  pose proof (stride_inv_credit_bound _ Hvalid) as Hcbi.
+  unfold credit_bound_inv in Hcbi.
+  rewrite Forall_forall in Hcbi.
+  pose proof (Hcbi _ H_w_in) as [Hcw_lo Hcw_hi].
+  pose proof (Hcbi _ H_j_in) as [Hcj_lo Hcj_hi].
+  (* argmax: c_w + s_w ≥ c_j + s_j (after NoDup unification). *)
+  pose proof Hwf as Hwf_orig.
+  destruct Hwf as [Hstk [Hnd HS0_pos]].
+  pose proof (winner_credit_plus_stake_ge order st w st'
+                Hwf_orig Htick d_j H_j_in)
+    as (d_w' & Hd_w'_in & Hd_w'_id & Hargmax).
+  assert (Hd_w'_eq : d_w' = d_w).
+  { apply (nodup_map_d_id_inj st _ _ Hnd Hd_w'_in H_w_in).
+    rewrite Hd_w'_id. symmetry. exact H_w_id. }
+  subst d_w'.
+  (* max_stake_third on the winner. *)
+  unfold max_stake_third_bound in Hmax.
+  rewrite Forall_forall in Hmax.
+  pose proof (Hmax _ H_w_in) as Hmax_w.
+  (* Stake nonneg. *)
+  rewrite Forall_forall in Hstk.
+  pose proof (Hstk _ H_w_in) as Hs_w_nn.
+  pose proof (Hstk _ H_j_in) as Hs_j_nn.
+  nia.
+Qed.
 
 (* === Winner-loser preservation ========================================== *)
 
@@ -1112,7 +1155,10 @@ Qed.
        [state_at_step].
 
    The Hypothesis surface, as of this commit:
-     - F-02 [alpha_alpha_caseA_combinatorial_narrow] (SwrrSpec.v)
+     - F-02 [alpha_alpha_caseA_combinatorial_narrow] (SwrrSpec.v;
+       retired 2026-05-24 cont. 41 in favor of uniform-D
+       [credit_bound] Section Hypothesis — see DIVERGENCE_FINDINGS.md
+       §F-02 History)
      - F-03 [no_consecutive_repeats]                (SwrrSpec.v)
      - R-02 [sigma_csq_sublevel_set]                (PhiABound.v, refuted)
      - F-05 [stride_inv_winner_loser_residual]      (here, NEW) *)

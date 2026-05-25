@@ -12,10 +12,14 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 | Closed (atomic) | 1 |
 | Closed (verified — no action) | 0 |
 | Out-of-scope | 0 |
-| Open (conjecture — empirically validated) | 2 |
+| Open (research Hypothesis — empirically validated) | 3 |
 | Open (structural observation) | 1 |
 | Refuted candidate (recorded, not adopted) | 2 |
 | Pending | 0 |
+
+Open Hypotheses: F-02 (`credit_bound`, uniform-D, 2026-05-24 cont. 41),
+F-03 (`no_consecutive_repeats`), F-05 path 1
+(`stride_inv_winner_loser_residual`, reachability-keyed).
 
 ## Findings
 
@@ -94,219 +98,255 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
   examples.  Uniform-D Rocq discharge of the renamed axiom
   remains open (tracked in `STATUS.md` §Open follow-ups).
 
-### F-02 — Residual (α, α) case-A reachability conjecture
+### F-02 — Credit bound reachability — `credit_bound` Hypothesis with closed-form external discharge
 
-- **Module**: `theories/SwrrSpec.v`
-  `alpha_alpha_caseA_combinatorial_narrow` (Section `Hypothesis`; the
-  narrow form, post-W1 wire-up 2026-05-23) wrapped by the proven Lemma
-  `alpha_alpha_caseA_combinatorial` (original-shape statement) /
-  `SWRRSpec.tex` Lemma 3.1 (Credit bound) + `conj:alpha-alpha-caseA`.
-  Relocation history: `Axiom` (2026-05-21) → `Conjecture` (2026-05-22,
-  a3 engineering close) → Section `Hypothesis` (2026-05-22,
-  `Print Assumptions credit_bound` returns "Closed under the global
-  context") → narrow Section `Hypothesis` + wrapping Lemma (2026-05-23,
-  W1 wire-up).  Mathematical claim unchanged across all relocations;
-  the narrowing reduces the surface of the residual hypothesis.
-- **Scenario goal**: Under the established preconditions
-  ([stake_multiplicity_bound] + [max_stake_third_bound] + Σ stakes = S0;
-  the multiplicity bound replaced the earlier `no_duplicate_stakes`
-  on 2026-05-23 — see STATUS.md §Trust root), prove that no reachable
-  cycle state simultaneously realises α-origin on two distinct loser
-  delegates with a case-A winner.
-  The 3-axiom decomposition closed (α, β), (β, α), (α, γ), (γ, α)
-  case-A via `[max_stake_third_bound]` + `lia`; only the (α, α)
-  case-A sub-claim remains as a research conjecture.
-- **Path**: A 2026-05-22 numerical sweep over the algebraic
-  constraints of `alpha_alpha_caseA_combinatorial` (S0 ∈ [40, 200],
-  all stake triples (s_w, s_1, s_2) ≤ S0/4 NoDup, all n ∈ [1, S0 − 1],
-  all D=5 rest stake pairs, sum_credits=0 + bracket assignments)
-  surfaces **53924 algebraically-valid configurations at D=5 alone**.
-  Canonical witness: `S0=200`, `n=186`, stakes `(48, 49, 50, 14, 39)`,
-  residues `(128, 114, 100, 4, 54)`.  Wins counters
-  `(44, 45, 46, 14, 37)` are non-negative integers summing to `n=186`,
-  so the witness is Nemkovych-consistent.  But the **reachable-from-
-  genesis** sweep at `S0 ∈ [51, 80]`, `D ∈ [4, 13]`, five tie-break
-  orders, **358K runs** finds zero counter-examples once
-  `[max_stake_third_bound]` filters the entry state.  Driver at
-  `experiments/a2_sweep/nodup_sweep_extended.ml`.
+**Status as of 2026-05-24 cont. 43 partie B**: the Section [Hypothesis
+credit_bound] in `theories/SwrrSpec.v` is no longer research-grade in
+substance.  A CLOSED-FORM EXTERNAL DISCHARGE lives in
+`theories/DeltaInv.v` § 10.2 [credit_bound_discharged] (Phase 10),
+taking [at_most_zero_case_T_globally st_entry] as the SOLE explicit
+Prop precondition (boundary clause auto-discharged via § 9.6.2,
+axiomfree at all D).  The Hypothesis remains syntactically a
+`Hypothesis` (import direction forbids in-place replacement) but
+callers instantiate it with `credit_bound_discharged`.  At D ≤ 3 under
+[no_zero_stakes_at] + clean genesis, the composition with § 9.3
+[at_most_zero_case_T_globally_at_D3_no_zero] gives a FULLY AXIOMFREE
+discharge.  See cont. 43 partie B in STATUS.md §Current version.
+
+- **Module**: `theories/SwrrSpec.v` Section `Hypothesis`
+  ```
+  credit_bound :
+    forall st_entry st,
+    is_valid_cycle_entry st_entry ->
+    reachable_in_cycle st_entry st ->
+    credit_bound_inv st.
+  ```
+  Surface: 2 quantified witnesses (`st_entry`, `st`), 2 preconditions
+  (`is_valid_cycle_entry`, `reachable_in_cycle`).  Uniform in D — no
+  per-D stratification (per
+  [[feedback-d-stratification-non-converging]]).  Cross-reference:
+  `SWRRSpec.tex` Lemma 3.1 (Credit bound).  Closed-form external
+  discharge: `theories/DeltaInv.v` § 10.2 `credit_bound_discharged`.
+- **Scenario goal**: every state reachable inside a cycle from a
+  valid entry state (clean genesis + `stake_multiplicity_bound` +
+  `max_stake_third_bound`, per STATUS.md §Trust root) satisfies the
+  strict bilateral credit bound `−S0 < c_d < S0` for every
+  delegate `d`.
+- **Path / empirical validation**:
+  - **Reachable sweep — strict bilateral `c_d = −S0` boundary**
+    (working tree, `experiments/a2_sweep/credit_neg_s0_screen.ml`,
+    pure OCaml).  Adversarial enumeration of ALL positive integer
+    compositions of `S0`, from clean genesis, four tiebreaks
+    (identity, reverse, parity-then-id, proto-style):
+    - `D = 2`, `S0 ∈ [3, 200]`, 4·S0 ticks/scenario: **0 CEs**.
+    - `D = 3`, `S0 ∈ [3, 200]`, 4·S0 ticks/scenario: **0 CEs**.
+    - `D = 4`, `S0 ∈ [3, 80]`, 4·S0 ticks/scenario: **0 CEs**.
+    Combined: **~11.6 M scenarios / 0 CEs** of the boundary
+    `c_d = −S0` (equivalently `Δ_d = 1 ∧ r_d = 0`, the only gap
+    between Phase 8's partial bilateral `c ∈ [−S0, S0)` and the
+    strict bilateral `c ∈ (−S0, S0)`).
+  - **Reachable sweep — original credit-bound CE search**
+    (`experiments/a2_sweep/nodup_sweep_extended.ml`, 358K runs at
+    `S0 ∈ [51, 80]`, `D ∈ [4, 13]`, five tiebreaks): 0 CEs once
+    `[max_stake_third_bound]` filters the entry state.
+  - **Mainnet sweep**: 10800-tick proto-style sweep on the live
+    validator set reports 0 A2 events and `max |c| < S0`.
 - **Impact**: INFO.  Tezos mainnet bakingPower distribution
-  satisfies the precondition by a wide margin (top baker ~10% of S0,
-  well within S0/3).  A 10800-tick mainnet sweep using proto-style
-  ticks on the live validator set reports zero A2 events.  The
-  conjecture is therefore production-safe under current stake
-  distribution; the open work is research-grade Rocq closure.
-- **Lens-1 reach**: Conjecture is empirically validated on all
-  reachable-from-genesis configurations in the swept range.  No
-  Lens-1 path to a violating state has been demonstrated.
-- **Lens-3 enumeration**: §4.x Cycle invariants → Credit bound
-  → Residual (α, α) case-A.
-- **Lens-2 composition**: Conjecture closure unblocks an axiom-free
-  `credit_bound`.  Any composition that needs `credit_bound`
-  uniformly without the structural-reachability assumption (e.g.
-  cross-cycle reasoning that re-enters Lemma 3.1) inherits this
-  conjecture.
-- **Status**: open (conjecture — empirically validated; relocated as
-  explicit hypothesis of `credit_bound`).  Filed here per
-  `policy/DIVERGENCE_POLICY.md` as an audit-doc record of the unique
-  residual structural-reachability assumption in the credit-bound
-  chain.  As of 2026-05-22, `Print Assumptions credit_bound` returns
-  "Closed under the global context"; the conjecture is a precondition
-  of `credit_bound`'s type rather than a trusted global axiom.
-  Tracked alongside in `STATUS.md` §Open follow-ups.
+  satisfies the entry preconditions trivially (top baker ~10% of
+  `S0`, well inside `S0/3`); the conjecture is production-safe
+  under current stake distribution.  Research-grade Rocq closure
+  remains open.
+- **Lens-1 reach**: Empirically validated on all reachable-from-
+  genesis configurations in the swept ranges (11.6 M scenarios for
+  the boundary clause; 358K for the original-shape conjecture; 1
+  mainnet cycle).  No Lens-1 path to a violating state demonstrated.
+- **Lens-3 enumeration**: §4.x Cycle invariants → Credit bound →
+  Residual strict bilateral.
+- **Lens-2 composition**: Closure unblocks an axiom-free
+  `credit_bound`.  Downstream theorems `P1_proportionality` and
+  `P3_dispersion` inherit this Hypothesis as an explicit Section
+  precondition; the strict `|c_d| < S0` shape feeds the tight
+  classical SWRR proportionality bound.
+- **Status**: open (research-grade Section Hypothesis;
+  empirically validated).  Filed per `policy/DIVERGENCE_POLICY.md`
+  as the audit-doc record of the single residual structural-
+  reachability assumption in the credit-bound chain.  `Print
+  Assumptions credit_bound` reports "Closed under the global
+  context" (the Hypothesis is Section-discharged into the type
+  signature, per
+  [[feedback-print-assumptions-section-pitfall]]).  Tracked in
+  `STATUS.md` §Open follow-ups.
 
-#### Attempted proof angles
+#### Discharge route via DeltaInv (Phase 7 → Phase 10)
 
-1. **`nia` + `cross_residue` + `sum_credits` (2026-05-20, session 3).**
-   Closed only via the structurally-infeasible step; `nia`
-   returned `Cannot find witness` on the (α, α) case-A winner branch
-   even after dressing the system with all available algebraic
-   ingredients (bracket on rest, winner-argmax, three-distinct).
+`theories/DeltaInv.v` provides the closed-form discharge under the
+[[feedback-d-stratification-non-converging]] rule.  As of cont. 43
+partie B (2026-05-24), the chain is COMPOSITIONALLY axiomfree at
+D ≤ 3 under [no_zero_stakes_at] and reduces to a SINGLE explicit
+Prop precondition uniform-D:
 
-2. **Lyapunov / monotone potential (2026-05-20, session 5).**
-   Empirical screening of 12 Φ candidates on 1219 distinct-stake
-   scenarios under proto-style tick: zero monotone winners.  The
-   dynamics is quasi-periodic, so any per-tick global Φ on `c+s`
-   quantities is periodic, not monotone.  Driver at
-   `experiments/a2_sweep/lyapunov_screen.ml`.
+1. **Phase 7 (axiomfree)** — definition + composition:
+   ```
+   Definition bracket_inv_delta_globally (st_entry : state) : Prop :=
+     forall n, bracket_inv_delta_at n st_entry.
 
-3. **C1+C2 (triple cross-residue + winner-argmax + sum_credits)
-   (2026-05-22, session 7).**  Numerical sweep over the algebraic
-   constraints finds 53924 D=5 witnesses; closure cannot be
-   uniform-D over the algebraic system alone.
+   Theorem credit_bound_inv_at_state_at_step_under_pred :
+     forall n st_entry,
+       wf_state st_entry ->
+       (forall d', In d' st_entry -> d_credit d' = 0) ->
+       bracket_inv_delta_globally st_entry ->
+       credit_bound_inv (state_at_step order n st_entry).
+   ```
+   Reduces `credit_bound_inv` at every reachable state to a single
+   uniform-D predicate `bracket_inv_delta_globally`.  Composes
+   cleanly with SwrrSpec.v's `bracket_inv_implies_credit_bound`.
+2. **Phase 8 (axiomfree at D ≤ 3 under `no_zero_stakes_at`)** —
+   discharges the `Δ ≥ 0` half of `bracket_inv_delta_at`.  Combined
+   with Phase 2.5's `Δ ≤ 1` (axiomfree, all D), this gives
+   `Δ ∈ {0, 1}` at D ≤ 3 under `no_zero_stakes_at`, which through
+   Phase 1's identity `c_d = r_d − Δ_d · S0` yields the **partial
+   bilateral** `c_d ∈ [−S0, S0)`: strict upper, non-strict lower.
+   See DeltaInv.v §8.9 / §8.10 (commit `b228500b5b`).
+3. **Phase 9 partie A (axiomfree, cont. 43 partie A, commit
+   `0ea46aef79`)** — refines Phase 7's monolithic
+   `bracket_inv_delta_globally` predicate into two cleaner
+   compositional [Prop] premises:
+   ```
+   Definition at_most_zero_case_T_globally (st_entry : state) : Prop :=
+     forall n d, In d st_entry -> delta_d n st_entry (d_id d) >= 0.
 
-4. **Wins-counter / gcd-divisibility survey (2026-05-22, session 8).**
-   The wins-counter infrastructure (`k_count`,
-   `nemkovych_structural_relation`, `sum_k_count_eq_n`) already
-   exists in the spec (§4.y' block).  The canonical witness's wins
-   counters `(k_w, k_1, k_2, k_3, k_4) = (44, 45, 46, 14, 37)` are
-   non-negative integers summing to `n`, so wins-counter integrality
-   alone does not refute the witness.  Gcd values
-   `gcd(s_d, S0) ∈ {8, 1, 50, 2, 1}` give no exclusion.
+   Definition at_most_zero_boundary_globally (st_entry : state) : Prop :=
+     forall n d, In d st_entry ->
+       ~ (delta_d n st_entry (d_id d) = 1
+          /\ r_residue n st_entry (d_id d) = 0).
+   ```
+   Joint theorem `bracket_inv_delta_globally_under_two_preds` (§ 9.2)
+   recovers `bracket_inv_delta_globally` from both Props + Phase 2.5.
+   Lift theorem `at_most_zero_case_T_globally_at_D3_no_zero` (§ 9.3)
+   discharges Prop 1 axiomfree at D ≤ 3 under `no_zero_stakes_at`.
+   D = 2 axiomfree closure of Prop 2 in § 9.5 (no `no_zero_stakes_at`
+   needed).
+4. **Phase 9 partie B (axiomfree at all D, cont. 43 partie B)** —
+   uniform-D closure of clause 3.  Re-examination of § 9.5 revealed
+   the `length ≤ 2` hypothesis was introduced but never used in the
+   proof body; the inductive argument is genuinely D-uniform (loser:
+   IH + `wf_state` s_d ≥ 0; winner: `winner_credit_plus_stake_pos`
+   axiomfree all-D under `sum_credits = 0`).  § 9.6 packages this
+   as three new lemmas, all "Closed under the global context":
+     * `credit_strict_lower` : strict `c_d > −S0` at every reachable
+       state, AXIOMFREE, no D bound, no `no_zero_stakes_at`.
+     * `at_most_zero_boundary_globally_axiomfree` : the boundary Prop
+       discharged unconditionally via `credit_strict_lower` +
+       `lookup_credit_via_delta`.
+     * `at_most_zero_boundary_globally_at_D3_no_zero` : trivial
+       weakening matching the cont. 43-B header naming.
+   **Reconciliation with the prior "algebraic CEs at D ≥ 3" framing**:
+   per [[feedback-invariant-reachability-vs-local]], the LOCAL single-
+   tick form of clause 3 has CEs at D ≥ 3, but the GLOBAL reachability
+   form from clean genesis does not.  The 11.6 M empirical sweep
+   confirmed this empirically; § 9.6 confirms it formally.
+5. **Phase 10 (axiomfree, cont. 43 partie B)** — closed-form external
+   discharge of SwrrSpec.v's `Hypothesis credit_bound`.  Two new
+   lemmas, both "Closed under the global context":
+   ```
+   Lemma reachable_in_cycle_implies_state_at_step :
+     forall st_entry st,
+       wf_state st_entry ->
+       reachable_in_cycle order st_entry st ->
+       exists n, st = state_at_step order n st_entry.
 
-5. **Step-(n-1) reachability inversion — partial named-three closure
-   (2026-05-23, this session).**  Combining `winner-argmax-at-n` +
-   α-condition + `max_stake_third_bound` derives `3·r_w(n) ≥ S0`
-   (Sub-Lemma 1).  Combining this with bracket-at-(n-1) rules out the
-   three named delegates (`d_w_old`, `d_1_old`, `d_2_old`) as the
-   winner `w_prev` of the (n-1)→n tick:
-   - For `w_prev = d_1_old` (α-loser): `c_d_pred = r_d + S0 - s_d ≥
-     S0` under α + `max_stake_third_bound`, violates bracket
-     (`c ≤ S0 - 1`).  Sub-Lemma 2.
-   - For `w_prev = d_2_old`: symmetric.
-   - For `w_prev = d_w_old`: `3·c_w_pred = 3·r_w + 3·S0 - 3·s_w ≥
-     3·S0` using Sub-Lemma 1, i.e. `c_w_pred ≥ S0`.  Sub-Lemma 3.
-   Three pure-Z arithmetic facts (`alpha_alpha_caseA_winner_residue_
-   half_bound`, `alpha_alpha_caseA_alpha_loser_not_prev_winner`,
-   `alpha_alpha_caseA_winner_not_prev_winner`) + one main Lemma
-   (`alpha_alpha_caseA_named_three_not_prev_winner`) capture this in
-   axiom-free Rocq.  All four are `Closed under the global context`.
+   Theorem credit_bound_discharged :
+     forall st_entry,
+       is_valid_cycle_entry order st_entry ->
+       (forall d, In d st_entry -> d_credit d = 0) ->
+       at_most_zero_case_T_globally st_entry ->
+       forall st,
+         reachable_in_cycle order st_entry st ->
+         credit_bound_inv st.
+   ```
+   `credit_bound_discharged` matches the SwrrSpec.v Hypothesis
+   signature modulo two new explicit preconditions: clean genesis at
+   `st_entry` and the SOLE residual Prop
+   `at_most_zero_case_T_globally`.  Boundary Prop auto-discharged
+   inside the proof via § 9.6.2.  Callers instantiate the Section
+   `Hypothesis credit_bound` with `credit_bound_discharged` composed
+   with their Prop discharge.
 
-   **Status (W1 wire-up, 2026-05-23):** WIRED.  The Hypothesis is
-   replaced by a narrow Section `Hypothesis`
-   `alpha_alpha_caseA_combinatorial_narrow` that bakes in the named-
-   three exclusion + h-1 inversion context (n ≥ 1, st_pre =
-   state_at_step (Nat.pred n) st_clean, bracket_inv at (n-1), tick
-   st_pre = Some (w_prev, st)) as preconditions.  The original-shape
-   statement is now a proven Lemma `alpha_alpha_caseA_combinatorial`
-   that discharges the n=0 case via algebra (α + `max_stake_third`
-   contradicts) and reduces the n≥1 case to the narrow Hypothesis via
-   `alpha_alpha_caseA_named_three_not_prev_winner` +
-   `state_at_step_inversion`.  Bracket-at-(n-1) flows in from the
-   strengthened `strong_inv` (now carrying `forall k < n, bracket_inv k
-   st_clean (state_at_step k st_clean)` as a third conjunct).
-   `Print Assumptions credit_bound` continues to report "Closed under
-   the global context".  The residual conjecture, under this
-   narrowing, is "for every reachable state with an (α, α) case-A
-   configuration at step n ≥ 1, the winner of the (n-1)→n tick is not
-   one of the three named delegates AND not any other delegate
-   either" — i.e., no valid `w_prev` exists, which is the structural
-   reachability statement.
-
-6. **Sub-Lemma 4 — d_other case-B at (n-1) excluded (2026-05-23,
-   W2-restricted).**  After named-three exclusion narrows `w_prev` to
-   "some fourth delegate `d_other_pre ∉ {d_w_old, d_1_old, d_2_old}`",
-   the residual splits by `d_other_pre`'s bracket at step (n-1) into:
-   - **Case-B at (n-1).**  Ruled out by Sub-Lemma 4 (this entry).
-   - **Case-A at (n-1).**  Open; pen-and-paper sketch shows D-strati-
-     fied for the case-A-at-(h) sub-case; not pursued per
-     [feedback-d-stratification-non-converging].
-
-   Argument for case-B exclusion.  `winner_credit_plus_stake_ge` at
-   `st_pre` applied to `d_w_pre` (the (n-1)-predecessor of `d_w_old`)
-   gives `c_w_pre + s_w_pre ≤ c_other_pre + s_other`.  Because the
-   named-three exclusion gives `w_prev ≠ d_id d_w_old`, the tick-
-   correspondence shift on `d_w_old` collapses (conditional = 0):
-   `c_w(n) = c_w_pre + s_w_pre`, hence `c_w_pre + s_w_pre = r_w`.
-   Combining: `r_w ≤ c_other_pre + s_other`.  Sub-Lemma 1 gives
-   `2·r_w ≥ S0`.  Case-B on `d_other_pre` gives
-   `c_other_pre = r_other_pre - S0`.  With `r_other_pre < S0` and
-   `4·s_other ≤ S0`: `2·r_other_pre + 2·s_other ≥ 3·S0` but
-   `2·r_other_pre + 2·s_other < 5·S0/2`, so `S0 < 0`, contradiction.
-
-   Uniform in D: the proof never decomposes or counts the rest of the
-   delegate list.  Axiom-free pure-Z core
-   `alpha_alpha_caseA_d_other_caseB_arith` (`lia`) + axiom-free state-
-   level wiring `alpha_alpha_caseA_d_other_caseB_excluded` that
-   threads `state_at_step_preserves_max_stake_third_bound`,
-   `tick_state_correspondence`, and `winner_credit_plus_stake_ge` at
-   both `st` and `st_pre`.  Both report "Closed under the global
-   context".
-
-   **Status (W2 wire-up, 2026-05-23):** WIRED.  The narrow Section
-   `Hypothesis` `alpha_alpha_caseA_combinatorial_narrow` now also bakes
-   in `forall d_other_pre, In d_other_pre st_pre → d_id d_other_pre =
-   w_prev → d_credit d_other_pre = (Nat.pred n · s_other) mod S0 → False`
-   as a precondition.  The proved Lemma
-   `alpha_alpha_caseA_combinatorial` (original-shape) discharges the
-   n=0 case algebraically and, for n≥1, derives the h-1 inversion
-   context, applies the named-three exclusion, finds `d_other_pre` via
-   `winner_credit_plus_stake_ge` at `st_pre` against `d_w_pre`, and
-   case-splits `bracket_inv` at (n-1) on `d_other_pre`:
-   - case A: invokes the narrow Hypothesis with the case-A premise.
-   - case B: applies `alpha_alpha_caseA_d_other_caseB_excluded`
-     directly to derive False (no Hypothesis invocation).
-
-   `Print Assumptions credit_bound` continues to report "Closed under
-   the global context".  The residual conjecture, under this further
-   narrowing, is "for every reachable state with an (α, α) case-A
-   configuration at step n ≥ 1, no valid `w_prev` exists with the
-   property that (i) `w_prev ∉ {d_w_old, d_1_old, d_2_old}` AND
-   (ii) `d_other_pre` (the (h-1) predecessor of `w_prev`) is in
-   case-A at step (n-1)".  The case-B-at-(n-1) sub-case is no longer
-   part of the residual surface.
-
-#### Forward strategies
-
-- **Structural reachability induction over n.**  The partial
-  scaffold `history_strong_inv_holds` (this file, §Strategy #10)
-  attempts strong induction on the win history `h`; five admits
-  remain, including the (α, α) non-genesis case at length-positive
-  history.  This admit is the same problem as the present
-  conjecture, with the history `h` available in scope.
-- **Dynamics-aware Lyapunov over cycle prefixes.**  A potential
-  function that is monotone over cycle prefixes (rather than
-  per-tick) may exist; the empirical Lyapunov screen ruled out
-  per-tick candidates but did not cover cycle-prefix forms.
-- **Cross-residue parity / Diophantine analysis.**  Under
-  `max_stake_third_bound`, both α-residues must satisfy
-  `r_i ≥ S0/2`; combined with stake distinctness and reachability
-  from genesis, the joint Diophantine system on `(n, s_1, s_2)` may
-  admit a closure that the local triple cross-residue does not.
+**Closure surface after cont. 43 partie B.**  The research-grade
+content of F-02 has shrunk from the full `credit_bound_inv` claim
+(cont. 41 framing) to a single explicit Prop precondition:
+`at_most_zero_case_T_globally st_entry` (equivalently: "every reachable
+state from clean genesis has Δ ≥ 0 for every delegate" — clause 2
+lower bound).  This Prop is itself axiomfree at D ≤ 3 under
+`no_zero_stakes_at` via § 9.3.  Composition with `credit_bound_
+discharged` yields a fully axiomfree `credit_bound_inv` at small D
+under the no-zero-stakes hypothesis.  The UNIFORM-D axiomfree closure
+of `at_most_zero_case_T_globally` remains open research; the empirical
+sweep (`experiments/a2_sweep/credit_neg_s0_screen.ml`, 11.6 M scenarios
+at D ∈ {2, 3, 4} from clean genesis) supplies 0 CEs across all swept
+configurations.
 
 #### Production monitor proposal
 
 A run-time invariant monitor on Tezos baker nodes could observe
 `|{d ∈ delegates : c_d + s_d ≥ S0}|` at every credit_increment
-boundary and alert if it exceeds 1.  Given the mainnet sweep
-reports zero A2 events across a full cycle, such a monitor would
-have a baseline alert rate of zero; any non-zero observation would
-flag an empirical refutation of the conjecture under live
+boundary and alert if it exceeds 1.  Baseline alert rate is zero
+under current mainnet stake distribution; any non-zero observation
+would flag an empirical refutation of the conjecture under live
 conditions and trigger immediate forensic review.
+
+#### History — F-02 narrow form (RETIRED 2026-05-24, commit `4f4318c6d6`)
+
+Prior to the 2026-05-24 cleanup, the F-02 residual lived as a
+Section Hypothesis `alpha_alpha_caseA_combinatorial_narrow`
+(SwrrSpec.v) wrapped by a proven Lemma
+`alpha_alpha_caseA_combinatorial`.  Relocation lineage: `Axiom`
+(2026-05-21) → `Conjecture` (2026-05-22) → Section `Hypothesis`
+(2026-05-22) → narrow Section `Hypothesis` + wrapping Lemma
+(2026-05-23, W1+W2 wire-ups).  The narrow form baked in five
+preconditions (n ≥ 1, h-1 inversion context `st_pre = state_at_step
+(Nat.pred n) st_clean`, `tick st_pre = Some (w_prev, st)`,
+named-three exclusion `w_prev ∉ {d_w_old, d_1_old, d_2_old}`,
+case-B-at-(n-1) exclusion on `d_other_pre`) carved out by four
+axiomfree Sub-Lemmas (`alpha_alpha_caseA_winner_residue_half_
+bound`, `..._alpha_loser_not_prev_winner`, `..._winner_not_prev_
+winner`, `alpha_alpha_caseA_d_other_caseB_arith`), with the residual
+strict-bilateral content concentrated on the (α, α) case-A
+sub-claim of the four bracket-origin pairs.
+
+**Why retired** (cont. 41, 2026-05-24).  The DeltaInv chain
+(Phase 2-7 axiomfree, Phase 8 axiomfree D ≤ 3 closure of `Δ ≥ 0`)
+delivered the same uniform-D `credit_bound_inv` output through a
+strictly cleaner research-grade surface — a single uniform-D
+`bracket_inv_delta_globally` predicate instead of the F-02 narrow's
+5-precondition wire-up.  The cleanup removed the narrow Hypothesis +
+W1-W8 wirings + Path-α/β/γ analyses + strong_inv + `at_most_one_A2_
+preservation` + the n = 2 case (c) closure + the combinatorial-fact
+helpers + `tick_preserves_credit_bound_for_valid` + the OLD
+`credit_bound` Theorem proof (commit `4f4318c6d6`, SwrrSpec.v
+6515 → 1852 LoC, −4663 / −71.6%).  Hypothesis surface
+post-cleanup: 7 Section Hypotheses, all uniform-D — `R_pos`,
+4 `order_*`, `credit_bound` (this entry, replacing the narrow),
+`no_consecutive_repeats` (F-03).
+
+**Attempted closure angles for the narrow form** (recorded in
+commit history; superseded by DeltaInv but useful as a record of
+algebraic dead ends).  (1) `nia` + cross-residue + sum_credits —
+no witness.  (2) Per-tick monotone Lyapunov screen over 12
+candidates / 1219 scenarios — zero monotone winners; dynamics
+quasi-periodic.  (3) C1+C2 triple cross-residue + winner-argmax —
+53924 algebraically-valid D = 5 configurations (none reachable).
+(4) Wins-counter / gcd-divisibility — canonical witness
+k-consistent; gcd no exclusion.  (5) Step-(n-1) reachability
+inversion + named-three exclusion (W1 wire-up).  (6) Sub-Lemma 4
+d_other case-B exclusion (W2 wire-up).  Pre-cleanup detail of (1)
+through (6) is preserved in pre-`4f4318c6d6` revisions of this
+file and in `history/JOURNAL.md`.
 
 ### F-03 — Temporal dispersion (P3) — no-consecutive-repeats reachability conjecture
 
 - **Module**: `theories/SwrrSpec.v` `no_consecutive_repeats` (declared
-  as a Section `Hypothesis`, parallel to `alpha_alpha_caseA_combinatorial`).
+  as a Section `Hypothesis`, parallel to `credit_bound`).
   `P3_dispersion` follows trivially from it: the hypothesis is
   strictly stronger than the LaTeX P3 conclusion (which becomes
   realisable only at the equality corner `3·s_i = S` under
@@ -411,11 +451,13 @@ operationally.
   closure path.
 - **Impact**: INFO.  The Hypothesis gates the Option B proof chain
   (parallel to the F-02 W1/W2-narrowed `alpha_alpha_caseA_
-  combinatorial_narrow` path).  Both chains yield the same |c_d|
-  bound (≤ 2·S0); Option B trades strictness for a structurally
-  simpler residual.  Production-deployment-blocking only if the
-  Σc² bound itself is empirically violated, which the 624M-tick
-  screen rules out on the tested distributions.
+  combinatorial_narrow` path, itself superseded by the uniform-D
+  `credit_bound` Section Hypothesis 2026-05-24 cont. 41 — see §F-02
+  History).  Both chains yield the same |c_d| bound (≤ 2·S0);
+  Option B trades strictness for a structurally simpler residual.
+  Production-deployment-blocking only if the Σc² bound itself is
+  empirically violated, which the 624M-tick screen rules out on the
+  tested distributions.
 - **Lens-1 reach**: 624M ticks across `S0 ∈ [10, 150]`, `D ∈ [4, 8]`,
   identity + reverse tie-break orders, all distinct-stake partitions
   capped at 1000 per (S0, D) cell.  Zero observed violations of
@@ -463,12 +505,16 @@ operationally.
   `[[feedback-print-assumptions-section-pitfall]]`), but the
   precondition is empirically false on the production-relevant
   state space.  The original (α, α) chain via F-02
-  `alpha_alpha_caseA_combinatorial_narrow` is unaffected and
-  remains the primary `credit_bound` proof.  Project-wide
-  research-grade Hypothesis surface drops from 3 to 2 valid
+  `alpha_alpha_caseA_combinatorial_narrow` was unaffected at the
+  time of this refutation (2026-05-23) and remained the primary
+  `credit_bound` proof; it has since been superseded by the
+  uniform-D `credit_bound` Section Hypothesis (2026-05-24 cont. 41
+  — see §F-02 History).  Project-wide research-grade Hypothesis
+  surface as of this refutation: 3 to 2 valid
   (`alpha_alpha_caseA_combinatorial_narrow`,
   `no_consecutive_repeats`) plus 1 refuted (this Hypothesis,
-  recorded in §R-02).  Cleanup of the dead PhiABound.v theorems
+  recorded in §R-02).  Current surface post-cleanup: see STATUS.md
+  §Current version.  Cleanup of the dead PhiABound.v theorems
   is deferred to a separate commit pending direction choice
   (full removal vs salvaging axiom-free helpers vs replacing
   with the stride/VTRR scheme described in §F-05).

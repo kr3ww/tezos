@@ -592,11 +592,17 @@ Qed.
     structural relation / win-count integrality residual underlying
     [credit_bound]'s (α, α) chain.
 
-    Compared to [alpha_alpha_caseA_combinatorial_narrow]:
+    Compared to the prior W1/W2-narrowed
+    [alpha_alpha_caseA_combinatorial_narrow] (retired 2026-05-24
+    cont. 41 in favor of the uniform-D [credit_bound] Section
+    Hypothesis — see DIVERGENCE_FINDINGS.md §F-02 History):
     - This Hypothesis: single per-tick conditional, no n-tick history.
     - That Hypothesis: 4-way combinatorial fact + h-1 inversion + named-
       three exclusion + bracket_inv at all earlier steps.
-    The structural simplicity is the engineering gain of Option B. *)
+    The structural simplicity was the engineering motivation for the
+    Option B chain at the time the Hypothesis was introduced; both
+    Hypotheses now superseded — Option B by refutation (§R-02),
+    [alpha_alpha_caseA_combinatorial_narrow] by the DeltaInv chain. *)
 Hypothesis sigma_csq_sublevel_set :
   forall (st : state) (w : delegate) (st' : state),
     wf_state st ->
@@ -1041,12 +1047,14 @@ Qed.
 
        In reachable states with high Σc², B ≤ 0.
 
-   The two Hypotheses [sigma_csq_sublevel_set] (this file) and
-   [alpha_alpha_caseA_combinatorial_narrow] (SwrrSpec.v) are
+   The two Hypotheses [sigma_csq_sublevel_set] (this file) and the
+   prior [alpha_alpha_caseA_combinatorial_narrow] (SwrrSpec.v; retired
+   2026-05-24 cont. 41 in favor of the uniform-D [credit_bound]
+   Section Hypothesis — see DIVERGENCE_FINDINGS.md §F-02 History) are
    mathematically equivalent — both capture the same win-count
    integrality content.  But the B-form is structurally simpler to
-   reason about and is the natural target for Lyapunov / amortized /
-   probabilistic techniques.
+   reason about and was the natural target for Lyapunov / amortized /
+   probabilistic techniques at the time this comment was written.
 
    Helpers established below:
 

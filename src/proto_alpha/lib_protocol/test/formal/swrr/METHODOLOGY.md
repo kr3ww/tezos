@@ -141,15 +141,22 @@ Required 7 links. Update as the project builds out.
 - [x] `extraction/` mapping spec to OCaml/Zarith
 - [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across
       `theories/`.  `Print Assumptions` reports "Closed under the global
-      context" for all 8 named theorems (`P2_determinism`,
-      `P4_conservation`, `credit_bound`, `P1_proportionality`,
-      `P3_dispersion`, `phi_a_bound`, `credit_bound_via_phi_a`,
-      `P1_proportionality_via_phi_a`).  Three research-grade
-      Section `Hypothesis` declarations remain as explicit theorem
-      preconditions (acceptable per `~/.claude/skills/formal-apparatus/docs/methodology.md` §CMBT completeness chain item 3):
-      `alpha_alpha_caseA_combinatorial_narrow`, `no_consecutive_repeats`
-      (both in `SwrrSpec.v`), `sigma_csq_sublevel_set` (in
-      `PhiABound.v`).  All three documented as reachability conjectures
+      context" for all named theorems (`P2_determinism`,
+      `P4_conservation`, `P1_proportionality`, `P3_dispersion`,
+      `phi_a_bound`, `credit_bound_via_phi_a`,
+      `P1_proportionality_via_phi_a`, plus the StrideInv-path
+      `credit_bound_via_stride` and `P1_proportionality_via_stride`,
+      plus DeltaInv Phase 7's `credit_bound_inv_at_state_at_step_under_
+      pred`).  Research-grade Section `Hypothesis` declarations remain
+      as explicit theorem preconditions (acceptable per
+      `~/.claude/skills/formal-apparatus/docs/methodology.md` §CMBT
+      completeness chain item 3): `credit_bound` (F-02, uniform-D,
+      replacing the retired narrow form 2026-05-24 cont. 41),
+      `no_consecutive_repeats` (F-03), both in `SwrrSpec.v`;
+      `stride_inv_winner_loser_residual` (F-05 path 1,
+      reachability-keyed) in `StrideInv.v`; `sigma_csq_sublevel_set`
+      (R-02, refuted) in `PhiABound.v`.  All four documented as
+      reachability conjectures (or, for R-02, as a refuted candidate)
       in `findings/DIVERGENCE_FINDINGS.md` with empirical validation.
 - [ ] `test/` with conformance harness (skeleton present at
       `test/test_swrr_proto_conformance.ml`; live `Block.alpha_context`
@@ -162,5 +169,6 @@ Required 7 links. Update as the project builds out.
 
 ## Specialisations
 
-None at v0.1. Any future override goes in `policy/policy_overrides.md` with
-rationale.
+None at v0.1. Any future apparatus override would be recorded as a new
+file under `policy/` (e.g. `policy/policy_overrides.md`) with rationale;
+no such file exists yet.

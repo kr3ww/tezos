@@ -317,14 +317,25 @@ obstructs the induction step in combination with
 \cref{not:stake-multiplicity}.
 \end{remark}
 
-\begin{conjecture}[Residual case-A reachability]
-\label{conj:alpha-alpha-caseA}
-Fix a cycle entry satisfying \cref{not:stake-multiplicity} and
-\cref{not:max-stake-third}, and let
-$\rd_d \triangleq (n \cdot \stake{d}) \bmod \totalstake$ be the
-modular residue of delegate $d$ at tick $n \ge 0$.  For every
-$n \ge 0$ and every triple of distinct delegates
-$w, i, j \in \Delegates$, the conjunction
+\begin{remark}[Reachable-state nature of \cref{lem:credit-bound}]
+\label{rem:credit-bound-reachable}
+The Rocq formalisation of \cref{lem:credit-bound} rests on a single
+research-grade structural-reachability assumption, recorded as
+\texttt{credit\_bound} (a Section \texttt{Hypothesis} of
+\texttt{theories/SwrrSpec.v}) and audited in
+\texttt{findings/DIVERGENCE\_FINDINGS.md} §F-02.  The assumption is
+uniform in $D$: it states that every state reachable inside a cycle
+from a valid cycle entry satisfies $\credit{d} \in
+(-\totalstake, \totalstake)$ for every delegate.  Its strict
+bilateral content is not derivable from
+\cref{not:stake-multiplicity} + \cref{not:max-stake-third} +
+$\sum_d \credit{d} = 0$ alone; the gap is exhibited by the following
+algebraically-valid but empirically unreachable configuration.
+
+Let $\rd_d \triangleq (n \cdot \stake{d}) \bmod \totalstake$ be the
+modular residue of delegate $d$ at tick $n \ge 0$.  Fix a triple of
+distinct delegates $w, i, j \in \Delegates$ and consider the
+($\alpha, \alpha$) case-A configuration
 \begin{align*}
   \credit{i} &= \rd_i, &
   \rd_i + \stake{i} &< \totalstake, &
@@ -332,21 +343,25 @@ $w, i, j \in \Delegates$, the conjunction
   \credit{j} &= \rd_j, &
   \rd_j + \stake{j} &< \totalstake, &
   \rd_j + 2 \stake{j} &\ge \totalstake, \\
-  \credit{w} &= \rd_w
+  \credit{w} &= \rd_w,
 \end{align*}
-with $w$ being the next-tick winner is unreachable at any tick
-$n \ge 0$ of the dynamics of \cref{def:precompute}.
-\end{conjecture}
-
-\Cref{conj:alpha-alpha-caseA} is the residual structural-reachability
-sub-claim entering the induction step of \cref{lem:credit-bound}.  The
-four $\beta$- and $\gamma$-involving origin-pair sub-claims discharge
-algebraically under \cref{not:max-stake-third} alone (each forces
-$2 \stake{} > \totalstake$, incompatible with
-$3 \stake{} \le \totalstake$).  The (\,$\alpha,\alpha$\,) case-A
-sub-claim admits algebraic witnesses satisfying the local hypotheses,
-but no reachable instance has been exhibited under the dynamics of
-\cref{def:precompute}.
+with $w$ being the next-tick winner.  An exhaustive sweep
+(\texttt{experiments/a2\_sweep/nodup\_sweep\_extended.ml},
+$\totalstake \in [40, 200]$ at $D = 5$, full ranges on
+$(\stake{w}, \stake{i}, \stake{j})$ and on $n$) surfaces
+\textbf{53,924} algebraically-valid configurations satisfying the
+display, the local bracket invariant on the remaining delegates, and
+$\sum \credit{} = 0$.  None of these configurations is reachable
+from clean genesis under the dynamics of \cref{def:precompute};
+358K reachable-from-genesis runs at $\totalstake \in [51, 80]$,
+$D \in [4, 13]$, five tie-break realisations report zero
+counterexamples, and an 11.6 M-scenario sweep targeting the
+remaining $c_d = -\totalstake$ boundary
+(\texttt{experiments/a2\_sweep/credit\_neg\_s0\_screen.ml}) reports
+zero counterexamples at $D \le 4$.  See §F-02 for the empirical
+record, the DeltaInv-chain discharge route, and the open closure
+paths.
+\end{remark}
 
 \section{Properties}
 \label{sec:properties}

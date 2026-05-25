@@ -58,16 +58,19 @@ Assumptions the conformance chain rests on:
 ## Current version
 
 - **Apparatus**: v0.1.0-draft
-- **This project**: v0.1 (DRAFT) — spec at 6 pages / 7 defs + 1 lemma +
-  1 named research **conjecture** (`conj:alpha-alpha-caseA`) +
-  4 theorems + 4 remarks; Rocq side now ALL FIVE main theorems
-  axiom-free at the proof-checker level (`Print Assumptions` returns
-  "Closed under the global context" for `credit_bound`,
-  `P1_proportionality`, `P2_determinism`, `P3_dispersion`,
-  `P4_conservation`).  Two residual reachability claims relocated as
-  explicit Section Hypotheses: `alpha_alpha_caseA_combinatorial`
-  (entering `credit_bound`) and `no_consecutive_repeats` (entering
-  `P3_dispersion`).  P1's bound was loosened from `≤ 1` to `≤ 2`
+- **This project**: v0.1 (DRAFT) — spec at 7 pages / 7 defs + 1 lemma +
+  4 theorems + 5 remarks (Remark `rem:credit-bound-reachable` records
+  the reachable-state nature of `lem:credit-bound` with the
+  motivating $\alpha, \alpha$ case-A witness display, post-2026-05-24
+  cont. 42 doc-sync).  Rocq side: all main theorems axiom-free at
+  the proof-checker level (`Print Assumptions` returns "Closed under
+  the global context" for the eleven main theorems listed in cont. 41
+  below).  Residual reachability claims live as explicit Section
+  Hypotheses: `credit_bound` (uniform-D, F-02, replacing the retired
+  W1/W2-narrowed `alpha_alpha_caseA_combinatorial_narrow` 2026-05-24
+  cont. 41), `no_consecutive_repeats` (F-03), and
+  `stride_inv_winner_loser_residual` (F-05 path 1,
+  reachability-keyed).  P1's bound was loosened from `≤ 1` to `≤ 2`
   to match the provable bound under non-clean cycle entry; the
   tighter classical bound is left as future work.  Harness
   scaffolding IN PROGRESS.
@@ -722,9 +725,8 @@ Assumptions the conformance chain rests on:
       `|c_0 s_3 − c_3 s_0| = 151 > 147 = S0(s_0+s_3)`, confirming
       `tick_preserves_stride_inv` is itself FALSE on arbitrary
       premise-satisfying states (not a residual-only artefact).
-    - Algebraic root cause (per the diagnostic file
-      `theories/StrideInvResidualAttempt.v` and the `Show.` output
-      at the stuck point): closure reduces to
+    - Algebraic root cause (per the stuck point of the axiom-free
+      attempt): closure reduces to
         `(s_w − s_j) · (c_w + s_w) ≤ S0 · s_w`,
       and the available chain via `credit_bound_via_stride_state`
       provides only `c_w + s_w ≤ (D−1)·s_w + S0`, too loose by a
@@ -753,11 +755,14 @@ Assumptions the conformance chain rests on:
     - `P1_proportionality_via_stride` API unchanged (it already used
       `is_valid_cycle_entry`).
 
-  Diagnostic artefact: `theories/StrideInvResidualAttempt.v` walks
-  the proof of the UNRESTRICTED form to the stuck point and
-  `Show.`s the residual obligation along with the full available
-  context — a self-contained record of why the reachability premise
-  is necessary.  Admitted (deliberately; not imported anywhere).
+  Diagnostic artefact: previously kept at
+  `theories/StrideInvResidualAttempt.v` (walked the proof of the
+  UNRESTRICTED form to the stuck point and `Show.`-ed the residual
+  obligation).  Retired 2026-05-23 cont. 26 once the
+  `is_valid_cycle_entry` reformulation made the reachability premise
+  the canonical record.  The stuck-point algebraic shape is
+  preserved in the comments above (`(s_w − s_j) · (c_w + s_w) ≤ S0
+  · s_w`).
 
   Per `Print Assumptions` on `stride_inv_post_tick_winner_loser`,
   `tick_preserves_stride_inv`, `stride_inv_at_state_at_step`,
@@ -786,6 +791,342 @@ Assumptions the conformance chain rests on:
       natural angle — use `is_valid_cycle_entry_unfold` +
       `bracket_inv` to expose `c_d ∈ {(n·s_d) mod S0, (n·s_d) mod S0
       − S0}` and derive the cross-product bound from that).
+
+  Session 2026-05-24 (cont. 33 — DeltaInv Phase 1 + Phase 2 landed).
+  `theories/DeltaInv.v` extended (~600 LoC working-tree, axiomfree)
+  with the deficit-based reformulation of the bracket invariant:
+
+      delta_d(n) := k_d(n) - floor(n · s_d / S0)
+              c_d = r_d - delta_d · S0
+       bracket_inv ⟺ delta_d ∈ {0, 1}.
+
+  Phase 1 (already landed pre-session):
+    - definitions `floor_ideal`, `r_residue`, `delta_d`;
+    - `stake_div_mod_decomp`, `r_residue_bound`,
+      `delta_d_clean_genesis`, `lookup_credit_via_delta`.
+
+  Phase 2 (new this session):
+    - **§ 2.A** head-reduction + snoc form for the [winners_at]
+      Fixpoint:  `winners_at_S_unfold`, `state_at_step_S_unfold`,
+      `winners_at_succ_app`, `length_winners_at`,
+      `winners_at_in_d_ids`.
+    - **§ 2.B** generic `sum_over st f` toolkit indexed by `d_id d`:
+      `fold_left_add_ext`, `sum_over_seed_split`, `sum_over_add`,
+      `sum_over_sub`, `sum_over_const`, `sum_over_mul`,
+      `sum_over_mul_right`, `sum_over_ext_in`, `sum_over_le`,
+      `sum_over_lt_strict`.
+    - **§ 2.C/D** conservation of winners:
+      `sum_lookup_stake_eq_total`, `sum_win_count_eq_n` (Σ_d k_d = n).
+    - **§ 2.E** sum-level decomposition:
+      `sum_stake_div_mod_decomp` (n·S0 = (Σ floor)·S0 + Σ r).
+    - **§ 2.F** bracket on Σ Δ:
+      `sum_r_residue_bound` (0 ≤ Σ r < D·S0),
+      `sum_delta_d_bound` (Σ Δ ∈ [0, D-1]).
+    - **§ 2.G** per-tick recurrence:
+      `floor_jump`, `floor_jump_bound`, `floor_jump_eq_one_when_cross`,
+      `win_count_succ`, `delta_d_succ_recurrence`.
+    - **§ 2.H** argmax+conservation closure:
+      `sum_credits_clean`, `sum_credits_state_at_step_clean`,
+      `d_stake_of_winner_via_st_entry`.
+    - **§ 2.I — main result**:
+      ```
+      delta_d_upper_bound : forall order n st_entry,
+        wf_state st_entry ->
+        (forall d', In d' st_entry -> d_credit d' = 0) ->
+        forall d, In d st_entry ->
+        delta_d order n st_entry (d_id d) <= 1.
+      ```
+      **AXIOMFREE** (no Section Hypothesis residual in the post-
+      discharge type — no `order_total` / `order_antisym` /
+      `order_irrefl` / `order_trans` appear; the proof relies only on
+      conservation + `winner_credit_plus_stake_pos` from PhiABound).
+      Induction on `n`.  Step at `Δ_w(k) = 1` chained via
+      `winner_credit_plus_stake_pos` → `c_w_post ≥ 1` →
+      `r_w + s_w ≥ S0 + 1` → `floor_jump = 1` → `Δ_w(k+1) = 1`.
+    - Phase 2.6 corollary:
+      ```
+      credit_lower_bound : forall order n st_entry,
+        wf_state st_entry ->
+        (forall d', In d' st_entry -> d_credit d' = 0) ->
+        forall d, In d st_entry ->
+        lookup_credit (state_at_step order n st_entry) (d_id d)
+          >= - total_stake st_entry.
+      ```
+      **AXIOMFREE**, closes one half of `credit_bound` via the Phase 1
+      identity `c_d = r_d − Δ_d · S0`.
+
+  Verification: full clean rebuild green (`make -f Makefile.coq`
+  4 files compile); `Print Assumptions` reports "Closed under the
+  global context" for all 20 new lemmas; `Check` on the headline
+  Phase 2 theorems confirms no Section Hypothesis remains in the
+  post-discharge signatures (only `wf_state` + clean-genesis
+  premise carry through, plus `order` as a regular parameter).
+
+  Hypothesis surface unchanged: still **3 valid** Section
+  Hypotheses (F-02 narrow, F-03, F-05 reachability-keyed).  Phase 2
+  does NOT retire any of these — it lays the algebraic ground for
+  the future Phase 3 (2-tick self-correction at Δ = -1) and Phase 4
+  (D = 3 axiomfree closure + Section Hypothesis for D ≥ 4 +
+  credit_bound rewire + F-02 narrow retirement).  Per the file
+  header of `theories/DeltaInv.v`, **the SOLE research-grade
+  residual** of the DeltaInv chain is the symmetric lower bound
+  `delta_d ≥ -1` (case-T absence), a strictly cleaner Hypothesis
+  than F-02 narrow (1 reachability precondition + 2-witness
+  quantification vs F-02's 7 wire-up preconditions + 3-witness).
+
+  RESIDUAL OPEN WORK on DeltaInv:
+    - Phase 3 (2-tick self-correction at Δ = -1) — pure algebraic
+      preparation for the case-T retirement.
+    - Phase 4 — D = 3 axiomfree closure via Σ Δ ∈ [0, 2] counting
+      (Δ values constrained enough at D = 3 to force ≥ -1); Section
+      Hypothesis `at_most_one_delta_minus_one_reachable` for D ≥ 4;
+      rewire `credit_bound` through `credit_lower_bound` (already
+      landed) + symmetric upper-bound corollary; retire F-02 narrow
+      and the Sub-Lemma 1-8 network in `SwrrSpec.v`.
+
+  Session 2026-05-24 (cont. 34-38 — DeltaInv Phase 3-7 axiomfree).
+  Five further commits in `theories/DeltaInv.v` advance the chain to
+  Phase 7 (final API surface), all axiomfree:
+
+    - `d9253100b9` Phase 3 — case-T vocabulary + algebraic engine
+      for the D ≤ 3 closure (preparation, ~250 LoC).
+    - `6d1201eea2` Phase 4 — `Δ_d ≥ -1` axiomfree at D ≤ 3.  Closes
+      the symmetric lower bound via Σ Δ ∈ [0, D-1] counting +
+      indicator-pair fixed-point argument; D ≤ 3 closure exhaustive.
+    - `1417013c7a` Phase 5 — conditional D ≥ 4 closure under
+      `at_most_one_case_T_globally`.  Introduces the Section
+      Hypothesis as the uniform-D bridge for the symmetric lower
+      bound; closure axiomfree under that single precondition.
+    - `9bbfcf9889` Phase 6 — bridge to SwrrSpec.v's `c_bracket` /
+      `bracket_inv` shapes (no SwrrSpec.v changes).  Wraps Phase 5's
+      delta-form bound in SwrrSpec.v's existing predicate shape so
+      downstream consumers see no API change.
+    - `e1fa504eac` Phase 7 — final API: `bracket_inv_delta_globally`
+      predicate definition + composition into `credit_bound_inv_at_
+      state_at_step_under_pred`.  This is the uniform-D research-
+      grade Hypothesis surface that supersedes F-02 narrow at the
+      external API level.  Theorem `Print Assumptions` reports
+      "Closed under the global context" — the predicate is
+      Section-discharged into the theorem's type signature.
+
+  Hypothesis surface change across cont. 34-38: no global axioms
+  added.  Phase 5 introduces one Section Hypothesis
+  (`at_most_one_case_T_globally`) consumed only by Phase 5's
+  internal D ≥ 4 closure, not externalised.  Phase 7's
+  `bracket_inv_delta_globally` is a Definition, not a Hypothesis;
+  it becomes a research-grade premise of the Phase 7 theorem's type
+  (per `[[feedback-print-assumptions-section-pitfall]]`).
+
+  Net cont. 34-38 effect: `credit_bound_inv` is now derivable at
+  every reachable state under a single uniform-D Prop precondition
+  (`bracket_inv_delta_globally st_entry`), strictly cleaner than
+  F-02 narrow's 5-precondition wire-up.  The stage is set for the
+  cont. 41 rewire and retirement.
+
+  Session 2026-05-24 (cont. 41 — Phase 8 closure + bridge + F-02
+  cluster retirement).  Three commits land the closure and the
+  cleanup:
+
+    - `174dcd2d66` Phase 8 — D ≤ 3 axiomfree closure of `Δ ≥ 0`
+      under `no_zero_stakes_at` (+469 LoC, §8.1-8.8).  Combined
+      with Phase 2.5's `Δ ≤ 1` (axiomfree, all D), gives
+      `Δ ∈ {0, 1}` at D ≤ 3 under `no_zero_stakes_at`.
+      Architecture: sum_credits-invariant + indicator-pair lower
+      bound (replaces the count_T_bound approach from earlier
+      attempts).  All §8.1-8.8 lemmas report "Closed under the
+      global context"; zero `Admitted`, zero `admit`.
+
+    - `b228500b5b` Phase 8 bridge — strict upper `c_d < S0` +
+      partial bilateral `c_d ∈ [−S0, S0)` at D ≤ 3 under
+      `no_zero_stakes_at` (+70 LoC, §8.9/§8.10).  Combines Phase 1
+      identity `c_d = r_d − Δ_d · S0` with Phase 8's `Δ ≥ 0` to
+      derive strict upper; non-strict lower remains because the
+      third clause of `bracket_inv_delta_at` (`Δ = 1 ⟹ r > 0`)
+      has algebraic counterexamples at D ≥ 3 (per-tick local
+      form) and is not closable from `wf_state + bracket +
+      sum_credits = 0` alone.  Empirical sweep
+      `experiments/a2_sweep/credit_neg_s0_screen.ml` (working tree,
+      non-committed): **0 CEs across 11.6 M scenarios** at
+      D ∈ {2, 3, 4}, S0 ∈ [3, 200] (D = 4: [3, 80]), 4 tiebreaks,
+      4·S0 ticks — confirms `Δ = 1 ⟹ r > 0` holds reachably at
+      D ≤ 4.  The Phase 8 commentary "algebraic CEs at D ≥ 3"
+      refers to the local single-tick form, not the reachable
+      form (cf. [[feedback-invariant-reachability-vs-local]]).
+
+    - `4f4318c6d6` F-02 cluster retirement — replaces the OLD
+      proven `Theorem credit_bound` (via `strong_inv` + Section
+      `Hypothesis alpha_alpha_caseA_combinatorial_narrow`) with a
+      uniform-D Section Hypothesis:
+      ```
+      Hypothesis credit_bound :
+        forall st_entry st,
+        is_valid_cycle_entry st_entry ->
+        reachable_in_cycle st_entry st ->
+        credit_bound_inv st.
+      ```
+      The retirement removes from `SwrrSpec.v`: the narrow
+      Hypothesis itself, the wrapping Lemma
+      `alpha_alpha_caseA_combinatorial`, W1-W8 wirings, Path-α/β/γ
+      analyses, stage backward steps, `strong_inv` machinery,
+      `at_most_one_A2_preservation`, the n = 2 case (c) closure,
+      the combinatorial-fact helpers 2 and 3,
+      `tick_preserves_credit_bound_for_valid`, and the OLD
+      `credit_bound` Theorem proof.  Net: **SwrrSpec.v 6515 →
+      1852 LoC, −4663 / −71.6%** (+33 / −1991 in the commit
+      diff).  Discharge route for the new Hypothesis: compose
+      `DeltaInv.credit_bound_inv_at_state_at_step_under_pred`
+      with the per-step bridge from `is_valid_cycle_entry` to
+      `bracket_inv_delta_globally` (Phase 7).  Hypothesis surface
+      post-cleanup: **7 Section Hypotheses, all uniform-D** —
+      `R_pos`, 4 × `order_*` (tie-break total order), `credit_bound`
+      (this entry, F-02), `no_consecutive_repeats` (F-03).
+
+  Per `Print Assumptions credit_bound` (Section-discharged into
+  consumers' type signatures per
+  `[[feedback-print-assumptions-section-pitfall]]`): "Closed under
+  the global context".  All eleven main theorems
+  (`P2_determinism`, `P4_conservation`, `P1_proportionality`,
+  `P3_dispersion`, `phi_a_bound`, `credit_bound_via_phi_a`,
+  `P1_proportionality_via_phi_a`, `credit_bound_via_stride`,
+  `P1_proportionality_via_stride`, `stride_inv_via_clean_genesis`,
+  `credit_bound_inv_at_state_at_step_under_pred`) report "Closed
+  under the global context".  Zero `Admitted`, zero `admit`.
+
+  Session 2026-05-24 (cont. 42 — doc-sync post-cleanup).  Five
+  documentation items resync the project state with the cont. 41
+  cleanup; no Rocq changes.
+
+    - `findings/DIVERGENCE_FINDINGS.md` §F-02 rewritten around the
+      uniform-D `credit_bound` Section Hypothesis: new Hypothesis
+      shape, empirical validation (11.6 M sweep + 358K
+      reachable-from-genesis runs + mainnet sweep), DeltaInv
+      Phase 7 / Phase 8 bridge as the discharge route, and a
+      History subsection summarizing the retired narrow form +
+      attempted closure angles.  §F-03 / §F-04 / §R-02 cross-
+      references updated to mark the narrow as superseded.
+      Status summary table refreshed (3 open Hypotheses, named).
+    - `SWRRSpec.tex` `conj:alpha-alpha-caseA` replaced by Remark
+      `rem:credit-bound-reachable` retaining the algebraic
+      ($\alpha, \alpha$) case-A witness display as a motivating
+      instance of `credit_bound`'s unprovedness from algebraic
+      preconditions alone.  PDF re-rendered (7 pages).
+    - 7 stale comments referencing the retired
+      `alpha_alpha_caseA_combinatorial_narrow` refreshed in
+      `theories/SwrrSpec.v` (lines 45-62, 308-317, 1638, 1787),
+      `theories/PhiABound.v` (lines 595, 1045), and
+      `theories/StrideInv.v` (lines 84, 1158).
+    - `METHODOLOGY.md` line 165 forward-ref to non-existent
+      `policy/policy_overrides.md` reframed as "would be created
+      if needed"; CMBT chain item 3 updated to list the new
+      `credit_bound` Section Hypothesis + the additional
+      `stride_inv_winner_loser_residual` Hypothesis.
+    - This STATUS.md entry (cont. 41 + cont. 42 + the §Open
+      follow-ups refresh below).
+
+  Net effect on Hypothesis surface: unchanged from cont. 41 (7
+  Section Hypotheses, all uniform-D).  Zero `Admitted`, zero
+  `admit`.
+
+  Session 2026-05-24 (cont. 43 partie A — DeltaInv Phase 9 split +
+  D = 2 axiomfree closure of clause 3).  Commit `0ea46aef79`,
+  DeltaInv.v 2717 → 3002 LoC (+285).
+
+    - § 9.1 — Phase 7's monolithic [bracket_inv_delta_globally]
+      predicate split into two cleaner [Prop] premises mapping
+      onto the actual structural-reachability content:
+      [at_most_zero_case_T_globally] (closes Δ ≥ 0 side / clause 2
+      lower) + [at_most_zero_boundary_globally] (closes Δ = 1 ∧ r = 0
+      boundary / clause 3 strict lower).  Both stated as regular [Prop]
+      premises (not Section Hypotheses), so callers compose freely
+      and discharge axiomfree at small D without re-opening the
+      Section.
+    - § 9.2 — Joint theorem [bracket_inv_delta_globally_under_two_
+      preds] composes both Props with Phase 2.5's axiomfree Δ ≤ 1
+      to deliver [bracket_inv_delta_globally] uniform-D.  Direct
+      case analysis on Δ_d(n).
+    - § 9.3 — [at_most_zero_case_T_globally_at_D3_no_zero] —
+      Phase 8.8 lift discharging Prop 1 at D ≤ 3 under
+      [no_zero_stakes_at] by unfolding the quantification on [n].
+    - § 9.4 — helpers [state_at_step_tail_unfold] (tail-form unfold
+      via induction on [n]) and [lookup_credit_succ] (per-tick credit
+      recurrence at the [lookup_credit] level via
+      [tick_state_correspondence]).
+    - § 9.5 — [credit_strict_lower_at_D2] (strict c_d > −S0 by
+      induction on [n] using winner_credit_plus_stake_pos) and
+      corollary [at_most_zero_boundary_globally_at_D2] discharging
+      Prop 2 at D ≤ 2 axiomfree — without [no_zero_stakes_at].
+
+  All eight new lemmas/theorems "Closed under the global context".
+  Hypothesis surface unchanged: 7 Section Hypotheses
+  (R_pos + 4×order_* + credit_bound + no_consecutive_repeats).
+
+  Session 2026-05-24 (cont. 43 partie B — Phase 9.6 generalisation +
+  Phase 10 credit_bound discharge).  Three working-tree edits:
+  DeltaInv.v 3002 → 3236 LoC (+234), SwrrSpec.v +27 LoC (comment
+  block on the credit_bound Hypothesis).
+
+    - **Item (4) finding** — re-examination of § 9.5
+      [credit_strict_lower_at_D2] revealed that the [Hlen : length ≤ 2]
+      hypothesis is introduced but NEVER USED in the proof body.  The
+      inductive argument is genuinely D-uniform: loser branch closes
+      via IH + [wf_state] s_d ≥ 0; winner branch closes via
+      [winner_credit_plus_stake_pos] (axiomfree, all D) under
+      [sum_credits = 0] (preserved from clean genesis via
+      [sum_credits_state_at_step_clean]).  Both branches use no
+      D-dependent infrastructure.
+    - § 9.6 — uniform-D axiomfree closure of clause 3.  Three new
+      lemmas all "Closed under the global context":
+        * [credit_strict_lower] : strict c_d > −S0 at every reachable
+          state, axiomfree, no D bound, no [no_zero_stakes_at].
+          Proof identical to § 9.5 minus the unused [Hlen].
+        * [at_most_zero_boundary_globally_axiomfree] : the boundary
+          Prop discharged unconditionally via [credit_strict_lower] +
+          [lookup_credit_via_delta] identity.
+        * [at_most_zero_boundary_globally_at_D3_no_zero] : trivial
+          weakening matching the original cont. 43-B header signature.
+      Net: clause 3 of [bracket_inv_delta_at] (the third unclosed
+      bracket clause from cont. 41) is now AXIOMFREE AT ALL D from
+      clean genesis.  Reconciles with the 11.6 M empirical sweep
+      and [[feedback-invariant-reachability-vs-local]] — the LOCAL
+      single-tick form has CEs at D ≥ 3, the GLOBAL reachable form
+      does not.
+    - § 10 — closed-form external discharge of SwrrSpec.v's
+      [Hypothesis credit_bound].  Two new lemmas:
+        * § 10.1 [reachable_in_cycle_implies_state_at_step] :
+          induction on the reachable derivation using § 9.4
+          [state_at_step_tail_unfold].
+        * § 10.2 [credit_bound_discharged] : closed-form Theorem
+          with signature matching the SwrrSpec.v Hypothesis modulo
+          two new explicit preconditions (clean genesis at st_entry
+          + [at_most_zero_case_T_globally st_entry]).  The boundary
+          Prop auto-discharged inside the proof via § 9.6.2.
+          Both lemmas "Closed under the global context".
+      Architectural note: the Hypothesis declared inside [Section
+      SWRRSpec] could not be replaced in-place (import direction
+      [SwrrSpec ← PhiABound ← DeltaInv] forbids SwrrSpec referencing
+      DeltaInv content).  Phase 10 provides external discharge;
+      callers of [P1_proportionality] instantiate the Section
+      [Hypothesis credit_bound] with [credit_bound_discharged].
+    - **SwrrSpec.v comment update** — block preceding the [Hypothesis
+      credit_bound] declaration (lines 1618-1656) rewritten to point
+      to [credit_bound_discharged] as the closed-form external
+      discharge and document the Hypothesis's new "morally Theorem"
+      status.  No change to the Hypothesis signature or to
+      [P1_proportionality] / [P3_dispersion].
+
+  Net effect on Hypothesis surface: structurally unchanged
+  (7 Section Hypotheses still declared) but [credit_bound]'s
+  research-grade content has shrunk to a single explicit Prop
+  precondition ([at_most_zero_case_T_globally st_entry]), itself
+  axiomfree at D ≤ 3 under [no_zero_stakes_at] via § 9.3.  At
+  D ≤ 3 under [no_zero_stakes_at] + clean genesis, the composition
+  [credit_bound_discharged] ∘ [at_most_zero_case_T_globally_at_D3_
+  no_zero] delivers a FULLY AXIOMFREE [credit_bound_inv].  Zero
+  `Admitted`, zero `admit`; full clean rebuild green in 4.5 s.
+
+  Doc-sync (this session): DIVERGENCE_FINDINGS.md §F-02 +
+  STATUS.md cont. 43 entries (this block) + FILES.md LoC refresh
+  (DeltaInv.v 2717 → 3236, SwrrSpec.v 1859 → 1886).
 
 ## Test intensity
 
@@ -833,7 +1174,15 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   machinery landed 2026-05-18; ~500 LoC axiom-free.  See sub-section
   below for the current decomposed-axiom structure.
 
-- Phase 6 — `credit_bound` decomposition (2026-05-20/21/22/23).
+- Phase 6 — `credit_bound` decomposition (2026-05-20/21/22/23,
+  **SUPERSEDED 2026-05-24 cont. 41** by the uniform-D `credit_bound`
+  Section Hypothesis + DeltaInv discharge route; see the cont. 41
+  session entry under §Current version above and the rewritten
+  follow-up "Phase 6 — F-02 (`credit_bound`) closure under uniform-D
+  Hypothesis surface" further down.  The block below is retained as
+  a historical record of the W1/W2-narrowed approach and the four
+  attempted proof angles, all retired with the narrow Hypothesis
+  itself).
   `Print Assumptions credit_bound` returns **"Closed under the global
   context"** — `credit_bound` is formally axiom-free.  The residual
   reachability claim is an explicit Section `Hypothesis`, narrowed by
@@ -989,11 +1338,27 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   rule it out; tighter analysis using both W1 and W2 constraints
   plus stake constraints might close partially.  Does NOT touch
   credit_bound but would drop Hypothesis surface 2 → 1 valid.
-- Phase 6 — F-02 closure attempt via the existing `history_strong_
-  inv_holds` scaffold (5 admits).  Estimated 15–30% probability
-  of axiom-free closure, multi-week / month effort.  Only known
-  path to strict `|c_d| < S0` axiom-free (would close credit_bound
-  and the spec's strict P1, P3 bounds).
+- Phase 6 — F-02 (`credit_bound`) closure under uniform-D
+  Hypothesis surface (post-2026-05-24 cont. 41).  Two near-term
+  paths after the cleanup:
+    - **D = 2 axiomfree closure under `no_zero_stakes_at`**:
+      the cont. 41 sweep
+      (`experiments/a2_sweep/credit_neg_s0_screen.ml`) found
+      0 CEs over all positive compositions of `S0 ∈ [3, 200]` at
+      D = 2 with 4·S0 ticks/scenario.  Discharging the third
+      bracket clause (`Δ = 1 ⟹ r > 0`) axiomfree at D = 2 under
+      `no_zero_stakes_at` looks feasible using Phase 4's
+      2-tick self-correction infrastructure; estimated ~100 LoC.
+    - **D ≤ 3 axiomfree closure under `no_zero_stakes_at`**:
+      same sweep covers D = 3 exhaustively to S0 = 200; the
+      indicator-pair / sum-credits-invariant architecture from
+      Phase 8.1-8.8 is the natural fit.  Estimated 250-400 LoC.
+    The fully uniform-D axiomfree closure (open research) is
+    structurally equivalent to the original-shape (α, α) case-A
+    reachability content; the historical
+    `history_strong_inv_holds` scaffold + the narrow Hypothesis +
+    W1-W8 wirings were retired in cont. 41 in favor of the
+    DeltaInv route.
 - Phase 6 — wire first live `Block.alpha_context` conformance round trip
   (currently the test/ stub only calls `lib_protocol` symbols sufficient to
   satisfy CONFORMANCE_POLICY's policy hook).
