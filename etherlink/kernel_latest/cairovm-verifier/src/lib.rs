@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+//
+// SPDX-License-Identifier: MIT
+
+//! CairoVM proof verifier (enshrined) — Tezos X.
+//!
+//! Our **own** STARK proof verifier built on Stwo / Circle-STARK. **No TzEL code
+//! is imported** (research D11); TzEL is a read-only reference for the guardrails
+//! GR-1..GR-6 (see `docs/cairovm-spec/specs/001-cairovm-runtime/spec.md`).
+//!
+//! Phase 1 (T001): types + a STUB `verify`. The real Stwo wrapper lands in
+//! T002/T005 and MUST honour:
+//!   - GR-2: the program hash is read from the **committed public output** of the
+//!     proof, never assembled outside it.
+//!   - GR-3: FRI/constraint checks run against a **pinned, runtime-validated**
+//!     circuit-parameter root (FR-022).
+
+use thiserror::Error;
+
+/// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProgramHash(pub [u8; 32]);
+
+/// The public statement a proof is verified against (FR-002).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicInputs(pub Vec<u8>);
+
+/// A succinct STARK proof (Circle-STARK / Stwo).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StarkProof(pub Vec<u8>);
+
+/// STARK/FRI **security budget** — Family B of the verifier config (research D12).
+///
+/// CONFIGURABLE, **not** hardcoded (FR-023). Chosen to hit a soundness target via
+/// the conjectured-regime formula:
+///   `security_bits ≈ n_queries * log2(blowup_factor) + pow_bits`.
+/// This is the *chosen* part; the *derived* circuit fingerprint (Family A:
+/// `preprocessed_root`, component layout, …) is pinned + runtime-validated (GR-3)
+/// and lands with the canonical verify-meta in T005.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FriParams {
+    pub n_queries: u32,
+    pub log_blowup_factor: u32,
+    pub pow_bits: u32,
+    pub log_last_layer_degree_bound: u32,
+    pub fold_step: u32,
+}
+
+impl FriParams {
+    /// Soundness in bits (conjectured regime). See D12 for the regime caveat.
+    pub fn security_bits(&self) -> u32 {
+        self.n_queries * self.log_blowup_factor + self.pow_bits
+    }
+}
+
+/// The verifier's **configurable** parameters (research D12, FR-023).
+///
+/// `fri` is the on-chain-checked recursion level (TzEL "level 2"); the trace-size
+/// cap `lifting_log_size` is the "universal-within-envelope" bound (D7). The
+/// derived circuit fingerprint (Family A) is loaded + runtime-validated in T005.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifierParams {
+    pub fri: FriParams,
+    /// log2 of the FRI evaluation domain of the program level (2^23 = 2^20 trace
+    /// × 2^3 blowup) → trace cap 2^20.
+    pub lifting_log_size: u32,
+    // TODO(T005): Family A — pinned canonical circuit fingerprint
+    // (preprocessed_root, component layout, output addresses), runtime-validated (GR-3).
+}
+
+impl Default for VerifierParams {
+    /// Default = **TzEL's 96-bit (conjectured) profile**, re-justified in research
+    /// D12 (code-checked `tzel:services/reprover/src/custom_circuit.rs:123-142`):
+    /// the on-chain-checked level 2 is `pow_bits(26) + log_blowup(2)*n_queries(35)
+    /// = 96 bits`; trace cap 2^20. Raising the target (96→128) or changing the
+    /// soundness regime is a production knob, not a prototype blocker.
+    fn default() -> Self {
+        Self {
+            fri: FriParams {
+                n_queries: 35,
+                log_blowup_factor: 2,
+                pow_bits: 26,
+                log_last_layer_degree_bound: 0,
+                fold_step: 4,
+            },
+            lifting_log_size: 23,
+        }
+    }
+}
+
+/// Identifies a verification profile in the (future) governed registry (D13).
+///
+/// A profile = a vetted bundle (circuit fingerprint + security budget). The
+/// consumer contract may select one when invoking the runtime; `None` → the
+/// pinned default. v1 ships a single profile = [`ProfileId::DEFAULT`] (TzEL-96).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileId(pub u32);
+
+impl ProfileId {
+    /// The pinned default profile (TzEL's 96-bit), used when a caller selects none.
+    pub const DEFAULT: ProfileId = ProfileId(0);
+}
+
+/// Why a verification failed. A reject MUST map to a NAC revert (FR-004, SC-003).
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum VerifyError {
+    #[error("malformed proof")]
+    Malformed,
+    #[error("program-hash mismatch")]
+    ProgramMismatch,
+    #[error("public-input (statement) mismatch")]
+    StatementMismatch,
+    #[error("proof rejected by constraint/FRI checks")]
+    Invalid,
+    #[error("unknown verification profile")]
+    UnknownProfile,
+}
+
+/// Verify that `proof` attests program `program_hash` produced `public_inputs`.
+///
+/// Pure, stateless, deterministic (GR-5, FR-005): the same triple always yields
+/// the same verdict, regardless of the calling runtime.
+///
+/// `params` carries the configurable security budget + envelope (D12, FR-023).
+///
+/// **STUB (Phase 1, T001)** — accepts any non-empty proof. Replaced in T005 by
+/// the real Stwo Circle-STARK verification (own impl, no TzEL code): bind the
+/// program hash from the committed output (GR-2) and check against the pinned,
+/// runtime-validated circuit-parameter root (GR-3), using `params`.
+pub fn verify(
+    _program_hash: &ProgramHash,
+    _public_inputs: &PublicInputs,
+    proof: &StarkProof,
+    _params: &VerifierParams,
+) -> Result<(), VerifyError> {
+    // TODO(T005): replace with the Stwo Circle-STARK verifier (own impl, no TzEL code),
+    // driven by `_params` (Family B) + the pinned canonical fingerprint (Family A).
+    if proof.0.is_empty() {
+        return Err(VerifyError::Malformed);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stub_rejects_empty_proof() {
+        let p = VerifierParams::default();
+        let r = verify(&ProgramHash([0; 32]), &PublicInputs(vec![]), &StarkProof(vec![]), &p);
+        assert_eq!(r, Err(VerifyError::Malformed));
+    }
+
+    #[test]
+    fn stub_accepts_nonempty_proof() {
+        let p = VerifierParams::default();
+        let r = verify(&ProgramHash([0; 32]), &PublicInputs(vec![1]), &StarkProof(vec![1]), &p);
+        assert_eq!(r, Ok(()));
+    }
+
+    #[test]
+    fn tzel_default_profile_is_96_bit() {
+        // Re-justification of the default (D12): TzEL level-2 on-chain profile.
+        assert_eq!(VerifierParams::default().fri.security_bits(), 96);
+        assert_eq!(VerifierParams::default().lifting_log_size, 23);
+    }
+}

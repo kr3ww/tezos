@@ -594,6 +594,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cairovm-verifier"
+version = "0.1.0"
+dependencies = [
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3528,6 +3535,13 @@ dependencies = [
  "tezos_data_encoding",
  "thiserror 1.0.69",
  "typed-arena",
+]
+
+[[package]]
+name = "tezosx-cairovm-runtime"
+version = "0.1.0"
+dependencies = [
+ "cairovm-verifier",
 ]
 
 [[package]]

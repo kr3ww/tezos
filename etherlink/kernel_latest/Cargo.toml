@@ -28,6 +28,8 @@ members = [
   "tezosx-types",
   "tezosx-ethereum-runtime",
   "tezosx-tezos-runtime",
+  "cairovm-verifier",
+  "tezosx-cairovm-runtime",
 ]
 
 [workspace.dependencies]
