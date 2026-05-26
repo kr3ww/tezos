@@ -164,6 +164,52 @@ discharge.  See cont. 43 partie B in STATUS.md §Current version.
     validation, closing the inferential gap that previously
     transferred via TC_C1 v1/v2/v3 + TC_C10a/b position-by-
     position conformance.
+  - **Proto-side under-perturbation cycle-boundary check**
+    (cont. 62, 2026-05-26,
+    `test/test_swrr_proto_conformance.ml` TC_C13): runs one round
+    of [active → deactivate → reactivate → deactivate → reactivate]
+    on a D=3 [1M;2M;4M] tez bootstrap with the smallest-stake
+    delegate as target.  Two deactivation periods (5 cycle-ends
+    each, `Excluding [target]`) drive natural inactivity → reset
+    by `reset_credit_for_deactivated_delegates`; two `Op.delegation`
+    self-delegate reactivations route through `set_self_delegate`'s
+    `Stake_storage.set_active` branch.  At 5 cycle boundaries
+    (cycles 2, 7, 8, 13, 14): for every delegate in
+    `Selected_distribution_for_cycle`, asserts strict `-S0 < credit
+    < S0` and records `max(|c|)/S0` ratio.  **0 violations / 5
+    cycle-boundary probes** under the deactivation/reactivation
+    perturbation regime.  Ratio data: GLOBAL_MAX = 0.500 at the
+    D=2 deactivation phase (cycle 13).  The D=2 phase asymmetric
+    ratio matches `(D−1)/D = 1/2` numerically but with non-equal
+    stakes — distinct from cont. 61's equal-stakes saturation
+    mechanism.  Suggests an asymmetric-stakes ratio ceiling that
+    depends on stake dispersion + D.  F-02 robust under
+    deactivation-reset perturbations confirmed at the proto layer.
+  - **Model-side intra-cycle check + ratio instrumentation**
+    (cont. 61, 2026-05-26,
+    `test/test_swrr_proto_conformance.ml` TC_F02b): drives
+    [SwrrModel.tick] per step across 5 scenarios at D ∈ {3, 4}
+    ([1M;2M;4M], [1M;2M;4M;8M], [1M;1M;1M], [1M;1M;1M;1M],
+    [3M;1M;1M;1M] tez) for [n_cycles = 10] × R = 12 ticks per
+    scenario.  Asserts strict `-S0 < credit < S0` at every
+    post-tick state (= every state in [reachable_in_cycle]'s
+    reflexive-transitive closure from cycle entry).  **0
+    violations / 600 (cycle, tick, delegate) post-tick checks**
+    at the model layer; transfers to the proto layer via the
+    existing TC_C1 v1/v2/v3 + TC_C10a/b position-by-position
+    model↔proto conformance.  Closes the intra-cycle
+    inferential gap that TC_F02's docstring flagged ("intra-
+    cycle states aren't directly observable from the proto").
+    **Ratio instrumentation surface** (per-tick
+    [max(|c|) / S0] tracked as `Z.t / Z.t`): equal-stakes
+    scenarios saturate at exactly `(D−1)/D` on the first tick
+    from clean genesis (D=3 → 0.666, D=4 → 0.750); asymmetric
+    scenarios stay ≤ 0.466 in this sweep horizon.  GLOBAL_MAX
+    in the cont. 61 sweep = 0.750 (equal-stakes D=4 scenario).
+    The `(D−1)/D` ceiling is a candidate inductive-hypothesis
+    strengthening worth probing in a follow-up wider sweep
+    (high-skew is expected to push the ratio higher; a global
+    structural ceiling below 1.0 is not yet established).
 - **Impact**: INFO.  Tezos mainnet bakingPower distribution
   satisfies the entry preconditions trivially (top baker ~10% of
   `S0`, well inside `S0/3`); the conjecture is production-safe

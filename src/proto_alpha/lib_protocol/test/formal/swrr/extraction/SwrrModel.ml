@@ -53,6 +53,14 @@ type config = {
   order : delegate -> delegate -> bool;
 }
 
+(** [tick cfg st] runs ONE precompute step: credit increment, winner pick
+    under [cfg.order], winner's credit decreased by [S0].  Returns
+    [(winner, st')] or [None] when [st = []].  Exposed for TC_F02b-style
+    intra-cycle instrumentation; [precompute_cycle] is the cycle-level
+    composition of [R] [tick]s. *)
+let tick (cfg : config) (st : state) : (delegate * state) option =
+  M.tick cfg.order st
+
 (** [precompute_cycle cfg st] runs the round-0 precomputation for one
     cycle.  Returns the [(Selected, final_credits)] pair: the
     cycle-length list of round-0 bakers, plus the post-cycle credit

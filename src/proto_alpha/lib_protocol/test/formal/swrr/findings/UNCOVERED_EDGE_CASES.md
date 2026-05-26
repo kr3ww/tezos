@@ -51,7 +51,7 @@ real divergences.
 |---|---|---|
 | 50+ delegates with power-law stake distribution | P1 bound | uncovered |
 | Bimodal stake (one 49% delegate, rest equal small) | P3 dispersion | uncovered |
-| Alternating deactivate/reactivate every cycle for 5 cycles | credit-bound invariant | uncovered |
+| Alternating deactivate/reactivate every cycle for 5 cycles | credit-bound invariant | **covered** — TC_C13 in `test/test_swrr_proto_conformance.ml`.  One round of [active → deactivate → reactivate → deactivate → reactivate] with bake-driven natural inactivity + `Op.delegation` self-delegate reactivation; F-02 + ratio probed at 5 cycle boundaries (cycles 2, 7, 8, 13, 14); GLOBAL_MAX ratio = 0.500 at the D=2 deactivation phase. |
 
 ## Tier 5 — rare paths
 

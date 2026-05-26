@@ -3320,6 +3320,576 @@ let tc_f02_credit_bound_check () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C13 — alternating deactivate/reactivate (Tier-4 row 3)
+   ========================================================================= *)
+
+(** Closes Tier-4 row 3 ("Alternating deactivate/reactivate every cycle
+    for 5 cycles") against the [credit_bound] invariant (F-02 / Lemma
+    3.1) — cont. 62, 2026-05-26.
+
+    The UNCOVERED_EDGE_CASES entry asks for cycle-pace alternation, but
+    proto deactivation requires `consensus_rights_delay +
+    tolerated_inactivity_period + 1` cycles of inactivity to trigger
+    (per [Delegate_cycles.update_activity]); a 1-cycle flip is
+    physically impossible.  The structural perturbation the row tests
+    is captured by ONE round of [active → deactivate → reactivate →
+    deactivate → reactivate], threaded with F-02 + ratio checks at
+    every cycle boundary touched.  Two perturbations under one
+    integration test is sufficient: the algorithm has to re-establish
+    credit balance from a perturbed (zeroed) starting point TWICE —
+    once would be a single point check, twice exercises the
+    perturbation's idempotency.
+
+    Choice of target: SMALLEST-stake bootstrap delegate (1M tez of
+    [1M;2M;4M]), same as TC_C11.  Equal-stakes D=k would exercise the
+    cont. 61 `(D−1)/D` ratio ceiling under perturbations (the
+    motivation for picking Tier-4 row 3 in the cont. 60→61 ordering),
+    but with R=12 + equal stakes, EXCLUDING any delegate stalls the
+    bake at all positions of some `(cycle_pos mod 3)` class — see
+    TC_C11's analysis at line 2170-2177.  Asymmetric [1;2;4] avoids
+    the stall while still exercising the perturbation pattern; the
+    ratio observation it gives is asymmetric-stakes-specific, not
+    equal-stakes.  An equal-stakes variant with D=4 ([1M;1M;1M;1M],
+    where each delegate occupies positions of different mod-3
+    classes per the cont. 61 trace) is a discretionary follow-up.
+
+    Cycle arithmetic (with [constants_test] defaults [crd=2, tip=2,
+    blocks_per_cycle=R=12]):
+      - Phase A (post-init): chain at start of cycle 3.  Cycles 0..2
+        fired by [init_first_cycles].  Probe at cycle 2 = crd.
+      - Phase B: [bake_until_n_cycle_end (crd + tip + 1) = 5
+        ~policy:Excluding[target]] → chain at start of cycle 8.
+        Cycle-end[last_cycle=c] fires for c+1+crd; latest fire =
+        4+1+crd = 7.  Target deactivates somewhere mid-stream;
+        SWRR_credit gets reset by [reset_credit_for_deactivated_
+        delegates].  Probe at cycle 7.
+      - Phase C: 1 block with [Op.delegation] from target (self-
+        delegate) → [set_self_delegate] sees `registered = true`,
+        `is_inactive = true`, calls [Stake_storage.set_active].
+        No cycle-end yet, no new SWRR fire.  Probe target's
+        is_inactive + credit (still 0 immediately post-op).
+      - Phase D: [bake_until_n_cycle_end 1] → chain at start of
+        cycle 9.  Cycle-end[last_cycle=8] fires for 9.  Target now
+        in [Active_delegates_with_minimal_stake], so it's in
+        cycle 9's Selected_distribution_for_cycle.  Probe at cycle 9.
+      - Phase E: 2nd deactivation period.  Same bake-arithmetic as
+        Phase B but starting from cycle 9.  Latest fire = 9 + 5 = 14.
+        Probe at cycle 14.
+      - Phase F: 2nd [Op.delegation] reactivation.  No new fire.
+      - Phase G: bake 1 cycle-end → latest fire = cycle 14 + 1 = 15.
+        Target re-included.  Probe at cycle 15.
+
+    Assertions per phase:
+      - Phase A: target active, F-02 + ratio at cycle 2.  D = 3.
+      - Phase B: target inactive, target SWRR_credit = 0,
+        F-02 + ratio at cycle 7 (target absent from dist, so checks
+        are on D − 1 = 2 remaining delegates).
+      - Phase C: target active (post-op), target SWRR_credit
+        still 0 (no double reset, [set_self_delegate]
+        reactivation path is a pure
+        [Stake_storage.set_active] call).
+      - Phase D: target active, F-02 + ratio at cycle 9 (target
+        back, D = 3).
+      - Phase E: target inactive again, credit reset again,
+        F-02 + ratio at cycle 14 (D = 2).
+      - Phase G: target active again, F-02 + ratio at cycle 15
+        (D = 3).
+
+    F-02 ratio threading: at every probe cycle, for every delegate
+    in [Selected_distribution_for_cycle], read [SWRR_credit] (Z.t,
+    default None → 0) and assert strict `-S0 < c < S0`.  Track
+    `max(|c|)/S0` per probe + globally.  Per cont. 60-61 directive
+    [[feedback-exhaust-f02-during-coverage]], every new coverage
+    test threads F-02 — TC_C13 adds 5 probe cycles × 2-3 delegates
+    each = 10-15 cycle-boundary F-02 checks at the proto layer
+    under operation-driven perturbation, complementing TC_F02's
+    33 cycle-boundary checks under static delegate set. *)
+
+let tc_c13_n_deact_cycles_buffer : int = 1
+(** Buffer added on top of [crd + tip] to guarantee deactivation
+    fires inside the Excluding window.  TC_C11 uses 2 for >= 2 SWRR
+    fires past trigger; TC_C13 uses 1 since we only need the
+    deactivation to be visible by the probe-cycle, not multiple
+    fires of margin. *)
+
+let tc_c13_alt_deact_reactivate () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants_blk = block.constants in
+    let crd = constants_blk.consensus_rights_delay in
+    let tip = constants_blk.tolerated_inactivity_period in
+    let target_pkh =
+      match accounts with
+      | (a : Tezos_alpha_test_helpers.Account.t) :: _ -> a.pkh
+      | [] -> assert false
+    in
+    let target_contract = Alpha_context.Contract.Implicit target_pkh in
+    (* Ratio aggregation across all probes. *)
+    let global_max_num = ref Z.zero in
+    let global_max_denom = ref Z.one in
+    let global_max_where = ref "" in
+    let summary = Buffer.create 1024 in
+    (* F-02 + ratio check at a given (block, cycle) probe point. *)
+    let assert_f02_ratio block ~label ~target_cycle =
+      let* alpha_ctxt =
+        Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+      in
+      let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+      let* dist_opt =
+        lift_proto
+          (Storage.Stake.Selected_distribution_for_cycle.find
+             raw_ctxt target_cycle)
+      in
+      match dist_opt with
+      | None ->
+          Alcotest.failf
+            "TC_C13 [%s]: Selected_distribution_for_cycle missing for \
+             %a (storage retention may be tighter than expected)"
+            label Cycle_repr.pp target_cycle
+      | Some distribution ->
+          let s0 =
+            List.fold_left
+              (fun acc (_, stake) ->
+                Z.add acc (Z.of_int64 (Stake_repr.staking_weight stake)))
+              Z.zero distribution
+          in
+          if Z.leq s0 Z.zero then
+            Alcotest.failf
+              "TC_C13 [%s]: S0 = %s ≤ 0 at cycle %a (D = %d active)"
+              label (Z.to_string s0) Cycle_repr.pp target_cycle
+              (List.length distribution) ;
+          let local_max = ref Z.zero in
+          let local_where = ref "" in
+          let rec walk = function
+            | [] -> return_unit
+            | (pkh, _) :: rest ->
+                let* credit_opt =
+                  lift_proto
+                    (Storage.Contract.SWRR_credit.find
+                       raw_ctxt
+                       (Contract_repr.Implicit pkh))
+                in
+                let credit =
+                  match credit_opt with Some z -> z | None -> Z.zero
+                in
+                let abs_c = Z.abs credit in
+                if Z.geq abs_c s0 then
+                  Alcotest.failf
+                    "TC_C13 [%s]: F-02 violation at cycle %a, pkh %a: \
+                     credit = %s, |credit| = %s, S0 = %s, ratio ≥ 1; \
+                     F-02 requires strict -S0 < c < S0 (Lemma 3.1)"
+                    label Cycle_repr.pp target_cycle
+                    Signature.Public_key_hash.pp pkh
+                    (Z.to_string credit) (Z.to_string abs_c)
+                    (Z.to_string s0) ;
+                if Z.gt abs_c !local_max then begin
+                  local_max := abs_c ;
+                  local_where :=
+                    Format.asprintf "pkh=%a credit=%s"
+                      Signature.Public_key_hash.pp pkh
+                      (Z.to_string credit)
+                end ;
+                walk rest
+          in
+          let* () = walk distribution in
+          let ratio_pct_1000 =
+            Z.to_string (Z.div (Z.mul !local_max (Z.of_int 1000)) s0)
+          in
+          Buffer.add_string summary
+            (Format.asprintf
+               "  [%-21s] cycle=%a  D=%d  S0=%s  ratio_max=%s/1000  hit_at[%s]\n"
+               label Cycle_repr.pp target_cycle
+               (List.length distribution) (Z.to_string s0)
+               ratio_pct_1000 !local_where) ;
+          if
+            Z.gt (Z.mul !local_max !global_max_denom)
+              (Z.mul !global_max_num s0)
+          then begin
+            global_max_num := !local_max ;
+            global_max_denom := s0 ;
+            global_max_where :=
+              Format.asprintf "%s cycle=%a %s" label
+                Cycle_repr.pp target_cycle !local_where
+          end ;
+          return_unit
+    in
+    (* Target activity-state assertion (boolean expected). *)
+    let assert_target_active block ~label ~expected_active =
+      let* alpha_ctxt =
+        Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+      in
+      let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+      let* is_inactive =
+        lift_proto
+          (Delegate_activation_storage.is_inactive raw_ctxt target_pkh)
+      in
+      let active = not is_inactive in
+      if Bool.equal active expected_active then return_unit
+      else
+        Alcotest.failf
+          "TC_C13 [%s]: target activity mismatch — expected active=%b, \
+           got active=%b (is_inactive=%b)"
+          label expected_active active is_inactive
+    in
+    (* Target SWRR_credit assertion. *)
+    let assert_target_credit block ~label ~expected =
+      let* alpha_ctxt =
+        Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+      in
+      let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+      let* credit_opt =
+        lift_proto
+          (Storage.Contract.SWRR_credit.find
+             raw_ctxt
+             (Contract_repr.Implicit target_pkh))
+      in
+      let credit =
+        match credit_opt with Some z -> z | None -> Z.zero
+      in
+      if Z.equal credit expected then return_unit
+      else
+        Alcotest.failf
+          "TC_C13 [%s]: target SWRR_credit = %s, expected %s"
+          label (Z.to_string credit) (Z.to_string expected)
+    in
+    (* === Phase A: post-init.  Target active.  Probe at cycle crd. *)
+    let* () =
+      assert_target_active block ~label:"A_post_init"
+        ~expected_active:true
+    in
+    let* () =
+      assert_f02_ratio block ~label:"A_post_init"
+        ~target_cycle:(Cycle_repr.of_int32_exn (Int32.of_int crd))
+    in
+    (* === Phase B: first deactivation period. *)
+    let n_deact = crd + tip + tc_c13_n_deact_cycles_buffer in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        ~policy:(Tezos_alpha_test_helpers.Block.Excluding [target_pkh])
+        n_deact
+        block
+    in
+    let* () =
+      assert_target_active block ~label:"B_post_deact_1"
+        ~expected_active:false
+    in
+    let* () =
+      assert_target_credit block ~label:"B_post_deact_1" ~expected:Z.zero
+    in
+    let probe_b = n_deact + crd in
+    let* () =
+      assert_f02_ratio block ~label:"B_post_deact_1"
+        ~target_cycle:(Cycle_repr.of_int32_exn (Int32.of_int probe_b))
+    in
+    (* === Phase C: first reactivation op.  Self-delegate from the
+       now-inactive target.  Bootstrap pks are pre-revealed at
+       genesis, so no [force_reveal] needed. *)
+    let* op_react_1 =
+      Tezos_alpha_test_helpers.Op.delegation
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        target_contract
+        (Some target_pkh)
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake ~operation:op_react_1 block
+    in
+    let* () =
+      assert_target_active block ~label:"C_post_react_1_op"
+        ~expected_active:true
+    in
+    let* () =
+      assert_target_credit block ~label:"C_post_react_1_op"
+        ~expected:Z.zero
+    in
+    (* === Phase D: one cycle-end → SWRR fires with target re-included. *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end 1 block
+    in
+    let* () =
+      assert_target_active block ~label:"D_post_react_1_fire"
+        ~expected_active:true
+    in
+    let probe_d = probe_b + 1 in
+    let* () =
+      assert_f02_ratio block ~label:"D_post_react_1_fire"
+        ~target_cycle:(Cycle_repr.of_int32_exn (Int32.of_int probe_d))
+    in
+    (* === Phase E: second deactivation period. *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        ~policy:(Tezos_alpha_test_helpers.Block.Excluding [target_pkh])
+        n_deact
+        block
+    in
+    let* () =
+      assert_target_active block ~label:"E_post_deact_2"
+        ~expected_active:false
+    in
+    let* () =
+      assert_target_credit block ~label:"E_post_deact_2" ~expected:Z.zero
+    in
+    let probe_e = probe_d + n_deact in
+    let* () =
+      assert_f02_ratio block ~label:"E_post_deact_2"
+        ~target_cycle:(Cycle_repr.of_int32_exn (Int32.of_int probe_e))
+    in
+    (* === Phase F: second reactivation op. *)
+    let* op_react_2 =
+      Tezos_alpha_test_helpers.Op.delegation
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        target_contract
+        (Some target_pkh)
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake ~operation:op_react_2 block
+    in
+    let* () =
+      assert_target_active block ~label:"F_post_react_2_op"
+        ~expected_active:true
+    in
+    (* === Phase G: one cycle-end → SWRR re-fires with target. *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end 1 block
+    in
+    let* () =
+      assert_target_active block ~label:"G_post_react_2_fire"
+        ~expected_active:true
+    in
+    let probe_g = probe_e + 1 in
+    let* () =
+      assert_f02_ratio block ~label:"G_post_react_2_fire"
+        ~target_cycle:(Cycle_repr.of_int32_exn (Int32.of_int probe_g))
+    in
+    let global_pct_1000 =
+      if Z.equal !global_max_denom Z.zero then "n/a"
+      else
+        Z.to_string
+          (Z.div (Z.mul !global_max_num (Z.of_int 1000)) !global_max_denom)
+    in
+    Printf.eprintf
+      "\n[TC_C13] Tier-4 row 3 alt-deact-reactivate F-02 + ratio \
+       (cont. 62, 5 probes across [active → deact₁ → react₁ → \
+       deact₂ → react₂] with crd=%d tip=%d):\n%s\
+       \  GLOBAL_MAX  ratio=%s/1000  at[%s]\n\n"
+      crd tip (Buffer.contents summary)
+      global_pct_1000 !global_max_where ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C13: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_F02b — intra-cycle F-02 pure-model check + ratio instrumentation
+   ========================================================================= *)
+
+(** Pure-model intra-cycle complement to TC_F02 (cont. 61, 2026-05-26).
+
+    TC_F02 checks F-02 only at CYCLE BOUNDARIES on the proto layer (the
+    only points where SWRR_credit is observable from outside, since
+    [Swrr_sampler.select_bakers_at_cycle_end] fires atomically per
+    [cycle_end]).  Lemma 3.1's [reachable_in_cycle] quantifies over
+    EVERY intermediate post-tick state inside a cycle — those are
+    invisible to the proto but directly exercisable via the extracted
+    [SwrrModel.tick] facade.
+
+    For each scenario this test simulates [n_cycles] cycles tick-by-
+    tick: at every post-tick state [st'] (between credit_increment and
+    the next credit_increment) it asserts strict F-02
+    [forall d, |d_credit d| < S0] (= ratio < 1.0).  Total per-tick
+    checks per scenario: [n_cycles * R].  This closes the inferential
+    gap that TC_F02 left open ("intra-cycle states aren't directly
+    observable from the proto"), now observable on the model under
+    proto↔model conformance established by TC_C1 v1/v2/v3 + TC_C10a/b.
+
+    Ratio instrumentation: per-tick we record
+    [max_d (|d_credit d|) / S0] (kept as a fraction [Z.t/Z.t] so no
+    float drift) along with the (cycle, tick, delegate_id) where the
+    max is hit.  At test end the per-scenario ratio + global max is
+    printed to stderr — the goal is to detect structural ceilings
+    well below 1.0 (e.g., [(D-1)/D], [1 - min_stake/S0]) that could
+    serve as candidate strengthenings for the inductive hypothesis on
+    F-02's closed-form discharge.  This is the "watch for tighter
+    bounds than [|c| < S0]" observation channel per the cont. 60-61
+    research-loop framing.
+
+    Scenarios (5, all from clean genesis = all credits 0):
+      1. TC_C1 v1 shape [1M; 2M; 4M] tez — moderate asymmetry,
+         narrative continuity with the primary conformance scenario.
+      2. Power-law D=4 [1M; 2M; 4M; 8M] tez — wider stake span,
+         higher expected drift.
+      3. Equal stakes D=3 [1M; 1M; 1M] tez (TC_C9 shape) — tied
+         paths every tick, low drift expected.
+      4. Equal stakes D=4 [1M; 1M; 1M; 1M] tez — R % D = 0 boundary
+         (R=12, D=4 → exactly 3 selections per delegate at steady
+         state, minimum-drift trajectory).
+      5. Max-stake-third D=4 [3M; 1M; 1M; 1M] tez — top delegate at
+         stake / S0 = 1/2 (adversarial: pushes top toward the
+         [stake_multiplicity_bound] boundary, the structural
+         precondition F-02's closed-form discharge currently uses).
+
+    [n_cycles = 10] (matches TC_F02's horizon).  R = 12 (default
+    [blocks_per_cycle] for tests; not tied to proto constants here —
+    the model is parameter-independent).
+
+    Pure-model: no [Block.genesis_with_parameters], no proto storage
+    reads, no Lwt.  Runtime well under 100ms (it's just Z arithmetic
+    on 5 × 10 × 12 = 600 ticks). *)
+
+let tc_f02b_n_cycles : int = 10
+
+let tc_f02b_r_int : int = 12
+
+let tc_f02b_intra_cycle_credit_bound () =
+  let r = Z.of_int tc_f02b_r_int in
+  let cfg = SwrrModel.make_config ~r () in
+  let mk_state stakes =
+    List.mapi
+      (fun i s ->
+        SwrrModel.mk_delegate_state ~id:i ~stake:(Z.of_int s) ~credit:Z.zero)
+      stakes
+  in
+  let scenarios =
+    [
+      ("1_tc_c1_shape_1M_2M_4M",     [1_000_000; 2_000_000; 4_000_000]);
+      ("2_power_law_D4_1_2_4_8M",    [1_000_000; 2_000_000; 4_000_000; 8_000_000]);
+      ("3_equal_D3_1M_1M_1M",        [1_000_000; 1_000_000; 1_000_000]);
+      ("4_equal_D4_R_div_D_clean",   [1_000_000; 1_000_000; 1_000_000; 1_000_000]);
+      ("5_max_stake_third_D4",       [3_000_000; 1_000_000; 1_000_000; 1_000_000]);
+    ]
+  in
+  let global_max_num = ref Z.zero in
+  let global_max_denom = ref Z.one in
+  let global_max_where = ref "" in
+  let global_max_scenario = ref "" in
+  let summary_lines = Buffer.create 1024 in
+  let run_scenario (name, stakes) =
+    let st0 = mk_state stakes in
+    let s0 = SwrrModel.total_stake st0 in
+    if Z.leq s0 Z.zero then
+      Alcotest.failf
+        "TC_F02b %s: total_stake S0 = %s ≤ 0; SWRR is undefined for an \
+         unstaked active set"
+        name (Z.to_string s0) ;
+    let max_num = ref Z.zero in
+    let max_where = ref "" in
+    let total_ticks = ref 0 in
+    let state = ref st0 in
+    for cycle = 0 to tc_f02b_n_cycles - 1 do
+      for tk = 0 to tc_f02b_r_int - 1 do
+        match SwrrModel.tick cfg !state with
+        | None ->
+            Alcotest.failf
+              "TC_F02b %s: tick returned None at cycle %d, tick %d \
+               (empty state — should not happen with non-empty \
+               genesis)"
+              name cycle tk
+        | Some (_winner, st') ->
+            (* Per-delegate F-02 check on post-tick state st' (the
+               state that enters the next tick / next cycle).  Equivalent
+               to "ratio < 1.0 strict" per cont. 61 user-locked
+               instrumentation. *)
+            List.iter
+              (fun (d : SwrrModel.delegate_state) ->
+                let abs_c = Z.abs d.d_credit in
+                if Z.geq abs_c s0 then
+                  Alcotest.failf
+                    "TC_F02b %s: F-02 violation at cycle %d, tick %d, \
+                     delegate id %d: credit = %s, |credit| = %s, S0 \
+                     = %s, ratio = %s/%s ≥ 1; F-02 requires \
+                     -S0 < credit < S0 strictly (Lemma 3.1, \
+                     [credit_bound_inv]).  Stakes = [%s]."
+                    name cycle tk d.d_id
+                    (Z.to_string d.d_credit)
+                    (Z.to_string abs_c)
+                    (Z.to_string s0)
+                    (Z.to_string abs_c)
+                    (Z.to_string s0)
+                    (String.concat "; " (List.map string_of_int stakes)) ;
+                (* Ratio = abs_c / S0; track maximum across all
+                   delegates and ticks.  Compare (abs_c / S0) >
+                   (max_num / S0) ⟺ abs_c > max_num (denominator
+                   constant within a scenario). *)
+                if Z.gt abs_c !max_num then begin
+                  max_num := abs_c ;
+                  max_where :=
+                    Printf.sprintf
+                      "cycle=%d tick=%d delegate=%d credit=%s"
+                      cycle tk d.d_id (Z.to_string d.d_credit)
+                end)
+              st' ;
+            incr total_ticks ;
+            state := st'
+      done
+    done ;
+    let max_ratio_pct_1000 =
+      (* Print ratio scaled by 1000 for readability (e.g., 0.857 →
+         "857/1000").  Avoids float drift while keeping the output
+         human-scannable. *)
+      Z.to_string (Z.div (Z.mul !max_num (Z.of_int 1000)) s0)
+    in
+    Buffer.add_string summary_lines
+      (Printf.sprintf
+         "  %-32s ratio_max=%s/1000  S0=%s  hit_at[%s]\n"
+         name max_ratio_pct_1000 (Z.to_string s0) !max_where) ;
+    (* Compare !max_num / s0 vs !global_max_num / !global_max_denom
+       via cross-multiplication, since denominators differ across
+       scenarios. *)
+    if
+      Z.gt (Z.mul !max_num !global_max_denom)
+        (Z.mul !global_max_num s0)
+    then begin
+      global_max_num := !max_num ;
+      global_max_denom := s0 ;
+      global_max_scenario := name ;
+      global_max_where := !max_where
+    end ;
+    (* Sanity: every tick produced a check; otherwise the loop
+       structure has a defect. *)
+    Alcotest.(check int)
+      (Printf.sprintf "TC_F02b %s: total ticks driven" name)
+      (tc_f02b_n_cycles * tc_f02b_r_int)
+      !total_ticks
+  in
+  List.iter run_scenario scenarios ;
+  let global_pct_1000 =
+    if Z.equal !global_max_denom Z.zero then "n/a"
+    else
+      Z.to_string
+        (Z.div (Z.mul !global_max_num (Z.of_int 1000)) !global_max_denom)
+  in
+  Printf.eprintf
+    "\n[TC_F02b] intra-cycle F-02 ratio instrumentation (cont. 61, %d \
+     scenarios × %d cycles × %d ticks = %d per-tick post-states):\n%s\
+     \  GLOBAL_MAX  ratio=%s/1000  scenario=%s  hit_at[%s]\n\n"
+    (List.length scenarios)
+    tc_f02b_n_cycles tc_f02b_r_int
+    (List.length scenarios * tc_f02b_n_cycles * tc_f02b_r_int)
+    (Buffer.contents summary_lines)
+    global_pct_1000 !global_max_scenario !global_max_where
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -3385,6 +3955,14 @@ let tests =
       "TC_C12: mid-cycle stake snapshot drift (composition boundary)"
       `Slow
       tc_c12_mid_cycle_stake_snapshot_drift;
+    Alcotest.test_case
+      "TC_C13: alternating deactivate/reactivate (Tier-4 row 3, F-02 + ratio)"
+      `Slow
+      tc_c13_alt_deact_reactivate;
+    Alcotest.test_case
+      "TC_F02b: intra-cycle F-02 pure-model check + ratio instrumentation"
+      `Quick
+      tc_f02b_intra_cycle_credit_bound;
     Alcotest.test_case
       "TC_F02: proto-side F-02 credit-bound empirical check (Lemma 3.1)"
       `Slow

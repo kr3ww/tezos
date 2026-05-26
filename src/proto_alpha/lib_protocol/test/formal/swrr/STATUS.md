@@ -13,29 +13,48 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 60 OCaml conformance Phase 6.16 GREEN (TC_F02 proto-side
-F-02 credit-bound empirical check across 11 cycle boundaries).
-**All policy-mandated MUST-cover coverage requirements are satisfied
-as of cont. 59 + 60 closes a previously-implicit transfer gap**:
-F-02 (research-grade Section Hypothesis from Lemma 3.1) was
-empirically validated at the MODEL layer (11.6 M scenarios + mainnet
-10800-tick sweep, both 0 CEs) but only indirectly transferred to the
-proto layer via TC_C1 v1/v2/v3 + TC_C10a/b position-by-position
-conformance.  TC_F02 closes the inferential gap: bakes 10 cycle-ends
-past a distinct-stake genesis, reads
-`Selected_distribution_for_cycle (crd + k)` + `Storage.Contract.SWRR_credit`
-at each of 11 boundary points, asserts strict `-S0 < credit < S0` —
-0 violations / 33 (cycle, delegate) checks at the live proto layer.
-Tier-1 4/4 closed, Tier-2 3/3 closed (row 1 carry+drop+new via TC_C1
-v3 / TC_C10a / TC_C10b, row 2 via TC_C11, row 3 via TC_C12), Tier-3
-6/6 closed.  Remaining open work is Tier-4 SHOULD-cover (50+
-delegates, bimodal stake, alternating de/reactivate), op-axis
-extensions (TC_C13 unstake, TC_C14 reactivation, multi-op
-composition), and discretionary research (F-03 axiomfree closure,
-Monolith generator extension, lens-3 audit, push).  HEAD is
-`a7fd32923a` (cont. 59 landed) on top of master `23802d1074`; cont.
-60 (TC_F02 + doc-sync) queued as working-tree changes on top.  Four
-Rocq theories compile end-to-end:
+Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
+alternating deactivate/reactivate with F-02 + ratio threaded through
+5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
+react₂]; F-02 holds, ratio peaks at 0.500 during the D=2
+deactivation phase).  **Tier-4 row 3 closed, advancing SHOULD-cover
+to 1/3.**  Post cont. 61 OCaml conformance Phase 6.17 GREEN (TC_F02b
+intra-cycle F-02 pure-model check + max(|c|)/S0 ratio
+instrumentation; 5 scenarios × 10 cycles × 12 ticks = 600 per-tick
+post-state checks, 0 F-02 violations, global ratio ceiling 0.750 =
+(D−1)/D hit by the equal-stakes D=4 scenario).  **All policy-mandated MUST-cover coverage
+requirements are satisfied as of cont. 59 + 60 closes a previously-
+implicit transfer gap; cont. 61 strengthens F-02 empirical validation
+to intra-cycle granularity and surfaces a candidate-strengthening
+ratio observation for future closure work**: F-02 (research-grade
+Section Hypothesis from Lemma 3.1) was empirically validated at the
+MODEL layer (11.6 M scenarios + mainnet 10800-tick sweep, both 0 CEs)
+but only indirectly transferred to the proto layer via TC_C1 v1/v2/v3
++ TC_C10a/b position-by-position conformance.  TC_F02 (cont. 60)
+closes the cycle-boundary inferential gap directly at the proto layer
+(33 boundary checks, 0 violations).  TC_F02b (cont. 61) closes the
+intra-cycle inferential gap on the model side: drives
+`SwrrModel.tick` per-step across 5 scenarios and asserts F-02 at
+every of the 600 post-tick states, transferring to the proto via the
+TC_C1 v1/v2/v3 + TC_C10a/b conformance chain.  Ratio instrumentation
+records `max(|c|)/S0` per (cycle, tick, delegate) — early signal: in
+the equal-stakes sub-case the ratio saturates at exactly `(D−1)/D`
+on the first tick from clean genesis (D=3 → 0.666, D=4 → 0.750),
+while asymmetric scenarios stay well below.  This is the kind of
+structural ceiling worth watching as a candidate inductive-hypothesis
+strengthening for F-02's closed-form discharge.  Tier-1 4/4 closed,
+Tier-2 3/3 closed (row 1 carry+drop+new via TC_C1 v3 / TC_C10a /
+TC_C10b, row 2 via TC_C11, row 3 via TC_C12), Tier-3 6/6 closed.
+Remaining open work is Tier-4 SHOULD-cover (50+ delegates, bimodal
+stake, alternating de/reactivate), op-axis extensions (TC_C13
+unstake, TC_C14 reactivation, multi-op composition), and discretionary
+research (F-03 axiomfree closure, Monolith generator extension,
+lens-3 audit, push, high-skew ratio sweep follow-up, equal-stakes
+Tier-4 variant for the (D−1)/D ceiling under perturbations).  HEAD
+is `c1de130574` (cont. 60 landed) on top of master `23802d1074`;
+cont. 61 + cont. 62 (TC_F02b + TC_C13 + ratio + doc-sync) queued as
+working-tree changes on top.
+Four Rocq theories compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -492,7 +511,7 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 17 (`test_swrr_proto_conformance.exe`:
+- Alcotest scenarios: 19 (`test_swrr_proto_conformance.exe`:
   TC_S1 pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle
   full round-trip + TC_C1 v2 multi-cycle round-trip via
   init_first_cycles + TC_C1 v3 production-path carry across
@@ -502,8 +521,10 @@ logic, no simulation proof needed).
   pure-model + TC_C9 equal-stakes tie-break + TC_C10a drop-half
   cycle-transition + TC_C10b new-delegate-half cycle-transition
   + TC_C11 high-credit-winner deactivation + TC_C12 mid-cycle
-  stake snapshot drift + TC_F02 proto-side F-02 credit-bound
-  boundary check)
+  stake snapshot drift + TC_C13 Tier-4 row 3 alternating
+  deactivate/reactivate with F-02 + ratio + TC_F02b intra-cycle
+  F-02 pure-model ratio instrumentation + TC_F02 proto-side
+  F-02 credit-bound boundary check)
 - Conformance Tezt tests: 0
 - Total step-level projection checks: 151 (TC_C1 v1's 12 + TC_C1
   v2's 3 cycles × 12 = 36 + TC_C1 v3's 5 cycles × 12 = 60 +
@@ -532,6 +553,26 @@ logic, no simulation proof needed).
   3 delegates × 11 cycle boundaries; 0 violations across all
   checks — direct PROTO-LAYER validation complementing the
   prior MODEL-LAYER 11.6 M-scenario sweep)
+- F-02 credit-bound intra-cycle model-layer empirical checks: 600
+  (TC_F02b's 5 scenarios × 10 cycles × 12 ticks at D ∈ {3, 4}; 0
+  violations across all checks — direct MODEL-LAYER intra-cycle
+  validation strengthening the cycle-boundary form to every
+  reachable post-tick state per Lemma 3.1's `reachable_in_cycle`).
+  Global ratio ceiling `max(|c|) / S0 = 0.750 = (D−1)/D` hit on
+  the equal-stakes D=4 scenario at cycle 0, tick 0; equal-stakes
+  D=3 hit `0.666 = 2/3` similarly.  Asymmetric scenarios stay
+  ≤ 0.466 (power-law D=4) and ≤ 0.428 (TC_C1 v1 shape).
+  Candidate-strengthening signal for future F-02 closure work.
+- F-02 credit-bound under-perturbation proto-layer empirical
+  checks: 5 cycle-boundary probes (TC_C13's [active → deact₁ →
+  react₁ → deact₂ → react₂] sequence: cycles 2, 7, 8, 13, 14 with
+  D ∈ {2, 3}; 0 violations).  GLOBAL_MAX ratio = 0.500 at the
+  D=2 deactivation phase (cycle 13); the D=2 phase asymmetric
+  ratio matches `(D−1)/D = 1/2` numerically but with non-equal
+  stakes (2M and 4M tez survivors, target 1M tez deactivated),
+  so this is a stake-dispersion phenomenon, not the equal-stakes
+  saturation of TC_F02b cont. 61.  F-02 robust under
+  deactivation reset perturbations confirmed.
 - Model-only liveness applications: 0
 - Production-path SWRR fires exercised: 24 (TC_C1 v3 bakes 2
   cycle-ends past genesis, firing
@@ -565,11 +606,15 @@ logic, no simulation proof needed).
   level=R−1 lookup, round mod-wrap (TC_C7), credit lower-bound,
   credit upper-bound (TC_C8), equal-stakes tie-break (TC_C9).
   Pre-lock coverage requirement satisfied for Tier 3.
+- **Tier-4 coverage** (SHOULD-cover): **1 of 3 rows closed** —
+  alternating deactivate/reactivate (TC_C13, cont. 62).  Remaining
+  open rows: 50+ delegates power-law, bimodal 49% stake.
 - **All policy-mandated MUST-cover coverage satisfied.**
-  Remaining open work is Tier-4 SHOULD-cover (50+ delegates,
-  bimodal stake, alternating de/reactivate) and discretionary
-  research (F-03 axiomfree closure, Monolith generator extension,
-  lens-3 audit, push to origin).
+  Remaining open work is Tier-4 SHOULD-cover row 1 (50+ delegates
+  power-law) and row 2 (bimodal stake) and discretionary research
+  (F-03 axiomfree closure, Monolith generator extension, lens-3
+  audit, push to origin, equal-stakes Tier-4 variant for (D−1)/D
+  ratio ceiling under perturbations).
 
 ## Known gates
 
@@ -596,9 +641,16 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   `at_most_zero_case_T_globally` (equivalently, via §12 iff, the alternative
   threshold surface `at_most_one_above_threshold_globally`).  Both surfaces
   are axiomfree at D ≤ 3 under `no_zero_stakes_at` via §9.6.  Empirical
-  validation post cont. 60: 0 violations across MODEL-LAYER 11.6 M
+  validation post cont. 61: 0 violations across MODEL-LAYER 11.6 M
   scenarios + 10 800 mainnet ticks + PROTO-LAYER 33 (cycle, delegate)
-  boundary checks via TC_F02.  Two open axiomfree-extension paths:
+  boundary checks via TC_F02 + MODEL-LAYER 600 intra-cycle post-tick
+  checks via TC_F02b.  Ratio observation (cont. 61): equal-stakes
+  scenarios saturate `max(|c|)/S0` at exactly `(D−1)/D` on the first
+  tick from clean genesis; asymmetric scenarios stay ≤ 0.466 in the
+  sweep horizon.  This is a candidate inductive-hypothesis
+  strengthening worth probing with a wider sweep (high-skew may push
+  the ratio higher; structural ceiling is not yet established
+  globally).  Two open axiomfree-extension paths:
     - **D = 2 + D = 3 under `no_zero_stakes_at`** — already closed by §9.6
       `credit_strict_lower` (axiomfree, no D restriction beyond the
       `no_zero_stakes_at` assumption).
@@ -653,6 +705,110 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 62 (2026-05-26) — Phase 6.18 TC_C13 Tier-4 row 3 alternating deactivate/reactivate (F-02 + ratio)
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`c1de130574` (cont. 60 landed; cont. 61 also queued working-tree).
+Stack depth 2 (cont. 61 + cont. 62, both atomic single-cont., no
+intra-cont. bundling).
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+332 LoC): adds `tc_c13_n_deact_cycles_buffer` constant + 4-page docstring + `tc_c13_alt_deact_reactivate` Alcotest case + registration before TC_F02b in the suite (slot 16).  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-4 row 3 status field changed from `uncovered` to `covered` with TC_C13 pointer + ratio summary.
+- `STATUS.md`: §State summary refreshed (post cont. 62 / Phase 6.18 / Tier-4 row 3 closed advancing SHOULD-cover to 1/3); TC_C13 entry added to test list; new under-perturbation F-02 counter row added to §Test intensity; §Tier-4 coverage row added; this §History archive entry.
+- `history/JOURNAL.md`: cont. 62 narrative entry.
+- `FILES.md`: test-row LoC + descriptor bumped to include TC_C13; refresh-line bumped to cont. 62.
+
+**Approach**: closes the highest-EV SHOULD-cover row per the cont. 60-61 ordering rationale.  Tier-4 row 3 = "alternating deactivate/reactivate" against the credit-bound invariant — the only operation-driven perturbation that creates a non-monotone reset to the credit accumulator (deactivation reset → c=0).  The proto can't physically alternate every cycle (deactivation needs `crd + tip + 1` cycles of inactivity per `Delegate_cycles.update_activity`), so the test runs ONE round of [active → deactivate → reactivate → deactivate → reactivate] with bake-driven natural inactivity for the deactivation phases and `Op.delegation` self-delegate for the reactivation phases.  Two perturbations under one integration test is sufficient to exercise the idempotency of the deactivation→reset→reactivation→accumulate cycle.
+
+  Scenario: D=3 [1M;2M;4M] tez (same as TC_C1 v1 / TC_C11), target = smallest-stake bootstrap delegate.  Avoids the "all-rounds-blocked" stall TC_C11 documented (equal-stakes D=3 + Excluding stalls all mod-3 class 0 positions); asymmetric stakes give an asymmetric-ratio observation surface, distinct from cont. 61's equal-stakes saturation.
+
+  Cycle arithmetic (crd=2, tip=2, R=12, buffer=1, n_deact = crd + tip + 1 = 5):
+    - Phase A (post-init): chain at cycle 3.  Latest fire = cycle 2.
+    - Phase B (5 cycle-ends, Excluding[target]): latest fire = 7. Target deactivates mid-Phase-B.
+    - Phase C (1 op block): `Op.delegation` reactivation.  No cycle-end, no new fire.
+    - Phase D (1 cycle-end): latest fire = 8.  Target re-included.
+    - Phase E (5 cycle-ends, Excluding[target] again): latest fire = 13.  2nd deactivation.
+    - Phase F (1 op block): 2nd reactivation.
+    - Phase G (1 cycle-end): latest fire = 14.  Target re-included again.
+
+  F-02 + ratio threaded at each phase's probe cycle (cycles 2, 7, 8, 13, 14 = 5 probes).  Per `[[feedback-exhaust-f02-during-coverage]]`: every new coverage test threads F-02.  At each probe, every delegate in `Selected_distribution_for_cycle` has SWRR_credit read + F-02 strict assertion + ratio recorded.
+
+**Iteration log** (3 attempts): wrote the test, build failed twice on `Printf.sprintf "%a"` with Format-style printers (`Signature.Public_key_hash.pp`, `Cycle_repr.pp`); switched to `Format.asprintf` for the printer-style sites.  Third build clean.  Run GREEN on the first execution.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`: **19 tests run, 0.362s, all GREEN**.  TC_C13 contributes ~95 ms (12 cycle-ends baked at D=3 + Op.delegation ops + 5 storage probes).
+
+**Ratio data** (cont. 62 surface):
+| Phase                  | Cycle | D | S0 (mutez × Adaptive Issuance weight)   | Ratio / 1000 | Hit pkh                                            |
+|---|---|---|---|---|---|
+| A_post_init            | 2     | 3 | 2 566 666 666 665   | 428          | tz2Jxojy... credit=-1 099 999 999 989              |
+| B_post_deact_1         | 7     | 2 | 2 200 026 843 805   | 0            | (post-reset; max abs ≈ 71M ≪ S0/1000)               |
+| D_post_react_1_fire    | 8     | 3 | 2 566 693 594 375   | 428          | tz1SoMsG... credit=+1 100 053 636 955              |
+| E_post_deact_2         | 13    | 2 | 2 200 027 340 237   | 500          | tz2Jxojy... credit=+1 100 242 580 411              |
+| G_post_react_2_fire    | 14    | 3 | 2 566 694 097 799   | 285          | tz2Jxojy... credit=+733 609 362 274                |
+
+GLOBAL_MAX = 0.500 at Phase E (D=2 deactivation phase).
+
+**Observation**: under perturbations, the ratio is HIGHER in the deactivation (D=2) phase than in the active (D=3) phases.  Mechanism (informal): with fewer delegates competing, per-tick credit drift is larger relative to the smaller S0.  The 0.500 numerically matches `(D−1)/D = 1/2` for D=2 but the stakes during deactivation are ASYMMETRIC (2M+4M survivors), distinct from cont. 61's equal-stakes (D−1)/D saturation mechanism.  Suggests an asymmetric-stakes ratio ceiling that depends on stake dispersion + D, not equal-stakes-D alone.  Worth probing in a future equal-stakes Tier-4 variant: would the (D−1)/D ceiling survive across deactivation perturbations on a D=4 equal-stakes harness?
+
+**Net state**:
+- HEAD: `c1de130574` (unchanged from cont. 60).  TC_C13 + 5 doc files queued locally on top of cont. 61's TC_F02b queue.
+- 7 files modified relative to HEAD: `test/test_swrr_proto_conformance.ml` (cont. 61 + 62 cumulative), `extraction/SwrrModel.ml` (cont. 61), `STATUS.md`, `FILES.md`, `findings/DIVERGENCE_FINDINGS.md`, `findings/UNCOVERED_EDGE_CASES.md` (cont. 62), `history/JOURNAL.md`.
+- **Stack depth: 2** (cont. 61 + cont. 62, both atomic single-cont.).  Per `[[feedback-no-stacked-cont-commits]]` discipline: recommend commit checkpoint between cont. 61 + cont. 62 was issued by AI cont. 62 opening; user-directed continuation overrode.  At depth 2 still below depth-3 escalation; another commit-checkpoint recommendation issued at cont. 62 close.
+- **Coverage state**: Tier-1 4/4, Tier-2 3/3, Tier-3 6/6, **Tier-4 1/3 (advances from 0/3)**.
+- **F-02 empirical validation**: now spans 5 layers + 1 perturbation-mode layer:
+  (1) MODEL `credit_neg_s0_screen.ml` 11.6 M scenarios at D ∈ {2, 3, 4}, S0 ∈ [3, 200];
+  (2) MODEL mainnet 10800-tick proto-style sweep on live validator set;
+  (3) MODEL TC_F02b 600 intra-cycle post-tick checks at D ∈ {3, 4}, R = 12, n_cycles = 10;
+  (4) PROTO TC_F02 33 cycle-boundary checks at D = 3, crd = 2, static delegates;
+  (5) PROTO TC_C13 5 cycle-boundary checks under DEACTIVATION/REACTIVATION PERTURBATIONS at D ∈ {2, 3}, crd = 2 (NEW cont. 62);
+  (6) MODEL↔PROTO conformance via TC_C1 v1/v2/v3 + TC_C10a/b (transferring (1)-(3) to proto indirectly).
+
+### cont. 61 (2026-05-26) — Phase 6.17 TC_F02b intra-cycle F-02 pure-model check + ratio instrumentation
+
+Working-tree change (test addition + facade expose + doc-sync) on top
+of HEAD `c1de130574` (cont. 60 landed).  Single-cont. atomic, stack
+depth 1.
+
+**Files changed**:
+- `extraction/SwrrModel.ml`: expose `tick : config -> state -> (delegate * state) option` (thin facade over `SwrrModelZ.tick`).  Required for per-step intra-cycle instrumentation; `precompute_cycle` was the only previous entry point and is cycle-atomic.
+- `test/test_swrr_proto_conformance.ml`: adds `tc_f02b_n_cycles` + `tc_f02b_r_int` constants + 3-page docstring + `tc_f02b_intra_cycle_credit_bound` Alcotest case + registration before TC_F02.  No `.v` / no manifest / no proto edits.
+- `findings/DIVERGENCE_FINDINGS.md`: F-02 entry's §Path / empirical validation gets a new bullet documenting the 600-tick intra-cycle check + ratio observation.
+- `STATUS.md`: §State summary refreshed (post cont. 61 / Phase 6.17 / F-02 intra-cycle validated, ratio ceiling surfaced); TC_F02b entry added to the test list; §Test intensity bumped to 18 scenarios + new intra-cycle F-02 model-layer counter (600); §Open follow-ups F-02 paragraph updated with intra-cycle evidence + ratio observation; this §History archive entry.
+- `history/JOURNAL.md`: cont. 61 narrative entry.
+- `FILES.md`: test-row LoC bumped; descriptor extended to Phase 6.1–6.17 with TC_F02b summary; refresh-line bumped to cont. 61.
+
+**Approach**: closes the intra-cycle inferential gap that TC_F02 (cont. 60) explicitly flagged in its own docstring — "intra-cycle (tick-level) states aren't directly observable from the proto" — by exercising `SwrrModel.tick` one step at a time and asserting `credit_bound_inv` at every post-tick state.  Transfers to the proto via the existing TC_C1 v1/v2/v3 + TC_C10a/b position-by-position model↔proto conformance.  5 scenarios chosen for diversity along the D + stake-distribution axes (TC_C1 shape; power-law D=4; equal D=3 + D=4; max-stake-third D=4).  `n_cycles = 10` matches TC_F02's horizon for narrative continuity.
+
+  Ratio instrumentation: per (cycle, tick, delegate) post-tick state, record `max(|c|)/S0` as a `Z.t / Z.t` fraction (no float drift).  Print per-scenario maxes + global max with the (cycle, tick, delegate) where it was hit.  Equivalent to F-02 strict (ratio < 1.0 iff `-S0 < c < S0` strict), so adds no assertion beyond F-02 — just makes the bound numerically visible.
+
+**Iteration log** (1 attempt): wrote the SwrrModel.ml facade expose + the Alcotest case, built clean (only macOS-ld duplicate-library warnings), ran GREEN on the first execution.  No iterations.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`: **18 tests run, 0.256s, all GREEN**.  TC_F02b contributes ~1 ms (pure Z arithmetic on 600 ticks).
+
+**Ratio data** (cont. 61 surface, copied from Alcotest stderr):
+| Scenario                       | D | max ratio / 1000 | hit at                                       |
+|---|---|---|---|
+| 1_tc_c1_shape_1M_2M_4M         | 3 | 428              | cycle=0 tick=0 delegate=2 credit=−3000000    |
+| 2_power_law_D4_1_2_4_8M        | 4 | 466              | cycle=0 tick=0 delegate=3 credit=−7000000    |
+| 3_equal_D3_1M_1M_1M            | 3 | 666              | cycle=0 tick=0 delegate=0 credit=−2000000    |
+| 4_equal_D4_R_div_D_clean       | 4 | **750**          | cycle=0 tick=0 delegate=0 credit=−3000000    |
+| 5_max_stake_third_D4           | 4 | 666              | cycle=0 tick=1 delegate=1 credit=−4000000    |
+
+  Equal-stakes D=k saturates at `(D−1)/D` on the first tick from clean genesis (the lowest-id wins the tie under `default_int_order = (<)`, receives `s − S0 = S0/D − S0 = −(D−1)·S0/D`).  Asymmetric scenarios stay well below.  Hypothesis: `(D−1)/D` is the ceiling for the SYMMETRIC sub-case; asymmetric high-skew may push the ratio higher (e.g., D=3 with stakes `(1, 1, 10)`, S0=12, after one tick the top winner lands at `10 − 12 = −2` and on the next tick the second winner can hit `c=−10`, ratio `10/12 ≈ 0.833`).  A wider sweep (TC_F02b extension, discretionary follow-up) would establish whether a global structural ceiling exists below 1.0.
+
+**Net state**:
+- HEAD: `c1de130574` (unchanged from cont. 60).  TC_F02b + facade expose + doc-sync queued locally as working-tree change.
+- 6 files modified relative to HEAD: `extraction/SwrrModel.ml`, `test/test_swrr_proto_conformance.ml`, `STATUS.md`, `FILES.md`, `findings/DIVERGENCE_FINDINGS.md`, `history/JOURNAL.md`.
+- **Stack depth: 1** (single cont. atomic; resumes normal anti-stacking discipline).
+- **Coverage state**: unchanged at Tier-1 4/4, Tier-2 3/3, Tier-3 6/6 (this cont. is empirical-validation work, not new tier coverage).
+- **F-02 empirical validation**: now spans 5 layers:
+  (1) MODEL `credit_neg_s0_screen.ml` 11.6 M scenarios at D ∈ {2, 3, 4}, S0 ∈ [3, 200];
+  (2) MODEL mainnet 10800-tick proto-style sweep on live validator set;
+  (3) MODEL TC_F02b 600 intra-cycle post-tick checks at D ∈ {3, 4}, R = 12, n_cycles = 10 (NEW cont. 61);
+  (4) PROTO TC_F02 33 cycle-boundary checks at D = 3, crd = 2;
+  (5) MODEL↔PROTO conformance via TC_C1 v1/v2/v3 + TC_C10a/b (transferring (1)(2)(3) to proto indirectly).
 
 ### cont. 60 (2026-05-25) — Phase 6.16 TC_F02 proto-side F-02 credit-bound boundary check
 

@@ -9,6 +9,57 @@ Format: `YYYY-MM-DD — Duration: Xh — Topic: <one phrase> — Outcome:
 ## Sessions (newest-first)
 
 ```
+2026-05-26 (cont. 62) — Duration: ~1.5h — Topic: Phase 6.18 TC_C13 Tier-4 row 3 alternating deactivate/reactivate (F-02 + ratio under operation-driven perturbations) — Outcome: GREEN.
+
+Continuation of cont. 61's coverage trajectory.  User asked about workflow for divergence audit (Staking's external audit precedent); confirmed `/formal-divergence-audit` is a defined formal-apparatus sub-command + SWRR is notably under-audited (1 finding vs Staking's 40+) + recommended it ahead of more coverage rows; user opted to finish Tier-4 row 3 first then launch the audit in a fresh session.  Cont. 62 = the row-3 closure.
+
+Implementation (~1.5h end-to-end, 3 build attempts):
+- `test/test_swrr_proto_conformance.ml` (+332 LoC): adds `tc_c13_n_deact_cycles_buffer = 1` constant + 4-page docstring + `tc_c13_alt_deact_reactivate` Alcotest case.  Phases A-G: A=post-init probe, B=5-cycle Excluding[target] → 1st deactivation + reset, C=Op.delegation reactivation, D=1 cycle-end → SWRR re-fires with target, E=5-cycle Excluding → 2nd deactivation, F=2nd Op.delegation reactivation, G=1 cycle-end → 2nd re-fire.  F-02 strict + max(|c|)/S0 ratio probed at cycles 2, 7, 8, 13, 14.  Registered as `Slow` Alcotest slot 16 in the suite (after TC_C12, before TC_F02b).
+
+Build iteration: 2 failures, both `Printf.sprintf "%a"` mismatched with `Format.formatter -> ...` printers (`Signature.Public_key_hash.pp`, `Cycle_repr.pp`) — needed `Format.asprintf` instead.  3rd build clean.
+
+Run clean: 19 tests, 0.362s, all GREEN.  TC_C13 ~95ms.  Ratio data:
+- A_post_init       cycle=2 D=3 ratio=428/1000
+- B_post_deact_1    cycle=7 D=2 ratio=0/1000 (post-reset; floor-div masks the ~32/1000)
+- D_post_react_1_fire cycle=8 D=3 ratio=428/1000
+- E_post_deact_2    cycle=13 D=2 ratio=500/1000
+- G_post_react_2_fire cycle=14 D=3 ratio=285/1000
+GLOBAL_MAX = 500/1000 at Phase E.
+
+Observation: ratio is HIGHER under deactivation (D=2 → 0.500) than active (D=3 → 0.428).  With fewer competitors, per-tick credit drift is larger relative to the smaller S0.  The 0.500 numerically matches (D−1)/D = 1/2 for D=2 but stakes are ASYMMETRIC (2M+4M survivors) — not the equal-stakes mechanism from cont. 61's TC_F02b.  This is a stake-dispersion-dependent ceiling, distinct from the equal-stakes saturation case.  Worth probing with a future equal-stakes Tier-4 variant: would the (D−1)/D ceiling survive perturbations on a D=4 equal-stakes harness?  Captured as a discretionary follow-up in STATUS.md §Open follow-ups.
+
+Tier-4 row 3 status: covered.  Tier-4 progress 0/3 → 1/3 closed.
+
+Docs updated (working-tree only, no commit per [[feedback-no-auto-commit-chained-edits]]): STATUS.md (§State summary post cont. 62 framing; alcotest 18→19; Tier-4 row added; new under-perturbation F-02 counter row; §Open follow-ups updated; §History archive cont. 62 entry inserted above cont. 61), findings/DIVERGENCE_FINDINGS.md (F-02 entry new bullet for TC_C13 under-perturbation evidence), findings/UNCOVERED_EDGE_CASES.md (Tier-4 row 3 → covered), this JOURNAL entry, FILES.md (test-row LoC + descriptor + refresh-line).
+
+Anti-stacking discipline: STACK DEPTH 2 (cont. 61 + cont. 62, both atomic single-cont., not bundled).  Commit-checkpoint recommended at cont. 62 close; user choice on whether to commit between cont. 61 and cont. 62 or as a 2-commit batch.  Per [[feedback-no-stacked-cont-commits]]: depth 2 still below depth-3 escalation threshold; another recommendation issued.
+
+Next step (deferred to user choice): user said "after Tier-4 row 3 → launch fresh session for divergence audit".  After commit checkpoint, fresh CC session runs `/formal-divergence-audit swrr` (or free-form walk) to surface candidate differentials.  Findings triaged in this session afterward.
+
+Net state at session close: HEAD c1de130574 on master 23802d1074, +14 commits ahead, 0 behind (unchanged from cont. 60).  TC_C13 + TC_F02b + facade expose + 5 doc files queued locally.  Stack depth: 2.  Coverage state: T1 4/4, T2 3/3, T3 6/6, T4 1/3 (NEW).
+
+2026-05-26 (cont. 61) — Duration: ~1h — Topic: Phase 6.17 TC_F02b intra-cycle F-02 pure-model check + max(|c|)/S0 ratio instrumentation — Outcome: GREEN.
+
+User asked two research questions: (Q1) how many F-02 checks do tests need? (Q2) is F-02 a real property of the implementation?  Answered: F-02 is a real algorithmic invariant (emergent property of the SWRR accumulator, empirically validated at 11.6M model + 10800-tick mainnet + 33 proto-boundary scenarios); closed-form discharge at D ≤ 3 + clean genesis is axiom-free; full-D closure resisting 5+ algebraic angles per the strategic-reset memory.  Coverage scenarios continue amortising F-02 checks per the cont. 60 directive [[feedback-exhaust-f02-during-coverage]].  Strategic plausibility question: can coverage-driven spec refinement provide input to close F-02?  Argued YES with precedent (Staking Finding 7l field retirement; DeltaInv chain emergence) but with the framing nudge: don't make F-02 closure the optimization target of coverage; treat unlocks as side-effect, watch for surprising observable quantities in TC_F02b / Tier-4 row 3 / TC_C15.  User chose TC_F02b first; instrumentation option locked = "always print + assert ratio < 1.0" (= F-02 strict, no additional constraint).
+
+Implementation (~1h end-to-end, 1 attempt clean):
+- `extraction/SwrrModel.ml`: expose `tick : config -> state -> (delegate * state) option` (thin facade over `SwrrModelZ.tick`; previously only `credit_increment` and `precompute_cycle` were re-exported).  Edit tool only; no sed.
+- `test/test_swrr_proto_conformance.ml` (+182 LoC): adds `tc_f02b_n_cycles = 10` + `tc_f02b_r_int = 12` constants + 3-page docstring + `tc_f02b_intra_cycle_credit_bound` Alcotest case with 5 scenarios (TC_C1 shape 1M:2M:4M, power-law D=4 1:2:4:8M, equal D=3, equal D=4 R%D=0, max-stake-third D=4 3:1:1:1M) × 10 cycles × R=12 ticks = 600 per-tick post-state F-02 checks.  Ratio instrumentation: per-tick `max(|c|)/S0` as `Z.t / Z.t` (no float), per-scenario + global max printed to stderr.  Registered as `Quick` before TC_F02 in the suite.
+
+Build clean (`opam exec -- dune build` only macOS-ld duplicate-library warnings, pre-existing).  Run clean: 18 tests, 0.256s, all GREEN.  Ratio data (cont. 61 surface):
+- 1_tc_c1_shape_1M_2M_4M: 428/1000  (cycle=0 tick=0 delegate=2 credit=-3M)
+- 2_power_law_D4_1_2_4_8M: 466/1000  (cycle=0 tick=0 delegate=3 credit=-7M)
+- 3_equal_D3_1M_1M_1M: 666/1000 = 2/3  (cycle=0 tick=0 delegate=0 credit=-2M)
+- 4_equal_D4_R_div_D_clean: 750/1000 = 3/4  (cycle=0 tick=0 delegate=0 credit=-3M)
+- 5_max_stake_third_D4: 666/1000  (cycle=0 tick=1 delegate=1 credit=-4M)
+GLOBAL_MAX = 750/1000.
+
+Observation: equal-stakes scenarios saturate at exactly `(D−1)/D` on the FIRST tick from clean genesis — the lowest-id wins the tie under `default_int_order = (<)`, receives `c = s − S0 = S0/D − S0 = −(D−1)·S0/D`.  Asymmetric scenarios stay well below.  Quick counter-example sketch in STATUS.md note: D=3 with stakes (1,1,10) at tick 1 produces c=−10 / S0=12, ratio ≈ 0.833 > 2/3, so `(D−1)/D` is NOT a global ceiling — it's the symmetric sub-case ceiling.  Wider sweep (TC_F02b extension, discretionary follow-up) would establish whether ANY global structural ceiling below 1.0 exists.  Candidate inductive-hypothesis strengthening signal for future F-02 closure work.
+
+Docs updated (working-tree only, no commit per [[feedback-no-auto-commit-chained-edits]]): STATUS.md (§State summary post cont. 61 framing; alcotest 17→18; F-02 intra-cycle counter row added; §Open follow-ups F-02 paragraph updated with intra-cycle evidence + ratio observation; §History archive cont. 61 entry inserted above cont. 60), findings/DIVERGENCE_FINDINGS.md (F-02 entry new empirical-validation bullet for TC_F02b + ratio surface), this JOURNAL entry, FILES.md (test-row LoC + descriptor + refresh-line bump).
+
+Net state at session close: HEAD c1de130574 on master 23802d1074, +14 commits ahead, 0 behind (unchanged from cont. 60).  TC_F02b + facade expose + 4 doc files queued locally.  Stack depth: 1.  Coverage state unchanged at T1 4/4, T2 3/3, T3 6/6.
+
 2026-05-25 (cont. 46) — Duration: ~3h — Topic: forward-merge rebase + Phase 6.1 v0 OCaml conformance harness GREEN — Outcome: GREEN.
 
 Started: branch +37 ahead of origin, Phase 6.1 BLOCKED on manifest drift (cont. 45 surface diagnosis: Nds_on_disk constructor missing + proto_025_PsUshuai TEZOS_PROTOCOL missing).  Diagnosis refined this session: root cause is our branch was ~686 (later: 1320) commits behind master + accidentally added `RustDep Nds_on_disk` to product_octez.ml in cont. 28 era (b0c13bf0ce, Staking docs audit collateral); also auto-pulled in 162 proto_025_PsUshuai test/integration files in 7525422adb (Findings 7j-7o session).  Investigation: 119 of 120 proto_025_PsUshuai/test/integration files are content-identical to master (the bulk of the "drift" is just master content carried forward).
