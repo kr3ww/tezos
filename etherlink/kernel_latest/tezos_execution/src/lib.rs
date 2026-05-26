@@ -194,8 +194,11 @@ where
 
     // Set the public key as the manager
     source_account
-        .set_manager_public_key(tc_ctx.host, public_key)
-        .map_err(|_| RevealError::FailedToWriteManager)?;
+        .set_manager_public_key_metered(tc_ctx.operation_gas, tc_ctx.host, public_key)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => RevealError::OutOfGas,
+            MeteredStorageError::Storage(_) => RevealError::FailedToWriteManager,
+        })?;
 
     log!(Debug, "Reveal operation succeed");
 
@@ -217,6 +220,7 @@ fn contract_from_address(address: AddressHash) -> Result<Contract, TransferError
 
 fn transfer_tez<Host>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     giver_account: &impl TezlinkAccount,
     amount: &Narith,
     receiver_account: &impl TezlinkAccount,
@@ -228,7 +232,13 @@ where
         compute_balance_updates(giver_account, receiver_account, amount)
             .map_err(|e| TransferError::FailedToComputeBalanceUpdate(e.to_string()))?;
 
-    apply_balance_changes(host, giver_account, receiver_account, &amount.0)?;
+    apply_balance_changes(
+        host,
+        operation_gas,
+        giver_account,
+        receiver_account,
+        &amount.0,
+    )?;
     Ok(TransferSuccess {
         storage: None,
         lazy_storage_diff: None,
@@ -251,6 +261,7 @@ where
 /// and the sender was already debited in that runtime.
 fn credit_destination_without_debiting_sender(
     host: &mut impl StorageV1,
+    operation_gas: &mut TezlinkOperationGas,
     amount: &Narith,
     receiver_account: &impl TezlinkAccount,
 ) -> Result<TransferSuccess, TransferError> {
@@ -274,8 +285,13 @@ fn credit_destination_without_debiting_sender(
         .0;
     let new_receiver_balance = (&receiver_balance + &amount.0).into();
     receiver_account
-        .set_balance(host, &new_receiver_balance)
-        .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
+        .set_balance_metered(operation_gas, host, &new_receiver_balance)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => {
+                TransferError::FailedToUpdateDestinationBalance
+            }
+        })?;
     let receiver_delta = BigInt::from_biguint(num_bigint::Sign::Plus, amount.into());
     Ok(TransferSuccess {
         storage: None,
@@ -302,6 +318,7 @@ fn credit_destination_without_debiting_sender(
 
 fn burn_tez(
     host: &mut impl StorageV1,
+    operation_gas: &mut TezlinkOperationGas,
     account: &impl TezlinkAccount,
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
@@ -319,8 +336,11 @@ fn burn_tez(
         Some(new_balance) => new_balance.into(),
     };
     account
-        .set_balance(host, &new_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
+        .set_balance_metered(operation_gas, host, &new_balance)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => TransferError::FailedToApplyBalanceChanges,
+        })?;
     Ok(new_balance)
 }
 
@@ -633,16 +653,30 @@ where
                 .implicit_from_public_key_hash(pkh)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             let already_allocated = dest_account
-                .allocate(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToAllocateDestination)?;
+                .allocate_metered(tc_ctx.operation_gas, tc_ctx.host)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToAllocateDestination
+                    }
+                })?;
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
                     tc_ctx.host,
+                    tc_ctx.operation_gas,
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?
+                transfer_tez(
+                    tc_ctx.host,
+                    tc_ctx.operation_gas,
+                    sender_account,
+                    amount,
+                    &dest_account,
+                )?
             };
             Ok(TransferSuccess {
                 allocated_destination_contract: !already_allocated,
@@ -677,11 +711,18 @@ where
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
                     tc_ctx.host,
+                    tc_ctx.operation_gas,
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?
+                transfer_tez(
+                    tc_ctx.host,
+                    tc_ctx.operation_gas,
+                    sender_account,
+                    amount,
+                    &dest_account,
+                )?
             };
             let code = dest_account
                 .code(tc_ctx.host)
@@ -719,8 +760,15 @@ where
             };
 
             dest_account
-                .set_storage(tc_ctx.host, &new_storage)
-                .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+                .set_storage_metered(tc_ctx.operation_gas, tc_ctx.host, &new_storage)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToUpdateContractStorage
+                    }
+                })?;
 
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
@@ -736,8 +784,15 @@ where
                 used_bytes,
                 allocated_bytes: paid_storage_size_diff,
             } = dest_account
-                .update_storage_space(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+                .update_storage_space_metered(tc_ctx.operation_gas, tc_ctx.host)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToUpdateContractStorage
+                    }
+                })?;
 
             match execute_internal_operations(
                 tc_ctx,
@@ -1280,8 +1335,13 @@ where
         used_bytes: total_size,
         allocated_bytes: paid_storage_size_diff,
     } = smart_contract
-        .init(ctx.host, script_code, &new_storage)
-        .map_err(|_| OriginationError::CantInitContract)?;
+        .init_metered(ctx.operation_gas, ctx.host, script_code, &new_storage)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => {
+                OriginationError::OutOfGas(mir::gas::OutOfGas)
+            }
+            MeteredStorageError::Storage(_) => OriginationError::CantInitContract,
+        })?;
 
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
     match BigUint::try_from(total_size.0.clone()) {
@@ -1297,11 +1357,15 @@ where
     // Apply the initial-balance transfer (sender → smart_contract).
     apply_balance_changes(
         ctx.host,
+        ctx.operation_gas,
         sender_account,
         &smart_contract,
         &initial_balance.0,
     )
-    .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
+    .map_err(|e| match e {
+        TransferError::OutOfGas(g) => OriginationError::OutOfGas(g),
+        _ => OriginationError::FailedToApplyBalanceUpdate,
+    })?;
 
     // Record the classification of the new contract. Default trait
     // impl is a no-op for runtimes without classification storage.
@@ -1354,6 +1418,7 @@ fn compute_balance_updates(
 /// Applies balance changes by updating both source and destination accounts.
 fn apply_balance_changes<Host>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     giver_account: &impl TezlinkAccount,
     receiver_account: &impl TezlinkAccount,
     amount: &num_bigint::BigUint,
@@ -1375,16 +1440,24 @@ where
         Some(new_source_balance) => new_source_balance.into(),
     };
     giver_account
-        .set_balance(host, &new_giver_balance)
-        .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
+        .set_balance_metered(operation_gas, host, &new_giver_balance)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => TransferError::FailedToApplyBalanceChanges,
+        })?;
     let receiver_balance = receiver_account
         .balance(host)
         .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
         .0;
     let new_receiver_balance = (&receiver_balance + amount).into();
     receiver_account
-        .set_balance(host, &new_receiver_balance)
-        .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
+        .set_balance_metered(operation_gas, host, &new_receiver_balance)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => {
+                TransferError::FailedToUpdateDestinationBalance
+            }
+        })?;
 
     log!(Debug,
         "Transfer: OK - the new balance of the giver is {new_giver_balance:?} and the new balance of the receiver is {new_receiver_balance:?}"
@@ -1831,6 +1904,7 @@ where
 
     if let Err(errors) = storage_fees::burn_manager_storage_fees(
         tc_ctx.host,
+        tc_ctx.operation_gas,
         source_account,
         &validated_operation.content.storage_limit,
         &mut receipt,
