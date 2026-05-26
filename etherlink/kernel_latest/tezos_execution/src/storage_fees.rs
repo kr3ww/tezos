@@ -18,7 +18,7 @@ use tezos_tezlink::operation_result::{
 };
 
 use crate::account_storage::TezlinkAccount;
-use crate::burn_tez;
+use crate::{burn_tez, TezlinkOperationGas};
 
 // Values from src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml.
 pub const COST_PER_BYTES: u64 = 250;
@@ -31,6 +31,7 @@ pub const HARD_STORAGE_LIMIT_PER_OPERATION: u64 = 60_000;
 /// go negative.
 fn burn_storage_fee<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     storage_limit_remaining: &mut BigUint,
     nb_consumed_bytes: &Zarith,
@@ -51,7 +52,7 @@ fn burn_storage_fee<Host: StorageV1>(
     if to_burn.is_zero() {
         return Ok(vec![]);
     }
-    burn_tez(host, payer, &to_burn).map_err(|err| match err {
+    burn_tez(host, operation_gas, payer, &to_burn).map_err(|err| match err {
         TransferError::BalanceTooLow(btl) => {
             ApplyOperationError::CannotPayStorageFee(btl)
         }
@@ -95,6 +96,7 @@ fn compute_storage_balance_updates(
 /// to bill more than `storage_limit` bytes across the whole tree.
 pub fn burn_manager_storage_fees<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     storage_limit: &Narith,
     receipt: &mut OperationResultSum,
@@ -105,6 +107,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
             if matches!(op.result, ContentResult::Applied(_)) {
                 burn_internals(
                     host,
+                    operation_gas,
                     payer,
                     &mut storage_limit_remaining,
                     &mut op.internal_operation_results,
@@ -118,6 +121,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
             {
                 let updates = burn_for_transfer(
                     host,
+                    operation_gas,
                     payer,
                     &mut storage_limit_remaining,
                     success,
@@ -125,6 +129,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
                 success.balance_updates = updates;
                 burn_internals(
                     host,
+                    operation_gas,
                     payer,
                     &mut storage_limit_remaining,
                     &mut op.internal_operation_results,
@@ -136,6 +141,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
             if let ContentResult::Applied(success) = &mut op.result {
                 let updates = burn_for_origination(
                     host,
+                    operation_gas,
                     payer,
                     &mut storage_limit_remaining,
                     success,
@@ -143,6 +149,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
                 success.balance_updates = updates;
                 burn_internals(
                     host,
+                    operation_gas,
                     payer,
                     &mut storage_limit_remaining,
                     &mut op.internal_operation_results,
@@ -157,6 +164,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
 /// each of its successful internal operations allocated.
 fn burn_internals<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     storage_limit_remaining: &mut BigUint,
     internals: &mut Vec<InternalOperationSum>,
@@ -172,6 +180,7 @@ fn burn_internals<Host: StorageV1>(
                     {
                         let updates = burn_for_transfer(
                             host,
+                            operation_gas,
                             payer,
                             storage_limit_remaining,
                             success,
@@ -183,6 +192,7 @@ fn burn_internals<Host: StorageV1>(
                     if let ContentResult::Applied(success) = &mut inner.result {
                         let updates = burn_for_origination(
                             host,
+                            operation_gas,
                             payer,
                             storage_limit_remaining,
                             success,
@@ -204,12 +214,14 @@ fn burn_internals<Host: StorageV1>(
 /// transfer freshly allocates the destination.
 fn burn_for_transfer<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     storage_limit_remaining: &mut BigUint,
     success: &TransferSuccess,
 ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
     let mut updates = burn_storage_fee(
         host,
+        operation_gas,
         payer,
         storage_limit_remaining,
         &success.paid_storage_size_diff,
@@ -218,6 +230,7 @@ fn burn_for_transfer<Host: StorageV1>(
     if success.allocated_destination_contract {
         updates.extend(burn_storage_fee(
             host,
+            operation_gas,
             payer,
             storage_limit_remaining,
             &ORIGINATION_SIZE.into(),
@@ -231,18 +244,21 @@ fn burn_for_transfer<Host: StorageV1>(
 /// contract slot itself.
 fn burn_for_origination<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     storage_limit_remaining: &mut BigUint,
     success: &OriginationSuccess,
 ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
     let mut updates = burn_storage_fee(
         host,
+        operation_gas,
         payer,
         storage_limit_remaining,
         &success.paid_storage_size_diff,
     )?;
     updates.extend(burn_storage_fee(
         host,
+        operation_gas,
         payer,
         storage_limit_remaining,
         &ORIGINATION_SIZE.into(),
