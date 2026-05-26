@@ -11,4 +11,20 @@ license = "MIT"
 [dependencies]
 thiserror.workspace = true
 
+# StarkWare proving libs (T002, research D11/D12) — own glue over these; NO TzEL code.
+# Revs pinned to the known-working set (= the cached checkouts, same as the proofs
+# we test against). Stwo-soundness residual is accepted (A1); a reviewed/audited
+# rev is a production knob.
+anyhow = "1"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+starknet-types-core = { version = "=0.2.4", default-features = false, features = ["hash"] }
+zstd = "0.13"
+stwo = { git = "https://github.com/starkware-libs/stwo", rev = "aeceb74c", default-features = false }
+stwo-constraint-framework = { git = "https://github.com/starkware-libs/stwo", rev = "aeceb74c", default-features = false }
+circuit-air = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+circuit-serialize = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+circuits = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+circuits-stark-verifier = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+
 [dev-dependencies]
