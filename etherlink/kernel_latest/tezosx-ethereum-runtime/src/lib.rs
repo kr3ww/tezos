@@ -1525,4 +1525,161 @@ mod tests {
         let resp = runtime.serve(&registry, &mut host, &mut journal, request);
         assert_eq!(resp.status(), http::StatusCode::BAD_REQUEST);
     }
+
+    // ── crac_chain_depth save/restore tests (L2-1405) ────────────────────
+    //
+    // `execute_call` (POST) and `execute_static_call` (GET) both do
+    //   journal.evm.set_crac_chain_depth(hdrs.crac_depth);
+    // on entry, but never restore the prior value on return. The
+    // analogous `revm_call_depth` save/restore at
+    // `etherlink/kernel_latest/revm/src/journal.rs` (`tezosx_call_http`)
+    // brackets save → set → restore correctly.
+    //
+    // These tests fail today because the asymmetry is real. The control
+    // test (`revm_call_depth`) passes — that idiom IS bracketed. Once
+    // L2-1405 is resolved (either save/restore around the `serve` body
+    // or moving the counter off the journal), the two failing tests
+    // pass.
+
+    /// Helper: build a serve request with an explicit
+    /// `X-Tezos-CRAC-Depth` header. The existing builders don't set it
+    /// (defaults to 0 via `parse_u32_default`), so we layer it on.
+    fn build_serve_request_with_crac_depth(
+        method: http::Method,
+        sender: &Address,
+        destination: &Address,
+        amount: &str,
+        crac_depth: u32,
+        body: Vec<u8>,
+    ) -> http::Request<Vec<u8>> {
+        let mut request =
+            build_serve_request_with_method(method, sender, destination, amount, body);
+        request.headers_mut().insert(
+            tezosx_interfaces::X_TEZOS_CRAC_DEPTH,
+            crac_depth.to_string().parse().unwrap(),
+        );
+        request
+    }
+
+    /// Demo (FAILS on current code): `execute_call` (POST) overwrites
+    /// `crac_chain_depth` on entry but does not restore it on return.
+    ///
+    /// Scenario simulated:
+    /// - Outer EVM frame already running at `crac_chain_depth = 5`
+    ///   (e.g. nested deep in a CRAC chain that re-entered EVM via
+    ///   `%call_evm`).
+    /// - A nested `serve` is invoked with `X-Tezos-CRAC-Depth: 2`
+    ///   (the inner caller's stamped depth).
+    /// - On return, the journal SHOULD be back to `5`. Today it's
+    ///   stuck at `2`, so any subsequent precompile-gateway CRAC
+    ///   stamps `depth+1 = 3` instead of `6`.
+    #[test]
+    fn test_serve_post_restores_crac_chain_depth() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        let mut journal = TezosXJournal::default();
+        const OUTER_DEPTH: u32 = 5;
+        journal.evm.set_crac_chain_depth(OUTER_DEPTH);
+        let before = journal.evm.crac_chain_depth();
+        assert_eq!(before, OUTER_DEPTH);
+
+        let request = build_serve_request_with_crac_depth(
+            http::Method::POST,
+            &sender,
+            &destination,
+            "0",
+            /* crac_depth = */ 2,
+            vec![],
+        );
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+
+        let after = journal.evm.crac_chain_depth();
+        assert_eq!(
+            after, OUTER_DEPTH,
+            "L2-1405: serve() must restore the outer frame's \
+             crac_chain_depth on return; got {after}, expected {OUTER_DEPTH}. \
+             Compare with `revm_call_depth` save/restore in \
+             revm/src/journal.rs (`tezosx_call_http`)."
+        );
+    }
+
+    /// Same demo for the `GET` (read-only) path: `execute_static_call`
+    /// also sets `crac_chain_depth` unconditionally without restoring.
+    #[test]
+    fn test_serve_get_restores_crac_chain_depth() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        let mut journal = TezosXJournal::default();
+        const OUTER_DEPTH: u32 = 7;
+        journal.evm.set_crac_chain_depth(OUTER_DEPTH);
+
+        let request = build_serve_request_with_crac_depth(
+            http::Method::GET,
+            &sender,
+            &destination,
+            "0", // GET must have amount = 0
+            /* crac_depth = */ 3,
+            vec![],
+        );
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        // Top-level frame in static mode is OK for a no-code destination
+        // (returns empty Success). We only care about the depth
+        // bookkeeping here.
+        assert_eq!(resp.status(), http::StatusCode::OK);
+
+        let after = journal.evm.crac_chain_depth();
+        assert_eq!(
+            after, OUTER_DEPTH,
+            "L2-1405 (GET path): execute_static_call must restore \
+             crac_chain_depth on return; got {after}, expected {OUTER_DEPTH}"
+        );
+    }
+
+    /// Control: `revm_call_depth` IS correctly bracketed (the sister
+    /// counter's outbound `tezosx_call_http` saves and restores around
+    /// `Registry::serve`). Pre-seeding the journal with a sentinel and
+    /// running `serve` should leave the outer-frame value untouched.
+    #[test]
+    fn test_serve_preserves_revm_call_depth_control() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        let mut journal = TezosXJournal::default();
+        const SENTINEL: u32 = 42;
+        journal.evm.set_revm_call_depth(Some(SENTINEL));
+
+        let request = build_serve_request_with_crac_depth(
+            http::Method::POST,
+            &sender,
+            &destination,
+            "0",
+            /* crac_depth = */ 1,
+            vec![],
+        );
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+
+        assert_eq!(
+            journal.evm.revm_call_depth(),
+            Some(SENTINEL),
+            "control: revm_call_depth must be preserved across serve() — \
+             if this fails, the comparison the L2-1405 ticket draws \
+             between the two counters has changed"
+        );
+    }
 }
