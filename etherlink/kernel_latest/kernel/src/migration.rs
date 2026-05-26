@@ -20,10 +20,11 @@ use crate::migration::legacy::{
     WITHDRAWAL_ADDRESS,
 };
 use crate::storage::{
-    read_chain_id, read_l1_level, read_last_info_per_level_timestamp,
-    read_storage_version, store_backlog, store_dal_slots, store_storage_version,
-    tweak_dal_activation, StorageVersion, ENABLE_FA_BRIDGE, EVM_TRANSACTIONS_OBJECTS,
-    EVM_TRANSACTIONS_RECEIPTS, SEQUENCER_GOVERNANCE,
+    is_storage_version_too_new, read_chain_id, read_l1_level,
+    read_last_info_per_level_timestamp, read_storage_version, store_backlog,
+    store_dal_slots, store_storage_version, tweak_dal_activation, StorageVersion,
+    ENABLE_FA_BRIDGE, EVM_TRANSACTIONS_OBJECTS, EVM_TRANSACTIONS_RECEIPTS,
+    SEQUENCER_GOVERNANCE,
 };
 use crate::transaction::{Transaction, TransactionContent};
 use primitive_types::{H160, H256, U256};
@@ -44,6 +45,11 @@ pub enum MigrationStatus {
     None,
     InProgress,
     Done,
+    // The persisted `/base/storage_version` is ahead of what this kernel
+    // knows about (`STORAGE_VERSION`). Reachable after a partial-migration
+    // fallback — see L2-1388. Signals the run loop to enter governance-only
+    // recovery mode rather than loop in `Fallback`.
+    UnknownStorageVersion,
 }
 
 // /!\ the following functions are migratin helpers, do not remove them /!\
@@ -1220,6 +1226,17 @@ fn migration<Host>(host: &mut Host) -> anyhow::Result<MigrationStatus>
 where
     Host: StorageV1 + IsEvmNode,
 {
+    // L2-1388: if a previous multi-step migration persisted a new
+    // `storage_version` and then errored on a later step, the fallback
+    // path restored the old `boot.wasm` but left `/base/storage_version`
+    // ahead. Trying to forward-migrate from here would just bounce in
+    // `Fallback` forever. Instead, surface the inconsistency to the run
+    // loop so it can switch to a recovery branch that processes the
+    // inbox for a governance kernel-upgrade only.
+    if is_storage_version_too_new(host)? {
+        return Ok(MigrationStatus::UnknownStorageVersion);
+    }
+
     match read_storage_version(host)?.next() {
         Some(next_version) => {
             let status = migrate_to(host, next_version)?;
@@ -1250,11 +1267,56 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::{STORAGE_VERSION, STORAGE_VERSION_PATH};
     use revm::primitives::U256 as AlloyU256;
     use revm::state::AccountInfo;
     use revm_etherlink::precompiles::constants::TEZOSX_CALLER_ADDRESS;
     use revm_etherlink::storage::world_state_handler::StorageAccount;
     use tezos_evm_runtime::runtime::MockKernelHost;
+
+    /// L2-1388: when `/base/storage_version` is persisted ahead of the
+    /// largest `StorageVersion` this kernel knows about, `migration()`
+    /// must report `UnknownStorageVersion` instead of erroring into
+    /// `Fallback`. The former lets the run loop dispatch to recovery
+    /// mode; the latter loops the brick.
+    #[test]
+    fn migration_reports_unknown_storage_version_when_persisted_is_too_new() {
+        let mut host = MockKernelHost::default();
+
+        // Reproduce the brick state: a partial migration persisted the
+        // next version, then errored on a later step, and the fallback
+        // path restored boot.wasm without touching this path.
+        let too_new = u64::from(STORAGE_VERSION) + 1;
+        host.store_write(&STORAGE_VERSION_PATH, &too_new.to_le_bytes(), 0)
+            .unwrap();
+
+        let status = migration(&mut host).unwrap();
+        assert!(
+            matches!(status, MigrationStatus::UnknownStorageVersion),
+            "migration() must surface the too-new state, not fall back"
+        );
+
+        // The version must be left untouched: recovery mode does not
+        // forward-migrate, so the value the next kernel will see is the
+        // same one that produced the brick.
+        let bytes = host.store_read(&STORAGE_VERSION_PATH, 0, 8).unwrap();
+        let raw =
+            u64::from_le_bytes(bytes[..].try_into().expect("8-byte storage version"));
+        assert_eq!(raw, too_new);
+    }
+
+    /// At the head of the known range, migration must behave as before:
+    /// nothing to do, no recovery branch.
+    #[test]
+    fn migration_is_a_no_op_when_persisted_equals_storage_version() {
+        let mut host = MockKernelHost::default();
+        let head = u64::from(STORAGE_VERSION);
+        host.store_write(&STORAGE_VERSION_PATH, &head.to_le_bytes(), 0)
+            .unwrap();
+
+        let status = migration(&mut host).unwrap();
+        assert!(matches!(status, MigrationStatus::None));
+    }
 
     /// L2-1296: the V55 migration must drop the persisted balance of
     /// [`TEZOSX_CALLER_ADDRESS`] on networks where the Michelson runtime

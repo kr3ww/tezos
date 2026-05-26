@@ -524,6 +524,65 @@ where
     Ok(())
 }
 
+// Drain the inbox keeping only the messages a governance kernel-upgrade
+// needs to land: the per-level info (so activation timestamps progress)
+// and either an `Upgrade` payload from a governance contract or an
+// external `ForceKernelUpgrade`. Everything else — blueprints, deposits,
+// transactions, DAL signals, sequencer changes — is silently dropped:
+// recovery mode does not produce blocks, and most of the discarded
+// inputs would read durable-storage paths whose shape we cannot trust.
+//
+// See L2-1388 for the brick state this unblocks.
+pub fn drain_inbox_upgrade_only<Host>(
+    host: &mut Host,
+    smart_rollup_address: [u8; 20],
+    tezos_contracts: &TezosContracts,
+) -> anyhow::Result<()>
+where
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+{
+    let mut inbox_is_empty = true;
+    loop {
+        let input: InputResult<ProxyInput> = read_input(
+            host,
+            smart_rollup_address,
+            tezos_contracts,
+            &mut inbox_is_empty,
+            &mut (),
+            // Deposits are dropped in recovery mode regardless, so don't
+            // bother decoding FA-deposit tickets.
+            false,
+        )?;
+        match input {
+            InputResult::NoInput => return Ok(()),
+            InputResult::Unparsable | InputResult::Simulation => continue,
+            InputResult::Input(Input::Info(info)) => {
+                clear_events(host)?;
+                store_last_info_per_level_timestamp(
+                    host,
+                    info.info.predecessor_timestamp,
+                )?;
+                store_l1_level(host, info.level)?;
+            }
+            InputResult::Input(Input::Upgrade(kernel_upgrade)) => {
+                store_kernel_upgrade(host, &kernel_upgrade)?;
+            }
+            InputResult::Input(Input::ForceKernelUpgrade) => {
+                force_kernel_upgrade(host)?;
+            }
+            // Drop every other input class. Listed explicitly so the
+            // compiler reminds us to revisit recovery mode if a new
+            // variant is added.
+            InputResult::Input(Input::ModeSpecific(_))
+            | InputResult::Input(Input::SequencerUpgrade(_))
+            | InputResult::Input(Input::RemoveSequencer)
+            | InputResult::Input(Input::Deposit(_))
+            | InputResult::Input(Input::FaDeposit(_))
+            | InputResult::Input(Input::DalAttestedSlots { .. }) => {}
+        }
+    }
+}
+
 enum ReadStatus {
     FinishedIgnore,
     FinishedRead,
@@ -1002,6 +1061,62 @@ mod tests {
 
         let stored_kernel_upgrade = crate::upgrade::read_kernel_upgrade(&host).unwrap();
         assert_eq!(stored_kernel_upgrade, expected_upgrade);
+    }
+
+    /// L2-1388 recovery path: when run in recovery mode, the inbox must
+    /// still pick up a governance kernel-upgrade message and persist it
+    /// at `/base/kernel_upgrade`, while dropping unrelated inputs.
+    #[test]
+    fn drain_inbox_upgrade_only_persists_governance_upgrade() {
+        let mut host = MockKernelHost::default();
+
+        let preimage_hash: [u8; PREIMAGE_HASH_SIZE] = hex::decode(
+            "004b28109df802cb1885ab29461bc1b410057a9f3a848d122ac7a742351a3a1f4e",
+        )
+        .unwrap()
+        .try_into()
+        .unwrap();
+        let activation_timestamp = Timestamp::from(0i64);
+        let kernel_upgrade = KernelUpgrade {
+            preimage_hash,
+            activation_timestamp,
+        };
+
+        let source =
+            PublicKeyHash::from_b58check("tz1NiaviJwtMbpEcNqSP6neeoBYj8Brb3QPv").unwrap();
+        let contract =
+            Contract::from_b58check("KT1HJphVV3LUxqZnc7YSH6Zdfd3up1DjLqZv").unwrap();
+        let admin = match contract {
+            Contract::Originated(kt1) => kt1,
+            _ => panic!("KT1 expected"),
+        };
+        let payload: RollupType =
+            MichelsonOr::Right(MichelsonBytes(kernel_upgrade.rlp_bytes().to_vec()));
+        let transfer_metadata = TransferMetadata::new(admin.clone(), source);
+        host.host.add_transfer(payload, &transfer_metadata);
+
+        // Add an unrelated external blob that recovery mode must drop.
+        host.host.add_external(Bytes::from(vec![0x42u8; 16]));
+
+        drain_inbox_upgrade_only(
+            &mut host,
+            [0; 20],
+            &TezosContracts {
+                ticketer: None,
+                admin: Some(admin),
+                sequencer_governance: None,
+                kernel_governance: None,
+                kernel_security_governance: None,
+            },
+        )
+        .unwrap();
+
+        let stored = crate::upgrade::read_kernel_upgrade(&host).unwrap();
+        assert_eq!(
+            stored,
+            Some(kernel_upgrade),
+            "recovery-mode drain must persist a governance upgrade"
+        );
     }
 
     #[test]

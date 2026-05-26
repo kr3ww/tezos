@@ -824,7 +824,7 @@ pub fn store_storage_version(
     Ok(())
 }
 
-pub fn read_storage_version<Host>(host: &mut Host) -> Result<StorageVersion, Error>
+fn read_storage_version_raw<Host>(host: &mut Host) -> Result<u64, Error>
 where
     Host: StorageV1,
 {
@@ -840,10 +840,28 @@ where
     };
     let slice_of_bytes: [u8; 8] =
         bytes[..].try_into().map_err(|_| Error::InvalidConversion)?;
-    let version_u64 = u64::from_le_bytes(slice_of_bytes);
+    Ok(u64::from_le_bytes(slice_of_bytes))
+}
+
+pub fn read_storage_version<Host>(host: &mut Host) -> Result<StorageVersion, Error>
+where
+    Host: StorageV1,
+{
+    let version_u64 = read_storage_version_raw(host)?;
     let version = FromPrimitive::from_u64(version_u64).ok_or(Error::InvalidConversion)?;
     log!(Debug, "Current storage version: {:?}", version);
     Ok(version)
+}
+
+// Whether the persisted storage version is strictly greater than the highest
+// `StorageVersion` this kernel knows. See L2-1388: reachable when an earlier
+// kernel run advanced `/base/storage_version` mid-migration and then took
+// the fallback path, which restores `boot.wasm` but not the version.
+pub fn is_storage_version_too_new<Host>(host: &mut Host) -> Result<bool, Error>
+where
+    Host: StorageV1,
+{
+    Ok(read_storage_version_raw(host)? > u64::from(STORAGE_VERSION))
 }
 
 pub fn read_kernel_version(host: &mut impl StorageV1) -> Result<String, Error> {

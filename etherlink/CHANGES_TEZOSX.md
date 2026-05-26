@@ -37,6 +37,19 @@
 
 - Error that can be user triggered now maps now doesn't block abort. (!21918)
 
+### Recovery
+
+- When the persisted `/base/storage_version` is ahead of the running
+  kernel — the state left behind by a partial migration that errored
+  after persisting a step (L2-1388) — the kernel now enters a
+  governance-only recovery branch instead of looping in the fallback
+  path. The inbox is drained keeping only kernel-upgrade messages
+  (admin / kernel governance / kernel security governance), and any
+  pending upgrade whose activation timestamp has been reached is
+  applied immediately so a fixed kernel can be reinstalled without
+  re-origination. Block production stays suspended until the upgrade
+  lands. (!21964)
+
 ### Storage versions
 
 - `chain_id`, `evm_version`, `maximum_gas_per_transaction`,
