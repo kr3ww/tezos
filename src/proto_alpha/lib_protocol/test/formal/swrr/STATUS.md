@@ -691,7 +691,37 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
       into a model-side oracle so round-trip survives.
 - **Monolith-native generator** — extend to cover Tier 1–3 from
   `findings/UNCOVERED_EDGE_CASES.md`.
-- **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7).
+- **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7) —
+  **FULLY SETTLED 2026-05-26 cont. 65**.  Scaffolded + first pass DONE
+  cont. 63; lens-1 re-rating DONE cont. 64; F-09 closure + LaTeX-style
+  cleanup + CMBT chain refresh DONE cont. 65.  Walked
+  `swrr_sampler.{ml,mli}` (299 + 142 LoC), `delegate_cycles.ml`
+  cycle-end orchestration (L230-279), `delegate_sampler.ml`
+  `baking_rights_owner` + `select_distribution_for_cycle` +
+  `clear_outdated_sampling_data` (L241-256, L371-456, L475-488),
+  and the `Storage.Contract.SWRR_credit` + `Storage.Stake.Selected_bakers`
+  declarations.  Surfaced **3 new findings** (cont. 63), all INFO
+  impact: F-07 (cache layer at index 4 not modelled; out-of-scope-
+  by-design), F-08 (mid-protocol flag-toggle credit residue;
+  governance-gated, deferred-with-rationale), F-09 (migration bridge
+  SWRR-None → alias fallback; closure = trust-root documentation
+  refinement).  Also scaffolded the apparatus template sections into
+  `findings/DIVERGENCE_FINDINGS.md`: coverage taxonomy (scenarios
+  VWS/DEL/INA/OBS/GOV × 6 consequence axes), spec coverage boundary
+  table, modules-walked tracker, lens-2 composition triage (1
+  determinism path C-01 cross-composing F-07/F-08/F-09).
+  **Cont. 64** added `**Lens-1 reach**` bullets to F-07/F-08/F-09
+  documenting per-scenario reachability verdicts (all confirm INFO
+  with no positive adversary reach), flipped F-07 → triaged + F-08
+  → deferred-with-rationale (both terminal), and added a
+  `## Lens 1 — scenario-model summary` section to the audit doc
+  with the audit-wide verdict + settlement check.  Phase 7 audit
+  walk near-settled: only F-09's trust-root paragraph in
+  `SWRRSpec.tex` remains as an open atomic closure.  Remaining open
+  extensions all discretionary: F-09 trust-root closure (~1 LaTeX
+  paragraph), Monolith generator extension, second lens-3 pass
+  targeting deferred modules (`raw_context.ml` consensus_pk,
+  `cache_repr.ml` cache primitive).
 
 ## Last bake-off
 
@@ -705,6 +735,302 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 65 (2026-05-26) — Phase 7 settlement: F-09 closure + LaTeX style cleanup + CMBT chain refresh
+
+Working-tree change (audit-doc-settlement bundle) on top of HEAD
+`5b989e55b0` (cont. 61-62 bundle landed; cont. 63 + cont. 64 doc
+stack queued working-tree).  Stack depth 3 (cont. 63 + cont. 64 +
+cont. 65, all doc-only).  Triggered by `/formal-apparatus
+formal-check` audit which surfaced 2 drift items (DRIFT-1 LaTeX
+style + DRIFT-2 CMBT chain stale) + the cont. 64 next-session-prompt's
+F-09 closure directive; user authorised bundling all three in one
+atomic cont.
+
+**Files changed**:
+- `SWRRSpec.tex` (3 substantive edits):
+    * Rem. `rem:credit-bound-reachable` (around L324-326): dropped the
+      `audited in \texttt{findings/DIVERGENCE\_FINDINGS.md} §F-02.`
+      clause — self-contained restatement of the assumption.  Fixes
+      DRIFT-1 part 1.
+    * Same remark (around L360-377): replaced `See §F-02 for the
+      empirical record, the DeltaInv-chain discharge route...` with
+      a self-contained "The DeltaInv-chain discharge route ... reduces
+      the assumption to a single explicit `Prop` precondition
+      equivalent to the assumption itself; open closure paths uniform
+      in $D$ remain research-grade." — sentence is now grammatical
+      and complete without the §F-02 hook.  Fixes DRIFT-1 part 2.
+    * `\subsection*{Scope}` itemize (around L93): added a third bullet
+      "Activation boundary" explaining that the spec governs cycles
+      starting from the first cycle whose round-0 sequence was produced
+      by `precompute` at the preceding cycle-end; cycles before SWRR
+      activation + the bridging cycles bounded by
+      `consensus_rights_delay` are explicitly out of scope; the
+      cross-algorithm transition is a one-time activation event not
+      modelled here.  Closes F-09 atomically.
+  PDF rebuilt cleanly (2 `pdflatex` passes; 7 pages, 385345 bytes;
+  0 errors; 4 hyperref `Token not allowed in PDF string` warnings
+  are pre-existing and unrelated to this cont.).
+- `METHODOLOGY.md` (1 edit, line 170-172): flipped CMBT
+  completeness chain item 4 `[ ]` → `[x]` and replaced the
+  parenthetical "skeleton present at ...; Phase 6+" with the actual
+  state — 19 Alcotest scenarios via live `Block.alpha_context`,
+  Tier-1-3 MUST-cover satisfied, suite GREEN 19/19 / 0.362s
+  (last verified cont. 62).  Fixes DRIFT-2.
+- `findings/DIVERGENCE_FINDINGS.md` (3 edits):
+    * F-09 entry `**Status**` field: open → **CLOSED 2026-05-26**
+      (atomic; cont. 65 closure detail; PDF rebuild verification).
+    * Doc-header `## Status summary` table: Closed (atomic)
+      1 → 2; Open (lens-3 abstraction-boundary, INFO) 1 → 0;
+      added new closing paragraph "Phase 7 lens-3-walk phase: FULLY
+      SETTLED 2026-05-26 cont. 65".  Closed-atomic narrative line
+      now lists both F-01 and F-09.
+    * Lens 1 settlement check (under §Lens 1 — scenario-model
+      summary): F-09 row in per-finding verdicts table flips from
+      "open (closure = trust-root doc paragraph)" → "**closed-atomic**
+      (cont. 65 — SWRRSpec.tex §Scope activation-boundary bullet)";
+      settlement-check bullet for F-09 flips open → closed-atomic ✅
+      terminal; replaced "Phase 7 audit walk settlement: pending
+      F-09's trust-root doc closure" paragraph with "Phase 7 audit
+      walk settlement: **FULLY SETTLED 2026-05-26 cont. 65**".
+- `STATUS.md` (§Open follow-ups Phase 7 walk entry now reads
+  "FULLY SETTLED 2026-05-26 cont. 65"; this §History archive entry).
+- `history/JOURNAL.md` (cont. 65 entry).
+
+**Approach**: bundle cleanup per `feedback_no_stacked_cont_commits.md`
+"one commit per logical closure, not one per file" — all three drift
+items + F-09 are part of the same Phase-7 audit-doc settlement,
+share the same "no .v / no test / no manifest" footprint, and have
+no entanglement with each other (`SWRRSpec.tex` edits don't touch
+METHODOLOGY.md and vice versa).  User authorised the bundle
+explicitly after the `/formal-check` report.
+
+**Iteration log**: 1 read of `SWRRSpec.tex` §Scope section + remark
+section to find anchor points; 6 sequential Edit calls (3 SWRRSpec.tex
++ 1 METHODOLOGY.md + 3 DIVERGENCE_FINDINGS.md + 1 STATUS.md §Open
+follow-ups); 2 `pdflatex` passes; 1 `grep -c "§F-02"` verification
+(returned 0).  No build / no test / no .v / no manifest changes.
+
+**Verification**: PDF compiles cleanly (`pdflatex -interaction=
+nonstopmode -halt-on-error SWRRSpec.tex` returns success; only 4
+pre-existing hyperref unicode warnings).  `grep -c "§F-02"
+SWRRSpec.tex` returns 0 (LaTeX-style violation fully removed).
+Suite GREEN at cont. 62 baseline (19 tests, 0.362s); cont. 65 is
+doc-only, no test regression possible.  `/formal-check` re-run
+expected to report 0 drift after this cont.
+
+**Net state**:
+- HEAD: `5b989e55b0` (cont. 61-62 bundle).  cont. 63 + cont. 64 +
+  cont. 65 doc-only stack queued working-tree.
+- 5 files modified relative to HEAD: `findings/DIVERGENCE_FINDINGS.md`
+  (cont. 63 + 64 + 65 cumulative), `STATUS.md` (cumulative),
+  `history/JOURNAL.md` (cumulative), `SWRRSpec.tex` (cont. 65 only),
+  `SWRRSpec.pdf` (cont. 65 rebuild + pre-existing timestamp),
+  `METHODOLOGY.md` (cont. 65 only).
+- **Stack depth: 3** (cont. 63 + cont. 64 + cont. 65, all atomic
+  single-cont., all doc-only).  Per `[[feedback-no-stacked-cont-commits]]`
+  discipline: depth 3 is the escalation threshold for pause-suggestion
+  (4-element form).  At this depth a commit checkpoint is **strongly
+  required** before any cont. 66 work.  Suggested commit grouping
+  options:
+    (a) **Single squash**: `Proto/Formal/SWRR: cont. 63-65 — Phase 7
+        lens-3 audit walk, lens-1 re-rating, settlement (F-07 triaged,
+        F-08 deferred, F-09 closed-atomic) + LaTeX-style cleanup +
+        CMBT chain refresh` — 5 files, all doc, one logical closure.
+    (b) **Per-cont. atomic** (3 commits): cont. 63 audit walk +
+        cont. 64 lens-1 + cont. 65 settlement.  Preserves finer
+        `git log` granularity per the discipline; recommended by
+        the apparatus.
+- **Divergence audit state**: **Phase 7 FULLY SETTLED**.  All lens-3
+  findings (F-07 triaged, F-08 deferred-with-rationale, F-09 closed-
+  atomic) in terminal state.  Open audit-surface = research-grade
+  Hypothesis cohort (F-02, F-03, F-05) tracked as long-running open
+  problems with empirical validation.
+- **Coverage state**: unchanged from cont. 62 — Tier-1 4/4,
+  Tier-2 3/3, Tier-3 6/6, Tier-4 1/3.  Doc-only cont.
+- **Apparatus drift**: 0.  `/formal-check` was satisfied except for
+  the 2 surfaced drift items (DRIFT-1 LaTeX style, DRIFT-2 CMBT
+  chain), both fixed atomically in this cont.
+
+### cont. 64 (2026-05-26) — Phase 7 lens-1 reachability re-rating of F-07/F-08/F-09
+
+Working-tree change (doc-only continuation of cont. 63) on top of
+HEAD `5b989e55b0` (cont. 61-62 bundle landed; cont. 63 = audit
+scaffold + 3 findings queued working-tree).  Stack depth 2
+(cont. 63 + cont. 64, both atomic single-cont., both doc-only).
+
+**Files changed**:
+- `findings/DIVERGENCE_FINDINGS.md` (+~140 LoC):
+    * Doc-header `## Status summary` table refreshed with 2 new
+      terminal-state rows (Triaged: 1, Deferred-with-rationale: 1)
+      + lens-3-abstraction-boundary open count flipped 3 → 1.  The
+      narrative paragraph below the table now lists F-07 as
+      triaged, F-08 as deferred-with-rationale, F-09 as the lone
+      open lens-3 finding awaiting trust-root paragraph.
+    * F-07 (cache layer) gets a `**Lens-1 reach** *(2026-05-26)*`
+      bullet enumerating per-scenario walk-through (VWS, OBS, GOV)
+      + network-level argument that cache divergence alone cannot
+      affect consensus output; `**Status**` flips
+      open → **triaged 2026-05-26** with `Re-open when:` cache
+      discipline changes.
+    * F-08 (mid-protocol flag toggle) gets a `**Lens-1 reach**`
+      bullet enumerating per-pathway walk-through (single-amendment
+      NOT REACHABLE; two-amendment REACHABLE but governance-gated
+      with social review + amendment-author discipline as
+      mitigation); `**Status**` flips open → **deferred-with-
+      rationale 2026-05-26** with `Re-open when:` a second SWRR
+      toggle is contemplated.
+    * F-09 (migration bridge fallback) gets a `**Lens-1 reach**`
+      bullet enumerating non-adversarial per-scenario walk-through
+      (VWS / OBS during bridge cycles experience the alias-sampler
+      domain naturally; no adversary capability); `**Status**`
+      stays open with a clarification that closure = SWRRSpec.tex
+      §Trust root paragraph queued for a future cont.
+    * New top-level `## Lens 1 — scenario-model summary` section
+      inserted after `## Modules walked` and before
+      `## Refuted candidate properties`.  Contains:
+      walk date, per-finding verdicts table, audit-wide observation
+      (SWRR's structural narrowness explained), and settlement
+      check (every F-NN's terminal-state assessment per
+      `policy/DIVERGENCE_POLICY.md §Settled milestone`).
+- `STATUS.md` (§Open follow-ups Phase 7 walk entry updated with
+  lens-1 closure note; this §History archive entry).
+- `history/JOURNAL.md` (cont. 64 entry).
+
+**Approach**: lens-1 policy-mandated sub-phase per
+`policy/DIVERGENCE_POLICY.md §Three-lens framework`.  Re-rates each
+lens-3 finding's impact by scenario reachability against current
+mainnet capabilities + governance pathway.  Outcome: no scenario
+reach surfaces a positive adversary capability for any of F-07,
+F-08, F-09 — all three confirm INFO.  Per
+`§Status enum` "triaged (terminal)" and "deferred-with-rationale
+(terminal)" definitions, F-07 + F-08 are flipped to their
+appropriate terminal states; F-09 stays open until the small atomic
+closure (one paragraph to `SWRRSpec.tex §Trust root`) lands in a
+future cont.
+
+**Iteration log**: 4 sequential Edit calls to
+`DIVERGENCE_FINDINGS.md` (F-07 lens-1 bullet + status flip, F-08
+lens-1 bullet + status flip, F-09 lens-1 bullet, doc-header Status
+summary refresh) + 1 Edit for new `## Lens 1 — scenario-model
+summary` section.  No build / no test / no .v / no manifest
+changes — doc-only cont.
+
+**Verification**: doc-only cont., no .v / no test / no manifest
+changes.  Suite unchanged: 19 tests run, 0.362s, all GREEN (last
+verified cont. 62).
+
+**Net state**:
+- HEAD: `5b989e55b0` (cont. 61-62 bundle).  cont. 63 + cont. 64
+  doc-only stack queued working-tree.
+- 4 files modified relative to HEAD: `findings/DIVERGENCE_FINDINGS.md`
+  (cont. 63 scaffold + cont. 64 lens-1 cumulative), `STATUS.md`
+  (cumulative), `history/JOURNAL.md` (cumulative), `SWRRSpec.pdf`
+  (timestamp-only from prior LaTeX build).
+- **Stack depth: 2** (cont. 63 + cont. 64, both atomic single-cont.,
+  both doc-only).  Per anti-stacking discipline: recommend commit
+  checkpoint before cont. 65.  At depth 2 still below the depth-3
+  escalation threshold for pause-suggestion.
+- **Divergence audit state**: scaffold ✅, swrr_sampler walked ✅,
+  delegate_cycles walked ✅, delegate_sampler walked ✅, storage
+  walked ✅, **lens-1 re-rating ✅** (cont. 64).  Phase 7 audit
+  near-settled: F-07 triaged + F-08 deferred-with-rationale (both
+  terminal); F-09 remains open pending trust-root paragraph.
+- **Coverage state**: unchanged from cont. 62 — Tier-1 4/4,
+  Tier-2 3/3, Tier-3 6/6, Tier-4 1/3.  This cont. is audit-doc
+  work; no Tier coverage change.
+
+### cont. 63 (2026-05-26) — Phase 7 first lens-3 divergence audit walk on `Swrr_sampler`
+
+Working-tree change (audit doc scaffold + 3 findings + STATUS/JOURNAL
+sync) on top of HEAD `5b989e55b0` (cont. 61-62 bundle landed).
+Single-cont. atomic, stack depth 1.  Triggered by `/formal-apparatus
+formal-divergence-audit swrr`.
+
+**Files changed**:
+- `findings/DIVERGENCE_FINDINGS.md` (+~280 LoC): scaffolds the
+  apparatus template sections that were absent.  Status summary
+  refreshed (new "Open (proto-side lens-3 abstraction-boundary,
+  INFO)" bucket with count 3; F-05 path 1 dropped from "Open
+  Hypothesis" bucket since the StrideInv chain was retired cont. 44;
+  ruled-out route bucket added for F-06).  Coverage taxonomy:
+  5 scenario profiles (VWS / DEL / INA / OBS / GOV) × 6 consequence
+  axes (fairness / dispersion / determinism / conservation / liveness
+  / storage hygiene) × CRITICAL/HIGH/MEDIUM/LOW/INFO impact scale.
+  Spec coverage boundary table: 8 spec-modelled transitions + 6
+  out-of-scope-by-design surfaces.  Lens-2 composition triage:
+  1 determinism path C-01 cross-composing F-07/F-08/F-09.  Modules
+  walked tracker: 4 modules walked + 3 deferred modules listed.
+  3 new findings inserted between F-06 and the out-of-scope clusters
+  placeholder:
+    * **F-07 — Per-cycle cache layer (cache index 4) not modelled by spec**
+      (INFO, out-of-scope-by-design).  `Swrr_selected_distribution`
+      module at `swrr_sampler.ml:54-107` wraps `Storage.Stake.Selected_bakers`
+      with a `Cache_repr` cache.  Cache is transparent at the
+      protocol-state level (write-through on init, invalidate-on-remove,
+      fall-through on miss); no consensus-state element.  Closure =
+      keep out-of-scope; conformance via storage-level position-by-
+      position diff (TC_C1 v1/v2/v3 + TC_C10a/b) exercises cache
+      implicitly.
+    * **F-08 — Mid-protocol feature-flag toggle creates SWRR_credit residue**
+      (INFO, governance-gated, deferred-with-rationale).
+      `swrr_new_baker_lottery_enable` is statically true in the spec's
+      `is_valid_cycle_entry`; the proto allows toggle via protocol
+      amendment at `delegate_sampler.ml:407` + `delegate_cycles.ml:253`.
+      Toggle ON → OFF → ON across two amendments leaves stale credit
+      from the original ON era.  Closure path: amendment-author
+      discipline (zero `SWRR_credit` on re-activation in the migration
+      code).  `Remove when:` a second toggle is contemplated.
+    * **F-09 — Migration bridge: SWRR-None → alias sampler fallback**
+      (INFO, migration-only, closure = trust-root doc refinement).
+      `baking_rights_owner` at `delegate_sampler.ml:241-256` falls back
+      to `Random.owner` when `Swrr_sampler.get_baker` returns `None`
+      for a flag-ON cycle (cycle was created pre-activation, no
+      `Selected_bakers` entry).  Spec's `get_baker` is total over
+      precomputed cycles.  Closure: add `SWRRSpec.tex §Trust root`
+      paragraph noting the spec applies starting from the first
+      cycle where SWRR fired at `cycle_end`.
+- `STATUS.md` (§Open follow-ups updated: Phase 7 walk flipped to
+  scaffolded-+-first-pass-done; this §History archive entry).
+- `history/JOURNAL.md` (cont. 63 entry).
+
+**Approach**: Lens-3 abstraction-boundary walk per
+`feedback_divergence_audit_workflow.md` (the staking divergence audit's
+methodology).  Walks proto modules + storage encoding; surfaces
+gaps the spec doesn't represent.  Out-of-scope by design or
+governance-gated findings get the lens-3 INFO classification with a
+documented mitigation route.  Reachability-keyed research findings
+(F-02 credit_bound, F-03 no_consecutive_repeats, F-05 cycle
+periodicity) stay in the "Open Hypothesis" / "Open structural
+observation" buckets — unchanged by this walk.
+
+**Iteration log**: 4 reads of proto files (swrr_sampler.{ml,mli},
+delegate_cycles.ml L230-279, delegate_sampler.ml L220-490,
+storage.ml/mli SWRR_credit + Selected_bakers declarations) + 3
+sequential edits to `DIVERGENCE_FINDINGS.md`.  No build / test
+run — this cont. is doc-only.
+
+**Verification**: doc-only cont., no .v / no test / no manifest
+changes.  Suite unchanged: 19 tests run, 0.362s, all GREEN (last
+verified cont. 62).
+
+**Net state**:
+- HEAD: `5b989e55b0` (cont. 61-62 bundle).  cont. 63 = audit doc
+  scaffold + 3 findings + STATUS / JOURNAL doc-sync, queued
+  working-tree.
+- 3 files modified relative to HEAD: `findings/DIVERGENCE_FINDINGS.md`,
+  `STATUS.md`, `history/JOURNAL.md`.
+- **Stack depth: 1** (single cont. atomic; per anti-stacking
+  discipline, recommend commit checkpoint before cont. 64).
+- **Coverage state**: unchanged — this cont. is audit doc work, not
+  test coverage.  Tier-1 4/4, Tier-2 3/3, Tier-3 6/6, Tier-4 1/3.
+- **Divergence audit state** (newly tracked): scaffold ✅,
+  swrr_sampler.{ml,mli} walked ✅, delegate_cycles.ml call sites
+  walked ✅, delegate_sampler.ml dispatch + fallback walked ✅,
+  storage layer walked ✅.  3 new findings open (all INFO).  Lens-1
+  reachability re-rating not yet performed (the apparatus skill
+  treats this as a follow-up; lens-1 typically keeps INFO findings
+  at INFO unless a scenario reach surfaces).
 
 ### cont. 62 (2026-05-26) — Phase 6.18 TC_C13 Tier-4 row 3 alternating deactivate/reactivate (F-02 + ratio)
 

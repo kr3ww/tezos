@@ -167,9 +167,14 @@ Required 7 links. Update as the project builds out.
       (PhiABound.v renamed to SwrrInfra.v after 80% content cleanup;
       StrideInv.v deleted entirely); see §R-02 §Disposition and
       §F-05 path 1 retirement.
-- [ ] `test/` with conformance harness (skeleton present at
-      `test/test_swrr_proto_conformance.ml`; live `Block.alpha_context`
-      round trip Phase 6+)
+- [x] `test/` with conformance harness — `test/test_swrr_proto_conformance.ml`
+      runs 19 Alcotest scenarios (TC_S1 pure-model smoke + TC_C1 v0/v1/v2/v3
+      multi-cycle round-trip + TC_C3..TC_C13 closing Tier-1/Tier-2/Tier-3
+      MUST-cover + Tier-4 row 3 + TC_F02 + TC_F02b) via live
+      `Block.alpha_context` integration.  Pre-lock policy-mandated coverage
+      requirement satisfied for Tier 1–3 (all rows closed cont. 47-59);
+      Tier 4 partial (1/3 covered).  Suite GREEN at 19 tests / 0.362s
+      (last verified cont. 62).
 - [x] `test_helpers/coverage_probe.ml` (7-dim tuple)
 - [x] `findings/` with both audit docs (`DIVERGENCE_FINDINGS.md`,
       `UNCOVERED_EDGE_CASES.md`)

@@ -95,6 +95,17 @@ allocation primitives that are siblings to SWRR.
     per-delegate stake snapshots are managed by the staking subsystem. They
     enter SWRR as input values; this specification does not re-axiomatise
     them.
+  \item \textbf{Activation boundary:} this specification governs cycles
+    starting from the first cycle whose round-$0$ sequence was
+    produced by \cref{def:precompute} at the preceding cycle-end. Cycles
+    whose round-$0$ sequence was produced by a different selection
+    algorithm — i.e., cycles entered before SWRR was activated, together
+    with the bridging cycles whose precomputation horizon (bounded by
+    the protocol constant \emph{consensus rights delay}) predates the
+    activation — are outside the scope of this specification.  The
+    governing implementation falls back to the alternative selection
+    algorithm for those cycles; the cross-algorithm transition is a
+    one-time activation event and is not modelled here.
 \end{itemize}
 
 \section{Notation}
@@ -322,8 +333,7 @@ obstructs the induction step in combination with
 The Rocq formalisation of \cref{lem:credit-bound} rests on a single
 research-grade structural-reachability assumption, recorded as
 \texttt{credit\_bound} (a Section \texttt{Hypothesis} of
-\texttt{theories/SwrrSpec.v}) and audited in
-\texttt{findings/DIVERGENCE\_FINDINGS.md} §F-02.  The assumption is
+\texttt{theories/SwrrSpec.v}).  The assumption is
 uniform in $D$: it states that every state reachable inside a cycle
 from a valid cycle entry satisfies $\credit{d} \in
 (-\totalstake, \totalstake)$ for every delegate.  Its strict
@@ -358,8 +368,8 @@ $D \in [4, 13]$, five tie-break realisations report zero
 counterexamples, and an 11.6 M-scenario sweep targeting the
 remaining $c_d = -\totalstake$ boundary
 (\texttt{experiments/a2\_sweep/credit\_neg\_s0\_screen.ml}) reports
-zero counterexamples at $D \le 4$.  See §F-02 for the empirical
-record, the DeltaInv-chain discharge route\footnote{The Rocq
+zero counterexamples at $D \le 4$.  The DeltaInv-chain discharge
+route\footnote{The Rocq
 discharge is structured as three composable layers in
 \texttt{theories/DeltaInv.v}.  Phase 10 packages the closed-form
 theorem \texttt{credit\_bound\_discharged}, whose signature matches
@@ -375,7 +385,9 @@ as a strict equivalence
 Both surfaces are axiom-free at $D \le 3$ under
 \texttt{no\_zero\_stakes\_at} via \texttt{credit\_strict\_lower}
 (§\,9.6).  All discharge theorems report ``Closed under the global
-context''.}, and the open closure paths.
+context''.}  reduces the assumption to a single explicit \texttt{Prop}
+precondition equivalent to the assumption itself; open closure
+paths uniform in $D$ remain research-grade.
 \end{remark}
 
 \section{Properties}

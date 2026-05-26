@@ -9,17 +9,107 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 
 | Status | Count |
 |---|---|
-| Closed (atomic) | 1 |
+| Closed (atomic) | 2 |
 | Closed (verified — no action) | 0 |
+| Triaged (terminal — INFO with documented rationale) | 1 |
+| Deferred-with-rationale (terminal — closure prerequisite cited) | 1 |
 | Out-of-scope | 0 |
-| Open (research Hypothesis — empirically validated) | 3 |
+| Open (research Hypothesis — empirically validated) | 2 |
 | Open (structural observation) | 1 |
+| Open (proto-side lens-3 abstraction-boundary, INFO) | 0 |
+| Ruled-out route (recorded for future sessions) | 1 |
 | Refuted candidate (recorded, not adopted) | 2 |
 | Pending | 0 |
 
+Closed-atomic: F-01 (`no_duplicate_stakes` distinct-stake precondition,
+2026-05-22 cont. 41), F-09 (migration bridge — `SWRRSpec.tex §Scope`
+activation-boundary bullet, 2026-05-26 cont. 65).
 Open Hypotheses: F-02 (`credit_bound`, uniform-D, 2026-05-24 cont. 41),
-F-03 (`no_consecutive_repeats`), F-05 path 1
-(`stride_inv_winner_loser_residual`, reachability-keyed).
+F-03 (`no_consecutive_repeats`).
+Open structural observation: F-05 (cycle-level periodicity at `P = total_stake`).
+Triaged: F-07 (cache layer at index 4 — performance-transparent at
+protocol-state level; INFO; track-and-watch).
+Deferred-with-rationale: F-08 (mid-protocol flag-toggle credit
+residue — governance-gated multi-amendment; INFO; `Remove when:` a
+second SWRR toggle is contemplated).
+Ruled-out route: F-06 (cycle-periodicity as a discharge surface for
+`at_most_zero_case_T_globally`).
+
+**Phase 7 lens-3-walk phase: FULLY SETTLED 2026-05-26 cont. 65.**
+All lens-3 findings (F-07, F-08, F-09) in terminal state.  Remaining
+open audit-surface is the research-grade Hypothesis cohort (F-02, F-03,
+F-05) tracked as long-running open problems with empirical validation.
+
+## Coverage taxonomy
+
+The SWRR project's audit surface is structurally narrower than a
+monetary-asset project (e.g., staking).  SWRR does not transfer
+funds; its conformance target is the **selected baker sequence per
+cycle** (`Storage.Stake.Selected_bakers`) and the **persisted credit
+state** (`Storage.Contract.SWRR_credit`).  Adversarial reach is
+measured against fairness / liveness / determinism properties of
+the selection sequence — not against monetary goals.
+
+### Scenarios
+
+| ID | Profile | Capability |
+|---|---|---|
+| VWS | Validator-with-stake (baker) | Inputs into `stakes_pk` of `select_bakers_at_cycle_end`; receives baking selections via `get_baker` |
+| DEL | Delegator (no consensus key) | Indirect — influences a baker's `stake_weight` via delegation; no direct SWRR API surface |
+| INA | Inactive-then-reactivated baker | Deactivated (`last_cycle_before_deactivation` elapsed) and then re-registers; SWRR_credit is reset at deactivation, defaults to zero on re-registration |
+| OBS | External observer / API consumer | Reads `Selected_bakers` cycle output via RPC; no write surface |
+| GOV | Governance / protocol-amendment author | Toggles `swrr_new_baker_lottery_enable` across protocol migrations |
+
+### Consequence axes
+
+| Axis | Spec property | Concrete failure mode |
+|---|---|---|
+| Fairness | P1 proportionality | A baker with stake `s` is selected materially more or fewer than `(s/S0)·R` times in a cycle |
+| Dispersion | P3 contrapositive | Same baker selected at consecutive levels `L`, `L+1` with `s < S/3` |
+| Determinism | P2 | Two honest nodes derive different `Selected_bakers` for the same cycle from the same inputs |
+| Conservation | P4 | `Σ c_d` not preserved across a cycle |
+| Liveness | well-definedness | `get_baker` returns `None` when the network expects a determined baker |
+| Storage hygiene | encoding | Unbounded SWRR_credit accumulation, stale cache state, missed cleanup |
+
+### Impact scale
+
+| Level | Meaning |
+|---|---|
+| CRITICAL | Reachable from a realistic scenario AND consensus-breaking (fork, halt, double-block) |
+| HIGH | Reachable AND breaks a P1–P4 property in observable production behaviour |
+| MEDIUM | Reachable but requires unusual adversary capability OR breaks a property only at margins |
+| LOW | Reachable only under adversarial state-machine inputs not produced by the rest of `proto_alpha` |
+| INFO | Either out-of-reach in practice OR a structural observation with no current attack mapping |
+
+## Spec coverage boundary
+
+The SWRR spec (`SWRRSpec.tex` + `theories/SwrrSpec.v`) models the
+following transitions and storage shapes; everything else is, by
+construction, an abstraction-boundary gap.
+
+### Spec-modelled
+
+| Spec entity | Proto mapping |
+|---|---|
+| `tick` (Def 3.2-3.3) | One iteration of `loop` in `select_bakers_at_cycle_end` (credit_increment + argmax + winner deduction) |
+| `precompute_cycle` | Full `select_bakers_at_cycle_end` body for one cycle |
+| `is_valid_cycle_entry` | The state at which `select_bakers_at_cycle_end` is called for a new cycle |
+| `do_swrr_step` reset (Def 3.6) | `reset_credit_for_deactivated_delegates` |
+| `get_baker` (Def 3.4) | `get_baker`'s `idx = (cycle_position + 3·round) mod len` formula |
+| Conservation P4 | `Σ d_credit` across one tick |
+| Proportionality P1 | Per-cycle selection count vs `s/S0·R` |
+| Dispersion P3 | Successive-level distinct-baker conclusion |
+
+### Out-of-scope by design
+
+| Surface | Where it lives | Pointer |
+|---|---|---|
+| Cache layer (`Swrr_selected_distribution`) | `swrr_sampler.ml:54-107` | F-07 |
+| Feature-flag dispatch (cross-protocol-version) | `delegate_sampler.ml:407` + `delegate_cycles.ml:253` | F-08 |
+| Migration-bridge fallback (SWRR-None → alias) | `delegate_sampler.ml:249-253` | F-09 |
+| Composition with staking subsystem (delegate set, stake snapshot) | `Stake_storage`, delegation lifecycle | trust root §Composition with staking |
+| Cache invalidation discipline at `remove_outdated_cycle` | `swrr_sampler.ml:101-106` | F-07 (cache subsection) |
+| Storage cleanup atomicity (4-step orchestration) | `delegate_sampler.ml:475-488` | Atomic via transactional ctxt; not a finding |
 
 ## Findings
 
@@ -904,6 +994,60 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
   Hypothesis (constrains every reachable state) without additional
   structural content.
 
+### F-07 — Per-cycle cache layer (cache index 4) not modelled by spec
+
+- **Module**: `lib_protocol/swrr_sampler.ml:54-107` (`Swrr_selected_distribution` module).
+- **Spec coverage**: unmodelled.  The spec's `precompute_cycle` outputs a list / `FallbackArray`; storage is treated as a flat key-value map (`Storage.Stake.Selected_bakers`).  No cache layer in the spec at all.
+- **Branch**: the proto wraps storage with a `Cache_repr` cache at index 4 (`cache_swrr_selected_distribution_cycles`-bounded TTL).  Three operations:
+    1. `init` (L74-79): writes BOTH storage AND cache atomically (cache size = 1 symbolic).
+    2. `find` (L81-92): cache-first; on miss, falls through to storage and caches the result.
+    3. `remove` (L101-106): invalidates cache then removes from storage (uses `remove`, no-op on missing).
+  Plus the cache-fault handler `Cache_client.value_of_identifier` (L62-65) re-reads from storage when the cache is evicted (e.g., LRU eviction, cache budget pressure, restart).
+- **Lens**: 3 (abstraction-boundary).
+- **Scenario reach** *(provisional)*: VWS / OBS / GOV.  An adversary controlling cache budgets (governance-gated via `cache_swrr_selected_distribution_cycles`) could induce repeated cache misses, forcing storage reads on every `get_baker` call.  Performance, not correctness.
+- **Lens-1 reach** *(2026-05-26)*: no reachable scenario surfaces a consensus-state effect.  Per-scenario walk-through:
+    - **VWS** — a baker observing the wrong `get_baker` result via cache: NOT REACHABLE.  Cache fall-through to storage on miss is unconditional; any cache-vs-storage divergence at the moment of fall-through self-corrects (storage is the source of truth, cache is overwritten from it).
+    - **OBS** — an RPC observer: not exposed to the cache layer.  RPC reads go through the storage interface (`Storage.Stake.Selected_bakers.get`), which is Merkle-hashed and consensus-determined.
+    - **GOV** — an amendment author setting `cache_swrr_selected_distribution_cycles` to an unusually low value: forces more storage reads at `get_baker` call sites.  Performance impact only (each storage read is O(1) under the storage's indexed-context encoding); no correctness impact.
+  At the **network level**: two honest nodes with different cache contents but identical storage return the same `get_baker` answer.  Cache divergence alone CANNOT affect consensus output.
+- **Impact**: INFO.  Cache is transparent: any divergence between cache and storage would be observed at the moment of fall-through and corrected by re-reading from storage.  The cache discipline is "write-through on init, invalidate-on-remove, fault-on-miss" — no stale-cache window exists at the protocol-state level.  At the network level, two nodes with different cache contents but identical storage will return the same `get_baker` answer.  No reachable scenario where cache state affects consensus.
+- **Mitigation proposal**: out-of-scope justification.  The cache is a performance affordance, not a consensus-state element; modelling it in the spec would inflate the state record without changing any spec theorem.  Closure: keep out-of-scope; conformance is via storage-level diff (TC_C1 v1/v2/v3 + TC_C10a/b) which exercises the cache implicitly (any cache-vs-storage drift would surface as a position-level mismatch).
+- **Status**: **triaged 2026-05-26** (INFO; lens-1 verified no reachable scenario; cache is performance-transparent at protocol-state level — rationale per §Status enum "track-and-watch — depends on future protocol change").  Re-open when: a future amendment changes the cache discipline (e.g., write-back instead of write-through) or introduces a path where cache state is consulted independently of storage.
+
+### F-08 — Mid-protocol feature-flag toggle creates SWRR_credit residue
+
+- **Module**: `lib_protocol/delegate_sampler.ml:407-418` + `lib_protocol/delegate_cycles.ml:252-258`.
+- **Spec coverage**: unmodelled.  The spec assumes `swrr_new_baker_lottery_enable` is statically true: `is_valid_cycle_entry` describes the state at which SWRR begins, with the implicit assumption that SWRR ran for every prior cycle (or `clean_genesis` if not).  No spec transition models a flag toggle.
+- **Branch**: the proto branches on `Constants_storage.swrr_new_baker_lottery_enable ctxt` at two sites — `select_distribution_for_cycle` (line 407, the cycle-end compute dispatch) and `delegate_cycles.ml:253` (the deactivation-reset dispatch).  If the flag is ON for cycles `m..m+k`, OFF for cycles `m+k+1..m+k+l`, then ON again at cycle `m+k+l+1` (via two governance amendments), delegates carry `SWRR_credit` values frozen at the end of cycle `m+k`.  These stale credits influence the cycle-`m+k+l+1` selection — which is the spec's `is_valid_cycle_entry` state — but the spec's "clean genesis" model assumes zero credits at SWRR re-entry.
+- **Lens**: 3 (abstraction-boundary).
+- **Scenario reach** *(provisional)*: GOV.  An adversary in the governance role authoring a protocol amendment that toggles `swrr_new_baker_lottery_enable` could intentionally leave behind a credit residue favoring or disfavoring specific delegates.  Realised only via the governance pathway; not reachable from ordinary baker / delegator capabilities.
+- **Lens-1 reach** *(2026-05-26)*: requires a coordinated **multi-amendment** sequence.  Per-pathway walk-through:
+    - **Single amendment toggling OFF then ON in one operation**: NOT REACHABLE.  Tezos amendments are atomic; the `swrr_new_baker_lottery_enable` constant takes a single boolean value per amendment.  An amendment can flip it ON or OFF, but not both in a sequence within one amendment.
+    - **Two amendments separated by ≥ 1 cycle (the minimum amendment cadence on mainnet is multi-month)**: REACHABLE in principle via Tezos governance.  The first amendment toggles SWRR OFF (or this is the natural state if SWRR was never enabled).  The second amendment toggles SWRR ON.  During the OFF period, `SWRR_credit` entries from any prior SWRR-on era persist (no transition resets them; only deactivation reset clears entries).  Reactivation reads these stale credits.
+    - **Adversary capability needed for biasing**: the governance role must (a) author the OFF amendment in a way that leaves credits in a specific shape, OR (b) author the second amendment without a migration step that zeros `SWRR_credit`.  Both are visible in the amendment diff and subject to social review.
+  **Adversary realism**: governance amendments go through a mainnet voting cycle with public review; a credit-biasing pattern in the migration code would be detectable by any reviewer reading the migration.  No covert exploit path.
+  **Mitigation (already available)**: amendment authors that re-enable SWRR can include a one-line migration step `Storage.Contract.SWRR_credit.clear ctxt` or equivalent before activating the flag.  This is amendment-author discipline, not a proto-side patch.
+- **Impact**: INFO.  Governance is a coordinated process with social review; an amendment that toggles SWRR with the intent of biasing credit state would be visible in the amendment diff.  Mitigation: if a future amendment turns SWRR off, a same-amendment cleanup of `Storage.Contract.SWRR_credit` (or a guarded re-init to zero on re-activation) closes this surface.  Out-of-scope under current single-toggle-at-activation deployment assumption.
+- **Mitigation proposal**: defer-with-rationale.  Closure path: amendment-author discipline (zero `SWRR_credit` at re-activation in the amendment migration code).  `Remove when:` a second toggle is contemplated by a future amendment; at that point the spec needs an explicit `do_swrr_reset_all` transition.
+- **Status**: **deferred-with-rationale 2026-05-26** (INFO; lens-1 confirmed governance-gated multi-amendment reachability; current deployment is single-toggle-at-activation; closure path = amendment-author discipline).  Re-open when: a second SWRR toggle is contemplated by a future amendment.
+
+### F-09 — Migration bridge: SWRR-None → alias sampler fallback chain
+
+- **Module**: `lib_protocol/delegate_sampler.ml:241-256` (`baking_rights_owner`).
+- **Spec coverage**: unmodelled.  The spec's `get_baker` is total over the cycle's precomputed `Selected_bakers`: it always returns the entry at index `(pos + 3·round) mod R`.  No spec transition handles "data not found for this cycle".
+- **Branch**: when `swrr_new_baker_lottery_enable` is ON but `Swrr_sampler.get_baker` returns `None` (cache miss + storage miss — e.g., the cycle was created BEFORE SWRR was enabled, so no `Selected_bakers` entry exists), `baking_rights_owner` falls back to `Random.owner ctxt level (Slot_repr.to_int slot)` — the legacy alias sampler.  The fallback path is exercised during the **migration bridge**: the activation cycle of an SWRR-enabling amendment + the `consensus_rights_delay` of cycles whose distribution was computed under alias before activation.
+- **Lens**: 3 (abstraction-boundary).
+- **Scenario reach** *(provisional)*: VWS / OBS at the migration moment.  All bakers and observers see the bridge cycles' selections via the alias sampler, not via SWRR.  Determinism (P2) is preserved at every cycle (each cycle is internally consistent), but the cross-cycle algorithm changes mid-stream.
+- **Lens-1 reach** *(2026-05-26)*: migration-only; non-adversarial.  Per-scenario walk-through:
+    - **VWS** during the bridge: receives baking selections via `Random.owner` (alias sampler) for cycles whose distribution was computed pre-activation.  Identical pre-activation behaviour; no observable change.  Bakers don't need to know whether they were selected via SWRR or alias — the API surface (`get_baker` returning a `consensus_pk option`) is uniform.
+    - **OBS** querying baking rights via RPC: receives the alias-sampled answer for bridge cycles, then SWRR answers for post-bridge cycles.  Cross-cycle algorithm change is observable in the RPC trace IF the observer compares answers across the activation boundary; expected behaviour per the activation announcement.
+    - **No adversary capability**: every node hitting the bridge fallback hits it deterministically based on `Selected_bakers` storage emptiness for the cycle.  No state an adversary could mutate to force a different fallback outcome (the cycle's `Seed_storage` + `Stake_storage.get_selected_distribution` data is consensus-determined).
+  **Bridge horizon**: bounded by `consensus_rights_delay = 2` cycles on mainnet.  After cycle `activation + 2`, all `Selected_bakers` storage entries are populated by post-activation SWRR fires; the fallback path is no longer exercised.
+  **Why not reachable by other scenario profiles**: DEL and INA have no direct `get_baker` API surface.  GOV controls the activation cycle itself, but choosing the activation cycle is not an "exploit" — it's the standard governance pathway.
+- **Impact**: INFO.  Migration is a one-time event tied to protocol activation; bridge cycles are bounded by `consensus_rights_delay` (~2 cycles).  Spec covers post-bridge state (clean genesis); pre-bridge state is the alias sampler's domain (a different spec, out of this project's scope).  No reachable adversary capability changes selections during the bridge.
+- **Mitigation proposal**: out-of-scope justification.  The bridge is documented in the proto-side `delegate_sampler.ml` comment block (L230-240 "Fallback chain: SWRR → Alias sampling") and naturally absent from the SWRR spec since it precedes `is_valid_cycle_entry`.  Closure: add a one-paragraph note to `SWRRSpec.tex` §Trust root explaining that the spec applies starting from the first cycle where SWRR was enabled at `cycle_end`; bridge cycles are out of scope.
+- **Status**: **CLOSED 2026-05-26** (atomic; cont. 65 — `SWRRSpec.tex §Scope` itemize gained a third bullet "Activation boundary" explaining that the spec governs cycles starting from the first cycle whose round-0 sequence was produced by `precompute` at the preceding cycle-end; cycles before SWRR activation + the bridging cycles bounded by `consensus_rights_delay` are explicitly outside the spec's scope; the cross-algorithm transition is a one-time activation event not modelled here).  PDF rebuilt cleanly (7 pages, 0 errors).
+
 ## Out-of-scope clusters
 
 <!-- Findings that belong to a different formal project's scope.
@@ -917,6 +1061,116 @@ subsystem (delegate set + stake snapshot management).
 -->
 
 _(none yet)_
+
+## Lens-2 composition triage
+
+Cross-module attack paths composing two or more F-NN findings.
+Grouped by consequence axis.  Impact-only entries; full-finding
+format reserved for lens-3.
+
+### Fairness paths
+
+_(none yet — composition surface is shallow because SWRR is a single-
+module algorithm; the open Hypotheses F-02 / F-03 dominate the
+fairness attack surface, and they admit no demonstrated lens-1
+realisation on mainnet stake distributions.)_
+
+### Determinism paths
+
+| ID | Path | Composes | Impact | Reach |
+|---|---|---|---|---|
+| C-01 | Mid-protocol flag toggle creates a window where one node has cached SWRR data for cycle `c` and another node has cleared it, leading to divergent `baking_rights_owner` resolution | F-07 + F-08 + F-09 | INFO | Governance-gated; mitigated by protocol-amendment activation-cycle discipline |
+
+### Liveness paths
+
+_(none — `get_baker` falls back to `Random.owner` on any `None`
+path; no observed cycle where both SWRR returns `None` AND the
+alias sampler state is unavailable.)_
+
+## Modules walked
+
+Tracker for resumability.  Each entry: module path + walk date +
+findings surfaced + notes.
+
+| Module | Walk date | Findings | Notes |
+|---|---|---|---|
+| `lib_protocol/swrr_sampler.ml` (299 LoC) + `.mli` (142 LoC) | 2026-05-26 (cont. 63) | F-07, F-08 (partial), F-09 (partial), trust-root cross-references | Public API: `select_bakers_at_cycle_end`, `get_baker`, `reset_credit_for_deactivated_delegates`, `remove_outdated_cycle`.  Private: `Swrr_selected_distribution` cache module.  Most branches already conformance-covered (TC_C1..C13, TC_F02, TC_F02b); novel gaps are at the cache + migration boundary. |
+| `lib_protocol/delegate_cycles.ml` lines 230-279 (cycle_end orchestration) | 2026-05-26 (cont. 63) | F-08 (mid-protocol toggle reset gap) | Calls `Swrr_sampler.reset_credit_for_deactivated_delegates` under the flag-on branch (`delegate_cycles.ml:252-258`); calls `Delegate_sampler.select_new_distribution_at_cycle_end` for the next cycle's compute (line 268). |
+| `lib_protocol/delegate_sampler.ml` lines 241-256 + 371-456 + 475-488 | 2026-05-26 (cont. 63) | F-09 (migration bridge fallback) | `baking_rights_owner` SWRR-then-alias fallback chain (L241-256); `select_distribution_for_cycle` flag dispatch (L406-419); `clear_outdated_sampling_data` cleanup orchestration (L475-488). |
+| `lib_protocol/storage.ml` `Contract.SWRR_credit` (L392-402) + `Stake.Selected_bakers` (L1326-1336) + `Storage.mli` interfaces | 2026-05-26 (cont. 63) | (none new) | Both are `Indexed_context.Make_map`; `SWRR_credit` keyed by `Contract_repr.t` with `Z.t` value, `Selected_bakers` keyed by `Cycle_repr.t` with `Raw_context.consensus_pk FallbackArray.t` value.  No encoding-tax / migration-edge gap beyond F-07 (cache invalidation). |
+
+**Modules deferred** (out-of-scope for this walk, recorded for future):
+
+- `lib_protocol/raw_context.ml` `consensus_pk` representation — read-only consumer of SWRR; no SWRR-specific branches.
+- `lib_protocol/cache_repr.ml` — generic protocol cache primitive; SWRR-specific cache discipline lives in `Swrr_selected_distribution`.
+- `lib_protocol/level_repr.ml`, `round_repr.ml` — input shapes for `get_baker`; conversions covered by trust root.
+
+## Lens 1 — scenario-model summary
+
+Per `policy/DIVERGENCE_POLICY.md §Three-lens framework`, lens-1 is
+policy-mandated as a sub-phase before audit settlement.  This
+section captures the lens-1 walk verdicts for the cont. 63 lens-3
+findings.
+
+### Walk date
+
+2026-05-26 (cont. 64), seeded by cont. 63's lens-3 enumeration.
+
+### Per-finding verdicts
+
+| Finding | Provisional lens-3 reach | Lens-1 verdict | Status flip |
+|---|---|---|---|
+| F-07 | VWS / OBS / GOV → cache divergence | NOT REACHABLE.  Cache is fall-through-on-miss; storage is the source of truth; no adversary capability surfaces a consensus-state effect | open → **triaged** |
+| F-08 | GOV → multi-amendment toggle | REACHABLE in principle via 2 amendments with ≥ 1 cycle separation, but governance-gated + visible in amendment diff + mitigation available via amendment-author discipline | open → **deferred-with-rationale** |
+| F-09 | VWS / OBS at migration | REACHABLE non-adversarially during the bridge window (≤ `consensus_rights_delay` cycles after activation), but no adversary capability changes outcome; behaviour matches alias sampler's domain | **closed-atomic** (cont. 65 — `SWRRSpec.tex §Scope` activation-boundary bullet) |
+
+### Audit-wide observation
+
+No lens-1 walk surfaced a scenario with positive adversary reach.
+The SWRR audit's structural narrowness (single algorithm, no
+monetary value exchange, deterministic output) means most
+abstraction-boundary gaps are either:
+
+- **Performance affordances** (F-07 cache) — transparent to the
+  protocol-state-level conformance proof and conformance-covered
+  implicitly by storage-level diff tests.
+- **Governance surfaces** (F-08 flag toggle) — gated by Tezos's
+  amendment process; mitigation lives in the migration code, not
+  the spec.
+- **Migration boundaries** (F-09 bridge) — one-time events at
+  protocol activation, naturally outside the spec's
+  `is_valid_cycle_entry` domain.
+
+The **reachability-keyed** open findings (F-02 `credit_bound`, F-03
+`no_consecutive_repeats`, F-05 cycle periodicity) dominate the
+remaining audit surface.  Each has been empirically validated at
+millions-of-scenarios scale and is unfalsified on the mainnet
+validator distribution; closure is research-grade Rocq work, not a
+spec defect.
+
+### Settlement check
+
+Per `policy/DIVERGENCE_POLICY.md §Settled milestone`, the audit phase
+settles when every in-scope finding has reached a terminal state.
+Post cont. 64:
+
+- F-01 closed-atomic ✅ terminal
+- F-02 open Hypothesis (empirically validated, axiomfree at D ≤ 3) — research-grade; deferred-with-rationale per `Re-open when:` axiomfree uniform-D closure is contemplated
+- F-03 open Hypothesis (empirically validated) — research-grade; same rationale as F-02
+- F-04 refuted (R-02) ✅ terminal
+- F-05 open structural observation (empirically validated; 65.83 M tick checks / 0 violations) — research-grade
+- F-06 ruled-out route ✅ terminal (recorded for future sessions; not a closure obligation)
+- F-07 triaged ✅ terminal
+- F-08 deferred-with-rationale ✅ terminal
+- F-09 closed-atomic ✅ terminal (cont. 65 — `SWRRSpec.tex §Scope` activation-boundary bullet; PDF rebuilt cleanly)
+
+**Phase 7 audit walk settlement**: **FULLY SETTLED 2026-05-26 cont. 65**.
+All lens-3 findings (F-07 triaged, F-08 deferred-with-rationale, F-09
+closed-atomic) are in terminal state.  The research-grade Hypotheses
+(F-02 `credit_bound`, F-03 `no_consecutive_repeats`, F-05 cycle
+periodicity) are tracked separately as long-running open problems with
+empirical validation, per `policy/DIVERGENCE_POLICY.md §Status enum`
+"deferred-with-rationale" treatment.
 
 ## Refuted candidate properties
 
