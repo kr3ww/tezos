@@ -344,10 +344,6 @@ const TEZOSX_GATEWAY_BASE_COST_MILLIGAS: u64 = 100_000;
 /// TODO(L2-1165): replace with a benchmarked value.
 const TEZOSX_GATEWAY_PER_BYTE_MILLIGAS: u64 = 300;
 
-/// Surcharge when amount > 0 (balance reset after value transfer).
-/// Equivalent to SSTORE non-zero→zero (5,000 EVM gas × 100).
-const VALUE_TRANSFER_SURCHARGE_MILLIGAS: u64 = 500_000;
-
 /// Per user-supplied header validation in %call: byte-level prefix
 /// check against forbidden X-Tezos-* headers plus the subsequent
 /// `HeaderMap` insertion (hash + bucket insert + potential rehash).
@@ -1755,7 +1751,7 @@ mod tests {
         let gas_after_second = ctx.operation_gas().remaining.milligas().unwrap();
 
         let second_call_cost = u64::from(gas_after_first - gas_after_second);
-        let expected_max = 2 * ALIAS_LOOKUP_MILLIGAS + VALUE_TRANSFER_SURCHARGE_MILLIGAS;
+        let expected_max = 2 * ALIAS_LOOKUP_MILLIGAS;
         assert!(
             second_call_cost <= expected_max,
             "Second call consumed {second_call_cost} milligas, expected at most \
