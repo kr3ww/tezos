@@ -34,8 +34,8 @@ use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezlinkAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasHost, HasOperationGas,
-    HasOriginLookup, HasSourcePublicKey,
+    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasHost,
+    HasHostAndOperationGas, HasOperationGas, HasOriginLookup, HasSourcePublicKey,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -201,6 +201,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
               + HasHost<Host>
               + HasContractAccount
               + HasOperationGas
+              + HasHostAndOperationGas<Host>
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>
@@ -1114,6 +1115,7 @@ fn dispatch_crac_call<'a, Host>(
               + HasHost<Host>
               + HasContractAccount
               + HasOperationGas
+              + HasHostAndOperationGas<Host>
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>
@@ -1152,13 +1154,17 @@ where
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
     };
     if !current.0.is_zero() {
-        ctx.operation_gas()
-            .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
-            .map_err(TransferError::OutOfGas)?;
-        let host = ctx.host();
+        let (host, operation_gas) = ctx.host_and_operation_gas();
         account
-            .set_balance(host, &0u64.into())
-            .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
+            .set_balance_metered(operation_gas, host, &0u64.into())
+            .map_err(|e| match e {
+                crate::MeteredStorageError::OutOfGas => {
+                    TransferError::OutOfGas(mir::gas::OutOfGas)
+                }
+                crate::MeteredStorageError::Storage(_) => {
+                    TransferError::FailedToApplyBalanceChanges
+                }
+            })?;
     }
     Ok(response_body)
 }
