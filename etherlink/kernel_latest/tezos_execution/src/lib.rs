@@ -28,6 +28,8 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -1079,6 +1081,49 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
         .encode(ctx.gas())?
         .map_err(|e| OriginationError::MichelineSerializationError(e.to_string()))?;
     Ok((storage, lazy_storage_diff))
+}
+
+/// Error returned by metered durable-store write wrappers.
+///
+/// Two failure modes are kept distinct so callers can map gas
+/// exhaustion to their operation-specific `OutOfGas` variant and
+/// propagate the underlying storage error otherwise.
+#[derive(Debug, thiserror::Error)]
+pub enum MeteredStorageError {
+    #[error("Out of gas while charging durable-store write")]
+    OutOfGas,
+    #[error(transparent)]
+    Storage(#[from] tezos_storage::error::Error),
+}
+
+impl From<mir::gas::OutOfGas> for MeteredStorageError {
+    fn from(_: mir::gas::OutOfGas) -> Self {
+        Self::OutOfGas
+    }
+}
+
+impl From<RuntimeError> for MeteredStorageError {
+    fn from(e: RuntimeError) -> Self {
+        Self::Storage(tezos_storage::error::Error::Runtime(e))
+    }
+}
+
+impl From<tezos_smart_rollup_host::path::PathError> for MeteredStorageError {
+    fn from(e: tezos_smart_rollup_host::path::PathError) -> Self {
+        Self::Storage(tezos_storage::error::Error::from(e))
+    }
+}
+
+/// Metered wrapper around [`StorageV1::store_write_all`].
+pub(crate) fn store_write_all_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    path: &impl Path,
+    bytes: &[u8],
+) -> Result<(), MeteredStorageError> {
+    operation_gas.cast_and_consume_milligas(10)?;
+    host.store_write_all(path, bytes)?;
+    Ok(())
 }
 
 /// Originate a contract: install its code and initial storage, run
