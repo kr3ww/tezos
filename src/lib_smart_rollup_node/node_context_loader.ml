@@ -262,7 +262,6 @@ module For_snapshots = struct
           index_buffer_size = Some index_buffer_size;
           irmin_cache_size = Some irmin_cache_size;
           prefetch_blocks = None;
-          l1_monitor_finalized = false;
           log_kernel_debug = false;
           log_kernel_debug_file = None;
           no_degraded = false;
@@ -388,7 +387,6 @@ module Internal_for_tests = struct
           index_buffer_size = Some index_buffer_size;
           irmin_cache_size = Some irmin_cache_size;
           prefetch_blocks = None;
-          l1_monitor_finalized = false;
           l1_rpc_timeout;
           loop_retry_delay = 10.;
           log_kernel_debug = false;

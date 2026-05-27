@@ -115,7 +115,7 @@ let config_init_command =
              slow_vm_fallback,
              profiling,
              force_etherlink,
-             l1_monitor_finalized ) )
+             _l1_monitor_finalized ) )
          mode
          sc_rollup_address
          operators
@@ -162,7 +162,6 @@ let config_init_command =
           ~commit_on
           ~profiling
           ~force_etherlink
-          ~l1_monitor_finalized
       in
       let config_file = Configuration.config_filename ~data_dir config_file in
       let* () = Configuration.save ~force ~config_file config in
@@ -230,7 +229,7 @@ let legacy_run_command =
              metrics_addr,
              enable_performance_metrics,
              disable_performance_metrics,
-             l1_monitor_finalized ),
+             _l1_monitor_finalized ),
            ( loser_mode,
              reconnection_delay,
              dal_node_endpoint,
@@ -299,7 +298,6 @@ let legacy_run_command =
           ~commit_on
           ~profiling
           ~force_etherlink
-          ~l1_monitor_finalized
       in
       Rollup_node_daemon.run
         ~data_dir
@@ -366,7 +364,7 @@ let run_command =
              enable_performance_metrics,
              disable_performance_metrics,
              loser_mode,
-             l1_monitor_finalized,
+             _l1_monitor_finalized,
              reconnection_delay,
              dal_node_endpoint,
              pre_images_endpoint ),
@@ -437,7 +435,6 @@ let run_command =
           ~commit_on
           ~profiling
           ~force_etherlink
-          ~l1_monitor_finalized
       in
       Rollup_node_daemon.run
         ~data_dir

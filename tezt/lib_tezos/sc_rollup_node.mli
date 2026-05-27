@@ -219,9 +219,6 @@ val base_dir : t -> string
 (** Get the PVM kind of an rollup node *)
 val kind : t -> string
 
-(** Returns if the rollup node only monitors finalized L1 heads. *)
-val monitors_finalized : t -> bool
-
 (** Get the metrics address and port of a node. *)
 val metrics : t -> string * int
 

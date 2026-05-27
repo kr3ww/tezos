@@ -193,9 +193,9 @@ let () =
     | Some {header = {timestamp; _}; _} ->
         Time.Protocol.diff Time.System.(to_protocol @@ now ()) timestamp > 60L
   in
-  let l1_lateness_threshold =
-    if node_ctxt.config.l1_monitor_finalized then 3l else 1l
-  in
+  (* The rollup node now always follows finalized L1 heads, so a few blocks
+     of lag relative to the L1 head is normal. *)
+  let l1_lateness_threshold = 3l in
   let healthy =
     (not degraded) && l1_connection = `Connected
     && l1_blocks_late <= l1_lateness_threshold

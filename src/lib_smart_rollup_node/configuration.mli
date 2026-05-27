@@ -138,7 +138,6 @@ type t = {
   l1_blocks_cache_size : int;
   l2_blocks_cache_size : int;
   prefetch_blocks : int option;
-  l1_monitor_finalized : bool;
   l1_rpc_timeout : float;
   loop_retry_delay : float;
       (** Delay in seconds to retry the main loop and the refutation loop after
@@ -292,9 +291,6 @@ val default_irmin_cache_size : int
    details such as a timestamp, message content, severity level, etc. *)
 val default_index_buffer_size : int
 
-(** Default setting for monitoring finalized heads of L1 node. *)
-val default_l1_monitor_finalized : bool
-
 val default_commit_on_strategy : commit_on_strategy
 
 val string_of_commit_on_strategy : commit_on_strategy -> string
@@ -354,7 +350,6 @@ module Cli : sig
     commit_on:commit_on_strategy option ->
     profiling:bool option ->
     force_etherlink:bool ->
-    l1_monitor_finalized:bool option ->
     t tzresult Lwt.t
 
   val create_or_read_config :
@@ -394,6 +389,5 @@ module Cli : sig
     commit_on:commit_on_strategy option ->
     profiling:bool option ->
     force_etherlink:bool ->
-    l1_monitor_finalized:bool option ->
     t tzresult Lwt.t
 end

@@ -278,13 +278,9 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
           Regression.capture
             (Tezos_regression.replace_variables (JSON.as_string value))) ;
   let* () = maybe_setup_preimages_dir rollup_node kind preimages_dir in
-  let* () =
-    if Sc_rollup_node.monitors_finalized rollup_node then
-      (* For rollup nodes that only monitor finalized blocks we start by baking
-         two blocks so that they can see the origination block. *)
-      repeat 2 (fun () -> Client.bake_for_and_wait tezos_client)
-    else unit
-  in
+  (* Rollup nodes only monitor finalized blocks, so we start by baking two
+     blocks so that they can see the origination block. *)
+  let* () = repeat 2 (fun () -> Client.bake_for_and_wait tezos_client) in
   scenario protocol rollup_node sc_rollup tezos_node tezos_client
 
 (*
@@ -1784,12 +1780,11 @@ let test_advances_state_with_kernel ~title ~boot_sector ~kind ~inbox_file =
     unit
   in
   let* () = Lwt_list.iter_s test_message (read_riscv_test_inbox inbox_file) in
-  if Sc_rollup_node.monitors_finalized sc_rollup_node then
-    (* Allow RISC-V rollup node to see latest messages for regression *)
-    let* () = bake_levels 2 client in
-    let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-    unit
-  else unit
+  (* Allow rollup node to see latest messages for regression (rollup nodes
+     follow finalized heads only). *)
+  let* () = bake_levels 2 client in
+  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
+  unit
 
 let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
     ?boot_sector ~internal ~kind ?preimages_dir ?(node_args = []) =
@@ -1845,11 +1840,9 @@ let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
           in
           Client.bake_for_and_wait client
     in
-    let* () =
-      if Sc_rollup_node.monitors_finalized sc_rollup_node then
-        bake_levels 2 client
-      else unit
-    in
+    (* Rollup nodes follow finalized heads only, so bake two extra blocks
+       before waiting for sync. *)
+    let* () = bake_levels 2 client in
     let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
 
     (* specific per kind PVM checks *)
@@ -6010,7 +6003,6 @@ let test_rpcs ~kind
   (* Head block hash endpoint test *)
   let* level = Node.get_level node in
   let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-  let* l1_block_hash = Client.RPC.call client @@ RPC.get_chain_block_hash () in
   let* l1_finalized_block_hash =
     Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
   in
@@ -6019,12 +6011,9 @@ let test_rpcs ~kind
     @@ Sc_rollup_rpc.get_global_block_hash ()
   in
   let l2_block_hash = JSON.as_string l2_block_hash in
-  if Sc_rollup_node.monitors_finalized sc_rollup_node then
-    Check.((l1_finalized_block_hash = l2_block_hash) string)
-      ~error_msg:"Finalized head on L1 is %L where as head on L2 is %R"
-  else
-    Check.((l1_block_hash = l2_block_hash) string)
-      ~error_msg:"Head on L1 is %L where as on L2 it is %R" ;
+  (* Rollup nodes follow finalized heads only. *)
+  Check.((l1_finalized_block_hash = l2_block_hash) string)
+    ~error_msg:"Finalized head on L1 is %L where as head on L2 is %R" ;
   let* l1_block_hash_5 =
     Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"5" ()
   in

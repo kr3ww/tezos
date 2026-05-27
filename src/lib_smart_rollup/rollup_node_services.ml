@@ -57,11 +57,12 @@
     below for a more detailed explanation.
 *)
 
-(* The [finalized] boolean below is kept in the wire format for backward
-   compatibility with existing RPC clients. Under finalized-only follow,
-   any level the rollup node has observed is finalized by construction, so
-   the field is [true] for any level at or below the node's processed
-   cursor. *)
+(* Deprecated: the [finalized] boolean below is kept in the wire format for
+   backward compatibility with existing RPC clients. Under finalized-only
+   follow, any level the rollup node has observed is finalized by
+   construction, so the field is [true] for any level at or below the
+   node's processed cursor and carries no information. New clients should
+   ignore it. *)
 type message_status =
   | Unknown
   | Pending_batch
@@ -805,6 +806,10 @@ module Encodings = struct
 end
 
 module Arg = struct
+  (* The [`Finalized] selector below (used in URLs as [/global/block/finalized])
+     is deprecated: the rollup node follows finalized L1 heads exclusively, so
+     it always resolves to the same block as [`Head] (URL: [/global/block/head]).
+     New clients should use [`Head] / "head". Kept for backward compatibility. *)
   type block_id =
     [`Head | `Hash of Block_hash.t | `Level of Int32.t | `Finalized | `Cemented]
 
@@ -1022,14 +1027,17 @@ module Global = struct
       ~output:Sc_rollup_block.encoding
       (path / "monitor_blocks")
 
-  (* The rollup node now only processes finalized L1 blocks, so the
-     [monitor_blocks] and [monitor_finalized_blocks] streams emit the same
-     blocks. The [/monitor_finalized_blocks] route and the corresponding
-     service definition are kept for backward compatibility with existing
-     RPC clients. *)
+  (* Deprecated: the rollup node now only processes finalized L1 blocks, so
+     the [monitor_blocks] and [monitor_finalized_blocks] streams emit the
+     same blocks. The [/monitor_finalized_blocks] route and the corresponding
+     service definition are kept as an alias for backward compatibility with
+     existing RPC clients; new clients should use [/monitor_blocks]. *)
   let finalized_block_watcher =
     Tezos_rpc.Service.get_service
-      ~description:"Monitor and streaming the L2 finalized blocks"
+      ~description:
+        "Deprecated: alias for /monitor_blocks. The rollup node follows \
+         finalized L1 heads exclusively, so the two streams emit the same \
+         blocks. Kept for backward compatibility."
       ~query:Tezos_rpc.Query.empty
       ~output:Sc_rollup_block.encoding
       (path / "monitor_finalized_blocks")

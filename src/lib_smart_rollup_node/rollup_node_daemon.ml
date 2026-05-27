@@ -413,9 +413,7 @@ let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
     return_unit
 
 let daemonize state =
-  (* The rollup node now exclusively follows finalized L1 heads. The
-     [l1_monitor_finalized] configuration flag is preserved for backward
-     compatibility but no longer affects this loop. *)
+  (* The rollup node now exclusively follows finalized L1 heads. *)
   Layer1.iter_finalized_heads
     ~name:"daemon"
     state.node_ctxt.l1_ctxt
@@ -879,28 +877,16 @@ let check_and_patch_config (kind : Kind.t) (config : Configuration.t) =
   let open Lwt_result_syntax in
   match kind with
   | Riscv ->
-      (* Force to commit context to disk only on commitments and monitoring of
-         finalized levels. *)
+      (* Force commit on commitments for RISC-V rollups. *)
       let*! () =
         if config.commit_on = Block then
           Daemon_event.riscv_force_commit_strategy ()
         else Lwt.return_unit
       in
-      return {config with l1_monitor_finalized = true; commit_on = Commitment}
+      return {config with commit_on = Commitment}
   | _ ->
-      let*? () =
-        if config.l1_monitor_finalized then
-          (* No reorg so can use any commit to disk strategy *)
-          Ok ()
-        else
-          match config.commit_on with
-          | Block -> Ok ()
-          | Commitment ->
-              error_with
-                "Cannot use a sparse commit on commitment strategy when \
-                 following the head of the L1 chain. Use \
-                 --l1-monitor-finalized or --commit-on block."
-      in
+      (* The rollup node now always follows finalized L1 heads, so any commit
+         strategy is safe. *)
       return config
 
 let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
@@ -1129,7 +1115,6 @@ module Replay = struct
         ~commit_on:None
         ~profiling
         ~force_etherlink:false
-        ~l1_monitor_finalized:None
     in
     let* cleanup = setup_opentelemetry ~data_dir configuration in
     let* node_ctxt =
