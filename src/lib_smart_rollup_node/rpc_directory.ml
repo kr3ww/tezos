@@ -313,15 +313,18 @@ let () =
   @@ fun node_ctxt () () ->
   let open Lwt_syntax in
   let* head = Node_context.last_processed_head_opt node_ctxt in
-  create_block_watcher_service head node_ctxt.global_block_watcher
+  create_block_watcher_service head node_ctxt.block_watcher
 
+(* The rollup node now follows only finalized L1 heads, so the global and
+   finalized block streams are the same. The [finalized_block_watcher] route
+   is kept for backward compatibility and shares the unified watcher. *)
 let () =
   Global_directory.gen_register0
     Rollup_node_services.Global.finalized_block_watcher
   @@ fun node_ctxt () () ->
   let open Lwt_syntax in
   let* finalized = Node_context.get_finalized_head_opt node_ctxt in
-  create_block_watcher_service finalized node_ctxt.finalized_block_watcher
+  create_block_watcher_service finalized node_ctxt.block_watcher
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.block
@@ -683,6 +686,10 @@ let commitment_level_of_inbox_level (node_ctxt : _ Node_context.t) inbox_level =
 
 let inbox_info_of_level (node_ctxt : _ Node_context.t) inbox_level =
   let open Lwt_result_syntax in
+  (* The rollup node now only processes finalized L1 blocks. A level the
+     node has caught up to is therefore finalized; a level above the cursor
+     is not (yet) and the RPC consumer is still expected to wait. The
+     [finalized] field is kept in the wire format for backward compatibility. *)
   let+ finalized_level = Node_context.get_finalized_level node_ctxt in
   let finalized = Compare.Int32.(inbox_level <= finalized_level) in
   let lcc = Reference.get node_ctxt.lcc in

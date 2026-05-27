@@ -66,11 +66,12 @@ val raw_l1_connection : t -> Layer_1.t
 
 (** [start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols cctxt]
     connects to a Tezos node and starts monitoring new heads. One can iterate on
-    the heads by calling {!iter_heads} on its result. [reconnection_delay] gives
-    an initial delay for the reconnection which is used in an exponential
-    backoff. The [name] is used to differentiate events. [l1_blocks_cache_size]
-    is the size of the caches for the blocks and headers. If [protocols] is
-    provided, only heads of these protocols will be monitored. *)
+    the heads by calling {!iter_finalized_heads} on its result.
+    [reconnection_delay] gives an initial delay for the reconnection which is
+    used in an exponential backoff. The [name] is used to differentiate events.
+    [l1_blocks_cache_size] is the size of the caches for the blocks and
+    headers. If [protocols] is provided, only heads of these protocols will be
+    monitored. *)
 val start :
   name:string ->
   reconnection_delay:float ->
@@ -96,18 +97,14 @@ val shutdown : t -> unit Lwt.t
 (** [get_chain_id t] retreives the chain id of the layer 1 chain. *)
 val get_chain_id : t -> Chain_id.t tzresult Lwt.t
 
-(** [iter_heads ?name t f] calls [f] on all new heads appearing in the layer
-    1 chain. In case of a disconnection with the layer 1 node, it reconnects
-    automatically. If [f] returns an error (other than a disconnection) it,
-    [iter_heads] terminates and returns the error. A [name] can be provided to
-    differentiate iterations on the same connection. *)
-val iter_heads :
-  ?name:string -> t -> (header -> unit tzresult Lwt.t) -> unit tzresult Lwt.t
-
-(** [iter_finalized_heads ?name ~prefetch t f] is the same as [iter_heads] but
-    only iterates on blocks that are considered finalized. [prefetch] is a
-    function that is called as soon as a block is seen on L1, even if it's
-    unfinalized, to prefetch it for the next processing call. *)
+(** [iter_finalized_heads ?name ~prefetch t f] calls [f] on each new finalized
+    head appearing in the layer 1 chain. In case of a disconnection with the
+    layer 1 node, it reconnects automatically. If [f] returns an error (other
+    than a disconnection), [iter_finalized_heads] terminates and returns the
+    error. A [name] can be provided to differentiate iterations on the same
+    connection. [prefetch] is called as soon as a block is seen on L1, even
+    while it is still unfinalized, so it can be prefetched for the next
+    processing call. *)
 val iter_finalized_heads :
   ?name:string ->
   prefetch:(t -> head -> unit) ->
@@ -138,14 +135,6 @@ val get_predecessor :
   t ->
   Block_hash.t * int32 ->
   (Block_hash.t * int32) tzresult Lwt.t
-
-val get_tezos_reorg_for_new_head :
-  t ->
-  ?get_old_predecessor:
-    (Block_hash.t * int32 -> (Block_hash.t * int32) tzresult Lwt.t) ->
-  [`Head of Block_hash.t * int32 | `Level of int32] ->
-  Block_hash.t * int32 ->
-  (Block_hash.t * int32) Reorg.t tzresult Lwt.t
 
 (** {2 Helpers } *)
 

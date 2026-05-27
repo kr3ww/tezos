@@ -171,12 +171,6 @@ let cache_shell_header {headers_cache; _} hash header =
 
 let client_context {cctxt; _} = cctxt
 
-let iter_heads ?name l1_ctxt f =
-  iter_heads ?name l1_ctxt.l1
-  @@ fun (hash, {shell = {level; _} as header; _}) ->
-  cache_shell_header l1_ctxt hash header ;
-  f {hash; level; header}
-
 let wait_first l1_ctxt =
   let open Lwt_syntax in
   let+ hash, {shell = {level; _} as header; _} = wait_first l1_ctxt.l1 in
@@ -193,10 +187,6 @@ let get_status l1_ctxt = get_status l1_ctxt.l1
 let get_predecessor_opt ?max_read {l1; _} = get_predecessor_opt ?max_read l1
 
 let get_predecessor ?max_read {l1; _} = get_predecessor ?max_read l1
-
-let get_tezos_reorg_for_new_head {l1; _} ?get_old_predecessor old_head new_head
-    =
-  get_tezos_reorg_for_new_head l1 ?get_old_predecessor old_head new_head
 
 module Internal_for_tests = struct
   let dummy cctxt =
@@ -332,7 +322,9 @@ let already_seen last last_parent hash =
 let iter_finalized_heads ?name ~prefetch l1_ctxt f =
   let last = ref None in
   let last_parent = ref None in
-  iter_heads ?name l1_ctxt @@ fun {hash; level; header; _} ->
+  iter_heads ?name l1_ctxt.l1
+  @@ fun (hash, {shell = {level; _} as header; _}) ->
+  cache_shell_header l1_ctxt hash header ;
   unless (already_seen !last !last_parent hash) @@ fun () ->
   last_parent := !last ;
   last := Some hash ;

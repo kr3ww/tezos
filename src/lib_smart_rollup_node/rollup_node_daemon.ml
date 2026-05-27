@@ -146,7 +146,7 @@ let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
 (* Process a L1 that we have never seen and for which we have processed the
    predecessor. *)
 let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
-    ~finalized (head : Layer1.header) =
+    (head : Layer1.header) =
   let open Lwt_result_syntax in
   let level = head.level in
   Octez_telemetry.Trace.with_tzresult "process_unseen_block" @@ fun scope ->
@@ -248,15 +248,6 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       }
   in
   let* () = Node_context.save_l2_block node_ctxt l2_block in
-  let* () =
-    if finalized then
-      Node_context.set_finalized node_ctxt header.block_hash header.level
-    else (
-      assert (node_ctxt.block_finality_time = 2) ;
-      let finalized_level = Int32.pred predecessor.header.level in
-      let finalized_hash = predecessor.header.predecessor in
-      Node_context.set_finalized node_ctxt finalized_hash finalized_level)
-  in
   let end_timestamp = Time.System.now () in
   let total_time = Ptime.diff end_timestamp start_timestamp in
   let process_time = Ptime.diff end_timestamp fetch_timestamp in
@@ -265,7 +256,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       Metrics.Inbox.set_total_time total_time) ;
   return l2_block
 
-let rec process_l1_block ({node_ctxt; _} as state) ~catching_up ~finalized
+let rec process_l1_block ({node_ctxt; _} as state) ~catching_up
     (head : Layer1.header) =
   let open Lwt_result_syntax in
   if is_before_origination node_ctxt head then return `Nothing
@@ -279,21 +270,14 @@ let rec process_l1_block ({node_ctxt; _} as state) ~catching_up ~finalized
         (* New head *)
         let*! () = Daemon_event.head_processing head.hash head.level in
         let* predecessor = Node_context.get_predecessor_header node_ctxt head in
-        let* () =
-          update_l2_chain
-            state
-            ~catching_up:true
-            ~recurse_pred:true
-            ~finalized
-            predecessor
-        in
+        let* () = update_l2_chain state ~catching_up:true predecessor in
         let* l2_head =
-          process_unseen_head state ~catching_up ~predecessor ~finalized head
+          process_unseen_head state ~catching_up ~predecessor head
         in
         return (`New l2_head)
 
 and update_l2_chain ({node_ctxt; _} as state) ~catching_up
-    ?(recurse_pred = false) ~finalized (head : Layer1.header) =
+    (head : Layer1.header) =
   let open Lwt_result_syntax in
   let start_timestamp = Time.System.now () in
   let* () =
@@ -301,29 +285,18 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
       node_ctxt
       {Layer1.hash = head.hash; level = head.level}
   in
-  let* done_ = process_l1_block state ~catching_up ~finalized head in
+  let* done_ = process_l1_block state ~catching_up head in
   match done_ with
   | `Nothing -> return_unit
-  | `Already_processed l2_block ->
+  | `Already_processed _l2_block ->
       Metrics.wrap (fun () ->
           Metrics.Inbox.set_fetch_time Ptime.Span.zero ;
           Metrics.Inbox.set_process_time Ptime.Span.zero ;
           Metrics.Inbox.set_total_time Ptime.Span.zero) ;
-      if recurse_pred then
-        (* We are calling update_l2_chain recursively to ensure we have handled
-           the predecessor. In this case, we don't update the head or notify the
-           block. *)
-        return_unit
-      else
-        (* Reorg (reproposal) of a block already handled *)
-        (* TODO: https://gitlab.com/tezos/tezos/-/issues/7731
-           This just overwrites the outbox messages with the correct ones for
-           the level but we need to properly handle reorgs in the storage. *)
-        let* ctxt = context_of_block ~set_current:true state head in
-        let* () =
-          register_outbox_messages state.plugin node_ctxt ctxt head.level
-        in
-        Node_context.set_l2_head node_ctxt l2_block
+      (* The rollup node only follows finalized heads, so blocks cannot be
+         re-proposed under a different finalized history. Both predecessor-walk
+         duplicates and top-level head duplicates are no-ops. *)
+      return_unit
   | `New l2_block ->
       let* () = Node_context.set_l2_head node_ctxt l2_block in
       let stop_timestamp = Time.System.now () in
@@ -334,12 +307,12 @@ and update_l2_chain ({node_ctxt; _} as state) ~catching_up
       let* () = Node_context.gc node_ctxt ~level:head.level in
       return_unit
 
-let update_l2_chain state ~catching_up ~finalized head =
+let update_l2_chain state ~catching_up head =
   Lwt_lock_file.with_lock
     ~when_locked:`Block
     ~filename:
       (Node_context.processing_lockfile_path ~data_dir:state.node_ctxt.data_dir)
-  @@ fun () -> update_l2_chain state ~catching_up ~finalized head
+  @@ fun () -> update_l2_chain state ~catching_up head
 
 let missing_data_error trace =
   TzTrace.fold
@@ -381,10 +354,9 @@ let notify_synchronization (node_ctxt : _ Node_context.t) head_level =
       notify_synchronized node_ctxt
   | Some _ -> ()
 
-(* [on_layer_1_head node_ctxt head] processes a new head from the L1. It
-   also processes any missing blocks that were not processed. *)
-let on_layer_1_head ({node_ctxt; _} as state) ~finalized (head : Layer1.header)
-    =
+(* [on_layer_1_head node_ctxt head] processes a new finalized head from the L1.
+   It also processes any missing blocks that were not processed. *)
+let on_layer_1_head ({node_ctxt; _} as state) (head : Layer1.header) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.with_tzresult "on_layer1_head" @@ fun scope ->
   Opentelemetry.Scope.add_attrs scope (fun () ->
@@ -393,32 +365,19 @@ let on_layer_1_head ({node_ctxt; _} as state) ~finalized (head : Layer1.header)
         ("rollup_node.block_level", `Int (Int32.to_int head.level));
       ]) ;
   let* old_head = Node_context.last_processed_head_opt node_ctxt in
-  let old_head, old_level =
+  let old_level =
     match old_head with
-    | Some h ->
-        ( `Head Layer1.{hash = h.header.block_hash; level = h.header.level},
-          h.header.level )
+    | Some h -> h.header.level
     | None ->
         (* if no head has been processed yet, we want to handle all blocks
            since, and including, the rollup origination. *)
-        let origination_level = node_ctxt.genesis_info.level in
-        let l = Int32.pred origination_level in
-        (`Level l, l)
+        Int32.pred node_ctxt.genesis_info.level
   in
-  (* When the L1 head is behind our last processed level, check if it is
-     on the same chain. If so, there is nothing to do — the L1 is just
-     catching up (e.g. it was recently bootstrapped). This avoids an
-     expensive O(distance) reorg computation that would produce an empty
-     new_chain anyway. *)
-  let* l1_same_chain_but_behind =
-    if head.level < old_level then
-      let* stored_hash = Node_context.hash_of_level_opt node_ctxt head.level in
-      match stored_hash with
-      | Some h when Block_hash.(h = head.hash) -> return_true
-      | _ -> return_false
-    else return_false
-  in
-  if l1_same_chain_but_behind then
+  if head.level <= old_level then
+    (* The rollup node follows only finalized heads, which advance
+       monotonically. A head at or below our last processed level can only
+       be the same block re-delivered (e.g. on a freshly restarted L1
+       monitor); there is nothing to do. *)
     let*! () =
       Daemon_event.l1_behind ~l1_level:head.level ~l2_level:old_level
     in
@@ -430,73 +389,40 @@ let on_layer_1_head ({node_ctxt; _} as state) ~finalized (head : Layer1.header)
       else Lwt.return_unit
     in
     let stripped_head = Layer1.head_of_header head in
-    let*! reorg =
-      Node_context.get_tezos_reorg_for_new_head node_ctxt old_head stripped_head
-    in
-    let*? reorg = report_missing_data reorg in
-    let*! () = Daemon_event.reorg reorg.old_chain in
-    (* NOTE (reorg rollback): no state is rolled back here for [reorg.old_chain].
-       This is currently safe because all observable side effects of head
-       processing — published commitments, cementations, refutation moves,
-       and the tick state caches consulted during dissection — are gated on
-       Tenderbake-finalized levels (see [Publisher.missing_commitments] and
-       the invariant on [Interpreter.global_tick_state_cache]). Tenderbake
-       finality cannot be reorged, so processed state covering finalized
-       levels is never stale after a reorg.
-
-       If you add state that depends on a *non-finalized* head being on the
-       canonical chain (anything not finality-gated), this is the place to
-       revert it for the blocks in [reorg.old_chain]. See
-       https://gitlab.com/tezos/tezos/-/issues/3348. *)
-    let*! () = Daemon_event.processing_heads_iteration reorg.new_chain in
-    let get_header Layer1.{hash; level} =
-      if Block_hash.equal hash head.hash then return head
-      else
-        let+ header = Layer1.fetch_tezos_shell_header node_ctxt.l1_ctxt hash in
-        {Layer1.hash; level; header}
-    in
-    let new_chain_prefetching =
-      Layer1.make_prefetching_schedule node_ctxt.l1_ctxt reorg.new_chain
-    in
-    let* () =
-      List.iter_es
-        (fun (block, to_prefetch) ->
-          let module Plugin = (val state.plugin) in
-          Octez_telemetry.Trace.with_tzresult "process_block" @@ fun _ ->
-          Plugin.Layer1_helpers.prefetch_tezos_blocks
-            node_ctxt.l1_ctxt
-            to_prefetch ;
-          let* header = get_header block in
-          let catching_up = block.level < head.level in
-          update_l2_chain state ~catching_up ~finalized header)
-        new_chain_prefetching
-    in
+    (* With finalized-only follow there is no alternative chain to undo; we
+       process the new head directly. [update_l2_chain] walks predecessors
+       recursively to catch up any blocks that were missed (e.g. while the
+       node was offline). *)
+    let*! () = Daemon_event.processing_heads_iteration [stripped_head] in
+    let module Plugin = (val state.plugin) in
+    Octez_telemetry.Trace.with_tzresult "process_block" @@ fun _ ->
+    Plugin.Layer1_helpers.prefetch_tezos_blocks
+      node_ctxt.l1_ctxt
+      [stripped_head] ;
+    let* () = update_l2_chain state ~catching_up:false head in
     notify_synchronization node_ctxt head.level ;
     let* () = Publisher.publish_commitments () in
     let* () = Publisher.cement_commitments () in
     let* () = Outbox_execution.publish_executable_messages node_ctxt in
-    let*! () = Daemon_event.new_heads_processed reorg.new_chain in
+    let*! () = Daemon_event.new_heads_processed [stripped_head] in
     let* () = Batcher.produce_batches () in
     let* () = Dal_injection_queue.produce_dal_slots ~level:head.level in
     let*! () = Injector.inject ~header:head.header () in
-    let*! () = Daemon_event.new_heads_side_process_finished reorg.new_chain in
+    let*! () = Daemon_event.new_heads_side_process_finished [stripped_head] in
     Reference.set node_ctxt.degraded false ;
     return_unit
 
 let daemonize state =
-  if state.configuration.l1_monitor_finalized then
-    Layer1.iter_finalized_heads
-      ~name:"daemon"
-      state.node_ctxt.l1_ctxt
-      (on_layer_1_head ~finalized:true state)
-      ~prefetch:(fun l1_ctxt head ->
-        let module Plugin = (val state.plugin) in
-        Plugin.Layer1_helpers.prefetch_tezos_blocks l1_ctxt [head])
-  else
-    Layer1.iter_heads
-      ~name:"daemon"
-      state.node_ctxt.l1_ctxt
-      (on_layer_1_head ~finalized:false state)
+  (* The rollup node now exclusively follows finalized L1 heads. The
+     [l1_monitor_finalized] configuration flag is preserved for backward
+     compatibility but no longer affects this loop. *)
+  Layer1.iter_finalized_heads
+    ~name:"daemon"
+    state.node_ctxt.l1_ctxt
+    (on_layer_1_head state)
+    ~prefetch:(fun l1_ctxt head ->
+      let module Plugin = (val state.plugin) in
+      Plugin.Layer1_helpers.prefetch_tezos_blocks l1_ctxt [head])
 
 let simple_refutation_loop head =
   Refutation_coordinator.process (Layer1.head_of_header head)
@@ -538,10 +464,13 @@ let rec refutation_daemon ?(restart = false) state =
         Lwt_unix.sleep state.node_ctxt.config.loop_retry_delay
       else Lwt.return_unit
     in
-    Layer1.iter_heads
+    Layer1.iter_finalized_heads
       ~name:"refutation"
       state.node_ctxt.l1_ctxt
       (refutation_loop state)
+      ~prefetch:(fun l1_ctxt head ->
+        let module Plugin = (val state.plugin) in
+        Plugin.Layer1_helpers.prefetch_tezos_blocks l1_ctxt [head])
   in
   dont_wait (loop ~restart) on_error (fun e -> on_error [Exn e])
 

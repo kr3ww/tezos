@@ -117,8 +117,7 @@ type 'a t = {
   kernel_debug_logger : debug_logger;
   finaliser : unit -> unit Lwt.t;
   current_protocol : current_protocol Reference.rw;
-  global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
-  finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
+  block_watcher : Sc_rollup_block.t Lwt_watcher.input;
   sync : sync_info;
 }
   constraint 'a = < store : 'store ; context : 'context >
@@ -280,14 +279,16 @@ let notify_processed_tezos_level node_ctxt level =
 
 let set_l2_head node_ctxt (head : Sc_rollup_block.t) =
   let open Lwt_result_syntax in
+  (* The rollup node follows only finalized L1 heads, so the L2 head and the
+     finalized L2 head are the same cursor. *)
   let+ () =
-    Store.State.L2_head.set
+    Store.State.Finalized_level.set
       node_ctxt.store
       (head.header.block_hash, head.header.level)
   in
   notify_processed_tezos_level node_ctxt head.header.level ;
   Metrics.wrap (fun () -> Metrics.Inbox.set_head_level head.header.level) ;
-  Lwt_watcher.notify node_ctxt.global_block_watcher head
+  Lwt_watcher.notify node_ctxt.block_watcher head
 
 let is_processed {store; _} head =
   let open Lwt_result_syntax in
@@ -324,20 +325,15 @@ let get_l2_block_by_level node_ctxt level =
   | None -> failwith "Could not retrieve L2 block for level %ld" level
   | Some block -> return block
 
-let set_finalized node_ctxt hash level =
-  let open Lwt_result_syntax in
-  let* () = Store.State.Finalized_level.set node_ctxt.store (hash, level) in
-  let+ finalized_block = find_l2_block node_ctxt hash in
-  Option.iter
-    (Lwt_watcher.notify node_ctxt.finalized_block_watcher)
-    finalized_block
-
 let get_finalized_level {store; _} =
   let open Lwt_result_syntax in
   let+ f = Store.State.Finalized_level.get store in
   match f with None -> 0l | Some (_h, l) -> l
 
-let get_finalized_head_opt {store; _} = Store.L2_blocks.find_finalized store
+(* With finalized-only follow, the finalized head and the last processed head
+   are the same cursor. This function is preserved for backward compatibility
+   of consumers (e.g. RPC) and delegates to {!last_processed_head_opt}. *)
+let get_finalized_head_opt = last_processed_head_opt
 
 let head_of_block_level (hash, level) = {Layer1.hash; level}
 
@@ -371,22 +367,6 @@ let header_of_hash node_ctxt hash =
 
 let header_of_head node_ctxt Layer1.{hash; level = _} =
   header_of_hash node_ctxt hash
-
-let get_tezos_reorg_for_new_head node_ctxt old_head new_head =
-  let open Lwt_result_syntax in
-  let old_head =
-    match old_head with
-    | `Level l -> `Level l
-    | `Head Layer1.{hash; level} -> `Head (hash, level)
-  in
-  let+ reorg =
-    Layer1.get_tezos_reorg_for_new_head
-      node_ctxt.l1_ctxt
-      ~get_old_predecessor:(get_predecessor node_ctxt)
-      old_head
-      (block_level_of_head new_head)
-  in
-  Reorg.map head_of_block_level reorg
 
 let get_predecessor_opt node_ctxt head =
   let open Lwt_result_syntax in

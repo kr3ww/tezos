@@ -68,7 +68,7 @@ let maybe_reset_to_last_committed_context ~data_dir =
   let* store = Store.init Read_write ~data_dir in
   Lwt.finalize
     (fun () ->
-      let* head = Store.State.L2_head.get store in
+      let* head = Store.State.Finalized_level.get store in
       let* last_committed =
         Store.L2_blocks.find_last_committed_hash_level store
       in
@@ -140,8 +140,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       configuration
       Event.kernel_debug
   in
-  let global_block_watcher = Lwt_watcher.create_input () in
-  let finalized_block_watcher = Lwt_watcher.create_input () in
+  let block_watcher = Lwt_watcher.create_input () in
   let private_info =
     Option.map
       (fun (message_index, outbox_level) ->
@@ -186,8 +185,7 @@ let init (cctxt : #Client_context.full) ~data_dir ~irmin_cache_size
       kernel_debug_logger;
       finaliser = kernel_debug_finaliser;
       current_protocol = Reference.new_ current_protocol;
-      global_block_watcher;
-      finalized_block_watcher;
+      block_watcher;
       sync;
     }
   in
@@ -303,8 +301,7 @@ module For_snapshots = struct
     let*! lockfile =
       Lwt_unix.openfile (Filename.temp_file "lock" "") [] 0o644
     in
-    let global_block_watcher = Lwt_watcher.create_input () in
-    let finalized_block_watcher = Lwt_watcher.create_input () in
+    let block_watcher = Lwt_watcher.create_input () in
     let sync = create_sync_info () in
     let*? unsafe_patches =
       Pvm_patches.make
@@ -339,8 +336,7 @@ module For_snapshots = struct
         kernel_debug_logger = (fun _ -> Lwt.return_unit);
         finaliser = Lwt.return;
         current_protocol = Reference.new_ current_protocol;
-        global_block_watcher;
-        finalized_block_watcher;
+        block_watcher;
         sync;
       }
 end
@@ -438,8 +434,7 @@ module Internal_for_tests = struct
             };
         ]
     in
-    let global_block_watcher = Lwt_watcher.create_input () in
-    let finalized_block_watcher = Lwt_watcher.create_input () in
+    let block_watcher = Lwt_watcher.create_input () in
     let sync = create_sync_info () in
     let*? unsafe_patches = Pvm_patches.make kind rollup_address [] in
     return
@@ -464,8 +459,7 @@ module Internal_for_tests = struct
         context;
         kernel_debug_logger = Event.kernel_debug;
         finaliser = (fun () -> Lwt.return_unit);
-        global_block_watcher;
-        finalized_block_watcher;
+        block_watcher;
         sync;
       }
 

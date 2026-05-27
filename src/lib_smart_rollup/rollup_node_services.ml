@@ -57,6 +57,11 @@
     below for a more detailed explanation.
 *)
 
+(* The [finalized] boolean below is kept in the wire format for backward
+   compatibility with existing RPC clients. Under finalized-only follow,
+   any level the rollup node has observed is finalized by construction, so
+   the field is [true] for any level at or below the node's processed
+   cursor. *)
 type message_status =
   | Unknown
   | Pending_batch
@@ -1017,6 +1022,11 @@ module Global = struct
       ~output:Sc_rollup_block.encoding
       (path / "monitor_blocks")
 
+  (* The rollup node now only processes finalized L1 blocks, so the
+     [monitor_blocks] and [monitor_finalized_blocks] streams emit the same
+     blocks. The [/monitor_finalized_blocks] route and the corresponding
+     service definition are kept for backward compatibility with existing
+     RPC clients. *)
   let finalized_block_watcher =
     Tezos_rpc.Service.get_service
       ~description:"Monitor and streaming the L2 finalized blocks"

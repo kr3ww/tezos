@@ -63,16 +63,6 @@ module Simple = struct
       ("hash", Block_hash.encoding)
       ("level", Data_encoding.int32)
 
-  let reorg =
-    declare_3
-      ~section
-      ~name:"smart_rollup_node_daemon_reorg"
-      ~msg:"Reorg of {number} blocks from level {from} to level {to}"
-      ~level:Notice
-      ("number", Data_encoding.int31)
-      ("from", Data_encoding.int32)
-      ("to", Data_encoding.int32)
-
   let l1_behind =
     declare_2
       ~section
@@ -271,10 +261,6 @@ let new_heads_iteration event = function
 
 let processing_heads_iteration =
   new_heads_iteration Simple.processing_heads_iteration
-
-let reorg = function
-  | [] -> Lwt.return_unit
-  | blocks -> new_heads_iteration Simple.reorg blocks
 
 let new_heads_processed = new_heads_iteration Simple.new_heads_processed
 
