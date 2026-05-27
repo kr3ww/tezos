@@ -564,6 +564,18 @@ pub trait HasOperationGas {
     fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas;
 }
 
+/// Atomically expose `host` and `operation_gas` as disjoint borrows.
+/// Useful when a single call (e.g. a metered storage setter) must
+/// receive both at once; the separate [`HasHost::host`] and
+/// [`HasOperationGas::operation_gas`] methods each take
+/// `&mut self`, so calling them sequentially conflicts with the
+/// borrow checker.
+pub trait HasHostAndOperationGas<Host> {
+    fn host_and_operation_gas(
+        &mut self,
+    ) -> (&mut Host, &mut crate::gas::TezlinkOperationGas);
+}
+
 pub trait HasSourcePublicKey {
     fn source_public_key(&self) -> &[u8];
 }
@@ -685,6 +697,16 @@ impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasOperationGa
 {
     fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas {
         self.tc_ctx.operation_gas
+    }
+}
+
+impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
+    HasHostAndOperationGas<Host> for Ctx<'_, '_, Host, C, R>
+{
+    fn host_and_operation_gas(
+        &mut self,
+    ) -> (&mut Host, &mut crate::gas::TezlinkOperationGas) {
+        (self.tc_ctx.host, self.tc_ctx.operation_gas)
     }
 }
 
@@ -2341,6 +2363,16 @@ pub(crate) mod mock {
     {
         fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas {
             &mut self.operation_gas
+        }
+    }
+
+    impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry>
+        HasHostAndOperationGas<Host> for MockCtx<'h, 'j, 'r, Host, R>
+    {
+        fn host_and_operation_gas(
+            &mut self,
+        ) -> (&mut Host, &mut crate::gas::TezlinkOperationGas) {
+            (self.host, &mut self.operation_gas)
         }
     }
 
