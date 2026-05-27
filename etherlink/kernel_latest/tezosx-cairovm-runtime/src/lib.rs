@@ -19,37 +19,24 @@ use cairovm_verifier::{
 };
 
 /// The concrete CairoVM service runtime (D9 option C — a concrete type, not a
-/// `RuntimeId` peer).
-///
-/// Holds the **configurable** verifier parameters (D12, FR-023); `Default` uses
-/// TzEL's 96-bit profile but a deployment can pin a different security target.
+/// `RuntimeId` peer). Stateless: profiles are resolved per call against the governed
+/// registry (D13), nothing is held on the runtime.
 #[derive(Default)]
-pub struct CairoVMRuntime {
-    params: VerifierParams,
-}
+pub struct CairoVMRuntime;
 
 impl CairoVMRuntime {
-    /// Build a runtime with explicit (configured) verifier parameters.
-    pub fn with_params(params: VerifierParams) -> Self {
-        Self { params }
-    }
-
     /// The host string this runtime answers to (gateway service-host branch).
     pub fn host(&self) -> &'static str {
         "cairovm"
     }
 
-    /// Resolve a consumer-selected `profile` to its pinned params (D13, GR-7).
-    ///
-    /// The profile comes from a *trusted* source (default or the consumer's
-    /// trusted code), never from the prover. v1 ships a single profile: `None`
-    /// or `ProfileId::DEFAULT` → the pinned default; any other id → error
-    /// (the multi-entry registry is post-v1).
-    fn resolve_profile(&self, profile: Option<ProfileId>) -> Result<&VerifierParams, VerifyError> {
-        match profile {
-            None | Some(ProfileId::DEFAULT) => Ok(&self.params),
-            Some(_) => Err(VerifyError::UnknownProfile),
-        }
+    /// Resolve a consumer-selected `profile` to its pinned params via the governed
+    /// registry (D13, GR-7). The profile comes from a *trusted* source (default or the
+    /// consumer's trusted code), never from the prover. `None` → `DEFAULT`; an id
+    /// outside the registry → `UnknownProfile`.
+    fn resolve_profile(&self, profile: Option<ProfileId>) -> Result<VerifierParams, VerifyError> {
+        cairovm_verifier::profile(profile.unwrap_or(ProfileId::DEFAULT))
+            .ok_or(VerifyError::UnknownProfile)
     }
 
     /// Render an accept/reject verdict for a parsed verify request.
@@ -66,7 +53,7 @@ impl CairoVMRuntime {
         profile: Option<ProfileId>,
     ) -> Result<(), VerifyError> {
         let params = self.resolve_profile(profile)?;
-        verify(program_hash, public_inputs, proof, params)
+        verify(program_hash, public_inputs, proof, &params)
     }
 }
 

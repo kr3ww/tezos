@@ -161,9 +161,10 @@ fn cairovm_service_verdict(
     if !value_is_zero {
         return Some(Err("cairovm: verification carries no value".into()));
     }
-    // Parse + verify the inline envelope `[program_hash:32][proof]` under the default
-    // profile (D13; profile selection is a later envelope extension). Model A carriage.
-    match cairovm_verifier::verify_envelope(body, &cairovm_verifier::VerifierParams::default()) {
+    // Parse + verify the inline envelope `[program_hash:32][profile_id:4][proof]`
+    // (Model A carriage). The profile is the consumer's choice, resolved against the
+    // governed registry inside verify_envelope (D13, GR-7).
+    match cairovm_verifier::verify_envelope(body) {
         Ok(()) => Some(Ok(vec![1u8])), // accept (0x01)
         Err(e) => Some(Err(format!("cairovm: {e}"))),
     }
@@ -968,6 +969,26 @@ mod tests {
         // and the closed RuntimeId set still excludes cairovm (why the service
         // branch sits BEFORE from_host).
         assert_eq!(RuntimeId::from_host("cairovm"), None);
+    }
+
+    #[test]
+    fn test_cairovm_gateway_accepts_real_proof() {
+        // EVM gateway end-to-end with the real ~1.3 MB fixture proof carried inline
+        // (Model A): envelope = [program_hash][profile_id=HIGH][proof] → accept (0x01).
+        // The fixture sits at the HIGH (~166-bit) profile; selecting it verifies.
+        let raw = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/all_opcode_components_proof.bin"
+        ))
+        .expect("read fixture proof");
+        let ph = cairovm_verifier::program_hash_of_proof(&raw).expect("program hash");
+        let mut body = ph.0.to_vec();
+        body.extend_from_slice(&cairovm_verifier::ProfileId::HIGH.0.to_le_bytes());
+        body.extend_from_slice(&raw);
+        assert_eq!(
+            cairovm_service_verdict(Some("cairovm"), true, &body),
+            Some(Ok(vec![1u8]))
+        );
     }
 
     #[test]

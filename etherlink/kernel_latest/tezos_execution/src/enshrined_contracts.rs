@@ -1123,9 +1123,10 @@ fn cairovm_verify_dispatch(amount: i64, body: &[u8]) -> Result<Vec<u8>, CracErro
             "cairovm: verification carries no value".into(),
         )));
     }
-    // Parse + verify the inline envelope `[program_hash:32][proof]` under the default
-    // profile (D13; profile selection is a later envelope extension). Model A carriage.
-    match cairovm_verifier::verify_envelope(body, &cairovm_verifier::VerifierParams::default()) {
+    // Parse + verify the inline envelope `[program_hash:32][profile_id:4][proof]`
+    // (Model A carriage). The profile is the consumer's choice, resolved against the
+    // governed registry inside verify_envelope (D13, GR-7).
+    match cairovm_verifier::verify_envelope(body) {
         Ok(()) => Ok(vec![1u8]), // accept (0x01)
         Err(e) => Err(CracError::Operation(TransferError::GatewayError(format!(
             "cairovm: {e}"

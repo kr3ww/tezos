@@ -19,7 +19,10 @@ use thiserror::Error;
 
 pub mod cairo;
 pub mod dal;
-pub use cairo::{verify_cairo_proof, verify_envelope, verify_proof_bytes, verify_proof_ref};
+pub use cairo::{
+    program_hash_of_proof, verify_cairo_proof, verify_envelope, verify_proof_bytes,
+    verify_proof_ref,
+};
 pub use dal::{DalPageReader, DalProofRef};
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
@@ -102,8 +105,34 @@ impl Default for VerifierParams {
 pub struct ProfileId(pub u32);
 
 impl ProfileId {
-    /// The pinned default profile (TzEL's 96-bit), used when a caller selects none.
+    /// The pinned default profile (TzEL's 96-bit conjectured), used when a caller
+    /// selects none.
     pub const DEFAULT: ProfileId = ProfileId(0);
+    /// A higher-security profile (~166-bit conjectured: `pow26 + log_blowup(2)*q70`).
+    pub const HIGH: ProfileId = ProfileId(1);
+}
+
+/// The governed registry of vetted verification profiles (D13). The consumer selects
+/// one by id (from a *trusted* source — GR-7); unknown ids are rejected. v1 ships two
+/// entries; adding a profile is a governed change. Each is comparable on soundness
+/// bits at a fixed regime (D12), and all sit at/above the floor.
+pub fn profile(id: ProfileId) -> Option<VerifierParams> {
+    match id {
+        // 0 — TzEL's 96-bit conjectured default (pow26 + log_blowup(2)*q35).
+        ProfileId::DEFAULT => Some(VerifierParams::default()),
+        // 1 — higher-security (~166-bit conjectured: pow26 + log_blowup(2)*q70).
+        ProfileId::HIGH => Some(VerifierParams {
+            fri: FriParams {
+                n_queries: 70,
+                log_blowup_factor: 2,
+                pow_bits: 26,
+                log_last_layer_degree_bound: 0,
+                fold_step: 3,
+            },
+            lifting_log_size: 22,
+        }),
+        _ => None,
+    }
 }
 
 /// Why a verification failed. A reject MUST map to a NAC revert (FR-004, SC-003).

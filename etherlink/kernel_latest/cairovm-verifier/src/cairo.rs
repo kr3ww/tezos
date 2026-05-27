@@ -29,7 +29,7 @@ use stwo::core::fields::m31::M31;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sM31MerkleHasher;
 
-use crate::{ProgramHash, VerifierParams, VerifyError};
+use crate::{profile, ProfileId, ProgramHash, VerifierParams, VerifyError};
 
 type Hasher = Blake2sM31MerkleHasher;
 
@@ -56,16 +56,28 @@ pub fn verify_proof_bytes(
 }
 
 /// Inline-envelope verify entry (Model A, v1) — the canonical gateway path. The
-/// request body is `[program_hash: 32 bytes] || [proof bytes]` (the proof rides in
-/// the operation; FR-019 Model A). Parse it and verify the proof under `params`,
+/// request body is `[program_hash: 32 bytes] || [profile_id: u32 LE, 4 bytes] || [proof]`
+/// (the proof rides in the operation; FR-019 Model A). The `profile_id` is the
+/// consumer's choice from a *trusted* source (GR-7), resolved against the governed
+/// registry (D13); unknown ids reject. Then verify the proof under that profile,
 /// binding it to the carried program hash (GR-2/GR-3). Used by both gateway sides.
-pub fn verify_envelope(body: &[u8], params: &VerifierParams) -> Result<(), VerifyError> {
-    if body.len() < 32 {
+pub fn verify_envelope(body: &[u8]) -> Result<(), VerifyError> {
+    if body.len() < 36 {
         return Err(VerifyError::Malformed);
     }
     let mut program_hash = [0u8; 32];
     program_hash.copy_from_slice(&body[..32]);
-    verify_proof_bytes(&ProgramHash(program_hash), &body[32..], params)
+    let profile_id = ProfileId(u32::from_le_bytes([body[32], body[33], body[34], body[35]]));
+    let params = profile(profile_id).ok_or(VerifyError::UnknownProfile)?;
+    verify_proof_bytes(&ProgramHash(program_hash), &body[36..], &params)
+}
+
+/// Compute the program identity a serialized proof commits to (blake2s of the program
+/// memory section). Lets a consumer/test derive the hash to pin in the envelope (GR-2).
+pub fn program_hash_of_proof(proof_bytes: &[u8]) -> Result<ProgramHash, VerifyError> {
+    let proof = deserialize_proof(proof_bytes)?;
+    let vo = get_verification_output(&proof.claim.public_data.public_memory);
+    Ok(ProgramHash(vo.program_hash.to_bytes_be()))
 }
 
 /// DAL verify entry — **Model B (deferred, not v1)**: reassemble the proof blob from
@@ -285,8 +297,8 @@ mod tests {
         );
     }
 
-    /// The inline gateway envelope `[program_hash || proof]` for the fixture.
-    fn fixture_envelope() -> Vec<u8> {
+    /// The inline gateway envelope `[program_hash || profile_id(LE) || proof]`.
+    fn fixture_envelope(profile_id: ProfileId) -> Vec<u8> {
         let raw = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/data/all_opcode_components_proof.bin"
@@ -294,30 +306,37 @@ mod tests {
         .expect("read fixture");
         let ph = fixture_program_hash(&load_fixture());
         let mut body = ph.0.to_vec();
+        body.extend_from_slice(&profile_id.0.to_le_bytes());
         body.extend_from_slice(&raw);
         body
     }
 
     #[test]
-    fn verify_envelope_accepts_real_proof() {
-        // The full v1 inline gateway path end-to-end, under the matching profile.
-        assert_eq!(verify_envelope(&fixture_envelope(), &fixture_params()), Ok(()));
+    fn verify_envelope_accepts_real_proof_under_high_profile() {
+        // The fixture proof sits at the HIGH (~166-bit) profile; selecting it → accept.
+        // Full v1 inline gateway path end-to-end (parse + registry-resolve + verify).
+        assert_eq!(verify_envelope(&fixture_envelope(ProfileId::HIGH)), Ok(()));
     }
 
     #[test]
-    fn verify_envelope_rejects_under_wrong_profile() {
-        // Same envelope under the default (TzEL-96) profile → GR-3 ProfileMismatch.
+    fn verify_envelope_rejects_under_default_profile() {
+        // Same envelope under the DEFAULT (96-bit) profile → GR-3 ProfileMismatch.
         assert_eq!(
-            verify_envelope(&fixture_envelope(), &VerifierParams::default()),
+            verify_envelope(&fixture_envelope(ProfileId::DEFAULT)),
             Err(VerifyError::ProfileMismatch)
         );
     }
 
     #[test]
-    fn verify_envelope_rejects_short_body() {
+    fn verify_envelope_rejects_unknown_profile() {
         assert_eq!(
-            verify_envelope(&[1, 2, 3], &fixture_params()),
-            Err(VerifyError::Malformed)
+            verify_envelope(&fixture_envelope(ProfileId(99))),
+            Err(VerifyError::UnknownProfile)
         );
+    }
+
+    #[test]
+    fn verify_envelope_rejects_short_body() {
+        assert_eq!(verify_envelope(&[1, 2, 3]), Err(VerifyError::Malformed));
     }
 }
