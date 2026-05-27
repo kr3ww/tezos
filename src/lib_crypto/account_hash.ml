@@ -59,6 +59,20 @@ struct
     | _ -> None
 end
 
+(* WARNING: the storage path built below (algorithm prefix + hex of the key)
+   MUST stay byte-for-byte identical to the [Public_key_hash] module in
+   [src/proto_alpha/lib_protocol/storage.ml], which indexes consensus keys.
+   That module is the unchanged remnant of the single module that used to index
+   both accounts and consensus keys before accounts moved here. The account-keyed
+   storages (e.g. [Storage.Delegates], [Pending_denunciations], [Slashed_deposits],
+   [Stake.Staking_balance]) keep their subtree names across the upgrade and only
+   swap their index module, so migration reads the previous protocol's data in
+   place: for the new protocol to find a delegate that the previous one wrote
+   under [delegates/<path>], this module must reproduce exactly the [<path>]
+   that [storage.ml]'s [Public_key_hash] produces.
+   Any change here (new key algorithm, different segmentation, ...) must be
+   mirrored there, and vice versa. The two cannot share code because this module
+   lives in [lib_crypto] and cannot depend on the protocol's [Path_encoding]. *)
 module Path = struct
   module Path_Ed25519 = Make_hex (Ed25519.Public_key_hash)
   module Path_Secp256k1 = Make_hex (Secp256k1.Public_key_hash)

@@ -1137,6 +1137,21 @@ module Sapling = struct
       (Raw_level_repr)
 end
 
+(* WARNING: the storage path built below (algorithm prefix + hex of the key)
+   MUST stay byte-for-byte identical to [Account_hash.Path] in
+   [src/lib_crypto/account_hash.ml], which now indexes implicit accounts.
+   Until this split, a single module indexed both accounts and consensus keys;
+   this one is the unchanged remnant kept for consensus keys, while accounts
+   moved to [Account_hash.Path]. The account-keyed storages (e.g. [Delegates],
+   [Pending_denunciations], [Slashed_deposits], [Stake.Staking_balance]) keep
+   their subtree names across the upgrade and only swap their index module, so
+   migration reads the previous protocol's data in place: for the new protocol
+   to find a delegate that the previous one wrote under [delegates/<path>],
+   [Account_hash.Path] must reproduce exactly the [<path>] this module produces.
+   Any change here (new key algorithm, different segmentation, ...) must be
+   mirrored there, and vice versa. The two cannot share code because
+   [account_hash.ml] lives in [lib_crypto] and cannot depend on the protocol's
+   [Path_encoding]. *)
 module Public_key_hash = struct
   open Signature
   include Signature.Public_key_hash
