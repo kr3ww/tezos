@@ -6,7 +6,7 @@
     proofs ship as [Admitted] at end of Phase 5 and are discharged in
     Phase 6+. *)
 
-From Stdlib Require Import ZArith List Bool Lia.
+From Stdlib Require Import ZArith List Bool Lia Permutation.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -1656,6 +1656,130 @@ Qed.
    DERIVED from it via [credit_upper_step]. *)
 Hypothesis at_most_one_near2S0_inv :
   forall st, is_valid_cycle_entry st -> at_most_one_near2S0 st.
+
+(* ===== [at_most_one_near2S0] is FREE for D ≤ 5 =====
+
+   The sole [Hypothesis] above is *provable* whenever the cycle has at
+   most five delegates.  Two delegates with c + s ≥ 2·S each carry credit
+   c ≥ 5·S/3 (via [max_stake_third_bound], s ≤ S/3).  Their combined
+   credit is ≥ 10·S/3, while every other delegate's credit is > −S
+   ([credit_lower_bound]) and all credits sum to 0 ([total_credit_zero]).
+   With ≤ 3 other delegates the rest can drop the total by at most 3·S,
+   so 10·S/3 − 3·S = S/3 > 0 must still be ≤ 0 — impossible (S > 0).
+   Hence two distinct near-2·S delegates cannot coexist below D = 6, and
+   [at_most_one_near2S0_inv] is discharged for D ≤ 5.  (For D ≥ 6 it is
+   the irreducible reachability core; see DIVERGENCE_FINDINGS.md §F-02.)
+
+   Four helpers below: [max_stake_third_bound] preservation across ticks,
+   [sum_credits] permutation-invariance, two-distinct-element extraction,
+   and a constant per-element lower bound for [sum_credits]. *)
+
+(* [max_stake_third_bound] holds at every reachable state, not only at
+   clean genesis: stakes (and the total) are tick-invariant. *)
+Lemma is_valid_cycle_entry_max_stake : forall st,
+  is_valid_cycle_entry st -> max_stake_third_bound st.
+Proof.
+  intros st Hv.
+  induction Hv as [s Hwf Hmst Hclean | s w s' Hvalid IH Htick].
+  - exact Hmst.
+  - unfold max_stake_third_bound in *.
+    rewrite Forall_forall in IH |- *.
+    intros d' Hd'.
+    destruct (tick_state_correspondence s w s' d' Htick Hd')
+      as [d_old [Hin_old [_ [Hstake _]]]].
+    rewrite Hstake.
+    rewrite (tick_preserves_total_stake s w s' Htick).
+    exact (IH d_old Hin_old).
+Qed.
+
+(* [sum_credits] is invariant under permutation of the delegate list. *)
+Lemma sum_credits_Permutation : forall l l',
+  Permutation l l' -> sum_credits l = sum_credits l'.
+Proof.
+  intros l l' Hperm.
+  induction Hperm as [| a t1 t2 Hp IH | a b t | t1 t2 t3 Hp1 IH1 Hp2 IH2].
+  - reflexivity.
+  - rewrite !sum_credits_cons. rewrite IH. reflexivity.
+  - rewrite !sum_credits_cons. lia.
+  - rewrite IH1. exact IH2.
+Qed.
+
+(* Two distinct members can be pulled to the front by a permutation. *)
+Lemma two_in_perm : forall (A : Type) (l : list A) (x y : A),
+  In x l -> In y l -> x <> y ->
+  exists rest, Permutation l (x :: y :: rest).
+Proof.
+  intros A l x y Hx Hy Hxy.
+  destruct (in_split x l Hx) as [l1 [l2 Hl]].
+  assert (Hy' : In y (l1 ++ l2)).
+  { rewrite Hl in Hy. apply in_app_or in Hy. apply in_or_app.
+    destruct Hy as [Hy | Hy]; [left; exact Hy|].
+    destruct Hy as [Heq | Hy]; [exfalso; apply Hxy; exact Heq
+                                | right; exact Hy]. }
+  destruct (in_split y (l1 ++ l2) Hy') as [m1 [m2 Hm]].
+  exists (m1 ++ m2). rewrite Hl.
+  eapply perm_trans.
+  - apply Permutation_sym. apply Permutation_middle.
+  - apply perm_skip. rewrite Hm.
+    apply Permutation_sym. apply Permutation_middle.
+Qed.
+
+(* A constant per-element credit floor gives a linear [sum_credits] floor. *)
+Lemma sum_credits_lower_const : forall l lb,
+  (forall d, In d l -> lb <= d_credit d) ->
+  Z.of_nat (length l) * lb <= sum_credits l.
+Proof.
+  induction l as [|d rest IH]; intros lb Hlb.
+  - cbn. lia.
+  - rewrite sum_credits_cons. cbn [length]. rewrite Nat2Z.inj_succ.
+    pose proof (IH lb (fun x Hx => Hlb x (or_intror Hx))) as Hrest.
+    pose proof (Hlb d (or_introl eq_refl)) as Hd_lb.
+    nia.
+Qed.
+
+(* The D ≤ 5 discharge proper. *)
+Lemma at_most_one_near2S0_at_D5 : forall st,
+  is_valid_cycle_entry st ->
+  (length st <= 5)%nat ->
+  at_most_one_near2S0 st.
+Proof.
+  intros st Hvalid Hlen.
+  unfold at_most_one_near2S0.
+  intros d1 d2 Hd1 Hd2 Hnear1 Hnear2.
+  destruct (Nat.eq_dec (d_id d1) (d_id d2)) as [Heq | Hneq];
+    [exact Heq | exfalso].
+  pose proof (is_valid_cycle_entry_wf st Hvalid) as Hwf.
+  destruct Hwf as [Hstk_nn [Hnodup HS_pos]].
+  pose proof (is_valid_cycle_entry_max_stake st Hvalid) as Hmst.
+  pose proof (total_credit_zero st Hvalid) as Hsum0.
+  pose proof (credit_lower_bound st Hvalid) as Hlow.
+  pose proof (total_stake_nonneg st Hstk_nn) as HS_nn.
+  set (S := total_stake st) in *.
+  unfold max_stake_third_bound in Hmst.
+  rewrite Forall_forall in Hmst, Hlow.
+  pose proof (Hmst d1 Hd1) as Hs1.
+  pose proof (Hmst d2 Hd2) as Hs2.
+  assert (Hc1 : 3 * d_credit d1 >= 5 * S) by lia.
+  assert (Hc2 : 3 * d_credit d2 >= 5 * S) by lia.
+  assert (Hrec : d1 <> d2)
+    by (intro He; apply Hneq; rewrite He; reflexivity).
+  destruct (two_in_perm _ st d1 d2 Hd1 Hd2 Hrec) as [rest Hperm].
+  pose proof (sum_credits_Permutation st (d1 :: d2 :: rest) Hperm) as Hsp.
+  rewrite !sum_credits_cons in Hsp.
+  pose proof (Permutation_length Hperm) as Hlp.
+  cbn [length] in Hlp.
+  assert (Hlr : (length rest <= 3)%nat) by lia.
+  pose proof (Permutation_sym Hperm) as Hperm'.
+  assert (Hrest_lb : forall d, In d rest -> - S <= d_credit d).
+  { intros d Hd.
+    assert (Hin_st : In d st).
+    { eapply Permutation_in; [exact Hperm' | right; right; exact Hd]. }
+    pose proof (Hlow d Hin_st). lia. }
+  pose proof (sum_credits_lower_const rest (- S) Hrest_lb) as Hrs.
+  assert (Hzlr : Z.of_nat (length rest) <= 3) by lia.
+  assert (Hrest3 : sum_credits rest >= -3 * S) by nia.
+  lia.
+Qed.
 
 (* DERIVED (was a flat Hypothesis): the [c < 2·S0] upper bound, by
    induction on the valid-entry derivation using [credit_upper_step]. *)

@@ -35,7 +35,14 @@ reachability assumption present at this spot since the scaffold (`at_most_one_A2
 `no_duplicate_stakes`, (b) sits at the slack `2·S0` ceiling — Mainnet has ZERO
 delegates near it (max|c|/S0 ≈ 0.90; `experiments/a2_sweep/mainnet_sweep.ml`,
 216 delegates, 10800 ticks), (c) is single-state / per-tick-checkable, (d) is
-provably FREE for `D ≤ 5` (sum-zero).  Also proven axiom-free, as the tool for
+now PROVEN FREE for `D ≤ 5` by the named axiom-free lemma
+`at_most_one_near2S0_at_D5` (cont. 67): two delegates with `c+s ≥ 2·S` each
+carry `c ≥ 5·S/3` (via `max_stake_third_bound`), so their combined credit
+`≥ 10·S/3` cannot coexist with `Σc = 0` (`total_credit_zero`) and the other
+`≤ 3` delegates each `> −S` (`credit_lower_bound`) below `D = 6`.  `Check`
+after `End SWRRSpec` shows its sole premise is `order` —
+`at_most_one_near2S0_inv` does NOT appear, so for `D ≤ 5` the `c < 2·S0`
+upper bound is fully axiom-free.  Also proven axiom-free, as the tool for
 a future bracket-style discharge: `same_stake_credit_diff_bound`
 (`|c_i−c_j| ≤ S0` for EQUAL stakes).
 
@@ -50,9 +57,19 @@ unchanged.  `make -f Makefile.coq` GREEN; `Check credit_bound`/
 / `same_stake_credit_diff_bound` → "Closed under the global context".
 `SWRRSpec.tex` cleaned to a standalone spec; `findings/DIVERGENCE_FINDINGS.md`
 §F-02 synced; PDF rebuilt.  No conformance/model `.ml` touched.  **Remaining
-proof obligation: discharge `at_most_one_near2S0_inv`** — free for `D ≤ 5`; for
-`D ≥ 6` it is the irreducible reachability core, far slacker at the `2·S0`
-ceiling than the old `S0`-edge `at_most_one_A2`.
+proof obligation: discharge `at_most_one_near2S0_inv` for the unbounded
+`D ≥ 6` tail** — the `D ≤ 5` case is now PROVEN axiom-free by
+`at_most_one_near2S0_at_D5` (cont. 67) as a ONE-SHOT finite corollary (the
+`D ≤ 5` ceiling is `10·S/3 > (D−2)·S ⟺ D ≤ 5`, proved in a single lemma, no
+per-stratum decomposition).  **Do NOT extend this by proving `_at_D6`,
+`_at_D7`, … one at a time** — that is the non-converging D-stratification
+trap ([[feedback-d-stratification-non-converging]]); it never reaches `∀-D`
+and would not even approach Mainnet's `D ≈ 216`.  The `D ≥ 6` tail is the
+irreducible reachability core: it must be attacked UNIFORMLY (pigeonhole /
+cycle-level / trace induction / Lyapunov) or left as the empirically-
+validated Hypothesis (Mainnet sweep: max|c|/S0 ≈ 0.90, zero delegates near
+the `2·S0` ceiling).  Far slacker there than the old `S0`-edge
+`at_most_one_A2`.
 
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
@@ -101,7 +118,7 @@ build, retained as reference):
 
 | Theory | LoC | Role |
 |---|---|---|
-| `SwrrSpec.v` | 1919 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) + credit-bound layer (`credit_lower_bound` + `credit_upper_step` proven; `at_most_one_near2S0_inv` the sole Hypothesis; `credit_upper_bound` derived; `same_stake_credit_diff_bound` + `tick_winner_increment_ge` proven tools; `credit_bound`) |
+| `SwrrSpec.v` | 2043 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) + credit-bound layer (`credit_lower_bound` + `credit_upper_step` proven; `at_most_one_near2S0_inv` the sole Hypothesis; `at_most_one_near2S0_at_D5` PROVES it for `D ≤ 5`; `credit_upper_bound` derived; `same_stake_credit_diff_bound` + `tick_winner_increment_ge` proven tools; `credit_bound`) |
 | `SwrrInfra.v` | 267 | Axiomfree primitives (Lyapunov ϕ_a chain) |
 | `SwrrExtraction.v` | 60 | OCaml extraction directives |
 | `DeltaInv_legacy.v` | 2698 | (OUT OF BUILD) old strict-S0 Δ-bound discharge chain, kept for reference |
@@ -117,8 +134,10 @@ not as a global axiom):
   `credit_lower_bound` (proven `−S0 < c`), `credit_upper_step` (proven
   single-tick preservation), `credit_upper_bound` (derived `c < 2·S0`),
   `credit_bound` (assembles → `−S0 < c < 2·S0`), plus the proven tools
-  `same_stake_credit_diff_bound` + `tick_winner_increment_ge`.  Sole
-  assumption: `at_most_one_near2S0_inv` (≤1 delegate with `c+s ≥ 2·S0`).
+  `same_stake_credit_diff_bound` + `tick_winner_increment_ge` and the
+  D-restricted discharge `at_most_one_near2S0_at_D5` (proves the sole
+  assumption for `length st ≤ 5`).  Sole assumption (for `D ≥ 6`):
+  `at_most_one_near2S0_inv` (≤1 delegate with `c+s ≥ 2·S0`).
 
 **Section Hypothesis surface** — 6 named Hypotheses inside Section
 [SWRRSpec] / [DeltaInv]:
@@ -782,6 +801,45 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 67 (2026-05-28) — `at_most_one_near2S0_at_D5`: the sole Hypothesis PROVEN for `D ≤ 5`
+
+PROOF.  First proof-bearing change since cont. 66.  Added the named
+axiom-free lemma `at_most_one_near2S0_at_D5` to `theories/SwrrSpec.v`,
+discharging the sole credit-bound Section Hypothesis
+(`at_most_one_near2S0_inv`) for cycles of at most five delegates — so for
+`D ≤ 5` the `c < 2·S0` upper bound (hence `credit_bound`, `P1`) carries no
+assumption at all.
+
+- `at_most_one_near2S0_at_D5 : ∀ st, is_valid_cycle_entry st → length st ≤ 5
+  → at_most_one_near2S0 st`.  Contradiction argument: two delegates with
+  `c+s ≥ 2·S` each carry `3·c ≥ 5·S` (from `c+s ≥ 2·S` and
+  `max_stake_third_bound` `3·s ≤ S`), so `3·(c_i+c_j) ≥ 10·S`; with the
+  other `≤ 3` delegates each `> −S` (`credit_lower_bound`) and all credits
+  summing to 0 (`total_credit_zero`), `Σc = 0` forces `S ≤ 0`, impossible
+  (`wf_state` gives `S > 0`).  Hence two distinct near-`2·S` delegates need
+  `D ≥ 6`.
+- Four supporting lemmas, all axiom-free: `is_valid_cycle_entry_max_stake`
+  (`max_stake_third_bound` is tick-invariant, so it holds at every reachable
+  state, not just clean genesis); `sum_credits_Permutation` (sum-of-credits
+  permutation invariance, induction on the `Permutation` derivation);
+  `two_in_perm` (generic — two distinct members pull to the front via
+  `in_split` ×2 + `Permutation_middle`); `sum_credits_lower_const` (a
+  constant per-element floor `lb` gives `Z.of_nat (length l) · lb ≤
+  sum_credits l`).  Added `Permutation` to the `From Stdlib Require Import`.
+- `make -f Makefile.coq` GREEN (3 theories).  `Check at_most_one_near2S0_at_D5`
+  after `End SWRRSpec` shows the SOLE premise is `order` — the section
+  tie-break parameter present in every theorem — and `at_most_one_near2S0_inv`
+  does NOT appear, confirming D≤5-freeness is genuine (not a
+  Section-discharge artefact; per [[feedback-print-assumptions-section-pitfall]]).
+- `+125/−1` LoC in `theories/SwrrSpec.v` only.  No extraction `.ml` changed
+  (proof-only addition), so the 19-test OCaml conformance suite is unaffected.
+  This is a one-shot finite-D corollary — NOT the first rung of a D-ladder.
+  The `D ≥ 6` tail (which contains Mainnet's `D ≈ 216`) must be discharged
+  by a UNIFORM-D argument or left as the empirically-validated Hypothesis;
+  proving `_at_D6`, `_at_D7`, … in sequence is the non-converging
+  D-stratification trap ([[feedback-d-stratification-non-converging]]) and is
+  explicitly OUT.
 
 ### cont. 66 (2026-05-27) — `credit_bound` rewrite: strict S0 → asymmetric 2·S0 (abstract-order soundness)
 
