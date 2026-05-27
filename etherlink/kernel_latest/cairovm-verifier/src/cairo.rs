@@ -11,6 +11,7 @@
 use std::array;
 
 use cairo_air::flat_claims::FlatClaim;
+use cairo_air::utils::get_verification_output;
 use cairo_air::verifier::INTERACTION_POW_BITS;
 use cairo_air::CairoProof;
 use circuit_cairo_air::all_components::all_components;
@@ -27,7 +28,7 @@ use stwo::core::fields::m31::M31;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sM31MerkleHasher;
 
-use crate::{VerifierParams, VerifyError};
+use crate::{ProgramHash, VerifierParams, VerifyError};
 
 type Hasher = Blake2sM31MerkleHasher;
 
@@ -38,6 +39,7 @@ type Hasher = Blake2sM31MerkleHasher;
 /// proof's own config). GR-2 (program-hash binding) is a TODO below.
 pub fn verify_cairo_proof(
     cairo_proof: &CairoProof<Hasher>,
+    expected_program_hash: &ProgramHash,
     params: &VerifierParams,
 ) -> Result<(), VerifyError> {
     // ── GR-3 / D13: enforce OUR security budget; do NOT trust the proof's config ──
@@ -50,6 +52,14 @@ pub fn verify_cairo_proof(
         || pcs.fri_config.log_last_layer_degree_bound != f.log_last_layer_degree_bound
     {
         return Err(VerifyError::ProfileMismatch);
+    }
+
+    // ── GR-2: bind program identity. The committed program's hash (blake2s of the
+    //    program memory section) MUST equal the hash the consumer pinned — we do not
+    //    trust a self-declared program. The program is part of the verified claim. ──
+    let vo = get_verification_output(&cairo_proof.claim.public_data.public_memory);
+    if vo.program_hash.to_bytes_be() != expected_program_hash.0 {
+        return Err(VerifyError::ProgramMismatch);
     }
 
     // ── Replicated `verify_cairo` body (stwo-circuits cairo_air/src/test.rs) ──
@@ -97,8 +107,6 @@ pub fn verify_cairo_proof(
         n_outputs: cairo_proof.claim.public_data.public_memory.output.len(),
     };
 
-    // TODO(GR-2): read the committed user-program-hash from `public_claim`/outputs
-    // and compare to the caller-pinned program hash before accepting.
     verify_fixed_cairo_circuit(&verifier_config, proof, public_claim, outputs)
         .map_err(|_| VerifyError::Invalid)?;
     Ok(())
@@ -135,10 +143,17 @@ mod tests {
         binary_deserialize_from_file(&f).expect("deserialize CairoProof")
     }
 
+    /// The program hash the fixture proof actually commits to (GR-2 reference).
+    fn fixture_program_hash(proof: &CairoProof<Hasher>) -> ProgramHash {
+        let vo = get_verification_output(&proof.claim.public_data.public_memory);
+        ProgramHash(vo.program_hash.to_bytes_be())
+    }
+
     #[test]
-    fn verifies_generic_cairo_proof_under_matching_profile() {
+    fn verifies_generic_cairo_proof_under_matching_profile_and_program() {
         let proof = load_fixture();
-        assert_eq!(verify_cairo_proof(&proof, &fixture_params()), Ok(()));
+        let ph = fixture_program_hash(&proof);
+        assert_eq!(verify_cairo_proof(&proof, &ph, &fixture_params()), Ok(()));
     }
 
     #[test]
@@ -146,9 +161,20 @@ mod tests {
         // The default profile (TzEL-96: n_queries 35) differs from the fixture (70):
         // GR-3 must reject before doing any STARK work.
         let proof = load_fixture();
+        let ph = fixture_program_hash(&proof);
         assert_eq!(
-            verify_cairo_proof(&proof, &VerifierParams::default()),
+            verify_cairo_proof(&proof, &ph, &VerifierParams::default()),
             Err(VerifyError::ProfileMismatch)
+        );
+    }
+
+    #[test]
+    fn gr2_rejects_wrong_program_hash() {
+        // Right profile, but a program hash the proof does not commit to → reject.
+        let proof = load_fixture();
+        assert_eq!(
+            verify_cairo_proof(&proof, &ProgramHash([0u8; 32]), &fixture_params()),
+            Err(VerifyError::ProgramMismatch)
         );
     }
 }
