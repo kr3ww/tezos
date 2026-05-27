@@ -202,6 +202,52 @@ pub(crate) fn consume_storage_write_milligas(
     operation_gas.cast_and_consume_milligas(cost)
 }
 
+/// Per-read fixed overhead for a single durable-store read
+/// (independent of payload size): path resolution, PVM host call
+/// boundary, plus the upfront `store_value_size` lookup used to learn
+/// the payload bytes before charging.
+///
+/// Mirrors the role of L1's `Storage_costs.read_access` base term
+/// (`proto_alpha`).
+/// The L1 formula also includes a `5_000·path_len` component which
+/// is omitted here: PVM durable-storage path resolution has a different
+/// cost shape than Irmin trie traversal, so a port without benchmarks
+/// would be arbitrary.
+///
+/// TODO(L2-1316): replace with a benchmarked value.
+pub(crate) const STORAGE_READ_BASE_MILLIGAS: u64 = 200_000;
+
+/// Per-byte cost for a durable-store read, applied to the payload
+/// size of each read.
+///
+/// Interim value matches L1's `2 × read_bytes` term in
+/// `Storage_costs.read_access`.
+///
+/// TODO(L2-1316): replace with a benchmarked value.
+pub(crate) const STORAGE_READ_PER_BYTE_MILLIGAS: u64 = 2;
+
+/// Cost of a single durable-store read of `payload_bytes`, in
+/// milligas. Public counterpart of [`consume_storage_read_milligas`]
+/// for callers outside `tezos_execution` that maintain their own gas
+/// counter.
+pub fn storage_read_cost_milligas(count: u64, payload_bytes: u64) -> u64 {
+    STORAGE_READ_BASE_MILLIGAS
+        .saturating_mul(count)
+        .saturating_add(STORAGE_READ_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes))
+}
+
+/// Charge gas for a sequence of `count` durable-store reads whose
+/// combined payload is `payload_bytes`.
+#[allow(dead_code)]
+pub(crate) fn consume_storage_read_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    count: u64,
+    payload_bytes: u64,
+) -> Result<(), mir::gas::OutOfGas> {
+    let cost = storage_read_cost_milligas(count, payload_bytes);
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
 fn reveal<Host, C: Context>(
     tc_ctx: &mut TcCtx<'_, Host, C>,
     source_account: &C::ImplicitAccountType,
