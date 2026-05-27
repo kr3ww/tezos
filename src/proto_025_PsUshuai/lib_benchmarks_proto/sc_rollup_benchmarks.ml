@@ -707,7 +707,14 @@ module Sc_rollup_install_boot_sector_benchmark = struct
     in
     let workload = {boot_sector_length} in
     let boot_sector = uniform_string ~nbytes:boot_sector_length rng_state in
-    let state = empty_tree in
+    (* The protocol's PVM state is now the dual [(tree, nds_state)]
+       pair.  Wrap the raw tree at the pre-activation [Inactive]
+       tag — boot-sector installation happens before any NDS
+       activation request. *)
+    let state =
+      ( empty_tree,
+        Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.Inactive )
+    in
 
     let closure () =
       let (module Full_Wasm) =

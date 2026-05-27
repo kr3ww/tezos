@@ -134,11 +134,11 @@ module type T = sig
         Tezos_scoru_wasm.Wasm_pvm_state.input_request
        and type Wasm_2_0_0.info = Tezos_scoru_wasm.Wasm_pvm_state.info
        and type Wasm_2_0_0.wasm_pvm_machine_context =
-        Tezos_smart_rollup_wasm_in_memory.State_in_memory.context
+        Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.context
        and type Wasm_2_0_0.wasm_pvm_machine_state =
-        Tezos_smart_rollup_wasm_in_memory.State_in_memory.state
+        Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.state
        and type Wasm_2_0_0.wasm_pvm_machine_proof =
-        Tezos_smart_rollup_wasm_in_memory.State_in_memory.proof
+        Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.proof
        and module Skip_list = Tezos_base.Skip_list
        and type Smart_rollup.Address.t =
         Tezos_crypto.Hashed.Smart_rollup_address.t
@@ -1320,13 +1320,13 @@ struct
     end
 
     type wasm_pvm_machine_context =
-      Tezos_smart_rollup_wasm_in_memory.State_in_memory.context
+      Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.context
 
     type wasm_pvm_machine_state =
-      Tezos_smart_rollup_wasm_in_memory.State_in_memory.state
+      Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.state
 
     type wasm_pvm_machine_proof =
-      Tezos_smart_rollup_wasm_in_memory.State_in_memory.proof
+      Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.proof
 
     let wasm_pvm_machine ~config =
       let internal_config =
@@ -1334,7 +1334,7 @@ struct
       in
       (module struct
         include
-          (val Tezos_smart_rollup_wasm_in_memory.wasm_pvm_machine
+          (val Tezos_smart_rollup_wasm_in_memory.wasm_pvm_machine_dual
                  ~config:internal_config)
 
         let compute_step =
