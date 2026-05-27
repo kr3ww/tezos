@@ -26,7 +26,16 @@
 open Tezos_scoru_wasm
 open Tezos_scoru_wasm_helpers
 module Wasm = Wasm_utils.Wasm
-module Wasm_fast_vm = Tezos_scoru_wasm_fast.Vm
+
+(* Benchmarks don't exercise NDS activation; supply the single-storage
+   defaults (empty config, no NDS factory). *)
+module Default_params = struct
+  let config = Wasm_pvm_config.empty
+
+  let make_empty_nds = None
+end
+
+module Wasm_fast_vm = Tezos_scoru_wasm_fast.Vm.Make_vm (Default_params)
 module State = Wasm_utils.State
 
 let encode_pvm_state state tree = State.Encoding_runner.encode state tree

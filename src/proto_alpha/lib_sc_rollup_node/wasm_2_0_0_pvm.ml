@@ -141,12 +141,30 @@ type unsafe_patch =
   | Patch_durable_storage of {key : string; value : string}
   | Patch_PVM_version of {version : Tezos_scoru_wasm.Wasm_pvm_state.version}
 
+(* FIXME: https://linear.app/tezos/issue/L2-1427
+   Placeholder fast-PVM [Params] for this live protocol: an empty
+   config (NDS host functions disabled) and no NDS factory, keeping
+   the on-disk PVM single-storage for now.  Switching this protocol to
+   the dual-state PVM is blocked on two pieces that do not yet exist
+   on the on-disk path:
+     - the on-disk NDS backend [Octez_riscv_nds_disk], currently a stub
+       (TZX-113); and
+     - [Wasm_2_0_0_proof_format] producing composite (dual) proofs
+       rather than the Irmin-only proofs it emits today.
+   Until both land, enabling NDS here would raise at the activation
+   boundary, so these params are intentionally inert. *)
+module Fast_pvm_params = struct
+  let config = Tezos_scoru_wasm.Wasm_pvm_config.empty
+
+  let make_empty_nds = None
+end
+
 module Wasm_fast_pvm_machine :
   Tezos_scoru_wasm.Wasm_pvm_sig.S
     with type context = Wasm_2_0_0_proof_format.context
      and type state = Wasm_2_0_0_proof_format.state
      and type proof = Wasm_2_0_0_proof_format.proof =
-  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Wasm_2_0_0_proof_format)
+  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_proof_format)
 
 module Wasm_pvm_on_disk :
   Sc_rollup.Wasm_2_0_0PVM.S

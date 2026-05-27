@@ -2,6 +2,7 @@
 (*                                                                           *)
 (* Open Source License                                                       *)
 (* Copyright (c) 2022 TriliTech <contact@trili.tech>                         *)
+(* Copyright (c) 2026 Nomadic Labs <contact@nomadic-labs.com>                *)
 (*                                                                           *)
 (* Permission is hereby granted, free of charge, to any person obtaining a   *)
 (* copy of this software and associated documentation files (the "Software"),*)
@@ -23,6 +24,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-module Make_machine (S : Tezos_scoru_wasm.Wasm_pvm_sig.STATE) =
-  Tezos_scoru_wasm.Wasm_pvm.Make_machine (Vm) (S)
-module Make_pvm = Tezos_scoru_wasm.Wasm_pvm.Make_pvm (Vm)
+(** Re-export of {!Tezos_scoru_wasm.Wasm_vm.Params} so callers can
+    write [Pvm.Make_machine (P) (S)] without also opening [Vm] or the
+    inner WASM VM. *)
+module type Params = Tezos_scoru_wasm.Wasm_vm.Params
+
+module Make_machine (P : Params) (S : Tezos_scoru_wasm.Wasm_pvm_sig.STATE) =
+  Tezos_scoru_wasm.Wasm_pvm.Make_machine (Vm.Make_vm (P)) (S)
+module Make_pvm (P : Params) (S : Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF) =
+  Tezos_scoru_wasm.Wasm_pvm.Make_pvm (Vm.Make_vm (P)) (S)
