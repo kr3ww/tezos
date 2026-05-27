@@ -194,8 +194,11 @@ where
 
     // Set the public key as the manager
     source_account
-        .set_manager_public_key(tc_ctx.host, public_key)
-        .map_err(|_| RevealError::FailedToWriteManager)?;
+        .set_manager_public_key_metered(tc_ctx.operation_gas, tc_ctx.host, public_key)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => RevealError::OutOfGas,
+            MeteredStorageError::Storage(_) => RevealError::FailedToWriteManager,
+        })?;
 
     log!(Debug, "Reveal operation succeed");
 

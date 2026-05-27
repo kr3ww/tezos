@@ -25,6 +25,10 @@ use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 
+use crate::{
+    store_write_all_metered, MeteredStorageError, TezlinkOperationGas,
+};
+
 // This enum is inspired of `src/proto_alpha/lib_protocol/manager_repr.ml`
 // A manager can be:
 //  - a public key, it means that the account is revealed
@@ -195,6 +199,25 @@ pub trait TezosImplicitAccount: TezlinkAccount + Sized {
             .map_err(|_| tezos_smart_rollup::host::RuntimeError::DecodingError)?;
         host.store_write_all(&path, &buffer)?;
         Ok(())
+    }
+
+    /// Metered counterpart of
+    /// [`TezosImplicitAccount::set_manager_public_key`].
+    fn set_manager_public_key_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        public_key: &PublicKey,
+    ) -> Result<(), MeteredStorageError> {
+        let path = context::account::manager_path(self)?;
+        // The tag for public key is 2 (see the Manager enum above)
+        let mut buffer = vec![2_u8];
+        public_key.bin_write(&mut buffer).map_err(|e| {
+            MeteredStorageError::Storage(tezos_storage::error::Error::BinWriteError(
+                format!("{e}"),
+            ))
+        })?;
+        store_write_all_metered(operation_gas, host, &path, &buffer)
     }
 
     /// Allocate an account in the durable storage. Does nothing if account was
