@@ -1,6 +1,4 @@
-% SWRRSpec.tex --- LaTeX source of truth for the SWRR formal specification
-% Bootstrapped from ~/.claude/skills/formal-apparatus/ at Phase 3 (LaTeX elicitation).
-% Co-evolves with theories/SwrrSpec.v pre-lock; LaTeX is canonical post-lock.
+% SWRRSpec.tex --- formal specification of SWRR leader selection
 
 \documentclass[11pt,a4paper]{article}
 
@@ -155,21 +153,6 @@ deterministic tie-breaking in~\cref{def:ties}. It is independent of the
 cycle and of any credit state.
 \end{notation}
 
-\begin{notation}[Stake-multiplicity bound]
-\label{not:stake-multiplicity}
-At every cycle entry, no stake value's contribution to the total
-exceeds a third: for every $i \in \Delegates$,
-\[
-  3 \cdot \mathrm{mult}(\stake{i}) \cdot \stake{i} \;\le\; \totalstake,
-\]
-where $\mathrm{mult}(s) = \bigl|\{i \in \Delegates : \stake{i} = s\}\bigr|$
-is the number of delegates holding stake $s$.  Equivalently: for each
-stake value $s$ appearing in the cycle, the duplicate-group sum
-$\mathrm{mult}(s) \cdot s$ is bounded by $\totalstake/3$.  The third
-threshold aligns with Tenderbake's BFT safety bound (no single party
-$\ge 1/3$ of the stake).
-\end{notation}
-
 \begin{notation}[Max-stake third bound]
 \label{not:max-stake-third}
 At every cycle entry, no single delegate's stake exceeds a third of
@@ -275,119 +258,48 @@ delegate.
 
 \begin{lemma}[Credit bound]
 \label[lemma]{lem:credit-bound}
-At every tick within a cycle, $\credit{i} \in (-\totalstake, \totalstake)$
-for every $i \in \Delegates$, provided the cycle entry satisfies
-\cref{not:stake-multiplicity} \emph{and} \cref{not:max-stake-third}, and the
-inherited credits satisfy the bound. In particular, immediately after a
-tick the winner's credit lies in $[-\totalstake + \stake{i^*}, \stake{i^*})$
-and every loser's credit increases by exactly $\stake{j}$ from the
-previous tick.
+For any strict total tie-break order $\prec_{\Delegates}$, at every tick
+within a cycle entered from a valid cycle entry satisfying
+\cref{not:max-stake-third}, every delegate's credit lies in the
+asymmetric interval $\credit{i} \in (-\totalstake, 2\,\totalstake)$ for
+every $i \in \Delegates$.  The lower bound $-\totalstake < \credit{i}$
+holds unconditionally; the upper bound $\credit{i} < 2\,\totalstake$
+holds provided at most one delegate has $\credit{} + \stake{} \ge
+2\,\totalstake$ at each tick (\cref{rem:credit-bound-reachable}).
 \end{lemma}
 
 \Cref{lem:credit-bound} is the cycle-invariant relied on by
-\cref{thm:proportionality}; its proof is by induction on the tick index.
+\cref{thm:proportionality}, proved by induction on the cycle.  Lower
+half: the selected delegate's pre-deduction credit $\credit{i^*} +
+\stake{i^*}$ is positive by conservation ($\sum_d \credit{d} = 0$ makes
+some increment positive, and $i^*$ has the maximal increment), so it
+stays above $-\totalstake$ after the $\totalstake$ deduction; every other
+delegate stays above $-\totalstake$ since stakes are non-negative.  Upper
+half: a delegate reaches $2\,\totalstake$ only as a non-selected delegate
+with increment $\credit{} + \stake{} \ge 2\,\totalstake$; but the
+selected delegate has the maximal increment, so it would then also
+satisfy $\credit{} + \stake{} \ge 2\,\totalstake$ --- a second such
+delegate --- which the ``at most one'' condition excludes.
 
-\begin{remark}[Role of \cref{not:stake-multiplicity} in the proof]
-\label{rem:stake-multiplicity-rationale}
-\Cref{not:stake-multiplicity} enters the induction step of
-\cref{lem:credit-bound}. If a group of $K$ delegates shared a common
-stake $s$, their credit trajectories between consecutive wins would
-coincide, and there exist tick indices $n$ at which two of them
-simultaneously satisfy $\credit{} + s = \totalstake$ (the case-A
-boundary). At the next tick at most one delegate is selected; the
-non-selected duplicate's credit moves to $\rd + s$, falling outside
-the bracket $\{\rd, \rd - \totalstake\}$ on which the induction
-hypothesis rests.  Bounding the duplicate-group contribution
-$K \cdot s \le \totalstake / 3$ precludes the synchronised
-boundary configuration that breaks the induction.  At cycle entry
-(all credits zero), $\mathrm{mult}(\stake{i})$ coincides with the
-size of $i$'s duplicate-stake group; the entry-only bound suffices
-because the multiplicity is invariant under \cref{def:tick} (only
-credits update).
-\end{remark}
-
-\begin{remark}[Role of \cref{not:max-stake-third} in the proof]
-\label{rem:max-stake-third-rationale}
-\Cref{not:stake-multiplicity} taken with $K = 1$ recovers
-$3 \stake{i} \le \totalstake$, which is \cref{not:max-stake-third};
-the latter is therefore implied by the former and is retained as a
-separately named hypothesis only for readability of the proof.  The
-threshold aligns with Tenderbake's BFT safety bound: no single
-delegate may control $\ge 1/3$ of the total stake.
-
-Even with distinct stakes, two delegates $i \ne j$ whose stakes are
-large relative to $\totalstake$ can have residues $\rd_i \triangleq
-(n \cdot \stake{i}) \bmod \totalstake$ and $\rd_j$ that coincidentally
-lie in their respective case-A boundary windows
-$[\totalstake - \stake{i}, \totalstake)$ and
-$[\totalstake - \stake{j}, \totalstake)$ at the same tick index $n$.
-The boundary window for delegate $i$ has width $\stake{i}$; bounding
-$\stake{i} \le \totalstake / 3$ shrinks each window to at most a third
-of the cycle, breaking the simultaneous-boundary configuration that
-obstructs the induction step in combination with
-\cref{not:stake-multiplicity}.
-\end{remark}
-
-\begin{remark}[Reachable-state nature of \cref{lem:credit-bound}]
+\begin{remark}[On the asymmetric bound]
 \label{rem:credit-bound-reachable}
-The Rocq formalisation of \cref{lem:credit-bound} rests on a single
-research-grade structural-reachability assumption, recorded as
-\texttt{credit\_bound} (a Section \texttt{Hypothesis} of
-\texttt{theories/SwrrSpec.v}).  The assumption is
-uniform in $D$: it states that every state reachable inside a cycle
-from a valid cycle entry satisfies $\credit{d} \in
-(-\totalstake, \totalstake)$ for every delegate.  Its strict
-bilateral content is not derivable from
-\cref{not:stake-multiplicity} + \cref{not:max-stake-third} +
-$\sum_d \credit{d} = 0$ alone; the gap is exhibited by the following
-algebraically-valid but empirically unreachable configuration.
+The interval is asymmetric --- ceiling $2\,\totalstake$ rather than the
+classical $\totalstake$ --- because the tie-break order is left abstract.
+The classical tight bound $\credit{i} \in (-\totalstake, \totalstake)$
+holds for tie-break orders that do not systematically starve a delegate,
+but an adversarial fixed order (for instance one always preferring the
+lowest-identifier delegate among credit-maximisers) can drive a credit
+above $\totalstake$.  Requiring the bound to hold for \emph{every} strict
+total order therefore forces the looser $2\,\totalstake$ ceiling.
 
-Let $\rd_d \triangleq (n \cdot \stake{d}) \bmod \totalstake$ be the
-modular residue of delegate $d$ at tick $n \ge 0$.  Fix a triple of
-distinct delegates $w, i, j \in \Delegates$ and consider the
-($\alpha, \alpha$) case-A configuration
-\begin{align*}
-  \credit{i} &= \rd_i, &
-  \rd_i + \stake{i} &< \totalstake, &
-  \rd_i + 2 \stake{i} &\ge \totalstake, \\
-  \credit{j} &= \rd_j, &
-  \rd_j + \stake{j} &< \totalstake, &
-  \rd_j + 2 \stake{j} &\ge \totalstake, \\
-  \credit{w} &= \rd_w,
-\end{align*}
-with $w$ being the next-tick winner.  An exhaustive sweep
-(\texttt{experiments/a2\_sweep/nodup\_sweep\_extended.ml},
-$\totalstake \in [40, 200]$ at $D = 5$, full ranges on
-$(\stake{w}, \stake{i}, \stake{j})$ and on $n$) surfaces
-\textbf{53,924} algebraically-valid configurations satisfying the
-display, the local bracket invariant on the remaining delegates, and
-$\sum \credit{} = 0$.  None of these configurations is reachable
-from clean genesis under the dynamics of \cref{def:precompute};
-358K reachable-from-genesis runs at $\totalstake \in [51, 80]$,
-$D \in [4, 13]$, five tie-break realisations report zero
-counterexamples, and an 11.6 M-scenario sweep targeting the
-remaining $c_d = -\totalstake$ boundary
-(\texttt{experiments/a2\_sweep/credit\_neg\_s0\_screen.ml}) reports
-zero counterexamples at $D \le 4$.  The DeltaInv-chain discharge
-route\footnote{The Rocq
-discharge is structured as three composable layers in
-\texttt{theories/DeltaInv.v}.  Phase 10 packages the closed-form
-theorem \texttt{credit\_bound\_discharged}, whose signature matches
-\cref{lem:credit-bound} modulo a single research-grade Prop
-precondition \texttt{at\_most\_zero\_case\_T\_globally}.  Phase 11
-introduces an alternative single-state surface
-\texttt{at\_most\_one\_above\_threshold\_globally} together with an
-axiom-free implication
-\texttt{at\_most\_zero\_case\_T\_globally\_via\_threshold}.
-Phase 12 closes the reverse direction and packages the two surfaces
-as a strict equivalence
-\texttt{at\_most\_one\_above\_threshold\_globally\_iff\_at\_most\_zero\_case\_T}.
-Both surfaces are axiom-free at $D \le 3$ under
-\texttt{no\_zero\_stakes\_at} via \texttt{credit\_strict\_lower}
-(§\,9.6).  All discharge theorems report ``Closed under the global
-context''.}  reduces the assumption to a single explicit \texttt{Prop}
-precondition equivalent to the assumption itself; open closure
-paths uniform in $D$ remain research-grade.
+The upper half rests on a single structural condition on the reachable
+cycle states: at each tick at most one delegate has $\credit{} + \stake{}
+\ge 2\,\totalstake$.  This holds automatically when $D \le 5$ --- two
+delegates with $\credit{} + \stake{} \ge 2\,\totalstake$ would each carry
+$\credit{} \ge \tfrac{5}{3}\,\totalstake$ (using \cref{not:max-stake-third}),
+and their sum exceeds what $\sum_d \credit{d} = 0$ together with
+$\credit{} > -\totalstake$ permits for fewer than six delegates.  For
+larger $D$ it is assumed.
 \end{remark}
 
 \section{Properties}
@@ -398,26 +310,24 @@ The following four properties are proved against the operational semantics of
 
 \begin{theorem}[P1: Proportionality]
 \label{thm:proportionality}
-Fix a cycle entered from a valid cycle entry state (\cref{lem:credit-bound}
-applies; in particular \cref{not:stake-multiplicity} and
-\cref{not:max-stake-third} hold).  Then for every delegate $i \in
-\Delegates$,
+Fix a cycle entered from a \emph{clean} cycle entry (all inherited
+credits $\credit{i} = 0$) satisfying \cref{not:max-stake-third}.  Then
+for every delegate $i \in \Delegates$,
 \[
   \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; 2.
 \]
 \end{theorem}
 
-\begin{remark}[On the tightness of the P1 bound]
-The classical \textsc{swrr} proportionality bound is the tighter
-$\left|\Selected_i - \bpc \cdot \stake{i}/\totalstake\right| \le 1$,
-which holds when the cycle starts from clean credits (all $\credit{i} =
-0$).  Under \cref{lem:credit-bound}'s general entry condition
-(inherited credits in bracket form), entry and exit credits can each be
-in either bracket case (case~A: $\credit{} = \rd$ or case~B: $\credit{}
-= \rd - \totalstake$), and the looser bound of~$2$ follows from the
-combined excursion in case-difference paths.  Tightening to the
-classical bound under non-clean entries requires an integrality
-argument on the wins-counter $K_n$ that is left for future work.
+\begin{remark}[On the P1 bound]
+With a clean entry, \cref{def:precompute} gives
+$\Selected_i \cdot \totalstake - \bpc \cdot \stake{i} =
+-\,\credit{i}^{[\bpc]}$, so the bound reduces to
+$|\credit{i}^{[\bpc]}| < 2\,\totalstake$, immediate from
+\cref{lem:credit-bound} since $\credit{i} \in (-\totalstake,
+2\,\totalstake) \subset (-2\,\totalstake, 2\,\totalstake)$.  The
+clean-entry restriction is what holds the constant at $2$: from a general
+valid entry both the entry and exit credits range over $(-\totalstake,
+2\,\totalstake)$, and the bound degrades to $3$.
 \end{remark}
 
 \begin{theorem}[P2: Determinism]
@@ -445,9 +355,9 @@ only at the equality corner $3 \stake{i} = \totalstake$.  Tenderbake's
 BFT safety bound prohibits any single delegate accumulating
 $\ge \totalstake/3$, so this corner is operationally excluded;
 mainnet (top baker $\sim 10\%$ of $\totalstake$) never realises it.
-The structural-reachability hypothesis backing the Rocq proof is
-stronger than \cref{thm:dispersion}: it asserts the selection
-sequence contains no two consecutive equal entries.
+A stronger structural condition --- that the selection sequence never
+repeats a delegate on consecutive levels --- implies \cref{thm:dispersion}
+and is what the dispersion guarantee rests on.
 \end{remark}
 
 \begin{theorem}[P4: Conservation]

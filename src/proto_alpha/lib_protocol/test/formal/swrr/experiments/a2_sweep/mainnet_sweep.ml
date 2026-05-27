@@ -91,6 +91,24 @@ let abs_z z = if Z.sign z < 0 then Z.neg z else z
 let max_abs_credit st =
   List.fold_left (fun acc d -> Z.max acc (abs_z d.d_credit)) Z.zero st
 
+(* Sum of the two largest credits = max over distinct pairs (d,e) of
+   [d_credit d + d_credit e].  Tests credit_sum_bound: c_d + c_e <= S0
+   for ALL pairs holds iff this top-two sum <= S0. *)
+let top_two_sum st =
+  let credits = List.map (fun d -> d.d_credit) st in
+  let sorted = List.sort (fun a b -> Z.compare b a) credits in
+  match sorted with a :: b :: _ -> Z.add a b | [a] -> a | [] -> Z.zero
+
+(* The two delegates with the largest credit (for characterising violations). *)
+let top_two_delegates st =
+  match List.sort (fun a b -> Z.compare b.d_credit a.d_credit) st with
+  | d1 :: d2 :: _ -> Some (d1, d2)
+  | _ -> None
+
+(* How many delegates currently have strictly positive credit. *)
+let count_positive st =
+  List.fold_left (fun acc d -> if Z.sign d.d_credit > 0 then acc + 1 else acc) 0 st
+
 let () =
   Printf.printf "==== Mainnet SWRR at_most_one_A2 sweep ====\n";
   let baking_powers = parse_baking_powers "/tmp/mainnet_baking_powers.json" in
@@ -119,11 +137,29 @@ let () =
   let global_max_a2 = ref 0 in
   let first_a2_violation = ref None in
   let first_bracket_violation = ref None in
+  let global_max_pair_sum = ref (Z.neg s0) in
+  let first_sum_violation = ref None in
+  let violation_count = ref 0 in
+  let n_gt_110 = ref 0 in
+  let n_gt_120 = ref 0 in
+  let worst = ref None in
   let rec loop n st =
     if n > max_ticks then ()
     else begin
       let m = max_abs_credit st in
       if Z.gt m !global_max_abs then global_max_abs := m;
+      let psum = top_two_sum st in
+      if Z.gt psum s0 then incr violation_count;
+      if Z.gt (Z.mul (Z.of_int 10) psum) (Z.mul (Z.of_int 11) s0) then
+        incr n_gt_110;
+      if Z.gt (Z.mul (Z.of_int 10) psum) (Z.mul (Z.of_int 12) s0) then
+        incr n_gt_120;
+      if Z.gt psum !global_max_pair_sum then begin
+        global_max_pair_sum := psum;
+        worst := Some (n, top_two_delegates st, count_positive st)
+      end;
+      if Z.gt psum s0 && !first_sum_violation = None then
+        first_sum_violation := Some (n, psum);
       let a2 = count_a2 n st s0 in
       if a2 > !global_max_a2 then global_max_a2 := a2;
       if a2 > 1 && !first_a2_violation = None then
@@ -131,7 +167,8 @@ let () =
       if not (bracket_holds n st s0) && !first_bracket_violation = None then
         first_bracket_violation := Some n;
       if n mod 1000 = 0 then
-        Printf.printf "  tick %d: |A2|=%d max|c|=%s\n%!" n a2 (Z.to_string m);
+        Printf.printf "  tick %d: |A2|=%d max|c|=%s top2sum=%s\n%!"
+          n a2 (Z.to_string m) (Z.to_string psum);
       match proto_tick st s0 with
       | None -> ()
       | Some (_, st') -> loop (n + 1) st'
@@ -145,6 +182,36 @@ let () =
   Printf.printf "S0 (for comparison): %s\n" (Z.to_string s0);
   Printf.printf "max|c| < S0 (credit_bound strict)? %b\n"
     (Z.lt !global_max_abs s0);
+  Printf.printf "Max (top-two credit sum) observed: %s\n"
+    (Z.to_string !global_max_pair_sum);
+  Printf.printf "credit_sum_bound (c_d + c_e <= S0 for ALL pairs) holds? %b\n"
+    (Z.leq !global_max_pair_sum s0);
+  Printf.printf "  (ratio max-pair-sum / S0 = %.4f)\n"
+    (Z.to_float !global_max_pair_sum /. Z.to_float s0);
+  Printf.printf "First step with a pair sum > S0: %s\n"
+    (match !first_sum_violation with
+     | None -> "(none)"
+     | Some (n, ps) -> Printf.sprintf "n=%d, pair_sum=%s" n (Z.to_string ps));
+  Printf.printf "Total violating ticks (pair_sum > S0): %d / %d (%.1f%%)\n"
+    !violation_count (max_ticks + 1)
+    (100. *. float_of_int !violation_count /. float_of_int (max_ticks + 1));
+  Printf.printf "  ticks with ratio > 1.1: %d ; > 1.2: %d\n" !n_gt_110 !n_gt_120;
+  (match !worst with
+   | Some (n, Some (d1, d2), npos) ->
+       Printf.printf
+         "Worst tick n=%d (%d delegates with positive credit):\n\
+         \  top1: id=%d  stake/S0=%.4f  credit/S0=%.4f\n\
+         \  top2: id=%d  stake/S0=%.4f  credit/S0=%.4f\n\
+         \  (id 0 = largest stake, id %d = smallest)\n"
+         n npos
+         d1.d_id
+         (Z.to_float d1.d_stake /. Z.to_float s0)
+         (Z.to_float d1.d_credit /. Z.to_float s0)
+         d2.d_id
+         (Z.to_float d2.d_stake /. Z.to_float s0)
+         (Z.to_float d2.d_credit /. Z.to_float s0)
+         (d - 1)
+   | _ -> ());
   Printf.printf "First step with |A2| > 1: %s\n"
     (match !first_a2_violation with
      | None -> "(none)"

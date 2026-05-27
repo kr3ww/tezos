@@ -188,14 +188,78 @@ construction, an abstraction-boundary gap.
   examples.  Uniform-D Rocq discharge of the renamed axiom
   remains open (tracked in `STATUS.md` §Open follow-ups).
 
-### F-02 — Credit bound reachability — `credit_bound` Hypothesis with closed-form external discharge
+### F-02 — Credit bound — proven lower + 2·S0 upper, derived from a single-state `at_most_one_near2S0` hypothesis (abstract order)
 
-**Status as of 2026-05-24 cont. 43 partie B**: the Section [Hypothesis
-credit_bound] in `theories/SwrrSpec.v` is no longer research-grade in
-substance.  A CLOSED-FORM EXTERNAL DISCHARGE lives in
-`theories/DeltaInv.v` § 10.2 [credit_bound_discharged] (Phase 10),
-taking [at_most_zero_case_T_globally st_entry] as the SOLE explicit
-Prop precondition (boundary clause auto-discharged via § 9.6.2,
+**Status as of 2026-05-27 (spec rewrite)**: `credit_bound` in
+`theories/SwrrSpec.v` is no longer a single research-grade Hypothesis.
+It is now an assembly of:
+
+- **`credit_lower_bound`** (Theorem, PROVEN, axiom-free): for the
+  ABSTRACT order, every valid cycle entry satisfies `−S0 < c_d`.  Proof
+  = the colleague's contradiction argument by induction on
+  `is_valid_cycle_entry` — the winner's pre-deduction credit `c + s` is
+  positive by conservation (`total_credit_zero`: `sum_credits = 0`), so
+  post-deduction it stays `> −S0`; losers stay `> −S0` by IH +
+  `s_d ≥ 0`.  `Check credit_lower_bound` shows it depends only on
+  `order` (no upper-bound hypothesis).
+- **`credit_upper_step`** (Lemma, PROVEN, axiom-free): one tick preserves
+  `c_d < 2·S0` GIVEN `at_most_one_near2S0` (at most one delegate with
+  `c+s ≥ 2·S0`).  A loser with `c+s ≥ 2·S0` would force the selected
+  delegate (max increment, via `tick_winner_increment_ge`) to be a second
+  one.  Single-tick, no brackets.
+- **`at_most_one_near2S0_inv`** (Section Hypothesis, the SOLE assumption):
+  `∀ reachable st, at most one delegate has c+s ≥ 2·S0`.  It is the current
+  form of the one structural assumption present at this spot since the
+  scaffold (`at_most_one_A2` → the NoDupStake-era narrow Hypothesis →
+  DeltaInv's `at_most_one_above_threshold`), now NoDupStake-free and at the
+  slack `2·S0` ceiling.  SINGLE-STATE, per-tick checkable; Mainnet-true with
+  margin (max|c|/S0 ≈ 0.90 → zero delegates near 2·S0;
+  `experiments/a2_sweep/mainnet_sweep.ml`, 216 delegates, 10800 ticks);
+  provably FREE for `D ≤ 5` (two delegates with `c+s ≥ 2·S0` need
+  `c ≥ 5·S0/3` each, incompatible with `Σc=0` + lower bound below 6
+  delegates).  `credit_upper_bound` (`c < 2·S0`) is DERIVED from it by
+  induction via `credit_upper_step`.
+- **`credit_bound`** (Lemma): assembles proven-lower + derived-upper into
+  `credit_bound_inv st` (`−S0 < c_d < 2·S0`).
+- **Proven tool**: `same_stake_credit_diff_bound` (`|c_i − c_j| ≤ S0` for
+  EQUAL stakes, axiom-free) — for a future bracket-style discharge of the
+  hypothesis (handling the duplicate-stake case the retired
+  `no_duplicate_stakes` used to forbid).  Standalone the difference bound
+  yields only `c < (D/K)·S0`, vacuous for distinct stakes.
+
+`is_valid_cycle_entry`'s entry condition was simplified
+`stake_multiplicity_bound → max_stake_third_bound`; the whole
+multiplicity / `no_duplicate_stakes` / F-01 / bracket-invariant layer
+(which existed only to push the *tight* S0 boundary) was excised, and
+`theories/DeltaInv.v` (the old strict-bound discharge chain) was renamed
+`DeltaInv_legacy.v` and dropped from `_CoqProject` (it was a build leaf —
+nothing imports it).  Downstream: `P1_proportionality` narrowed to a
+CLEAN cycle entry to keep its `≤ 2·S0` bound (over a general entry the
+asymmetric bound only yields `≤ 3·S0`); see `SWRRSpec.tex`
+thm:proportionality.  `P3_dispersion` unchanged (depends on
+`no_consecutive_repeats` + `max_stake_third_bound`, not the credit bound).
+
+Verification: `make -f Makefile.coq` green (SwrrSpec → SwrrInfra →
+SwrrExtraction); `Check credit_bound` / `Check P1_proportionality` show
+`at_most_one_near2S0_inv` as the sole explicit `forall`-bound premise
+(besides the abstract `order`; the `order_total/antisym/...` and `R` section
+variables do not even appear — the proofs never use them); `Print
+Assumptions credit_bound` / `credit_lower_bound` / `credit_upper_step` /
+`same_stake_credit_diff_bound` all report "Closed under the global context" —
+no `Admitted`/`Axiom` (per [[feedback-print-assumptions-section-pitfall]],
+the Section Hypothesis discharges into the type, not a global axiom).
+
+The empirical-validation subsections below (11.6 M model scenarios,
+358K reachable runs, mainnet 10800-tick, proto TC_F02/TC_F02b/TC_C13)
+were gathered against the *strict* `−S0 < c < S0` boundary and remain
+valid — a fortiori evidence for the looser `c < 2·S0` ceiling.
+
+**[SUPERSEDED — retained as history]** Status as of 2026-05-24 cont. 43
+partie B: the Section [Hypothesis credit_bound] in `theories/SwrrSpec.v`
+is no longer research-grade in substance.  A CLOSED-FORM EXTERNAL
+DISCHARGE lives in `theories/DeltaInv.v` § 10.2 [credit_bound_discharged]
+(Phase 10), taking [at_most_zero_case_T_globally st_entry] as the SOLE
+explicit Prop precondition (boundary clause auto-discharged via § 9.6.2,
 axiomfree at all D).  The Hypothesis remains syntactically a
 `Hypothesis` (import direction forbids in-place replacement) but
 callers instantiate it with `credit_bound_discharged`.  At D ≤ 3 under

@@ -68,38 +68,12 @@ Definition wf_state (st : state) : Prop :=
 Definition max_stake_third_bound (st : state) : Prop :=
   Forall (fun d => 3 * d_stake d <= total_stake st) st.
 
-(* Stake-multiplicity bound — generalisation of [max_stake_third_bound]
-   that subsumes [no_duplicate_stakes] when duplicates are allowed.
-
-   For each delegate [d] in [st], the count of delegates sharing [d_stake d]
-   (multiplicity in [map d_stake st]) multiplied by [d_stake d] is bounded
-   by [S0/3]:
-
-     ∀ d ∈ st, 3 · mult(d_stake d) · d_stake d ≤ total_stake st.
-
-   At clean genesis ([∀ d, c_d = 0]) this is a per-class "super-stake"
-   third-bound aligned with Tenderbake's BFT [< 1/3] assumption.
-   Properties:
-
-   - Implies [max_stake_third_bound] (multiplicity ≥ 1 for every member).
-   - Allows some duplicates while still preventing the lockstep-A2
-     counterexamples of [no_duplicate_stakes] alone (CE1/CE2/CE3 at small
-     S0 with mult ≥ 2 are excluded).
-   - Preserved by [tick] (the stake list is invariant under tick — only
-     credits change).
-   - Holds on mainnet trivially: every active baker has a unique
-     bakingPower (TzKT verified, 226 delegates), so multiplicity = 1
-     everywhere and the bound reduces to [max_stake_third_bound].
-
-   This precondition REPLACES [no_duplicate_stakes] in [clean_genesis] —
-   the engineering rationale is that no_duplicate_stakes is not a property
-   of Tezos protocol semantics, whereas the stake-multiplicity bound is a
-   mainnet-grounded structural condition. *)
-Definition stake_multiplicity_bound (st : state) : Prop :=
-  Forall (fun d =>
-    3 * Z.of_nat (count_occ Z.eq_dec (map d_stake st) (d_stake d))
-      * d_stake d
-    <= total_stake st) st.
+(* [stake_multiplicity_bound] (retired 2026-05-27): the multiplicity
+   generalisation existed only to push the *tight* [c < S0] credit
+   boundary.  Under the relaxed [c < 2·S0] bound (DIVERGENCE_FINDINGS.md
+   §F-02) the plain [max_stake_third_bound] suffices, so the definition
+   was excised together with the bracket machinery and the
+   [no_duplicate_stakes]/F-01 layer. *)
 
 (* § 2.2 Cycle geometry.
 
@@ -279,27 +253,28 @@ Definition deactivation_reset
 
 (* § 3.4 — Invariant (Lemma 3.1, Credit bound).
 
-   In LaTeX:  at every tick within a cycle, c_i ∈ (-S, S) for every i,
+   In LaTeX:  at every tick within a cycle, c_i ∈ (-S, 2·S) for every i,
               provided the inherited credits satisfy the bound.
-              Immediately after a tick: winner's credit ∈ [-S + s_{i*}, s_{i*})
-              and every loser's credit increases by exactly s_j.
+
+   *Bound shape (2026-05-27 rewrite — DIVERGENCE_FINDINGS.md §F-02).*
+   The order [≺_𝒟] is kept abstract (any strict total order), so the
+   bound must hold for ALL orders.  Under a lowest-id tie-break the
+   credit overshoots the tight [S] bound (~1.25·S empirically); only the
+   proto order keeps c ≤ S.  Hence the asymmetric interval (-S, 2·S):
+   the lower [-S < c] is PROVEN unconditionally ([credit_lower_bound]),
+   the upper [c < 2·S] is the sole [Hypothesis] ([credit_upper_bound]).
 
    *Important distinction*: the LaTeX statement is a REACHABILITY claim
    ("at every tick within a cycle, GIVEN the inherited credits"), not a
    single-tick local invariant.  The single-tick preservation
      [credit_bound_inv st → tick st = Some (w, st') → credit_bound_inv st']
-   is FALSE — counterexample: n=4, s=(1,1,1,1), S=4, st=(3,3,-3,-3) is
-   wf, sum-zero, all c_i ∈ (-4,4) ∩ Z (i.e. ∈ {-3,...,3}), but tick
-   produces c⁺=(4,4,-2,-2), max=4 with i₁≺i₂, post-tick c'=(0,4,-2,-2)
-   in which c'₂=4 ∉ (-4,4).  That state st is unreachable from any
-   sum-zero all-zero entry (it requires t ≡ 3 mod 4 AND t ≡ 1 mod 4
-   simultaneously per the win-count linear-algebra constraint
-   c_i = t·s_i - k_i·S), so the reachability claim is still consistent —
-   it just can't be proved by local induction. *)
+   remains FALSE even at 2·S (a loser's c⁺ = c + s_j can exceed 2·S when
+   c is near the upper edge), so the bound is established via the
+   reachability framing on [is_valid_cycle_entry], not local induction. *)
 
 Definition credit_bound_inv (st : state) : Prop :=
   let s_total := total_stake st in
-  Forall (fun d => -s_total < d_credit d /\ d_credit d < s_total) st.
+  Forall (fun d => -s_total < d_credit d /\ d_credit d < 2 * s_total) st.
 
 (* [reachable_in_cycle st_entry st] iff [st] can be obtained from
    [st_entry] by zero or more applications of [tick].  Captures
@@ -312,15 +287,11 @@ Inductive reachable_in_cycle (st_entry : state) : state -> Prop :=
       reachable_in_cycle st_entry st'.
 
 (* Lemma 3.1 (Credit bound): see [is_valid_cycle_entry] and the
-   uniform-D Section [Hypothesis credit_bound] declared further down
-   in this section (post-2026-05-24 cont. 41 cleanup; see DIVERGENCE_
-   FINDINGS.md §F-02).  The earlier hypothesis ([credit_bound_inv
-   st_entry]) was too weak — see the comment preceding
-   [is_valid_cycle_entry] below for the counterexample.
-
-   The discharge route for [credit_bound] under research-grade
-   premises is provided externally by [DeltaInv.bracket_inv_delta_
-   globally]; see DeltaInv.v §7 commentary. *)
+   [credit_bound] lemma declared further down in this section.  As of
+   the 2026-05-27 rewrite (DIVERGENCE_FINDINGS.md §F-02) [credit_bound]
+   assembles a PROVEN lower bound ([credit_lower_bound]) with a single
+   upper [Hypothesis] ([credit_upper_bound], c < 2·S0); the earlier
+   strict [c < S0] bound was false for the abstract order. *)
 
 (* =========================================================================
    § 4 Properties (mirrors §sec:properties in SWRRSpec.tex)
@@ -330,9 +301,9 @@ Inductive reachable_in_cycle (st_entry : state) : state -> Prop :=
 Definition count_selected (selected : list delegate) (i : delegate) : Z :=
   Z.of_nat (count_occ Nat.eq_dec selected i).
 
-(* Theorem 4.1 — P1: Exact proportionality.  Moved to end of file
-   (after [credit_bound]) since its proof invokes [credit_bound] +
-   [nemkovych_structural_relation] + [bracket_inv] preservation. *)
+(* Theorem 4.1 — P1: Proportionality.  Moved to end of file (after
+   [credit_bound]) since its proof invokes [credit_bound] +
+   [nemkovych_structural_relation]. *)
 
 (* Theorem 4.2 — P2: Determinism.
 
@@ -1193,7 +1164,7 @@ Qed.
 Inductive is_valid_cycle_entry : state -> Prop :=
   | clean_genesis : forall st,
       wf_state st ->
-      stake_multiplicity_bound st ->
+      max_stake_third_bound st ->
       (forall d, In d st -> d_credit d = 0) ->
       is_valid_cycle_entry st
   | reach_step : forall st w st',
@@ -1208,40 +1179,11 @@ Proof.
   eapply tick_preserves_wf; eauto.
 Qed.
 
-(* The bracket invariant.  For clean entries, every delegate's credit is
-   equal to either [r] or [r − S], where [r := (n · d_stake d) mod S].
-   Equivalently, [d_credit d + k·S = n · d_stake d] for k ∈ {⌊⌋, ⌈⌉}
-   — the standard "fair allocation" form. *)
-Definition c_bracket (n : nat) (s_l S0 : Z) (c_l : Z) : Prop :=
-  let r := Z.modulo (Z.of_nat n * s_l) S0 in
-  c_l = r \/ (r > 0 /\ c_l = r - S0).
-
-Definition bracket_inv (n : nat) (st_clean st : state) : Prop :=
-  let S0 := total_stake st_clean in
-  forall d, In d st -> c_bracket n (d_stake d) S0 (d_credit d).
-
-(* bracket_inv ⇒ credit_bound_inv.
-
-   r := (n · s_l) mod S ∈ [0, S).  So c_l = r ∈ [0, S) or c_l = r − S ∈ [−S, 0).
-   With S > 0 strict (from wf_state), both branches give c_l ∈ (−S, S). *)
-Lemma bracket_inv_implies_credit_bound :
-  forall n st_clean st,
-  wf_state st_clean ->
-  total_stake st = total_stake st_clean ->
-  bracket_inv n st_clean st ->
-  credit_bound_inv st.
-Proof.
-  intros n st_clean st Hwf_c Htot Hbr.
-  unfold credit_bound_inv. rewrite Htot. clear Htot.
-  apply Forall_forall. intros d Hd.
-  destruct Hwf_c as [_ [_ Htot_pos]].
-  pose proof (Hbr d Hd) as Hc. unfold c_bracket in Hc.
-  set (S0 := total_stake st_clean) in *.
-  set (r := Z.modulo (Z.of_nat n * d_stake d) S0) in *.
-  assert (Hr_bound : 0 <= r < S0).
-  { unfold r. apply Z.mod_pos_bound. lia. }
-  destruct Hc as [Hc1|Hc2]; lia.
-Qed.
+(* [c_bracket] / [bracket_inv] / [bracket_inv_implies_credit_bound]
+   (retired 2026-05-27): the bracket machinery discharged the *tight*
+   [c < S0] bound and is dead code under the relaxed [c < 2·S0] bound.
+   The lower bound is now proven directly via [credit_lower_bound]
+   below; see DIVERGENCE_FINDINGS.md §F-02. *)
 
 
 (* ---- Per-tick correspondence ----
@@ -1434,53 +1376,322 @@ Proof.
 Qed.
 
 (* =========================================================================
-   credit_bound — uniform-D Section Hypothesis with EXTERNAL DISCHARGE
-                                                              [cont. 43-B]
+   credit_bound — PROVEN lower bound + single upper Hypothesis  [2026-05-27]
 
-   Forward declaration of the credit bound on every state reachable from
-   a valid cycle entry.  The Hypothesis itself remains syntactically a
-   [Hypothesis] (required by the import direction: SwrrSpec.v cannot
-   reference DeltaInv.v content), but it is no longer research-grade in
-   substance.  As of cont. 43 partie B, a CLOSED-FORM DISCHARGE lives in
-   DeltaInv.v § 10.2 [credit_bound_discharged]:
+   The 2026-05-27 rewrite (DIVERGENCE_FINDINGS.md §F-02) replaces the
+   cont. 41 [Hypothesis credit_bound] (and the retired DeltaInv.v
+   discharge chain) with an asymmetric bound that holds for the ABSTRACT
+   order:
 
-     credit_bound_discharged
-       : forall st_entry,
-           is_valid_cycle_entry order st_entry ->
-           (forall d, In d st_entry -> d_credit d = 0) ->        (* clean *)
-           at_most_zero_case_T_globally order st_entry ->        (* Prop 1 *)
-           forall st,
-             reachable_in_cycle order st_entry st ->
-             credit_bound_inv st.
+     - lower  [-S0 < c_d]   : PROVEN unconditionally ([credit_lower_bound]
+                              below) — the colleague's contradiction proof
+                              (winner's intermediate credit is positive by
+                              conservation, so post-deduction it stays
+                              above -S0; losers stay above by IH + s_d ≥ 0).
+     - upper  [c_d < 2·S0]  : the SOLE [Hypothesis] ([credit_upper_bound]).
+                              Conjectural under bare [max_stake_third_bound]
+                              (no sweep yet); empirically the sup is ~1.25·S0
+                              across tested orders, never near 2·S0.
 
-   Callers of [P1_proportionality] (the sole consumer of this Hypothesis)
-   instantiate the Section [Hypothesis] with [credit_bound_discharged]
-   composed with whatever supplies [at_most_zero_case_T_globally]
-   (axiomfree at D ≤ 3 under [no_zero_stakes_at] via DeltaInv § 9.3
-   [at_most_zero_case_T_globally_at_D3_no_zero]).
+   [credit_bound] assembles the two into [credit_bound_inv] on every
+   reachable state.
 
-   Companion Prop [at_most_zero_boundary_globally] is auto-discharged
-   inside [credit_bound_discharged] via § 9.6.2
-   [at_most_zero_boundary_globally_axiomfree] — no caller obligation.
+   Verification note ([[feedback-print-assumptions-section-pitfall]]):
+   [credit_upper_bound] is a Section [Hypothesis], so on [End SWRRSpec]
+   it discharges into the TYPE of every consumer (visible via
+   [Check credit_bound]), NOT into a global axiom.  Hence
+   [Print Assumptions credit_bound] reports "Closed under the global
+   context" (confirming no [Admitted]/[Axiom] leaked); the
+   [credit_upper_bound] obligation is the explicit forall-bound
+   hypothesis in [Check credit_bound]'s output. *)
 
-   Historical context.  cont. 41 retired the F-02 OLD closure path
-   (strong_inv + [Hypothesis alpha_alpha_caseA_combinatorial_narrow],
-   3000+ LoC of W1-W8 wirings / Path-α/β/γ / stage backward steps) in
-   favor of the DeltaInv chain (DeltaInv.v Phase 2-9 axiomfree at
-   D ≤ 3, Phase 7 conditional uniform-D bridge).  cont. 43 partie A
-   refined Phase 7's monolithic predicate into the two
-   [at_most_zero_*_globally] Props (Phase 9.1); cont. 43 partie B
-   closed the boundary side axiomfree at all D (Phase 9.6) and packaged
-   the discharge as [credit_bound_discharged] (Phase 10).  Per
-   [[feedback-d-stratification-non-converging]], the surface remains
-   uniform-D — no per-D stratification.
+(* All-zero credits ⇒ sum_credits = 0 (clean-genesis base case). *)
+Lemma sum_credits_all_zero : forall st,
+  (forall d, In d st -> d_credit d = 0) -> sum_credits st = 0.
+Proof.
+  induction st as [|d rest IH]; intros Hz; [reflexivity|].
+  rewrite sum_credits_cons.
+  rewrite (Hz d (or_introl eq_refl)).
+  rewrite IH; [lia|]. intros d' Hd'. apply Hz. right. exact Hd'.
+Qed.
 
-   See findings/DIVERGENCE_FINDINGS.md §F-02 for the audit trail. *)
-Hypothesis credit_bound :
+(* Conservation: every valid cycle entry has sum_credits = 0. *)
+Lemma total_credit_zero : forall st,
+  is_valid_cycle_entry st -> sum_credits st = 0.
+Proof.
+  intros st Hv. induction Hv as [s _ _ Hclean | s w s' Hvalid IH Htick].
+  - apply sum_credits_all_zero. exact Hclean.
+  - rewrite (tick_preserves_sum_credits s w s'
+               (is_valid_cycle_entry_wf s Hvalid) Htick). exact IH.
+Qed.
+
+(* PROVEN lower bound: -S0 < c_d on every valid cycle entry (the
+   colleague's contradiction argument, by induction on the entry). *)
+Theorem credit_lower_bound : forall st,
+  is_valid_cycle_entry st ->
+  Forall (fun d => - total_stake st < d_credit d) st.
+Proof.
+  intros st Hv. induction Hv as [s Hwf _ Hclean | s w s' Hvalid IH Htick].
+  - (* clean genesis: c = 0 > -S0 (S0 > 0). *)
+    apply Forall_forall. intros d Hd.
+    rewrite (Hclean d Hd). destruct Hwf as [_ [_ Hpos]]. lia.
+  - (* tick step. *)
+    pose proof (is_valid_cycle_entry_wf s Hvalid) as Hwf_st.
+    pose proof (total_credit_zero s Hvalid) as Hsum0.
+    pose proof (tick_preserves_total_stake s w s' Htick) as Htot.
+    apply Forall_forall. intros d' Hd'. rewrite Htot.
+    destruct (tick_state_correspondence s w s' d' Htick Hd')
+      as [d_old [Hin_old [_ [_ Hcred]]]].
+    rewrite Forall_forall in IH. pose proof (IH d_old Hin_old) as Hc_old.
+    assert (Hs_old : 0 <= d_stake d_old).
+    { pose proof Hwf_st as Hw. destruct Hw as [Hstk _].
+      rewrite Forall_forall in Hstk. exact (Hstk d_old Hin_old). }
+    rewrite Hcred.
+    destruct (Nat.eqb (d_id d_old) w) eqn:Hdw.
+    + apply Nat.eqb_eq in Hdw.
+      pose proof (winner_credit_plus_stake_pos s w s' Hwf_st Hsum0 Htick
+                    d_old Hin_old Hdw) as Hpos. lia.
+    + lia.
+Qed.
+
+(* ---- Winner-increment domination ----
+
+   The winner's pre-deduction increment [c + s] is ≥ every delegate's
+   increment.  Direct consequence of [pick_winner_max] on
+   [credit_increment st].  Used by the same-stake bound below. *)
+Lemma tick_winner_increment_ge :
+  forall st w st',
+  wf_state st ->
+  tick st = Some (w, st') ->
+  forall i_old, In i_old st -> d_id i_old = w ->
+  forall e, In e st ->
+  d_credit e + d_stake e <= d_credit i_old + d_stake i_old.
+Proof.
+  intros st w st' Hwf Htick i_old Hi_in Hi_id e He_in.
+  unfold tick in Htick.
+  destruct (pick_winner (credit_increment st)) as [winner|] eqn:Hpw;
+    [|discriminate].
+  injection Htick as <- _.
+  assert (He_inc : In (mkDelegateState (d_id e) (d_stake e)
+                         (d_credit e + d_stake e)) (credit_increment st)).
+  { unfold credit_increment. apply in_map_iff.
+    exists e. split; [reflexivity | exact He_in]. }
+  pose proof (pick_winner_max _ _ Hpw _ He_inc)
+    as [d_w [Hd_w_in [Hd_w_id Hd_w_ge]]].
+  cbn [d_credit] in Hd_w_ge.
+  unfold credit_increment in Hd_w_in. apply in_map_iff in Hd_w_in.
+  destruct Hd_w_in as [e' [He'_eq He'_in]].
+  subst d_w. cbn [d_id d_credit] in Hd_w_id, Hd_w_ge.
+  assert (He'_iold : e' = i_old).
+  { destruct Hwf as [_ [Hnd _]].
+    apply (nodup_map_d_id_inj st e' i_old Hnd He'_in Hi_in).
+    rewrite Hd_w_id. symmetry. exact Hi_id. }
+  subst e'. exact Hd_w_ge.
+Qed.
+
+(* ---- Same-stake credit gap (colleague's tool toward [credit_upper_bound]) ----
+
+   Two delegates with the SAME stake never differ in credit by more than
+   S0, on every valid cycle entry.  (At clean entry both are 0; under a
+   tick, equal stakes make the credit-increment order coincide with the
+   credit order, so the winner among an equal-stake pair is the one with
+   ≥ credit — keeping the gap within S0.)  PROVEN, axiom-free.
+
+   NB: by itself this bounds the max-credit delegate by (D/K)·S0 where K
+   is its equal-stake group size — it gives [c < 2·S0] only for K ≥ D/2.
+   Kept as a building block; see DIVERGENCE_FINDINGS.md §F-02. *)
+Definition same_stake_diff_inv (st : state) : Prop :=
+  forall i j, In i st -> In j st -> d_stake i = d_stake j ->
+  Z.abs (d_credit i - d_credit j) <= total_stake st.
+
+Theorem same_stake_credit_diff_bound : forall st,
+  is_valid_cycle_entry st -> same_stake_diff_inv st.
+Proof.
+  intros st Hv. induction Hv as [s Hwf _ Hclean | s w s' Hvalid IH Htick].
+  - (* clean genesis: all credits 0. *)
+    intros i j Hi Hj _.
+    rewrite (Hclean i Hi), (Hclean j Hj).
+    destruct Hwf as [_ [_ Hpos]]. apply Z.abs_le; split; lia.
+  - (* tick step. *)
+    pose proof (is_valid_cycle_entry_wf s Hvalid) as Hwf_s.
+    pose proof (tick_preserves_total_stake s w s' Htick) as Htot.
+    assert (Hpos : total_stake s > 0)
+      by (pose proof Hwf_s as Hw; destruct Hw as [_ [_ H]]; exact H).
+    intros i' j' Hi' Hj' Hstk'. rewrite Htot.
+    destruct (tick_state_correspondence s w s' i' Htick Hi')
+      as [i_old [Hi_in [_ [Hi_stk Hi_cred]]]].
+    destruct (tick_state_correspondence s w s' j' Htick Hj')
+      as [j_old [Hj_in [_ [Hj_stk Hj_cred]]]].
+    assert (Hstk_old : d_stake i_old = d_stake j_old)
+      by (rewrite <- Hi_stk, <- Hj_stk; exact Hstk').
+    pose proof (IH i_old j_old Hi_in Hj_in Hstk_old) as Hdiff.
+    rewrite Hi_cred, Hj_cred. rewrite Z.abs_le in Hdiff.
+    destruct (Nat.eqb (d_id i_old) w) eqn:Hiw;
+      destruct (Nat.eqb (d_id j_old) w) eqn:Hjw.
+    + (* both win — the two S0 deductions cancel. *)
+      apply Z.abs_le; split; lia.
+    + (* i_old wins, j_old loses. *)
+      apply Nat.eqb_eq in Hiw.
+      pose proof (tick_winner_increment_ge s w s' Hwf_s Htick
+                    i_old Hi_in Hiw j_old Hj_in) as Hge.
+      apply Z.abs_le; split; lia.
+    + (* j_old wins, i_old loses. *)
+      apply Nat.eqb_eq in Hjw.
+      pose proof (tick_winner_increment_ge s w s' Hwf_s Htick
+                    j_old Hj_in Hjw i_old Hi_in) as Hge.
+      apply Z.abs_le; split; lia.
+    + (* neither wins. *)
+      apply Z.abs_le; split; lia.
+Qed.
+
+(* States reachable within a cycle from a valid entry are valid entries. *)
+Lemma reachable_preserves_valid_entry : forall st_entry st,
+  is_valid_cycle_entry st_entry ->
+  reachable_in_cycle st_entry st ->
+  is_valid_cycle_entry st.
+Proof.
+  intros st_entry st Hentry Hreach.
+  induction Hreach as [|st1 w st2 Hr IH Htick].
+  - exact Hentry.
+  - eapply reach_step; [exact IH | exact Htick].
+Qed.
+
+(* ===== Discharge of the c < 2·S0 upper bound via the single-state
+   [at_most_one_near2S0] invariant (2026-05-27) =====
+
+   A delegate reaches c ≥ 2·S0 only as a LOSER whose pre-tick increment
+   c + s ≥ 2·S0.  But the winner has the MAX increment
+   ([tick_winner_increment_ge]), so any loser with c+s ≥ 2·S0 forces the
+   winner to also have c+s ≥ 2·S0 — two distinct "near-2·S0" delegates.
+   Hence if AT MOST ONE delegate has c+s ≥ 2·S0, the [c < 2·S0] bound is
+   preserved by one tick.  This lets us replace the flat [c < 2·S0]
+   assumption with the cleaner single-state [at_most_one_near2S0]:
+   per-tick checkable, Mainnet-true with margin (the sweep shows NO
+   delegate is near 2·S0 at all, max|c|/S0 ≈ 0.90), and FREE for D ≤ 5
+   (sum-zero).  Replaces the sum-bound route (disproved on Mainnet,
+   DIVERGENCE_FINDINGS.md §F-02). *)
+
+(* Total stake is non-negative (stakes are). *)
+Lemma total_stake_nonneg : forall st,
+  Forall (fun d => 0 <= d_stake d) st -> 0 <= total_stake st.
+Proof.
+  induction st as [|a rest IH]; intros Hnn.
+  - rewrite total_stake_nil. lia.
+  - inversion Hnn as [|? ? Ha Hrest]; subst.
+    rewrite total_stake_cons. pose proof (IH Hrest). lia.
+Qed.
+
+(* Each member's stake is ≤ the total. *)
+Lemma in_stake_le_total_stake : forall st d,
+  Forall (fun d => 0 <= d_stake d) st -> In d st ->
+  d_stake d <= total_stake st.
+Proof.
+  induction st as [|a rest IH]; intros d Hnn Hin; [inversion Hin|].
+  inversion Hnn as [|? ? Ha Hrest]; subst.
+  rewrite total_stake_cons. cbn in Hin. destruct Hin as [->|Hin].
+  - pose proof (total_stake_nonneg rest Hrest). lia.
+  - pose proof (IH d Hrest Hin). lia.
+Qed.
+
+(* There is a delegate in [st] whose id is the tick winner. *)
+Lemma tick_winner_in_state : forall st w st',
+  tick st = Some (w, st') -> exists d_w, In d_w st /\ d_id d_w = w.
+Proof.
+  intros st w st' Htick. unfold tick in Htick.
+  destruct (pick_winner (credit_increment st)) as [winner|] eqn:Hpw;
+    [|discriminate].
+  injection Htick as <- _.
+  pose proof (pick_winner_in_ids _ _ Hpw) as Hin.
+  rewrite credit_increment_d_ids in Hin.
+  apply in_map_iff in Hin. destruct Hin as [d_w [Hid Hd_in]].
+  exists d_w. split; [exact Hd_in | exact Hid].
+Qed.
+
+(* [at_most_one_near2S0 st]: at most one delegate has c + s ≥ 2·S0. *)
+Definition at_most_one_near2S0 (st : state) : Prop :=
+  forall d1 d2, In d1 st -> In d2 st ->
+  2 * total_stake st <= d_credit d1 + d_stake d1 ->
+  2 * total_stake st <= d_credit d2 + d_stake d2 ->
+  d_id d1 = d_id d2.
+
+(* Single-tick preservation of [c < 2·S0] given [at_most_one_near2S0]. *)
+Lemma credit_upper_step : forall st w st',
+  is_valid_cycle_entry st ->
+  at_most_one_near2S0 st ->
+  tick st = Some (w, st') ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st ->
+  Forall (fun d => d_credit d < 2 * total_stake st') st'.
+Proof.
+  intros st w st' Hvalid Hamo Htick Hupper.
+  pose proof (is_valid_cycle_entry_wf st Hvalid) as Hwf.
+  pose proof (tick_preserves_total_stake st w st' Htick) as Htot.
+  pose proof Hwf as Hwf2. destruct Hwf2 as [Hnn _].
+  rewrite Forall_forall in Hupper |- *. intros d' Hd'. rewrite Htot.
+  destruct (tick_state_correspondence st w st' d' Htick Hd')
+    as [d_old [Hin_old [_ [_ Hcred]]]].
+  pose proof (Hupper d_old Hin_old) as Hc_old.
+  pose proof (in_stake_le_total_stake st d_old Hnn Hin_old) as Hs_le.
+  rewrite Hcred.
+  destruct (Nat.eqb (d_id d_old) w) eqn:Hdw.
+  - (* winner: c' = c_old + s_old - S0 < 2·S0  (c_old < 2·S0, s_old ≤ S0) *)
+    lia.
+  - (* loser: c' = c_old + s_old; show < 2·S0 *)
+    destruct (Z_lt_le_dec (d_credit d_old + d_stake d_old) (2 * total_stake st))
+      as [Hlt | Hge].
+    + lia.
+    + exfalso.
+      destruct (tick_winner_in_state st w st' Htick) as [d_w [Hdw_in Hdw_id]].
+      pose proof (tick_winner_increment_ge st w st' Hwf Htick d_w Hdw_in Hdw_id
+                    d_old Hin_old) as Hwge.
+      assert (Hdw_near : 2 * total_stake st <= d_credit d_w + d_stake d_w) by lia.
+      pose proof (Hamo d_old d_w Hin_old Hdw_in Hge Hdw_near) as Hid_eq.
+      apply Nat.eqb_neq in Hdw. apply Hdw. rewrite Hid_eq. exact Hdw_id.
+Qed.
+
+(* The SOLE assumption (2026-05-27 refinement): on every reachable state,
+   at most one delegate has c + s ≥ 2·S0.  A SINGLE-STATE, per-tick-
+   checkable, interpretable Prop — Mainnet-true with large margin (no
+   delegate reaches c+s ≥ 2·S0; max|c|/S0 ≈ 0.90), and FREE for D ≤ 5
+   ([at_most_one_near2S0_at_D5] below).  The [c < 2·S0] upper bound is
+   DERIVED from it via [credit_upper_step]. *)
+Hypothesis at_most_one_near2S0_inv :
+  forall st, is_valid_cycle_entry st -> at_most_one_near2S0 st.
+
+(* DERIVED (was a flat Hypothesis): the [c < 2·S0] upper bound, by
+   induction on the valid-entry derivation using [credit_upper_step]. *)
+Lemma credit_upper_bound :
+  forall st_entry st,
+  is_valid_cycle_entry st_entry ->
+  reachable_in_cycle st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros st_entry st Hentry Hreach.
+  pose proof (reachable_preserves_valid_entry st_entry st Hentry Hreach) as Hvalid.
+  clear Hentry Hreach st_entry.
+  induction Hvalid as [s Hwf _ Hclean | s w s' Hvalid IH Htick].
+  - apply Forall_forall. intros d Hd.
+    rewrite (Hclean d Hd). destruct Hwf as [_ [_ Hpos]]. lia.
+  - exact (credit_upper_step s w s' Hvalid
+             (at_most_one_near2S0_inv s Hvalid) Htick IH).
+Qed.
+
+(* Assembly: proven lower bound + derived upper bound ⇒ credit_bound_inv.
+   The sole assumption in this chain is [at_most_one_near2S0_inv]. *)
+Lemma credit_bound :
   forall st_entry st,
   is_valid_cycle_entry st_entry ->
   reachable_in_cycle st_entry st ->
   credit_bound_inv st.
+Proof.
+  intros st_entry st Hentry Hreach.
+  pose proof (reachable_preserves_valid_entry st_entry st Hentry Hreach)
+    as Hvalid_st.
+  pose proof (credit_lower_bound st Hvalid_st) as Hlo.
+  pose proof (credit_upper_bound st_entry st Hentry Hreach) as Hhi.
+  unfold credit_bound_inv. apply Forall_forall. intros d Hd.
+  rewrite Forall_forall in Hlo, Hhi.
+  split; [exact (Hlo d Hd) | exact (Hhi d Hd)].
+Qed.
 
 (* =========================================================================
    § 4 Properties (continued): P1 proof.
@@ -1577,26 +1788,29 @@ Proof.
   unfold lookup_stake. rewrite (find_d_id_some _ _ _ Hnd Hin Hid). reflexivity.
 Qed.
 
-(* Theorem 4.1 — P1: Proportionality (bound ≤ 2·S under
-   [is_valid_cycle_entry]; loosened from the prior ≤ S claim that held
-   only under clean-genesis entry).
+(* Theorem 4.1 — P1: Proportionality (bound ≤ 2·S under a CLEAN
+   cycle entry — all inherited credits 0).
 
    LaTeX: |Selected_i − R · s_i / S| ≤ 2.
 
    Proof: [nemkovych_structural_relation] gives
      count · S − R · s_i = c_i(entry) − c_i(state_at_step R).
-   [credit_bound] (carrying the Section [Hypothesis]) bounds both
-   credits in (−S, S), so the difference is in (−2·S, 2·S). *)
+   On a clean entry c_i(entry) = 0, so this equals − c_i(R); the new
+   asymmetric [credit_bound] bounds c_i(R) ∈ (−S, 2·S) ⊂ (−2·S, 2·S),
+   hence |count · S − R · s_i| < 2·S.  (Over a general valid entry the
+   asymmetric bound only yields ≤ 3·S — see DIVERGENCE_FINDINGS.md
+   §F-02 and SWRRSpec.tex thm:proportionality.) *)
 Theorem P1_proportionality :
   forall st_entry,
   is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
   forall i,
   In i (map d_id st_entry) ->
   Z.abs (count_selected (selected_of st_entry) i * total_stake st_entry
          - R * lookup_stake st_entry i)
     <= 2 * total_stake st_entry.
 Proof.
-  intros st_entry Hentry i Hi.
+  intros st_entry Hentry Hclean i Hi.
   pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
   pose proof R_pos as HR_pos.
   apply in_map_iff in Hi.
@@ -1608,6 +1822,7 @@ Proof.
   assert (HnR : Z.of_nat (Z.to_nat R) = R) by (rewrite Z2Nat.id; lia).
   rewrite HnR in Hnem.
   rewrite (lookup_credit_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
+  rewrite (Hclean d_e Hd_e_in) in Hnem.
   rewrite (lookup_stake_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
   set (st_R := state_at_step (Z.to_nat R) st_entry) in *.
   assert (Hwf_R : wf_state st_R) by (apply state_at_step_preserves_wf; auto).

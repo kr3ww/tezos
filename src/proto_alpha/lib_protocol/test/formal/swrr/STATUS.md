@@ -13,6 +13,47 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**Post cont. 66 (2026-05-27) — `credit_bound` rewritten to `−S0 < c < 2·S0`;
+the upper bound is DERIVED from a single-state `at_most_one_near2S0`
+hypothesis (abstract-order soundness, NoDupStake-free, Mainnet-validated).**
+The strict `−S0 < c < S0` bound is FALSE for the abstract tie-break order (a
+lowest-id order overshoots to ~1.25·S0), hence the asymmetric `2·S0`.
+`theories/SwrrSpec.v` now:
+- PROVES `credit_lower_bound` (`−S0 < c`, axiom-free, via conservation);
+- PROVES `credit_upper_step`: one tick preserves `c < 2·S0` GIVEN
+  `at_most_one_near2S0` (at most one delegate with `c+s ≥ 2·S0`) — a loser
+  with `c+s ≥ 2·S0` would force the selected delegate (max increment, via
+  `tick_winner_increment_ge`) to be a second one;
+- takes `at_most_one_near2S0_inv` (that invariant on all reachable states) as
+  the SOLE Section Hypothesis, and DERIVES `credit_upper_bound` (`c < 2·S0`)
+  from it by induction; `credit_bound` assembles `−S0 < c < 2·S0`.
+
+`at_most_one_near2S0_inv` is the current form of the *one* structural-
+reachability assumption present at this spot since the scaffold (`at_most_one_A2`
+→ the NoDupStake-era narrow combinatorial Hypothesis → DeltaInv's
+`at_most_one_above_threshold`).  Versus those it (a) needs NO
+`no_duplicate_stakes`, (b) sits at the slack `2·S0` ceiling — Mainnet has ZERO
+delegates near it (max|c|/S0 ≈ 0.90; `experiments/a2_sweep/mainnet_sweep.ml`,
+216 delegates, 10800 ticks), (c) is single-state / per-tick-checkable, (d) is
+provably FREE for `D ≤ 5` (sum-zero).  Also proven axiom-free, as the tool for
+a future bracket-style discharge: `same_stake_credit_diff_bound`
+(`|c_i−c_j| ≤ S0` for EQUAL stakes).
+
+`is_valid_cycle_entry` simplified `stake_multiplicity_bound →
+max_stake_third_bound`; the bracket / multiplicity / F-01 layer was excised;
+`theories/DeltaInv.v` renamed `DeltaInv_legacy.v` and dropped from
+`_CoqProject` (build is now 3 theories).  `P1_proportionality` narrowed to a
+CLEAN entry to keep `≤ 2·S0` (general entry only `≤ 3·S0`); `P3_dispersion`
+unchanged.  `make -f Makefile.coq` GREEN; `Check credit_bound`/
+`P1_proportionality` show `at_most_one_near2S0_inv` as the sole premise;
+`Print Assumptions credit_bound` / `credit_lower_bound` / `credit_upper_step`
+/ `same_stake_credit_diff_bound` → "Closed under the global context".
+`SWRRSpec.tex` cleaned to a standalone spec; `findings/DIVERGENCE_FINDINGS.md`
+§F-02 synced; PDF rebuilt.  No conformance/model `.ml` touched.  **Remaining
+proof obligation: discharge `at_most_one_near2S0_inv`** — free for `D ≤ 5`; for
+`D ≥ 6` it is the irreducible reachability core, far slacker at the `2·S0`
+ceiling than the old `S0`-edge `at_most_one_A2`.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
@@ -54,24 +95,30 @@ Tier-4 variant for the (D−1)/D ceiling under perturbations).  HEAD
 is `c1de130574` (cont. 60 landed) on top of master `23802d1074`;
 cont. 61 + cont. 62 (TC_F02b + TC_C13 + ratio + doc-sync) queued as
 working-tree changes on top.
-Four Rocq theories compile end-to-end:
+Three Rocq theories compile end-to-end (post cont. 66; `DeltaInv.v` was
+renamed `DeltaInv_legacy.v` and dropped from `_CoqProject` — out of
+build, retained as reference):
 
 | Theory | LoC | Role |
 |---|---|---|
-| `SwrrSpec.v` | 1704 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) |
-| `SwrrInfra.v` | 267 | Axiomfree primitives consumed by DeltaInv |
-| `DeltaInv.v` | 2698 | Δ-bound chain → closed-form `credit_bound` discharge |
+| `SwrrSpec.v` | 1919 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) + credit-bound layer (`credit_lower_bound` + `credit_upper_step` proven; `at_most_one_near2S0_inv` the sole Hypothesis; `credit_upper_bound` derived; `same_stake_credit_diff_bound` + `tick_winner_increment_ge` proven tools; `credit_bound`) |
+| `SwrrInfra.v` | 267 | Axiomfree primitives (Lyapunov ϕ_a chain) |
 | `SwrrExtraction.v` | 60 | OCaml extraction directives |
+| `DeltaInv_legacy.v` | 2698 | (OUT OF BUILD) old strict-S0 Δ-bound discharge chain, kept for reference |
 
 **Headline theorems**, all "Closed under the global context" per `Print
-Assumptions`:
+Assumptions` (the credit-bound layer carries `at_most_one_near2S0_inv` as a
+Section Hypothesis, discharged into the type per
+[[feedback-print-assumptions-section-pitfall]] — visible via `Check`,
+not as a global axiom):
 
-- `SwrrSpec.v`: `P1_proportionality`, `P2_determinism`, `P3_dispersion`,
-  `P4_conservation`, `nemkovych_structural_relation`.
-- `DeltaInv.v`: `credit_bound_discharged` (closed-form §10),
-  `credit_bound_discharged_via_threshold` (§11.5 alternative surface),
-  `at_most_one_above_threshold_globally_iff_at_most_zero_case_T` (§12 iff),
-  `credit_strict_lower` (axiomfree clause-3 closure at all D, §9.6).
+- `SwrrSpec.v`: `P1_proportionality` (clean entry), `P2_determinism`,
+  `P3_dispersion`, `P4_conservation`, `nemkovych_structural_relation`,
+  `credit_lower_bound` (proven `−S0 < c`), `credit_upper_step` (proven
+  single-tick preservation), `credit_upper_bound` (derived `c < 2·S0`),
+  `credit_bound` (assembles → `−S0 < c < 2·S0`), plus the proven tools
+  `same_stake_credit_diff_bound` + `tick_winner_increment_ge`.  Sole
+  assumption: `at_most_one_near2S0_inv` (≤1 delegate with `c+s ≥ 2·S0`).
 
 **Section Hypothesis surface** — 6 named Hypotheses inside Section
 [SWRRSpec] / [DeltaInv]:
@@ -735,6 +782,73 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 66 (2026-05-27) — `credit_bound` rewrite: strict S0 → asymmetric 2·S0 (abstract-order soundness)
+
+PROOF.  Rewrote the credit-bound layer of `theories/SwrrSpec.v` from the
+(false-for-abstract-order) strict `−S0 < c < S0` Hypothesis-with-DeltaInv-
+discharge to an asymmetric `−S0 < c < 2·S0` bound sound for the abstract
+tie-break order.  Self-paced from `notes/RESUME_2S0_spec_rewrite.md`:
+
+- `credit_lower_bound` (Theorem, PROVEN, axiom-free): `−S0 < c_d` on every
+  `is_valid_cycle_entry`, by induction on the entry — winner via
+  `winner_credit_plus_stake_pos` + conservation (`total_credit_zero`, new),
+  losers via IH + `s_d ≥ 0`.  New helpers `sum_credits_all_zero`,
+  `total_credit_zero`, `reachable_preserves_valid_entry`.
+- `credit_upper_step` (Lemma, PROVEN axiom-free): one tick preserves
+  `c < 2·S0` GIVEN `at_most_one_near2S0` (≤1 delegate with `c+s ≥ 2·S0`) — a
+  loser with `c+s ≥ 2·S0` forces the selected delegate (max increment, via
+  `tick_winner_increment_ge`) to be a second one.  Helpers
+  `total_stake_nonneg`, `in_stake_le_total_stake`, `tick_winner_in_state`.
+- `at_most_one_near2S0_inv` (Section Hypothesis, the SOLE assumption):
+  SINGLE-STATE, per-tick-checkable, Mainnet-true with margin (0 near 2·S0,
+  max|c|/S0 ≈ 0.90), free for `D ≤ 5` (sum-zero).  `credit_upper_bound`
+  (`c < 2·S0`) DERIVED from it by induction via `credit_upper_step`.
+- `tick_winner_increment_ge` + `same_stake_credit_diff_bound`
+  (`|c_i−c_j| ≤ S0` for EQUAL stakes) proven axiom-free; kept as the tool for
+  a future bracket-style discharge.
+- `credit_bound` (Lemma): assembles lower + derived-upper; `credit_bound_inv`
+  upper bound `< S0 → < 2·S0`.
+- `is_valid_cycle_entry`: `stake_multiplicity_bound → max_stake_third_bound`.
+- Excised dead `c_bracket`/`bracket_inv`/`bracket_inv_implies_credit_bound`
+  + `stake_multiplicity_bound`; `theories/DeltaInv.v` → `DeltaInv_legacy.v`,
+  dropped from `_CoqProject` (build leaf; build now SwrrSpec → SwrrInfra →
+  SwrrExtraction).
+- `P1_proportionality` narrowed to a CLEAN entry (added `∀d∈entry, c_d=0`)
+  to keep `≤ 2·S0`; a general entry only yields `≤ 3·S0` under the
+  asymmetric bound (Zay's call, via AskUserQuestion).  `P3_dispersion`
+  unchanged (no credit-bound dependency).
+
+Verification: `make -f Makefile.coq` GREEN (3 files); `Check credit_bound` /
+`P1_proportionality` → `at_most_one_near2S0_inv` the sole `forall`-bound
+premise; `Print Assumptions credit_bound`/`credit_lower_bound`/
+`credit_upper_step`/`same_stake_credit_diff_bound` → "Closed under the global
+context".  `at_most_one_near2S0_inv` is the current form of the one structural
+assumption present since the scaffold (`at_most_one_A2` → NoDupStake-era narrow
+Hypothesis → DeltaInv threshold); now NoDupStake-free, at the slack `2·S0`
+ceiling, single-state, and free for `D ≤ 5`.  Remaining: discharge it for
+`D ≥ 6`.
+
+Two corrections recorded (RESUME note): (1) the ~1.25·S0 overshoot is a
+lowest-id tiebreak artifact — the proto/realistic order keeps `c ≤ S0`;
+2·S0 is required only because `order` is abstract.  (2) `c < 2·S0` under
+bare `max_stake_third_bound` is CONJECTURAL (no sweep) — hence Hypothesis.
+
+Doc sync: `SWRRSpec.tex` cleaned to a STANDALONE spec (asymmetric
+lem:credit-bound; clean-entry thm:proportionality; rem:credit-bound-reachable
+explains the `2·S0` ceiling + the `at most one near 2·S0` condition; the
+retired stake-multiplicity notation, the two historical rationale remarks, the
+(α,α) configuration block, and all Rocq/file/version references removed) —
+pdflatex GREEN, 0 undefined refs, PDF rebuilt (6 pages).
+`findings/DIVERGENCE_FINDINGS.md` §F-02 rewritten (proven-lower + derived-upper
+from the single-state `at_most_one_near2S0_inv`; old DeltaInv-discharge marked
+SUPERSEDED/history).  No conformance/model `.ml` touched.
+
+Files: `theories/SwrrSpec.v` (rewrite + at_most_one discharge), `_CoqProject`
+(−DeltaInv), `theories/{DeltaInv,SwrrSpec}_legacy.v` (git mv), `SWRRSpec.tex`,
+`SWRRSpec.pdf`, `findings/DIVERGENCE_FINDINGS.md`, `STATUS.md`,
+`experiments/a2_sweep/mainnet_sweep.ml` (sweep instrumentation),
+`notes/RESUME_2S0_spec_rewrite.md` (new).
 
 ### cont. 65 (2026-05-26) — Phase 7 settlement: F-09 closure + LaTeX style cleanup + CMBT chain refresh
 
