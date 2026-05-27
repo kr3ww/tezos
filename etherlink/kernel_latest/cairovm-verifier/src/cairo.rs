@@ -55,6 +55,20 @@ pub fn verify_proof_bytes(
     verify_cairo_proof(&proof, program_hash, params)
 }
 
+/// DAL verify entry — **Model B (deferred, not v1)**: reassemble the proof blob from
+/// DAL pages via `reader`, then verify it (GR-2/GR-3). A short/unavailable page →
+/// `DalUnavailable` (clean revert). v1 carries the proof inline (Model A); this is the
+/// off-blueprint path for when saturation requires it.
+pub fn verify_proof_ref<R: crate::dal::DalPageReader>(
+    reader: &mut R,
+    program_hash: &ProgramHash,
+    proof_ref: &crate::dal::DalProofRef,
+    params: &VerifierParams,
+) -> Result<(), VerifyError> {
+    let proof_bytes = crate::dal::reassemble_dal_proof(reader, proof_ref)?;
+    verify_proof_bytes(program_hash, &proof_bytes, params)
+}
+
 /// Verify a deserialized Cairo proof under the pinned `params`.
 ///
 /// The verification engine is `circuit_cairo_air::verify::verify_fixed_cairo_circuit`
@@ -198,6 +212,63 @@ mod tests {
         assert_eq!(
             verify_cairo_proof(&proof, &ProgramHash([0u8; 32]), &fixture_params()),
             Err(VerifyError::ProgramMismatch)
+        );
+    }
+
+    /// A fake DAL serving the fixture proof bytes as fixed-size pages.
+    struct FakeDal {
+        slot: Vec<u8>,
+        page_size: usize,
+    }
+    impl crate::dal::DalPageReader for FakeDal {
+        fn reveal_dal_page(&mut self, _lvl: i32, _slot: u8, page_index: i16, buf: &mut [u8]) -> usize {
+            let start = page_index as usize * self.page_size;
+            if start >= self.slot.len() {
+                return 0;
+            }
+            let end = (start + buf.len()).min(self.slot.len());
+            buf[..end - start].copy_from_slice(&self.slot[start..end]);
+            end - start
+        }
+    }
+
+    fn fixture_as_dal(page_size: usize) -> (FakeDal, crate::dal::DalProofRef) {
+        let raw = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/all_opcode_components_proof.bin"
+        ))
+        .expect("read fixture");
+        let proof_len = raw.len();
+        let slot_size = proof_len.div_ceil(page_size) * page_size;
+        let mut slot = raw;
+        slot.resize(slot_size, 0);
+        let r = crate::dal::DalProofRef {
+            published_level: 1,
+            slot_index: 0,
+            slot_size: slot_size as u64,
+            page_size: page_size as u64,
+            proof_len,
+        };
+        (FakeDal { slot, page_size }, r)
+    }
+
+    #[test]
+    fn verifies_real_proof_fetched_from_dal() {
+        // The real ~1.3 MB proof reassembled from DAL pages, then verified end-to-end.
+        let ph = fixture_program_hash(&load_fixture());
+        let (mut dal, r) = fixture_as_dal(4096);
+        assert_eq!(verify_proof_ref(&mut dal, &ph, &r, &fixture_params()), Ok(()));
+    }
+
+    #[test]
+    fn dal_unavailable_on_short_slot() {
+        // Claim one more page than the DAL actually serves → DalUnavailable (clean revert).
+        let ph = fixture_program_hash(&load_fixture());
+        let (mut dal, mut r) = fixture_as_dal(4096);
+        r.slot_size += r.page_size;
+        assert_eq!(
+            verify_proof_ref(&mut dal, &ph, &r, &fixture_params()),
+            Err(VerifyError::DalUnavailable)
         );
     }
 }

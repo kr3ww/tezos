@@ -18,7 +18,9 @@
 use thiserror::Error;
 
 pub mod cairo;
-pub use cairo::{verify_cairo_proof, verify_proof_bytes};
+pub mod dal;
+pub use cairo::{verify_cairo_proof, verify_proof_bytes, verify_proof_ref};
+pub use dal::{DalPageReader, DalProofRef};
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +121,8 @@ pub enum VerifyError {
     UnknownProfile,
     #[error("proof config does not match the pinned security profile")]
     ProfileMismatch,
+    #[error("proof data unavailable on the DAL")]
+    DalUnavailable,
 }
 
 /// Verify that `proof` attests program `program_hash` produced `public_inputs`.
