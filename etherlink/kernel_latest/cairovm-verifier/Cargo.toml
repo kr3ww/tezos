@@ -17,6 +17,10 @@ thiserror.workspace = true
 # rev is a production knob.
 anyhow = "1"
 hex = "0.4"
+# Proof (de)serialization, byte-compatible with stwo-cairo's binary_serialize_to_file
+# (bzip2 + bincode 1.x). v1 carriage format; DAL/inline transport is FR-019.
+bincode = "1.3"
+bzip2 = "0.5"
 serde = { version = "1", features = ["derive"] }
 starknet-types-core = { version = "=0.2.4", default-features = false, features = ["hash"] }
 zstd = "0.13"

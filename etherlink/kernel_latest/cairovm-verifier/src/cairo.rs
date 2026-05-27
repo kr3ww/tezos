@@ -9,6 +9,7 @@
 //! profile instead of trusting the proof's own config. No TzEL code (D11).
 
 use std::array;
+use std::io::Read;
 
 use cairo_air::flat_claims::FlatClaim;
 use cairo_air::utils::get_verification_output;
@@ -31,6 +32,28 @@ use stwo::core::vcs_lifted::blake2_merkle::Blake2sM31MerkleHasher;
 use crate::{ProgramHash, VerifierParams, VerifyError};
 
 type Hasher = Blake2sM31MerkleHasher;
+
+/// Deserialize a Cairo proof from the stwo-cairo binary format (bzip2 + bincode 1.x),
+/// byte-compatible with `cairo_air::utils::binary_serialize_to_file`. This is the v1
+/// carriage encoding; how those bytes reach the runtime (inline vs DAL) is FR-019.
+fn deserialize_proof(bytes: &[u8]) -> Result<CairoProof<Hasher>, VerifyError> {
+    let mut raw = Vec::new();
+    bzip2::read::BzDecoder::new(bytes)
+        .read_to_end(&mut raw)
+        .map_err(|_| VerifyError::Malformed)?;
+    bincode::deserialize(&raw).map_err(|_| VerifyError::Malformed)
+}
+
+/// Byte-level verify entry (T005): deserialize the proof, then verify it under the
+/// pinned `params` and bind it to `program_hash` (GR-2/GR-3 inside `verify_cairo_proof`).
+pub fn verify_proof_bytes(
+    program_hash: &ProgramHash,
+    proof_bytes: &[u8],
+    params: &VerifierParams,
+) -> Result<(), VerifyError> {
+    let proof = deserialize_proof(proof_bytes)?;
+    verify_cairo_proof(&proof, program_hash, params)
+}
 
 /// Verify a deserialized Cairo proof under the pinned `params`.
 ///

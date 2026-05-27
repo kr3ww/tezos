@@ -80,7 +80,9 @@ mod tests {
     }
 
     #[test]
-    fn default_profile_resolves() {
+    fn default_profile_reaches_verification() {
+        // `None` resolves to the pinned default profile, then reaches deserialization;
+        // garbage bytes therefore fail as Malformed (not UnknownProfile).
         let rt = CairoVMRuntime::default();
         let r = rt.verify_request(
             &ProgramHash([0; 32]),
@@ -88,11 +90,12 @@ mod tests {
             &StarkProof(vec![1]),
             None,
         );
-        assert_eq!(r, Ok(()));
+        assert_eq!(r, Err(VerifyError::Malformed));
     }
 
     #[test]
-    fn unknown_profile_rejected() {
+    fn unknown_profile_rejected_before_verification() {
+        // An unknown profile is rejected at resolution, before any deserialization.
         let rt = CairoVMRuntime::default();
         let r = rt.verify_request(
             &ProgramHash([0; 32]),

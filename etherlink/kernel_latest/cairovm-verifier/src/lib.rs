@@ -18,7 +18,7 @@
 use thiserror::Error;
 
 pub mod cairo;
-pub use cairo::verify_cairo_proof;
+pub use cairo::{verify_cairo_proof, verify_proof_bytes};
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,24 +126,18 @@ pub enum VerifyError {
 /// Pure, stateless, deterministic (GR-5, FR-005): the same triple always yields
 /// the same verdict, regardless of the calling runtime.
 ///
-/// `params` carries the configurable security budget + envelope (D12, FR-023).
-///
-/// **STUB (Phase 1, T001)** — accepts any non-empty proof. Replaced in T005 by
-/// the real Stwo Circle-STARK verification (own impl, no TzEL code): bind the
-/// program hash from the committed output (GR-2) and check against the pinned,
-/// runtime-validated circuit-parameter root (GR-3), using `params`.
+/// Byte-level verify entry: deserialize `proof` (stwo-cairo binary format) and verify
+/// it under `params`, binding it to `program_hash`. Real Stwo Circle-STARK verification
+/// (own impl, no TzEL code — D11) lives in [`cairo::verify_cairo_proof`], which enforces
+/// GR-3 (pinned profile) and GR-2 (program-hash binding).
 pub fn verify(
-    _program_hash: &ProgramHash,
+    program_hash: &ProgramHash,
     _public_inputs: &PublicInputs,
     proof: &StarkProof,
-    _params: &VerifierParams,
+    params: &VerifierParams,
 ) -> Result<(), VerifyError> {
-    // TODO(T005): replace with the Stwo Circle-STARK verifier (own impl, no TzEL code),
-    // driven by `_params` (Family B) + the pinned canonical fingerprint (Family A).
-    if proof.0.is_empty() {
-        return Err(VerifyError::Malformed);
-    }
-    Ok(())
+    // TODO: check `_public_inputs` for consistency with the proof's committed statement.
+    cairo::verify_proof_bytes(program_hash, &proof.0, params)
 }
 
 #[cfg(test)]
@@ -151,17 +145,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stub_rejects_empty_proof() {
+    fn verify_rejects_empty_bytes() {
         let p = VerifierParams::default();
         let r = verify(&ProgramHash([0; 32]), &PublicInputs(vec![]), &StarkProof(vec![]), &p);
         assert_eq!(r, Err(VerifyError::Malformed));
     }
 
     #[test]
-    fn stub_accepts_nonempty_proof() {
+    fn verify_rejects_garbage_bytes() {
         let p = VerifierParams::default();
-        let r = verify(&ProgramHash([0; 32]), &PublicInputs(vec![1]), &StarkProof(vec![1]), &p);
-        assert_eq!(r, Ok(()));
+        let r = verify(
+            &ProgramHash([0; 32]),
+            &PublicInputs(vec![]),
+            &StarkProof(vec![1, 2, 3, 4]),
+            &p,
+        );
+        assert_eq!(r, Err(VerifyError::Malformed));
     }
 
     #[test]
