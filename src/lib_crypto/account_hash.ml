@@ -22,6 +22,13 @@ let () =
     (function Invalid_notation s -> Some s | _ -> None)
     (fun s -> Invalid_notation s)
 
+(* Maps an already-decoded {!Base58.data} to a public key hash. There is no
+   equivalent in {!Signature.Public_key_hash} to delegate to (it only exposes
+   string-based decoders such as [of_b58check_opt]), and [Base58.data] is an
+   extensible variant that cannot be enumerated, so we must list the registered
+   [Public_key_hash.Data] constructors here. This mirrors the same enumeration
+   inside {!Signature.Public_key_hash.of_b58check_opt}; a new key algorithm must
+   be added to both. *)
 let of_b58data : Base58.data -> Signature.public_key_hash option = function
   | Ed25519.Public_key_hash.Data h -> Some (Signature.Ed25519 h)
   | Secp256k1.Public_key_hash.Data h -> Some (Signature.Secp256k1 h)
@@ -30,6 +37,9 @@ let of_b58data : Base58.data -> Signature.public_key_hash option = function
   | Mldsa44.Public_key_hash.Data h -> Some (Signature.Mldsa44 h)
   | _ -> None
 
+(* Reuse the inherited [of_b58check_opt] from {!Signature.Public_key_hash}
+   rather than re-decoding through [of_b58data], so the string-decoding path is
+   not a second copy of the per-algorithm enumeration. *)
 let of_b58check s =
   let open Error_monad.Result_syntax in
   match of_b58check_opt s with
@@ -88,6 +98,11 @@ module Path = struct
     | Bls h -> "bls" :: Path_Bls.to_path h l
     | Mldsa44 h -> "mldsa44" :: Path_Mldsa44.to_path h l
 
+  (* The trailing wildcard is unavoidable here: this matches on arbitrary
+     [string list] path segments, which cannot be enumerated. A new key
+     algorithm therefore needs a new arm added explicitly; unlike [to_path]
+     above (a match over the closed public-key-hash variant), the compiler will
+     NOT flag its absence, so it must be remembered by hand. *)
   let of_path : string list -> t option = function
     | "ed25519" :: rest -> (
         match Path_Ed25519.of_path rest with
