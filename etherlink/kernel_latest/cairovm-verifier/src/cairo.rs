@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+//
+// SPDX-License-Identifier: MIT
+
+//! Real CairoVM proof verification (US1, T005) — our **own** glue over the
+//! StarkWare Cairo verifier (`circuit-cairo-air` + `cairo-air`). It replicates
+//! the (test-gated) `verify_cairo` helper from stwo-circuits and adds the
+//! enshrined **GR-3 / D13** check: the verifier enforces OUR pinned security
+//! profile instead of trusting the proof's own config. No TzEL code (D11).
+
+use std::array;
+
+use cairo_air::flat_claims::FlatClaim;
+use cairo_air::verifier::INTERACTION_POW_BITS;
+use cairo_air::CairoProof;
+use circuit_cairo_air::all_components::all_components;
+use circuit_cairo_air::preprocessed_columns::PREPROCESSED_COLUMNS_ORDER;
+use circuit_cairo_air::statement::MEMORY_VALUES_LIMBS;
+use circuit_cairo_air::verify::{
+    get_preprocessed_root, prepare_cairo_proof_for_circuit_verifier, verify_fixed_cairo_circuit,
+    CairoVerifierConfig,
+};
+use circuits_stark_verifier::constraint_eval::CircuitEval;
+use circuits_stark_verifier::empty_component::EmptyComponent;
+use circuits_stark_verifier::proof::ProofConfig;
+use stwo::core::fields::m31::M31;
+use stwo::core::fields::qm31::QM31;
+use stwo::core::vcs_lifted::blake2_merkle::Blake2sM31MerkleHasher;
+
+use crate::{VerifierParams, VerifyError};
+
+type Hasher = Blake2sM31MerkleHasher;
+
+/// Verify a deserialized Cairo proof under the pinned `params`.
+///
+/// The verification engine is `circuit_cairo_air::verify::verify_fixed_cairo_circuit`
+/// (StarkWare). Our additions: GR-3 (enforce the pinned security profile, not the
+/// proof's own config). GR-2 (program-hash binding) is a TODO below.
+pub fn verify_cairo_proof(
+    cairo_proof: &CairoProof<Hasher>,
+    params: &VerifierParams,
+) -> Result<(), VerifyError> {
+    // ── GR-3 / D13: enforce OUR security budget; do NOT trust the proof's config ──
+    let pcs = &cairo_proof.extended_stark_proof.proof.config;
+    let f = &params.fri;
+    if pcs.fri_config.n_queries != f.n_queries as usize
+        || pcs.fri_config.log_blowup_factor != f.log_blowup_factor
+        || pcs.pow_bits != f.pow_bits
+        || pcs.fri_config.fold_step != f.fold_step
+        || pcs.fri_config.log_last_layer_degree_bound != f.log_last_layer_degree_bound
+    {
+        return Err(VerifyError::ProfileMismatch);
+    }
+
+    // ── Replicated `verify_cairo` body (stwo-circuits cairo_air/src/test.rs) ──
+    let FlatClaim {
+        component_enable_bits,
+        ..
+    } = cairo_proof.claim.flatten_claim();
+
+    let components: Vec<Box<dyn CircuitEval<QM31>>> = all_components::<QM31>()
+        .into_iter()
+        .zip(&component_enable_bits)
+        .map(|((_name, component), &enable_bit)| {
+            if enable_bit {
+                component
+            } else {
+                Box::new(EmptyComponent {})
+            }
+        })
+        .collect();
+
+    let proof_config = ProofConfig::from_components(
+        &components,
+        PREPROCESSED_COLUMNS_ORDER.len(),
+        &cairo_proof.extended_stark_proof.proof.config,
+        INTERACTION_POW_BITS,
+    );
+
+    let (proof, public_data) = prepare_cairo_proof_for_circuit_verifier(cairo_proof, &proof_config);
+    let (public_claim, outputs, program) = public_data.pack_into_u32s();
+
+    let to_mem = |flat: Vec<u32>| -> Vec<[M31; MEMORY_VALUES_LIMBS]> {
+        flat.chunks_exact(MEMORY_VALUES_LIMBS)
+            .map(|chunk| array::from_fn(|i| M31::from_u32_unchecked(chunk[i])))
+            .collect()
+    };
+    let outputs = to_mem(outputs);
+    let program = to_mem(program);
+
+    let verifier_config = CairoVerifierConfig {
+        preprocessed_root: get_preprocessed_root(
+            proof_config.log_evaluation_domain_size().try_into().unwrap(),
+        ),
+        proof_config,
+        program,
+        n_outputs: cairo_proof.claim.public_data.public_memory.output.len(),
+    };
+
+    // TODO(GR-2): read the committed user-program-hash from `public_claim`/outputs
+    // and compare to the caller-pinned program hash before accepting.
+    verify_fixed_cairo_circuit(&verifier_config, proof, public_claim, outputs)
+        .map_err(|_| VerifyError::Invalid)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FriParams;
+    use cairo_air::utils::binary_deserialize_from_file;
+    use std::fs::File;
+
+    /// The profile the `all_opcode_components` fixture was proven with
+    /// (stwo-circuits cairo_air/src/test.rs: pow 26, blowup 2, n_queries 70, fold 3).
+    fn fixture_params() -> VerifierParams {
+        VerifierParams {
+            fri: FriParams {
+                n_queries: 70,
+                log_blowup_factor: 2,
+                pow_bits: 26,
+                log_last_layer_degree_bound: 0,
+                fold_step: 3,
+            },
+            lifting_log_size: 22,
+        }
+    }
+
+    fn load_fixture() -> CairoProof<Hasher> {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/all_opcode_components_proof.bin"
+        );
+        let f = File::open(path).expect("open fixture proof");
+        binary_deserialize_from_file(&f).expect("deserialize CairoProof")
+    }
+
+    #[test]
+    fn verifies_generic_cairo_proof_under_matching_profile() {
+        let proof = load_fixture();
+        assert_eq!(verify_cairo_proof(&proof, &fixture_params()), Ok(()));
+    }
+
+    #[test]
+    fn gr3_rejects_proof_under_wrong_profile() {
+        // The default profile (TzEL-96: n_queries 35) differs from the fixture (70):
+        // GR-3 must reject before doing any STARK work.
+        let proof = load_fixture();
+        assert_eq!(
+            verify_cairo_proof(&proof, &VerifierParams::default()),
+            Err(VerifyError::ProfileMismatch)
+        );
+    }
+}

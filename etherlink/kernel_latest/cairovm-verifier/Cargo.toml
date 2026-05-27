@@ -26,5 +26,10 @@ circuit-air = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "
 circuit-serialize = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
 circuits = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
 circuits-stark-verifier = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+# Cairo verify path: circuit-cairo-air (verify_fixed_cairo_circuit, CairoVerifierConfig,
+# get_preprocessed_root) + cairo-air (CairoProof, binary_deserialize_from_file). The prover
+# (stwo_cairo_prover) is a dev-dep of circuit-cairo-air, so this stays verify-only (T005, D15).
+circuit-cairo-air = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
+cairo-air = { git = "https://github.com/starkware-libs/stwo-cairo", rev = "467d5c6d" }
 
 [dev-dependencies]

@@ -17,6 +17,9 @@
 
 use thiserror::Error;
 
+pub mod cairo;
+pub use cairo::verify_cairo_proof;
+
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProgramHash(pub [u8; 32]);
@@ -114,6 +117,8 @@ pub enum VerifyError {
     Invalid,
     #[error("unknown verification profile")]
     UnknownProfile,
+    #[error("proof config does not match the pinned security profile")]
+    ProfileMismatch,
 }
 
 /// Verify that `proof` attests program `program_hash` produced `public_inputs`.
