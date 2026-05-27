@@ -1123,20 +1123,9 @@ fn cairovm_verify_dispatch(amount: i64, body: &[u8]) -> Result<Vec<u8>, CracErro
             "cairovm: verification carries no value".into(),
         )));
     }
-    if body.len() < 32 {
-        return Err(CracError::Operation(TransferError::GatewayError(
-            "cairovm: request too short (expected 32-byte program hash + proof)".into(),
-        )));
-    }
-    let mut program_hash = [0u8; 32];
-    program_hash.copy_from_slice(&body[..32]);
-    let program_hash = cairovm_verifier::ProgramHash(program_hash);
-    let proof = &body[32..];
-    match cairovm_verifier::verify_proof_bytes(
-        &program_hash,
-        proof,
-        &cairovm_verifier::VerifierParams::default(),
-    ) {
+    // Parse + verify the inline envelope `[program_hash:32][proof]` under the default
+    // profile (D13; profile selection is a later envelope extension). Model A carriage.
+    match cairovm_verifier::verify_envelope(body, &cairovm_verifier::VerifierParams::default()) {
         Ok(()) => Ok(vec![1u8]), // accept (0x01)
         Err(e) => Err(CracError::Operation(TransferError::GatewayError(format!(
             "cairovm: {e}"

@@ -161,22 +161,9 @@ fn cairovm_service_verdict(
     if !value_is_zero {
         return Some(Err("cairovm: verification carries no value".into()));
     }
-    // Parse the inline envelope: 32-byte program hash, then the proof.
-    if body.len() < 32 {
-        return Some(Err(
-            "cairovm: request too short (expected 32-byte program hash + proof)".into(),
-        ));
-    }
-    let mut program_hash = [0u8; 32];
-    program_hash.copy_from_slice(&body[..32]);
-    let program_hash = cairovm_verifier::ProgramHash(program_hash);
-    let proof = &body[32..];
-
-    match cairovm_verifier::verify_proof_bytes(
-        &program_hash,
-        proof,
-        &cairovm_verifier::VerifierParams::default(),
-    ) {
+    // Parse + verify the inline envelope `[program_hash:32][proof]` under the default
+    // profile (D13; profile selection is a later envelope extension). Model A carriage.
+    match cairovm_verifier::verify_envelope(body, &cairovm_verifier::VerifierParams::default()) {
         Ok(()) => Some(Ok(vec![1u8])), // accept (0x01)
         Err(e) => Some(Err(format!("cairovm: {e}"))),
     }

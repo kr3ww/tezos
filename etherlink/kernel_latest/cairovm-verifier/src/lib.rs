@@ -19,7 +19,7 @@ use thiserror::Error;
 
 pub mod cairo;
 pub mod dal;
-pub use cairo::{verify_cairo_proof, verify_proof_bytes, verify_proof_ref};
+pub use cairo::{verify_cairo_proof, verify_envelope, verify_proof_bytes, verify_proof_ref};
 pub use dal::{DalPageReader, DalProofRef};
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).

@@ -55,6 +55,19 @@ pub fn verify_proof_bytes(
     verify_cairo_proof(&proof, program_hash, params)
 }
 
+/// Inline-envelope verify entry (Model A, v1) — the canonical gateway path. The
+/// request body is `[program_hash: 32 bytes] || [proof bytes]` (the proof rides in
+/// the operation; FR-019 Model A). Parse it and verify the proof under `params`,
+/// binding it to the carried program hash (GR-2/GR-3). Used by both gateway sides.
+pub fn verify_envelope(body: &[u8], params: &VerifierParams) -> Result<(), VerifyError> {
+    if body.len() < 32 {
+        return Err(VerifyError::Malformed);
+    }
+    let mut program_hash = [0u8; 32];
+    program_hash.copy_from_slice(&body[..32]);
+    verify_proof_bytes(&ProgramHash(program_hash), &body[32..], params)
+}
+
 /// DAL verify entry — **Model B (deferred, not v1)**: reassemble the proof blob from
 /// DAL pages via `reader`, then verify it (GR-2/GR-3). A short/unavailable page →
 /// `DalUnavailable` (clean revert). v1 carries the proof inline (Model A); this is the
@@ -269,6 +282,42 @@ mod tests {
         assert_eq!(
             verify_proof_ref(&mut dal, &ph, &r, &fixture_params()),
             Err(VerifyError::DalUnavailable)
+        );
+    }
+
+    /// The inline gateway envelope `[program_hash || proof]` for the fixture.
+    fn fixture_envelope() -> Vec<u8> {
+        let raw = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/all_opcode_components_proof.bin"
+        ))
+        .expect("read fixture");
+        let ph = fixture_program_hash(&load_fixture());
+        let mut body = ph.0.to_vec();
+        body.extend_from_slice(&raw);
+        body
+    }
+
+    #[test]
+    fn verify_envelope_accepts_real_proof() {
+        // The full v1 inline gateway path end-to-end, under the matching profile.
+        assert_eq!(verify_envelope(&fixture_envelope(), &fixture_params()), Ok(()));
+    }
+
+    #[test]
+    fn verify_envelope_rejects_under_wrong_profile() {
+        // Same envelope under the default (TzEL-96) profile → GR-3 ProfileMismatch.
+        assert_eq!(
+            verify_envelope(&fixture_envelope(), &VerifierParams::default()),
+            Err(VerifyError::ProfileMismatch)
+        );
+    }
+
+    #[test]
+    fn verify_envelope_rejects_short_body() {
+        assert_eq!(
+            verify_envelope(&[1, 2, 3], &fixture_params()),
+            Err(VerifyError::Malformed)
         );
     }
 }
