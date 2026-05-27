@@ -192,7 +192,6 @@ pub fn storage_write_cost_milligas(count: u64, payload_bytes: u64) -> u64 {
 
 /// Charge gas for a sequence of `count` durable-store writes whose
 /// combined payload is `payload_bytes`.
-#[allow(dead_code)]
 pub(crate) fn consume_storage_write_milligas(
     operation_gas: &mut TezlinkOperationGas,
     count: u64,
@@ -238,7 +237,6 @@ pub fn storage_read_cost_milligas(count: u64, payload_bytes: u64) -> u64 {
 
 /// Charge gas for a sequence of `count` durable-store reads whose
 /// combined payload is `payload_bytes`.
-#[allow(dead_code)]
 pub(crate) fn consume_storage_read_milligas(
     operation_gas: &mut TezlinkOperationGas,
     count: u64,
@@ -257,6 +255,10 @@ where
     Host: StorageV1,
 {
     log!(Debug, "Applying a reveal operation");
+
+    // Public key size is 50 at most (BLS included).
+    consume_storage_read_milligas(tc_ctx.operation_gas, 1, 35)
+        .map_err(|_| RevealError::OutOfGas)?;
     let manager = source_account
         .manager(tc_ctx.host)
         .map_err(|_| RevealError::UnretrievableManager)?;
@@ -277,6 +279,9 @@ where
         return Err(RevealError::InconsistentPublicKey(expected_hash));
     }
 
+    // Public key size is 50 at most (BLS included).
+    consume_storage_write_milligas(tc_ctx.operation_gas, 1, 50)
+        .map_err(|_| RevealError::OutOfGas)?;
     // Set the public key as the manager
     source_account
         .set_manager_public_key(tc_ctx.host, public_key)
