@@ -82,6 +82,7 @@ type argument =
   | Injector_retention_period of int
   | Acl_allow_all
   | Slow_vm_fallback
+  | No_l1_monitor_finalized
 
 type event = {name : string; value : JSON.t; timestamp : float}
 

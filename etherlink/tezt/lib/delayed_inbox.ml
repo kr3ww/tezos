@@ -132,6 +132,11 @@ let send_deposit_to_delayed_inbox ?(rlp = false) ~amount ~bridge ~depositor
       client
   in
   let* l1_level = Client.bake_for_and_wait_level ~keys:[] client in
+  let* () =
+    repeat 2 @@ fun () ->
+    let* _ = Client.bake_for_and_wait_level ~keys:[] client in
+    unit
+  in
   let* _ =
     Sc_rollup_node.wait_for_level ~timeout:120. sc_rollup_node l1_level
   in

@@ -114,6 +114,7 @@ type argument =
   | Injector_retention_period of int
   | Acl_allow_all
   | Slow_vm_fallback
+  | No_l1_monitor_finalized
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -138,6 +139,7 @@ let make_argument = function
       ["--injector-retention-period"; string_of_int nb_block]
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
   | Slow_vm_fallback -> ["--slow-vm-fallback"]
+  | No_l1_monitor_finalized -> ["--l1-monitor-finalized"; "false"]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -159,7 +161,8 @@ let is_redundant = function
   | Apply_unsafe_patches, Apply_unsafe_patches
   | Injector_retention_period _, Injector_retention_period _
   | Acl_allow_all, Acl_allow_all
-  | Slow_vm_fallback, Slow_vm_fallback ->
+  | Slow_vm_fallback, Slow_vm_fallback
+  | No_l1_monitor_finalized, No_l1_monitor_finalized ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -182,7 +185,8 @@ let is_redundant = function
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
   | Acl_allow_all, _
-  | Slow_vm_fallback, _ ->
+  | Slow_vm_fallback, _
+  | No_l1_monitor_finalized, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -393,6 +397,14 @@ let runlike_argument rollup_node =
   @ optional_switch No_degraded (not rollup_node_state.allow_degraded)
   @ optional_arg (fun n -> Dal_node n) rollup_node_state.dal_node
   @ optional_arg (fun _ -> Acl_allow_all) rollup_node_state.runner
+  (* The rollup node now follows finalized L1 heads by default. Tests that
+     are not specifically about finalized-head following expect the node to
+     track the chain head (no 2-block lag), so pin the reorganisation-aware
+     mode unless this node is one of the kinds that monitors finalized heads
+     (see {!monitors_finalized}). *)
+  @ optional_switch
+      No_l1_monitor_finalized
+      (not (monitors_finalized rollup_node))
 
 let node_args rollup_node rollup_address =
   let mode = string_of_mode rollup_node.persistent_state.mode in

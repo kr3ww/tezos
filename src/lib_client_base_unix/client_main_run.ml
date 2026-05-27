@@ -716,7 +716,12 @@ let main (module C : M) ~select_commands ?(disable_logging = false) () =
               in
               List.iter print_endline completions ;
               return_unit
-          | None -> Tezos_clic.dispatch commands client_config remaining
+          | None ->
+              Tezos_clic.dispatch
+                ~enable_argDefSwitch:true
+                commands
+                client_config
+                remaining
         in
         match r with
         | Ok () -> Lwt.return 0

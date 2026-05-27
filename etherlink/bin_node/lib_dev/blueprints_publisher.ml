@@ -387,13 +387,13 @@ module Handlers = struct
       [`Continue | `Shutdown] tzresult Lwt.t =
     let open Lwt_result_syntax in
     let request_view = Request.view r in
-    let emit_and_return_errors errs =
+    let emit_and_continue errs =
       let*! () = Blueprint_events.worker_request_failed request_view errs in
-      fail errs
+      return `Continue
     in
     match r with
-    | Request.Publish _ -> emit_and_return_errors errs
-    | Request.New_rollup_node_block _ -> emit_and_return_errors errs
+    | Request.Publish _ -> emit_and_continue errs
+    | Request.New_rollup_node_block _ -> emit_and_continue errs
 end
 
 let table = Worker.create_table Queue
