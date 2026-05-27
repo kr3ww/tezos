@@ -3369,6 +3369,7 @@ name = "revm-etherlink"
 version = "0.1.0"
 dependencies = [
  "alloy-sol-types",
+ "cairovm-verifier",
  "ethereum",
  "evm-types",
  "hex",

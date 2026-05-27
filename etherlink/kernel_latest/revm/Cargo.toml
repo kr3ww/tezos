@@ -31,6 +31,9 @@ ethereum.workspace = true
 tezos-protocol.workspace = true
 tezosx-interfaces.workspace = true
 
+# CairoVM service runtime — stateless STARK proof verification (own impl, no TzEL — D11)
+cairovm-verifier = { path = "../cairovm-verifier" }
+
 # SDK
 tezos-evm-runtime.workspace = true
 tezos-smart-rollup-host.workspace = true

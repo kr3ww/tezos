@@ -131,44 +131,55 @@ fn build_http_request(
     })
 }
 
-/// CairoVM verification backend (PoC milestone 1 — STUB).
-///
-/// The CairoVM runtime is a *service* runtime (D9 option C): stateless STARK
-/// proof verification, reached by host `cairovm`, with no account/alias/value.
-/// Milestone 2 replaces this stub with the enshrined Stwo verifier
-/// (`tzel-verifier`): `verify(program_hash, public_io, proof) -> accept`.
-///
-/// Stub semantics: a proof body is "valid" iff non-empty. This is enough to
-/// prove the EVM -> gateway -> cairovm route returns an accept/reject verdict
-/// end-to-end (the D9 wiring); it does NOT yet check a real proof.
-fn cairovm_verify_stub(proof_body: &[u8]) -> bool {
-    !proof_body.is_empty()
-}
-
 /// CairoVM service-host decision (D9 option C), pure & testable.
+///
+/// The CairoVM runtime is a *service* runtime: stateless STARK proof verification,
+/// reached by host `cairovm`, with no account/alias/value. M2 wires the real
+/// enshrined verifier — our own `cairovm-verifier` over Stwo/stwo-circuits, **no
+/// TzEL code** (D11) — which enforces GR-3 (pinned profile) and GR-2 (program-hash
+/// binding).
+///
+/// Request envelope (v1, inline — FR-019 default): the call body is
+/// `[program_hash: 32 bytes] || [proof bytes...]`, the proof being the stwo-cairo
+/// binary format (bzip2 + bincode). The **default** verification profile (D13) is
+/// used; a future envelope field selects another from a trusted registry (never the
+/// prover — GR-7).
 ///
 /// Returns:
 /// - `None`          => not a `cairovm` call; fall through to the runtime gateway.
 /// - `Some(Ok(v))`   => accept, with verdict bytes `v` (the `call` ABI response).
 /// - `Some(Err(r))`  => reject with reason `r` (caller maps to a precompile Revert).
-///
-/// A verification call carries no value and is sender-independent; the proof
-/// rides inline in the call body (FR-019 default).
 fn cairovm_service_verdict(
     host: Option<&str>,
     value_is_zero: bool,
-    proof_body: &[u8],
+    body: &[u8],
 ) -> Option<Result<Vec<u8>, String>> {
     if host != Some("cairovm") {
         return None;
     }
+    // Verification carries no value and ignores the sender (enforced here — GR-7).
     if !value_is_zero {
         return Some(Err("cairovm: verification carries no value".into()));
     }
-    if !cairovm_verify_stub(proof_body) {
-        return Some(Err("cairovm: proof rejected".into()));
+    // Parse the inline envelope: 32-byte program hash, then the proof.
+    if body.len() < 32 {
+        return Some(Err(
+            "cairovm: request too short (expected 32-byte program hash + proof)".into(),
+        ));
     }
-    Some(Ok(vec![1u8])) // verdict: accept (0x01)
+    let mut program_hash = [0u8; 32];
+    program_hash.copy_from_slice(&body[..32]);
+    let program_hash = cairovm_verifier::ProgramHash(program_hash);
+    let proof = &body[32..];
+
+    match cairovm_verifier::verify_proof_bytes(
+        &program_hash,
+        proof,
+        &cairovm_verifier::VerifierParams::default(),
+    ) {
+        Ok(()) => Some(Ok(vec![1u8])), // accept (0x01)
+        Err(e) => Some(Err(format!("cairovm: {e}"))),
+    }
 }
 
 /// Classify a CRAC HTTP response, charge gas, and return the body on success.
@@ -945,24 +956,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_cairovm_service_verdict_routing_and_verdict() {
-        // a `cairovm` call with a non-empty (stub-valid) proof body -> accept (0x01)
-        assert_eq!(
+    fn test_cairovm_service_verdict_routing_and_guards() {
+        // verification must carry no value -> reject when value != 0 (GR-7), checked
+        // before any proof work.
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), false, &[0u8; 64]),
+            Some(Err(_))
+        ));
+        // a body shorter than the 32-byte program hash is malformed -> reject.
+        assert!(matches!(
             cairovm_service_verdict(Some("cairovm"), true, &[1, 2, 3]),
-            Some(Ok(vec![1u8]))
-        );
-        // empty proof body -> reject
-        assert!(matches!(
-            cairovm_service_verdict(Some("cairovm"), true, &[]),
             Some(Err(_))
         ));
-        // verification must carry no value -> reject when value != 0
+        // a well-formed envelope with a bogus proof is rejected by the real verifier
+        // (not an accept) — accept requires a valid proof (tested in cairovm-verifier).
         assert!(matches!(
-            cairovm_service_verdict(Some("cairovm"), false, &[1, 2, 3]),
+            cairovm_service_verdict(Some("cairovm"), true, &[0u8; 64]),
             Some(Err(_))
         ));
-        // non-cairovm hosts are NOT handled here (fall through to the gateway) —
-        // the pre-branch behaviour for account runtimes is unchanged.
+        // non-cairovm hosts are NOT handled here (fall through to the gateway).
         assert_eq!(cairovm_service_verdict(Some("tezos"), true, &[1]), None);
         assert_eq!(cairovm_service_verdict(Some("ethereum"), true, &[1]), None);
         assert_eq!(cairovm_service_verdict(None, true, &[1]), None);
