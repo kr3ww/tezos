@@ -38,6 +38,8 @@ tezosx-constants.workspace = true
 tezosx-interfaces.workspace = true
 http.workspace = true
 tezosx-journal.workspace = true
+# CairoVM service runtime — stateless STARK proof verification (own impl, no TzEL — D11)
+cairovm-verifier = { path = "../cairovm-verifier" }
 
 [dev-dependencies]
 pretty_assertions = "1.4.0"

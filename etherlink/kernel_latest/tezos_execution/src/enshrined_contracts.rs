@@ -1109,6 +1109,41 @@ fn build_ethereum_request(
 
 /// Dispatch a CRAC call: inject context headers, serve the request,
 /// classify the response, and debit the gateway balance.
+/// CairoVM service-host verification (D9 option C), symmetric to the EVM gateway
+/// branch in `revm/src/precompiles/runtime_gateway.rs`. Stateless STARK proof
+/// verification via our own `cairovm-verifier` (no TzEL code — D11): GR-3 (pinned
+/// profile) + GR-2 (program-hash binding).
+///
+/// Request envelope (v1, inline — FR-019): `[program_hash: 32 bytes] || [proof]`
+/// (the proof in stwo-cairo binary format). The default profile (D13) is used;
+/// verification carries no value and ignores the sender (GR-7).
+fn cairovm_verify_dispatch(amount: i64, body: &[u8]) -> Result<Vec<u8>, CracError> {
+    if amount != 0 {
+        return Err(CracError::Operation(TransferError::GatewayError(
+            "cairovm: verification carries no value".into(),
+        )));
+    }
+    if body.len() < 32 {
+        return Err(CracError::Operation(TransferError::GatewayError(
+            "cairovm: request too short (expected 32-byte program hash + proof)".into(),
+        )));
+    }
+    let mut program_hash = [0u8; 32];
+    program_hash.copy_from_slice(&body[..32]);
+    let program_hash = cairovm_verifier::ProgramHash(program_hash);
+    let proof = &body[32..];
+    match cairovm_verifier::verify_proof_bytes(
+        &program_hash,
+        proof,
+        &cairovm_verifier::VerifierParams::default(),
+    ) {
+        Ok(()) => Ok(vec![1u8]), // accept (0x01)
+        Err(e) => Err(CracError::Operation(TransferError::GatewayError(format!(
+            "cairovm: {e}"
+        )))),
+    }
+}
+
 fn dispatch_crac_call<'a, Host>(
     ctx: &mut (impl CtxTrait<'a>
               + HasHost<Host>
@@ -1128,6 +1163,15 @@ where
     }
 
     let target_host = request.uri().host().map(str::to_string);
+
+    // --- CairoVM service-host branch (D9 option C), symmetric to the EVM gateway ---
+    // A `cairovm` target is a stateless verification *service*: no alias, no value,
+    // no gas-conversion, no registry round-trip. Handle it inline BEFORE
+    // `inject_context_headers` (which would drive alias/gas resolution).
+    if target_host.as_deref() == Some("cairovm") {
+        return cairovm_verify_dispatch(ctx.amount(), request.body());
+    }
+
     let request = inject_context_headers(request, ctx)?;
 
     let response = {
@@ -1537,6 +1581,26 @@ mod tests {
                 consumed_milligas: tezos_data_encoding::types::Narith(0u64.into()),
             }),
         })
+    }
+
+    #[test]
+    fn test_cairovm_verify_dispatch_guards() {
+        // verification carries no value (GR-7) → reject before any proof work.
+        assert!(matches!(
+            cairovm_verify_dispatch(1, &[0u8; 64]),
+            Err(CracError::Operation(_))
+        ));
+        // a body shorter than the 32-byte program hash is malformed → reject.
+        assert!(matches!(
+            cairovm_verify_dispatch(0, &[1, 2, 3]),
+            Err(CracError::Operation(_))
+        ));
+        // well-formed envelope with a bogus proof is rejected by the real verifier
+        // (accept requires a valid proof — tested in cairovm-verifier).
+        assert!(matches!(
+            cairovm_verify_dispatch(0, &[0u8; 64]),
+            Err(CracError::Operation(_))
+        ));
     }
 
     #[test]
