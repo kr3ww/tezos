@@ -161,6 +161,47 @@ pub mod mir_ctx;
 mod storage_fees;
 mod validate;
 
+/// Per-write fixed overhead for a single durable-store write
+/// (independent of payload size): path resolution, PVM host call
+/// boundary, journal bookkeeping.
+///
+/// Interim value aligned with L1's `Storage_costs.write_access`
+/// (`200_000` base, in `storage_costs.ml`).
+///
+/// TODO(L2-1316): replace with a benchmarked value.
+pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 200_000;
+
+/// Per-byte cost for a durable-store write, applied to the payload
+/// size of each write.
+///
+/// Interim value matches L1's `4 × written_bytes` term in
+/// `Storage_costs.write_access`.
+///
+/// TODO(L2-1316): replace with a benchmarked value.
+pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 4;
+
+/// Cost of a single durable-store write of `payload_bytes`, in
+/// milligas. Public counterpart of [`consume_storage_write_milligas`]
+/// for callers outside `tezos_execution` that maintain their own gas
+/// counter.
+pub fn storage_write_cost_milligas(count: u64, payload_bytes: u64) -> u64 {
+    STORAGE_WRITE_BASE_MILLIGAS
+        .saturating_mul(count)
+        .saturating_add(STORAGE_WRITE_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes))
+}
+
+/// Charge gas for a sequence of `count` durable-store writes whose
+/// combined payload is `payload_bytes`.
+#[allow(dead_code)]
+pub(crate) fn consume_storage_write_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    count: u64,
+    payload_bytes: u64,
+) -> Result<(), mir::gas::OutOfGas> {
+    let cost = storage_write_cost_milligas(count, payload_bytes);
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
 fn reveal<Host, C: Context>(
     tc_ctx: &mut TcCtx<'_, Host, C>,
     source_account: &C::ImplicitAccountType,
