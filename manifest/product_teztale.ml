@@ -35,6 +35,10 @@ let teztale_server_library =
         prometheus_app;
         octez_base |> open_ |> open_ ~m:"TzPervasives";
         lwt_unix;
+        caqti;
+        caqti_lwt;
+        caqti_lwt_unix;
+        safepass;
         teztale_library_base |> open_;
       ]
 
