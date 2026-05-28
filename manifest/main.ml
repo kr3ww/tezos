@@ -82,6 +82,10 @@ let exclude filename =
   | "src" :: "dune" :: _ -> true
   (* [manifest/dune] serves for ocaml-lsp to handle the manifest. *)
   | "manifest" :: "dune" :: _ -> true
+  (* PoC bench (standalone executable): a one-off footprint benchmark
+     exercising the WASM PVM durable-storage on-disk layout. Hand-written
+     dune; not a release target. *)
+  | ["src"; "lib_scoru_wasm"; "test"; "bench_reg"; "dune"] -> true
   | _ -> false
 
 let () =

@@ -3950,6 +3950,95 @@ pub mod tests {
             "expected at least one multi-record bucket to exercise sorting"
         );
     }
+
+    /// Footprint bench against the REAL integrated path. Ignored by default
+    /// (runs the genuine read-modify-write `index_address` N times).
+    ///
+    /// Set N via the env var `REG_BENCH_N` (default 1_000_000). At L1 scale try
+    /// `REG_BENCH_N=6000000`.
+    #[test]
+    #[ignore]
+    fn bucketed_real_path_footprint_bench() {
+        use std::time::Instant;
+        const CHUNK_SIZE: usize = 512;
+        const LENGTH_LEAF: usize = 8;
+        fn chunk_cost(len: usize) -> u64 {
+            (CHUNK_SIZE * len.div_ceil(CHUNK_SIZE) + LENGTH_LEAF) as u64
+        }
+        let n: u64 = std::env::var("REG_BENCH_N")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1_000_000);
+        let b = address_registry::NUM_BUCKETS;
+
+        let mut host = MockKernelHost::default();
+        // Real networks seed the registry at activation; do the same here.
+        super::init_address_registry(&mut host).unwrap();
+        let t0 = Instant::now();
+        let indices: Vec<BigUint> = with_real_ctx(&mut host, |ctx| {
+            (0..n)
+                .map(|i| ctx.index_address(&bench_addr(i)).unwrap())
+                .collect()
+        });
+        let insert_secs = t0.elapsed().as_secs_f64();
+
+        // Dense 1..=N (index 0 is the seeded null address).
+        let mut sorted = indices.clone();
+        sorted.sort();
+        for (i, idx) in sorted.iter().enumerate() {
+            assert_eq!(
+                *idx,
+                BigUint::from(i as u64 + 1),
+                "indices not dense at {i}"
+            );
+        }
+
+        // Sample get + idempotency over ~1000 addresses.
+        let step = (n / 1000).max(1);
+        with_real_ctx(&mut host, |ctx| {
+            let mut i = 0u64;
+            while i < n {
+                let a = bench_addr(i);
+                assert_eq!(
+                    ctx.get_address_index(&a).unwrap(),
+                    Some(indices[i as usize].clone()),
+                    "get mismatch at {i}"
+                );
+                assert_eq!(
+                    ctx.index_address(&a).unwrap(),
+                    indices[i as usize],
+                    "re-index changed at {i}"
+                );
+                i += step;
+            }
+        });
+
+        // Footprint from the REAL kernel output: every non-empty bucket + the
+        // counter, under the PVM 512-byte chunk model.
+        let mut footprint = 0u64;
+        let mut non_empty = 0u64;
+        for id in 0..b {
+            let path = address_registry::bucket_path(id).unwrap();
+            if let Ok(size) = host.store_value_size(&path) {
+                footprint += chunk_cost(size);
+                non_empty += 1;
+            }
+        }
+        let counter_path = address_registry::counter_path().unwrap();
+        if let Ok(size) = host.store_value_size(&counter_path) {
+            footprint += chunk_cost(size);
+        }
+        let mib = footprint as f64 / (1024.0 * 1024.0);
+        println!("==== REAL-path bucketed footprint ====");
+        println!("  N                = {n}");
+        println!("  B (buckets)      = {b}");
+        println!("  non_empty_buckets= {non_empty}");
+        println!("  footprint        = {mib:.3} MiB ({footprint} bytes)");
+        println!(
+            "  insert wall time = {insert_secs:.1}s ({:.0} ops/s)",
+            n as f64 / insert_secs
+        );
+    }
 }
 
 #[cfg(test)]

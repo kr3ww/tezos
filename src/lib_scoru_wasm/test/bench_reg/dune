@@ -1,0 +1,22 @@
+; PoC-only footprint bench (not for merge). Gated to the `bench` profile so
+; the link-heavy Tezos_context_disk / scoru-wasm dependencies are not compiled
+; on every `make` / `dune build @all`. Build/run it on demand with:
+;   dune exec --profile bench src/lib_scoru_wasm/test/bench_reg/bench_address_registry_disk.exe
+(executable
+ (name bench_address_registry_disk)
+ (enabled_if
+  (= %{profile} bench))
+ (libraries
+  bls12-381.archive
+  octez-libs.base
+  octez-libs.base.unix
+  octez-libs.crypto
+  octez-libs.tree-encoding
+  octez-libs.lazy-containers
+  octez-libs.webassembly-interpreter
+  octez-libs.tezos-context.disk
+  octez-libs.scoru-wasm
+  unix)
+ (flags
+  (:standard -open Tezos_base.TzPervasives))
+ (modules bench_address_registry_disk))

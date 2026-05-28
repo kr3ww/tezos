@@ -8,6 +8,7 @@
 pub mod error;
 pub mod helpers;
 pub mod keyspace;
+pub mod registry_bench;
 
 use crate::error::Error;
 
