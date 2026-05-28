@@ -26,6 +26,7 @@ rust_toolchain_image_tag="master"
 commit_datetime=$(git show -s --pretty=format:%ci HEAD)
 commit_tag=$(git describe --tags --always)
 sccache_bucket=""
+push="false"
 
 # usage and help
 usage() {
@@ -133,6 +134,16 @@ OPTIONS
             RUSTC_WRAPPER=sccache is activated in build.Dockerfile,
             caching Rust artifacts in GCS across builds.
 
+    Push to registry
+        --push
+            Push images directly to the registry as part of the build,
+            using the [tezos] docker-container buildx builder (created by
+            scripts/ci/docker_initialize.sh). The intermediate build image
+            is also pushed so variant builds can resolve [BUILD_IMAGE] as
+            a registry reference. Required for attestation generation.
+            Default: false (local-only build via the default buildx
+            driver).
+
 CURRENT VALUES
     IMAGE_NAME: $image_name
     IMAGE_VERSION: $image_version
@@ -155,7 +166,7 @@ EOF
 }
 
 options=$(getopt -o h \
-  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag:,sccache-bucket: -- "$@")
+  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag:,sccache-bucket:,push -- "$@")
 eval set - "$options"
 # parse options and flags
 while true; do
@@ -222,6 +233,9 @@ while true; do
     shift
     sccache_bucket="$1"
     ;;
+  --push)
+    push="true"
+    ;;
   -h | --help)
     usage
     exit 1
@@ -245,6 +259,14 @@ while true; do
 done
 
 build_image_name="${image_name}build"
+
+# Buildx flags applied to every [buildx build] invocation. In push mode the
+# build_image and variants land directly in the registry so attestation
+# manifests (added in a follow-up) can be attached.
+buildx_extra_args=""
+if [ "$push" = "true" ]; then
+  buildx_extra_args="--builder tezos --push"
+fi
 
 echo "Executables to include in Docker images:"
 for executable in $executables; do
@@ -283,7 +305,9 @@ fi
 #
 echo "### Building tezos..."
 
+# shellcheck disable=SC2086
 docker buildx build \
+  ${buildx_extra_args} \
   --build-arg "BASE_IMAGE=$ci_image_name" \
   --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
   --build-arg "OCTEZ_EXECUTABLES=${executables}" \
@@ -304,7 +328,9 @@ echo "### Successfully built docker image: $build_image_name:$image_version"
 for variant in $variants; do
   case "$variant" in
   debug)
+    # shellcheck disable=SC2086
     docker buildx build \
+      ${buildx_extra_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
@@ -324,7 +350,9 @@ for variant in $variants; do
     ;;
 
   bare)
+    # shellcheck disable=SC2086
     docker buildx build \
+      ${buildx_extra_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
@@ -344,7 +372,9 @@ for variant in $variants; do
     ;;
 
   minimal)
+    # shellcheck disable=SC2086
     docker buildx build \
+      ${buildx_extra_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
