@@ -1127,7 +1127,8 @@ fn cairovm_verify_dispatch(amount: i64, body: &[u8]) -> Result<Vec<u8>, CracErro
     // (Model A carriage). The profile is the consumer's choice, resolved against the
     // governed registry inside verify_envelope (D13, GR-7).
     match cairovm_verifier::verify_envelope(body) {
-        Ok(()) => Ok(vec![1u8]), // accept (0x01)
+        // Accept: return the verified public output (statement), flattened (FR-025).
+        Ok(stmt) => Ok(stmt.public_output.concat()),
         Err(e) => Err(CracError::Operation(TransferError::GatewayError(format!(
             "cairovm: {e}"
         )))),

@@ -154,6 +154,21 @@ pub enum VerifyError {
     DalUnavailable,
 }
 
+/// The verified public statement surfaced on accept (FR-025).
+///
+/// A STARK proof attests a program's **public output** (Cairo: *public = output*) — e.g.
+/// for a shielded pool: `{root, nullifiers, commitments, fee}`. The verifier returns it
+/// (not just accept/reject) so a stateful consumer can act on it: consume nullifiers,
+/// add commitments, check the root against its tree, enforce exactly-once (GR-5). The
+/// values are already attested by the proof; this type merely *surfaces* them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedStatement {
+    /// The attested program identity (equal to the caller-pinned hash — GR-2).
+    pub program_hash: ProgramHash,
+    /// The program's public output, one 32-byte field element per entry, in output order.
+    pub public_output: Vec<[u8; 32]>,
+}
+
 /// Verify that `proof` attests program `program_hash` produced `public_inputs`.
 ///
 /// Pure, stateless, deterministic (GR-5, FR-005): the same triple always yields
@@ -168,7 +183,7 @@ pub fn verify(
     _public_inputs: &PublicInputs,
     proof: &StarkProof,
     params: &VerifierParams,
-) -> Result<(), VerifyError> {
+) -> Result<VerifiedStatement, VerifyError> {
     // TODO: check `_public_inputs` for consistency with the proof's committed statement.
     cairo::verify_proof_bytes(program_hash, &proof.0, params)
 }

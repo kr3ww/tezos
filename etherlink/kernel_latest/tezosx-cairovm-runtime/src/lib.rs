@@ -15,7 +15,8 @@
 //! service-host branch (M1, T010/T011) enforces amount == 0 and ignores sender.
 
 use cairovm_verifier::{
-    verify, ProfileId, ProgramHash, PublicInputs, StarkProof, VerifierParams, VerifyError,
+    verify, ProfileId, ProgramHash, PublicInputs, StarkProof, VerifiedStatement, VerifierParams,
+    VerifyError,
 };
 
 /// The concrete CairoVM service runtime (D9 option C — a concrete type, not a
@@ -51,7 +52,7 @@ impl CairoVMRuntime {
         public_inputs: &PublicInputs,
         proof: &StarkProof,
         profile: Option<ProfileId>,
-    ) -> Result<(), VerifyError> {
+    ) -> Result<VerifiedStatement, VerifyError> {
         let params = self.resolve_profile(profile)?;
         verify(program_hash, public_inputs, proof, &params)
     }

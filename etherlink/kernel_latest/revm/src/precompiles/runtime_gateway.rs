@@ -165,7 +165,10 @@ fn cairovm_service_verdict(
     // (Model A carriage). The profile is the consumer's choice, resolved against the
     // governed registry inside verify_envelope (D13, GR-7).
     match cairovm_verifier::verify_envelope(body) {
-        Ok(()) => Some(Ok(vec![1u8])), // accept (0x01)
+        // Accept: return the verified public output (the committed statement —
+        // nullifiers/commitments/root/fee), flattened to 32 bytes per field element;
+        // the consumer decodes it and enforces exactly-once (FR-025).
+        Ok(stmt) => Some(Ok(stmt.public_output.concat())),
         Err(e) => Some(Err(format!("cairovm: {e}"))),
     }
 }
@@ -985,10 +988,12 @@ mod tests {
         let mut body = ph.0.to_vec();
         body.extend_from_slice(&cairovm_verifier::ProfileId::HIGH.0.to_le_bytes());
         body.extend_from_slice(&raw);
-        assert_eq!(
-            cairovm_service_verdict(Some("cairovm"), true, &body),
-            Some(Ok(vec![1u8]))
-        );
+        // FR-025: accept returns the verified public output (here empty — the all-opcode
+        // test program emits none — but still an accept, not a revert).
+        match cairovm_service_verdict(Some("cairovm"), true, &body) {
+            Some(Ok(_)) => {}
+            other => panic!("expected accept, got {other:?}"),
+        }
     }
 
     #[test]

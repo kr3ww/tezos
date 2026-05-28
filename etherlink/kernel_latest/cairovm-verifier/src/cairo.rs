@@ -29,7 +29,7 @@ use stwo::core::fields::m31::M31;
 use stwo::core::fields::qm31::QM31;
 use stwo::core::vcs_lifted::blake2_merkle::Blake2sM31MerkleHasher;
 
-use crate::{profile, ProfileId, ProgramHash, VerifierParams, VerifyError};
+use crate::{profile, ProfileId, ProgramHash, VerifiedStatement, VerifierParams, VerifyError};
 
 type Hasher = Blake2sM31MerkleHasher;
 
@@ -50,7 +50,7 @@ pub fn verify_proof_bytes(
     program_hash: &ProgramHash,
     proof_bytes: &[u8],
     params: &VerifierParams,
-) -> Result<(), VerifyError> {
+) -> Result<VerifiedStatement, VerifyError> {
     let proof = deserialize_proof(proof_bytes)?;
     verify_cairo_proof(&proof, program_hash, params)
 }
@@ -61,7 +61,7 @@ pub fn verify_proof_bytes(
 /// consumer's choice from a *trusted* source (GR-7), resolved against the governed
 /// registry (D13); unknown ids reject. Then verify the proof under that profile,
 /// binding it to the carried program hash (GR-2/GR-3). Used by both gateway sides.
-pub fn verify_envelope(body: &[u8]) -> Result<(), VerifyError> {
+pub fn verify_envelope(body: &[u8]) -> Result<VerifiedStatement, VerifyError> {
     if body.len() < 36 {
         return Err(VerifyError::Malformed);
     }
@@ -89,7 +89,7 @@ pub fn verify_proof_ref<R: crate::dal::DalPageReader>(
     program_hash: &ProgramHash,
     proof_ref: &crate::dal::DalProofRef,
     params: &VerifierParams,
-) -> Result<(), VerifyError> {
+) -> Result<VerifiedStatement, VerifyError> {
     let proof_bytes = crate::dal::reassemble_dal_proof(reader, proof_ref)?;
     verify_proof_bytes(program_hash, &proof_bytes, params)
 }
@@ -103,7 +103,7 @@ pub fn verify_cairo_proof(
     cairo_proof: &CairoProof<Hasher>,
     expected_program_hash: &ProgramHash,
     params: &VerifierParams,
-) -> Result<(), VerifyError> {
+) -> Result<VerifiedStatement, VerifyError> {
     // ── GR-3 / D13: enforce OUR security budget; do NOT trust the proof's config ──
     let pcs = &cairo_proof.extended_stark_proof.proof.config;
     let f = &params.fri;
@@ -171,7 +171,13 @@ pub fn verify_cairo_proof(
 
     verify_fixed_cairo_circuit(&verifier_config, proof, public_claim, outputs)
         .map_err(|_| VerifyError::Invalid)?;
-    Ok(())
+
+    // FR-025: surface the verified public output (the program's emitted statement —
+    // e.g. nullifiers/commitments/root/fee for a shielded pool), already attested.
+    Ok(VerifiedStatement {
+        program_hash: *expected_program_hash,
+        public_output: vo.output.iter().map(|f| f.to_bytes_be()).collect(),
+    })
 }
 
 #[cfg(test)]
@@ -215,7 +221,15 @@ mod tests {
     fn verifies_generic_cairo_proof_under_matching_profile_and_program() {
         let proof = load_fixture();
         let ph = fixture_program_hash(&proof);
-        assert_eq!(verify_cairo_proof(&proof, &ph, &fixture_params()), Ok(()));
+        let stmt = verify_cairo_proof(&proof, &ph, &fixture_params()).expect("accept");
+        // FR-025: the verified statement surfaces the program identity + public output.
+        // (The all-opcode test program emits no output → the output is empty but is
+        // still correctly surfaced — its length matches the proof's committed output.)
+        assert_eq!(stmt.program_hash, ph);
+        assert_eq!(
+            stmt.public_output.len(),
+            proof.claim.public_data.public_memory.output.len()
+        );
     }
 
     #[test]
@@ -282,7 +296,7 @@ mod tests {
         // The real ~1.3 MB proof reassembled from DAL pages, then verified end-to-end.
         let ph = fixture_program_hash(&load_fixture());
         let (mut dal, r) = fixture_as_dal(4096);
-        assert_eq!(verify_proof_ref(&mut dal, &ph, &r, &fixture_params()), Ok(()));
+        assert!(verify_proof_ref(&mut dal, &ph, &r, &fixture_params()).is_ok());
     }
 
     #[test]
@@ -315,7 +329,7 @@ mod tests {
     fn verify_envelope_accepts_real_proof_under_high_profile() {
         // The fixture proof sits at the HIGH (~166-bit) profile; selecting it → accept.
         // Full v1 inline gateway path end-to-end (parse + registry-resolve + verify).
-        assert_eq!(verify_envelope(&fixture_envelope(ProfileId::HIGH)), Ok(()));
+        assert!(verify_envelope(&fixture_envelope(ProfileId::HIGH)).is_ok());
     }
 
     #[test]
