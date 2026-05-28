@@ -3185,6 +3185,108 @@ let test_michelson_gateway_evm_revert =
       ~error_msg:"Expected reverter balance 0 but got %L") ;
   unit
 
+(** Symmetric regression: when a Tezos operation makes a CRAC into
+    EVM that fails, the deterministic EVM alias of the Tezos source
+    materialised by the gateway's `dispatch_crac_call` must NOT
+    survive the revert.
+
+    Before the typed-`AliasJournal` migration, this case was covered
+    by `validate_and_apply_operation`'s coarse `SafeStorage` wrap
+    over all four storage roots (operation-level atomicity). After
+    the migration, `AliasJournal::revert_frame` undoes the EVM-side
+    direct writes at the EVM frame level — this test pins the
+    observable behaviour either way. *)
+let test_crac_tez_revert_does_not_leak_evm_alias =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: Tezos-side revert does not leak the EVM alias"
+    ~tags:["cross_runtime"; "alias"; "revert"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let source = Constant.bootstrap5 in
+  let* tez_client = tezos_client sequencer in
+  (* Step 1: Deploy an EVM "reverter" that always REVERTs on any
+     call. We use it as the CRAC's destination so the dispatch fails
+     after the gateway has already materialised the EVM alias for
+     the Tezos source. *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* reverter_address =
+    deploy_evm_contract
+      ~sequencer
+      ~sender
+      ~nonce:0
+      ~init_code:evm_reverter_init_code
+      ()
+  in
+  (* Step 2: Resolve the EVM alias of the Tezos source via the
+     deterministic-derivation RPC. This computes the address but
+     does NOT materialise it. *)
+  let* alias_result =
+    Rpc.Tezosx.tez_getTezosEthereumAddress source.public_key_hash sequencer
+  in
+  let alias_evm = Result.get_ok alias_result in
+  (* Step 3: Sanity-check pre-state — the EVM alias has no code
+     (no EIP-7702 delegation deployed) and zero balance. *)
+  let* code_before = Rpc.get_code ~address:alias_evm sequencer in
+  let code_before = Result.get_ok code_before in
+  Check.(
+    (code_before = "0x")
+      string
+      ~error_msg:"Expected EVM alias to have no code pre-CRAC, got %L") ;
+  (* Step 4: Tezos op that calls the EVM reverter via the gateway's
+     `call_evm` entrypoint. The gateway:
+       1. computes the EVM alias of the source/sender and writes
+          the delegation `code_hash` + `Origin::Alias` classification
+          (direct `host.store_write`s, journaled here through the
+          new typed `AliasJournal`);
+       2. dispatches to the reverter, which REVERTs;
+       3. classifies the response as 4xx and returns Err to the
+          Michelson layer, which fails the operation. *)
+  let* () =
+    with_check_source_delta_balance
+      ~source
+      ~tez_client
+      ~expected_consumed:1000
+      (fun () ->
+        call_michelson_contract_via_delayed_inbox
+          ~sc_rollup_address
+          ~sc_rollup_node
+          ~client
+          ~l1_contracts
+          ~sequencer
+          ~source
+          ~counter:1
+          ~dest:gateway_address
+          ~arg_data:
+            (sf
+               {|Pair "%s" (Pair "store(uint256)" (Pair 0x%s None))|}
+               reverter_address
+               abi_encoded_uint256_42)
+          ~entrypoint:"call_evm"
+          ~amount:50_000_000
+          ())
+  in
+  (* Step 5: Sync the rollup node so it observes durable storage
+     as of the failed CRAC. *)
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  (* Step 6: Assert the EVM alias is still absent. Before the
+     journal mechanism (or its `SafeStorage` predecessor) the
+     code_hash and Origin::Alias writes would have outlived the
+     failed CRAC. *)
+  let* code_after = Rpc.get_code ~address:alias_evm sequencer in
+  let code_after = Result.get_ok code_after in
+  Check.(
+    (code_after = "0x")
+      string
+      ~error_msg:
+        "Expected EVM alias to have no code after a failed CRAC, got %L") ;
+  unit
+
 let test_tx_queue_mixed_transaction_types ~runtime () =
   Setup.register_sandbox_with_oberver_test
     ~title:
@@ -5745,6 +5847,7 @@ let () =
   test_cross_runtime_view_call_negative [Alpha] ;
   test_cross_runtime_call_from_michelson_to_evm [Alpha] ;
   test_michelson_gateway_evm_revert [Alpha] ;
+  test_crac_tez_revert_does_not_leak_evm_alias [Alpha] ;
   test_cross_runtime_fa12_approve_from_evm [Alpha] ;
   test_cross_runtime_erc20_transfer_from_michelson [Alpha] ;
   test_cross_runtime_call_from_michelson_contract_to_evm [Alpha] ;
