@@ -180,12 +180,21 @@ pub struct VerifiedStatement {
 /// GR-3 (pinned profile) and GR-2 (program-hash binding).
 pub fn verify(
     program_hash: &ProgramHash,
-    _public_inputs: &PublicInputs,
+    public_inputs: &PublicInputs,
     proof: &StarkProof,
     params: &VerifierParams,
 ) -> Result<VerifiedStatement, VerifyError> {
-    // TODO: check `_public_inputs` for consistency with the proof's committed statement.
-    cairo::verify_proof_bytes(program_hash, &proof.0, params)
+    let stmt = cairo::verify_proof_bytes(program_hash, &proof.0, params)?;
+    // FR-005 / GR-4 — bind the caller's asserted statement to the proof's committed
+    // public output (the attested source of truth). Reject statement substitution: a
+    // proof valid for output X MUST NOT pass when the caller asserts X'. The wire
+    // encoding is the flat 32-byte-per-felt concatenation in output order — the same
+    // bytes the gateways return via `public_output.concat()`, so a consumer may either
+    // assert its statement here or compare the returned `VerifiedStatement` itself.
+    if public_inputs.0 != stmt.public_output.concat() {
+        return Err(VerifyError::StatementMismatch);
+    }
+    Ok(stmt)
 }
 
 #[cfg(test)]
@@ -209,6 +218,32 @@ mod tests {
             &p,
         );
         assert_eq!(r, Err(VerifyError::Malformed));
+    }
+
+    #[test]
+    fn verify_binds_the_asserted_statement() {
+        // FR-005 / GR-4: the verdict depends on the asserted statement, not just the
+        // program + proof. The all-opcode fixture commits an EMPTY public output, so
+        // asserting a non-empty statement is a substitution and MUST reject, while
+        // asserting the correct (empty) statement is accepted. Uses the HIGH profile
+        // the fixture was proven at.
+        let raw = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/all_opcode_components_proof.bin"
+        ))
+        .expect("read fixture");
+        let ph = program_hash_of_proof(&raw).expect("program hash");
+        let params = profile(ProfileId::HIGH).expect("HIGH profile");
+        let proof = StarkProof(raw);
+
+        // Wrong statement → reject (the proof verifies, but the asserted output differs).
+        assert_eq!(
+            verify(&ph, &PublicInputs(vec![7u8; 32]), &proof, &params),
+            Err(VerifyError::StatementMismatch)
+        );
+        // Correct (empty) statement → accept; the surfaced output is empty.
+        let stmt = verify(&ph, &PublicInputs(vec![]), &proof, &params).expect("accept");
+        assert!(stmt.public_output.is_empty());
     }
 
     #[test]
