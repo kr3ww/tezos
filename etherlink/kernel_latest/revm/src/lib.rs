@@ -1304,7 +1304,9 @@ mod test {
     #[test]
     fn groth16_verifier_runs_on_tezosx_evm() {
         // Runtime (deployed) bytecode + calldata generated offline by
-        // gnark/solc. See src/testdata/groth16_*.hex.
+        // gnark/solc. See src/testdata/groth16_*.hex for the binary artifacts
+        // and `../contracts/groth16-cairovm/` for the Solidity sources, the
+        // gnark circuit (Go), and the reproducible-build README.
         let deployed_hex =
             include_str!("testdata/groth16_verifier_deployed.hex").trim();
         let calldata_valid_hex =
