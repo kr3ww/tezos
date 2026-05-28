@@ -1294,6 +1294,128 @@ mod test {
         assert_eq!(storage_slot_value, U256::from(66));
     }
 
+    /// De-risks the on-chain leg of a STARK->Groth16 "moulinette":
+    /// a gnark-generated Groth16 Solidity verifier (compiled with
+    /// solc) is installed as a contract on the Tezos X EVM and
+    /// exercised with a *real* Groth16 proof. `verifyProof` performs a
+    /// `staticcall` to the BN254 pairing precompile (0x08) and reverts
+    /// if the pairing check fails. This proves the gnark -> solc ->
+    /// revm + BN254-pairing path works end-to-end on the Tezos X EVM.
+    #[test]
+    fn groth16_verifier_runs_on_tezosx_evm() {
+        // Runtime (deployed) bytecode + calldata generated offline by
+        // gnark/solc. See src/testdata/groth16_*.hex.
+        let deployed_hex =
+            include_str!("testdata/groth16_verifier_deployed.hex").trim();
+        let calldata_valid_hex =
+            include_str!("testdata/groth16_calldata_valid.hex").trim();
+        let calldata_tamper_hex =
+            include_str!("testdata/groth16_calldata_tamper.hex").trim();
+
+        let verifier_bytecode =
+            Bytecode::new_raw(Bytes::from(hex::decode(deployed_hex).unwrap()));
+        let calldata_valid = Bytes::from(hex::decode(calldata_valid_hex).unwrap());
+        let calldata_tamper = Bytes::from(hex::decode(calldata_tamper_hex).unwrap());
+
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let contract =
+            Address::from_hex("2222222222222222222222222222222222222222").unwrap();
+
+        // Pairing verification can cost a few hundred k gas; give a
+        // generous limit.
+        let gas_limit: u64 = 30_000_000;
+
+        // Helper: install the verifier, fund the caller, and run a
+        // single `verifyProof` call with the given calldata.
+        let run_verify = |call_data: Bytes| -> ExecutionResult {
+            let mut host = MockKernelHost::default();
+            let block_constants = BlockConstants::test_block_with_no_fees();
+
+            StorageAccount::from_address(&caller)
+                .unwrap()
+                .set_info_without_code(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::MAX,
+                        nonce: 0,
+                        code_hash: Default::default(),
+                        account_id: None,
+                        code: None,
+                    },
+                )
+                .unwrap();
+
+            StorageAccount::from_address(&contract)
+                .unwrap()
+                .set_info(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::ZERO,
+                        nonce: 0,
+                        code_hash: bytes_hash(
+                            verifier_bytecode.original_byte_slice(),
+                        ),
+                        account_id: None,
+                        code: Some(verifier_bytecode.clone()),
+                    },
+                )
+                .unwrap();
+
+            let registry = Registry::new();
+            let mut journal = TezosXJournal::default();
+            run_transaction(
+                &mut host,
+                &registry,
+                &mut journal,
+                DEFAULT_SPEC_ID,
+                &block_constants,
+                None,
+                caller,
+                Some(contract),
+                call_data,
+                GasData::new(gas_limit, 0, gas_limit),
+                U256::ZERO,
+                None,
+                None,
+                false,
+                TransactionOrigin::UserInput {
+                    access_list: AccessList::default(),
+                },
+            )
+            .unwrap()
+            .result
+        };
+
+        // Valid proof: the pairing check passes, the `view` function
+        // returns no data, so the call must succeed.
+        let valid_result = run_verify(calldata_valid);
+        match &valid_result {
+            ExecutionResult::Success { gas, output, .. } => {
+                eprintln!(
+                    "groth16 verifyProof (valid) gas used = {}",
+                    gas.spent()
+                );
+                eprintln!(
+                    "groth16 verifyProof (valid) output len = {}",
+                    output.data().len()
+                );
+            }
+            other => panic!(
+                "valid Groth16 proof should verify (Success), got {other:?}"
+            ),
+        }
+
+        // Tampered proof: the pairing check fails, the verifier
+        // reverts, so the call must NOT succeed.
+        let tamper_result = run_verify(calldata_tamper);
+        assert!(
+            !tamper_result.is_success(),
+            "tampered Groth16 proof must NOT verify, got {tamper_result:?}"
+        );
+        eprintln!("groth16 verifyProof (tampered) result = {tamper_result:?}");
+    }
+
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:
     /// when an outgoing precompile-gateway CRAC stashes a non-zero
     /// depth on the journal, the next `run_transaction` reads it,
