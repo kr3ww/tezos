@@ -13,6 +13,7 @@ let () =
   Uniswap.register () ;
   Michelson_call.register () ;
   Fa_transfer.register () ;
-  Native_transfer_capacity.register ()
+  Native_transfer_capacity.register ();
+  Cross_runtime_capacity.register ()
 
 let () = Test.run ()
