@@ -2579,7 +2579,7 @@ mod tests {
                     },
                 ],
                 result: ContentResult::Applied(RevealSuccess {
-                    consumed_milligas: 168913_u64.into(),
+                    consumed_milligas: 569183_u64.into(),
                 }),
                 internal_operation_results: vec![],
             }),
@@ -4038,7 +4038,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::Applied(RevealSuccess {
-                        consumed_milligas: 172391_u64.into(),
+                        consumed_milligas: 572661_u64.into(),
                     }),
                     internal_operation_results: vec![],
                 }),
@@ -5742,7 +5742,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::BackTracked(backtrack_result(RevealSuccess {
-                        consumed_milligas: 177658_u64.into(),
+                        consumed_milligas: 577928_u64.into(),
                     })),
                     internal_operation_results: vec![],
                 }),
