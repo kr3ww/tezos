@@ -9,6 +9,22 @@ Format: `YYYY-MM-DD — Duration: Xh — Topic: <one phrase> — Outcome:
 ## Sessions (newest-first)
 
 ```
+2026-05-28 (cont. 68) — Duration: ~2h — Topic: credit-bound STATIC-INSUFFICIENCY proof + dynamical-attack setup — Outcome: EXPLORATION (no .v change; proved no static invariant can close the bound; fresh-session handoff written).
+
+Triggered by a question chain on the uniform-D discharge of at_most_one_near2S0_inv: "is D/S0 small / why does Mainnet work?" then "characterize Mainnet by relations to find a closing precondition?".  Answered empirically + analytically, ending in a decisive negative result that redirects the whole effort.
+
+Empirics (new screen experiments/a2_sweep/at_most_one_near2s0_screen.ml, built via ocamlfind):
+- Phase A (ceiling vs D): reachable max c/S0 is FLAT in D — 0.83 at D=4 rising to ~0.96 plateau through D=40, never near 2.0; worst near-count = 0 across 5200 trajectories (5 orders x 400 random multisets/D under max_stake_third x 1500 ticks).  No delegate ever reaches c+s >= 2S0 — stronger than at_most_one, with 2x margin.  => a UNIFORM (D-independent) bound exists; the closing target is uniform, NOT a D-relation.
+- Phase B (scale-invariance): same multiset x1 vs x5 gives identical max c/S0 = 0.750000 while D/S0 differs 5x.  D/S0 is a units artifact, provably not the reason it works.  (Mainnet 216 delegates: max_stake/S0 = 0.098, avg/S0 = 1/D = 0.0046; the decentralisation-safe condition max_stake < S0/(D-2) that would close the loose bound is violated by 37/216 delegates — not Mainnet-true.)
+
+Decisive result — STATIC INSUFFICIENCY: re-ran stride_inv_screen (Waldspurger pairwise invariant |c_i s_j - c_j s_i| <= S0(s_i+s_j) holds: 44684 partitions x 5 orders x 13.2M ticks, 0 CEs, S0 in [3,100], D in [2,12]).  Then asked whether assuming it would CLOSE the bound — and found CE2 (verified by Python): D=7, S0=30, stakes [10,10,2,2,2,2,2], credits [50,50,-20,-20,-20,-20,-20] satisfies the FULL stride invariant + Sum c=0 + max_stake_third + credit_lower, yet two delegates have c+s = 60 = 2S0 (at_most_one VIOLATED).  CE2 is unreachable from clean genesis (credits 1.67/2.67·S0 vs reachable ceiling ~0.96).  => the strongest known static fact does not imply the bound; no static invariant of stride strength can; the residual is EXACTLY a reachability statement.  This killed the plan to prove the stride invariant in Rocq (~3-4 sessions) — it provably would not have closed anything.  Methodology: test an auxiliary lemma's SUFFICIENCY (assume it, or find a counterexample) before paying to prove it.
+
+Crux identity (clean reformulation): with M = max credit and sorted priorities P1 >= P2 >= ..., one tick gives M_new = max(P2, P1 - S0).  So max c < 2S0 is preserved iff the second-highest priority P2 < 2S0 (= at_most_one_near2S0); bounding P2 regresses through all order statistics, so no fixed-threshold one-step invariant is preserved — closure needs a trace-level/amortised argument.
+
+Decision: open the DYNAMICAL attack in a fresh session; consolidation kept as the fallback off-ramp.  Wrote the self-contained handoff notes/DYNAMICAL_ATTACK.md (obligation, static-is-dead+CE2, crux identity, empirics, proven lemmas, 3 dynamical starting points, dead ends, consolidation-fallback spec, tools).  No .v / no test / no manifest change.  Working-tree changes left for explicit commit: new screen, notes/DYNAMICAL_ATTACK.md, this JOURNAL entry, STATUS + DIVERGENCE_FINDINGS §F-02 static-insufficiency note.
+```
+
+```
 2026-05-28 (cont. 67) — Duration: ~1h — Topic: at_most_one_near2S0_at_D5 — the sole credit-bound Section Hypothesis PROVEN axiom-free for D ≤ 5 — Outcome: GREEN (3 theories compile, Check confirms axiom-freeness, committed + pushed).
 
 Triggered by `let's continue swrr formal project` with the cont. 66 handoff's "IMMEDIATE next concrete step" directive.  First proof-bearing change since cont. 66.

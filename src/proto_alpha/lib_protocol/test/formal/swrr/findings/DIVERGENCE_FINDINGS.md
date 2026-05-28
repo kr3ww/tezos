@@ -227,6 +227,37 @@ It is now an assembly of:
   `no_duplicate_stakes` used to forbid).  Standalone the difference bound
   yields only `c < (D/K)·S0`, vacuous for distinct stakes.
 
+**Static insufficiency — the discharge MUST be dynamical (cont. 68, 2026-05-28).**
+The `D ≤ 5` fragment is proven (`at_most_one_near2S0_at_D5`); the residual
+`D ≥ 6` tail is proven to be a *reachability* property that **no static
+invariant can close**:
+- *Empirics* (`experiments/a2_sweep/at_most_one_near2s0_screen.ml`): the
+  reachable `max c/S0` is UNIFORM in D — flat ≈0.96·S0 from D=4 to D=40, all
+  5 orders — and near-count = 0 across 5200 trajectories (never two near
+  `2·S0`).  Scale-invariant: same multiset ×1 vs ×5 → identical `max c/S0`,
+  so `D/S0` (S0 magnitude) is irrelevant.  A uniform bound exists; the target
+  is uniform, not a D-relation or a Mainnet-distribution precondition.
+- *The key theorem* — the strongest known static structural fact, the
+  Waldspurger pairwise stride invariant
+  `∀ i j, |c_i·s_j − c_j·s_i| ≤ S0·(s_i+s_j)` (validated by
+  `stride_inv_screen`: 44684 partitions × 5 orders × 13.2M ticks, 0 CEs,
+  S0∈[3,100], D∈[2,12]), does **NOT** imply `at_most_one_near2S0`.
+  Counterexample **CE2**: `D=7, S0=30, stakes=[10,10,2,2,2,2,2],
+  credits=[50,50,−20,−20,−20,−20,−20]` satisfies the full stride invariant
+  `+ Σc=0 + max_stake_third + credit_lower`, yet two delegates have
+  `c+s = 60 = 2·S0`.  CE2 is unreachable (its credits sit at 1.67/2.67·S0 vs
+  the reachable ≈0.96), so any static invariant of comparable strength admits
+  unreachable violators and cannot discharge the hypothesis.
+- *Crux identity*: with `M = max c` and sorted priorities `P1 ≥ P2 ≥ …`, one
+  tick gives `M_new = max(P2, P1 − S0)`; so `c < 2·S0` is preserved iff the
+  second-highest priority `P2 < 2·S0` (= `at_most_one_near2S0`), and bounding
+  `P2` regresses through all order statistics — no fixed-threshold one-step
+  invariant works.
+- *Consequence*: the discharge must be a **dynamical / trace-level** argument
+  (amortised lag over the win sequence), not a static augmentation.  Full
+  fresh-session plan, dead ends, and consolidation fallback in
+  `notes/DYNAMICAL_ATTACK.md`.
+
 `is_valid_cycle_entry`'s entry condition was simplified
 `stake_multiplicity_bound → max_stake_third_bound`; the whole
 multiplicity / `no_duplicate_stakes` / F-01 / bracket-invariant layer

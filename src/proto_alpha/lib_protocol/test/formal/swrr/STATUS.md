@@ -69,7 +69,18 @@ irreducible reachability core: it must be attacked UNIFORMLY (pigeonhole /
 cycle-level / trace induction / Lyapunov) or left as the empirically-
 validated Hypothesis (Mainnet sweep: max|c|/S0 ≈ 0.90, zero delegates near
 the `2·S0` ceiling).  Far slacker there than the old `S0`-edge
-`at_most_one_A2`.
+`at_most_one_A2`.  **cont. 68 proved the attack must be DYNAMICAL: no static
+invariant of stride strength can close it.**  The Waldspurger pairwise stride
+invariant `|c_i·s_j − c_j·s_i| ≤ S0·(s_i+s_j)` (the strongest known static
+fact, validated 0-CE) is *insufficient* — CE2 (`D=7, S0=30,
+stakes=[10,10,2,2,2,2,2], credits=[50,50,−20×5]`) satisfies the full stride
+invariant + `Σc=0` + `max_stake_third` + `credit_lower` yet has two delegates
+at `c+s=2·S0`.  CE2 is unreachable (the reachable ceiling is uniform in D,
+`≈0.96·S0`, flat D=4..40, near-count=0), so the gap is *exactly*
+reachability.  The full fresh-session handoff for the dynamical attack —
+obligation, the `M_new=max(P2,P1−S0)` crux, empirics, proven lemmas, three
+trace/amortised starting points, dead ends, and the consolidation fallback —
+is in `notes/DYNAMICAL_ATTACK.md`.  Tools: `experiments/a2_sweep/{at_most_one_near2s0_screen,stride_inv_screen,mainnet_sweep}.ml`.
 
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
