@@ -59,6 +59,13 @@ Codec
 Docker Images
 -------------
 
+- Octez release Docker images now carry a SLSA provenance attestation
+  emitted by BuildKit (``--provenance=mode=max``). The attestation
+  records the build inputs (source revision, build args, layer
+  digests, builder version) and is attached as an OCI referrer
+  preserved across multi-arch merges and release promotions. See
+  ``docs/introduction/cosign-verify.rst`` for how to inspect it.
+
 Packaging
 ---------
 
