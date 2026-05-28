@@ -12,6 +12,7 @@ let () =
   Snailtracer.register () ;
   Uniswap.register () ;
   Stress_int_nat.register () ;
-  Stress_dipn.register ()
+  Stress_dipn.register () ;
+  Fa_transfer.register ()
 
 let () = Test.run ()
