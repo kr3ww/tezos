@@ -1318,6 +1318,9 @@ where
                 block_constants.number.low_u64(),
             );
             let mut tezosx_journal = TezosXJournal::new(crac_id, synthetic_op_hash);
+            tezosx_journal
+                .evm
+                .set_outer_block(block_constants.block_fees);
             let validation_result = tezos_execution::validate_and_apply_operation(
                 host,
                 registry,

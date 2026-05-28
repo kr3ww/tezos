@@ -257,6 +257,7 @@ fn build_evm_inspector_context<
     spec_id: SpecId,
     inspector: INSP,
     is_simulation: bool,
+    is_cross_runtime: bool,
 ) -> EvmInspection<'a, Host, INSP, R>
 where
     Host: StorageV1,
@@ -265,6 +266,14 @@ where
         .with_chain_id(chain_id)
         .with_spec_and_mainnet_gas_params(spec_id);
     cfg.disable_eip3607 = is_simulation;
+    // Cross-runtime calls carry gas_price = 0 (Michelson has no fee market).
+    // With a live basefee now set on the block, REVM's EIP-1559 preflight
+    // would reject every inbound CRAC with GasPriceLessThanBasefee. Disable
+    // the check for cross-runtime origins; native user transactions
+    // (UserInput) are unaffected.
+    // Note: GASPRICE opcode divergence on the CRAC path (tx.gasprice still
+    // returns 0) is a separate concern and is deliberately out of scope here.
+    cfg.disable_base_fee = is_cross_runtime;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
     // IMPORTANT
@@ -299,6 +308,7 @@ fn build_evm_context<'a, Host, R: Registry>(
     chain_id: u64,
     spec_id: SpecId,
     is_simulation: bool,
+    is_cross_runtime: bool,
 ) -> EvmContext<'a, Host, R>
 where
     Host: StorageV1,
@@ -307,6 +317,8 @@ where
         .with_chain_id(chain_id)
         .with_spec_and_mainnet_gas_params(spec_id);
     cfg.disable_eip3607 = is_simulation;
+    // See comment in build_evm_inspector_context for rationale.
+    cfg.disable_base_fee = is_cross_runtime;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
     // IMPORTANT
@@ -395,6 +407,7 @@ pub fn run_transaction<'a, Host, R: Registry>(
 where
     Host: StorageV1,
 {
+    journal.evm.set_outer_block(block_constants.block_fees);
     let block_env = block_env(block_constants)?;
     let call_depth = journal.evm.revm_call_depth().unwrap_or(0) as usize;
     let tx = tx_env(
@@ -430,6 +443,11 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants)?;
 
     if let Some(tracer_input) = tracer_input {
+        let is_cross_runtime = matches!(
+            origin,
+            TransactionOrigin::CrossRuntime { .. }
+                | TransactionOrigin::CrossRuntimeStatic
+        );
         let mut evm_context = build_evm_inspector_context(
             db,
             journal,
@@ -445,6 +463,7 @@ where
                 spec_id,
             ),
             is_simulation,
+            is_cross_runtime,
         );
 
         let credit_checkpoint = match origin {
@@ -509,6 +528,11 @@ where
             withdrawals,
         })
     } else {
+        let is_cross_runtime = matches!(
+            origin,
+            TransactionOrigin::CrossRuntime { .. }
+                | TransactionOrigin::CrossRuntimeStatic
+        );
         let mut evm_context = build_evm_context(
             db,
             journal,
@@ -519,6 +543,7 @@ where
             block_constants.chain_id.as_u64(),
             spec_id,
             is_simulation,
+            is_cross_runtime,
         );
 
         let credit_checkpoint = match origin {

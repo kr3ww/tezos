@@ -30,6 +30,7 @@ thiserror.workspace = true
 
 # Michelson runtime types (for CRAC receipt storage)
 tezos_tezlink.workspace = true
+tezos_ethereum.workspace = true
 tezos_crypto_rs.workspace = true
 
 [dev-dependencies]

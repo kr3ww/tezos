@@ -57,20 +57,24 @@ impl EthereumRuntime {
     fn create_block_constants(
         &self,
         host: &impl StorageV1,
+        journal: &TezosXJournal,
         context: &CrossRuntimeContext,
     ) -> BlockConstants {
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
+        let block_fees = journal.evm.outer_block_fees().unwrap_or_else(|| {
+            BlockFees::new(
+                primitive_types::U256::zero(),
+                primitive_types::U256::zero(),
+                primitive_types::U256::zero(),
+            )
+        });
 
         BlockConstants {
             number: context.block_number,
             coinbase,
             timestamp: context.timestamp,
             gas_limit: context.gas_limit,
-            block_fees: BlockFees::new(
-                primitive_types::U256::zero(),
-                primitive_types::U256::zero(),
-                primitive_types::U256::zero(),
-            ),
+            block_fees,
             chain_id: self.chain_id,
             tezos_experimental_features: true,
             prevrandao: None,
@@ -140,7 +144,7 @@ impl EthereumRuntime {
 
         // Set up block constants for EVM execution
         let evm_version = read_evm_version(host);
-        let block_constants = self.create_block_constants(host, context);
+        let block_constants = self.create_block_constants(host, journal, context);
 
         // Use the caller's remaining gas so it controls the budget. The
         // `effective_gas_price` is 0, so REVM's pre-flight balance check on the
@@ -469,7 +473,7 @@ where
     };
 
     let evm_version = read_evm_version(host);
-    let block_constants = runtime.create_block_constants(host, &context);
+    let block_constants = runtime.create_block_constants(host, journal, &context);
     let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
     let crac_log = Log {
         address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
@@ -585,7 +589,7 @@ where
     };
 
     let evm_version = read_evm_version(host);
-    let block_constants = runtime.create_block_constants(host, &context);
+    let block_constants = runtime.create_block_constants(host, journal, &context);
     let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
 
     // Intentionally no `CracReceived` log on the static path.
@@ -2215,5 +2219,117 @@ mod tests {
                 "a half-init alias must remain re-materializable, not bricked"
             );
         }
+    }
+
+    // ── CRAC basefee tests ──────────────────────────────────────────────
+
+    /// Deploy a contract that executes the BASEFEE opcode and stores the
+    /// result at slot 0 (`BASEFEE PUSH1 0x00 SSTORE`).
+    fn deploy_basefee_contract(host: &mut MockKernelHost, address: &Address) {
+        // 0x48 = BASEFEE, 0x60 0x00 = PUSH1 0, 0x55 = SSTORE
+        let bytecode_raw = Bytes::from_hex("0x48600055").unwrap();
+        deploy_at(host, address, bytecode_raw);
+    }
+
+    /// CRAC serve() sees the live basefee from the outer block on the journal.
+    ///
+    /// Sets a non-zero `outer_block` on the journal before the call, deploys a
+    /// contract that executes BASEFEE and stores the result, then asserts the
+    /// stored value equals the fee set on the journal.
+    #[test]
+    fn test_serve_basefee_opcode_reflects_live_fee() {
+        use tezos_ethereum::block::{BlockConstants, BlockFees};
+
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = UnimplementedRegistry;
+
+        let live_basefee: u64 = 2_000_000_000; // 2 Gwei
+        let outer = BlockConstants::test_block_with_no_fees();
+        // Construct a block with the desired non-zero basefee.
+        let outer_with_fee = BlockConstants {
+            block_fees: BlockFees::new(
+                primitive_types::U256::from(live_basefee),
+                primitive_types::U256::from(live_basefee),
+                primitive_types::U256::zero(),
+            ),
+            ..outer
+        };
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let contract = Address::from_slice(&[0xBB; 20]);
+        deploy_basefee_contract(&mut host, &contract);
+
+        let mut journal = TezosXJournal::default();
+        journal.evm.set_outer_block(outer_with_fee.block_fees);
+
+        let request = build_serve_request(&sender, &contract, "0", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(
+            resp.status(),
+            http::StatusCode::OK,
+            "CRAC serve() must succeed: {:?}",
+            String::from_utf8_lossy(resp.body())
+        );
+
+        // Commit the EVM journal to host storage so that SSTORE writes
+        // become visible via StorageAccount::get_storage.
+        let commit_block = BlockConstants::test_block_with_no_fees();
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &commit_block,
+            &mut journal,
+        )
+        .unwrap();
+
+        // The contract stored `BASEFEE` at slot 0; read it back from host.
+        let stored = read_slot(&mut host, &contract, revm::primitives::U256::ZERO);
+        assert_eq!(
+            stored,
+            revm::primitives::U256::from(live_basefee),
+            "BASEFEE opcode must reflect the live fee set on the journal"
+        );
+    }
+
+    /// EIP-1559 preflight passes for inbound CRAC with gas_price=0 and live basefee.
+    ///
+    /// With gas_price=0 and a non-zero basefee, stock EIP-1559 validation
+    /// would reject the tx with GasPriceLessThanBasefee. `disable_base_fee
+    /// = true` for cross-runtime origins lets the call succeed.
+    #[test]
+    fn test_serve_eip1559_preflight_passes_with_zero_gas_price_and_live_basefee() {
+        use tezos_ethereum::block::{BlockConstants, BlockFees};
+
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = UnimplementedRegistry;
+
+        let outer = BlockConstants::test_block_with_no_fees();
+        let outer_with_fee = BlockConstants {
+            block_fees: BlockFees::new(
+                primitive_types::U256::from(1_000_000_000u64),
+                primitive_types::U256::from(1_000_000_000u64),
+                primitive_types::U256::zero(),
+            ),
+            ..outer
+        };
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        // A plain value transfer with gas_price=0 (the CRAC default). Without
+        // disable_base_fee, REVM rejects this with GasPriceLessThanBasefee.
+        let mut journal = TezosXJournal::default();
+        journal.evm.set_outer_block(outer_with_fee.block_fees);
+
+        let request = build_serve_request(&sender, &destination, "0", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(
+            resp.status(),
+            http::StatusCode::OK,
+            "EIP-1559 preflight must not reject gas_price=0 on the cross-runtime path: {:?}",
+            String::from_utf8_lossy(resp.body())
+        );
     }
 }
