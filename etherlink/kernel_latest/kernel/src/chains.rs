@@ -801,6 +801,9 @@ impl ChainConfigTrait for EvmChainConfig {
                     block_in_progress.number.low_u64(),
                 );
                 let mut journal = TezosXJournal::new(crac_id, operation_hash);
+                journal.evm.set_outer_block(
+                    block_constants.evm_runtime_block_constants.block_fees,
+                );
                 let result = apply_tezos_operation(
                     &self.michelson_chain_config.chain_id,
                     block_in_progress,

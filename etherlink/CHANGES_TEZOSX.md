@@ -10,6 +10,7 @@
   behind. Previously a failed init left a half-materialized account that
   a later call would bless without re-running initialization,
   permanently bricking the alias (uninitialized forwarder). (!21978)
+- Inbound Michelson-to-EVM calls (CRAC) now expose the live block basefee via the `BASEFEE` opcode instead of zero. The EIP-1559 gas-price preflight is also disabled for cross-runtime origins so that CRAC transactions (which always carry `gas_price = 0`) are not rejected by the basefee check.
 
 ### Michelson Runtime
 

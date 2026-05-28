@@ -9,6 +9,7 @@ use revm::{
     primitives::{Address, U256},
     JournalEntry,
 };
+use tezos_ethereum::block::BlockFees;
 use tezosx_types::RuntimeId;
 
 use crate::LayeredState;
@@ -80,6 +81,11 @@ pub struct EvmJournal {
     original_source: Option<OriginalSource>,
     crac_chain_depth: u32,
     revm_call_depth: Option<u32>,
+    /// The current L2 block's fees, extracted from its `BlockConstants` and
+    /// set by the kernel at block entry. CRAC frames consume it via
+    /// `outer_block()` so the `BASEFEE` opcode reflects the live block-level
+    /// value rather than being re-derived per-frame.
+    outer_block_fees: Option<BlockFees>,
 }
 
 impl EvmJournal {
@@ -92,6 +98,7 @@ impl EvmJournal {
             original_source: None,
             crac_chain_depth: 0,
             revm_call_depth: None,
+            outer_block_fees: None,
         }
     }
 }
@@ -106,6 +113,7 @@ impl EvmJournal {
         self.original_source = None;
         self.crac_chain_depth = 0;
         self.revm_call_depth = None;
+        self.outer_block_fees = None;
     }
 
     pub fn crac_chain_depth(&self) -> u32 {
@@ -176,6 +184,18 @@ impl EvmJournal {
     /// Whether an incoming CRAC has been received.
     pub fn has_crac_data(&self) -> bool {
         self.crac_tx_info.is_some()
+    }
+
+    /// Set the outer EVM block's fees. Called by the kernel at top-level
+    /// transaction entry so that inbound CRAC frames can read the live block
+    /// fees via `outer_block_fees()`.
+    pub fn set_outer_block(&mut self, fees: BlockFees) {
+        self.outer_block_fees = Some(fees);
+    }
+
+    /// Return the outer EVM block's `BlockFees`, if set.
+    pub fn outer_block_fees(&self) -> Option<BlockFees> {
+        self.outer_block_fees
     }
 }
 
