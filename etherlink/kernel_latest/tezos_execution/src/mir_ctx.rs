@@ -12,7 +12,6 @@ use crate::context::{address_registry, big_maps::*};
 use crate::get_contract_entrypoint;
 use crate::{
     consume_storage_read_milligas, consume_storage_write_milligas, contract_from_address,
-    COUNTER_SIZE,
 };
 use mir::parser::Parser;
 use mir::typechecker::{
@@ -36,7 +35,6 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_host::wasm::WASM_CHUNK_SIZE;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -317,9 +315,17 @@ pub fn init_address_registry<Host: StorageV1>(
     {
         return Err(AddressRegistryError::AlreadySeeded(counter.0));
     }
-    let zero_entry =
-        address_registry::entry_path(&AddressHash::default()).map_err(registry_error)?;
-    store_bin(&Narith(BigUint::from(0u32)), host, &zero_entry).map_err(registry_error)?;
+    // Seed the null address into its bucket at index 0, matching the bucketed
+    // layout used by `index_address`/`get_address_index`.
+    let null = AddressHash::default();
+    let id = address_registry::bucket_id(&null);
+    let path = address_registry::bucket_path(id).map_err(registry_error)?;
+    let mut records = bucket_records::load_bucket(host, &path)
+        .map_err(AddressRegistryError::HostError)?;
+    records.push((bucket_records::addr_key(&null), 0u32));
+    let encoded = bucket_records::encode_bucket(&mut records);
+    host.store_write_all(&path, &encoded)
+        .map_err(registry_error)?;
     store_bin(&Narith(BigUint::from(1u32)), host, &counter_path)
         .map_err(registry_error)?;
     Ok(())
@@ -563,58 +569,212 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
         }
     }
 
-    /// Register an address or return its existing index. The entry and
-    /// counter writes are not individually atomic, but `SafeStorage` reverts
-    /// the whole batch on error, so partial writes cannot persist.
+    /// Register an address or return its existing index from durable storage.
+    ///
+    /// Bucketed layout (PoC): the address is hashed into one of
+    /// [`address_registry::NUM_BUCKETS`] buckets at
+    /// `/tez/tez_accounts/address_registry/b/<id>`. Each bucket value is the
+    /// canonical encoding (see [`bucket_records`]) of a list of
+    /// `(addr_bytes, index)` records sorted by address bytes. A single shared
+    /// counter at `/tez/tez_accounts/address_registry/counter` assigns global
+    /// indices, so the observable contract is unchanged from the previous flat
+    /// layout:
+    ///
+    /// Invariants maintained:
+    /// - Each `AddressHash` receives exactly one index (no duplicates).
+    /// - Index `0` is reserved for the null address, seeded at activation by
+    ///   [`init_address_registry`]; the first user-registered address gets
+    ///   index `1`.
+    /// - Indices are assigned sequentially with no gaps: the returned index is
+    ///   always the current value of the shared counter.
+    /// - Idempotent: re-indexing an already-registered address returns its
+    ///   existing index without touching the counter.
+    ///
+    /// The method performs a bucket write plus a counter write. They are not
+    /// individually atomic, but `SafeStorage` reverts the entire transaction
+    /// batch on any error, so partial writes cannot persist. A caller that
+    /// detects an error must abort the enclosing batch to preserve the
+    /// invariants above.
     fn index_address(
         &mut self,
         address: &AddressHash,
     ) -> Result<BigUint, AddressRegistryError> {
-        if let Some(index) = self.get_address_index(address)? {
-            return Ok(index);
+        // The registry (null address at index 0, counter at 1) is seeded once
+        // at activation by `init_address_registry`, so the counter read below
+        // is always initialized and the first user-registered address gets
+        // index 1.
+        let id = address_registry::bucket_id(address);
+        let path = address_registry::bucket_path(id).map_err(registry_error)?;
+        let addr_bytes = bucket_records::addr_key(address);
+
+        let mut records = bucket_records::load_bucket(self.tc_ctx.host, &path)
+            .map_err(AddressRegistryError::HostError)?;
+
+        // Records are stored sorted by address bytes → binary search.
+        match records.binary_search_by(|(a, _)| a.cmp(&addr_bytes)) {
+            Ok(pos) => Ok(BigUint::from(records[pos].1)),
+            Err(_) => {
+                let counter_path =
+                    address_registry::counter_path().map_err(registry_error)?;
+                // The counter is initialized to 1 by the registry seeding at
+                // activation (index 0 belongs to the null address), so the
+                // empty-registry default is unreachable. Genuine I/O errors are
+                // propagated to avoid assigning a duplicate index.
+                let counter: BigUint =
+                    read_optional_nom_value::<Narith>(self.tc_ctx.host, &counter_path)
+                        .map_err(registry_error)?
+                        .map_or_else(BigUint::default, |n| n.0);
+                // The global counter is the dense, sequential index. The bucket
+                // record encoding fixes the index at 4 bytes; guard against a
+                // counter that would not fit (unreachable at the design scale).
+                let idx: u32 = (&counter).try_into().map_err(|_| {
+                    AddressRegistryError::HostError(
+                        "address-registry index overflows u32".to_owned(),
+                    )
+                })?;
+                records.push((addr_bytes, idx));
+                let encoded = bucket_records::encode_bucket(&mut records);
+                // store_write_all replaces the whole value, so a shrinking
+                // bucket cannot leave stale trailing bytes.
+                self.tc_ctx
+                    .host
+                    .store_write_all(&path, &encoded)
+                    .map_err(registry_error)?;
+                store_bin(&Narith(&counter + 1u32), self.tc_ctx.host, &counter_path)
+                    .map_err(registry_error)?;
+                // Emit the (address, index) pair on the frame's receipt,
+                // mirroring L1's address_registry_diff (L2-1459).
+                // TODO: https://linear.app/tezos/issue/L2-1459
+                // Sr1 (smart-rollup) addresses consume a registry index but are
+                // skipped here because the receipt's `AddressRegistry.address`
+                // is a `Contract`; L1 types the diff with `Destination_repr.t`,
+                // which has a smart-rollup case, so L1 receipts do report them.
+                if let Ok(address) = contract_from_address(address.clone()) {
+                    self.address_registry_diff.push(AddressRegistry {
+                        address,
+                        index: Zarith(counter.clone().into()),
+                    });
+                }
+                Ok(counter)
+            }
         }
-
-        // Charge for the whole chunk allocation, not only the counter
-        consume_storage_write_milligas(
-            self.tc_ctx.operation_gas,
-            1,
-            WASM_CHUNK_SIZE as u64,
-        )?;
-
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
-        let counter = read_address_counter(self.tc_ctx.host)?;
-        let current = Narith(counter);
-        store_bin(&current, self.tc_ctx.host, &entry).map_err(registry_error)?;
-
-        let counter_path = address_registry::counter_path().map_err(registry_error)?;
-        store_bin(&Narith(&current.0 + 1u32), self.tc_ctx.host, &counter_path)
-            .map_err(registry_error)?;
-        // Emit the (address, index) pair on the frame's receipt, like L1's
-        // address_registry_diff.
-        // Sr1 addresses consume an index but are skipped here: the receipt's
-        // `AddressRegistry.address` is a `Contract` (no smart-rollup case),
-        // whereas L1 types the diff with `Destination_repr.t`. Smart rollups
-        // cannot be originated from Michelson, but an sr1 address can still
-        // reach INDEX_ADDRESS as an `address` value.
-        // TODO: https://linear.app/tezos/issue/L2-1813
-        if let Ok(address) = contract_from_address(address.clone()) {
-            self.address_registry_diff.push(AddressRegistry {
-                address,
-                index: Zarith(current.0.clone().into()),
-            });
-        }
-        Ok(current.0)
     }
 
     fn get_address_index(
         &mut self,
         address: &AddressHash,
     ) -> Result<Option<BigUint>, AddressRegistryError> {
-        let entry = address_registry::entry_path(address).map_err(registry_error)?;
-        consume_storage_read_milligas(self.tc_ctx.operation_gas, 1, COUNTER_SIZE)?;
-        Ok(read_optional_nom_value::<Narith>(self.tc_ctx.host, &entry)
-            .map_err(registry_error)?
-            .map(|n| n.0))
+        // The registry is seeded once at activation by `init_address_registry`;
+        // no lazy seeding is performed on the lookup path.
+        let id = address_registry::bucket_id(address);
+        let path = address_registry::bucket_path(id).map_err(registry_error)?;
+        let addr_bytes = bucket_records::addr_key(address);
+
+        let records = bucket_records::load_bucket(self.tc_ctx.host, &path)
+            .map_err(AddressRegistryError::HostError)?;
+        Ok(records
+            .binary_search_by(|(a, _)| a.cmp(&addr_bytes))
+            .ok()
+            .map(|pos| BigUint::from(records[pos].1)))
+    }
+}
+
+/// Canonical bucket record encoding for the bucketed address registry.
+///
+/// A bucket value is a flat byte string of fixed-stride records. Each record
+/// is `addr_bytes (22) ++ index (u32 LE) = 26` bytes. `addr_bytes` is the
+/// canonical Tezos address encoding (`AddressHash::to_bytes_vec`, always
+/// [`AddressHash::BYTE_SIZE`] = 22 bytes). Records are kept sorted by
+/// `addr_bytes`, so the encoding is independent of insertion order
+/// (deterministic / consensus-safe) and supports binary search.
+pub(crate) mod bucket_records {
+    use super::*;
+    use mir::ast::{AddressHash, ByteReprTrait};
+    use tezos_smart_rollup_host::path::OwnedPath;
+    use tezos_smart_rollup_host::runtime::RuntimeError;
+
+    /// Canonical address byte width (`AddressHash::BYTE_SIZE`).
+    pub const ADDR_SIZE: usize = 22;
+    /// Fixed record stride: 22-byte address + 4-byte LE index.
+    pub const RECORD_SIZE: usize = ADDR_SIZE + 4;
+    /// Read-buffer / bucket ceiling. The chosen `B` keeps buckets ~300 bytes;
+    /// we assert (PoC, no >2 KiB overflow handling) that they stay under this.
+    pub const MAX_BUCKET_BYTES: usize = 2048;
+
+    /// Canonical fixed-width address key. `to_bytes_vec` is always 22 bytes for
+    /// a valid `AddressHash`; pad/assert defensively into a fixed array so the
+    /// stride is constant.
+    pub fn addr_key(address: &AddressHash) -> [u8; ADDR_SIZE] {
+        let v = address.to_bytes_vec();
+        debug_assert_eq!(
+            v.len(),
+            ADDR_SIZE,
+            "canonical address byte length must equal ADDR_SIZE"
+        );
+        let mut out = [0u8; ADDR_SIZE];
+        let n = v.len().min(ADDR_SIZE);
+        out[..n].copy_from_slice(&v[..n]);
+        out
+    }
+
+    /// Decode a bucket value into its `(addr, index)` records.
+    pub fn decode_bucket(bytes: &[u8]) -> Result<Vec<([u8; ADDR_SIZE], u32)>, String> {
+        if bytes.len() % RECORD_SIZE != 0 {
+            return Err(format!(
+                "bucket length {} not a multiple of record size {RECORD_SIZE}",
+                bytes.len()
+            ));
+        }
+        Ok(bytes
+            .chunks_exact(RECORD_SIZE)
+            .map(|rec| {
+                let mut addr = [0u8; ADDR_SIZE];
+                addr.copy_from_slice(&rec[..ADDR_SIZE]);
+                let idx = u32::from_le_bytes(rec[ADDR_SIZE..].try_into().unwrap());
+                (addr, idx)
+            })
+            .collect())
+    }
+
+    /// Canonically encode records: sorted by address bytes, fixed stride.
+    pub fn encode_bucket(records: &mut [([u8; ADDR_SIZE], u32)]) -> Vec<u8> {
+        records.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let mut out = Vec::with_capacity(records.len() * RECORD_SIZE);
+        for (addr, idx) in records.iter() {
+            out.extend_from_slice(addr);
+            out.extend_from_slice(&idx.to_le_bytes());
+        }
+        out
+    }
+
+    /// Load and decode the bucket at `path`. PathNotFound → empty bucket.
+    /// Reads the whole value in one slice; asserts it is ≤ [`MAX_BUCKET_BYTES`]
+    /// (PoC: no overflow handling at the chosen `B`).
+    pub fn load_bucket<Host: StorageV1>(
+        host: &Host,
+        path: &OwnedPath,
+    ) -> Result<Vec<([u8; ADDR_SIZE], u32)>, String> {
+        match host.store_value_size(path) {
+            Ok(size) => {
+                assert!(
+                    size <= MAX_BUCKET_BYTES,
+                    "address-registry bucket exceeds {MAX_BUCKET_BYTES} bytes \
+                     ({size}); B is too small for the registry scale"
+                );
+                let mut buf = vec![0u8; size];
+                let read = host
+                    .store_read_slice(path, 0, &mut buf)
+                    .map_err(|e| e.to_string())?;
+                if read != size {
+                    return Err(format!(
+                        "short read on bucket: read {read} of {size} bytes"
+                    ));
+                }
+                decode_bucket(&buf)
+            }
+            Err(RuntimeError::PathNotFound) => Ok(Vec::new()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 }
 
@@ -3450,27 +3610,43 @@ pub mod tests {
     fn address_registry_seeding() {
         use tezos_smart_rollup_host::path::RefPath;
 
-        // Pinned layout: seeded networks hold exactly these bytes, so the
-        // helpers must keep resolving to them.
-        const NULL_ENTRY_PATH: RefPath = RefPath::assert_from(
-            b"/tez/tez_accounts/address_registry/00000000000000000000000000000000000000000000",
-        );
+        // Pinned counter layout: seeded networks hold exactly these bytes, so
+        // the helpers must keep resolving to them.
         const COUNTER_PATH: RefPath =
             RefPath::assert_from(b"/tez/tez_accounts/address_registry/counter");
+
+        // Read an address's index from its bucket (the bucketed layout).
+        let bucket_index = |host: &MockKernelHost, addr: &AddressHash| -> Option<u32> {
+            let path = super::address_registry::bucket_path(
+                super::address_registry::bucket_id(addr),
+            )
+            .unwrap();
+            let records = bucket_records::load_bucket(host, &path).unwrap();
+            let key = bucket_records::addr_key(addr);
+            records
+                .binary_search_by(|(a, _)| a.cmp(&key))
+                .ok()
+                .map(|pos| records[pos].1)
+        };
 
         let mut host = MockKernelHost::default();
         // An unseeded registry has no counter: the read errors rather than
         // seeding on demand.
         assert!(super::read_address_counter(&mut host).is_err());
 
-        // Seeding installs null@0 and the next-free counter at 1.
+        // Seeding installs null@0 (in its bucket) and the next-free counter at 1.
         super::init_address_registry(&mut host).unwrap();
-        assert_eq!(host.store_read_all(&NULL_ENTRY_PATH).unwrap(), [0x00]);
+        assert_eq!(bucket_index(&host, &AddressHash::default()), Some(0));
         assert_eq!(host.store_read_all(&COUNTER_PATH).unwrap(), [0x01]);
         assert_eq!(
             super::read_address_counter(&mut host).unwrap(),
             BigUint::from(1u32)
         );
+
+        // A user address is still unregistered — it will receive index 1 next.
+        let user: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+        assert_eq!(bucket_index(&host, &user), None);
 
         // Seeding is one-shot: a second call errors instead of overwriting.
         assert_eq!(

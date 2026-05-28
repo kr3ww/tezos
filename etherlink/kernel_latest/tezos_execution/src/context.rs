@@ -198,6 +198,7 @@ pub mod big_maps {
 
 pub mod address_registry {
     use mir::ast::{AddressHash, ByteReprTrait};
+    use tezos_crypto_rs::blake2b::digest_256;
 
     use super::*;
 
@@ -205,13 +206,55 @@ pub mod address_registry {
 
     const COUNTER: RefPath = RefPath::assert_from(b"/counter");
 
+    /// Number of address-registry buckets, as a power of two.
+    ///
+    /// PoC design assumption: this is HARDCODED for an L1 + use-case-scale
+    /// registry. Tezos L1 has ~5.76M total accounts (TzKT mainnet); a
+    /// not-yet-deployed use case is expected to ADD ~50M records, so we target
+    /// N = 56_000_000 records. With `B = 2^22 = 4_194_304` buckets, the
+    /// expected load is `56e6 / 4_194_304 ≈ 13.35` records/bucket (σ ≈ 3.65
+    /// under uniform-hash assumption; a ~5σ tail bucket holds ~32 records).
+    /// At a 26-byte record stride (22-byte canonical address + 4-byte LE
+    /// index, see [`super::super::mir_ctx`]), the average bucket is ~347
+    /// bytes and a 5σ tail bucket ≈ 832 bytes — well under the 2 KiB
+    /// read-buffer ceiling, so no overflow or resize logic is needed at this
+    /// scale. Production would need a resize / linear-hashing strategy since
+    /// `B` cannot stay fixed for an unbounded global registry (see report
+    /// caveats).
+    pub const BUCKET_BITS: u32 = 22;
+    pub const NUM_BUCKETS: u64 = 1u64 << BUCKET_BITS;
+
+    const BUCKET_ROOT: RefPath = RefPath::assert_from(b"/address_registry/b");
+
     fn root() -> Result<OwnedPath, PathError> {
         concat(&TEZOS_ACCOUNTS_ROOT, &ROOT)
     }
 
+    /// Flat per-address entry path. No longer used by the bucketed
+    /// `index_address`/`get_address_index`, kept only for the storage
+    /// round-trip unit test that exercises `store_bin`/`read_optional_nom_value`.
     pub fn entry_path(address: &AddressHash) -> Result<OwnedPath, PathError> {
         let addr_hex = hex::encode(address.to_bytes_vec());
         concat(&root()?, &OwnedPath::try_from(format!("/{addr_hex}"))?)
+    }
+
+    /// Bucket id for `address`: the top [`BUCKET_BITS`] bits of
+    /// `blake2b(address.to_bytes_vec())`, taken big-endian from the first
+    /// 8 bytes of the digest. Deterministic and consensus-safe (depends only
+    /// on the canonical address bytes, not on insertion order).
+    pub fn bucket_id(address: &AddressHash) -> u64 {
+        let h = digest_256(&address.to_bytes_vec());
+        let top = u64::from_be_bytes(h[0..8].try_into().unwrap());
+        top >> (64 - BUCKET_BITS)
+    }
+
+    /// Durable path of bucket `id`:
+    /// `/tez/tez_accounts/address_registry/b/<id>`.
+    pub fn bucket_path(id: u64) -> Result<OwnedPath, PathError> {
+        concat(
+            &concat(&TEZOS_ACCOUNTS_ROOT, &BUCKET_ROOT)?,
+            &OwnedPath::try_from(format!("/{id}"))?,
+        )
     }
 
     pub fn counter_path() -> Result<OwnedPath, PathError> {

@@ -10826,12 +10826,29 @@ mod tests {
         );
     }
 
+    /// Read an address's registry index through the bucketed layout,
+    /// mirroring `get_address_index`'s read path. Replaces the flat
+    /// `entry_path` read used when the registry was one-key-per-address.
+    fn bucketed_registry_index(
+        host: &MockKernelHost,
+        addr: &mir::ast::AddressHash,
+    ) -> Option<Narith> {
+        use crate::context::address_registry;
+        use crate::mir_ctx::bucket_records;
+        let path =
+            address_registry::bucket_path(address_registry::bucket_id(addr)).unwrap();
+        let records = bucket_records::load_bucket(host, &path).unwrap();
+        let key = bucket_records::addr_key(addr);
+        records
+            .binary_search_by(|(a, _)| a.cmp(&key))
+            .ok()
+            .map(|pos| Narith(records[pos].1.into()))
+    }
+
     #[test]
     fn index_address_receipt_diff_emitted_after_state_change() {
-        use crate::context::address_registry;
         use crate::contract_from_address;
         use mir::ast::ByteReprTrait;
-        use tezos_storage::read_optional_nom_value;
 
         const DEST: &str = CONTRACT_1;
         const A: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
@@ -10853,9 +10870,7 @@ mod tests {
         );
 
         let a_hash = mir::ast::AddressHash::from_base58_check(A).unwrap();
-        let a_entry = address_registry::entry_path(&a_hash).unwrap();
-        let baseline_a: Option<Narith> =
-            read_optional_nom_value(&host, &a_entry).unwrap();
+        let baseline_a = bucketed_registry_index(&host, &a_hash);
         assert_eq!(baseline_a, None, "A must start unregistered");
 
         let encode_address = |address: &str| {
@@ -10896,9 +10911,8 @@ mod tests {
             .expect("first indexing operation should apply"),
         );
 
-        let first_index: Option<Narith> =
-            read_optional_nom_value(&host, &a_entry).unwrap();
-        let first_index = first_index.expect("first INDEX_ADDRESS must register A");
+        let first_index = bucketed_registry_index(&host, &a_hash)
+            .expect("first INDEX_ADDRESS must register A");
         let first_storage = Micheline::from(first_index.0.clone())
             .encode(&mut Gas::default())
             .unwrap()
@@ -10966,8 +10980,7 @@ mod tests {
             .expect("second idempotent indexing operation should apply"),
         );
 
-        let second_index: Option<Narith> =
-            read_optional_nom_value(&host, &a_entry).unwrap();
+        let second_index = bucketed_registry_index(&host, &a_hash);
         assert_eq!(
             second_index,
             Some(first_index),
@@ -10986,6 +10999,154 @@ mod tests {
                 "idempotent second INDEX_ADDRESS should not emit a new diff"
             ),
             receipt => panic!("second operation should apply, got {receipt:?}"),
+        }
+    }
+
+    #[test]
+    fn internal_index_address_receipt_diff_emitted_on_inner_receipt() {
+        use mir::ast::ByteReprTrait;
+
+        const PARENT: &str = CONTRACT_1;
+        const CHILD: &str = CONTRACT_2;
+        const A: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
+
+        let mut host = MockKernelHost::default();
+        // Real networks seed the registry at activation; do the same here.
+        crate::mir_ctx::init_address_registry(&mut host).unwrap();
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh, 1_000_000);
+        reveal_account(&mut host, &src);
+
+        let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
+        init_contract(
+            &mut host,
+            &child,
+            r#"
+                parameter address;
+                storage nat;
+                code {
+                    CAR;
+                    INDEX_ADDRESS;
+                    NIL operation;
+                    PAIR
+                }"#,
+            &Micheline::from(999i128),
+            &0_u64.into(),
+        );
+
+        let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
+        init_contract(
+            &mut host,
+            &parent,
+            r#"
+                parameter (pair address address);
+                storage unit;
+                code {
+                    CAR;
+                    DUP;
+                    CAR;
+                    CONTRACT address;
+                    IF_NONE { PUSH string "Invalid child"; FAILWITH } {};
+                    SWAP;
+                    CDR;
+                    PUSH mutez 0;
+                    SWAP;
+                    TRANSFER_TOKENS;
+                    NIL operation;
+                    SWAP;
+                    CONS;
+                    PUSH unit Unit;
+                    SWAP;
+                    PAIR
+                }"#,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        let a_hash = mir::ast::AddressHash::from_base58_check(A).unwrap();
+        let baseline_a = bucketed_registry_index(&host, &a_hash);
+        assert_eq!(baseline_a, None, "A must start unregistered");
+
+        let value = mir::parser::Parser::new()
+            .parse(&format!("Pair \"{CHILD}\" \"{A}\""))
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+
+        let operation = make_transfer_operation(
+            10,
+            1,
+            200_000,
+            100,
+            src,
+            0_u64.into(),
+            Contract::Originated(parent),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value,
+            },
+        );
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect("parent operation should apply"),
+        );
+
+        let first_index = bucketed_registry_index(&host, &a_hash)
+            .expect("inner INDEX_ADDRESS must register A");
+
+        let internal_operation_results = match &receipts[0].receipt {
+            OperationResultSum::Transfer(OperationResult {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                internal_operation_results,
+                ..
+            }) => {
+                assert!(
+                    address_registry_diff.is_empty(),
+                    "outer parent receipt should not also duplicate the inner diff"
+                );
+                internal_operation_results
+            }
+            receipt => panic!("parent operation should apply, got {receipt:?}"),
+        };
+
+        assert_eq!(internal_operation_results.len(), 1);
+        match &internal_operation_results[0] {
+            InternalOperationSum::Transfer(InternalContentWithMetadata {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                ..
+            }) => {
+                assert_eq!(
+                    address_registry_diff.len(),
+                    1,
+                    "fresh INDEX_ADDRESS in an internal operation should emit one registry diff"
+                );
+                assert_eq!(
+                    address_registry_diff[0].index,
+                    Zarith(first_index.0.clone().into()),
+                    "inner receipt diff should carry the allocated index"
+                );
+            }
+            receipt => panic!("internal operation should apply, got {receipt:?}"),
         }
     }
 
@@ -11029,9 +11190,7 @@ mod tests {
     /// script execution, before the returned internal operations are applied).
     #[test]
     fn parent_and_child_index_address_diffs_land_on_their_own_receipts() {
-        use crate::context::address_registry;
         use crate::contract_from_address;
-        use tezos_storage::read_optional_nom_value;
         use tezos_tezlink::operation_result::AddressRegistry;
 
         const PARENT: &str = CONTRACT_1;
@@ -11101,9 +11260,7 @@ mod tests {
         let index_of = |address: &str| -> Zarith {
             use mir::ast::ByteReprTrait;
             let hash = mir::ast::AddressHash::from_base58_check(address).unwrap();
-            let entry = address_registry::entry_path(&hash).unwrap();
-            let index: Narith = read_optional_nom_value(&host, &entry)
-                .unwrap()
+            let index = bucketed_registry_index(&host, &hash)
                 .expect("address must be registered");
             Zarith(index.0.into())
         };
@@ -11163,10 +11320,8 @@ mod tests {
     /// `Failed`, and the durable registry is rolled back entirely.
     #[test]
     fn failed_child_index_address_diff_is_not_reported() {
-        use crate::context::address_registry;
         use crate::contract_from_address;
         use mir::ast::ByteReprTrait;
-        use tezos_storage::read_optional_nom_value;
 
         const PARENT: &str = CONTRACT_1;
         const CHILD: &str = CONTRACT_2;
@@ -11287,9 +11442,8 @@ mod tests {
         // The whole operation was reverted: neither address stays registered.
         for address in [P, C] {
             let hash = mir::ast::AddressHash::from_base58_check(address).unwrap();
-            let entry = address_registry::entry_path(&hash).unwrap();
             assert_eq!(
-                read_optional_nom_value::<Narith>(&host, &entry).unwrap(),
+                bucketed_registry_index(&host, &hash),
                 None,
                 "registry write for {address} must be rolled back"
             );
@@ -11302,11 +11456,9 @@ mod tests {
     /// (tezt/tests/contract_onchain_opcodes.ml).
     #[test]
     fn index_address_receipt_diff_is_ordered_and_skips_registered() {
-        use crate::context::address_registry;
         use crate::contract_from_address;
         use mir::ast::ByteReprTrait;
         use num_bigint::BigUint;
-        use tezos_storage::read_optional_nom_value;
         use tezos_tezlink::operation_result::AddressRegistry;
 
         const DEST: &str = CONTRACT_1;
@@ -11417,9 +11569,7 @@ mod tests {
         // The durable registry matches the reported indices.
         for (address, index) in [(X, 1u32), (A, 2), (B, 3), (C, 4)] {
             let hash = mir::ast::AddressHash::from_base58_check(address).unwrap();
-            let entry = address_registry::entry_path(&hash).unwrap();
-            let stored: Narith = read_optional_nom_value(&host, &entry)
-                .unwrap()
+            let stored = bucketed_registry_index(&host, &hash)
                 .expect("address must be registered");
             assert_eq!(stored.0, BigUint::from(index));
         }
@@ -11492,9 +11642,7 @@ mod tests {
         // Index 0 is reserved for the pre-registered null address, so sr1 is
         // assigned index 1 and the counter advances to 2.
         let sr1_hash = mir::ast::Address::from_base58_check(SR1).unwrap().hash;
-        let entry = address_registry::entry_path(&sr1_hash).unwrap();
-        let stored: Narith = read_optional_nom_value(&host, &entry)
-            .unwrap()
+        let stored = bucketed_registry_index(&host, &sr1_hash)
             .expect("sr1 address must be registered");
         assert_eq!(stored.0, BigUint::from(1u32));
         let counter_path = address_registry::counter_path().unwrap();
