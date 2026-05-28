@@ -3558,6 +3558,106 @@ let test_crac_tez_to_evm_inner_logs_in_receipt =
       ~error_msg:"Expected eth_getLogs to surface exactly 1 EventB, got %L") ;
   unit
 
+(** BASEFEE opcode inside a CRAC frame observes the live block basefee.
+ *
+ *  Deploys an EVM probe whose runtime code is BASEFEE; PUSH1 0; SSTORE
+ *  (stores the observed basefee into storage slot 0 on every call).
+ *  First sends a native EVM tx to capture the basefee as seen by a normal
+ *  EVM execution.  Then fires a TEZ→EVM CRAC into the same probe and
+ *  asserts that the CRAC-frame basefee is identical and non-zero.
+ *
+ *  The kernel-side journal writes under test are in [chains.rs] and
+ *  [apply.rs]; the unit tests in tezosx-ethereum-runtime mock the
+ *  journal directly and do not reach those paths.
+ *)
+let test_crac_tez_to_evm_basefee_visible =
+  register_crac_runner_test
+    ~title:"CRAC: TEZ->EVM BASEFEE opcode sees live block basefee"
+    ~tags:["basefee"; "regression"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-BASEFEE" in
+  (* Init code that deploys a 4-byte runtime:
+       48         BASEFEE   -- push live block basefee
+       60 00      PUSH1 0   -- push storage key 0
+       55         SSTORE    -- slot[0] := basefee
+     Prefix: PUSH1 4; DUP1; PUSH1 11; PUSH1 0; CODECOPY; PUSH1 0; RETURN *)
+  let probe_init_code = "600480600b6000396000f348600055" in
+  Log.debug ~prefix "Deploy BASEFEE probe" ;
+  let* probe_addr =
+    EvmContract.deploy_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~init_code:probe_init_code
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  Log.debug ~prefix "Send native EVM tx to probe (BASEFEE -> slot 0)" ;
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:(evm_nonce ())
+      ~gas:50_000
+      ~gas_price:1_000_000_000
+      ~value:Wei.zero
+      ~address:probe_addr
+      ()
+  in
+  let*@ _tx_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
+  let*@ _block_number = Rpc.produce_block sequencer in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  Log.debug ~prefix "Read native BASEFEE from slot 0 and block header" ;
+  let*@ native_basefee_hex =
+    Rpc.get_storage_at ~address:probe_addr ~pos:"0x0" sequencer
+  in
+  let*@ native_block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let native_basefee = Int64.of_string native_basefee_hex in
+  let header_basefee = native_block.Block.baseFeePerGas in
+  Log.info
+    "Native EVM: slot0=%s block.baseFeePerGas=%Ld"
+    native_basefee_hex
+    header_basefee ;
+  Check.(
+    (native_basefee = header_basefee)
+      int64
+      ~error_msg:
+        "Sanity: native EVM BASEFEE in slot 0 (%L) differs from block \
+         baseFeePerGas (%R)") ;
+  Check.(
+    (native_basefee <> 0L)
+      int64
+      ~error_msg:
+        "Sanity: native EVM BASEFEE is 0; sandbox minimum_base_fee not set") ;
+  Log.debug ~prefix "Fire CRAC into probe (TEZ->EVM)" ;
+  let evm_target = `Evm_runner probe_addr in
+  let* () = Gateway.call_evm ~evm_target ~method_sig:"" ~abi_params:"" () in
+  Log.debug ~prefix "Read CRAC BASEFEE from slot 0 and block header" ;
+  let*@ crac_basefee_hex =
+    Rpc.get_storage_at ~address:probe_addr ~pos:"0x0" sequencer
+  in
+  let*@ crac_block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_basefee = Int64.of_string crac_basefee_hex in
+  let header_basefee_2 = crac_block.Block.baseFeePerGas in
+  Log.info
+    "CRAC: slot0=%s block.baseFeePerGas=%Ld"
+    crac_basefee_hex
+    header_basefee_2 ;
+  Check.(
+    (crac_basefee <> 0L) int64 ~error_msg:"CRAC basefee is 0 — see L2-1417") ;
+  Check.(
+    (crac_basefee = header_basefee_2)
+      int64
+      ~error_msg:
+        "CRAC basefee differs from native EVM tx basefee — same block, same \
+         opcode") ;
+  unit
+
 (** debug_traceTransaction on a CRAC fake transaction (TEZ→EVM).
  *
  *  Sets up a TEZ→EVM CRAC, fetches the fake tx hash from the EVM block,
@@ -11773,6 +11873,7 @@ let () =
   test_crac_tez_to_evm_fake_tx_in_block [Alpha] ;
   test_crac_tez_to_evm_fake_tx_unique_hash_across_blocks [Alpha] ;
   test_crac_tez_to_evm_inner_logs_in_receipt [Alpha] ;
+  test_crac_tez_to_evm_basefee_visible [Alpha] ;
   test_crac_tez_revert_rolls_back_inner_evm_storage [Alpha] ;
   test_crac_tez_revert_propagates_to_evm [Alpha] ;
   test_crac_evm_journal_state_preserved [Alpha] ;
