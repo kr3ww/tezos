@@ -1416,6 +1416,141 @@ mod test {
         eprintln!("groth16 verifyProof (tampered) result = {tamper_result:?}");
     }
 
+    /// The **full moulinette end-to-end** on the Tezos X EVM: a Groth16
+    /// verifier exported from a *deployment-shaped* gnark circuit that
+    /// internally verifies a REAL Stwo Cairo STARK proof as a private
+    /// witness and binds a single public input — the MiMC digest of the
+    /// program memory (the program identity, GR-2). The Groth16 proof
+    /// thus attests "I know a Stwo proof verifying a Cairo execution of
+    /// the program whose memory digests to `0x022f59c9d6…`" without
+    /// revealing the proof.
+    ///
+    /// The verifier here is the gnark export of that reshaped circuit
+    /// (30.6 M R1CS constraints; Setup ≈ 1h12, Prove ≈ 5 min off-chain).
+    /// On-chain it has 4 fixed-size args:
+    /// `verifyProof(uint256[8] proof, uint256[2] commitments, uint256[2]
+    /// commitmentPok, uint256[1] input)` (Pedersen commitment added by
+    /// gnark for circuits that use its commitment scheme). The verifier
+    /// reverts if the pairing check fails; on success the `view`
+    /// returns no data.
+    ///
+    /// This closes the moulinette loop end-to-end: real Stwo Cairo
+    /// proof → reshaped gnark circuit → Groth16 (BN254) → verified
+    /// on the Tezos X EVM via the BN254 pairing precompile (0x08).
+    #[test]
+    fn groth16_moulinette_runs_on_tezosx_evm() {
+        let deployed_hex = include_str!(
+            "testdata/groth16_moulinette_verifier_deployed.hex"
+        )
+        .trim();
+        let calldata_valid_hex = include_str!(
+            "testdata/groth16_moulinette_calldata_valid.hex"
+        )
+        .trim();
+        let calldata_tamper_hex = include_str!(
+            "testdata/groth16_moulinette_calldata_tamper.hex"
+        )
+        .trim();
+
+        let verifier_bytecode =
+            Bytecode::new_raw(Bytes::from(hex::decode(deployed_hex).unwrap()));
+        let calldata_valid = Bytes::from(hex::decode(calldata_valid_hex).unwrap());
+        let calldata_tamper = Bytes::from(hex::decode(calldata_tamper_hex).unwrap());
+
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        // distinct from the cubic-verifier address so both tests can
+        // coexist with isolated state.
+        let contract =
+            Address::from_hex("3333333333333333333333333333333333333333").unwrap();
+        let gas_limit: u64 = 30_000_000;
+
+        let run_verify = |call_data: Bytes| -> ExecutionResult {
+            let mut host = MockKernelHost::default();
+            let block_constants = BlockConstants::test_block_with_no_fees();
+
+            StorageAccount::from_address(&caller)
+                .unwrap()
+                .set_info_without_code(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::MAX,
+                        nonce: 0,
+                        code_hash: Default::default(),
+                        account_id: None,
+                        code: None,
+                    },
+                )
+                .unwrap();
+
+            StorageAccount::from_address(&contract)
+                .unwrap()
+                .set_info(
+                    &mut host,
+                    AccountInfo {
+                        balance: U256::ZERO,
+                        nonce: 0,
+                        code_hash: bytes_hash(
+                            verifier_bytecode.original_byte_slice(),
+                        ),
+                        account_id: None,
+                        code: Some(verifier_bytecode.clone()),
+                    },
+                )
+                .unwrap();
+
+            let registry = Registry::new();
+            let mut journal = TezosXJournal::default();
+            run_transaction(
+                &mut host,
+                &registry,
+                &mut journal,
+                DEFAULT_SPEC_ID,
+                &block_constants,
+                None,
+                caller,
+                Some(contract),
+                call_data,
+                GasData::new(gas_limit, 0, gas_limit),
+                U256::ZERO,
+                None,
+                None,
+                false,
+                TransactionOrigin::UserInput {
+                    access_list: AccessList::default(),
+                },
+            )
+            .unwrap()
+            .result
+        };
+
+        let valid_result = run_verify(calldata_valid);
+        match &valid_result {
+            ExecutionResult::Success { gas, output, .. } => {
+                eprintln!(
+                    "moulinette verifyProof (valid) gas used = {}",
+                    gas.spent()
+                );
+                eprintln!(
+                    "moulinette verifyProof (valid) output len = {}",
+                    output.data().len()
+                );
+            }
+            other => panic!(
+                "valid moulinette Groth16 proof should verify (Success), got {other:?}"
+            ),
+        }
+
+        let tamper_result = run_verify(calldata_tamper);
+        assert!(
+            !tamper_result.is_success(),
+            "tampered moulinette Groth16 proof must NOT verify, got {tamper_result:?}"
+        );
+        eprintln!(
+            "moulinette verifyProof (tampered) result = {tamper_result:?}"
+        );
+    }
+
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:
     /// when an outgoing precompile-gateway CRAC stashes a non-zero
     /// depth on the journal, the next `run_transaction` reads it,
