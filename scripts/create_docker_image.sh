@@ -140,9 +140,12 @@ OPTIONS
             using the [tezos] docker-container buildx builder (created by
             scripts/ci/docker_initialize.sh). The intermediate build image
             is also pushed so variant builds can resolve [BUILD_IMAGE] as
-            a registry reference. Required for attestation generation.
-            Default: false (local-only build via the default buildx
-            driver).
+            a registry reference. Variant images are emitted with a SLSA
+            provenance attestation ([--provenance=mode=max]); the
+            intermediate build_image is built with [--provenance=false]
+            since it is internal and never released. Default: false
+            (local-only build via the default buildx driver, no
+            attestations).
 
 CURRENT VALUES
     IMAGE_NAME: $image_name
@@ -260,12 +263,15 @@ done
 
 build_image_name="${image_name}build"
 
-# Buildx flags applied to every [buildx build] invocation. In push mode the
-# build_image and variants land directly in the registry so attestation
-# manifests (added in a follow-up) can be attached.
-buildx_extra_args=""
+# Buildx flags applied to each [buildx build] invocation. In push mode the
+# images land directly in the registry, and variant builds attach a SLSA
+# provenance attestation. The intermediate build_image is internal and not
+# released, so [--provenance=false] suppresses provenance generation on it.
+buildx_build_image_args=""
+buildx_variant_args=""
 if [ "$push" = "true" ]; then
-  buildx_extra_args="--builder tezos --push"
+  buildx_build_image_args="--builder tezos --push --provenance=false"
+  buildx_variant_args="--builder tezos --push --provenance=mode=max"
 fi
 
 echo "Executables to include in Docker images:"
@@ -307,7 +313,7 @@ echo "### Building tezos..."
 
 # shellcheck disable=SC2086
 docker buildx build \
-  ${buildx_extra_args} \
+  ${buildx_build_image_args} \
   --build-arg "BASE_IMAGE=$ci_image_name" \
   --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
   --build-arg "OCTEZ_EXECUTABLES=${executables}" \
@@ -330,7 +336,7 @@ for variant in $variants; do
   debug)
     # shellcheck disable=SC2086
     docker buildx build \
-      ${buildx_extra_args} \
+      ${buildx_variant_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
@@ -352,7 +358,7 @@ for variant in $variants; do
   bare)
     # shellcheck disable=SC2086
     docker buildx build \
-      ${buildx_extra_args} \
+      ${buildx_variant_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
@@ -374,7 +380,7 @@ for variant in $variants; do
   minimal)
     # shellcheck disable=SC2086
     docker buildx build \
-      ${buildx_extra_args} \
+      ${buildx_variant_args} \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
       --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
