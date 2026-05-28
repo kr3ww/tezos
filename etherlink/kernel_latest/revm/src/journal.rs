@@ -318,6 +318,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
     #[inline]
     fn checkpoint(&mut self) -> JournalCheckpoint {
         self.journal.michelson.push_external_checkpoint();
+        self.journal.aliases.push_external_checkpoint();
         self.journal.evm.layered_state.checkpoint();
         self.journal.evm.inner.checkpoint()
     }
@@ -329,6 +330,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
         if let Err(e) = self.journal.michelson.commit_frame(self.database.host) {
             self.deferred_error.get_or_insert(e);
         }
+        self.journal.aliases.commit_frame();
     }
 
     #[inline]
@@ -343,6 +345,13 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
         // the EVM world state and wipe out kernel-managed paths like
         // `/evm/world_state/fees/da_fee_per_byte`.
         if let Err(e) = self.journal.michelson.revert_frame(self.database.host) {
+            self.deferred_error.get_or_insert(e);
+        }
+        // Typed cross-runtime alias entries: each variant carries its
+        // own paths/undo bytes, so this hook does not need any
+        // runtime-specific path metadata. See
+        // `tezosx-journal::alias_journal` for the contract.
+        if let Err(e) = self.journal.aliases.revert_frame(self.database.host) {
             self.deferred_error.get_or_insert(e);
         }
     }

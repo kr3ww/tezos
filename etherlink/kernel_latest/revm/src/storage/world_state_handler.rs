@@ -406,6 +406,21 @@ impl StorageAccount {
         concat(&storage_path, &index_path)
     }
 
+    /// Durable path holding the RLP-encoded [`AccountInfo`] blob for
+    /// this account. Exposed so callers that need to undo a write to
+    /// this path through an external journal (e.g.
+    /// `AliasJournal::EvmMaterialised`) can address it directly.
+    pub fn info_path(&self) -> Result<OwnedPath, PathError> {
+        concat(&self.path, &INFO_PATH)
+    }
+
+    /// Durable path holding the [`Origin`] classification record for
+    /// this account. Exposed for the same reason as
+    /// [`info_path`](Self::info_path).
+    pub fn classification_path(&self) -> Result<OwnedPath, PathError> {
+        concat(&self.path, &ORIGIN_PATH)
+    }
+
     pub fn get_storage(
         &self,
         host: &impl StorageV1,

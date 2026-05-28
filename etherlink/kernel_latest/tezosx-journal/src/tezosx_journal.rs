@@ -172,6 +172,16 @@ impl HttpTrace {
 pub struct TezosXJournal {
     pub evm: EvmJournal,
     pub michelson: MichelsonJournal,
+    /// Typed journal of EVM-side alias materialisations. Entries are
+    /// pushed by `EthereumRuntime::ensure_alias`; the REVM `JournalTr`
+    /// impl drives the frame hooks
+    /// ([`AliasJournal::push_external_checkpoint`] /
+    /// [`AliasJournal::commit_frame`] /
+    /// [`AliasJournal::revert_frame`]) so EVM-side alias state is tied
+    /// to the EVM frame lifecycle. The Tezos-side counterpart (KT1
+    /// alias creation) is handled separately via
+    /// [`MichelsonJournal::checkpoint`].
+    pub aliases: crate::AliasJournal,
     /// Completed top-level HTTP traces.
     finalized_http_traces: Vec<HttpTrace>,
     /// Stack of in-progress traces (pending response).
@@ -197,6 +207,7 @@ impl TezosXJournal {
         Self {
             evm: EvmJournal::default(),
             michelson: MichelsonJournal::new(operation_hash),
+            aliases: crate::AliasJournal::default(),
             finalized_http_traces: Vec::new(),
             pending_http_traces: Vec::new(),
             crac_id,
