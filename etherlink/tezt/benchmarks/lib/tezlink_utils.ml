@@ -524,3 +524,168 @@ let monitor_michelson_gasometer ~sequencer f =
     pp_tps
     total.wall_tps ;
   return ({michelson; total}, List.rev !visited_levels)
+
+(** Per-block datapoint emitted by the cross-runtime gasometer: the
+    raw EVM and Michelson gas counters from the same
+    [blueprint_application.v0] event, plus block-application time. *)
+type cross_runtime_block = {
+  level : int;
+  evm_gas : Z.t;
+  michelson_gas : Z.t;
+  process_time : Ptime.Span.t;
+}
+
+(** Install an [on_event] handler that records both
+    [runtime_execution_gas.evm] and [runtime_execution_gas.michelson]
+    per [blueprint_application.v0] event. Returns the (mutable) list of
+    datapoints — in reverse arrival order — and the list of visited
+    levels. Used by [monitor_cross_runtime_gasometer] below.
+
+    "Non-trivial" mirrors the threshold from
+    [install_michelson_gasometer]: a block is recorded only if its
+    weighted [execution_gas] is at least 100k. Blocks below that are
+    setup/idle blocks and would bias the per-block ratio. *)
+let install_cross_runtime_gasometer ~sequencer =
+  let datapoints = ref [] in
+  let visited_levels = ref [] in
+  Evm_node.on_event sequencer (fun {name; value; _} ->
+      if name = "blueprint_application.v0" then (
+        let open JSON in
+        let level = value |-> "level" |> as_string |> int_of_string in
+        let process_time =
+          value |-> "process_time" |> as_float |> Ptime.Span.of_float_s
+          |> Option.get
+        in
+        let evm_gas =
+          value |-> "runtime_execution_gas" |-> "evm" |> as_string
+          |> Z.of_string
+        in
+        let michelson_gas =
+          value |-> "runtime_execution_gas" |-> "michelson" |> as_string
+          |> Z.of_string
+        in
+        let total_gas = value |-> "execution_gas" |> as_string |> Z.of_string in
+        let ignored = Z.lt total_gas (Z.of_int 100_000) in
+        Log.info
+          "Level %d: evm %a / michelson %a / total %a gas in %a%s"
+          level
+          Z.pp_print
+          evm_gas
+          Z.pp_print
+          michelson_gas
+          Z.pp_print
+          total_gas
+          Ptime.Span.pp
+          process_time
+          (if ignored then " (ignored)" else "") ;
+        if not ignored then (
+          datapoints :=
+            {level; evm_gas; michelson_gas; process_time} :: !datapoints ;
+          visited_levels := level :: !visited_levels))) ;
+  (datapoints, visited_levels)
+
+(** Capacity-style summary for a single gas series within
+    [monitor_cross_runtime_gasometer]. *)
+type cross_runtime_capacity = {
+  total_gas : Z.t;
+  median_mgas_sec : float;
+  p90_mgas_sec : float;
+  wall_mgas_sec : float;
+}
+
+(** Result of [monitor_cross_runtime_gasometer]: capacity numbers for
+    each runtime in isolation (over the blocks that carried it), the
+    list of per-block ratios [evm_gas / michelson_gas] for blocks that
+    carried both, and the summary statistics on that ratio.
+    [single_runtime_blocks] counts blocks that contained gas for only
+    one runtime (and therefore contribute no usable ratio). *)
+type cross_runtime_summary = {
+  blocks : cross_runtime_block list;
+  evm : cross_runtime_capacity;
+  michelson : cross_runtime_capacity;
+  ratio_median : float;
+  ratio_p90 : float;
+  ratio_mean : float;
+  ratio_min : float;
+  ratio_max : float;
+  ratio_n_samples : int;
+  single_runtime_blocks : int;
+}
+
+(** Wraps [f] inside an [install_cross_runtime_gasometer] subscription,
+    then summarises the per-block datapoints. Mirrors the shape of
+    [monitor_michelson_gasometer] but exposes both runtimes side-by-
+    side and computes the empirical EVM↔Michelson gas ratio.
+
+    The ratio is defined as [evm_gas / michelson_gas] for every block
+    that carried at least one transaction of each runtime. *)
+let monitor_cross_runtime_gasometer ~sequencer f =
+  let open Benchmark_utils in
+  let datapoints, visited_levels = install_cross_runtime_gasometer ~sequencer in
+  let start_time = Ptime_clock.now () in
+  let* res = f () in
+  let end_time = Ptime_clock.now () in
+  let wall_time = Ptime.diff end_time start_time in
+  let blocks = List.rev !datapoints in
+  let evm_capacities =
+    List.filter_map
+      (fun b ->
+        if Z.equal b.evm_gas Z.zero then None
+        else Some (capacity_mgas_sec ~gas:b.evm_gas ~time:b.process_time))
+      blocks
+  in
+  let mich_capacities =
+    List.filter_map
+      (fun b ->
+        if Z.equal b.michelson_gas Z.zero then None
+        else Some (capacity_mgas_sec ~gas:b.michelson_gas ~time:b.process_time))
+      blocks
+  in
+  let evm_total_gas =
+    List.fold_left (fun acc b -> Z.add acc b.evm_gas) Z.zero blocks
+  in
+  let mich_total_gas =
+    List.fold_left (fun acc b -> Z.add acc b.michelson_gas) Z.zero blocks
+  in
+  let summarise total caps =
+    {
+      total_gas = total;
+      median_mgas_sec = get_capacity_percentile 50. caps;
+      p90_mgas_sec = get_capacity_percentile 90. caps;
+      wall_mgas_sec = capacity_mgas_sec ~gas:total ~time:wall_time;
+    }
+  in
+  let evm = summarise evm_total_gas evm_capacities in
+  let michelson = summarise mich_total_gas mich_capacities in
+  let ratios =
+    List.filter_map
+      (fun b ->
+        if Z.equal b.evm_gas Z.zero || Z.equal b.michelson_gas Z.zero then None
+        else Some (Z.to_float b.evm_gas /. Z.to_float b.michelson_gas))
+      blocks
+  in
+  let single_runtime_blocks = List.length blocks - List.length ratios in
+  let ratio_median = get_percentile 50. ratios in
+  let ratio_p90 = get_percentile 90. ratios in
+  let ratio_mean =
+    match ratios with
+    | [] -> 0.
+    | _ -> List.fold_left ( +. ) 0. ratios /. float_of_int (List.length ratios)
+  in
+  let ratio_min = List.fold_left Float.min Float.infinity ratios in
+  let ratio_max = List.fold_left Float.max Float.neg_infinity ratios in
+  let summary =
+    {
+      blocks;
+      evm;
+      michelson;
+      ratio_median;
+      ratio_p90;
+      ratio_mean;
+      ratio_min;
+      ratio_max;
+      ratio_n_samples = List.length ratios;
+      single_runtime_blocks;
+    }
+  in
+  return (res, summary, List.rev !visited_levels)
