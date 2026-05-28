@@ -5137,7 +5137,7 @@ let test_recursive_lambda_exhausts_gas =
     ~title:"Recursive lambda exhausts gas instead of trapping"
     ~tags:["stack_overflow"; "execution"; "interpret"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} protocol ->
+  @@ fun {sequencer; sc_rollup_node; client; _} protocol ->
   let endpoint = tezlink_endpoint_from_evm_node sequencer in
   let path =
     Michelson_script.(
@@ -5172,6 +5172,34 @@ let test_recursive_lambda_exhausts_gas =
      a specific error string because the gas error message can vary
      across client versions. *)
   let*@ _ = produce_block sequencer in
+  (* [expect_failure] alone cannot tell a graceful gas exhaustion apart from a
+     kernel trap or reboot (a reboot also makes the call fail). Prove the kernel
+     is still alive by landing a *successful* operation afterwards and reading
+     the resulting balance back from the chain. *)
+  let* receiver = Client.gen_and_show_keys client in
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:(Tez.of_int 5)
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:receiver.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  let* balance =
+    Client.get_balance_for ~endpoint ~account:receiver.public_key_hash client
+  in
+  Tez.(
+    Check.(
+      (balance = of_int 5)
+        typ
+        ~error_msg:"Follow-up transfer did not land: expected %R, got %L")) ;
+  (* Re-execute every blueprint (including the diverging-lambda block) through
+     the rollup-node PVM. The PVM runs the kernel on the small consensus stack,
+     not the large-stack sequencer Wasmer runtime, so a recursive walker that
+     overflowed only on the small stack would stall this sync. *)
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
   unit
 
 let () =
