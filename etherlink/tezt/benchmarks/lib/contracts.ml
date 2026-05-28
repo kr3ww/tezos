@@ -23,6 +23,8 @@ module Michelson = struct
   let stress_INT_nat = file "michelson/stress_INT_nat.tz"
 
   let stress_DIPN = file "michelson/stress_DIPN.tz"
+
+  let fa = file "michelson/fa.tz"
 end
 
 module UniswapV2 = struct
