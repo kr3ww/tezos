@@ -1165,7 +1165,7 @@ mod tests {
         assert_eq!(Manager::NotRevealed(src), manager);
 
         // Reveal bootstrap 1 manager
-        let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap);
+        let reveal = make_reveal_operation(1, 1, 1000, 0, bootstrap);
 
         store_blueprints::<_, MichelsonChainConfig>(
             &mut host,
@@ -1232,7 +1232,7 @@ mod tests {
             .expect("Should have set account info");
 
         // Create a Tezos reveal operation wrapped as TezosDelayed for EVM chain
-        let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap);
+        let reveal = make_reveal_operation(1, 1, 1000, 0, bootstrap);
         let tx_hash = reveal.hash().unwrap().into();
         let tezos_tx = Transaction {
             tx_hash,
@@ -1291,7 +1291,7 @@ mod tests {
             .expect("Should have set account info");
 
         // Block 0: reveal operation
-        let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap.clone());
+        let reveal = make_reveal_operation(1, 1, 1000, 0, bootstrap.clone());
         let tx_hash = reveal.hash().unwrap().into();
         let tezos_tx = Transaction {
             tx_hash,
@@ -1417,7 +1417,7 @@ mod tests {
         .expect("Public key creation should have succeed");
 
         // Reveal bootstrap 1 manager
-        let reveal = make_reveal_operation(1, 1, 500, 0, boostrap1.clone());
+        let reveal = make_reveal_operation(1, 1, 1000, 0, boostrap1.clone());
 
         // Bootstrap 1 will transfer 35 mutez to bootstrap 2
 
