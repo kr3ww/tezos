@@ -11957,9 +11957,21 @@ let test_crac_orig_two_cracs_one_tx =
       ~error_msg:
         "regression: intra-tx child_b equals the pre-fix constant collision \
          KT1 (%L).") ;
-(* EVM recurses close to the 1024 call limit; at the deepest frame it
-   invokes a Michelson recursive lambda. The transaction must fail with
-   OOG in EVM or in Michelson without trapping the kernel. *)
+  unit
+
+(* EVM recurses through a chain of nested [this.recurse] calls, then at the
+   deepest frame invokes a diverging Michelson lambda. The depth is kept
+   moderate on purpose: each external [this.recurse] hop forwards at most
+   63/64 of the remaining gas, so at depth 1023 only ~(63/64)^1023 ≈ 1e-7 of
+   the budget survives to the deepest frame — exhausted by the gateway base
+   cost before the Michelson call is ever dispatched. A depth that leaves
+   enough budget guarantees the diverging lambda is actually reached, so the
+   test exercises the Michelson OOG path (not pure EVM self-recursion). The
+   transaction must fail (Michelson runs out of gas) without trapping the
+   kernel: a kernel trap produces no receipt, which [craft_and_send_transaction]
+   turns into [Test.fail], so [~expected_status:false] only passes on a clean
+   OOG. *)
+let crac_evm_recurse_depth = 50
 let test_crac_evm_deep_recurse_then_michelson_oog =
   Setup.register_test
     ~__FILE__
@@ -12024,7 +12036,10 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
       ~arguments:[lambda_kt1]
       ()
   in
-  Log.debug ~prefix "Call recurse(1023) with block gas limit, expect tx failure" ;
+  Log.debug
+    ~prefix
+    "Call recurse(%d) with block gas limit, expect tx failure"
+    crac_evm_recurse_depth ;
   let* _ =
     EvmContract.craft_and_send_transaction
       ~sequencer
@@ -12033,7 +12048,7 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
       ~value:Wei.zero
       ~address:contract_addr
       ~abi_signature:"recurse(uint256)"
-      ~arguments:["1023"]
+      ~arguments:[string_of_int crac_evm_recurse_depth]
       ~gas:30_000_000
       ~expected_status:false
       ()
