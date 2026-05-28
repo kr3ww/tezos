@@ -53,3 +53,6 @@ REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${D
 
 # Verify signature
 ./scripts/ci/docker_verify_signature.sh
+
+# Verify SLSA provenance attestation is present on every pushed image
+./scripts/ci/docker_verify_attestation.sh
