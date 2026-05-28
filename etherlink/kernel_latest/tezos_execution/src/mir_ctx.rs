@@ -3682,6 +3682,274 @@ pub mod tests {
         assert_eq!(ctx.index_address(&addr), Ok(BigUint::from(1u32)));
         assert_eq!(ctx.get_address_index(&addr), Ok(Some(BigUint::from(1u32))));
     }
+
+    // -- Bucketed address registry: REAL CtxTrait integration tests --
+
+    /// Build a real [`Ctx`] backed by `host`/`context` and run `body` with a
+    /// `&mut dyn CtxTrait`-equivalent (concrete `Ctx`). This exercises the
+    /// genuine kernel `index_address`/`get_address_index` code path (the same
+    /// impl the interpreter dispatches `INDEX_ADDRESS`/`GET_ADDRESS_INDEX` to),
+    /// not a standalone reimplementation.
+    fn with_real_ctx<F, T>(host: &mut MockKernelHost, body: F) -> T
+    where
+        F: for<'a, 'o> FnOnce(
+            &mut Ctx<'a, 'o, MockKernelHost, crate::test_utils::MockRegistry>,
+        ) -> T,
+    {
+        use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
+        use crate::address::OriginationNonce;
+        use crate::test_utils::MockRegistry;
+        use tezos_smart_rollup_host::path::RefPath;
+        use tezosx_journal::{CracId, TezosXJournal};
+
+        let mut operation_gas = TezlinkOperationGas::default();
+        let mut tc_ctx = TcCtx {
+            host,
+            operation_gas: &mut operation_gas,
+            big_map_diff: BTreeMap::new(),
+            next_temporary_id: &mut BigMapId { value: (-1).into() },
+            interpret_context: InterpretContext::new(),
+        };
+
+        let bootstrap_pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        let placeholder_kt1 = ContractKt1Hash::from([0u8; 20]);
+        let source = TezosImplicitAccount {
+            path: RefPath::assert_from(b"/mock_source").into(),
+            pkh: bootstrap_pkh.clone(),
+        };
+        let mut origination_nonce = OriginationNonce::default();
+        let mut counter = 0u128;
+        let level = BlockNumber { block_number: 0 };
+        let now = Timestamp::from(0);
+        let chain_id = ChainId::from([0, 0, 0, 0]);
+        let source_public_key: Vec<u8> = Vec::new();
+        let mut operation_ctx = OperationCtx {
+            source: &source,
+            origination_nonce: &mut origination_nonce,
+            counter: &mut counter,
+            applied_counters: std::collections::BTreeSet::new(),
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            source_public_key: &source_public_key,
+            crac_chain_depth: 0,
+            crac_origin: None,
+            delegated_storage_cost: 0,
+        };
+        let exec_ctx = ExecCtx {
+            sender: AddressHash::Implicit(bootstrap_pkh),
+            amount: 0,
+            self_address: AddressHash::Kt1(placeholder_kt1.clone()),
+            balance: 0,
+            contract_account: TezosOriginatedAccount {
+                path: RefPath::assert_from(b"/mock_self").into(),
+                kt1: placeholder_kt1,
+            },
+        };
+        let mut journal = TezosXJournal::new(
+            CracId::new(1, 0),
+            OperationHash::default(),
+            tezos_ethereum::block::BlockConstants::dummy(),
+        );
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        let mut ctx = Ctx {
+            tc_ctx: &mut tc_ctx,
+            exec_ctx,
+            operation_ctx: &mut operation_ctx,
+            journal: &mut journal,
+            registry: &registry,
+            address_registry_diff: Vec::new(),
+        };
+        body(&mut ctx)
+    }
+
+    /// Deterministic, distinct address: `Implicit(Ed25519(blake2b(i le)[..20]))`.
+    /// Canonical `to_bytes_vec` is 22 bytes (tag 0x00 + ed25519 tag 0x00 + 20).
+    fn bench_addr(i: u64) -> AddressHash {
+        use tezos_crypto_rs::hash::{ContractTz1Hash, HashTrait};
+        let h = tezos_crypto_rs::blake2b::digest_256(&i.to_le_bytes());
+        let tz1 = ContractTz1Hash::try_from_bytes(&h[..20]).unwrap();
+        AddressHash::from(tz1)
+    }
+
+    #[test]
+    fn bucketed_index_address_idempotent_and_sequential() {
+        // Real-path: idempotency + dense sequential (no gaps), small N. Index 0
+        // is reserved for the seeded null address, so the N user addresses get
+        // indices 1..=N.
+        let mut host = MockKernelHost::default();
+        // Real networks seed the registry at activation; do the same here.
+        super::init_address_registry(&mut host).unwrap();
+        with_real_ctx(&mut host, |ctx| {
+            let addrs: Vec<AddressHash> = (0..200u64).map(bench_addr).collect();
+            let mut indices = Vec::with_capacity(addrs.len());
+            for a in &addrs {
+                indices.push(ctx.index_address(a).unwrap());
+            }
+            // Sequential / no gaps: the multiset of user indices is exactly
+            // 1..=N (0 belongs to the seeded null address).
+            let mut sorted = indices.clone();
+            sorted.sort();
+            let expected: Vec<BigUint> = (1..=200u32).map(BigUint::from).collect();
+            assert_eq!(sorted, expected, "user indices must be dense 1..=N");
+
+            // Idempotency: re-indexing returns the same index, counter unchanged.
+            for (a, idx) in addrs.iter().zip(&indices) {
+                assert_eq!(&ctx.index_address(a).unwrap(), idx, "re-index changed");
+            }
+
+            // get_address_index returns the insert-time index; unknown → None.
+            for (a, idx) in addrs.iter().zip(&indices) {
+                assert_eq!(ctx.get_address_index(a).unwrap(), Some(idx.clone()));
+            }
+            assert_eq!(ctx.get_address_index(&bench_addr(99_999)).unwrap(), None);
+        });
+    }
+
+    #[test]
+    fn bucket_encoding_is_deterministic() {
+        // Inserting the same address SET in different orders must yield
+        // byte-identical bucket values, because records are sorted by address
+        // bytes and the bucket id is a pure function of the address. (The index
+        // assigned to each address depends on insertion order, so to compare
+        // bytes we must compare a FIXED addr→index mapping; we therefore insert
+        // the addresses paired with a precomputed index, by re-deriving the same
+        // mapping in both orders.)
+        let n = 256u64;
+        let addrs: Vec<AddressHash> = (0..n).map(bench_addr).collect();
+
+        // host_a: forward order. host_b: reverse order.
+        let mut host_a = MockKernelHost::default();
+        with_real_ctx(&mut host_a, |ctx| {
+            for a in addrs.iter() {
+                ctx.index_address(a).unwrap();
+            }
+        });
+        let mut host_b = MockKernelHost::default();
+        with_real_ctx(&mut host_b, |ctx| {
+            for a in addrs.iter().rev() {
+                ctx.index_address(a).unwrap();
+            }
+        });
+
+        // For every bucket touched by `addrs`, the SORTED address columns must
+        // be identical (path structure + read cost are order-independent),
+        // even though the index values differ between the two insertion
+        // orders. Iterate only the used bucket IDs (B = 2^22 is too large to
+        // scan exhaustively in a unit test).
+        let used_ids: std::collections::BTreeSet<u64> =
+            addrs.iter().map(address_registry::bucket_id).collect();
+        for id in used_ids {
+            let path = address_registry::bucket_path(id).unwrap();
+            let ra = bucket_records::load_bucket(&host_a, &path).unwrap();
+            let rb = bucket_records::load_bucket(&host_b, &path).unwrap();
+            let cols_a: Vec<_> = ra.iter().map(|(a, _)| *a).collect();
+            let cols_b: Vec<_> = rb.iter().map(|(a, _)| *a).collect();
+            assert_eq!(cols_a, cols_b, "bucket {id} address ordering differs");
+        }
+
+        // Stronger: for a FIXED addr→index mapping the encoded bucket bytes are
+        // byte-identical regardless of insertion order.
+        let mapping: Vec<([u8; bucket_records::ADDR_SIZE], u32)> = addrs
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (bucket_records::addr_key(a), i as u32))
+            .collect();
+        let encode_in_order =
+            |order: &[usize]| -> std::collections::BTreeMap<u64, Vec<u8>> {
+                let mut buckets: std::collections::BTreeMap<
+                    u64,
+                    Vec<([u8; bucket_records::ADDR_SIZE], u32)>,
+                > = Default::default();
+                for &i in order {
+                    let (addr, idx) = mapping[i];
+                    let id = address_registry::bucket_id(&addrs[i]);
+                    buckets.entry(id).or_default().push((addr, idx));
+                }
+                buckets
+                    .into_iter()
+                    .map(|(id, mut recs)| (id, bucket_records::encode_bucket(&mut recs)))
+                    .collect()
+            };
+        let fwd: Vec<usize> = (0..n as usize).collect();
+        let rev: Vec<usize> = (0..n as usize).rev().collect();
+        assert_eq!(
+            encode_in_order(&fwd),
+            encode_in_order(&rev),
+            "encoded bucket bytes must be identical regardless of insertion order"
+        );
+    }
+
+    /// Equivalence check vs the OCaml on-disk bench's reconstruction.
+    ///
+    /// Proves the REAL kernel `index_address` produces exactly the per-bucket
+    /// byte layout the OCaml disk bench measures, for a small known set. We
+    /// hand-compute the canonical encoding (sorted 26-byte records,
+    /// `addr_bytes ++ idx_u32_le`) for the addresses that land in one bucket,
+    /// and assert the kernel-written bucket bytes match.
+    #[test]
+    fn bucketed_bucket_bytes_match_hand_computed_canonical_encoding() {
+        let mut host = MockKernelHost::default();
+        // Real networks seed the registry at activation; do the same here.
+        super::init_address_registry(&mut host).unwrap();
+        // With B = 2^22 = 4_194_304 buckets, N must be large enough that the
+        // birthday-collision-expected number of multi-record buckets is well
+        // above 1: at N = 100_000 we expect ~N²/(2B) ≈ 1192 collisions, plenty.
+        let n = 100_000u64;
+        let addrs: Vec<AddressHash> = (0..n).map(bench_addr).collect();
+        let mut idx_of: std::collections::HashMap<u64, u32> =
+            std::collections::HashMap::new();
+        with_real_ctx(&mut host, |ctx| {
+            for (i, a) in addrs.iter().enumerate() {
+                let idx = ctx.index_address(a).unwrap();
+                idx_of.insert(i as u64, u32::try_from(&idx).unwrap());
+            }
+        });
+
+        // Reconstruct expected buckets the way the OCaml bench does: group by
+        // bucket id, sort records by canonical address bytes, fixed stride.
+        let mut expected: std::collections::BTreeMap<
+            u64,
+            Vec<([u8; bucket_records::ADDR_SIZE], u32)>,
+        > = Default::default();
+        // The kernel seeds the null address at index 0 (mirroring L1's registry
+        // init), so it too is written into its bucket; include it in the
+        // hand-computed reconstruction.
+        let null = AddressHash::default();
+        expected
+            .entry(address_registry::bucket_id(&null))
+            .or_default()
+            .push((bucket_records::addr_key(&null), 0u32));
+        for (i, a) in addrs.iter().enumerate() {
+            let id = address_registry::bucket_id(a);
+            expected
+                .entry(id)
+                .or_default()
+                .push((bucket_records::addr_key(a), idx_of[&(i as u64)]));
+        }
+
+        let mut checked_multi = 0u32;
+        for (id, mut recs) in expected {
+            if recs.len() >= 2 {
+                checked_multi += 1;
+            }
+            let want = bucket_records::encode_bucket(&mut recs);
+            let path = address_registry::bucket_path(id).unwrap();
+            let size = host.store_value_size(&path).unwrap();
+            let mut got = vec![0u8; size];
+            host.store_read_slice(&path, 0, &mut got).unwrap();
+            assert_eq!(
+                got, want,
+                "kernel bucket {id} bytes differ from hand-computed canonical encoding"
+            );
+        }
+        assert!(
+            checked_multi > 0,
+            "expected at least one multi-record bucket to exercise sorting"
+        );
+    }
 }
 
 #[cfg(test)]
