@@ -11972,6 +11972,7 @@ let test_crac_orig_two_cracs_one_tx =
    turns into [Test.fail], so [~expected_status:false] only passes on a clean
    OOG. *)
 let crac_evm_recurse_depth = 50
+
 let test_crac_evm_deep_recurse_then_michelson_oog =
   Setup.register_test
     ~__FILE__
@@ -12172,5 +12173,5 @@ let () =
   test_crac_evm_to_tez_high_gas [Alpha] ;
   test_crac_orig_two_txs_one_block [Alpha] ;
   test_crac_orig_two_txs_two_blocks [Alpha] ;
-  test_crac_orig_two_cracs_one_tx [Alpha]
+  test_crac_orig_two_cracs_one_tx [Alpha] ;
   test_crac_evm_deep_recurse_then_michelson_oog [Alpha]
