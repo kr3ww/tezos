@@ -21,7 +21,7 @@
   forwarder code, balance, and `Origin::Alias` classification were
   written through direct un-journaled `host.store_write` calls and
   survived REVM's frame revert, leaving a stranded KT1 after a failed
-  CRAC. (!REPLACE_WITH_MR_ID)
+  CRAC. (!22015)
 - Aliases originated as part of a native atomic calls are now surfaced via
   dedicated receipts. (!21904)
 - MIR: harden the Michelson runtime — internal aborts now surface as
