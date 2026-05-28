@@ -1016,6 +1016,37 @@ impl RuntimeInterface for TezosRuntime {
             None => {}
         }
 
+        // Enrol the upcoming writes in the current EVM frame. Without
+        // this, Branches 2 and 3 below go through direct un-journaled
+        // `host.store_write` calls and survive a revert in the
+        // surrounding EVM frame — the gateway precompile, a CALL that
+        // catches its revert, or the outer transaction. Recording a
+        // `/tez/tez_accounts` snapshot ties the alias materialisation
+        // to the same frame lifecycle the rest of the CRAC already
+        // observes: REVM's `checkpoint`/`checkpoint_commit`/
+        // `checkpoint_revert` (see `revm/src/journal.rs:319-348`)
+        // already drive `MichelsonJournal::push_external_checkpoint`/
+        // `commit_frame`/`revert_frame`, so the snapshot is dropped on
+        // frame commit and restored on frame revert without any
+        // additional bookkeeping here. The returned index is unused —
+        // we never manage commit/revert manually; the frame mechanism
+        // handles it.
+        //
+        // This is a quick fix layered on existing journal machinery.
+        // The structural fix is a dedicated alias journal that records
+        // typed entries and reverts each materialisation with an
+        // entry-specific undo (delete the new KT1 subtree, restore the
+        // previous `AccountInfo`, etc.) instead of snapshotting the
+        // whole `/tez/tez_accounts` subtree. See `kb/open-questions/`.
+        let _ = journal
+            .michelson
+            .checkpoint(host, &TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.into())
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "ensure_alias: failed to snapshot /tez/tez_accounts: {e}"
+                ))
+            })?;
+
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. Write the classification only
         // and skip the redeploy. The patch costs one durable write.

@@ -13,6 +13,15 @@
 
 ### Michelson Runtime
 
+- Tezos alias materialisation triggered by an EVM-initiated
+  cross-runtime call now reverts together with the calling EVM frame:
+  if the gateway precompile returns `Revert` (e.g. the dispatch
+  produces a 4xx) or any ancestor EVM frame reverts, the alias is no
+  longer left behind in `/tez/tez_accounts`. Previously the
+  forwarder code, balance, and `Origin::Alias` classification were
+  written through direct un-journaled `host.store_write` calls and
+  survived REVM's frame revert, leaving a stranded KT1 after a failed
+  CRAC. (!22015)
 - Aliases originated as part of a native atomic calls are now surfaced via
   dedicated receipts. (!21904)
 - MIR: harden the Michelson runtime — internal aborts now surface as
