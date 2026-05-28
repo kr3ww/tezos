@@ -11,6 +11,7 @@ let () =
   Evm_node_capacity.register () ;
   Snailtracer.register () ;
   Uniswap.register () ;
-  Stress_int_nat.register ()
+  Stress_int_nat.register () ;
+  Stress_dipn.register ()
 
 let () = Test.run ()
