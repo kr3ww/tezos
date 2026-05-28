@@ -8,6 +8,10 @@
   octez-libs.prometheus-app
   octez-libs.base
   lwt.unix
+  caqti
+  caqti-lwt
+  caqti-lwt.unix
+  safepass
   lib_teztale_base)
  (flags
   (:standard)
