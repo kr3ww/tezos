@@ -97,3 +97,31 @@ To verify the Octez Docker image, follow these steps:
        ]
 
    If the verification fails, an error message will be displayed indicating the failure reason.
+
+Inspecting the SLSA Provenance Attestation
+------------------------------------------
+Octez Docker images carry a `SLSA <https://slsa.dev>`_ provenance attestation
+emitted by BuildKit at build time. The attestation records the inputs to the
+build (source revision, build args, builder version, layer digests) and is
+attached as an OCI referrer to the image index.
+
+To inspect it:
+
+.. code-block:: bash
+
+    docker buildx imagetools inspect --format '{{json .Provenance}}' tezos/tezos-bare:master
+
+To list every referrer attached to the image, including the attestation
+manifest entries:
+
+.. code-block:: bash
+
+    docker buildx imagetools inspect --raw tezos/tezos-bare:master | jq
+
+The attestation manifest entries are identified by the annotation
+``vnd.docker.reference.type=attestation-manifest`` and carry an in-toto
+payload (``application/vnd.in-toto+json``) with the SLSA predicate.
+
+The attestation itself is not cosign-signed; integrity follows from the
+fact that the parent OCI index is signed (``cosign sign --recursive``)
+and the index commits to the digest of every referrer.

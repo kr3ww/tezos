@@ -12,12 +12,18 @@
 #
 # With --image-names: additionally computes Octez distribution image names
 # (DOCKER_IMAGE_NAME, DOCKER_IMAGE_TAG) via docker_image_names.sh.
-# Required by Octez distribution jobs (docker_release.sh, docker_push_all.sh,
+# Required by Octez distribution jobs (docker_release.sh,
 # docker_merge_manifests.sh, docker_sign.sh, docker_verify_signature.sh).
 
 ./scripts/ci/docker_wait_for_daemon.sh
 ./scripts/ci/docker_check_version.sh "${DOCKER_VERSION}"
 ./scripts/ci/docker_registry_auth.sh
+
+# Ensure a docker-container buildx builder is available. Required by
+# [docker buildx imagetools create] (used by docker_merge_manifests.sh and
+# docker-promote.sh) and by attestation-producing builds. Idempotent.
+docker buildx create --driver docker-container --use --name tezos > /dev/null 2>&1 ||
+  docker buildx use tezos
 
 if [ "${1:-}" = "--image-names" ]; then
   ./scripts/ci/docker_image_names.sh
