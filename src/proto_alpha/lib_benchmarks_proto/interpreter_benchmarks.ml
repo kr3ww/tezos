@@ -473,6 +473,26 @@ let make_mir_benchmark :
     let models =
       Interpreter_model.make_mir_model ?amplification (Instr_name name)
 
+    (* The Michelson collection ops below call [Rc::make_mut] on the top of
+       the MIR stack inside the timed region. If the amplification stacks
+       share their top-level [Rc<TypedValue>] with the master (as cheap
+       [mir_stack_clone] arranges), every iteration deep-clones the
+       container — that artifact dominates timings and shows up as a
+       polynomial-in-[m] term the [n*log m] model can't fit.
+
+       For these benches we deep-clone once at setup with
+       [mir_stack_clone_unique] so [make_mut] sees refcount = 1 and the
+       interpret call only measures the actual [O(log m)] update. Other
+       instructions keep [mir_stack_clone] so master's containers stay
+       cache-hot across samples. *)
+    let mir_clone_stack =
+      let open Interpreter_workload in
+      match name with
+      | N_ISet_update | N_IMap_update | N_IBig_map_update
+      | N_IMap_get_and_update | N_IBig_map_get_and_update ->
+          Octez_mir.Mir_gen.mir_stack_clone_unique
+      | _ -> Octez_mir.Mir_gen.mir_stack_clone
+
     let info, name =
       info_and_name
         ~benchmark_type:Time
@@ -553,7 +573,7 @@ let make_mir_benchmark :
          ctx) pair per iteration.  Only the interpretation loop (and
          the cloning of the stack) is timed. *)
       let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
-        let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
+        let s = mir_clone_stack mir_stack in
         (* Refresh the gas budget so the context can be reused across
            Snoop's many measurement iterations without exhausting gas. *)
         Octez_mir.Mir_gen.mir_ctx_reset mir_ctxt ;
@@ -574,7 +594,7 @@ let make_mir_benchmark :
             assert (amplification_factor > 0) ;
             let mir_stacks_and_ctxs =
               Array.init amplification_factor (fun _ ->
-                  let s = Octez_mir.Mir_gen.mir_stack_clone master_stack in
+                  let s = mir_clone_stack master_stack in
                   let c = Octez_mir.Mir_gen.mir_ctx_default () in
                   (s, c))
             in
