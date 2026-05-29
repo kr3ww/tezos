@@ -1,5 +1,40 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-29, cont. 69).**  The dynamical attack was opened and
+*stalled*; the §6 consolidation fallback was executed (in part).  What this
+session established:
+- **CE3 — `at_most_one_near2S0` is not statically tick-inductive**, proven
+  AXIOM-FREE in `theories/StaticInsufficiency.v`
+  (`at_most_one_near2S0_not_tick_inductive`, `Print Assumptions` = closed).
+  Witness: `D=10, S0=30, stakes=[1;1;1;4×6;3], credits=[58;58;58;−24;−25×6]`
+  satisfies wf + `Σc=0` + `max_stake_third` + window `(−S0,2S0)` + the
+  at-most-one condition, yet one tick yields TWO delegates at `c+s=2S0`.  This
+  is sharper than CE2: it kills the most direct discharge route (a one-step
+  self-preservation induction on the Hypothesis), not just the stride-implies
+  route.  CE2 (stride ⇏ at-most-one) is the complementary fact; CE3 did not
+  need the stride machinery.
+- **Every sum-potential is O(D).**  `Φ = Σ_d (c+s)_+` is non-increasing once
+  max-priority `≥ S0` (the dangerous regime — 0 violations over the sweep) but
+  its ceiling scales ≈`0.22·D`, so it cannot cap the max at `2S0`.  Threshold
+  counts (`#(c≥S0)≤1`, `max(c+s)<1.3S0`) are uniform-in-D on *reachable*
+  states but NOT statically inductive.  New screens:
+  `experiments/a2_sweep/{phi_potential,topcount,static_induct}_screen.ml`.
+- **The trace argument stalls on coupled circularity**: bounding one
+  delegate's starvation gap needs a *lower* bound on the OTHER delegates'
+  win-counts, which is the same goal (a global, not single-delegate, claim).
+  The amortised-lag / `M_new=max(P2,P1−S0)` recurrence (§2) did not yield a
+  provable uniform invariant this session.  Angles 2/3 (§5) remain open.
+- **Discipline win**: a 200k *uniform* static-inductiveness screen reported 0
+  CEs (false negative) — CE3 was found only by targeting the adversarial
+  corner by hand.  See [[feedback-test-hypothesis-sufficiency-first]],
+  [[feedback-sweep-range-adversarial]].
+
+The remaining open prize is unchanged: a UNIFORM-D dynamical/trace proof.
+The static walls are now doubly sealed (CE2 + CE3, both machine-checkable).
+The original cont. 68 handoff follows verbatim.
+
+---
+
 **Status (2026-05-28, cont. 68).**  This note sets up a *fresh session* to
 attack the one remaining proof obligation of the SWRR credit-bound layer —
 discharging `at_most_one_near2S0_inv` for all D — via a **dynamical /

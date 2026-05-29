@@ -258,6 +258,43 @@ invariant can close**:
   fresh-session plan, dead ends, and consolidation fallback in
   `notes/DYNAMICAL_ATTACK.md`.
 
+**Static insufficiency, sharpened + machine-checked (cont. 69, 2026-05-29).**
+cont. 68's CE2 shows no static invariant *implies* `at_most_one_near2S0`.
+cont. 69 closes the most direct route of all — proving the Hypothesis
+*self-preserving* (tick-inductive) — by an AXIOM-FREE Rocq counterexample,
+**CE3** (`theories/StaticInsufficiency.v`,
+`at_most_one_near2S0_not_tick_inductive`, `Print Assumptions` = closed):
+- *Witness*: `D=10, S0=30, stakes=[1;1;1;4;4;4;4;4;4;3]`,
+  `credits=[58;58;58;−24;−25,×6]`.  This state satisfies **every** structural
+  invariant simultaneously — `wf_state`, `Σc=0`, `max_stake_third`, the full
+  credit window `−S0 < c < 2·S0`, and `at_most_one_near2S0` itself (in fact
+  NO delegate is near: max `c+s = 59 < 60`).  Yet one `tick` (lowest-id
+  tie-break) drops the unique winner (id 0) by `S0` while ids 1 and 2 each
+  rise by their stake to `c+s = 60 = 2·S0` → **two** near-`2·S0` delegates,
+  violating `at_most_one_near2S0`.  Conservation forces `D ≥ 10` to absorb the
+  compensating negative credit, which is why the bound is FREE for `D ≤ 5` but
+  the general case is irreducibly dynamical.
+- *Methodology footnote* ([[feedback-test-hypothesis-sufficiency-first]],
+  [[feedback-sweep-range-adversarial]]): a 200k-trial *uniform* static-
+  inductiveness screen reported **0** CEs — a false negative, because uniform
+  credit sampling essentially never places three delegates at `c ≈ 2·S0`
+  simultaneously.  CE3 was found by targeting that corner by hand; the
+  apparent "inductive!" result was the trap the discipline warns about.
+- *Lyapunov screens* (`experiments/a2_sweep/phi_potential_screen.ml`,
+  `topcount_screen.ml`): every sum-over-delegates potential is O(D), not
+  O(1) — e.g. `Φ = Σ_d (c+s)_+` is non-increasing once max-priority `≥ S0`
+  (the dangerous regime; 0 monotonicity violations over the sweep) but its
+  ceiling scales ≈ `0.22·D` so it cannot cap the max at `2·S0`.  Threshold
+  counts `#(c ≥ S0) ≤ 1` and `max(c+s) < 1.3·S0` are uniform-in-D on
+  *reachable* states but NOT statically inductive (CEs found).  No static or
+  static-potential certificate closes the bound — consistent with CE2/CE3.
+- *Status*: the uniform-D dynamical/trace argument (amortised lag driven by
+  `M_new = max(P2, P1−S0)`) stalls on coupled circularity — bounding one
+  delegate's starvation gap needs a *lower* bound on others' win-counts, which
+  is the goal itself.  It remains open research.  CE3 is the consolidation
+  record (`notes/DYNAMICAL_ATTACK.md` §6): the residual is provably reachability,
+  now machine-checked, not merely assumed.
+
 `is_valid_cycle_entry`'s entry condition was simplified
 `stake_multiplicity_bound → max_stake_third_bound`; the whole
 multiplicity / `no_duplicate_stakes` / F-01 / bracket-invariant layer

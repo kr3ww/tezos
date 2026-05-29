@@ -81,6 +81,18 @@ reachability.  The full fresh-session handoff for the dynamical attack —
 obligation, the `M_new=max(P2,P1−S0)` crux, empirics, proven lemmas, three
 trace/amortised starting points, dead ends, and the consolidation fallback —
 is in `notes/DYNAMICAL_ATTACK.md`.  Tools: `experiments/a2_sweep/{at_most_one_near2s0_screen,stride_inv_screen,mainnet_sweep}.ml`.
+**cont. 69 sharpened this and machine-checked it**: `at_most_one_near2S0` is
+not even statically *self-preserving* (tick-inductive) — `CE3` (`D=10, S0=30,
+stakes=[1;1;1;4×6;3], credits=[58;58;58;−24;−25×6]`) satisfies wf + `Σc=0` +
+`max_stake_third` + window `(−S0,2S0)` + the at-most-one condition, yet one
+tick yields TWO delegates at `c+s=2·S0`.  Proven AXIOM-FREE in
+`theories/StaticInsufficiency.v` (`at_most_one_near2S0_not_tick_inductive`,
+`Print Assumptions` closed) — kills the most direct discharge route (a
+one-step self-preservation induction).  cont. 69 also confirmed every
+sum-potential is O(D) (`Φ=Σ(c+s)₊` ceiling ≈`0.22·D`) and the trace argument
+stalls on coupled circularity.  New screens:
+`experiments/a2_sweep/{phi_potential,topcount,static_induct}_screen.ml`.  The
+uniform-D dynamical proof remains the open prize.
 
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
@@ -812,6 +824,45 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 69 (2026-05-29) — static-insufficiency sharpened + machine-checked (CE3); dynamical attack opened, stalled
+
+PROOF + RESEARCH.  Opened the uniform-D dynamical attack on
+`at_most_one_near2S0_inv` (`notes/DYNAMICAL_ATTACK.md`); it stalled on coupled
+circularity, so executed the §6 consolidation fallback — and strengthened it.
+
+- **CE3, axiom-free**: new theory `theories/StaticInsufficiency.v` (added to
+  `_CoqProject`) proves `at_most_one_near2S0_not_tick_inductive` — the sole
+  Hypothesis is NOT statically self-preserving.  Witness `D=10, S0=30,
+  stakes=[1;1;1;4×6;3], credits=[58;58;58;−24;−25×6]` satisfies wf + `Σc=0` +
+  `max_stake_third` + window `(−S0,2S0)` + the at-most-one condition, yet one
+  `tick` (lowest-id `order0`) yields TWO delegates at `c+s=2·S0`.  `Print
+  Assumptions` = closed.  Sharper than cont. 68's CE2 (stride ⇏ at-most-one):
+  CE3 kills the most direct route — a one-step self-preservation induction —
+  and needs no stride machinery.  Build: 4 theories compile end-to-end.
+- **Empirics** (`experiments/a2_sweep/{phi_potential,topcount,static_induct}_screen.ml`):
+  every sum-over-delegates Lyapunov candidate is O(D) — `Φ=Σ_d(c+s)₊` is
+  non-increasing once max-priority `≥ S0` (0 violations over the sweep) but its
+  ceiling scales ≈`0.22·D`, so no sum-potential caps the max at `2S0`.  Counts
+  `#(c≥S0)≤1` and `max(c+s)<1.3S0` are uniform-in-D on *reachable* states but
+  NOT statically inductive.
+- **Discipline win** ([[feedback-test-hypothesis-sufficiency-first]],
+  [[feedback-sweep-range-adversarial]]): a 200k *uniform* static-inductiveness
+  screen reported 0 CEs — a false negative; CE3 was found by targeting the
+  adversarial corner (three delegates at `c≈2S0`) by hand.
+- Docs synced: `findings/DIVERGENCE_FINDINGS.md` §F-02 (cont. 69 block),
+  `SWRRSpec.tex` §3.4 remark (reachability-not-local, standalone),
+  `notes/DYNAMICAL_ATTACK.md` (cont. 69 update), PDF rebuilt.
+
+The uniform-D dynamical/trace proof remains the open prize; static is now
+doubly sealed (CE2 + CE3, both machine-checkable).
+
+### cont. 68 (2026-05-28) — static-insufficiency of the credit bound + dynamical-attack handoff
+
+DESIGN + RESEARCH (commit `dfb1041802`).  Proved (via CE2 + empirics) that the
+`D ≥ 6` credit-bound residual is a reachability property no static invariant of
+stride strength can close; wrote the fresh-session dynamical-attack handoff
+`notes/DYNAMICAL_ATTACK.md`.  See `findings/DIVERGENCE_FINDINGS.md` §F-02.
 
 ### cont. 67 (2026-05-28) — `at_most_one_near2S0_at_D5`: the sole Hypothesis PROVEN for `D ≤ 5`
 

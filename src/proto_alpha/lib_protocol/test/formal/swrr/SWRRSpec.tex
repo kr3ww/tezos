@@ -300,6 +300,18 @@ $\credit{} \ge \tfrac{5}{3}\,\totalstake$ (using \cref{not:max-stake-third}),
 and their sum exceeds what $\sum_d \credit{d} = 0$ together with
 $\credit{} > -\totalstake$ permits for fewer than six delegates.  For
 larger $D$ it is assumed.
+
+This condition is genuinely a property of the \emph{reachable} states, not
+a local one-step invariant.  It is not preserved by a single tick in
+isolation: there exist structurally admissible states --- well-formed, with
+$\sum_d \credit{d} = 0$, with every stake at most $\totalstake/3$, with every
+credit inside $(-\totalstake, 2\,\totalstake)$, and themselves satisfying the
+at-most-one condition --- whose single successor has \emph{two} delegates at
+$\credit{} + \stake{} = 2\,\totalstake$.  (Such a state needs $D \ge 10$:
+conservation must absorb the compensating negative credit, which is why no
+counterexample exists below six delegates.)  Consequently the bound for
+general $D$ cannot be reduced to a local invariant and rests on how the
+states are actually produced from a clean cycle entry.
 \end{remark}
 
 \section{Properties}
