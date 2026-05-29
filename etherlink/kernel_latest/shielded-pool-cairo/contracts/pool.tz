@@ -1,0 +1,176 @@
+{ parameter
+    (or (bytes %on_verified)
+        (pair %shielded_op bytes (pair bytes (pair bytes (pair bytes nat))))) ;
+  storage
+    (pair (bytes %tree_root)
+          (pair (big_map %nullifier_set bytes unit)
+                (pair (bytes %expected_program_hash)
+                      (pair (nat %expected_profile_id)
+                            (pair (option %pending
+                                     (pair (bytes %expected_root)
+                                           (pair (bytes %nullifier)
+                                                 (pair (bytes %new_commitment) (pair (nat %fee) (address %fee_payer))))))
+                                  (nat %last_fee)))))) ;
+  code { LAMBDA
+           unit
+           address
+           { DROP ; PUSH address "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw" } ;
+         SWAP ;
+         UNPAIR ;
+         IF_LEFT
+           { UNIT ;
+             DIG 3 ;
+             SWAP ;
+             EXEC ;
+             SENDER ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: %on_verified only callable by gateway" ; FAILWITH }
+                {} ;
+             DUP 2 ;
+             GET 9 ;
+             IF_NONE { PUSH string "pool: no pending op" ; FAILWITH } {} ;
+             DIG 2 ;
+             NONE (pair bytes (pair bytes (pair bytes (pair nat address)))) ;
+             UPDATE 9 ;
+             PUSH nat 128 ;
+             DUP 4 ;
+             SIZE ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: verified payload must be 128 bytes" ; FAILWITH } {} ;
+             DUP 3 ;
+             PUSH nat 32 ;
+             PUSH nat 0 ;
+             SLICE ;
+             IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+             DUP 4 ;
+             PUSH nat 32 ;
+             DUP ;
+             SLICE ;
+             IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+             DUP 5 ;
+             PUSH nat 32 ;
+             PUSH nat 96 ;
+             SLICE ;
+             IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+             DUP 5 ;
+             CAR ;
+             DUP 4 ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: root mismatch (FR-005)" ; FAILWITH } {} ;
+             DUP 5 ;
+             GET 3 ;
+             DUP 3 ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: nullifier mismatch (FR-005)" ; FAILWITH } {} ;
+             DUP 5 ;
+             GET 5 ;
+             DIG 6 ;
+             PUSH nat 32 ;
+             PUSH nat 64 ;
+             SLICE ;
+             IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: new_commitment mismatch (FR-005)" ; FAILWITH } {} ;
+             DUP ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: fee mismatch (FR-005)" ; FAILWITH } {} ;
+             DUP 3 ;
+             CAR ;
+             DIG 2 ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: root differs from storage" ; FAILWITH } {} ;
+             DUP 2 ;
+             GET 3 ;
+             DUP 2 ;
+             MEM ;
+             IF { PUSH string "pool: nullifier already spent" ; FAILWITH } {} ;
+             SWAP ;
+             DUP ;
+             GET 3 ;
+             UNIT ;
+             SOME ;
+             DIG 3 ;
+             UPDATE ;
+             UPDATE 3 ;
+             SWAP ;
+             GET 7 ;
+             UPDATE 10 ;
+             NIL operation }
+           { UNPAIR 5 ;
+             DUP 6 ;
+             GET 9 ;
+             IF_NONE {} { PUSH string "pool: another op is pending" ; FAILWITH } ;
+             PUSH nat 32 ;
+             DUP 3 ;
+             SIZE ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: expected_root not 32 bytes" ; FAILWITH } {} ;
+             PUSH nat 32 ;
+             DUP 4 ;
+             SIZE ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: nullifier not 32 bytes" ; FAILWITH } {} ;
+             PUSH nat 32 ;
+             DUP 5 ;
+             SIZE ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "pool: new_commitment not 32 bytes" ; FAILWITH } {} ;
+             PUSH nat 1 ;
+             DUP 7 ;
+             GET 7 ;
+             COMPARE ;
+             EQ ;
+             IF {} { PUSH string "pool: only profile_id=1 supported in M2.0" ; FAILWITH } ;
+             PUSH bytes 0x01000000 ;
+             NIL bytes ;
+             DIG 2 ;
+             CONS ;
+             SWAP ;
+             CONS ;
+             DUP 6 ;
+             GET 5 ;
+             CONS ;
+             CONCAT ;
+             SENDER ;
+             DUG 5 ;
+             DUG 5 ;
+             PAIR 5 ;
+             SOME ;
+             SELF %on_verified ;
+             UNIT ;
+             DIG 5 ;
+             SWAP ;
+             EXEC ;
+             CONTRACT %call
+               (pair string
+                     (pair (list (pair string string)) (pair bytes (pair nat (option (contract bytes)))))) ;
+             IF_NONE { PUSH string "pool: gateway %call not found" ; FAILWITH } {} ;
+             PUSH mutez 0 ;
+             DIG 2 ;
+             SOME ;
+             PUSH nat 1 ;
+             PAIR ;
+             DIG 4 ;
+             PAIR ;
+             NIL (pair string string) ;
+             PAIR ;
+             PUSH string "cairovm:/verify" ;
+             PAIR ;
+             TRANSFER_TOKENS ;
+             DUG 2 ;
+             UPDATE 9 ;
+             NIL operation ;
+             DIG 2 ;
+             CONS } ;
+         PAIR } }
+
