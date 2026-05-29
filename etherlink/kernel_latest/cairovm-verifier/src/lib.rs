@@ -19,11 +19,16 @@ use thiserror::Error;
 
 pub mod cairo;
 pub mod dal;
+pub mod groth16;
 pub use cairo::{
     program_hash_of_proof, verify_cairo_proof, verify_envelope, verify_proof_bytes,
     verify_proof_ref,
 };
 pub use dal::{DalPageReader, DalProofRef};
+pub use groth16::{
+    verify_moulinette_envelope, verify_moulinette_proof, MoulinetteId,
+    MoulinetteVerifyingKey, MOULINETTE_ENVELOPE_LEN,
+};
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

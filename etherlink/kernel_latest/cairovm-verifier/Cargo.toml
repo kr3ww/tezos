@@ -36,4 +36,11 @@ circuits-stark-verifier = { git = "https://github.com/starkware-libs/stwo-circui
 circuit-cairo-air = { git = "https://github.com/starkware-libs/stwo-circuits", rev = "2591775" }
 cairo-air = { git = "https://github.com/starkware-libs/stwo-cairo", rev = "467d5c6d" }
 
+# Moulinette (Groth16-BN254) verifier — reuses the audited-in-production
+# substrate-bn glue already pinned for the EVM BN254 precompiles (0x06/0x07/0x08).
+# tiny-keccak transitively reaches the kernel via revm; we re-declare here so the
+# verifier compiles standalone (and wasm32-friendly: both crates are no_std-capable).
+bn = { package = "substrate-bn", version = "0.6", default-features = false }
+tiny-keccak = { version = "2.0", features = ["keccak"] }
+
 [dev-dependencies]
