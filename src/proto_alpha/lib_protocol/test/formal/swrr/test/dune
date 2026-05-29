@@ -9,9 +9,9 @@
 ; extraction + extracted-model diff (TC_C1 v1).
 ; =========================================================================
 
-(executable
- (name test_swrr_proto_conformance)
- (modules test_swrr_proto_conformance)
+(executables
+ (names test_swrr_proto_conformance swrr_proto_probe)
+ (modules test_swrr_proto_conformance swrr_proto_probe)
  (libraries
   octez-libs.base
   octez-libs.stdlib

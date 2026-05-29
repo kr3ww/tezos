@@ -55,6 +55,46 @@ still conformance (they call `lib_protocol`), just lower-effort than
 PBT.  Each regression file starts with a comment linking to the original
 finding in `memory/project_<component>_differential_findings.md`.
 
+## Exploratory screens must run the proto code being formalized (2026-05-29, cont. 74)
+
+**Validation in this project is exactly two things, and an empirical sweep is
+neither:**
+
+1. **Certification** — the spec + axiom-free Rocq proof.
+2. **Conformance at high coverage** — tests proving the extracted certified
+   model and the `proto_alpha` implementation produce identical behaviour over
+   the widest reachable input space (the "one rule" above).
+
+An **exploratory screen / sweep** is a *third, lesser* artefact: a cheap
+GO/NO-GO **proof-strategy triage** — "is this property even true on the
+reachable orbit, so is the proof route worth the Rocq investment?"  It is
+**not validation** and must never be cited as such.
+
+**THE RULE.** Even a throwaway triage screen MUST step with the **actual
+protocol code being formalized** — for SWRR, `Swrr_sampler` in
+`src/proto_alpha/lib_protocol/` (the proto_alpha / active-dev version) — or
+with the **certified extraction** whose conformance to that proto code is
+itself established (`SwrrModel.tick`, which is `M.tick` from the spec
+extraction).  **A hand-written "proto-style" reimplementation of the tick is
+forbidden as a screening basis.**
+
+**Why (the cont. 73/74 incident).**  All 33 `experiments/a2_sweep/` screens
+re-rolled their own `proto_tick`; none called proto or even `SwrrModel.tick`.
+The reimpls disagreed with each other (`A^{(1)}/S0 → 1.25` vs a sibling
+screen's `→ 2`) and were never checked against proto.  A reimpl-based probe
+gives **false GO/NO-GO signals**: cont. 70–73 re-targeted the entire
+credit-bound attack onto a "knife-edge A^{(2)}, 0.34 slack" framing built on a
+reimpl number, and ~22 of the 33 sweeps were spent on local-invariant routes
+`notes/F02_explanation_fr.md` §6.10–6.12 had already ruled out.  Triage on the
+wrong dynamical system is worse than no triage.
+
+**Enforcement (`/formal-check`).**  Every `.ml` under `experiments/` must, in
+its step/tick path, either (a) call a `Swrr_sampler` symbol, or (b) call
+`SwrrModel.tick` / `SwrrModel.precompute_cycle`.  A local `let … tick`/`step`
+that recomputes credit-increment-then-argmax-then-deduct by hand is a
+`SCREEN-FIDELITY ALERT` → quarantine the screen and disregard its numbers
+until re-pointed at proto or the extraction.
+
 ## What counts as a `lib_protocol` symbol
 
 For a staking-component test to qualify as conformance, its body (not

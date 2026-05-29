@@ -114,6 +114,11 @@ portable pairwise bound is exactly the stride invariant CE2 already
 killed — the bound is genuinely NOVEL; (d) new attack angle 4 (critically-
 loaded EDF/LLF deadline-feasibility, period `1/w_d ≥ 3` from the cap), not in
 the prior §5 list.  The uniform-D dynamical proof remains the open prize.
+**⚠️ The cont. 73 paragraph below is SUPERSEDED by cont. 74: its numbers came
+from a hand reimpl and are FALSE on proto (`A^{(1)}` caps ~1.55 not →2,
+`A^{(2)}` ~1.23 not →1.655). Read the cont. 74 entry below for proto truth; do
+not act on cont. 73's `A^{(2)}` re-targeting.**
+
 **cont. 73** executed the angle-4 directive (verify-/sufficiency-first) and
 overturned the cont. 71/72 picture (NO Rocq change; all empirical, 7 new
 `experiments/a2_sweep/` screens).  (a) **angle-4 EDF import is DEAD**: proto
@@ -141,11 +146,38 @@ and VINDICATING cont. 69's "a loose-but-uniform bound suffices"** — provided
 the bound targets `A^{(2)}` (the second priority), not `A^{(1)}`.
 **Re-target: §5 angle-1, a LOOSE Lyapunov/amortised bound on `A^{(2)}` with
 ~0.34·S0 slack** (NOT `A^{(1)}<2` knife-edge, NOT `A^{(2)}<1` false).
+**[⚠️ DEAD per cont. 74: these numbers are reimpl artifacts; on proto
+`A^{(2)}≤1.23`, `A^{(1)}≤1.55`, and the local Lyapunov route is confirmed to
+wall. Do NOT pursue this re-target — see the cont. 74 entry below.]**
 Conformance flag: TC_F02 asserts strict `−S0<c<S0` but only at D=3; CE-OVER
 shows that assertion is false for adversarial D≥6 (spec proves only `c<2·S0`,
 so not a spec bug — TC_F02 over-asserts).  Full handoff:
 `notes/DYNAMICAL_ATTACK.md` cont. 73 block.  The uniform-D dynamical proof
 remains the open prize.
+
+**cont. 74 (2026-05-29) — cont. 70-73's numbers were measured on a HAND
+REIMPL, not proto, and are WRONG; corrected on proto.**  All 33
+`experiments/a2_sweep` screens reimplemented the tick (none ran `Swrr_sampler`
+or even the extraction); ~22/33 tested local invariants
+`notes/F02_explanation_fr.md` §6.10-6.12 had already ruled out.  Built
+`test/swrr_proto_probe.ml` — a proof-strategy PROBE running the REAL
+`Swrr_sampler.select_bakers_at_cycle_end` (orbit reconstructed from proto's
+`Selected_bakers`, validated against stored `SWRR_credit`: 0 mismatches over
+3576 distributions, full periods, blocks_per_cycle=252).  PROTO-faithful
+ground truth: **sup max|c|/S0 = 1.230, sup A^{(1)}/S0 = 1.552, sup A^{(2)}/S0
+= 1.230, max #{c+s≥S0} = 2, max #{c+s≥2·S0} = 0.**  So: (1) cont. 73's
+`A^{(1)}→2 / A^{(2)}→1.655` framing is void; (2) `at_most_one_near2S0` (F-02
+Hypothesis, 2·S0) holds with large margin — at_most_ZERO above 2·S0, `c<2·S0`
+direct, ceiling 1.23·S0; (3) the **S0-threshold I2 is FALSE on the orbit**
+(max 2) → the DeltaInv "I2⟹I1" route at the S0 threshold and any strict
+`|c|<S0` target are DEAD on reachable states; (4) §6.12.6 gate verdict:
+I2@2·S0 ✅ / I2@S0 ❌.  Open proof route = reachable-win-count / balanced-words
+characterization (NOT a local Lyapunov).  Methodology fix landed:
+CONFORMANCE_POLICY.md §"Exploratory screens must run the proto code" +
+apparatus memory `feedback-screens-must-run-proto`.  Warm-up also landed:
+`credit_exceeds_S0_reachable` axiom-free in StaticInsufficiency.v (CE-OVER as
+a reachability witness, sibling of CE2/CE3).  Full proto-truth + caveats:
+`notes/DYNAMICAL_ATTACK.md` cont. 74 block.
 
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
@@ -873,6 +905,13 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 - Stale relative to last generator update: —
 
 ## History archive
+
+**⚠️ The cont. 70–73 entries below report empirical numbers measured on a HAND
+REIMPL of the tick, corrected by cont. 74 on real proto: in particular "proto
+stays < S0", `A^{(1)}→2`, `A^{(2)}→1.655` are FALSE (proto: ceiling 1.23·S0,
+`A^{(1)}≤1.55`, `A^{(2)}≤1.23`), and the `|c|<S0 ⟺ deviation<1` "unlock" is a
+DEAD route (S0-threshold I2 is false on the orbit). Treat their measurements
+as historical artifacts; the live truth is the cont. 74 entry above.**
 
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`

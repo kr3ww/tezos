@@ -1,5 +1,23 @@
 # F-02 — Note technique self-contained
 
+> **⚠️ Mise à jour 2026-05-29 (cont. 74).** La piste « Lyapunov/amortized sur
+> le second-max déficit » marquée *non-épuisée* en §6.7/§6.9 est désormais
+> **épuisée et réfutée comme route** : un probe sur le VRAI code proto
+> (`test/swrr_proto_probe.ml`, exécute `Swrr_sampler.select_bakers_at_cycle_end`,
+> reconstruction validée contre `SWRR_credit`, 0 écart / 3576 distributions)
+> donne `A^{(2)}/S0 ≤ 1.23`, `A^{(1)}/S0 ≤ 1.55`, plafond `|c|/S0 ≤ 1.23`, et
+> surtout **I2 au seuil S0 est FAUX sur l'orbite** (`max #{c+s≥S0} = 2`) tandis
+> que **I2 au seuil 2·S0 tient avec marge** (`max #{c+s≥2·S0} = 0`). Donc la
+> route DeltaInv « I2 ⟹ I1 » au seuil S0 (§6.2-6.3) est MORTE sur les états
+> atteignables ; tout invariant local (y compris le Lyapunov A^{(2)}) est
+> confirmé buter. **La seule route vivante reste celle de §6.10/§6.12 :
+> caractérisation des win-count vectors atteignables / mots équilibrés
+> (Tijdeman) pour l'Hypothèse au seuil 2·S0.** Tout screen futur DOIT tourner
+> sur le code proto (cf. CONFORMANCE_POLICY.md), pas un reimpl — les chiffres
+> de §4/§6 issus de reimpls sont à re-mesurer via le probe.
+
+
+
 **Audience** : ingénieur Nomadic Labs travaillant sur SWRR / proto_alpha, sans contexte préalable du projet de formalisation.
 
 **Source** : note écrite 2026-05-26 par Z. Dargaye à partir de `src/proto_alpha/lib_protocol/test/formal/swrr/`. Pour les détails formels, voir `findings/DIVERGENCE_FINDINGS.md §F-02`, `theories/DeltaInv.v` et `SWRRSpec.tex` Lemme 3.1 + Remarque 4.1.

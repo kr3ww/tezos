@@ -1,5 +1,69 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-29, cont. 74) — STOP TRUSTING cont. 70-73's numbers: they
+were measured on a HAND REIMPL, not proto, and they are WRONG.  A real
+proto-driven probe (`test/swrr_proto_probe.ml`, runs the actual
+`Swrr_sampler.select_bakers_at_cycle_end`, reconstruction validated against
+proto's stored `SWRR_credit` with 0 mismatches over 3576 distributions, full
+periods, blocks_per_cycle=252) gives the PROTO-FAITHFUL ground truth:**
+
+| quantity | cont. 73 reimpl claim | REAL proto |
+|---|---|---|
+| sup max\|c\|/S0 (ceiling) | 1.77 / →2 | **1.230** |
+| sup A^{(1)}/S0 | →2 (knife-edge) | **1.552** |
+| sup A^{(2)}/S0 | →1.655 | **1.230** |
+| max #{c+s ≥ S0}   (I2 @ S0)   | — | **2** |
+| max #{c+s ≥ 2·S0} (F-02 gate) | — | **0** |
+
+**Consequences (decisive):**
+1. **cont. 73's entire re-targeting is void.**  `A^{(1)}` does NOT approach 2
+   (it caps ~1.55), `A^{(2)}` does NOT approach 1.655 (caps ~1.23).  The
+   "knife-edge A^{(1)}, 0.34-slack A^{(2)}" framing was a reimpl artifact.  The
+   directive built on it (loose Lyapunov on `A^{(2)} < 2`) is moot: `A^{(2)}`
+   never exceeds ~1.23, so the margin to 2 is ~0.77, not 0.34.
+2. **The F-02 Hypothesis (`at_most_one_near2S0`) holds on proto with a large
+   margin — in fact at_most_ZERO:** no delegate ever reaches `c+s ≥ 2·S0`
+   (max count 0).  So `c < 2·S0` holds DIRECTLY on the proto orbit, ceiling
+   `1.23·S0`.  The Hypothesis is rock-solid empirically; only its uniform-D
+   PROOF remains open (still the reachable-win-count / balanced-words
+   characterization, `notes/F02_explanation_fr.md` §6.10/§6.12 — NOT a local
+   Lyapunov).
+3. **The S0-threshold I2 is FALSE on the proto orbit (max count 2).**  So the
+   DeltaInv "I2 ⟹ I1" route at the `S0` threshold (F02_explanation §6.2) and
+   any strict `|c| < S0` target are DEAD on reachable states — not merely
+   unproven.  CE-OVER (now `credit_exceeds_S0_reachable` in
+   StaticInsufficiency.v) is the spec-side witness of this.
+4. **The §6.12.6 gate verdict:** I2@2·S0 ✅ (vacuous, margin); I2@S0 ❌.  The
+   proof route to dig is the 2·S0 Hypothesis via reachable-win-count
+   characterization; the S0-threshold route is refuted.
+
+**Methodology fix landed this session:** all 33 `experiments/a2_sweep` screens
+reimplemented the tick; none ran proto or even the extraction.  ~22/33 tested
+local invariants `F02_explanation_fr.md` §6.10-6.12 had already ruled out.
+New policy (CONFORMANCE_POLICY.md §"Exploratory screens must run the proto
+code") + apparatus memory `feedback-screens-must-run-proto`: triage screens
+MUST step the proto code (`Swrr_sampler`) or the certified extraction
+(`SwrrModel.tick`), never a reimpl.  `swrr_proto_probe.ml` is the compliant
+replacement; the reimpl screens' numbers are quarantined.
+
+**Probe caveat / next extension:** the probe currently passes `stakes_pk` in
+ascending-stake order (proto's `delegate_sampler` sorts descending); this only
+affects tie-resolution under proto's internal move-to-front.  It covers the G
+pillar (bound/I2/ceiling on the orbit) + needs the R pillar still
+(win-counts/periodicity, a descending-order variant, mainnet-shape) to fully
+replace the 11 in-scope screens.  The orbit reconstruction already exposes
+everything needed; just add stats to `analyse_orbit`.
+
+---
+
+
+**⚠️ SUPERSEDED by the cont. 74 block above — every numeric claim in this
+cont. 73 block (`A^{(1)}→2`, `A^{(2)}→1.655`, ceiling 1.77, the "0.34 slack"
+re-targeting, "read this first") was measured on a HAND REIMPL and is FALSE on
+proto. Real proto: `A^{(1)}` caps ~1.55, `A^{(2)}` ~1.23, ceiling 1.23, zero
+delegates at 2·S0. Do NOT act on this block's directive. Kept for the
+methodology lineage only.**
+
 **Update (2026-05-29, cont. 73) — angle-4 KILLED, the cont. 71/72 `A^{(2)} < 1`
 reframe target is FALSE (not "knife-edge tight"), and the REAL obligation is
 re-characterised: `A^{(1)} → 2·S0` but `A^{(2)} → ≈1.655·S0` with a UNIFORM
@@ -199,6 +263,14 @@ session's CE-LEX (a machine-checkable tie-break-necessity witness) and the
 literature verdict (provably no off-the-shelf theorem).
 
 ---
+
+**⚠️ SUPERSEDED by the cont. 74 block above for its TARGETING (the
+`A^{(2)} < 1` / `|c| < S0` prize). The S0-threshold I2 is FALSE on the proto
+orbit (max #{c+s≥S0} = 2), so the cont. 71 entry point ("prove the
+deviation-`<1` lemma") is a DEAD route. The lag-coordinate ALGEBRA below
+(coordinates, the `M(n+1)=max(A^{(2)},A^{(1)}−1)` recurrence) is still correct
+and reusable; its TARGET and "read this first" are not. Live target = the
+2·S0 Hypothesis via reachable-win-count characterization, not a Lyapunov.**
 
 **Update (2026-05-29, cont. 71) — LAG-COORDINATE REFRAMING (the new entry
 point; read this first, it supersedes the raw-credit §2).**  No new screens
