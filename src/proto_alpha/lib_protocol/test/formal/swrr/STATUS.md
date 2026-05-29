@@ -825,6 +825,35 @@ Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
 
+### cont. 71 (2026-05-29) — lag-coordinate reframing of the credit-bound dynamical attack
+
+EXPLORATION (no `.v` change).  Resumed the open prize (uniform-D discharge of
+the credit bound) under the cont. 70 proto-order lock.  No new screens (the
+property is already validated D-uniform on proto code, TC_F02d).  Read the
+proto selection loop (`swrr_sampler.ml:173-219`) to pin the exact tie-break =
+**move-to-front-on-win**, then re-derived the obligation in NORMALIZED LAG
+COORDINATES, materially sharper than the raw-credit `M_new = max(P2, P1−S0)`
+form.  Banked into `notes/DYNAMICAL_ATTACK.md` (cont. 71 block, now the lead
+entry point):
+- `w_d = s_d/S0` (`max_stake_third` ⟹ `w_d ≤ 1/3`), `L_d = c_d/S0` = service
+  lag = `f_d − k_d`; `Σ L_d = 0`; augmented lag `A_d = L_d + w_d`, `Σ A_d = 1`.
+  Target `|c| < S0` ⟺ `−1 < L_d < 1`.
+- Crux recurrence `M(n+1) = max(A^{(2)}, A^{(1)} − 1)`.  Strong induction: the
+  WINNER branch `A^{(1)} − 1 < 1/3` discharges FOR FREE; the entire open
+  obligation collapses to `A^{(2)} < 1` = at-most-one with `c+s ≥ S0` — HALF
+  the dead `2·S0` Hypothesis.  Static base case `D ≤ 3`; `D ≥ 4` is the core.
+- Hardness pinned: the high-`A` count is NOT sum-bounded (O(D) wall); `M(n+1)`
+  is not a function of the lag multiset alone, so move-to-front is load-bearing
+  (proto stays `< S0`, lowest-id drifts to `~1.25·S0`; they differ only on ties).
+- Unlock: `|c| < S0 ⟺` per-agent DEVIATION `< 1` of the winner word; reduces to
+  a literature-connected lemma — max-deficit sequential allocation with all
+  `w_d ≤ 1/3` keeps deviation `< 1` (Tijdeman / balanced words / stride
+  deviation), `no_consecutive_repeats` the balancedness hook.
+
+No `.v` / test / manifest change; 20-test conformance suite + 4 theories
+unaffected.  This commit also backfills the `history/JOURNAL.md` gap (cont.
+69 + 70 were committed but unjournaled) and adds the cont. 71 entry.
+
 ### cont. 70 (2026-05-29) — proto-order target locked; proto-code D-uniform credit-bound sweep (TC_F02d)
 
 VALIDATION.  Realigned the credit-bound work to the PROTO order (not abstract

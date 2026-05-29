@@ -1,5 +1,93 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-29, cont. 71) — LAG-COORDINATE REFRAMING (the new entry
+point; read this first, it supersedes the raw-credit §2).**  No new screens
+(the property is already validated D-uniform on proto code, TC_F02d).  This
+session re-derived the obligation in *normalized lag coordinates*, which makes
+the attack much sharper than the raw-credit `M_new = max(P2, P1−S0)` form.
+
+**Coordinates.**  Let `w_d = s_d/S0` (so `Σ w_d = 1`, and `max_stake_third`
+becomes `w_d ≤ 1/3`) and `L_d(n) = c_d(n)/S0`.  By Nemkovych,
+`L_d(n) = f_d(n) − k_d(n)` = (fair share of wins by tick n) − (actual wins) =
+the **service lag**.  Invariants: `Σ_d L_d(n) = 0` (= `total_credit_zero`),
+`L_d(0) = 0` (clean genesis).  The priority is `c_d + s_d = S0·A_d` with
+`A_d := L_d + w_d` the **augmented lag**, `Σ_d A_d = 1`.  Tick dynamics:
+- winner `w = argmax_d A_d` (proto tie-break = **move-to-front-on-win**, see
+  `swrr_sampler.ml:173-219`: among equal `c+s` the *first in the current
+  credit_list* wins, and the winner is consed to the front);
+- **losers** `L_d ← L_d + w_d = A_d`;  **winner** `L_w ← A_w − 1 = A^{(1)} − 1`.
+
+The proto-order target `|c_d| < S0` is `−1 < L_d < 1`: *every delegate is
+always within one win of its fair share*.  Lower half `L_d > −1` is the proven
+`credit_lower_bound`.  Open prize = upper half `L_d < 1`.
+
+**The crux recurrence (cleaner than §2).**  With `M(n) = max_d L_d(n)` and
+sorted augmented lags `A^{(1)} ≥ A^{(2)} ≥ …`:
+
+> `M(n+1) = max( A^{(2)}(n), A^{(1)}(n) − 1 )`.
+
+Strong induction on `n` (IH: `M(t) < 1` for all `t ≤ n`):
+- **Winner branch is FREE.**  `A^{(1)}(n) = max(L_d + w_d) < M(n) + 1/3 < 4/3`,
+  so `A^{(1)} − 1 < 1/3 < 1`.  No work.
+- **The whole problem collapses to `A^{(2)}(n) < 1`** = *at most one delegate
+  with `L_d + w_d ≥ 1`* (i.e. `c_d + s_d ≥ S0`).  This is the proto-order
+  at-most-one at the **`S0` threshold — exactly HALF the abstract `2·S0`
+  Hypothesis** that CE2/CE3 killed statically.
+
+**Static base case for the `S0` threshold: D ≤ 3.**  Two delegates with
+`c+s ≥ S0` carry `c ≥ S0 − s ≥ 2S0/3` each (via `max_stake_third`), sum
+`≥ 4S0/3`; with `Σc = 0` and the other `≤ D−2` delegates each `> −S0`
+(`credit_lower_bound`), this forces `D − 2 > 4/3`, i.e. `D ≥ 4`.  So
+`at_most_one (c+s ≥ S0)` — hence `|c| < S0` — is axiom-free for `D ≤ 3`.
+(Smaller free-D reach than the `2·S0` lemma's `D ≤ 5`, as expected for the
+tighter threshold.  A fresh `at_most_one_near1S0_at_D3` Rocq lemma is a cheap
+in-repo record if wanted; the `D ≥ 4` tail is the dynamical core.)
+
+**Why it is hard, pinned precisely.**  `#{d : A_d ≥ 1}` is **NOT** bounded by
+`Σ A_d = 1`: the other delegates' `A_f` can each sit just above `−1`, so the
+sum admits `Θ(D)` high-`A` delegates.  That is the O(D) wall — and exactly why
+*static* fails (CE2/CE3 are such sum-admissible states) while the dynamics
+save it.
+
+**Move-to-front is load-bearing (cannot be abstracted away).**  `M(n+1)` is
+NOT a function of the lag *multiset* alone: each `A_d` accrues its *own* `w_d`,
+so the tie-break decides *which weight absorbs the `−1` reset*.  The proto
+order and the lowest-id order differ *only on exact `c+s` ties*, yet:
+- proto move-to-front on equal stakes ⇒ clean rotating round-robin ⇒ max lag
+  `(D−1)/D < 1` (matches the observed ceiling);
+- lowest-id on a tie-heavy non-equal-stake config drifts to `~1.25·S0 > S0`.
+
+So the entire `S0`-vs-`1.25 S0` gap is a *tie-resolution* phenomenon ⇒ no
+tie-break-agnostic proof of `|c| < S0` can exist; the proof must use the
+move-to-front.
+
+**The reframe that should unlock it: balanced words / scheduling deviation.**
+`|c_d| < S0 ⟺ |k_d(n) − n·w_d| < 1` = *each letter's running count stays
+within 1 of its ideal frequency* = the **deviation** of the winner sequence
+viewed as a word over the alphabet of delegates with frequencies `w_d`.  The
+selection rule `argmax (A_d) = argmax ((n+1)w_d − k_d)` is **max-deficit
+sequential allocation** (apportionment / chairman-assignment / stride
+scheduling).  The crisp, literature-connected sub-question:
+
+> Does max-deficit sequential allocation with all frequencies `w_d ≤ 1/3`
+> keep the per-agent deviation `< 1` at all times?
+
+The `≤ 1/3` cap is precisely the lever the stride-theory verdict (§5 angle 3 /
+cont. 70) said must be used — generic deviation is O(n), driven by a
+near-weight-1 client, which `max_stake_third` forbids.  `no_consecutive_repeats`
+(F-03) is the natural structural hook: it is the simplest *balancedness*
+witness, and balanced ⇒ low-discrepancy ⇒ bounded lag.  Refs to chase next
+session: Tijdeman "The chairman assignment problem"; Fraenkel / balanced
+sequences; Waldspurger stride-scheduling deviation (MIT TR-667).
+
+**Next-session entry point:** prove the deviation-`<1` lemma above (or find it
+in the literature and port its invariant, which will be a trace/reachability
+statement, not a static one).  The strong-induction skeleton + winner-branch
+discharge are done on paper here; the single remaining obligation is
+`A^{(2)} < 1` for `D ≥ 4`, i.e. the deviation bound.
+
+---
+
 **Update (2026-05-29, cont. 69).**  The dynamical attack was opened and
 *stalled*; the §6 consolidation fallback was executed (in part).  What this
 session established:

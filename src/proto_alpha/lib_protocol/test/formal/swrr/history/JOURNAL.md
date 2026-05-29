@@ -9,6 +9,45 @@ Format: `YYYY-MM-DD — Duration: Xh — Topic: <one phrase> — Outcome:
 ## Sessions (newest-first)
 
 ```
+2026-05-29 (cont. 71) — Duration: ~1h — Topic: lag-coordinate reframing of the credit-bound dynamical attack — Outcome: EXPLORATION (no .v change; sharpened on-paper entry point banked into notes/DYNAMICAL_ATTACK.md).
+
+Resume of the open prize (uniform-D discharge of the credit bound) under the cont. 70 proto-order lock.  No new screens — the property is already validated D-uniform on proto code (TC_F02d).  Read the proto selection loop (`swrr_sampler.ml:173-219`) to pin the exact tie-break = move-to-front-on-win, then re-derived the obligation in NORMALIZED LAG COORDINATES, which is materially sharper than the raw-credit `M_new = max(P2, P1−S0)` form in §2 of the handoff.
+
+On-paper results banked (cont. 71 block at the top of notes/DYNAMICAL_ATTACK.md):
+- Coordinates: `w_d = s_d/S0` (`max_stake_third` ⟹ `w_d ≤ 1/3`), `L_d = c_d/S0` = service lag = `f_d − k_d` (Nemkovych); `Σ L_d = 0`; augmented lag `A_d = L_d + w_d`, `Σ A_d = 1`.  Tick: losers `L_d ← A_d`, winner `L_w ← A^{(1)} − 1`.  Proto-order target `|c| < S0` ⟺ `−1 < L_d < 1`.
+- Crux recurrence `M(n+1) = max(A^{(2)}, A^{(1)} − 1)`.  Strong induction (IH `M(t) < 1`, t ≤ n): the WINNER branch `A^{(1)} − 1 < 1/3` discharges FOR FREE; the entire open obligation collapses to `A^{(2)} < 1` = at-most-one delegate with `c+s ≥ S0` — exactly HALF the dead `2·S0` Hypothesis (CE2/CE3).
+- Static base case `D ≤ 3` for the `S0` threshold (two delegates at `c+s ≥ S0` ⟹ `c ≥ 2S0/3` each ⟹ sum `≥ 4S0/3` vs `Σc=0` + others `> −S0` ⟹ `D ≥ 4`).  The `D ≥ 4` tail is the dynamical core.
+- Hardness pinned: `#{d : A_d ≥ 1}` is NOT sum-bounded (others' `A_f > −1` admit `Θ(D)` high delegates) — the O(D) wall, exactly why static fails.  `M(n+1)` is NOT a function of the lag multiset alone (each `A_d` accrues its own `w_d`), so the tie-break decides which weight absorbs the `−1` reset; proto-vs-lowest-id differ ONLY on exact ties yet proto stays `< S0` while lowest-id drifts to `~1.25·S0` ⟹ move-to-front is load-bearing, no tie-break-agnostic proof exists.
+- The unlock: `|c| < S0 ⟺ |k_d(n) − n·w_d| < 1` = per-agent DEVIATION `< 1` of the winner word; the rule is max-deficit sequential allocation (apportionment / chairman-assignment / stride scheduling).  Crisp next-session lemma: does max-deficit allocation with all `w_d ≤ 1/3` keep deviation `< 1` at all times?  `max_stake_third` is the documented lever (generic deviation is O(n)); `no_consecutive_repeats` is the balancedness hook.  Refs: Tijdeman chairman-assignment; Fraenkel/balanced sequences; Waldspurger stride deviation.
+
+No .v / test / manifest change.  Working-tree changes for this commit: notes/DYNAMICAL_ATTACK.md (cont. 71 block), this JOURNAL backfill (cont. 69/70/71), STATUS §History cont. 71 entry.
+```
+
+```
+2026-05-29 (cont. 70) — Duration: ~1h — Topic: proto-order target locked; proto-code D-uniform credit-bound sweep (TC_F02d) — Outcome: GREEN (committed 68bb16e52b; backfilled 2026-05-29 in cont. 71).
+
+Backfilled entry — cont. 70's doc-sync did not touch this JOURNAL at the time; reconstructed from commit `68bb16e52b` + STATUS §History.
+
+VALIDATION.  Realigned the credit-bound work to the PROTO order (not the abstract ∀-order): the `2·S0` ceiling is a modeling artifact, and under the proto tie-break the reachable bound is the tighter `|c| < S0` (saved to memory as `[[feedback-swrr-proto-order-target]]`).  Verify-before-prove moved onto PRODUCTION code: new Alcotest `Slow` case TC_F02d (index 18, `test/test_swrr_proto_conformance.ml`) drives the real `Swrr_sampler.select_bakers_at_cycle_end` via the cycle-end path over `D ∈ {3,4,6,8,12}` with an adversarial one-near-(S0/3)-cap distribution, reads `Storage.Stake.Selected_distribution_for_cycle` + `Storage.Contract.SWRR_credit`, and asserts `|c| < S0`.  GREEN (0.134s).  max `|c|/S0`: D=3,4→0.000, D=6→0.714, D=8→0.799, D=12→0.500; GLOBAL 0.799 < 1, flat/decreasing in D — proto-order bound holds D-uniformly on real code with wide margin.
+
+Also worked + ruled out the `max_stake_third`-exploiting gap-counting proof angle (collapses into the same circularity as the single-delegate backward induction); recorded in `notes/DYNAMICAL_ATTACK.md` along with the stride-theory verdict (basic stride scheduler has O(n) worst-case absolute error ⟹ any proof MUST exploit `max_stake_third` in the win SEQUENCE).  Conformance suite now 20 cases.  Committed `68bb16e52b` (STATUS + DIVERGENCE_FINDINGS §F-02 + notes + test).  The uniform-D dynamic proof remains the open prize.
+```
+
+```
+2026-05-29 (cont. 69) — Duration: ~2h — Topic: static-insufficiency sharpened + machine-checked (CE3); dynamical attack opened, stalled — Outcome: GREEN (axiom-free CE3 theory, committed 72a4fe0789; backfilled 2026-05-29 in cont. 71).
+
+Backfilled entry — cont. 69's doc-sync did not touch this JOURNAL at the time; reconstructed from commit `72a4fe0789` + STATUS §History.
+
+PROOF + RESEARCH.  Opened the uniform-D dynamical attack on `at_most_one_near2S0_inv` (`notes/DYNAMICAL_ATTACK.md`); it stalled on coupled circularity, so executed the §6 consolidation fallback — and strengthened it.
+
+- CE3, AXIOM-FREE: new theory `theories/StaticInsufficiency.v` (added to `_CoqProject`) proves `at_most_one_near2S0_not_tick_inductive` — the sole Hypothesis is NOT statically self-preserving.  Witness `D=10, S0=30, stakes=[1;1;1;4×6;3], credits=[58;58;58;−24;−25×6]` satisfies wf + `Σc=0` + `max_stake_third` + window `(−S0,2S0)` + the at-most-one condition, yet one `tick` (lowest-id `order0`) yields TWO delegates at `c+s=2·S0`.  `Print Assumptions` = closed.  Sharper than cont. 68's CE2 (stride ⇏ at-most-one): CE3 kills the most direct route — a one-step self-preservation induction — and needs no stride machinery.  Build: 4 theories compile end-to-end.
+- Empirics (`experiments/a2_sweep/{phi_potential,topcount,static_induct}_screen.ml`): every sum-over-delegates Lyapunov candidate is O(D) — `Φ=Σ_d(c+s)₊` is non-increasing once max-priority `≥ S0` (0 violations over the sweep) but its ceiling scales ≈`0.22·D`, so no sum-potential caps the max at `2S0`.  Counts `#(c≥S0)≤1` and `max(c+s)<1.3S0` are uniform-in-D on reachable states but NOT statically inductive.
+- Research-direction refinement recorded (read before the next attempt): angles 1 and 2 (single-delegate backward induction) are algebraically EQUIVALENT to the core circularity — only a GLOBAL device breaks it; the rule IS the basic stride scheduler whose worst-case absolute error is O(n), so any proof MUST crucially use `max_stake_third` in the win sequence; the `M_new` recurrence building blocks already exist axiom-free (`tick_state_correspondence` + `tick_winner_increment_ge`).
+- Discipline win (`[[feedback-test-hypothesis-sufficiency-first]]`, `[[feedback-sweep-range-adversarial]]`): a 200k uniform static-inductiveness screen reported 0 CEs — a false negative; CE3 was found only by targeting the adversarial corner by hand.
+- Docs synced: `findings/DIVERGENCE_FINDINGS.md` §F-02 (cont. 69 block), `SWRRSpec.tex` §3.4 reachability-not-local remark, `notes/DYNAMICAL_ATTACK.md` (cont. 69 update), PDF rebuilt.  Committed `72a4fe0789`.  Static now doubly sealed (CE2 + CE3, both machine-checkable); uniform-D dynamical proof remains the open prize.
+```
+
+```
 2026-05-28 (cont. 68) — Duration: ~2h — Topic: credit-bound STATIC-INSUFFICIENCY proof + dynamical-attack setup — Outcome: EXPLORATION (no .v change; proved no static invariant can close the bound; fresh-session handoff written).
 
 Triggered by a question chain on the uniform-D discharge of at_most_one_near2S0_inv: "is D/S0 small / why does Mainnet work?" then "characterize Mainnet by relations to find a closing precondition?".  Answered empirically + analytically, ending in a decisive negative result that redirects the whole effort.
