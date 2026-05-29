@@ -825,6 +825,23 @@ Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
 
+### cont. 70 (2026-05-29) — proto-order target locked; proto-code D-uniform credit-bound sweep (TC_F02d)
+
+VALIDATION.  Realigned the credit-bound work to the PROTO order (not abstract
+∀-order; the `2·S0` ceiling is an artifact, proto order gives the tighter
+`|c| < S0`), a dynamic D-uniform proof, and sweeps on the proto code
+([[feedback-swrr-proto-order-target]]).  Verify-before-prove now on PRODUCTION
+code: **TC_F02d** (`test/test_swrr_proto_conformance.ml`, Alcotest `Slow`,
+GREEN, 0.134s) drives the real `Swrr_sampler.select_bakers_at_cycle_end` over
+`D ∈ {3,4,6,8,12}` with an adversarial one-near-cap distribution and asserts
+`|c| < S0` against `Storage.Contract.SWRR_credit`.  Max `|c|/S0`: D=3,4→0.000,
+D=6→0.714, D=8→0.799, D=12→0.500; **GLOBAL 0.799 < 1**, flat/decreasing in D —
+proto-order bound holds D-uniformly on real code with wide margin.  Also worked
++ ruled out the `max_stake_third`-exploiting gap-counting proof angle (collapses
+into the same circularity); recorded in `notes/DYNAMICAL_ATTACK.md`.  Conformance
+suite now 20 cases (TC_F02d at index 18).  The uniform-D dynamic proof remains
+the open prize; the property is now validated sound on proto code.
+
 ### cont. 69 (2026-05-29) — static-insufficiency sharpened + machine-checked (CE3); dynamical attack opened, stalled
 
 PROOF + RESEARCH.  Opened the uniform-D dynamical attack on

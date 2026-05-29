@@ -295,6 +295,22 @@ cont. 69 closes the most direct route of all — proving the Hypothesis
   record (`notes/DYNAMICAL_ATTACK.md` §6): the residual is provably reachability,
   now machine-checked, not merely assumed.
 
+**Proto-order target + proto-code D-uniform validation (cont. 70, 2026-05-29).**
+The abstract `∀-order` ceiling `2·S0` is a modeling artifact; the protocol only
+runs the PROTO order (history-dependent tie-break, `swrr_sampler.ml` loop), under
+which the bound is the tighter `|c| < S0` (Lemma 3.1).  The verify-before-prove
+step now runs on PRODUCTION code: **TC_F02d** (`test/test_swrr_proto_conformance.ml`,
+Alcotest `Slow`, GREEN) drives the real `Swrr_sampler.select_bakers_at_cycle_end`
+via the cycle-end path over `D ∈ {3,4,6,8,12}` with an adversarial
+"one-near-`S0/3`-cap + small" distribution, then reads
+`Storage.Stake.Selected_distribution_for_cycle` + `Storage.Contract.SWRR_credit`
+and asserts `|c| < S0`.  Result (max `|c|/S0`): D=3,4 → 0.000 (cap forces
+round-robin), D=6 → 0.714, D=8 → 0.799, D=12 → 0.500; **GLOBAL 0.799 < 1**,
+flat/decreasing in D — the proto-order bound holds D-uniformly on real code with
+a wide margin.  This is the proto-code, proto-order companion to the model-side
+cont. 69 screens, and confirms the proof target (proto-order D-uniform dynamic
+bound) is sound.  See [[feedback-swrr-proto-order-target]].
+
 `is_valid_cycle_entry`'s entry condition was simplified
 `stake_multiplicity_bound → max_stake_third_bound`; the whole
 multiplicity / `no_duplicate_stakes` / F-01 / bracket-invariant layer

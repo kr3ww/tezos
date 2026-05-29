@@ -3890,6 +3890,149 @@ let tc_f02b_intra_cycle_credit_bound () =
     global_pct_1000 !global_max_scenario !global_max_where
 
 (* =========================================================================
+   TC_F02d — adversarial D-uniform proto-code credit-bound sweep (cont. 69)
+   ========================================================================= *)
+
+(** Sweep the REAL proto SWRR selection (production cycle-end path →
+    [Swrr_sampler.select_bakers_at_cycle_end]) across a range of D under an
+    adversarial "one-near-cap + small" stake distribution, and verify the
+    PROTO-ORDER credit bound |c| < S0 (Lemma 3.1 — strictly tighter than the
+    abstract-order 2*S0 ceiling) holds and stays uniform as D grows.
+
+    This is the proto-order, PRODUCTION-CODE companion to the model-side
+    screens (cont. 69): it exercises the real [Swrr_sampler], not a
+    reimplementation, reading [Storage.Stake.Selected_distribution_for_cycle]
+    and [Storage.Contract.SWRR_credit] after baking past the
+    [consensus_rights_delay] so the production-path fire has run.
+
+    Distribution per D (max-stake-third-respecting): one delegate holds
+    [floor((D-1)/2)] units, the rest one unit each, so
+    [3*max = 3*floor((D-1)/2) <= S0 = floor((D-1)/2) + (D-1)].  For small D
+    (3, 4) this degenerates to the uniform round-robin; the spread (and thus
+    the adversarial pressure) grows with D. *)
+
+let tc_f02d_unit : int64 = 500_000_000_000L (* 500k tez per stake unit *)
+
+let tc_f02d_d_values = [3; 4; 6; 8; 12]
+
+let tc_f02d_weights d =
+  let big = max 1 ((d - 1) / 2) in
+  big :: Stdlib.List.init (d - 1) (fun _ -> 1)
+
+let tc_f02d_proto_adversarial () =
+  let run () =
+    let open Lwt_result_syntax in
+    let global_worst = ref 0 in
+    let summary = Buffer.create 512 in
+    let run_one_d d =
+      let constants = swrr_test_constants () in
+      let weights = tc_f02d_weights d in
+      let balances =
+        List.map (fun w -> Int64.mul (Int64.of_int w) tc_f02d_unit) weights
+      in
+      let*? accounts =
+        Tezos_alpha_test_helpers.Account.generate_accounts d
+      in
+      let bootstrap_accounts =
+        Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+          ~bootstrap_balances:balances accounts
+      in
+      let parameters =
+        Tezos_protocol_alpha_parameters.Default_parameters
+        .parameters_of_constants ~bootstrap_accounts constants
+      in
+      let* block =
+        Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+      in
+      let crd = block.constants.consensus_rights_delay in
+      let* block =
+        Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end (crd + 1) block
+      in
+      let target_cycle =
+        Tezos_alpha_test_helpers.Block.current_cycle block
+        |> Alpha_context.Cycle.to_int32 |> Cycle_repr.of_int32_exn
+      in
+      let* alpha_ctxt =
+        Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+      in
+      let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+      let* dist_opt =
+        lift_proto
+          (Storage.Stake.Selected_distribution_for_cycle.find
+             raw_ctxt target_cycle)
+      in
+      match dist_opt with
+      | None ->
+          Alcotest.failf
+            "TC_F02d: Selected_distribution_for_cycle missing for D=%d \
+             cycle %a"
+            d Cycle_repr.pp target_cycle
+      | Some distribution ->
+          let s0 =
+            List.fold_left
+              (fun acc (_, stake) ->
+                Z.add acc (Z.of_int64 (Stake_repr.staking_weight stake)))
+              Z.zero distribution
+          in
+          if Z.leq s0 Z.zero then
+            Alcotest.failf "TC_F02d: S0 = %s <= 0 for D=%d" (Z.to_string s0) d ;
+          let local_max = ref Z.zero in
+          let rec walk = function
+            | [] -> return_unit
+            | (pkh, _) :: rest ->
+                let* credit_opt =
+                  lift_proto
+                    (Storage.Contract.SWRR_credit.find
+                       raw_ctxt
+                       (Contract_repr.Implicit pkh))
+                in
+                let credit =
+                  match credit_opt with Some z -> z | None -> Z.zero
+                in
+                let abs_c = Z.abs credit in
+                if Z.geq abs_c s0 then
+                  Alcotest.failf
+                    "TC_F02d: proto-order F-02 VIOLATION D=%d cycle %a pkh \
+                     %a: |c| = %s >= S0 = %s (Lemma 3.1 expects |c| < S0)"
+                    d Cycle_repr.pp target_cycle
+                    Signature.Public_key_hash.pp pkh (Z.to_string abs_c)
+                    (Z.to_string s0) ;
+                if Z.gt abs_c !local_max then local_max := abs_c ;
+                walk rest
+          in
+          let* () = walk distribution in
+          let permille =
+            Z.to_int (Z.div (Z.mul !local_max (Z.of_int 1000)) s0)
+          in
+          if permille > !global_worst then global_worst := permille ;
+          Buffer.add_string summary
+            (Printf.sprintf
+               "  D=%-3d  S0=%-16s  max|c|/S0 = %d/1000\n" d
+               (Z.to_string s0) permille) ;
+          return_unit
+    in
+    let rec sweep = function
+      | [] -> return_unit
+      | d :: rest ->
+          let* () = run_one_d d in
+          sweep rest
+    in
+    let* () = sweep tc_f02d_d_values in
+    Printf.eprintf
+      "\n[TC_F02d] adversarial D-uniform proto-code credit-bound sweep \
+       (cont. 69, proto order, real Swrr_sampler):\n%s\
+       \  GLOBAL max|c|/S0 = %d/1000  (proto-order bound < 1000; the \
+       abstract-order ceiling is < 2000)\n\n"
+      (Buffer.contents summary) !global_worst ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf "TC_F02d: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -3963,6 +4106,10 @@ let tests =
       "TC_F02b: intra-cycle F-02 pure-model check + ratio instrumentation"
       `Quick
       tc_f02b_intra_cycle_credit_bound;
+    Alcotest.test_case
+      "TC_F02d: adversarial D-uniform proto-code credit-bound sweep (proto \
+       order, Lemma 3.1)"
+      `Slow tc_f02d_proto_adversarial;
     Alcotest.test_case
       "TC_F02: proto-side F-02 credit-bound empirical check (Lemma 3.1)"
       `Slow

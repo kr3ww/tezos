@@ -31,6 +31,42 @@ session established:
 
 The remaining open prize is unchanged: a UNIFORM-D dynamical/trace proof.
 The static walls are now doubly sealed (CE2 + CE3, both machine-checkable).
+
+**cont. 69 research-direction refinement (read before the next attempt):**
+1. *Angles 1 and 2 are EQUIVALENT to the core — do not re-derive them.*
+   If `c_d(n) >= 2*S0` then at `n−1` delegate d was a loser, so the winner w
+   had `p_w >= p_d >= 2*S0`, forcing BOTH `c_d(n−1) >= 5*S0/3` and
+   `c_w(n−1) >= 5*S0/3` — i.e. two delegates near `2*S0` at `n−1` =
+   `¬at_most_one_near2S0`.  So "prove `c < 2*S0`" ≡ "prove
+   `at_most_one_near2S0`" (this is exactly the circularity `credit_upper_step`
+   already encodes).  The single-delegate backward-induction (§5 angle 2)
+   therefore yields nothing new; only a genuinely GLOBAL device can break it.
+2. *Scheduling-theory verdict (§5 angle 3).*  This rule IS the basic stride
+   scheduler (Waldspurger, pass = −credit, stride ∝ 1/s).  Its worst-case
+   ABSOLUTE allocation error is **O(n)** — precisely the O(D) wall every
+   sum-potential and counting argument hits here.  The O(n) worst case is
+   driven by a single near-weight-1 client (extreme stride disparity).  Our
+   setting FORBIDS that via `max_stake_third` (every weight ≤ 1/3).  *Hence
+   the uniform-D bound is true only because of the BFT weight cap, and any
+   proof MUST crucially use `max_stake_third`* — a Lyapunov/trace argument
+   that ignores it cannot work (it would contradict the generic O(n) bound).
+   Waldspurger's hierarchical-stride O(log n) error reduction reorganises the
+   schedule and is not directly portable.  Margin to exploit: the spec needs
+   only `c < 2*S0` while the reachable ceiling is `< 1.3*S0` (uniform,
+   D∈[3,60]); a loose-but-uniform bound suffices.
+   Refs: Waldspurger, "Lottery and Stride Scheduling" (MIT TR-667).
+3. *Infrastructure is NOT the blocker — the building blocks already exist
+   axiom-free.*  `tick_state_correspondence` (SwrrSpec.v) gives the exact
+   post-tick credits (loser: `c+s`; winner: `p − S0`); `tick_winner_increment_ge`
+   gives "winner = argmax priority".  Together they ARE the `M_new` recurrence
+   (no need to formalise it separately).  The gap-counting attempt (bound the
+   inter-win gap via "each intervening winner sheds ≥ 2*S0/3") was worked and
+   confirmed to collapse into point 1's circularity.  What is missing is purely
+   a GLOBAL device that caps the COUNT of simultaneously-high delegates across
+   the whole trace — a Lyapunov/amortised statement that (a) is O(1) not O(D)
+   (so not any `Σ_d`-potential) and (b) uses `max_stake_third` in the win
+   SEQUENCE, not statically.  That is the entire remaining gap.
+
 The original cont. 68 handoff follows verbatim.
 
 ---
