@@ -1110,28 +1110,41 @@ fn build_ethereum_request(
 /// Dispatch a CRAC call: inject context headers, serve the request,
 /// classify the response, and debit the gateway balance.
 /// CairoVM service-host verification (D9 option C), symmetric to the EVM gateway
-/// branch in `revm/src/precompiles/runtime_gateway.rs`. Stateless STARK proof
-/// verification via our own `cairovm-verifier` (no TzEL code — D11): GR-3 (pinned
-/// profile) + GR-2 (program-hash binding).
+/// branch in `revm/src/precompiles/runtime_gateway.rs`. Stateless proof
+/// verification via our own `cairovm-verifier` (no TzEL code — D11): two
+/// sub-paths under the `cairovm` host, mirroring the EVM dispatcher:
 ///
-/// Request envelope (v1, inline — FR-019): `[program_hash: 32 bytes] || [proof]`
-/// (the proof in stwo-cairo binary format). The default profile (D13) is used;
-/// verification carries no value and ignores the sender (GR-7).
-fn cairovm_verify_dispatch(amount: i64, body: &[u8]) -> Result<Vec<u8>, CracError> {
+/// - `/verify` (or empty path) — enshrined STARK over Stwo/stwo-circuits;
+///   GR-3 (pinned profile) + GR-2 (program-hash binding). Envelope:
+///   `[program_hash:32][profile_id:u32 LE][stwo-cairo proof]`.
+/// - `/verify-moulinette` — enshrined moulinette Groth16-BN254 (cf.
+///   `revm/contracts/groth16-cairovm/moulinette-verifier.sol`). Envelope:
+///   `[program_digest:32][moulinette_id:u32 LE][388-byte gnark proof]`.
+///
+/// Verification carries no value and ignores the sender (GR-7).
+fn cairovm_verify_dispatch(
+    amount: i64,
+    path: &str,
+    body: &[u8],
+) -> Result<Vec<u8>, CracError> {
     if amount != 0 {
         return Err(CracError::Operation(TransferError::GatewayError(
             "cairovm: verification carries no value".into(),
         )));
     }
-    // Parse + verify the inline envelope `[program_hash:32][profile_id:4][proof]`
-    // (Model A carriage). The profile is the consumer's choice, resolved against the
-    // governed registry inside verify_envelope (D13, GR-7).
-    match cairovm_verifier::verify_envelope(body) {
-        // Accept: return the verified public output (statement), flattened (FR-025).
+    // Path-based dispatch — symmetric to the EVM gateway. Empty path =
+    // legacy default = STARK (backward compat with pre-moulinette consumers).
+    let trimmed = path.trim_start_matches('/');
+    let result = match trimmed {
+        "" | "verify" => cairovm_verifier::verify_envelope(body)
+            .map_err(|e| format!("cairovm: {e}")),
+        "verify-moulinette" => cairovm_verifier::verify_moulinette_envelope(body)
+            .map_err(|e| format!("cairovm/verify-moulinette: {e}")),
+        other => Err(format!("cairovm: unknown sub-path {other:?}")),
+    };
+    match result {
         Ok(stmt) => Ok(stmt.public_output.concat()),
-        Err(e) => Err(CracError::Operation(TransferError::GatewayError(format!(
-            "cairovm: {e}"
-        )))),
+        Err(msg) => Err(CracError::Operation(TransferError::GatewayError(msg))),
     }
 }
 
@@ -1160,7 +1173,8 @@ where
     // no gas-conversion, no registry round-trip. Handle it inline BEFORE
     // `inject_context_headers` (which would drive alias/gas resolution).
     if target_host.as_deref() == Some("cairovm") {
-        return cairovm_verify_dispatch(ctx.amount(), request.body());
+        let path = request.uri().path().to_string();
+        return cairovm_verify_dispatch(ctx.amount(), &path, request.body());
     }
 
     let request = inject_context_headers(request, ctx)?;
@@ -1578,20 +1592,65 @@ mod tests {
     fn test_cairovm_verify_dispatch_guards() {
         // verification carries no value (GR-7) → reject before any proof work.
         assert!(matches!(
-            cairovm_verify_dispatch(1, &[0u8; 64]),
+            cairovm_verify_dispatch(1, "/verify", &[0u8; 64]),
             Err(CracError::Operation(_))
         ));
         // a body shorter than the 32-byte program hash is malformed → reject.
         assert!(matches!(
-            cairovm_verify_dispatch(0, &[1, 2, 3]),
+            cairovm_verify_dispatch(0, "/verify", &[1, 2, 3]),
             Err(CracError::Operation(_))
         ));
         // well-formed envelope with a bogus proof is rejected by the real verifier
         // (accept requires a valid proof — tested in cairovm-verifier).
         assert!(matches!(
-            cairovm_verify_dispatch(0, &[0u8; 64]),
+            cairovm_verify_dispatch(0, "/verify", &[0u8; 64]),
             Err(CracError::Operation(_))
         ));
+        // Backward compat: empty path == STARK path.
+        assert!(matches!(
+            cairovm_verify_dispatch(0, "/", &[0u8; 64]),
+            Err(CracError::Operation(_))
+        ));
+        // Unknown sub-path → clean reject (not a fall-through to RuntimeId lookup).
+        assert!(matches!(
+            cairovm_verify_dispatch(0, "/wat", &[]),
+            Err(CracError::Operation(_))
+        ));
+    }
+
+    /// Enshrined moulinette path on the Michelson side: same fixture as the
+    /// EVM gateway test, same accept verdict. The architectural symmetry —
+    /// both interfaces reach the SAME enshrined verifier via the gateway —
+    /// is exactly the property the user wants from "moulinette enshrined".
+    #[test]
+    fn test_cairovm_moulinette_dispatch_accepts_real_proof() {
+        let proof = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_proof_solidity.bin"
+        ))
+        .expect("read moulinette proof");
+        let digest_txt = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_program_digest.txt"
+        ))
+        .expect("read digest");
+        let hex_str = digest_txt
+            .lines()
+            .find(|l| l.trim_start().starts_with("hex:"))
+            .and_then(|l| l.split("0x").nth(1))
+            .expect("digest hex")
+            .trim();
+        let mut digest = [0u8; 32];
+        let raw = hex::decode(format!("{:0>64}", hex_str)).expect("decode digest hex");
+        digest.copy_from_slice(&raw);
+
+        let mut body = digest.to_vec();
+        body.extend_from_slice(&0u32.to_le_bytes()); // MoulinetteId::DEFAULT
+        body.extend_from_slice(&proof);
+        match cairovm_verify_dispatch(0, "/verify-moulinette", &body) {
+            Ok(out) => assert!(out.is_empty(), "expected empty output, got {out:?}"),
+            Err(e) => panic!("expected moulinette accept, got {e:?}"),
+        }
     }
 
     #[test]

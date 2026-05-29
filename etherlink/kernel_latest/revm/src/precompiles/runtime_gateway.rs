@@ -133,17 +133,24 @@ fn build_http_request(
 
 /// CairoVM service-host decision (D9 option C), pure & testable.
 ///
-/// The CairoVM runtime is a *service* runtime: stateless STARK proof verification,
-/// reached by host `cairovm`, with no account/alias/value. M2 wires the real
-/// enshrined verifier — our own `cairovm-verifier` over Stwo/stwo-circuits, **no
-/// TzEL code** (D11) — which enforces GR-3 (pinned profile) and GR-2 (program-hash
-/// binding).
+/// The CairoVM runtime is a *service* runtime: stateless proof verification,
+/// reached by host `cairovm`, with no account/alias/value. Two sub-paths sit
+/// under the same service host (kept under `cairovm` rather than a separate
+/// `groth16` host because both are CairoVM proof-verification surfaces — the
+/// architectural unit is the service runtime, not the underlying curve):
 ///
-/// Request envelope (v1, inline — FR-019 default): the call body is
-/// `[program_hash: 32 bytes] || [proof bytes...]`, the proof being the stwo-cairo
-/// binary format (bzip2 + bincode). The **default** verification profile (D13) is
-/// used; a future envelope field selects another from a trusted registry (never the
-/// prover — GR-7).
+/// - `cairovm/verify`            — the enshrined STARK verifier (M2). Our own
+///   `cairovm-verifier` over Stwo/stwo-circuits, **no TzEL code** (D11);
+///   enforces GR-3 (pinned profile) and GR-2 (program-hash binding).
+///   Envelope: `[program_hash:32][profile_id:u32 LE][stwo-cairo proof bytes]`.
+/// - `cairovm/verify-moulinette` — the enshrined moulinette Groth16-BN254
+///   verifier (this commit, mirroring `revm/contracts/groth16-cairovm/
+///   moulinette-verifier.sol`). The EVM-native cheap-on-chain option (D3).
+///   Envelope: `[program_digest:32][moulinette_id:u32 LE][388-byte gnark proof]`.
+///
+/// A missing or empty path falls through to the legacy STARK behaviour for
+/// backward compatibility (the original `cairovm` host signature predates the
+/// split; existing consumers send no path).
 ///
 /// Returns:
 /// - `None`          => not a `cairovm` call; fall through to the runtime gateway.
@@ -151,6 +158,7 @@ fn build_http_request(
 /// - `Some(Err(r))`  => reject with reason `r` (caller maps to a precompile Revert).
 fn cairovm_service_verdict(
     host: Option<&str>,
+    path: &str,
     value_is_zero: bool,
     body: &[u8],
 ) -> Option<Result<Vec<u8>, String>> {
@@ -161,15 +169,26 @@ fn cairovm_service_verdict(
     if !value_is_zero {
         return Some(Err("cairovm: verification carries no value".into()));
     }
-    // Parse + verify the inline envelope `[program_hash:32][profile_id:4][proof]`
-    // (Model A carriage). The profile is the consumer's choice, resolved against the
-    // governed registry inside verify_envelope (D13, GR-7).
-    match cairovm_verifier::verify_envelope(body) {
-        // Accept: return the verified public output (the committed statement —
-        // nullifiers/commitments/root/fee), flattened to 32 bytes per field element;
-        // the consumer decodes it and enforces exactly-once (FR-025).
-        Ok(stmt) => Some(Ok(stmt.public_output.concat())),
-        Err(e) => Some(Err(format!("cairovm: {e}"))),
+    // Sub-path dispatch. Both verifiers return a `VerifiedStatement`; we flatten
+    // `public_output` (32 bytes per field element) into the precompile response
+    // for the consumer to decode + enforce exactly-once (FR-025). On the
+    // moulinette path `public_output` is empty by design — the digest IS the
+    // statement and travels back as `program_hash`, which the consumer pinned
+    // and already knows; the empty `Ok(vec![])` means "verified".
+    let trimmed = path.trim_start_matches('/');
+    match trimmed {
+        // Backward-compatible default: legacy `cairovm` (no path) → STARK.
+        "" | "verify" => match cairovm_verifier::verify_envelope(body) {
+            Ok(stmt) => Some(Ok(stmt.public_output.concat())),
+            Err(e) => Some(Err(format!("cairovm: {e}"))),
+        },
+        // Moulinette Groth16-BN254. Same envelope shape (program-digest +
+        // pinned-id + proof bytes) for symmetry with the STARK path.
+        "verify-moulinette" => match cairovm_verifier::verify_moulinette_envelope(body) {
+            Ok(stmt) => Some(Ok(stmt.public_output.concat())),
+            Err(e) => Some(Err(format!("cairovm/verify-moulinette: {e}"))),
+        },
+        other => Some(Err(format!("cairovm: unknown sub-path {other:?}"))),
     }
 }
 
@@ -782,9 +801,12 @@ where
             // value-bearing `RuntimeId`. Handle it inline, BEFORE the
             // `from_host` resolution below (which rejects unknown hosts and
             // is exactly what blocked reaching `cairovm` per the audit).
-            // No alias, no value, no registry round-trip.
+            // No alias, no value, no registry round-trip. Dispatch on URL
+            // path: empty / `/verify` → enshrined STARK (legacy default),
+            // `/verify-moulinette` → enshrined Groth16-BN254 moulinette.
             if let Some(verdict) = cairovm_service_verdict(
                 request.uri().host(),
+                request.uri().path(),
                 inputs.value.get().is_zero(),
                 &call.body,
             ) {
@@ -951,24 +973,41 @@ mod tests {
         // verification must carry no value -> reject when value != 0 (GR-7), checked
         // before any proof work.
         assert!(matches!(
-            cairovm_service_verdict(Some("cairovm"), false, &[0u8; 64]),
+            cairovm_service_verdict(Some("cairovm"), "/verify", false, &[0u8; 64]),
             Some(Err(_))
         ));
         // a body shorter than the 32-byte program hash is malformed -> reject.
         assert!(matches!(
-            cairovm_service_verdict(Some("cairovm"), true, &[1, 2, 3]),
+            cairovm_service_verdict(Some("cairovm"), "/verify", true, &[1, 2, 3]),
             Some(Err(_))
         ));
         // a well-formed envelope with a bogus proof is rejected by the real verifier
         // (not an accept) — accept requires a valid proof (tested in cairovm-verifier).
         assert!(matches!(
-            cairovm_service_verdict(Some("cairovm"), true, &[0u8; 64]),
+            cairovm_service_verdict(Some("cairovm"), "/verify", true, &[0u8; 64]),
+            Some(Err(_))
+        ));
+        // Empty path = legacy default = STARK path (backward compat).
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), "/", true, &[0u8; 64]),
+            Some(Err(_))
+        ));
+        // An unknown sub-path is a clean rejection, not a fall-through to the
+        // gateway (the call hit `cairovm` host — owning the dispatch).
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), "/wat", true, &[0u8; 64]),
             Some(Err(_))
         ));
         // non-cairovm hosts are NOT handled here (fall through to the gateway).
-        assert_eq!(cairovm_service_verdict(Some("tezos"), true, &[1]), None);
-        assert_eq!(cairovm_service_verdict(Some("ethereum"), true, &[1]), None);
-        assert_eq!(cairovm_service_verdict(None, true, &[1]), None);
+        assert_eq!(
+            cairovm_service_verdict(Some("tezos"), "/", true, &[1]),
+            None
+        );
+        assert_eq!(
+            cairovm_service_verdict(Some("ethereum"), "/", true, &[1]),
+            None
+        );
+        assert_eq!(cairovm_service_verdict(None, "/", true, &[1]), None);
         // and the closed RuntimeId set still excludes cairovm (why the service
         // branch sits BEFORE from_host).
         assert_eq!(RuntimeId::from_host("cairovm"), None);
@@ -989,11 +1028,77 @@ mod tests {
         body.extend_from_slice(&cairovm_verifier::ProfileId::HIGH.0.to_le_bytes());
         body.extend_from_slice(&raw);
         // FR-025: accept returns the verified public output (here empty — the all-opcode
-        // test program emits none — but still an accept, not a revert).
-        match cairovm_service_verdict(Some("cairovm"), true, &body) {
+        // test program emits none — but still an accept, not a revert). Legacy
+        // empty path: backward-compat with pre-moulinette consumers.
+        match cairovm_service_verdict(Some("cairovm"), "/", true, &body) {
             Some(Ok(_)) => {}
             other => panic!("expected accept, got {other:?}"),
         }
+        // The same envelope also accepts under the explicit `/verify` sub-path.
+        match cairovm_service_verdict(Some("cairovm"), "/verify", true, &body) {
+            Some(Ok(_)) => {}
+            other => panic!("expected accept on /verify, got {other:?}"),
+        }
+    }
+
+    /// Enshrined moulinette path: a real 388-byte gnark Groth16-BN254 proof
+    /// + the matching VK + program digest. The envelope is the symmetric
+    /// shape to the STARK path: `[program_digest:32][moulinette_id:4][proof]`.
+    /// Routes through the gateway service-host branch on URL path
+    /// `/verify-moulinette`.
+    #[test]
+    fn test_cairovm_moulinette_gateway_accepts_real_proof() {
+        let proof = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_proof_solidity.bin"
+        ))
+        .expect("read moulinette proof");
+        // The matching program-memory MiMC digest — what the proof attests.
+        let digest_txt = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_program_digest.txt"
+        ))
+        .expect("read digest");
+        let hex_str = digest_txt
+            .lines()
+            .find(|l| l.trim_start().starts_with("hex:"))
+            .and_then(|l| l.split("0x").nth(1))
+            .expect("digest hex")
+            .trim();
+        let mut digest = [0u8; 32];
+        let raw = hex::decode(format!("{:0>64}", hex_str)).expect("decode digest hex");
+        digest.copy_from_slice(&raw);
+
+        let mut body = digest.to_vec();
+        body.extend_from_slice(&0u32.to_le_bytes()); // MoulinetteId::DEFAULT
+        body.extend_from_slice(&proof);
+        match cairovm_service_verdict(Some("cairovm"), "/verify-moulinette", true, &body) {
+            Some(Ok(out)) => {
+                // The moulinette returns an empty `public_output` (the digest IS
+                // the statement and is the program_hash slot the consumer pinned).
+                assert!(out.is_empty(), "expected empty output, got {out:?}");
+            }
+            other => panic!("expected moulinette accept, got {other:?}"),
+        }
+    }
+
+    /// Statement substitution must reject: the proof is fine but the asserted
+    /// digest is wrong. This is the GR-2 binding (FR-005 / SC-003 — a verdict
+    /// always depends on the asserted statement, never just on the proof).
+    #[test]
+    fn test_cairovm_moulinette_gateway_rejects_wrong_digest() {
+        let proof = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_proof_solidity.bin"
+        ))
+        .expect("read moulinette proof");
+        let mut body = [0u8; 32].to_vec(); // wrong digest
+        body.extend_from_slice(&0u32.to_le_bytes());
+        body.extend_from_slice(&proof);
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), "/verify-moulinette", true, &body),
+            Some(Err(_))
+        ));
     }
 
     #[test]

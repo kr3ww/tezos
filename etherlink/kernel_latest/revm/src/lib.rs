@@ -616,7 +616,7 @@ mod test {
         FEED_DEPOSIT_ADDR, RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
     };
     use crate::precompiles::runtime_gateway::RuntimeGateway::{
-        transferCall, RuntimeGatewayCalls,
+        callCall, transferCall, RuntimeGatewayCalls,
     };
     use crate::storage::code::CodeStorage;
     use crate::test::utilities::CreateAndRevert::{
@@ -1551,6 +1551,135 @@ mod test {
         eprintln!(
             "moulinette verifyProof (tampered) result = {tamper_result:?}"
         );
+    }
+
+    /// **The architectural-correct counterpart** of
+    /// `groth16_moulinette_runs_on_tezosx_evm`: instead of deploying a
+    /// per-user Solidity verifier and calling its `verifyProof`, we route
+    /// through the existing NAC gateway service-host branch into the
+    /// **enshrined** moulinette Groth16-BN254 verifier (this commit's new
+    /// `cairovm-verifier::groth16` module).
+    ///
+    /// Why this matters: the smart-contract path injects a permanent non-PQ
+    /// surface + per-circuit trusted setup into anyone's contract; the
+    /// enshrined path lets EVM (here) AND Michelson (mirror test in
+    /// `tezos_execution::enshrined_contracts`) reach the SAME verifier via
+    /// the gateway. Symmetric dual-interface, single VK, single audit
+    /// surface.
+    ///
+    /// We dispatch through `runtime_gateway`'s `call` ABI:
+    /// - `url`     = `http://cairovm/verify-moulinette` (host = service,
+    ///                path = sub-verifier).
+    /// - `body`    = `[program_digest:32][moulinette_id:u32 LE][proof:388B]`.
+    /// - `method`  = POST.
+    /// - `value`   = 0 (rejected otherwise — GR-7).
+    ///
+    /// The eprintln gas numbers are the **headline measurement** for the
+    /// design discussion: the smart-contract path costs ~336,780 gas; the
+    /// expectation here is ~50-100k.
+    #[test]
+    fn groth16_moulinette_enshrined_via_gateway() {
+        // ── Build the envelope. ──────────────────────────────────────────────
+        let proof = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_proof_solidity.bin"
+        ))
+        .expect("read moulinette proof");
+        let digest_txt = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../cairovm-verifier/tests/data/moulinette_program_digest.txt"
+        ))
+        .expect("read digest");
+        let hex_str = digest_txt
+            .lines()
+            .find(|l| l.trim_start().starts_with("hex:"))
+            .and_then(|l| l.split("0x").nth(1))
+            .expect("digest hex")
+            .trim();
+        let mut digest = [0u8; 32];
+        let raw_digest =
+            hex::decode(format!("{:0>64}", hex_str)).expect("decode digest hex");
+        digest.copy_from_slice(&raw_digest);
+        let mut body = digest.to_vec();
+        body.extend_from_slice(&0u32.to_le_bytes()); // MoulinetteId::DEFAULT
+        body.extend_from_slice(&proof);
+
+        // ── ABI-encode the gateway `call(...)` selector. ─────────────────────
+        let calldata: Bytes = RuntimeGatewayCalls::call(callCall {
+            url: "http://cairovm/verify-moulinette".to_string(),
+            headers: vec![],
+            body: body.into(),
+            method: 1, // POST
+        })
+        .abi_encode()
+        .into();
+
+        // ── Run the transaction. ─────────────────────────────────────────────
+        let caller =
+            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
+        let mut host = MockKernelHost::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
+        StorageAccount::from_address(&caller)
+            .unwrap()
+            .set_info_without_code(
+                &mut host,
+                AccountInfo {
+                    balance: U256::MAX,
+                    nonce: 0,
+                    code_hash: Default::default(),
+                    account_id: None,
+                    code: None,
+                },
+            )
+            .unwrap();
+        let registry = Registry::new();
+        let mut journal = TezosXJournal::default();
+        let gas_limit: u64 = 30_000_000;
+        let outcome = run_transaction(
+            &mut host,
+            &registry,
+            &mut journal,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            None,
+            caller,
+            Some(RUNTIME_GATEWAY_PRECOMPILE_ADDRESS),
+            calldata,
+            GasData::new(gas_limit, 0, gas_limit),
+            U256::ZERO,
+            None,
+            None,
+            false,
+            TransactionOrigin::UserInput {
+                access_list: AccessList::default(),
+            },
+        )
+        .expect("run_transaction");
+
+        match &outcome.result {
+            ExecutionResult::Success { gas, output, .. } => {
+                eprintln!(
+                    "moulinette enshrined via gateway: gas used = {} (smart-contract path: 336,780)",
+                    gas.spent()
+                );
+                eprintln!(
+                    "moulinette enshrined via gateway: output len = {} bytes",
+                    output.data().len()
+                );
+                // Sanity: the gateway returns an ABI-encoded `bytes` (the
+                // verified statement). For the moulinette this is empty (the
+                // digest IS the statement and is the program_hash slot).
+                // ABI encoding of empty bytes = 64 bytes (offset + length).
+                assert!(
+                    output.data().len() >= 64,
+                    "expected ABI-encoded bytes output, got {} bytes",
+                    output.data().len()
+                );
+            }
+            other => panic!(
+                "enshrined moulinette via gateway should succeed, got {other:?}"
+            ),
+        }
     }
 
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:

@@ -15,8 +15,8 @@
 //! service-host branch (M1, T010/T011) enforces amount == 0 and ignores sender.
 
 use cairovm_verifier::{
-    verify, ProfileId, ProgramHash, PublicInputs, StarkProof, VerifiedStatement, VerifierParams,
-    VerifyError,
+    verify, verify_moulinette_envelope, ProfileId, ProgramHash, PublicInputs, StarkProof,
+    VerifiedStatement, VerifierParams, VerifyError,
 };
 
 /// The concrete CairoVM service runtime (D9 option C — a concrete type, not a
@@ -56,6 +56,32 @@ impl CairoVMRuntime {
         let params = self.resolve_profile(profile)?;
         verify(program_hash, public_inputs, proof, &params)
     }
+
+    /// Verify a moulinette (Groth16-BN254) envelope.
+    ///
+    /// The moulinette path is the EVM-native cheap-on-chain alternative to the
+    /// STARK verifier (research D3): an off-chain "moulinette" reshapes a Stwo
+    /// Cairo proof into a Groth16-BN254 proof whose single public input is the
+    /// MiMC digest of the program memory (the program identity, GR-2). Use
+    /// cases where the EVM consumer wants a small constant-size proof
+    /// (~388 bytes) + a fast on-chain verify (~ms vs STARK's tens of ms).
+    ///
+    /// The enshrined path (this method) is the architectural counterpart of
+    /// the smart-contract `moulinette-verifier.sol`: same algorithm, reached
+    /// from both EVM and Michelson via the existing NAC gateway service-host
+    /// branch, with a single pinned VK (canonical moulinette circuit). v1
+    /// ships `MoulinetteId::DEFAULT`; adding a registered VK is a governed
+    /// change.
+    ///
+    /// Envelope: `[program_digest: 32B][moulinette_id: u32 LE][proof: 388B]`.
+    /// Stateless (GR-5): same triple → same verdict. Carries no value, ignores
+    /// the sender (enforced by the gateway, like the STARK side — GR-7).
+    pub fn verify_moulinette_request(
+        &self,
+        body: &[u8],
+    ) -> Result<VerifiedStatement, VerifyError> {
+        verify_moulinette_envelope(body)
+    }
 }
 
 #[cfg(test)]
@@ -92,5 +118,19 @@ mod tests {
             Some(ProfileId(99)),
         );
         assert_eq!(r, Err(VerifyError::UnknownProfile));
+    }
+
+    #[test]
+    fn moulinette_rejects_short_body() {
+        // Any non-420-byte body is Malformed (no panics on adversarial input).
+        let rt = CairoVMRuntime::default();
+        assert_eq!(
+            rt.verify_moulinette_request(&[]),
+            Err(VerifyError::Malformed)
+        );
+        assert_eq!(
+            rt.verify_moulinette_request(&[0u8; 419]),
+            Err(VerifyError::Malformed)
+        );
     }
 }
