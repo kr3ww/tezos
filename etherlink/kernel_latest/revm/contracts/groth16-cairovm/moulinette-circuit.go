@@ -32,23 +32,34 @@ func packWeights() []*big.Int {
 }
 
 // DeployCircuit is the DEPLOYMENT-shaped verifier circuit (the real moulinette
-// shape): the Stwo Cairo proof is a PRIVATE witness, and the only PUBLIC input is
-// a MiMC digest of the program memory — the program identity (GR-2). The Groth16
-// proof then attests "I know a Stwo proof verifying a Cairo execution whose
-// program-memory MiMC digest equals ProgramDigest" without revealing the proof.
-// (A shielded pool would additionally bind PublicMemory.Output; the all-opcode
-// fixture emits no output, so the demonstrable statement here is the program.)
+// shape): the Stwo Cairo proof is a PRIVATE witness, and the only PUBLIC input
+// is a MiMC digest of **program memory ‖ public output** — the *full statement*
+// the Stwo proof attests (Auditor A finding N-1 closure / KB
+// `privacy-design-checks.md` Check 1). The Groth16 proof then attests "I know
+// a Stwo proof verifying a Cairo execution of program P that produced output
+// O, where (P, O) hash to StatementDigest" without revealing the proof.
+//
+// This is the bind-output fix: the previous shape hashed only program memory,
+// which meant stateful consumers (shielded pools) couldn't act on the proof's
+// emitted output (nullifiers/commitments/root/fee) because the wrapper attested
+// only program identity. Binding output makes the wrapper semantically
+// equivalent to the STARK direct: the "removable wrapper = verifier swap" claim
+// (D3) now holds.
+//
+// For the all-opcode fixture the output is empty, so the digest reduces to
+// MiMC(program memory) — same value as before; the binding is in the circuit
+// for non-empty-output programs (real shielded pools).
 type DeployCircuit struct {
-	Proof         variables.Proof       `gnark:",secret"`
-	ProgramDigest frontend.Variable     `gnark:",public"`
-	circuitData   variables.CircuitData `gnark:"-"`
+	Proof           variables.Proof       `gnark:",secret"`
+	StatementDigest frontend.Variable     `gnark:",public"`
+	circuitData     variables.CircuitData `gnark:"-"`
 }
 
 func (c *DeployCircuit) Define(api frontend.API) error {
 	// Verify the (now private) Stwo proof.
 	NewVerifierChip(api).Verify(c.Proof, variables.DefaultPcsConfig(), c.circuitData)
 
-	// Bind the program identity to the single public input.
+	// Bind program identity AND public output to the single public input.
 	// Pack 8 M31 limbs per BN254 element (VALUES only; IDs skipped — order binds).
 	weights := packWeights()
 	var packed []frontend.Variable
@@ -62,7 +73,21 @@ func (c *DeployCircuit) Define(api frontend.API) error {
 		packed = append(packed, acc)
 		n = 0
 	}
+	// Program memory first (the canonical Cairo program identity).
 	for _, cell := range c.Proof.Claim.PublicData.PublicMemory.Program {
+		for i := range cell.Value {
+			group[n] = cell.Value[i].Limb
+			n++
+			if n == limbsPerGroup {
+				flush()
+			}
+		}
+	}
+	// Then the public output (Auditor A N-1: was missing in v1; bound now).
+	// For programs with non-empty output (shielded pools, voting, etc.) this
+	// makes the Groth16 attest WHICH output was emitted, not just WHICH
+	// program ran.
+	for _, cell := range c.Proof.Claim.PublicData.PublicMemory.Output {
 		for i := range cell.Value {
 			group[n] = cell.Value[i].Limb
 			n++
@@ -80,14 +105,15 @@ func (c *DeployCircuit) Define(api frontend.API) error {
 		return err
 	}
 	h.Write(packed...)
-	api.AssertIsEqual(c.ProgramDigest, h.Sum())
+	api.AssertIsEqual(c.StatementDigest, h.Sum())
 	return nil
 }
 
-// nativeProgramDigest mirrors the in-circuit packed MiMC hash off-circuit using
-// gnark-crypto's native bn254 fr + MiMC, so the resulting digest equals the
-// in-circuit h.Sum() for the same proof.
-func nativeProgramDigest(proof variables.Proof) (*big.Int, error) {
+// nativeStatementDigest mirrors the in-circuit packed MiMC hash off-circuit
+// using gnark-crypto's native bn254 fr + MiMC, so the resulting digest equals
+// the in-circuit h.Sum() for the same proof. Hashes Program ‖ Output (Auditor
+// A N-1 closure / KB privacy-design-checks.md Check 1).
+func nativeStatementDigest(proof variables.Proof) (*big.Int, error) {
 	weights := packWeights()
 	var packed []fr.Element
 	var group []fr.Element
@@ -102,17 +128,26 @@ func nativeProgramDigest(proof variables.Proof) (*big.Int, error) {
 		packed = append(packed, acc)
 		group = group[:0]
 	}
-	for _, cell := range proof.Claim.PublicData.PublicMemory.Program {
-		for i := range cell.Value {
-			var e fr.Element
-			if _, err := e.SetInterface(cell.Value[i].Limb); err != nil {
-				return nil, fmt.Errorf("SetInterface limb %T=%v: %w", cell.Value[i].Limb, cell.Value[i].Limb, err)
-			}
-			group = append(group, e)
-			if len(group) == limbsPerGroup {
-				flush()
+	absorb := func(cells []variables.PubMemoryValue) error {
+		for _, cell := range cells {
+			for i := range cell.Value {
+				var e fr.Element
+				if _, err := e.SetInterface(cell.Value[i].Limb); err != nil {
+					return fmt.Errorf("SetInterface limb %T=%v: %w", cell.Value[i].Limb, cell.Value[i].Limb, err)
+				}
+				group = append(group, e)
+				if len(group) == limbsPerGroup {
+					flush()
+				}
 			}
 		}
+		return nil
+	}
+	if err := absorb(proof.Claim.PublicData.PublicMemory.Program); err != nil {
+		return nil, err
+	}
+	if err := absorb(proof.Claim.PublicData.PublicMemory.Output); err != nil {
+		return nil, err
 	}
 	if len(group) > 0 {
 		flush()
@@ -157,7 +192,7 @@ func TestProbeDeployCircuit(t *testing.T) {
 // satisfied (no Groth16). Catches any in-circuit/native packing mismatch fast.
 func TestIsSolvedDeployCircuit(t *testing.T) {
 	proof, circuitData := loadFixtureProof(t)
-	digest, err := nativeProgramDigest(proof)
+	digest, err := nativeStatementDigest(proof)
 	if err != nil {
 		t.Fatal("native digest:", err)
 	}
@@ -166,7 +201,7 @@ func TestIsSolvedDeployCircuit(t *testing.T) {
 	// slice lengths inside Proof — so the circuit template needs the proof
 	// populated, not zero. Use the same proof in both circuit + assignment.
 	circuit := DeployCircuit{Proof: proof, circuitData: circuitData}
-	assignment := DeployCircuit{Proof: proof, ProgramDigest: digest, circuitData: circuitData}
+	assignment := DeployCircuit{Proof: proof, StatementDigest: digest, circuitData: circuitData}
 	if err := test.IsSolved(&circuit, &assignment, ecc.BN254.ScalarField()); err != nil {
 		t.Fatal("IsSolved:", err)
 	}
@@ -188,7 +223,7 @@ func TestGroth16DeployMoulinette(t *testing.T) {
 	// doesn't replace Variables in-place.)
 	proofTpl, circuitData := loadFixtureProof(t)
 	proofW, _ := loadFixtureProof(t)
-	digest, err := nativeProgramDigest(proofW)
+	digest, err := nativeStatementDigest(proofW)
 	if err != nil {
 		t.Fatal("native digest:", err)
 	}
@@ -227,7 +262,7 @@ func TestGroth16DeployMoulinette(t *testing.T) {
 		f.Close()
 	}
 
-	assignment := DeployCircuit{Proof: proofW, ProgramDigest: digest, circuitData: circuitData}
+	assignment := DeployCircuit{Proof: proofW, StatementDigest: digest, circuitData: circuitData}
 	fullWitness, err := frontend.NewWitness(&assignment, ecc.BN254.ScalarField())
 	if err != nil {
 		t.Fatal("witness:", err)
