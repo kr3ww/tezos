@@ -49,3 +49,13 @@ experiments/a2_sweep/sigma_csq_cycle_screen
 experiments/a2_sweep/sigma_csq_cycle_screen_extended
 experiments/a2_sweep/stride_inv_screen
 experiments/a2_sweep/stake_weighted_p1_screen
+experiments/a2_sweep/a2_one_s0_screen
+experiments/a2_sweep/lex_ce_find
+experiments/a2_sweep/edf_maxdeficit_screen
+experiments/a2_sweep/a2_two_thresholds_screen
+experiments/a2_sweep/ce_touch_find
+experiments/a2_sweep/structured_ceiling_screen
+experiments/a2_sweep/ceiling_maxhunt
+experiments/a2_sweep/near2s0_hunt
+experiments/a2_sweep/asymptotic_probe
+experiments/a2_sweep/a2_asymptote

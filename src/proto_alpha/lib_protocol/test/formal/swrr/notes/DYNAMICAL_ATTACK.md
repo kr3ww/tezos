@@ -1,5 +1,205 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-29, cont. 73) — angle-4 KILLED, the cont. 71/72 `A^{(2)} < 1`
+reframe target is FALSE (not "knife-edge tight"), and the REAL obligation is
+re-characterised: `A^{(1)} → 2·S0` but `A^{(2)} → ≈1.655·S0` with a UNIFORM
+margin ≈ 0.34·S0.  This refutes cont. 72's "must be exactly tight" and
+vindicates cont. 69's "loose-but-uniform suffices" — provided the bound targets
+`A^{(2)}` (second priority), NOT `A^{(1)}`.  No Rocq change; all empirical, via
+new screens in `experiments/a2_sweep/`.  Read this first.**
+
+This session executed the cont. 72 directive (angle-4: formalise lower-quota as
+critically-loaded EDF/LLF feasibility, prove max-deficit-with-move-to-front
+meets all deadlines) by the mandated verify-/sufficiency-first route, and the
+findings overturned several documented assumptions.
+
+1. **angle-4's EDF import is INSUFFICIENT — proto max-deficit is NOT an EDF
+   schedule.**  The clean processor-demand counting argument
+   (`Σ_d ⌊δ·w_d⌋ ≤ δ` ⇒ no missed deadline) certifies *EDF*'s schedule.  It
+   transfers to the proto only if the proto winner is always a
+   minimum-next-deadline delegate.  Screen `edf_maxdeficit_screen.ml` checks
+   this along the actual proto trajectory: the proto winner is FREQUENTLY a
+   strictly-later-deadline delegate (max-deficit weights the deficit by `s_d`,
+   EDF by `1/s_d` — different argmaxes).  `edf_div` is large and the worst
+   deadline-gap GROWS with D (3 at D=4 → 221 at D=60).  So importing EDF
+   feasibility cannot discharge the proto's bound.  This is the EDF-axis
+   sibling of CE2/CE3.  (Liu–Layland feasibility is also an
+   exchange/existence argument like Tijdeman's Hall theorem — even if proto
+   ≡ EDF it would be unportable; but the point is moot, they differ.)
+
+2. **The cont. 71/72 reframe target `A^{(2)} < 1` is FALSE on proto — not
+   merely "tight".**  Its premise (the `a2_one_s0_screen.ml` Q1 conclusion that
+   `|c| < S0` holds on proto move-to-front for D=4..60) was a RANDOM-SWEEP
+   FALSE NEGATIVE.  Deterministic search `ce_touch_find.ml` (3006 cap-
+   satisfying multisets, D=4..8) found:
+   - **CE-TOUCH:** D=5, S0=26, stakes `[1;1;8;8;8]` → proto reaches `c = S0`
+     (`L = 1`, boundary touched).
+   - **CE-OVER:** D=6, S0=27, stakes `[1;1;1;8;8;8]` (`3·8 = 24 ≤ 27`, cap
+     holds) → proto reaches **`c = 28 = 1.037·S0 > S0`**.
+   So `|c| < S0` (and `A^{(2)} < 1`) is genuinely FALSE for the proto order on
+   a cap-satisfying entry.  The cont. 72 "ceiling ~0.96 tracking `(D−1)/D`"
+   was the random sweep never sampling the `[1^k, g^k]` corner
+   ([[feedback-sweep-range-adversarial]] AGAIN).  (`proto_tick` is the same
+   validated reimpl cont. 72 used — cross-checked: it reproduces CE-LEX's
+   `[1;1;1;3;3;3] → 0.75·S0` exactly.  Difference is coverage, not the tick.)
+
+3. **TRUE proto ceiling structure (the decisive re-characterisation).**  Over
+   the adversarial structured family `[1^a, g^b]` (a tiny + b at-cap; screens
+   `structured_ceiling_screen.ml`, `ceiling_maxhunt.ml`, `a2_asymptote.ml`):
+   - `max c/S0` reaches **≈ 1.77** (vs cont. 72's claimed 0.96), bounded away
+     from 2 — so `credit_bound`'s `c < 2·S0` holds with margin ≈ 0.23.
+   - **`A^{(1)} = max(c+s)/S0 → 2`** in the cap-binding limit (b=3, weight→1/3,
+     few absorbers): `1.912 → 1.987` for g = 512 → 65536, classic 1/g
+     convergence, peaking at SMALL `a/g ≈ 0.03`.  So `c+s < 2·S0` for ALL
+     delegates (`A^{(1)} < 2`) is KNIFE-EDGE — sup = 2, unattained.  A
+     loose-constant bound on `A^{(1)}` does NOT exist.
+   - **`A^{(2)} = second-highest (c+s)/S0 → ≈ 1.655`** — CONVERGES to a
+     constant `< 2` (increments halving: 1.596, 1.617, 1.631, 1.641, 1.648,
+     1.651, 1.653, 1.654 for g = 512..65536).  **UNIFORM MARGIN ≈ 0.34·S0.**
+   - `#{c+s ≥ 2·S0} = 0` on EVERY config tried (random 30k + structured +
+     asymptote) — `at_most_one_near2S0` holds (in fact at-most-ZERO).
+
+   **Mechanism:** exactly ONE delegate may spike toward `2·S0` (that is the
+   one the Hypothesis allows); the runner-up never exceeds `~1.66·S0`.  So:
+   - the spec's Hypothesis `at_most_one_near2S0` (⟺ `A^{(2)} < 2·S0`) is TRUE
+     with a UNIFORM, NON-vanishing margin — NOT knife-edge;
+   - the threshold-2 winner-branch-free reduction is `M(n+1) =
+     max(A^{(2)}, A^{(1)} − 1) < 2 ⟺ A^{(2)} < 2 ∧ A^{(1)} < 3`; here
+     `A^{(1)} → 2` so `A^{(1)} − 1 → 1 < 2` is FREE with margin ≈ 1 (much
+     freer than the threshold-1 version).  The whole obligation collapses to
+     **`A^{(2)} < 2·S0` with ~0.34·S0 slack** — a LOOSE uniform bound suffices.
+
+**Net re-targeting for the next session.**  cont. 72's pessimism ("must be
+exactly tight, a slack-constant bound is insufficient") was an artifact of the
+over-sharpened `A^{(2)} < 1` target, which is moreover FALSE on proto.  For the
+ACTUAL spec obligation `A^{(2)} < 2·S0` there IS uniform slack (≈ 0.34·S0,
+`A^{(2)}` sup ≈ 1.655).  Re-target the dynamical attack at **§5 angle-1: a
+LOOSE (not tight) Lyapunov / amortised bound on the SECOND-highest augmented
+lag `A^{(2)}` over reachable trajectories**, using `max_stake_third` in the win
+sequence.  Do NOT chase `A^{(1)} < 2` (knife-edge) or `A^{(2)} < 1` (false).
+Dead routes now: static (CE2/CE3), pairwise/stride (CE2), EDF/LLF import
+(finding 1, this session), per-D stratification, centralization preconditions.
+The circularity (bounding `A^{(2)}` = the at-most-one claim) is unbroken — but
+the ~0.34 margin makes a slack Lyapunov far more plausible than the knife-edge
+framing suggested.
+
+**Conformance note:** TC_F02 asserts the STRICT `−S0 < c < S0` but only on a
+D=3 genesis `[1M;2M;4M]`; CE-OVER shows that assertion is FALSE for adversarial
+D≥6 cap-satisfying entries (`c → 1.037·S0`).  Not a spec bug (spec proves only
+`c < 2·S0`), but TC_F02 over-asserts vs the spec — flag for the coverage
+campaign.  A direct proto-side confirmation that the REAL `swrr_sampler`
+reaches `c > S0` on a `[1;1;1;8;8;8]`-proportional D=6 genesis would upgrade
+CE-OVER from model-level to proto-level (key follow-up).
+
+**Candidate axiom-free in-repo records (siblings of CE2/CE3 in
+`StaticInsufficiency.v`):** `move_to_front_necessary` (CE-LEX, cont. 72) and a
+new `credit_exceeds_S0_reachable` / `edf_ne_maxdeficit` witness from CE-OVER.
+
+**New screens (all `experiments/a2_sweep/`, ocamlfind recipe):**
+`edf_maxdeficit_screen.ml` (proto-vs-EDF along proto trajectory),
+`a2_two_thresholds_screen.ml` (S0 + 2·S0 ceilings, random),
+`ce_touch_find.ml` (deterministic CE-TOUCH/CE-OVER search),
+`structured_ceiling_screen.ml` + `ceiling_maxhunt.ml` (structured-family
+ceiling), `near2s0_hunt.ml` + `a2_asymptote.ml` (A^{(1)}/A^{(2)} asymptotes).
+
+---
+
+**Update (2026-05-29, cont. 72) — TARGET CONFIRMED TIGHT + TIE-BREAK CE
+MACHINE-FOUND + LITERATURE VERDICT + a new (deadline/EDF) attack angle.
+No proof breakthrough; the coupled circularity (cont. 69) is unbroken.
+Read this first; cont. 71's lag reframe below is still the live framing.**
+
+This session did the verify-before-proving and literature pass the cont. 71
+directive asked for, and sharpened the obligation in three decisive ways.
+
+1. **The reframed obligation `A^{(2)} < 1` is TRUE on the proto move-to-front
+   order, uniform in D, but TIGHT — no uniform margin.**  New per-tie-break-
+   order screen `experiments/a2_sweep/a2_one_s0_screen.ml` at the *S0*
+   threshold (not 2·S0), D = 4..60, 600 multisets/D under `max_stake_third`:
+   proto order has `near-S0-count = 1`, `P2/S0 < 1`, `max c/S0 < 1` for EVERY
+   D.  BUT the ceiling rises monotonically `0.792 (D=4) → 0.975 (D=60)`,
+   tracking `(D−1)/D` and Tijdeman's best-possible `1 − 1/(2D−2)` — i.e. the
+   slack is `Θ(1/D)` and VANISHES as D→∞.  **Consequence for the proof: it
+   must be EXACTLY TIGHT.**  A loose-but-uniform constant bound (which the
+   note §5/cont. 69 said "suffices" for the slack 2·S0 threshold) does NOT
+   close the S0 threshold.  This is the price of the cont. 71 reframe: it
+   buys a free winner branch and the clean "deviation < 1 / within lower
+   quota" statement, but the residual `A^{(2)} < 1` is knife-edge.
+   (Note: proving `A^{(2)} < 1` is STRICTLY STRONGER than the spec's actual
+   need `A^{(2)} < 2` = `at_most_one_near2S0`, so it discharges the existing
+   Hypothesis a fortiori — but the dynamical CORE is the same shape either
+   way: "at most one simultaneously-critical delegate", static-admissible for
+   D ≥ 4 (S0 thr.) / D ≥ 6 (2·S0 thr.), so genuinely reachability.)
+
+2. **Move-to-front is load-bearing — now with a CONCRETE minimal witness
+   (machine-found, `experiments/a2_sweep/lex_ce_find.ml`).**
+
+   > **CE-LEX (tie-break necessity):** D=6, S0=12, stakes `[1;1;1;3;3;3]`
+   > (`3·max = 9 ≤ 12`, `max_stake_third` holds).  Under the lowest-id (lex<)
+   > tie-break a delegate reaches **`c = S0 = 12` (L = 1.0), VIOLATING
+   > `|c| < S0`**; under the proto move-to-front order the max credit is only
+   > **`9 = 0.75·S0`**.  The config SEPARATES the two orders.
+
+   So `|c| < S0` is FALSE for a valid (cap-satisfying) order — **no
+   tie-break-agnostic proof can exist; the move-to-front discipline MUST
+   appear in any proof.**  This is the tie-break-axis sibling of CE2/CE3 (the
+   static-axis insufficiency witnesses).  Worth a future axiom-free Rocq
+   record `move_to_front_necessary` in `StaticInsufficiency.v` (a concrete
+   lex<-reachable state with `c = S0`).  Also observed: **equal stakes do NOT
+   separate the orders** (both → `(D−1)/D`); the separating regime is
+   *unequal stakes that still produce priority (`c+s`) ties*.
+
+3. **Literature verdict (focused search, cont. 72): the bound is GENUINELY
+   NOVEL — no off-the-shelf theorem, and the one "best-bet" the survey
+   proposed is exactly the static route CE2 already killed.**
+   - Tijdeman, *The chairman assignment problem* (Discrete Math. 32, 1980):
+     best-possible sup-norm deviation `≤ 1 − 1/(2D−2)` — the right NUMBER to
+     aim for (matches our ceiling family) — but proved by a **Hall's-theorem /
+     bipartite-matching EXISTENCE argument**, which gives NO per-tick
+     inductive invariant.  Unportable to Rocq.
+   - Generic max-deficit greedy deviation is provably **O(D)** without a
+     weight cap (Cembrano–Correa, *Online Proportional Apportionment*, 2025),
+     driven by a near-weight-1 client — confirming the O(D) wall and that
+     `max_stake_third` is load-bearing (matches cont. 70 angle 3).
+   - Waldspurger stride scheduling: the *pairwise/relative* error bound
+     (independent of D) IS portable — but it is **the stride invariant CE2
+     already satisfies-yet-violates** (`|c_i s_j − c_j s_i| ≤ S0(s_i+s_j)`).
+     So the survey's recommended "pairwise + Σ=0 + cap → absolute" port is
+     precisely the dead static route.  No literature theorem gives the
+     cap-form (`w ≤ 1/3 ⇒ deviation < 1`) or the move-to-front separation.
+   - Full report verbatim is not stored; the actionable distillation is here.
+
+4. **NEW attack angle (4) — real-time-scheduling feasibility / EDF–LLF,
+   NOT in the §5 list.**  Lower quota `k_d(n) ≥ ⌊n·w_d⌋` ⟺ `L_d < 1` is a
+   **uniprocessor deadline-scheduling feasibility** statement: delegate d's
+   m-th win has deadline `⌈m/w_d⌉`; one win per slot; total obligations due by
+   n is `Σ_d ⌊n·w_d⌋ ≤ n` = #slots, so the instance is **critically loaded**
+   and feasible (this is *why* Tijdeman/Steiner–Yeomans existence holds).
+   The max-deficit rule serves `argmax (n·w_d − k_d)` = **the delegate most
+   in danger of a lower-quota miss** — an LLF/"most-urgent-first" discipline.
+   The cap `w ≤ 1/3` bounds lag growth to `≤ 1/3` per losing step (so a
+   delegate can't jump from safe to violating in one skip), and move-to-front
+   resolves simultaneous criticality (= `c+s` ties) by rotation.  This recasts
+   the prize as: *"max-deficit-with-move-to-front meets all deadlines of the
+   critically-loaded periodic instance when every period `1/w_d ≥ 3`."*
+   Connects to pinwheel / Liu–Layland (flagged by the survey under Q3).
+   HONEST caveat: the crux "runner-up isn't itself critical" still unfolds to
+   `A^{(2)} < 1`, so this is a reframing, not yet a proof — but it is a fresh,
+   literature-anchored route (EDF/LLF optimality for critically-loaded
+   instances) that §5 angles 1–3 (lag-potential / backward-induction / stride)
+   did not cover, and it explains mechanistically why the cap is necessary.
+
+**Net for the next session.** The target is confirmed (tight, tie-break-
+dependent, novel); the static and pairwise routes are doubly-confirmed dead;
+the live candidates are §5-angle-1 (a tight, NOT slack, Lyapunov on reachable
+trajectories) and the new angle-4 (critically-loaded EDF/LLF feasibility +
+period ≥ 3).  A slack-constant bound is now provably insufficient.  If the
+attack stalls again, the §6 consolidation fallback is STRENGTHENED by this
+session's CE-LEX (a machine-checkable tie-break-necessity witness) and the
+literature verdict (provably no off-the-shelf theorem).
+
+---
+
 **Update (2026-05-29, cont. 71) — LAG-COORDINATE REFRAMING (the new entry
 point; read this first, it supersedes the raw-credit §2).**  No new screens
 (the property is already validated D-uniform on proto code, TC_F02d).  This

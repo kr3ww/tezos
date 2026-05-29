@@ -93,6 +93,59 @@ sum-potential is O(D) (`Φ=Σ(c+s)₊` ceiling ≈`0.22·D`) and the trace argum
 stalls on coupled circularity.  New screens:
 `experiments/a2_sweep/{phi_potential,topcount,static_induct}_screen.ml`.  The
 uniform-D dynamical proof remains the open prize.
+**cont. 71** reframed the obligation in normalized lag coordinates: the
+winner branch is FREE and the whole prize collapses to `A^{(2)} < 1` (at most
+one delegate with `c+s ≥ S0`) = the proto-order target `|c| < S0` = a
+balanced-word "deviation < 1 / within lower quota" statement (see
+`notes/DYNAMICAL_ATTACK.md`).  **cont. 72** ran verify-before-proving +
+literature on that reframe (NO proof breakthrough; coupled circularity
+unbroken): (a) per-tie-break-order screen `a2_one_s0_screen.ml` confirms
+`A^{(2)} < 1` TRUE on proto move-to-front for D = 4..60 but the ceiling is
+TIGHT — rises `0.792→0.975`, tracking `(D−1)/D` ~ Tijdeman `1−1/(2D−2)`, slack
+`Θ(1/D)` vanishing, so the proof must be exactly tight (a slack-constant bound
+no longer suffices, unlike the 2·S0 threshold); (b) machine-found a concrete
+minimal tie-break-necessity witness `lex_ce_find.ml` — **CE-LEX: D=6, S0=12,
+stakes `[1;1;1;3;3;3]`** reaches `c=S0` under lex< (VIOLATING `|c|<S0`) while
+proto stays at `0.75·S0`, so no tie-break-agnostic proof can exist (a future
+axiom-free `move_to_front_necessary` Rocq record, sibling of CE2/CE3); (c)
+literature verdict — Tijdeman's best-possible bound is Hall's-theorem
+(unportable), generic greedy is O(D) without the cap, and Waldspurger's
+portable pairwise bound is exactly the stride invariant CE2 already
+killed — the bound is genuinely NOVEL; (d) new attack angle 4 (critically-
+loaded EDF/LLF deadline-feasibility, period `1/w_d ≥ 3` from the cap), not in
+the prior §5 list.  The uniform-D dynamical proof remains the open prize.
+**cont. 73** executed the angle-4 directive (verify-/sufficiency-first) and
+overturned the cont. 71/72 picture (NO Rocq change; all empirical, 7 new
+`experiments/a2_sweep/` screens).  (a) **angle-4 EDF import is DEAD**: proto
+max-deficit is NOT an EDF schedule (`edf_maxdeficit_screen.ml`: proto winner
+is frequently a strictly-later-deadline delegate; `edf_div` worst-gap GROWS
+with D, 3→221), so the clean processor-demand counting argument certifies
+EDF but does not transfer to the proto rule (EDF-axis sibling of CE2/CE3).
+(b) **the cont. 71/72 reframe target `A^{(2)} < 1` is FALSE on proto** (NOT
+"knife-edge tight" — its premise, the `a2_one_s0_screen.ml` Q1 conclusion, was
+a RANDOM-SWEEP FALSE NEGATIVE): the deterministic search `ce_touch_find.ml`
+found **CE-OVER (D=6, S0=27, stakes `[1;1;1;8;8;8]`, `3·8=24≤27`) → proto
+`c=28=1.037·S0 > S0`** and CE-TOUCH (D=5, `[1;1;8;8;8]` → `c=S0`).
+`[[feedback-sweep-range-adversarial]]` again.  (c) **TRUE ceiling
+re-characterised** (`structured_ceiling_screen.ml`, `ceiling_maxhunt.ml`,
+`near2s0_hunt.ml`, `a2_asymptote.ml`): in the cap-binding limit (b=3,
+weight→1/3) **`A^{(1)}=max(c+s)/S0 → 2`** (1.912→1.987 for g=512..65536,
+knife-edge sup=2 unattained) but **`A^{(2)}=second (c+s)/S0 → ≈1.655`** —
+CONVERGES below 2 with UNIFORM margin ≈0.34·S0; `max c/S0 ≈ 1.77` (< 2, so
+`credit_bound`'s `c<2·S0` safe with margin ≈0.23); `#{c+s≥2·S0}=0` on EVERY
+config (at-most-ZERO).  **Mechanism: exactly ONE delegate may spike toward
+2·S0; the runner-up caps at ~1.66·S0.**  So `at_most_one_near2S0` (⟺
+`A^{(2)} < 2·S0`) is TRUE with a UNIFORM, non-vanishing margin — **refuting
+cont. 72's "must be exactly tight" (an artifact of the false `<1` sharpening)
+and VINDICATING cont. 69's "a loose-but-uniform bound suffices"** — provided
+the bound targets `A^{(2)}` (the second priority), not `A^{(1)}`.
+**Re-target: §5 angle-1, a LOOSE Lyapunov/amortised bound on `A^{(2)}` with
+~0.34·S0 slack** (NOT `A^{(1)}<2` knife-edge, NOT `A^{(2)}<1` false).
+Conformance flag: TC_F02 asserts strict `−S0<c<S0` but only at D=3; CE-OVER
+shows that assertion is false for adversarial D≥6 (spec proves only `c<2·S0`,
+so not a spec bug — TC_F02 over-asserts).  Full handoff:
+`notes/DYNAMICAL_ATTACK.md` cont. 73 block.  The uniform-D dynamical proof
+remains the open prize.
 
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
