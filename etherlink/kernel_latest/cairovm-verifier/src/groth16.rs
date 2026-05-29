@@ -80,6 +80,26 @@ impl MoulinetteId {
 const MOULINETTE_VK_BYTES: &[u8] =
     include_bytes!("../tests/data/moulinette_vk.bin");
 
+/// Integrity hash (keccak256) of the pinned VK bytes. Asserted at first parse to
+/// catch supply-chain or build-artifact tampering of the embedded VK. A new VK
+/// (new circuit, new trusted setup) MUST update this constant in the same
+/// commit so the relationship is auditable (and CI can flag accidental swaps).
+///
+/// Regenerate with (canonical, hashes the raw bytes — `cast keccak` of an
+/// un-prefixed hex string hashes the ASCII of the hex chars, NOT the bytes,
+/// so use Python / a hex-aware tool):
+/// ```sh
+/// python3 -c 'from Crypto.Hash import keccak; \
+///   h=keccak.new(digest_bits=256); \
+///   h.update(open("tests/data/moulinette_vk.bin","rb").read()); \
+///   print("0x"+h.hexdigest())'
+/// ```
+const MOULINETTE_VK_KECCAK: [u8; 32] = [
+    0x45, 0x42, 0x66, 0x16, 0xc4, 0x1b, 0xcb, 0x3d, 0xc7, 0x98, 0xdf, 0x54, 0xbb, 0xdb, 0x4d,
+    0x4e, 0xee, 0xe7, 0xae, 0x53, 0x73, 0x8e, 0x80, 0x52, 0x2d, 0xdb, 0x6a, 0xb5, 0x0b, 0x34,
+    0xcb, 0x27,
+];
+
 // ── Typed verifying key ─────────────────────────────────────────────────────
 
 /// The moulinette verifying key, parsed and held in memory (G1/G2 points
@@ -191,6 +211,23 @@ fn canonical_vk() -> &'static MoulinetteVerifyingKey {
     use std::sync::OnceLock;
     static VK: OnceLock<MoulinetteVerifyingKey> = OnceLock::new();
     VK.get_or_init(|| {
+        // ── Integrity check (kb/domain/zk/privacy-design-checks.md § Check 4) ──
+        // Catches supply-chain / build-artifact tampering of the embedded VK
+        // before the verifier ever runs. A panic here is a build-time bug
+        // (mismatch between the pinned hash constant and the actual VK file in
+        // tests/data/); it is NOT reachable from adversarial proof input.
+        let mut hasher = Keccak::v256();
+        let mut digest = [0u8; 32];
+        hasher.update(MOULINETTE_VK_BYTES);
+        hasher.finalize(&mut digest);
+        assert_eq!(
+            digest, MOULINETTE_VK_KECCAK,
+            "moulinette VK integrity check failed: pinned hash does not match \
+             keccak256(MOULINETTE_VK_BYTES). The VK file was tampered with, or \
+             the pinned MOULINETTE_VK_KECCAK constant is stale. Regenerate with: \
+             `cast keccak \"$(xxd -p -c0 tests/data/moulinette_vk.bin)\"`."
+        );
+
         // The compile-time-embedded VK is part of the trusted code. If it ever
         // fails to parse this is a build-time bug, never an adversarial input.
         MoulinetteVerifyingKey::parse(MOULINETTE_VK_BYTES)
@@ -311,6 +348,21 @@ impl<'a> Reader<'a> {
 /// Returns `true` unconditionally on the curve-checked input (no false
 /// positives that would reject legitimate proofs); the production fix is to
 /// upgrade this to a real subgroup test.
+///
+/// **Build guard.** The `production` Cargo feature is gated to fail to compile
+/// while this stub is in place — see the `compile_error!` below. PoC builds
+/// (no feature) keep working; mainnet-bound builds (`--features production`)
+/// fail-fast at the toolchain level, so an off-subgroup-vulnerable verifier
+/// cannot accidentally ship.
+#[cfg(feature = "production")]
+compile_error!(
+    "Cannot build cairovm-verifier with --features production while F-13 \
+     (G2 subgroup check on prover-controlled Bs) is unresolved. \
+     See cairovm-verifier/src/groth16.rs::is_in_subgroup_g2 for the fix path \
+     (backend swap to arkworks/blst-bn254, or implement the BN254 \
+     ψ-endomorphism)."
+);
+
 fn is_in_subgroup_g2(_p: &G2) -> bool {
     // PoC: on-curve only. See doc comment above.
     true

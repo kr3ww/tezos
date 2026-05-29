@@ -97,8 +97,9 @@ pub fn verify_proof_ref<R: crate::dal::DalPageReader>(
 /// Verify a deserialized Cairo proof under the pinned `params`.
 ///
 /// The verification engine is `circuit_cairo_air::verify::verify_fixed_cairo_circuit`
-/// (StarkWare). Our additions: GR-3 (enforce the pinned security profile, not the
-/// proof's own config). GR-2 (program-hash binding) is a TODO below.
+/// (StarkWare). Our additions: **GR-3** (enforce the pinned security profile, not the
+/// proof's own config — see lines below) and **GR-2** (program-hash binding from the
+/// committed public output — implemented below).
 pub fn verify_cairo_proof(
     cairo_proof: &CairoProof<Hasher>,
     expected_program_hash: &ProgramHash,
@@ -160,10 +161,24 @@ pub fn verify_cairo_proof(
     let outputs = to_mem(outputs);
     let program = to_mem(program);
 
+    // ── FR-022 / GR-3 (F-3 closure): bind the trace-size cap to the pinned
+    // profile, not to the proof's self-declared config. Without this an
+    // adversarial prover could supply a proof with a different
+    // `log_evaluation_domain_size` and drive the library's
+    // `get_preprocessed_root` lookup to a different Merkle root — silent
+    // soundness collapse. The full hash-pin of the canonical-verify-meta
+    // blob (so the library itself can't be a trust hop) is the next
+    // hardening step; binding to `params.lifting_log_size` closes the
+    // prover-controlled-input hole. Also drops the `.unwrap()` panic
+    // site (F-5) — the conversion now maps to `Malformed` instead.
+    let proof_log_size = u32::try_from(proof_config.log_evaluation_domain_size())
+        .map_err(|_| VerifyError::Malformed)?;
+    if proof_log_size != params.lifting_log_size {
+        return Err(VerifyError::ProfileMismatch);
+    }
+
     let verifier_config = CairoVerifierConfig {
-        preprocessed_root: get_preprocessed_root(
-            proof_config.log_evaluation_domain_size().try_into().unwrap(),
-        ),
+        preprocessed_root: get_preprocessed_root(params.lifting_log_size),
         proof_config,
         program,
         n_outputs: cairo_proof.claim.public_data.public_memory.output.len(),

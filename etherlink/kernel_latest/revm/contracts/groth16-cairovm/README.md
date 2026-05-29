@@ -108,18 +108,25 @@ These are PoC-grade pre-release / unaudited dependencies (research D8 risk
 v). Production use requires moving to reviewed/audited revs + a real Groth16
 trusted-setup ceremony.
 
-## What this is NOT
+## How these relate to the enshrined Rust moulinette verifier
 
-- **Not a predeployed contract.** Unlike `revm/contracts/predeployed/`, these
-  Solidity verifiers are *user-deployable* contracts: an app contract on the
-  Tezos X EVM deploys its own verifier (its own VK ⇔ its own circuit ⇔ its
-  own trusted setup). Multiple coexisting verifiers with different VKs are
-  the norm, not the exception (one VK = one Cairo program). The kernel does
-  not bake in any of these.
-- **Not the canonical path.** The CairoVM third runtime's main consumer path
-  is the *enshrined* STARK verifier reached via the NAC gateway, which is
-  post-quantum and universal-within-envelope. The Groth16 moulinette (D3) is
-  the *removable* cheap-on-chain EVM-native option; intentionally **not**
-  enshrined (would inject a permanent non-PQ surface + per-circuit trusted
-  setup into the protocol). See `docs/cairovm-spec/specs/001-cairovm-runtime/design.md`
-  § "First use case" for the policy split.
+This directory holds two **sibling artefacts** to the Rust enshrined moulinette verifier in
+`cairovm-verifier/src/groth16.rs`: the same circuit, exported as Solidity for the *EVM
+smart-contract verification leg*. After commit `7ce16fa4` enshrined the Rust moulinette,
+the architecture supports **both** paths in parallel:
+
+- **Enshrined Rust verifier** (architectural recommendation): one canonical VK, gateway-symmetric
+  for both EVM + Michelson consumers, ~34,445 gas on EVM. The kernel does bake this in (one VK,
+  governed). See `cairovm-verifier::verify_moulinette_envelope`.
+- **Smart-contract Solidity verifier** (kept here): per-VK app-controlled deployment, ~336,780
+  gas on EVM (smart-contract dispatch overhead). The kernel does NOT bake any specific
+  smart-contract VK in; an app deploys its own circuit + ceremony + verifier and points at it.
+  This is the option for apps that want a different circuit than the canonical moulinette
+  (e.g., custom commitment schemes, different security profile, non-Cairo statements).
+
+Both are valid use-cases; both reject on tamper; both are removable via protocol upgrade. The
+*removable* property is structural to the moulinette (D3) regardless of where the verifier lives:
+the wrapper is a verifier swap, not a circuit rewrite.
+
+For more on the policy split between enshrined and per-app: `docs/cairovm-spec/specs/001-cairovm-runtime/design.md`
+§ "US3 — Cheap Groth16 verification via the moulinette".

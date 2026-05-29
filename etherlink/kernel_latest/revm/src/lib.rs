@@ -1658,9 +1658,23 @@ mod test {
 
         match &outcome.result {
             ExecutionResult::Success { gas, output, .. } => {
+                // Gas regression band: the enshrined moulinette path measured
+                // ≈ 34,445 gas as of the implementation landing (commit 98fbafd).
+                // A wide band so calibration tweaks don't flake the test, but
+                // tight enough to flag any 3-5× regression that would silently
+                // erode the "9.78× cheaper than the smart-contract path" headline
+                // (smart-contract path: 336,780 gas).
+                let spent = gas.spent();
+                assert!(
+                    spent < 100_000,
+                    "moulinette gateway gas regression: spent={spent} > 100_000 (smart-contract path: 336,780)"
+                );
+                assert!(
+                    spent > 20_000,
+                    "moulinette gateway gas suspiciously low: spent={spent} < 20_000 (sanity)"
+                );
                 eprintln!(
-                    "moulinette enshrined via gateway: gas used = {} (smart-contract path: 336,780)",
-                    gas.spent()
+                    "moulinette enshrined via gateway: gas used = {spent} (smart-contract path: 336,780)"
                 );
                 eprintln!(
                     "moulinette enshrined via gateway: output len = {} bytes",

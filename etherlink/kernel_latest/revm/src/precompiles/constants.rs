@@ -217,6 +217,23 @@ pub(crate) const RUNTIME_GATEWAY_BASE_COST: u64 = 5_000;
 // (ABI decode, `to_vec()` clones, HeaderMap inserts).
 pub(crate) const RUNTIME_GATEWAY_PER_WORD_COST: u64 = 3;
 
+// CairoVM service-host base verification cost: a flat fee covering the
+// native verification CPU work on the cairovm service path (separate from
+// the per-byte payload surcharge which already covers ABI/data costs).
+// Anchored on the tier-1 native benchmark (~40 ms for the STARK path,
+// ~few ms for the enshrined moulinette; mainstream consumer hardware).
+// Translated to gas at the kernel's tier-1 conversion (PoC calibration —
+// production gate F-4 / FR-018 in `docs/cairovm-spec` will recalibrate
+// against measured PVM-tick cost per `T027b` once that benchmark lands).
+// Conservative until then: charge enough to defeat the cheap-to-submit /
+// expensive-to-verify DoS asymmetry the audit flagged.
+//
+// Path-keyed because the STARK direct path is materially heavier than the
+// enshrined Groth16 moulinette path; charging the same fee for both would
+// over-price the moulinette and under-price the STARK.
+pub(crate) const CAIROVM_BASE_VERIFY_COST_STARK: u64 = 200_000;
+pub(crate) const CAIROVM_BASE_VERIFY_COST_MOULINETTE: u64 = 30_000;
+
 // Alias lookup: charged upfront before each alias resolution (durable
 // storage read). Equivalent to a cold SLOAD (EIP-2929).
 pub(crate) const ALIAS_LOOKUP_COST: u64 = 2_100;

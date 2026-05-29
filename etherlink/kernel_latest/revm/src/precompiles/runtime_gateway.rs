@@ -20,8 +20,10 @@ use crate::{
     journal::{CrossRuntimeCall, Journal},
     precompiles::{
         constants::{
-            ALIAS_LOOKUP_COST, HEADER_VALIDATION_PER_HEADER, RUNTIME_GATEWAY_BASE_COST,
-            RUNTIME_GATEWAY_PER_WORD_COST, RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+            ALIAS_LOOKUP_COST, CAIROVM_BASE_VERIFY_COST_MOULINETTE,
+            CAIROVM_BASE_VERIFY_COST_STARK, HEADER_VALIDATION_PER_HEADER,
+            RUNTIME_GATEWAY_BASE_COST, RUNTIME_GATEWAY_PER_WORD_COST,
+            RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
             VALUE_TRANSFER_SURCHARGE,
         },
         guard::charge,
@@ -244,6 +246,26 @@ fn classify_and_charge_crac_response(
                 String::from_utf8_lossy(response.body())
             ),
         )))
+    }
+}
+
+/// Path-keyed base verification cost for the cairovm service host. Mirrors
+/// the path dispatch inside [`cairovm_service_verdict`] so the per-path
+/// CPU cost is metered correctly:
+///
+/// - `/verify` (or empty) → STARK direct (~tens of ms native): heavier.
+/// - `/verify-moulinette` → enshrined Groth16-BN254: ~ms scale, lighter.
+///
+/// An unknown sub-path returns the STARK cost (defensive default — the
+/// verdict would itself reject with `unknown sub-path`, so this charge is
+/// effectively a non-issue, but we never under-charge as a matter of
+/// principle).
+fn cairovm_base_verify_cost(path: &str) -> u64 {
+    let p = path.trim_start_matches('/');
+    if p == "verify-moulinette" {
+        CAIROVM_BASE_VERIFY_COST_MOULINETTE
+    } else {
+        CAIROVM_BASE_VERIFY_COST_STARK
     }
 }
 
@@ -810,7 +832,18 @@ where
                 inputs.value.get().is_zero(),
                 &call.body,
             ) {
-                charge_payload(&mut gas, call.body.len())?;
+                // Charge for the verification CPU work (F-4 / FR-018, see
+                // docs/cairovm-spec). Path-keyed: the enshrined Groth16
+                // moulinette is materially lighter than the STARK direct;
+                // charging the same fee for both would over-price the
+                // moulinette and under-price the STARK. Calibration is
+                // anchor-only for now (T027b PVM-tick measurement is a
+                // production gate); the values err on the conservative side
+                // to defeat cheap-to-submit / expensive-to-verify DoS.
+                //
+                // NOTE: do NOT re-charge call.body here — the surcharge
+                // already ran above at the per-call payload step.
+                charge(&mut gas, cairovm_base_verify_cost(request.uri().path()))?;
                 return match verdict {
                     Ok(response) => {
                         let output: Vec<u8> = (response,).abi_encode_params();

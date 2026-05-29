@@ -347,6 +347,15 @@ const TEZOSX_GATEWAY_PER_BYTE_MILLIGAS: u64 = 300;
 /// Equivalent to SSTORE non-zero→zero (5,000 EVM gas × 100).
 const VALUE_TRANSFER_SURCHARGE_MILLIGAS: u64 = 500_000;
 
+/// CairoVM service-host base verification cost (milligas), path-keyed.
+/// Mirrors the EVM-side `CAIROVM_BASE_VERIFY_COST_*` constants — same
+/// anchor (~40 ms STARK, ~few ms moulinette, tier-1 native) translated
+/// at this side's milligas conversion. F-4 / FR-018 closure (PoC
+/// calibration; production gate T027b will recalibrate against measured
+/// PVM-tick cost).
+const TEZOSX_CAIROVM_BASE_VERIFY_STARK_MILLIGAS: u64 = 20_000_000;
+const TEZOSX_CAIROVM_BASE_VERIFY_MOULINETTE_MILLIGAS: u64 = 3_000_000;
+
 /// Per user-supplied header validation in %call: byte-level prefix
 /// check against forbidden X-Tezos-* headers plus the subsequent
 /// `HeaderMap` insertion (hash + bucket insert + potential rehash).
@@ -1174,6 +1183,22 @@ where
     // `inject_context_headers` (which would drive alias/gas resolution).
     if target_host.as_deref() == Some("cairovm") {
         let path = request.uri().path().to_string();
+        // F-4 / FR-018 (Michelson side): charge for the verification CPU work
+        // before the dispatch runs. Mirrors the EVM-side
+        // `cairovm_base_verify_cost(path)` charge. Calibration is anchor-only
+        // for now (production gate T027b will recalibrate via PVM-tick
+        // measurement). Charging here, BEFORE the dispatch, ensures the cost
+        // is metered even on the reject paths (amount≠0 / malformed) — the
+        // adversary cannot probe the verifier for free.
+        let base_verify_milligas =
+            if path.trim_start_matches('/') == "verify-moulinette" {
+                TEZOSX_CAIROVM_BASE_VERIFY_MOULINETTE_MILLIGAS
+            } else {
+                TEZOSX_CAIROVM_BASE_VERIFY_STARK_MILLIGAS
+            };
+        ctx.operation_gas()
+            .cast_and_consume_milligas(base_verify_milligas)
+            .map_err(TransferError::OutOfGas)?;
         return cairovm_verify_dispatch(ctx.amount(), &path, request.body());
     }
 

@@ -8,6 +8,16 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 
+[features]
+# Production gate: build with `--features production` for mainnet-bound
+# deployments. Currently FAILS to build (compile_error! in src/groth16.rs)
+# because F-13 (G2 subgroup check on the prover-controlled `Bs`) is not yet
+# closed with `substrate-bn 0.6` — see the extended doc comment in
+# `src/groth16.rs::is_in_subgroup_g2` for the fix path (backend swap to
+# arkworks/blst-bn254, or implement the BN254 ψ-endomorphism). PoC builds
+# without this feature flag continue to work.
+production = []
+
 [dependencies]
 thiserror.workspace = true
 
@@ -15,7 +25,6 @@ thiserror.workspace = true
 # Revs pinned to the known-working set (= the cached checkouts, same as the proofs
 # we test against). Stwo-soundness residual is accepted (A1); a reviewed/audited
 # rev is a production knob.
-anyhow = "1"
 hex = "0.4"
 # Proof (de)serialization, byte-compatible with stwo-cairo's binary_serialize_to_file
 # (bzip2 + bincode 1.x). v1 carriage format; DAL/inline transport is FR-019.
