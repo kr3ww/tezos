@@ -230,24 +230,35 @@ M2 closes when all three are green.
 
 ---
 
-## Open questions for the next session
+## Resolved decisions (sourced from the codebase)
 
-1. **`expected_profile_id` in the kernel's registry**: which `ProfileId` do
-   our M1b params map to? `ProfileId::HIGH` matches the fixture profile;
-   ours uses the same `fri` params + lifting + canonical_small. If they're
-   identical, no registry change needed. Confirm by reading
-   `cairovm-verifier::profile`.
-2. **HTTP method nat**: the kernel's `extract_http_call_request` accepts a
-   `nat` method. Check the actual enum (POST=1? POST=0?) before writing the
-   contract.
-3. **`Tezos.self` vs an explicit handle**: LIGO's `Tezos.self "%on_verified"`
-   should give us the right callback. Verify the type annotation matches
-   `contract bytes`.
-4. **Decoding 4 felts from `bytes`**: LIGO doesn't have a great built-in
-   for splitting `bytes` into 32-byte chunks. We'll likely use
-   `Bytes.slice` 4 times. Check the existing Michelson helpers in
-   `etherlink/tezos_contracts/`.
-5. **Where the compiled `.tz` lives**: probably
-   `etherlink/kernel_latest/shielded-pool-cairo/contracts/pool.tz` (with
-   `.mligo` next to it), so the kernel-side integration test can `include_str!`
-   it as a fixture.
+1. **`expected_profile_id` = `1` (`ProfileId::HIGH`).** Confirmed by
+   reading `cairovm-verifier::profile`: id 1 returns the exact
+   `FriParams { n_queries: 70, log_blowup_factor: 2, pow_bits: 26,
+   fold_step: 3, log_last_layer_degree_bound: 0 }` + `lifting_log_size: 22`
+   we calibrated for M1a/M1b. No new registry entry needed; the pool's
+   storage just pins `expected_profile_id = 1n`. id 0 is the TzEL-96
+   default (n_queries=35, different security level).
+
+2. **HTTP method nat: `1` (POST).** Per the doc comment on
+   `extract_http_call_request` in `tezos_execution/src/enshrined_contracts.rs`:
+   "Method mapping: 0 = GET, 1 = POST. Other values default to POST."
+
+3. **Callback handle: `Tezos.self("%on_verified") : bytes contract`.**
+   Pattern matches `etherlink/tezos_contracts/evm_bridge.mligo` and
+   `service_provider.mligo`:
+   `let callback = Tezos.self("%on_verified") : bytes contract in
+    let callback_opt = Some callback in`.
+   Returns `contract bytes` directly (no `Tezos.address` wrapping); the
+   gateway `%call` expects `option (contract bytes)` so we wrap with `Some`.
+
+4. **Decoding 4 felts: `Bytes.sub start length b`, 4 times.** LIGO's
+   `Bytes.sub` is the standard slice primitive (compiles to Michelson
+   `BYTES_SUB`). The body is exactly 128 bytes (4 × 32-byte BE felts);
+   reject any other length up front.
+
+5. **Compiled `.tz` location:
+   `etherlink/kernel_latest/shielded-pool-cairo/contracts/pool.tz`** (with
+   the `pool.mligo` source next to it). Mirrors the
+   `etherlink/tezos_contracts/*.{mligo,tz}` convention so the kernel-side
+   integration test can `include_str!` the `.tz` as a fixture.
