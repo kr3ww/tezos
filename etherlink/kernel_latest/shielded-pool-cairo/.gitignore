@@ -6,6 +6,11 @@ contracts/_build/
 contracts/out/
 contracts/cache/
 
+# Scarb's build output for the Cairo 1+ M1c experiment. We keep src/ and
+# tests/data/ but the build artefacts under target/dev/ are regenerable
+# from `scarb build` and large.
+scarb/target/
+
 # Local moulinette / Groth16 trusted-setup artefacts. The vk.bin is small
 # and worth committing; pk.bin is hundreds of MB and gets regenerated
 # from the gnark Setup step (~1h12m, see contracts/groth16-cairovm/README.md).

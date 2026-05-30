@@ -1,0 +1,38 @@
+stwo_cairo_prover/crates/adapter/src/adapter.rs | 27 +++++++++++++++++++++++--
+ 1 file changed, 25 insertions(+), 2 deletions(-)
+
+--- Changes ---
+
+stwo_cairo_prover/crates/adapter/src/adapter.rs
+  @@ -41,8 +41,31 @@ pub fn adapt(runner: &CairoRunner) -> Result<ProverInput> {
+  -    // TODO(Ohad): take this from the input.
+  -    let public_segment_context = PublicSegmentContext::bootloader_context();
+  +    // Derive PublicSegmentContext from the actual builtin_segments the
+  +    // runner produced, instead of bootloader_context() which marks all
+  +    // 11 segments present unconditionally. With the bootloader_context,
+  +    // the verifier reads garbage memory for the unused-builtin slots
+  +    // (ECDSA/EC_OP/Keccak — not in BuiltinSegments at all but still
+  +    // counted as "present") and rejects with "ECDSA segment is not
+  +    // empty: left: X, right: Y" where X and Y are arbitrary memory
+  +    // contents. Closes the upstream TODO(Ohad) by sourcing the context
+  +    // from what the runner actually set up — matches the verifier's
+  +    // expectation that unused builtin slots are None, not Some(random).
+  +    let public_segment_context = {
+  +        use cairo_vm::types::builtin_name::BuiltinName;
+  +        let mut vm_format: Vec<BuiltinName> = Vec::new();
+  +        if builtin_segments.output.is_some() { vm_format.push(BuiltinName::output); }
+  +        if builtin_segments.pedersen_builtin.is_some() { vm_format.push(BuiltinName::pedersen); }
+  +        if builtin_segments.range_check_builtin.is_some() { vm_format.push(BuiltinName::range_check); }
+  +        if builtin_segments.bitwise_builtin.is_some() { vm_format.push(BuiltinName::bitwise); }
+  +        if builtin_segments.poseidon_builtin.is_some() { vm_format.push(BuiltinName::poseidon); }
+  +        if builtin_segments.range_check96_builtin.is_some() { vm_format.push(BuiltinName::range_check96); }
+  +        if builtin_segments.add_mod_builtin.is_some() { vm_format.push(BuiltinName::add_mod); }
+  +        if builtin_segments.mul_mod_builtin.is_some() { vm_format.push(BuiltinName::mul_mod); }
+  +        // ecdsa / ec_op / keccak aren't even tracked by BuiltinSegments;
+  +        // the verifier requires them empty/absent at this rev.
+  +        PublicSegmentContext::new(&vm_format)
+  +    };
+   
+       Ok(ProverInput {
+           state_transitions,
+  +25 -2
