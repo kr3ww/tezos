@@ -1,5 +1,97 @@
 # SWRR credit-bound — opening the dynamical attack
 
+## Next session — proof directive (cont. 84): the EPDF/Pfair lag proof
+
+**Goal:** prove `P1 < 2·S0` (`P1 = max_i (c_i + s_i)`) on all reachable
+clean-entry states ⟹ `c < 2·S0` (then feed `credit_upper_step` /
+`credit_upper_bound`, retiring the `at_most_one_near2S0_inv` Hypothesis).
+
+**Build on (all PROVEN, axiom-free, in `theories/SwrrSpec.v`):**
+- `nemkovych_structural_relation` — `c_i(n) = n·s_i − w_i(n)·S0` (deficit form).
+- `orbit_periodic_at_total_stake` (cont. 76) — over `S0` ticks from a clean
+  entry, delegate `i` wins EXACTLY `s_i` times (win-count conservation).
+- `tick_winner_increment_ge` / `winner_within_max_stake_of_max` — the winner
+  maximises `c+s`; winner within `max_stake (≤S0/3)` of the global max.
+- `loss_run_credit_growth` — `g` consecutive losses grow credit by `g·s`.
+- `max_credit` + `credit_tick_le_max_plus_stake`, `credit_lower_bound`,
+  `total_credit_zero`, `is_valid_cycle_entry_max_stake`.
+
+**Proof plan (the lag argument; multi-step):**
+1. FIRST formalise the crux recurrence `M(n+1) = max(P1 − S0, P2)` as a Rocq
+   lemma (`tick_max_credit_recurrence`): define top-two of `c+s`; winner→`P1−S0`,
+   others→`a_j`.  This is the canonical substrate.  (Earlier turns built the
+   weaker `credit_tick_le_max_plus_stake`; this is the sharp form.)
+2. KEY lemma — bound the MAX inter-win gap `g_i`.  Delegate `i` wins `s_i`
+   times per `S0` ticks (orbit_periodic).  Show via the max-deficit property
+   (every winner while `i` waits had `c+s ≥ i`'s `c+s` at that tick) + the cap
+   that `i` cannot be skipped for too long.  This is where `max_stake_third`
+   must pull the worst case below `H(D)·S0` — the genuinely new content.
+3. Combine: `c_i(n) = c_i(m) − S0 + g·s_i` (`m` = last win).  Bound `c_i(m)`
+   (previous peak, by IH) AND `g·s_i` JOINTLY (the anti-correlation), not
+   separately — a uniform `g` bound is FALSE (cont. 82 CE).
+
+**Discipline (mandatory — these saved 2 dead routes already):**
+- A uniform inter-win-gap bound is FALSE (cont. 82): the coupling `c_i(m) +
+  g·s_i` must be handled jointly.  TEST any candidate lemma's truth+sufficiency
+  via `Compute` on the real model defs (NOT a reimpl) BEFORE proving
+  ([[feedback-verify-property-before-proving]],
+  [[feedback-test-hypothesis-sufficiency-first]],
+  [[feedback-screens-must-run-proto]]).
+- The cluster-SIZE framing is refuted (cont. 83); aim at the gap/lag, not size.
+- Literature gives only `H(D)·S0 > 2·S0` (cont. 77) — the `<2S0` is beyond the
+  literature, conditional on `max_stake_third`.  This is hard (research-grade,
+  ~25–40% closure odds); a WEAKER uniform `M < c·S0` for any `c < 2` still
+  closes the prize, so do not over-aim for tightness.
+
+**Fallback / resting position:** if the lag proof stalls, `bounded_gap_credit_upper`
+(cont. 81) remains a sound conditional reduction and `at_most_one_near2S0_at_D5`
+(cont. 67) covers `D ≤ 5`; the credit bound stays the empirically-validated
+F-02 Hypothesis (sup `1.23·S0`).  Do NOT add Rocq scaffolding that does not
+close (no relocation theatre).
+
+---
+
+**Update (2026-05-30, cont. 83) — D-uniform cluster bound: NOT elementary;
+this IS the research wall (cluster-size framing refuted).**  Analysis turn
+(checks via `Compute` on real model defs; no Rocq changes — refusing to add
+scaffolding that does not close).
+
+- **Crux recurrence (derived rigorously).**  With `a_i = c_i + s_i`
+  (post-increment), winner `= argmax a`, `c_j(n+1) = a_j` (non-winner),
+  `c_w(n+1) = P1 − S0`.  Hence `M(n+1) = max(P1 − S0, P2)` where `P1 ≥ P2` are
+  the top two of `(c+s)`.  Since `M ≤ P1 ≤ M + max_stake ≤ M + S0/3`: the
+  `P1 − S0` branch drops `M` by `≥ 2S0/3`; the `P2` branch lifts `M` by
+  `≤ S0/3`.  Goal reduces to `P1 < 2·S0` (then `c ≤ M ≤ P1 < 2S0`).
+
+- **Cluster-SIZE framing REFUTED.**  `Compute` over equal-stake profiles
+  `[1×D]` (S0=D) for D=3,6,9,12 and mixed `[4,1×8]`: cluster size (`#{i :
+  c_i+s_i ≥ P1−S0}`) = **D** (unbounded), yet **max P1 = 1.0·S0 flat in D**.
+  A size-D cluster of small-stake delegates does NOT grow M — each rises only
+  by its stake `s` and CYCLES (wins, drops S0−s) before exceeding S0.  What is
+  bounded is `cluster_size × stake` (the cycling rate), not size.  So the
+  cont. 82 "bound the cluster size" sub-goal is the WRONG target.
+
+- **The leak is self-referential.**  The `P1 < 2S0` induction needs `P2 < 2S0`
+  for the lift branch; bounding `P2` is the same statement one delegate down.
+  Every elementary route (static sum-count, uniform gap, `c_top+c_2nd ≤ S0`,
+  cluster-size) fails through the SAME anti-correlation: a long inter-win gap
+  `g` coincides with a low previous peak, so `c_i(m) + g·s_i` is jointly
+  bounded while neither factor is.  (`c_i(n) = c_i(m) − S0 + g·s_i` for `m` =
+  last win, `g = n−m`; both `c_i(m)` and `g·s_i` can be large, never together.)
+
+- **Beyond the literature (cont. 77).**  The published deficit bound for this
+  rule is harmonic `H(D)·S0`, which EXCEEDS `2·S0` for `D ≥ 4`
+  (`H(4)=2.083`).  The `< 2·S0` bound is a `max_stake_third`-specific
+  phenomenon with NO published proof — empirically `sup = 1.23·S0`, flat in D.
+
+- **VERDICT.**  The D-uniform bound is NOT closable by elementary induction;
+  it is the genuine research Hypothesis (F-02), beyond known results.  A real
+  proof needs a Pfair/EPDF lag argument: combine the PROVEN orbit periodicity
+  (cont. 76 — each delegate wins exactly `s_i`/`S0` ticks) with the max-deficit
+  property (winners are `≥` the waiter in `c+s`) to bound the MAX inter-win
+  gap, and show `max_stake_third` pulls the worst case from `H(D)·S0` below
+  `2·S0`.  Multi-session; formalises a result that does not yet exist on paper.
+
 **Update (2026-05-30, cont. 82) — `bounded_gap (gap_for)` is FALSE; two coupled
 candidates killed; target re-localised to `at_most_one_near2S0`; M-drift
 substrate formalised.**  CE checks via `Compute` on the real model defs (NOT a
