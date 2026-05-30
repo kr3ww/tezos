@@ -1818,6 +1818,111 @@ Proof.
 Qed.
 
 (* =========================================================================
+   § 4.x — Phantom-premise reduction (cont. 79).
+
+   Goal (Zay's request): on the inductive reachable-state structure, add an
+   explicit PREMISE on the trajectory/phantom — [P (trajectory)] — from which
+   the residual "wall" ([at_most_one_near2S0], hence [c < 2·S0]) is DERIVED,
+   relocating the sole open Hypothesis [at_most_one_near2S0_inv] into a named,
+   trajectory-level condition.  Everything below is axiom-free and does NOT use
+   [at_most_one_near2S0_inv].
+
+   The phantom condition used here is the "c + 2·s" rung
+   [at_most_one_near2S0_2s] (at most one delegate with c + 2·s ≥ 2·S0),
+   quantified over the WHOLE trajectory.  One [tick] then preserves the
+   target [at_most_one_near2S0] (the loser/winner credit update changes
+   c + s by exactly the c + 2·s margin minus a NON-NEGATIVE winner-knockdown,
+   so the predecessor c+2·s threshold dominates).
+
+   HONEST CAVEAT.  This particular [P] is the *next rung* of the graded
+   c + k·s ladder (§3.4 / F02_explanation_fr.md §6.4): proving it is HARDER
+   than the goal, so this is a faithful *relocation* of the wall, not a step
+   toward closing it.  The genuinely desirable phantom condition is a
+   WIN-ORDER property (e.g. bounded inter-win gaps) — the one cont. 78
+   ([nemkovych_consistency_insufficient]) showed cannot be replaced by any
+   win-COUNT summary; its reduction to the bound is the open harder step.
+   ========================================================================= *)
+
+(* The "c + 2·s" phantom rung: at most one delegate has c + 2·s ≥ 2·S0. *)
+Definition at_most_one_near2S0_2s (st : state) : Prop :=
+  forall d1 d2, In d1 st -> In d2 st ->
+  2 * total_stake st <= d_credit d1 + 2 * d_stake d1 ->
+  2 * total_stake st <= d_credit d2 + 2 * d_stake d2 ->
+  d_id d1 = d_id d2.
+
+(* One tick turns the predecessor's [c+2·s] condition into the successor's
+   target [at_most_one_near2S0].  (Loser: c' + s' = c + 2·s.  Winner:
+   c' + s' = c + 2·s − S0 ≤ c + 2·s.  Either way the predecessor's c+2·s
+   value is ≥ the successor's c+s value, so the c+2·s at-most-one transfers.) *)
+Lemma at_most_one_near2S0_step_from_2s : forall st w st',
+  is_valid_cycle_entry st ->
+  at_most_one_near2S0_2s st ->
+  tick st = Some (w, st') ->
+  at_most_one_near2S0 st'.
+Proof.
+  intros st w st' Hvalid H2s Htick.
+  pose proof (is_valid_cycle_entry_wf st Hvalid) as Hwf.
+  destruct Hwf as [_ [_ Htot_pos]].
+  pose proof (tick_preserves_total_stake st w st' Htick) as Htot.
+  intros d1' d2' Hd1' Hd2' Hn1 Hn2.
+  rewrite Htot in Hn1, Hn2.
+  destruct (tick_state_correspondence st w st' d1' Htick Hd1')
+    as [d1 [Hin1 [Hid1 [Hstk1 Hcr1]]]].
+  destruct (tick_state_correspondence st w st' d2' Htick Hd2')
+    as [d2 [Hin2 [Hid2 [Hstk2 Hcr2]]]].
+  assert (Hc1 : 2 * total_stake st <= d_credit d1 + 2 * d_stake d1).
+  { rewrite Hcr1, Hstk1 in Hn1.
+    destruct (Nat.eqb (d_id d1) w); lia. }
+  assert (Hc2 : 2 * total_stake st <= d_credit d2 + 2 * d_stake d2).
+  { rewrite Hcr2, Hstk2 in Hn2.
+    destruct (Nat.eqb (d_id d2) w); lia. }
+  rewrite Hid1, Hid2.
+  exact (H2s d1 d2 Hin1 Hin2 Hc1 Hc2).
+Qed.
+
+(* If the phantom condition holds on the WHOLE trajectory (every reachable
+   state), then the residual wall [at_most_one_near2S0] holds everywhere —
+   without the [at_most_one_near2S0_inv] Hypothesis.  Genesis: all c = 0, so
+   c + s = s < 2·S0 (no delegate near, vacuous).  Tick step: the per-tick
+   reduction above, fed by the phantom condition at the (valid) predecessor. *)
+Lemma at_most_one_near2S0_inv_from_phantom :
+  (forall s, is_valid_cycle_entry s -> at_most_one_near2S0_2s s) ->
+  forall s, is_valid_cycle_entry s -> at_most_one_near2S0 s.
+Proof.
+  intros Hphantom s Hs.
+  induction Hs as [st Hwf _ Hclean | st w st' Hvalid IH Htick].
+  - intros d1 d2 Hin1 Hin2 Hn1 Hn2. exfalso.
+    destruct Hwf as [Hnn [_ Htot_pos]].
+    rewrite (Hclean d1 Hin1) in Hn1.
+    pose proof (in_stake_le_total_stake st d1 Hnn Hin1) as Hle.
+    lia.
+  - exact (at_most_one_near2S0_step_from_2s st w st' Hvalid
+             (Hphantom st Hvalid) Htick).
+Qed.
+
+(* The credit upper bound with the open Hypothesis REPLACED by the explicit
+   trajectory/phantom premise.  Axiom-free; does NOT reference
+   [at_most_one_near2S0_inv].  (Mirror of [credit_upper_bound], with
+   [at_most_one_near2S0_inv s Hvalid] replaced by
+   [at_most_one_near2S0_inv_from_phantom Hphantom s Hvalid].) *)
+Theorem credit_upper_bound_via_phantom :
+  (forall s, is_valid_cycle_entry s -> at_most_one_near2S0_2s s) ->
+  forall st_entry st,
+  is_valid_cycle_entry st_entry ->
+  reachable_in_cycle st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros Hphantom st_entry st Hentry Hreach.
+  pose proof (reachable_preserves_valid_entry st_entry st Hentry Hreach) as Hvalid.
+  clear Hentry Hreach st_entry.
+  induction Hvalid as [s Hwf _ Hclean | s w s' Hvalid IH Htick].
+  - apply Forall_forall. intros d Hd.
+    rewrite (Hclean d Hd). destruct Hwf as [_ [_ Hpos]]. lia.
+  - exact (credit_upper_step s w s' Hvalid
+             (at_most_one_near2S0_inv_from_phantom Hphantom s Hvalid) Htick IH).
+Qed.
+
+(* =========================================================================
    § 4 Properties (continued): P1 proof.
 
    P1_proportionality and P3_dispersion were declared at §4 but their proofs

@@ -1,5 +1,35 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 79) — PHANTOM PREMISE wired into the reachable
+induction (axiom-free), per Zay's request.**  `theories/SwrrSpec.v` now carries
+an explicit reduction that relocates the sole open Hypothesis
+`at_most_one_near2S0_inv` into a named premise on the trajectory:
+
+- `at_most_one_near2S0_2s st` — the "c + 2·s" phantom rung (≤1 delegate with
+  `c + 2·s ≥ 2·S0`);
+- `at_most_one_near2S0_step_from_2s` — one tick turns the predecessor's c+2·s
+  condition into the successor's `at_most_one_near2S0` (loser: `c'+s' = c+2·s`;
+  winner: `c'+s' = c+2·s − S0 ≤ c+2·s`; the non-negative knockdown means the
+  predecessor c+2·s threshold dominates — no case split needed);
+- `at_most_one_near2S0_inv_from_phantom` — if the phantom condition holds on the
+  WHOLE trajectory (`∀ reachable s`), then `at_most_one_near2S0` holds
+  everywhere (genesis vacuous; tick step via the lemma above);
+- `credit_upper_bound_via_phantom` — `c < 2·S0` on all reachable states, with
+  the open Hypothesis REPLACED by the explicit premise
+  `(∀ s, is_valid_cycle_entry s → at_most_one_near2S0_2s s)`.  `Check` confirms
+  the discharged type carries that premise and NOT `at_most_one_near2S0_inv`;
+  `Print Assumptions` → Closed.  All axiom-free, 4 theories GREEN.
+
+So the wall is now a concrete Rocq object — a premise `P` on the phantom
+(trajectory), with `P ⟹ residual` PROVEN.  **HONEST CAVEAT**: the `P` chosen
+here is the *next rung* of the graded `c + k·s` ladder (§6.4), so it is HARDER
+than the goal — this is a faithful *relocation* of the wall, not a step toward
+closing it.  The genuinely desirable `P` is a WIN-ORDER property (bounded
+inter-win gaps) — the one cont. 78 showed cannot be a win-COUNT summary; its
+reduction to the bound (strong induction + cap, `c_d(n) ≤ post-win + gap·s_d`)
+is the open harder step.  The reduction *machinery* is now in place to drop in
+any such `P` once its trajectory-level proof is found.
+
 **Update (2026-05-30, cont. 78) — PHANTOM-REDUCTION attempt: the phantom
 condition CANNOT be win-count-level (machine-checked); it must encode
 win-ORDER.**  Executed the "reduce to a condition on the phantom state" swing.

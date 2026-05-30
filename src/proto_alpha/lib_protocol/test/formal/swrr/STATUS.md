@@ -278,6 +278,22 @@ trajectory induction) walls as documented (per-tick preservation → "≤1 with
 irreducible win-order characterisation is unchanged.  Detail:
 `notes/DYNAMICAL_ATTACK.md` cont. 78.
 
+**cont. 79 (2026-05-30) — PHANTOM PREMISE wired into the reachable induction
+(axiom-free).**  `theories/SwrrSpec.v` gains an explicit reduction relocating
+the sole open Hypothesis `at_most_one_near2S0_inv` into a named trajectory
+premise: `at_most_one_near2S0_2s` (the c+2·s rung) +
+`at_most_one_near2S0_step_from_2s` (per-tick) +
+`at_most_one_near2S0_inv_from_phantom` (trajectory) +
+`credit_upper_bound_via_phantom` (`c < 2·S0` with the Hypothesis REPLACED by
+the explicit premise `∀ s, is_valid_cycle_entry s → at_most_one_near2S0_2s s`).
+`Check` confirms the discharged type carries that premise and NOT
+`at_most_one_near2S0_inv`; `Print Assumptions` Closed.  4 theories GREEN.
+HONEST: the chosen `P` (c+2·s) is the next rung of the graded `c+k·s` ladder
+(§6.4) — a faithful *relocation* of the wall, harder than the goal, not a
+closure; the desirable `P` is the win-ORDER bounded-gap condition (cont. 78,
+CE2-immune) whose reduction is the open harder step.  The reduction machinery
+now accepts any such `P`.  Detail: `notes/DYNAMICAL_ATTACK.md` cont. 79.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
