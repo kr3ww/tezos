@@ -2406,6 +2406,322 @@ Proof.
 Qed.
 
 (* =========================================================================
+   § 4.y''' — Sharp max-credit recurrence (cont. 84, directive step 1).
+
+   The EXACT form  M(n+1) = max(P1 − S0, P2)  where P1 ≥ P2 are the top two
+   augmented credits (c + s).  Sharper than [credit_tick_le_max_plus_stake]
+   (the ≤-form): it pins that the WINNER drops to exactly [P1 − S0] while the
+   losers keep their augmented credit, so the surviving maximum is the larger
+   of (winner-after) and (best loser).  This is the canonical substrate an
+   amortized / Lyapunov argument needs (the ≤-form loses the winner's drop).
+   AXIOM-FREE; does NOT use [at_most_one_near2S0_inv].
+   ========================================================================= *)
+
+(* [credit_increment] preserves well-formedness. *)
+Lemma wf_credit_increment : forall st,
+  wf_state st -> wf_state (credit_increment st).
+Proof.
+  intros st [Hnn [Hnd Hpos]]. split; [|split].
+  - unfold credit_increment. rewrite Forall_forall. intros d Hin.
+    apply in_map_iff in Hin. destruct Hin as [d0 [Heq Hin0]]. subst d. cbn.
+    rewrite Forall_forall in Hnn. apply Hnn; exact Hin0.
+  - rewrite credit_increment_d_ids. exact Hnd.
+  - rewrite credit_increment_total_stake. exact Hpos.
+Qed.
+
+(* [max_credit] is attained at the seed or at some list element. *)
+Lemma max_credit_aux_achieved : forall l acc,
+  max_credit_aux l acc = acc
+  \/ (exists d, In d l /\ d_credit d = max_credit_aux l acc).
+Proof.
+  induction l as [|h r IH]; intros acc; cbn [max_credit_aux].
+  - left; reflexivity.
+  - destruct (IH (Z.max acc (d_credit h))) as [Heq | [d [Hin Hd]]].
+    + destruct (Z.max_spec acc (d_credit h)) as [[_ Hmax] | [_ Hmax]].
+      * right. exists h. split; [left; reflexivity|].
+        rewrite Heq, Hmax. reflexivity.
+      * left. rewrite Heq, Hmax. reflexivity.
+    + right. exists d. split; [right; exact Hin | exact Hd].
+Qed.
+
+(* [max_credit] is attained by some element of a nonempty state. *)
+Lemma max_credit_in : forall st,
+  st <> [] -> exists d, In d st /\ d_credit d = max_credit st.
+Proof.
+  intros [|h r] Hne; [contradiction|]. clear Hne.
+  unfold max_credit.
+  destruct (max_credit_aux_achieved r (d_credit h)) as [Heq | [d [Hin Hd]]].
+  - exists h. split; [left; reflexivity | symmetry; exact Heq].
+  - exists d. split; [right; exact Hin | exact Hd].
+Qed.
+
+(* The winner's credit equals the state max ([P1] for [credit_increment st]). *)
+Lemma pick_winner_credit_eq_max : forall st0 w,
+  wf_state st0 ->
+  pick_winner st0 = Some w ->
+  exists d_w, In d_w st0 /\ d_id d_w = w /\ d_credit d_w = max_credit st0.
+Proof.
+  intros st0 w Hwf Hpw.
+  assert (Hne : st0 <> []) by (apply wf_state_nonempty; exact Hwf).
+  destruct (max_credit_in st0 Hne) as [dmax [Hmax_in Hmax_eq]].
+  destruct (pick_winner_max st0 w Hpw dmax Hmax_in)
+    as [d_w [Hd_w_in [Hd_w_id Hge]]].
+  exists d_w. split; [exact Hd_w_in | split; [exact Hd_w_id|]].
+  pose proof (in_le_max_credit st0 d_w Hd_w_in) as Hle.
+  rewrite <- Hmax_eq in Hle. lia.
+Qed.
+
+(* The losers of a tick: the incremented delegates whose id is not the winner. *)
+Definition losers_inc (st : state) (w : delegate) : state :=
+  filter (fun d => negb (Nat.eqb (d_id d) w)) (credit_increment st).
+
+Theorem tick_max_credit_recurrence : forall st w st',
+  wf_state st ->
+  tick st = Some (w, st') ->
+  (exists dl, In dl st /\ d_id dl <> w) ->
+  max_credit st'
+  = Z.max (max_credit (credit_increment st) - total_stake st)
+          (max_credit (losers_inc st w)).
+Proof.
+  intros st w st' Hwf Htick Hloser.
+  set (ci := credit_increment st).
+  assert (Hwf_ci : wf_state ci) by (apply wf_credit_increment; exact Hwf).
+  (* unfold tick: [w] is the pick_winner, [st'] is the deduct-map of [ci]. *)
+  unfold tick in Htick. fold ci in Htick.
+  destruct (pick_winner ci) as [winner|] eqn:Hpw; [|discriminate].
+  injection Htick as Hw Hst'. subst winner.
+  set (s_total := total_stake ci) in *.
+  assert (Hst_eq : s_total = total_stake st)
+    by (unfold s_total, ci; apply credit_increment_total_stake).
+  set (g := fun d => if Nat.eqb (d_id d) w then
+                       mkDelegateState (d_id d) (d_stake d) (d_credit d - s_total)
+                     else d).
+  (* [st'] as the [g]-map of [ci]. *)
+  assert (Hst'list : st' = map g ci) by (subst st'; reflexivity).
+  set (P1 := max_credit ci).
+  set (P2 := max_credit (losers_inc st w)).
+  (* winner element of [ci]: id = w, credit = P1. *)
+  destruct (pick_winner_credit_eq_max ci w Hwf_ci Hpw)
+    as [d_w [Hd_w_in [Hd_w_id Hd_w_cr]]].
+  (* st' nonempty. *)
+  assert (Hst'_ne : st' <> []).
+  { rewrite Hst'list. intro H. apply map_eq_nil in H.
+    apply (wf_state_nonempty ci Hwf_ci). exact H. }
+  (* a loser delegate survives into [losers_inc] and into [st']. *)
+  destruct Hloser as [dl0 [Hdl0_in Hdl0_ne]].
+  assert (Hdl_inc : In (mkDelegateState (d_id dl0) (d_stake dl0)
+                          (d_credit dl0 + d_stake dl0)) ci).
+  { unfold ci, credit_increment. apply in_map_iff.
+    exists dl0. split; [reflexivity | exact Hdl0_in]. }
+  assert (Hlosers_ne : losers_inc st w <> []).
+  { intro H. unfold losers_inc in H. fold ci in H.
+    assert (Hin : In (mkDelegateState (d_id dl0) (d_stake dl0)
+                        (d_credit dl0 + d_stake dl0))
+                     (filter (fun d => negb (Nat.eqb (d_id d) w)) ci)).
+    { apply filter_In. split; [exact Hdl_inc|].
+      cbn [d_id]. apply Bool.negb_true_iff. apply Nat.eqb_neq. exact Hdl0_ne. }
+    rewrite H in Hin. inversion Hin. }
+  (* ===== ≤ direction ===== *)
+  assert (Hle : max_credit st' <=
+                Z.max (P1 - total_stake st) P2).
+  { destruct (max_credit_in st' Hst'_ne) as [dm [Hdm_in Hdm_eq]].
+    rewrite <- Hdm_eq. rewrite Hst'list in Hdm_in.
+    apply in_map_iff in Hdm_in. destruct Hdm_in as [d_old [Hg_eq Hd_old_in]].
+    unfold g in Hg_eq.
+    destruct (Nat.eqb (d_id d_old) w) eqn:Hidw.
+    - (* winner branch: credit = d_old.credit − s_total ≤ P1 − s_total. *)
+      subst dm. cbn [d_credit].
+      pose proof (in_le_max_credit ci d_old Hd_old_in) as Hle1.
+      fold P1 in Hle1. rewrite <- Hst_eq. lia.
+    - (* loser branch: dm = d_old ∈ losers_inc, credit ≤ P2. *)
+      subst dm.
+      assert (Hd_old_loser : In d_old (losers_inc st w)).
+      { unfold losers_inc. fold ci. apply filter_In. split; [exact Hd_old_in|].
+        apply Bool.negb_true_iff. exact Hidw. }
+      pose proof (in_le_max_credit (losers_inc st w) d_old Hd_old_loser) as Hle2.
+      fold P2 in Hle2. lia. }
+  (* ===== ≥ direction ===== *)
+  assert (Hge : Z.max (P1 - total_stake st) P2 <= max_credit st').
+  { apply Z.max_lub.
+    - (* winner survives with credit P1 − s_total. *)
+      assert (Hgw_in : In (g d_w) st').
+      { rewrite Hst'list. apply in_map. exact Hd_w_in. }
+      assert (Hgw_cr : d_credit (g d_w) = P1 - total_stake st).
+      { unfold g. assert (Hwb : Nat.eqb (d_id d_w) w = true)
+          by (apply Nat.eqb_eq; exact Hd_w_id).
+        rewrite Hwb. cbn [d_credit]. rewrite Hd_w_cr. fold P1.
+        rewrite <- Hst_eq. reflexivity. }
+      pose proof (in_le_max_credit st' (g d_w) Hgw_in) as H.
+      rewrite Hgw_cr in H. exact H.
+    - (* the best loser survives unchanged. *)
+      destruct (max_credit_in (losers_inc st w) Hlosers_ne) as [dl [Hdl_in Hdl_eq]].
+      fold P2 in Hdl_eq.
+      assert (Hdl_ci : In dl ci /\ Nat.eqb (d_id dl) w = false).
+      { unfold losers_inc in Hdl_in. fold ci in Hdl_in.
+        apply filter_In in Hdl_in. destruct Hdl_in as [Hin Hneg].
+        split; [exact Hin | apply Bool.negb_true_iff in Hneg; exact Hneg]. }
+      destruct Hdl_ci as [Hdl_ci_in Hdl_idw].
+      assert (Hgdl : g dl = dl) by (unfold g; rewrite Hdl_idw; reflexivity).
+      assert (Hdl_st' : In dl st').
+      { rewrite Hst'list. rewrite <- Hgdl. apply in_map. exact Hdl_ci_in. }
+      pose proof (in_le_max_credit st' dl Hdl_st') as H.
+      rewrite Hdl_eq in H. exact H. }
+  fold P1 P2. lia.
+Qed.
+
+(* =========================================================================
+   § 4.y'''' — Driving the recurrence forward: the residual is EXACTLY
+   [at_most_one_near2S0] (cont. 84, directive steps 2–3 outcome).
+
+   Using the sharp recurrence  M(n+1) = max(P1 − S0, P2):
+     * the WINNER branch [P1 − S0 < 2·S0] is UNCONDITIONALLY FREE under
+       [max_stake_third_bound] and [M(n) < 2·S0]  ([max_credit_step_winner_free]).
+     * the LOSER branch [P2 < 2·S0] is therefore the SOLE residual; and
+       [P2 < 2·S0] is provably EQUIVALENT to [at_most_one_near2S0]
+       ([losers_below_iff_at_most_one]).
+
+   Hence (cont. 84 conclusion, machine-checked):  the one-tick preservation
+   of [c < 2·S0] from any [M(n) < 2·S0] state under the stake cap holds
+   IFF [at_most_one_near2S0] holds — there is NO weaker sufficient
+   condition.  This confirms in Rocq that the directive's gap / lag route
+   does not escape the [at_most_one_near2S0] wall: it is necessary, not
+   merely sufficient.  (The sufficiency direction is the pre-existing
+   [credit_upper_step]; the NECESSITY direction is new here, via the
+   sharp recurrence's loser branch.)  AXIOM-FREE.
+   ========================================================================= *)
+
+(* The augmented max [P1 = max(c + s)] obeys [3·P1 ≤ 3·M + S0] under the cap. *)
+Lemma max_credit_inc_3x : forall st,
+  wf_state st ->
+  max_stake_third_bound st ->
+  3 * max_credit (credit_increment st)
+  <= 3 * max_credit st + total_stake st.
+Proof.
+  intros st Hwf Hcap.
+  assert (Hci_ne : credit_increment st <> []).
+  { apply wf_state_nonempty. apply wf_credit_increment; exact Hwf. }
+  destruct (max_credit_in (credit_increment st) Hci_ne) as [e [He_in He_eq]].
+  unfold credit_increment in He_in. apply in_map_iff in He_in.
+  destruct He_in as [d0 [Hd0_eq Hd0_in]]. subst e. cbn [d_credit] in He_eq.
+  pose proof (in_le_max_credit st d0 Hd0_in) as Hc0.
+  unfold max_stake_third_bound in Hcap. rewrite Forall_forall in Hcap.
+  pose proof (Hcap d0 Hd0_in) as Hs0. cbn beta in Hs0.
+  rewrite <- He_eq. lia.
+Qed.
+
+(* WINNER branch is free: [P1 − S0 < 2·S0] under the cap and [M < 2·S0]. *)
+Lemma max_credit_step_winner_free : forall st,
+  wf_state st ->
+  max_stake_third_bound st ->
+  max_credit st < 2 * total_stake st ->
+  max_credit (credit_increment st) - total_stake st < 2 * total_stake st.
+Proof.
+  intros st Hwf Hcap Hlt.
+  assert (HS0 : total_stake st > 0) by (destruct Hwf as [_ [_ H]]; exact H).
+  pose proof (max_credit_inc_3x st Hwf Hcap) as H3. lia.
+Qed.
+
+(* The loser-max [P2 < 2·S0] is EQUIVALENT to [at_most_one_near2S0]. *)
+Lemma losers_below_iff_at_most_one : forall st w,
+  wf_state st ->
+  pick_winner (credit_increment st) = Some w ->
+  (max_credit (losers_inc st w) < 2 * total_stake st
+   <-> at_most_one_near2S0 st).
+Proof.
+  intros st w Hwf Hpw.
+  assert (Hwf_ci : wf_state (credit_increment st)) by (apply wf_credit_increment; exact Hwf).
+  split.
+  - (* P2 < 2·S0  ⟹  at_most_one_near2S0 *)
+    intros HP2 d1 d2 Hd1 Hd2 Haug1 Haug2.
+    (* any st-delegate with aug ≥ 2·S0 must have id = w (else it is a loser
+       with credit ≥ 2·S0, forcing P2 ≥ 2·S0). *)
+    assert (Hforce : forall d, In d st ->
+              2 * total_stake st <= d_credit d + d_stake d -> d_id d = w).
+    { intros d Hd Haug.
+      destruct (Nat.eq_dec (d_id d) w) as [He | Hne]; [exact He|].
+      exfalso.
+      assert (Hd_loser : In (mkDelegateState (d_id d) (d_stake d)
+                              (d_credit d + d_stake d)) (losers_inc st w)).
+      { unfold losers_inc. apply filter_In. split.
+        - unfold credit_increment. apply in_map_iff.
+          exists d. split; [reflexivity | exact Hd].
+        - cbn [d_id]. apply Bool.negb_true_iff. apply Nat.eqb_neq. exact Hne. }
+      pose proof (in_le_max_credit (losers_inc st w) _ Hd_loser) as Hle.
+      cbn [d_credit] in Hle. lia. }
+    rewrite (Hforce d1 Hd1 Haug1). rewrite (Hforce d2 Hd2 Haug2). reflexivity.
+  - (* at_most_one_near2S0  ⟹  P2 < 2·S0 *)
+    intros Hamo.
+    destruct (Z_lt_le_dec (max_credit (losers_inc st w)) (2 * total_stake st))
+      as [Hlt | Hge]; [exact Hlt|].
+    exfalso.
+    (* a loser attains P2 ≥ 2·S0 ... *)
+    assert (Hlosers_ne : losers_inc st w <> []).
+    { intro H. unfold losers_inc in H.
+      assert (Hmc : max_credit (losers_inc st w) = 0)
+        by (unfold losers_inc; rewrite H; reflexivity).
+      assert (HS0 : total_stake st > 0) by (destruct Hwf as [_ [_ Hp]]; exact Hp).
+      lia. }
+    destruct (max_credit_in (losers_inc st w) Hlosers_ne) as [dl [Hdl_in Hdl_eq]].
+    assert (Hdl_ci : In dl (credit_increment st) /\ Nat.eqb (d_id dl) w = false).
+    { unfold losers_inc in Hdl_in. apply filter_In in Hdl_in.
+      destruct Hdl_in as [Hin Hneg].
+      split; [exact Hin | apply Bool.negb_true_iff in Hneg; exact Hneg]. }
+    destruct Hdl_ci as [Hdl_ci_in Hdl_idw].
+    apply in_map_iff in Hdl_ci_in. destruct Hdl_ci_in as [d0 [Hd0_eq Hd0_in]].
+    (* ... and the winner attains P1 ≥ P2 ≥ 2·S0. *)
+    destruct (pick_winner_credit_eq_max (credit_increment st) w Hwf_ci Hpw)
+      as [dw [Hdw_in [Hdw_id Hdw_cr]]].
+    apply in_map_iff in Hdw_in. destruct Hdw_in as [dw0 [Hdw0_eq Hdw0_in]].
+    (* d0 and dw0 are distinct st-delegates, both with aug ≥ 2·S0. *)
+    assert (Haug_d0 : 2 * total_stake st <= d_credit d0 + d_stake d0).
+    { rewrite <- Hd0_eq in Hdl_eq. cbn [d_credit] in Hdl_eq. lia. }
+    assert (HP2_le_P1 : max_credit (losers_inc st w)
+                        <= max_credit (credit_increment st)).
+    { rewrite <- Hdl_eq. apply in_le_max_credit.
+      unfold credit_increment. apply in_map_iff. exists d0.
+      split; [exact Hd0_eq | exact Hd0_in]. }
+    assert (Haug_dw0 : 2 * total_stake st <= d_credit dw0 + d_stake dw0).
+    { rewrite <- Hdw0_eq in Hdw_cr. cbn [d_credit] in Hdw_cr. lia. }
+    assert (Hid_d0 : d_id d0 = d_id dl) by (rewrite <- Hd0_eq; reflexivity).
+    assert (Hid_dw0 : d_id dw0 = w)
+      by (rewrite <- Hdw0_eq in Hdw_id; cbn [d_id] in Hdw_id; exact Hdw_id).
+    pose proof (Hamo d0 dw0 Hd0_in Hdw0_in Haug_d0 Haug_dw0) as Heq.
+    rewrite Hid_dw0 in Heq. rewrite Hid_d0 in Heq.
+    apply Nat.eqb_neq in Hdl_idw. contradiction.
+Qed.
+
+(* The assembled outcome: one-tick [c < 2·S0] preservation holds IFF
+   [at_most_one_near2S0].  Sufficiency is the pre-existing [credit_upper_step];
+   this records the NECESSITY (and the clean [max_credit] form) via the sharp
+   recurrence — the directive's gap route cannot dodge this condition. *)
+Theorem max_credit_step_iff_at_most_one : forall st w st',
+  wf_state st ->
+  max_stake_third_bound st ->
+  tick st = Some (w, st') ->
+  (exists dl, In dl st /\ d_id dl <> w) ->
+  max_credit st < 2 * total_stake st ->
+  (max_credit st' < 2 * total_stake st' <-> at_most_one_near2S0 st).
+Proof.
+  intros st w st' Hwf Hcap Htick Hloser Hlt.
+  pose proof (tick_max_credit_recurrence st w st' Hwf Htick Hloser) as Hrec.
+  pose proof (tick_preserves_total_stake st w st' Htick) as Htot.
+  pose proof (max_credit_step_winner_free st Hwf Hcap Hlt) as Hfree.
+  (* recover that [w] is the pick_winner of [credit_increment st]. *)
+  assert (Hpw : pick_winner (credit_increment st) = Some w).
+  { unfold tick in Htick.
+    destruct (pick_winner (credit_increment st)) as [w0|] eqn:E; [|discriminate].
+    injection Htick as <- _. reflexivity. }
+  pose proof (losers_below_iff_at_most_one st w Hwf Hpw) as Hiff.
+  rewrite Htot, Hrec.
+  split.
+  - intros Hmax. apply Hiff.
+    apply Z.max_lub_lt_iff in Hmax. destruct Hmax as [_ HP2]. exact HP2.
+  - intros Hamo. apply Z.max_lub_lt.
+    + exact Hfree.
+    + apply Hiff. exact Hamo.
+Qed.
+
+(* =========================================================================
    § 4 Properties (continued): P1 proof.
 
    P1_proportionality and P3_dispersion were declared at §4 but their proofs

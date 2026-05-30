@@ -351,6 +351,27 @@ uniform `~1.23·S0` ceiling needs `max_stake_third`×cluster dynamics, open.
 `Print Assumptions` Closed for all new lemmas; 4 theories GREEN.  Detail:
 `notes/DYNAMICAL_ATTACK.md` cont. 82.
 
+**cont. 84 (2026-05-30) — sharp recurrence PROVEN; gap/lag route shown (in
+Rocq) to reduce EXACTLY to `at_most_one_near2S0`.**  Directive step 1 done:
+`tick_max_credit_recurrence` (`M(n+1) = Z.max (P1−S0) P2`, `P1 = max c+s`,
+`P2 = max c+s over losers`) — axiom-free, sharper than cont. 82's ≤-form
+(`credit_tick_le_max_plus_stake`), pins the winner's exact drop.  Steps 2–3
+driven forward: `max_credit_step_winner_free` (winner branch `P1−S0 < 2·S0`
+UNCONDITIONALLY free under the cap + `M<2·S0`, via `max_credit_inc_3x`
+`3·P1 ≤ 3·M+S0`); `losers_below_iff_at_most_one` (loser branch `P2 < 2·S0`
+⟺ `at_most_one_near2S0`); assembled `max_credit_step_iff_at_most_one`
+(`M(n)<2·S0` ⟹ `(M(n+1)<2·S0 ↔ at_most_one_near2S0)`).  **VERDICT: the
+directive's joint-bound route provably cannot escape `at_most_one_near2S0` —
+it is necessary-and-sufficient for per-tick closure (sufficiency =
+pre-existing `credit_upper_step`; cont. 84 adds NECESSITY via the loser
+branch).** Closing the prize still needs a trajectory-level discharge of
+`at_most_one_near2S0` for D≥6 (multi-session F-02 core, unchanged; CE3 kills
+per-tick induction).  New helpers: `wf_credit_increment`,
+`max_credit_aux_achieved`, `max_credit_in`, `pick_winner_credit_eq_max`,
+`losers_inc`.  All `Print Assumptions` Closed; `Check` carries only `order`;
+4 theories GREEN (full clean rebuild).  See `notes/DYNAMICAL_ATTACK.md`
+cont. 84.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

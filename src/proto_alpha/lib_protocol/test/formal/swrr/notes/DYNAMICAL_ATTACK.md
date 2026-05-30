@@ -51,6 +51,54 @@ close (no relocation theatre).
 
 ---
 
+**Update (2026-05-30, cont. 84) — directive executed in Rocq: step 1 (the
+sharp recurrence) PROVEN axiom-free; steps 2–3 DRIVEN forward and shown,
+machine-checked, to reduce EXACTLY to `at_most_one_near2S0` (necessity, not
+just sufficiency).  The gap/lag route provably does not escape the wall.**
+All in `theories/SwrrSpec.v`, AXIOM-FREE (`Print Assumptions` Closed; `Check`
+carries only `order`, NOT `at_most_one_near2S0_inv`/`R`/`credit_upper_bound`);
+4 theories GREEN (full clean rebuild).
+
+- **Directive step 1 DONE — `tick_max_credit_recurrence`.**  The EXACT form
+  `M(n+1) = Z.max (P1 − S0) P2`, where `P1 = max_credit (credit_increment st)`
+  (= max augmented credit `c+s`) and `P2 = max_credit (losers_inc st w)`
+  (= max `c+s` over non-winners).  Sharper than cont. 82's ≤-form
+  `credit_tick_le_max_plus_stake`: it PINS the winner's drop to exactly
+  `P1 − S0` while losers keep their `c+s`.  Supporting (new, axiom-free):
+  `wf_credit_increment`, `max_credit_aux_achieved`, `max_credit_in` (max is
+  attained), `pick_winner_credit_eq_max` (winner's credit = `P1`),
+  `losers_inc` def.  This is the canonical substrate any amortized/Lyapunov
+  argument needs.
+
+- **Directive steps 2–3 — the route COLLAPSES onto `at_most_one_near2S0`,
+  PROVEN in Rocq.**  Pushed the recurrence toward `M < 2·S0`:
+  * `max_credit_step_winner_free` — the WINNER branch `P1 − S0 < 2·S0` is
+    UNCONDITIONALLY FREE under `max_stake_third_bound` + `M(n) < 2·S0` (via
+    `max_credit_inc_3x`: `3·P1 ≤ 3·M + S0`, the integer ×3 form of
+    `P1 ≤ M + S0/3`).  No reachability needed.
+  * `losers_below_iff_at_most_one` — the LOSER branch `P2 < 2·S0` is provably
+    EQUIVALENT to `at_most_one_near2S0 st`.  (→ any delegate with `c+s ≥ 2·S0`
+    that is not the winner forces `P2 ≥ 2·S0`; ← if `P2 ≥ 2·S0` a loser AND the
+    winner both sit at `c+s ≥ 2·S0`, two distinct near-2·S0 delegates.)
+  * `max_credit_step_iff_at_most_one` — assembled:
+    `M(n) < 2·S0` (+cap, +tick, +loser-exists)  ⟹
+    `(M(n+1) < 2·S0  ↔  at_most_one_near2S0 st)`.
+
+- **VERDICT (machine-checked, answers "are you sure?"): YES.**  The directive's
+  step-3 "joint bound on `c_i(m)` and `g·s_i`" cannot dodge the wall — driven
+  through the sharp recurrence, one-tick preservation of `c < 2·S0` holds IFF
+  `at_most_one_near2S0`.  The pre-existing `credit_upper_step` is the
+  SUFFICIENCY half; cont. 84 adds the NECESSITY half (loser branch = P2 = the
+  second-highest `c+s`).  So `at_most_one_near2S0` is necessary-AND-sufficient
+  for per-tick closure — there is NO weaker per-tick condition, and no
+  per-delegate gap induction reaches `< 2·S0` (it stalls at `< 2·S0 + s_i`,
+  consistent with cont. 82/83).  Closing the prize requires a genuinely
+  TRAJECTORY-LEVEL discharge of `at_most_one_near2S0` for D ≥ 6 (not per-tick;
+  CE3 kills single-state tick-induction) — the documented multi-session F-02
+  research core, UNCHANGED.  Substrate (sharp recurrence) now in place for it.
+
+---
+
 **Update (2026-05-30, cont. 83) — D-uniform cluster bound: NOT elementary;
 this IS the research wall (cluster-size framing refuted).**  Analysis turn
 (checks via `Compute` on real model defs; no Rocq changes — refusing to add
