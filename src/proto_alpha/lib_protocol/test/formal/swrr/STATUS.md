@@ -330,6 +330,27 @@ discharging `bounded_gap` itself on reachable states (the win-order
 reachability characterisation, §6.10).  Detail: `notes/DYNAMICAL_ATTACK.md`
 cont. 81.
 
+**cont. 82 (2026-05-30) — `bounded_gap (gap_for)` FALSE; coupled candidates
+killed; M-drift substrate formalised (axiom-free).**  Model-`Compute` CE (D=2,
+stakes `[2,3]`, S0=5) shows the concrete cont. 81 premise `bounded_gap
+st_entry (gap_for st_entry)` is FALSE on reachable clean entries: `⌊S0/s⌋` is
+the AVERAGE inter-win gap, the max gap exceeds it, and the cont. 81 cap forces
+`G ≤ ⌊S0/s⌋`, so NO uniform gap function is both true on reachable states and
+sufficient for 2·S0.  cont. 81 stands as a sound CONDITIONAL reduction; the
+premise is unattainable.  Reframe (already mechanised via
+`nemkovych_structural_relation`): `c_i = deficit_i·S0` — the Pfair lag pair.
+Coupled candidate `c_top+c_2nd ≤ S0` (would be sufficient) also FALSE
+(`[4,1×8]` S0=12 → two delegates at 0.83·S0 / 0.75·S0).  Target re-localised to
+`at_most_one_near2S0` (2·S0 threshold; the cont. 66-80 wall; not statically
+inductive, CE3).  Added axiom-free M-drift substrate to SwrrSpec.v §4.y'':
+`winner_within_max_stake_of_max`, `max_credit` + `in_le_max_credit`,
+`credit_tick_le_max_plus_stake` (per-tick growth `c_d'(st') ≤ M(st)+s_d'`).
+OBSTRUCTION documented: M is not monotone-decreasing-when-large (near-max
+non-winners lift it); the sum-based cluster-size bound is D-dependent — the
+uniform `~1.23·S0` ceiling needs `max_stake_third`×cluster dynamics, open.
+`Print Assumptions` Closed for all new lemmas; 4 theories GREEN.  Detail:
+`notes/DYNAMICAL_ATTACK.md` cont. 82.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

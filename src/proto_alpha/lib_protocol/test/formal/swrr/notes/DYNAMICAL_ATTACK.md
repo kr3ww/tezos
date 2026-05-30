@@ -1,5 +1,55 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 82) — `bounded_gap (gap_for)` is FALSE; two coupled
+candidates killed; target re-localised to `at_most_one_near2S0`; M-drift
+substrate formalised.**  CE checks via `Compute` on the real model defs (NOT a
+reimpl); M-drift substrate lemmas added to SwrrSpec.v (axiom-free).
+
+- **`bounded_gap st_entry (gap_for st_entry)` is FALSE on reachable clean
+  entries.**  Model-checked CE: D=2, stakes `[2,3]`, S0=5, lowest-id order.
+  Winners (period 5) `[1,0,1,0,1]`; delegate 0 (s=2, `gap_for=⌊5/2⌋=2`) has
+  inter-win gaps alternating 2,3 — `winners_at 2 (state_at_step 4 entry)
+  = [1;1]`, so it does NOT win within its gap.  `⌊S0/s_i⌋` is the AVERAGE gap;
+  the MAX gap exceeds it.  The cont. 81 reduction needs the cap `G·s_i ≤ S0`
+  (gap ≤ ⌊S0/s_i⌋), and ⌊S0/s_i⌋ is already the largest G the cap allows — so
+  NO uniform gap function is both true on reachable states AND yields 2·S0.
+  The cont. 81 theorem stands as a sound *conditional* reduction, but its
+  concrete premise is unattainable.  (Gap·s and the credit-at-last-win are
+  anti-correlated — in the CE the gap is 3 yet max |c| is only 0.4·S0.)
+
+- **The reframe (clarifying, true, already mechanised via
+  `nemkovych_structural_relation` + clean entry):**  `c_i(n) = n·s_i −
+  w_i(n)·S0 = deficit_i(n)·S0`.  Credit IS the win-deficit.  Goal `c < 2·S0`
+  = "never > 2 wins behind"; proven `credit_lower_bound` (`c > −S0`) = "never
+  > 1 win ahead".  This is the Pfair lag pair (cont. 77 literature).
+
+- **Coupled candidate `c_top + c_2nd ≤ S0` (would be SUFFICIENT with
+  `c_2nd > −S0`): FALSE.**  Model-checked: profile `[4,1×8]` S0=12 reaches
+  `c_top=0.83·S0`, `c_2nd=0.75·S0`, sum `1.50·S0`; `[1,3,9,9,5]` S0=27 → sum
+  `1.26·S0`.  TWO delegates can sit near `S0` simultaneously.  Any
+  threshold-`S0` pairwise coupling is dead.
+
+- **Target re-localised:** the coupled invariant is exactly
+  `at_most_one_near2S0` (≤1 delegate with `c+s ≥ 2·S0`), at the 2·S0
+  threshold — empirically true (proto near-2S0 count 0), NOT statically
+  tick-inductive (CE3, cont. 69).  The simple shortcuts provably don't exist.
+
+- **M-drift framework FORMALISED (axiom-free substrate, SwrrSpec.v §4.y'').**
+  `winner_within_max_stake_of_max` (winner's `c+s` dominates every delegate's
+  `c+s`, so `c_w ≥ M − s_w`; corollary of `tick_winner_increment_ge`),
+  `max_credit` + `in_le_max_credit`, and the per-tick growth step
+  `credit_tick_le_max_plus_stake` (`c_d'(st') ≤ M(st) + s_d'`; the winner is
+  lower by S0).  `Print Assumptions` Closed for all; 4 theories GREEN.
+  **OBSTRUCTION (documented in-file):** `M` is NOT monotone-decreasing-when-
+  large — a near-max NON-winner keeps its credit and gains `s_d`, lifting `M`
+  even on a tick where the old max won and dropped.  `M` only subsides once the
+  whole near-max *cluster* is served.  Bounding `M` needs a cluster-size bound;
+  the natural one from `sum_credits=0` + `credit_lower_bound` (`c>−S0`) gives
+  only `k < D·S0/M` — **D-dependent** (the "sum-potentials are O(D)" wall,
+  cont. 69).  The uniform `~1.23·S0` ceiling must come from `max_stake_third`
+  interacting with the cluster dynamics (Pfair/EPDF lag analysis, cont. 77
+  literature), not from sum-counting.  This is the genuinely open step.
+
 **Update (2026-05-30, cont. 81) — `bounded_gap ⟹ c < 2·S0` DISCHARGED
 (axiom-free).**  The cont. 80 assembly skeleton is complete.  New in
 `theories/SwrrSpec.v`:

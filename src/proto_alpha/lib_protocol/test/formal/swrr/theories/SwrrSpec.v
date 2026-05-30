@@ -2301,6 +2301,111 @@ Proof.
 Qed.
 
 (* =========================================================================
+   § 4.y'' — M-drift framework (cont. 82, START; obstruction identified).
+
+   After cont. 82 showed the concrete [bounded_gap (gap_for)] premise is FALSE
+   (the max inter-win gap exceeds ⌊S0/s⌋) and the pairwise [c_top + c_2nd ≤ S0]
+   coupling is also FALSE (two delegates can sit near S0 at once), the target
+   is back to the trajectory invariant [at_most_one_near2S0].  This block lays
+   the substrate for a Lyapunov attack on the maximum credit
+   [M(st) = max_i c_i].
+
+   PROVEN here, axiom-free:
+     * [winner_within_max_stake_of_max] — the winner's (c + s) dominates every
+       delegate's (c + s); hence the winner's credit is within [max_stake] of
+       the global max ([c_w ≥ M − s_w]).  (Corollary of
+       [tick_winner_increment_ge].)
+     * [credit_tick_le_max_plus_stake] — the per-tick growth step: every
+       post-tick credit is ≤ [M(st) + its own stake] (the winner is even
+       lower, by S0).  So [M] grows by ≤ max_stake (≤ S0/3 under the cap) per
+       tick, and the winner drops by S0 − s_w ≥ 2·S0/3.
+
+   THE OBSTRUCTION (why this does NOT yet close [M < 2·S0]).  [M] is NOT
+   monotone-decreasing-when-large: a near-max NON-winner [d] (with
+   c_d + s_d just below the winner's) keeps its credit and gains s_d, so it can
+   LIFT M by up to its stake even on a tick where the previous max delegate
+   won and dropped.  M only subsides once the whole near-max *cluster* has been
+   served (each member wins once, dropping ~S0).  Bounding M therefore needs an
+   AMORTIZED / cluster argument: bound the cluster size from [sum_credits = 0]
+   (proven) + [credit_lower_bound] ([c > −S0], proven) — at most ~? delegates
+   can be within S0 of the top before their negative-credit counterparts would
+   violate the sum.  That cluster-size bound is the open step; the substrate
+   below is what it builds on.
+   ========================================================================= *)
+
+Fixpoint max_credit_aux (l : list delegate_state) (acc : Z) : Z :=
+  match l with
+  | [] => acc
+  | d :: r => max_credit_aux r (Z.max acc (d_credit d))
+  end.
+
+Definition max_credit (st : state) : Z :=
+  match st with
+  | [] => 0
+  | d :: r => max_credit_aux r (d_credit d)
+  end.
+
+Lemma max_credit_aux_ge_acc : forall l acc, acc <= max_credit_aux l acc.
+Proof.
+  induction l as [|d r IH]; intros acc; cbn; [lia|].
+  eapply Z.le_trans; [apply Z.le_max_l | apply IH].
+Qed.
+
+Lemma in_le_max_credit_aux : forall l d acc,
+  In d l -> d_credit d <= max_credit_aux l acc.
+Proof.
+  induction l as [|h r IH]; intros d acc Hin; [contradiction|].
+  cbn in Hin. cbn [max_credit_aux]. destruct Hin as [->|Hin].
+  - eapply Z.le_trans; [apply Z.le_max_r | apply max_credit_aux_ge_acc].
+  - apply IH; exact Hin.
+Qed.
+
+(* Every credit is bounded by [max_credit]. *)
+Lemma in_le_max_credit : forall st d,
+  In d st -> d_credit d <= max_credit st.
+Proof.
+  intros [|h r] d Hin; [contradiction|].
+  cbn in Hin. unfold max_credit. destruct Hin as [->|Hin].
+  - apply max_credit_aux_ge_acc.
+  - apply in_le_max_credit_aux; exact Hin.
+Qed.
+
+(* The winner's credit is within its own stake of the global max credit:
+   for every delegate [e], [c_e − s_w ≤ c_w].  (Winner dominates c + s.) *)
+Lemma winner_within_max_stake_of_max :
+  forall st w st' d_w,
+  wf_state st ->
+  tick st = Some (w, st') ->
+  In d_w st -> d_id d_w = w ->
+  forall e, In e st -> d_credit e - d_stake d_w <= d_credit d_w.
+Proof.
+  intros st w st' d_w Hwf Htick Hin_w Hid_w e He.
+  pose proof (tick_winner_increment_ge st w st' Hwf Htick d_w Hin_w Hid_w e He)
+    as Hge.
+  assert (Hse : 0 <= d_stake e).
+  { destruct Hwf as [Hnn _]. rewrite Forall_forall in Hnn. apply Hnn; exact He. }
+  lia.
+Qed.
+
+(* M-drift growth step: one tick lifts any credit by at most its own stake
+   above the pre-tick max [M(st)] (the winner is lower still, by S0). *)
+Lemma credit_tick_le_max_plus_stake :
+  forall st w st' d',
+  wf_state st ->
+  tick st = Some (w, st') ->
+  In d' st' ->
+  d_credit d' <= max_credit st + d_stake d'.
+Proof.
+  intros st w st' d' Hwf Htick Hin'.
+  destruct (tick_state_correspondence st w st' d' Htick Hin')
+    as [d_old [Hin_old [_ [Hstk Hcr]]]].
+  pose proof (in_le_max_credit st d_old Hin_old) as Hmax.
+  assert (HS0 : total_stake st > 0) by (destruct Hwf as [_ [_ H]]; exact H).
+  rewrite Hcr, Hstk.
+  destruct (Nat.eqb (d_id d_old) w); lia.
+Qed.
+
+(* =========================================================================
    § 4 Properties (continued): P1 proof.
 
    P1_proportionality and P3_dispersion were declared at §4 but their proofs
