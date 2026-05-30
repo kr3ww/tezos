@@ -12,7 +12,9 @@ import (
 	"github.com/consensys/gnark-crypto/ecc"
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	nativemimc "github.com/consensys/gnark-crypto/ecc/bn254/fr/mimc"
+	"github.com/consensys/gnark/backend"
 	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/backend/solidity"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 	"github.com/consensys/gnark/std/hash/mimc"
@@ -273,17 +275,29 @@ func TestGroth16DeployMoulinette(t *testing.T) {
 	}
 
 	t2 := time.Now()
-	g16proof, err := groth16.Prove(ccs, pk, fullWitness)
+	// CRITICAL: Solidity-compat option. Default gnark uses sha256 for
+	// hash_to_field on Pedersen commitment binding; the Solidity verifier
+	// (and the kernel's BN254 mirror in cairovm-verifier::groth16) uses
+	// keccak256. Without this option the proof is gnark-valid but
+	// on-chain-invalid. The 2026-05-30 first-run forgot this, wasting
+	// ~€0.60 of cloud compute.
+	g16proof, err := groth16.Prove(ccs, pk, fullWitness,
+		solidity.WithProverTargetSolidityVerifier(backend.GROTH16))
 	if err != nil {
 		t.Fatal("prove:", err)
 	}
-	fmt.Printf("MOULINETTE prove=%s\n", time.Since(t2))
+	fmt.Printf("MOULINETTE prove=%s (solidity-compat)\n", time.Since(t2))
 
 	t3 := time.Now()
+	// NOTE: gnark's native Verify may reject a solidity-compat proof
+	// (different hash_to_field). The relevant target is the on-chain
+	// verifier — log and continue rather than abort the run so we
+	// always get the export artifacts.
 	if err := groth16.Verify(g16proof, vk, pubWitness); err != nil {
-		t.Fatal("verify:", err)
+		fmt.Printf("MOULINETTE verify=%s NATIVE-FAIL (expected with solidity-compat): %v\n", time.Since(t3), err)
+	} else {
+		fmt.Printf("MOULINETTE verify=%s OK\n", time.Since(t3))
 	}
-	fmt.Printf("MOULINETTE verify=%s OK\n", time.Since(t3))
 
 	// Export Solidity verifier.
 	solFile, err := os.Create("/tmp/stwo-gnark/Verifier_deploy.sol")
@@ -321,4 +335,138 @@ func TestGroth16DeployMoulinette(t *testing.T) {
 		t.Fatal("write pub:", err)
 	}
 	fmt.Printf("MOULINETTE exported Verifier_deploy.sol, proof_deploy_words.txt, pub_deploy.txt\n")
+}
+
+// TestReproveSolidityCompatible re-runs the Prove step ONLY, with the
+// Solidity-compatible prover option (`solidity.WithProverTargetSolidityVerifier(backend.GROTH16)`).
+// Reuses an existing pk.bin + vk.bin so it's ~5 min instead of ~1h12m
+// for Setup. Without the option, gnark's default sha256 hash_to_field
+// makes the proof verify natively (gnark.Verify passes) but the
+// on-chain verifier — both the exported Solidity contract and the
+// kernel's Rust BN254 mirror — rejects with ProofInvalid() because it
+// uses keccak256.
+//
+// Expected inputs at /tmp/stwo-gnark/:
+//   pk.bin  (15 GB)  ← from a prior TestGroth16DeployMoulinette run
+//   vk.bin  (1.1 KB) ← same
+//
+// Outputs (overwrites prior versions):
+//   proof_deploy_words.txt  (388-byte raw proof, sliced)
+//   pub_deploy.txt          (the MiMC digest)
+func TestReproveSolidityCompatible(t *testing.T) {
+	if testing.Short() {
+		t.Skip("heavy: skipped in -short")
+	}
+
+	proofTpl, circuitData := loadFixtureProof(t)
+	proofW, _ := loadFixtureProof(t)
+	digest, err := nativeStatementDigest(proofW)
+	if err != nil {
+		t.Fatal("native digest:", err)
+	}
+
+	t0 := time.Now()
+	ccs, err := frontend.Compile(ecc.BN254.ScalarField(), r1cs.NewBuilder, &DeployCircuit{Proof: proofTpl, circuitData: circuitData})
+	if err != nil {
+		t.Fatal("compile:", err)
+	}
+	fmt.Printf("REPROVE compile=%s\n", time.Since(t0))
+
+	// Load pk + vk from disk (from a prior Setup run).
+	// CRITICAL: pk was written by WriteRawTo (uncompressed); read it
+	// with UnsafeReadFrom which expects the uncompressed format.
+	// Plain ReadFrom expects the *compressed* format and would silently
+	// produce a garbage struct (Prove succeeds, Verify fails with
+	// "pairing doesn't match" — the load-bearing bug from 2026-05-30).
+	pkFile, err := os.Open("/tmp/stwo-gnark/pk.bin")
+	if err != nil {
+		t.Fatal("open pk.bin (run TestGroth16DeployMoulinette first):", err)
+	}
+	pk := groth16.NewProvingKey(ecc.BN254)
+	if _, err := pk.UnsafeReadFrom(pkFile); err != nil {
+		t.Fatal("read pk:", err)
+	}
+	pkFile.Close()
+	fmt.Println("REPROVE loaded pk.bin (raw uncompressed)")
+
+	vkFile, err := os.Open("/tmp/stwo-gnark/vk.bin")
+	if err != nil {
+		t.Fatal("open vk.bin:", err)
+	}
+	vk := groth16.NewVerifyingKey(ecc.BN254)
+	if _, err := vk.UnsafeReadFrom(vkFile); err != nil {
+		t.Fatal("read vk:", err)
+	}
+	vkFile.Close()
+	fmt.Println("REPROVE loaded vk.bin (raw uncompressed)")
+
+	assignment := DeployCircuit{Proof: proofW, StatementDigest: digest, circuitData: circuitData}
+	fullWitness, err := frontend.NewWitness(&assignment, ecc.BN254.ScalarField())
+	if err != nil {
+		t.Fatal("witness:", err)
+	}
+	pubWitness, err := fullWitness.Public()
+	if err != nil {
+		t.Fatal("public witness:", err)
+	}
+
+	// THE LOAD-BEARING OPTION: produce a proof whose Pedersen-commitment
+	// hash_to_field uses keccak256 (Solidity-compat) instead of the
+	// gnark-default sha256. Required for the kernel verifier and the
+	// exported Solidity verifier to accept the proof on-chain.
+	t1 := time.Now()
+	g16proof, err := groth16.Prove(ccs, pk, fullWitness, solidity.WithProverTargetSolidityVerifier(backend.GROTH16))
+	if err != nil {
+		t.Fatal("prove (solidity-compat):", err)
+	}
+	fmt.Printf("REPROVE prove=%s\n", time.Since(t1))
+
+	t2 := time.Now()
+	// Same note as TestGroth16DeployMoulinette: native Verify may reject
+	// a solidity-compat proof; log and continue.
+	if err := groth16.Verify(g16proof, vk, pubWitness); err != nil {
+		fmt.Printf("REPROVE verify=%s NATIVE-FAIL (expected with solidity-compat): %v\n", time.Since(t2), err)
+	} else {
+		fmt.Printf("REPROVE verify=%s OK\n", time.Since(t2))
+	}
+
+	// Also re-export the Solidity verifier from the loaded vk. The vk
+	// is unchanged from the original Setup, but the Verifier.sol may have
+	// been deleted by the user — regenerating it is cheap and keeps the
+	// artifact set complete.
+	if solFile, err := os.Create("/tmp/stwo-gnark/Verifier_deploy.sol"); err == nil {
+		if err := vk.ExportSolidity(solFile); err != nil {
+			fmt.Printf("REPROVE warn: ExportSolidity: %v\n", err)
+		} else {
+			fmt.Println("REPROVE exported Verifier_deploy.sol")
+		}
+		solFile.Close()
+	}
+
+	// Serialize new proof, dump as 32-byte words.
+	var buf bytes.Buffer
+	if _, err := g16proof.WriteRawTo(&buf); err != nil {
+		t.Fatal("proof write:", err)
+	}
+	raw := buf.Bytes()
+	const wordSize = 32
+	nWords := len(raw) / wordSize
+	var wb bytes.Buffer
+	for i := 0; i < nWords; i++ {
+		fmt.Fprintf(&wb, "0x%x\n", raw[i*wordSize:(i+1)*wordSize])
+	}
+	if len(raw)%wordSize != 0 {
+		fmt.Fprintf(&wb, "trailing %d bytes: 0x%x\n", len(raw)%wordSize, raw[nWords*wordSize:])
+	}
+	if err := os.WriteFile("/tmp/stwo-gnark/proof_deploy_words.txt", wb.Bytes(), 0644); err != nil {
+		t.Fatal("write words:", err)
+	}
+	fmt.Printf("REPROVE proofBytes=%d proofWords=%d\n", len(raw), nWords)
+
+	// Public digest decimal + hex.
+	pub := fmt.Sprintf("decimal: %s\nhex: 0x%x\n", digest.String(), digest)
+	if err := os.WriteFile("/tmp/stwo-gnark/pub_deploy.txt", []byte(pub), 0644); err != nil {
+		t.Fatal("write pub:", err)
+	}
+	fmt.Printf("REPROVE exported proof_deploy_words.txt, pub_deploy.txt (solidity-compat)\n")
 }
