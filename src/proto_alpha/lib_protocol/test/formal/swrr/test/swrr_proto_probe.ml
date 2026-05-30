@@ -47,7 +47,6 @@ swrr_proto_probe.exe
 
 open Protocol
 open Tezos_alpha_test_helpers
-
 module FA = Environment.FallbackArray
 
 let wrap = Environment.wrap_tzresult
@@ -119,6 +118,25 @@ let distributions max_delegates =
   in
   random @ structured @ extra
 
+(* mainnet-SHAPE distributions: skewed (power-law-ish), cap-satisfying, S0 near
+   the full period.  Stands in for the TzKT bakingPower distribution within the
+   ≤ [max_delegates] bootstrap-delegate budget (mainnet's top baker is ~10% of
+   S0, well under the 1/3 cap; these keep the same flat-tailed shape).  Retires
+   the [mainnet_sweep.ml] reimpl screen — measured here on the real proto. *)
+let mainnet_shapes max_delegates =
+  List.filter
+    (fun s -> List.length s <= max_delegates && cap_ok s)
+    [
+      [10; 15; 20; 25; 30; 40; 50; 60];
+      (* S0=250, top 24%   *)
+      [20; 20; 25; 30; 35; 40; 40; 40];
+      (* S0=250, top 16%, flat mid-band *)
+      [4; 4; 5; 6; 7; 9; 11; 14];
+      (* S0=60,  top 23%   *)
+      [8; 12; 16; 20; 28; 36; 44; 56];
+      (* S0=220, top 25%   *)
+    ]
+
 (* ---- per-distribution proto run + orbit reconstruction ---- *)
 
 type agg = {
@@ -131,6 +149,23 @@ type agg = {
   mutable recon_mismatches : int;
   mutable witness_above_s0 : (int list * int) option; (* (stakes, count) *)
   mutable witness_ceiling : (int list * float) option;
+  (* ---- R-pillar (cont. 75): win-count / periodicity ---- *)
+  mutable sup_disc : float;
+      (* sup over (n,d) of |k_d(n) − n·w_d|, the balanced-words discrepancy.
+         Equal to [sup_ceiling] by Nemkovych (clean genesis) — reported in the
+         win-count coordinate of the live §6.10/§6.12 proof route, and as a
+         cross-check on the orbit reconstruction. *)
+  mutable sup_deficit : float;
+      (* sup (n·w_d − k_d) = sup c_d/S0: most under-served (positive credit).
+         This is the one-sided quantity the 2·S0 Hypothesis bounds. *)
+  mutable sup_surplus : float;
+      (* sup (k_d − n·w_d) = sup −c_d/S0: most over-served (negative credit). *)
+  mutable periodicity_checks : int;
+  mutable periodicity_violations : int;
+      (* state(S0) = genesis (all credits 0) ⟺ every d won exactly s_d times in
+         the first S0 ticks ⟺ orbit period P divides S0.  Violations = 0
+         confirms P = S0 on the proto orbit (§6.10 table, F-06). *)
+  mutable witness_deficit : (int list * float) option;
 }
 
 let fresh_agg () =
@@ -144,6 +179,12 @@ let fresh_agg () =
     recon_mismatches = 0;
     witness_above_s0 = None;
     witness_ceiling = None;
+    sup_disc = 0.;
+    sup_deficit = neg_infinity;
+    sup_surplus = neg_infinity;
+    periodicity_checks = 0;
+    periodicity_violations = 0;
+    witness_deficit = None;
   }
 
 (* reconstruct the orbit from proto's win sequence [wins] (delegate index per
@@ -163,12 +204,19 @@ let analyse_orbit agg ~stakes ~(wins : int array) =
       let c = (n * s.(i)) - (k.(i) * s0) in
       let absc = float_of_int (abs c) /. s0f in
       if absc > !ceiling then ceiling := absc ;
+      (* R-pillar: win-count discrepancy |k_d(n) − n·w_d| = |c_d|/S0, and its
+         signed one-sided halves (deficit = c/S0, surplus = −c/S0). *)
+      let signed = float_of_int c /. s0f in
+      if absc > agg.sup_disc then agg.sup_disc <- absc ;
+      if signed > agg.sup_deficit then (
+        agg.sup_deficit <- signed ;
+        agg.witness_deficit <- Some (stakes, signed)) ;
+      if -.signed > agg.sup_surplus then agg.sup_surplus <- -.signed ;
       let prio = c + s.(i) in
       let pr = float_of_int prio /. s0f in
-      if pr > !a1 then begin
+      if pr > !a1 then (
         a2 := !a1 ;
-        a1 := pr
-      end
+        a1 := pr)
       else if pr > !a2 then a2 := pr ;
       if prio >= s0 then incr above_s0 ;
       if prio >= 2 * s0 then incr above_2s0
@@ -176,12 +224,11 @@ let analyse_orbit agg ~stakes ~(wins : int array) =
     if !ceiling > agg.sup_ceiling then agg.sup_ceiling <- !ceiling ;
     if !a1 > agg.sup_a1 then agg.sup_a1 <- !a1 ;
     if !a2 > agg.sup_a2 then agg.sup_a2 <- !a2 ;
-    if !above_s0 > agg.max_above_s0 then begin
+    if !above_s0 > agg.max_above_s0 then (
       agg.max_above_s0 <- !above_s0 ;
-      agg.witness_above_s0 <- Some (stakes, !above_s0)
-    end ;
+      agg.witness_above_s0 <- Some (stakes, !above_s0)) ;
     if !above_2s0 > agg.max_above_2s0 then agg.max_above_2s0 <- !above_2s0 ;
-    if !ceiling > (match agg.witness_ceiling with Some (_, c) -> c | None -> 0.)
+    if !ceiling > match agg.witness_ceiling with Some (_, c) -> c | None -> 0.
     then agg.witness_ceiling <- Some (stakes, !ceiling)
   in
   (* n = 0 state (all credits 0) then advance *)
@@ -191,6 +238,22 @@ let analyse_orbit agg ~stakes ~(wins : int array) =
     if w >= 0 && w < d then k.(w) <- k.(w) + 1 ;
     eval_n (n + 1)
   done ;
+  (* R-pillar: periodicity P = S0.  state(S0) = genesis  ⟺  c_d(S0) = 0 ∀d
+     ⟺  every d won exactly s_d times in the first S0 ticks.  Checkable since
+     S0 ≤ r (cap_ok: s0 ≤ r_blocks). *)
+  if s0 <= r then (
+    let k_s0 = Array.make d 0 in
+    for n = 0 to s0 - 1 do
+      let w = wins.(n) in
+      if w >= 0 && w < d then k_s0.(w) <- k_s0.(w) + 1
+    done ;
+    agg.periodicity_checks <- agg.periodicity_checks + 1 ;
+    let returns_to_genesis = ref true in
+    for i = 0 to d - 1 do
+      if k_s0.(i) <> s.(i) then returns_to_genesis := false
+    done ;
+    if not !returns_to_genesis then
+      agg.periodicity_violations <- agg.periodicity_violations + 1) ;
   (* return reconstructed final credit per delegate index for the self-check *)
   Array.init d (fun i -> (r * s.(i)) - (k.(i) * s0))
 
@@ -200,15 +263,20 @@ let run () =
   let open Lwt_result_syntax in
   let constants = probe_constants () in
   let n_delegates = 8 in
-  let* block, _contracts = Context.init_with_constants_n constants n_delegates in
+  let* block, _contracts =
+    Context.init_with_constants_n constants n_delegates
+  in
   let constants = block.constants in
   let r = Int32.to_int constants.blocks_per_cycle in
   let* alpha_ctxt = Block.get_alpha_ctxt block in
   let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
   (* delegate pkhs in storage *)
   let*! known_pkhs =
-    Storage.Delegates.fold raw_ctxt ~order:`Undefined ~init:[] ~f:(fun pkh acc ->
-        Lwt.return (pkh :: acc))
+    Storage.Delegates.fold
+      raw_ctxt
+      ~order:`Undefined
+      ~init:[]
+      ~f:(fun pkh acc -> Lwt.return (pkh :: acc))
   in
   let pkhs = Array.of_list known_pkhs in
   let n_real = Array.length pkhs in
@@ -229,89 +297,135 @@ let run () =
       pkhs ;
     !r
   in
-  let agg = fresh_agg () in
-  let dists = distributions n_real in
   (* one proto call per distribution; fresh cycle each time to avoid the
-     Selected_bakers init-collision *)
+     [Selected_bakers] init-collision.  [rev] reverses the [stakes_pk] order
+     fed to the sampler: proto's real order is storage-iteration order (the
+     cons-reversal of [get_stakes] at [delegate_sampler.ml:382]), so neither
+     ascending nor descending is canonical — running both BRACKETS the
+     tie-resolution under proto's internal move-to-front and shows the bound is
+     order-insensitive (retires the ordering caveat of cont. 74). *)
+  let run_one ~agg ~rev (ctxt, cyc_off) stakes0 =
+    let stakes = if rev then List.rev stakes0 else stakes0 in
+    let d = List.length stakes in
+    let used_pkhs = Array.to_list (Array.sub pkhs 0 d) in
+    (* reset priors to clean genesis *)
+    let* ctxt =
+      lift_proto
+        (Swrr_sampler.reset_credit_for_deactivated_delegates ctxt used_pkhs)
+    in
+    let s0 = List.fold_left ( + ) 0 stakes in
+    let stakes_pk =
+      List.mapi (fun i st -> (consensus_pks.(i), Int64.of_int st)) stakes
+    in
+    let target_cycle = Cycle_repr.add cycle0 (10 + cyc_off) in
+    let* ctxt =
+      lift_proto
+        (Swrr_sampler.select_bakers_at_cycle_end
+           ctxt
+           ~target_cycle
+           ~stakes_pk
+           ~total_stake_weight:(Int64.of_int s0))
+    in
+    let*! sb = Storage.Stake.Selected_bakers.find ctxt target_cycle in
+    let*? sb_opt = wrap sb in
+    let selected =
+      match sb_opt with
+      | Some fa -> fa
+      | None -> Alcotest.failf "probe: Selected_bakers missing"
+    in
+    let wins =
+      Array.init r (fun i ->
+          let cpk : Raw_context.consensus_pk = FA.get selected i in
+          pkh_to_idx cpk.delegate)
+    in
+    let recon_final = analyse_orbit agg ~stakes ~wins in
+    (* self-check vs proto's stored SWRR_credit *)
+    let* () =
+      List.fold_left_es
+        (fun () i ->
+          let* cr =
+            lift_proto
+              (Storage.Contract.SWRR_credit.find
+                 ctxt
+                 (Contract_repr.Implicit pkhs.(i)))
+          in
+          let proto_c = Option.value ~default:Z.zero cr in
+          if not (Z.equal proto_c (Z.of_int recon_final.(i))) then
+            agg.recon_mismatches <- agg.recon_mismatches + 1 ;
+          return ())
+        ()
+        (Stdlib.List.init d (fun i -> i))
+    in
+    agg.n_runs <- agg.n_runs + 1 ;
+    return (ctxt, cyc_off + 1)
+  in
+  let agg_asc = fresh_agg () in
+  let agg_desc = fresh_agg () in
+  let agg_main = fresh_agg () in
+  let dists = distributions n_real in
+  let mains = mainnet_shapes n_real in
+  (* Pass 1: every distribution, ascending stake order. *)
+  let* acc =
+    List.fold_left_es (run_one ~agg:agg_asc ~rev:false) (raw_ctxt, 0) dists
+  in
+  (* Pass 2: same distributions, descending stake order (order-robustness). *)
+  let* acc = List.fold_left_es (run_one ~agg:agg_desc ~rev:true) acc dists in
+  (* Pass 3: mainnet-shape distributions. *)
   let* (_ctxt : Raw_context.t), _ =
-    List.fold_left_es
-      (fun (ctxt, cyc_off) stakes ->
-        let d = List.length stakes in
-        let used_pkhs = Array.to_list (Array.sub pkhs 0 d) in
-        (* reset priors to clean genesis *)
-        let* ctxt =
-          lift_proto
-            (Swrr_sampler.reset_credit_for_deactivated_delegates ctxt used_pkhs)
-        in
-        let s0 = List.fold_left ( + ) 0 stakes in
-        let stakes_pk =
-          List.mapi
-            (fun i st -> (consensus_pks.(i), Int64.of_int st))
-            stakes
-        in
-        let target_cycle = Cycle_repr.add cycle0 (10 + cyc_off) in
-        let* ctxt =
-          lift_proto
-            (Swrr_sampler.select_bakers_at_cycle_end
-               ctxt
-               ~target_cycle
-               ~stakes_pk
-               ~total_stake_weight:(Int64.of_int s0))
-        in
-        let*! sb = Storage.Stake.Selected_bakers.find ctxt target_cycle in
-        let*? sb_opt = wrap sb in
-        let selected =
-          match sb_opt with
-          | Some fa -> fa
-          | None -> Alcotest.failf "probe: Selected_bakers missing"
-        in
-        let wins =
-          Array.init r (fun i ->
-              let cpk : Raw_context.consensus_pk = FA.get selected i in
-              pkh_to_idx cpk.delegate)
-        in
-        let recon_final = analyse_orbit agg ~stakes ~wins in
-        (* self-check vs proto's stored SWRR_credit *)
-        let* () =
-          List.fold_left_es
-            (fun () i ->
-              let* cr =
-                lift_proto
-                  (Storage.Contract.SWRR_credit.find
-                     ctxt
-                     (Contract_repr.Implicit pkhs.(i)))
-              in
-              let proto_c = Option.value ~default:Z.zero cr in
-              if not (Z.equal proto_c (Z.of_int recon_final.(i))) then
-                agg.recon_mismatches <- agg.recon_mismatches + 1 ;
-              return ())
-            ()
-            (Stdlib.List.init d (fun i -> i))
-        in
-        agg.n_runs <- agg.n_runs + 1 ;
-        return (ctxt, cyc_off + 1))
-      (raw_ctxt, 0)
-      dists
+    List.fold_left_es (run_one ~agg:agg_main ~rev:false) acc mains
+  in
+  let print_agg label agg =
+    Printf.printf "\n  -- %s (%d runs) --\n" label agg.n_runs ;
+    Printf.printf
+      "     recon mismatches vs proto SWRR_credit: %d (must be 0)\n"
+      agg.recon_mismatches ;
+    Printf.printf "     sup max|c|/S0   = %.4f\n" agg.sup_ceiling ;
+    Printf.printf "     sup A^{(1)}/S0  = %.4f\n" agg.sup_a1 ;
+    Printf.printf "     sup A^{(2)}/S0  = %.4f\n" agg.sup_a2 ;
+    Printf.printf "     max #{c+s >= S0}   (I2 @ S0)   = %d\n" agg.max_above_s0 ;
+    Printf.printf "     max #{c+s >= 2*S0} (F-02 gate) = %d\n" agg.max_above_2s0 ;
+    (* R-pillar: win-count discrepancy + periodicity *)
+    Printf.printf
+      "     sup |k_d(n)-n*w_d| (win-count discrepancy) = %.4f\n"
+      agg.sup_disc ;
+    Printf.printf
+      "     sup deficit (n*w_d-k_d = c/S0)  = %.4f\n"
+      agg.sup_deficit ;
+    Printf.printf
+      "     sup surplus (k_d-n*w_d = -c/S0) = %.4f\n"
+      agg.sup_surplus ;
+    Printf.printf
+      "     periodicity P=S0: %d/%d runs return to genesis at n=S0 (%d \
+       violations)\n"
+      (agg.periodicity_checks - agg.periodicity_violations)
+      agg.periodicity_checks
+      agg.periodicity_violations ;
+    match agg.witness_ceiling with
+    | Some (s, c) ->
+        Printf.printf
+          "     ceiling witness: stakes=[%s] max|c|/S0=%.4f\n"
+          (String.concat ";" (List.map string_of_int s))
+          c
+    | None -> ()
   in
   Printf.printf
-    "\n==== SWRR PROTO PROBE (real Swrr_sampler, blocks_per_cycle=%d) ====\n" r ;
-  Printf.printf "  delegates harvested: %d ; distributions run: %d\n" n_real
-    agg.n_runs ;
-  Printf.printf "  reconstruction mismatches vs proto SWRR_credit: %d (must be 0)\n"
-    agg.recon_mismatches ;
-  Printf.printf "  sup max|c|/S0   = %.4f\n" agg.sup_ceiling ;
-  Printf.printf "  sup A^{(1)}/S0  = %.4f\n" agg.sup_a1 ;
-  Printf.printf "  sup A^{(2)}/S0  = %.4f\n" agg.sup_a2 ;
-  Printf.printf "  max #{c+s >= S0}    (I2 @ S0)   = %d\n" agg.max_above_s0 ;
-  Printf.printf "  max #{c+s >= 2*S0}  (F-02 gate) = %d\n" agg.max_above_2s0 ;
-  (match agg.witness_ceiling with
-  | Some (s, c) ->
-      Printf.printf "  ceiling witness: stakes=[%s] max|c|/S0=%.4f\n"
-        (String.concat ";" (List.map string_of_int s)) c
-  | None -> ()) ;
+    "\n==== SWRR PROTO PROBE (real Swrr_sampler, blocks_per_cycle=%d) ====\n"
+    r ;
+  Printf.printf "  delegates harvested: %d\n" n_real ;
+  print_agg "G-pillar + R-pillar : ASCENDING stake order" agg_asc ;
+  print_agg "order-robustness    : DESCENDING stake order" agg_desc ;
+  print_agg "mainnet-SHAPE        : skewed power-law-ish" agg_main ;
   Printf.printf
-    "\n  READ: max #{c+s>=2*S0} >= 2 would REFUTE at_most_one_near2S0 on the proto\n\
-    \  orbit (kills the I2 route).  = 1 (or 0) CONFIRMS the §6.12.6 gate.\n" ;
+    "\n\
+    \  READ:\n\
+    \  - max #{c+s>=2*S0} >= 2 would REFUTE at_most_one_near2S0 on the proto\n\
+    \    orbit (kills the 2*S0 route).  = 0 CONFIRMS the §6.12.6 gate.\n\
+    \  - sup |k_d(n)-n*w_d| = sup max|c|/S0 (Nemkovych): the balanced-words\n\
+    \    discrepancy of the reachable win-count vectors (live §6.10/§6.12 \
+     route).\n\
+    \  - periodicity violations > 0 would REFUTE P=S0 (F-06).\n\
+    \  - ASC vs DESC sups differing materially would show order-sensitivity;\n\
+    \    matching sups confirm the bound is tie-break-robust.\n" ;
   return ()
 
 let () =

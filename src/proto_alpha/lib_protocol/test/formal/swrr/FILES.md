@@ -36,8 +36,8 @@ swrr/
 ├── test/
 │   ├── dune
 │   └── test_swrr_proto_conformance.ml   # Alcotest skeleton hitting Block.alpha_context
-├── experiments/                    # adversarial / empirical screens (pure OCaml)
-│   └── a2_sweep/                   # SWRR-specific drivers (18 .ml screens; see §Experiments)
+├── experiments/                    # (cont. 75) QUARANTINED — reimpl screens removed
+│   └── a2_sweep/                   # only QUARANTINE.md remains; triage moved to test/swrr_proto_probe.ml
 ├── policy/                         # 5 verbatim copies from ../_apparatus/policy/
 │   ├── BENCHMARK_POLICY.md
 │   ├── CONFORMANCE_POLICY.md
@@ -85,36 +85,26 @@ Total: 4729 Rocq LoC across 4 theories (post cont. 45 dead-code audit removing 1
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
 | `test/test_swrr_proto_conformance.ml` | 3973 | Phase 6.1–6.18 conformance harness: TC_S1 pure model + TC_C1 v0/v1/v2/v3 (3-delegate shape / single-cycle round-trip / multi-cycle via init_first_cycles / production-path carry across cycle boundary) + TC_C3 singleton (Tier-1) + TC_C4 feature flag (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model (Tier-3, 3 sub-scenarios) + TC_C9 equal-stakes tie-break (Tier-3, P1 tie-break-invariant) + TC_C10a cycle-transition drop half (Tier-2 row 1, two-phase bake + model round-trip across deactivation boundary) + TC_C10b cycle-transition new-delegate half (Tier-2 row 1, mid-chain Register_as_delegate + stake + model round-trip on cycle 3 with D'=4) + TC_C11 high-credit-winner deactivation (Tier-2 row 2, baking-driven natural inactivity → Def 3.6 + P1 cycle m+1) + TC_C12 mid-cycle stake snapshot drift (Tier-2 row 3, composition-boundary negative test via Op.transaction between bootstrap delegates within cycle 0) + TC_C13 Tier-4 row 3 alternating deactivate/reactivate (one round of [active → deact₁ → react₁ → deact₂ → react₂] with bake-driven natural inactivity + Op.delegation self-delegate reactivation; F-02 + ratio probed at 5 cycle boundaries; GLOBAL_MAX ratio 0.500 at D=2 deactivation phase) + TC_F02b intra-cycle F-02 pure-model check + ratio instrumentation (Lemma 3.1 empirical validation at the model layer at every intra-cycle post-tick state, 5 scenarios × 10 cycles × 12 ticks = 600 checks, max ratio 0.750 = (D−1)/D on equal-stakes D=4) + TC_F02 proto-side F-02 credit-bound boundary check (Lemma 3.1 empirical validation at the proto layer across 11 cycle boundaries).  All Tier-1 closed; all 3 Tier-2 closed (row 1 carry+drop+new via TC_C1 v3 / TC_C10a / TC_C10b, row 2 via TC_C11, row 3 via TC_C12); all 6 Tier-3 closed; **Tier-4 1/3 closed (row 3 alt-deact-reactivate via TC_C13)**.  F-02 (research-grade Section Hypothesis in SwrrSpec.v + DeltaInv.v) now empirically validated at BOTH model and proto layers across 11.6M+ scenarios + 11 proto cycle boundaries + 600 intra-cycle model post-tick states + 5 under-perturbation proto cycle boundaries; the previously implicit model→proto transfer (via TC_C1 v1/v2/v3 + TC_C10a/b conformance) is now also directly tested at cycle-boundary, intra-cycle, and under-perturbation granularity.  CMBT chain item 4 GREEN. |
 
-## Experiments (`experiments/a2_sweep/`)
+## Experiments (`experiments/a2_sweep/`) — QUARANTINED (cont. 75)
 
-Adversarial / empirical screens driven from pure-OCaml reimplementations of
-the SWRR tick (no extracted-model dependency).  Each driver is standalone:
-build with `opam exec -- ocamlfind ocamlopt -package unix -linkpkg <file>.ml`.
+All exploratory screens that lived here re-rolled their own SWRR tick (a hand
+reimplementation), which the cont. 74 incident proved gives false GO/NO-GO
+signals (their numbers disagreed with the real proto and with each other).
+That violates `policy/CONFORMANCE_POLICY.md §"Exploratory screens must run the
+proto code being formalized"`.  As of **cont. 75 they are all removed**;
+`experiments/a2_sweep/QUARANTINE.md` is the audit record — it maps each removed
+screen to the `test/swrr_proto_probe.ml` measurement that subsumes it (the
+orbit-measurement screens) or to the dead local-invariant route it tested (the
+§6.10/§6.12-ruled-out screens), and points to the source in git at `69e4fd7ed2`.
 
-| Driver | Purpose / Finding |
-|---|---|
-| `a2_sweep.ml` | Original lockstep-A2 CE search (foundational, F-01) |
-| `argmax_c_freq_sweep.ml` | Frequency-of-argmax-c sweep (superseded analysis) |
-| `at_most_one_stage1_screen.ml` | Working-tree pre-validation for stage-1 A2 narrowing |
-| `credit_neg_s0_screen.ml` | **11.6M-scenario sweep** for `c_d = −S0` boundary (`Δ=1 ∧ r=0`) at D ∈ {2,3,4}; 0 CEs — see F-02 empirical validation |
-| `diff_pair_sweep.ml` | Distinct-pair stake configurations |
-| `lyapunov_boundedness_screen.ml` | 624M-tick Σc² bucket-distribution screen (motivated R-02; AVG-not-MAX measurement caveat) |
-| `lyapunov_screen.ml` | 12-Φ-candidate monotonicity screen (no per-tick monotone winners) |
-| `mainnet_sweep.ml` | TzKT bakingPower validator-set sweep (10800-tick) |
-| `min_win_freq_sweep.ml` | Minimum-stake win frequency probe |
-| `nodup_sweep.ml` | Distinct-stake CE search (F-01 baseline) |
-| `nodup_sweep_extended.ml` | Extended distinct-stake sweep at S0 ∈ [51, 80]; 358K runs / 0 CEs |
-| `phi_a_sweep.ml` | Φ_A predicate sweep (Option B precursor) |
-| `sigma_csq_b_signcond_screen.ml` | Per-tick conditional sweep — REFUTED R-02 (3561 violations) |
-| `sigma_csq_cycle_screen.ml` | Cycle-level Σc² screen (cycle-periodicity discovery) |
-| `sigma_csq_cycle_screen_extended.ml` | Extended cycle screen → F-05 structural observation |
-| `stake_weighted_p1_screen.ml` | R-01 candidate refutation (`stake_weighted_P1` Hypothesis) |
-| `stride_inv_screen.ml` | F-05 path 1 Waldspurger invariant — 65.83 M tick checks / 0 violations |
-| `third_sweep.ml` | `max_stake_third_bound` probe |
-
-Note: per cont. 41 SWRR no-push directive, `credit_neg_s0_screen.ml` +
-`at_most_one_stage1_screen.ml` are currently **working tree** files, not
-committed.  All other drivers are tracked.
+**Triage replacement**: `test/swrr_proto_probe.ml` — the single compliant
+instrument.  It drives the REAL `Swrr_sampler.select_bakers_at_cycle_end` and
+reconstructs the orbit (Nemkovych, self-checked vs stored `SWRR_credit`,
+0 mismatches), measuring the G-pillar (ceiling, A^{(1)}, A^{(2)}, I2@S0,
+I2@2·S0) + R-pillar (win-count discrepancy, periodicity `P=S0`,
+descending-order robustness, mainnet-shape).  `/formal-check` Check 10
+(SCREEN-FIDELITY) enforces that any future `experiments/` screen steps
+`Swrr_sampler` or `SwrrModel.tick`/`precompute_cycle`, never a reimpl.
 
 ## Policies
 

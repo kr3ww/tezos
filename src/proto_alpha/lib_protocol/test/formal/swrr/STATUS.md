@@ -179,6 +179,32 @@ apparatus memory `feedback-screens-must-run-proto`.  Warm-up also landed:
 a reachability witness, sibling of CE2/CE3).  Full proto-truth + caveats:
 `notes/DYNAMICAL_ATTACK.md` cont. 74 block.
 
+**cont. 75 (2026-05-30) — R-PILLAR landed on the probe; all 33 reimpl screens
+QUARANTINED; SCREEN-FIDELITY scan wired into `/formal-check`.**  No Rocq change.
+(1) `test/swrr_proto_probe.ml` extended with the R-pillar (cont. 74 had only
+the G-pillar): per-tick win-count discrepancy `|k_d(n)−n·w_d|` + one-sided
+deficit/surplus; periodicity `P=S0` check (state(S0)=genesis); a
+descending-stake order variant; mainnet-shape distributions.  Runs the REAL
+`Swrr_sampler` over **7156 runs, 0 reconstruction mismatches**.  Proto truth:
+win-count discrepancy sup `=1.2302 = sup max|c|/S0` (Nemkovych ✓), extreme on
+the DEFICIT side (the 2·S0-relevant side); surplus caps `7/8`; **periodicity
+`P=S0` holds with 0 violations** (F-06 confirmed on proto); **ASC=DESC sups
+identical** (bound is order/tie-break robust — proto's real order is
+storage-iteration order, the cons-reversal of `get_stakes` at
+`delegate_sampler.ml:382`); mainnet-shape far tamer (ceiling 0.84, I2@S0 max 1,
+I2@2·S0 0).  (2) All 31 remaining `experiments/a2_sweep/*.ml` reimpl screens
+`git rm`'d (the 33 of cont. 74, less 2 already gone) + `dune` removed + build
+artifacts cleaned; `experiments/a2_sweep/QUARANTINE.md` is the audit record
+(per-screen → probe-measurement-or-dead-route map, source in git at
+`69e4fd7ed2`).  The probe is now the SOLE triage instrument.  (3)
+SCREEN-FIDELITY scan wired: `/formal-check` Check 10 (apparatus
+`docs/activation.md`) + SKILL.md enforcement item 9 — every `.ml` under
+`experiments/` must step `Swrr_sampler` or `SwrrModel.tick`/`precompute_cycle`,
+never a hand reimpl; project passes (experiments/ holds only QUARANTINE.md).
+Live proof route UNCHANGED: reachable-win-count / balanced-words (Tijdeman) for
+the 2·S0 Hypothesis (`notes/F02_explanation_fr.md` §6.10/§6.12).  Full numbers:
+`notes/DYNAMICAL_ATTACK.md` cont. 75 block.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

@@ -1,5 +1,42 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 75) — R-PILLAR LANDED; all 33 reimpl screens
+QUARANTINED; SCREEN-FIDELITY scan wired.**  cont. 74 left the probe with the
+G-pillar only and flagged the R-pillar (win-counts/periodicity, descending
+order, mainnet shape) as still needed to fully replace the in-scope screens.
+`test/swrr_proto_probe.ml` now measures both pillars on the REAL
+`Swrr_sampler`, 0 reconstruction mismatches over **7156 runs**:
+
+| R-pillar quantity | ASC | DESC | mainnet-shape |
+|---|---|---|---|
+| sup \|k_d(n)−n·w_d\| (win-count discrepancy) | 1.2302 | 1.2302 | 0.8400 |
+| sup deficit (n·w_d−k_d = c/S0) | 1.2302 | 1.2302 | 0.8400 |
+| sup surplus (k_d−n·w_d = −c/S0) | 0.8750 | 0.8750 | 0.8400 |
+| periodicity P=S0 violations | 0/3576 | 0/3576 | 0/4 |
+| (G-pillar) sup A^{(2)}/S0 | 1.2302 | 1.2302 | 0.8400 |
+| (G-pillar) max #{c+s≥2·S0} | 0 | 0 | 0 |
+
+Readings: (1) the win-count discrepancy = `sup max|c|/S0` exactly (Nemkovych
+cross-check ✓), and the extreme sits on the DEFICIT (under-served, positive
+credit) side — the side the 2·S0 Hypothesis bounds — while the surplus side
+caps at `7/8` (equal-stakes `(D−1)/D` pattern); (2) **periodicity `P=S0`
+CONFIRMED on proto** (0 violations: every delegate wins exactly `s_d` times by
+tick `S0`, returning the orbit to genesis — F-06); (3) ASC vs DESC sups are
+IDENTICAL → the bound is tie-break / input-order robust (proto's real order is
+the storage-iteration order, the cons-reversal of `get_stakes` at
+`delegate_sampler.ml:382` — neither ascending nor descending canonically, so
+running both brackets it); (4) mainnet-shape is far tamer (ceiling 0.84, I2@S0
+max 1) — the adversarial `[1^a;g^b]` corner, not mainnet, drives the 1.23
+ceiling.  **All 33 `experiments/a2_sweep` reimpl screens are removed**
+(`experiments/a2_sweep/QUARANTINE.md` is the audit record + source-in-git
+pointer at `69e4fd7ed2`); the SCREEN-FIDELITY scan is now `/formal-check`
+Check 10 (`docs/activation.md`) + SKILL.md enforcement item 9.  The probe is
+the sole triage instrument.  **The live proof route is UNCHANGED:**
+reachable-win-count / balanced-words (Tijdeman) characterization for the 2·S0
+Hypothesis (`notes/F02_explanation_fr.md` §6.10/§6.12) — NOT a local invariant;
+the probe data (bounded discrepancy band, P=S0 periodicity) is exactly the
+combinatorial input that route needs.
+
 **Update (2026-05-29, cont. 74) — STOP TRUSTING cont. 70-73's numbers: they
 were measured on a HAND REIMPL, not proto, and they are WRONG.  A real
 proto-driven probe (`test/swrr_proto_probe.ml`, runs the actual
