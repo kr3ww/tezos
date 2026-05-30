@@ -51,6 +51,48 @@ close (no relocation theatre).
 
 ---
 
+**Update (2026-05-30, cont. 85) — abstract-P interface (modular discharge +
+fallback) BUILT; move-to-front model BUILT; balanced-orbit + credit-sorted
+candidates KILLED; `s_min` shown inert.  See `notes/P_CHARACTERIZATION.md`
+(the standing reference — READ FIRST next session).**  All axiom-free, 5
+theories GREEN.
+
+- **Abstract-P interface (`theories/SwrrSpec.v`, cont. 85).**
+  `credit_upper_bound_via_abstract_P` — closure proven ONCE, `P_inv`
+  universally quantified (no new axiom): from a clean entry, any `P_inv`
+  SUFFICIENT (`→ at_most_one_near2S0`) + DISCHARGED (holds on the trajectory)
+  gives `c < 2·S₀`.  `credit_upper_bound_phantom_exists` — the FALLBACK: the
+  bound holds if SOME interface-`P` exists, and one provably does
+  (`P_inv := at_most_one_near2S0`, discharge = the empirical Hypothesis).
+  `credit_upper_bound_at_D5` — worked instance `P_inv := length ≤ 5`,
+  UNCONDITIONAL (Hypothesis-free) bound for ≤5-delegate cycles.  Helpers
+  `tick_preserves_length`, `reachable_preserves_length`.  Open task now
+  precise: EXHIBIT an interface-`P` for D ≥ 6 and plug it in.
+
+- **Move-to-front model (`theories/SwrrMtf.v`, new).**  Proto-faithful dynamic
+  tie-break `tick_mtf` (same credit dynamics; winner→front; tie-break =
+  earliest in list).  `min_stake_bound`/`min_stake_total` (s_min realism).
+  NEGATIVE (machine-checked `mtf_list_not_credit_sorted`): the natural
+  move-to-front phantom — the credit-SORTED list — is FALSE (list order =
+  recency, not credit; step 6 of `[1,1,3,3,3]` has front `−4` > later `−5`).
+  Parked; retriable under a NON-sorted invariant / different hypotheses.
+
+- **Killed this session (Compute on real model):** balanced-orbit gap bound
+  (max gap `5 > ⌈11/3⌉=4` for an `s=3` delegate, both static orders) — so
+  candidate #1 is doubly dead (premise false + violates `bounded_gap` cap);
+  `s_min` floor INERT (scale-invariance: `[1,1,3,3,3]` ≡ `[100,100,300,300,300]`,
+  identical winners, credits ×100).
+
+- **Verdict / closure of the axiomatization question.**  P is already
+  axiomatized 3 ways (`at_most_one`, `c+2s`, `bounded_gap`); all sufficient,
+  none dischargeable for D≥6.  cont. 84's IFF pins the difficulty to
+  `at_most_one`, so NO axiomatization makes it easier — the interface buys
+  modularity + a clean fallback, not a shortcut.  The one path is to EXHIBIT a
+  NEW interface-`P` (likely from a new hypothesis or move-to-front under a
+  non-sorted invariant).  Full proof-backed map: `notes/P_CHARACTERIZATION.md`.
+
+---
+
 **Update (2026-05-30, cont. 84) — directive executed in Rocq: step 1 (the
 sharp recurrence) PROVEN axiom-free; steps 2–3 DRIVEN forward and shown,
 machine-checked, to reduce EXACTLY to `at_most_one_near2S0` (necessity, not

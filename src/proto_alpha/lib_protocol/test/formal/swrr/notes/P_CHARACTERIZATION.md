@@ -1,0 +1,130 @@
+# P — proof-backed characterization of the SWRR credit-bound phantom
+
+**Read this BEFORE any further work on the F-02 credit bound.  Everything
+below is machine-checked (an axiom-free Rocq lemma in `theories/`, or a
+`Compute`/`reflexivity` witness on the real model).  Do NOT re-derive any of
+it, and do NOT re-walk the dead routes in §5.**
+
+Build: `PATH=$HOME/.opam/rocq/bin:$PATH make` (5 theories, all GREEN).
+Verify a result is axiom-free: `rocq compile -R theories SwrrSpec /tmp/x.v`
+with `Print Assumptions <name>.` → "Closed under the global context"; the
+discharged type (`Check`) should carry only `order` (NOT
+`at_most_one_near2S0_inv`).
+
+---
+
+## 1. The goal and the single open obligation
+
+`credit_bound` (`c ∈ (−S₀, 2·S₀)`) is fully proven EXCEPT the upper half
+`c < 2·S₀`, which is `credit_upper_bound`, DERIVED from the sole Section
+Hypothesis
+
+> `at_most_one_near2S0_inv : ∀ st, is_valid_cycle_entry st → at_most_one_near2S0 st`
+
+i.e. **at most one delegate ever has `c + s ≥ 2·S₀`** on reachable states.
+This is **P**.  Proven FREE for `D ≤ 5` (`at_most_one_near2S0_at_D5`); the open
+case is `D ≥ 6`, **abstract order** (the spec keeps the tie-break an abstract
+static total order, so the bound must hold for all of them — this is a spec
+CHOICE, cont. 84; the proto's real order is move-to-front, see §6).
+
+The lower half `−S₀ < c` (`credit_lower_bound`) is proven unconditionally — P
+is its upper companion ("never > 2 wins behind", vs proven "never > 1 ahead").
+
+## 2. P stated exactly — three PROVEN-equivalent forms (cont. 84)
+
+Let `M = max_d c_d`, and `P¹ ≥ P²` the top two augmented credits `c+s`.
+
+- **`at_most_one_near2S0`** — ≤ 1 delegate with `c+s ≥ 2·S₀`.
+- **`P² < 2·S₀`** — the *second-highest* `c+s` stays below `2·S₀`
+  (`losers_below_iff_at_most_one`).
+- **per-tick closure** — from any `M < 2·S₀` state under the cap, one tick
+  keeps `M < 2·S₀` **iff** P (`max_credit_step_iff_at_most_one`).
+
+The dynamics are pinned by the sharp recurrence
+`M' = max(P¹ − S₀, P²)` (`tick_max_credit_recurrence`).  The **winner branch**
+`P¹ − S₀ < 2·S₀` is UNCONDITIONALLY free under `max_stake_third`
+(`max_credit_step_winner_free`, via `max_credit_inc_3x`: `3·P¹ ≤ 3·M + S₀`).
+**So the entire residual difficulty is the one inequality `P²(n) < 2·S₀`.**
+
+## 3. The abstract-P interface — modular discharge + fallback (cont. 85)
+
+Use this; do not re-prove closure.  In `theories/SwrrSpec.v`:
+
+- **`credit_upper_bound_via_abstract_P`** — proven ONCE, `P_inv` universally
+  quantified (no axiom).  From a clean entry, any `P_inv` that is
+  **(a) sufficient** (`is_valid_cycle_entry s → P_inv s → at_most_one_near2S0 s`)
+  and **(b) discharged** (`reachable_in_cycle st_entry s → P_inv s`) gives
+  `c < 2·S₀` on every reachable state.
+- **`credit_upper_bound_phantom_exists`** — the FALLBACK: if SOME interface-`P`
+  exists, the bound holds.  One provably does — `P_inv := at_most_one_near2S0`
+  (sufficiency trivial, discharge = the empirical Hypothesis).  So the bound
+  rests on the EXISTENCE of an interface-`P`; the open task is to EXHIBIT one
+  constructively for `D ≥ 6`.
+- **`credit_upper_bound_at_D5`** — worked instance: `P_inv := (length ≤ 5)`
+  (sufficiency = `at_most_one_near2S0_at_D5`, discharge = length preservation).
+  UNCONDITIONAL (Hypothesis-free) bound for ≤5-delegate cycles.
+
+**The open task, precisely:** exhibit a `P_inv` that is BOTH sufficient AND
+trajectory-dischargeable for `D ≥ 6`.  Plug it into
+`credit_upper_bound_via_abstract_P`; closure is then automatic.
+
+## 4. PROVEN-SUFFICIENT axiomatizations of P (each `axiom → bound` is a theorem)
+
+| axiom (`P_inv`) | theorem | status of DISCHARGE |
+|---|---|---|
+| `at_most_one_near2S0` | `credit_bound` / `..._via_abstract_P` | open for D≥6 (= the Hypothesis) |
+| `at_most_one_near2S0_2s` (`c+2·s` rung) | `credit_upper_bound_via_phantom` | HARDER than goal (cont. 79) |
+| `bounded_gap G` + cap `G·s ≤ S₀` | `bounded_gap_credit_upper` | NO true reachable instance (cont. 82) |
+| `length ≤ 5` | `credit_upper_bound_at_D5` | PROVEN ✓ (D≤5 only) |
+
+## 5. DEAD / FALSE candidate forms of P — DO NOT RE-WALK
+
+| candidate | status | witness |
+|---|---|---|
+| single-state tick-inductive | insufficient | `at_most_one_near2S0_not_tick_inductive` (CE3, D≥10) |
+| win-COUNT (Nemkovych) summary | insufficient | `nemkovych_consistency_insufficient` (CE2) |
+| strict `c < S₀` threshold | FALSE on reachable | `credit_exceeds_S0_reachable` (CE-OVER) |
+| per-delegate inter-win-gap induction | yields only `c < 2·S₀ + s` | cont. 84 (residual = P itself) |
+| uniform gap `⌊S₀/s⌋` or `⌈S₀/s⌉` | FALSE (max gap exceeds both) | cont. 82 + cont. 85 `Compute` (s=3 gap 5 > 4) |
+| pairwise `c_top + c_2nd ≤ S₀` | FALSE | cont. 82 `Compute` |
+| move-to-front credit-sorted list | FALSE | `mtf_list_not_credit_sorted` (SwrrMtf, cont. 85) |
+| relax/tighten the stake cap | free-D stays D≥6 (`6 − 2/k`) | analytic |
+| absolute stake floor `s_min` | INERT (scale-invariant) | cont. 85 `Compute` (`[1,1,3,3,3]` ≡ `[100,…]`) |
+| per-D stratification ladder | non-converging | `feedback-d-stratification-non-converging` |
+
+## 6. The proven SUBSTRATE any P-proof inherits (build on these)
+
+- `credit_lower_bound` — `−S₀ < c` (proven; the lower companion).
+- `nemkovych_structural_relation` — `c_i(n) = n·s_i − k_i(n)·S₀` (credit ≡ deficit).
+- `orbit_periodic_at_total_stake` — over `S₀` ticks each delegate wins exactly
+  `s_d` times, credits return to 0 (P need only hold on ONE period).
+- `tick_max_credit_recurrence` — `M' = max(P¹−S₀, P²)` (exact dynamics).
+- M-drift: `winner_within_max_stake_of_max`, `max_credit`,
+  `credit_tick_le_max_plus_stake`, `loss_run_credit_growth`.
+- `tick_preserves_length`, `reachable_preserves_length` (cont. 85).
+
+## 7. Move-to-front (parked candidate, `theories/SwrrMtf.v`, cont. 85)
+
+The proto's REAL tie-break is move-to-front (dynamic), modeled axiom-free as
+`tick_mtf` (= same credit dynamics; winner moved to list front; tie-break =
+earliest in list).  Empirically tighter (proto probe: ceiling 1.23·S₀, ZERO
+near 2·S₀).  BUT its natural phantom (the credit-sorted list) is FALSE
+(`mtf_list_not_credit_sorted`: at step 6 of `[1,1,3,3,3]` the recency-front
+`−4` exceeds a later `−5`).  Parked — retriable under DIFFERENT hypotheses
+(a tighter enforced cap, a recency/credit-drift relation, a discrepancy bound),
+NOT under the credit-sorted invariant.  `min_stake_bound`/`min_stake_total`
+also live here (s_min realism, inert per §5).
+
+## 8. Net characterization
+
+> **P is the weakest reachable-state predicate that is (i) trajectory-level,
+> (ii) win-ORDER-sensitive, and (iii) forces `P²(n) < 2·S₀`.  Every strictly
+> weaker structural form (single-state, win-count, per-delegate, uniform-gap,
+> pairwise, credit-sorted) is proven insufficient or false; every sufficient
+> form found so far (`c+2s`, `bounded_gap`) is harder than the goal or has no
+> true reachable instance.**  Nothing proven lives in the gap between
+> "sufficient (too strong/false)" and "necessary shape" — that gap is the
+> unclosed research content.  The discharge difficulty is provably pinned to
+> `at_most_one_near2S0` (cont. 84 IFF), so no axiomatization makes it easier;
+> the only path is to EXHIBIT an interface-`P` (§3), likely from a NEW
+> hypothesis or the move-to-front model under a non-sorted invariant (§7).

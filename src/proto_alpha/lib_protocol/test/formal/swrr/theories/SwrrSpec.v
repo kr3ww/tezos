@@ -1924,6 +1924,112 @@ Proof.
 Qed.
 
 (* =========================================================================
+   § 4.y* — Abstract-P interface: modular discharge + fallback (cont. 85).
+
+   The credit upper bound is closed by ANY trajectory predicate [P_inv] that
+   is (a) SUFFICIENT — implies [at_most_one_near2S0] on valid states — and
+   (b) DISCHARGED — holds along the cycle trajectory.  This packages the
+   phantom frame as a reusable interface: prove the closure ONCE, generically
+   in [P_inv]; then attempt the discharge under whatever model or hypotheses
+   without ever redoing the closure proof.
+
+   FALLBACK / existence.  Such a [P_inv] provably EXISTS — take
+   [P_inv := at_most_one_near2S0] itself (sufficiency trivial, discharge = the
+   empirically-validated [at_most_one_near2S0_inv] Hypothesis).  So
+   [credit_bound] rests on the EXISTENCE of an interface-satisfying P; the open
+   problem is to EXHIBIT one constructively for D >= 6 (the abstract order).
+
+   DISCHARGE REGISTRY (proven facts about candidate P's):
+     * D <= 5         : [P_inv := length <= 5]; discharge = length preservation;
+                        sufficiency = [at_most_one_near2S0_at_D5].  Yields the
+                        UNCONDITIONAL [credit_upper_bound_at_D5] below.
+     * c + 2·s rung   : [credit_upper_bound_via_phantom] — sufficient but the
+                        premise is HARDER than the goal (cont. 79).
+     * bounded_gap    : [bounded_gap_credit_upper] — sufficient but has NO true
+                        reachable instance (cont. 82).
+     * move-to-front  : the credit-sorted list invariant is FALSE (SwrrMtf.v,
+                        cont. 85) — parked, retriable under other hypotheses.
+   ========================================================================= *)
+
+(* [tick] preserves the number of delegates (ids are permuted/preserved). *)
+Lemma tick_preserves_length : forall st w st',
+  tick st = Some (w, st') -> length st' = length st.
+Proof.
+  intros st w st' Ht.
+  pose proof (tick_preserves_d_ids st w st' Ht) as Hids.
+  apply (f_equal (@length delegate)) in Hids.
+  rewrite !length_map in Hids. exact Hids.
+Qed.
+
+Lemma reachable_preserves_length : forall st_entry st,
+  reachable_in_cycle st_entry st -> length st = length st_entry.
+Proof.
+  intros st_entry st Hr.
+  induction Hr as [| s1 w s2 Hr IH Htick]; [reflexivity|].
+  rewrite (tick_preserves_length s1 w s2 Htick). exact IH.
+Qed.
+
+(* Generic closure: from a CLEAN entry, ANY sufficient + trajectory-discharged
+   [P_inv] yields [c < 2·S0] on every reachable state.  AXIOM-FREE; [P_inv] is
+   universally quantified, so no Hypothesis is introduced — the difficulty is
+   relocated entirely into the two explicit obligations on [P_inv]. *)
+Theorem credit_upper_bound_via_abstract_P :
+  forall (P_inv : state -> Prop) st_entry,
+  wf_state st_entry ->
+  max_stake_third_bound st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (forall s, is_valid_cycle_entry s -> P_inv s -> at_most_one_near2S0 s) ->
+  (forall s, reachable_in_cycle st_entry s -> P_inv s) ->
+  forall st, reachable_in_cycle st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros P_inv st_entry Hwf Hcap Hclean Hsuff Hdis.
+  assert (Hentry : is_valid_cycle_entry st_entry)
+    by (apply clean_genesis; assumption).
+  intros st Hreach. induction Hreach as [| s1 w s2 Hr IH Htick].
+  - apply Forall_forall. intros d Hd. rewrite (Hclean d Hd).
+    destruct Hwf as [_ [_ Hpos]]. lia.
+  - assert (Hv1 : is_valid_cycle_entry s1)
+      by (exact (reachable_preserves_valid_entry st_entry s1 Hentry Hr)).
+    exact (credit_upper_step s1 w s2 Hv1
+             (Hsuff s1 Hv1 (Hdis s1 Hr)) Htick IH).
+Qed.
+
+(* Fallback: the bound holds whenever SOME interface-satisfying P exists. *)
+Corollary credit_upper_bound_phantom_exists :
+  forall st_entry,
+  wf_state st_entry ->
+  max_stake_third_bound st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (exists P_inv : state -> Prop,
+     (forall s, is_valid_cycle_entry s -> P_inv s -> at_most_one_near2S0 s)
+     /\ (forall s, reachable_in_cycle st_entry s -> P_inv s)) ->
+  forall st, reachable_in_cycle st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros st_entry Hwf Hcap Hclean [P_inv [Hsuff Hdis]].
+  exact (credit_upper_bound_via_abstract_P P_inv st_entry Hwf Hcap Hclean Hsuff Hdis).
+Qed.
+
+(* PROVEN discharge instance: cycles with at most five delegates need NO
+   Hypothesis — the bound is unconditional, via [P_inv := length <= 5]. *)
+Corollary credit_upper_bound_at_D5 :
+  forall st_entry,
+  wf_state st_entry ->
+  max_stake_third_bound st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (length st_entry <= 5)%nat ->
+  forall st, reachable_in_cycle st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros st_entry Hwf Hcap Hclean Hlen.
+  apply (credit_upper_bound_via_abstract_P
+           (fun s => (length s <= 5)%nat) st_entry Hwf Hcap Hclean).
+  - intros s Hv Hl. apply at_most_one_near2S0_at_D5; assumption.
+  - intros s Hr. rewrite (reachable_preserves_length st_entry s Hr). exact Hlen.
+Qed.
+
+(* =========================================================================
    § 4.y — Toward the WIN-ORDER phantom condition (cont. 80, SCOPED FOUNDATION).
 
    The phantom condition that genuinely matters (cont. 78: not a win-count

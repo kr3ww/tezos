@@ -372,6 +372,26 @@ per-tick induction).  New helpers: `wf_credit_increment`,
 4 theories GREEN (full clean rebuild).  See `notes/DYNAMICAL_ATTACK.md`
 cont. 84.
 
+**cont. 85 (2026-05-30) — abstract-P interface (modular discharge + fallback)
++ move-to-front model; `notes/P_CHARACTERIZATION.md` is the new standing
+reference.**  `theories/SwrrSpec.v`: `credit_upper_bound_via_abstract_P`
+(closure proven once, `P_inv` universally quantified — no axiom; SUFFICIENT +
+DISCHARGED ⟹ `c<2·S₀`), `credit_upper_bound_phantom_exists` (fallback: bound
+holds if SOME interface-`P` exists; one provably does = `at_most_one` via the
+empirical Hypothesis), `credit_upper_bound_at_D5` (UNCONDITIONAL bound for ≤5
+delegates, `P_inv := length≤5`), helpers `tick_preserves_length`/
+`reachable_preserves_length`.  `theories/SwrrMtf.v` (new, in `_CoqProject`):
+proto-faithful move-to-front `tick_mtf` + `min_stake_bound` (s_min realism,
+inert by scale-invariance) + machine-checked NEGATIVE `mtf_list_not_credit_
+sorted` (the credit-sorted phantom is FALSE; list order = recency).  Killed
+this session (Compute): balanced-orbit gap bound (gap 5 > ⌈11/3⌉) and the
+`s_min` floor (scale-invariant).  Open task is now precise: EXHIBIT an
+interface-`P` (sufficient + trajectory-dischargeable) for D≥6 and plug into
+`credit_upper_bound_via_abstract_P` — closure is then automatic.  All 5
+theories GREEN; every new result `Print Assumptions`-Closed, `Check` carries
+only `order`.  **Next session: read `notes/P_CHARACTERIZATION.md` FIRST; do
+NOT re-derive §6 substrate or re-walk §5 dead routes.**
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
