@@ -93,3 +93,74 @@ gcloud compute instances delete cairovm-moulinette --zone=europe-west1-b --quiet
 The `-count=1` flag is **mandatory**: without it, Go test caching will
 return a stale PASS verdict (with no file writes) on a second run inside
 the same workspace.
+
+## Lessons from the 2026-05-30 setup runs
+
+Five operational gotchas surfaced while producing the artifacts in this
+directory. Each cost real cloud compute before being diagnosed.
+
+### 1. Solidity-compat option MUST be set on `groth16.Prove`
+
+Without `solidity.WithProverTargetSolidityVerifier(backend.GROTH16)` as
+the third arg to `groth16.Prove`, gnark uses sha256 for the
+Pedersen-commitment hash_to_field, but the on-chain Solidity verifier
+(and our kernel Rust mirror) uses keccak256 — proof verifies natively
+in gnark, fails on-chain with `pairing doesn't match` / `Invalid`.
+
+Already in our moulinette-circuit.go `TestGroth16DeployMoulinette`
+inline comment. KB cross-ref: [`kb/domain/zk/privacy-design-checks.md`](../../../../../../kb/domain/zk/privacy-design-checks.md)
+Check 3 (the symptom signature is documented there).
+
+### 2. `WriteRawTo` ↔ `UnsafeReadFrom` (NOT `ReadFrom`)
+
+If `TestGroth16DeployMoulinette` writes `pk.bin` via `pk.WriteRawTo`,
+loading it later requires `pk.UnsafeReadFrom` (raw, uncompressed
+format). Calling the default `pk.ReadFrom` reads the *compressed* format
+and silently produces a garbage struct — Prove succeeds, Verify fails.
+gnark gives no error at read time; the bug is invisible until verify.
+
+Fix: in any reload path, always use `UnsafeReadFrom` for raw-written
+keys. Mirror for `VerifyingKey`. See `TestReproveSolidityCompatible` in
+the moulinette-circuit.go for the working pattern.
+
+### 3. Even Prove needs 32+ GB RAM
+
+The Setup phase is well-known to need ~32 GB RAM. **Prove ALSO needs
+~32 GB** once the 15 GB pk.bin is loaded plus the witness +
+intermediate constraints. n2-highmem-4 (32 GB) is too tight — observed
+OOM with `anon-rss:32329216kB` (32 GB) on the verifier.test process.
+
+Use **n2-highmem-8 (64 GB) for both Setup and Prove** unless you have
+a tighter memory profile to validate against.
+
+### 4. /tmp is a tmpfs that gets wiped on VM reboot
+
+GCP Ubuntu 24.04 has /tmp as tmpfs. The moulinette test hardcodes its
+output to `/tmp/stwo-gnark/`. **Symlink that path to a persistent dir
+under /home BEFORE running setup** — `~/artifacts/` is the convention
+this repo uses:
+
+```bash
+mkdir -p ~/artifacts && ln -sf ~/artifacts /tmp/stwo-gnark
+```
+
+We lost a 1h15m setup run to this because resizing a VM (to fix scope)
+requires a stop+start, and stop+start wiped /tmp.
+
+### 5. `gcloud compute instances` scopes default to read-only GCS
+
+Default Compute Engine scopes include `devstorage.read_only` — bucket
+uploads from the VM fail with `GcsApiError`. **Set
+`--scopes=cloud-platform`** at instance creation (or `set-service-account
+--scopes=cloud-platform` after, with stop+start to apply — see #4 for
+why this is destructive).
+
+### 6. `go test` caches everything by default
+
+Without `-count=1`, running the same test twice in the same workspace
+returns a cached PASS — including the cached *stdout* — but skips the
+actual file writes. After the first run's `/tmp/stwo-gnark/` was lost,
+re-running TestGroth16DeployMoulinette would have appeared to PASS in
+~28 minutes (just compile + cache replay) without writing anything.
+
+**Always use `go test -count=1`** for tests with file-write side effects.
