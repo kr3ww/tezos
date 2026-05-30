@@ -294,6 +294,20 @@ closure; the desirable `P` is the win-ORDER bounded-gap condition (cont. 78,
 CE2-immune) whose reduction is the open harder step.  The reduction machinery
 now accepts any such `P`.  Detail: `notes/DYNAMICAL_ATTACK.md` cont. 79.
 
+**cont. 80 (2026-05-30) — WIN-ORDER reduction foundation (axiom-free, scoped
+checkpoint).**  Toward `bounded_gap ⟹ c < 2·S0` (the win-order phantom).
+`theories/SwrrSpec.v` adds (all `Print Assumptions` Closed, 4 theories GREEN):
+`lookup_credit_tick_loser` (a losing tick raises credit by exactly stake),
+`loss_run_credit_growth` (**the bridge**: `g` consecutive losses grow credit by
+exactly `g·s`), and `bounded_gap` (the win-order condition, parametric in the
+gap bound).  Target corrected vs cont. 79: aim `bounded_gap ⟹ c < 2·S0`
+DIRECTLY (per-delegate strong induction off the bridge), NOT the count form
+`⟹ at_most_one_near2S0_2s` (which re-hits the D≥5 wall).  Assembly skeleton
+documented in-file (strong induction; last-win-index extractor + bookkeeping
+are the only mechanical gaps); discharging `bounded_gap` on reachable states
+remains the open reachability core.  Detail: `notes/DYNAMICAL_ATTACK.md`
+cont. 80.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

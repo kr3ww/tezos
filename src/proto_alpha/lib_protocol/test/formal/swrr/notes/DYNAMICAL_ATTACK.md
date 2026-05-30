@@ -1,5 +1,29 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 80) — WIN-ORDER reduction foundation laid
+(axiom-free, scoped); the credit→win-order bridge is PROVEN.**  Toward
+`bounded_gap ⟹ c < 2·S0` (the win-order phantom, cont. 78's required level).
+`theories/SwrrSpec.v` adds, all axiom-free (`Print Assumptions` Closed,
+4 theories GREEN):
+- `lookup_credit_tick_loser` — one losing tick raises credit by exactly stake;
+- `loss_run_credit_growth` — **the bridge**: over `g` consecutive losses,
+  `c` grows by exactly `g·s` (`lookup_credit (state_at_step g st) i =
+  lookup_credit st i + g·lookup_stake st i` when `i ∉ winners_at g st`);
+- `bounded_gap st_entry G` — the win-order condition (from every trajectory
+  state, `i` wins within `G i` ticks; parametric in the gap bound).
+
+**Target correction (vs cont. 79):** the clean goal is
+`bounded_gap ⟹ c < 2·S0` DIRECTLY (per-delegate strong induction), NOT
+`⟹ at_most_one_near2S0_2s` — the count form re-hits the D≥5 sum/reservoir wall;
+the per-delegate bound is a pure strong induction off `loss_run_credit_growth`.
+**Open assembly (documented skeleton in-file):** strong induction on `n`, last
+win at `m<n`, post-win `c<S0+s` (IH+cap), loss-run growth, gap·s<S0 ⟹ c<2S0.
+Missing only: (i) a last-win-index extractor from `winners_at`, (ii) the
+strong-induction bookkeeping — both mechanical given the bridge.  The genuinely
+open part stays DISCHARGING `bounded_gap` on reachable states (the §6.10
+reachability characterisation).  Checkpoint: foundation committed, assembly
+left for a fresh session.
+
 **Update (2026-05-30, cont. 79) — PHANTOM PREMISE wired into the reachable
 induction (axiom-free), per Zay's request.**  `theories/SwrrSpec.v` now carries
 an explicit reduction that relocates the sole open Hypothesis

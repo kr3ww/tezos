@@ -1923,6 +1923,101 @@ Proof.
 Qed.
 
 (* =========================================================================
+   § 4.y — Toward the WIN-ORDER phantom condition (cont. 80, SCOPED FOUNDATION).
+
+   The phantom condition that genuinely matters (cont. 78: not a win-count
+   summary) is a WIN-ORDER property — bounded inter-win gaps.  This block lays
+   the AXIOM-FREE foundation for the reduction [bounded_gap ⟹ c < 2·S0]:
+
+     * [lookup_credit_tick_loser] — one losing tick raises a delegate's credit
+       by exactly its stake;
+     * [loss_run_credit_growth] — over a run of [g] consecutive losses, credit
+       grows by exactly [g · stake]  (the bridge from "win-order" to "credit").
+
+   [bounded_gap] is the win-order condition (parametric in the per-delegate gap
+   bound [G]).  The remaining assembly — [bounded_gap ⟹ credit_upper] by
+   STRONG induction — is the open harder step, sketched at the end.
+
+   NOTE (target correctness, cont. 79 ⟶ cont. 80): the clean target is
+   [bounded_gap ⟹ c < 2·S0] DIRECTLY (per-delegate), NOT
+   [bounded_gap ⟹ at_most_one_near2S0_2s] — the count form re-hits the D ≥ 5
+   sum/reservoir wall, whereas the per-delegate credit bound is a pure strong
+   induction off [loss_run_credit_growth]. *)
+
+(* One losing tick raises [i]'s credit by exactly its stake. *)
+Lemma lookup_credit_tick_loser : forall st w st' i,
+  wf_state st ->
+  tick st = Some (w, st') ->
+  i <> w ->
+  lookup_credit st' i = lookup_credit st i + lookup_stake st i.
+Proof.
+  intros st w st' i Hwf Htick Hne.
+  rewrite (lookup_credit_tick st w st' i Hwf Htick).
+  destruct (Nat.eqb i w) eqn:E.
+  - apply Nat.eqb_eq in E. contradiction.
+  - lia.
+Qed.
+
+(* Credit growth over a run of [g] CONSECUTIVE losses (i never wins in the
+   first [g] ticks from [st]): credit rises by exactly [g · stake].  This is
+   the bridge that turns a win-ORDER bound (bounded gaps) into a credit bound. *)
+Lemma loss_run_credit_growth : forall g st i,
+  wf_state st ->
+  ~ In i (winners_at g st) ->
+  lookup_credit (state_at_step g st) i
+  = lookup_credit st i + Z.of_nat g * lookup_stake st i.
+Proof.
+  induction g as [|k IH]; intros st i Hwf Hni.
+  - cbn [state_at_step Z.of_nat]. ring.
+  - cbn [state_at_step winners_at] in Hni |- *.
+    destruct (tick st) as [[w st']|] eqn:Htick.
+    + assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+      assert (Hne : i <> w) by (intro Heq; apply Hni; left; auto).
+      assert (Hni' : ~ In i (winners_at k st'))
+        by (intro H; apply Hni; right; auto).
+      rewrite (IH st' i Hwf' Hni').
+      rewrite (lookup_credit_tick_loser st w st' i Hwf Htick Hne).
+      rewrite (lookup_stake_tick st w st' i Htick).
+      rewrite Nat2Z.inj_succ. ring.
+    + exfalso. destruct (tick_some_on_wf st Hwf) as [w' [st'' Hs]].
+      rewrite Htick in Hs; discriminate.
+Qed.
+
+(* The WIN-ORDER phantom condition (parametric in the per-delegate gap bound
+   [G]): from EVERY state along the trajectory, delegate [i] wins within [G i]
+   ticks — i.e. no [G i] consecutive losses.  This is exactly the condition
+   cont. 78 showed must live at the win-ORDER level (a win-count summary admits
+   CE2).  [bounded_gap] is what a fresh session must (a) discharge on reachable
+   states [the open reachability core], and (b) feed to the assembly below. *)
+Definition bounded_gap (st_entry : state) (G : delegate -> nat) : Prop :=
+  forall n i,
+  In i (map d_id st_entry) ->
+  In i (winners_at (G i) (state_at_step n st_entry)).
+
+(* ASSEMBLY SKELETON (open — for a fresh session).  Target:
+
+     bounded_gap st_entry G  ->  (G chosen so (G i) · s_i < S0, e.g.
+       G i = Z.to_nat (total_stake / s_i) capped)  ->
+     forall n d, lookup_credit (state_at_step n st_entry) (d_id d) < 2·S0.
+
+   Proof shape (STRONG induction on n):
+     - Let m < n be d's MOST RECENT win (or none).  [requires a
+       "last-win-index" extractor from [winners_at]; the gap (n − m) ≤ G d by
+       [bounded_gap].]
+     - Post-win:  c_d(m+1) = c_d(m) + s_d − S0 < 2·S0 + s_d − S0 = S0 + s_d
+       (IH at m < n, plus [max_stake_third_bound] giving s_d ≤ S0/3).
+     - Loss run:  c_d(n) = c_d(m+1) + (n − m − 1)·s_d   [loss_run_credit_growth].
+     - Hence c_d(n) < S0 + (n − m)·s_d, and (n − m) · s_d < S0 (gap bound) gives
+       c_d(n) < 2·S0.
+     - Never-won base: c_d(n) = n·s_d; gap-from-genesis < 2·S0/s_d closes it.
+
+   The ONLY missing pieces are (i) the last-win-index extractor and (ii) the
+   strong-induction bookkeeping; both are mechanical given
+   [loss_run_credit_growth] above.  The genuinely open part remains DISCHARGING
+   [bounded_gap] on reachable states (the win-order reachability
+   characterisation, §6.10). *)
+
+(* =========================================================================
    § 4 Properties (continued): P1 proof.
 
    P1_proportionality and P3_dispersion were declared at §4 but their proofs
