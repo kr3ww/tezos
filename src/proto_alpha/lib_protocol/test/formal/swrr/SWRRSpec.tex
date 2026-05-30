@@ -314,6 +314,47 @@ general $D$ cannot be reduced to a local invariant and rests on how the
 states are actually produced from a clean cycle entry.
 \end{remark}
 
+\begin{remark}[The at-most-one condition is the exact per-tick obstruction]
+\label{rem:credit-bound-recurrence}
+The at-most-one condition is not merely \emph{sufficient} for one-tick
+preservation of $\credit{} < 2\,\totalstake$ but \emph{necessary}, and the
+two facts together pin it as the exact per-tick obstruction.  This is read
+off the evolution of the maximum credit $M = \max_{d \in \Delegates}
+\credit{d}$.  Write $P^{(1)} \ge P^{(2)}$ for the two largest augmented
+credits $\credit{d} + \stake{d}$ over the current state.  A single tick
+maps
+\[
+  M' \;=\; \max\bigl(P^{(1)} - \totalstake,\; P^{(2)}\bigr),
+\]
+because the selected delegate --- the one attaining the maximal augmented
+credit $P^{(1)}$ --- drops by $\totalstake$, while every other delegate
+keeps its augmented credit (so the surviving maximum is the larger of the
+selected delegate's new credit $P^{(1)} - \totalstake$ and the best
+non-selected augmented credit $P^{(2)}$).
+
+Under \cref{not:max-stake-third} the first branch is unconditionally
+harmless: $P^{(1)} \le M + \totalstake/3$, hence $P^{(1)} - \totalstake \le
+M - \tfrac{2}{3}\,\totalstake < 2\,\totalstake$ whenever $M <
+2\,\totalstake$.  The second branch $P^{(2)} < 2\,\totalstake$ is
+\emph{equivalent} to the at-most-one condition: $P^{(2)} < 2\,\totalstake$
+says that at most one delegate --- necessarily the maximiser --- has
+$\credit{} + \stake{} \ge 2\,\totalstake$, so the runner-up stays strictly
+below $2\,\totalstake$.  Therefore, from any state with $M < 2\,\totalstake$
+satisfying \cref{not:max-stake-third}, a single tick preserves $\credit{} <
+2\,\totalstake$ \emph{if and only if} the at-most-one condition holds.
+
+There is thus no weaker per-tick hypothesis that would discharge the upper
+bound, and no per-delegate ``inter-win gap'' argument can do better: such an
+argument bounds a delegate's credit between two of its own selections by
+$\credit{} < 2\,\totalstake + \stake{}$, off the target by exactly one
+stake, and tightening it back to $2\,\totalstake$ requires precisely
+$P^{(1)} < 2\,\totalstake$, i.e.\ the at-most-one condition again.  The
+entire residual difficulty is therefore the reachability of the at-most-one
+condition for $D \ge 6$ (\cref{rem:credit-bound-reachable}), which is a
+genuinely trajectory-level statement rather than anything obtainable per
+tick.
+\end{remark}
+
 \section{Properties}
 \label{sec:properties}
 
