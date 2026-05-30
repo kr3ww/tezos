@@ -1,6 +1,11 @@
 # LIGO's per-project cache, created next to .mligo files on first compile.
 .ligo/
 
+# Foundry/forge build output (we keep proxy.bin extracted from it).
+contracts/_build/
+contracts/out/
+contracts/cache/
+
 # Local moulinette / Groth16 trusted-setup artefacts. The vk.bin is small
 # and worth committing; pk.bin is hundreds of MB and gets regenerated
 # from the gnark Setup step (~1h12m, see contracts/groth16-cairovm/README.md).
