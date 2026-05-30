@@ -243,3 +243,107 @@ Proof.
       by (vm_compute; reflexivity).
     rewrite Hc. cbn. lia.
 Qed.
+
+(* ===========================================================================
+   CE2 / NEMKOVYCH-CONSISTENCY INSUFFICIENCY (cont. 78) — the PHANTOM
+   condition cannot be at the win-COUNT level; it must encode win-ORDER.
+
+   Context.  The sole open Hypothesis [at_most_one_near2S0_inv] ranges over
+   reachable (trajectory) states [is_valid_cycle_entry].  A natural attempt to
+   discharge it is to weaken "reachable" to a cheaper, checkable PHANTOM
+   summary of the trajectory.  By the Nemkovych structural relation
+   ([nemkovych_structural_relation]) the current state is determined by the
+   per-delegate WIN-COUNT vector [k_d] and the tick index [n] alone:
+   [c_d = n*s_d - k_d*S0].  So the cheapest candidate phantom condition is
+   "Nemkovych-consistency": there is a single [n] and integer win-counts
+   [k_d >= 0] with [Sum k_d = n] reproducing every credit.
+
+   This lemma proves AXIOM-FREE that Nemkovych-consistency is INSUFFICIENT:
+   CE2 (the cont. 68 stride counterexample) is Nemkovych-consistent — at
+   [n = 5] with win-counts [k = (0,0,1,1,1,1,1)], [Sum k = 5] — and is fully
+   structural (wf, conservation, max-stake-third, credit window), yet has TWO
+   delegates at [c + s = 2*S0], violating [at_most_one_near2S0].
+
+     CE2 (D = 7, S0 = 30):
+       stakes  = [10;10; 2;2;2;2;2]
+       credits = [50;50; -20;-20;-20;-20;-20]   (Sum = 0)
+       at n = 5:  c_d = 5*s_d - k_d*30  with k = (0,0,1,1,1,1,1)
+         delegates 0,1 :  5*10 - 0*30 = 50,  c+s = 60 = 2*S0  (BOTH near!)
+         delegates 2..6:  5*2  - 1*30 = -20
+
+   Significance (sibling of CE2-static / CE3 / CE-OVER):
+     * CE3 kills single-state tick-induction; CE-OVER kills the strict-S0 bound
+       on reachable states; THIS kills the win-count-level phantom.
+     * Why CE2 is not greedy-reachable (and so does NOT refute the Hypothesis):
+       its win-counts give the two heaviest (s = 10) delegates ZERO wins while
+       the light (s = 2) delegates each won once — the exact OPPOSITE of what
+       max-deficit greedy does (the heaviest priority is served first).  So the
+       win-ORDER excludes CE2, but the win-COUNTS (Nemkovych) admit it.
+     * Conclusion for the phantom-reduction programme: any phantom condition
+       discharging [at_most_one_near2S0_inv] must constrain the WIN-ORDER /
+       greedy-reachability (the §6.10 "characterisation of reachable
+       win-sequences"), NOT merely the win-count vector.  The win-count summary
+       is provably too coarse.
+
+   See notes/F02_explanation_fr.md §6.10/§6.12, notes/DYNAMICAL_ATTACK.md
+   cont. 78, findings/DIVERGENCE_FINDINGS.md §F-02. *)
+
+Definition ce2 : state :=
+  [ mkDelegateState 0%nat 10 50
+  ; mkDelegateState 1%nat 10 50
+  ; mkDelegateState 2%nat 2 (-20)
+  ; mkDelegateState 3%nat 2 (-20)
+  ; mkDelegateState 4%nat 2 (-20)
+  ; mkDelegateState 5%nat 2 (-20)
+  ; mkDelegateState 6%nat 2 (-20) ].
+
+(* Win-count vector witnessing Nemkovych-consistency of CE2 at n = 5:
+   the two heaviest delegates (ids 0,1) have 0 wins, the rest 1 win each. *)
+Definition ce2_wincount (i : delegate) : nat :=
+  if Nat.ltb i 2 then 0%nat else 1%nat.
+
+Lemma nemkovych_consistency_insufficient :
+  exists (st : state) (n : nat) (k : delegate -> nat),
+    (* fully structural *)
+    wf_state st
+    /\ sum_credits st = 0
+    /\ max_stake_third_bound st
+    /\ Forall (fun d => - total_stake st < d_credit d
+                        /\ d_credit d < 2 * total_stake st) st
+    (* Nemkovych-consistent: a single [n] + integer win-counts reproduce
+       every credit, with the win-counts summing to [n] *)
+    /\ (forall d, In d st ->
+          d_credit d
+          = Z.of_nat n * d_stake d - Z.of_nat (k (d_id d)) * total_stake st)
+    /\ fold_right (fun d acc => (k (d_id d) + acc)%nat) 0%nat st = n
+    (* yet at_most_one_near2S0 FAILS *)
+    /\ ~ at_most_one_near2S0 st.
+Proof.
+  exists ce2, 5%nat, ce2_wincount.
+  refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
+  { (* wf_state *)
+    unfold wf_state, ce2.
+    split. { repeat constructor; cbn; lia. }
+    split. { change (map d_id _) with (seq 0 7)%nat. apply seq_NoDup. }
+    cbn; lia. }
+  { (* sum_credits = 0 *) vm_compute; reflexivity. }
+  { (* max_stake_third_bound : 3*10 = 30 <= 30 *)
+    unfold max_stake_third_bound, ce2. repeat constructor; cbn; lia. }
+  { (* credit window: -S0 < c < 2*S0 *)
+    unfold ce2. repeat constructor; cbn; lia. }
+  { (* Nemkovych equation per delegate *)
+    intros d Hd. unfold ce2 in Hd; cbn in Hd.
+    repeat (destruct Hd as [<-|Hd]); try (vm_compute; reflexivity).
+    destruct Hd. }
+  { (* win-counts sum to n = 5 *) vm_compute; reflexivity. }
+  { (* ~ at_most_one_near2S0 ce2 : ids 0 and 1 are both at c+s = 2*S0 *)
+    unfold at_most_one_near2S0, ce2. intro H.
+    specialize (H (mkDelegateState 0%nat 10 50) (mkDelegateState 1%nat 10 50)).
+    cbn in H.
+    assert (H01 : (0 = 1)%nat)
+      by (apply H;
+          [ left; reflexivity
+          | right; left; reflexivity
+          | lia | lia ]).
+    discriminate H01. }
+Qed.

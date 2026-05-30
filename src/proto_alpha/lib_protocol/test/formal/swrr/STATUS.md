@@ -238,6 +238,46 @@ UNCHANGED (the deviation-band upper bound, sup 1.23 on proto, is still the
 reachability wall); cont. 76 delivers the directive's achievable half.  No
 conformance/model `.ml` touched.
 
+**cont. 77 (2026-05-30, doc-only) — LITERATURE PINNED; the `< 2` is a
+`max_stake_third` phenomenon, not in the general theory.**  Deliberate swing at
+the "invent the novel bound" option, executed verify-before-proving.  Found the
+exact paper cont. 72 missed: the rule is uniprocessor PROPORTIONATE-FAIR /
+"emptiest-bucket-first" (= max-deficit, `p=1`) — Adler–Berenbrink–Friedetzky–
+Goldberg–Goldberg–Paterson, SPAA 2003 (+ Pfair/EPDF, Surplus Fair Scheduling).
+Their TIGHT, tie-break-robust deficit bound is the **harmonic `H(D)`**
+(`Xᵢ ≥ −(H(n)+p−1)`) ⟹ `c ≤ H(D)·S0`.  But `H(4)=2.083 > 2` (mainnet
+`H(216)≈5.95`), so the literature bound **exceeds `2·S0` for D ≥ 4** — NO
+portable `< 2` theorem; the `H(D)` worst case needs an extreme weight ratio
+(near-weight-1 bucket) that `max_stake_third` forbids, so `< 2` is a cap +
+reachability phenomenon beyond the general theory (proto sup 1.23, unproven).
+Their EASY bound (surplus ≤ 1) = exactly our proven `credit_lower_bound`; and
+our `at_most_one_near2S0_at_D5` (D ≤ 5) already beats porting their Thm 1
+(`< 2` only D ≤ 3) by using the cap.  Verdict: confirms + sharpens cont. 72
+"novel"; no closure; position returns to the §6.11 defensible resting point
+with a literature-grounded characterization of the wall.  Detail:
+`notes/DYNAMICAL_ATTACK.md` cont. 77, `notes/F02_explanation_fr.md` §6.12
+RÉSOLUTION cont. 77.
+
+**cont. 78 (2026-05-30) — PHANTOM-REDUCTION: the phantom condition cannot be
+win-count-level (machine-checked); it must encode win-ORDER.**  New axiom-free
+lemma `theories/StaticInsufficiency.v::nemkovych_consistency_insufficient`:
+CE2 (`D=7, S0=30, stakes=[10,10,2,2,2,2,2], credits=[50,50,−20×5]`) is
+Nemkovych-consistent (∃ `n=5`, win-counts `k=(0,0,1,1,1,1,1)`, `Σk=5`,
+`c_d = n·s_d − k_d·S0`) AND fully structural (wf + Σc=0 + max_stake_third +
+window) yet has TWO delegates at `c+s = 2·S0` → violates `at_most_one_near2S0`.
+`Print Assumptions` Closed.  The open Hypothesis already ranges over reachable
+(trajectory) states, so the question was whether a cheaper phantom SUMMARY
+suffices — the win-count vector `(k_d)`, which (via Nemkovych) determines the
+whole state.  CE2 proves NO: it must encode the win-ORDER / greedy-reachability
+(CE2 is unreachable only because greedy serves the heaviest delegates first,
+the opposite of CE2's win-counts).  Sibling of CE3 (kills single-state
+tick-induction) / CE-OVER (kills strict-S0 on reachable states): cont. 78 kills
+the win-count-level phantom.  Positive direction (prove `at_most_one` by
+trajectory induction) walls as documented (per-tick preservation → "≤1 with
+`c+2s ≥ 2·S0`" = the graded `c+ks` regression §6.4).  No closure; the
+irreducible win-order characterisation is unchanged.  Detail:
+`notes/DYNAMICAL_ATTACK.md` cont. 78.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

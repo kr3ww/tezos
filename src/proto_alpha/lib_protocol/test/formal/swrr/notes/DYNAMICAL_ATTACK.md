@@ -1,5 +1,92 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 78) — PHANTOM-REDUCTION attempt: the phantom
+condition CANNOT be win-count-level (machine-checked); it must encode
+win-ORDER.**  Executed the "reduce to a condition on the phantom state" swing.
+The open Hypothesis `at_most_one_near2S0_inv` already ranges over the
+trajectory predicate `is_valid_cycle_entry` (reachable states), so it is
+already "phantom-form"; the question is what cheaper phantom SUMMARY of the
+trajectory could discharge it.  By Nemkovych the state is determined by the
+win-COUNT vector `(k_d)` + tick `n` (`c_d = n·s_d − k_d·S0`), so the cheapest
+candidate is *Nemkovych-consistency* (∃ single `n`, integer `k_d ≥ 0`,
+`Σk_d = n`).  **Result (axiom-free, `theories/StaticInsufficiency.v::
+nemkovych_consistency_insufficient`)**: Nemkovych-consistency is INSUFFICIENT.
+CE2 (`D=7, S0=30, stakes=[10,10,2,2,2,2,2], credits=[50,50,−20×5]`) is
+Nemkovych-consistent at `n=5`, `k=(0,0,1,1,1,1,1)` (`Σk=5`), fully structural
+(wf + Σc=0 + max_stake_third + window), yet has TWO delegates at `c+s=2·S0`.
+`Print Assumptions` Closed.  CE2 is NOT greedy-reachable precisely because its
+win-counts give the two HEAVIEST delegates 0 wins (greedy serves heaviest
+first) — so the win-ORDER excludes it but the win-COUNTS admit it.
+**Conclusion**: any phantom condition discharging the Hypothesis must constrain
+the win-ORDER / greedy-reachability (§6.10's "characterise reachable
+win-sequences"), NOT just the win-count vector — the count summary is provably
+too coarse.  The POSITIVE direction (prove `at_most_one` by trajectory
+induction) walls as documented: per-tick preservation reduces to "≤1 delegate
+with `c+2s ≥ 2·S0`" at the predecessor = the graded `c+ks` regression (§6.4),
+and the predecessor being merely Nemkovych-consistent does not exclude CE2.
+Sibling of CE3 (kills single-state tick-induction) / CE-OVER (kills strict-S0
+on reachable states): cont. 78 kills the win-count-level phantom.  No closure;
+the irreducible requirement (win-order characterisation) is unchanged.
+
+**Update (2026-05-30, cont. 77) — LITERATURE PINNED: the rule is uniprocessor
+PROPORTIONATE-FAIR / "emptiest-bucket-first"; its tight tie-break-robust lag
+bound is the HARMONIC `H(D)`, which exceeds `2·S0` for `D ≥ 4`.  No portable
+`< 2` theorem; the `< 2` is genuinely a `max_stake_third` phenomenon.**  A
+deliberate swing at the "invent the novel bound" option, executed
+verify-before-proving (literature first).  Found the exact paper the cont. 72
+search (balanced-words / Tijdeman / Waldspurger) had MISSED:
+
+> Adler, Berenbrink, Friedetzky, L.A. Goldberg, P.W. Goldberg, Paterson,
+> *A Proportionate Fair Scheduling Rule with Good Worst-case Performance*,
+> SPAA 2003.  (Also the Pfair / EPDF line: Baruah et al.; Surplus Fair
+> Scheduling, Chandra–Adler–Goyal–Shenoy.)
+
+**Rule match (exact).**  Their scheduler `S₀` = refill the `p` emptiest
+buckets.  For **uniprocessor `p = 1`** (one winner per tick) this is "serve the
+single emptiest = largest-deficit bucket" = **proto's max-deficit rule,
+exactly**.  Bucket load `Xᵢ = services − fluid target`.  Sign map to SWRR
+(`cᵢ/S0 = n·wᵢ − kᵢ` = deficit, so `Xᵢ = −cᵢ/S0`):
+
+| paper | SWRR | status |
+|---|---|---|
+| easy bound `Xᵢ ≤ A+1 = 1` (surplus ≤ 1) | `cᵢ > −S0` | = our PROVEN `credit_lower_bound` (literature confirms direction + constant) |
+| hard bound (Thm 1) `Xᵢ ≥ −(H(n)+p−1)`, p=1 | `cᵢ ≤ H(D)·S0` (deficit ≤ H(D)) | our open `credit_upper` direction; tie-break-ROBUST (`S₀` "uses no tie-breaking information") |
+
+**Why this does NOT close the prize.**  `H(D) = 1 + 1/2 + … + 1/D`:
+`H(3) = 1.83 < 2` but `H(4) = 2.083 > 2`, mainnet `H(216) ≈ 5.95`.  So the
+literature's tight, tie-break-robust bound is `O(log D)` and **exceeds the SWRR
+`2·S0` target for every `D ≥ 4`**.  Porting Thm 1 proves `c < H(D)·S0`, not
+`c < 2·S0`.  Moreover their Thm 2 shows the `H(D)` worst case *requires extreme
+weight ratio* (a near-weight-1 dominant bucket); `max_stake_third` (`w ≤ 1/3`)
+FORBIDS that bucket, so the `H(D)` worst case is unreachable under the cap
+(consistent with the proto probe sup 1.23 < 2).  But the paper gives NO flat
+`O(1)` bound under a weight cap — its fixed-system Thm 3 bound is
+ratio-dependent `p·k_max/k_min ~ S0/3`, also ≫ 2 for SWRR.
+
+**Consequences:**
+1. **Confirms + sharpens cont. 72's "genuinely NOVEL" verdict** with exact
+   coordinates: right rule (uniprocessor proportionate-fair / emptiest-bucket-
+   first), right literature, tight general bound = harmonic `H(D)`, worst-cased
+   by weight disparity.  The `< 2` target is a `max_stake_third` + reachability
+   phenomenon BEYOND the general proportionate-fairness theory.
+2. **Our existing axiom-free `at_most_one_near2S0_at_D5` (D ≤ 5) already BEATS
+   what porting Thm 1 would give** (`< 2` only for `D ≤ 3`) — precisely because
+   our hand-proof uses `max_stake_third` and the general theorem does not.  So
+   porting the paper would be strictly WEAKER; not worth it.
+3. Independent confirmation that `credit_lower_bound` (= their surplus ≤ 1, the
+   easy direction) is exactly right.
+4. **Sharpened open problem** for any future swing: *for emptiest-bucket-first
+   (= max-deficit), uniprocessor `p = 1`, FIXED weights with `w_d ≤ 1/3`, is
+   deficit `< 2` uniformly in `D`?*  Proto probe (cont. 75): yes, sup 1.23.  No
+   published proof; the general theory tops out at `H(D)`.  Optional Rocq
+   record (NOT pursued — weaker than spec, heavy proof): an UNCONDITIONAL
+   (Hypothesis-free) axiom-free `c < H(D)·S0` by porting Thm 1's harmonic
+   potential.
+5. Net: **no portable closure of the 2·S0 prize.**  Position returns to the
+   §6.11 defensible research-grade resting point, now with a literature-grounded
+   characterization of the wall (the harmonic `H(D)` is the tie-break-robust
+   ceiling; only the cap brings it under 2, and that step is unproven).
+
 **Update (2026-05-30, cont. 76) — ORBIT PERIODICITY (F-06) PROVEN AXIOM-FREE;
 first Rocq advance on the directed balanced-words route.**  The directive's
 "the orbit is P = S0-periodic" target is now a THEOREM:
