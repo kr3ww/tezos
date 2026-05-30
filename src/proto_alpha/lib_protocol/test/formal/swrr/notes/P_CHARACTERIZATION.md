@@ -117,7 +117,11 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | uniform gap `⌊S₀/s⌋` or `⌈S₀/s⌉` | FALSE (max gap exceeds both) | cont. 82 + cont. 85 `Compute` (s=3 gap 5 > 4) |
 | pairwise `c_top + c_2nd ≤ S₀` | FALSE | cont. 82 `Compute` |
 | move-to-front credit-sorted list | FALSE | `mtf_list_not_credit_sorted` (SwrrMtf, cont. 85) |
-| relax/tighten the stake cap | free-D stays D≥6 (`6 − 2/k`) | analytic |
+| tighten the stake cap to `S₀/k` | NO help — static reach is `D ≤ 6 − 2/k`, asymptotes at 6, **never crosses**; `S₀/4` gives the same `D≤5` as `S₀/3` | analytic (cont. 86) |
+| MTF "front (last winner) `c+s < S₀`" (J1) | true-on-orbit, NOT tick-inductive | `ceJ1` (cont. 86 Compute: front `−16 → 31`) |
+| MTF "`P² < 4·S₀/3`" (J2) | true-on-orbit, NOT tick-inductive | `ceJ2` (cont. 86 Compute: `P² 38 → 47`) |
+| MTF recency envelope `c+s ≤ B(depth)`, B↑ (J3) | FALSE — `B` is NON-monotone (peaks `~1.4·S₀` in front-third, low at back) | cont. 86 Compute |
+| stratify by stake ("small `s≤S₀/4` are safe") | reduces to the gap wall — "small `c ≲ S₀`" is the AVERAGE gap; worst-case gap `~2·S₀` | cont. 86 (= cont. 82/84) |
 | absolute stake floor `s_min` | INERT (scale-invariant) | cont. 85 `Compute` (`[1,1,3,3,3]` ≡ `[100,…]`) |
 | per-D stratification ladder | non-converging | `feedback-d-stratification-non-converging` |
 
@@ -143,6 +147,60 @@ near 2·S₀).  BUT its natural phantom (the credit-sorted list) is FALSE
 (a tighter enforced cap, a recency/credit-drift relation, a discrepancy bound),
 NOT under the credit-sorted invariant.  `min_stake_bound`/`min_stake_total`
 also live here (s_min realism, inert per §5).
+
+### 7.1 cont. 86 — the recency route, exhausted by Compute (negative)
+
+Pushed the MTF recency angle three ways on the real `tick_mtf`; ALL fail (see
+§5 rows J1/J2/J3).  Findings:
+- **High cluster is tiny but not local.** `#{c+s ≥ 1.2·S₀} ≤ 1` and
+  `#{c+s ≥ S₀} ≤ 2` on every reachable state (D=6..12, both orders + MTF), and
+  the most-recent winner (front) is never high.  So `at_most_one` holds with a
+  huge margin — but the threshold/count invariants that express it (J1, J2) are
+  **true-on-orbit and NOT tick-inductive** (`ceJ1`/`ceJ2` are structurally
+  admissible — wf, cap, `Σc=0` — yet break under one `tick_mtf`; siblings of CE3).
+- **Recency-depth is the WRONG coordinate.** The envelope `B(depth)` is
+  non-monotone: it peaks `~1.4·S₀` in the front-third and is low at the back,
+  because MTF mixes high-turnover BIG delegates (churn at the front, drive the
+  peak just before winning) with low-turnover SMALL delegates (sediment at the
+  back, plateau `~0.8·S₀`).  The peak is `stake`-driven, not depth-driven.
+- **Stratify-by-stake collapses to the gap wall** (§5): "small delegates never
+  reach `2·S₀`" rests on `c ≲ S₀`, which is the *average*-gap credit; the
+  worst-case inter-win gap is `~2·S₀` (cont. 82/84), so it is not free.
+
+CONCLUSION (cont. 86): **under MTF too, no single-state invariant (sorted,
+threshold, count, recency-envelope) is tick-inductive, and the stake cap is not
+a lever.**  This confirms on the *real proto order* what CE3 showed for the
+abstract order: the property is irreducibly TRAJECTORY-level.  The only family
+CE3/`ceJ` cannot kill is a **global trace/amortised** argument (non-local by
+construction) — that is the next thing to try, not another local invariant.
+
+### 7.2 cont. 86 — the non-local / optimality angle: HOLE, but two banked facts
+
+Tried the one CE3-immune family — a global argument via scheduler **optimality**.
+Idea: if max-deficit MINIMISES max-lag, then `sup c` = the *intrinsic
+discrepancy of the density vector* (trajectory-free, hence CE3-immune), and
+bounding it `< 2·S0` becomes a static density question.  **The angle has a HOLE,
+caught by Compute before investing in a proof:**
+
+- **`optimal ≤ S0` for ANY density (clean, axiom-free, ELEMENTARY).**  A
+  schedule with `w_i(n) ≥ ⌈n·s_i/S0⌉ − 1` exists by EDF feasibility
+  (`Σ_i ⌈n·s_i/S0⌉ < n + D` ⟹ `Σ_i(⌈⌉−1) ≤ n`), and it gives `c_i ≤ S0`.  So
+  the achievable optimum is `≤ S0` — *with the right tie-break*.
+- **max-deficit is NOT optimal.**  `Compute` on CE-OVER `[1,1,1,8,8,8]` S0=27:
+  the real rule (MTF/max-deficit) reaches `c = 28 > 27 = S0`.  Since optimal
+  `≤ S0`, max-deficit is strictly suboptimal.  (The early "7/7 MTF = brute
+  optimal" was a small-`D` artifact: `S0 ≤ 9` coincides, `S0 = 27` does not.)
+  So "optimal `< 2`" does NOT bound the proto rule — the reduction fails.
+
+**Hierarchy established (the `2·S0` is a worst-tie-break artifact):**
+`  optimal S0  <  proto max-deficit/MTF ~1.23·S0  <  abstract worst order 2·S0.`
+
+**Residual, reframed (cont. 86):** bounding `c(max-deficit) < 2·S0` ⟺ bounding
+the **suboptimality** of max-deficit over the proven `optimal ≤ S0` by `< S0` —
+a *competitive-analysis* shape (greedy-excess-over-optimal), genuinely different
+from the dead local-invariant family, though it recurses back onto `P²` and is
+not obviously easier.  `optimal ≤ S0` is provable and design-relevant (an EDF
+tie-break would give a tight `S0` bound) but does NOT discharge the proto rule.
 
 ## 8. Net characterization
 
