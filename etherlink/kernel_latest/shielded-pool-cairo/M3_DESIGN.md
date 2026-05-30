@@ -100,43 +100,51 @@ sandbox-bring-up patterns in the existing `etherlink/tezt/tests/`
 (cross_runtime.ml is 415 KB — there's plenty of precedent for sandbox
 setup, just not for the gateway-cairovm path).
 
-### M3.2 — Multiple proofs for the 4 T033 steps
+### M3.2 — Minimum T033 (single-proof, single-pool)
 
-T033 needs **four** distinct stwo-cairo proofs:
-- proof₁: deposit commitment cm_A (no nullifiers spent)
-- proof₂: withdraw cm_A (reveals nf_A)
-- proof₃: double-spend attempt re-using cm_A
-- proof₄: independent withdraw of a *different* commitment
+**Decision (2026-05-30):** the full 4-step T033 from the design doc needs
+multiple proofs against a shared pool. Three M1 stubs cumulatively block
+this:
 
-Our current `shielded_op.cairo` has **compile-time constants** for the
-witness — it only proves one transaction shape. Two paths:
+1. **Compile-time witness constants** in `shielded_op.cairo` → can't
+   prove different transactions without recompile.
+2. **`cairo-vm::BuiltinHintProcessor::new_empty()`** in stwo-cairo's
+   runner doesn't execute Python `%{ ids.x = program_input['x'] %}`
+   hints → the standard Cairo0 witness-driven pattern is blocked
+   without extending stwo-cairo's HintProcessor (non-trivial upstream
+   patch).
+3. **The M1b Merkle is a linear hash chain** (`pedersen(cm, sib_0) →
+   pedersen(result, sib_1) → …`, no is_left bits) — for two distinct
+   leaves to reach the same root would require a Pedersen collision.
 
-**Path A — Witness-driven inputs (M1c)**
+Tried witness-driven in src/shielded_op_v2.cairo (deleted) — the hint
+crashed immediately at `%{`. Confirmed blocker (2).
 
-Refactor `shielded_op.cairo` to take its private inputs from the program
-input section (so the *same compiled program* proves any transaction shape
-when fed different inputs at prove time). Cairo0 supports this via
-`%builtins` + an `input_ptr` segment that the runner populates from a
-JSON file `--program_input`. The Cairo program reads from `[input_ptr]`,
-`[input_ptr+1]`, … and constructs commitments / nullifiers / Merkle paths
-from those values.
+**Scope landed for M3.2:** single proof, single pool. Reuse the existing
+`shielded_op_proof.bin` (M1b). The Tezt test demonstrates:
 
-Effort: ~half a session of Cairo-side refactoring + one prove run per
-T033 step (4 × ~5 min ≈ 20 min total compute).
+  - Step A: submit the proof via Michelson direct → succeeds, nullifier added.
+  - Step B: submit the SAME proof via the EVM proxy → fails on
+    `Big_map.mem` (the nullifier is already in the shared set).
 
-This is the right shape long-term and unblocks every future test.
+This covers the **load-bearing dual-interface property**: a nullifier
+spent via one interface cannot be re-spent via the other. The
+"independent withdraw of cm_B" step from the original T033 (step 4) is
+deferred to a follow-up that lands the real fixes:
 
-**Path B — Recompile-per-proof**
+  - **M1c (real)**: extend stwo-cairo's HintProcessor (or build a small
+    Rust prover-harness crate that calls `adapt()` + `prove_cairo()`
+    with witness `Felt252`s built in code, bypassing Cairo0 hints). This
+    is the production path anyway — raw cairo-compile + run_and_prove is
+    a PoC convenience; real apps use SDK prover wrappers.
+  - **Merkle refactor with is_left bits** (M1c+ or M2.2 sibling): real
+    binary-tree path semantics so distinct leaves can share a root.
+  - **M2.2**: pool's tree_root updates on each insertion.
 
-Modify `shielded_op.cairo`'s `const` block four times, compile + prove
-each (4 × ~4 min compile-then-prove = ~16 min compute), commit four
-fixture proofs alongside `m1a_toy_proof.bin` and `shielded_op_proof.bin`.
+The three live in the same "stubs → real" arc; landing them all together
+naturally extends M3.2 to the full 4-step T033 (= a real M3.3 deferred).
 
-Effort: less Cairo work but ugly fixture multiplication.
-
-**Recommendation: Path A.** Witness-driven inputs are M1c on the roadmap;
-landing them with T033 in mind is the natural move and bundles two
-milestones.
+Zero new compute for M3.2 landing.
 
 ### M3.3 — The actual T033 assertions
 
@@ -177,6 +185,6 @@ four Tezt steps. Half a session.
 |---|---|---|
 | **M3.0a** | EVM proxy contract `proxy.sol` + extracted `proxy.bin`. | **DONE** (this commit). |
 | **M3.0b** | Optional Rust unit test that asserts the Micheline encoding matches a hand-built reference for known inputs. Nice-to-have, not blocking. | TODO. |
-| **M3.1** | Tezt scaffolding: originate `pool.tz`, deploy `proxy.bin`, single happy-path step (= step 1 of T033). | TODO — substantial session. |
-| **M3.2** | Witness-driven `shielded_op.cairo` (= M1c) + 4 fixture proofs for T033 steps 1–4. | TODO — depends on M1c. |
-| **M3.3** | Full T033 (4 steps in the Tezt). | TODO — small session once M3.1 + M3.2 land. |
+| **M3.1** | Tezt scaffolding: originate `pool.tz`, deploy `proxy.bin`, single happy-path step (the Michelson-side withdraw). | TODO — substantial session. |
+| **M3.2** | Reuse existing `shielded_op_proof.bin`; Tezt adds the 2-step demo (Michelson direct succeeds, EVM proxy on same proof fails on double-spend). Demonstrates dual-interface + shared nullifier_set. | Landed at design level (2026-05-30) — implementation rides on M3.1. |
+| **M3.3** | Full 4-step T033 (independent withdraw of cm_B as step 4). Deferred until real M1c (HintProcessor extension or Rust prover harness) + real Merkle (is_left bits) + M2.2 (pool tree_root update) all land. Same "stubs → real" arc. | Deferred. |
