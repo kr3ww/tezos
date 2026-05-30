@@ -51,6 +51,29 @@ close (no relocation theatre).
 
 ---
 
+**Update (2026-05-31, cont. 86) — NEW sufficient candidate `P¹+P² < 3·S₀`
+screened TRUE-with-margin on the real model, but shown NOT closed in `(P¹,P²)`;
+NOTES-ONLY (no theory scaffolding, cont. 83 precedent).**  Candidate `P_inv`:
+`P¹ + P² < 3·S₀` (top-two AUGMENTED credits `c+s`).  SUFFICIENT and elementary
+(`P²≤P¹ ⟹ 2·P²≤P¹+P² < 3·S₀ ⟹ P²<1.5·S₀<2·S₀`, then
+`losers_below_iff_at_most_one`).  Verify-before-proving screen
+(`notes/p1p2_screen.v`, real `tick order`, concrete `ord_lt`/`ord_gt`, full
+S₀-orbit, D=6..14, near-cap pairs/triples + many tiny): `sup(P¹+P²)/S₀ ≈ 2.266`,
+`sup P²/S₀ ≈ 1.133` — comfortable `0.73·S₀` margin to the `3·S₀` threshold; this
+is the FIRST sufficient `P_inv` that is genuinely TRUE on reachable states (cf.
+`c+2s` harder-than-goal, `bounded_gap` no-instance).  **But it does NOT close**:
+the one-tick map (`tick_max_credit_recurrence`) sends the winner's augmented to
+`P¹−S₀+s_w` and grows each loser's by `s_d`, so the new `(P¹′,P²′)` depends on
+the WHOLE sorted profile (lower ranks rotate into the top two as the winner
+collapses) — not closed in `(P¹,P²)`, so an inductive proof needs a
+whole-profile potential = the SAME O(D) wall (cont. 69/83).  Mapped in
+`P_CHARACTERIZATION.md` §4.1 + §5.1.  No `.v` change; library unchanged (5
+theories GREEN; screen compiles against the existing `.vo`).  Fallback resting
+position UNCHANGED (D≤5 unconditional + empirical F-02 Hypothesis behind
+`credit_upper_bound_phantom_exists`).
+
+---
+
 **Update (2026-05-30, cont. 85) — abstract-P interface (modular discharge +
 fallback) BUILT; move-to-front model BUILT; balanced-orbit + credit-sorted
 candidates KILLED; `s_min` shown inert.  See `notes/P_CHARACTERIZATION.md`

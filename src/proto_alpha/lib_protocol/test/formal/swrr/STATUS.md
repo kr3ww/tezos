@@ -392,6 +392,28 @@ theories GREEN; every new result `Print Assumptions`-Closed, `Check` carries
 only `order`.  **Next session: read `notes/P_CHARACTERIZATION.md` FIRST; do
 NOT re-derive §6 substrate or re-walk §5 dead routes.**
 
+**cont. 86 (2026-05-31) — NEW sufficient candidate `P¹+P² < 3·S₀` screened
+TRUE-with-margin on the real model, shown NOT closed in `(P¹,P²)`; NOTES-ONLY
+(cont. 83 precedent, no theory scaffolding).**  Candidate interface-`P`:
+`P¹ + P² < 3·S₀` (top-two AUGMENTED credits `c+s`).  SUFFICIENT (elementary:
+`P²≤P¹ ⟹ 2·P²≤P¹+P²<3·S₀ ⟹ P²<1.5·S₀<2·S₀`, then
+`losers_below_iff_at_most_one`).  Verify-before-proving Compute screen on the
+REAL model (`tick order`, concrete `ord_lt`/`ord_gt`, full S₀-orbit, D=6..14,
+near-cap pairs/triples + many tiny delegates), preserved reproducibly at
+`notes/p1p2_screen.v`: `sup(P¹+P²)/S₀ ≈ 2.266`, `sup P²/S₀ ≈ 1.133` — a
+comfortable `0.73·S₀` margin, and the FIRST sufficient `P_inv` that is genuinely
+TRUE on reachable states (cf. `c+2s` harder-than-goal, `bounded_gap`
+no-instance).  **Does NOT close**: the one-tick map sends the winner's augmented
+to `P¹−S₀+s_w` and grows each loser's by `s_d`, so the new `(P¹′,P²′)` depends on
+the WHOLE sorted profile (lower ranks rotate into the top two as the winner
+collapses) — not closed in `(P¹,P²)`; an inductive proof needs a whole-profile
+potential = the SAME O(D) wall (cont. 69/83).  Mapped in `P_CHARACTERIZATION.md`
+§4.1 + §5.1; chronicled in `notes/DYNAMICAL_ATTACK.md` cont. 86.  No `.v` change
+— 5 theories unchanged/GREEN (screen compiles against existing `.vo`).  Fallback
+resting position UNCHANGED (D≤5 unconditional + empirical F-02 Hypothesis behind
+`credit_upper_bound_phantom_exists`); this maps one more sufficient candidate and
+tightens the empirical picture with a new quantity, without relocation theatre.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →

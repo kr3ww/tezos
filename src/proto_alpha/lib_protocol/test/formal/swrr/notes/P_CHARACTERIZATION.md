@@ -76,6 +76,35 @@ trajectory-dischargeable for `D ≥ 6`.  Plug it into
 | `at_most_one_near2S0_2s` (`c+2·s` rung) | `credit_upper_bound_via_phantom` | HARDER than goal (cont. 79) |
 | `bounded_gap G` + cap `G·s ≤ S₀` | `bounded_gap_credit_upper` | NO true reachable instance (cont. 82) |
 | `length ≤ 5` | `credit_upper_bound_at_D5` | PROVEN ✓ (D≤5 only) |
+| `P¹ + P² < 3·S₀` (top-two augmented `c+s`) | sufficiency: `2·P²≤P¹+P² ⟹ P²<1.5·S₀<2·S₀` | **TRUE on reachable** (sup `2.27·S₀`, D≥6, both orders, `notes/p1p2_screen.v` cont. 86) but **NOT closed in `(P¹,P²)`** — see §5.1 |
+
+**§4.1 — the `P¹+P² < 3·S₀` candidate, in full (cont. 86).** This is the
+first sufficient `P_inv` found that is genuinely TRUE on reachable states with
+margin (unlike `c+2s` = harder than goal, and `bounded_gap` = no true
+instance).  Sufficiency is elementary and provable (`P² ≤ P¹` ⟹ `2·P² ≤ P¹+P²
+< 3·S₀` ⟹ `P² < 1.5·S₀ < 2·S₀`, then `losers_below_iff_at_most_one`).
+Verify-before-proving screen on the REAL model (`tick order`, concrete
+`ord_lt`/`ord_gt`, full S₀-orbit, D=6..14, near-cap pairs/triples + many tiny):
+`sup (P¹+P²)/S₀ ≈ 2.266`, `sup P²/S₀ ≈ 1.133`.  **But it does NOT close** (see
+§5.1) — recorded here so the candidate is mapped (true + sufficient) and the
+exact obstruction documented, not re-discovered.
+
+### 5.1 Why `P¹+P² < 3·S₀` does not close (cont. 86) — NOT closed in `(P¹,P²)`
+
+The one-tick map (from `tick_max_credit_recurrence`): the winner's augmented
+credit becomes `P¹ − S₀ + s_w`; every loser's augmented grows by `s_d` (`≤
+S₀/3`).  So `P¹′ = max(P¹ − S₀ + s_w, P² + s_topLoser)` and `P²′` is the SECOND
+entry of the **whole** new profile — as the winner collapses by `S₀`, the
+third-, fourth-, … highest old augmenteds rotate up into the top two.  Hence
+`P¹′ + P²′` is **not a function of `(P¹,P²)`** alone; an inductive proof of
+`P¹+P² < 3·S₀` requires tracking the full sorted profile = a whole-profile
+potential = the **same O(D) wall** that killed the sum-counting routes (cont.
+69/83).  So this candidate lands exactly in the §8 gap ("sufficient forms are
+harder-than-goal, false, or not closed"): it is the one that is *true with
+margin* yet still not closed.  This neither advances nor refutes the prize — it
+is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
+(`sup(P¹+P²) ≈ 2.27·S₀`, a new quantity).  No theory scaffolding added (cont.
+83 precedent: a genuine investigation that does not close stays notes-only).
 
 ## 5. DEAD / FALSE candidate forms of P — DO NOT RE-WALK
 
