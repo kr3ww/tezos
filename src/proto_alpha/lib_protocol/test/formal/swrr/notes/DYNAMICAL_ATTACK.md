@@ -1,5 +1,41 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 81) — `bounded_gap ⟹ c < 2·S0` DISCHARGED
+(axiom-free).**  The cont. 80 assembly skeleton is complete.  New in
+`theories/SwrrSpec.v`:
+- **last-win-index extractor** `exists_last_win` — if `i` wins within the
+  first `n` ticks, there is a LAST winning step `k<n` with `tick (state_at_step
+  k st_entry) = Some (i, _)` and `~ In i (winners_at (n − S k) (state_at_step
+  (S k) st_entry))` (it loses the remaining run);
+- composition plumbing: `state_at_step_front` / `state_at_step_tick_end` /
+  `state_at_step_add` / `state_at_step_stuck`, `winners_at_add`,
+  `in_winners_at_mono`, `lookup_stake_nonneg`, `lookup_stake_state_at_step`,
+  `clean_entry_lookup_credit_zero`;
+- **`bounded_gap_credit_upper`** — the reduction: `wf` + clean entry (`c=0`) +
+  `bounded_gap st_entry G` + cap `∀i∈ids, G i·s_i ≤ S0` ⟹
+  `∀ n i∈ids, lookup_credit (state_at_step n st_entry) i < 2·S0`.  Strong
+  induction on `n` (`well_founded_induction lt_wf`): last-win case gives
+  `c_i(n) = c_i(k) + (n−k)·s_i − S0` with `c_i(k) < 2·S0` (IH), `(n−k) ≤ G i`
+  (gap, via `in_winners_at_mono` + `bounded_gap`), `G i·s_i ≤ S0` (cap) ⟹
+  `< 2·S0`; never-won case is a pure loss run `n·s_i` with `n ≤ G i`.
+- **`gap_for st_entry i := ⌊S0/s_i⌋`** + `gap_for_cap` (cap auto-holds:
+  `(S0/s_i)·s_i ≤ S0` via `Z.mul_div_le`; `s_i=0` trivial) ⟹ corollary
+  **`bounded_gap_credit_upper_concrete`**, making `bounded_gap st_entry
+  (gap_for st_entry)` a SELF-CONTAINED axiom-free phantom hypothesis.
+
+`Check` confirms the discharged type carries `order` only — NOT
+`at_most_one_near2S0_inv`; `Print Assumptions` Closed for both.  The mild
+**≤-form** cap suffices (strict `<` unneeded).  This phantom is **CE2-immune**
+(win-ORDER level, cont. 78) and, unlike cont. 79's c+2·s rung, is NOT harder
+than the goal — it is a genuine alternative discharge route.
+
+**What is now the whole game (UNCHANGED open core):** discharge `bounded_gap`
+(equivalently the concrete `gap_for` instance) on REACHABLE states — i.e. prove
+that from a clean entry every delegate wins within `⌊S0/s_i⌋` ticks.  That is
+the win-order reachability characterisation of §6.10; the credit→bound half is
+now fully mechanised, so the dynamical attack reduces to this single win-order
+statement.
+
 **Update (2026-05-30, cont. 80) — WIN-ORDER reduction foundation laid
 (axiom-free, scoped); the credit→win-order bridge is PROVEN.**  Toward
 `bounded_gap ⟹ c < 2·S0` (the win-order phantom, cont. 78's required level).

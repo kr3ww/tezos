@@ -7,6 +7,7 @@
     Phase 6+. *)
 
 From Stdlib Require Import ZArith List Bool Lia Permutation.
+From Stdlib Require Import Wf_nat.
 Import ListNotations.
 Open Scope Z_scope.
 
@@ -1994,28 +1995,310 @@ Definition bounded_gap (st_entry : state) (G : delegate -> nat) : Prop :=
   In i (map d_id st_entry) ->
   In i (winners_at (G i) (state_at_step n st_entry)).
 
-(* ASSEMBLY SKELETON (open — for a fresh session).  Target:
+(* ASSEMBLY (DISCHARGED cont. 81 — see [bounded_gap_credit_upper] below).
+   Target (proven):
 
-     bounded_gap st_entry G  ->  (G chosen so (G i) · s_i < S0, e.g.
-       G i = Z.to_nat (total_stake / s_i) capped)  ->
-     forall n d, lookup_credit (state_at_step n st_entry) (d_id d) < 2·S0.
+     bounded_gap st_entry G  ->  (G chosen so (G i) · s_i ≤ S0, e.g.
+       G i = Z.to_nat (total_stake / s_i), the proven [gap_for])  ->
+     forall n i, lookup_credit (state_at_step n st_entry) i < 2·S0.
 
-   Proof shape (STRONG induction on n):
-     - Let m < n be d's MOST RECENT win (or none).  [requires a
-       "last-win-index" extractor from [winners_at]; the gap (n − m) ≤ G d by
-       [bounded_gap].]
-     - Post-win:  c_d(m+1) = c_d(m) + s_d − S0 < 2·S0 + s_d − S0 = S0 + s_d
-       (IH at m < n, plus [max_stake_third_bound] giving s_d ≤ S0/3).
-     - Loss run:  c_d(n) = c_d(m+1) + (n − m − 1)·s_d   [loss_run_credit_growth].
-     - Hence c_d(n) < S0 + (n − m)·s_d, and (n − m) · s_d < S0 (gap bound) gives
-       c_d(n) < 2·S0.
-     - Never-won base: c_d(n) = n·s_d; gap-from-genesis < 2·S0/s_d closes it.
+   Proof shape (STRONG induction on n, as realised below):
+     - Let k < n be i's MOST RECENT win (or none).  [last-win-index extractor
+       [exists_last_win]; the gap (n − k) ≤ G i by [bounded_gap] +
+       [in_winners_at_mono].]
+     - Post-win:  c_i(k+1) = c_i(k) + s_i − S0 < 2·S0 + s_i − S0 = S0 + s_i
+       (IH at k < n, [lookup_credit_tick] at the winner).
+     - Loss run:  c_i(n) = c_i(k+1) + (n − k − 1)·s_i   [loss_run_credit_growth].
+     - Hence c_i(n) = c_i(k) + (n − k)·s_i − S0, and (n − k)·s_i ≤ G i·s_i ≤ S0
+       (gap + cap) with c_i(k) < 2·S0 give c_i(n) < 2·S0.
+     - Never-won base: c_i(n) = n·s_i (clean entry, c = 0); n ≤ G i gives < S0.
 
-   The ONLY missing pieces are (i) the last-win-index extractor and (ii) the
-   strong-induction bookkeeping; both are mechanical given
-   [loss_run_credit_growth] above.  The genuinely open part remains DISCHARGING
+   The cap is the mild ≤-form [G i · s_i ≤ S0] (strict not needed); the concrete
+   [gap_for] discharges it (lemma [gap_for_cap]).  The genuinely open part
+   remains DISCHARGING
    [bounded_gap] on reachable states (the win-order reachability
    characterisation, §6.10). *)
+
+(* =========================================================================
+   § 4.y' — [bounded_gap ⟹ c < 2·S0] DISCHARGED (cont. 81).
+
+   The assembly skeleton above is completed here.  Given the win-order
+   phantom condition [bounded_gap st_entry G] with the (mild, ≤-form) cap
+   [G i · s_i ≤ S0], every credit along the trajectory stays strictly below
+   2·S0 — AXIOM-FREE, and WITHOUT the [at_most_one_near2S0_inv] Hypothesis.
+
+   This makes [bounded_gap] an *alternative* phantom hypothesis that, unlike
+   the c+2·s rung of cont. 79, is CE2-immune (it lives at the win-ORDER level,
+   cont. 78) and discharges the credit upper bound DIRECTLY.  What remains
+   genuinely open is discharging [bounded_gap] itself on reachable states
+   (the win-order reachability characterisation, §6.10) — unchanged.
+
+   Supporting lemmas first (state/winner composition + last-win extractor),
+   then the strong induction.
+   ========================================================================= *)
+
+(* lookup_stake is non-negative on wf states (all stakes ≥ 0). *)
+Lemma lookup_stake_nonneg : forall st i,
+  wf_state st -> 0 <= lookup_stake st i.
+Proof.
+  intros st i Hwf. unfold lookup_stake.
+  destruct (find (fun d => Nat.eqb (d_id d) i) st) as [d|] eqn:Hf; [|lia].
+  apply find_some in Hf. destruct Hf as [Hin _].
+  destruct Hwf as [Hnn _]. rewrite Forall_forall in Hnn. apply Hnn; exact Hin.
+Qed.
+
+(* lookup_stake is invariant across [state_at_step] on wf states. *)
+Lemma lookup_stake_state_at_step : forall n st i,
+  wf_state st -> lookup_stake (state_at_step n st) i = lookup_stake st i.
+Proof.
+  induction n as [|k IH]; intros st i Hwf; [reflexivity|].
+  cbn [state_at_step].
+  destruct (tick st) as [[w st']|] eqn:Htick.
+  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    rewrite (IH st' i Hwf'). eapply lookup_stake_tick; eauto.
+  - exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hs]].
+    rewrite Htick in Hs; discriminate.
+Qed.
+
+(* A state with no further tick is a fixpoint of [state_at_step]. *)
+Lemma state_at_step_stuck : forall q st,
+  tick st = None -> state_at_step q st = st.
+Proof.
+  intros [|q] st H; [reflexivity|]. cbn [state_at_step]. rewrite H. reflexivity.
+Qed.
+
+(* [state_at_step] is additive: ticking [p+q] times = tick [q] after [p]. *)
+Lemma state_at_step_add : forall p q st,
+  state_at_step (p + q) st = state_at_step q (state_at_step p st).
+Proof.
+  induction p as [|p IH]; intros q st; [reflexivity|].
+  cbn [state_at_step Nat.add].
+  destruct (tick st) as [[w st']|] eqn:Htick.
+  - apply IH.
+  - symmetry. apply state_at_step_stuck. exact Htick.
+Qed.
+
+(* Ticking the FRONT step: if [tick st = Some (w, st')], then ticking [S k]
+   times from [st] is ticking [k] times from [st']. *)
+Lemma state_at_step_front : forall k st w st',
+  tick st = Some (w, st') -> state_at_step (S k) st = state_at_step k st'.
+Proof.
+  intros k st w st' H. cbn [state_at_step]. rewrite H. reflexivity.
+Qed.
+
+(* Ticking once more at the END: if the [k]-th tick from [st] yields [st'],
+   then [state_at_step (S k) st = st']. *)
+Lemma state_at_step_tick_end : forall k st w st',
+  tick (state_at_step k st) = Some (w, st') ->
+  state_at_step (S k) st = st'.
+Proof.
+  intros k st w st' Ht.
+  replace (S k) with (k + 1)%nat by lia.
+  rewrite (state_at_step_add k 1 st). cbn [state_at_step].
+  rewrite Ht. reflexivity.
+Qed.
+
+(* [winners_at] is additive (same shape as [state_at_step_add]). *)
+Lemma winners_at_add : forall a b st,
+  wf_state st ->
+  winners_at (a + b) st = winners_at a st ++ winners_at b (state_at_step a st).
+Proof.
+  induction a as [|a IH]; intros b st Hwf; [reflexivity|].
+  cbn [winners_at state_at_step Nat.add].
+  destruct (tick st) as [[w st']|] eqn:Htick.
+  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    rewrite (IH b st' Hwf'). reflexivity.
+  - exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hs]].
+    rewrite Htick in Hs; discriminate.
+Qed.
+
+(* Membership in [winners_at] is monotone in the horizon. *)
+Lemma in_winners_at_mono : forall a c st i,
+  wf_state st -> (a <= c)%nat ->
+  In i (winners_at a st) -> In i (winners_at c st).
+Proof.
+  intros a c st i Hwf Hle Hin.
+  replace c with (a + (c - a))%nat by lia.
+  rewrite (winners_at_add a (c - a) st Hwf).
+  apply in_or_app. left. exact Hin.
+Qed.
+
+(* Last-win extractor: if [i] wins within the first [n] ticks, there is a
+   LAST winning step [k < n], after which [i] loses for the remaining
+   [n - S k] ticks. *)
+Lemma exists_last_win : forall n st_entry i,
+  wf_state st_entry ->
+  In i (winners_at n st_entry) ->
+  exists k,
+    (k < n)%nat
+    /\ (exists st_k, tick (state_at_step k st_entry) = Some (i, st_k))
+    /\ ~ In i (winners_at (n - S k) (state_at_step (S k) st_entry)).
+Proof.
+  induction n as [|m IH]; intros st_entry i Hwf Hin.
+  - cbn in Hin. contradiction.
+  - cbn [winners_at] in Hin.
+    destruct (tick st_entry) as [[w st']|] eqn:Htick; [|contradiction].
+    assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    destruct (in_dec Nat.eq_dec i (winners_at m st')) as [Hin' | Hnin'].
+    + destruct (IH st' i Hwf' Hin') as [k' [Hk'm [[st_k Htk] Hno']]].
+      exists (S k'). split; [lia | split].
+      * exists st_k. rewrite (state_at_step_front k' st_entry w st' Htick).
+        exact Htk.
+      * rewrite (state_at_step_front (S k') st_entry w st' Htick).
+        replace (S m - S (S k'))%nat with (m - S k')%nat by lia. exact Hno'.
+    + assert (Hiw : w = i).
+      { destruct Hin as [Heq | Htl]; [exact Heq | contradiction]. }
+      subst w. exists O. split; [lia | split].
+      * exists st'. cbn [state_at_step]. exact Htick.
+      * rewrite (state_at_step_front O st_entry i st' Htick).
+        replace (S m - 1)%nat with m by lia. cbn [state_at_step]. exact Hnin'.
+Qed.
+
+(* On a clean cycle entry (all credits 0), every credit lookup is 0. *)
+Lemma clean_entry_lookup_credit_zero : forall st i,
+  (forall d, In d st -> d_credit d = 0) -> lookup_credit st i = 0.
+Proof.
+  intros st i Hclean. unfold lookup_credit.
+  destruct (find (fun d => Nat.eqb (d_id d) i) st) as [d|] eqn:Hf; [|reflexivity].
+  apply find_some in Hf. destruct Hf as [Hin _]. apply Hclean; exact Hin.
+Qed.
+
+(* The reduction (cont. 81).  From the win-order phantom condition
+   [bounded_gap st_entry G] plus the per-delegate cap [G i · s_i ≤ S0], every
+   credit along the trajectory from a clean entry stays strictly below 2·S0.
+
+   Proof = the cont. 80 skeleton, completed: strong induction on [n], the
+   last-win extractor [exists_last_win] for the recursion target, and
+   [loss_run_credit_growth] for the post-win loss run.  Axiom-free; does NOT
+   use [at_most_one_near2S0_inv]. *)
+Theorem bounded_gap_credit_upper :
+  forall st_entry G,
+  wf_state st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  bounded_gap st_entry G ->
+  (forall i, In i (map d_id st_entry) ->
+     Z.of_nat (G i) * lookup_stake st_entry i <= total_stake st_entry) ->
+  forall n i,
+  In i (map d_id st_entry) ->
+  lookup_credit (state_at_step n st_entry) i < 2 * total_stake st_entry.
+Proof.
+  intros st_entry G Hwf Hclean Hbg Hcap n.
+  induction n as [n IH] using (well_founded_induction Wf_nat.lt_wf).
+  intros i Hi.
+  assert (Hs0 : total_stake st_entry > 0)
+    by (destruct Hwf as [_ [_ Hpos]]; exact Hpos).
+  assert (Hsnn : 0 <= lookup_stake st_entry i)
+    by (apply lookup_stake_nonneg; exact Hwf).
+  assert (Hcapi : Z.of_nat (G i) * lookup_stake st_entry i <= total_stake st_entry)
+    by (apply Hcap; exact Hi).
+  destruct (in_dec Nat.eq_dec i (winners_at n st_entry)) as [Hin | Hnin].
+  - (* [i] wins within the first [n] ticks: jump back to its LAST win [k]. *)
+    destruct (exists_last_win n st_entry i Hwf Hin)
+      as [k [Hkn [[st_k Htick_k] Hno_win]]].
+    set (g := (n - S k)%nat).
+    assert (Hsum : (S k + g = n)%nat) by (unfold g; lia).
+    assert (Hwfk : wf_state (state_at_step k st_entry))
+      by (apply state_at_step_preserves_wf; exact Hwf).
+    assert (Hstk : lookup_stake (state_at_step k st_entry) i
+                   = lookup_stake st_entry i)
+      by (apply lookup_stake_state_at_step; exact Hwf).
+    assert (Htotk : total_stake (state_at_step k st_entry)
+                    = total_stake st_entry)
+      by (apply state_at_step_preserves_total_stake; exact Hwf).
+    (* credit at the win step, via the strong IH (k < n) *)
+    assert (Hck : lookup_credit (state_at_step k st_entry) i
+                  < 2 * total_stake st_entry)
+      by (apply IH; [lia | exact Hi]).
+    (* one win at step k: c drops by S0 net of the +s_i increment *)
+    assert (HstSk : state_at_step (S k) st_entry = st_k)
+      by (eapply state_at_step_tick_end; exact Htick_k).
+    assert (HcSk : lookup_credit (state_at_step (S k) st_entry) i
+                   = lookup_credit (state_at_step k st_entry) i
+                     + lookup_stake st_entry i - total_stake st_entry).
+    { rewrite HstSk.
+      rewrite (lookup_credit_tick (state_at_step k st_entry) i st_k i Hwfk Htick_k).
+      rewrite Hstk, Htotk, Nat.eqb_refl. reflexivity. }
+    (* loss run of length g from step (S k) *)
+    assert (Hwf_Sk : wf_state (state_at_step (S k) st_entry))
+      by (apply state_at_step_preserves_wf; exact Hwf).
+    pose proof (loss_run_credit_growth g (state_at_step (S k) st_entry) i
+                  Hwf_Sk Hno_win) as Hrun.
+    assert (Hstate_n : state_at_step g (state_at_step (S k) st_entry)
+                       = state_at_step n st_entry).
+    { rewrite <- (state_at_step_add (S k) g st_entry). rewrite Hsum. reflexivity. }
+    assert (HstSk_stake : lookup_stake (state_at_step (S k) st_entry) i
+                          = lookup_stake st_entry i)
+      by (apply lookup_stake_state_at_step; exact Hwf).
+    rewrite Hstate_n, HcSk, HstSk_stake in Hrun.
+    (* gap bound: g < G i, else bounded_gap forces an earlier win *)
+    assert (Hgap : (g < G i)%nat).
+    { destruct (Nat.lt_ge_cases g (G i)) as [Hlt | Hge]; [exact Hlt|].
+      exfalso. apply Hno_win.
+      apply (in_winners_at_mono (G i) g (state_at_step (S k) st_entry) i
+               Hwf_Sk Hge).
+      apply (Hbg (S k) i Hi). }
+    (* (g+1)·s_i ≤ G i·s_i ≤ S0 *)
+    assert (HSgZ : Z.of_nat (S g) <= Z.of_nat (G i))
+      by (apply Nat2Z.inj_le; lia).
+    assert (Hb : Z.of_nat g * lookup_stake st_entry i + lookup_stake st_entry i
+                 <= total_stake st_entry).
+    { rewrite Nat2Z.inj_succ in HSgZ. nia. }
+    rewrite Hrun. lia.
+  - (* [i] never wins in [n] ticks: pure loss run from a clean (c = 0) entry. *)
+    pose proof (loss_run_credit_growth n st_entry i Hwf Hnin) as Hrun.
+    assert (Hc0 : lookup_credit st_entry i = 0)
+      by (apply clean_entry_lookup_credit_zero; exact Hclean).
+    rewrite Hc0 in Hrun.
+    assert (Hgap : (n < G i)%nat).
+    { destruct (Nat.lt_ge_cases n (G i)) as [Hlt | Hge]; [exact Hlt|].
+      exfalso. apply Hnin.
+      apply (in_winners_at_mono (G i) n st_entry i Hwf Hge).
+      pose proof (Hbg O i Hi) as Hb0. cbn [state_at_step] in Hb0. exact Hb0. }
+    assert (HnZ : Z.of_nat n <= Z.of_nat (G i)) by (apply Nat2Z.inj_le; lia).
+    rewrite Hrun. nia.
+Qed.
+
+(* Concrete gap function discharging the cap: [⌊S0 / s_i⌋].  With [bounded_gap]
+   instantiated at [gap_for], the cap is automatic, so [bounded_gap st_entry
+   (gap_for st_entry)] is a *self-contained* axiom-free phantom hypothesis that
+   directly yields [c < 2·S0]. *)
+Definition gap_for (st_entry : state) (i : delegate) : nat :=
+  Z.to_nat (total_stake st_entry / lookup_stake st_entry i).
+
+Lemma gap_for_cap : forall st_entry i,
+  wf_state st_entry ->
+  Z.of_nat (gap_for st_entry i) * lookup_stake st_entry i
+  <= total_stake st_entry.
+Proof.
+  intros st_entry i Hwf. unfold gap_for.
+  assert (Hs0 : total_stake st_entry > 0)
+    by (destruct Hwf as [_ [_ Hpos]]; exact Hpos).
+  assert (Hsnn : 0 <= lookup_stake st_entry i)
+    by (apply lookup_stake_nonneg; exact Hwf).
+  destruct (Z.eq_dec (lookup_stake st_entry i) 0) as [Hz | Hnz].
+  - rewrite Hz. lia.
+  - assert (Hspos : 0 < lookup_stake st_entry i) by lia.
+    assert (Hdiv_nonneg : 0 <= total_stake st_entry / lookup_stake st_entry i)
+      by (apply Z.div_pos; lia).
+    rewrite Z2Nat.id by exact Hdiv_nonneg.
+    rewrite Z.mul_comm.
+    apply Z.mul_div_le. exact Hspos.
+Qed.
+
+Corollary bounded_gap_credit_upper_concrete :
+  forall st_entry,
+  wf_state st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  bounded_gap st_entry (gap_for st_entry) ->
+  forall n i,
+  In i (map d_id st_entry) ->
+  lookup_credit (state_at_step n st_entry) i < 2 * total_stake st_entry.
+Proof.
+  intros st_entry Hwf Hclean Hbg n i Hi.
+  apply (bounded_gap_credit_upper st_entry (gap_for st_entry) Hwf Hclean Hbg);
+    [|exact Hi].
+  intros j _. apply gap_for_cap. exact Hwf.
+Qed.
 
 (* =========================================================================
    § 4 Properties (continued): P1 proof.

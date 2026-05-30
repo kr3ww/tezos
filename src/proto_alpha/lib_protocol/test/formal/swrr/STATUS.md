@@ -308,6 +308,28 @@ are the only mechanical gaps); discharging `bounded_gap` on reachable states
 remains the open reachability core.  Detail: `notes/DYNAMICAL_ATTACK.md`
 cont. 80.
 
+**cont. 81 (2026-05-30) — `bounded_gap ⟹ c < 2·S0` DISCHARGED (axiom-free).**
+`theories/SwrrSpec.v` completes the cont. 80 skeleton.  New supporting lemmas
+(`state_at_step_front` / `_tick_end` / `state_at_step_add` / `state_at_step_stuck`,
+`lookup_stake_nonneg`, `lookup_stake_state_at_step`, `winners_at_add`,
+`in_winners_at_mono`, `clean_entry_lookup_credit_zero`, and the **last-win-index
+extractor** `exists_last_win`) feed the main reduction
+`bounded_gap_credit_upper`: from a clean cycle entry, `bounded_gap st_entry G`,
+and the mild ≤-form cap `G i·s_i ≤ S0`, strong induction on `n` (last-win
+extractor + `loss_run_credit_growth` for the post-win loss run) gives
+`lookup_credit (state_at_step n st_entry) i < 2·S0` for every delegate.  The
+concrete `gap_for st_entry i := ⌊S0/s_i⌋` discharges the cap (`gap_for_cap`),
+so the corollary `bounded_gap_credit_upper_concrete` makes
+`bounded_gap st_entry (gap_for st_entry)` a self-contained, **CE2-immune**
+(win-ORDER, cont. 78) axiom-free phantom hypothesis that DIRECTLY yields the
+credit upper bound — unlike the cont. 79 c+2·s rung, it is not harder than the
+goal.  `Check` confirms the discharged type carries `order` only, NOT
+`at_most_one_near2S0_inv`; `Print Assumptions` Closed for both the theorem and
+the corollary.  4 theories GREEN.  The remaining open core is UNCHANGED:
+discharging `bounded_gap` itself on reachable states (the win-order
+reachability characterisation, §6.10).  Detail: `notes/DYNAMICAL_ATTACK.md`
+cont. 81.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
