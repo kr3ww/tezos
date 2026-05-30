@@ -205,6 +205,39 @@ Live proof route UNCHANGED: reachable-win-count / balanced-words (Tijdeman) for
 the 2·S0 Hypothesis (`notes/F02_explanation_fr.md` §6.10/§6.12).  Full numbers:
 `notes/DYNAMICAL_ATTACK.md` cont. 75 block.
 
+**cont. 76 (2026-05-30) — ORBIT PERIODICITY (F-06) PROVEN AXIOM-FREE.**
+First Rocq advance on the directed balanced-words route: the directive's
+"the orbit is P = S0-periodic" target is now a THEOREM, not a Hypothesis.
+New axiom-free `theories/SwrrSpec.v::orbit_periodic_at_total_stake`: from a
+CLEAN cycle entry, after exactly `S0 = total_stake` ticks every delegate has
+won exactly `d_stake` times and all credits return to 0 (genesis).  `Print
+Assumptions` → "Closed under the global context"; `Check` shows the discharged
+type carries ONLY `order` (the tie-break function) plus the clean-entry /
+valid-entry hypotheses — **NOT** `at_most_one_near2S0_inv`, not `credit_bound`,
+not even `R`/`R_pos`.  It depends solely on the already-proven axiom-free
+`credit_lower_bound` + integrality + win-count conservation: by Nemkovych at
+n = S0, `c_i(S0) = S0·(s_i − k_i)`; the proven lower bound gives `c_i(S0) > −S0`
+⟹ `s_i − k_i > −1` ⟹ (integers) `k_i ≤ s_i`; and `Σ k_i = S0 = Σ s_i` forces
+every `s_i = k_i` ⟹ `c_i(S0) = 0`.  Supporting axiom-free lemmas added:
+`state_at_step_valid`, `winners_at_length`, `winners_at_in_ids`,
+`count_occ_cons_sum`, `sum_count_occ_eq_length`, `total_stake_as_fold_right`,
+`deficit_sum`, `wincount_sum_eq_length`, `fold_right_nonneg`,
+`forall_nonneg_sum_zero`.  Build GREEN, 4 theories.  **Corrects the historical
+record**: cont. 44 (`notes/F02_explanation_fr.md` §2.3.4, DIVERGENCE_FINDINGS
+§F-06) only ever ASSUMED periodicity as a Hypothesis to use as a *discharge
+surface* for `credit_bound`, ruled that route out (boundary fact ⇏ cycle
+interior — still true, this does NOT close the 2·S0 prize), and
+mischaracterised the periodicity FACT as "same research-grade as F-02" — but
+never proved it.  The integrality argument shows it is strictly weaker (a free
+corollary of the proven lower bound).  **Significance for the live route**:
+periodicity makes the orbit a finite cyclic word of length S0 in which letter
+`d` occurs exactly `s_d` times (`k_d(S0) = s_d`) — the foundational object of
+balanced-words / Tijdeman discrepancy theory and the correct substrate for the
+remaining `A^{(2)} < 2` (deviation-band) upper-bound work.  The open prize is
+UNCHANGED (the deviation-band upper bound, sup 1.23 on proto, is still the
+reachability wall); cont. 76 delivers the directive's achievable half.  No
+conformance/model `.ml` touched.
+
 Post cont. 62 OCaml conformance Phase 6.18 GREEN (TC_C13 Tier-4 row 3
 alternating deactivate/reactivate with F-02 + ratio threaded through
 5 cycle-boundary probes across [active → deact₁ → react₁ → deact₂ →
@@ -252,7 +285,7 @@ build, retained as reference):
 
 | Theory | LoC | Role |
 |---|---|---|
-| `SwrrSpec.v` | 2043 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) + credit-bound layer (`credit_lower_bound` + `credit_upper_step` proven; `at_most_one_near2S0_inv` the sole Hypothesis; `at_most_one_near2S0_at_D5` PROVES it for `D ≤ 5`; `credit_upper_bound` derived; `same_stake_credit_diff_bound` + `tick_winner_increment_ge` proven tools; `credit_bound`) |
+| `SwrrSpec.v` | 2309 | Algorithm + five main theorems (P1/P2/P3/P4 + Nemkovych) + credit-bound layer (`credit_lower_bound` + `credit_upper_step` proven; `at_most_one_near2S0_inv` the sole Hypothesis; `at_most_one_near2S0_at_D5` PROVES it for `D ≤ 5`; `credit_upper_bound` derived; `same_stake_credit_diff_bound` + `tick_winner_increment_ge` proven tools; `credit_bound`) + orbit periodicity (`orbit_periodic_at_total_stake`, axiom-free, F-06) |
 | `SwrrInfra.v` | 267 | Axiomfree primitives (Lyapunov ϕ_a chain) |
 | `SwrrExtraction.v` | 60 | OCaml extraction directives |
 | `DeltaInv_legacy.v` | 2698 | (OUT OF BUILD) old strict-S0 Δ-bound discharge chain, kept for reference |
@@ -270,7 +303,11 @@ not as a global axiom):
   `credit_bound` (assembles → `−S0 < c < 2·S0`), plus the proven tools
   `same_stake_credit_diff_bound` + `tick_winner_increment_ge` and the
   D-restricted discharge `at_most_one_near2S0_at_D5` (proves the sole
-  assumption for `length st ≤ 5`).  Sole assumption (for `D ≥ 6`):
+  assumption for `length st ≤ 5`), and the orbit-periodicity theorem
+  `orbit_periodic_at_total_stake` (cont. 76, axiom-free, F-06: after
+  `S0 = total_stake` ticks from a clean entry every credit returns to 0;
+  discharged type carries only `order`, NOT `at_most_one_near2S0_inv`).
+  Sole assumption (for `D ≥ 6`):
   `at_most_one_near2S0_inv` (≤1 delegate with `c+s ≥ 2·S0`).
 
 **Section Hypothesis surface** — 6 named Hypotheses inside Section

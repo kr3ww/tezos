@@ -1103,6 +1103,21 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
 
 ### F-06 — Cycle-periodicity ruled out as a direct route to inner-cycle Δ ≥ 0
 
+- **UPDATE cont. 76 (2026-05-30) — the periodicity FACT is now PROVEN
+  axiom-free** (`theories/SwrrSpec.v::orbit_periodic_at_total_stake`):
+  from a clean entry, after `S0 = total_stake` ticks every delegate has
+  won exactly `s_d` times and all credits return to 0.  `Print
+  Assumptions` → Closed; `Check` shows the discharged type carries only
+  `order` (NOT `at_most_one_near2S0_inv`, NOT `R`).  It is a FREE
+  corollary of the proven `credit_lower_bound` + integrality + win-count
+  conservation (Nemkovych at n=S0 ⟹ `c_i = S0·(s_i−k_i)`; lower bound +
+  integers ⟹ `k_i ≤ s_i`; `Σk_i = S0 = Σs_i` ⟹ all `k_i = s_i`).  So the
+  cont. 44 framing "F-05/F-06 = same research grade as F-02" was WRONG —
+  periodicity is strictly weaker and provable.  **What is UNCHANGED**:
+  the ruling below still stands — periodicity is a boundary fact and does
+  NOT discharge the inner-cycle bound / 2·S0 prize.  Its new value is as
+  the finite-cyclic-word substrate for the balanced-words / Tijdeman
+  route (`notes/F02_explanation_fr.md` §6.10/§6.12, §2.3.4 cont. 76).
 - **Module**: DeltaInv chain.  Cont. 44 pre-attempt analysis (no code
   landed); recorded here so future Claude sessions don't re-propose
   the same route.

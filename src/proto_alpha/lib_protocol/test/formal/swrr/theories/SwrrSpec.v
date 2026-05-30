@@ -1970,6 +1970,272 @@ Proof.
   apply Z.abs_le; split; lia.
 Qed.
 
+(* =========================================================================
+   § 4.w — Orbit periodicity (F-06), AXIOM-FREE.
+
+   The directive's "the orbit is P = S0-periodic" target and the
+   win-count / balanced-words substrate for the F-02 reachability route
+   (notes/F02_explanation_fr.md §6.10/§6.12).
+
+   Statement.  After exactly S0 = total_stake ticks from a CLEAN cycle
+   entry, every delegate has won exactly [d_stake] times and all credits
+   return to 0 — i.e. the abstract orbit is periodic with period S0.
+   Confirmed on proto by the cont. 75 probe (P = S0, 0 violations over
+   7156 runs).
+
+   Why this is a THEOREM, not a Hypothesis.  It follows from the already
+   axiom-free [credit_lower_bound] + integrality of win counts + win-count
+   conservation, and does NOT depend on the open upper-bound Hypothesis
+   [at_most_one_near2S0_inv].  cont. 44 (DIVERGENCE_FINDINGS.md §F-06)
+   explored periodicity only as a *discharge surface* for [credit_bound],
+   ruled that route out (a boundary fact does not constrain the cycle
+   interior), and mischaracterised the periodicity FACT as "same research
+   grade as F-02" — but never proved it.  The integrality argument below
+   shows it is strictly weaker (a free corollary of the proven lower
+   bound), and it is the correct finite-cyclic-word substrate for porting
+   the balanced-words / Tijdeman discrepancy theory.
+
+   Argument.  By [nemkovych_structural_relation] at n = S0 with clean
+   entry, c_i(S0) = S0 · (s_i − k_i) where k_i = (win count of i in the
+   first S0 ticks).  The proven [credit_lower_bound] gives c_i(S0) > −S0,
+   so s_i − k_i > −1; by integrality s_i ≥ k_i.  But Σ_i k_i = S0 (one
+   winner per tick) = Σ_i s_i, so Σ_i (s_i − k_i) = 0 with every summand
+   ≥ 0 ⟹ every summand = 0 ⟹ k_i = s_i ⟹ c_i(S0) = 0.
+   ========================================================================= *)
+
+(* Reachability/validity is preserved by iterating [tick]: the orbit stays
+   inside [is_valid_cycle_entry], so [credit_lower_bound] applies to it. *)
+Lemma state_at_step_valid : forall n st,
+  is_valid_cycle_entry st -> is_valid_cycle_entry (state_at_step n st).
+Proof.
+  induction n as [|k IH]; intros st Hv; [exact Hv|].
+  cbn [state_at_step].
+  destruct (tick st) as [[w st']|] eqn:Htick.
+  - apply IH. eapply reach_step; eauto.
+  - exfalso.
+    destruct (tick_some_on_wf _ (is_valid_cycle_entry_wf _ Hv))
+      as [w' [st'' Hs]]. rewrite Htick in Hs; discriminate.
+Qed.
+
+(* Each of the n ticks produces exactly one winner on a wf state. *)
+Lemma winners_at_length : forall n st,
+  wf_state st -> length (winners_at n st) = n.
+Proof.
+  induction n as [|k IH]; intros st Hwf; [reflexivity|].
+  cbn [winners_at].
+  destruct (tick st) as [[w st']|] eqn:Htick.
+  - cbn [length]. f_equal. apply IH. eapply tick_preserves_wf; eauto.
+  - exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hs]].
+    rewrite Htick in Hs; discriminate.
+Qed.
+
+(* Every winner is one of the state's delegate ids (ids preserved by tick). *)
+Lemma winners_at_in_ids : forall n st a,
+  wf_state st -> In a (winners_at n st) -> In a (map d_id st).
+Proof.
+  induction n as [|k IH]; intros st a Hwf Hin.
+  - inversion Hin.
+  - cbn [winners_at] in Hin.
+    destruct (tick st) as [[w st']|] eqn:Htick.
+    + destruct Hin as [Heq|Hin].
+      * subst a. eapply tick_winner_in_ids; eauto.
+      * assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+        rewrite <- (tick_preserves_d_ids _ _ _ Htick).
+        eapply IH; eauto.
+    + inversion Hin.
+Qed.
+
+(* Pure list arithmetic: splitting a [count_occ] of a cons over a key set. *)
+Lemma count_occ_cons_sum :
+  forall (keys L : list delegate) (x : delegate),
+  fold_right (fun i acc => (count_occ Nat.eq_dec (x :: L) i + acc)%nat)
+    0%nat keys
+  = (fold_right (fun i acc => (count_occ Nat.eq_dec L i + acc)%nat) 0%nat keys
+     + count_occ Nat.eq_dec keys x)%nat.
+Proof.
+  intros keys L x. induction keys as [|k ks IH].
+  - cbn [fold_right count_occ]. lia.
+  - cbn [fold_right]. rewrite IH. cbn [count_occ].
+    destruct (Nat.eq_dec x k); destruct (Nat.eq_dec k x);
+      try (exfalso; congruence); lia.
+Qed.
+
+(* Summing per-key occurrence counts over a NoDup superset = total length. *)
+Lemma sum_count_occ_eq_length :
+  forall (L keys : list delegate),
+  NoDup keys ->
+  incl L keys ->
+  fold_right (fun i acc => (count_occ Nat.eq_dec L i + acc)%nat) 0%nat keys
+  = length L.
+Proof.
+  induction L as [|x L' IH]; intros keys Hnd Hincl.
+  - clear Hnd Hincl.
+    induction keys as [|k ks IHk].
+    + reflexivity.
+    + simpl. exact IHk.
+  - assert (Hxin : In x keys) by (apply Hincl; left; reflexivity).
+    assert (Hincl' : incl L' keys)
+      by (intros a Ha; apply Hincl; right; exact Ha).
+    rewrite (count_occ_cons_sum keys L' x).
+    rewrite (IH keys Hnd Hincl').
+    assert (Hcx : count_occ Nat.eq_dec keys x = 1%nat).
+    { apply (proj1 (NoDup_count_occ' Nat.eq_dec keys) Hnd). exact Hxin. }
+    rewrite Hcx. cbn [length]. lia.
+Qed.
+
+(* [total_stake] as a [fold_right] (the [fold_left] definition reassociated). *)
+Lemma total_stake_as_fold_right :
+  forall st, total_stake st = fold_right (fun d acc => d_stake d + acc) 0 st.
+Proof.
+  intro st. unfold total_stake.
+  assert (H : forall l a,
+    fold_left (fun acc d => acc + d_stake d) l a
+    = a + fold_right (fun d acc => d_stake d + acc) 0 l).
+  { induction l as [|d l' IHl]; intro a; [cbn; lia|].
+    cbn [fold_left fold_right]. rewrite IHl. lia. }
+  rewrite (H st 0). lia.
+Qed.
+
+(* The per-delegate deficit sum splits into Σ stake − Σ win-count. *)
+Lemma deficit_sum :
+  forall (W : list delegate) (st : state),
+  fold_right (fun d acc =>
+    (d_stake d - Z.of_nat (count_occ Nat.eq_dec W (d_id d))) + acc) 0 st
+  = fold_right (fun d acc => d_stake d + acc) 0 st
+    - Z.of_nat (fold_right (fun d acc =>
+        (count_occ Nat.eq_dec W (d_id d) + acc)%nat) 0%nat st).
+Proof.
+  intros W st. induction st as [|d st' IH]; [cbn; lia|].
+  cbn [fold_right]. rewrite IH. rewrite Nat2Z.inj_add. lia.
+Qed.
+
+(* Σ over the delegate list of i's win-count = total number of wins = |W|. *)
+Lemma wincount_sum_eq_length :
+  forall (st : state) (W : list delegate),
+  NoDup (map d_id st) ->
+  (forall a, In a W -> In a (map d_id st)) ->
+  fold_right (fun d acc => (count_occ Nat.eq_dec W (d_id d) + acc)%nat)
+    0%nat st
+  = length W.
+Proof.
+  intros st W Hnd Hincl.
+  transitivity (fold_right (fun i acc => (count_occ Nat.eq_dec W i + acc)%nat)
+                  0%nat (map d_id st)).
+  - clear Hnd Hincl. induction st as [|d st' IH]; [reflexivity|].
+    cbn [map fold_right]. rewrite IH. reflexivity.
+  - apply sum_count_occ_eq_length; [exact Hnd | exact Hincl].
+Qed.
+
+(* A [fold_right] of nonnegatives is nonnegative. *)
+Lemma fold_right_nonneg :
+  forall (f : delegate_state -> Z) (st : state),
+  Forall (fun d => 0 <= f d) st ->
+  0 <= fold_right (fun d acc => f d + acc) 0 st.
+Proof.
+  intros f st. induction st as [|d st' IH]; intros Hall; [cbn; lia|].
+  pose proof (Forall_inv Hall) as Hd. cbn beta in Hd.
+  pose proof (Forall_inv_tail Hall) as Hrest.
+  specialize (IH Hrest). cbn [fold_right]. lia.
+Qed.
+
+(* Nonnegative summands with zero total are all zero. *)
+Lemma forall_nonneg_sum_zero :
+  forall (f : delegate_state -> Z) (st : state),
+  Forall (fun d => 0 <= f d) st ->
+  fold_right (fun d acc => f d + acc) 0 st = 0 ->
+  Forall (fun d => f d = 0) st.
+Proof.
+  intros f st. induction st as [|d st' IH]; intros Hall Hsum; [constructor|].
+  pose proof (Forall_inv Hall) as Hd. cbn beta in Hd.
+  pose proof (Forall_inv_tail Hall) as Hrest.
+  pose proof (fold_right_nonneg f st' Hrest) as Htail.
+  cbn [fold_right] in Hsum.
+  constructor.
+  - change (f d = 0). lia.
+  - apply IH; [exact Hrest|]. lia.
+Qed.
+
+(* === The periodicity theorem === *)
+Theorem orbit_periodic_at_total_stake :
+  forall st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  forall i,
+  In i (map d_id st_entry) ->
+  lookup_credit
+    (state_at_step (Z.to_nat (total_stake st_entry)) st_entry) i = 0.
+Proof.
+  intros st_entry Hentry Hclean.
+  pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
+  assert (Hnd : NoDup (map d_id st_entry))
+    by (destruct Hwf as [_ [H _]]; exact H).
+  assert (Htot_pos : total_stake st_entry > 0)
+    by (destruct Hwf as [_ [_ H]]; exact H).
+  remember (total_stake st_entry) as S0 eqn:HS0def.
+  remember (Z.to_nat S0) as S0n eqn:HS0ndef.
+  assert (HS0n : Z.of_nat S0n = S0)
+    by (subst S0n; rewrite Z2Nat.id; lia).
+  (* (1) per-delegate credit identity at the period boundary. *)
+  assert (Hcred : forall d, In d st_entry ->
+            lookup_credit (state_at_step S0n st_entry) (d_id d)
+            = S0 * (d_stake d
+                    - Z.of_nat (count_occ Nat.eq_dec
+                                  (winners_at S0n st_entry) (d_id d)))).
+  { intros d Hd.
+    pose proof (nemkovych_structural_relation S0n st_entry (d_id d) Hwf)
+      as Hnem.
+    rewrite (lookup_credit_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+    rewrite (Hclean d Hd) in Hnem.
+    rewrite (lookup_stake_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+    rewrite HS0n in Hnem.
+    rewrite <- HS0def in Hnem.
+    rewrite Hnem. ring. }
+  (* (2) every deficit s_i − k_i is nonnegative, via the proven lower bound. *)
+  assert (Hnn : Forall (fun d => 0 <= d_stake d
+                  - Z.of_nat (count_occ Nat.eq_dec
+                       (winners_at S0n st_entry) (d_id d))) st_entry).
+  { apply Forall_forall. intros d Hd.
+    assert (Hin_R : In (d_id d) (map d_id (state_at_step S0n st_entry))).
+    { rewrite (state_at_step_preserves_d_ids S0n st_entry Hwf).
+      apply in_map; exact Hd. }
+    apply in_map_iff in Hin_R. destruct Hin_R as [dR [HdR_id HdR_in]].
+    assert (Hwf_R : wf_state (state_at_step S0n st_entry))
+      by (apply state_at_step_preserves_wf; exact Hwf).
+    pose proof (credit_lower_bound _
+                  (state_at_step_valid S0n st_entry Hentry)) as Hlow.
+    rewrite Forall_forall in Hlow.
+    pose proof (Hlow dR HdR_in) as HdR_low.
+    rewrite (state_at_step_preserves_total_stake S0n st_entry Hwf) in HdR_low.
+    rewrite <- HS0def in HdR_low.
+    rewrite <- (lookup_credit_eq _ _ _ Hwf_R HdR_in eq_refl) in HdR_low.
+    rewrite HdR_id in HdR_low.
+    rewrite (Hcred d Hd) in HdR_low.
+    nia. }
+  (* (3) the deficit total is zero (Σ stake = S0 = Σ wins). *)
+  assert (Hsum0 : fold_right (fun d acc =>
+            (d_stake d - Z.of_nat (count_occ Nat.eq_dec
+               (winners_at S0n st_entry) (d_id d))) + acc) 0 st_entry = 0).
+  { rewrite (deficit_sum (winners_at S0n st_entry) st_entry).
+    rewrite <- total_stake_as_fold_right.
+    rewrite (wincount_sum_eq_length st_entry (winners_at S0n st_entry) Hnd
+               (fun a Ha => winners_at_in_ids S0n st_entry a Hwf Ha)).
+    rewrite (winners_at_length S0n st_entry Hwf).
+    rewrite <- HS0def. rewrite HS0n. lia. }
+  (* (4) hence each deficit is zero. *)
+  pose proof (forall_nonneg_sum_zero
+                (fun d => d_stake d - Z.of_nat (count_occ Nat.eq_dec
+                            (winners_at S0n st_entry) (d_id d)))
+                st_entry Hnn Hsum0) as Hzero.
+  rewrite Forall_forall in Hzero.
+  (* (5) conclude: credit returns to 0 for the requested id. *)
+  intros i Hi.
+  apply in_map_iff in Hi. destruct Hi as [d [Hd_id Hd_in]].
+  subst i.
+  rewrite (Hcred d Hd_in).
+  pose proof (Hzero d Hd_in) as Hz. cbn beta in Hz.
+  rewrite Hz. ring.
+Qed.
+
 (* === Reachability hypothesis: no consecutive selection of the same
    delegate ===
 

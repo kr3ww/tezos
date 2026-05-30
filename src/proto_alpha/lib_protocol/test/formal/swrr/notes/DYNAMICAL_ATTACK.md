@@ -1,5 +1,30 @@
 # SWRR credit-bound — opening the dynamical attack
 
+**Update (2026-05-30, cont. 76) — ORBIT PERIODICITY (F-06) PROVEN AXIOM-FREE;
+first Rocq advance on the directed balanced-words route.**  The directive's
+"the orbit is P = S0-periodic" target is now a THEOREM:
+`theories/SwrrSpec.v::orbit_periodic_at_total_stake` — from a clean cycle
+entry, after exactly `S0 = total_stake` ticks every delegate has won exactly
+`d_stake` times and all credits return to 0.  `Print Assumptions` → Closed;
+`Check` shows the discharged type carries ONLY `order` plus the clean-entry /
+valid-entry hypotheses — it does **not** depend on `at_most_one_near2S0_inv`,
+`credit_bound`, or even `R`/`R_pos`.  Proof = the already-proven axiom-free
+`credit_lower_bound` + integrality + win-count conservation: by Nemkovych at
+n = S0, `c_i(S0) = S0·(s_i − k_i)`; lower bound ⟹ `s_i − k_i > −1` ⟹ (integer)
+`k_i ≤ s_i`; `Σ k_i = S0 = Σ s_i` ⟹ all equal ⟹ `c_i(S0) = 0`.
+
+This corrects the record: cont. 44 (§2.3.4 / DIVERGENCE_FINDINGS §F-06) only
+ASSUMED periodicity (as a discharge surface, ruled out — boundary ⇏ interior,
+still true: **this does NOT close the 2·S0 prize**) and mislabelled it "same
+research-grade as F-02"; it is in fact strictly weaker and free.  Significance
+for the live route: periodicity makes the orbit a finite cyclic word of length
+S0 with letter `d` appearing exactly `s_d` times (`k_d(S0) = s_d`) — the
+foundational object for porting balanced-words / Tijdeman discrepancy theory,
+and the substrate the remaining `A^{(2)} < 2` deviation-band upper bound stands
+on.  Open prize UNCHANGED: the deviation-band upper bound (sup 1.23 on proto)
+is still the reachability wall; cont. 76 delivers the directive's achievable
+half.  Build GREEN (4 theories), no `.ml` touched.
+
 **Update (2026-05-30, cont. 75) — R-PILLAR LANDED; all 33 reimpl screens
 QUARANTINED; SCREEN-FIDELITY scan wired.**  cont. 74 left the probe with the
 G-pillar only and flagged the R-pillar (win-counts/periodicity, descending
