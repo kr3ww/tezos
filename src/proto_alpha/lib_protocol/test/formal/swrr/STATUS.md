@@ -18,8 +18,14 @@ corrected the proto ceiling; cont. 93 resolved directive lead #1 (cap-aware
 `H(D)`) NEGATIVE; cont. 94 resolved directive lead #2 (the MTF-recency opening,
 cluster-band) NEGATIVE + the cluster⟸singleton reduction; cont. 95 resolved the
 single-delegate inter-win-gap angle (deficit via orbit periodicity) NEGATIVE.
-F-02 remains PARKED; fallback (`at_most_one_near2S0_inv`) endorsed; no theory
-scaffolding added (notes-only).**
+F-02 remains PARKED; fallback (`at_most_one_near2S0_inv`) endorsed.  cont. 96 =
+consolidated bilan `notes/F02_SYNTHESIS.md` (master table of every attempt +
+formula + CE, the refined P API, the confidence argument) — the single
+authoritative F-02 summary — PLUS two source additions: (a) the UNCONDITIONAL
+no-divergence backstop `credit_upper_bound_unconditional` (`c ≤ (D−1)·S0`,
+axiom-free, conservation + `credit_lower_bound`, `Print Assumptions` Closed,
+carries no Hypothesis — closes its own statement, not scaffolding); (b) the
+in-source `§ 4.P` reader's-map of the P API.  5 theories still GREEN.**
 
 **cont. 95 — single-delegate inter-win-gap angle RESOLVED negative.** The
 cluster⟸singleton reduction (cont. 94) pinned the residual to one delegate's

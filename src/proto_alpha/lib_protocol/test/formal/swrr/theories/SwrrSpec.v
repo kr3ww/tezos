@@ -1782,6 +1782,43 @@ Proof.
   lia.
 Qed.
 
+(* ---- UNCONDITIONAL upper backstop (cont. 96) ----
+
+   With NO Hypothesis, conservation ([total_credit_zero]) + the proven lower
+   bound ([credit_lower_bound]) already give a finite per-delegate ceiling
+   [c <= (D-1)*S0]  (D = number of delegates; strict for D >= 2, equality only
+   at D = 1 where c is pinned to 0).  This is the axiom-free guarantee that no
+   delegate's credit can diverge; the empirical Hypothesis [at_most_one_near2S0_inv]
+   only SHARPENS the constant (D-1) -> 2.  See notes/F02_SYNTHESIS.md Part III. *)
+Theorem credit_upper_bound_unconditional : forall st,
+  is_valid_cycle_entry st ->
+  Forall (fun d => d_credit d <= (Z.of_nat (length st) - 1) * total_stake st) st.
+Proof.
+  intros st Hv.
+  pose proof (total_credit_zero st Hv) as Hsum0.
+  pose proof (credit_lower_bound st Hv) as Hlow.
+  rewrite Forall_forall in Hlow |- *. intros d Hd.
+  set (S := total_stake st) in *.
+  apply in_split in Hd. destruct Hd as [l1 [l2 Hsplit]].
+  assert (Hperm : Permutation st (d :: (l1 ++ l2))).
+  { rewrite Hsplit. symmetry. apply Permutation_middle. }
+  pose proof (sum_credits_Permutation st (d :: (l1 ++ l2)) Hperm) as Hsp.
+  rewrite sum_credits_cons in Hsp.
+  assert (Hrest_lb : forall x, In x (l1 ++ l2) -> - S <= d_credit x).
+  { intros x Hx.
+    assert (Hin_st : In x st).
+    { eapply Permutation_in;
+        [apply Permutation_sym; exact Hperm | right; exact Hx]. }
+    pose proof (Hlow x Hin_st). lia. }
+  pose proof (sum_credits_lower_const (l1 ++ l2) (- S) Hrest_lb) as Hrs.
+  set (m := Z.of_nat (length (l1 ++ l2))) in *.
+  assert (Hlen : Z.of_nat (length st) - 1 = m).
+  { unfold m. rewrite Hsplit, !app_length. cbn [length].
+    rewrite Nat2Z.inj_add, Nat2Z.inj_add, Nat2Z.inj_succ. lia. }
+  replace (m * - S) with (- (m * S)) in Hrs by ring.
+  rewrite Hsum0 in Hsp. rewrite Hlen. lia.
+Qed.
+
 (* DERIVED (was a flat Hypothesis): the [c < 2·S0] upper bound, by
    induction on the valid-entry derivation using [credit_upper_step]. *)
 Lemma credit_upper_bound :
@@ -1817,6 +1854,44 @@ Proof.
   rewrite Forall_forall in Hlo, Hhi.
   split; [exact (Hlo d Hd) | exact (Hhi d Hd)].
 Qed.
+
+(* =========================================================================
+   § 4.P — THE P API: reader's map of the credit-upper-bound interface.
+
+   Consolidated navigation (full bilan + confidence argument: see
+   notes/F02_SYNTHESIS.md).  The [c < 2*S0] upper bound is shipped behind ONE
+   empirical Hypothesis [at_most_one_near2S0_inv] (= P); everything here either
+   discharges P, reduces to it, or is an unconditional fallback.  ALL are
+   axiom-free except where they invoke the Hypothesis.
+
+   UNCONDITIONAL (no Hypothesis at all):
+     - credit_lower_bound                 : -S0 < c                     (conservation)
+     - credit_upper_bound_unconditional   : c <= (D-1)*S0   (cont. 96)  (conservation; the no-divergence backstop)
+     - credit_upper_bound_at_D5           : c < 2*S0 for D <= 5         (P_inv := length <= 5)
+
+   THE PRIMITIVE (proven once, generic over the transition T; supply only P_inv
+   + its two obligations, sufficiency & trajectory-discharge):
+     - credit_upper_bound_via_transition           (§4.y‡)  -- ANY tick-like T
+         instances:  ..._tick_via_transition  (abstract order)
+                     credit_upper_bound_mtf_via_transition  (proto move-to-front; SwrrMtf.v §E)
+
+   FACES (pick by the shape of your P_inv):
+     - credit_upper_bound_via_abstract_P  (§4.y-star)  -- single-state P_inv  (thin corollary of the tick primitive)
+     - credit_upper_bound_via_competitive (§4.y§)  -- trajectory premise opt<=S0 + c<S0+opt (CE3-immune)
+
+   FALLBACK (the endorsed shipping route):
+     - credit_upper_bound_phantom_exists  (§4.y-star)  -- bound holds if SOME interface-P exists; one provably does (= the Hypothesis)
+
+   MAPPED but NOT for closure (recorded so they are not re-walked):
+     - credit_upper_bound_via_phantom     (§4.x )  -- the c+2s rung: HARDER than the goal (cont. 79)
+     - bounded_gap_credit_upper           (below)  -- needs a gap bound with NO true reachable instance (cont. 82)
+
+   THE OPEN OBLIGATION (D >= 6): exhibit a P_inv that is sufficient AND
+   trajectory-discharged.  notes/F02_SYNTHESIS.md Part I proves no elementary
+   P_inv works; the residual is the proportionate-fairness / H(D) deficit under
+   the cap (cont. 77/93, tight at 2*S0).  A weaker uniform M < c*S0 (any c < 2)
+   also closes it via the primitive.
+   ========================================================================= *)
 
 (* =========================================================================
    § 4.x — Phantom-premise reduction (cont. 79).

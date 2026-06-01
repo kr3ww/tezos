@@ -5,6 +5,11 @@ below is machine-checked (an axiom-free Rocq lemma in `theories/`, or a
 `Compute`/`reflexivity` witness on the real model).  Do NOT re-derive any of
 it, and do NOT re-walk the dead routes in §5.**
 
+> **For the consolidated bilan (master table of every attempt + formula + CE),
+> the refined P API, and the confidence argument, see `F02_SYNTHESIS.md`** — the
+> single authoritative synthesis (cont. 96).  This file remains the detailed
+> working map / chronicle of P; `F02_SYNTHESIS.md` is the one-stop summary.
+
 Build: `PATH=$HOME/.opam/rocq/bin:$PATH make` (5 theories, all GREEN).
 Verify a result is axiom-free: `rocq compile -R theories SwrrSpec /tmp/x.v`
 with `Print Assumptions <name>.` → "Closed under the global context"; the
