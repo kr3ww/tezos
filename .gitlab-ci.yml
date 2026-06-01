@@ -208,6 +208,11 @@ workflow:
     variables:
       PIPELINE_TYPE: schedule_docker_master_snapshot
     when: always
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_docker_master_snapshot"
+      && $CI_PROJECT_NAMESPACE != "tezos"
+    variables:
+      PIPELINE_TYPE: schedule_docker_master_snapshot_test
+    when: always
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "DOCKER_FRESH_IMAGE_BUILD"
     variables:
       PIPELINE_TYPE: schedule_docker_build_pipeline
@@ -459,6 +464,11 @@ include:
 - local: .gitlab/ci/pipelines/schedule_docker_master_snapshot.yml
   rules:
   - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_docker_master_snapshot"
+    when: always
+- local: .gitlab/ci/pipelines/schedule_docker_master_snapshot_test.yml
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "schedule" && $TZ_SCHEDULE_KIND == "schedule_docker_master_snapshot"
+      && $CI_PROJECT_NAMESPACE != "tezos"
     when: always
 - local: .gitlab/ci/pipelines/schedule_docker_build_pipeline.yml
   rules:

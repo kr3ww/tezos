@@ -279,4 +279,10 @@ let register () =
       (Auto, job_docker_merge_manifests_snapshot `experimental_with_evm);
       (Auto, job_docker_promote_weekly `real);
     ] ;
+  Cacio.register_jobs
+    Scheduled_docker_master_snapshot_test
+    [
+      (Auto, job_docker_merge_manifests_snapshot `experimental_with_evm);
+      (Auto, job_docker_promote_weekly `test);
+    ] ;
   ()

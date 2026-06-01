@@ -533,6 +533,20 @@ let () =
        DockerHub (https://hub.docker.com/r/tezos/tezos), then promotes it to \
        the rolling [weekly] tag." ;
   register
+    "schedule_docker_master_snapshot_test"
+    If.(schedule_docker_master_snapshot && not_on_tezos_namespace)
+    ~jobs:
+      (Tezos_ci.job_datadog_pipeline_trace
+       :: Cacio.get_jobs Scheduled_docker_master_snapshot_test
+      |> List.map (with_interruptible false))
+    ~description:
+      "Dry-run pipeline for 'schedule_docker_master_snapshot' pipelines.\n\n\
+       This pipeline is used to dry run the 'schedule_docker_master_snapshot' \
+       pipeline, checking that it works as intended. This pipeline does not \
+       publish any docker image on DockerHub, but on the CI registry instead. \
+       This pipeline is triggered only on fork of tezos/tezos, e.g the \
+       'nomadic-labs/tezos' project." ;
+  register
     "schedule_docker_build_pipeline"
     schedule_docker_build
     ~jobs:
