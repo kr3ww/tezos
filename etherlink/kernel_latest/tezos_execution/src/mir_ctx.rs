@@ -874,6 +874,24 @@ pub fn convert_big_map_diff(
     }
 }
 
+/// Explicit on-disk index of the hashed keys present in a big_map, stored as a
+/// `#[encoding(list)]` of fixed-size [`ScriptExprHash`]es (i.e. their bare
+/// 32-byte concatenation, no length prefix) at `keys_of_big_map(id)`.
+///
+/// This collection is what lets the big_map be iterated (`remove_keys_in_storage`,
+/// `copy_keys_in_storage`, `init_total_bytes_from_existing`) *without* any
+/// durable-storage subkey enumeration: every entry is reached by walking this
+/// `keys` vec and rebuilding `value_path(id, hash)`. The kernel never calls
+/// `store_count_subkeys`/`store_get_nth`/`store_list_size` for big_maps.
+///
+/// Consequence for the KeySpace migration (plan §2.1 / §3 "big_map key
+/// enumeration"): the `tezos_smart_rollup_keyspace::KeySpace` trait has no
+/// listing primitive, but it does not need one here — this index makes the
+/// big_map self-sufficient. All big_map storage ops map onto KeySpace
+/// primitives: `keys`/value/type reads → `get`; the append in `add_key` →
+/// `value_length` + `write(key, offset, data)`; the rewrite in
+/// `remove_key`/`copy_keys_in_storage` → `set`; deletions → `delete`. Phase 3
+/// (`/tez/tez_accounts`) is therefore unblocked from the enumeration standpoint.
 #[derive(Debug, BinWriter, NomReader)]
 struct BigMapKeys {
     #[encoding(list)]
