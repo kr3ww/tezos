@@ -126,7 +126,7 @@ impl FromStr for Name {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeySpaceWriteError {
     /// Attempted to write more than the maximum allowed bytes at a given key.
     ValueSizeExceeded,

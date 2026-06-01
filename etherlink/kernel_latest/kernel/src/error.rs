@@ -15,6 +15,7 @@ use tezos_smart_rollup_encoding::entrypoint::EntrypointError;
 use tezos_smart_rollup_encoding::michelson::ticket::TicketError;
 use tezos_smart_rollup_host::path::PathError;
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_keyspace::KeySpaceWriteError;
 use tezos_storage::error::Error as GenStorageError;
 use tezos_tezlink::enc_wrappers::BlockNumberOverflowError;
 use thiserror::Error;
@@ -57,6 +58,8 @@ pub enum StorageError {
     InvalidLoadValue { expected: usize, actual: usize },
     #[error("Storage error: storing the current block hash failed")]
     BlockHashStorageFailed,
+    #[error("Storage error: keyspace write failed: {0:?}")]
+    KeySpaceWrite(KeySpaceWriteError),
 }
 
 #[derive(Error, Debug)]
@@ -169,6 +172,11 @@ impl From<RuntimeError> for StorageError {
         Self::Runtime(e)
     }
 }
+impl From<KeySpaceWriteError> for StorageError {
+    fn from(e: KeySpaceWriteError) -> Self {
+        Self::KeySpaceWrite(e)
+    }
+}
 
 impl From<PathError> for Error {
     fn from(e: PathError) -> Self {
@@ -178,6 +186,11 @@ impl From<PathError> for Error {
 impl From<RuntimeError> for Error {
     fn from(e: RuntimeError) -> Self {
         Self::Storage(StorageError::Runtime(e))
+    }
+}
+impl From<KeySpaceWriteError> for Error {
+    fn from(e: KeySpaceWriteError) -> Self {
+        Self::Storage(StorageError::KeySpaceWrite(e))
     }
 }
 
