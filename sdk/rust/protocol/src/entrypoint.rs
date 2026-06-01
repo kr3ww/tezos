@@ -203,13 +203,56 @@ impl TryFrom<&[u8]> for Entrypoint {
             check_ep_name(s)?;
             // SAFETY: we just checked all bytes are valid ASCII
             let ep = Entrypoint(unsafe { std::str::from_utf8_unchecked(s).to_owned() });
-            if ep.is_default() {
-                return Err(ByteReprError::WrongFormat(
-                    "explicit default entrypoint is forbidden in binary encoding".to_owned(),
-                ));
-            }
             Ok(ep)
         }
+    }
+}
+
+/// Wrapper around Entrypoint which uses a different implementation for
+/// the NomReader and BinWriter traits, without any optimization for
+/// builtin entrypoints ("default", "root", "do", etc...).
+#[derive(PartialEq, Debug, Clone)]
+pub struct SimpleEncodedEntrypoint(Entrypoint);
+
+impl std::ops::Deref for SimpleEncodedEntrypoint {
+    type Target = Entrypoint;
+
+    fn deref(&self) -> &Entrypoint {
+        &self.0
+    }
+}
+
+impl From<Entrypoint> for SimpleEncodedEntrypoint {
+    fn from(ep: Entrypoint) -> Self {
+        SimpleEncodedEntrypoint(ep)
+    }
+}
+
+impl From<SimpleEncodedEntrypoint> for Entrypoint {
+    fn from(ep: SimpleEncodedEntrypoint) -> Self {
+        ep.0
+    }
+}
+
+impl BinWriter for SimpleEncodedEntrypoint {
+    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
+        tezos_data_encoding::enc::dynamic(tezos_data_encoding::enc::bytes)(
+            self.0.as_bytes(),
+            output,
+        )
+    }
+}
+
+impl NomReader<'_> for SimpleEncodedEntrypoint {
+    fn nom_read(input: &[u8]) -> NomResult<Self> {
+        map_res(
+            tezos_data_encoding::nom::dynamic(tezos_data_encoding::nom::bytes),
+            |bytes| {
+                Entrypoint::try_from(&bytes as &[u8])
+                    .map(Self::from)
+                    .map_err(|ByteReprError::WrongFormat(string)| string)
+            },
+        )(input)
     }
 }
 
@@ -260,6 +303,7 @@ fn check_ep_name(ep: &[u8]) -> Result<(), ByteReprError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tezos_data_encoding::nom::error::DecodeError;
 
     #[test]
     fn test_default() {
@@ -322,11 +366,10 @@ mod tests {
 
     #[test]
     fn test_from_bytes() {
-        // explicit default entrypoints are forbidden in binary
-        assert!(matches!(
+        assert_eq!(
             Entrypoint::try_from(b"default" as &[u8]),
-            Err(ByteReprError::WrongFormat(_))
-        ));
+            Ok(Entrypoint::default())
+        );
         assert_eq!(
             Entrypoint::try_from(b"" as &[u8]),
             Ok(Entrypoint::default())
@@ -358,6 +401,130 @@ mod tests {
         assert!(matches!(
             Entrypoint::try_from(b"!" as &[u8]),
             Err(ByteReprError::WrongFormat(_))
+        ));
+    }
+
+    #[test]
+    fn test_simple_encoding() {
+        // octez-codec encode "ground.string" from '"default"'
+        let bytes = hex::decode("0000000764656661756c74").unwrap();
+        let ep = SimpleEncodedEntrypoint(Entrypoint::default());
+        assert_eq!(ep.to_bytes().unwrap(), bytes);
+        assert_eq!(SimpleEncodedEntrypoint::nom_read_exact(&bytes), Ok(ep));
+        // octez-codec encode "ground.string" from '""'
+        let bytes = hex::decode("00000000").unwrap();
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(&bytes),
+            Ok(SimpleEncodedEntrypoint(Entrypoint::default()))
+        );
+
+        // octez-codec encode "ground.string" from '"foo"'
+        let bytes = hex::decode("00000003666f6f").unwrap();
+        let ep = SimpleEncodedEntrypoint(Entrypoint("foo".to_owned()));
+        assert_eq!(ep.to_bytes().unwrap(), bytes);
+        assert_eq!(SimpleEncodedEntrypoint::nom_read_exact(&bytes), Ok(ep));
+
+        // octez-codec encode "ground.string" from '"foo.bar"'
+        let bytes = hex::decode("00000007666f6f2e626172").unwrap();
+        let ep = SimpleEncodedEntrypoint(Entrypoint("foo.bar".to_owned()));
+        assert_eq!(ep.to_bytes().unwrap(), bytes);
+        assert_eq!(SimpleEncodedEntrypoint::nom_read_exact(&bytes), Ok(ep));
+
+        // octez-codec encode "ground.string" from \"$(printf 'q%.0s' {1..31})\"
+        let bytes =
+            hex::decode("0000001f71717171717171717171717171717171717171717171717171717171717171")
+                .unwrap();
+        let ep = SimpleEncodedEntrypoint(Entrypoint("q".repeat(31)));
+        assert_eq!(ep.to_bytes().unwrap(), bytes);
+        assert_eq!(SimpleEncodedEntrypoint::nom_read_exact(&bytes), Ok(ep));
+
+        // too long
+        // octez-codec encode "ground.string" from \"$(printf 'q%.0s' {1..32})\"
+        let bytes =
+            hex::decode("0000001f7171717171717171717171717171717171717171717171717171717171717171")
+                .unwrap();
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(&bytes),
+            Err(DecodeError { .. })
+        ));
+
+        // unicode
+        // octez-codec encode "ground.string" from '"संसर"'
+        let bytes = hex::decode("0000000ce0a4b8e0a482e0a4b8e0a4b0").unwrap();
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(&bytes),
+            Err(DecodeError { .. })
+        ));
+
+        // forbidden character
+        // octez-codec encode "ground.string" from '"!"'
+        let bytes = hex::decode("0000000121").unwrap();
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(&bytes),
+            Err(DecodeError { .. })
+        ));
+    }
+
+    #[test]
+    fn test_simple_decoding() {
+        // octez-codec encode "ground.string" from '"default"'
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(
+                &hex::decode("0000000764656661756c74").unwrap()
+            ),
+            Ok(SimpleEncodedEntrypoint(Entrypoint::default()))
+        );
+        // octez-codec encode "ground.string" from '""'
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(&hex::decode("00000000").unwrap()),
+            Ok(SimpleEncodedEntrypoint(Entrypoint::default()))
+        );
+        // octez-codec encode "ground.string" from '"foo"'
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(&hex::decode("00000003666f6f").unwrap()),
+            Ok(SimpleEncodedEntrypoint(Entrypoint("foo".to_owned())))
+        );
+        // octez-codec encode "ground.string" from '"foo.bar"'
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(
+                &hex::decode("00000007666f6f2e626172").unwrap()
+            ),
+            Ok(SimpleEncodedEntrypoint(Entrypoint("foo.bar".to_owned())))
+        );
+        // octez-codec encode "ground.string" from \"$(printf 'q%.0s' {1..31})\"
+        assert_eq!(
+            SimpleEncodedEntrypoint::nom_read_exact(
+                &hex::decode(
+                    "0000001f71717171717171717171717171717171717171717171717171717171717171"
+                )
+                .unwrap()
+            ),
+            Ok(SimpleEncodedEntrypoint(Entrypoint("q".repeat(31))))
+        );
+        // too long
+        // octez-codec encode "ground.string" from \"$(printf 'q%.0s' {1..32})\"
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(
+                &hex::decode(
+                    "0000001f7171717171717171717171717171717171717171717171717171717171717171"
+                )
+                .unwrap()
+            ),
+            Err(DecodeError { .. })
+        ));
+        // unicode
+        // octez-codec encode "ground.string" from '"संसर"'
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(
+                &hex::decode("0000000ce0a4b8e0a482e0a4b8e0a4b0").unwrap()
+            ),
+            Err(DecodeError { .. })
+        ));
+        // forbidden character
+        // octez-codec encode "ground.string" from '"!"'
+        assert!(matches!(
+            SimpleEncodedEntrypoint::nom_read_exact(&hex::decode("0000000121").unwrap()),
+            Err(DecodeError { .. })
         ));
     }
 

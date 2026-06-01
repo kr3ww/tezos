@@ -58,6 +58,8 @@ pub mod error {
         UnknownTag(String),
         /// Invalid tag
         InvalidTag(String),
+        /// Custom
+        Custom(String),
     }
 
     /// Specific bounded encoding kind.
@@ -165,6 +167,16 @@ pub mod error {
         }
     }
 
+    impl<I> FromExternalError<I, String> for DecodeError<I> {
+        fn from_external_error(input: I, _: ErrorKind, string: String) -> Self {
+            Self {
+                input,
+                kind: DecodeErrorKind::Custom(string),
+                other: None,
+            }
+        }
+    }
+
     pub fn convert_error(input: NomInput, error: DecodeError<NomInput>) -> String {
         let mut res = String::new();
         let start = input.offset(error.input);
@@ -185,6 +197,7 @@ pub mod error {
             DecodeErrorKind::Bits(e) => write!(res, " while performing bits operation: {e}"),
             DecodeErrorKind::UnknownTag(tag) => write!(res, " caused by unsupported tag `{tag}`"),
             DecodeErrorKind::InvalidTag(tag) => write!(res, " caused by invalid tag `{tag}`"),
+            DecodeErrorKind::Custom(reason) => write!(res, " caused by `{reason}`"),
         };
 
         if let Some(other) = error.other {
