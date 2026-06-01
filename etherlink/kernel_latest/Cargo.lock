@@ -3242,6 +3242,7 @@ dependencies = [
  "tezos-evm-logging-latest",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
+ "tezos-smart-rollup-keyspace",
  "tezos-smart-rollup-storage",
  "tezos-storage-latest",
  "thiserror 1.0.69",
