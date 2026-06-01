@@ -177,6 +177,12 @@ pub const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: &Key =
 pub const ENABLE_DAL_KEY: &Key = Key::from_static(b"/feature_flags/enable_dal");
 pub const DAL_SLOTS_KEY: &Key = Key::from_static(b"/dal_slots");
 pub const KERNEL_VERSION_KEY: &Key = Key::from_static(b"/kernel_version");
+pub const L1_LEVEL_KEY: &Key = Key::from_static(b"/l1_level");
+pub const INFO_PER_LEVEL_TIMESTAMP_KEY: &Key =
+    Key::from_static(b"/info_per_level/timestamp");
+pub const DELAYED_INBOX_TIMEOUT_KEY: &Key = Key::from_static(b"/delayed_inbox_timeout");
+pub const DELAYED_INBOX_MIN_LEVELS_KEY: &Key =
+    Key::from_static(b"/delayed_inbox_min_levels");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -241,14 +247,7 @@ const BACKLOG_TIMESTAMP_PATH: RefPath =
 pub const SEQUENCER_POOL_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_pool_address");
 
-/// Path to the last L1 level seen.
-const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/base/l1_level");
-
 const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
-
-/// Path to the last info per level timestamp seen.
-const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
-    RefPath::assert_from(b"/base/info_per_level/timestamp");
 
 pub const SIMULATION_RESULT: RefPath =
     RefPath::assert_from(b"/base/evm_simulation_result");
@@ -282,13 +281,9 @@ pub const HTTP_TRACE_ENABLED: RefPath =
 const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/traces");
 
 // Path to the number of seconds until delayed txs are timed out.
-const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
-    RefPath::assert_from(b"/base/delayed_inbox_timeout");
 
 // Path to the number of l1 levels that need to pass for a
 // delayed tx to be timed out.
-const EVM_DELAYED_INBOX_MIN_LEVELS: RefPath =
-    RefPath::assert_from(b"/base/delayed_inbox_min_levels");
 
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.
@@ -779,49 +774,57 @@ pub fn store_sequencer_pool_address(
     Ok(())
 }
 
-pub fn store_timestamp_path(
-    host: &mut impl StorageV1,
-    path: &OwnedPath,
-    timestamp: &Timestamp,
-) -> Result<(), Error> {
-    host.store_write(path, &timestamp.i64().to_le_bytes(), 0)?;
-    Ok(())
-}
-
 #[allow(dead_code)]
-pub fn read_l1_level(host: &mut impl StorageV1) -> Result<u32, Error> {
-    let mut buffer = [0u8; 4];
-    store_read_slice(host, &EVM_L1_LEVEL, &mut buffer, 4)?;
-    let level = u32::from_le_bytes(buffer);
-    Ok(level)
+pub fn read_l1_level(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<u32, Error> {
+    let base = load_base_keyspace(host)?;
+    let bytes = base
+        .get(L1_LEVEL_KEY)
+        .ok_or(Error::Storage(StorageError::Runtime(
+            RuntimeError::PathNotFound,
+        )))?;
+    let buffer: [u8; 4] = bytes.as_slice().try_into().map_err(|_| {
+        Error::Storage(StorageError::InvalidLoadValue {
+            expected: 4,
+            actual: bytes.len(),
+        })
+    })?;
+    Ok(u32::from_le_bytes(buffer))
 }
 
-pub fn store_l1_level(host: &mut impl StorageV1, level: u32) -> Result<(), Error> {
-    host.store_write(&EVM_L1_LEVEL, &level.to_le_bytes(), 0)?;
-    Ok(())
+pub fn store_l1_level(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+    level: u32,
+) -> Result<(), Error> {
+    let mut base = load_base_keyspace(host)?;
+    base.set(L1_LEVEL_KEY, level.to_le_bytes())
+        .map_err(Error::from)
 }
 
 pub fn store_last_info_per_level_timestamp(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     timestamp: Timestamp,
 ) -> Result<(), Error> {
-    store_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into(), &timestamp)
-}
-
-pub fn read_timestamp_path(
-    host: &impl StorageV1,
-    path: &OwnedPath,
-) -> Result<Timestamp, Error> {
-    let mut buffer = [0u8; 8];
-    store_read_slice(host, path, &mut buffer, 8)?;
-    let timestamp_as_i64 = i64::from_le_bytes(buffer);
-    Ok(timestamp_as_i64.into())
+    let mut base = load_base_keyspace(host)?;
+    base.set(INFO_PER_LEVEL_TIMESTAMP_KEY, timestamp.i64().to_le_bytes())
+        .map_err(Error::from)
 }
 
 pub fn read_last_info_per_level_timestamp(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
 ) -> Result<Timestamp, Error> {
-    read_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into())
+    let base = load_base_keyspace(host)?;
+    let bytes = base
+        .get(INFO_PER_LEVEL_TIMESTAMP_KEY)
+        .ok_or(Error::Storage(StorageError::Runtime(
+            RuntimeError::PathNotFound,
+        )))?;
+    let buffer: [u8; 8] = bytes.as_slice().try_into().map_err(|_| {
+        Error::Storage(StorageError::InvalidLoadValue {
+            expected: 8,
+            actual: bytes.len(),
+        })
+    })?;
+    Ok(i64::from_le_bytes(buffer).into())
 }
 
 pub fn read_admin(base: &impl KeySpace) -> Option<ContractKt1Hash> {
@@ -1104,52 +1107,66 @@ pub fn store_event(host: &mut impl StorageV1, event: &Event) -> anyhow::Result<(
         .map_err(Into::into)
 }
 
-pub fn delayed_inbox_timeout<Host>(host: &Host) -> anyhow::Result<u64>
-where
-    Host: StorageV1,
-{
+pub fn delayed_inbox_timeout(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> anyhow::Result<u64> {
     // The default timeout is 12 hours
     let default_timeout = 43200;
-    if host.store_has(&EVM_DELAYED_INBOX_TIMEOUT)?.is_some() {
-        let mut buffer = [0u8; 8];
-        store_read_slice(host, &EVM_DELAYED_INBOX_TIMEOUT, &mut buffer, 8)?;
-        let timeout = u64::from_le_bytes(buffer);
-        log!(
-            Debug,
-            "Using delayed inbox timeout of {} seconds ({} hours)",
-            timeout,
-            timeout / 3600
-        );
-        Ok(timeout)
-    } else {
-        log!(
-            Debug,
-            "Using default delayed inbox timeout of {} seconds ({} hours)",
-            default_timeout,
-            default_timeout / 3600
-        );
-        Ok(default_timeout)
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    match base.get(DELAYED_INBOX_TIMEOUT_KEY) {
+        Some(bytes) => {
+            let buffer: [u8; 8] = bytes.as_slice().try_into().map_err(|_| {
+                Error::Storage(StorageError::InvalidLoadValue {
+                    expected: 8,
+                    actual: bytes.len(),
+                })
+            })?;
+            let timeout = u64::from_le_bytes(buffer);
+            log!(
+                Debug,
+                "Using delayed inbox timeout of {} seconds ({} hours)",
+                timeout,
+                timeout / 3600
+            );
+            Ok(timeout)
+        }
+        None => {
+            log!(
+                Debug,
+                "Using default delayed inbox timeout of {} seconds ({} hours)",
+                default_timeout,
+                default_timeout / 3600
+            );
+            Ok(default_timeout)
+        }
     }
 }
 
-pub fn delayed_inbox_min_levels<Host>(host: &Host) -> anyhow::Result<u32>
-where
-    Host: StorageV1,
-{
+pub fn delayed_inbox_min_levels(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> anyhow::Result<u32> {
     let default_min_levels = 720;
-    if host.store_has(&EVM_DELAYED_INBOX_MIN_LEVELS)?.is_some() {
-        let mut buffer = [0u8; 4];
-        store_read_slice(host, &EVM_DELAYED_INBOX_MIN_LEVELS, &mut buffer, 4)?;
-        let min_levels = u32::from_le_bytes(buffer);
-        log!(Debug, "Using delayed inbox minimum levels: {}", min_levels);
-        Ok(min_levels)
-    } else {
-        log!(
-            Debug,
-            "Using default delayed inbox minimum levels: {}",
-            default_min_levels
-        );
-        Ok(default_min_levels)
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    match base.get(DELAYED_INBOX_MIN_LEVELS_KEY) {
+        Some(bytes) => {
+            let buffer: [u8; 4] = bytes.as_slice().try_into().map_err(|_| {
+                Error::Storage(StorageError::InvalidLoadValue {
+                    expected: 4,
+                    actual: bytes.len(),
+                })
+            })?;
+            let min_levels = u32::from_le_bytes(buffer);
+            log!(Debug, "Using delayed inbox minimum levels: {}", min_levels);
+            Ok(min_levels)
+        }
+        None => {
+            log!(
+                Debug,
+                "Using default delayed inbox minimum levels: {}",
+                default_min_levels
+            );
+            Ok(default_min_levels)
+        }
     }
 }
 

@@ -57,6 +57,7 @@ use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
@@ -470,7 +471,7 @@ pub trait ChainConfigTrait: Debug {
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost;
+        Host: StorageV1 + WasmHost + KeySpaceLoader;
 }
 
 fn ethereum_transaction_from_bytes(
@@ -864,7 +865,7 @@ impl ChainConfigTrait for EvmChainConfig {
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost,
+        Host: StorageV1 + WasmHost + KeySpaceLoader,
     {
         start_simulation_mode(host, registry, &self.spec_id)
     }
@@ -1569,7 +1570,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost,
+        Host: StorageV1 + WasmHost + KeySpaceLoader,
     {
         fn read_inbox_message(
             host: &mut impl WasmHost,

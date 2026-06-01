@@ -33,6 +33,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -708,7 +709,7 @@ fn parse_and_validate_blueprint<Host, ChainConfig: ChainConfigTrait>(
     block_number: U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
@@ -816,7 +817,7 @@ fn read_all_chunks_and_validate<Host, ChainConfig: ChainConfigTrait>(
     block_number: U256,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut chunks = vec![];
     let mut size = 0;
@@ -894,7 +895,7 @@ pub fn read_blueprint<Host, ChainConfig: ChainConfigTrait>(
     previous_chain_header: &ChainConfig::ChainHeader,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let blueprint_path = blueprint_path(number)?;
     let exists = blueprint_exists(host, &blueprint_path)?;
@@ -937,7 +938,7 @@ pub fn read_next_blueprint<Host>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<_, EVMBlockHeader>(host) {

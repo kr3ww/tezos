@@ -257,7 +257,7 @@ fn build_next_bip_from_blueprints<Host, ChainConfig: ChainConfigTrait>(
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> anyhow::Result<BlueprintParsing<BlockInProgress>>
 where
-    Host: HostReveal + StorageV1 + WasmHost,
+    Host: HostReveal + StorageV1 + WasmHost + KeySpaceLoader,
 {
     log!(Debug, "Next blueprint number: {:?}", next_bip_number);
     let (blueprint, size) = read_blueprint::<_, ChainConfig>(
@@ -2082,7 +2082,7 @@ mod tests {
 
     fn first_block<MockHost>(host: &mut MockHost) -> TezosXBlockConstants
     where
-        MockHost: StorageV1,
+        MockHost: StorageV1 + KeySpaceLoader,
     {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));

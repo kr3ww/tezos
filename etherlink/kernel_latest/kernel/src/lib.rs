@@ -106,7 +106,7 @@ where
 #[trace_kernel]
 pub fn stage_zero<Host>(host: &mut Host) -> Result<MigrationStatus, Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     log!(Debug, "Entering stage zero.");
     init_storage_versioning(host)?;
@@ -126,7 +126,7 @@ pub fn stage_one<Host>(
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     log!(Debug, "Entering stage one.");
     log!(Debug, "Chain Configuration: {}", chain_config);
