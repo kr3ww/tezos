@@ -204,7 +204,7 @@ fn fetch_dal_configuration(
 
 fn fetch_evm_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let config = fetch_pure_evm_config(host, chain_id);
     ChainConfig::Evm(Box::new(config))
@@ -222,7 +222,7 @@ fn derive_michelson_chain_id(evm_chain_id: U256) -> ChainId {
 }
 
 fn fetch_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     evm_chain_id: U256,
 ) -> ChainId {
     let chain_id_res = read_michelson_runtime_chain_id(host);
@@ -239,7 +239,7 @@ fn fetch_michelson_runtime_chain_id(
 
 pub fn fetch_pure_evm_config<Host>(host: &mut Host, chain_id: U256) -> EvmChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let limits = fetch_evm_limits(host);
     let spec_id = read_evm_version(host).into();

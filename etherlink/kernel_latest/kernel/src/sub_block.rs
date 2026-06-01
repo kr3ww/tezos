@@ -147,7 +147,7 @@ pub fn read_single_tx_execution_input(
 
 fn get_evm_config<Host>(host: &mut Host) -> Result<EvmChainConfig, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let chain_id = retrieve_chain_id(host)?;
     Ok(fetch_pure_evm_config(host, chain_id))

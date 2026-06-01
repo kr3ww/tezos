@@ -31,8 +31,8 @@ use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError};
 use tezos_storage::{
-    read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
-    store_read_slice, write_u256_le, write_u64_le, KT1_B58_SIZE,
+    read_b58_kt1, read_u256_le, read_u64_le, store_read_slice, write_u256_le,
+    write_u64_le, KT1_B58_SIZE,
 };
 
 use crate::error::{Error, StorageError};
@@ -63,6 +63,55 @@ pub fn load_base_keyspace<Host: KeySpaceLoader>(
     host: &mut Host,
 ) -> Result<Host::KeySpace, KeySpaceLoaderError> {
     host.load_or_create("/base".parse().expect("`/base` is a valid keyspace name"))
+}
+
+/// Load the `/tez/world_state` safe-root keyspace.
+///
+/// Unlike `/base`, this is a safe root: the block [`Snapshot`] backs it up at
+/// block start but **frees the live handle for the duration of the block**, so
+/// consumers may transient-load it via the [`KeySpaceLoader`] even mid-`produce`
+/// (load, use, drop). Resolved durable paths are unchanged from the former
+/// absolute `/tez/world_state/<…>` constants.
+///
+/// [`Snapshot`]: tezos_evm_runtime::snapshot::Snapshot
+pub fn load_tez_world_state_keyspace<Host: KeySpaceLoader>(
+    host: &mut Host,
+) -> Result<Host::KeySpace, KeySpaceLoaderError> {
+    host.load_or_create(
+        "/tez/world_state"
+            .parse()
+            .expect("`/tez/world_state` is a valid keyspace name"),
+    )
+}
+
+/// KeySpace counterpart of `tezos_storage::store_bin`: serialize a [`BinWriter`]
+/// value and `set` it at a keyspace-relative `key`.
+fn ks_store_bin<T: tezos_data_encoding::enc::BinWriter>(
+    base: &mut impl KeySpace,
+    key: &Key,
+    value: &T,
+) -> Result<(), Error> {
+    let mut bytes = Vec::new();
+    value
+        .bin_write(&mut bytes)
+        .map_err(|e| StorageError::KeySpaceMsg(format!("bin_write: {e:?}")))?;
+    base.set(key, bytes).map_err(Error::from)
+}
+
+/// KeySpace counterpart of `tezos_storage::read_optional_nom_value`: read a
+/// [`NomReader`] value at `key`, returning `None` when the key is absent.
+fn ks_read_optional_nom<T: for<'a> NomReader<'a>>(
+    base: &impl KeySpace,
+    key: &Key,
+) -> Result<Option<T>, Error> {
+    match base.get(key) {
+        None => Ok(None),
+        Some(bytes) => {
+            let (_, value) = T::nom_read(&bytes)
+                .map_err(|e| StorageError::KeySpaceMsg(format!("nom_read: {e:?}")))?;
+            Ok(Some(value))
+        }
+    }
 }
 
 /// KeySpace counterpart of [`tezos_storage::read_b58_kt1`]: read a base58
@@ -212,8 +261,15 @@ pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
 
 const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
 
-const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
-    RefPath::assert_from(b"/tez/world_state/chain_id");
+// `/tez/world_state/chain_id` and `michelson_runtime/sunrise_level` are now
+// read/written through the `/tez/world_state` keyspace via the relative keys
+// below (Phase 2). `target_sunrise_level` is still read on the raw host: it is
+// read by `ExperimentalFeatures::read_from_storage` whose `+ KeySpaceLoader`
+// bound would cascade through the `ChainConfigTrait::fetch_hashes_from_delayed_inbox`
+// trait method and the blueprint-parsing path.
+pub const MICHELSON_RUNTIME_CHAIN_ID_KEY: &Key = Key::from_static(b"/chain_id");
+pub const MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY: &Key =
+    Key::from_static(b"/michelson_runtime/sunrise_level");
 
 // Path to the Multichain feature flag. If there is nothing at this path,
 // a single chain is used.
@@ -228,11 +284,6 @@ pub const ENABLE_TEZOS_RUNTIME: RefPath =
 // installer when scheduling a future activation.
 const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL: RefPath =
     RefPath::assert_from(b"/tez/world_state/michelson_runtime/target_sunrise_level");
-
-// EVM block number where the Michelson runtime first started producing
-// Tezos blocks. Written once by the kernel at the sunrise block.
-const MICHELSON_RUNTIME_SUNRISE_LEVEL: RefPath =
-    RefPath::assert_from(b"/tez/world_state/michelson_runtime/sunrise_level");
 
 pub const ENABLE_MICHELSON_GAS_REFUND: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_michelson_gas_refund");
@@ -671,16 +722,18 @@ pub fn read_chain_id(host: &impl StorageV1) -> Result<U256, Error> {
 }
 
 pub fn store_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     chain_id: &ChainId,
 ) -> Result<(), Error> {
-    store_bin(chain_id, host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    let mut tez = load_tez_world_state_keyspace(host)?;
+    ks_store_bin(&mut tez, MICHELSON_RUNTIME_CHAIN_ID_KEY, chain_id)
 }
 
 pub fn read_michelson_runtime_chain_id(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
 ) -> Result<Option<ChainId>, Error> {
-    read_optional_nom_value(host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    let tez = load_tez_world_state_keyspace(host)?;
+    ks_read_optional_nom(&tez, MICHELSON_RUNTIME_CHAIN_ID_KEY)
 }
 
 pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Error> {
@@ -1000,14 +1053,22 @@ pub fn read_michelson_runtime_target_sunrise_level(
 }
 
 pub fn store_michelson_runtime_sunrise_level(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     level: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL, level).map_err(Error::from)
+    let mut tez = load_tez_world_state_keyspace(host)?;
+    let mut buf = [0u8; 32];
+    level.to_little_endian(&mut buf);
+    tez.set(MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY, buf)
+        .map_err(Error::from)
 }
 
-pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<U256> {
-    read_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL).ok()
+pub fn read_michelson_runtime_sunrise_level(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> Option<U256> {
+    let tez = load_tez_world_state_keyspace(host).ok()?;
+    let bytes = tez.get(MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY)?;
+    Some(U256::from_little_endian(&bytes))
 }
 
 pub fn enable_michelson_gas_refund(host: &impl StorageV1) -> bool {
