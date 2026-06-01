@@ -22,6 +22,8 @@
 
 ### Michelson Runtime
 
+- Big-map usage now counts toward a contract's storage footprint, so
+  receipts and storage burn cover big-maps the same way they do on L1.
 - When the Michelson runtime services an inbound cross-runtime call, the
   gateway now forwards the call's originator (the alias carried in
   `X-Tezos-Source`) as the outbound `X-Tezos-Source`, instead of this
