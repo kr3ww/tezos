@@ -33,12 +33,14 @@ use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::{name_from_path, Snapshot};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -352,14 +354,45 @@ where
     }
 }
 
+/// Safe roots snapshotted transactionally around an EVM block, plus the trace
+/// output subtrees.
+///
+/// Trace outputs live under `/base/trace` and `/base/__http_trace`, which are
+/// *not* safe roots and therefore not part of the world-state hash. Treating
+/// them as snapshot roots lets [`revert_block`] drop the traces of a failed
+/// block while a committed block keeps them — mirroring the discard-on-revert
+/// behaviour the old `SafeStorage` `/tmp` scheme provided for free.
+fn block_snapshot_roots<ChainConfig: ChainConfigTrait>(
+    chain_config: &ChainConfig,
+    block_number: U256,
+) -> Vec<Name> {
+    let mut roots: Vec<Name> = chain_config
+        .storage_root_paths(block_number)
+        .iter()
+        .map(name_from_path)
+        .collect();
+    roots.push(
+        "/base/trace"
+            .parse()
+            .expect("/base/trace is a valid keyspace name"),
+    );
+    roots.push(
+        "/base/__http_trace"
+            .parse()
+            .expect("/base/__http_trace is a valid keyspace name"),
+    );
+    roots
+}
+
 fn revert_block<Host>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    host: &mut Host,
+    snapshot: Snapshot<Host>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Error,
@@ -375,8 +408,10 @@ where
         number,
         error
     );
-    safe_host.revert()?;
-    drop_blueprint(safe_host.host, number)?;
+    // Restore every safe root (and the trace subtrees) from the backup,
+    // discarding all writes made by the failed block.
+    snapshot.revert();
+    drop_blueprint(host, number)?;
     Ok(())
 }
 
@@ -430,6 +465,50 @@ where
     Ok(())
 }
 
+/// Commit a successfully-computed block under the KeySpace-native snapshot
+/// model (Option A).
+///
+/// The live safe roots already hold the block's writes, so committing is just
+/// discarding the backups ([`Snapshot::commit`]); there is no `/tmp` working
+/// copy to promote back. The remaining bookkeeping (block header, blueprint
+/// cleanup, events, outbox flush, delayed-inbox cleanup) operates directly on
+/// the live host, since none of it is part of the transactional roots.
+fn commit_block<Host>(
+    host: &mut Host,
+    snapshot: Snapshot<Host>,
+    outbox_queue: &OutboxQueue<'_, impl Path>,
+    block_in_progress_provenance: &BlockInProgressProvenance,
+    block_header: BlockHeader<ChainHeader>,
+    config: &mut Configuration,
+    delayed_txs: Vec<TransactionHash>,
+) -> anyhow::Result<()>
+where
+    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
+{
+    if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
+        storage::delete_block_in_progress(host)?;
+    }
+    // Discard the backups: the live roots are the committed state.
+    snapshot.commit();
+    drop_blueprint(host, block_header.blueprint_header.number)?;
+    store_current_block_header(host, &block_header)?;
+
+    let event = Event::blueprint_applied(block_header);
+
+    event.store(host)?;
+
+    let written = outbox_queue.flush_queue(host);
+    // Log to Info only if we flushed messages.
+    let level = if written > 0 { Info } else { Debug };
+    log!(level, "Flushed outbox queue messages ({} flushed)", written);
+
+    if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
+        clean_delayed_transactions(host, delayed_inbox, delayed_txs)?;
+    }
+
+    Ok(())
+}
+
 #[trace_kernel("stage_two")]
 pub fn produce<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
@@ -439,7 +518,7 @@ pub fn produce<Host, ChainConfig: ChainConfigTrait>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(host)?;
 
@@ -460,35 +539,41 @@ where
     let (next_bip_number, timestamp, chain_header) =
         get_next_bip_info::<Host, ChainConfig>(host);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: chain_config
-            .storage_root_paths(next_bip_number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
+    // KeySpace-native snapshot of the safe roots (Option A): block execution
+    // writes directly to the live roots, while a `/tmp` backup taken at block
+    // start lets us roll back on failure. This replaces the `SafeStorage`
+    // `/tmp`-redirection scheme.
+    let snapshot_roots = block_snapshot_roots(chain_config, next_bip_number);
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
     // Check if there's a BIP in storage to resume its execution
-    let (block_in_progress_provenance, block_in_progress) =
-        match read_block_in_progress(&safe_host)? {
+    let (block_in_progress_provenance, block_in_progress, snapshot) =
+        match read_block_in_progress(host)? {
             Some(block_in_progress) => {
                 log!(Debug, "Restauring BIP from storage.");
-                (BlockInProgressProvenance::Storage, block_in_progress)
+                // Re-attach to the backups left by the previous reboot without
+                // taking a fresh snapshot: the live roots already carry the
+                // partial work of the block being resumed.
+                let snapshot = Snapshot::resume(host, &snapshot_roots)
+                    .map_err(|e| anyhow::anyhow!("Failed to load snapshot: {e:?}"))?;
+                (
+                    BlockInProgressProvenance::Storage,
+                    block_in_progress,
+                    snapshot,
+                )
             }
             None => {
-                // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-                // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host)?;
+                // The sequencer pool address lives outside the safe roots, so
+                // this write is intentionally outside the transaction.
+                upgrade::possible_sequencer_upgrade(host)?;
 
                 log!(Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
                 let block_in_progress =
                     match build_next_bip_from_blueprints::<Host, ChainConfig>(
-                        safe_host.host,
+                        host,
                         chain_config,
                         next_bip_number,
                         timestamp,
@@ -506,16 +591,21 @@ where
                         }
                     };
 
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
-                safe_host.start()?;
-                (BlockInProgressProvenance::Blueprint, *block_in_progress)
+                // We are going to execute a new block: snapshot the safe roots
+                // so we can revert if the block fails.
+                let snapshot = Snapshot::start(host, &snapshot_roots)
+                    .map_err(|e| anyhow::anyhow!("Failed to start snapshot: {e:?}"))?;
+                (
+                    BlockInProgressProvenance::Blueprint,
+                    *block_in_progress,
+                    snapshot,
+                )
             }
         };
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut safe_host,
+        host,
         &registry,
         chain_config,
         &outbox_queue,
@@ -534,8 +624,9 @@ where
             block,
         }) => {
             let timestamp = block.timestamp();
-            promote_block(
-                &mut safe_host,
+            commit_block(
+                host,
+                snapshot,
                 &outbox_queue,
                 &block_in_progress_provenance,
                 block.header(),
@@ -545,17 +636,16 @@ where
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
-                && crate::storage::read_michelson_runtime_sunrise_level(safe_host.host)
-                    .is_none()
+                && crate::storage::read_michelson_runtime_sunrise_level(host).is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_host.host,
+                    host,
                     processed_blueprint,
                 )?;
             }
-            upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+            upgrade::possible_sequencer_key_change(host, timestamp)?;
 
-            if safe_host.is_evm_node() {
+            if host.is_evm_node() {
                 Ok(ComputationResult::Finished)
             } else {
                 Ok(ComputationResult::RebootNeeded)
@@ -563,12 +653,16 @@ where
         }
         Ok(BlockComputationResult::RebootNeeded) => {
             // The computation will resume at next reboot, we leave the
-            // storage untouched.
+            // storage untouched. The backups stay in place so the resumed
+            // reboot can still roll back; dropping the snapshot only releases
+            // the in-memory keyspace handles.
+            drop(snapshot);
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
             revert_block(
-                &mut safe_host,
+                host,
+                snapshot,
                 &block_in_progress_provenance,
                 processed_blueprint,
                 err,
@@ -1055,7 +1149,7 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host>(host: &mut Host)
     where
-        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
@@ -2417,16 +2511,10 @@ mod tests {
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // Under the KeySpace-native snapshot model the block-in-progress is
+        // written directly to its live path (not a `/tmp` working copy), so
+        // it is read back straight from the host.
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -2519,16 +2607,10 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // Under the KeySpace-native snapshot model the block-in-progress is
+        // written directly to its live path (not a `/tmp` working copy), so
+        // it is read back straight from the host.
+        let bip = read_block_in_progress(&host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 

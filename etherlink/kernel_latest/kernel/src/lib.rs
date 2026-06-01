@@ -40,8 +40,9 @@ use tezos_smart_rollup::outbox::{
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::runtime::ValueType;
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_host::storage::{CoreStorage, StorageV1};
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
 
 mod apply;
@@ -240,7 +241,7 @@ where
 
 pub fn run<Host>(host: &mut Host) -> Result<(), anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
 {
     let chain_id = retrieve_chain_id(host).context("Failed to retrieve chain id")?;
 
@@ -365,13 +366,15 @@ where
 // `kernel_loop` shouldn't be called in tests, as it won't use `MockInternal` for the
 // internal runtime. Use `kernel` instead.
 #[entrypoint::main]
-pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime>(host: &mut Host) {
+pub fn kernel_loop<Host: tezos_smart_rollup_host::runtime::Runtime + CoreStorage>(
+    host: &mut Host,
+) {
     kernel(host)
 }
 
 pub fn kernel<Host>(host: &mut Host)
 where
-    Host: tezos_smart_rollup_host::runtime::Runtime,
+    Host: tezos_smart_rollup_host::runtime::Runtime + CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
 
