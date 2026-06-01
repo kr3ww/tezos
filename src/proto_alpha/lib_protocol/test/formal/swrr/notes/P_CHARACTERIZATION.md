@@ -150,6 +150,7 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | **unweighted energy** `E = Σc²` (= ℓ²-discrepancy of the lag vector) | clean VALIDATED drift `ΔE = 2Σcᵢsᵢ − 2S₀·P¹ + Σsᵢ² + S₀²` (winner-correction `−2S₀P¹` real) but `√E ≈ 2.1·S₀` and **GROWS with D** (`Σc²/S₀²`: 2.9→3.3→3.8→4.6 for D=6,10,12,14); ℓ²→ℓ∞ is lossy | cont. 92 `notes/amortised_screen.v` + `notes/verify_drift.v` (identity true every step, all orbits) |
 | **weighted energy** `Φ = Σc²/s` | clean VALIDATED drift `ΔΦ = (S₀/s_w)(S₀ − s_w − 2c_w)` — DECREASES iff winner credit `c_w ≥ (S₀−s_w)/2` (real self-correction) — but **small-stake-dominated**: the `1/s` weight that makes the linear term cancel (`Σ2cᵢ = 0`) is exactly what blows the bound up for `s→1`. Fundamental tension; no clean-drift potential avoids it | cont. 92 `notes/verify_drift.v` (equal-stake integer form `Δ(Σc²) = S₀(S₀−s−2c_w)` true every step) |
 | uniform sub-2 bound `max aug ≤ 3·S₀/2` (margin route) | **FALSE** — proto/`tick_mtf` reach `A¹ = 1.77·S₀` (the `1.50` is a cap-exactly-`S₀/3` symmetry artifact) | cont. 92 (`cfg 3 100 30`/proto probe) |
+| **cap-aware H(D) reduction `< 2·S₀ with margin` (directive lead #1)** | **REFUTED for the abstract order** — cap collapses `H(D)→∞` to a finite asymptote AT 2·S₀ (no margin); the near-2 climb is a tied-cluster + static-tie-break artifact (`k` equal bigs → `sup_def 1.59→1.89` for `k=3→60`, never crossing 2); distinct-stake ≈1.68; comfortable sub-2 is a move-to-front (anti-starvation) phenomenon ONLY | cont. 93 §5.4, `test/swrr_cap_scaling_screen.ml` |
 
 ### 5.2 cont. 91 — augmented-credit geometry + stake preconditions exhausted; the live attempt is amortised-over-orbit
 
@@ -266,6 +267,76 @@ close stays notes-only). Reproducible artifacts: `notes/amortised_screen.v`,
 `notes/sweep_supP1.v`, `notes/sweep_nearcap.v`, `notes/sweep_supP2.v`,
 `notes/verify_drift.v`, `notes/faithful_check.v`, and the extended
 `test/swrr_proto_probe.ml` (adversarial pass). Fallback unchanged.
+
+### 5.4 cont. 93 — the cap-aware H(D) route (directive lead #1) RESOLVED: cap collapses H(D)→∞ to a finite asymptote AT 2·S₀ for the abstract order; NO sub-2 margin; "comfortable <2" is a move-to-front phenomenon only
+
+Directive lead #1 ("show `max_stake_third` reduces the proportionate-fair
+worst-case `H(D)·S₀` to `< 2·S₀` for all D") was executed verify-before-proving
+on the CERTIFIED extraction `SwrrModel.tick` (the abstract-order max-deficit
+rule), scanning adversarial CAPPED weight vectors from clean genesis over a full
+`S₀`-orbit, `D` up to ~5000 / cluster size `k` up to 600 / `S₀` up to 65217.
+Reproducible artifact: `test/swrr_cap_scaling_screen.ml` (runs the certified
+extraction, NOT a reimpl — SCREEN-FIDELITY compliant; cross-validated: its
+`adv big 3 80 20` row reproduces the cont. 92 proto-probe ceiling
+`sup_def=1.4615, A¹=1.7692` exactly). **F-02 stays parked; no closure; the
+directive lead is now a concrete negative, not "untried".**
+
+**The decisive measurement.** Under the cap, the worst-case max-deficit
+(`sup_n max_d c_d / S₀ = A²/S₀`, the residual) **climbs monotonically toward
+2·S₀** as the equal-stake cluster size `k` grows — and **never crosses it** in
+any tested configuration:
+
+| `k` equal near-cap bigs (fine filler) | 3 | 4 | 6 | 8 | 12 | 16 | 24 | 40 | 60 |
+|---|---|---|---|---|---|---|---|---|---|
+| `sup_def = A²/S₀` | 1.587 | 1.671 | 1.747 | 1.786 | 1.823 | 1.845 | 1.862 | 1.879 | 1.890 |
+
+Increments decelerate as `~2 − c/√k` — a clean asymptote AT 2 (k=60/D≈5000 gives
+1.89, vs UNCAPPED `H(5000) ≈ 9.4`). So the cap's real effect is to **collapse
+the H(D)→∞ growth down to a finite ceiling that asymptotes at exactly 2·S₀** —
+NOT below it with margin. `#{c+s ≥ 2·S₀} = 0` and `A² < 1.89 < 2` on every
+family (incl. all of (A)–(J) in the screen) → strong evidence
+`credit_upper_bound` (`c < 2·S₀`, abstract order) is **TRUE but TIGHT** (the
+asymptote is approached, apparently not attained → the strict `< 2` holds with
+no improvable constant).
+
+**Three structural facts the screen pins (all machine-measured):**
+1. **Scale-invariance confirmed empirically** — `4×{600,1500,…,12000}` bigs +
+   proportional unit tinies give `sup_def = 1.6800` IDENTICALLY across `S₀`
+   2500→50000 (20×). Magnitude is not a lever; only the SHAPE (`k`,
+   weight-ratios, filler granularity) is.
+2. **The near-2 climb REQUIRES exact-tie clusters + the static tie-break.** With
+   DISTINCT bigs (`g, g+1, …`; the mainnet `mult = 1` regime) `sup_def` saturates
+   ~**1.68**, NOT climbing to 2. The abstract `≈ 2` is a tied-cluster artifact:
+   the static order systematically starves the highest-id member of an
+   equal-stake cluster. (Finer filler — higher big/tiny ratio — also pushes
+   toward 2: `g = 1000` reaches 1.89 at k=60 where `g = 30` reaches only 1.63.)
+3. **`max_stake_third` provides NO margin for the abstract order.** The cap only
+   directly binds for `k ≤ 3` (3 bigs at weight 1/3); the climb toward 2 runs
+   entirely through `k ≥ 4`, where the binding constraint is `k·w < 1` (the bigs
+   must leave room for filler), NOT the `w ≤ 1/3` cap. So capping weights does
+   not pull the abstract worst case below 2 — it only tames the `H(D)` GROWTH,
+   leaving the asymptote sitting on the 2·S₀ boundary.
+
+**Consequence — direction (1) reframed (the strategic payload).** The literal
+claim "cap reduces worst-case `H(D)·S₀` to comfortably `< 2·S₀`" is **REFUTED for
+the spec's abstract-order target**: the cap gives no sub-2 margin; the bound is
+tight at 2. The comfortable sub-2 ceiling (~1.46–1.7) is a **proto move-to-front**
+phenomenon — MTF's tie-break round-robins ties fairly and so AVOIDS exactly the
+equal-cluster starvation that drives the abstract order to 2 (cont. 92 measured
+MTF ~1.46–1.56; distinct-stake abstract ~1.68; equal-cluster abstract → 2). So a
+cap-aware sub-2-WITH-MARGIN bound has hope ONLY for `tick_mtf`, and the lever is
+the **MTF tie-break's anti-starvation property**, NOT the stake cap — a sharper,
+genuinely different target than "port Adler's `H(D)` under a weight cap". This
+does not re-open the dead local-invariant family (§5/§7.1): it tells future work
+the abstract-order route to `< 2 + margin` is hopeless and the only opening is an
+MTF-tie-break-specific argument (which still faces the §7/§8 trajectory wall).
+
+**Corroboration of the fallback.** Across all families (`k ≤ 600`, `D ≤ ~5000`,
+well beyond cont. 92's `D ≤ 103`): `#{c+s ≥ 2·S₀} = 0` and `A² < 1.89` — the
+F-02 gate `at_most_one_near2S0` holds robustly at scale; the empirical basis of
+`credit_upper_bound_phantom_exists` is strengthened, not weakened. No theory
+scaffolding added (cont. 83/86/91/92 precedent: a genuine investigation that
+does not close stays notes-only). Reproducible: `test/swrr_cap_scaling_screen.ml`.
 
 ## 6. The proven SUBSTRATE any P-proof inherits (build on these)
 

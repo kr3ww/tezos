@@ -51,6 +51,41 @@ close (no relocation theatre).
 
 ---
 
+**Update (2026-06-01, cont. 93) — directive lead #1 (cap-aware `H(D)`)
+RESOLVED negative: the cap collapses `H(D)→∞` to a finite asymptote AT 2·S₀ for
+the abstract order, with NO sub-2 margin; the comfortable sub-2 ceiling is a
+move-to-front (anti-starvation tie-break) phenomenon, not a stake-cap one.
+Notes-only; fallback unchanged.**  Executed verify-before-proving on the
+CERTIFIED extraction `SwrrModel.tick` (abstract-order max-deficit), new
+reproducible artifact `test/swrr_cap_scaling_screen.ml` (cross-validated: it
+reproduces the cont. 92 proto ceiling `1.4615/1.7692` exactly).  Adversarial
+capped scan, clean genesis, full `S₀`-orbit, `D ≤ ~5000`, cluster size `k ≤ 600`,
+`S₀ ≤ 65217`.
+
+- **The abstract-order residual `A²/S₀` climbs monotonically toward 2 with
+  equal-stake cluster size `k`** (`1.587, 1.671, 1.747, 1.786, 1.823, 1.845,
+  1.862, 1.879, 1.890` for `k = 3,4,6,8,12,16,24,40,60`), a `~2 − c/√k`
+  asymptote, **never crossing 2** (`k=60/D≈5000` gives 1.89 vs uncapped
+  `H(5000) ≈ 9.4`).  So `credit_upper_bound` (`c < 2·S₀`) is corroborated TRUE
+  but TIGHT for the abstract order.
+- **The near-2 climb requires exact-tie clusters + the static tie-break** (which
+  systematically starves the highest-id cluster member).  DISTINCT stakes
+  (mainnet `mult=1`) saturate ~**1.68**; finer filler (higher big/tiny ratio)
+  pushes higher (`g=1000`→1.89 vs `g=30`→1.63 at `k=60`).  Scale-invariance
+  confirmed empirically (`4×{600..12000}`+prop. tinies all give 1.6800).
+- **`max_stake_third` gives NO margin for the abstract order**: it binds only at
+  `k ≤ 3`; the climb runs through `k ≥ 4` where `k·w < 1` (filler room), not the
+  `w ≤ 1/3` cap.  So "cap reduces `H(D)` below 2 with margin" is **REFUTED for
+  the spec's abstract-order target**.  The comfortable sub-2 ceiling (~1.46–1.7,
+  cont. 92) belongs to the proto move-to-front rule, whose fair tie-break AVOIDS
+  the cluster starvation — so a cap-aware sub-2-with-margin proof has hope ONLY
+  for `tick_mtf`, with the lever being MTF's anti-starvation, NOT the cap.
+- **Fallback corroborated at scale**: `#{c+s ≥ 2·S₀} = 0`, `A² < 1.89` on every
+  family (`k ≤ 600`, `D ≤ ~5000`, beyond cont. 92's `D ≤ 103`).  Full detail +
+  table: `notes/P_CHARACTERIZATION.md` §5.4 + §5 dead-routes row.
+
+---
+
 **Update (2026-05-31, cont. 86) — NEW sufficient candidate `P¹+P² < 3·S₀`
 screened TRUE-with-margin on the real model, but shown NOT closed in `(P¹,P²)`;
 NOTES-ONLY (no theory scaffolding, cont. 83 precedent).**  Candidate `P_inv`:

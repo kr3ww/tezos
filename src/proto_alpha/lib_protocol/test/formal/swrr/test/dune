@@ -30,3 +30,13 @@
   -open Tezos_base.TzPervasives
   -open Tezos_protocol_alpha
   -open Tezos_protocol_alpha_parameters))
+
+; cont. 93 — exploratory cap-scaling SCREEN.  Runs ONLY the certified
+; extraction [SwrrModel.tick] (no live-chain init), so it needs none of the
+; proto opens above; kept in a separate stanza to avoid unused-open warnings.
+; NOT a conformance test (see the header note + CONFORMANCE_POLICY.md
+; §"Exploratory screens must run the proto code being formalized").
+(executable
+ (name swrr_cap_scaling_screen)
+ (modules swrr_cap_scaling_screen)
+ (libraries swrr_model zarith))

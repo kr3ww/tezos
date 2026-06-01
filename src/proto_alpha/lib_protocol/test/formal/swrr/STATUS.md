@@ -13,21 +13,41 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 92 (2026-06-01). cont. 91 parked F-02 for a fresh-session
-amortised-over-orbit attempt; cont. 92 EXECUTED it (notes-only, no closure) and
-in doing so CORRECTED a long-standing empirical claim. All three directive leads
-(orbit-telescoping, `P²` recurrence, multi-dim discrepancy) are now concretely
-CLOSED OFF — each reduces to a known wall (grows-with-D, small-stake domination,
-whole-profile dependence, or average-not-peak). Two energy-drift identities were
-machine-validated on the real `tick_mtf`. F-02 remains PARKED; fallback
-(`at_most_one_near2S0_inv`) endorsed. See `notes/P_CHARACTERIZATION.md §5.3`.
-EMPIRICAL CORRECTION (cont. 92): the prior "proto ceiling `1.23·S0`, `A¹≤1.55`,
-`A²≤1.23`" was an under-explored `D≤8`/`S0≤252` figure. The extended real
-`Swrr_sampler` probe (adversarial `k`-near-cap-bigs + many-tinies, `D` up to 33)
-gives ceiling `≈1.46·S0`, `A¹≈1.77·S0`, `A²≈1.46·S0` (`tick_mtf` validated
-FAITHFUL; A² sup `~1.5–1.56·S0`, bounded away from `2·S0`). The F-02 gate
-`#{c+s≥2S0}=0` STILL HOLDS — empirical basis intact, margin corrected to ~0.44·S0.
-cont. 87–90 squashed + pushed (`970f7d81e0`).**
+**Live state — cont. 93 (2026-06-01). cont. 92 closed off the amortised leads +
+corrected the proto ceiling; cont. 93 resolved directive lead #1 (cap-aware
+`H(D)`) NEGATIVE. F-02 remains PARKED; fallback (`at_most_one_near2S0_inv`)
+endorsed; no theory scaffolding added (notes-only).**
+
+**cont. 93 — cap-aware `H(D)` route RESOLVED negative.** Executed
+verify-before-proving on the certified extraction `SwrrModel.tick` (abstract-order
+max-deficit), new reproducible artifact `test/swrr_cap_scaling_screen.ml`
+(cross-validated: reproduces the cont. 92 proto ceiling `1.4615/1.7692` exactly).
+Adversarial capped scan, clean genesis, full `S0`-orbit, `D ≤ ~5000`, cluster
+size `k ≤ 600`. RESULT: under the cap the abstract-order residual `A²/S0` **climbs
+monotonically toward 2·S0** with equal-stake cluster size `k` (`1.59→1.89` for
+`k=3→60`, a `~2−c/√k` asymptote, NEVER crossing 2; `k=60/D≈5000` gives 1.89 vs
+uncapped `H(5000)≈9.4`). So the cap COLLAPSES `H(D)→∞` to a finite asymptote AT
+2·S0 — with NO sub-2 margin. The near-2 climb REQUIRES exact-tie clusters + the
+static tie-break (distinct stakes saturate ~1.68; proto move-to-front ~1.46–1.56).
+`max_stake_third` binds only at `k≤3`; the climb runs through `k≥4` where `k·w<1`
+(filler room), not the cap. ⟹ **direction (1) ("cap reduces `H(D)·S0` to
+comfortably `<2·S0`") is REFUTED for the spec's abstract-order target**: the
+comfortable sub-2 ceiling is a proto move-to-front (anti-starvation tie-break)
+phenomenon, so a cap-aware sub-2-with-margin proof has hope ONLY for `tick_mtf`,
+via MTF's fairness — NOT the cap. Detail: `notes/P_CHARACTERIZATION.md §5.4` +
+`notes/DYNAMICAL_ATTACK.md` cont. 93. Two upshots: (a) `credit_upper_bound`
+(`c<2·S0`, abstract) corroborated TRUE-but-TIGHT (asymptote at 2, no crossing);
+(b) the fallback gate `#{c+s≥2S0}=0`, `A²<1.89` HOLDS across all families at
+`k≤600`/`D≤~5000` (beyond cont. 92's `D≤103`) — basis STRENGTHENED.
+
+**cont. 92 (retained) — amortised leads closed + proto-ceiling correction.** All
+three amortised leads (orbit-telescoping, `P²` recurrence, multi-dim discrepancy)
+reduce to known walls; two energy-drift identities machine-validated on real
+`tick_mtf`. The prior "proto ceiling `1.23·S0`" was an under-explored
+`D≤8`/`S0≤252` figure; the extended real `Swrr_sampler` probe (`D` up to 33)
+gives proto ceiling `≈1.46·S0`, `A¹≈1.77·S0`, `A²≈1.46·S0` (`tick_mtf` validated
+FAITHFUL; A² sup `~1.5–1.56·S0` for the MTF order). cont. 87–90 squashed + pushed
+(`970f7d81e0`).
 Spec `SWRRSpec.tex` v0.1 (standalone). 5 theories GREEN
 (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `StaticInsufficiency`, `SwrrExtraction`);
 every result `Print Assumptions`-Closed, `Check` carries only `order`.
