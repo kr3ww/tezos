@@ -190,7 +190,7 @@ pub trait KeySpace {
 }
 
 /// Error returned by [`KeySpaceLoader::load_or_create`].
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeySpaceLoaderError {
     /// A key space whose name overlaps (is a prefix of, or has as prefix) the
     /// requested name is already loaded.

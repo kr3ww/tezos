@@ -142,8 +142,6 @@ pub const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_v
 pub const LEGACY_STORAGE_VERSION_PATH: RefPath =
     RefPath::assert_from(b"/evm/storage_version");
 
-const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/kernel_version");
-
 pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_governance");
@@ -168,6 +166,7 @@ pub const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: &Key =
     Key::from_static(b"/max_blueprint_lookahead_in_seconds");
 pub const ENABLE_DAL_KEY: &Key = Key::from_static(b"/feature_flags/enable_dal");
 pub const DAL_SLOTS_KEY: &Key = Key::from_static(b"/dal_slots");
+pub const KERNEL_VERSION_KEY: &Key = Key::from_static(b"/kernel_version");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -886,23 +885,16 @@ where
     Ok(version)
 }
 
-pub fn read_kernel_version(host: &mut impl StorageV1) -> Result<String, Error> {
-    match host.store_read_all(&KERNEL_VERSION_PATH) {
-        Ok(bytes) => {
-            let kernel_version =
-                std::str::from_utf8(&bytes).map_err(|_| Error::InvalidConversion)?;
-            Ok(kernel_version.to_owned())
-        }
-        Err(e) => Err(e.into()),
-    }
+pub fn read_kernel_version(base: &impl KeySpace) -> Option<String> {
+    let bytes = base.get(KERNEL_VERSION_KEY)?;
+    String::from_utf8(bytes).ok()
 }
 
 pub fn store_kernel_version(
-    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     kernel_version: &str,
 ) -> Result<(), Error> {
-    let kernel_version = kernel_version.as_bytes();
-    host.store_write_all(&KERNEL_VERSION_PATH, kernel_version)
+    base.set(KERNEL_VERSION_KEY, kernel_version.as_bytes())
         .map_err(Error::from)
 }
 

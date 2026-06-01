@@ -135,15 +135,11 @@ where
     fetch_blueprints(host, smart_rollup_address, chain_config, configuration)
 }
 
-fn set_kernel_version(host: &mut impl StorageV1) -> Result<(), Error> {
-    match read_kernel_version(host) {
-        Ok(kernel_version) => {
-            if kernel_version != KERNEL_VERSION {
-                store_kernel_version(host, KERNEL_VERSION)?
-            };
-            Ok(())
-        }
-        Err(_) => store_kernel_version(host, KERNEL_VERSION),
+fn set_kernel_version(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<(), Error> {
+    let mut base = storage::load_base_keyspace(host)?;
+    match read_kernel_version(&base) {
+        Some(kernel_version) if kernel_version == KERNEL_VERSION => Ok(()),
+        _ => store_kernel_version(&mut base, KERNEL_VERSION),
     }
 }
 
