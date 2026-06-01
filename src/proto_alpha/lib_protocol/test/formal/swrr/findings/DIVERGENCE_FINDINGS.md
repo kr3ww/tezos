@@ -24,8 +24,9 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 Closed-atomic: F-01 (`no_duplicate_stakes` distinct-stake precondition,
 2026-05-22 cont. 41), F-09 (migration bridge — `SWRRSpec.tex §Scope`
 activation-boundary bullet, 2026-05-26 cont. 65).
-Open Hypotheses: F-02 (`credit_bound`, uniform-D, 2026-05-24 cont. 41),
-F-03 (`no_consecutive_repeats`).
+Open Hypotheses: F-02 (`at_most_one_near2S0_inv`, single-state on valid
+entries — 2026-05-27 rewrite; the retired pre-rewrite uniform-D form was
+`credit_bound`), F-03 (`no_consecutive_repeats`).  Both in `SwrrSpec.v`.
 Open structural observation: F-05 (cycle-level periodicity at `P = total_stake`).
 Triaged: F-07 (cache layer at index 4 — performance-transparent at
 protocol-state level; INFO; track-and-watch).
@@ -37,8 +38,10 @@ Ruled-out route: F-06 (cycle-periodicity as a discharge surface for
 
 **Phase 7 lens-3-walk phase: FULLY SETTLED 2026-05-26 cont. 65.**
 All lens-3 findings (F-07, F-08, F-09) in terminal state.  Remaining
-open audit-surface is the research-grade Hypothesis cohort (F-02, F-03,
-F-05) tracked as long-running open problems with empirical validation.
+open audit-surface is the research-grade Hypothesis cohort (F-02, F-03 —
+Section Hypotheses in `SwrrSpec.v`) plus the F-05 structural observation
+(cycle-level periodicity at `P = total_stake`; its Hypothesis form was retired
+cont. 44), tracked as long-running open problems with empirical validation.
 
 ## Coverage taxonomy
 
