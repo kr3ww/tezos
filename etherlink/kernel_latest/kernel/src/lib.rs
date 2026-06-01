@@ -14,7 +14,6 @@ use crate::migration::storage_migration;
 use crate::stage_one::fetch_blueprints;
 use crate::storage::{read_sequencer_pool_address, PRIVATE_FLAG_PATH};
 use anyhow::Context;
-use chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use delayed_inbox::DelayedInbox;
 use fallback_upgrade::fallback_backup_kernel;
 use inbox::StageOneStatus;
@@ -388,68 +387,11 @@ where
         )
     }
 
-    let world_state_subkeys = host
-        .host
-        .store_count_subkeys(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)
-        .expect("The kernel failed to read the number of /evm/world_state subkeys");
-
-    // In order to setup the temporary directory, we need to move something
-    // from /evm to /tmp, so /evm must be non empty, this only happen
-    // at the first run.
-    if world_state_subkeys == 0 {
-        host.host
-            .store_write(
-                &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                "Un festival de GADT".as_bytes(),
-                0,
-            )
-            .unwrap();
-    }
-
-    let tez_world_state_subkeys = host
-        .host
-        .store_count_subkeys(&chains::TEZ_SAFE_STORAGE_ROOT_PATH)
-        .expect("The kernel failed to read the number of /tez/world_state subkeys");
-
-    if tez_world_state_subkeys == 0 {
-        host.host
-            .store_write(
-                &chains::TEZ_SAFE_STORAGE_ROOT_PATH,
-                b"Une sarabande de monades",
-                0,
-            )
-            .unwrap();
-    }
-
-    let tez_tez_accounts_subkeys = host
-        .host
-        .store_count_subkeys(&chains::TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
-        .expect("The kernel failed to read the number of /tez/tez_accounts subkeys");
-
-    if tez_tez_accounts_subkeys == 0 {
-        host.host
-            .store_write(
-                &chains::TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-                b"Un carnaval de foncteur",
-                0,
-            )
-            .unwrap();
-    }
-
-    let eth_accounts_subkeys = host
-        .host
-        .store_count_subkeys(&chains::EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
-        .expect("The kernel failed to read the number of /evm/eth_accounts subkeys");
-
-    if eth_accounts_subkeys == 0 {
-        host.host
-            .store_write(
-                &chains::EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-                "Un défilé d'isomorphismes".as_bytes(),
-                0,
-            )
-            .unwrap();
-    }
+    // The safe roots no longer need a placeholder value to be writable: the
+    // KeySpace snapshot model (`Snapshot` / `OpSnapshot`) handles an empty or
+    // missing root via `copy_from` (PathNotFound -> clear), unlike the former
+    // `SafeStorage::start`, whose `store_copy` failed on an empty source. The
+    // old placeholder writes ("Un festival de GADT", ...) are therefore gone.
 
     if is_revealed_storage(&host) {
         reveal_storage(
