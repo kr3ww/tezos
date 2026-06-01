@@ -5,7 +5,13 @@
 > **épuisée et réfutée comme route** : un probe sur le VRAI code proto
 > (`test/swrr_proto_probe.ml`, exécute `Swrr_sampler.select_bakers_at_cycle_end`,
 > reconstruction validée contre `SWRR_credit`, 0 écart / 3576 distributions)
-> donne `A^{(2)}/S0 ≤ 1.23`, `A^{(1)}/S0 ≤ 1.55`, plafond `|c|/S0 ≤ 1.23`, et
+> donne `A^{(2)}/S0 ≤ 1.23`, `A^{(1)}/S0 ≤ 1.55`, plafond `|c|/S0 ≤ 1.23` —
+> **⚠️ CORRIGÉ cont. 92** : ces chiffres venaient d'un balayage sous-exploré
+> (`D≤8`, `S0≤252`) ; la sonde étendue (famille adversariale « k gros quasi-cap
+> + beaucoup de minuscules », `D` jusqu'à 33) donne `plafond ≈1.46·S0`,
+> `A^{(1)}≈1.77·S0`, `A^{(2)}≈1.46·S0` (croît avec D, cohérent avec la borne
+> `H(D)` du cont. 77). Le garde-fou `#{c+s≥2·S0}=0` tient toujours. Voir
+> `P_CHARACTERIZATION.md §5.3`. Et
 > surtout **I2 au seuil S0 est FAUX sur l'orbite** (`max #{c+s≥S0} = 2`) tandis
 > que **I2 au seuil 2·S0 tient avec marge** (`max #{c+s≥2·S0} = 0`). Donc la
 > route DeltaInv « I2 ⟹ I1 » au seuil S0 (§6.2-6.3) est MORTE sur les états

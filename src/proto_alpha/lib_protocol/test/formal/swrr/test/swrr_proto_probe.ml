@@ -58,8 +58,10 @@ let lift_proto (m : 'a Environment.Error_monad.tzresult Lwt.t) :
   let* r = m in
   Lwt.return (wrap r)
 
-(* ---- constants: SWRR on, consensus quorum off, blocks_per_cycle bumped ---- *)
-let r_blocks = 252l
+(* ---- constants: SWRR on, consensus quorum off, blocks_per_cycle bumped ----
+   cont. 92: bumped 252 -> 400 to admit the adversarial many-tinies family
+   (S0 up to 330), which the original D<=8 / S0<=252 sweep never reached. *)
+let r_blocks = 400l
 
 let probe_constants () =
   let c = Tezos_protocol_alpha_parameters.Default_parameters.constants_test in
@@ -135,6 +137,27 @@ let mainnet_shapes max_delegates =
       (* S0=60,  top 23%   *)
       [8; 12; 16; 20; 28; 36; 44; 56];
       (* S0=220, top 25%   *)
+    ]
+
+(* cont. 92 ADVERSARIAL many-tinies family: k near-cap bigs + many stake-1
+   delegates.  This is the family the faithful [tick_mtf] model predicts breaks
+   the prior "ceiling 1.23·S0" claim (which was measured only for D<=8, S0<=252):
+   the many tinies lengthen the orbit and let the bigs fall further behind.
+   Predicted (tick_mtf): ceiling ~1.44·S0, A^{(2)} ~1.44·S0, A^{(1)} ~1.76·S0,
+   still #{c+s>=2S0}=0.  Verified here on the REAL Swrr_sampler. *)
+let adversarial max_delegates =
+  let big b s t = Stdlib.List.init b (fun _ -> s) @ Stdlib.List.init t (fun _ -> 1) in
+  List.filter
+    (fun s -> List.length s <= max_delegates && cap_ok s)
+    [
+      big 3 100 30;  (* D=33 S0=330 *)
+      big 3 100 12;  (* D=15 S0=312 *)
+      big 3 80 20;   (* D=23 S0=260 *)
+      big 3 60 30;   (* D=33 S0=210 *)
+      big 3 40 28;   (* D=31 S0=148 *)
+      big 4 30 18;   (* D=22 S0=138 *)
+      big 3 50 24;   (* D=27 S0=174 *)
+      big 2 60 24;   (* D=26 S0=144 *)
     ]
 
 (* ---- per-distribution proto run + orbit reconstruction ---- *)
@@ -262,7 +285,7 @@ let analyse_orbit agg ~stakes ~(wins : int array) =
 let run () =
   let open Lwt_result_syntax in
   let constants = probe_constants () in
-  let n_delegates = 8 in
+  let n_delegates = 34 in
   let* block, _contracts =
     Context.init_with_constants_n constants n_delegates
   in
@@ -362,8 +385,10 @@ let run () =
   let agg_asc = fresh_agg () in
   let agg_desc = fresh_agg () in
   let agg_main = fresh_agg () in
+  let agg_adv = fresh_agg () in
   let dists = distributions n_real in
   let mains = mainnet_shapes n_real in
+  let advs = adversarial n_real in
   (* Pass 1: every distribution, ascending stake order. *)
   let* acc =
     List.fold_left_es (run_one ~agg:agg_asc ~rev:false) (raw_ctxt, 0) dists
@@ -371,8 +396,11 @@ let run () =
   (* Pass 2: same distributions, descending stake order (order-robustness). *)
   let* acc = List.fold_left_es (run_one ~agg:agg_desc ~rev:true) acc dists in
   (* Pass 3: mainnet-shape distributions. *)
+  let* acc = List.fold_left_es (run_one ~agg:agg_main ~rev:false) acc mains in
+  (* Pass 4 (cont. 92): adversarial many-tinies family, ascending + descending. *)
+  let* acc = List.fold_left_es (run_one ~agg:agg_adv ~rev:false) acc advs in
   let* (_ctxt : Raw_context.t), _ =
-    List.fold_left_es (run_one ~agg:agg_main ~rev:false) acc mains
+    List.fold_left_es (run_one ~agg:agg_adv ~rev:true) acc advs
   in
   let print_agg label agg =
     Printf.printf "\n  -- %s (%d runs) --\n" label agg.n_runs ;
@@ -415,6 +443,7 @@ let run () =
   print_agg "G-pillar + R-pillar : ASCENDING stake order" agg_asc ;
   print_agg "order-robustness    : DESCENDING stake order" agg_desc ;
   print_agg "mainnet-SHAPE        : skewed power-law-ish" agg_main ;
+  print_agg "ADVERSARIAL (cont.92): many-tinies, D up to 33" agg_adv ;
   Printf.printf
     "\n\
     \  READ:\n\

@@ -1985,7 +1985,8 @@ Qed.
    [c_i = n·s_i − w_i·S0  ≤  S0]  (cf. [nemkovych_structural_relation]: from a
    clean entry [c_i(n) = n·s_i − w_i(n)·S0]).  This pins the hierarchy
 
-       optimal ≤ S0  <  proto max-deficit/MTF ~1.23·S0  <  abstract order 2·S0
+       optimal ≤ S0  <  proto max-deficit/MTF ~1.46·S0  <  abstract order 2·S0
+       (ceiling ~1.46; was mis-stated 1.23 — corrected cont. 92, see §5.3)
 
    (notes/P_CHARACTERIZATION.md §7.2).  The bound is achieved by the EDF
    deadline schedule: assign delegate i at least [⌈n·s_i/S0⌉ − 1] wins.  Two
@@ -2208,7 +2209,8 @@ Qed.
 
    NB: we parametrise on the TRANSITION, not on the static [order] — [tick_mtf]
    is DYNAMIC (recency-based) and cannot instantiate a static order.  This
-   CONCRETISES the target to the proto rule (empirical ceiling 1.23·S0) and
+   CONCRETISES the target to the proto rule (empirical ceiling ~1.46·S0,
+   cont. 92; was mis-stated 1.23) and
    shares the modular infrastructure; it does NOT lower the discharge
    difficulty — §7.1/§7.2 show the obstruction is the same trajectory wall
    under [tick_mtf]. *)

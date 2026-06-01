@@ -5,6 +5,13 @@ theories/*.vos
 theories/*.glob
 theories/.*.aux
 
+# Compute-only screen build artifacts in notes/ (the .v sources ARE tracked)
+notes/*.vo
+notes/*.vok
+notes/*.vos
+notes/*.glob
+notes/.*.aux
+
 # Rocq makefile internals
 .Makefile.coq.d
 Makefile.coq

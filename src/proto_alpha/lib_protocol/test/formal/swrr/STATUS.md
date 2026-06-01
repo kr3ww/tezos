@@ -13,11 +13,21 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 91 (2026-06-01). cont. 87–90 squashed + pushed
-(`970f7d81e0`), then STATUS/findings doc follow-ups. cont. 91 = F-02 augmented-
-credit-geometry + stake-precondition exploration (notes-only, all negative);
-F-02 PARKED for a fresh-session amortised-over-orbit attempt. See
-`notes/P_CHARACTERIZATION.md §5.2` for the dead-routes + 3 design leads.**
+**Live state — cont. 92 (2026-06-01). cont. 91 parked F-02 for a fresh-session
+amortised-over-orbit attempt; cont. 92 EXECUTED it (notes-only, no closure) and
+in doing so CORRECTED a long-standing empirical claim. All three directive leads
+(orbit-telescoping, `P²` recurrence, multi-dim discrepancy) are now concretely
+CLOSED OFF — each reduces to a known wall (grows-with-D, small-stake domination,
+whole-profile dependence, or average-not-peak). Two energy-drift identities were
+machine-validated on the real `tick_mtf`. F-02 remains PARKED; fallback
+(`at_most_one_near2S0_inv`) endorsed. See `notes/P_CHARACTERIZATION.md §5.3`.
+EMPIRICAL CORRECTION (cont. 92): the prior "proto ceiling `1.23·S0`, `A¹≤1.55`,
+`A²≤1.23`" was an under-explored `D≤8`/`S0≤252` figure. The extended real
+`Swrr_sampler` probe (adversarial `k`-near-cap-bigs + many-tinies, `D` up to 33)
+gives ceiling `≈1.46·S0`, `A¹≈1.77·S0`, `A²≈1.46·S0` (`tick_mtf` validated
+FAITHFUL; A² sup `~1.5–1.56·S0`, bounded away from `2·S0`). The F-02 gate
+`#{c+s≥2S0}=0` STILL HOLDS — empirical basis intact, margin corrected to ~0.44·S0.
+cont. 87–90 squashed + pushed (`970f7d81e0`).**
 Spec `SWRRSpec.tex` v0.1 (standalone). 5 theories GREEN
 (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `StaticInsufficiency`, `SwrrExtraction`);
 every result `Print Assumptions`-Closed, `Check` carries only `order`.
@@ -37,7 +47,7 @@ current-state snapshot only.
     `at_most_one_near2S0`), instantiated for BOTH `tick`
     (`credit_upper_bound_tick_via_transition`) and the proto move-to-front rule
     `tick_mtf` (`credit_upper_bound_mtf_via_transition`, SwrrMtf.v §E — empirical
-    ceiling 1.23·S0). The MTF lemmas (winner = argmax `c+s`, state
+    ceiling ~1.46·S0, cont. 92). The MTF lemmas (winner = argmax `c+s`, state
     correspondence, wf/cap/total preservation) follow from `tick_mtf`'s output
     being a PERMUTATION of the same per-tick credit map. All axiom-free;
     Compute-verified the substrate transfers before refactoring. Concretises the
@@ -103,7 +113,7 @@ backed map: sufficient axioms §4, DEAD routes §5, substrate §6); chronicle in
 (SwrrSpec.v §4.y†) + state corollary `optimal_lag_le_total`: for ANY valid
 density there is a win-count schedule keeping every credit `c_i ≤ S0` (EDF
 deadline targets `w_i ≥ ⌈n·s_i/S0⌉−1`; feasibility `Σ(⌈⌉−1) ≤ n` +
-deadline⟹lag). Pins the hierarchy `optimal ≤ S0 < proto ~1.23·S0 < abstract
+deadline⟹lag). Pins the hierarchy `optimal ≤ S0 < proto ~1.46·S0 < abstract
 2·S0` — the `2·S0` ceiling is a worst-TIE-BREAK artifact. Per-horizon
 feasibility (cross-horizon EDF consistency cited, not re-formalised); does NOT
 discharge the proto rule (max-deficit reaches `28>27` on `[1;1;1;8;8;8]`,
@@ -119,7 +129,9 @@ inductive). `SwrrMtf.v` models the proto move-to-front tie-break (parked phantom
 **F-02 empirical validation (5-layer).** model 11.6 M scenarios + mainnet
 10800-tick (max|c|/S0 ≈ 0.90) + proto `TC_F02` 33 cycle-boundary + model
 `TC_F02b` 600 intra-cycle + proto `TC_C13` 5 under-perturbation; proto probe
-`swrr_proto_probe.ml` (real `Swrr_sampler`) sup max|c|/S0 = 1.23, `#{c+s≥2S0}=0`.
+`swrr_proto_probe.ml` (real `Swrr_sampler`) `#{c+s≥2S0}=0` across all families.
+sup max|c|/S0 = **1.46** on the cont. 92 adversarial many-tinies family (was
+mis-reported 1.23 from the under-explored `D≤8` sweep; the gate stays 0).
 
 **Conformance / coverage.** 19 Alcotest scenarios GREEN; Tier-1 4/4, Tier-2 3/3,
 Tier-3 6/6, Tier-4 1/3. Phase 7 lens-3 audit SETTLED (F-07/08/09 triaged). See
@@ -433,7 +445,10 @@ message, `findings/DIVERGENCE_FINDINGS.md` §F-02, and `notes/DYNAMICAL_ATTACK.m
 **⚠️ Historical-numbers caveat (preserved):** the cont. 70–73 entries in the
 migrated archive report empirical numbers measured on a HAND REIMPL of the
 tick, corrected by cont. 74 on the real proto. In particular "proto stays
-< S0", `A^{(1)}→2`, `A^{(2)}→1.655` are FALSE (proto: ceiling 1.23·S0,
-`A^{(1)} ≤ 1.55`, `A^{(2)} ≤ 1.23`), and the `|c|<S0 ⟺ deviation<1` "unlock"
-is a DEAD route. Treat those measurements as historical artifacts; the live
-truth is the cont. 74 entry and the State summary above.
+< S0" and the `|c|<S0 ⟺ deviation<1` "unlock" are FALSE / a DEAD route.
+The cont. 74 figures (ceiling 1.23·S0, `A^{(1)}≤1.55`, `A^{(2)}≤1.23`) were
+themselves under-explored (`D≤8`/`S0≤252`); **cont. 92 corrects them to ceiling
+≈1.46·S0, `A^{(1)}≈1.77·S0`, `A^{(2)}≈1.46·S0`** on the adversarial many-tinies
+family (real `Swrr_sampler`, gate `#{c+s≥2S0}=0` still holds). Treat the older
+measurements as historical artifacts; the live truth is the State summary above
+and `notes/P_CHARACTERIZATION.md §5.3`.

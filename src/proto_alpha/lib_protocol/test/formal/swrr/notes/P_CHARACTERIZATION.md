@@ -147,6 +147,9 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | augmented-excess potential `Φ = Σ max(0,(c+s)−S₀)` | SUFFICIENT (`Φ<2S₀ ⟹ at_most_one`) + true-on-reachable (`maxΦ ≈ 0.33·S₀`, 6× margin) but **NOT Lyapunov** — oscillates, single-tick `ΔΦ⁺ ≈ 0.3·S₀` | cont. 91 `Compute` on `tick_mtf` (`/tmp/swrr_phi_screen.v`) |
 | top-two gap `P¹ − P² ≤ S₀` | true-on-reachable (max gap `= S₀` exactly, needs the cap; cap-violating → 37) but **NOT admissible-inductive** | cont. 91 `Compute` (`[1;1;1;8;8;8]`: gap `27 → 31` on an admissible Σc=0 state) |
 | stake-distribution precondition (multiplicity / "33% by ≥4 delegates") | NO help — separator is **max-stake magnitude** (`s≤7` inductive, `s≥8` not, S₀=27), a single big delegate breaks it (`[9;4;4;4;3;3]→29`); = the cap-tightening dead end above (multiplicity refuted) | cont. 91 stake-sweep `Compute` (`/tmp/swrr_stake_sweep.v`) |
+| **unweighted energy** `E = Σc²` (= ℓ²-discrepancy of the lag vector) | clean VALIDATED drift `ΔE = 2Σcᵢsᵢ − 2S₀·P¹ + Σsᵢ² + S₀²` (winner-correction `−2S₀P¹` real) but `√E ≈ 2.1·S₀` and **GROWS with D** (`Σc²/S₀²`: 2.9→3.3→3.8→4.6 for D=6,10,12,14); ℓ²→ℓ∞ is lossy | cont. 92 `notes/amortised_screen.v` + `notes/verify_drift.v` (identity true every step, all orbits) |
+| **weighted energy** `Φ = Σc²/s` | clean VALIDATED drift `ΔΦ = (S₀/s_w)(S₀ − s_w − 2c_w)` — DECREASES iff winner credit `c_w ≥ (S₀−s_w)/2` (real self-correction) — but **small-stake-dominated**: the `1/s` weight that makes the linear term cancel (`Σ2cᵢ = 0`) is exactly what blows the bound up for `s→1`. Fundamental tension; no clean-drift potential avoids it | cont. 92 `notes/verify_drift.v` (equal-stake integer form `Δ(Σc²) = S₀(S₀−s−2c_w)` true every step) |
+| uniform sub-2 bound `max aug ≤ 3·S₀/2` (margin route) | **FALSE** — proto/`tick_mtf` reach `A¹ = 1.77·S₀` (the `1.50` is a cap-exactly-`S₀/3` symmetry artifact) | cont. 92 (`cfg 3 100 30`/proto probe) |
 
 ### 5.2 cont. 91 — augmented-credit geometry + stake preconditions exhausted; the live attempt is amortised-over-orbit
 
@@ -182,6 +185,88 @@ This is a DESIGN task (construct the potential), not a `Compute` gate — no che
 decisive screen exists, hence the fresh-session reset. Fallback unchanged:
 the empirical `at_most_one_near2S0_inv` behind `credit_upper_bound_phantom_exists`.
 
+### 5.3 cont. 92 — amortised attack: three leads CLOSED OFF + an empirical-ceiling CORRECTION
+
+The fresh-session amortised attempt (directive leads #1–#3) was executed on the
+real `tick_mtf` (faithful — see below) and the real proto `Swrr_sampler`.
+**F-02 stays parked; no closure.** Each named lead now has a concrete negative
+outcome (not just "untried"):
+
+- **Lead #1 — orbit-telescoping.** The unweighted-energy drift identity
+  `ΔE = 2Σcᵢsᵢ − 2S₀·P¹ + Σsᵢ² + S₀²` (VALIDATED on `tick_mtf` every step of every
+  orbit, `notes/verify_drift.v`), summed over a CLOSED period (E returns to 0 by
+  `orbit_periodic_at_total_stake`), telescopes to an identity for the orbit-
+  **average** of `P¹`. But F-02 needs the pointwise **peak** (`P² < 2·S₀` at every
+  `n`); the average→peak gap is not closed by the available per-step smoothness
+  (`P¹` moves `≤ S₀/3` per step). Telescoping controls sums/averages, not peaks.
+- **Lead #2 — `P²` recurrence (the "missing substrate").** Derived & screen-
+  consistent: `P²(n+1) ≤ max(P²(n) + S₀/3, P¹(n) − 2S₀/3)`. It depends on `P³`
+  (the second-grown-loser rotates up), so it is **not closed in `(P¹,P²)`** — the
+  exact §5.1 obstruction, re-confirmed from the dynamics side. It bounds GROWTH
+  (`+S₀/3`/step) but not the sup; no clean closed second-highest recurrence
+  exists. (Both `P¹` and `P²` can grow by `S₀/3`; the drops are not local.)
+- **Lead #3 — multi-dimensional discrepancy.** `cᵢ = S₀·Lᵢ`, `ΣLᵢ = 0`, target
+  `max Lᵢ < 2`. The ℓ²-discrepancy `√(ΣLᵢ²) = √E/S₀ ≈ 2.1` and **grows with D**
+  (Lead #1's energy); the ℓ∞ target (what F-02 needs) is not controlled by ℓ².
+- **Bonus (weighted energy).** `Σc²/s` has the cleanest drift of all,
+  `ΔΦ = (S₀/s_w)(S₀ − s_w − 2c_w)` (VALIDATED), with the correct self-correcting
+  sign — but is intrinsically small-stake-dominated (see §5 table). The exact
+  `1/s` weight that produces the clean cancellation is what kills the bound.
+
+**Empirical-ceiling CORRECTION (important, propagated to STATUS/theories).** The
+prior "proto ceiling `1.23·S₀`, `A¹ ≤ 1.55`, `A² ≤ 1.23`" claim (cont. 73–77,
+`swrr_proto_probe.ml`) was **under-explored** — that sweep was capped at `D ≤ 8`,
+`S₀ ≤ 252`, small stakes, and never reached the `k`-near-cap-bigs + **many-tinies**
+family (the many tinies lengthen the orbit and let the bigs fall further behind).
+Extending the REAL `Swrr_sampler` probe (cont. 92: `D` up to 33, `S₀` up to 330,
+adversarial family) gives, with 0 reconstruction mismatches and periodicity 14/14:
+
+| quantity | prior (D≤8) | **real proto (cont. 92 adversarial)** | `tick_mtf` (D≤103) |
+|---|---|---|---|
+| sup `max\|c\|/S₀` (ceiling) | 1.23 | **1.4615** | ~1.46 |
+| sup `A¹/S₀` (winner branch, FREE) | 1.55 | **1.7692** | ~1.77 |
+| sup `A²/S₀` (the RESIDUAL) | 1.23 | **1.4615** | ~1.50–1.56 |
+| `#{c+s ≥ 2·S₀}` (= the F-02 gate) | 0 | **0** ✓ | 0 ✓ |
+| `#{c+s ≥ S₀}` | 2 | **4** | 4 |
+
+**`at_most_one_near2S0` STILL HOLDS** on the real proto across the extended family
+(gate = 0) — F-02's empirical basis is INTACT. Only the *margin* is corrected: the
+residual `A²` sup is ≈ `1.46–1.56·S₀` in the tested range (`D ≤ 103`), not the
+`1.23·S₀` the old `D≤8` figure implied.
+
+**Reconciliation with the cont. 77 `H(D)` literature result (IMPORTANT — do not
+overclaim "bounded away from 2").** cont. 77 (`F02_explanation_fr.md`) already
+identified the rule as proportionate-fair / emptiest-bucket-first scheduling
+(Adler et al., SPAA 2003), whose TIGHT deficit bound is the **harmonic `H(D)·S₀`**,
+which GROWS with D (`H(4)=2.08 > 2`, `H(216)≈5.95`); the uncapped worst case
+exceeds `2·S₀` for `D ≥ 4`, and only `max_stake_third` (which forbids the extreme
+weight ratio the `H(D)` worst case needs) holds the realized ceiling below `2`.
+My 1.23→1.46 correction is exactly this picture in action: the ceiling **rises
+with D** (it was never a flat 1.23 — that was a small-D artifact). So the screens
+do NOT show "asymptotically bounded away from 2"; they show the cap-modulated
+ceiling is `~1.5·S₀` for the D-range I could test, while the *uncapped* ceiling
+grows. Whether the cap keeps the realized `A²` below `2·S₀` for ALL D is exactly
+the unproven F-02 content (a `max_stake_third` phenomenon outside the general
+`H(D)` theory — cont. 77). The `3·S₀/2` "comfortable-margin uniform bound" hope is
+dead (`A¹` reaches `1.77`; the `1.50` was a cap-exactly-`S₀/3` symmetry artifact),
+and there is no clean closed form for the residual ceiling, so a crude
+uniform-bound proof cannot lean on a generous fixed margin.
+
+**`tick_mtf` validated FAITHFUL** (resolves the screen-fidelity question): on the
+proto probe's own ceiling witness `[1;1;1;1;62;62;62;62]`, `tick_mtf` reproduces
+`max\|c\|/S₀ = 1.230` and `A²/S₀ = 1.230` EXACTLY (identical to the proto), i.e.
+identical win sequences. So the `tick_mtf` `Compute` screens above are proto-
+faithful triage, and the proto probe confirms their predictions (1.44/1.76 → 1.46/1.77).
+
+**Net (cont. 92):** every amortised/global lever (energy ℓ², weighted energy,
+`P²` recurrence, orbit-telescoping) reduces to a known wall (grows-with-D, small-
+stake domination, whole-profile dependence, or average-not-peak). No theory
+scaffolding added (cont. 83/86 precedent: a genuine investigation that does not
+close stays notes-only). Reproducible artifacts: `notes/amortised_screen.v`,
+`notes/sweep_supP1.v`, `notes/sweep_nearcap.v`, `notes/sweep_supP2.v`,
+`notes/verify_drift.v`, `notes/faithful_check.v`, and the extended
+`test/swrr_proto_probe.ml` (adversarial pass). Fallback unchanged.
+
 ## 6. The proven SUBSTRATE any P-proof inherits (build on these)
 
 - `credit_lower_bound` — `−S₀ < c` (proven; the lower companion).
@@ -197,8 +282,10 @@ the empirical `at_most_one_near2S0_inv` behind `credit_upper_bound_phantom_exist
 
 The proto's REAL tie-break is move-to-front (dynamic), modeled axiom-free as
 `tick_mtf` (= same credit dynamics; winner moved to list front; tie-break =
-earliest in list).  Empirically tighter (proto probe: ceiling 1.23·S₀, ZERO
-near 2·S₀).  BUT its natural phantom (the credit-sorted list) is FALSE
+earliest in list).  Empirically tighter than the abstract `2·S₀` (ceiling
+`≈ 1.46·S₀`, ZERO near `2·S₀`; **NB the older "1.23·S₀" figure was under-
+explored — corrected in §5.3 cont. 92**).  BUT its natural phantom (the
+credit-sorted list) is FALSE
 (`mtf_list_not_credit_sorted`: at step 6 of `[1,1,3,3,3]` the recency-front
 `−4` exceeds a later `−5`).  Parked — retriable under DIFFERENT hypotheses
 (a tighter enforced cap, a recency/credit-drift relation, a discrepancy bound),
@@ -273,7 +360,8 @@ caught by Compute before investing in a proof:**
   So "optimal `< 2`" does NOT bound the proto rule — the reduction fails.
 
 **Hierarchy established (the `2·S0` is a worst-tie-break artifact):**
-`  optimal S0  <  proto max-deficit/MTF ~1.23·S0  <  abstract worst order 2·S0.`
+`  optimal S0  <  proto max-deficit/MTF ~1.46·S0 (ceiling; A² sup ~1.5·S0)  <  abstract worst order 2·S0.`
+(`~1.23` corrected to `~1.46` in §5.3 cont. 92 — prior probe was D≤8-limited.)
 
 **Residual, reframed (cont. 86):** bounding `c(max-deficit) < 2·S0` ⟺ bounding
 the **suboptimality** of max-deficit over the proven `optimal ≤ S0` by `< S0` —

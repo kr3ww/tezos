@@ -14,8 +14,10 @@
    and admitting adversarial counterexamples.  The proto's ACTUAL tie-break
    is move-to-front (among equal [c+s] the earliest in the credit list wins;
    the winner is consed to the front).  This is DYNAMIC — no static order can
-   express it — and empirically much tighter (proto probe: ceiling 1.23·S0,
-   ZERO delegates ever at [c+s >= 2·S0]).  This theory models it and aims to
+   express it — and empirically much tighter than the abstract 2·S0 (proto
+   probe: ceiling ~1.46·S0, ZERO delegates ever at [c+s >= 2·S0]; the older
+   "1.23·S0" was an under-explored D<=8 figure, corrected cont. 92 — see
+   notes/P_CHARACTERIZATION.md §5.3).  This theory models it and aims to
    discharge [at_most_one_near2S0] from a move-to-front structural invariant
    (the "phantom" P of SwrrSpec.v's reduction frame). *)
 
@@ -156,7 +158,8 @@ Proof. vm_compute. reflexivity. Qed.
    Verified by Compute on the real [tick_mtf] before this refactor (winner =
    argmax c+s, recurrence M'=max(P¹−S0,P²); notes/P_CHARACTERIZATION.md §6).
 
-   This CONCRETISES the bound to the proto rule (empirical ceiling 1.23·S0) and
+   This CONCRETISES the bound to the proto rule (empirical ceiling ~1.46·S0,
+   cont. 92; was mis-stated 1.23) and
    shares all modular infrastructure; it does NOT lower the discharge
    difficulty for D≥6 (the open obligation is the same trajectory wall —
    §7.1/§7.2): a sufficient + discharged [P_inv] for [reachable_via tick_mtf].
@@ -454,7 +457,8 @@ Proof.
 Qed.
 
 (* INSTANTIATION 2 — the proto move-to-front rule [tick_mtf]. Same modular
-   closure as tick, the proto's REAL tie-break (empirical ceiling 1.23*S0). *)
+   closure as tick, the proto's REAL tie-break (empirical ceiling ~1.46*S0,
+   cont. 92; was mis-stated 1.23). *)
 Corollary credit_upper_bound_mtf_via_transition :
   forall (P_inv : state -> Prop) st_entry,
   wf_state st_entry ->

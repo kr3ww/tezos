@@ -1162,3 +1162,59 @@ is an **amortised-over-the-S₀-period** argument — see `P_CHARACTERIZATION.md
 multi-dimensional discrepancy). It is a DESIGN task with no cheap decisive
 screen, so F-02 is parked for a fresh-session attempt; fallback unchanged
 (empirical `at_most_one_near2S0_inv`).
+
+## cont. 92 (2026-06-01) — amortised attack executed: 3 leads closed off + empirical-ceiling correction
+
+Executed the fresh-session amortised attempt (the cont. 91 design leads) on the
+real `tick_mtf` and the real proto `Swrr_sampler`. **No closure — F-02 stays
+parked, fallback endorsed.** But the session is substantive: it (a) closed off
+all three leads with concrete negative results, (b) machine-validated two
+energy-drift identities, (c) validated `tick_mtf` faithfulness, and (d) CORRECTED
+the long-standing "ceiling 1.23·S0" empirical claim. Notes-only; no `.v`
+scaffolding (cont. 83/86 precedent). Reproducible artifacts in `notes/`:
+`amortised_screen.v`, `sweep_supP1.v`, `sweep_nearcap.v`, `sweep_supP2.v`,
+`verify_drift.v`, `faithful_check.v`; plus the extended `test/swrr_proto_probe.ml`.
+
+**The three leads (all CLOSED OFF):**
+1. **Orbit-telescoping.** Derived & VALIDATED the unweighted-energy drift
+   `ΔE = 2Σcᵢsᵢ − 2S₀·P¹ + Σsᵢ² + S₀²` (`verify_drift.v`, true every step of
+   every orbit). Summed over a closed period (E→0 by `orbit_periodic`), it
+   telescopes to the orbit-**average** of P¹ — but F-02 needs the pointwise
+   **peak**, and the average→peak gap is not closed by the per-step smoothness
+   (P¹ moves ≤ S₀/3/step). Telescoping bounds sums, not peaks.
+2. **`P²` recurrence (the "missing substrate").** `P²(n+1) ≤ max(P²(n)+S₀/3,
+   P¹(n)−2S₀/3)`. Depends on P³ (second-grown-loser rotates up) → **not closed
+   in (P¹,P²)** (the §5.1 wall from the dynamics side). Bounds growth, not sup.
+3. **Multi-dim discrepancy.** `cᵢ = S₀·Lᵢ`, `ΣLᵢ=0`; the ℓ²-discrepancy
+   `√(ΣLᵢ²) = √E/S₀ ≈ 2.1` and GROWS with D (= Lead #1's energy); the ℓ∞ target
+   is not controlled by ℓ². Bonus: weighted energy `Σc²/s` has the cleanest
+   VALIDATED drift `ΔΦ = (S₀/s_w)(S₀−s_w−2c_w)` (self-corrects when winner
+   credit ≥ (S₀−s_w)/2) but is small-stake-dominated — the `1/s` weight that
+   produces the clean `Σ2cᵢ=0` cancellation is exactly what blows the bound up
+   for `s→1`. Fundamental tension; no clean-drift potential avoids it.
+
+**Empirical-ceiling CORRECTION.** The "proto ceiling 1.23·S0 / A¹≤1.55 / A²≤1.23"
+(cont. 73–77) was under-explored: that sweep capped `D≤8`, `S0≤252`, small
+stakes, and never hit the `k`-near-cap-bigs + **many-tinies** family (long orbit
+⟹ bigs fall further behind). Extending the REAL `Swrr_sampler` probe (cont. 92,
+`D` up to 33, `S0` up to 330) gives, 0 recon mismatches / periodicity 14/14:
+
+| quantity | prior (D≤8) | real proto (cont. 92) |
+|---|---|---|
+| sup max\|c\|/S0 | 1.23 | **1.4615** |
+| sup A¹/S0 (winner, free) | 1.55 | **1.7692** |
+| sup A²/S0 (residual) | 1.23 | **1.4615** |
+| #{c+s≥2S0} (F-02 gate) | 0 | **0** ✓ |
+| #{c+s≥S0} | 2 | **4** |
+
+`at_most_one_near2S0` STILL HOLDS (gate=0) — F-02's empirical basis is intact,
+only the margin is corrected (residual A² sup ~1.46–1.56·S0 in the tested range
+`D≤103`). NB this rises with D and reconciles with the cont. 77 `H(D)` literature
+result (deficit ≤ `H(D)·S0`, GROWS with D, `H(4)=2.08>2`; only `max_stake_third`
+holds it < 2 — so do NOT read these screens as "asymptotically bounded away from
+2": the cap-modulated all-D bound IS the open F-02 prize). The
+`3·S0/2` margin-bound hope is dead (A¹=1.77; the 1.50 was a cap-exactly-S₀/3
+symmetry artifact). **`tick_mtf` validated FAITHFUL**: on the proto probe's own
+witness `[1;1;1;1;62;62;62;62]` it reproduces max|c|/S0=1.230 and A²/S0=1.230
+EXACTLY (identical win sequences), so the Compute screens are proto-faithful
+triage and the proto probe confirms their predictions (1.44/1.76 → 1.46/1.77).
