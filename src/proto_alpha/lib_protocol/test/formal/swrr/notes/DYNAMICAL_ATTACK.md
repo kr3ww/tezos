@@ -51,6 +51,36 @@ close (no relocation theatre).
 
 ---
 
+**Update (2026-06-01, cont. 95) — the single-delegate inter-win-gap angle
+(deficit via orbit periodicity, the last residual lever not attacked head-on):
+a clean RESTATEMENT equivalent to the target, lands on the same average→peak
+wall.  Notes-only; fallback unchanged.**  The cluster⟸singleton reduction
+(cont. 94) pinned the residual to one delegate's deficit.  Attacked it via
+`orbit_periodic_at_total_stake` (each `i` wins exactly `sᵢ`/orbit): the deficit
+peak ≤ longest non-win run = max inter-win gap `gᵢ`, so `cᵢ < 2·S₀ ⟺ gᵢ < 2·S₀/sᵢ`
+(no delegate waits > 2× its mean gap).  Screened on the real `tick_mtf`
+(`notes/mtf_interwin_gap.v`, SCREEN-FIDELITY), winner-id sequence + per-delegate
+max cyclic gap, all regimes + pure-cluster sweep.
+
+- **Two exact facts:** (1) pure equal cluster size `k` ⟹ `gᵢ = 2·mean − 1 = 2k−1`
+  EXACTLY, so `cᵢ = S₀ − sᵢ`, **`c+s = S₀`** — the pure-cluster sub-case is SOLVED
+  (bound `= S₀`, far below 2·S₀).  (2) the proxy `gᵢ·sᵢ/S₀` ALSO asymptotes at 2
+  (`1.75→1.96`, `k=4→24`, never crossing), exactly like the abstract `A²`
+  (cont. 93), while the actual peak `cᵢ` stays ≤ ~1 (pure) to ~1.46 (filler).
+  **The MTF advantage is in the TROUGH (looseness of `peak ≤ gᵢ·sᵢ`), NOT the gap.**
+- **Why no closure:** (a) it is a RESTATEMENT — `gᵢ < 2·S₀/sᵢ` is *equivalent* to
+  `cᵢ < 2·S₀` (cont. 84 IFF), no leverage; (b) periodicity gives the AVERAGE
+  (`Σgaps = S₀`) not the PEAK — the cont. 92 average→peak wall; (c) the
+  circularity persists — bounding why `i` waits ≤ 2× mean needs the others' max
+  credit while `i` waits = `at_most_one`; conservation alone gives only
+  `c < (D−1)·S₀`, the cap closing `(D−1)→2` is the `H(D)`/Adler content, tight at 2.
+- **Net:** the gap framing is the standard fair-queueing deficit object, provably
+  equivalent to the target, on the same wall.  One new exact sub-case (pure
+  cluster `c+s=S₀`), not reachable-general.  Fallback gate `#{c+s ≥ 2·S₀}=0`
+  reconfirmed.  Detail: `notes/P_CHARACTERIZATION.md` §5.6.
+
+---
+
 **Update (2026-06-01, cont. 94) — directive lead #2 (the MTF-recency opening)
 instantiated as the equal-stake-cluster band: TRUE-AND-TIGHT but INSUFFICIENT;
 the MTF anti-starvation is per-cluster and VACUOUS for the singleton/distinct

@@ -153,6 +153,7 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | **cap-aware H(D) reduction `< 2·S₀ with margin` (directive lead #1)** | **REFUTED for the abstract order** — cap collapses `H(D)→∞` to a finite asymptote AT 2·S₀ (no margin); the near-2 climb is a tied-cluster + static-tie-break artifact (`k` equal bigs → `sup_def 1.59→1.89` for `k=3→60`, never crossing 2); distinct-stake ≈1.68; comfortable sub-2 is a move-to-front (anti-starvation) phenomenon ONLY | cont. 93 §5.4, `test/swrr_cap_scaling_screen.ml` |
 | **MTF equal-stake-cluster band `max−min ≤ S₀` (directive lead #2 / cont. 94)** | TRUE-AND-TIGHT on reachable (`= S₀` EXACTLY, every config) — quantifies the MTF anti-starvation sharply — but **INSUFFICIENT**: (i) VACUOUS for singleton/distinct-stake delegates (spread 0), which are the ones reaching the highest `c+s` (1.21·S₀ singleton vs 0.92·S₀ multi-class); (ii) bounds the class spread but NOT the class MEAN (whole cluster could sit near 1.5·S₀), and the mean bound is the SAME problem recursed onto a virtual delegate of total class stake. So the MTF advantage is per-cluster and does NOT transfer to the singletons that drive the bound | cont. 94 §5.5, `notes/mtf_cluster_band.v` |
 | **credit-sorted (recency order = credit order) restricted to ALL-DISTINCT stakes** (the singleton regime; the credit-sorted CE was clustered, so untested here) | **REFUTED — and WORSE for singletons**: distinct-stake configs show MORE list↔credit descents (4–8/state, mag up to `1.12·S₀`) than the clustered control (1); list order tracks win-recency, decorrelated from credit magnitude under heterogeneous stakes. Closes the recency/sorted family in BOTH regimes | cont. 94 §5.5 follow-up, `notes/mtf_recency_distinct.v` |
+| **single-delegate inter-win-gap bound `gᵢ < 2·S₀/sᵢ` (deficit via orbit periodicity; the residual locus from §5.5)** | a clean RESTATEMENT, not a reduction: `gᵢ < 2·S₀/sᵢ` ⟺ `cᵢ < 2·S₀` (the cont. 84 IFF); the proxy `gᵢ·sᵢ/S₀` itself asymptotes at 2 (pure cluster `g=2·mean−1`), so the MTF margin lives in the trough not the gap; periodicity gives the average (`Σgaps=S₀`) not the peak — the cont. 92 average→peak wall; circularity (bounding others' credit while `i` waits = `at_most_one`) persists. New exact sub-case: pure equal cluster ⟹ `c+s=S₀` | cont. 95 §5.6, `notes/mtf_interwin_gap.v` |
 
 ### 5.2 cont. 91 — augmented-credit geometry + stake preconditions exhausted; the live attempt is amortised-over-orbit
 
@@ -438,6 +439,52 @@ recency↔credit-order relationship is WORSE for singletons, not better. This
 closes the recency/sorted family in BOTH regimes (clustered + distinct), making
 "the residual is irreducibly trajectory-level" definitive. Reproducible:
 `notes/mtf_recency_distinct.v`.
+
+### 5.6 cont. 95 — the single-delegate inter-win-gap angle (deficit via orbit periodicity): a clean RESTATEMENT, equivalent to the target, lands on the same average→peak wall
+
+The cluster⟸singleton reduction (§5.5) pinned the residual to a single delegate's
+deficit. The natural attack via `orbit_periodic_at_total_stake` (each `i` wins
+exactly `sᵢ` times per `S₀`-orbit): the deficit peak is bounded by the longest
+non-win run = the max inter-win gap `gᵢ`, giving `max_n cᵢ ≤ gᵢ·sᵢ`, so the
+single-delegate bound `cᵢ < 2·S₀` ⟺ `gᵢ < 2·S₀/sᵢ` (NO delegate waits more than
+2× its mean gap `S₀/sᵢ`). Screened on the real `tick_mtf`
+(`notes/mtf_interwin_gap.v`, SCREEN-FIDELITY), recording the winner-id sequence
+and per-delegate max cyclic gap, across all regimes + a pure-equal-cluster
+size sweep.
+
+**Two clean exact facts (machine-measured):**
+1. **Pure equal cluster of size `k` ⟹ `gᵢ = 2·(mean) − 1 = 2k − 1` EXACTLY**
+   (mean `= S₀/sᵢ = k`), so `gᵢ·sᵢ/S₀ = 2 − 1/k → 2` and the actual peak
+   `cᵢ = gᵢ·sᵢ − S₀ = S₀ − sᵢ`, i.e. **`cᵢ+sᵢ = S₀` exactly**. The pure-cluster
+   sub-case is SOLVED (bound `= S₀`, far below `2·S₀`).
+2. **The gap-proxy `gᵢ·sᵢ/S₀` ALSO asymptotes at 2** (pure clusters: `1.75→1.96`
+   for `k=4→24`, never crossing) — exactly like the abstract order's `A²`
+   (cont. 93). The ACTUAL peak `cᵢ` stays ≤ ~1 (pure) to ~1.46 (with filler,
+   cont. 92). **So the MTF advantage lives entirely in the TROUGH (the looseness
+   of `peak ≤ gᵢ·sᵢ`), NOT in the gap.**
+
+**Why this does NOT close (no progress over the wall):**
+- **It is a RESTATEMENT, not a reduction to something easier.** `gᵢ < 2·S₀/sᵢ`
+  is *exactly equivalent* to `cᵢ < 2·S₀` (via `peak ≈ gᵢ·sᵢ`), hence to
+  `at_most_one` (the cont. 84 IFF). No leverage is gained by switching to gaps.
+- **Orbit periodicity gives the AVERAGE, not the PEAK.** `Σ gaps = S₀` over `sᵢ`
+  gaps ⟹ mean `= S₀/sᵢ`; bounding the *max* gap from the mean is the
+  average→peak wall cont. 92 already identified (orbit-telescoping lead #1).
+  Periodicity does not cross it.
+- **The circularity persists.** Proving `i` never waits > 2× its mean requires
+  bounding the OTHER delegates' max credit while `i` waits — i.e. `at_most_one`
+  itself. Conservation alone (`Σc = 0`, `c > −S₀`) yields only the `D`-dependent
+  `c < (D−1)·S₀`, not the constant `2·S₀`; the cap closing `(D−1) → 2` is the
+  proportionate-fairness/`H(D)` content (cont. 77 Adler), tight at 2.
+
+**Net (cont. 95):** the inter-win-gap framing — the last residual lever not
+attacked head-on — is now mapped: it is the standard fair-queueing deficit
+object, it is provably EQUIVALENT to the target (not easier), and it lands on the
+same average→peak coupling. The one new closed sub-case (pure equal cluster:
+`g = 2·mean − 1`, `c+s = S₀`) is exact but not reachable-general. Fallback gate
+`#{c+s ≥ 2·S₀} = 0` reconfirmed (max real `c` ≤ ~1.3·S₀ on this family). No theory
+scaffolding (cont. 83/86/91/92/93/94 precedent). Reproducible:
+`notes/mtf_interwin_gap.v`.
 
 ## 6. The proven SUBSTRATE any P-proof inherits (build on these)
 

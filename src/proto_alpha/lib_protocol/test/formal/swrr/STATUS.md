@@ -13,12 +13,30 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 94 (2026-06-01). cont. 92 closed the amortised leads +
+**Live state — cont. 95 (2026-06-01). cont. 92 closed the amortised leads +
 corrected the proto ceiling; cont. 93 resolved directive lead #1 (cap-aware
 `H(D)`) NEGATIVE; cont. 94 resolved directive lead #2 (the MTF-recency opening,
-instantiated as the equal-stake-cluster band) NEGATIVE. F-02 remains PARKED;
-fallback (`at_most_one_near2S0_inv`) endorsed; no theory scaffolding added
-(notes-only).**
+cluster-band) NEGATIVE + the cluster⟸singleton reduction; cont. 95 resolved the
+single-delegate inter-win-gap angle (deficit via orbit periodicity) NEGATIVE.
+F-02 remains PARKED; fallback (`at_most_one_near2S0_inv`) endorsed; no theory
+scaffolding added (notes-only).**
+
+**cont. 95 — single-delegate inter-win-gap angle RESOLVED negative.** The
+cluster⟸singleton reduction (cont. 94) pinned the residual to one delegate's
+deficit; cont. 95 attacked it via orbit periodicity (each `i` wins exactly `sᵢ`
+times per `S0`-orbit). Deficit peak ≤ longest non-win run = max inter-win gap
+`gᵢ`, so `cᵢ < 2·S0 ⟺ gᵢ < 2·S0/sᵢ` (no delegate waits > 2× its mean gap).
+Screened on the real `tick_mtf` (`notes/mtf_interwin_gap.v`, SCREEN-FIDELITY).
+TWO exact facts: (1) **pure equal cluster size `k` ⟹ `gᵢ = 2k−1` exactly ⟹
+`c+s = S0`** — the pure-cluster sub-case is SOLVED (bound `= S0`); (2) the proxy
+`gᵢ·sᵢ/S0` ALSO asymptotes at 2 (`1.75→1.96`, never crossing), like the abstract
+`A²` (cont. 93), while actual `cᵢ` stays ≤ ~1.46 — **the MTF margin lives in the
+trough, NOT the gap**. NO closure: it is a RESTATEMENT (`gᵢ<2S0/sᵢ ⟺ cᵢ<2S0`, the
+cont. 84 IFF, no leverage); periodicity gives the AVERAGE (`Σgaps=S0`) not the
+PEAK (the cont. 92 average→peak wall); the circularity persists (bounding others'
+credit while `i` waits = `at_most_one`; conservation alone gives only
+`c<(D−1)·S0`). The last residual lever not attacked head-on is now mapped.
+Detail: `notes/P_CHARACTERIZATION.md §5.6` + `notes/DYNAMICAL_ATTACK.md` cont. 95.
 
 **cont. 94 — the MTF-recency opening (cluster-band) RESOLVED negative.** cont. 93
 left ONE opening: a `tick_mtf`-specific NON-sorted recency invariant exploiting
