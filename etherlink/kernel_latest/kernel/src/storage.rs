@@ -176,6 +176,10 @@ pub const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: &Key =
     Key::from_static(b"/max_blueprint_lookahead_in_seconds");
 pub const ENABLE_DAL_KEY: &Key = Key::from_static(b"/feature_flags/enable_dal");
 pub const DAL_SLOTS_KEY: &Key = Key::from_static(b"/dal_slots");
+pub const DISABLE_LEGACY_DAL_SIGNALS_KEY: &Key =
+    Key::from_static(b"/feature_flags/disable_legacy_dal_signals");
+pub const DAL_PUBLISHERS_WHITELIST_KEY: &Key =
+    Key::from_static(b"/dal_publishers_whitelist");
 pub const KERNEL_VERSION_KEY: &Key = Key::from_static(b"/kernel_version");
 pub const L1_LEVEL_KEY: &Key = Key::from_static(b"/l1_level");
 pub const INFO_PER_LEVEL_TIMESTAMP_KEY: &Key =
@@ -297,21 +301,17 @@ use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
 // is not used.
 pub const ENABLE_DAL: RefPath = RefPath::assert_from(b"/base/feature_flags/enable_dal");
 
-// Path to the flag that disables legacy DAL slot import signals.
-// If there is something at this path, the kernel ignores DalSlotImportSignals
-// external messages and instead relies on DalAttestedSlots internal messages
-// from the protocol.
-pub const DISABLE_LEGACY_DAL_SIGNALS: RefPath =
-    RefPath::assert_from(b"/base/feature_flags/disable_legacy_dal_signals");
+// The flag that disables legacy DAL slot import signals is now read through the
+// `/base` keyspace via `DISABLE_LEGACY_DAL_SIGNALS_KEY`. When set, the kernel
+// ignores `DalSlotImportSignals` external messages and instead relies on
+// `DalAttestedSlots` internal messages from the protocol.
 
 // Path to the DAL slot indices to use.
 pub const DAL_SLOTS: RefPath = RefPath::assert_from(b"/base/dal_slots");
 
-// Path to the whitelist of authorized DAL publishers (public key hashes).
-// These are the keys authorized to publish DAL slots that the kernel will accept.
+// The whitelist of authorized DAL publishers (public key hashes) is now read
+// through the `/base` keyspace via `DAL_PUBLISHERS_WHITELIST_KEY`.
 // NOTE: Empty whitelist means reject all publishers (therefore all slots).
-pub const DAL_PUBLISHERS_WHITELIST: RefPath =
-    RefPath::assert_from(b"/base/dal_publishers_whitelist");
 
 // Path where the input for the tracer is stored by the sequencer.
 const TRACER_INPUT: RefPath = RefPath::assert_from(b"/base/trace/input");
@@ -1033,8 +1033,11 @@ pub fn store_dal_slots(host: &mut impl StorageV1, slots: &[u8]) -> anyhow::Resul
 /// Returns true if legacy DAL slot import signals are disabled.
 /// When disabled, the kernel ignores `DalSlotImportSignals` external messages
 /// and instead relies on `DalAttestedSlots` internal messages.
-pub fn is_legacy_dal_signals_disabled(host: &impl StorageV1) -> anyhow::Result<bool> {
-    Ok(host.store_has(&DISABLE_LEGACY_DAL_SIGNALS)?.is_some())
+pub fn is_legacy_dal_signals_disabled(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+) -> anyhow::Result<bool> {
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    Ok(base.contains(DISABLE_LEGACY_DAL_SIGNALS_KEY))
 }
 
 pub fn dal_slots(base: &impl KeySpace) -> Option<Vec<u8>> {
@@ -1048,10 +1051,10 @@ pub fn dal_slots(base: &impl KeySpace) -> Option<Vec<u8>> {
 /// NOTE: An empty whitelist means NO publishers are authorized
 /// The kernel will reject all DAL slots if the whitelist is empty.
 pub fn read_dal_publishers_whitelist(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
 ) -> anyhow::Result<Vec<tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash>> {
-    if host.store_has(&DAL_PUBLISHERS_WHITELIST)?.is_some() {
-        let rlp_bytes = host.store_read_all(&DAL_PUBLISHERS_WHITELIST)?;
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    if let Some(rlp_bytes) = base.get(DAL_PUBLISHERS_WHITELIST_KEY) {
         let rlp = rlp::Rlp::new(&rlp_bytes);
 
         let mut whitelist = Vec::new();
