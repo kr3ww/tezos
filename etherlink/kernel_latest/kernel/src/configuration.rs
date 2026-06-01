@@ -287,7 +287,7 @@ fn try_chain_id_from_u256(chain_id: U256) -> Option<ChainId> {
 
 pub fn fetch_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // if the info is not in durable storage, we must not fail, but treat it as EVM
     let chain_family = read_chain_family(host, chain_id).unwrap_or_default();

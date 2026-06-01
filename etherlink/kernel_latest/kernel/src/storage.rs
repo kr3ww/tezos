@@ -233,9 +233,8 @@ const MICHELSON_RUNTIME_SUNRISE_LEVEL: RefPath =
 pub const ENABLE_MICHELSON_GAS_REFUND: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_michelson_gas_refund");
 
-// Root for chain configurations. Informations about a chain are available by appending its chain ID.
-pub const CHAIN_CONFIGURATIONS: RefPath =
-    RefPath::assert_from(b"/base/chain_configurations");
+// Per-chain configuration lives under the `/base` keyspace at the dynamic key
+// `/chain_configurations/<chain_id>/...`; see `read_chain_family`.
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
@@ -322,12 +321,6 @@ pub const ENABLE_FA_BRIDGE: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_fa_bridge");
 // `max_blueprint_lookahead_in_seconds` is now read through the `/base`
 // keyspace via `MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY`.
-
-pub fn chain_config_path(chain_id: &U256) -> Result<OwnedPath, Error> {
-    let raw_chain_id_path: Vec<u8> = format!("/{chain_id}").into();
-    let chain_id_path = OwnedPath::try_from(raw_chain_id_path)?;
-    concat(&CHAIN_CONFIGURATIONS, &chain_id_path).map_err(Error::from)
-}
 
 pub fn store_simulation_result<T>(
     host: &mut (impl StorageV1 + KeySpaceLoader),
@@ -1235,15 +1228,21 @@ pub fn max_blueprint_lookahead_in_seconds(base: &impl KeySpace) -> Option<i64> {
 // Storage functions related to a chain configuration
 
 pub fn read_chain_family(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     chain_id: U256,
 ) -> anyhow::Result<ChainFamily> {
-    let chain_configurations_path = chain_config_path(&chain_id)?;
-    let chain_family_path = RefPath::assert_from(b"/chain_family");
-    let path = concat(&chain_configurations_path, &chain_family_path)?;
-    let bytes = host
-        .store_read_all(&path)
-        .context(format!("Cannot read chain family for chain {chain_id}"))?;
+    // Per-chain config lives at the dynamic `/base` key
+    // `/chain_configurations/<chain_id>/chain_family`; the resolved durable
+    // path is unchanged from the former absolute
+    // `/base/chain_configurations/<chain_id>/chain_family`.
+    let key_bytes: Vec<u8> =
+        format!("/chain_configurations/{chain_id}/chain_family").into_bytes();
+    let key = Key::from_bytes(&key_bytes)
+        .map_err(|e| anyhow::anyhow!("Invalid chain config key: {e:?}"))?;
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    let bytes = base.get(key).ok_or_else(|| {
+        anyhow::anyhow!("Cannot read chain family for chain {chain_id}")
+    })?;
     let chain_family = String::from_utf8(bytes)?;
     Ok(chain_family.into())
 }
