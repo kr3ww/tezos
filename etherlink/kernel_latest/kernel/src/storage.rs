@@ -1173,6 +1173,17 @@ where
         };
         log!(Debug, "Tracer input found: {:?}", tracer);
 
+        // Consume the input: it is a one-shot request for this run only.
+        // Under the former `SafeStorage` model, `promote_trace`'s
+        // move-replace of `/base/trace` destroyed `/base/trace/input` on
+        // commit; the Option A model keeps the (kept-on-commit) `/base/trace`
+        // subtree, so without this delete a committed traced block would leave
+        // the input lingering and the next run could re-trace on stale input.
+        // `/base/trace` is ephemeral IPC and not part of the state hash, so
+        // clearing it here is not consensus-sensitive.
+        host.store_delete(&TRACER_INPUT)
+            .context("Cannot clear tracer input")?;
+
         Ok(Some(tracer))
     } else {
         Ok(None)
