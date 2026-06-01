@@ -20,7 +20,6 @@ use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_indexable_storage::IndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
@@ -167,6 +166,8 @@ pub const ENABLE_FA_BRIDGE_KEY: &Key =
     Key::from_static(b"/feature_flags/enable_fa_bridge");
 pub const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: &Key =
     Key::from_static(b"/max_blueprint_lookahead_in_seconds");
+pub const ENABLE_DAL_KEY: &Key = Key::from_static(b"/feature_flags/enable_dal");
+pub const DAL_SLOTS_KEY: &Key = Key::from_static(b"/dal_slots");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -976,18 +977,11 @@ pub fn sequencer(host: &impl StorageV1) -> anyhow::Result<Option<PublicKey>> {
     }
 }
 
-pub fn enable_dal<Host>(host: &Host) -> anyhow::Result<bool>
-where
-    Host: StorageV1 + IsEvmNode,
-{
-    if let Some(ValueType::Value) = host.store_has(&ENABLE_DAL)? {
-        // When run from the EVM node, the DAL feature is always
-        // considered as disabled.
-        let b = host.is_evm_node();
-        Ok(!b)
-    } else {
-        Ok(false)
-    }
+/// Whether the DAL feature flag is set. `is_evm_node` is threaded in rather
+/// than read from a host because the flag is read from the `/base` keyspace:
+/// when run from the EVM node the DAL feature is always considered disabled.
+pub fn enable_dal(base: &impl KeySpace, is_evm_node: bool) -> bool {
+    base.contains(ENABLE_DAL_KEY) && !is_evm_node
 }
 
 pub fn enable_tezos_runtime(host: &impl StorageV1) -> bool {
@@ -1038,13 +1032,8 @@ pub fn is_legacy_dal_signals_disabled(host: &impl StorageV1) -> anyhow::Result<b
     Ok(host.store_has(&DISABLE_LEGACY_DAL_SIGNALS)?.is_some())
 }
 
-pub fn dal_slots(host: &impl StorageV1) -> anyhow::Result<Option<Vec<u8>>> {
-    if host.store_has(&DAL_SLOTS)?.is_some() {
-        let bytes = host.store_read_all(&DAL_SLOTS)?;
-        Ok(Some(bytes))
-    } else {
-        Ok(None)
-    }
+pub fn dal_slots(base: &impl KeySpace) -> Option<Vec<u8>> {
+    base.get(DAL_SLOTS_KEY)
 }
 
 /// Read the whitelist of authorized DAL publishers from storage.
