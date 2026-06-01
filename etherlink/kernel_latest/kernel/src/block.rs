@@ -1153,6 +1153,104 @@ mod tests {
         }
     }
 
+    // --- Reboot-safety of the Option A snapshot model (§6) ---
+    //
+    // These exercise the *real* `block_snapshot_roots` (the safe roots that
+    // `produce` snapshots) against real account state via `StorageAccount`,
+    // validating commit / revert and the cross-reboot resume semantics at the
+    // integration level. The abstract primitives are covered in
+    // `tezos_evm_runtime::snapshot::tests`; here we confirm `produce`'s actual
+    // roots are wired correctly and that block execution writing *directly* to
+    // the live safe roots (with a `/tmp` backup) rolls back / commits as
+    // expected, including across a simulated reboot (drop the in-memory
+    // snapshot without committing, then `resume`).
+
+    fn evm_snapshot_roots() -> Vec<tezos_smart_rollup_keyspace::Name> {
+        block_snapshot_roots(&dummy_evm_config(SpecId::default()), U256::zero())
+    }
+
+    #[test]
+    fn snapshot_revert_restores_account_state() {
+        let mut host = MockKernelHost::default();
+        let caller = dummy_eth_caller();
+        set_balance(&mut host, &caller, U256::from(1000));
+
+        let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
+        // Block execution writes directly to the live safe root.
+        set_balance(&mut host, &caller, U256::from(42));
+        assert_eq!(get_balance(&mut host, &caller), U256::from(42));
+
+        // A failed block reverts: the live root is restored from its backup.
+        snapshot.revert();
+        assert_eq!(get_balance(&mut host, &caller), U256::from(1000));
+    }
+
+    #[test]
+    fn snapshot_commit_keeps_account_state_and_discards_backup() {
+        let mut host = MockKernelHost::default();
+        let caller = dummy_eth_caller();
+        set_balance(&mut host, &caller, U256::from(1000));
+
+        let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
+        set_balance(&mut host, &caller, U256::from(42));
+        snapshot.commit();
+        assert_eq!(get_balance(&mut host, &caller), U256::from(42));
+
+        // The backup was discarded, not left stale: a fresh snapshot now backs
+        // up the committed value (42), so the next revert restores 42, not the
+        // pre-first-block 1000.
+        let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
+        set_balance(&mut host, &caller, U256::from(7));
+        snapshot.revert();
+        assert_eq!(get_balance(&mut host, &caller), U256::from(42));
+    }
+
+    #[test]
+    fn snapshot_resume_after_reboot_then_revert_restores_pre_block_state() {
+        let mut host = MockKernelHost::default();
+        let caller = dummy_eth_caller();
+        set_balance(&mut host, &caller, U256::from(1000));
+
+        // Reboot 1: snapshot, accumulate partial work, then drop the in-memory
+        // handle WITHOUT committing (as a reboot does). The `/tmp` backup of
+        // the pre-block state persists in storage.
+        {
+            let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
+            set_balance(&mut host, &caller, U256::from(500));
+            drop(snapshot);
+        }
+        // Reboot 2: `resume` re-attaches to the existing backup WITHOUT taking a
+        // fresh snapshot, accumulates more work, then the block fails.
+        {
+            let snapshot = Snapshot::resume(&mut host, &evm_snapshot_roots()).unwrap();
+            set_balance(&mut host, &caller, U256::from(999));
+            snapshot.revert();
+        }
+        // Revert must restore the state from *before* reboot 1 — not the
+        // mid-reboot partial work — proving resume did not re-snapshot.
+        assert_eq!(get_balance(&mut host, &caller), U256::from(1000));
+    }
+
+    #[test]
+    fn snapshot_resume_after_reboot_then_commit_keeps_accumulated_work() {
+        let mut host = MockKernelHost::default();
+        let caller = dummy_eth_caller();
+        set_balance(&mut host, &caller, U256::from(1000));
+
+        {
+            let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
+            set_balance(&mut host, &caller, U256::from(500));
+            drop(snapshot);
+        }
+        {
+            let snapshot = Snapshot::resume(&mut host, &evm_snapshot_roots()).unwrap();
+            set_balance(&mut host, &caller, U256::from(999));
+            snapshot.commit();
+        }
+        // Work accumulated across both reboots is kept on commit.
+        assert_eq!(get_balance(&mut host, &caller), U256::from(999));
+    }
+
     #[test]
     // Test if tezlink block production works
     fn test_produce_tezlink_block() {
