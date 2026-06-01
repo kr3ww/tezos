@@ -3,12 +3,14 @@
 //
 // SPDX-License-Identifier: MIT
 
+mod alias_journal;
 mod error;
 mod evm_journal;
 mod layered_state;
 mod michelson_journal;
 mod tezosx_journal;
 
+pub use alias_journal::{AliasJournal, AliasMaterialisation};
 pub use error::LayeredStateError;
 pub use evm_journal::{CracTransactionInfo, EvmJournal, OriginalSource};
 pub use layered_state::LayeredState;

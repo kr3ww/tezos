@@ -28,12 +28,13 @@ use revm_etherlink::{
     EvmRunError, ExecutionOutcome, GasData, TransactionOrigin,
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
     AliasInfo, Classification, CrossRuntimeContext, Origin, Registry, RuntimeInterface,
     TezosXRuntimeError, ALIAS_LOOKUP_COST, X_TEZOS_GAS_CONSUMED,
 };
-use tezosx_journal::TezosXJournal;
+use tezosx_journal::{AliasMaterialisation, TezosXJournal};
 
 alloy_sol_types::sol! {
     function init_tezosx_alias(string nativeAddress, bytes nativePublicKey) external payable;
@@ -83,12 +84,14 @@ impl EthereumRuntime {
     ///
     /// The caller writes the delegation `code_hash` *before* invoking
     /// this — the EVM call to the alias resolves the EIP-7702
-    /// delegation, so the code must already be present — and rolls that
-    /// write back if this returns `Err`. Keeping every fallible step of
-    /// the materialization inside one `Result` means a single rollback
-    /// at the call site covers all failure paths (store failure, init
-    /// revert, halt, or run error); there is no per-arm rollback to
-    /// forget when a new failure path is added.
+    /// delegation, so the code must already be present — AND records
+    /// an [`AliasMaterialisation::EvmMaterialised`] entry on the
+    /// alias journal so the write is rolled back by the surrounding
+    /// REVM frame on any revert. That covers all failure paths from
+    /// this function (`Err` propagates → caller frame reverts →
+    /// `AliasJournal::revert_frame` restores `info_path` and deletes
+    /// the classification path) as well as reverts from frames above
+    /// the caller. No per-call rollback is needed here.
     #[allow(clippy::too_many_arguments)]
     fn materialize_alias<Host>(
         &self,
@@ -179,10 +182,14 @@ impl EthereumRuntime {
             ExecutionResult::Success { .. } => {
                 // Record the classification only after init succeeded.
                 // The forwarder bytecode and the classification record
-                // share the same persistence model: both go to durable
-                // storage, both survive a revert in the surrounding
-                // frame, and the next call to ensure_alias finds the
-                // no-op branch.
+                // are both direct host writes — but they are
+                // journaled via [`AliasMaterialisation::EvmMaterialised`]
+                // pushed by the caller before any write, so on a
+                // surrounding-frame revert both are rolled back by
+                // [`AliasJournal::revert_frame`] and the next
+                // `ensure_alias` for the same source returns to
+                // Branch 3 rather than blessing a half-materialised
+                // alias.
                 let mut alias_account = StorageAccount::from_address(&alias)?;
                 let new_origin = Origin::Alias(alias_info.clone());
                 alias_account.set_origin(host, &new_origin).map_err(|e| {
@@ -715,6 +722,16 @@ impl RuntimeInterface for EthereumRuntime {
             None => {}
         }
 
+        // Path handles used for both the journal entry and the
+        // direct writes below. Computing them once also makes the
+        // ordering invariant explicit: the entry recording happens
+        // before the host write, so a write failure short-circuits
+        // before any state has been mutated (nothing for revert to
+        // undo) and a successful write is paired with an entry that
+        // describes exactly how to undo it.
+        let classification_path = alias_account.classification_path()?;
+        let info_path = alias_account.info_path()?;
+
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. This is the legacy account
         // case. Write the classification record only and skip the
@@ -725,32 +742,59 @@ impl RuntimeInterface for EthereumRuntime {
             alias_account.set_origin(host, &new_origin).map_err(|e| {
                 TezosXRuntimeError::Custom(format!("Failed to write alias origin: {e}"))
             })?;
+            journal.aliases.record(AliasMaterialisation::EvmClassified {
+                classification_path,
+            });
             return Ok((alias.to_string(), gas_remaining));
         }
 
         // Branch 3: full materialization. Deploy the forwarder, run the
         // init transaction, and record the classification.
         //
-        // Materialization must be atomic. The delegation `code_hash`
-        // written just below is a direct, un-journaled durable write,
-        // while `Origin::Alias` is only recorded once init succeeds. If
-        // init fails in between, a half-materialized account (delegation
-        // `code_hash` set, no `Origin`) would let the next `ensure_alias`
-        // take Branch 2 and bless the alias *without* re-running init —
-        // permanently bricking an uninitialized forwarder. So we snapshot
-        // the pre-init account info, hand the rest of the materialization
-        // to `materialize_alias`, and on *any* failure restore the
-        // snapshot (reverting `code_hash` while preserving any
-        // balance/nonce), leaving no half-state for the next attempt. The
-        // single rollback below covers every failure path inside
-        // `materialize_alias`.
-        let original_info = storage_info.clone();
+        // Materialisation must be atomic. The delegation `code_hash`
+        // is a direct, un-journaled durable write, and `Origin::Alias`
+        // is only recorded once init succeeds. Without a rollback,
+        // any failure between those two writes — init revert, halt,
+        // gas exhaustion below the intrinsic cost, set_origin
+        // failure, or a revert in the surrounding EVM frame — would
+        // leave the account half-materialised (delegation present,
+        // no classification): the next `ensure_alias` would take
+        // Branch 2 and bless the alias without re-running init,
+        // permanently bricking an uninitialised forwarder.
+        //
+        // We record a typed [`AliasMaterialisation::EvmMaterialised`]
+        // entry capturing the pre-write `info_path` content; the
+        // REVM frame revert drives `AliasJournal::revert_frame`,
+        // which restores those bytes (or deletes the path when it
+        // was absent) and deletes the classification path. This
+        // covers BOTH intra-`materialize_alias` failures (this
+        // function returns `Err`, the caller propagates, the
+        // gateway-precompile frame reverts, our undo fires) AND
+        // surrounding-frame reverts (e.g. a contract catches the
+        // gateway revert and continues, or the outer transaction
+        // reverts entirely).
+        let prev_info = match host.store_read_all(&info_path) {
+            Ok(bytes) => Some(bytes),
+            Err(RuntimeError::PathNotFound) => None,
+            Err(e) => {
+                return Err(TezosXRuntimeError::Custom(format!(
+                    "ensure_alias: failed to capture pre-write info bytes: {e}"
+                )))
+            }
+        };
+        journal
+            .aliases
+            .record(AliasMaterialisation::EvmMaterialised {
+                info_path,
+                prev_info,
+                classification_path,
+            });
 
         // Set up EIP-7702 delegation bytecode at the alias address.
         storage_info.code_hash = delegation_code_hash;
         alias_account.set_info(host, storage_info)?;
 
-        match self.materialize_alias(
+        self.materialize_alias(
             registry,
             host,
             journal,
@@ -762,19 +806,7 @@ impl RuntimeInterface for EthereumRuntime {
             gas_remaining,
             code_bytes,
             delegation_code_hash,
-        ) {
-            Ok(result) => Ok(result),
-            Err(e) => {
-                alias_account
-                    .set_info_without_code(host, original_info)
-                    .map_err(|err| {
-                        TezosXRuntimeError::Custom(format!(
-                            "Failed to roll back alias materialization: {err}"
-                        ))
-                    })?;
-                Err(e)
-            }
-        }
+        )
     }
 
     fn compute_alias(&self, native_address: &[u8]) -> Result<String, TezosXRuntimeError> {
@@ -2463,6 +2495,16 @@ mod tests {
         // uninitialized forwarder via Branch 2. Regression test for
         // L2-1369 — pre-fix the delegation code_hash survived the failed
         // init, so the second call returned Ok with an empty forwarder.
+        //
+        // After the typed-`AliasJournal` migration, the rollback for a
+        // failed init is no longer a synchronous in-`ensure_alias`
+        // operation: the [`AliasMaterialisation::EvmMaterialised`]
+        // entry it pushes is undone by REVM's `checkpoint_revert`
+        // calling `AliasJournal::revert_frame`. The test models that
+        // by opening an external checkpoint and calling
+        // `revert_frame` explicitly — exactly what the REVM
+        // `JournalTr` impl does around a precompile frame on revert
+        // (see `revm/src/journal.rs:319-348`).
         #[test]
         fn failed_init_rolls_back_and_does_not_brick_alias() {
             let mut host = MockKernelHost::default();
@@ -2484,6 +2526,8 @@ mod tests {
             // Budget 0 is below the EVM intrinsic gas, so init fails
             // before it can run, exercising the failure arm that
             // previously left the delegation code_hash behind.
+            // Simulate REVM's per-frame checkpoint around the call.
+            journal.aliases.push_external_checkpoint();
             let failed = runtime.ensure_alias(
                 &registry,
                 &mut host,
@@ -2500,6 +2544,10 @@ mod tests {
                 matches!(failed, Err(TezosXRuntimeError::BadRequest(_))),
                 "init under a zero gas budget must be a catchable BadRequest, got {failed:?}"
             );
+            // The precompile call propagates the error; REVM would
+            // revert the frame and call `AliasJournal::revert_frame`.
+            // Do the equivalent here.
+            journal.aliases.revert_frame(&mut host).unwrap();
 
             // No half-state: the delegation code_hash was rolled back and
             // no Origin record was written.
@@ -2518,6 +2566,7 @@ mod tests {
             // 3) and fail the same way under the same budget — NOT
             // short-circuit through Branch 2 and bless the still
             // uninitialized forwarder. Pre-fix this returned Ok.
+            journal.aliases.push_external_checkpoint();
             let retried = runtime.ensure_alias(
                 &registry,
                 &mut host,
@@ -2531,6 +2580,7 @@ mod tests {
                 retried.is_err(),
                 "a half-init alias must remain re-materializable, not bricked"
             );
+            journal.aliases.revert_frame(&mut host).unwrap();
         }
     }
 }

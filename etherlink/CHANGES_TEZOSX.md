@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Native Atomic Composability
+
+- EVM-side alias materialisation (`EthereumRuntime::ensure_alias`)
+  now records typed entries on a dedicated `AliasJournal` instead of
+  writing through unjournaled direct `host.store_write` calls. Each
+  entry's undo restores the captured `AccountInfo` bytes (or deletes
+  the `info` path when none existed before the write) and deletes
+  the classification path. The journal participates in REVM's frame
+  lifecycle via `JournalTr::checkpoint` / `_commit` / `_revert`, so a
+  revert in any surrounding EVM frame — the gateway precompile, a
+  contract that catches the gateway revert, the outer transaction,
+  or a parent frame that reverts after a successful CRAC — rolls
+  back the EVM-side alias atomically with the rest of the frame's
+  effects. Replaces the intra-`ensure_alias` `original_info` rollback
+  on the EVM side. The Tezos-side counterpart for EVM → Tezos CRACs
+  is handled separately by !22015. (!22016)
+
 ### EVM Runtime
 
 - Alias materialization is now atomic: if the forwarder initialization
