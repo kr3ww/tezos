@@ -46,15 +46,33 @@ The dynamics are pinned by the sharp recurrence
 (`max_credit_step_winner_free`, via `max_credit_inc_3x`: `3·P¹ ≤ 3·M + S₀`).
 **So the entire residual difficulty is the one inequality `P²(n) < 2·S₀`.**
 
-## 3. The abstract-P interface — modular discharge + fallback (cont. 85)
+## 3. The modular-closure interface — discharge + fallback (cont. 85, transition-parametric cont. 88, merged cont. 90)
 
-Use this; do not re-prove closure.  In `theories/SwrrSpec.v`:
+Use this; do not re-prove closure.  In `theories/SwrrSpec.v` there is now ONE
+closure primitive with several faces (cont. 90 merge):
 
-- **`credit_upper_bound_via_abstract_P`** — proven ONCE, `P_inv` universally
-  quantified (no axiom).  From a clean entry, any `P_inv` that is
-  **(a) sufficient** (`is_valid_cycle_entry s → P_inv s → at_most_one_near2S0 s`)
-  and **(b) discharged** (`reachable_in_cycle st_entry s → P_inv s`) gives
-  `c < 2·S₀` on every reachable state.
+- **`credit_upper_bound_via_transition`** (cont. 88) — the PRIMITIVE, proven ONCE,
+  generic over a "tick-like" transition `T` (preserves `wf` + cap + a per-step
+  preservation of `c<2·S₀` given `at_most_one_near2S0`).  Instantiated for the
+  abstract `tick` (`credit_upper_bound_tick_via_transition`) and the proto
+  move-to-front `tick_mtf` (`credit_upper_bound_mtf_via_transition`, `SwrrMtf.v`
+  §E; carries not even `order`).  Parametrised on the TRANSITION, not the static
+  order — `tick_mtf` is dynamic.  Compute-verified the substrate transfers (winner
+  = argmax `c+s`, recurrence) before refactoring.
+- **`credit_upper_bound_via_abstract_P`** — the single-state face, now a thin
+  COROLLARY of `credit_upper_bound_tick_via_transition` (cont. 90 merge; was a
+  standalone induction in cont. 85).  `P_inv` universally quantified (no axiom).
+  From a clean entry, any `P_inv` that is **(a) sufficient**
+  (`is_valid_cycle_entry s → P_inv s → at_most_one_near2S0 s`) and
+  **(b) discharged** (`reachable_in_cycle st_entry s → P_inv s`) gives `c < 2·S₀`
+  on every reachable state.  Bridges `reachable_in_cycle ↔ reachable_via tick`
+  (same inductive); sufficiency over `is_valid_cycle_entry` (any valid entry)
+  ⊇ the `reachable_via tick`-relative form the primitive needs.
+- **`credit_upper_bound_via_competitive`** (cont. 89) — the TRAJECTORY face:
+  discharges from achievability `opt ≤ S₀` (= `optimal_le_S0`) + competitive
+  `c < S₀ + opt`, NOT a single-state `P_inv`.  Exposes the obstruction in its §7.2
+  competitive-analysis form; trivial at `opt=S₀`, harder-than-goal at tight `opt`
+  (mapping interface, not a discharge).
 - **`credit_upper_bound_phantom_exists`** — the FALLBACK: if SOME interface-`P`
   exists, the bound holds.  One provably does — `P_inv := at_most_one_near2S0`
   (sufficiency trivial, discharge = the empirical Hypothesis).  So the bound
@@ -65,8 +83,10 @@ Use this; do not re-prove closure.  In `theories/SwrrSpec.v`:
   UNCONDITIONAL (Hypothesis-free) bound for ≤5-delegate cycles.
 
 **The open task, precisely:** exhibit a `P_inv` that is BOTH sufficient AND
-trajectory-dischargeable for `D ≥ 6`.  Plug it into
-`credit_upper_bound_via_abstract_P`; closure is then automatic.
+trajectory-dischargeable for `D ≥ 6`.  Plug it into any face of the primitive
+(`credit_upper_bound_via_abstract_P` for the abstract order, or directly
+`credit_upper_bound_mtf_via_transition` for the proto `tick_mtf`); closure is
+then automatic.  Difficulty is unchanged across faces — see §7.1/§7.2.
 
 ## 4. PROVEN-SUFFICIENT axiomatizations of P (each `axiom → bound` is a theorem)
 
@@ -148,6 +168,20 @@ near 2·S₀).  BUT its natural phantom (the credit-sorted list) is FALSE
 NOT under the credit-sorted invariant.  `min_stake_bound`/`min_stake_total`
 also live here (s_min realism, inert per §5).
 
+**cont. 88 — `tick_mtf` now instantiates the modular closure (axiom-free).**
+The credit-upper-bound closure is now PARAMETRIC on the transition
+(`SwrrSpec.credit_upper_bound_via_transition`), instantiated for both `tick`
+and `tick_mtf` (`credit_upper_bound_mtf_via_transition`, SwrrMtf.v §E).  The
+MTF substrate (winner = argmax `c+s`; state correspondence; wf/cap/total
+preservation) transfers because `tick_mtf`'s output is a PERMUTATION of the
+same per-tick credit map (`move_to_front_perm`); Compute-verified before
+refactoring.  This CONCRETISES the target to the proto rule and shares all
+infra — but the OPEN obligation is unchanged: a sufficient + trajectory-
+dischargeable `P_inv` for `reachable_via tick_mtf` (the SAME §7.1/§7.2 wall —
+no single-state invariant is tick_mtf-inductive).  So MTF is no longer "parked"
+at the closure level; it is parked at the `P_inv`-discharge level, exactly like
+`tick`.
+
 ### 7.1 cont. 86 — the recency route, exhausted by Compute (negative)
 
 Pushed the MTF recency angle three ways on the real `tick_mtf`; ALL fail (see
@@ -182,10 +216,19 @@ discrepancy of the density vector* (trajectory-free, hence CE3-immune), and
 bounding it `< 2·S0` becomes a static density question.  **The angle has a HOLE,
 caught by Compute before investing in a proof:**
 
-- **`optimal ≤ S0` for ANY density (clean, axiom-free, ELEMENTARY).**  A
-  schedule with `w_i(n) ≥ ⌈n·s_i/S0⌉ − 1` exists by EDF feasibility
-  (`Σ_i ⌈n·s_i/S0⌉ < n + D` ⟹ `Σ_i(⌈⌉−1) ≤ n`), and it gives `c_i ≤ S0`.  So
-  the achievable optimum is `≤ S0` — *with the right tie-break*.
+- **`optimal ≤ S0` for ANY density — BANKED axiom-free (cont. 87,
+  `optimal_le_S0` + state corollary `optimal_lag_le_total` in SwrrSpec.v §4.y†).**
+  A schedule with `w_i(n) ≥ ⌈n·s_i/S0⌉ − 1` exists by EDF feasibility
+  (`Σ_i ⌈n·s_i/S0⌉ < n + D` ⟹ `Σ_i(⌈⌉−1) ≤ n`, lemma `sum_tgt0_le_n`), and it
+  gives `c_i ≤ S0` (lemma `deadline_lag_le_S0`).  So the achievable optimum is
+  `≤ S0` — *with the right tie-break*.  Formalised as PER-HORIZON feasibility
+  (for each n, a one-win-per-step assignment summing to n with all lags ≤ S0
+  exists); cross-horizon schedule consistency is the standard EDF result, cited
+  not re-formalised.  `Print Assumptions optimal_le_S0` = Closed; carries no
+  `order`/Hypothesis (pure ceiling arithmetic).  This is a genuine sub-theorem
+  (NOT dead scaffolding): it pins the hierarchy below and is design-relevant
+  (an EDF tie-break gives a tight S0 bound).  It does NOT discharge the proto
+  rule (next bullet) — neither closes nor weakens F-02.
 - **max-deficit is NOT optimal.**  `Compute` on CE-OVER `[1,1,1,8,8,8]` S0=27:
   the real rule (MTF/max-deficit) reaches `c = 28 > 27 = S0`.  Since optimal
   `≤ S0`, max-deficit is strictly suboptimal.  (The early "7/7 MTF = brute
@@ -201,6 +244,19 @@ a *competitive-analysis* shape (greedy-excess-over-optimal), genuinely different
 from the dead local-invariant family, though it recurses back onto `P²` and is
 not obviously easier.  `optimal ≤ S0` is provable and design-relevant (an EDF
 tie-break would give a tight `S0` bound) but does NOT discharge the proto rule.
+
+**cont. 89 — the competitive form is now a banked INTERFACE (not a closure).**
+`credit_upper_bound_via_competitive` (SwrrSpec.v §4.y§) discharges `c < 2·S0`
+from (i) achievability `opt s ≤ total_stake s` (= `optimal_le_S0`'s content) and
+(ii) competitive `c < S0 + opt s`.  Axiom-free, transition-parametric.  It is a
+SECOND modular interface (sibling of `credit_upper_bound_via_abstract_P`), the
+trajectory/CE3-immune one — but it does NOT reduce difficulty: at `opt := S0`
+premise (ii) IS the goal (circular), and at a tight `opt` (< S0) premise (ii) is
+strictly stronger than the goal (and the proto credit really exceeds S0 — the
+28>27 Compute above), recursing onto `P²`.  So §8's characterization stands: the
+competitive form MAPS the residual into competitive-analysis shape (the live
+research target) without closing it.  Lands in the "harder-than-goal" column of
+§4, alongside the c+2s rung.
 
 ## 8. Net characterization
 

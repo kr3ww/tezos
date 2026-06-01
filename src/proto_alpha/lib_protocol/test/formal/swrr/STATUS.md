@@ -13,8 +13,9 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 86 (2026-05-31). HEAD `cc836215de`; origin synced only to
-cont. 67 `db113e2c9d` (cont. 68–86 committed locally, NOT pushed).**
+**Live state — cont. 90 (2026-06-01). cont. 87–90 squashed into ONE commit on
+top of cont. 86 `acbbbf6fe9`; origin synced only to cont. 67 `db113e2c9d`
+(cont. 68–90 local, NOT pushed).**
 Spec `SWRRSpec.tex` v0.1 (standalone). 5 theories GREEN
 (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `StaticInsufficiency`, `SwrrExtraction`);
 every result `Print Assumptions`-Closed, `Check` carries only `order`.
@@ -28,6 +29,32 @@ current-state snapshot only.
   `c+s ≥ 2·S0`). Closed modularly via `credit_upper_bound_via_abstract_P`
   (cont. 85): ANY `P_inv` that is SUFFICIENT (`→ at_most_one_near2S0`) and
   DISCHARGED on the trajectory yields the bound.
+  - **Single closure primitive (cont. 88 + merge cont. 90).**
+    `credit_upper_bound_via_transition` (SwrrSpec.v §4.y‡) proves the closure
+    ONCE over an abstract "tick-like" transition `T` (preserves wf + cap; per-step preservation given
+    `at_most_one_near2S0`), instantiated for BOTH `tick`
+    (`credit_upper_bound_tick_via_transition`) and the proto move-to-front rule
+    `tick_mtf` (`credit_upper_bound_mtf_via_transition`, SwrrMtf.v §E — empirical
+    ceiling 1.23·S0). The MTF lemmas (winner = argmax `c+s`, state
+    correspondence, wf/cap/total preservation) follow from `tick_mtf`'s output
+    being a PERMUTATION of the same per-tick credit map. All axiom-free;
+    Compute-verified the substrate transfers before refactoring. Concretises the
+    target + shares infra; does NOT lower the D≥6 discharge difficulty
+    (`P_inv` for `reachable_via tick_mtf` = same trajectory wall, §7.1/§7.2).
+    **Merge (cont. 90):** the cont. 85 single-state `credit_upper_bound_via_abstract_P`
+    (+ `phantom_exists`, `at_D5`) is now a thin COROLLARY of
+    `credit_upper_bound_tick_via_transition` (via `reachable_in_cycle ↔
+    reachable_via tick` bridges) — the abstract single-state interface IS the
+    `tick` instance, so the duplicate induction is removed. One closure
+    primitive, three faces: tick, tick_mtf, competitive.
+  - **Competitive-suboptimality interface (cont. 89).**
+    `credit_upper_bound_via_competitive` (SwrrSpec.v §4.y§): a 2nd modular
+    interface discharging `c < 2·S0` from a TRAJECTORY/competitive premise
+    (achievability `opt ≤ S0` [= `optimal_le_S0`] + competitive `c < S0 + opt`),
+    NOT a single-state `P_inv`. Exposes the obstruction in its real (§7.2)
+    competitive-analysis form. Axiom-free, but does NOT lower difficulty
+    (trivial at `opt=S0`, harder-than-goal at tight `opt`) — a mapping interface,
+    not a discharge.
   - **D ≤ 5: UNCONDITIONAL** (`credit_upper_bound_at_D5`, via
     `at_most_one_near2S0_at_D5` — sum-zero + `max_stake_third`).
   - **D ≥ 6: the SOLE open obligation.** Exhibit a trajectory-dischargeable
@@ -35,6 +62,21 @@ current-state snapshot only.
     empirically-validated F-02 Hypothesis `at_most_one_near2S0_inv` (behind the
     `credit_upper_bound_phantom_exists` fallback). Research-grade (~25–40%); a
     weaker uniform `M < c·S0` (any c<2) also closes it.
+  - **Assumption audit (cont. 90, `Print Assumptions` + `Check`).** Whole chain
+    has ZERO global axioms, ZERO `Admitted`/`admit` — all 15 results report
+    `Closed under the global context`. The sole assumption (F-02
+    `at_most_one_near2S0` on valid entries) is NOT an axiom: it is an explicit
+    `∀`-bound, caller-supplied PREMISE, confined to `credit_bound`,
+    `credit_upper_bound`, `credit_upper_bound_via_phantom` (the latter's premise
+    is the stronger `_2s` rung). `Print Assumptions` alone reports these "Closed"
+    too (the Section `Hypothesis` discharges into the TYPE on `End`); `Check`
+    surfaces the carried premise — see [[feedback-print-assumptions-section-pitfall]].
+    - **Fully unconditional (no F-02 premise at all):** `credit_lower_bound`,
+      `credit_upper_bound_at_D5` (D≤5), `optimal_le_S0`, `optimal_lag_le_total`.
+    - **Closure interfaces carry no F-02 premise** (obligation relocated to their
+      explicit `P_inv`/`opt` args): `credit_upper_bound_via_transition`,
+      `..._tick_via_transition`, `..._mtf_via_transition` (SwrrMtf.v; carries not
+      even `order`), `..._via_abstract_P`, `..._phantom_exists`, `..._via_competitive`.
 
 **Open research front (F-02).** Machine-checked that the per-tick closure is
 EQUIVALENT to `at_most_one_near2S0` (`max_credit_step_iff_at_most_one`, cont.
@@ -46,6 +88,16 @@ new sufficient candidate `P¹+P² < 3·S0` — TRUE with margin on the real mode
 whole-profile potential). **Read `notes/P_CHARACTERIZATION.md` FIRST** (proof-
 backed map: sufficient axioms §4, DEAD routes §5, substrate §6); chronicle in
 `notes/DYNAMICAL_ATTACK.md`; full record `notes/F02_explanation_fr.md`.
+
+**Positive optimality fact (cont. 87, BANKED axiom-free).** `optimal_le_S0`
+(SwrrSpec.v §4.y†) + state corollary `optimal_lag_le_total`: for ANY valid
+density there is a win-count schedule keeping every credit `c_i ≤ S0` (EDF
+deadline targets `w_i ≥ ⌈n·s_i/S0⌉−1`; feasibility `Σ(⌈⌉−1) ≤ n` +
+deadline⟹lag). Pins the hierarchy `optimal ≤ S0 < proto ~1.23·S0 < abstract
+2·S0` — the `2·S0` ceiling is a worst-TIE-BREAK artifact. Per-horizon
+feasibility (cross-horizon EDF consistency cited, not re-formalised); does NOT
+discharge the proto rule (max-deficit reaches `28>27` on `[1;1;1;8;8;8]`,
+S0=27), so neither closes nor weakens F-02. See `P_CHARACTERIZATION.md §7.2`.
 
 **Other proven theorems (axiom-free).** `orbit_periodic_at_total_stake` (F-06),
 `nemkovych_structural_relation` (`c_i(n) = n·s_i − w_i·S0`), the M-drift

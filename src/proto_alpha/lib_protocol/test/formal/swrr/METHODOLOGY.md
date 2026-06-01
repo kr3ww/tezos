@@ -70,6 +70,59 @@ for a cycle (regardless of how), the rest of the precomputation is
 deterministic. The proto's `≺_𝒟` is fixed within a cycle by its initial
 `stakes_pk` ordering at `select_bakers_at_cycle_end`'s entry.
 
+## Credit-bound closure architecture (transition-parametric)
+
+The credit upper bound (`c < 2·S0`, Lemma 3.1) is the project's hard
+research front (F-02). Its closure is structured as a **single
+transition-parametric primitive with several discharge faces** — the
+proof-side counterpart to the tie-break-oracle discipline above.
+
+**Why parametric on the transition, not the order.** The spec keeps `≺_𝒟`
+an abstract STATIC total order, so the worst-order bound is `2·S0`. But the
+proto's actual tie-break is move-to-front — DYNAMIC (recency-based), and no
+static order expresses it. So rather than parametrise the bound over the
+order, we parametrise the *closure proof* over the TRANSITION itself.
+
+- **The primitive** — `credit_upper_bound_via_transition`
+  (`theories/SwrrSpec.v` §4.y‡) proves `c < 2·S0` ONCE for any "tick-like"
+  transition `T` satisfying an interface: `T` preserves `wf_state` and
+  `max_stake_third_bound`, and admits a per-step preservation of `c < 2·S0`
+  given `at_most_one_near2S0`. The per-step lemma depends ONLY on the winner
+  being the argmax of augmented credit `c+s` — the credit dynamics are
+  identical across tie-breaks; only the winner *selection* and list
+  *reordering* differ.
+- **Two transition instances** —
+  - `tick` (abstract static order) → `credit_upper_bound_tick_via_transition`.
+  - `tick_mtf` (proto move-to-front, `theories/SwrrMtf.v` §E) →
+    `credit_upper_bound_mtf_via_transition`. The interface lemmas transfer
+    because `tick_mtf`'s output is a PERMUTATION of the same per-tick credit
+    map (`move_to_front` only reorders): `In`, `total_stake`, the cap, the
+    state correspondence, and the winner-is-argmax property are all
+    permutation-invariant. **Verified by `Compute` on the real `tick_mtf`
+    before refactoring** (winner = argmax `c+s`, recurrence
+    `M' = max(P¹−S0,P²)`) per the verify-before-proving discipline.
+- **Three discharge faces** of the same primitive, each exposing the open
+  D≥6 obligation in a different but equivalent form:
+  - `credit_upper_bound_via_abstract_P` — single-state `P_inv` (cont. 90: now
+    a thin corollary of the `tick` instance, via `reachable_in_cycle ↔
+    reachable_via tick`).
+  - `credit_upper_bound_mtf_via_transition` — the proto rule directly.
+  - `credit_upper_bound_via_competitive` — a trajectory/competitive-analysis
+    premise (`opt ≤ S0` + `c < S0 + opt`), the CE3-immune shape.
+
+**Methodological lesson (apparatus-promotable).** When the spec keeps an
+abstract choice (here, the order) but the proto's realisation is *dynamic*
+and cannot instantiate that abstraction, prove the property over the
+TRANSITION (a behavioural interface: state-invariant preservation + the one
+structural fact the proof actually uses) rather than over the abstraction.
+The spec's worst case and the proto's real rule then share a single closure;
+the discharge difficulty is unchanged across instances (here, the F-02
+trajectory wall is identical for `tick` and `tick_mtf` — see
+`notes/P_CHARACTERIZATION.md` §7.1/§7.2), but the *target* and *relevance*
+are concretised to the real proto rule (empirical ceiling 1.23·S0).
+Compute-verify that the substrate transfers to the dynamic transition before
+refactoring.
+
 ## Composition boundary
 
 SWRR consumes from the staking subsystem:
@@ -139,42 +192,45 @@ Required 7 links. Update as the project builds out.
 
 - [x] `theories/` with Rocq spec
 - [x] `extraction/` mapping spec to OCaml/Zarith
-- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across
-      `theories/`.  `Print Assumptions` reports "Closed under the global
-      context" for all eleven named headline theorems:
-      `SwrrSpec.v` carries `P1_proportionality`, `P2_determinism`,
-      `P3_dispersion`, `P4_conservation`, `nemkovych_structural_relation`;
-      `DeltaInv.v` carries `credit_bound_discharged` (Phase 10
-      closed-form discharge of SwrrSpec.v's `Hypothesis credit_bound`),
-      `credit_bound_discharged_via_threshold` (Phase 11.5 alternative
-      surface), `at_most_one_above_threshold_globally_iff_at_most_zero_
-      case_T` (Phase 12 iff equivalence),
-      `at_most_zero_case_T_globally_via_threshold` (Phase 11.4),
-      `at_most_zero_case_T_globally_implies_at_most_one` (Phase 12
-      reverse direction), `credit_strict_lower` (§ 9.6 uniform-D
-      axiomfree clause-3 closure under `no_zero_stakes_at`).
-      Research-grade Section `Hypothesis` declarations remain as
-      explicit theorem preconditions (acceptable per
-      `~/.claude/skills/formal-apparatus/docs/methodology.md` §CMBT
-      completeness chain item 3): `credit_bound` (F-02, uniform-D,
-      replacing the retired narrow form 2026-05-24 cont. 41) and
-      `no_consecutive_repeats` (F-03), both in `SwrrSpec.v`.  Both
-      documented in `findings/DIVERGENCE_FINDINGS.md` (§F-02, §F-03)
-      with empirical validation.  The earlier R-02
-      `sigma_csq_sublevel_set` (in `PhiABound.v`) and F-05 path 1
-      `stride_inv_winner_loser_residual` (in `StrideInv.v`)
-      Hypotheses + their gated theorem chains were removed in cont. 44
-      (PhiABound.v renamed to SwrrInfra.v after 80% content cleanup;
-      StrideInv.v deleted entirely); see §R-02 §Disposition and
-      §F-05 path 1 retirement.
-- [x] `test/` with conformance harness — `test/test_swrr_proto_conformance.ml`
-      runs 19 Alcotest scenarios (TC_S1 pure-model smoke + TC_C1 v0/v1/v2/v3
-      multi-cycle round-trip + TC_C3..TC_C13 closing Tier-1/Tier-2/Tier-3
-      MUST-cover + Tier-4 row 3 + TC_F02 + TC_F02b) via live
-      `Block.alpha_context` integration.  Pre-lock policy-mandated coverage
-      requirement satisfied for Tier 1–3 (all rows closed cont. 47-59);
-      Tier 4 partial (1/3 covered).  Suite GREEN at 19 tests / 0.362s
-      (last verified cont. 62).
+- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across the 5
+      ACTIVE theories (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`,
+      `StaticInsufficiency`, `SwrrExtraction`).  `Print Assumptions` reports
+      "Closed under the global context" for every named theorem — full
+      breakdown in `STATUS.md` §"Assumption audit (cont. 90)".  The SOLE
+      assumption — F-02 `at_most_one_near2S0` on valid entries — is a
+      research-grade Section `Hypothesis at_most_one_near2S0_inv`
+      (`SwrrSpec.v`); on `End` it discharges into the *type* of
+      `credit_bound` / `credit_upper_bound` / `credit_upper_bound_via_phantom`
+      as an explicit ∀-bound, caller-supplied PREMISE — NOT a global axiom
+      (acceptable per `~/.claude/skills/formal-apparatus/docs/methodology.md`
+      §CMBT completeness chain item 3; documented in
+      `findings/DIVERGENCE_FINDINGS.md` §F-02 with 5-layer empirical
+      validation).  `no_consecutive_repeats` (F-03) is the second such
+      Hypothesis.  Headline AXIOM-FREE theorems (carry no F-02 premise):
+      `P1_proportionality`, `P2_determinism`, `P3_dispersion`,
+      `P4_conservation`, `nemkovych_structural_relation`, `credit_lower_bound`,
+      the credit-bound closure primitive `credit_upper_bound_via_transition`
+      with its `tick` / `tick_mtf` instances and the abstract-P / competitive
+      faces, and `optimal_le_S0` (achievable optimum ≤ S0);
+      `credit_upper_bound_at_D5` is fully unconditional for D≤5.  The former
+      `DeltaInv.v` discharge chain (Phases 1–12, `credit_bound_discharged`,
+      `credit_strict_lower`, the threshold-surface iff) was SUPERSEDED by the
+      2·S0 rewrite (cont. 41+) and the transition-parametric closure;
+      `DeltaInv_legacy.v` is unbuilt history (cont. 66).  The earlier R-02
+      `sigma_csq_sublevel_set` (PhiABound.v) and F-05 path 1
+      `stride_inv_winner_loser_residual` (StrideInv.v) Hypotheses + gated
+      chains were removed cont. 44.
+- [x] `test/` with a model↔proto differential conformance check —
+      `test/test_swrr_proto_conformance.ml` runs 19 Alcotest scenarios (TC_S1
+      pure-model smoke + TC_C1 v0/v1/v2/v3 multi-cycle round-trip +
+      TC_C3..TC_C13 closing Tier-1/Tier-2/Tier-3 MUST-cover + Tier-4 row 3 +
+      TC_F02 + TC_F02b), each differencing the extracted model against live
+      `proto_alpha` via `Block.alpha_context`.  Pre-lock policy-mandated
+      coverage satisfied for Tier 1–3 (all rows closed cont. 47–59); Tier 4
+      partial (1/3 covered).  Suite GREEN at 19 tests / 0.362s (last run
+      cont. 62; unaffected by the cont. 87–90 work, which adds only axiom-free
+      `theories/` lemmas and touches neither the extracted model nor
+      `SwrrExtraction.v`).
 - [x] `test_helpers/coverage_probe.ml` (7-dim tuple)
 - [x] `findings/` with both audit docs (`DIVERGENCE_FINDINGS.md`,
       `UNCOVERED_EDGE_CASES.md`)

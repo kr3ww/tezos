@@ -1969,10 +1969,397 @@ Proof.
   rewrite (tick_preserves_length s1 w s2 Htick). exact IH.
 Qed.
 
-(* Generic closure: from a CLEAN entry, ANY sufficient + trajectory-discharged
-   [P_inv] yields [c < 2·S0] on every reachable state.  AXIOM-FREE; [P_inv] is
-   universally quantified, so no Hypothesis is introduced — the difficulty is
-   relocated entirely into the two explicit obligations on [P_inv]. *)
+(* [credit_upper_bound_via_abstract_P] (the single-state-P interface) and its
+   [credit_upper_bound_phantom_exists] / [credit_upper_bound_at_D5] corollaries
+   are now defined BELOW (§4.y* after [credit_upper_bound_tick_via_transition],
+   merged cont. 90) as thin corollaries of the transition-parametric closure
+   instantiated at [tick] — the abstract single-state interface IS the [tick]
+   instance of [credit_upper_bound_via_transition]. *)
+
+(* =========================================================================
+   § 4.y† — Achievable optimum: [optimal_le_S0] (cont. 87).
+
+   POSITIVE companion to the abstract-P frame.  The [2·S0] ceiling is the
+   worst-TIE-BREAK artifact, not an intrinsic limit of the density: for ANY
+   valid stake density there EXISTS a win-count schedule keeping every credit
+   [c_i = n·s_i − w_i·S0  ≤  S0]  (cf. [nemkovych_structural_relation]: from a
+   clean entry [c_i(n) = n·s_i − w_i(n)·S0]).  This pins the hierarchy
+
+       optimal ≤ S0  <  proto max-deficit/MTF ~1.23·S0  <  abstract order 2·S0
+
+   (notes/P_CHARACTERIZATION.md §7.2).  The bound is achieved by the EDF
+   deadline schedule: assign delegate i at least [⌈n·s_i/S0⌉ − 1] wins.  Two
+   elementary facts:
+     (1) FEASIBILITY — the deadline targets never over-subscribe the n steps:
+         [Σ_i (⌈n·s_i/S0⌉ − 1) ≤ n]  (since [Σ_i ⌈n·s_i/S0⌉ < n + D]).
+     (2) DEADLINE ⟹ LAG — meeting a delegate's deadline keeps its lag ≤ S0:
+         [w ≥ ⌈n·s/S0⌉ − 1  ⟹  n·s − w·S0 ≤ S0].
+   AXIOM-FREE, no order/recurrence — pure ceiling arithmetic.
+
+   SCOPE (honest).  [optimal_le_S0] is a PER-HORIZON feasibility statement
+   (for each n, a one-win-per-step assignment summing to n with all lags ≤ S0
+   exists); the cross-horizon CONSISTENCY of a single schedule is the standard
+   EDF/Bresenham result, cited not re-formalized.  It does NOT discharge the
+   proto rule (max-deficit is provably SUBOPTIMAL: on [1;1;1;8;8;8], S0=27 it
+   reaches c=28>27=S0 — Compute, §7.2), so it neither closes nor weakens F-02;
+   it banks the design-relevant fact that an EDF tie-break would give a tight
+   S0 bound, and frames the residual as competitive suboptimality (§ 4.y‡). *)
+
+(* [⌈a/b⌉] for [b>0] via the floor identity. *)
+Definition zceil (a b : Z) : Z := (a + b - 1) / b.
+
+(* The EDF deadline target (clamped ≥ 0): min wins delegate of stake [s] needs
+   by step [n] to keep its lag ≤ S0. *)
+Definition tgt0 (n s S0 : Z) : Z := Z.max 0 (zceil (n * s) S0 - 1).
+
+(* Sum of a list of Z (stakes or win-counts). *)
+Definition zsum (xs : list Z) : Z := fold_right Z.add 0 xs.
+Definition sum_tgt0 (n S0 : Z) (ss : list Z) : Z :=
+  fold_right (fun s acc => tgt0 n s S0 + acc) 0 ss.
+
+(* The EDF schedule: deadline targets, leftover slack dumped on the first
+   delegate (keeps every win-count ≥ its target, so every lag ≤ S0). *)
+Definition edf_schedule (n S0 : Z) (ss : list Z) : list Z :=
+  match ss with
+  | [] => []
+  | s0 :: rest =>
+      (tgt0 n s0 S0 + (n - sum_tgt0 n S0 ss)) :: map (fun s => tgt0 n s S0) rest
+  end.
+
+(* (2) DEADLINE ⟹ LAG, per delegate. *)
+Lemma deadline_lag_le_S0 : forall n s S0 w,
+  0 <= n -> 0 <= s -> 0 < S0 -> tgt0 n s S0 <= w ->
+  n * s - w * S0 <= S0.
+Proof.
+  intros n s S0 w Hn Hs HS0 Hw. unfold tgt0, zceil in *.
+  pose proof (Z.div_mod (n*s + S0 - 1) S0 ltac:(lia)) as Hdm.
+  pose proof (Z.mod_pos_bound (n*s + S0 - 1) S0 HS0) as Hmod.
+  set (q := (n*s + S0 - 1)/S0) in *.
+  assert (Hq : S0 * q >= n * s) by nia.
+  nia.
+Qed.
+
+(* per-element feasibility kernel: [S0 · tgt0 ≤ n·s]. *)
+Lemma tgt0_mul_le : forall n s S0,
+  0 <= n -> 0 <= s -> 0 < S0 -> S0 * tgt0 n s S0 <= n * s.
+Proof.
+  intros n s S0 Hn Hs HS0. unfold tgt0, zceil.
+  destruct (Z.max_spec 0 ((n*s + S0 - 1)/S0 - 1)) as [[Hlt He]|[Hge He]];
+    rewrite He.
+  - pose proof (Z.mul_div_le (n*s + S0 - 1) S0 HS0) as Hd. nia.
+  - nia.
+Qed.
+
+Lemma sum_tgt0_mul_le : forall ss n S0,
+  0 <= n -> 0 < S0 -> Forall (fun s => 0 <= s) ss ->
+  S0 * sum_tgt0 n S0 ss <= n * zsum ss.
+Proof.
+  intros ss n S0 Hn HS0 Hpos.
+  induction ss as [|s r IH].
+  - cbn. lia.
+  - change (sum_tgt0 n S0 (s :: r)) with (tgt0 n s S0 + sum_tgt0 n S0 r).
+    change (zsum (s :: r)) with (s + zsum r).
+    pose proof (tgt0_mul_le n s S0 Hn (Forall_inv Hpos) HS0) as Hel.
+    specialize (IH (Forall_inv_tail Hpos)). nia.
+Qed.
+
+(* (1) FEASIBILITY: deadline targets sum to ≤ n when stakes sum to S0. *)
+Lemma sum_tgt0_le_n : forall ss n S0,
+  0 <= n -> 0 < S0 -> Forall (fun s => 0 <= s) ss ->
+  zsum ss = S0 ->
+  sum_tgt0 n S0 ss <= n.
+Proof.
+  intros ss n S0 Hn HS0 Hpos Hsum.
+  pose proof (sum_tgt0_mul_le ss n S0 Hn HS0 Hpos) as H.
+  rewrite Hsum in H. nia.
+Qed.
+
+Lemma zsum_map_tgt0 : forall n S0 xs,
+  zsum (map (fun s => tgt0 n s S0) xs) = sum_tgt0 n S0 xs.
+Proof.
+  intros n S0 xs. induction xs as [|s r IH]; [reflexivity|].
+  change (zsum (map (fun s => tgt0 n s S0) (s :: r)))
+    with (tgt0 n s S0 + zsum (map (fun s => tgt0 n s S0) r)).
+  change (sum_tgt0 n S0 (s :: r)) with (tgt0 n s S0 + sum_tgt0 n S0 r).
+  rewrite IH. reflexivity.
+Qed.
+
+Lemma Forall2_map_tgt0 : forall n S0 r,
+  0 <= n -> 0 < S0 -> Forall (fun s => 0 <= s) r ->
+  Forall2 (fun s w => n * s - w * S0 <= S0) r (map (fun s => tgt0 n s S0) r).
+Proof.
+  intros n S0 r Hn HS0. induction r as [|s t IH]; intros Hpos.
+  - constructor.
+  - cbn [map]. constructor.
+    + apply (deadline_lag_le_S0 n s S0 (tgt0 n s S0) Hn (Forall_inv Hpos) HS0). lia.
+    + apply IH. exact (Forall_inv_tail Hpos).
+Qed.
+
+(* MAIN — for any valid density [ss] (stakes ≥ 0 summing to [S0]) and horizon
+   [n], there is a win-count schedule [ws] (one win per step: [Σ ws = n],
+   non-negative) keeping every lag [n·s_i − w_i·S0 ≤ S0].  AXIOM-FREE. *)
+Theorem optimal_le_S0 :
+  forall (ss : list Z) (S0 n : Z),
+  0 <= n -> 0 < S0 -> Forall (fun s => 0 <= s) ss -> zsum ss = S0 ->
+  exists ws : list Z,
+    length ws = length ss
+    /\ zsum ws = n
+    /\ Forall (fun w => 0 <= w) ws
+    /\ Forall2 (fun s w => n * s - w * S0 <= S0) ss ws.
+Proof.
+  intros ss S0 n Hn HS0 Hpos Hsum.
+  pose proof (sum_tgt0_le_n ss n S0 Hn HS0 Hpos Hsum) as Hfeas.
+  destruct ss as [|s0 rest] eqn:Hss.
+  - cbn in Hsum. lia.
+  - assert (Hslack : 0 <= n - sum_tgt0 n S0 (s0 :: rest)) by lia.
+    exists (edf_schedule n S0 (s0 :: rest)).
+    pose proof (Forall_inv Hpos) as Hs0.
+    pose proof (Forall_inv_tail Hpos) as Hrest.
+    unfold edf_schedule.
+    repeat split.
+    + cbn [length map]. rewrite length_map. reflexivity.
+    + change (zsum
+                ((tgt0 n s0 S0 + (n - sum_tgt0 n S0 (s0 :: rest)))
+                   :: map (fun s => tgt0 n s S0) rest))
+        with (tgt0 n s0 S0 + (n - sum_tgt0 n S0 (s0 :: rest))
+              + zsum (map (fun s => tgt0 n s S0) rest)).
+      rewrite zsum_map_tgt0.
+      change (sum_tgt0 n S0 (s0 :: rest)) with (tgt0 n s0 S0 + sum_tgt0 n S0 rest).
+      lia.
+    + constructor.
+      * unfold tgt0. pose proof (Z.le_max_l 0 (zceil (n*s0) S0 - 1)). lia.
+      * apply Forall_map. apply Forall_forall. intros s Hin.
+        unfold tgt0. pose proof (Z.le_max_l 0 (zceil (n*s) S0 - 1)). lia.
+    + constructor.
+      * apply (deadline_lag_le_S0 n s0 S0
+                 (tgt0 n s0 S0 + (n - sum_tgt0 n S0 (s0 :: rest))) Hn Hs0 HS0).
+        lia.
+      * apply Forall2_map_tgt0; assumption.
+Qed.
+
+(* Bridges to the state representation. *)
+Lemma zsum_map_d_stake : forall st, zsum (map d_stake st) = total_stake st.
+Proof.
+  intro st. unfold total_stake.
+  assert (H : forall l a, fold_left (fun acc d => acc + d_stake d) l a
+                = a + zsum (map d_stake l)).
+  { induction l as [|d r IH]; intro a; [cbn; lia|].
+    cbn [fold_left map].
+    change (zsum (d_stake d :: map d_stake r))
+      with (d_stake d + zsum (map d_stake r)).
+    rewrite IH. lia. }
+  rewrite (H st 0). lia.
+Qed.
+
+Lemma Forall2_map_l_conv :
+  forall (Rel : Z -> Z -> Prop) (st : state) ws,
+  Forall2 Rel (map d_stake st) ws ->
+  Forall2 (fun d w => Rel (d_stake d) w) st ws.
+Proof.
+  intros Rel st. induction st as [|d r IH]; intros ws H.
+  - inversion H; subst. constructor.
+  - cbn [map] in H. inversion H as [|x y l1 l2 Hxy Hrest]; subst.
+    constructor; [exact Hxy | apply IH; exact Hrest].
+Qed.
+
+(* STATE-LEVEL corollary: for any wf state and horizon [n] there is a
+   win-count schedule keeping every credit [n·s_i − w_i·S0 ≤ total_stake]. *)
+Corollary optimal_lag_le_total : forall st n,
+  wf_state st -> 0 <= n ->
+  exists ws : list Z,
+    length ws = length st
+    /\ zsum ws = n
+    /\ Forall (fun w => 0 <= w) ws
+    /\ Forall2 (fun d w =>
+         n * d_stake d - w * total_stake st <= total_stake st) st ws.
+Proof.
+  intros st n [Hstk [_ Hpos]] Hn.
+  assert (HposL : 0 < total_stake st) by lia.
+  assert (Hmap : Forall (fun s => 0 <= s) (map d_stake st)).
+  { apply Forall_map. apply Forall_forall. intros d Hin.
+    rewrite Forall_forall in Hstk. apply (Hstk d Hin). }
+  pose proof (optimal_le_S0 (map d_stake st) (total_stake st) n Hn HposL Hmap
+                (zsum_map_d_stake st)) as Hx.
+  destruct Hx as [ws [Hlen [Hsum [Hnn Hf2]]]].
+  exists ws. repeat split.
+  - rewrite Hlen. apply length_map.
+  - exact Hsum.
+  - exact Hnn.
+  - apply (Forall2_map_l_conv
+             (fun s w => n * s - w * total_stake st <= total_stake st)).
+    exact Hf2.
+Qed.
+
+(* =========================================================================
+   § 4.y‡ — Transition-parametric closure (cont. 88).
+
+   [credit_upper_bound] is closed by ANY "tick-like" transition [T] together
+   with a sufficient + discharged [P_inv].  The closure is proven ONCE here,
+   generic in [T], and instantiated for [tick] (the abstract-order rule, below)
+   and for [tick_mtf] (the proto move-to-front rule, in SwrrMtf.v).
+
+   THE INTERFACE T must satisfy: preserve [wf_state] and [max_stake_third_bound],
+   and a per-step preservation of [c < 2·S0] given [at_most_one_near2S0].  That
+   per-step lemma ([credit_upper_step_wf]) depends ONLY on the winner being the
+   argmax of augmented credit [c+s] (the credit dynamics are identical across
+   tie-breaks) — so it transfers verbatim to [tick_mtf].  This was confirmed by
+   Compute on the real [tick_mtf] before refactoring (winner = argmax [c+s];
+   recurrence [M'=max(P¹−S0,P²)] holds; notes/P_CHARACTERIZATION.md §6).
+
+   NB: we parametrise on the TRANSITION, not on the static [order] — [tick_mtf]
+   is DYNAMIC (recency-based) and cannot instantiate a static order.  This
+   CONCRETISES the target to the proto rule (empirical ceiling 1.23·S0) and
+   shares the modular infrastructure; it does NOT lower the discharge
+   difficulty — §7.1/§7.2 show the obstruction is the same trajectory wall
+   under [tick_mtf]. *)
+
+(* Generic reachability under an arbitrary transition. *)
+Inductive reachable_via (T : state -> option (delegate * state))
+    (st_entry : state) : state -> Prop :=
+  | rv_self : reachable_via T st_entry st_entry
+  | rv_step : forall st w st',
+      reachable_via T st_entry st ->
+      T st = Some (w, st') ->
+      reachable_via T st_entry st'.
+
+(* [credit_upper_step] restated to take [wf_state] directly (it never uses the
+   cap), so it slots into the transition interface. Same proof as
+   [credit_upper_step] modulo the entry hypothesis. *)
+Lemma credit_upper_step_wf : forall st w st',
+  wf_state st ->
+  at_most_one_near2S0 st ->
+  tick st = Some (w, st') ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st ->
+  Forall (fun d => d_credit d < 2 * total_stake st') st'.
+Proof.
+  intros st w st' Hwf Hamo Htick Hupper.
+  pose proof (tick_preserves_total_stake st w st' Htick) as Htot.
+  pose proof Hwf as Hwf2. destruct Hwf2 as [Hnn _].
+  rewrite Forall_forall in Hupper |- *. intros d' Hd'. rewrite Htot.
+  destruct (tick_state_correspondence st w st' d' Htick Hd')
+    as [d_old [Hin_old [_ [_ Hcred]]]].
+  pose proof (Hupper d_old Hin_old) as Hc_old.
+  pose proof (in_stake_le_total_stake st d_old Hnn Hin_old) as Hs_le.
+  rewrite Hcred.
+  destruct (Nat.eqb (d_id d_old) w) eqn:Hdw.
+  - lia.
+  - destruct (Z_lt_le_dec (d_credit d_old + d_stake d_old) (2 * total_stake st))
+      as [Hlt | Hge].
+    + lia.
+    + exfalso.
+      destruct (tick_winner_in_state st w st' Htick) as [d_w [Hdw_in Hdw_id]].
+      pose proof (tick_winner_increment_ge st w st' Hwf Htick d_w Hdw_in Hdw_id
+                    d_old Hin_old) as Hwge.
+      assert (Hdw_near : 2 * total_stake st <= d_credit d_w + d_stake d_w) by lia.
+      pose proof (Hamo d_old d_w Hin_old Hdw_in Hge Hdw_near) as Hid_eq.
+      apply Nat.eqb_neq in Hdw. apply Hdw. rewrite Hid_eq. exact Hdw_id.
+Qed.
+
+(* [tick] preserves the stake cap (stakes and total_stake are preserved). *)
+Lemma tick_preserves_max_stake_third : forall st w st',
+  max_stake_third_bound st -> tick st = Some (w, st') ->
+  max_stake_third_bound st'.
+Proof.
+  intros st w st' Hmst Htick. unfold max_stake_third_bound in *.
+  rewrite Forall_forall in Hmst |- *. intros d' Hd'.
+  destruct (tick_state_correspondence st w st' d' Htick Hd')
+    as [d_old [Hin [_ [Hstake _]]]].
+  rewrite Hstake. rewrite (tick_preserves_total_stake st w st' Htick).
+  exact (Hmst d_old Hin).
+Qed.
+
+(* The closure, proven ONCE, generic in the transition [T]. *)
+Theorem credit_upper_bound_via_transition :
+  forall (T : state -> option (delegate * state)) (P_inv : state -> Prop) st_entry,
+  (* interface: T preserves wf, the cap, and the bound (given at-most-one). *)
+  (forall st w st', wf_state st -> T st = Some (w, st') -> wf_state st') ->
+  (forall st w st', max_stake_third_bound st -> T st = Some (w, st') ->
+     max_stake_third_bound st') ->
+  (forall st w st', wf_state st -> max_stake_third_bound st ->
+     at_most_one_near2S0 st -> T st = Some (w, st') ->
+     Forall (fun d => d_credit d < 2 * total_stake st) st ->
+     Forall (fun d => d_credit d < 2 * total_stake st') st') ->
+  (* clean entry *)
+  wf_state st_entry ->
+  max_stake_third_bound st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (* P_inv: sufficient + discharged along the T-trajectory *)
+  (forall s, reachable_via T st_entry s -> P_inv s -> at_most_one_near2S0 s) ->
+  (forall s, reachable_via T st_entry s -> P_inv s) ->
+  forall st, reachable_via T st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros T P_inv st_entry HT_wf HT_cap HT_step Hwf0 Hcap0 Hclean Hsuff Hdis.
+  assert (Hpres : forall st, reachable_via T st_entry st ->
+            wf_state st /\ max_stake_third_bound st
+            /\ Forall (fun d => d_credit d < 2 * total_stake st) st).
+  { intros st Hr. induction Hr as [| s1 w s2 Hr IH Hstep'].
+    - split; [exact Hwf0|]. split; [exact Hcap0|].
+      apply Forall_forall. intros d Hd. rewrite (Hclean d Hd).
+      destruct Hwf0 as [_ [_ Hpos]]. lia.
+    - destruct IH as [Hwf1 [Hcap1 Hb1]].
+      split; [exact (HT_wf s1 w s2 Hwf1 Hstep')|].
+      split; [exact (HT_cap s1 w s2 Hcap1 Hstep')|].
+      exact (HT_step s1 w s2 Hwf1 Hcap1 (Hsuff s1 Hr (Hdis s1 Hr)) Hstep' Hb1). }
+  intros st Hr. exact (proj2 (proj2 (Hpres st Hr))).
+Qed.
+
+(* INSTANTIATION 1 — the abstract-order [tick] (worst-tie-break ceiling 2·S0). *)
+Corollary credit_upper_bound_tick_via_transition :
+  forall (P_inv : state -> Prop) st_entry,
+  wf_state st_entry ->
+  max_stake_third_bound st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (forall s, reachable_via tick st_entry s -> P_inv s -> at_most_one_near2S0 s) ->
+  (forall s, reachable_via tick st_entry s -> P_inv s) ->
+  forall st, reachable_via tick st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros P_inv st_entry.
+  apply (credit_upper_bound_via_transition tick P_inv st_entry).
+  - exact tick_preserves_wf.
+  - exact tick_preserves_max_stake_third.
+  - intros st w st' Hwf _ Hamo Ht Hb. exact (credit_upper_step_wf st w st' Hwf Hamo Ht Hb).
+Qed.
+
+(* =========================================================================
+   § 4.y* — Abstract single-state-P interface (cont. 85, merged into the
+   transition closure cont. 90).
+
+   The historical single-state route is now a thin COROLLARY of the
+   transition-parametric closure at [tick] ([credit_upper_bound_tick_via_transition]):
+   the abstract single-state interface IS the [tick] instance.  [reachable_in_cycle]
+   and [reachable_via tick] are the same inductive (bridged below); a sufficiency
+   over [is_valid_cycle_entry] (ANY valid entry) implies the [reachable_via tick]-
+   relative sufficiency the generic closure needs (reachable-from-clean ⊆ valid).
+
+   FALLBACK / existence: such a [P_inv] provably EXISTS — take
+   [P_inv := at_most_one_near2S0] (sufficiency trivial, discharge = the empirical
+   [at_most_one_near2S0_inv]); see [credit_upper_bound_phantom_exists].  DISCHARGE
+   REGISTRY: D<=5 ([credit_upper_bound_at_D5]); c+2s rung (harder-than-goal);
+   bounded_gap (no true instance); competitive (§4.y§); move-to-front (SwrrMtf.v
+   §E — same closure, the [tick_mtf] instance). *)
+
+(* [reachable_in_cycle] (tick-specific) and [reachable_via tick] coincide — same
+   inductive, different names (cont. 85 vs cont. 88). *)
+Lemma reachable_in_cycle_to_via_tick : forall st_entry s,
+  reachable_in_cycle st_entry s -> reachable_via tick st_entry s.
+Proof.
+  intros st_entry s H. induction H as [|st w st' Hr IH Ht].
+  - apply rv_self.
+  - eapply rv_step; eauto.
+Qed.
+
+Lemma reachable_via_tick_to_in_cycle : forall st_entry s,
+  reachable_via tick st_entry s -> reachable_in_cycle st_entry s.
+Proof.
+  intros st_entry s H. induction H as [|st w st' Hr IH Ht].
+  - apply reach_self.
+  - eapply reach_tick; eauto.
+Qed.
+
+(* The abstract single-state-P interface, now a COROLLARY of the [tick]
+   instantiation of the transition-parametric closure (cont. 90). *)
 Theorem credit_upper_bound_via_abstract_P :
   forall (P_inv : state -> Prop) st_entry,
   wf_state st_entry ->
@@ -1986,13 +2373,15 @@ Proof.
   intros P_inv st_entry Hwf Hcap Hclean Hsuff Hdis.
   assert (Hentry : is_valid_cycle_entry st_entry)
     by (apply clean_genesis; assumption).
-  intros st Hreach. induction Hreach as [| s1 w s2 Hr IH Htick].
-  - apply Forall_forall. intros d Hd. rewrite (Hclean d Hd).
-    destruct Hwf as [_ [_ Hpos]]. lia.
-  - assert (Hv1 : is_valid_cycle_entry s1)
-      by (exact (reachable_preserves_valid_entry st_entry s1 Hentry Hr)).
-    exact (credit_upper_step s1 w s2 Hv1
-             (Hsuff s1 Hv1 (Hdis s1 Hr)) Htick IH).
+  intros st Hreach.
+  apply reachable_in_cycle_to_via_tick in Hreach. revert st Hreach.
+  apply (credit_upper_bound_tick_via_transition P_inv st_entry Hwf Hcap Hclean).
+  - (* sufficiency over [reachable_via tick]: reachable-from-clean ⊆ valid *)
+    intros s Hr Hp. apply Hsuff; [|exact Hp].
+    apply (reachable_preserves_valid_entry st_entry s Hentry).
+    apply reachable_via_tick_to_in_cycle; exact Hr.
+  - (* discharge: bridge back to [reachable_in_cycle] *)
+    intros s Hr. apply Hdis. apply reachable_via_tick_to_in_cycle; exact Hr.
 Qed.
 
 (* Fallback: the bound holds whenever SOME interface-satisfying P exists. *)
@@ -2027,6 +2416,55 @@ Proof.
            (fun s => (length s <= 5)%nat) st_entry Hwf Hcap Hclean).
   - intros s Hv Hl. apply at_most_one_near2S0_at_D5; assumption.
   - intros s Hr. rewrite (reachable_preserves_length st_entry s Hr). exact Hlen.
+Qed.
+
+(* =========================================================================
+   § 4.y§ — Competitive-suboptimality interface (cont. 89).
+
+   A SECOND modular interface to [credit_upper_bound], complementing the
+   single-state [credit_upper_bound_via_abstract_P].  Where that route discharges
+   the bound from a per-state [P_inv => at_most_one_near2S0], THIS route exposes
+   the obstruction in its TRAJECTORY / competitive-analysis form (notes/
+   P_CHARACTERIZATION.md §7.2): bound [c < 2·S0] by bounding the SUBOPTIMALITY of
+   the proto rule over the achievable optimum.
+
+   Premises (for an abstract per-state optimum value [opt]):
+     (i)  ACHIEVABILITY  [opt s <= total_stake s]  — precisely the content of
+          [optimal_le_S0] (§4.y†): the achievable max-lag for s's density is ≤ S0.
+     (ii) COMPETITIVE     [c < total_stake s + opt s]  — the proto rule's credit
+          stays within S0 of the optimum (i.e. excess = c − opt < S0).
+   Together (lia): [c < total_stake + opt <= 2·total_stake].
+
+   WHY this is exposed and NOT a closure (honest framing, §8):
+   - It is deliberately NOT a single-state predicate — §7.1/§7.2 prove no
+     single-state invariant (sorted / threshold / count / recency) is
+     tick(_mtf)-inductive.  The competitive premise quantifies over the whole
+     trajectory with a separate achievability obligation, the CE3-immune shape.
+   - It does NOT lower the difficulty.  With [opt := total_stake] (= S0) both
+     premises are TRIVIAL/circular (premise (ii) becomes the goal).  With a
+     TIGHT [opt] (the true optimum, < S0 for low-discrepancy densities) premise
+     (ii) is STRICTLY STRONGER than the goal — and the proto credit really does
+     exceed S0 (Compute: 28 > 27 = S0 on [1;1;1;8;8;8], §7.2), so a tight [opt]
+     makes (ii) a genuinely harder inequality that recurses onto P².  Hence this
+     interface MAPS the residual into competitive-analysis form (the live
+     research target) without reducing it — analogous to the "harder-than-goal"
+     [credit_upper_bound_via_phantom] (c+2s rung).  Kept as a reusable interface,
+     not a discharge. *)
+Theorem credit_upper_bound_via_competitive :
+  forall (T : state -> option (delegate * state)) (opt : state -> Z) st_entry,
+  (* (i) achievability: the per-density achievable optimum is ≤ S0 *)
+  (forall s, reachable_via T st_entry s -> opt s <= total_stake s) ->
+  (* (ii) competitive: the proto rule's credit stays within S0 of the optimum *)
+  (forall s, reachable_via T st_entry s ->
+     forall d, In d s -> d_credit d < total_stake s + opt s) ->
+  forall st, reachable_via T st_entry st ->
+  Forall (fun d => d_credit d < 2 * total_stake st) st.
+Proof.
+  intros T opt st_entry Hopt Hcomp st Hr.
+  rewrite Forall_forall. intros d Hin.
+  pose proof (Hopt st Hr) as Ho.
+  pose proof (Hcomp st Hr d Hin) as Hc.
+  lia.
 Qed.
 
 (* =========================================================================
