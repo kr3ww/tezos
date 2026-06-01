@@ -45,10 +45,20 @@ use primitive_types::{H160, U256};
 /// Load the `/base` infrastructure keyspace.
 ///
 /// `/base` holds orchestration data written outside the block-execution
-/// boundary and is **not** a safe root, so loading it never overlaps a block
-/// [`Snapshot`](tezos_evm_runtime::snapshot::Snapshot)'s held handles. Phase 1
-/// of the KeySpace consumer migration threads this handle through `/base`
-/// readers/writers in place of `&mut impl StorageV1` + absolute `RefPath`.
+/// boundary. Phase 1 of the KeySpace consumer migration threads this handle
+/// through `/base` readers/writers in place of `&mut impl StorageV1` + absolute
+/// `RefPath`.
+///
+/// **Scoping contract (per-phase, never across `block::produce`).** `/base` is
+/// not a safe root, but `block::block_snapshot_roots` loads `/base/trace` and
+/// `/base/__http_trace` — *descendants* of `/base` — as block-snapshot roots.
+/// The [`KeySpaceLoader`] single-owner rule rejects holding an ancestor
+/// (`/base`) while a descendant (`/base/trace`) is live, so a `/base` handle
+/// **must be dropped before `produce` runs** (and reloaded afterwards if
+/// needed). Callers therefore load `/base` scoped to a single phase
+/// (config/inbox/…), use it, and drop it — rather than holding one handle for
+/// the whole kernel run. Each load is cheap (a map lookup + a fresh storage
+/// handle).
 pub fn load_base_keyspace<Host: KeySpaceLoader>(
     host: &mut Host,
 ) -> Result<Host::KeySpace, KeySpaceLoaderError> {
