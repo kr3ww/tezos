@@ -409,7 +409,7 @@ where
     );
     // Restore every safe root (and the trace subtrees) from the backup,
     // discarding all writes made by the failed block.
-    snapshot.revert();
+    snapshot.revert(host).map_err(crate::error::Error::from)?;
     drop_blueprint(host, number)?;
     Ok(())
 }
@@ -1181,7 +1181,7 @@ mod tests {
         assert_eq!(get_balance(&mut host, &caller), U256::from(42));
 
         // A failed block reverts: the live root is restored from its backup.
-        snapshot.revert();
+        snapshot.revert(&mut host).unwrap();
         assert_eq!(get_balance(&mut host, &caller), U256::from(1000));
     }
 
@@ -1201,7 +1201,7 @@ mod tests {
         // pre-first-block 1000.
         let snapshot = Snapshot::start(&mut host, &evm_snapshot_roots()).unwrap();
         set_balance(&mut host, &caller, U256::from(7));
-        snapshot.revert();
+        snapshot.revert(&mut host).unwrap();
         assert_eq!(get_balance(&mut host, &caller), U256::from(42));
     }
 
@@ -1224,7 +1224,7 @@ mod tests {
         {
             let snapshot = Snapshot::resume(&mut host, &evm_snapshot_roots()).unwrap();
             set_balance(&mut host, &caller, U256::from(999));
-            snapshot.revert();
+            snapshot.revert(&mut host).unwrap();
         }
         // Revert must restore the state from *before* reboot 1 — not the
         // mid-reboot partial work — proving resume did not re-snapshot.

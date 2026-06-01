@@ -60,10 +60,20 @@ fn backup_name(root: &Name) -> Name {
 }
 
 /// A single safe root and its pre-block backup.
+///
+/// The snapshot holds **only** the backup handle (e.g. `/tmp/evm/world_state`)
+/// for the duration of the block. The live root handle is loaded transiently
+/// (at [`Snapshot::start`] to seed the backup, at [`Snapshot::revert`] to
+/// restore) and then dropped, so that **block consumers are free to load the
+/// live safe root themselves** via the [`KeySpaceLoader`] during `produce`
+/// (the loader's single-owner rule would otherwise reject a second live handle
+/// to the same name). This is what lets the per-keyspace consumer migration
+/// route `/evm/world_state`, `/evm/eth_accounts`, `/tez/*` reads/writes through
+/// the `KeySpace` API mid-block.
 struct RootSnapshot<L: KeySpaceLoader> {
-    /// The live safe-root keyspace (e.g. `/evm/world_state`), mutated in place
-    /// by block execution.
-    live: L::KeySpace,
+    /// Name of the live safe root (e.g. `/evm/world_state`), used to re-acquire
+    /// a transient live handle at revert time.
+    name: Name,
     /// The pre-block backup (e.g. `/tmp/evm/world_state`) used to roll back.
     backup: L::KeySpace,
 }
@@ -78,16 +88,22 @@ impl<L: KeySpaceLoader> Snapshot<L> {
     /// Take a fresh snapshot of every safe `root`, copying each live root into
     /// its `/tmp` backup. Use this when starting a brand-new block.
     ///
-    /// Any stale backup left behind by an interrupted run is overwritten: the
-    /// copy replaces the backup wholesale (and clears it when the live root is
-    /// empty).
+    /// The live handle is dropped before returning so the safe root is free for
+    /// block consumers to load. Any stale backup left behind by an interrupted
+    /// run is overwritten: the copy replaces the backup wholesale (and clears
+    /// it when the live root is empty).
     pub fn start(loader: &mut L, roots: &[Name]) -> Result<Self, KeySpaceLoaderError> {
         let mut snapshots = Vec::with_capacity(roots.len());
         for root in roots {
             let live = loader.load_or_create(root.clone())?;
             let mut backup = loader.load_or_create(backup_name(root))?;
             backup.copy_from(&live);
-            snapshots.push(RootSnapshot { live, backup });
+            // Drop the live handle so consumers may load this root mid-block.
+            drop(live);
+            snapshots.push(RootSnapshot {
+                name: root.clone(),
+                backup,
+            });
         }
         Ok(Self { roots: snapshots })
     }
@@ -98,9 +114,11 @@ impl<L: KeySpaceLoader> Snapshot<L> {
     pub fn resume(loader: &mut L, roots: &[Name]) -> Result<Self, KeySpaceLoaderError> {
         let mut snapshots = Vec::with_capacity(roots.len());
         for root in roots {
-            let live = loader.load_or_create(root.clone())?;
             let backup = loader.load_or_create(backup_name(root))?;
-            snapshots.push(RootSnapshot { live, backup });
+            snapshots.push(RootSnapshot {
+                name: root.clone(),
+                backup,
+            });
         }
         Ok(Self { roots: snapshots })
     }
@@ -114,11 +132,14 @@ impl<L: KeySpaceLoader> Snapshot<L> {
     }
 
     /// Revert the block: restore every live root from its backup, discarding
-    /// all mutations made during execution.
-    pub fn revert(mut self) {
+    /// all mutations made during execution. Re-acquires a transient live handle
+    /// for each root (block consumers have dropped theirs on the failure path).
+    pub fn revert(mut self, loader: &mut L) -> Result<(), KeySpaceLoaderError> {
         for root in &mut self.roots {
-            root.live.move_from(&mut root.backup);
+            let mut live = loader.load_or_create(root.name.clone())?;
+            live.move_from(&mut root.backup);
         }
+        Ok(())
     }
 }
 
@@ -279,7 +300,7 @@ mod tests {
         write(&mut host, &ROOT_A, b"/new", b"value");
         write(&mut host, &ROOT_B, b"/account", b"bob");
 
-        snapshot.revert();
+        snapshot.revert(&mut host).unwrap();
 
         // Everything restored to the pre-block snapshot.
         assert_eq!(read(&host, &ROOT_A, b"/balance"), Some(b"initial".to_vec()));
@@ -295,7 +316,7 @@ mod tests {
 
         write(&mut host, &ROOT_A, b"/created", b"during-block");
 
-        snapshot.revert();
+        snapshot.revert(&mut host).unwrap();
 
         // A root that did not exist before the block must be empty again.
         assert_eq!(read(&host, &ROOT_A, b"/created"), None);
@@ -322,7 +343,7 @@ mod tests {
         {
             let snapshot = Snapshot::resume(&mut host, &roots()).unwrap();
             write(&mut host, &ROOT_A, b"/balance", b"more-partial");
-            snapshot.revert();
+            snapshot.revert(&mut host).unwrap();
         }
 
         // Revert must restore the original pre-block state, not the partial
@@ -363,7 +384,7 @@ mod tests {
         assert_eq!(read(&host, &backup, b"/balance"), Some(b"initial".to_vec()));
 
         write(&mut host, &ROOT_A, b"/balance", b"updated");
-        snapshot.revert();
+        snapshot.revert(&mut host).unwrap();
         assert_eq!(read(&host, &ROOT_A, b"/balance"), Some(b"initial".to_vec()));
     }
 
@@ -468,7 +489,7 @@ mod tests {
         );
 
         // The block backup is still intact: a block revert restores pre-block.
-        block.revert();
+        block.revert(&mut host).unwrap();
         assert_eq!(
             read(&host, &ROOT_B, b"/account"),
             Some(b"pre-block".to_vec())
