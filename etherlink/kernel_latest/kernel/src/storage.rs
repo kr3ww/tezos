@@ -17,7 +17,7 @@ use revm_etherlink::inspectors::call_tracer::CallTracerInput;
 use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
 use revm_etherlink::inspectors::{TracerInput, CALL_TRACER_CONFIG_PREFIX};
 use tezos_crypto_rs::hash::ChainId;
-use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
@@ -33,7 +33,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError};
 use tezos_storage::{
     read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
-    store_read_slice, write_u256_le, write_u64_le,
+    store_read_slice, write_u256_le, write_u64_le, KT1_B58_SIZE,
 };
 
 use crate::error::{Error, StorageError};
@@ -54,6 +54,16 @@ pub fn load_base_keyspace<Host: KeySpaceLoader>(
     host: &mut Host,
 ) -> Result<Host::KeySpace, KeySpaceLoaderError> {
     host.load_or_create("/base".parse().expect("`/base` is a valid keyspace name"))
+}
+
+/// KeySpace counterpart of [`tezos_storage::read_b58_kt1`]: read a base58
+/// `KT1` hash stored at a keyspace-relative `key`. Reads at most
+/// [`KT1_B58_SIZE`] bytes, matching the original `store_read(path, 0, …)`.
+fn read_b58_kt1_key(base: &impl KeySpace, key: &Key) -> Option<ContractKt1Hash> {
+    let mut buf = [0u8; KT1_B58_SIZE];
+    let n = base.read(key, 0, &mut buf)?;
+    let kt1_b58 = String::from_utf8(buf[..n].to_vec()).ok()?;
+    ContractKt1Hash::from_b58check(&kt1_b58).ok()
 }
 
 #[derive(
@@ -138,18 +148,25 @@ const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/kernel_version
 pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_governance");
-pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/base/kernel_governance");
-pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
-    RefPath::assert_from(b"/base/kernel_security_governance");
-pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/base/delayed_bridge");
+// `kernel_governance`, `kernel_security_governance` and `delayed_bridge` are
+// now read through the `/base` keyspace via their `*_KEY` relative keys; the
+// absolute path constants were removed with the last reader that used them.
 
-/// Keyspace-relative key for `maximum_allowed_ticks` under the `/base`
-/// keyspace (formerly the absolute path `/base/maximum_allowed_ticks`).
-///
-/// First consumer migrated onto the `KeySpace`/`Key` API (Phase 1): the key
-/// shrinks from absolute to keyspace-relative and the reader takes a `/base`
-/// [`KeySpace`] handle instead of `&mut impl StorageV1`.
+/// Keyspace-relative keys under the `/base` keyspace (Phase 1 of the KeySpace
+/// consumer migration). Each shrinks the former absolute `/base/<…>` path to a
+/// keyspace-relative `Key`; the reader takes a `/base` [`KeySpace`] handle
+/// instead of `&mut impl StorageV1`. The resolved durable path is unchanged
+/// (`/base` + key), so existing state stays byte-compatible.
 pub const MAXIMUM_ALLOWED_TICKS_KEY: &Key = Key::from_static(b"/maximum_allowed_ticks");
+pub const ADMIN_KEY: &Key = Key::from_static(b"/admin");
+pub const KERNEL_GOVERNANCE_KEY: &Key = Key::from_static(b"/kernel_governance");
+pub const KERNEL_SECURITY_GOVERNANCE_KEY: &Key =
+    Key::from_static(b"/kernel_security_governance");
+pub const DELAYED_BRIDGE_KEY: &Key = Key::from_static(b"/delayed_bridge");
+pub const ENABLE_FA_BRIDGE_KEY: &Key =
+    Key::from_static(b"/feature_flags/enable_fa_bridge");
+pub const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: &Key =
+    Key::from_static(b"/max_blueprint_lookahead_in_seconds");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -295,9 +312,8 @@ const TRACER_INPUT: RefPath = RefPath::assert_from(b"/base/trace/input");
 // If this path contains a value, the fa bridge is enabled in the kernel.
 pub const ENABLE_FA_BRIDGE: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_fa_bridge");
-
-const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath =
-    RefPath::assert_from(b"/base/max_blueprint_lookahead_in_seconds");
+// `max_blueprint_lookahead_in_seconds` is now read through the `/base`
+// keyspace via `MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY`.
 
 pub fn chain_config_path(chain_id: &U256) -> Result<OwnedPath, Error> {
     let raw_chain_id_path: Vec<u8> = format!("/{chain_id}").into();
@@ -798,22 +814,20 @@ pub fn read_last_info_per_level_timestamp(
     read_timestamp_path(host, &EVM_INFO_PER_LEVEL_TIMESTAMP.into())
 }
 
-pub fn read_admin(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &ADMIN)
+pub fn read_admin(base: &impl KeySpace) -> Option<ContractKt1Hash> {
+    read_b58_kt1_key(base, ADMIN_KEY)
 }
 
 pub fn read_sequencer_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
 }
 
-pub fn read_kernel_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &KERNEL_GOVERNANCE)
+pub fn read_kernel_governance(base: &impl KeySpace) -> Option<ContractKt1Hash> {
+    read_b58_kt1_key(base, KERNEL_GOVERNANCE_KEY)
 }
 
-pub fn read_kernel_security_governance(
-    host: &mut impl StorageV1,
-) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &KERNEL_SECURITY_GOVERNANCE)
+pub fn read_kernel_security_governance(base: &impl KeySpace) -> Option<ContractKt1Hash> {
+    read_b58_kt1_key(base, KERNEL_SECURITY_GOVERNANCE_KEY)
 }
 
 pub fn read_maximum_allowed_ticks(base: &impl KeySpace) -> Option<u64> {
@@ -1174,18 +1188,17 @@ where
     }
 }
 
-pub fn is_enable_fa_bridge(host: &impl StorageV1) -> anyhow::Result<bool> {
-    if let Some(ValueType::Value) = host.store_has(&ENABLE_FA_BRIDGE)? {
-        Ok(true)
-    } else {
-        Ok(false)
-    }
+pub fn is_enable_fa_bridge(base: &impl KeySpace) -> bool {
+    // The flag is a presence marker stored as a plain value; `contains`
+    // treats a (theoretical) value-with-subtree as present too, which cannot
+    // occur for this leaf flag.
+    base.contains(ENABLE_FA_BRIDGE_KEY)
 }
 
-pub fn max_blueprint_lookahead_in_seconds(host: &impl StorageV1) -> anyhow::Result<i64> {
-    let bytes = host.store_read(&MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS, 0, 8)?;
-    let bytes: [u8; 8] = bytes.as_slice().try_into()?;
-    Ok(i64::from_le_bytes(bytes))
+pub fn max_blueprint_lookahead_in_seconds(base: &impl KeySpace) -> Option<i64> {
+    let bytes = base.get(MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY)?;
+    let arr: [u8; 8] = bytes.as_slice().try_into().ok()?;
+    Some(i64::from_le_bytes(arr))
 }
 
 // Storage functions related to a chain configuration
@@ -1208,8 +1221,8 @@ pub fn read_chain_family(
 ///
 /// This smart contract is used to submit transactions to the rollup
 /// when in sequencer mode
-pub fn read_delayed_transaction_bridge(host: &impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &DELAYED_BRIDGE)
+pub fn read_delayed_transaction_bridge(base: &impl KeySpace) -> Option<ContractKt1Hash> {
+    read_b58_kt1_key(base, DELAYED_BRIDGE_KEY)
 }
 
 #[cfg(test)]

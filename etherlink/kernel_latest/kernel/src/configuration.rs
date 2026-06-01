@@ -28,7 +28,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -145,22 +145,25 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
-    // 1. Fetch the kernel's ticketer, returns `None` if it is badly
+fn fetch_tezos_contracts(
+    host: &mut impl StorageV1,
+    base: Option<&impl KeySpace>,
+) -> TezosContracts {
+    // 1. Fetch the kernel's ticketer (`/evm`), returns `None` if it is badly
     //    encoded or absent.
     let ticketer = read_ticketer(host);
-    // 2. Fetch the kernel's administrator, returns `None` if it is badly
-    //    encoded or absent.
-    let admin = read_admin(host);
-    // 3. Fetch the sequencer governance, returns `None` if it is badly
-    //    encoded or absent.
+    // 2. Fetch the kernel's administrator (`/base`), returns `None` if it is
+    //    badly encoded or absent.
+    let admin = base.and_then(read_admin);
+    // 3. Fetch the sequencer governance (`/evm`), returns `None` if it is
+    //    badly encoded or absent.
     let sequencer_governance = read_sequencer_governance(host);
-    // 4. Fetch the kernel_governance contract, returns `None` if it is badly
-    //    encoded or absent.
-    let kernel_governance = read_kernel_governance(host);
-    // 5. Fetch the kernel_security_governance contract, returns `None` if it is badly
-    //    encoded or absent.
-    let kernel_security_governance = read_kernel_security_governance(host);
+    // 4. Fetch the kernel_governance contract (`/base`), returns `None` if it
+    //    is badly encoded or absent.
+    let kernel_governance = base.and_then(read_kernel_governance);
+    // 5. Fetch the kernel_security_governance contract (`/base`), returns
+    //    `None` if it is badly encoded or absent.
+    let kernel_security_governance = base.and_then(read_kernel_security_governance);
 
     TezosContracts {
         ticketer,
@@ -305,24 +308,32 @@ pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
 where
     Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
-    let tezos_contracts = fetch_tezos_contracts(host);
-    // Phase 1 KeySpace migration: `maximum_allowed_ticks` is read through the
-    // `/base` keyspace handle rather than the raw host. Loading `/base` here is
-    // transitional — it will move to a single load near the top of `run` (and
-    // eventually the `BlockKeySpaces` bundle) as the rest of `/base` migrates.
-    // On a load failure we fall back to the kernel default, matching the prior
-    // `read_maximum_allowed_ticks(...).unwrap_or(MAX_ALLOWED_TICKS)` behaviour.
-    let maximum_allowed_ticks = match load_base_keyspace(host) {
-        Ok(base) => read_maximum_allowed_ticks(&base).unwrap_or(MAX_ALLOWED_TICKS),
-        Err(_) => MAX_ALLOWED_TICKS,
-    };
+    // Phase 1 KeySpace migration: the `/base` scalars below are read through a
+    // single `/base` keyspace handle loaded once here, rather than per reader
+    // on the raw host. `/base` is not a safe root, so the handle is dropped at
+    // the end of this function (before any block snapshot loads `/base/trace`).
+    // The load is transitional — it will move to a single load near the top of
+    // `run` (and eventually the `BlockKeySpaces` bundle) as the rest of `/base`
+    // migrates. On a load failure every `/base` read falls back to its prior
+    // default, matching the previous `read_*(host).unwrap_or(default)` shape.
+    // `/evm` reads (ticketer, sequencer governance, sequencer, dal) still go
+    // through the raw `host`.
+    let base = load_base_keyspace(host).ok();
+
+    let tezos_contracts = fetch_tezos_contracts(host, base.as_ref());
+    let maximum_allowed_ticks = base
+        .as_ref()
+        .and_then(read_maximum_allowed_ticks)
+        .unwrap_or(MAX_ALLOWED_TICKS);
     let sequencer = sequencer(host).unwrap_or_default();
-    let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
+    let enable_fa_bridge = base.as_ref().is_some_and(is_enable_fa_bridge);
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
     let evm_node_flag = host.is_evm_node();
     match sequencer {
         Some(sequencer) => {
-            let delayed_bridge = read_delayed_transaction_bridge(host)
+            let delayed_bridge = base
+                .as_ref()
+                .and_then(read_delayed_transaction_bridge)
                 // The sequencer must declare a delayed transaction bridge. This
                 // default value is only to facilitate the testing.
                 .unwrap_or_else(|| {
@@ -332,9 +343,10 @@ where
                     .unwrap()
                 });
             // Default to 5 minutes.
-            let max_blueprint_lookahead_in_seconds =
-                max_blueprint_lookahead_in_seconds(host)
-                    .unwrap_or(DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS);
+            let max_blueprint_lookahead_in_seconds = base
+                .as_ref()
+                .and_then(max_blueprint_lookahead_in_seconds)
+                .unwrap_or(DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS);
             match DelayedInbox::new(host) {
                 Ok(delayed_inbox) => Configuration {
                     tezos_contracts,
