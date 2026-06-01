@@ -151,6 +151,8 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | **weighted energy** `Φ = Σc²/s` | clean VALIDATED drift `ΔΦ = (S₀/s_w)(S₀ − s_w − 2c_w)` — DECREASES iff winner credit `c_w ≥ (S₀−s_w)/2` (real self-correction) — but **small-stake-dominated**: the `1/s` weight that makes the linear term cancel (`Σ2cᵢ = 0`) is exactly what blows the bound up for `s→1`. Fundamental tension; no clean-drift potential avoids it | cont. 92 `notes/verify_drift.v` (equal-stake integer form `Δ(Σc²) = S₀(S₀−s−2c_w)` true every step) |
 | uniform sub-2 bound `max aug ≤ 3·S₀/2` (margin route) | **FALSE** — proto/`tick_mtf` reach `A¹ = 1.77·S₀` (the `1.50` is a cap-exactly-`S₀/3` symmetry artifact) | cont. 92 (`cfg 3 100 30`/proto probe) |
 | **cap-aware H(D) reduction `< 2·S₀ with margin` (directive lead #1)** | **REFUTED for the abstract order** — cap collapses `H(D)→∞` to a finite asymptote AT 2·S₀ (no margin); the near-2 climb is a tied-cluster + static-tie-break artifact (`k` equal bigs → `sup_def 1.59→1.89` for `k=3→60`, never crossing 2); distinct-stake ≈1.68; comfortable sub-2 is a move-to-front (anti-starvation) phenomenon ONLY | cont. 93 §5.4, `test/swrr_cap_scaling_screen.ml` |
+| **MTF equal-stake-cluster band `max−min ≤ S₀` (directive lead #2 / cont. 94)** | TRUE-AND-TIGHT on reachable (`= S₀` EXACTLY, every config) — quantifies the MTF anti-starvation sharply — but **INSUFFICIENT**: (i) VACUOUS for singleton/distinct-stake delegates (spread 0), which are the ones reaching the highest `c+s` (1.21·S₀ singleton vs 0.92·S₀ multi-class); (ii) bounds the class spread but NOT the class MEAN (whole cluster could sit near 1.5·S₀), and the mean bound is the SAME problem recursed onto a virtual delegate of total class stake. So the MTF advantage is per-cluster and does NOT transfer to the singletons that drive the bound | cont. 94 §5.5, `notes/mtf_cluster_band.v` |
+| **credit-sorted (recency order = credit order) restricted to ALL-DISTINCT stakes** (the singleton regime; the credit-sorted CE was clustered, so untested here) | **REFUTED — and WORSE for singletons**: distinct-stake configs show MORE list↔credit descents (4–8/state, mag up to `1.12·S₀`) than the clustered control (1); list order tracks win-recency, decorrelated from credit magnitude under heterogeneous stakes. Closes the recency/sorted family in BOTH regimes | cont. 94 §5.5 follow-up, `notes/mtf_recency_distinct.v` |
 
 ### 5.2 cont. 91 — augmented-credit geometry + stake preconditions exhausted; the live attempt is amortised-over-orbit
 
@@ -338,6 +340,105 @@ F-02 gate `at_most_one_near2S0` holds robustly at scale; the empirical basis of
 scaffolding added (cont. 83/86/91/92 precedent: a genuine investigation that
 does not close stays notes-only). Reproducible: `test/swrr_cap_scaling_screen.ml`.
 
+### 5.5 cont. 94 — the MTF-recency opening (directive lead #2), instantiated as the equal-stake-cluster band: TRUE-AND-TIGHT but INSUFFICIENT; the MTF advantage is per-cluster and does not reach the singletons that drive the bound
+
+cont. 93 reframed the only surviving opening as a `tick_mtf`-specific argument
+that exploits move-to-front's **anti-starvation tie-break** — the property that
+round-robins equal-stake clusters and so keeps the proto ceiling at ~1.46–1.56
+instead of the abstract order's →2 (which is a tied-cluster + static-tie-break
+starvation artifact). cont. 94 instantiated that opening as the most direct
+NON-sorted recency invariant pointed at by cont. 93's diagnosis:
+
+> **C94-A (cluster-band):** within any EQUAL-STAKE class, the credit spread
+> `max_credit − min_credit` stays `≤ S₀`.
+
+Screened verify-before-proving on the REAL `tick_mtf` (`notes/mtf_cluster_band.v`,
+SCREEN-FIDELITY compliant — steps `SwrrMtf.tick_mtf`, not a reimpl), clean
+genesis, full `S₀`-orbit, the cont. 93 near-2 family (equal clusters `k=3..12` +
+filler, pure clusters, multi-class mixes, distinct-stake singletons, all-stake-1
+round-robin up to D=24).
+
+**The measurement is clean and sharp:**
+
+| quantity (sup over orbit, ×S₀) | value |
+|---|---|
+| `max within-equal-stake-class credit spread` | **exactly 1.000·S₀**, EVERY config (never exceeds) |
+| top `c+s` by a **multi-member-cluster** delegate | ≤ 1.50·S₀ (round-robined) |
+| top `c+s` by a **singleton / distinct-stake** delegate | up to **1.21·S₀** — *higher*, band is VACUOUS for them |
+| `#{c+s ≥ 2·S₀}` (the F-02 gate) | **0** ✓ |
+
+So the cluster-band holds TRUE-AND-TIGHT on reachable states (`= S₀` exactly),
+and it **quantifies the MTF anti-starvation precisely**: an equal-stake cluster
+never lets its members drift more than `S₀` apart (the abstract static order
+lets one member fall to a `2·S₀` deficit — that is the cont. 93 →2 starvation).
+This is the sharpest direct evidence that MTF's tie-break is the lever.
+
+**But C94-A is INSUFFICIENT as an interface-`P`, for two compounding reasons the
+data pins (so it does not close F-02 — notes-only, no scaffolding):**
+1. **Vacuous exactly where the bound is tight.** A singleton (class size 1 —
+   any distinct-stake, in particular a single big delegate) has spread `0`
+   trivially, yet the singletons reach the HIGHEST `c+s` (1.21·S₀ vs 0.92·S₀ for
+   multi-class members). The band constrains the already-safe round-robined
+   clusters and says NOTHING about the delegates that actually drive the ceiling.
+   This is the structural reason MTF beats distinct-abstract (1.46 vs 1.68) only
+   modestly: on the distinct/singleton regime MTF and the abstract order share
+   the same structure; only the H(D)-style amortised content separates them.
+2. **Bounds the spread, not the class MEAN.** `max − min ≤ S₀` permits a whole
+   cluster sitting near `1.5·S₀` (spread 0) — i.e. several members each at
+   `c+s ≥ 2·S₀`, violating `at_most_one`. Pinning the class mean `< S₀` is an
+   AGGREGATE credit-bound: the class-sum increments by `(class size)·s`/tick and
+   drops `S₀` per class-win, i.e. it is a credit process for a virtual delegate
+   of stake = total class stake — the SAME `c < 2·S₀` problem recursed. For a
+   singleton class the virtual delegate IS the original delegate (no reduction).
+
+**Net (cont. 94):** the directive's MTF-recency opening, instantiated as the
+cluster-band, is a NECESSARY structural fact (§8 shape) that does NOT close —
+joining the recency-envelope `B(depth)` (J3, §5/§7.1) and the threshold/count
+forms (J1/J2). It tightens the §8 characterization: **the MTF advantage is
+localized to multi-member equal-stake clusters; the residual difficulty lives
+entirely in the singleton/distinct-stake delegates, where the proto rule and the
+abstract order coincide in structure and only the (open) H(D)/amortised content
+separates 1.46 from 2.** Any closing `P_inv` must therefore control the singleton
+delegates' deficit — which is the §7/§8 trajectory wall, not a recency invariant.
+The fallback (`at_most_one_near2S0_inv` behind `credit_upper_bound_phantom_exists`)
+stays endorsed; gate `= 0` reconfirmed on this family. Reproducible:
+`notes/mtf_cluster_band.v`.
+
+**Follow-up (cont. 94, same session) — the cluster⟸singleton REDUCTION + the
+recency-order-on-distinct-stakes hypothesis REFUTED.** Two clarifications fell out
+of the cont. 94 framing:
+
+*(a) The cluster regime is a COROLLARY of the singleton regime — not an
+independent proof.* For an equal-stake class `C` of `m ≥ 2` members, the
+aggregate `A = Σ_{i∈C} cᵢ` is itself a single-delegate credit process of stake
+`σ = Σsᵢ` (it rises by `σ`/tick, drops `S₀` exactly when a class member wins).
+Given the band `maxᶜ − minᶜ ≤ S₀` and `minᶜ ≤ A/m ≤ maxᶜ`, we get
+`maxᶜ ≤ A/m + S₀`, so `A < 2·S₀ ⟹ maxᶜ < 2S₀/m + S₀ ≤ 2·S₀` for `m ≥ 2`. Thus
+`band + (aggregate bound) ⟹ pointwise cluster bound`, and the aggregate bound IS
+`credit_upper_bound` at stake `σ`. **Consequence:** F-02 reduces to the
+single-delegate (per-stake-class aggregate) credit bound `c < 2·S₀` at every
+stake value — a 1-parameter family of single-process bounds rather than the
+2-delegate `at_most_one`. This LOCALISES the difficulty entirely to the singleton
+regime but does NOT make it 1-dimensional: a delegate's win-count `kᵢ(n)` is
+coupled to the global competition (the H(D) deficit), so the single-process bound
+is still the §7.2 wall.
+
+*(b) Does credit-sorted (recency order = credit order) survive in the
+all-distinct-stake / singleton regime?* The credit-sorted phantom's CE
+(`mtf_list_not_credit_sorted`, `stA = [1;1;3;3;3]`) is CLUSTERED, so it was
+genuinely untested whether sortedness holds when all stakes are distinct (the
+hard regime). Screened on the real `tick_mtf` (`notes/mtf_recency_distinct.v`,
+SCREEN-FIDELITY), 7 all-distinct configs, clean genesis, full orbit. **REFUTED —
+and in the OPPOSITE direction:** distinct-stake configs show MORE list↔credit
+descents (4–8 per state, descent magnitude up to `1.12·S₀`) than the clustered
+control (1). Reason: with heterogeneous stakes the list order tracks win-RECENCY,
+which is decorrelated from credit magnitude (big delegates churn at the front
+with large credit swings; small delegates sediment at the back high). So the
+recency↔credit-order relationship is WORSE for singletons, not better. This
+closes the recency/sorted family in BOTH regimes (clustered + distinct), making
+"the residual is irreducibly trajectory-level" definitive. Reproducible:
+`notes/mtf_recency_distinct.v`.
+
 ## 6. The proven SUBSTRATE any P-proof inherits (build on these)
 
 - `credit_lower_bound` — `−S₀ < c` (proven; the lower companion).
@@ -459,11 +560,21 @@ research target) without closing it.  Lands in the "harder-than-goal" column of
 > **P is the weakest reachable-state predicate that is (i) trajectory-level,
 > (ii) win-ORDER-sensitive, and (iii) forces `P²(n) < 2·S₀`.  Every strictly
 > weaker structural form (single-state, win-count, per-delegate, uniform-gap,
-> pairwise, credit-sorted) is proven insufficient or false; every sufficient
-> form found so far (`c+2s`, `bounded_gap`) is harder than the goal or has no
-> true reachable instance.**  Nothing proven lives in the gap between
-> "sufficient (too strong/false)" and "necessary shape" — that gap is the
-> unclosed research content.  The discharge difficulty is provably pinned to
-> `at_most_one_near2S0` (cont. 84 IFF), so no axiomatization makes it easier;
-> the only path is to EXHIBIT an interface-`P` (§3), likely from a NEW
+> pairwise, credit-sorted, equal-stake-cluster-band) is proven insufficient or
+> false; every sufficient form found so far (`c+2s`, `bounded_gap`) is harder
+> than the goal or has no true reachable instance.**  Nothing proven lives in
+> the gap between "sufficient (too strong/false)" and "necessary shape" — that
+> gap is the unclosed research content.  The discharge difficulty is provably
+> pinned to `at_most_one_near2S0` (cont. 84 IFF), so no axiomatization makes it
+> easier; the only path is to EXHIBIT an interface-`P` (§3), likely from a NEW
 > hypothesis or the move-to-front model under a non-sorted invariant (§7).
+>
+> **cont. 94 refinement of the residual locus.** The MTF anti-starvation is now
+> measured sharply (equal-stake clusters stay within `S₀` exactly, §5.5) — but it
+> is per-cluster and VACUOUS for singleton/distinct-stake delegates, which are
+> exactly the ones driving the ceiling. So the residual difficulty is pinned to
+> the **singleton/distinct-stake regime**, where `tick_mtf` and the abstract
+> `tick` share structure and only the (open) H(D)/amortised content separates
+> 1.46·S₀ from 2·S₀. A closing `P_inv` must control a single delegate's deficit
+> across its inter-win gap — the trajectory wall (§7.2/cont. 92), not a recency
+> invariant.

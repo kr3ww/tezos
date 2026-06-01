@@ -13,10 +13,45 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 93 (2026-06-01). cont. 92 closed off the amortised leads +
+**Live state — cont. 94 (2026-06-01). cont. 92 closed the amortised leads +
 corrected the proto ceiling; cont. 93 resolved directive lead #1 (cap-aware
-`H(D)`) NEGATIVE. F-02 remains PARKED; fallback (`at_most_one_near2S0_inv`)
-endorsed; no theory scaffolding added (notes-only).**
+`H(D)`) NEGATIVE; cont. 94 resolved directive lead #2 (the MTF-recency opening,
+instantiated as the equal-stake-cluster band) NEGATIVE. F-02 remains PARKED;
+fallback (`at_most_one_near2S0_inv`) endorsed; no theory scaffolding added
+(notes-only).**
+
+**cont. 94 — the MTF-recency opening (cluster-band) RESOLVED negative.** cont. 93
+left ONE opening: a `tick_mtf`-specific NON-sorted recency invariant exploiting
+move-to-front's anti-starvation. cont. 94 tested the most direct instantiation —
+**C94-A: within any equal-stake class, `max_credit − min_credit ≤ S0`** —
+verify-before-proving on the REAL `tick_mtf` (`notes/mtf_cluster_band.v`,
+SCREEN-FIDELITY compliant), clean genesis, full `S0`-orbit, the cont. 93 near-2
+family. RESULT: the band holds TRUE-AND-TIGHT (`= S0` EXACTLY, every config) and
+**quantifies the MTF anti-starvation sharply** (clusters never drift more than
+`S0` apart; the abstract static order lets one member fall to a `2·S0` deficit).
+**But INSUFFICIENT** (so no closure): (i) VACUOUS for singleton/distinct-stake
+delegates (spread 0), which are exactly the ones reaching the highest `c+s`
+(1.21·S0 singleton vs 0.92·S0 multi-class); (ii) bounds the class SPREAD not the
+class MEAN — pinning the mean is the SAME `c<2·S0` problem recursed onto a
+virtual delegate of total class stake (for a singleton, no reduction). ⟹ **the
+MTF advantage is localized to multi-member equal-stake clusters; the residual
+difficulty lives entirely in the singleton/distinct-stake regime**, where
+`tick_mtf` and the abstract `tick` share structure and only the open
+H(D)/amortised content separates 1.46 from 2. A closing `P_inv` must control a
+single delegate's deficit across its inter-win gap (the §7.2/cont. 92 trajectory
+wall), NOT a recency invariant. Joins J1/J2/J3 + credit-sorted as a
+mapped-but-non-closing structural form (§8). Detail:
+`notes/P_CHARACTERIZATION.md §5.5` + `notes/DYNAMICAL_ATTACK.md` cont. 94.
+Fallback gate `#{c+s≥2·S0}=0` reconfirmed on the family.
+Two same-session follow-ups (in §5.5): (a) **cluster⟸singleton reduction** — a
+class's aggregate `Σcᵢ` is a single-delegate credit process of stake `σ=Σsᵢ`, so
+`band + (aggregate<2·S0) ⟹ pointwise cluster bound`; F-02 reduces to the
+single-delegate per-stake bound (difficulty localised to singletons, still the
+§7.2 wall). (b) **recency=credit-order REFUTED for all-distinct stakes**
+(`notes/mtf_recency_distinct.v`): distinct configs show MORE list↔credit descents
+(4–8/state, mag ≤1.12·S0) than the clustered control (1) — closes the
+recency/sorted family in BOTH regimes; "residual is irreducibly trajectory-level"
+is now definitive.
 
 **cont. 93 — cap-aware `H(D)` route RESOLVED negative.** Executed
 verify-before-proving on the certified extraction `SwrrModel.tick` (abstract-order
