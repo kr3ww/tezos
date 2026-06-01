@@ -13,9 +13,11 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-**Live state — cont. 90 (2026-06-01). cont. 87–90 squashed into ONE commit on
-top of cont. 86 `acbbbf6fe9`; PUSHED — origin `zaynah@formal-experiments2` now
-at `970f7d81e0` (= local HEAD; fast-forward from cont. 68 `dfb1041802`).**
+**Live state — cont. 91 (2026-06-01). cont. 87–90 squashed + pushed
+(`970f7d81e0`), then STATUS/findings doc follow-ups. cont. 91 = F-02 augmented-
+credit-geometry + stake-precondition exploration (notes-only, all negative);
+F-02 PARKED for a fresh-session amortised-over-orbit attempt. See
+`notes/P_CHARACTERIZATION.md §5.2` for the dead-routes + 3 design leads.**
 Spec `SWRRSpec.tex` v0.1 (standalone). 5 theories GREEN
 (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `StaticInsufficiency`, `SwrrExtraction`);
 every result `Print Assumptions`-Closed, `Check` carries only `order`.
@@ -62,6 +64,14 @@ current-state snapshot only.
     empirically-validated F-02 Hypothesis `at_most_one_near2S0_inv` (behind the
     `credit_upper_bound_phantom_exists` fallback). Research-grade (~25–40%); a
     weaker uniform `M < c·S0` (any c<2) also closes it.
+    - **cont. 91 — PARKED.** Augmented-credit geometry (`Φ` excess potential,
+      `P¹−P²` gap) and stake-distribution preconditions all screened on
+      `tick_mtf` and ruled out as single-state/static levers (`P_CHARACTERIZATION.md
+      §5` rows + §5.2). The sole non-dead family is an **amortised-over-the-
+      S0-period** argument (orbit-telescoping / a `P²` recurrence / multi-dim
+      discrepancy) — a DESIGN task with no cheap screen, deferred to a fresh
+      session. Fallback stays in place; lower bound + D≤5 + the closure infra
+      are all banked.
   - **Assumption audit (cont. 90, `Print Assumptions` + `Check`).** Whole chain
     has ZERO global axioms, ZERO `Admitted`/`admit` — all 15 results report
     `Closed under the global context`. The sole assumption (F-02
@@ -362,8 +372,16 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
       where empirical ties occur, characterise the tie-break
       mismatch surface, then wire the proto's stateful tie-break
       into a model-side oracle so round-trip survives.
-- **Monolith-native generator** — extend to cover Tier 1–3 from
-  `findings/UNCOVERED_EDGE_CASES.md`.
+- **Monolith-native generator + bake-off** — NOT yet built (Phase-6 future
+  item; no SWRR-native generator/runner exists — see FILES.md §Scripts).
+  This is the sole open `/formal-check` item (Check 6 `pending`, last audit
+  cont. 90 2026-06-01); it is a planned deliverable, not drift, and is not
+  lock-blocking under CONFORMANCE_POLICY v3.  When built: a QCheck2 +
+  Monolith-native generator driving `SwrrModel.tick`/`precompute_cycle`
+  (never a reimpl — `/formal-check` Check 9 / SCREEN-FIDELITY), covering the
+  Tier 1–3 rows of `findings/UNCOVERED_EDGE_CASES.md`, with the dual-axis
+  (eq-classes, source-cov%) results recorded in `report/BENCHMARKS.md` and the
+  §Last bake-off block below populated.
 - **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7) —
   **FULLY SETTLED 2026-05-26 cont. 65**.  Scaffolded + first pass DONE
   cont. 63; lens-1 re-rating DONE cont. 64; F-09 closure + LaTeX-style
@@ -398,10 +416,12 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 
 ## Last bake-off
 
-- Last run: (none yet)
+- Last run: (none yet — no SWRR-native Monolith generator built; Phase-6
+  future item, see §Open follow-ups "Monolith-native generator + bake-off".
+  `/formal-check` Check 6 = `pending`, not drift.)
 - Eq-classes: —
 - Source coverage %: —
-- Stale relative to last generator update: —
+- Stale relative to last generator update: — (N/A until a generator lands)
 
 ## History archive
 

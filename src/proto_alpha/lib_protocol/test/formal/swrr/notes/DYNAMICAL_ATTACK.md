@@ -1127,3 +1127,38 @@ genuinely stronger result than "we assume this":
 - `mainnet_sweep.ml` — live 216-delegate / 10800-tick sweep (max|c|/S0 ~ 0.90).
 - Build via the ocamlfind recipe in `experiments/a2_sweep/dune`
   (workspace `dune build` is blocked by unrelated proto_025).
+
+---
+
+## cont. 91 (2026-06-01) — augmented-credit geometry + stake preconditions exhausted; F-02 parked
+
+Screened three levers on the real `tick_mtf` (verify-before-proving, `/tmp`
+screens, notes-only — no `.v` scaffolding):
+
+1. **Excess potential `Φ = Σ_d max(0,(c_d+s_d)−S₀)`.** Sufficient
+   (`Φ<2S₀ ⟹ at_most_one`) and true-on-reachable with ~6× margin
+   (`maxΦ ≈ 0.33·S₀`), but **not Lyapunov** — single-tick `ΔΦ⁺ ≈ 0.3·S₀`
+   (losers crossing S₀ pump it up). Same CE3 boat as `at_most_one`.
+2. **Top-two gap `P¹ − P² ≤ S₀`.** Discovered as a clean reachable invariant
+   (max gap `= S₀` exactly across batteries; needs the cap — cap-violating
+   `[1;1;2;2;3;18]` → 37). But **not admissible-inductive**: enumerating
+   Σc=0 states for `[1;1;1;8;8;8]`, a state with gap ≤ 27 ticks to gap = 31.
+   Reachable sweep never exceeds 27 → the breaker is unreachable (CE3 sibling).
+3. **Stake-distribution precondition** (user proposal: "33% shared by ≥4
+   delegates"). Stake-class sweep (12 cap-respecting D=6 vectors) → the
+   inductive/non-inductive separator is **max-stake magnitude**, NOT
+   holder-count: `s ≤ 7` inductive, `s ≥ 8` not (S₀=27); a single stake-9
+   delegate breaks it (`[9;4;4;4;3;3]→29`), three stake-7 keep it
+   (`[2;2;2;7;7;7]→27`); count only amplifies the blow-up
+   (`[9;9;9;0;0;0]→35`). So multiplicity is refuted and the magnitude version
+   = the §5 cap-tightening dead end. BFT note: head-count is not a Tenderbake
+   safety parameter (stake-weighted); only the 33% *stake* magnitude is
+   BFT-aligned.
+
+**Conclusion.** Every single-state / static lever (potential, gap, threshold,
+stake-shape) is now exhausted on the proto MTF model. The sole non-dead family
+is an **amortised-over-the-S₀-period** argument — see `P_CHARACTERIZATION.md
+§5.2` for the three design leads (orbit-telescoping, a `P²` recurrence,
+multi-dimensional discrepancy). It is a DESIGN task with no cheap decisive
+screen, so F-02 is parked for a fresh-session attempt; fallback unchanged
+(empirical `at_most_one_near2S0_inv`).

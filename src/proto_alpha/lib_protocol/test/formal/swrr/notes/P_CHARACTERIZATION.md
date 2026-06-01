@@ -144,6 +144,43 @@ is the tightest TRUE sufficient invariant mapped, and a fresh empirical bound
 | stratify by stake ("small `s≤S₀/4` are safe") | reduces to the gap wall — "small `c ≲ S₀`" is the AVERAGE gap; worst-case gap `~2·S₀` | cont. 86 (= cont. 82/84) |
 | absolute stake floor `s_min` | INERT (scale-invariant) | cont. 85 `Compute` (`[1,1,3,3,3]` ≡ `[100,…]`) |
 | per-D stratification ladder | non-converging | `feedback-d-stratification-non-converging` |
+| augmented-excess potential `Φ = Σ max(0,(c+s)−S₀)` | SUFFICIENT (`Φ<2S₀ ⟹ at_most_one`) + true-on-reachable (`maxΦ ≈ 0.33·S₀`, 6× margin) but **NOT Lyapunov** — oscillates, single-tick `ΔΦ⁺ ≈ 0.3·S₀` | cont. 91 `Compute` on `tick_mtf` (`/tmp/swrr_phi_screen.v`) |
+| top-two gap `P¹ − P² ≤ S₀` | true-on-reachable (max gap `= S₀` exactly, needs the cap; cap-violating → 37) but **NOT admissible-inductive** | cont. 91 `Compute` (`[1;1;1;8;8;8]`: gap `27 → 31` on an admissible Σc=0 state) |
+| stake-distribution precondition (multiplicity / "33% by ≥4 delegates") | NO help — separator is **max-stake magnitude** (`s≤7` inductive, `s≥8` not, S₀=27), a single big delegate breaks it (`[9;4;4;4;3;3]→29`); = the cap-tightening dead end above (multiplicity refuted) | cont. 91 stake-sweep `Compute` (`/tmp/swrr_stake_sweep.v`) |
+
+### 5.2 cont. 91 — augmented-credit geometry + stake preconditions exhausted; the live attempt is amortised-over-orbit
+
+cont. 91 screened the augmented-credit geometry on the real `tick_mtf` and
+parked F-02. Three negative results (rows above): the excess potential `Φ` is
+sufficient but oscillates (not Lyapunov); the top-two gap `P¹−P² ≤ S₀` is
+true-on-reachable but not admissible-inductive (CE3 sibling); and **no
+stake-distribution precondition removes the obstruction** — a stake-class sweep
+showed the inductive/non-inductive separator is **max-stake magnitude** (a
+tighter cap), NOT holder-count: a single near-cap delegate breaks it, while
+three mid-size ones (`[2;2;2;7;7;7]`) keep it. So the multiplicity framing
+("33% shared by ≥4 delegates") is refuted, and the magnitude version it reduces
+to is the cap-tightening dead end (asymptotes at D=6, §5 row). NB the
+"BFT-by-attestation-count" justification for such a precondition is a category
+slip — Tenderbake safety is stake-weighted, not head-counted; only the 33%
+*stake* magnitude is BFT-aligned.
+
+**Net (cont. 91): every single-state / static lever is exhausted** — confirmed
+now on the proto MTF model, not just the abstract order. The ONLY non-dead
+family is a genuine **amortised-over-the-S₀-period** argument (CE3-immune by
+construction, since per-tick screens cannot refute it). Three design leads for
+the next (fresh-session) attempt:
+1. **orbit-telescoping** — exploit `orbit_periodic_at_total_stake` (over S₀
+   ticks each delegate wins exactly `s_d` times, credits return to 0) to bound
+   the max excursion of `P²` across one closed period rather than per-tick;
+2. **a `P²` recurrence** — derive a second-highest analogue of
+   `tick_max_credit_recurrence` (`M' = max(P¹−S₀, P²)`); the missing substrate;
+3. **multi-dimensional discrepancy** — frame `c_i(n) = S₀·(fair-share − wins)`
+   as simultaneous 1-D discrepancies and bound the joint sup (`optimal_le_S0`
+   already gives the single-schedule `≤ S₀`; the proto rule's discrepancy is the
+   open quantity).
+This is a DESIGN task (construct the potential), not a `Compute` gate — no cheap
+decisive screen exists, hence the fresh-session reset. Fallback unchanged:
+the empirical `at_most_one_near2S0_inv` behind `credit_upper_bound_phantom_exists`.
 
 ## 6. The proven SUBSTRATE any P-proof inherits (build on these)
 
