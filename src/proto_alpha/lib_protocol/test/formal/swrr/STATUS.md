@@ -14,8 +14,8 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 ## State summary
 
 **Live state — cont. 90 (2026-06-01). cont. 87–90 squashed into ONE commit on
-top of cont. 86 `acbbbf6fe9`; origin synced only to cont. 67 `db113e2c9d`
-(cont. 68–90 local, NOT pushed).**
+top of cont. 86 `acbbbf6fe9`; PUSHED — origin `zaynah@formal-experiments2` now
+at `970f7d81e0` (= local HEAD; fast-forward from cont. 68 `dfb1041802`).**
 Spec `SWRRSpec.tex` v0.1 (standalone). 5 theories GREEN
 (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `StaticInsufficiency`, `SwrrExtraction`);
 every result `Print Assumptions`-Closed, `Check` carries only `order`.
