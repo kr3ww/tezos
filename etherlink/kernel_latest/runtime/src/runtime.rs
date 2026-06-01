@@ -366,23 +366,15 @@ impl<R: StorageV1 + CoreStorage, Host: BorrowMut<R> + Borrow<R>> KeySpaceLoader
         &mut self,
         name: Name,
     ) -> Result<Self::KeySpace, KeySpaceLoaderError> {
-        // Check for exact duplicate or re-load a dropped keyspace.
+        // A live handle to the exact same name is the duplicate case. A
+        // dropped entry (guard cleared) is *not* an early return: it must
+        // still pass the overlap checks below, because an overlapping handle
+        // may have become live since this name was last dropped. The dropped
+        // entry's slot (and its `Rc` guard) is reused at the end.
         if let Some(guard) = self.loaded_keyspaces.get(&name) {
             if guard.get() {
                 return Err(KeySpaceLoaderError::AlreadyLoaded);
             }
-            // Keyspace was previously loaded and dropped — re-load
-            // immediately. Overlap checks are unnecessary: the name was
-            // already validated, and overlapping names are permanently
-            // rejected.
-            guard.set(true);
-            let guard = Rc::clone(guard);
-            return Ok(StorageV1KeySpaceCompat::new(
-                // SAFETY: same as below — non-overlapping prefix.
-                unsafe { self.host.borrow_mut().new_storage() },
-                name,
-                guard,
-            ));
         }
 
         let name_str: &str = name.as_ref();
@@ -390,7 +382,10 @@ impl<R: StorageV1 + CoreStorage, Host: BorrowMut<R> + Borrow<R>> KeySpaceLoader
         // Check for overlapping descendants using BTreeMap::range.
         // In the sorted map, any name starting with `name/` sorts right
         // after `name` (only '-' and '.' are valid path chars below '/').
-        for (existing, _) in self
+        // Dropped keyspaces (guard cleared) keep their map entry but no
+        // longer occupy the namespace, so they are skipped — only a *live*
+        // handle conflicts.
+        for (existing, guard) in self
             .loaded_keyspaces
             .range::<Name, _>((Bound::Excluded(&name), Bound::Unbounded))
         {
@@ -398,17 +393,22 @@ impl<R: StorageV1 + CoreStorage, Host: BorrowMut<R> + Borrow<R>> KeySpaceLoader
             if !existing_str.starts_with(name_str) {
                 break;
             }
-            if existing_str.as_bytes()[name_str.len()] == b'/' {
+            if guard.get() && existing_str.as_bytes()[name_str.len()] == b'/' {
                 return Err(KeySpaceLoaderError::Overlapping);
             }
         }
 
         // Check for overlapping ancestors via point lookups at each '/'
         // boundary. The number of lookups is bounded by the path depth.
+        // As above, a dropped ancestor (guard cleared) does not conflict.
         for (i, &b) in name_str.as_bytes().iter().enumerate().skip(1) {
             if b == b'/' {
                 if let Ok(ancestor) = name_str[..i].parse::<Name>() {
-                    if self.loaded_keyspaces.contains_key(&ancestor) {
+                    if self
+                        .loaded_keyspaces
+                        .get(&ancestor)
+                        .is_some_and(|guard| guard.get())
+                    {
                         return Err(KeySpaceLoaderError::Overlapping);
                     }
                 }
@@ -494,12 +494,23 @@ mod tests {
     }
 
     #[test]
-    fn load_or_create_rejects_overlapping_even_after_drop() {
+    fn load_or_create_allows_overlap_after_drop() {
         let mut host = MockKernelHost::default();
         let ks = host.load_or_create("/evm".parse().unwrap()).unwrap();
         drop(ks);
 
-        // Even though `/evm` was dropped, `/evm/world` still overlaps.
+        // Once `/evm` is dropped there is no live handle occupying that
+        // namespace, so loading the descendant `/evm/world` is allowed. This
+        // mirrors the exact-name reload path (load → drop → reload) and is
+        // what lets a transient `/base` reader be dropped before the block
+        // snapshot loads `/base/trace`. The `unsafe new_storage` contract only
+        // forbids *live* overlapping handles.
+        let ks2 = host.load_or_create("/evm/world".parse().unwrap());
+        assert!(ks2.is_ok());
+        drop(ks2);
+
+        // ...and a still-live `/evm` handle does still block the descendant.
+        let _live = host.load_or_create("/evm".parse().unwrap()).unwrap();
         let err = host.load_or_create("/evm/world".parse().unwrap());
         assert!(matches!(err, Err(KeySpaceLoaderError::Overlapping)));
     }
