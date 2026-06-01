@@ -172,6 +172,7 @@ let job_docker_merge_manifests =
     mode
 
 let job_docker_promote_weekly =
+  Cacio.parameterize @@ fun mode ->
   CI.job
     "docker:promote_weekly"
     ~__POS__
@@ -182,7 +183,12 @@ let job_docker_promote_weekly =
     ~needs:[(Job, job_docker_merge_manifests_snapshot `experimental_with_evm)]
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
-    ~variables:[("DOCKER_VERSION", version); ("CI_DOCKER_HUB", "true")]
+    ~variables:
+      [
+        ("DOCKER_VERSION", version);
+        ( "CI_DOCKER_HUB",
+          match mode with `test | `test_wait -> "false" | `real -> "true" );
+      ]
     ~script:
       [
         "./scripts/ci/docker_initialize.sh";
@@ -271,6 +277,6 @@ let register () =
     Scheduled_docker_master_snapshot
     [
       (Auto, job_docker_merge_manifests_snapshot `experimental_with_evm);
-      (Auto, job_docker_promote_weekly);
+      (Auto, job_docker_promote_weekly `real);
     ] ;
   ()
