@@ -78,7 +78,7 @@ impl Encodable for Event<'_> {
 impl Event<'_> {
     pub fn store<Host>(&self, host: &mut Host) -> anyhow::Result<()>
     where
-        Host: StorageV1 + IsEvmNode,
+        Host: StorageV1 + IsEvmNode + tezos_smart_rollup_keyspace::KeySpaceLoader,
     {
         if !host.is_evm_node() {
             storage::store_event(host, self)?;

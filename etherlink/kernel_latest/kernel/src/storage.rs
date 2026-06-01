@@ -20,7 +20,7 @@ use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
-use tezos_indexable_storage::IndexableStorage;
+use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
@@ -183,6 +183,10 @@ pub const INFO_PER_LEVEL_TIMESTAMP_KEY: &Key =
 pub const DELAYED_INBOX_TIMEOUT_KEY: &Key = Key::from_static(b"/delayed_inbox_timeout");
 pub const DELAYED_INBOX_MIN_LEVELS_KEY: &Key =
     Key::from_static(b"/delayed_inbox_min_levels");
+pub const KEEP_EVENTS_KEY: &Key = Key::from_static(b"/keep_rollup_events");
+/// Keyspace-relative prefix of the rollup-events [`KeyspaceIndexableStorage`]
+/// (formerly the absolute `/base/rollup_events`).
+pub const ROLLUP_EVENTS_PREFIX: &str = "/rollup_events";
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -190,8 +194,6 @@ pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
 // Path to the block in progress, used between reboots
 const EVM_BLOCK_IN_PROGRESS: RefPath =
     RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
-
-const EVENTS: RefPath = RefPath::assert_from(b"/base/rollup_events");
 
 pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
     RefPath::assert_from(b"/evm/world_state/transactions_receipts");
@@ -288,8 +290,6 @@ const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/trac
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.
 use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
-
-pub const KEEP_EVENTS: RefPath = RefPath::assert_from(b"/base/keep_rollup_events");
 
 // Path to the DAL feature flag. If there is nothing at this path, DAL
 // is not used.
@@ -1089,21 +1089,26 @@ pub fn store_sequencer(
 
 pub fn clear_events<Host>(host: &mut Host) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    if host.store_has(&KEEP_EVENTS)?.is_some() {
-        host.store_delete(&KEEP_EVENTS)?;
+    let mut base = load_base_keyspace(host).map_err(Error::from)?;
+    if base.contains(KEEP_EVENTS_KEY) {
+        base.delete(KEEP_EVENTS_KEY);
         Ok(())
     } else {
-        let index = IndexableStorage::new(&EVENTS)?;
-        index.clear(host).map_err(Into::into)
+        KeyspaceIndexableStorage::new(ROLLUP_EVENTS_PREFIX)
+            .clear(&mut base)
+            .map_err(Into::into)
     }
 }
 
-pub fn store_event(host: &mut impl StorageV1, event: &Event) -> anyhow::Result<()> {
-    let index = IndexableStorage::new(&EVENTS)?;
-    index
-        .push_value(host, &event.rlp_bytes())
+pub fn store_event(
+    host: &mut (impl StorageV1 + KeySpaceLoader),
+    event: &Event,
+) -> anyhow::Result<()> {
+    let mut base = load_base_keyspace(host).map_err(Error::from)?;
+    KeyspaceIndexableStorage::new(ROLLUP_EVENTS_PREFIX)
+        .push_value(&mut base, &event.rlp_bytes())
         .map_err(Into::into)
 }
 
