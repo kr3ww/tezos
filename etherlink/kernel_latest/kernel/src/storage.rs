@@ -187,6 +187,11 @@ pub const KEEP_EVENTS_KEY: &Key = Key::from_static(b"/keep_rollup_events");
 /// Keyspace-relative prefix of the rollup-events [`KeyspaceIndexableStorage`]
 /// (formerly the absolute `/base/rollup_events`).
 pub const ROLLUP_EVENTS_PREFIX: &str = "/rollup_events";
+/// Keyspace-relative keys for the simulation IPC scalars (formerly the
+/// absolute `/base/evm_simulation_result` / `/base/simulation_http_traces`).
+/// These are node-driven IPC channels written outside any block snapshot.
+pub const SIMULATION_RESULT_KEY: &Key = Key::from_static(b"/evm_simulation_result");
+pub const SIMULATION_HTTP_TRACES_KEY: &Key = Key::from_static(b"/simulation_http_traces");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -251,10 +256,8 @@ pub const SEQUENCER_POOL_PATH: RefPath =
 
 const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
 
-pub const SIMULATION_RESULT: RefPath =
-    RefPath::assert_from(b"/base/evm_simulation_result");
-pub const SIMULATION_HTTP_TRACES: RefPath =
-    RefPath::assert_from(b"/base/simulation_http_traces");
+// `evm_simulation_result` / `simulation_http_traces` are now written through
+// the `/base` keyspace via `SIMULATION_RESULT_KEY` / `SIMULATION_HTTP_TRACES_KEY`.
 
 /// Flag path enabling per-transaction HTTP trace capture during block
 /// replay. The `__` prefix follows the existing convention for node-driven
@@ -327,19 +330,21 @@ pub fn chain_config_path(chain_id: &U256) -> Result<OwnedPath, Error> {
 }
 
 pub fn store_simulation_result<T>(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     result: SimulationResult<T, String>,
 ) -> Result<(), anyhow::Error>
 where
     T: Decodable + Encodable,
 {
     let encoded = result.to_bytes();
-    host.store_write(&SIMULATION_RESULT, &encoded, 0)
+    let mut base = load_base_keyspace(host).map_err(Error::from)?;
+    base.set(SIMULATION_RESULT_KEY, encoded)
+        .map_err(Error::from)
         .context("Failed to write the simulation result.")
 }
 
 pub fn store_simulation_http_traces(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     traces: &[tezosx_journal::HttpTrace],
 ) -> Result<(), anyhow::Error> {
     let mut stream = rlp::RlpStream::new_list(traces.len());
@@ -347,7 +352,9 @@ pub fn store_simulation_http_traces(
         stream.append(trace);
     }
     let encoded = stream.out();
-    host.store_write(&SIMULATION_HTTP_TRACES, &encoded, 0)
+    let mut base = load_base_keyspace(host).map_err(Error::from)?;
+    base.set(SIMULATION_HTTP_TRACES_KEY, encoded)
+        .map_err(Error::from)
         .context("Failed to write the simulation HTTP traces.")
 }
 

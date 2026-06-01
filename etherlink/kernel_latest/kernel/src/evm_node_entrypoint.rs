@@ -19,7 +19,7 @@ use crate::{
     },
     configuration::fetch_pure_evm_config,
     delayed_inbox::DelayedInbox,
-    storage::read_chain_id,
+    storage::{load_base_keyspace, read_chain_id},
     sub_block,
     transaction::Transaction,
 };
@@ -37,23 +37,26 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_execution::context::Context as _;
 use tezos_smart_rollup::outbox::OutboxQueue;
-use tezos_smart_rollup_host::{path::RefPath, storage::StorageV1};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 #[cfg(target_arch = "wasm32")]
 use tezos_smart_rollup_core::rollup_host::RollupHost;
 
-const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/base/__delayed_input");
+// IPC channels driven by the EVM node. They live under `/base` and are
+// read/written through the `/base` keyspace via the relative keys below; the
+// resolved durable paths (`/base/__delayed_input`, `/base/__simulation/...`,
+// `/base/tezosx_entrypoints/...`) are unchanged. These entrypoints run outside
+// any block snapshot, so a transient `/base` load is overlap-safe.
+const DELAYED_INPUT_KEY: &Key = Key::from_static(b"/__delayed_input");
 
-const TEZOSX_SIMULATION_INPUT: RefPath =
-    RefPath::assert_from(b"/base/__simulation/input");
-const TEZOSX_SIMULATION_RESULT: RefPath =
-    RefPath::assert_from(b"/base/__simulation/result");
+const TEZOSX_SIMULATION_INPUT_KEY: &Key = Key::from_static(b"/__simulation/input");
+const TEZOSX_SIMULATION_RESULT_KEY: &Key = Key::from_static(b"/__simulation/result");
 
-pub(crate) const TEZOSX_ENTRYPOINTS_INPUT: RefPath =
-    RefPath::assert_from(b"/base/tezosx_entrypoints/input");
-pub(crate) const TEZOSX_ENTRYPOINTS_RESULT: RefPath =
-    RefPath::assert_from(b"/base/tezosx_entrypoints/result");
+pub(crate) const TEZOSX_ENTRYPOINTS_INPUT_KEY: &Key =
+    Key::from_static(b"/tezosx_entrypoints/input");
+pub(crate) const TEZOSX_ENTRYPOINTS_RESULT_KEY: &Key =
+    Key::from_static(b"/tezosx_entrypoints/result");
 
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
@@ -69,7 +72,12 @@ where
         + tezos_smart_rollup_host::storage::CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
-    let payload = host.store_read_all(&DELAYED_INPUT_PATH).unwrap();
+    // Scope the `/base` read so the handle drops before `save_transaction`
+    // loads `/base` again (the single-owner rule rejects two live handles).
+    let payload = {
+        let base = load_base_keyspace(&mut host).unwrap();
+        base.get(DELAYED_INPUT_KEY).unwrap()
+    };
     let transaction = Transaction::from_rlp_bytes(&payload).unwrap().into();
     let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
     delayed_inbox
@@ -168,11 +176,23 @@ where
         + tezos_smart_rollup_host::storage::CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
-    let input = match host.store_read_all(&TEZOSX_SIMULATION_INPUT) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            log!(Error, "Error reading Tezos X simulation input: {:?}", err);
-            return;
+    // Scope the `/base` read: the rest of this function reloads `/base`
+    // (blueprint header, HTTP traces, result write), so the input handle
+    // must drop first to satisfy the single-owner rule.
+    let input = {
+        let base = match load_base_keyspace(&mut host) {
+            Ok(base) => base,
+            Err(err) => {
+                log!(Error, "Error loading /base keyspace: {:?}", err);
+                return;
+            }
+        };
+        match base.get(TEZOSX_SIMULATION_INPUT_KEY) {
+            Some(bytes) => bytes,
+            None => {
+                log!(Error, "Tezos X simulation: missing input");
+                return;
+            }
         }
     };
 
@@ -423,8 +443,15 @@ where
     // Result is RLP-encoded as a value containing the serialized operation.
     let mut stream = RlpStream::new();
     stream.append(&op_bytes);
-    if let Err(err) = host.store_write_all(&TEZOSX_SIMULATION_RESULT, &stream.out()) {
-        log!(Error, "Error writing Tezos X simulation result: {:?}", err);
+    match load_base_keyspace(&mut host) {
+        Ok(mut base) => {
+            if let Err(err) = base.set(TEZOSX_SIMULATION_RESULT_KEY, stream.out()) {
+                log!(Error, "Error writing Tezos X simulation result: {:?}", err);
+            }
+        }
+        Err(err) => {
+            log!(Error, "Error loading /base keyspace: {:?}", err);
+        }
     }
 }
 
@@ -438,17 +465,29 @@ pub extern "C" fn tezosx_michelson_entrypoints() {
 #[allow(dead_code)]
 pub fn tezosx_michelson_entrypoints_fn<Host>(host: &mut Host)
 where
-    Host: tezos_smart_rollup_host::runtime::Runtime,
+    Host: tezos_smart_rollup_host::runtime::Runtime
+        + tezos_smart_rollup_host::storage::CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
-    let input = match host.store_read_all(&TEZOSX_ENTRYPOINTS_INPUT) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            log!(Error, "Error reading tezosx entrypoints input: {:?}", err);
-            return;
+    // Scope the `/base` read so the handle drops before
+    // `handle_query_entrypoints_to` reloads `/base` to write the result.
+    let input = {
+        let base = match load_base_keyspace(&mut host) {
+            Ok(base) => base,
+            Err(err) => {
+                log!(Error, "Error loading /base keyspace: {:?}", err);
+                return;
+            }
+        };
+        match base.get(TEZOSX_ENTRYPOINTS_INPUT_KEY) {
+            Some(bytes) => bytes,
+            None => {
+                log!(Error, "Tezos X entrypoints: missing input");
+                return;
+            }
         }
     };
-    handle_query_entrypoints_to(&mut host, &input, &TEZOSX_ENTRYPOINTS_RESULT);
+    handle_query_entrypoints_to(&mut host, &input, TEZOSX_ENTRYPOINTS_RESULT_KEY);
 }
 
 /// Query the entrypoints and synthetic views of a contract and write
@@ -465,9 +504,10 @@ where
 fn handle_query_entrypoints_to<Host, R>(
     host: &mut KernelHost<R, Host>,
     payload: &[u8],
-    result_path: &RefPath,
+    result_key: &Key,
 ) where
-    R: tezos_smart_rollup_host::runtime::Runtime,
+    R: tezos_smart_rollup_host::runtime::Runtime
+        + tezos_smart_rollup_host::storage::CoreStorage,
     Host: std::borrow::BorrowMut<R> + std::borrow::Borrow<R>,
 {
     let address = match mir::ast::AddressHash::try_from(payload) {
@@ -515,8 +555,15 @@ fn handle_query_entrypoints_to<Host, R>(
             return;
         }
     };
-    if let Err(err) = host.store_write_all(result_path, &result) {
-        log!(Error, "Error writing tezos entrypoints result: {:?}", err);
+    match load_base_keyspace(host) {
+        Ok(mut base) => {
+            if let Err(err) = base.set(result_key, result) {
+                log!(Error, "Error writing tezos entrypoints result: {:?}", err);
+            }
+        }
+        Err(err) => {
+            log!(Error, "Error loading /base keyspace: {:?}", err);
+        }
     }
 }
 
@@ -621,13 +668,20 @@ mod tests {
     use mir::gas::Gas;
     use mir::parser::Parser;
     use std::collections::HashMap;
+    use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_smart_rollup_mock::MockHost;
 
-    use crate::evm_node_entrypoint::{
-        tezosx_michelson_entrypoints_fn, TEZOSX_ENTRYPOINTS_INPUT,
-        TEZOSX_ENTRYPOINTS_RESULT,
-    };
+    use crate::evm_node_entrypoint::tezosx_michelson_entrypoints_fn;
+
+    // Absolute durable paths that the keyspace-relative
+    // `TEZOSX_ENTRYPOINTS_{INPUT,RESULT}_KEY` resolve to under `/base`. The
+    // test drives the raw `MockHost` (not a `/base` keyspace), so it reads and
+    // writes the resolved paths directly.
+    const TEZOSX_ENTRYPOINTS_INPUT: RefPath =
+        RefPath::assert_from(b"/base/tezosx_entrypoints/input");
+    const TEZOSX_ENTRYPOINTS_RESULT: RefPath =
+        RefPath::assert_from(b"/base/tezosx_entrypoints/result");
 
     use super::encode_entrypoints_result;
     use tezos_execution::enshrined_contracts::EnshrinedContracts;
