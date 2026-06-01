@@ -4,10 +4,10 @@
 
 //! KeySpace-native transactional snapshots.
 //!
-//! This is the [`KeySpace`]-based replacement for the `/tmp`-redirection
-//! scheme implemented by [`crate::safe_storage::SafeStorage`]. Instead of
-//! redirecting every durable-storage access into `/tmp` and promoting the
-//! working copy back on success, block execution writes **directly** to the
+//! This is the [`KeySpace`]-based replacement for the former `SafeStorage`
+//! `/tmp`-redirection scheme. Instead of redirecting every durable-storage
+//! access into `/tmp` and promoting the working copy back on success, block
+//! execution writes **directly** to the
 //! live safe-root subtrees, and a sibling backup keyspace under `/tmp` holds
 //! the pre-block snapshot used to roll back on failure:
 //!
@@ -26,7 +26,9 @@
 //! which is exactly the desired behaviour for a safe root that does not yet
 //! exist in storage (e.g. at genesis).
 
-use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
+use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name};
 
 /// Build a keyspace [`Name`] from a durable-storage path.
@@ -120,12 +122,99 @@ impl<L: KeySpaceLoader> Snapshot<L> {
     }
 }
 
+/// Prefix under which a nested, per-operation transaction stores its backups.
+///
+/// Kept disjoint from the block-level [`BACKUP_PREFIX`] (`/tmp`) so that a
+/// nested operation transaction running *inside* a block does not clobber the
+/// enclosing block's rollback point: a block backs `/tez/tez_accounts` up to
+/// `/tmp/tez/tez_accounts`, while a nested op backs the same root up to
+/// `/tmp/op/tez/tez_accounts` (a disjoint sibling subtree under `/tmp`).
+const OP_BACKUP_PREFIX: RefPath = RefPath::assert_from(b"/tmp/op");
+
+/// Build the per-operation backup path for a safe `root` (e.g.
+/// `/tez/tez_accounts` → `/tmp/op/tez/tez_accounts`).
+fn op_backup_path(root: &impl Path) -> Result<OwnedPath, RuntimeError> {
+    concat(&OP_BACKUP_PREFIX, root).map_err(|_| RuntimeError::PathNotFound)
+}
+
+/// A raw-host transactional snapshot of a set of safe roots, used for the
+/// *nested* per-operation transaction inside a block (e.g. a `TezosDelayed`
+/// operation in `tezos_execution::validate_and_apply_operation`).
+///
+/// This is the [`StorageV1`]-only counterpart to [`Snapshot`]. It deliberately
+/// does **not** go through the [`KeySpaceLoader`]: the enclosing block
+/// [`Snapshot`] already holds the live keyspace handles for the whole block,
+/// so loading the same roots again would trip the loader's single-owner rule.
+/// Operating directly on the raw host with `store_copy` / `store_move` /
+/// `store_delete` sidesteps that entirely while preserving the same
+/// backup-outside semantics: execution writes directly to the live roots, and
+/// the `/tmp/op` backup taken at [`OpSnapshot::start`] drives commit / revert.
+///
+/// Unlike [`Snapshot`] there is no cross-reboot `resume`: every `start` is
+/// paired with a `commit` or `revert` synchronously within a single
+/// operation, so no reboot can interleave mid-transaction.
+pub struct OpSnapshot {
+    roots: Vec<OwnedPath>,
+}
+
+impl OpSnapshot {
+    /// Snapshot every `root` by copying the live root into its `/tmp/op`
+    /// backup. A missing (empty) live root clears the backup instead, so an
+    /// empty root needs no special handling. Any stale backup left by a
+    /// previous operation is overwritten wholesale.
+    pub fn start(
+        host: &mut impl StorageV1,
+        roots: &[OwnedPath],
+    ) -> Result<Self, RuntimeError> {
+        for root in roots {
+            let backup = op_backup_path(root)?;
+            match host.store_copy(root, &backup) {
+                Ok(()) => {}
+                // The live root is empty: the backup must be empty too.
+                Err(RuntimeError::PathNotFound) => {
+                    let _ = host.store_delete(&backup);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(Self {
+            roots: roots.to_vec(),
+        })
+    }
+
+    /// Commit the operation: discard every backup. The live roots, mutated in
+    /// place during execution, are the committed state.
+    pub fn commit(self, host: &mut impl StorageV1) -> Result<(), RuntimeError> {
+        for root in &self.roots {
+            let backup = op_backup_path(root)?;
+            let _ = host.store_delete(&backup);
+        }
+        Ok(())
+    }
+
+    /// Revert the operation: restore every live root from its backup,
+    /// discarding all mutations made during execution.
+    pub fn revert(self, host: &mut impl StorageV1) -> Result<(), RuntimeError> {
+        for root in &self.roots {
+            let backup = op_backup_path(root)?;
+            match host.store_move(&backup, root) {
+                Ok(()) => {}
+                // The backup is empty (the root started empty): the live root
+                // must be cleared back to empty.
+                Err(RuntimeError::PathNotFound) => {
+                    let _ = host.store_delete(root);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::runtime::MockKernelHost;
-    use tezos_smart_rollup_host::path::RefPath;
-    use tezos_smart_rollup_host::storage::StorageV1;
 
     const ROOT_A: RefPath = RefPath::assert_from(b"/evm/world_state");
     const ROOT_B: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
@@ -276,5 +365,113 @@ mod tests {
         write(&mut host, &ROOT_A, b"/balance", b"updated");
         snapshot.revert();
         assert_eq!(read(&host, &ROOT_A, b"/balance"), Some(b"initial".to_vec()));
+    }
+
+    // ----- OpSnapshot (nested per-operation, raw-host) -----
+
+    fn op_roots() -> Vec<OwnedPath> {
+        vec![OwnedPath::from(ROOT_B)]
+    }
+
+    const OP_BACKUP_B: RefPath = RefPath::assert_from(b"/tmp/op/tez/tez_accounts");
+
+    #[test]
+    fn op_backup_path_prefixes_tmp_op() {
+        let backup = op_backup_path(&ROOT_B).unwrap();
+        assert_eq!(backup.as_bytes(), b"/tmp/op/tez/tez_accounts");
+    }
+
+    #[test]
+    fn op_commit_keeps_live_writes() {
+        let mut host = MockKernelHost::default();
+        write(&mut host, &ROOT_B, b"/balance", b"initial");
+
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/balance", b"updated");
+        op.commit(&mut host).unwrap();
+
+        assert_eq!(read(&host, &ROOT_B, b"/balance"), Some(b"updated".to_vec()));
+        // Backup discarded.
+        assert_eq!(read(&host, &OP_BACKUP_B, b"/balance"), None);
+    }
+
+    #[test]
+    fn op_revert_restores_pre_op_state() {
+        let mut host = MockKernelHost::default();
+        write(&mut host, &ROOT_B, b"/balance", b"initial");
+
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/balance", b"updated");
+        write(&mut host, &ROOT_B, b"/new", b"value");
+        op.revert(&mut host).unwrap();
+
+        assert_eq!(read(&host, &ROOT_B, b"/balance"), Some(b"initial".to_vec()));
+        assert_eq!(read(&host, &ROOT_B, b"/new"), None);
+        assert_eq!(read(&host, &OP_BACKUP_B, b"/balance"), None);
+    }
+
+    #[test]
+    fn op_revert_clears_root_that_started_empty() {
+        let mut host = MockKernelHost::default();
+        // ROOT_B starts empty.
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/created", b"during-op");
+        op.revert(&mut host).unwrap();
+
+        assert_eq!(read(&host, &ROOT_B, b"/created"), None);
+    }
+
+    #[test]
+    fn op_two_phase_keeps_validation_drops_application() {
+        // Mirrors validate_and_apply_operation: phase 1 (validation) commits,
+        // phase 2 (application) reverts; the validation-phase write survives.
+        let mut host = MockKernelHost::default();
+        write(&mut host, &ROOT_B, b"/balance", b"initial");
+
+        // Phase 1: validation succeeds and is committed.
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/balance", b"fee-debited");
+        op.commit(&mut host).unwrap();
+
+        // Phase 2: application fails and is reverted.
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/balance", b"applied");
+        write(&mut host, &ROOT_B, b"/storage", b"junk");
+        op.revert(&mut host).unwrap();
+
+        // The fee debit from validation survives; the application is gone.
+        assert_eq!(
+            read(&host, &ROOT_B, b"/balance"),
+            Some(b"fee-debited".to_vec())
+        );
+        assert_eq!(read(&host, &ROOT_B, b"/storage"), None);
+    }
+
+    #[test]
+    fn op_backup_disjoint_from_block_backup() {
+        // The nested op backup (/tmp/op/...) must not clobber the enclosing
+        // block backup (/tmp/...) of the same root.
+        let mut host = MockKernelHost::default();
+        write(&mut host, &ROOT_B, b"/account", b"pre-block");
+
+        // Block-level snapshot of ROOT_B.
+        let block = Snapshot::start(&mut host, &roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/account", b"mid-block");
+
+        // Nested op snapshot + revert: restores mid-block, not pre-block.
+        let op = OpSnapshot::start(&mut host, &op_roots()).unwrap();
+        write(&mut host, &ROOT_B, b"/account", b"in-op");
+        op.revert(&mut host).unwrap();
+        assert_eq!(
+            read(&host, &ROOT_B, b"/account"),
+            Some(b"mid-block".to_vec())
+        );
+
+        // The block backup is still intact: a block revert restores pre-block.
+        block.revert();
+        assert_eq!(
+            read(&host, &ROOT_B, b"/account"),
+            Some(b"pre-block".to_vec())
+        );
     }
 }

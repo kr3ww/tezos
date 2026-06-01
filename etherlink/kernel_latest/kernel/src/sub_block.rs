@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use crate::{
     apply::WITHDRAWAL_OUTBOX_QUEUE,
     block::{
-        compute, promote_block, BlockInProgressComputationResult,
+        block_snapshot_roots, commit_block, compute, BlockInProgressComputationResult,
         BlockInProgressProvenance, GAS_LIMIT,
     },
     block_in_progress::BlockInProgress,
@@ -40,12 +40,13 @@ use tezos_ethereum::{
 use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::Snapshot;
 use tezos_execution::context::Context;
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
@@ -206,7 +207,7 @@ pub fn handle_run_transaction<Host>(
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     let __attrs = [
         (
@@ -236,23 +237,14 @@ where
         != H160::default())
     .then_some(block_constants.evm_runtime_block_constants.coinbase);
 
-    // Read the HTTP-trace replay flag before wrapping the host in
-    // [SafeStorage] — see [block::produce] for the rationale.
+    // Read the HTTP-trace replay flag once up front — see [block::produce]
+    // for the rationale.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(host);
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
-    {
+    let mut block_in_progress = match crate::storage::read_block_in_progress(host)? {
         Some(bip) => {
             if input_data.block_number != bip.number {
                 return Err(anyhow!(
@@ -262,7 +254,16 @@ where
             bip
         }
         None => {
-            safe_host.start()?;
+            // First single-tx invocation for this sub-block: snapshot the
+            // safe roots (Option A) so `assemble_block` can roll back on
+            // failure. Each invocation is a separate kernel run; the `/tmp`
+            // backups persist between them, so only this BIP-absent call
+            // takes the snapshot. We don't hold it — block execution writes
+            // directly to the live roots and commit/revert happen in
+            // `assemble_block::commit_block`.
+            let snapshot_roots = block_snapshot_roots(&config, input_data.block_number);
+            Snapshot::start(host, &snapshot_roots)
+                .map_err(|e| anyhow!("Failed to start snapshot: {e:?}"))?;
 
             BlockInProgress {
                 number: input_data.block_number,
@@ -272,7 +273,7 @@ where
                 cumulative_gas: U256::zero(),
                 index: 0,
                 michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(&safe_host)?,
+                ethereum_parent_hash: read_current_block_hash(host)?,
                 logs_bloom: Bloom::default(),
                 logs_offset: 0,
                 timestamp: input_data.timestamp,
@@ -284,7 +285,7 @@ where
                 cumulative_tx_objects: Vec::new(),
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
                 tezos_parent_hash: crate::block_storage::read_current_hash(
-                    &safe_host,
+                    host,
                     &crate::chains::TEZ_BLOCKS_PATH,
                 )
                 .unwrap_or_else(|_| {
@@ -297,7 +298,7 @@ where
     block_in_progress.repush_tx(input_data.tx);
 
     let result = compute(
-        &mut safe_host,
+        host,
         &registry,
         &config,
         &outbox_queue,
@@ -313,9 +314,9 @@ where
             "Critical: Reboot is required by a single transaction execution"
         )),
         BlockInProgressComputationResult::Finished { .. } => {
-            storage::store_block_in_progress(&mut safe_host, &block_in_progress)?;
+            storage::store_block_in_progress(host, &block_in_progress)?;
             block_storage::store_current_transactions_receipts(
-                &mut safe_host,
+                host,
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
@@ -340,7 +341,7 @@ pub fn assemble_block<Host>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     let __attrs = [
         (
@@ -361,41 +362,43 @@ where
         block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
 
     let mut configuration = fetch_configuration(host);
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .map(OwnedPath::from)
-            .collect(),
-    };
+
+    // Re-attach to the `/tmp` backups left by the single-tx invocations
+    // (Option A): the live roots already hold all the accumulated sub-block
+    // work, so we resume without taking a fresh snapshot and commit it as the
+    // block's finalize step.
+    let snapshot_roots = block_snapshot_roots(&config, input_data.block_number);
+    let snapshot = Snapshot::resume(host, &snapshot_roots)
+        .map_err(|e| anyhow!("Failed to resume snapshot: {e:?}"))?;
+
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?
+    let block_in_progress = crate::storage::read_block_in_progress(host)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
-        &mut safe_host,
+        host,
         block_in_progress.cumulative_execution_gas,
         block_in_progress.timestamp,
         block_in_progress.queue_length(),
     )?;
     let number = block_in_progress.number;
     let block = block_in_progress.finalize_and_store(
-        &mut safe_host,
+        host,
         &block_constants,
         config.is_tezos_runtime_enabled(number),
     )?;
 
     let timestamp = block.timestamp();
-    promote_block(
-        &mut safe_host,
+    commit_block(
+        host,
+        snapshot,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
         block.header(),
         &mut configuration,
         delayed_hashes,
     )?;
-    upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+    upgrade::possible_sequencer_key_change(host, timestamp)?;
 
     Ok(())
 }

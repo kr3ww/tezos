@@ -32,7 +32,6 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_evm_runtime::snapshot::{name_from_path, Snapshot};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
@@ -362,7 +361,7 @@ where
 /// them as snapshot roots lets [`revert_block`] drop the traces of a failed
 /// block while a committed block keeps them — mirroring the discard-on-revert
 /// behaviour the old `SafeStorage` `/tmp` scheme provided for free.
-fn block_snapshot_roots<ChainConfig: ChainConfigTrait>(
+pub fn block_snapshot_roots<ChainConfig: ChainConfigTrait>(
     chain_config: &ChainConfig,
     block_number: U256,
 ) -> Vec<Name> {
@@ -429,42 +428,6 @@ where
     Ok(())
 }
 
-pub fn promote_block<Host>(
-    safe_host: &mut SafeStorage<&mut Host>,
-    outbox_queue: &OutboxQueue<'_, impl Path>,
-    block_in_progress_provenance: &BlockInProgressProvenance,
-    block_header: BlockHeader<ChainHeader>,
-    config: &mut Configuration,
-    delayed_txs: Vec<TransactionHash>,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1 + WasmHost + IsEvmNode,
-{
-    if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(safe_host)?;
-    }
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    safe_host.promote_http_trace()?;
-    drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
-    store_current_block_header(safe_host.host, &block_header)?;
-
-    let event = Event::blueprint_applied(block_header);
-
-    event.store(safe_host.host)?;
-
-    let written = outbox_queue.flush_queue(safe_host.host);
-    // Log to Info only if we flushed messages.
-    let level = if written > 0 { Info } else { Debug };
-    log!(level, "Flushed outbox queue messages ({} flushed)", written);
-
-    if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
-    }
-
-    Ok(())
-}
-
 /// Commit a successfully-computed block under the KeySpace-native snapshot
 /// model (Option A).
 ///
@@ -473,7 +436,7 @@ where
 /// copy to promote back. The remaining bookkeeping (block header, blueprint
 /// cleanup, events, outbox flush, delayed-inbox cleanup) operates directly on
 /// the live host, since none of it is part of the transactional roots.
-fn commit_block<Host>(
+pub fn commit_block<Host>(
     host: &mut Host,
     snapshot: Snapshot<Host>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -726,7 +689,7 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+    use tezos_evm_runtime::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
     use tezos_execution::account_storage::TezlinkAccount;
     use tezos_execution::account_storage::{

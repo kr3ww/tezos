@@ -105,7 +105,7 @@ mod tests {
     use crate::account::{get_origin_at, set_origin_for_implicit};
     use tezos_crypto_rs::blake2b;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+    use tezos_evm_runtime::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezosx_interfaces::{AliasInfo, RuntimeId};
 
     #[test]

@@ -25,7 +25,7 @@ use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeyWithHash};
 use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::OpSnapshot;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -1363,17 +1363,24 @@ where
         None
     };
 
-    let mut safe_host = SafeStorage {
-        host,
-        world_states: safe_roots.to_vec(),
-    };
-
-    safe_host.start()?;
+    // Nested per-operation transaction (Option A): execution writes directly
+    // to the live safe roots, while a `/tmp/op` backup taken at `start` drives
+    // commit / revert. The `/tmp/op` prefix keeps these backups disjoint from
+    // the enclosing block's `/tmp` backups, and operating on the raw host
+    // (rather than a nested `KeySpace` snapshot) avoids the loader's
+    // single-owner rule, since the block already holds these roots' handles.
+    //
+    // The Tezos operation path threads no tracer and journals HTTP traces in
+    // memory (persisted by the caller on the live host afterwards), so there
+    // are no durable trace writes to lift out of the op transaction — the old
+    // `promote_trace` / `promote_http_trace` calls were no-ops here and are
+    // dropped.
+    let op_snapshot = OpSnapshot::start(host, safe_roots)?;
 
     log!(Debug, "Verifying that the batch is valid");
 
     let validation_info = match validate::execute_validation(
-        &mut safe_host,
+        host,
         context,
         operation,
         skip_signature_check,
@@ -1382,17 +1389,17 @@ where
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
-            safe_host.revert()?;
+            op_snapshot.revert(host)?;
             return Err(OperationError::Validation(validity_err));
         }
     };
 
     log!(Debug, "Batch is valid!");
 
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    safe_host.promote_http_trace()?;
-    safe_host.start()?;
+    // Keep the validation-phase writes (e.g. the fee debit) and re-snapshot so
+    // the application phase can roll back independently.
+    op_snapshot.commit(host)?;
+    let op_snapshot = OpSnapshot::start(host, safe_roots)?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -1401,7 +1408,7 @@ where
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
     let (mut processed_ops, applied) = apply_batch(
-        &mut safe_host,
+        host,
         registry,
         journal,
         context,
@@ -1417,30 +1424,27 @@ where
             Debug,
             "Committing the changes because the batch was successfully applied."
         );
-        safe_host.promote()?;
-        safe_host.promote_trace()?;
-        safe_host.promote_http_trace()?;
+        op_snapshot.commit(host)?;
     } else {
         log!(
             Debug,
             "Reverting the changes because some operation failed."
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
-        safe_host.revert()?;
-        // Clear the in-memory EVM journal: safe_host.revert() only rolls
-        // back Tezos durable storage but cannot affect the in-memory REVM
-        // JournalInner. Without this, commit_evm_journal_from_external()
-        // would persist EVM state changes from a backtracked operation.
+        op_snapshot.revert(host)?;
+        // Clear the in-memory EVM journal: the revert only rolls back Tezos
+        // durable storage but cannot affect the in-memory REVM JournalInner.
+        // Without this, commit_evm_journal_from_external() would persist EVM
+        // state changes from a backtracked operation.
         journal.evm.clear();
     }
 
-    // Apply fee refund after all transactional work is done.
-    // This runs outside the SafeStorage transaction (after promote/revert)
-    // so that the refund applies in both cases: applied and failed operations.
-    // Uses safe_host.host directly since the transactional phase is complete.
+    // Apply fee refund after all transactional work is done, outside the op
+    // transaction (after commit/revert) so the refund applies in both cases:
+    // applied and failed operations.
     if let Some((config, total_fees)) = fee_refund_config {
         let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
-        apply_fee_refund(safe_host.host, context, &mut processed_ops, fee_refund)
+        apply_fee_refund(host, context, &mut processed_ops, fee_refund)
             .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
     }
 

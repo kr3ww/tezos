@@ -74,7 +74,7 @@ use crate::apply::push_withdrawals_to_outbox;
 use revm_etherlink::journal::commit_evm_journal_from_external;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
-pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+pub use tezos_evm_runtime::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
 
