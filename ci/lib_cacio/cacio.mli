@@ -412,6 +412,7 @@ type global_pipeline =
   | Master
   | Scheduled_docker_build
   | Scheduled_docker_master_snapshot
+  | Scheduled_docker_master_snapshot_test
   | Scheduled_test_release
   | Publish_release_page
   | Test_publish_release_page
