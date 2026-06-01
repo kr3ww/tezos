@@ -30,6 +30,7 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError};
 use tezos_storage::{
     read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
     store_read_slice, write_u256_le, write_u64_le,
@@ -41,6 +42,19 @@ use tezos_ethereum::rlp_helpers::{FromRlpBytes, VersionedEncoding};
 use tezos_ethereum::transaction::TransactionHash;
 
 use primitive_types::{H160, U256};
+
+/// Load the `/base` infrastructure keyspace.
+///
+/// `/base` holds orchestration data written outside the block-execution
+/// boundary and is **not** a safe root, so loading it never overlaps a block
+/// [`Snapshot`](tezos_evm_runtime::snapshot::Snapshot)'s held handles. Phase 1
+/// of the KeySpace consumer migration threads this handle through `/base`
+/// readers/writers in place of `&mut impl StorageV1` + absolute `RefPath`.
+pub fn load_base_keyspace<Host: KeySpaceLoader>(
+    host: &mut Host,
+) -> Result<Host::KeySpace, KeySpaceLoaderError> {
+    host.load_or_create("/base".parse().expect("`/base` is a valid keyspace name"))
+}
 
 #[derive(
     FromPrimitive, ToPrimitive, Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord,
@@ -129,8 +143,13 @@ pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/base/kernel_security_governance");
 pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/base/delayed_bridge");
 
-pub const MAXIMUM_ALLOWED_TICKS: RefPath =
-    RefPath::assert_from(b"/base/maximum_allowed_ticks");
+/// Keyspace-relative key for `maximum_allowed_ticks` under the `/base`
+/// keyspace (formerly the absolute path `/base/maximum_allowed_ticks`).
+///
+/// First consumer migrated onto the `KeySpace`/`Key` API (Phase 1): the key
+/// shrinks from absolute to keyspace-relative and the reader takes a `/base`
+/// [`KeySpace`] handle instead of `&mut impl StorageV1`.
+pub const MAXIMUM_ALLOWED_TICKS_KEY: &Key = Key::from_static(b"/maximum_allowed_ticks");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -797,8 +816,10 @@ pub fn read_kernel_security_governance(
     read_b58_kt1(host, &KERNEL_SECURITY_GOVERNANCE)
 }
 
-pub fn read_maximum_allowed_ticks(host: &mut impl StorageV1) -> Option<u64> {
-    read_u64_le(host, &MAXIMUM_ALLOWED_TICKS).ok()
+pub fn read_maximum_allowed_ticks(base: &impl KeySpace) -> Option<u64> {
+    let bytes = base.get(MAXIMUM_ALLOWED_TICKS_KEY)?;
+    let arr: [u8; 8] = bytes.as_slice().try_into().ok()?;
+    Some(u64::from_le_bytes(arr))
 }
 
 /// Reads the maximum gas per transaction. If the value cannot found in the storage,

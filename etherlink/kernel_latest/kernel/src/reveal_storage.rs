@@ -69,7 +69,7 @@ pub fn reveal_storage<Host>(
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + tezos_smart_rollup_keyspace::KeySpaceLoader,
 {
     log!(Info, "Starting the reveal dump");
 

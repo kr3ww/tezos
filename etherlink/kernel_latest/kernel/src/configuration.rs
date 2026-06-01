@@ -9,12 +9,12 @@ use crate::{
     delayed_inbox::DelayedInbox,
     retrieve_minimum_base_fee_per_gas,
     storage::{
-        dal_slots, enable_dal, is_enable_fa_bridge, max_blueprint_lookahead_in_seconds,
-        read_admin, read_chain_family, read_delayed_transaction_bridge,
-        read_kernel_governance, read_kernel_security_governance,
-        read_maximum_allowed_ticks, read_michelson_runtime_chain_id,
-        read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
-        store_michelson_runtime_chain_id,
+        dal_slots, enable_dal, is_enable_fa_bridge, load_base_keyspace,
+        max_blueprint_lookahead_in_seconds, read_admin, read_chain_family,
+        read_delayed_transaction_bridge, read_kernel_governance,
+        read_kernel_security_governance, read_maximum_allowed_ticks,
+        read_michelson_runtime_chain_id, read_or_set_maximum_gas_per_transaction,
+        read_sequencer_governance, sequencer, store_michelson_runtime_chain_id,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
@@ -28,6 +28,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -302,11 +303,19 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     let tezos_contracts = fetch_tezos_contracts(host);
-    let maximum_allowed_ticks =
-        read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);
+    // Phase 1 KeySpace migration: `maximum_allowed_ticks` is read through the
+    // `/base` keyspace handle rather than the raw host. Loading `/base` here is
+    // transitional — it will move to a single load near the top of `run` (and
+    // eventually the `BlockKeySpaces` bundle) as the rest of `/base` migrates.
+    // On a load failure we fall back to the kernel default, matching the prior
+    // `read_maximum_allowed_ticks(...).unwrap_or(MAX_ALLOWED_TICKS)` behaviour.
+    let maximum_allowed_ticks = match load_base_keyspace(host) {
+        Ok(base) => read_maximum_allowed_ticks(&base).unwrap_or(MAX_ALLOWED_TICKS),
+        Err(_) => MAX_ALLOWED_TICKS,
+    };
     let sequencer = sequencer(host).unwrap_or_default();
     let enable_fa_bridge = is_enable_fa_bridge(host).unwrap_or_default();
     let dal: Option<DalConfiguration> = fetch_dal_configuration(host);
