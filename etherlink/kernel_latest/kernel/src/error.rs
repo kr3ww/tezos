@@ -62,6 +62,8 @@ pub enum StorageError {
     KeySpaceWrite(KeySpaceWriteError),
     #[error("Storage error: keyspace load failed: {0:?}")]
     KeySpaceLoad(KeySpaceLoaderError),
+    #[error("Storage error: keyspace error: {0}")]
+    KeySpaceMsg(String),
 }
 
 #[derive(Error, Debug)]
@@ -276,6 +278,10 @@ impl From<IndexableStorageError> for Error {
             IndexableStorageError::TcError(msg) => Error::TcError(msg),
             IndexableStorageError::TryFromBigIntError(msg) => {
                 Error::TryFromBigIntError(msg)
+            }
+            IndexableStorageError::KeySpaceKey(msg)
+            | IndexableStorageError::KeySpaceWrite(msg) => {
+                Error::Storage(StorageError::KeySpaceMsg(msg))
             }
         }
     }
