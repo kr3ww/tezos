@@ -420,7 +420,7 @@ fn import_dal_attested_slots<Host>(
     slot_indices: &[u8],
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal,
+    Host: StorageV1 + HostReveal + KeySpaceLoader,
 {
     // Skip if there are no attested slots
     if slot_indices.is_empty() {

@@ -14,7 +14,7 @@ use crate::migration::allow_path_not_found;
 use crate::sequencer_blueprint::{
     BlueprintWithDelayedHashes, UnsignedSequencerBlueprint,
 };
-use crate::storage::read_last_info_per_level_timestamp;
+use crate::storage::{load_base_keyspace, read_last_info_per_level_timestamp};
 use crate::transaction::TransactionContent;
 use crate::{delayed_inbox, DelayedInbox};
 use primitive_types::{H256, U256};
@@ -25,7 +25,7 @@ use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u256_le, decode_field, decode_field_u256_le,
-    decode_timestamp,
+    decode_timestamp, FromRlpBytes,
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::types::Timestamp;
@@ -33,7 +33,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -49,8 +49,9 @@ const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
 // the current one.
 const EVM_BLUEPRINT_GENERATION: RefPath = RefPath::assert_from(b"/generation");
 
-const EVM_CURRENT_BLOCK_HEADER: RefPath =
-    RefPath::assert_from(b"/base/current_block_header");
+/// Keyspace-relative key for the current block header under `/base`
+/// (formerly the absolute `/base/current_block_header`).
+const CURRENT_BLOCK_HEADER_KEY: &Key = Key::from_static(b"/current_block_header");
 
 const TEZ_CURRENT_BLOCK_HEADER: RefPath =
     RefPath::assert_from(b"/tez/world_state/tez_blocks/current_chain_header");
@@ -348,16 +349,16 @@ pub fn store_inbox_blueprint<Host>(
     blueprint: Blueprint,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let number = read_next_blueprint_number(host)?;
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
 #[inline(always)]
-pub fn read_next_blueprint_number<Host>(host: &Host) -> Result<U256, Error>
+pub fn read_next_blueprint_number<Host>(host: &mut Host) -> Result<U256, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match read_current_blueprint_header(host) {
         Ok(blueprint_header) => Ok(blueprint_header.number + 1),
@@ -501,23 +502,31 @@ pub fn store_current_block_header<Host>(
     current_block_header: &BlockHeader<ChainHeader>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    store_rlp(current_block_header, host, &EVM_CURRENT_BLOCK_HEADER).map_err(Error::from)
+    let mut base = load_base_keyspace(host).map_err(Error::from)?;
+    base.set(CURRENT_BLOCK_HEADER_KEY, current_block_header.rlp_bytes())
+        .map_err(Error::from)
 }
 
 pub fn read_current_block_header<Host, H: Decodable>(
-    host: &Host,
+    host: &mut Host,
 ) -> Result<BlockHeader<H>, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
-    Ok(read_rlp(host, &EVM_CURRENT_BLOCK_HEADER)?)
+    let base = load_base_keyspace(host).map_err(Error::from)?;
+    let bytes = base.get(CURRENT_BLOCK_HEADER_KEY).ok_or(Error::Storage(
+        StorageError::Runtime(RuntimeError::PathNotFound),
+    ))?;
+    FromRlpBytes::from_rlp_bytes(&bytes).map_err(Error::from)
 }
 
-pub fn read_current_blueprint_header<Host>(host: &Host) -> Result<BlueprintHeader, Error>
+pub fn read_current_blueprint_header<Host>(
+    host: &mut Host,
+) -> Result<BlueprintHeader, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let block_header = read_current_block_header::<_, rlp_helpers::IgnoredField>(host)?;
     Ok(block_header.blueprint_header)
@@ -1135,7 +1144,7 @@ mod tests {
         assert!(blueprint.0.is_none());
 
         // Next number should be 0, as we didn't read one
-        let number = read_next_blueprint_number(&host)
+        let number = read_next_blueprint_number(&mut host)
             .expect("Should be able to read next blueprint number");
         assert!(number.is_zero());
 

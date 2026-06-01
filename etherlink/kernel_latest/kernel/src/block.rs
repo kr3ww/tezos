@@ -227,7 +227,7 @@ fn get_next_bip_info<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
 ) -> (U256, Timestamp, ChainConfig::ChainHeader)
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match read_current_block_header(host) {
         Err(_) => (
@@ -705,9 +705,9 @@ mod tests {
     use tezos_tezlink::operation::Parameters;
     use tezos_tezlink::protocol::{Protocol, TARGET_TEZOS_PROTOCOL};
 
-    fn read_current_number<Host>(host: &Host) -> anyhow::Result<U256>
+    fn read_current_number<Host>(host: &mut Host) -> anyhow::Result<U256>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         Ok(crate::blueprint_storage::read_current_blueprint_header(host)?.number)
     }
@@ -1277,7 +1277,7 @@ mod tests {
         let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
-        assert_eq!(U256::from(2), read_current_number(&host).unwrap());
+        assert_eq!(U256::from(2), read_current_number(&mut host).unwrap());
     }
 
     #[test]
@@ -1332,7 +1332,7 @@ mod tests {
         let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
-        assert_eq!(U256::from(0), read_current_number(&host).unwrap());
+        assert_eq!(U256::from(0), read_current_number(&mut host).unwrap());
 
         let manager = account
             .manager(&host)
@@ -1616,7 +1616,7 @@ mod tests {
         let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
-        assert_eq!(U256::from(0), read_current_number(&host).unwrap());
+        assert_eq!(U256::from(0), read_current_number(&mut host).unwrap());
 
         // Bootstrap 1 should be revealed
 
@@ -1746,7 +1746,7 @@ mod tests {
         let expected_level = 1;
         assert_eq!(
             U256::from(expected_level),
-            read_current_number(&host).unwrap()
+            read_current_number(&mut host).unwrap()
         );
         let expected_timestamp = timestamp_of_call;
         let expected_chain_id = "0x01000000";
@@ -2394,7 +2394,7 @@ mod tests {
 
     fn check_current_block_number<Host>(host: &mut Host, nb: usize)
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let current_nb =
             read_current_number(host).expect("Should have manage to check block number");
@@ -2518,7 +2518,7 @@ mod tests {
 
         // sanity check: no current block
         assert!(
-            read_current_number(&host).is_err(),
+            read_current_number(&mut host).is_err(),
             "Should not have found current block number"
         );
 
@@ -2565,7 +2565,7 @@ mod tests {
 
         // test no new block
         assert!(
-            read_current_number(&host).is_err(),
+            read_current_number(&mut host).is_err(),
             "Should not have found current block number"
         );
 
@@ -2607,7 +2607,7 @@ mod tests {
 
         // sanity check: no current block
         assert!(
-            read_current_number(&host).is_err(),
+            read_current_number(&mut host).is_err(),
             "Should not have found current block number"
         );
         //provision sender account
@@ -2660,7 +2660,7 @@ mod tests {
 
         // test no new block
         assert_eq!(
-            read_current_number(&host).expect("should have found a block number"),
+            read_current_number(&mut host).expect("should have found a block number"),
             U256::zero(),
             "There should have been one block registered"
         );
@@ -2901,7 +2901,7 @@ mod tests {
         let computation = produce(&mut host, &chain_config, &mut config, None, None)
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
-        assert_eq!(U256::from(2), read_current_number(&host).unwrap());
+        assert_eq!(U256::from(2), read_current_number(&mut host).unwrap());
     }
 
     #[test]
