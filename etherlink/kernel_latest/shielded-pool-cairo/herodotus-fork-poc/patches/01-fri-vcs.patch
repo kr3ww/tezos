@@ -1,0 +1,492 @@
+/tmp/herodotus-orig/fri/vcs.go → /tmp/stwo-gnark/fri/vcs.go
+   +365 added, -107 removed, ~17 modified
+
+~  56 // Verify verifies the Merkle decommitment for the given queries and queried values → // VerifyPadded is the SAME as Verify but always loops maxQueriesPerLayer
+~  57 //   - queries[l] contains the queries for the layer of log size l, len(queries) should be the number of layers (from root to leaves). → // iterations per layer (instead of queriesShape[layerLog]). For padding
+-  58 //     For all l, queries[l] is sorted ascending with a dummy query at the end. IMPORTANT: queries[l] is never empty and should be generated from GenerateQueries.
++  58 // iterations (queryIndex >= queriesShape[layerLog]) it uses branchCode=3
+~  59 //   - queriesShape[l] = len(queries[l]) - 1 (-1 for the dummy query) → // (both children present, no witness consumption) so witnessIndex stays
+-  60 //   - queriesBranching[l][i] encodes which children are present for queries[l][i]:
++  60 // stable; j advances by 2 per padding iteration and indexes into the
+-  61 //     bit 0 for left, bit 1 for right
++  61 // dummy-zero tail of the prev layer.
+-  62 func (v *MerkleVerifier) Verify(queries []logderivlookup.Table, queriedValues []m31.M31, decommitment variables.MerkleDecommitment, queriesShape []int, queriesBranching [][]uint8) {
++  62 //
+-  63 	remainingValues := queriedValues
++  63 // PoC ONLY: this is for compile-time constraint count measurement. The
+-  64 	witnessIndex := 0
++  64 // resulting circuit is NOT sound; test.IsSolved will fail. Use only to
+-  65 	zeroHash := [32]uints.U8{}
++  65 // compare ccs.GetNbConstraints() against the baseline Verify.
+-  66 	for i := range zeroHash {
++  66 func (v *MerkleVerifier) VerifyPadded(queries []logderivlookup.Table, queriedValues []m31.M31, decommitment variables.MerkleDecommitment, queriesShape []int, queriesBranching [][]uint8, maxQueriesPerLayer int) {
+-  67 		zeroHash[i] = uints.NewU8(0)
++  67 	remainingValues := queriedValues
+-  68 	}
++  68 	witnessIndex := 0
+-  69 
++  69 	zeroHash := [32]uints.U8{}
+-  70 	// storage for the hashes per layer, keyed by log size
++  70 	for i := range zeroHash {
+-  71 	layerHashes := make([]logderivlookup.Table, v.maxLogSize+1)
++  71 		zeroHash[i] = uints.NewU8(0)
+-  72 	// decommit layer by layer, doing all queries at once
++  72 	}
+-  73 	for layerLog := v.maxLogSize; ; layerLog-- {
++  73 	_ = zeroHash
+-  74 		// initialize the layer hashes
++  74 
+~  75 		layerHashes[layerLog] = logderivlookup.New(v.api) → 	layerHashes := make([]logderivlookup.Table, v.maxLogSize+1)
+-  76 		// get the number of columns in the layer
++  76 	for layerLog := v.maxLogSize; ; layerLog-- {
+~  77 		nColumnsInLayer := v.nColumnsPerLogSize[layerLog] → 		layerHashes[layerLog] = logderivlookup.New(v.api)
+-  78 		// j is a pointer to the previous layer query.
++  78 		nColumnsInLayer := v.nColumnsPerLogSize[layerLog]
+-  81 		// go through all query positions of the current layer
++  81 		for queryIndex := 0; queryIndex < maxQueriesPerLayer; queryIndex++ {
+~  82 		for queryIndex := 0; queryIndex < queriesShape[layerLog]; queryIndex++ { → 			realIter := queryIndex < queriesShape[layerLog]
+~  83 			query := queries[layerLog].Lookup(queryIndex)[0] → 			// query lookup uses min(queryIndex, queriesShape-1) to avoid OOB
+-  84 			_ = query // keep lookup constraints even though branching is static
++  84 			lookupIdx := queryIndex
+-  85 			// pop the front of the queried values if any
++  85 			if !realIter {
+-  86 			var columnValues []m31.M31
++  86 				lookupIdx = 0
+-  87 			if nColumnsInLayer > 0 {
++  87 			}
+~  88 				columnValues = remainingValues[:nColumnsInLayer] → 			query := queries[layerLog].Lookup(lookupIdx)[0]
+-  89 				remainingValues = remainingValues[nColumnsInLayer:]
++  89 			_ = query
+-  90 			}
++  90 
+-  91 
++  91 			var columnValues []m31.M31
+-  92 			// for the largest layer, there are no children to hash, just hash the column values
++  92 			if nColumnsInLayer > 0 && realIter {
+-  93 			if layerLog == v.maxLogSize {
++  93 				columnValues = remainingValues[:nColumnsInLayer]
+-  94 				hash := v.blake2sChip.HashNode(nil, nil, columnValues)
++  94 				remainingValues = remainingValues[nColumnsInLayer:]
+-  95 				lo, hi := utils.SplitHash(v.api, hash)
++  95 			} else if nColumnsInLayer > 0 {
+-  96 				layerHashes[layerLog].Insert(lo)
++  96 				// padding: reuse first chunk so the hash gates still emit
+-  97 				layerHashes[layerLog].Insert(hi)
++  97 				columnValues = queriedValues[:nColumnsInLayer]
+-  98 			} else {
++  98 			}
+-  99 				if layerLog >= len(queriesBranching) {
++  99 
+- 100 					panic("queries branching missing layer data")
++ 100 			if layerLog == v.maxLogSize {
+- 101 				}
++ 101 				hash := v.blake2sChip.HashNode(nil, nil, columnValues)
+- 102 				if queryIndex >= len(queriesBranching[layerLog]) {
++ 102 				lo, hi := utils.SplitHash(v.api, hash)
+- 103 					panic("queries branching length mismatch")
++ 103 				layerHashes[layerLog].Insert(lo)
+- 104 				}
++ 104 				layerHashes[layerLog].Insert(hi)
+- 105 				branchCode := queriesBranching[layerLog][queryIndex]
++ 105 			} else {
+- 106 				leftPresent := branchCode&1 == 1
++ 106 				if layerLog >= len(queriesBranching) {
+- 107 				rightPresent := branchCode&2 == 2
++ 107 					panic("queries branching missing layer data")
+- 108 
++ 108 				}
+- 109 				var leftHash [32]uints.U8
++ 109 				var branchCode uint8 = 3
+- 110 				var rightHash [32]uints.U8
++ 110 				if realIter && queryIndex < len(queriesBranching[layerLog]) {
+- 111 
++ 111 					branchCode = queriesBranching[layerLog][queryIndex]
+- 112 				// rebuild the children hashes candidates from the previous layer
++ 112 				}
+- 113 				twoJ := 2 * j
++ 113 				leftPresent := branchCode&1 == 1
+- 114 				h0Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ))[0]
++ 114 				rightPresent := branchCode&2 == 2
+- 115 				h0Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 1))[0]
++ 115 
+- 116 				h1Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 2))[0]
++ 116 				var leftHash [32]uints.U8
+- 117 				h1Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 3))[0]
++ 117 				var rightHash [32]uints.U8
+- 118 				h0 := utils.RebuildHash(v.api, h0Lo, h0Hi)
++ 118 
+- 119 				h1 := utils.RebuildHash(v.api, h1Lo, h1Hi)
++ 119 				twoJ := 2 * j
+- 120 
++ 120 				h0Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ))[0]
+- 121 				var w0 [32]uints.U8
++ 121 				h0Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 1))[0]
+- 122 				var w1 [32]uints.U8
++ 122 				h1Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 2))[0]
+- 123 				if leftPresent {
++ 123 				h1Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 3))[0]
+- 124 					leftHash = h0
++ 124 				h0 := utils.RebuildHash(v.api, h0Lo, h0Hi)
+- 125 					if rightPresent {
++ 125 				h1 := utils.RebuildHash(v.api, h1Lo, h1Hi)
+- 126 						rightHash = h1
++ 126 
+- 127 					} else {
++ 127 				if leftPresent {
+- 128 						w1 = decommitment.HashWitness[witnessIndex]
++ 128 					leftHash = h0
+- 129 						witnessIndex++
++ 129 					if rightPresent {
+~ 130 						rightHash = w1 → 						rightHash = h1
+- 131 					}
++ 131 					} else {
+- 132 				} else if rightPresent {
++ 132 						if witnessIndex < len(decommitment.HashWitness) {
+~ 133 					w0 = decommitment.HashWitness[witnessIndex] → 							rightHash = decommitment.HashWitness[witnessIndex]
+~ 134 					witnessIndex++ → 							witnessIndex++
+- 135 					leftHash = w0
++ 135 						}
+- 136 					rightHash = h0
++ 136 					}
+- 137 				} else {
++ 137 				} else if rightPresent {
+~ 138 					w0 = decommitment.HashWitness[witnessIndex] → 					if witnessIndex < len(decommitment.HashWitness) {
+~ 139 					w1 = decommitment.HashWitness[witnessIndex+1] → 						leftHash = decommitment.HashWitness[witnessIndex]
+~ 140 					witnessIndex += 2 → 						witnessIndex++
+- 141 					leftHash = w0
++ 141 					}
+~ 142 					rightHash = w1 → 					rightHash = h0
+- 143 				}
++ 143 				} else {
+- 144 
++ 144 					if witnessIndex < len(decommitment.HashWitness) {
+- 145 				if leftPresent {
++ 145 						leftHash = decommitment.HashWitness[witnessIndex]
+- 146 					if rightPresent {
++ 146 						witnessIndex++
+- 147 						j += 2
++ 147 					}
+- 148 					} else {
++ 148 					if witnessIndex < len(decommitment.HashWitness) {
+- 149 						j++
++ 149 						rightHash = decommitment.HashWitness[witnessIndex]
+- 150 					}
++ 150 						witnessIndex++
+- 151 				} else if rightPresent {
++ 151 					}
+- 152 					j++
++ 152 				}
+- 153 				}
++ 153 
+- 154 
++ 154 				if leftPresent {
+- 155 				// update the current layer hashes
++ 155 					if rightPresent {
+- 156 				hash := v.blake2sChip.HashNode(leftHash[:], rightHash[:], columnValues)
++ 156 						j += 2
+- 157 				lo, hi := utils.SplitHash(v.api, hash)
++ 157 					} else {
+- 158 				layerHashes[layerLog].Insert(lo)
++ 158 						j++
+- 159 				layerHashes[layerLog].Insert(hi)
++ 159 					}
+- 160 			}
++ 160 				} else if rightPresent {
+- 161 		}
++ 161 					j++
+- 162 		// append a dummy hash to the end of the layer, will never be used for hashing
++ 162 				}
+- 163 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 163 
+~ 164 		layerHashes[layerLog].Insert(frontend.Variable(0)) → 				hash := v.blake2sChip.HashNode(leftHash[:], rightHash[:], columnValues)
+- 165 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 165 				lo, hi := utils.SplitHash(v.api, hash)
+~ 166 		layerHashes[layerLog].Insert(frontend.Variable(0)) → 				layerHashes[layerLog].Insert(lo)
+- 167 
++ 167 				layerHashes[layerLog].Insert(hi)
+- 168 		if layerLog == 0 {
++ 168 			}
+- 169 			break
++ 169 		}
+- 170 		}
++ 170 		layerHashes[layerLog].Insert(frontend.Variable(0))
+- 171 	}
++ 171 		layerHashes[layerLog].Insert(frontend.Variable(0))
+- 172 
++ 172 		layerHashes[layerLog].Insert(frontend.Variable(0))
+- 173 	// assert root match for all queries
++ 173 		layerHashes[layerLog].Insert(frontend.Variable(0))
+- 174 	rootLo := layerHashes[0].Lookup(0)[0]
++ 174 
+- 175 	rootHi := layerHashes[0].Lookup(1)[0]
++ 175 		if layerLog == 0 {
+- 176 	computedRoot := utils.RebuildHash(v.api, rootLo, rootHi)
++ 176 			break
+- 177 	for i := 0; i < 32; i++ {
++ 177 		}
+- 178 		v.uapi.AssertIsEqual(computedRoot[i], v.root[i])
++ 178 	}
+- 179 	}
++ 179 
+- 180 
++ 180 	rootLo := layerHashes[0].Lookup(0)[0]
+- 181 }
++ 181 	rootHi := layerHashes[0].Lookup(1)[0]
++ 182 	computedRoot := utils.RebuildHash(v.api, rootLo, rootHi)
++ 183 	for i := 0; i < 32; i++ {
++ 184 		v.uapi.AssertIsEqual(computedRoot[i], v.root[i])
++ 185 	}
++ 186 }
++ 187 
++ 188 // VerifyPaddedMux is VerifyPadded + lift of QueriesBranching to
++ 189 // frontend.Variable. Per-iteration:
++ 190 //   - branchCode is fed in as a frontend.Variable (witness-time)
++ 191 //   - leftPresent/rightPresent are derived via api.ToBinary
++ 192 //   - all 3 hash candidates are computed (case 3 / case 1or2 / case 0)
++ 193 //   - api.Select MUXes between them based on leftPresent/rightPresent
++ 194 //   - witnessIndex advances by worst-case 2 every iteration
++ 195 //   - j advances by worst-case 2 every iteration
++ 196 //
++ 197 // PoC ONLY: not sound. Measures the constraint cost of lift #2.
++ 198 func (v *MerkleVerifier) VerifyPaddedMux(queries []logderivlookup.Table, queriedValues []m31.M31, decommitment variables.MerkleDecommitment, queriesShape []int, queriesBranching [][]uint8, maxQueriesPerLayer int) {
++ 199 	remainingValues := queriedValues
++ 200 	witnessIndex := 0
++ 201 	_ = remainingValues
++ 202 	zeroHash := [32]uints.U8{}
++ 203 	for i := range zeroHash {
++ 204 		zeroHash[i] = uints.NewU8(0)
++ 205 	}
++ 206 
++ 207 	layerHashes := make([]logderivlookup.Table, v.maxLogSize+1)
++ 208 	for layerLog := v.maxLogSize; ; layerLog-- {
++ 209 		layerHashes[layerLog] = logderivlookup.New(v.api)
++ 210 		nColumnsInLayer := v.nColumnsPerLogSize[layerLog]
++ 211 		j := 0
++ 212 
++ 213 		for queryIndex := 0; queryIndex < maxQueriesPerLayer; queryIndex++ {
++ 214 			realIter := queryIndex < queriesShape[layerLog]
++ 215 			lookupIdx := queryIndex
++ 216 			if !realIter {
++ 217 				lookupIdx = 0
++ 218 			}
++ 219 			query := queries[layerLog].Lookup(lookupIdx)[0]
++ 220 			_ = query
++ 221 
++ 222 			var columnValues []m31.M31
++ 223 			if nColumnsInLayer > 0 && realIter {
++ 224 				columnValues = remainingValues[:nColumnsInLayer]
++ 225 				remainingValues = remainingValues[nColumnsInLayer:]
++ 226 			} else if nColumnsInLayer > 0 {
++ 227 				columnValues = queriedValues[:nColumnsInLayer]
++ 228 			}
++ 229 
++ 230 			if layerLog == v.maxLogSize {
++ 231 				hash := v.blake2sChip.HashNode(nil, nil, columnValues)
++ 232 				lo, hi := utils.SplitHash(v.api, hash)
++ 233 				layerHashes[layerLog].Insert(lo)
++ 234 				layerHashes[layerLog].Insert(hi)
++ 235 			} else {
++ 236 				// Treat branchCode as frontend.Variable (witness-time lift).
++ 237 				var branchCodeRaw uint8 = 3
++ 238 				if realIter && queryIndex < len(queriesBranching[layerLog]) {
++ 239 					branchCodeRaw = queriesBranching[layerLog][queryIndex]
++ 240 				}
++ 241 				branchCodeVar := frontend.Variable(branchCodeRaw)
++ 242 				// Bit decomposition: branchCodeVar in {0,1,2,3}.
++ 243 				// bits[0] = leftPresent, bits[1] = rightPresent
++ 244 				bits := v.api.ToBinary(branchCodeVar, 2)
++ 245 				leftPresent := bits[0]
++ 246 				rightPresent := bits[1]
++ 247 
++ 248 				twoJ := 2 * j
++ 249 				h0Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ))[0]
++ 250 				h0Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 1))[0]
++ 251 				h1Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 2))[0]
++ 252 				h1Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 3))[0]
++ 253 				h0 := utils.RebuildHash(v.api, h0Lo, h0Hi)
++ 254 				h1 := utils.RebuildHash(v.api, h1Lo, h1Hi)
++ 255 
++ 256 				// Worst-case: always consume 2 witness slots.
++ 257 				var wA, wB [32]uints.U8
++ 258 				for k := 0; k < 32; k++ {
++ 259 					wA[k] = zeroHash[k]
++ 260 					wB[k] = zeroHash[k]
++ 261 				}
++ 262 				if witnessIndex < len(decommitment.HashWitness) {
++ 263 					wA = decommitment.HashWitness[witnessIndex]
++ 264 				}
++ 265 				if witnessIndex+1 < len(decommitment.HashWitness) {
++ 266 					wB = decommitment.HashWitness[witnessIndex+1]
++ 267 				}
++ 268 				witnessIndex += 2
++ 269 
++ 270 				// MUX between 4 cases per byte:
++ 271 				//   case 3 (LP=1,RP=1): left=h0, right=h1
++ 272 				//   case 1 (LP=1,RP=0): left=h0, right=wB
++ 273 				//   case 2 (LP=0,RP=1): left=wA, right=h0
++ 274 				//   case 0 (LP=0,RP=0): left=wA, right=wB
++ 275 				// leftHash[k]  = LP * h0[k]  + (1-LP) * wA[k]
++ 276 				// rightHash[k] = RP*LP * h1[k] + RP*(1-LP)*h0[k] + (1-RP)*LP*wB[k] + (1-RP)*(1-LP)*wB[k]
++ 277 				//              = RP * (LP*h1[k] + (1-LP)*h0[k]) + (1-RP) * wB[k]
++ 278 				var leftHash, rightHash [32]uints.U8
++ 279 				for k := 0; k < 32; k++ {
++ 280 					selL := v.api.Select(leftPresent, h0[k].Val, wA[k].Val)
++ 281 					leftHash[k] = uints.U8{Val: selL}
++ 282 
++ 283 					rOnLP := v.api.Select(leftPresent, h1[k].Val, h0[k].Val)
++ 284 					selR := v.api.Select(rightPresent, rOnLP, wB[k].Val)
++ 285 					rightHash[k] = uints.U8{Val: selR}
++ 286 				}
++ 287 
++ 288 				j += 2
++ 289 
++ 290 				hash := v.blake2sChip.HashNode(leftHash[:], rightHash[:], columnValues)
++ 291 				lo, hi := utils.SplitHash(v.api, hash)
++ 292 				layerHashes[layerLog].Insert(lo)
++ 293 				layerHashes[layerLog].Insert(hi)
++ 294 			}
++ 295 		}
++ 296 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 297 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 298 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 299 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 300 
++ 301 		if layerLog == 0 {
++ 302 			break
++ 303 		}
++ 304 	}
++ 305 
++ 306 	rootLo := layerHashes[0].Lookup(0)[0]
++ 307 	rootHi := layerHashes[0].Lookup(1)[0]
++ 308 	computedRoot := utils.RebuildHash(v.api, rootLo, rootHi)
++ 309 	for i := 0; i < 32; i++ {
++ 310 		v.uapi.AssertIsEqual(computedRoot[i], v.root[i])
++ 311 	}
++ 312 }
++ 313 
++ 314 // Verify verifies the Merkle decommitment for the given queries and queried values
++ 315 //   - queries[l] contains the queries for the layer of log size l, len(queries) should be the number of layers (from root to leaves).
++ 316 //     For all l, queries[l] is sorted ascending with a dummy query at the end. IMPORTANT: queries[l] is never empty and should be generated from GenerateQueries.
++ 317 //   - queriesShape[l] = len(queries[l]) - 1 (-1 for the dummy query)
++ 318 //   - queriesBranching[l][i] encodes which children are present for queries[l][i]:
++ 319 //     bit 0 for left, bit 1 for right
++ 320 func (v *MerkleVerifier) Verify(queries []logderivlookup.Table, queriedValues []m31.M31, decommitment variables.MerkleDecommitment, queriesShape []int, queriesBranching [][]uint8) {
++ 321 	remainingValues := queriedValues
++ 322 	witnessIndex := 0
++ 323 	zeroHash := [32]uints.U8{}
++ 324 	for i := range zeroHash {
++ 325 		zeroHash[i] = uints.NewU8(0)
++ 326 	}
++ 327 
++ 328 	// storage for the hashes per layer, keyed by log size
++ 329 	layerHashes := make([]logderivlookup.Table, v.maxLogSize+1)
++ 330 	// decommit layer by layer, doing all queries at once
++ 331 	for layerLog := v.maxLogSize; ; layerLog-- {
++ 332 		// initialize the layer hashes
++ 333 		layerHashes[layerLog] = logderivlookup.New(v.api)
++ 334 		// get the number of columns in the layer
++ 335 		nColumnsInLayer := v.nColumnsPerLogSize[layerLog]
++ 336 		// j is a pointer to the previous layer query.
++ 337 		j := 0
++ 338 
++ 339 		// go through all query positions of the current layer
++ 340 		for queryIndex := 0; queryIndex < queriesShape[layerLog]; queryIndex++ {
++ 341 			query := queries[layerLog].Lookup(queryIndex)[0]
++ 342 			_ = query // keep lookup constraints even though branching is static
++ 343 			// pop the front of the queried values if any
++ 344 			var columnValues []m31.M31
++ 345 			if nColumnsInLayer > 0 {
++ 346 				columnValues = remainingValues[:nColumnsInLayer]
++ 347 				remainingValues = remainingValues[nColumnsInLayer:]
++ 348 			}
++ 349 
++ 350 			// for the largest layer, there are no children to hash, just hash the column values
++ 351 			if layerLog == v.maxLogSize {
++ 352 				hash := v.blake2sChip.HashNode(nil, nil, columnValues)
++ 353 				lo, hi := utils.SplitHash(v.api, hash)
++ 354 				layerHashes[layerLog].Insert(lo)
++ 355 				layerHashes[layerLog].Insert(hi)
++ 356 			} else {
++ 357 				if layerLog >= len(queriesBranching) {
++ 358 					panic("queries branching missing layer data")
++ 359 				}
++ 360 				if queryIndex >= len(queriesBranching[layerLog]) {
++ 361 					panic("queries branching length mismatch")
++ 362 				}
++ 363 				branchCode := queriesBranching[layerLog][queryIndex]
++ 364 				leftPresent := branchCode&1 == 1
++ 365 				rightPresent := branchCode&2 == 2
++ 366 
++ 367 				var leftHash [32]uints.U8
++ 368 				var rightHash [32]uints.U8
++ 369 
++ 370 				// rebuild the children hashes candidates from the previous layer
++ 371 				twoJ := 2 * j
++ 372 				h0Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ))[0]
++ 373 				h0Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 1))[0]
++ 374 				h1Lo := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 2))[0]
++ 375 				h1Hi := layerHashes[layerLog+1].Lookup(frontend.Variable(twoJ + 3))[0]
++ 376 				h0 := utils.RebuildHash(v.api, h0Lo, h0Hi)
++ 377 				h1 := utils.RebuildHash(v.api, h1Lo, h1Hi)
++ 378 
++ 379 				var w0 [32]uints.U8
++ 380 				var w1 [32]uints.U8
++ 381 				if leftPresent {
++ 382 					leftHash = h0
++ 383 					if rightPresent {
++ 384 						rightHash = h1
++ 385 					} else {
++ 386 						w1 = decommitment.HashWitness[witnessIndex]
++ 387 						witnessIndex++
++ 388 						rightHash = w1
++ 389 					}
++ 390 				} else if rightPresent {
++ 391 					w0 = decommitment.HashWitness[witnessIndex]
++ 392 					witnessIndex++
++ 393 					leftHash = w0
++ 394 					rightHash = h0
++ 395 				} else {
++ 396 					w0 = decommitment.HashWitness[witnessIndex]
++ 397 					w1 = decommitment.HashWitness[witnessIndex+1]
++ 398 					witnessIndex += 2
++ 399 					leftHash = w0
++ 400 					rightHash = w1
++ 401 				}
++ 402 
++ 403 				if leftPresent {
++ 404 					if rightPresent {
++ 405 						j += 2
++ 406 					} else {
++ 407 						j++
++ 408 					}
++ 409 				} else if rightPresent {
++ 410 					j++
++ 411 				}
++ 412 
++ 413 				// update the current layer hashes
++ 414 				hash := v.blake2sChip.HashNode(leftHash[:], rightHash[:], columnValues)
++ 415 				lo, hi := utils.SplitHash(v.api, hash)
++ 416 				layerHashes[layerLog].Insert(lo)
++ 417 				layerHashes[layerLog].Insert(hi)
++ 418 			}
++ 419 		}
++ 420 		// append a dummy hash to the end of the layer, will never be used for hashing
++ 421 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 422 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 423 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 424 		layerHashes[layerLog].Insert(frontend.Variable(0))
++ 425 
++ 426 		if layerLog == 0 {
++ 427 			break
++ 428 		}
++ 429 	}
++ 430 
++ 431 	// assert root match for all queries
++ 432 	rootLo := layerHashes[0].Lookup(0)[0]
++ 433 	rootHi := layerHashes[0].Lookup(1)[0]
++ 434 	computedRoot := utils.RebuildHash(v.api, rootLo, rootHi)
++ 435 	for i := 0; i < 32; i++ {
++ 436 		v.uapi.AssertIsEqual(computedRoot[i], v.root[i])
++ 437 	}
++ 438 
++ 439 }

@@ -1,0 +1,189 @@
+--- /tmp/herodotus-orig/fri/fri.go	2026-06-01 15:56:57.238279930 +0200
++++ /tmp/stwo-gnark/fri/fri.go	2026-05-31 20:40:56.282439540 +0200
+@@ -367,7 +367,15 @@
+ 	if len(firstLayerBranching) == 0 {
+ 		panic("missing FRI first layer branching data")
+ 	}
+-	merkleVerifier.Verify(decommitmentPositions, sparseEvaluationsFlattened, f.FirstLayerVerifier.proof.Decommitment, queriesShape, firstLayerBranching)
++	if maxQ := PocMaxQueriesPerLayer(); maxQ > 0 {
++		if PocLiftQueriesBranching() {
++			merkleVerifier.VerifyPaddedMux(decommitmentPositions, sparseEvaluationsFlattened, f.FirstLayerVerifier.proof.Decommitment, queriesShape, firstLayerBranching, maxQ)
++		} else {
++			merkleVerifier.VerifyPadded(decommitmentPositions, sparseEvaluationsFlattened, f.FirstLayerVerifier.proof.Decommitment, queriesShape, firstLayerBranching, maxQ)
++		}
++	} else {
++		merkleVerifier.Verify(decommitmentPositions, sparseEvaluationsFlattened, f.FirstLayerVerifier.proof.Decommitment, queriesShape, firstLayerBranching)
++	}
+ 
+ 	return sparseEvaluations
+ }
+@@ -494,7 +502,15 @@
+ 			panic("missing FRI inner layer branching data")
+ 		}
+ 		innerBranching := f.circuitData.FriInnerLayerBranching[innerLayerVerifier.layerIndex]
+-		merkleVerifier.Verify(decommitmentPositions, sparseEvaluationsFlattened, f.InnerLayerVerifiers[innerLayerVerifier.layerIndex].proof.Decommitment, queryShape, innerBranching)
++		if maxQ := PocMaxQueriesPerLayer(); maxQ > 0 {
++			if PocLiftQueriesBranching() {
++				merkleVerifier.VerifyPaddedMux(decommitmentPositions, sparseEvaluationsFlattened, f.InnerLayerVerifiers[innerLayerVerifier.layerIndex].proof.Decommitment, queryShape, innerBranching, maxQ)
++			} else {
++				merkleVerifier.VerifyPadded(decommitmentPositions, sparseEvaluationsFlattened, f.InnerLayerVerifiers[innerLayerVerifier.layerIndex].proof.Decommitment, queryShape, innerBranching, maxQ)
++			}
++		} else {
++			merkleVerifier.Verify(decommitmentPositions, sparseEvaluationsFlattened, f.InnerLayerVerifiers[innerLayerVerifier.layerIndex].proof.Decommitment, queryShape, innerBranching)
++		}
+ 
+ 		// currentLayerEvals contains g_{i-1}(x_j) folded
+ 		currentLayerEvals = make([]m31.QM31, f.circuitData.DedupedQueriesShape[logSize])
+@@ -563,6 +579,19 @@
+ 		panic("queries branching length mismatch")
+ 	}
+ 
++	// PoC lift A: keep original loop bound (downstream depends on it), but
++	// when PocLiftFriFold() is true, EMIT extra MUX gates per iteration to
++	// measure the per-iter MUX cost. Used together with PocMaxQueriesPerLayer()
++	// in MerkleVerifier (which DOES pad), we can extrapolate the full fork cost.
++	liftMux := PocLiftFriFold()
++	maxQExtraIters := 0
++	if liftMux {
++		// Emit MUX gates for the padded portion: maxQ - layerQueriesShape extra iters per layer.
++		if maxQ := PocMaxQueriesPerLayer(); maxQ > layerQueriesShape {
++			maxQExtraIters = maxQ - layerQueriesShape
++		}
++	}
++
+ 	for i := 0; i < layerQueriesShape; i++ {
+ 		base := offset + i
+ 
+@@ -580,37 +609,78 @@
+ 		layerDecommitmentPositions.Insert(leftCandidate)
+ 		layerDecommitmentPositions.Insert(rightCandidate)
+ 
+-		branchCode := branching[i]
+-		leftPresent := branchCode&1 == 1
+-		rightPresent := branchCode&2 == 2
+-
+-		witness := f.qm31Chip.Zero()
+-		if !leftPresent || !rightPresent {
+-			witness = witnessEvals[witnessIndex]
+-			witnessIndex++
+-		}
+-
+-		eval0Native := evalAtQueries.Lookup(base)[0]
+-		eval0 := f.qm31Chip.DecodeNative(eval0Native)
+-		eval1Native := evalAtQueries.Lookup(frontend.Variable(base + 1))[0]
+-		eval1 := f.qm31Chip.DecodeNative(eval1Native)
+-
+ 		var leftEval m31.QM31
+ 		var rightEval m31.QM31
+-		if leftPresent {
+-			leftEval = eval0
+-			if rightPresent {
+-				rightEval = eval1
++
++		if !liftMux {
++			// Original static branching.
++			branchCode := branching[i]
++			leftPresent := branchCode&1 == 1
++			rightPresent := branchCode&2 == 2
++
++			witness := f.qm31Chip.Zero()
++			if !leftPresent || !rightPresent {
++				witness = witnessEvals[witnessIndex]
++				witnessIndex++
++			}
++
++			eval0Native := evalAtQueries.Lookup(base)[0]
++			eval0 := f.qm31Chip.DecodeNative(eval0Native)
++			eval1Native := evalAtQueries.Lookup(frontend.Variable(base + 1))[0]
++			eval1 := f.qm31Chip.DecodeNative(eval1Native)
++
++			if leftPresent {
++				leftEval = eval0
++				if rightPresent {
++					rightEval = eval1
++				} else {
++					rightEval = witness
++				}
+ 			} else {
+-				rightEval = witness
++				leftEval = witness
++				rightEval = eval0
++			}
++
++			if leftPresent && rightPresent {
++				offset++
+ 			}
+ 		} else {
+-			leftEval = witness
+-			rightEval = eval0
+-		}
++			// LIFT A: branchCode → frontend.Variable + MUX gates.
++			realIter := i < layerQueriesShape
++			var branchCodeRaw uint8 = 3
++			if realIter && i < len(branching) {
++				branchCodeRaw = branching[i]
++			}
++			branchCodeVar := frontend.Variable(branchCodeRaw)
++			bits := f.api.ToBinary(branchCodeVar, 2)
++			leftPresentVar := bits[0]
++			rightPresentVar := bits[1]
++
++			// Always consume one witness (worst case for the QM31 fold).
++			var witness m31.QM31
++			if witnessIndex < len(witnessEvals) {
++				witness = witnessEvals[witnessIndex]
++			} else {
++				witness = f.qm31Chip.Zero()
++			}
++			witnessIndex++
++
++			eval0Native := evalAtQueries.Lookup(base)[0]
++			eval0 := f.qm31Chip.DecodeNative(eval0Native)
++			eval1Native := evalAtQueries.Lookup(frontend.Variable(base + 1))[0]
++			eval1 := f.qm31Chip.DecodeNative(eval1Native)
++
++			// leftEval = LP * eval0 + (1-LP) * witness
++			leftEval = f.qm31Chip.Select(leftPresentVar, eval0, witness)
++
++			// rightEval:
++			//   case (LP=1, RP=1): eval1
++			//   case (LP=1, RP=0): witness
++			//   case (LP=0, RP=*): eval0  (RP must be 1 in this case, but we don't check)
++			rOnLP := f.qm31Chip.Select(rightPresentVar, eval1, witness)
++			rightEval = f.qm31Chip.Select(leftPresentVar, rOnLP, eval0)
+ 
+-		// update the offset
+-		if leftPresent && rightPresent {
++			// Worst-case offset advance.
+ 			offset++
+ 		}
+ 
+@@ -627,6 +697,28 @@
+ 		queryInitials = append(queryInitials, reverseBitIndex(f.api, f.uapi, leftCandidate, logSize))
+ 	}
+ 
++	// PoC lift A: emit extra MUX gates to simulate padding cost (without
++	// changing the output structure that downstream code depends on).
++	if maxQExtraIters > 0 {
++		// Dummy lookups to get runtime variables for MUX inputs.
++		var dummyEval m31.QM31
++		if len(witnessEvals) > 0 {
++			dummyEval = witnessEvals[0]
++		} else {
++			dummyEval = f.qm31Chip.Zero()
++		}
++		for extra := 0; extra < maxQExtraIters; extra++ {
++			// Same per-iter MUX cost: ToBinary + 3 QM31.Select calls.
++			branchCodeVar := frontend.Variable(uint8(3))
++			bits := f.api.ToBinary(branchCodeVar, 2)
++			leftPresentVar := bits[0]
++			rightPresentVar := bits[1]
++			_ = f.qm31Chip.Select(leftPresentVar, dummyEval, dummyEval)
++			rOnLP := f.qm31Chip.Select(rightPresentVar, dummyEval, dummyEval)
++			_ = f.qm31Chip.Select(leftPresentVar, rOnLP, dummyEval)
++		}
++	}
++
+ 	sparseEvaluation := SparseEvaluations{
+ 		queryInitials: queryInitials,
+ 		evals:         pairedEvals,

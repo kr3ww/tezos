@@ -1,0 +1,14 @@
+=== Herodotus verifier circuit constraint measurement (baseline) ===
+go runtime: go1.24.6, GOMAXPROCS=20
+Starting frontend.Compile...
+[90m02:55:35[0m [32mINF[0m [1mcompiling circuit[0m
+[90m02:55:35[0m [32mINF[0m [1mparsed circuit inputs[0m [36mnbPublic=[0m67107 [36mnbSecret=[0m0
+[90m02:59:51[0m [32mINF[0m [1mbuilding constraint builder[0m [36mnbConstraints=[0m29046127
+
+=== RESULT (baseline) ===
+constraints:           29046127
+secret variables:      0
+public variables:      67108
+internal variables:    40726565
+compile wall-clock:    4m15.760747431s
+log2(constraints):     25.00
