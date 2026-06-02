@@ -18,3 +18,8 @@ sha3.workspace = true
 
 [dev-dependencies]
 postcard.workspace = true
+criterion = "0.5"
+
+[[bench]]
+name = "xmss_bench"
+harness = false
