@@ -35,8 +35,8 @@ use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezlinkAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasHost, HasOperationGas,
-    HasOriginLookup, HasSourcePublicKey,
+    address_from_contract, HasContractAccount, HasCracChainDepth, HasCrossRuntime,
+    HasHost, HasOperationGas, HasOriginLookup, HasSourcePublicKey,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -1593,6 +1593,14 @@ fn is_cross_runtime_oog(status: http::StatusCode) -> bool {
 /// would, fire `registry.serve`, charge `X-Tezos-Gas-Consumed` back
 /// to `operation_gas`, and classify the response.
 ///
+/// `X-Tezos-Sender` (→ the callee's `msg.sender`) is always the
+/// immediate Michelson caller's alias (`calling_kt1`). `X-Tezos-Source`
+/// (→ the callee's `tx.origin`) is the resolved `crac_origin` when this
+/// view is servicing an inbound CRAC, so a nested
+/// `EVM → callMichelsonView → VIEW → staticcall_evm → EVM` round-trip
+/// preserves the outer EVM originator (L2-1455); for a top-level
+/// Michelson view it mirrors the sender.
+///
 /// - **2xx** → `Ok(Some(body))`.
 /// - **429** → `Err(InterpretError::OutOfGas)`: the cross-runtime
 ///   out-of-gas sentinel (see [`is_cross_runtime_oog`]) must fail
@@ -1626,6 +1634,7 @@ pub fn dispatch_staticcall_evm_get<'a, Host, R, C>(
     journal: &mut TezosXJournal,
     context: &C,
     calling_kt1: &ContractKt1Hash,
+    crac_origin: Option<&Contract>,
     crac_id: &str,
     timestamp: &str,
     block_number: &str,
@@ -1658,18 +1667,40 @@ where
         }
     }
 
-    let sender_addr_hex = {
-        let lookup = ViewOriginLookup {
-            host: &*host,
-            context,
-        };
-        tezosx_resolve_source_alias_readonly(
+    // Resolve the sender (and below, the carried originator) through the
+    // read-only alias path; the target is always Ethereum here.
+    let lookup = ViewOriginLookup {
+        host: &*host,
+        context,
+    };
+    let sender_addr_hex = tezosx_resolve_source_alias_readonly(
+        &lookup,
+        registry,
+        &AddressHash::Kt1(calling_kt1.clone()),
+        RuntimeId::Ethereum,
+    )
+    .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?;
+
+    // `X-Tezos-Source` → the inner EVM callee's `tx.origin`: the carried
+    // inbound originator when present (so the round-trip preserves the
+    // outer originator, L2-1455), else a mirror of the sender — the view
+    // path has no separate operation source, matching the EVM side's
+    // `origin = hdrs.source.unwrap_or(hdrs.sender)`.
+    let source_addr_hex = match crac_origin {
+        // No carried originator: mirror the sender.
+        None => sender_addr_hex.clone(),
+        // Originator is the immediate caller: reuse its resolved alias and
+        // skip the redundant read (mirrors `inject_context_headers`'s
+        // `sender == source` fast path).
+        Some(Contract::Originated(kt1)) if kt1 == calling_kt1 => sender_addr_hex.clone(),
+        // Distinct originator: resolve it like the sender.
+        Some(origin) => tezosx_resolve_source_alias_readonly(
             &lookup,
             registry,
-            &AddressHash::Kt1(calling_kt1.clone()),
+            &address_from_contract(origin.clone()),
             RuntimeId::Ethereum,
         )
-        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
+        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?,
     };
 
     // Inner EVM gas budget derived from the view's remaining
@@ -1705,11 +1736,12 @@ where
         .method(http::Method::GET)
         .uri(uri)
         .header(tezosx_interfaces::X_TEZOS_SENDER, sender_addr_hex.as_str())
-        // Views have no separate operation source (the kernel
-        // synthesizes a null implicit account on this path); mirror
-        // sender so `dispatch_crac_call`'s state-mutating counterpart
-        // stays comparable.
-        .header(tezosx_interfaces::X_TEZOS_SOURCE, sender_addr_hex.as_str())
+        // `source_addr_hex` is the carried CRAC originator when present,
+        // else a mirror of the sender (see its derivation above). This
+        // keeps the immediate caller (`X-Tezos-Sender`) distinct from the
+        // transitive originator (`X-Tezos-Source`) so `tx.origin` survives
+        // a nested cross-runtime round-trip (L2-1455).
+        .header(tezosx_interfaces::X_TEZOS_SOURCE, source_addr_hex.as_str())
         .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
         .header(
             tezosx_interfaces::X_TEZOS_GAS_LIMIT,
@@ -2812,6 +2844,7 @@ mod tests {
             &mut journal,
             &context,
             &calling_kt1,
+            None,
             "1",
             "0",
             "1",
@@ -2839,6 +2872,113 @@ mod tests {
     fn test_staticcall_evm_400_is_none() {
         let result = run_staticcall_evm_get(400);
         assert_eq!(result, Ok(None));
+    }
+
+    /// Drive `dispatch_staticcall_evm_get` as `calling_kt1` with the
+    /// given carried originator, against an injective-alias registry
+    /// (sender- and origin-derived aliases stay distinguishable) whose
+    /// default `serve` replies 200 with `X-Tezos-Gas-Consumed: 0` and
+    /// records the request. Returns the dispatch result, the milligas
+    /// consumed, and the injected `X-Tezos-Sender` / `X-Tezos-Source`.
+    fn run_staticcall_evm_get_as(
+        calling_kt1: &ContractKt1Hash,
+        crac_origin: Option<&Contract>,
+    ) -> (
+        Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'static>>,
+        u64,
+        String,
+        String,
+    ) {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("unused").with_injective_aliases();
+        let mut journal = TezosXJournal::new(
+            CracId::new(1, 0),
+            tezos_crypto_rs::hash::OperationHash::default(),
+            tezos_ethereum::block::BlockConstants::dummy(),
+        );
+        let context = crate::context::TezlinkContext::init_context();
+        let mut operation_gas =
+            crate::gas::TezlinkOperationGas::start_milligas(100_000_000).unwrap();
+        let gas_before = operation_gas.remaining.milligas().unwrap();
+
+        let result = dispatch_staticcall_evm_get(
+            &mut host,
+            &mut operation_gas,
+            &registry,
+            &mut journal,
+            &context,
+            calling_kt1,
+            crac_origin,
+            "1",
+            "0",
+            "1",
+            0,
+            "0x1234567890123456789012345678901234567890",
+            &[],
+        );
+        let consumed =
+            u64::from(gas_before - operation_gas.remaining.milligas().unwrap());
+
+        let serve_calls = registry.serve_calls.borrow();
+        assert_eq!(serve_calls.len(), 1);
+        let headers = serve_calls[0].headers();
+        let header = |name| {
+            headers
+                .get(name)
+                .expect("header must be injected")
+                .to_str()
+                .expect("header must be ascii")
+                .to_owned()
+        };
+        (
+            result,
+            consumed,
+            header(X_TEZOS_SENDER),
+            header(X_TEZOS_SOURCE),
+        )
+    }
+
+    /// L2-1455: when the `staticcall_evm` view services an inbound CRAC,
+    /// the nested EVM GET must carry the *carried originator*
+    /// (`crac_origin`) as `X-Tezos-Source` (→ the inner callee's
+    /// `tx.origin`) while keeping the immediate Michelson caller as
+    /// `X-Tezos-Sender` (→ the inner callee's `msg.sender`). Reverting
+    /// the fix collapses both headers onto the caller alias.
+    #[test]
+    fn test_staticcall_evm_forwards_crac_origin_as_source() {
+        let calling_kt1 = ContractKt1Hash::from([0xAA; 20]);
+        let crac_origin = ContractKt1Hash::from([0x42; 20]);
+        // Carried as an EVM alias (`Contract::Originated`); a native
+        // `Contract::Implicit` originator resolves through the same arm.
+        let origin_contract = Contract::Originated(crac_origin.clone());
+
+        let (result, _consumed, sender, source) =
+            run_staticcall_evm_get_as(&calling_kt1, Some(&origin_contract));
+
+        assert_eq!(result, Ok(Some(vec![])));
+        assert_eq!(sender, AddressHash::Kt1(calling_kt1).to_base58_check());
+        assert_eq!(source, AddressHash::Kt1(crac_origin).to_base58_check());
+        assert_ne!(
+            sender, source,
+            "tx.origin (source) must not collapse onto msg.sender (sender)"
+        );
+    }
+
+    /// Mirror case: with no inbound CRAC originator (a top-level
+    /// Michelson view), `X-Tezos-Source` falls back to the sender — and
+    /// only the single sender lookup is charged.
+    #[test]
+    fn test_staticcall_evm_mirrors_sender_without_crac_origin() {
+        let calling_kt1 = ContractKt1Hash::from([0xAA; 20]);
+
+        let (result, _consumed, sender, source) =
+            run_staticcall_evm_get_as(&calling_kt1, None);
+
+        assert_eq!(result, Ok(Some(vec![])));
+        assert_eq!(
+            sender, source,
+            "without crac_origin, source must mirror sender"
+        );
     }
 
     // --- address_hash_bytes encoding ---

@@ -101,7 +101,7 @@ pub struct BlockCtx<'block> {
     pub chain_id: &'block ChainId,
 }
 
-fn address_from_contract(contract: Contract) -> AddressHash {
+pub(crate) fn address_from_contract(contract: Contract) -> AddressHash {
     match contract {
         Contract::Originated(kt1) => AddressHash::Kt1(kt1),
         Contract::Implicit(hash) => AddressHash::Implicit(hash),
@@ -620,7 +620,10 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
     /// `(string, bytes)` input, charges the boundary cost, then
     /// dispatches through
     /// [`crate::enshrined_contracts::dispatch_staticcall_evm_get`]
-    /// with `self.journal` and `self.registry`.
+    /// with `self.journal` and `self.registry`. The inbound CRAC
+    /// originator carried in [`OperationCtx::crac_origin`] is forwarded
+    /// so the nested EVM callee's `tx.origin` stays the outer EVM
+    /// originator across the round-trip (L2-1455).
     fn dispatch_staticcall_evm_view(
         &mut self,
         input: &TypedValue<'a>,
@@ -671,6 +674,7 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
             self.journal,
             context,
             &calling_kt1,
+            self.operation_ctx.crac_origin.as_ref(),
             &crac_id_str,
             &timestamp_str,
             &block_number_str,
