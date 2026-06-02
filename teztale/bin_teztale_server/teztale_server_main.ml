@@ -1313,6 +1313,25 @@ let routes :
                       (reply_ok login))
             | `OPTIONS -> options_respond methods
             | _ -> method_not_allowed_respond methods) );
+    ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/prune"],
+      fun g ~logger ~conf:_ ~admins ~users:_ db_pool header meth _body ->
+        with_admin_authentification admins header (fun _admin ->
+            let methods = [`OPTIONS; `POST] in
+            match meth with
+            | `POST ->
+                let level = Int32.of_string (Re.Group.get g 1) in
+                with_caqti_error
+                  ~logger
+                  (Retention.prune_below db_pool ~level)
+                  (fun () ->
+                    Lib_teztale_base.Log.info logger (fun () ->
+                        Format.asprintf "Pruned data below level %ld" level) ;
+                    reply_json
+                      Data_encoding.(
+                        obj2 (req "status" string) (req "pruned_below" int32))
+                      ("OK", level))
+            | `OPTIONS -> options_respond methods
+            | _ -> method_not_allowed_respond methods) );
     ( Re.str "/users",
       fun _g ~logger ~conf ~admins:_ ~users:_ db_pool _header meth _body ->
         get_only_endpoint meth (fun () -> get_users conf ~logger db_pool) );

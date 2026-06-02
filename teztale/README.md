@@ -69,6 +69,14 @@ Removing a user can be achieve with
 curl -X DELETE 'http://admin:zzz@localhost:8080/user' -d '{ "login" : "michmuch" }'
 ```
 
+Pruning all data strictly below a given level can be triggered on demand
+(admin only). This is the same operation as the automatic `history`-based
+garbage collection, but for an explicit level:
+
+```
+curl -X POST 'http://admin:zzz@localhost:8080/<level>/prune'
+```
+
 You can launch the server by giving your config file as argument like
 
 ```
