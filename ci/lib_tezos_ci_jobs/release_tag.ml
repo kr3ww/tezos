@@ -61,13 +61,13 @@ let job_docker_container_scanning =
           vuln_predicate;
       ]
 
-(* This job normally runs in the {!Octez_latest_release} pipeline
+(* This job normally runs in the {!Octez_docker_latest_release} pipeline
    that is triggered manually after a release is made.
    However, to make release testing easier, we include it in other test release pipelines.
    Thus, release testers are not required to trigger two separate pipelines
-   (indeed, the second [latest_release_test] pipeline is rarely tested).
+   (indeed, the second [octez_docker_latest_release_test] pipeline is rarely tested).
    This version of the job is only for testing (mode [`test]);
-   the [`real] version is in [octez_latest_release.ml]. *)
+   the [`real] version is in [octez_docker_latest_release.ml]. *)
 let job_docker_promote_to_latest =
   Cacio.parameterize @@ fun mode ->
   CI.job
@@ -104,7 +104,7 @@ let job_docker_promote_to_latest =
       | `test | `real ->
           (* TODO: wire VULN_PREDICATE for real/test modes once the
              container_scanning job is added to production release
-             pipelines (Major, Minor, Beta/RC; octez_latest_release.ml). *)
+             pipelines (Major, Minor, Beta/RC; octez_docker_latest_release.ml). *)
           [])
     ~script:
       [
@@ -251,7 +251,7 @@ let () =
      (Auto, job_docker_promote_to_latest `real) with VULN_PREDICATE
      to production release pipelines (Major, Minor, Beta/RC) once the
      scanning job is validated in test pipelines. Same for
-     octez_latest_release.ml. *)
+     octez_docker_latest_release.ml. *)
   Cacio.register_jobs
     Major_release_tag
     [
@@ -351,12 +351,12 @@ let () =
   Cacio.register_jobs
     Test_publish_release_page
     [(Manual, job_release_page `test `wait_for_nothing)] ;
-  (* Octez Latest Release *)
+  (* Octez Docker Latest Release *)
   Cacio.register_jobs
-    Octez_latest_release
+    Octez_docker_latest_release
     [(Auto, job_docker_promote_to_latest `real)] ;
   Cacio.register_jobs
-    Octez_latest_release_test
+    Octez_docker_latest_release_test
     [(Auto, job_docker_promote_to_latest `test)] ;
   ()
 

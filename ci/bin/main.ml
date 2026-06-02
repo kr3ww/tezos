@@ -206,12 +206,11 @@ let () =
      For more information on Octez' release system, see: \
      https://octez.tezos.com/docs/releases/releases.html"
   in
-  (* TODO: rename 'octez_docker_latest_release' ?? *)
   register
-    "octez_latest_release"
+    "octez_docker_latest_release"
     ~jobs:
       (Tezos_ci.job_datadog_pipeline_trace
-      :: Cacio.get_jobs Octez_latest_release)
+      :: Cacio.get_jobs Octez_docker_latest_release)
     If.(on_tezos_namespace && push && on_branch "latest-release")
     ~description:
       ("Updates 'latest' tag of the Octez Docker distribution on Docker Hub.\n\n\
@@ -224,18 +223,18 @@ let () =
         associated with the git tag pushed to the 'latest-release' branch."
      ^ release_description) ;
   register
-    "octez_latest_release_test"
+    "octez_docker_latest_release_test"
     If.(not_on_tezos_namespace && push && on_branch "latest-release-test")
     ~jobs:
       (Tezos_ci.job_datadog_pipeline_trace
-      :: Cacio.get_jobs Octez_latest_release_test)
+      :: Cacio.get_jobs Octez_docker_latest_release_test)
     ~description:
-      "Dry-run pipeline for 'octez_latest_release' pipelines.\n\n\
-       This pipeline is used to dry run the 'octez_latest_release' pipeline, \
-       checking that it works as intended, without updating any Docker tags. \
-       Developers or release managers trigger it manually by pushing to the \
-       branch 'latest-release-test' of a fork of 'tezos/tezos', e.g. to the \
-       'nomadic-labs/tezos' project." ;
+      "Dry-run pipeline for 'octez_docker_latest_release' pipelines.\n\n\
+       This pipeline is used to dry run the 'octez_docker_latest_release' \
+       pipeline, checking that it works as intended, without updating any \
+       Docker tags. Developers or release managers trigger it manually by \
+       pushing to the branch 'latest-release-test' of a fork of 'tezos/tezos', \
+       e.g. to the 'nomadic-labs/tezos' project." ;
   (* TODO: simplify dry run pipelines by having them all be on tezos/tezos? *)
   register
     "octez_major_release_tag"

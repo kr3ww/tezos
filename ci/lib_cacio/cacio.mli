@@ -426,8 +426,8 @@ type global_pipeline =
   | Non_release_tag_test
   | Packaging_revision
   | Packaging_revision_test
-  | Octez_latest_release
-  | Octez_latest_release_test
+  | Octez_docker_latest_release
+  | Octez_docker_latest_release_test
   (* Debian packaging pipelines *)
   | Debian_partial
   | Debian_daily
