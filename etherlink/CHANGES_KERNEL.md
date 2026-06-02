@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- Fix missing internal-operation receipts for nested EVM→Michelson runtime CRACs dispatched from a top-level manager operation that targets the gateway `%call_evm` entrypoint directly. (L2-1450)
+
 ## Version 6 (Farfadet)
 
 ### 6.2 (4d6762e)
