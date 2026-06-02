@@ -5,12 +5,24 @@
 use super::TypedValue;
 
 // `TypedValue` is partially ordered: two `TypedValue`s are only
-// comparable when they have the same type and this common type is
-// comparable. Unfortunately, we need `TypedValue` to implement `Ord`
-// to build use them as elements in sets and keys in maps. Therefore
-// we have an implementation of `Ord` which can panic and a
-// non-canonical (in the sense that it can return `None`, despite
-// `Ord` being implemented) implementation of `PartialOrd`.
+// comparable (in the Michelson sense) when they have the same type
+// and this common type is comparable. Unfortunately, we need
+// `TypedValue` to implement `Ord` to use them as elements in sets and
+// keys in maps. Therefore we provide:
+//
+// - a non-canonical (in the sense that it can return `None`, despite
+//   `Ord` being implemented) implementation of `PartialOrd` which
+//   reflects Michelson's notion of comparability;
+//
+// - a total `Ord` implementation that agrees with `PartialOrd`
+//   whenever `partial_cmp` returns `Some`, and falls back to a
+//   deterministic order on the enum variants otherwise. This makes
+//   the `Ord` instance panic-free even when fed values that aren't
+//   Michelson-comparable. The typechecker still guarantees that only
+//   Michelson-comparable values are used as keys in production maps
+//   and sets, so the fallback is never actually exercised by the
+//   typechecker/interpreter — it merely upholds `Ord`'s totality
+//   contract for unexpected callers and tooling.
 
 #[allow(clippy::non_canonical_partial_ord_impl)]
 impl PartialOrd for TypedValue<'_> {
@@ -77,10 +89,59 @@ impl PartialOrd for TypedValue<'_> {
     }
 }
 
+/// Assigns a stable, deterministic index to each `TypedValue` variant.
+///
+/// Used solely as a tiebreaker by the total `Ord` implementation when
+/// `partial_cmp` returns `None` (i.e. when the values are not
+/// Michelson-comparable). The exact values are arbitrary but must be
+/// unique per variant.
+fn variant_index(v: &TypedValue<'_>) -> u32 {
+    use TypedValue::*;
+    match v {
+        Int(_) => 0,
+        Nat(_) => 1,
+        Mutez(_) => 2,
+        Bool(_) => 3,
+        String(_) => 4,
+        Unit => 5,
+        Pair(..) => 6,
+        Option(_) => 7,
+        List(_) => 8,
+        Set(_) => 9,
+        Map(_) => 10,
+        BigMap(_) => 11,
+        Or(_) => 12,
+        Address(_) => 13,
+        ChainId(_) => 14,
+        Contract(_) => 15,
+        Bytes(_) => 16,
+        Key(_) => 17,
+        Signature(_) => 18,
+        Lambda(_) => 19,
+        KeyHash(_) => 20,
+        Operation(_) => 21,
+        Ticket(_) => 22,
+        Timestamp(_) => 23,
+        #[cfg(feature = "bls")]
+        Bls12381Fr(_) => 24,
+        #[cfg(feature = "bls")]
+        Bls12381G1(_) => 25,
+        #[cfg(feature = "bls")]
+        Bls12381G2(_) => 26,
+    }
+}
+
 impl Ord for TypedValue<'_> {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.partial_cmp(other)
-            .expect("Comparing incomparable values in TypedValue")
+        // For Michelson-comparable values of the same comparable
+        // type, this returns the proper ordering. For anything else
+        // (incomparable types or values of different types), we fall
+        // back to comparing variant indices so that the function is
+        // total and panic-free.
+        match self.partial_cmp(other) {
+            Some(ordering) => ordering,
+            None => variant_index(self).cmp(&variant_index(other)),
+        }
     }
 }
 
@@ -218,12 +279,52 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Comparing incomparable values in TypedValue")]
-    fn compare_different_comparable() {
-        // Comparable panics on different types
+    fn cmp_is_total_and_panic_free_across_types() {
+        // `Ord::cmp` falls back to a deterministic variant ordering
+        // when the values are of different types (and thus
+        // Michelson-incomparable). It must never panic.
         use TypedValue as V;
         use TypedValue::*;
-        let _ = Bool(true).cmp(&V::int(5)); //panics
+
+        // Different comparable types: PartialOrd returns None, Ord
+        // returns a deterministic ordering driven by the variant
+        // index.
+        assert_eq!(Bool(true).partial_cmp(&V::int(5)), None);
+        let o1 = Bool(true).cmp(&V::int(5));
+        let o2 = V::int(5).cmp(&Bool(true));
+        assert_eq!(o1, o2.reverse());
+        assert_ne!(o1, std::cmp::Ordering::Equal);
+    }
+
+    #[test]
+    fn cmp_is_panic_free_on_incomparable_variants() {
+        // Lists, maps, sets, etc. are not Michelson-comparable.
+        // Previously, `Ord::cmp` would panic on these. Verify that
+        // we now get a deterministic, total ordering instead.
+        use crate::ast::MichelsonList;
+        use std::collections::{BTreeMap, BTreeSet};
+        use TypedValue::*;
+
+        let l1 = List(MichelsonList::new());
+        let l2 = List(MichelsonList::new());
+        // Same incomparable type: still total, must not panic.
+        assert_eq!(l1.cmp(&l2), std::cmp::Ordering::Equal);
+
+        let s = Set(BTreeSet::new());
+        let m = Map(BTreeMap::new());
+        // Different incomparable variants: falls back to variant
+        // index ordering and is consistent under reversal.
+        let o = s.cmp(&m);
+        assert_eq!(o.reverse(), m.cmp(&s));
+        assert_ne!(o, std::cmp::Ordering::Equal);
+
+        // Smoke-test that they can actually live in a BTreeSet
+        // without panicking.
+        let mut bts = BTreeSet::new();
+        bts.insert(s);
+        bts.insert(m);
+        bts.insert(List(MichelsonList::new()));
+        assert_eq!(bts.len(), 3);
     }
 }
 
