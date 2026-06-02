@@ -15,7 +15,6 @@ use crate::blueprint_storage::{
 };
 use crate::chains::{
     TezosXBlockConstants, TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-    TEZ_BLOCKS_PATH,
 };
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
@@ -46,6 +45,7 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 
@@ -507,7 +507,7 @@ impl BlockInProgress {
         enable_tezos_runtime: bool,
     ) -> Result<L2Block, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let michelson_commitment = crate::state_hash::michelson_ops_commitment(
             &self.cumulative_tezos_operation_receipts.list,
@@ -565,7 +565,7 @@ impl BlockInProgress {
                 next_protocol: tez_block.next_protocol,
             };
             let tez_block = L2Block::Tezlink(tez_block);
-            block_storage::store_current(host, &TEZ_BLOCKS_PATH, &tez_block)
+            block_storage::tez_store_current(host, &tez_block)
                 .context("Failed to store the Tezos block")?;
             store_current_tez_block_header(host, &new_header)
                 .context("Failed to store the current TezBlockHeader")?;

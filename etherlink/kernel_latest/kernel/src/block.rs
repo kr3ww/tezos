@@ -312,7 +312,7 @@ pub fn compute_bip<Host, ChainConfig: ChainConfigTrait>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     let constants: ChainConfig::BlockConstants =
         chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;

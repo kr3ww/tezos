@@ -284,13 +284,10 @@ where
                 cumulative_receipts: Vec::new(),
                 cumulative_tx_objects: Vec::new(),
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    host,
-                    &crate::chains::TEZ_BLOCKS_PATH,
-                )
-                .unwrap_or_else(|_| {
-                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                }),
+                tezos_parent_hash: crate::block_storage::tez_read_current_hash(host)
+                    .unwrap_or_else(|_| {
+                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                    }),
             }
         }
     };

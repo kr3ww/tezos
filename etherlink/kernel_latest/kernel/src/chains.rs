@@ -464,7 +464,7 @@ pub trait ChainConfigTrait: Debug {
         chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
     fn start_simulation_mode<Host>(
         &self,
         host: &mut Host,
@@ -849,7 +849,7 @@ impl ChainConfigTrait for EvmChainConfig {
         _chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let current_level = block_in_progress.number;
         block_in_progress.finalize_and_store(
@@ -1503,7 +1503,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // After a protocol upgrade, the first block has
         // chain_header.next_protocol != TARGET_TEZOS_PROTOCOL (it still
@@ -1559,7 +1559,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             state_root,
         )?;
         let new_block = L2Block::Tezlink(tezblock);
-        crate::block_storage::store_current(host, &TEZ_BLOCKS_PATH, &new_block)
+        crate::block_storage::tez_store_current(host, &new_block)
             .context("Failed to store the current block")?;
         Ok(new_block)
     }
