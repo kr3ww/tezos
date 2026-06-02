@@ -25,14 +25,17 @@
 
 open Protocol.Alpha_context
 
+(** Shared in-memory PVM signature.  [state] and [proof] are left
+    abstract because {!Wasm} now uses
+    {!Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory}, whose
+    state pairs the Irmin tree with an NDS activation tag and whose
+    proof is a [Irmin_only | Dual] variant — neither matches the
+    plain tree shape used by {!Arith}.  Callers that handle both
+    PVMs go through this signature without naming the concrete
+    state/proof type. *)
 module type S = sig
   include
-    Sc_rollup.PVM.S
-      with type context = Tezos_context_memory.Context_binary.t
-       and type state = Tezos_context_memory.Context_binary.tree
-       and type proof =
-        Tezos_context_memory.Context_binary.Proof.tree
-        Tezos_context_memory.Context_binary.Proof.t
+    Sc_rollup.PVM.S with type context = Tezos_context_memory.Context_binary.t
 
   (** [make_empty_context  ()] create a new in memory context for
       a PVM. *)
@@ -43,8 +46,22 @@ module type S = sig
   val make_empty_state : unit -> state
 end
 
-(** [Arith]: Arith PVM with an in memory context {!Tezos_context_memory}. *)
-module Arith : S
+(** [Arith]: Arith PVM with an in memory context {!Tezos_context_memory}.
+    Tree-typed state and proof — the legacy in-memory shape. *)
+module Arith :
+  S
+    with type state = Tezos_context_memory.Context_binary.tree
+     and type proof =
+      Tezos_context_memory.Context_binary.Proof.tree
+      Tezos_context_memory.Context_binary.Proof.t
 
-(** [Wasm] Wasm PVM with an in memory context {!Tezos_context_memory}. *)
-module Wasm : S
+(** [Wasm] Wasm PVM with an in memory context {!Tezos_context_memory}.
+    Backed by {!Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory}:
+    state pairs the Irmin tree with an NDS activation tag, and proof is
+    the [Irmin_only | Dual] variant. *)
+module Wasm :
+  S
+    with type state =
+      Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.state
+     and type proof =
+      Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.proof

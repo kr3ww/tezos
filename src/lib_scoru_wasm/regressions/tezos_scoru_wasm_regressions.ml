@@ -115,6 +115,13 @@ let check_proof_size ~current_tick ~proof_size_limit context input_opt s =
         .reveal_activation_level
   in
   let open Lwt_syntax in
+  (* [Prover]'s state is the dual [(tree, nds_state)] pair.  These
+     regression kernels pre-date NDS activation, so we wrap the raw
+     tree handed to us by [Wasm_fast] into the [Inactive] phase —
+     the resulting proof is the [Irmin_only] variant. *)
+  let s =
+    (s, Tezos_smart_rollup_wasm_in_memory.Dual_state_in_memory.Inactive)
+  in
   let* proof = Prover.produce_proof context ~is_reveal_enabled input_opt s in
   match proof with
   | Error _ ->
