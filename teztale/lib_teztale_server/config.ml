@@ -21,6 +21,11 @@ type t = {
   with_transaction : opt_with_transactions;
   with_metrics : bool;
   verbosity : Log.level;
+  gc_levels_to_keep : int32 option;
+      (** If [Some n], a garbage collection is triggered whenever a new
+          (higher) level is received, pruning all data strictly below
+          [head_level - n].  If [None], garbage collection is disabled and
+          data is retained indefinitely. *)
 }
 
 let tls_conf_encoding =
@@ -68,26 +73,29 @@ let encoding =
            with_transaction;
            with_metrics;
            verbosity;
+           gc_levels_to_keep;
          }
        ->
-      ( db_uri,
-        network_interfaces,
-        public_directory,
-        admins,
-        users,
-        max_batch_size,
-        Some with_transaction,
-        with_metrics,
-        verbosity ))
-    (fun ( db_uri,
-           network_interfaces,
-           public_directory,
-           admins,
-           users,
-           max_batch_size,
-           with_transaction,
-           with_metrics,
-           verbosity )
+      ( ( db_uri,
+          network_interfaces,
+          public_directory,
+          admins,
+          users,
+          max_batch_size,
+          Some with_transaction,
+          with_metrics,
+          verbosity ),
+        gc_levels_to_keep ))
+    (fun ( ( db_uri,
+             network_interfaces,
+             public_directory,
+             admins,
+             users,
+             max_batch_size,
+             with_transaction,
+             with_metrics,
+             verbosity ),
+           gc_levels_to_keep )
        ->
       let with_transaction =
         (* FULL mode used by default with SQLite backend.
@@ -107,24 +115,36 @@ let encoding =
         with_transaction;
         with_metrics;
         verbosity;
+        gc_levels_to_keep;
       })
-    (obj9
-       (req
-          ~description:
-            "Uri to reach the database: sqlite3:path or postgresql://host:port"
-          "db"
-          string)
-       (dft "interfaces" (list connection_encoding) [])
-       (opt
-          "public_directory"
-          ~description:
-            "Path of the directory used to server static files (e.g. a dataviz \
-             frontend application). If none provided this feature will not be \
-             used (i.e. no default value)."
-          string)
-       (req "admins" (list login_encoding))
-       (req "users" (list login_encoding))
-       (dft "max_batch_size" int32 0l)
-       (dft "with_transaction" opt_with_transactions_encoding None)
-       (dft "with_metrics" bool false)
-       (dft "verbosity" Log.level_encoding ERROR))
+    (merge_objs
+       (obj9
+          (req
+             ~description:
+               "Uri to reach the database: sqlite3:path or \
+                postgresql://host:port"
+             "db"
+             string)
+          (dft "interfaces" (list connection_encoding) [])
+          (opt
+             "public_directory"
+             ~description:
+               "Path of the directory used to server static files (e.g. a \
+                dataviz frontend application). If none provided this feature \
+                will not be used (i.e. no default value)."
+             string)
+          (req "admins" (list login_encoding))
+          (req "users" (list login_encoding))
+          (dft "max_batch_size" int32 0l)
+          (dft "with_transaction" opt_with_transactions_encoding None)
+          (dft "with_metrics" bool false)
+          (dft "verbosity" Log.level_encoding ERROR))
+       (obj1
+          (opt
+             ~description:
+               "If set, garbage collection is enabled: whenever a new level is \
+                received, all data strictly below [head_level - history] is \
+                pruned. The value is the number of levels to keep. If absent, \
+                data is retained indefinitely."
+             "history"
+             int32)))
