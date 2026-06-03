@@ -255,6 +255,12 @@
   EVM` round-trip lost the outer EVM originator that the state-mutating
   path already preserved. A top-level Michelson view (no inbound
   originator) still mirrors the sender. (L2-1455)
+- The read-only `staticcall_evm` view dispatch now charges one
+  alias-lookup gas cost per distinct durable origin read it performs —
+  the immediate caller, plus the carried `crac_origin` when it differs —
+  matching the state-mutating gateway's metering. Previously these
+  read-only origin lookups were unmetered, so the view under-priced its
+  durable storage reads. (L2-1455)
 - MIR's `PUSH timestamp "..."` value parser now matches L1's
   `Script_timestamp.of_string`: a decimal-string literal larger than
   `i64::MAX` falls back to arbitrary-precision parsing instead of being

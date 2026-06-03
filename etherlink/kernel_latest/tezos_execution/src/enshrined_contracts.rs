@@ -1613,6 +1613,11 @@ fn is_cross_runtime_oog(status: http::StatusCode) -> bool {
 /// preserves the outer EVM originator (L2-1455); for a top-level
 /// Michelson view it mirrors the sender.
 ///
+/// Each distinct alias resolution charges one `ALIAS_LOOKUP_MILLIGAS`
+/// for its durable origin read — symmetrically with the state-mutating
+/// `inject_context_headers` — so a distinct `crac_origin` costs a second
+/// lookup while an absent or caller-identical one reuses the sender's.
+///
 /// - **2xx** → `Ok(Some(body))`.
 /// - **429** → `Err(InterpretError::OutOfGas)`: the cross-runtime
 ///   out-of-gas sentinel (see [`is_cross_runtime_oog`]) must fail
@@ -1679,12 +1684,18 @@ where
         }
     }
 
-    // Resolve the sender (and below, the carried originator) through the
-    // read-only alias path; the target is always Ethereum here.
+    // Each identity lookup below is a durable origin read, metered like
+    // the state-mutating `inject_context_headers` meters its reads
+    // (`ALIAS_LOOKUP_MILLIGAS`); the read-only path skips only the alias
+    // *generation* (write) cost. The target is always Ethereum here, so
+    // the read always happens (no Tezos short-circuit to skip).
     let lookup = ViewOriginLookup {
         host: &*host,
         context,
     };
+    operation_gas
+        .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
+        .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
     let sender_addr_hex = tezosx_resolve_source_alias_readonly(
         &lookup,
         registry,
@@ -1705,14 +1716,20 @@ where
         // skip the redundant read (mirrors `inject_context_headers`'s
         // `sender == source` fast path).
         Some(Contract::Originated(kt1)) if kt1 == calling_kt1 => sender_addr_hex.clone(),
-        // Distinct originator: resolve it like the sender.
-        Some(origin) => tezosx_resolve_source_alias_readonly(
-            &lookup,
-            registry,
-            &address_from_contract(origin.clone()),
-            RuntimeId::Ethereum,
-        )
-        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?,
+        // Distinct originator: a second durable origin read, metered like
+        // the sender's.
+        Some(origin) => {
+            operation_gas
+                .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
+                .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
+            tezosx_resolve_source_alias_readonly(
+                &lookup,
+                registry,
+                &address_from_contract(origin.clone()),
+                RuntimeId::Ethereum,
+            )
+            .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
+        }
     };
 
     // Inner EVM gas budget derived from the view's remaining
@@ -3073,10 +3090,19 @@ mod tests {
         // `Contract::Implicit` originator resolves through the same arm.
         let origin_contract = Contract::Originated(crac_origin.clone());
 
-        let (result, _consumed, sender, source) =
+        let (result, consumed, sender, source) =
             run_staticcall_evm_get_as(&calling_kt1, Some(&origin_contract));
 
         assert_eq!(result, Ok(Some(vec![])));
+        // Two distinct origin reads (sender + crac_origin), one
+        // ALIAS_LOOKUP_MILLIGAS each; the mock reports zero inner gas, so
+        // that is the whole bill — locking in the symmetric metering with
+        // the state-mutating path.
+        assert_eq!(
+            consumed,
+            2 * ALIAS_LOOKUP_MILLIGAS,
+            "expected two alias-lookup charges (sender + distinct crac_origin)"
+        );
         assert_eq!(sender, AddressHash::Kt1(calling_kt1).to_base58_check());
         assert_eq!(source, AddressHash::Kt1(crac_origin).to_base58_check());
         assert_ne!(
@@ -3092,10 +3118,14 @@ mod tests {
     fn test_staticcall_evm_mirrors_sender_without_crac_origin() {
         let calling_kt1 = ContractKt1Hash::from([0xAA; 20]);
 
-        let (result, _consumed, sender, source) =
+        let (result, consumed, sender, source) =
             run_staticcall_evm_get_as(&calling_kt1, None);
 
         assert_eq!(result, Ok(Some(vec![])));
+        assert_eq!(
+            consumed, ALIAS_LOOKUP_MILLIGAS,
+            "expected a single alias-lookup charge when crac_origin is absent"
+        );
         assert_eq!(
             sender, source,
             "without crac_origin, source must mirror sender"
