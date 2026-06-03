@@ -4508,6 +4508,14 @@ and parse_instr : type a s.
       let instr = {apply = (fun k -> ICheck_signature (loc, k))} in
       let stack = Item_t (bool_t, rest) in
       typed ctxt loc instr stack
+  | ( Prim (loc, I_CHECK_PASSKEY, [], annot),
+      Item_t
+        (Key_t, Item_t (Signature_t, Item_t (Bytes_t, Item_t (Bytes_t, rest))))
+    ) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> ICheck_passkey (loc, k))} in
+      let stack = Item_t (bool_t, rest) in
+      typed ctxt loc instr stack
   | Prim (loc, I_BLAKE2B, [], annot), (Item_t (Bytes_t, _) as stack) ->
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> IBlake2b (loc, k))} in
@@ -4704,12 +4712,12 @@ and parse_instr : type a s.
            | I_LSR | I_COMPARE | I_EQ | I_NEQ | I_LT | I_GT | I_LE | I_GE
            | I_TRANSFER_TOKENS | I_SET_DELEGATE | I_NOW | I_MIN_BLOCK_TIME
            | I_IMPLICIT_ACCOUNT | I_AMOUNT | I_BALANCE | I_LEVEL
-           | I_CHECK_SIGNATURE | I_HASH_KEY | I_SOURCE | I_SENDER | I_BLAKE2B
-           | I_SHA256 | I_SHA512 | I_ADDRESS | I_RENAME | I_PACK | I_ISNAT
-           | I_INT | I_SELF | I_CHAIN_ID | I_NEVER | I_VOTING_POWER
-           | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3 | I_PAIRING_CHECK
-           | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET | I_JOIN_TICKETS
-           | I_OPEN_CHEST ) as name),
+           | I_CHECK_SIGNATURE | I_CHECK_PASSKEY | I_HASH_KEY | I_SOURCE
+           | I_SENDER | I_BLAKE2B | I_SHA256 | I_SHA512 | I_ADDRESS | I_RENAME
+           | I_PACK | I_ISNAT | I_INT | I_SELF | I_CHAIN_ID | I_NEVER
+           | I_VOTING_POWER | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3
+           | I_PAIRING_CHECK | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET
+           | I_JOIN_TICKETS | I_OPEN_CHEST ) as name),
           (_ :: _ as l),
           _ ),
       _ ) ->
@@ -4784,9 +4792,9 @@ and parse_instr : type a s.
   | ( Prim
         ( loc,
           (( I_SWAP | I_PAIR | I_CONS | I_GET | I_MEM | I_EXEC
-           | I_CHECK_SIGNATURE | I_ADD | I_SUB | I_SUB_MUTEZ | I_MUL | I_EDIV
-           | I_AND | I_OR | I_XOR | I_LSL | I_LSR | I_COMPARE | I_PAIRING_CHECK
-           | I_TICKET | I_SPLIT_TICKET ) as name),
+           | I_CHECK_SIGNATURE | I_CHECK_PASSKEY | I_ADD | I_SUB | I_SUB_MUTEZ
+           | I_MUL | I_EDIV | I_AND | I_OR | I_XOR | I_LSL | I_LSR | I_COMPARE
+           | I_PAIRING_CHECK | I_TICKET | I_SPLIT_TICKET ) as name),
           _,
           _ ),
       stack ) ->
@@ -4809,6 +4817,7 @@ and parse_instr : type a s.
              I_CAR;
              I_CDR;
              I_CHECK_SIGNATURE;
+             I_CHECK_PASSKEY;
              I_COMPARE;
              I_CONCAT;
              I_CONS;

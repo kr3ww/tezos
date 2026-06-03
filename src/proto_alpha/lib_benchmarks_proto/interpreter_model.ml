@@ -705,6 +705,11 @@ let ir_model instr_or_cont =
       | N_ICheck_signature_p256 | N_ICheck_signature_bls
       | N_ICheck_signature_mldsa44 ->
           (affine_model, const1_skip1_model) |> m2 name
+      | N_ICheck_passkey ->
+          (* HAND-WRITTEN: pre-benchmark placeholder. Pre-amendment
+             landing must replace with a snoop-derived bilinear model
+             (auth_data_size, client_data_size). *)
+          (const1_model, const1_model) |> m2 name
       | N_IContract | N_ITransfer_tokens | N_IImplicit_account
       | N_IIs_implicit_account | N_IIndex_address | N_IGet_address_index ->
           (const1_model, const1_model) |> m2 name

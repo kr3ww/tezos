@@ -1364,6 +1364,17 @@ module Raw = struct
               let key = accu and signature, (message, stack) = stack in
               let res = Script_signature.check key signature message in
               (step [@ocaml.tailcall]) g gas k ks res stack
+          | ICheck_passkey (_, k) ->
+              let key = accu in
+              let signature, (auth_data, (client_data, stack)) = stack in
+              let res =
+                Script_signature.check_passkey
+                  key
+                  signature
+                  ~authenticator_data:auth_data
+                  ~client_data_json:client_data
+              in
+              (step [@ocaml.tailcall]) g gas k ks res stack
           | IHash_key (_, k) ->
               let key = accu in
               let res = Signature.Public_key.hash key in

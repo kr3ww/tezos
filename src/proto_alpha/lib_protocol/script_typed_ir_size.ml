@@ -606,6 +606,7 @@ and kinstr_size : type a s r f.
     | IBalance (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ILevel (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ICheck_signature (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | ICheck_passkey (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IHash_key (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IPack (loc, ty, k) ->
         ret_succ_adding (accu ++ ty_size ty) (base1 loc k +! word_size)

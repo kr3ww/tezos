@@ -1234,6 +1234,7 @@ module Scripts = struct
       | IBalance _ -> pp_print_string fmt "BALANCE"
       | ILevel _ -> pp_print_string fmt "LEVEL"
       | ICheck_signature _ -> pp_print_string fmt "CHECK_SIGNATURE"
+      | ICheck_passkey _ -> pp_print_string fmt "CHECK_PASSKEY"
       | IHash_key _ -> pp_print_string fmt "HASH_KEY"
       | IPack _ -> pp_print_string fmt "PACK"
       | IBlake2b _ -> pp_print_string fmt "BLAKE2B"

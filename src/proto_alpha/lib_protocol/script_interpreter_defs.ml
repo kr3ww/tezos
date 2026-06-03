@@ -251,6 +251,11 @@ let cost_of_instr : type a s r f. (a, s, r, f) kinstr -> a -> s -> Gas.cost =
   | ICheck_signature _ ->
       let key = accu and _, (message, _) = stack in
       Interp_costs.check_signature key message
+  | ICheck_passkey _ ->
+      let _key = accu and _, (auth_data, (client_data, _)) = stack in
+      Interp_costs.check_passkey
+        ~auth_data_size:(Bytes.length auth_data)
+        ~client_data_size:(Bytes.length client_data)
   | IHash_key _ ->
       let pk = accu in
       Interp_costs.hash_key pk

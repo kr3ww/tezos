@@ -84,6 +84,34 @@ module Script_signature = struct
   let check ?watermark pub_key (Signature_tag s) bytes =
     Signature.check ?watermark pub_key s bytes
 
+  (* WebAuthn / FIDO2 (ES256) verification dispatch for [CHECK_PASSKEY].
+
+     Returns [false] for any non-P-256 key (passkeys are ES256 only) and
+     for any signature whose runtime constructor doesn't carry a
+     P-256 [Signature.t] payload — both cases are silently rejected
+     rather than typechecker-rejected to keep the opcode usable on
+     [Key_t]/[Signature_t] without a dedicated [P256.public_key]/
+     [P256.signature] Michelson type. *)
+  let check_passkey (pub_key : Signature.Public_key.t) (Signature_tag s)
+      ~authenticator_data ~client_data_json =
+    let do_check pk signature =
+      P256.verify_passkey ~pk ~authenticator_data ~client_data_json ~signature
+    in
+    match (pub_key, s) with
+    | Signature.P256 pk, Signature.P256 signature -> do_check pk signature
+    | Signature.P256 pk, Signature.Unknown raw_sig -> (
+        (* Tezos's [Signature.of_bytes_opt] on a 64-byte input produces
+           [Unknown _] because Ed25519 / Secp256k1 / P-256 share the
+           same signature size and can't be disambiguated from raw
+           bytes alone. Michelson [UNPACK signature] on a 64-byte
+           [Bytes] literal therefore yields [Unknown] — we recover
+           the typed P-256 signature here, since the public key
+           commits to the algo. *)
+        match P256.of_bytes_opt raw_sig with
+        | Some signature -> do_check pk signature
+        | None -> false)
+    | _ -> false
+
   let compare (Signature_tag x) (Signature_tag y) = Signature.compare x y
 
   let size (Signature_tag s) = Signature.size s
@@ -936,6 +964,17 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | ICheck_signature :
       Script.location * (bool, 'S, 'r, 'F) kinstr
       -> (public_key, signature * (bytes * 'S), 'r, 'F) kinstr
+  | ICheck_passkey :
+      (* WebAuthn / FIDO2 (ES256) passkey signature check.
+
+         Stack: pk : sig : authenticator_data : client_data_json : 'S
+                                                                -> bool : 'S
+         Verifies that [sig] is a valid ECDSA-P256 signature of
+         [SHA-256(authenticator_data || SHA-256(client_data_json))]
+         under [pk]. Returns [false] if [pk] is not a P-256 key. *)
+      Script.location
+      * (bool, 'S, 'r, 'F) kinstr
+      -> (public_key, signature * (bytes * (bytes * 'S)), 'r, 'F) kinstr
   | IHash_key :
       Script.location * (Signature.Public_key_hash.t, 'S, 'r, 'F) kinstr
       -> (public_key, 'S, 'r, 'F) kinstr
@@ -1661,6 +1700,7 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | IBalance (loc, _) -> loc
   | ILevel (loc, _) -> loc
   | ICheck_signature (loc, _) -> loc
+  | ICheck_passkey (loc, _) -> loc
   | IHash_key (loc, _) -> loc
   | IPack (loc, _, _) -> loc
   | IUnpack (loc, _, _) -> loc
@@ -2244,6 +2284,7 @@ let kinstr_traverse i init f =
     | IBalance (_, k) -> (next [@ocaml.tailcall]) k
     | ILevel (_, k) -> (next [@ocaml.tailcall]) k
     | ICheck_signature (_, k) -> (next [@ocaml.tailcall]) k
+    | ICheck_passkey (_, k) -> (next [@ocaml.tailcall]) k
     | IHash_key (_, k) -> (next [@ocaml.tailcall]) k
     | IPack (_, _, k) -> (next [@ocaml.tailcall]) k
     | IUnpack (_, _, k) -> (next [@ocaml.tailcall]) k

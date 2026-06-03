@@ -78,6 +78,7 @@ type prim =
   | I_CDR
   | I_CHAIN_ID
   | I_CHECK_SIGNATURE
+  | I_CHECK_PASSKEY
   | I_COMPARE
   | I_CONCAT
   | I_CONS

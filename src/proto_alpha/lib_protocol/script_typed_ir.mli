@@ -85,6 +85,16 @@ module Script_signature : sig
     Bytes.t ->
     bool
 
+  (** [check_passkey pk sig ~authenticator_data ~client_data_json]
+      verifies a WebAuthn / FIDO2 (ES256) passkey signature. Returns
+      [false] for any non-P-256 key. *)
+  val check_passkey :
+    Signature.Public_key.t ->
+    t ->
+    authenticator_data:Bytes.t ->
+    client_data_json:Bytes.t ->
+    bool
+
   val compare : t -> t -> int
 
   val size : t -> int
@@ -924,6 +934,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | ICheck_signature :
       Script.location * (bool, 'S, 'r, 'F) kinstr
       -> (public_key, signature * (bytes * 'S), 'r, 'F) kinstr
+  | ICheck_passkey :
+      Script.location * (bool, 'S, 'r, 'F) kinstr
+      -> (public_key, signature * (bytes * (bytes * 'S)), 'r, 'F) kinstr
   | IHash_key :
       Script.location * (Signature.Public_key_hash.t, 'S, 'r, 'F) kinstr
       -> (public_key, 'S, 'r, 'F) kinstr
