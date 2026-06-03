@@ -6809,6 +6809,12 @@ end = struct
             ("test_voting", true);
             ("test_zk_rollup", true);
             ("test_transfer_ticket", N.(number >= 016));
+            ( "test_authenticator_same_block",
+              String.equal (Name.short_hash name) "alpha" );
+            ( "test_authenticator_mldsa44_source",
+              String.equal (Name.short_hash name) "alpha" );
+            ( "test_authenticator_subkey_takeover",
+              String.equal (Name.short_hash name) "alpha" );
           ]
           |> conditional_list
         in
@@ -6932,6 +6938,8 @@ end = struct
             ("test_operation_encoding", N.(number >= 016));
             ("test_balance_updates_encoding", N.(number >= 018));
             ("test_bytes_conversion", N.(number >= 016));
+            ( "test_authenticator_encoding",
+              String.equal (Name.short_hash name) "alpha" );
           ]
           |> conditional_list
         in
