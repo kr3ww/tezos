@@ -121,6 +121,8 @@ module Kind = struct
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type init_account = Init_account_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -145,6 +147,7 @@ module Kind = struct
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Init_account_manager_kind : init_account manager
 end
 
 type 'a consensus_operation_type =
@@ -433,6 +436,12 @@ and _ contents =
 
 and _ manager_operation =
   | Reveal : reveal -> Kind.reveal manager_operation
+  | Init_account : {
+      code_ref : Script_expr_hash.t;
+      initial_storage : Script_repr.lazy_expr;
+      salt : bytes;
+    }
+      -> Kind.init_account manager_operation
   | Transaction : {
       amount : Tez_repr.t;
       parameters : Script_repr.lazy_expr;
@@ -563,6 +572,7 @@ let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   | Zk_rollup_origination _ -> Kind.Zk_rollup_origination_manager_kind
   | Zk_rollup_publish _ -> Kind.Zk_rollup_publish_manager_kind
   | Zk_rollup_update _ -> Kind.Zk_rollup_update_manager_kind
+  | Init_account _ -> Kind.Init_account_manager_kind
 
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
@@ -917,6 +927,29 @@ module Encoding = struct
           inj =
             (fun (public_key, proof) ->
               Update_consensus_key {public_key; proof; kind = Companion});
+        }
+
+    (* SA-v2: commits a counterfactual (tzx) account. Inner tag 48 —
+       the slot the PoC's [Tzx_reveal] briefly occupied. *)
+    let init_account_case =
+      MCase
+        {
+          tag = 48;
+          name = "init_account";
+          encoding =
+            obj3
+              (req "code_ref" Script_expr_hash.encoding)
+              (req "initial_storage" Script_repr.lazy_expr_encoding)
+              (req "salt" (bytes Hex));
+          select =
+            (function Manager (Init_account _ as op) -> Some op | _ -> None);
+          proj =
+            (function
+            | Init_account {code_ref; initial_storage; salt} ->
+                (code_ref, initial_storage, salt));
+          inj =
+            (fun (code_ref, initial_storage, salt) ->
+              Init_account {code_ref; initial_storage; salt});
         }
 
     let transfer_ticket_case =
@@ -1670,6 +1703,11 @@ module Encoding = struct
   let update_companion_key_case =
     make_manager_case 115 Manager_operations.update_companion_key_case
 
+  (* SA-v2: tag 116 — the first available manager-op tag after the 107-115
+     block (also the slot the PoC briefly used for [Tzx_reveal]). *)
+  let init_account_case =
+    make_manager_case 116 Manager_operations.init_account_case
+
   let transfer_ticket_case =
     make_manager_case
       transfer_ticket_tag
@@ -1757,6 +1795,7 @@ module Encoding = struct
       PCase increase_paid_storage_case;
       PCase update_consensus_key_case;
       PCase update_companion_key_case;
+      PCase init_account_case;
       PCase drain_delegate_case;
       PCase failing_noop_case;
       PCase register_global_constant_case;
@@ -2355,6 +2394,8 @@ let equal_manager_operation_kind : type a b.
   match (op1, op2) with
   | Reveal _, Reveal _ -> Some Eq
   | Reveal _, _ -> None
+  | Init_account _, Init_account _ -> Some Eq
+  | Init_account _, _ -> None
   | Transaction _, Transaction _ -> Some Eq
   | Transaction _, _ -> None
   | Origination _, Origination _ -> Some Eq

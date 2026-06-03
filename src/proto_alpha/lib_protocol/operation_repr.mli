@@ -157,6 +157,8 @@ module Kind : sig
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type init_account = Init_account_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -181,6 +183,7 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Init_account_manager_kind : init_account manager
 end
 
 type 'a consensus_operation_type =
@@ -421,6 +424,19 @@ and _ manager_operation =
      prerequisite to any signed operation, in order to be able to
      check the sender’s signature. See {!type-reveal}. *)
   | Reveal : reveal -> Kind.reveal manager_operation
+  (* [Init_account] commits a counterfactual (tzx) account directly
+     under an authenticator (SA-v2): the operation's source is the tzx
+     address being committed, derived as
+     [tzx = Blake2b-20(code_ref ‖ initial_storage_bytes ‖ salt)], and
+     the operation installs [code_ref]'s template with
+     [initial_storage] at that address. Nothing is "revealed" in the
+     v1 sense; the account is brought into being by this operation. *)
+  | Init_account : {
+      code_ref : Script_expr_hash.t;
+      initial_storage : Script_repr.lazy_expr;
+      salt : bytes;
+    }
+      -> Kind.init_account manager_operation
   (* [Transaction] of some amount to some destination contract. It can
      also be used to execute/call smart-contracts. *)
   | Transaction : {
@@ -814,6 +830,8 @@ module Encoding : sig
 
   val old_reveal_case : Kind.reveal Kind.manager case
 
+  val init_account_case : Kind.init_account Kind.manager case
+
   val transaction_case : Kind.transaction Kind.manager case
 
   val origination_case : Kind.origination Kind.manager case
@@ -874,6 +892,8 @@ module Encoding : sig
           -> 'kind case
 
     val old_reveal_case : Kind.reveal case
+
+    val init_account_case : Kind.init_account case
 
     val transaction_case : Kind.transaction case
 

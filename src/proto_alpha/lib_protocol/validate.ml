@@ -3227,6 +3227,16 @@ module Manager = struct
     match operation with
     | Reveal reveal ->
         Authenticator.validate_reveal vi.ctxt remaining_gas source reveal
+    | Init_account _ ->
+        (* SA-v2: [Init_account] requires a tzx source. tzx sources are
+           (for now) blanket-rejected upstream in
+           [check_manager_operation], so any [Init_account] reaching
+           this point has a pkh-backed source — reject. The full
+           counterfactual checks (address consistency, Optimized-form
+           storage, signature against the supplied keyring) land with
+           the tzx-source dispatch. *)
+        tzfail
+          (Validate_errors.Manager.Init_account_with_non_tzx_source {source})
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =

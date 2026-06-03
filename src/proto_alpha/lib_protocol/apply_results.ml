@@ -41,6 +41,10 @@ type _ successful_manager_operation_result =
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result
+  | Init_account_result : {
+      consumed_gas : Gas.Arith.fp;
+    }
+      -> Kind.init_account successful_manager_operation_result
   | Transaction_result :
       successful_transaction_result
       -> Kind.transaction successful_manager_operation_result
@@ -272,6 +276,19 @@ module Manager_result = struct
       ~kind:Kind.Reveal_manager_kind
       ~proj:(function Old_reveal_result {consumed_gas} -> consumed_gas)
       ~inj:(fun consumed_gas -> Old_reveal_result {consumed_gas})
+
+  let init_account_case =
+    make
+      ~op_case:Operation.Encoding.Manager_operations.init_account_case
+      ~encoding:
+        Data_encoding.(
+          obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
+      ~select:(function
+        | Successful_manager_result (Init_account_result _ as op) -> Some op
+        | _ -> None)
+      ~kind:Kind.Init_account_manager_kind
+      ~proj:(function Init_account_result {consumed_gas} -> consumed_gas)
+      ~inj:(fun consumed_gas -> Init_account_result {consumed_gas})
 
   let transaction_contract_variant_cases =
     let case = function
@@ -974,6 +991,8 @@ let equal_manager_kind : type a b.
   match (ka, kb) with
   | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
   | Kind.Reveal_manager_kind, _ -> None
+  | Kind.Init_account_manager_kind, Kind.Init_account_manager_kind -> Some Eq
+  | Kind.Init_account_manager_kind, _ -> None
   | Kind.Transaction_manager_kind, Kind.Transaction_manager_kind -> Some Eq
   | Kind.Transaction_manager_kind, _ -> None
   | Kind.Origination_manager_kind, Kind.Origination_manager_kind -> Some Eq
@@ -1510,6 +1529,16 @@ module Encoding = struct
           Some (op, res)
       | _ -> None)
 
+  let init_account_case =
+    make_manager_case
+      Operation.Encoding.init_account_case
+      Manager_result.init_account_case
+      (function
+      | Contents_and_result
+          ((Manager_operation {operation = Init_account _; _} as op), res) ->
+          Some (op, res)
+      | _ -> None)
+
   let transaction_case =
     make_manager_case
       Operation.Encoding.transaction_case
@@ -1752,6 +1781,7 @@ let common_cases =
     ballot_case;
     drain_delegate_case;
     old_reveal_case;
+    init_account_case;
     transaction_case;
     origination_case;
     delegation_case;
@@ -1987,6 +2017,30 @@ let kind_equal : type kind kind2.
     ->
       Some Eq
   | Manager_operation {operation = Reveal (Old_reveal _); _}, _ -> None
+  | ( Manager_operation {operation = Init_account _; _},
+      Manager_operation_result
+        {operation_result = Applied (Init_account_result _); _} ) ->
+      Some Eq
+  | ( Manager_operation {operation = Init_account _; _},
+      Manager_operation_result
+        {operation_result = Backtracked (Init_account_result _, _); _} ) ->
+      Some Eq
+  | ( Manager_operation {operation = Init_account _; _},
+      Manager_operation_result
+        {
+          operation_result =
+            Failed (Alpha_context.Kind.Init_account_manager_kind, _);
+          _;
+        } ) ->
+      Some Eq
+  | ( Manager_operation {operation = Init_account _; _},
+      Manager_operation_result
+        {
+          operation_result = Skipped Alpha_context.Kind.Init_account_manager_kind;
+          _;
+        } ) ->
+      Some Eq
+  | Manager_operation {operation = Init_account _; _}, _ -> None
   | ( Manager_operation {operation = Transaction _; _},
       Manager_operation_result
         {operation_result = Applied (Transaction_result _); _} ) ->

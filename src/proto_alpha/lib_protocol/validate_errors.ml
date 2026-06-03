@@ -1795,6 +1795,7 @@ module Manager = struct
         storage_hash : Implicit_account_repr.t;
       }
     | Unsupported_tzx_source of {source : Implicit_account_repr.t}
+    | Init_account_with_non_tzx_source of {source : Implicit_account_repr.t}
 
   let () =
     register_error_kind
@@ -2174,7 +2175,25 @@ module Manager = struct
           source)
       Data_encoding.(obj1 (req "source" Implicit_account_repr.encoding))
       (function Unsupported_tzx_source {source} -> Some source | _ -> None)
-      (fun source -> Unsupported_tzx_source {source})
+      (fun source -> Unsupported_tzx_source {source}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.init_account_with_non_tzx_source"
+      ~title:"Init_account with a non-tzx source"
+      ~description:
+        "An Init_account operation targets the counterfactual (tzx) account \
+         class: its source must be the tzx address being committed. pkh-backed \
+         (tz1..tz5) accounts are created via Reveal instead."
+      ~pp:(fun ppf source ->
+        Format.fprintf
+          ppf
+          "The Init_account operation's source %a is not a tzx address."
+          Implicit_account_repr.pp
+          source)
+      Data_encoding.(obj1 (req "source" Implicit_account_repr.encoding))
+      (function
+        | Init_account_with_non_tzx_source {source} -> Some source | _ -> None)
+      (fun source -> Init_account_with_non_tzx_source {source})
 end
 
 type error += Failing_noop_error

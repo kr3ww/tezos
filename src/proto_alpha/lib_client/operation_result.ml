@@ -188,6 +188,16 @@ let pp_manager_operation_content (type kind) source ppf
       | None -> Format.fprintf ppf "@,No delegate for this contract"
       | Some delegate ->
           Format.fprintf ppf "@,Delegate: %a" Implicit_account_repr.pp delegate)
+  | Init_account {code_ref; initial_storage = _; salt = _} ->
+      Format.fprintf
+        ppf
+        "Initialization of a counterfactual (tzx) account:@,\
+         Account: %a@,\
+         Template: %a"
+        Contract.pp
+        source
+        Script_expr_hash.pp
+        code_ref
   | Reveal (Old_reveal {public_key = key; proof}) ->
       Format.fprintf
         ppf
@@ -855,6 +865,7 @@ let pp_manager_operation_contents_result ppf op_result =
       (result : kind successful_manager_operation_result) =
     match result with
     | Old_reveal_result _ -> "revelation"
+    | Init_account_result _ -> "account initialization"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
     | Delegation_result _ -> "delegation"
@@ -886,6 +897,7 @@ let pp_manager_operation_contents_result ppf op_result =
       (result : kind successful_manager_operation_result) =
     match result with
     | Old_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Init_account_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;
         pp_balance_updates ppf balance_updates

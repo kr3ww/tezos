@@ -5075,6 +5075,8 @@ module Kind : sig
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type init_account = Init_account_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -5099,6 +5101,7 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Init_account_manager_kind : init_account manager
 end
 
 (** All the definitions below are re-exported from {!Operation_repr}. *)
@@ -5245,6 +5248,12 @@ and _ contents =
 
 and _ manager_operation =
   | Reveal : reveal -> Kind.reveal manager_operation
+  | Init_account : {
+      code_ref : Script_expr_hash.t;
+      initial_storage : Script_repr.lazy_expr;
+      salt : bytes;
+    }
+      -> Kind.init_account manager_operation
   | Transaction : {
       amount : Tez.t;
       parameters : Script.lazy_expr;
@@ -5502,6 +5511,8 @@ module Operation : sig
 
     val old_reveal_case : Kind.reveal Kind.manager case
 
+    val init_account_case : Kind.init_account Kind.manager case
+
     val transaction_case : Kind.transaction Kind.manager case
 
     val origination_case : Kind.origination Kind.manager case
@@ -5564,6 +5575,8 @@ module Operation : sig
             -> 'kind case
 
       val old_reveal_case : Kind.reveal case
+
+      val init_account_case : Kind.init_account case
 
       val transaction_case : Kind.transaction case
 

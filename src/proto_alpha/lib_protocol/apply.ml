@@ -1119,6 +1119,13 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
+    | Init_account _ ->
+        (* Unreachable until the SA-v2 apply path lands: validation
+           rejects every [Init_account] (see
+           [Validate.check_kind_specific_content]). Fail defensively
+           with the same validation error rather than asserting. *)
+        tzfail
+          (Validate_errors.Manager.Init_account_with_non_tzx_source {source})
     | Reveal reveal ->
         (Authenticator.apply_reveal ~ctxt ~ctxt_before_op source reveal
           : (_ * kind Apply_results.successful_manager_operation_result * _)
@@ -1966,7 +1973,7 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Old_reveal_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Init_account_result _ | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in

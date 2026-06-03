@@ -308,6 +308,7 @@ module Manager : sig
         storage_hash : Implicit_account_repr.t;
       }
     | Unsupported_tzx_source of {source : Implicit_account_repr.t}
+    | Init_account_with_non_tzx_source of {source : Implicit_account_repr.t}
 end
 
 type error += Failing_noop_error
