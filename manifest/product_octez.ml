@@ -6816,6 +6816,7 @@ end = struct
               String.equal (Name.short_hash name) "alpha" );
             ( "test_authenticator_subkey_takeover",
               String.equal (Name.short_hash name) "alpha" );
+            ("test_tzx_triage", String.equal (Name.short_hash name) "alpha");
           ]
           |> conditional_list
         in

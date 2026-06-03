@@ -43,6 +43,14 @@ val is_tz5 : t -> bool
     account rather than a tz1..tz5 (public-key-hash-backed) one. *)
 val is_tzx : t -> bool
 
+(** [to_pkh_opt h] is the underlying public key hash for tz1..tz5
+    accounts and [None] for tzx accounts. The blessed class dispatcher
+    for code paths that genuinely behave differently on the two classes
+    (e.g. Michelson's [IS_IMPLICIT_ACCOUNT], whose [key_hash] result
+    type cannot represent a tzx account); prefer it over
+    {!Forbidden.to_pkh} wherever a [None] case makes sense. *)
+val to_pkh_opt : t -> Signature.Public_key_hash.t option
+
 (** [of_tzx_hash h] is the account hash of the tzx account identified by
     [h]. *)
 val of_tzx_hash : Tzx_hash.t -> t

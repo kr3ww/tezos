@@ -2235,6 +2235,7 @@ module Zk_rollup : sig
       | Invalid_circuit
       | Inconsistent_state_update
       | Pending_bound
+      | Unsupported_tzx_l1_dst
   end
 
   module Internal_for_tests : sig

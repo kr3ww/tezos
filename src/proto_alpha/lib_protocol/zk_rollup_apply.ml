@@ -101,6 +101,16 @@ let publish ~ctxt_before_op ~ctxt ~zk_rollup ~l2_ops =
   let open Lwt_result_syntax in
   let*? () = assert_feature_enabled ctxt in
   let open Zk_rollup.Operation in
+  (* SA-v2 triage: L2 operations name their L1 destination as an
+     account id, but the L2-op scalar encoding ([pkh_to_scalar]) only
+     covers public key hashes. Reject tzx destinations upfront. *)
+  let*? () =
+    error_when
+      (List.exists
+         (fun (l2_op, _ticket_opt) -> Implicit_account_repr.is_tzx l2_op.l1_dst)
+         l2_ops)
+      Zk_rollup.Errors.Unsupported_tzx_l1_dst
+  in
   (* Deposits (i.e. L2 operations with a positive price) cannot be published
      through an external operation *)
   let*? () =
@@ -208,6 +218,12 @@ let transaction_to_zk_rollup ~ctxt ~parameters_ty ~parameters ~dst_rollup ~since
     error_unless
       Ticket_hash.(equal ticket_hash zkru_operation.price.id)
       Zk_rollup.Errors.Invalid_deposit_ticket
+  in
+  (* SA-v2 triage: see [publish]. *)
+  let*? () =
+    error_when
+      (Implicit_account_repr.is_tzx Zk_rollup.Operation.(zkru_operation.l1_dst))
+      Zk_rollup.Errors.Unsupported_tzx_l1_dst
   in
   (* Compute the ticket hash with L1 address to be able
      to perform an exit / return token *)

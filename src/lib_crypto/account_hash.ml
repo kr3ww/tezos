@@ -187,6 +187,8 @@ let is_tz5 = function Pkh (Signature.Mldsa44 _) -> true | _ -> false
 
 let is_tzx = function Tzx _ -> true | Pkh _ -> false
 
+let to_pkh_opt = function Pkh pkh -> Some pkh | Tzx _ -> None
+
 let of_tzx_hash h = Tzx h
 
 let hash_tzx bytes_list = Tzx (Tzx_hash.hash_bytes bytes_list)

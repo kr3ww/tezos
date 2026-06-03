@@ -921,8 +921,11 @@ let sources_from_operation ctxt
     | Single (Manager_operation {source; _}) -> return [source]
     | Cons (Manager_operation {source; _}, _) -> return [source]
   in
-  (* FIXME-PA *)
-  return @@ List.map Implicit_account_repr.Forbidden.to_pkh sources
+  (* The shell-facing interface tracks per-source operations by public
+     key hash; a tzx source has none, so it contributes no trackable
+     source (tzx-sourced manager operations are rejected by validation
+     anyway). *)
+  return @@ List.filter_map Implicit_account_repr.to_pkh_opt sources
 
 module Internal_for_tests = struct
   let default_config_with_clock_drift clock_drift =

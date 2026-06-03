@@ -41,7 +41,8 @@
   test_transfer_ticket
   test_authenticator_same_block
   test_authenticator_mldsa44_source
-  test_authenticator_subkey_takeover))
+  test_authenticator_subkey_takeover
+  test_tzx_triage))
 
 (executable
  (name main)

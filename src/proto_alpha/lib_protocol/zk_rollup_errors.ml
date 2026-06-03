@@ -36,6 +36,7 @@ type error +=
   | Invalid_circuit
   | Inconsistent_state_update
   | Pending_bound
+  | Unsupported_tzx_l1_dst
 
 let () =
   register_error_kind
@@ -133,4 +134,19 @@ let () =
         "Zk_rollup_update: update with fewer pending ops than allowed")
     Data_encoding.empty
     (function Pending_bound -> Some () | _ -> None)
-    (fun () -> Pending_bound)
+    (fun () -> Pending_bound) ;
+  register_error_kind
+    `Permanent
+    ~id:"operation.zk_rollup_unsupported_tzx_l1_dst"
+    ~title:"Zk_rollup: unsupported tzx L1 destination"
+    ~description:
+      "Zk_rollup: the L1 destination of an L2 operation is a tzx account, \
+       which zk rollups do not support."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "Zk_rollup: the L1 destination of an L2 operation is a tzx account, \
+         which zk rollups do not support.")
+    Data_encoding.empty
+    (function Unsupported_tzx_l1_dst -> Some () | _ -> None)
+    (fun () -> Unsupported_tzx_l1_dst)

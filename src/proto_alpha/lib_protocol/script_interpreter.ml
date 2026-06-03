@@ -1274,9 +1274,13 @@ module Raw = struct
               let (address : address) = accu in
               let res =
                 match address.destination with
-                | Contract (Implicit pkh) ->
-                    (* FIXME-PA tzx in Michelson *)
-                    Some (Implicit_account_repr.Forbidden.to_pkh pkh)
+                | Contract (Implicit account) ->
+                    (* [IS_IMPLICIT_ACCOUNT] returns an [option key_hash]
+                       and Michelson's [key_hash] cannot represent a tzx
+                       account, so a tzx implicit address answers [None]
+                       (SA-v2 triage; a tzx-aware instruction is future
+                       work). *)
+                    Implicit_account_repr.to_pkh_opt account
                 | _ -> None
               in
               (step [@ocaml.tailcall]) g gas k ks res stack

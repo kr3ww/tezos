@@ -3401,6 +3401,26 @@ module Manager = struct
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
     let contents_list = operation.protocol_data.contents in
+    (* Extract [source] with a locally-abstract kind so the exhaustive
+       match on [contents_list] does not refine the surrounding
+       [operation]'s kind to [(_ * _) Kind.manager]. *)
+    let source_of_contents (type kind)
+        (contents : kind Kind.manager contents_list) =
+      match contents with
+      | Single (Manager_operation {source; _})
+      | Cons (Manager_operation {source; _}, _) ->
+          source
+    in
+    (* SA-v2 triage: no manager operation supports a tzx source yet.
+       Reject upfront — before the gas-cap dispatch and the per-kind
+       checks, which may assume a pkh-backed source. [Init_account]
+       will replace this blanket gate with a per-kind dispatch. *)
+    let*? () =
+      let source = source_of_contents contents_list in
+      error_when
+        (Implicit_account_repr.is_tzx source)
+        (Validate_errors.Manager.Unsupported_tzx_source {source})
+    in
     let* batch_state = check_sanity_of_manager_batch vi contents_list in
     let* gas_used =
       check_contents_list
@@ -3417,16 +3437,6 @@ module Manager = struct
        cannot ride the sync [resolve_checks] thunk list — we run it
        here and return an empty thunk list. The legacy
        [Authenticator.check] OCaml path is no longer reached. *)
-    (* Extract [source] with a locally-abstract kind so the exhaustive
-       match on [contents_list] does not refine the surrounding
-       [operation]'s kind to [(_ * _) Kind.manager]. *)
-    let source_of_contents (type kind)
-        (contents : kind Kind.manager contents_list) =
-      match contents with
-      | Single (Manager_operation {source; _})
-      | Cons (Manager_operation {source; _}, _) ->
-          source
-    in
     let* check_signature =
       if check_signature then
         let source = source_of_contents contents_list in

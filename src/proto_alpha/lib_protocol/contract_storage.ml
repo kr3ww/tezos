@@ -475,7 +475,16 @@ let create_implicit c manager ~balance =
   let* counter = Storage.Contract.Global_counter.get c in
   let* c = Storage.Contract.Counter.init c contract counter in
   let* c = Storage.Contract.Spendable_balance.init c contract balance in
-  Contract_manager_storage.init c contract (Manager_repr.Hash manager)
+  if Implicit_account_repr.is_tzx manager then
+    (* SA-v2: a tzx account has no [Manager] slot, ever. The slot
+       exists to support the pkh reveal flow ([Hash] = allocated but
+       not revealed); a tzx account's authentication state lives in
+       [Storage.Authenticator], installed by [Init_account]. Skipping
+       the write is also load-bearing: [Manager_repr.encoding]'s [Hash]
+       case serializes the underlying pkh, which a tzx id does not
+       have. *)
+    return c
+  else Contract_manager_storage.init c contract (Manager_repr.Hash manager)
 
 let delete c contract =
   let open Lwt_result_syntax in

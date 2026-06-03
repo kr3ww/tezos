@@ -568,10 +568,13 @@ let gas_cap_kind_for_op : type kind. kind Kind.manager operation -> gas_cap_kind
     (op.protocol_data.signature, peek_head_reveal op.protocol_data.contents)
   with
   | _, Some (Old_reveal {public_key; _}) -> gas_cap_kind_of_pk public_key
-  | Some (Signature_alone _), None ->
-      (* FIXME-PA: per-algo cap dispatch needs the source's pkh algo;
-         [Implicit_account_repr] hides it by design. *)
-      gas_cap_kind_of_pkh (Implicit_account_repr.Forbidden.to_pkh source)
+  | Some (Signature_alone _), None -> (
+      (* Per-algo cap dispatch needs the source's pkh algo. A tzx
+         source has none: its key algo lives in the keyring, so it
+         gets the conservative multi-key cap. *)
+      match Implicit_account_repr.to_pkh_opt source with
+      | Some pkh -> gas_cap_kind_of_pkh pkh
+      | None -> Multi_key_cap)
   | _ -> Multi_key_cap
 
 let gas_cap_cost_for_op op = gas_cap_cost_of_kind (gas_cap_kind_for_op op)
@@ -594,9 +597,11 @@ let gas_cap_kind_for_manager_contents : type kind.
   in
   match (signature, head_reveal) with
   | _, Some (Old_reveal {public_key; _}) -> gas_cap_kind_of_pk public_key
-  | Some (Signature_alone _), None ->
-      (* FIXME-PA: see [gas_cap_kind_for_op]. *)
-      gas_cap_kind_of_pkh (Implicit_account_repr.Forbidden.to_pkh source)
+  | Some (Signature_alone _), None -> (
+      (* See [gas_cap_kind_for_op] for the tzx case. *)
+      match Implicit_account_repr.to_pkh_opt source with
+      | Some pkh -> gas_cap_kind_of_pkh pkh
+      | None -> Multi_key_cap)
   | _ -> Multi_key_cap
 
 let gas_cap_cost_for_manager_contents ~signature contents =
@@ -624,10 +629,11 @@ let gas_cap_kind_for_packed_op (packed : packed_operation) : gas_cap_kind =
                gas_cap_kind_of_pk public_key
            | _, Some (For_auth _) -> Multi_key_cap
            | _, Some (Passkey _) -> Multi_key_cap
-           | _, (Some (Signature_alone _) | None) ->
-               (* FIXME-PA: see [gas_cap_kind_for_op]. *)
-               gas_cap_kind_of_pkh
-                 (Implicit_account_repr.Forbidden.to_pkh source))
+           | _, (Some (Signature_alone _) | None) -> (
+               (* See [gas_cap_kind_for_op] for the tzx case. *)
+               match Implicit_account_repr.to_pkh_opt source with
+               | Some pkh -> gas_cap_kind_of_pkh pkh
+               | None -> Multi_key_cap))
     in
     match contents with
     | Single (Manager_operation _ as c) -> head_kind signature c

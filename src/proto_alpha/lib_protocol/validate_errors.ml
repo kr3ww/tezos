@@ -1794,6 +1794,7 @@ module Manager = struct
         address : Implicit_account_repr.t;
         storage_hash : Implicit_account_repr.t;
       }
+    | Unsupported_tzx_source of {source : Implicit_account_repr.t}
 
   let () =
     register_error_kind
@@ -2155,7 +2156,25 @@ module Manager = struct
             Some (address, storage_hash)
         | _ -> None)
       (fun (address, storage_hash) ->
-        Inconsistent_authenticator_storage {address; storage_hash})
+        Inconsistent_authenticator_storage {address; storage_hash}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.unsupported_tzx_source"
+      ~title:"Unsupported tzx source"
+      ~description:
+        "The source of this manager operation is a tzx account, which no \
+         manager operation supports yet. SA-v2's [Init_account] will lift this \
+         restriction for tzx accounts committed on-chain."
+      ~pp:(fun ppf source ->
+        Format.fprintf
+          ppf
+          "The manager operation's source %a is a tzx account, which no \
+           manager operation supports yet."
+          Implicit_account_repr.pp
+          source)
+      Data_encoding.(obj1 (req "source" Implicit_account_repr.encoding))
+      (function Unsupported_tzx_source {source} -> Some source | _ -> None)
+      (fun source -> Unsupported_tzx_source {source})
 end
 
 type error += Failing_noop_error

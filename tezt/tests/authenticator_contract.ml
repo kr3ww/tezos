@@ -1900,6 +1900,8 @@ let authenticator_id_set_from_source () =
     [
       ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
         "validate.operation.inconsistent_authenticator_storage" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.unsupported_tzx_source" );
       ( "./src/proto_alpha/lib_protocol/contract_manager_storage.ml",
         "contract.previously_revealed_key" );
     ]
