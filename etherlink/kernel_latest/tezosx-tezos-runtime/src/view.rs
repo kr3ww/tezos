@@ -159,7 +159,7 @@ pub fn execute_view_call<Host>(
     consumed_milligas: &mut u64,
 ) -> Result<(), TezosXRuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
 {
     let parsed = url::parse_tezos_view_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
@@ -217,9 +217,22 @@ where
     let mut next_temp_id = BigMapId {
         value: Zarith(0.into()),
     };
+    // Phase 3: the view path reads the `/tez/tez_accounts` keyspace (big_map
+    // types, account state) through the same write-through handle as the apply
+    // path. Loaded here from the host and threaded into the MIR context.
+    let mut tez_accounts_keyspace = host
+        .load_or_create(
+            "/tez/tez_accounts"
+                .parse()
+                .expect("`/tez/tez_accounts` is a valid keyspace name"),
+        )
+        .map_err(|e| {
+            TezosXRuntimeError::Custom(format!("load /tez/tez_accounts: {e:?}"))
+        })?;
     let mut tc_ctx = TcCtx {
         host,
         context: &context,
+        keyspace: &mut tez_accounts_keyspace,
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id: &mut next_temp_id,

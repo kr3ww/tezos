@@ -42,6 +42,12 @@ use typed_arena::Arena;
 pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub host: &'operation mut Host,
     pub context: &'operation C,
+    /// The `/tez/tez_accounts` KeySpace handle for this operation (Phase 3).
+    /// Loaded once at the operation boundary and threaded here as an
+    /// object-safe trait object (see [`crate::keyspace_dyn`]). Account/big_map
+    /// storage ops route through this handle at keyspace-relative keys; the
+    /// resolved durable path is unchanged from the raw-host absolute path.
+    pub keyspace: &'operation mut dyn crate::keyspace_dyn::KeySpaceDyn,
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub next_temporary_id: &'operation mut BigMapId,
@@ -168,12 +174,12 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
         let arena = Arena::new();
         let key_type_path = key_type_path(self.context, id)?;
         let value_type_path = value_type_path(self.context, id)?;
+        let key_type_key = crate::context::relative_key(self.context, &key_type_path)?;
 
-        let encoded_key_type = match self.host.store_read_all(&key_type_path) {
-            Ok(key_type) => Ok(key_type),
-            Err(RuntimeError::PathNotFound) => return Ok(None),
-            Err(err) => Err(err),
-        }?;
+        let encoded_key_type = match self.keyspace.get(key_type_key) {
+            Some(key_type) => key_type,
+            None => return Ok(None),
+        };
 
         let key_type = Micheline::decode_raw(
             &arena,
@@ -182,11 +188,12 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
         )??
         .parse_ty(self.gas())?;
 
-        let encoded_value_type = match self.host.store_read_all(&value_type_path) {
-            Ok(key_type) => Ok(key_type),
-            Err(RuntimeError::PathNotFound) => return Ok(None),
-            Err(err) => Err(err),
-        }?;
+        let value_type_key =
+            crate::context::relative_key(self.context, &value_type_path)?;
+        let encoded_value_type = match self.keyspace.get(value_type_key) {
+            Some(value_type) => value_type,
+            None => return Ok(None),
+        };
         let value_type = Micheline::decode_raw(
             &arena,
             &encoded_value_type,
@@ -1246,9 +1253,21 @@ pub mod tests {
     macro_rules! make_default_ctx {
         ($ctx:ident, $host: expr, $context: expr) => {
             let mut operation_gas = TezlinkOperationGas::default();
+            let __host_ref: &mut _ = $host;
+            // Load the `/tez/tez_accounts` keyspace from the same host for the
+            // test (Phase 3). `load_or_create` only borrows the host
+            // transiently and returns an owned, write-through handle, so the
+            // `host` field below can reborrow it independently.
+            let mut __keyspace =
+                tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+                    __host_ref,
+                    "/tez/tez_accounts".parse().unwrap(),
+                )
+                .unwrap();
             let mut $ctx = TcCtx {
-                host: $host,
+                host: __host_ref,
                 context: $context,
+                keyspace: &mut __keyspace,
                 operation_gas: &mut operation_gas,
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },

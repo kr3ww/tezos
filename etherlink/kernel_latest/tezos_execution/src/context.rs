@@ -7,7 +7,32 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, PathError, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::Key;
 use tezosx_interfaces::Origin;
+
+/// Convert an absolute durable path built under the context root into the
+/// keyspace-relative [`Key`] used by the `/tez/tez_accounts` KeySpace.
+///
+/// In production the context root (`context.path()`) is exactly the keyspace
+/// name `/tez/tez_accounts`, so the relative key is the path suffix after that
+/// prefix and the resolved durable path (`name + key`) is byte-identical to the
+/// original absolute path. Phase 3 keeps the existing absolute-path builders and
+/// routes the read/write through the keyspace at this relative key.
+///
+/// A [`Key`] derived from a valid irmin path is itself valid; the
+/// [`PathError`] mapping covers only the impossible case and converts cleanly
+/// into both [`tezos_storage::error::Error`] and `mir`'s `LazyStorageError`.
+pub fn relative_key<'a, C: Context + ?Sized>(
+    context: &C,
+    absolute: &'a impl Path,
+) -> Result<&'a Key, PathError> {
+    let root_len = context.path().as_bytes().len();
+    let rel = absolute
+        .as_bytes()
+        .get(root_len..)
+        .ok_or(PathError::PathEmpty)?;
+    Key::from_bytes(rel).map_err(|_| PathError::InvalidStart)
+}
 
 use crate::account_storage::{
     TezlinkImplicitAccount, TezlinkOriginatedAccount, TezosImplicitAccount,

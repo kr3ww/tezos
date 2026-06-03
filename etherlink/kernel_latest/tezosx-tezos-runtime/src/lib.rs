@@ -570,7 +570,7 @@ fn execute_entrypoint_call<Host>(
     consumed_milligas: &mut u64,
 ) -> Result<TransferSuccess, TezosXRuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
 {
     // Drain on entry, NOT on exit: pending alias-origination
     // internal ops in the journal at this point can only belong
@@ -682,9 +682,20 @@ where
     let mut next_temp_id = BigMapId {
         value: Zarith((-1).into()),
     };
+    // Phase 3: thread the `/tez/tez_accounts` keyspace into the MIR context.
+    let mut tez_accounts_keyspace = host
+        .load_or_create(
+            "/tez/tez_accounts"
+                .parse()
+                .expect("`/tez/tez_accounts` is a valid keyspace name"),
+        )
+        .map_err(|e| {
+            TezosXRuntimeError::Custom(format!("load /tez/tez_accounts: {e:?}"))
+        })?;
     let mut tc_ctx = TcCtx {
         host: &mut *host,
         context: &context,
+        keyspace: &mut tez_accounts_keyspace,
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id: &mut next_temp_id,
@@ -966,7 +977,7 @@ impl RuntimeInterface for TezosRuntime {
         gas_remaining: u64,
     ) -> Result<(String, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
     {
         // The native address is stored in `alias_info` as the UTF-8
         // bytes of the canonical address string. Decode once for the
@@ -1092,9 +1103,20 @@ impl RuntimeInterface for TezosRuntime {
             let mut next_temp_id = BigMapId {
                 value: Zarith((-1).into()),
             };
+            // Phase 3: thread the `/tez/tez_accounts` keyspace into the context.
+            let mut tez_accounts_keyspace = host
+                .load_or_create(
+                    "/tez/tez_accounts"
+                        .parse()
+                        .expect("`/tez/tez_accounts` is a valid keyspace name"),
+                )
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!("load /tez/tez_accounts: {e:?}"))
+                })?;
             let mut tc_ctx = TcCtx {
                 host: &mut *host,
                 context: &context,
+                keyspace: &mut tez_accounts_keyspace,
                 operation_gas: &mut gas,
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut next_temp_id,

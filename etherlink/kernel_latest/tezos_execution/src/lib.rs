@@ -157,6 +157,7 @@ mod address;
 pub mod context;
 pub mod enshrined_contracts;
 mod gas;
+pub mod keyspace_dyn;
 pub mod mir_ctx;
 mod storage_fees;
 mod validate;
@@ -1344,7 +1345,7 @@ pub fn validate_and_apply_operation<Host, C: Context>(
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
 {
     // Sum declared fees (mutez) from all operation contents before
     // `operation` is moved into validation.
@@ -1405,6 +1406,22 @@ where
     // assigned at block finalization by renumber_nonces().
     let mut nonce_counter: u16 = 0;
     let mut origination_nonce = OriginationNonce::initial(hash);
+    // Phase 3: load the `/tez/tez_accounts` keyspace once for the application
+    // phase and thread the handle down. The block already freed the live
+    // safe-root handle (the `Snapshot` holds only the `/tmp` backup), and the
+    // op transaction above uses raw-host `store_copy`/`store_move`, so this
+    // transient load does not hit the loader's single-owner rule. The handle is
+    // write-through, so the `OpSnapshot` commit/revert (raw-host) stays
+    // consistent with what the keyspace reads.
+    let mut tez_accounts_keyspace = host
+        .load_or_create(
+            "/tez/tez_accounts"
+                .parse()
+                .expect("`/tez/tez_accounts` is a valid keyspace name"),
+        )
+        .map_err(|e| {
+            OperationError::BlockAbort(format!("load /tez/tez_accounts: {e:?}"))
+        })?;
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
     let (mut processed_ops, applied) = apply_batch(
@@ -1412,6 +1429,7 @@ where
         registry,
         journal,
         context,
+        &mut tez_accounts_keyspace,
         &mut origination_nonce,
         validation_info,
         block_ctx,
@@ -1509,11 +1527,13 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn apply_batch<Host, C: Context>(
     host: &mut Host,
     registry: &impl Registry,
     journal: &mut TezosXJournal,
     context: &C,
+    keyspace: &mut dyn crate::keyspace_dyn::KeySpaceDyn,
     origination_nonce: &mut OriginationNonce,
     validation_info: validate::ValidatedBatch<C::ImplicitAccountType>,
     block_ctx: &BlockCtx,
@@ -1555,6 +1575,7 @@ where
                 registry,
                 journal,
                 context,
+                &mut *keyspace,
                 origination_nonce,
                 &source_account,
                 &source_public_key,
@@ -1613,6 +1634,7 @@ fn apply_operation<Host, C: Context>(
     registry: &impl Registry,
     journal: &mut TezosXJournal,
     context: &C,
+    keyspace: &mut dyn crate::keyspace_dyn::KeySpaceDyn,
     origination_nonce: &mut OriginationNonce,
     source_account: &C::ImplicitAccountType,
     source_public_key: &[u8],
@@ -1629,6 +1651,7 @@ where
     let mut tc_ctx = TcCtx {
         host,
         context,
+        keyspace,
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id,
@@ -6462,7 +6485,8 @@ mod tests {
     }
 
     fn transfer_big_map<Host, C: Context>(
-        ctx: &mut TcCtx<'_, Host, C>,
+        host: &mut Host,
+        context: &C,
         tz1: &Bootstrap,
         script_sender: &str,
         init_sender: &str,
@@ -6470,19 +6494,19 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: StorageV1,
+        Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let receiver_addr = ContractKt1Hash::from_base58_check(CONTRACT_2)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
-        init_account(ctx.host, &tz1.pkh, 1000);
-        reveal_account(ctx.host, tz1);
+        init_account(host, &tz1.pkh, 1000);
+        reveal_account(host, tz1);
 
         let parser = Parser::new();
 
         let sender_contract = init_contract(
-            ctx.host,
+            host,
             &sender_addr,
             script_sender,
             &parser
@@ -6492,7 +6516,7 @@ mod tests {
         );
 
         let receiver_contract = init_contract(
-            ctx.host,
+            host,
             &receiver_addr,
             script_receiver,
             &parser
@@ -6520,10 +6544,10 @@ mod tests {
 
         let receipts = ProcessedOperation::into_receipts(
             validate_and_apply_operation(
-                ctx.host,
+                host,
                 &NotWiredRegistry,
                 &mut TezosXJournal::default(),
-                ctx.context,
+                context,
                 OperationHash::default(),
                 operation,
                 &block_ctx!(),
@@ -6554,17 +6578,22 @@ mod tests {
     ) {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
-        make_default_ctx!(ctx, &mut host, &context);
         let tz1 = bootstrap1();
 
         let result = transfer_big_map(
-            &mut ctx,
+            &mut host,
+            &context,
             &tz1,
             script_sender,
             init_sender,
             script_receiver,
             init_receiver,
         );
+
+        // Build the inspection context only after the operation has run and
+        // released its `/tez/tez_accounts` handle (the loader's single-owner
+        // rule rejects a second live handle to the same keyspace).
+        make_default_ctx!(ctx, &mut host, &context);
 
         big_map_was_removed(&mut ctx, (-1).into());
 
@@ -6793,7 +6822,6 @@ mod tests {
     fn big_map_transfer_with_creation() {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
-        make_default_ctx!(ctx, &mut host, &context);
         let tz1 = bootstrap1();
 
         let originator_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
@@ -6801,12 +6829,12 @@ mod tests {
 
         let script_originator = read_script("originator.tz");
 
-        init_account(ctx.host, &tz1.pkh, 100_000_000);
-        reveal_account(ctx.host, &tz1);
+        init_account(&mut host, &tz1.pkh, 100_000_000);
+        reveal_account(&mut host, &tz1);
         let parser = Parser::new();
 
         let originator_contract = init_contract(
-            ctx.host,
+            &mut host,
             &originator_addr,
             &script_originator,
             &parser
@@ -6828,7 +6856,7 @@ mod tests {
 
         let receipts = ProcessedOperation::into_receipts(
             validate_and_apply_operation(
-                ctx.host,
+                &mut host,
                 &NotWiredRegistry,
                 &mut TezosXJournal::default(),
                 &context,
@@ -6844,6 +6872,10 @@ mod tests {
                 "validate_and_apply_operation should not have failed with a kernel error",
             ),
         );
+
+        // Build the inspection context only after the operation released its
+        // `/tez/tez_accounts` handle (loader single-owner rule).
+        make_default_ctx!(ctx, &mut host, &context);
 
         assert!(receipts.len() == 1);
 
@@ -7015,7 +7047,6 @@ mod tests {
     fn verify_temp_big_map_content_is_cleaned() {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
-        make_default_ctx!(ctx, &mut host, &context);
         let tz1 = bootstrap1();
         let parser = Parser::new();
 
@@ -7033,7 +7064,8 @@ mod tests {
         // The storage of the receiver contract should change to 'True' after this
         // transfer.
         let result = transfer_big_map(
-            &mut ctx,
+            &mut host,
+            &context,
             &tz1,
             &script_sender,
             "{Elt \"d\" 0x; }",
@@ -7047,16 +7079,22 @@ mod tests {
             assert!(r.receipt.is_applied())
         }
 
-        // Checks that the storage of the receiver is true
-        let storage = receiver
-            .storage(ctx.host)
-            .expect("Get storage should succeed");
-        let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
-            .unwrap()
-            .expect("Micheline should be decodable");
-        let typed_storage = typecheck_value(&storage, &mut ctx, &Type::Bool)
-            .expect("Typecheck value should succeed");
-        assert_eq!(typed_storage, TypedValue::Bool(true));
+        // Checks that the storage of the receiver is true. The inspection
+        // context is scoped so its `/tez/tez_accounts` handle is released
+        // before the next operation loads the keyspace again.
+        {
+            make_default_ctx!(ctx, &mut host, &context);
+            let storage = receiver
+                .storage(ctx.host)
+                .expect("Get storage should succeed");
+            let storage =
+                Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
+                    .unwrap()
+                    .expect("Micheline should be decodable");
+            let typed_storage = typecheck_value(&storage, &mut ctx, &Type::Bool)
+                .expect("Typecheck value should succeed");
+            assert_eq!(typed_storage, TypedValue::Bool(true));
+        }
 
         // We redeploy a second contract sender, that will send a different big_map
         // to the receiver contract ({Elt "a" 0x})
@@ -7064,7 +7102,7 @@ mod tests {
             ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
 
         let _ = init_contract(
-            ctx.host,
+            &mut host,
             &second_sender_contract,
             &script_sender,
             &parser
@@ -7094,10 +7132,10 @@ mod tests {
         // as the big_map passed in argument doesn't have the key "d"
         let receipts = ProcessedOperation::into_receipts(
             validate_and_apply_operation(
-                ctx.host,
+                &mut host,
                 &NotWiredRegistry,
                 &mut TezosXJournal::default(),
-                ctx.context,
+                &context,
                 OperationHash::default(),
                 operation,
                 &block_ctx!(),
@@ -7116,15 +7154,19 @@ mod tests {
         }
 
         // Checks that the storage of the receiver contract is 'False'
-        let storage = receiver
-            .storage(ctx.host)
-            .expect("Get storage should succeed");
-        let storage = Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
-            .unwrap()
-            .expect("Micheline should be decodable");
-        let typed_storage = typecheck_value(&storage, &mut ctx, &Type::Bool)
-            .expect("Typecheck value should succeed");
-        assert_eq!(typed_storage, TypedValue::Bool(false));
+        {
+            make_default_ctx!(ctx, &mut host, &context);
+            let storage = receiver
+                .storage(ctx.host)
+                .expect("Get storage should succeed");
+            let storage =
+                Micheline::decode_raw(&parser.arena, &storage, &mut Gas::default())
+                    .unwrap()
+                    .expect("Micheline should be decodable");
+            let typed_storage = typecheck_value(&storage, &mut ctx, &Type::Bool)
+                .expect("Typecheck value should succeed");
+            assert_eq!(typed_storage, TypedValue::Bool(false));
+        }
     }
 
     /// Test a successful transfer from a tz1 address to an Ethereum address via the gateway.
