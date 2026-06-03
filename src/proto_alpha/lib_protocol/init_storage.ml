@@ -250,6 +250,17 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         let* ctxt, _registered_hash, _size =
           Global_constants_storage.register ctxt Authenticator_template.script
         in
+        (* Likewise register the v2 (ownerless) KeyRing template under
+           [Authenticator_template.key_ring_v2_hash] (SA-v2). The hash
+           doubles as the first input of the counterfactual address
+           derivation, so it must be on chain before any [Init_account]
+           can commit a tzx address against it. The two templates
+           coexist in the global-constants table indefinitely. *)
+        let* ctxt, _registered_v2_hash, _size =
+          Global_constants_storage.register
+            ctxt
+            Authenticator_template.script_v2
+        in
         (* SA-V1 item 9 / C2b: install one per-account authenticator at
            each existing implicit account's address (no KT1
            indirection), seeded from the account's current manager-key

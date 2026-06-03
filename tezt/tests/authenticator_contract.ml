@@ -218,6 +218,11 @@ let validator_tz_path protocol =
     "./src/%s/lib_protocol/contracts/authenticator.tz"
     (Protocol.directory protocol)
 
+let validator_v2_tz_path protocol =
+  Format.asprintf
+    "./src/%s/lib_protocol/contracts/authenticator_v2.tz"
+    (Protocol.directory protocol)
+
 let abi_pin_path =
   "./tezt/tests/authenticator_contract_fixtures/reg_authenticator_view_abi.tz.txt"
 
@@ -462,7 +467,9 @@ let test_ref_contract_typechecks =
     ~uses_node:false
   @@ fun protocol ->
   let* client = Client.init_mockup ~protocol () in
-  Client.typecheck_script ~scripts:[validator_tz_path protocol] client
+  Client.typecheck_script
+    ~scripts:[validator_tz_path protocol; validator_v2_tz_path protocol]
+    client
 
 (* ------------------------------------------------------------------------ *)
 (* C1 — KeyRing v1 template registered as global constant at activation     *)
@@ -498,6 +505,33 @@ let test_key_ring_v1_constant_registered_at_activation =
      distinct from the keyring template's — otherwise the registration
      hits [Expression_already_registered] instead of confirming that
      [expand] succeeded. *)
+  let outer_value = sf "Pair Unit (constant \"%s\")" hash_b58 in
+  let* (_registered_hash : string) =
+    Client.register_global_constant
+      ~src:Constant.bootstrap1.alias
+      ~value:outer_value
+      ~burn_cap
+      client
+  in
+  unit
+
+(* Same indirect confirmation for the v2 (ownerless) KeyRing template
+   registered under [Authenticator_template.key_ring_v2_hash] (SA-v2):
+   the hash doubles as the first input of the counterfactual tzx
+   address derivation, so its presence at activation is what makes tzx
+   addresses computable against an on-chain commitment. *)
+let test_key_ring_v2_constant_registered_at_activation =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: KEY_RING_V2 template registered at activation"
+    ~tags:(tags ["contract"; "global_constant"; "activation"; "tzx"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let hash_b58 =
+    Proto.Script_expr_hash.to_b58check
+      Proto.Authenticator_template.key_ring_v2_hash
+  in
   let outer_value = sf "Pair Unit (constant \"%s\")" hash_b58 in
   let* (_registered_hash : string) =
     Client.register_global_constant
@@ -3362,6 +3396,7 @@ let register ~protocols =
     (* Tier B — reference authenticator contract standalone. *)
     test_ref_contract_typechecks protocols ;
     test_key_ring_v1_constant_registered_at_activation protocols ;
+    test_key_ring_v2_constant_registered_at_activation protocols ;
     test_authenticator_namespace_populated_at_install protocols ;
     test_manager_slot_deleted_at_install protocols ;
     test_view_signature_abi_pin protocols ;
