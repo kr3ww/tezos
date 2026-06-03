@@ -47,6 +47,7 @@ val preapply :
   ?fee_parameter:fee_parameter ->
   ?branch:int ->
   ?src_sk:Client_keys.sk_uri ->
+  ?key_name:string ->
   'kind contents_list ->
   'kind preapply_result tzresult Lwt.t
 
@@ -105,6 +106,7 @@ val inject_manager_operation :
   ?force:bool ->
   ?safety_guard:Gas.Arith.integral ->
   source:Implicit_account_repr.t ->
+  ?key_name:string ->
   src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   fee:Tez.t Limit.t ->
