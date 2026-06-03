@@ -6,12 +6,15 @@
 // SPDX-License-Identifier: MIT
 
 use crate::configuration::{
-    fetch_chain_configuration, fetch_configuration, Configuration, CHAIN_ID,
+    fetch_chain_configuration, fetch_configuration, fetch_tezos_contracts, Configuration,
+    CHAIN_ID,
 };
 use crate::error::Error;
 use crate::error::UpgradeProcessError::Fallback;
+use crate::inbox::drain_inbox_upgrade_only;
 use crate::migration::storage_migration;
 use crate::stage_one::fetch_blueprints;
+use crate::storage::read_last_info_per_level_timestamp;
 use crate::storage::{read_sequencer_pool_address, PRIVATE_FLAG_PATH};
 use anyhow::Context;
 use chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
@@ -238,6 +241,45 @@ where
     Ok(block_fees)
 }
 
+// Governance-only recovery branch entered from `run` when the persisted
+// storage version is ahead of this kernel (L2-1388). The inbox is drained
+// keeping only kernel-upgrade messages, and any pending upgrade whose
+// activation has been reached is applied immediately. Normal block
+// production stays suspended — the storage shape is not consistent with
+// the running code, so reading anything beyond admin/governance
+// addresses (kept at fixed paths) is unsafe.
+fn recovery_run<Host>(host: &mut Host) -> Result<(), anyhow::Error>
+where
+    Host: HostReveal + StorageV1 + WasmHost + IsEvmNode,
+{
+    log!(
+        Error,
+        "Persisted storage_version is ahead of this kernel. Entering \
+         recovery mode: governance kernel-upgrade only, no block production."
+    );
+
+    let smart_rollup_address = host.reveal_metadata().raw_rollup_address;
+    let tezos_contracts = fetch_tezos_contracts(host);
+
+    drain_inbox_upgrade_only(host, smart_rollup_address, &tezos_contracts)?;
+
+    // Apply a pending upgrade as soon as its activation timestamp has
+    // been reached. We deliberately bypass the 1-day grace period that
+    // `force_kernel_upgrade` uses: that grace exists for "the chain
+    // stopped producing blocks for a day, force-apply" — and recovery
+    // mode is *exactly* that state, by construction. Waiting 24h after
+    // activation to recover would only stretch the outage.
+    if let Some(pending) = crate::upgrade::read_kernel_upgrade(host)? {
+        let now = read_last_info_per_level_timestamp(host)?;
+        if now >= pending.activation_timestamp {
+            log!(Info, "Recovery mode: applying pending kernel upgrade.");
+            crate::upgrade::upgrade(host, pending.preimage_hash)?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn run<Host>(host: &mut Host) -> Result<(), anyhow::Error>
 where
     Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
@@ -273,6 +315,18 @@ where
             // If the migration failed we backup to the previous kernel
             // and force a reboot to reload the kernel.
             fallback_backup_kernel(host)?;
+            host.mark_for_reboot()?;
+            return Ok(());
+        }
+        Ok(MigrationStatus::UnknownStorageVersion) => {
+            // L2-1388: the persisted storage_version is ahead of what
+            // this kernel knows. We cannot migrate forward (no code for
+            // the missing steps) and falling back loops forever (the
+            // restored kernel is exactly this one). Drain the inbox for
+            // governance kernel-upgrade messages only, apply one if its
+            // activation has been reached, and reboot. Block production
+            // stays suspended until a compatible kernel is reinstalled.
+            recovery_run(host)?;
             host.mark_for_reboot()?;
             return Ok(());
         }
