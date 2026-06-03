@@ -192,6 +192,82 @@ let check_key_name_format key_name =
 let check_keys_format (keys : Authenticator_repr.keys) =
   List.iter_e (fun (name, _pk) -> check_key_name_format name) keys
 
+(* SA-v2: structural validation of an [Init_account]'s initial storage.
+   The submitted value must already be the v2 KeyRing storage in
+   Optimized form (ground-type values as [Bytes]); validation rejects
+   Readable submissions so the address-consistency check stays a pure
+   hash of the submitted bytes (no typecheck / re-unparse on the
+   validate path) — see the "Storage normalization for hashing"
+   decision in the SA-v2 design notes. *)
+type error += Invalid_initial_storage of {reason : string}
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.invalid_initial_storage"
+    ~title:"Invalid initial storage in Init_account"
+    ~description:
+      "The initial storage submitted in an Init_account operation is not a \
+       well-formed v2 KeyRing storage in Optimized form: a non-empty Michelson \
+       sequence of at most 10 (pair string key) entries with the keys as raw \
+       bytes."
+    ~pp:(fun ppf reason ->
+      Format.fprintf ppf "Authenticator.Invalid_initial_storage: %s" reason)
+    (obj1 (req "reason" (string Plain)))
+    (function Invalid_initial_storage {reason} -> Some reason | _ -> None)
+    (fun reason -> Invalid_initial_storage {reason})
+
+let max_keys_per_ring = 10
+
+(* Parse (and thereby validate) the keyring committed by an
+   [Init_account]'s initial storage: a Michelson sequence of
+   [Pair (String name) (Bytes pk)] entries, with [pk] the canonical
+   binary encoding of a public key (the Optimized form of the
+   Michelson [key] type) and [name] subject to the same format rules
+   as the admin path. Bounds mirror the template's admin entrypoints:
+   1..10 entries. *)
+let keyring_of_initial_storage (expr : Script_repr.expr) :
+    Authenticator_repr.keys tzresult =
+  let open Result_syntax in
+  let open Micheline in
+  let invalid reason = tzfail (Invalid_initial_storage {reason}) in
+  match root expr with
+  | Seq (_, entries) ->
+      let* () =
+        if Compare.List_length_with.(entries = 0) then invalid "empty keys list"
+        else if Compare.List_length_with.(entries > max_keys_per_ring) then
+          invalid "more than 10 keys"
+        else return_unit
+      in
+      List.map_e
+        (fun entry ->
+          match entry with
+          | Prim
+              ( _,
+                Michelson_v1_primitives.D_Pair,
+                [String (_, name); Bytes (_, pk_bytes)],
+                [] ) -> (
+              match
+                Data_encoding.Binary.of_bytes_opt
+                  Signature.Public_key.encoding
+                  pk_bytes
+              with
+              | Some pk ->
+                  let* () = check_key_name_format name in
+                  return (name, pk)
+              | None -> invalid "undecodable public-key bytes")
+          | Prim (_, Michelson_v1_primitives.D_Pair, [String _; String _], _) ->
+              invalid
+                "Readable-form key (b58check string); the storage must be \
+                 submitted in Optimized form"
+          | _ ->
+              invalid
+                "expected a sequence of (pair string key) entries with keys as \
+                 bytes")
+        entries
+  | _ -> invalid "expected a Michelson sequence"
+
 (* Validation of a Reveal operation.
 
    We deliberately do not look up [Storage.Contract.Manager] here:
@@ -207,11 +283,59 @@ let validate_reveal _ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
   match reveal with
   | Old_reveal {public_key; proof} ->
+      (* SA-v2 cross-arm rule: [Reveal] targets pkh-backed sources
+         only; tzx accounts are created via [Init_account]. *)
+      let*? () =
+        error_when
+          (Implicit_account_repr.is_tzx address)
+          (Validate_errors.Manager.Reveal_with_tzx_source {source = address})
+      in
       let*? () = Contract_manager_storage.check_public_key public_key address in
       let*? () =
         check_bls_proof_for_manager_pk remaining_gas address public_key proof
       in
       return_unit
+
+(* SA-v2 validation of an [Init_account] operation. Cross-arm rule,
+   template pin, structural Optimized-form check of the keyring, the
+   counterfactual address-consistency hash, and the at-most-once
+   guard. The signature check against the supplied keyring runs in
+   [Authenticator_contract.check]'s bootstrap path. Decoding gas for
+   [initial_storage] was consumed by the caller. *)
+let validate_init_account ctxt source ~code_ref ~initial_storage ~salt =
+  let open Lwt_result_syntax in
+  let*? () =
+    error_unless
+      (Implicit_account_repr.is_tzx source)
+      (Validate_errors.Manager.Init_account_with_non_tzx_source {source})
+  in
+  let*? () =
+    error_unless
+      (Script_expr_hash.equal code_ref Authenticator_template.key_ring_v2_hash)
+      (Validate_errors.Manager.Init_account_unknown_code_ref {code_ref})
+  in
+  let*? storage_expr = Script_repr.force_decode initial_storage in
+  let*? (_keys : Authenticator_repr.keys) =
+    keyring_of_initial_storage storage_expr
+  in
+  let storage_bytes =
+    Data_encoding.Binary.to_bytes_exn Script_repr.expr_encoding storage_expr
+  in
+  let expected =
+    Implicit_account_repr.hash_tzx
+      [Script_expr_hash.to_bytes code_ref; storage_bytes; salt]
+  in
+  let*? () =
+    error_unless
+      (Implicit_account_repr.equal expected source)
+      (Validate_errors.Manager.Init_account_address_mismatch {source; expected})
+  in
+  let* installed =
+    Internal_for_authenticator_contract.is_installed ctxt source
+  in
+  fail_when
+    installed
+    (Validate_errors.Manager.Init_account_already_initialized {source})
 
 (* Seed keys for the authenticator installed at the implicit account
    at reveal time. The single revealed pk is seeded under the
@@ -276,6 +400,32 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
     | Gas.Limited {remaining} -> Gas.set_limit ctxt_after_install remaining
   in
   return (ctxt, result, [])
+
+(* SA-v2 apply of an [Init_account]: install the v2 authenticator at
+   the tzx address. All counterfactual checks ran at validate time;
+   here we re-check allocation (fees may have emptied the source
+   between validate and apply, mirroring [apply_reveal]) and write the
+   two storage slots. The operation's own counter bump (handled by the
+   generic manager machinery) establishes the account's manager-op
+   counter; there is no [Manager] slot to touch. The storage writes
+   are carbonated, so they charge the operation's gas directly —
+   unlike the v1 install, which is a protocol-mandated side-effect of
+   [Reveal] and runs gas-unlimited. *)
+let apply_init_account ~ctxt ~ctxt_before_op source ~initial_storage =
+  let open Lwt_result_syntax in
+  let open Apply_results in
+  let* () = Contract.must_be_allocated ctxt (Contract.Implicit source) in
+  let* ctxt =
+    Internal_for_authenticator_contract.install_v2_at_implicit
+      ctxt
+      source
+      ~initial_storage
+  in
+  return
+    ( ctxt,
+      Init_account_result
+        {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+      [] )
 
 (*TODO-PA: move these errors to Validate_errors.Manager and register them*)
 type error +=

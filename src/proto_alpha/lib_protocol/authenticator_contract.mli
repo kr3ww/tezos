@@ -106,6 +106,13 @@ type error +=
     allocated account, but kept as a defensive signal for bug-hunting. *)
 type error += Authenticator_contract_not_mapped of Implicit_account_repr.t
 
+(* SA-v2 bootstrap-path errors. *)
+type error += Tzx_account_not_initialized of Implicit_account_repr.t
+
+type error += Init_account_unknown_key_name of {key_name : string}
+
+type error += Init_account_passkey_unsupported
+
 (** [check ctxt ~chain_id source op] checks that [source] has an
     installed authenticator at [Storage.Authenticator], runs its
     [%authenticate_manager] view over the unsigned bytes of [op] and

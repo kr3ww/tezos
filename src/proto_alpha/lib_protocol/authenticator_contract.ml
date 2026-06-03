@@ -498,6 +498,66 @@ let is_some_unit storage =
 
 type error += Authenticator_contract_not_mapped of Implicit_account_repr.t
 
+(* SA-v2 bootstrap-path errors. *)
+type error += Tzx_account_not_initialized of Implicit_account_repr.t
+
+type error += Init_account_unknown_key_name of {key_name : string}
+
+type error += Init_account_passkey_unsupported
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Branch
+    ~id:"authenticator_contract.tzx_account_not_initialized"
+    ~title:"tzx account not initialized"
+    ~description:
+      "The source of this manager operation is a tzx account with no installed \
+       authenticator; its first operation must be (or be batched behind) an \
+       Init_account committing its keys."
+    ~pp:(fun ppf source ->
+      Format.fprintf
+        ppf
+        "The tzx account %a is not initialized; submit an Init_account first."
+        Implicit_account_repr.pp
+        source)
+    (obj1 (req "source" Implicit_account_repr.encoding))
+    (function Tzx_account_not_initialized source -> Some source | _ -> None)
+    (fun source -> Tzx_account_not_initialized source) ;
+  register_error_kind
+    `Permanent
+    ~id:"authenticator_contract.init_account_unknown_key_name"
+    ~title:"Init_account signature names an unknown key"
+    ~description:
+      "The signature envelope of an Init_account operation names a key that is \
+       absent from the operation's initial storage."
+    ~pp:(fun ppf key_name ->
+      Format.fprintf
+        ppf
+        "The Init_account signature envelope names the key %S, which is absent \
+         from the committed keyring."
+        key_name)
+    (obj1 (req "key_name" (string Plain)))
+    (function
+      | Init_account_unknown_key_name {key_name} -> Some key_name | _ -> None)
+    (fun key_name -> Init_account_unknown_key_name {key_name}) ;
+  register_error_kind
+    `Permanent
+    ~id:"authenticator_contract.init_account_passkey_unsupported"
+    ~title:"Passkey envelope unsupported on the Init_account bootstrap path"
+    ~description:
+      "Signing an Init_account with a passkey committed in its initial storage \
+       is not supported yet; sign with a flat-signature key of the keyring \
+       instead."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "Passkey envelopes are not supported on the Init_account bootstrap \
+         path yet.")
+    unit
+    (function Init_account_passkey_unsupported -> Some () | _ -> None)
+    (fun () -> Init_account_passkey_unsupported)
+
 let () =
   let open Data_encoding in
   register_error_kind
@@ -528,6 +588,19 @@ let peek_head_reveal (type kind)
     (contents_list : kind Kind.manager contents_list) : reveal option =
   let head_op : type k. k Kind.manager contents -> _ = function
     | Manager_operation {operation = Reveal r; _} -> Some r
+    | Manager_operation _ -> None
+  in
+  match contents_list with Single c -> head_op c | Cons (c, _) -> head_op c
+
+(* Peek at the head [Init_account] of a manager-op contents list
+   (SA-v2). Mirrors {!peek_head_reveal}: the batch head is the only
+   place the account-creating operation can usefully sit. *)
+let peek_head_init_account (type kind)
+    (contents_list : kind Kind.manager contents_list) :
+    Script_repr.lazy_expr option =
+  let head_op : type k. k Kind.manager contents -> _ = function
+    | Manager_operation {operation = Init_account {initial_storage; _}; _} ->
+        Some initial_storage
     | Manager_operation _ -> None
   in
   match contents_list with Single c -> head_op c | Cons (c, _) -> head_op c
@@ -654,11 +727,49 @@ let gas_cap_cost_for_packed_op packed =
    path. The authenticator KT1 will be originated at apply time of the
    reveal, so subsequent operations from this source go through the
    regular view-based path. *)
+(* SA-v2 bootstrap path: verify an [Init_account]'s signature against
+   the keyring committed in its own [initial_storage] (the
+   storage-resolved view dispatch is unavailable: this very operation
+   is what installs the authenticator). The keyring is parsed with the
+   same [Authenticator.keyring_of_initial_storage] the validate-time
+   structural check uses, and flat signatures are verified with the
+   same [Operation.check_manager_op_signature] as the legacy path.
+   TODO: support the Passkey envelope here — preferably by driving the
+   template's view with the supplied storage (Approach 1 of the SA-v2
+   design notes) so the WebAuthn checks are not duplicated in OCaml. *)
+let check_init_account_signature ~initial_storage
+    (op : 'kind Kind.manager operation) =
+  let open Result_syntax in
+  let* storage_expr = Script_repr.force_decode initial_storage in
+  let* keys = Authenticator.keyring_of_initial_storage storage_expr in
+  let check_with_key key_name signature =
+    match List.assoc_opt ~equal:String.equal key_name keys with
+    | None -> tzfail (Init_account_unknown_key_name {key_name})
+    | Some pk -> Operation.check_manager_op_signature pk op signature
+  in
+  match op.protocol_data.signature with
+  | None -> tzfail Operation.Missing_signature
+  | Some (Signature_alone signature) ->
+      check_with_key Authenticator_repr.default_key_name signature
+  | Some (For_auth s) ->
+      let* key_name, signature = Authenticator.decode_sig_multiple_pks s in
+      check_with_key key_name signature
+  | Some (Passkey _) -> tzfail Init_account_passkey_unsupported
+
 let check_first_reveal ctxt source (op : 'kind Kind.manager operation) =
   let open Lwt_result_syntax in
-  match peek_head_reveal op.protocol_data.contents with
-  | None ->
-      (* No [Reveal] in this batch and no authenticator mapped for
+  match peek_head_init_account op.protocol_data.contents with
+  | Some initial_storage ->
+      Lwt.return (check_init_account_signature ~initial_storage op)
+  | None -> (
+      match peek_head_reveal op.protocol_data.contents with
+      | None when Implicit_account_repr.is_tzx source ->
+          (* A tzx source with no installed authenticator and no
+             [Init_account] in the batch: the account has not been
+             committed yet. *)
+          tzfail (Tzx_account_not_initialized source)
+      | None ->
+          (* No [Reveal] in this batch and no authenticator mapped for
          the source — semantically the source is "unrevealed". Defer
          to the legacy manager-key storage to surface the canonical
          [Unrevealed_manager_key] / [Missing_manager_contract] error
@@ -668,19 +779,19 @@ let check_first_reveal ctxt source (op : 'kind Kind.manager operation) =
          (impossible post-migration: a revealed source always has an
          authenticator), fall back to
          [Authenticator_contract_not_mapped] as a defensive signal. *)
-      let* (_pk : Signature.Public_key.t) =
-        Contract.get_manager_key ctxt source
-      in
-      tzfail (Authenticator_contract_not_mapped source)
-  | Some reveal ->
-      Lwt.return
-        (let open Result_syntax in
-         match (op.protocol_data.signature, reveal) with
-         | None, _ -> tzfail Operation.Missing_signature
-         | Some (Signature_alone signature), Old_reveal {public_key; _} ->
-             Operation.check_manager_op_signature public_key op signature
-         | Some (For_auth _), Old_reveal _ | Some (Passkey _), _ ->
-             (* Mismatched signature shape for the bootstrap path:
+          let* (_pk : Signature.Public_key.t) =
+            Contract.get_manager_key ctxt source
+          in
+          tzfail (Authenticator_contract_not_mapped source)
+      | Some reveal ->
+          Lwt.return
+            (let open Result_syntax in
+             match (op.protocol_data.signature, reveal) with
+             | None, _ -> tzfail Operation.Missing_signature
+             | Some (Signature_alone signature), Old_reveal {public_key; _} ->
+                 Operation.check_manager_op_signature public_key op signature
+             | Some (For_auth _), Old_reveal _ | Some (Passkey _), _ ->
+                 (* Mismatched signature shape for the bootstrap path:
                 multi-key envelopes and passkey witnesses are only
                 supported via the view-based path once an
                 authenticator is installed. Fall back to
@@ -688,7 +799,7 @@ let check_first_reveal ctxt source (op : 'kind Kind.manager operation) =
                 inventing a new error code: the operation is
                 structurally invalid for a source with no
                 authenticator. *)
-             tzfail (Authenticator_contract_not_mapped source))
+                 tzfail (Authenticator_contract_not_mapped source)))
 
 let check_via_view ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   let open Lwt_result_syntax in

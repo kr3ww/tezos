@@ -1794,8 +1794,15 @@ module Manager = struct
         address : Implicit_account_repr.t;
         storage_hash : Implicit_account_repr.t;
       }
-    | Unsupported_tzx_source of {source : Implicit_account_repr.t}
+    | Reveal_with_tzx_source of {source : Implicit_account_repr.t}
     | Init_account_with_non_tzx_source of {source : Implicit_account_repr.t}
+    | Init_account_unknown_code_ref of {code_ref : Script_expr_hash.t}
+    | Init_account_address_mismatch of {
+        source : Implicit_account_repr.t;
+        expected : Implicit_account_repr.t;
+      }
+    | Init_account_already_initialized of {source : Implicit_account_repr.t}
+    | Unsupported_tzx_delegate of {delegate : Implicit_account_repr.t}
 
   let () =
     register_error_kind
@@ -2160,22 +2167,101 @@ module Manager = struct
         Inconsistent_authenticator_storage {address; storage_hash}) ;
     register_error_kind
       `Permanent
-      ~id:"validate.operation.unsupported_tzx_source"
-      ~title:"Unsupported tzx source"
+      ~id:"validate.operation.reveal_with_tzx_source"
+      ~title:"Reveal with a tzx source"
       ~description:
-        "The source of this manager operation is a tzx account, which no \
-         manager operation supports yet. SA-v2's [Init_account] will lift this \
-         restriction for tzx accounts committed on-chain."
+        "A Reveal operation targets the pkh-backed (tz1..tz5) account class: \
+         its source cannot be a tzx address. tzx accounts are created via \
+         Init_account instead."
       ~pp:(fun ppf source ->
         Format.fprintf
           ppf
-          "The manager operation's source %a is a tzx account, which no \
-           manager operation supports yet."
+          "The Reveal operation's source %a is a tzx address."
           Implicit_account_repr.pp
           source)
       Data_encoding.(obj1 (req "source" Implicit_account_repr.encoding))
-      (function Unsupported_tzx_source {source} -> Some source | _ -> None)
-      (fun source -> Unsupported_tzx_source {source}) ;
+      (function Reveal_with_tzx_source {source} -> Some source | _ -> None)
+      (fun source -> Reveal_with_tzx_source {source}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.init_account_unknown_code_ref"
+      ~title:"Init_account with an unknown code_ref"
+      ~description:
+        "The Init_account operation's code_ref does not name the v2 KeyRing \
+         template registered at activation (KEY_RING_V2_HASH), the only \
+         authenticator template SA-v2 supports."
+      ~pp:(fun ppf code_ref ->
+        Format.fprintf
+          ppf
+          "The Init_account operation's code_ref %a is not the v2 KeyRing \
+           template."
+          Script_expr_hash.pp
+          code_ref)
+      Data_encoding.(obj1 (req "code_ref" Script_expr_hash.encoding))
+      (function
+        | Init_account_unknown_code_ref {code_ref} -> Some code_ref | _ -> None)
+      (fun code_ref -> Init_account_unknown_code_ref {code_ref}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.init_account_address_mismatch"
+      ~title:"Init_account address mismatch"
+      ~description:
+        "The Init_account operation's source does not equal the counterfactual \
+         address derived from its payload."
+      ~pp:(fun ppf (source, expected) ->
+        Format.fprintf
+          ppf
+          "The Init_account operation's source %a does not match the address \
+           %a derived from its payload."
+          Implicit_account_repr.pp
+          source
+          Implicit_account_repr.pp
+          expected)
+      Data_encoding.(
+        obj2
+          (req "source" Implicit_account_repr.encoding)
+          (req "expected" Implicit_account_repr.encoding))
+      (function
+        | Init_account_address_mismatch {source; expected} ->
+            Some (source, expected)
+        | _ -> None)
+      (fun (source, expected) ->
+        Init_account_address_mismatch {source; expected}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.init_account_already_initialized"
+      ~title:"Init_account on an already-initialized account"
+      ~description:
+        "The Init_account operation's source already has an authenticator \
+         installed; an account is committed at most once."
+      ~pp:(fun ppf source ->
+        Format.fprintf
+          ppf
+          "The account %a is already initialized."
+          Implicit_account_repr.pp
+          source)
+      Data_encoding.(obj1 (req "source" Implicit_account_repr.encoding))
+      (function
+        | Init_account_already_initialized {source} -> Some source | _ -> None)
+      (fun source -> Init_account_already_initialized {source}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.unsupported_tzx_delegate"
+      ~title:"Unsupported tzx delegate"
+      ~description:
+        "A Delegation operation names a tzx account as delegate. Delegates are \
+         pkh-backed accounts: a tzx account can neither register as a delegate \
+         nor be one."
+      ~pp:(fun ppf delegate ->
+        Format.fprintf
+          ppf
+          "The named delegate %a is a tzx account, which cannot be a delegate."
+          Implicit_account_repr.pp
+          delegate)
+      Data_encoding.(obj1 (req "delegate" Implicit_account_repr.encoding))
+      (function
+        | Unsupported_tzx_delegate {delegate} -> Some delegate | _ -> None)
+      (fun delegate -> Unsupported_tzx_delegate {delegate}) ;
     register_error_kind
       `Permanent
       ~id:"validate.operation.init_account_with_non_tzx_source"

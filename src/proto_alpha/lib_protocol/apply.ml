@@ -1119,13 +1119,15 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Init_account _ ->
-        (* Unreachable until the SA-v2 apply path lands: validation
-           rejects every [Init_account] (see
-           [Validate.check_kind_specific_content]). Fail defensively
-           with the same validation error rather than asserting. *)
-        tzfail
-          (Validate_errors.Manager.Init_account_with_non_tzx_source {source})
+    | Init_account {code_ref = _; initial_storage; salt = _} ->
+        (Authenticator.apply_init_account
+           ~ctxt
+           ~ctxt_before_op
+           source
+           ~initial_storage
+          : (_ * kind Apply_results.successful_manager_operation_result * _)
+            tzresult
+            Lwt.t)
     | Reveal reveal ->
         (Authenticator.apply_reveal ~ctxt ~ctxt_before_op source reveal
           : (_ * kind Apply_results.successful_manager_operation_result * _)

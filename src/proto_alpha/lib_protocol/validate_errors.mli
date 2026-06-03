@@ -307,8 +307,15 @@ module Manager : sig
         address : Implicit_account_repr.t;
         storage_hash : Implicit_account_repr.t;
       }
-    | Unsupported_tzx_source of {source : Implicit_account_repr.t}
+    | Reveal_with_tzx_source of {source : Implicit_account_repr.t}
     | Init_account_with_non_tzx_source of {source : Implicit_account_repr.t}
+    | Init_account_unknown_code_ref of {code_ref : Script_expr_hash.t}
+    | Init_account_address_mismatch of {
+        source : Implicit_account_repr.t;
+        expected : Implicit_account_repr.t;
+      }
+    | Init_account_already_initialized of {source : Implicit_account_repr.t}
+    | Unsupported_tzx_delegate of {delegate : Implicit_account_repr.t}
 end
 
 type error += Failing_noop_error

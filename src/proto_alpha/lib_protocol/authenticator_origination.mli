@@ -19,6 +19,16 @@ val install_at_implicit :
   keys:(string * Signature.Public_key.t) list ->
   Raw_context.t tzresult Lwt.t
 
+(** [install_v2_at_implicit ctxt source ~initial_storage] writes the
+    SA-v2 authenticator state for a tzx account committed by an
+    [Init_account]: [code] is [(constant "<KEY_RING_V2_HASH>")] and
+    [storage] is [initial_storage], verbatim. *)
+val install_v2_at_implicit :
+  Raw_context.t ->
+  Implicit_account_repr.t ->
+  initial_storage:Script_repr.lazy_expr ->
+  Raw_context.t tzresult Lwt.t
+
 (** [is_installed ctxt source] returns [true] iff [source] has an
     authenticator entry at the implicit-address namespace. Single
     [mem] check on [Storage.Authenticator.Code]. *)

@@ -309,6 +309,12 @@ module Internal_for_authenticator_contract = struct
   let install_at_implicit ctxt address ~keys =
     Authenticator_origination.install_at_implicit ctxt address ~keys
 
+  let install_v2_at_implicit ctxt address ~initial_storage =
+    Authenticator_origination.install_v2_at_implicit
+      ctxt
+      address
+      ~initial_storage
+
   (* SA-V1 item 9 / C2b.2: persist the updated authenticator storage
      after an admin entrypoint runs. Wraps the [Storage.Authenticator]
      write into the [Alpha_context] world so [apply.ml] doesn't need to

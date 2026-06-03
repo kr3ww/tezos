@@ -3227,16 +3227,16 @@ module Manager = struct
     match operation with
     | Reveal reveal ->
         Authenticator.validate_reveal vi.ctxt remaining_gas source reveal
-    | Init_account _ ->
-        (* SA-v2: [Init_account] requires a tzx source. tzx sources are
-           (for now) blanket-rejected upstream in
-           [check_manager_operation], so any [Init_account] reaching
-           this point has a pkh-backed source — reject. The full
-           counterfactual checks (address consistency, Optimized-form
-           storage, signature against the supplied keyring) land with
-           the tzx-source dispatch. *)
-        tzfail
-          (Validate_errors.Manager.Init_account_with_non_tzx_source {source})
+    | Init_account {code_ref; initial_storage; salt} ->
+        let*? (_ : Gas.Arith.fp) =
+          consume_decoding_gas remaining_gas initial_storage
+        in
+        Authenticator.validate_init_account
+          vi.ctxt
+          source
+          ~code_ref
+          ~initial_storage
+          ~salt
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =
@@ -3254,6 +3254,13 @@ module Manager = struct
         return_unit
     | Delegation (Some pkh) ->
         let*? () = Delegate.check_not_tz5 pkh in
+        let*? () =
+          (* SA-v2: a tzx account can neither register as a delegate
+             nor be one — the consensus machinery is pkh-based. *)
+          error_when
+            (Implicit_account_repr.is_tzx pkh)
+            (Validate_errors.Manager.Unsupported_tzx_delegate {delegate = pkh})
+        in
         return_unit
     | Update_consensus_key {public_key; proof; kind} ->
         check_update_consensus_key vi remaining_gas source public_key proof kind
@@ -3420,16 +3427,6 @@ module Manager = struct
       | Single (Manager_operation {source; _})
       | Cons (Manager_operation {source; _}, _) ->
           source
-    in
-    (* SA-v2 triage: no manager operation supports a tzx source yet.
-       Reject upfront — before the gas-cap dispatch and the per-kind
-       checks, which may assume a pkh-backed source. [Init_account]
-       will replace this blanket gate with a per-kind dispatch. *)
-    let*? () =
-      let source = source_of_contents contents_list in
-      error_when
-        (Implicit_account_repr.is_tzx source)
-        (Validate_errors.Manager.Unsupported_tzx_source {source})
     in
     let* batch_state = check_sanity_of_manager_batch vi contents_list in
     let* gas_used =

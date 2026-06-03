@@ -1964,9 +1964,17 @@ let authenticator_id_set_from_source () =
       ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
         "validate.operation.inconsistent_authenticator_storage" );
       ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
-        "validate.operation.unsupported_tzx_source" );
+        "validate.operation.reveal_with_tzx_source" );
       ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
         "validate.operation.init_account_with_non_tzx_source" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.init_account_unknown_code_ref" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.init_account_address_mismatch" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.init_account_already_initialized" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.unsupported_tzx_delegate" );
       ( "./src/proto_alpha/lib_protocol/contract_manager_storage.ml",
         "contract.previously_revealed_key" );
     ]

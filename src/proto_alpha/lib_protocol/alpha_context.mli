@@ -85,6 +85,15 @@ module Internal_for_authenticator_contract : sig
     keys:(string * public_key) list ->
     context tzresult Lwt.t
 
+  (** SA-v2: install the v2 (ownerless) authenticator committed by an
+      [Init_account] at a tzx address; [initial_storage] is written
+      verbatim. *)
+  val install_v2_at_implicit :
+    context ->
+    Implicit_account_repr.t ->
+    initial_storage:Script_repr.lazy_expr ->
+    context tzresult Lwt.t
+
   (** [update_storage ctxt address lazy_expr] writes [lazy_expr] to
       [Storage.Authenticator.Storage[address]]. Called after an admin
       entrypoint mutates the authenticator's Michelson storage. *)

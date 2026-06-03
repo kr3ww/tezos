@@ -84,6 +84,44 @@ let install_at_implicit ctxt source ~keys =
      for installed accounts. *)
   Contract_manager_storage.remove_existing ctxt (Contract_repr.Implicit source)
 
+(** Like {!code_constant_ref}, for the v2 (ownerless) template:
+    [(constant "<KEY_RING_V2_HASH>")] (SA-v2). *)
+let code_constant_ref_v2 () : Script_repr.expr =
+  let loc = 0 in
+  let hash_b58 =
+    Script_expr_hash.to_b58check Authenticator_template.key_ring_v2_hash
+  in
+  Micheline.strip_locations
+    (Micheline.Prim
+       ( loc,
+         Michelson_v1_primitives.H_constant,
+         [Micheline.String (loc, hash_b58)],
+         [] ))
+
+(** [install_v2_at_implicit ctxt source ~initial_storage] writes the
+    SA-v2 per-account authenticator state for a tzx account committed
+    by an [Init_account]: the on-chain [code] is the
+    [(constant "<KEY_RING_V2_HASH>")] reference and the [storage] is
+    the operation's [initial_storage] — verbatim, since the tzx
+    address commits to exactly those bytes
+    ([tzx = Blake2b-20(code_ref ‖ initial_storage_bytes ‖ salt)],
+    checked at validate time). Unlike the v1 install there is no
+    legacy [Manager] slot to delete: a tzx account never has one.
+
+    TODO: account for the paid storage space
+    ([Storage.Authenticator.{Paid,Used}_storage_space]) and charge the
+    storage burn to the source. *)
+let install_v2_at_implicit ctxt source ~initial_storage =
+  let open Lwt_result_syntax in
+  let code_lazy = Script_repr.lazy_expr (code_constant_ref_v2 ()) in
+  let* ctxt, _code_size =
+    Storage.Authenticator.Code.init ctxt source code_lazy
+  in
+  let* ctxt, _storage_size =
+    Storage.Authenticator.Storage.init ctxt source initial_storage
+  in
+  return ctxt
+
 (** [is_installed ctxt source] returns [true] iff [source] has an
     authenticator entry at the implicit-address namespace. *)
 let is_installed ctxt source =
