@@ -895,6 +895,7 @@ val transfer :
   ?arg:string ->
   ?simulation:bool ->
   ?force:bool ->
+  ?key_name:string ->
   ?expect_failure:bool ->
   ?minimal_nanotez_per_byte:int ->
   amount:Tez.t ->
@@ -923,6 +924,7 @@ val spawn_transfer :
   ?simulation:bool ->
   ?force:bool ->
   ?minimal_nanotez_per_byte:int ->
+  ?key_name:string ->
   amount:Tez.t ->
   giver:string ->
   receiver:string ->
