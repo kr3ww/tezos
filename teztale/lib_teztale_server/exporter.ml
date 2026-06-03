@@ -378,8 +378,8 @@ let select_ops conf db_pool boundaries =
         (function
           | Some (first_slot, power, op_map, assigned_shard_indices) ->
               let assigned_shard_indices =
-                if List.mem shard_index assigned_shard_indices then
-                  assigned_shard_indices
+                if List.mem ~equal:Int.equal shard_index assigned_shard_indices
+                then assigned_shard_indices
                 else shard_index :: assigned_shard_indices
               in
               Some (first_slot, power, op_map, assigned_shard_indices)

@@ -35,6 +35,10 @@ let teztale_server_library =
         prometheus_app;
         octez_base |> open_ |> open_ ~m:"TzPervasives";
         lwt_unix;
+        caqti;
+        caqti_lwt;
+        caqti_lwt_unix;
+        safepass;
         teztale_library_base |> open_;
       ]
 
@@ -203,6 +207,44 @@ let _teztale_snitch =
         cohttp_lwt;
         cohttp_lwt_unix;
         cmdliner;
+      ]
+    ~release_status
+
+let _octez_teztale_lite =
+  public_exe
+    (sf "octez-teztale-lite")
+    ~internal_name:(sf "teztale_lite_main")
+    ~path:"teztale/bin_teztale_lite"
+    ~opam:"octez-teztale"
+    ~synopsis:"Tezos: teztale, a delegate operations monitor"
+    ~with_macos_security_framework:true
+    ~static:false
+    ~link_flags
+    ~deps:
+      [
+        bls12_381_archive;
+        aches;
+        caqti_sqlite;
+        caqti_lwt_unix;
+        cohttp_lwt_unix;
+        cmdliner;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix |> open_;
+        octez_base_p2p_identity_file |> open_;
+        octez_stdlib_unix |> open_;
+        octez_node_config |> open_;
+        octez_p2p |> open_;
+        octez_p2p_services |> open_;
+        octez_shell_services |> open_;
+        (* octez_shell is depended on for Distributed_db_message; this drags
+           in octez_store / octez_context_ops / octez_validation transitively,
+           which bloats the binary but is NOT instantiated at runtime
+           (Node.create / Store.init are never called).  Follow-up:
+           move Distributed_db_message to a lighter library to drop this dep. *)
+        octez_shell |> open_;
+        octez_version_value;
+        teztale_library_base |> open_;
+        teztale_server_library |> open_;
       ]
     ~release_status
 
