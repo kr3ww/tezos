@@ -387,6 +387,9 @@ val transfer_with_script :
   ?successor_level:bool ->
   source:Implicit_account_repr.t ->
   ?key_name:string ->
+  ?passkey_alias:string ->
+  ?passkey_helper:string ->
+  ?passkey_credential_id:string ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   destination:Contract.t ->
@@ -423,6 +426,9 @@ val transfer :
   ?successor_level:bool ->
   source:Implicit_account_repr.t ->
   ?key_name:string ->
+  ?passkey_alias:string ->
+  ?passkey_helper:string ->
+  ?passkey_credential_id:string ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   destination:Contract.t ->

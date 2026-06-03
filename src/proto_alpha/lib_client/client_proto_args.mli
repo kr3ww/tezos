@@ -319,3 +319,9 @@ val companion_key_pop_arg :
 val initial_stake_arg : (Tez.t option, full) Tezos_clic.arg
 
 val key_name_arg : (string option, full) Tezos_clic.arg
+
+val passkey_alias_arg : (string option, full) Tezos_clic.arg
+
+val passkey_helper_arg : (string option, full) Tezos_clic.arg
+
+val passkey_credential_id_arg : (string option, full) Tezos_clic.arg

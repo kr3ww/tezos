@@ -1145,6 +1145,60 @@ let key_name_arg =
     ~long:"key-name"
     ~placeholder:"key_name"
     ~doc:
-      "Name of the key to use when signing the operation, if the account has \
-       a 'multiple keys' authenticator"
+      "Name of the registered key to verify against when signing the operation \
+       under a 'multiple keys' authenticator. Applies to both the For_auth \
+       path (Tezos-native signature under that name) and the passkey path \
+       (P-256 / WebAuthn key registered under that name). Defaults to \
+       \"default\" when omitted."
+    string_parameter
+
+let passkey_alias_arg =
+  Tezos_clic.arg
+    ~long:"passkey-alias"
+    ~placeholder:"alias"
+    ~doc:
+      "Wallet alias of a P-256 (`p2sk...`) secret key registered in the \
+       source's authenticator KT1. Combine with --key-name to select a \
+       non-default registered key (defaults to \"default\"). When provided, \
+       the client signs the operation as a WebAuthn / FIDO2 (ES256) passkey \
+       instead of using the source's manager key: a synthetic \
+       authenticatorData and clientDataJSON are constructed, the op_digest is \
+       bound via the JSON challenge field, and the Passkey envelope \
+       (op_signature tag 0xfd on the wire) is produced. The authenticator \
+       KT1's `%authenticate_manager` view then verifies the signature via the \
+       CHECK_PASSKEY opcode."
+    string_parameter
+
+(* Subprocess helper protocol for delegating WebAuthn assertions to an
+   external authenticator (real hardware token via libfido2, browser
+   bridge backed by Chrome's virtual authenticator, etc.).
+
+   The helper runs as a subprocess. The client writes a single JSON
+   request to its stdin and reads a single JSON response from its
+   stdout; protocol details are documented in
+   [Injection.Passkey_helper]. *)
+let passkey_helper_arg =
+  Tezos_clic.arg
+    ~long:"passkey-helper"
+    ~placeholder:"command"
+    ~doc:
+      "Shell command to invoke as a passkey helper subprocess. The helper \
+       receives a JSON sign request on stdin (challenge, credential_id, rp_id, \
+       origin) and prints a JSON response on stdout (authenticator_data, \
+       client_data_json, signature). When set, this overrides the in-wallet \
+       P-256 secret-key signing path: the client does not need direct access \
+       to the secret key. Use the built-in browser bridge by passing the \
+       literal string \"browser\"; any other value is treated as a shell \
+       command (e.g. \"python3 scripts/passkey/mock-helper.py\")."
+    string_parameter
+
+let passkey_credential_id_arg =
+  Tezos_clic.arg
+    ~long:"passkey-credential-id"
+    ~placeholder:"hex"
+    ~doc:
+      "Hex-encoded WebAuthn credentialId to use when invoking the passkey \
+       helper. Required when --passkey-helper is set; passed verbatim to the \
+       helper so the authenticator can select among multiple registered \
+       credentials."
     string_parameter

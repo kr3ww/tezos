@@ -182,9 +182,10 @@ let build_transaction_operation ~amount ~parameters
 
 let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ?key_name ~src_pk ~src_sk ~destination
-    ?(entrypoint = Entrypoint.default) ~parameters ~amount ?fee ?gas_limit
-    ?safety_guard ?storage_limit ?counter ~fee_parameter ?replace_by_fees () =
+    ~source ?key_name ?passkey_alias ?passkey_helper ?passkey_credential_id
+    ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default) ~parameters
+    ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
+    ?replace_by_fees () =
   let open Lwt_result_syntax in
   let contents =
     build_transaction_operation
@@ -217,6 +218,9 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ?counter
       ?replace_by_fees
       ?key_name
+      ?passkey_alias
+      ?passkey_helper
+      ?passkey_credential_id
       ~src_pk
       ~src_sk
       ~fee_parameter
@@ -229,9 +233,9 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 
 let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ?key_name ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
-    ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
-    ?replace_by_fees () =
+    ~source ?key_name ?passkey_alias ?passkey_helper ?passkey_credential_id
+    ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee ?gas_limit
+    ?safety_guard ?storage_limit ?counter ~fee_parameter ?replace_by_fees () =
   let open Lwt_result_syntax in
   let* parameters = parse_arg_transfer arg in
   transfer_with_script
@@ -247,6 +251,9 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?successor_level
     ~source
     ?key_name
+    ?passkey_alias
+    ?passkey_helper
+    ?passkey_credential_id
     ~src_pk
     ~src_sk
     ~destination

@@ -944,7 +944,10 @@ let transfer_command amount (source : Contract.t) destination
       entrypoint,
       replace_by_fees,
       successor_level,
-      key_name ) =
+      key_name,
+      passkey_alias,
+      passkey_helper,
+      passkey_credential_id ) =
   let open Lwt_result_syntax in
   (* When --force is used we want to inject the transfer even if it fails.
      In that case we cannot rely on simulation to compute limits and fees
@@ -1025,6 +1028,9 @@ let transfer_command amount (source : Contract.t) destination
           ~fee_parameter
           ~source
           ?key_name
+          ?passkey_alias
+          ?passkey_helper
+          ?passkey_credential_id
           ?fee
           ~src_pk
           ~src_sk
@@ -1980,23 +1986,26 @@ let commands_rw () =
     command
       ~group
       ~desc:"Transfer tokens / call a smart contract."
-      (args16
-         fee_arg
-         dry_run_switch
-         verbose_signing_switch
-         simulate_switch
-         force_switch
-         gas_limit_arg
-         safety_guard_arg
-         storage_limit_arg
-         counter_arg
-         arg_arg
-         no_print_source_flag
-         fee_parameter_args
-         entrypoint_arg
-         replace_by_fees_arg
-         successor_level_arg
-         key_name_arg)
+      (Tezos_clic.merge_options
+         (Tezos_clic.args17
+            fee_arg
+            dry_run_switch
+            verbose_signing_switch
+            simulate_switch
+            force_switch
+            gas_limit_arg
+            safety_guard_arg
+            storage_limit_arg
+            counter_arg
+            arg_arg
+            no_print_source_flag
+            fee_parameter_args
+            entrypoint_arg
+            replace_by_fees_arg
+            successor_level_arg
+            key_name_arg
+            passkey_alias_arg)
+         (Tezos_clic.args2 passkey_helper_arg passkey_credential_id_arg))
       (prefixes ["transfer"]
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
@@ -2008,22 +2017,24 @@ let commands_rw () =
            ~name:"dst"
            ~desc:"name/literal of the destination contract"
       @@ stop)
-      (fun ( fee,
-             dry_run,
-             verbose_signing,
-             simulation,
-             force,
-             gas_limit,
-             safety_guard,
-             storage_limit,
-             counter,
-             arg,
-             no_print_source,
-             fee_parameter,
-             entrypoint,
-             replace_by_fees,
-             successor_level,
-             key_name )
+      (fun ( ( fee,
+               dry_run,
+               verbose_signing,
+               simulation,
+               force,
+               gas_limit,
+               safety_guard,
+               storage_limit,
+               counter,
+               arg,
+               no_print_source,
+               fee_parameter,
+               entrypoint,
+               replace_by_fees,
+               successor_level,
+               key_name,
+               passkey_alias ),
+             (passkey_helper, passkey_credential_id) )
            amount
            source
            destination
@@ -2049,7 +2060,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            passkey_alias,
+            passkey_helper,
+            passkey_credential_id ));
     command
       ~group
       ~desc:"Register a global constant"
@@ -2184,7 +2198,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
@@ -2262,7 +2279,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
@@ -2347,7 +2367,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
@@ -2423,7 +2446,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     (* Start: sTEZ client commands *)
     command
       ~group
@@ -2499,7 +2525,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:"Redeem the given amount of tez from the sTEZ contract."
@@ -2574,7 +2603,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     (* End: sTEZ client commands *)
     command
       ~group
@@ -2682,7 +2714,10 @@ let commands_rw () =
             entrypoint,
             replace_by_fees,
             successor_level,
-            key_name ));
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:"Update delegate parameters"
@@ -2828,7 +2863,10 @@ let commands_rw () =
               entrypoint,
               replace_by_fees,
               successor_level,
-              key_name ));
+              key_name,
+              None,
+              None,
+              None ));
     command
       ~group
       ~desc:"Reveal the public key of the contract manager."
@@ -2869,6 +2907,69 @@ let commands_rw () =
     command
       ~group
       ~desc:
+        "Register a new WebAuthn / FIDO2 passkey via the configured helper \
+         subprocess. The helper is invoked with `--register-alias <alias>` and \
+         is expected to drive an authenticator (browser bridge backed by \
+         Chrome's virtual authenticator, hardware token via libfido2, etc.) to \
+         create a fresh credential, returning {credential_id, public_key} JSON \
+         on its stdout. The command then prints the result along with \
+         copy-paste instructions for wiring the passkey into a source's \
+         authenticator KT1."
+      (Tezos_clic.args1
+         (Tezos_clic.default_arg
+            ~long:"helper"
+            ~placeholder:"command"
+            ~doc:
+              "Shell command for the passkey helper subprocess. The command is \
+               invoked with `--register-alias <alias>` appended. Examples: \
+               `python3 scripts/passkey/browser-bridge.py`, `node \
+               my-helper.js`."
+            ~default:"python3 scripts/passkey/browser-bridge.py"
+            string_parameter))
+      (prefixes ["passkey-register"]
+      @@ Tezos_clic.param
+           ~name:"alias"
+           ~desc:
+             "Alias to associate with the registered credential. Used by the \
+              helper as the WebAuthn user.name and printed by the command for \
+              use with subsequent --passkey-alias and --passkey-credential-id \
+              flags."
+           string_parameter
+      @@ stop)
+      (fun helper_cmd alias cctxt ->
+        let open Lwt_result_syntax in
+        let* {credential_id_hex; public_key_b58} =
+          Injection.Passkey_helper.invoke_register cctxt ~helper_cmd ~alias
+        in
+        let*! () =
+          cctxt#message
+            "@[<v 2>Registered passkey %S:@,\
+             credential_id : 0x%s@,\
+             public_key    : %s@]@.@.To use this passkey:@.@.1. Import the \
+             public key into the wallet:@.@[<v 2>     octez-client import \
+             public key %s unencrypted:%s@]@.@.2. Register it on the source's \
+             authenticator KT1 under the RESERVED NAME 'default' (the passkey \
+             signing path always looks up 'default'; any other name leaves the \
+             source unauthenticated for passkey transfers, and 'set keys for' \
+             REPLACES the entire keys list):@.@[<v 2>     octez-client set \
+             keys for <src> to default:%s@]@.@.3. Transfer authenticated by \
+             the passkey:@.@[<v 2>     octez-client transfer 1 from <src> to \
+             <dst> @,\
+            \                          --passkey-helper '%s' @,\
+            \                          --passkey-credential-id 0x%s@]@."
+            alias
+            credential_id_hex
+            public_key_b58
+            alias
+            public_key_b58
+            alias
+            helper_cmd
+            credential_id_hex
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
         "Replace the keys list of the source's authenticator contract by \
          calling its %set_keys entrypoint. The submitted Transaction is itself \
          authorised by the authenticator's view, so the caller must sign with \
@@ -2899,10 +3000,16 @@ let commands_rw () =
                %%set_keys rejects it (would leave the account unusable)."
           else Lwt.return_unit
         in
+        (* [get_public_key] (not [get_key]) so that aliases pointing at
+           passkey-only credentials — pk in the wallet, sk held by an
+           external authenticator (browser bridge, hardware token) and
+           never imported — resolve here. The admin op only ever
+           reads the registered key's [pk] for the Michelson literal;
+           there's no use of [sk] in this resolution path. *)
         let* keys =
           List.map_es
             (fun (key_name, pkh) ->
-              let* _, pk, _ = Client_keys.get_key cctxt pkh in
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
               return (key_name, pk))
             named_keys
         in
@@ -2947,7 +3054,10 @@ let commands_rw () =
            cctxt
          ->
         let open Lwt_result_syntax in
-        let* _, new_pk, _ = Client_keys.get_key cctxt new_pkh in
+        (* See the rationale on [set keys for]: only [pk] is used to
+           build the Michelson literal, so passkey-only aliases (no
+           [sk] in the wallet) must resolve here too. *)
+        let* _, new_pk = Client_keys.get_public_key cctxt new_pkh in
         let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
         validator_admin_call
           cctxt
