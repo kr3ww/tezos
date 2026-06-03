@@ -605,7 +605,7 @@ let verify_filtered_out_slots_absent dal_node_source dal_node_target tests_error
 
     When not provided, filter options default to no filtering. *)
 let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
-    ~stop ?(compress = false)
+    ~stop ?(compress = false) ?(check = true)
     ?(import_steps = [("single", (None, None, None, None, None, None))]) node
     dal_node =
   (* Create a fresh DAL node for all imports *)
@@ -666,7 +666,7 @@ let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
 
     let* () =
       Dal_node.snapshot_import
-        ~no_check:true
+        ~no_check:(not check)
         ~min_published_level:import_min
         ~max_published_level:import_max
         ?slots:slots_imp
