@@ -51,10 +51,14 @@ type cached_contract = Script.t * Script_ir_translator.ex_script
 
    This function consumes gas depending on the cache. If the contract is not
    in the cache, then the function also consumes the gas of [Contract.get_script]
-   and [Script_ir_translator.parse_script]. *)
+   and [Script_ir_translator.parse_script].
+
+   SA-V1 item 9 / C2b: accepts both originated [KT1...] addresses and
+   implicit [tz1.../tz2.../...] addresses with an installed authenticator
+   script; the cache keys uniformly via the contract's b58check string. *)
 val find :
   context ->
-  Contract_hash.t ->
+  Contract.t ->
   (context * identifier * cached_contract option) tzresult Lwt.t
 
 (** [update ctxt identifier unparsed_script ir_script size] refreshes the
@@ -65,13 +69,13 @@ val update : context -> identifier -> cached_contract -> int -> context tzresult
 (** [entries ctxt] returns the contracts in the cache as well as their
    respective size. The list is sorted by date of last modification:
    the least recently updated entry comes first. *)
-val entries : context -> (Contract_hash.t * int) list tzresult
+val entries : context -> (Contract.t * int) list tzresult
 
 (** [contract_rank ctxt contract] returns the number of contracts
     older than [contract] in the cache of [ctxt]. This function
     returns [None] if [contract] does not exist in the cache of
     [ctxt]. *)
-val contract_rank : context -> Contract_hash.t -> int option
+val contract_rank : context -> Contract.t -> int option
 
 (** [size ctxt] is an overapproximation of the cache size in
    memory (in bytes). *)

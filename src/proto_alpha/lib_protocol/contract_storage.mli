@@ -115,19 +115,38 @@ val get_counter :
   Implicit_account_repr.t ->
   Manager_counter_repr.t tzresult Lwt.t
 
+(** [get_script_code ctxt contract] returns [contract]'s installed Michelson
+    [code] (or native-kind tag), dispatching by address kind:
+
+    - [Implicit pkh]: reads [Storage.Authenticator.Code] keyed by
+      [Implicit_hash.of_pkh pkh] (SA-V1 item 9 / C2b). No
+      [Native_kind] variant on this branch.
+    - [Originated kt1]: reads [Storage.Contract.Code] / [Storage.Contract.Native]
+      as before. *)
 val get_script_code :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Contract_kind_repr.implementation_kind option) tzresult Lwt.t
 
+(** [get_script ctxt contract] returns [contract]'s installed Michelson script
+    (code + storage), dispatching by address kind:
+
+    - [Implicit pkh]: reads [Storage.Authenticator.{Code, Storage}] keyed
+      by [Implicit_hash.of_pkh pkh] (SA-V1 item 9 / C2b). Returns the
+      [Contract_kind_repr.Script] variant; never [Native].
+    - [Originated kt1]: reads [Storage.Contract.{Code, Storage,
+      Native}] as before, supporting both [Script] and [Native]
+      variants. *)
 val get_script :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Contract_kind_repr.originated_kind option) tzresult Lwt.t
 
+(** [get_storage ctxt contract] returns [contract]'s decoded Michelson
+    storage Micheline. Same dispatch rule as {!get_script}. *)
 val get_storage :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Script_repr.expr option) tzresult Lwt.t
 
 module Legacy_big_map_diff : sig

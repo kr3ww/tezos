@@ -759,7 +759,9 @@ let assert_sender_is_contract =
 
 let find_contract_from_cache ctxt contract_hash =
   let open Lwt_result_syntax in
-  let* ctxt, cache_key, script = Script_cache.find ctxt contract_hash in
+  let* ctxt, cache_key, script =
+    Script_cache.find ctxt (Contract.Originated contract_hash)
+  in
   match script with
   | None -> tzfail (Contract.Non_existing_contract (Originated contract_hash))
   | Some (script, script_ir) -> return (ctxt, (cache_key, script, script_ir))
@@ -2953,7 +2955,9 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
             liquidity_baking_subsidy
         in
         let* ctxt, cache_key, script =
-          Script_cache.find ctxt liquidity_baking_cpmm_contract_hash
+          Script_cache.find
+            ctxt
+            (Contract.Originated liquidity_baking_cpmm_contract_hash)
         in
         match script with
         | None ->

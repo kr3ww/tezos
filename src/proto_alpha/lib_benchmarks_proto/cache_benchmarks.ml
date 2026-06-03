@@ -103,7 +103,10 @@ end
 
 (* We can't produce a Script_cache.identifier without calling [Script_cache.find]. *)
 let identifier_of_contract (c : Contract_hash.t) : Cache.identifier =
-  let _, id, _ = Cache.find throwaway_context c |> assert_ok_lwt in
+  let _, id, _ =
+    Cache.find throwaway_context (Alpha_context.Contract.Originated c)
+    |> assert_ok_lwt
+  in
   id
 
 let contract_of_int i : Contract_hash.t =

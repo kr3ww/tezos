@@ -1864,16 +1864,20 @@ module Contract : sig
 
   (** Functions related to smart contracts. *)
 
+  (** [get_script_code], [get_script], [get_storage] dispatch by address
+      kind: for [Originated kt1] they read from [Storage.Contract] as
+      before; for [Implicit pkh] they read the per-account authenticator
+      script from [Storage.Authenticator] (SA-V1 item 9). The Implicit
+      branch is exercised by the authenticator's view dispatch and admin
+      Transactions; pre-SA-V1 callers passing [Originated kt1] are
+      unchanged behaviour-wise. *)
   val get_script_code :
-    context ->
-    Contract_hash.t ->
-    (context * Script.implementation option) tzresult Lwt.t
+    context -> t -> (context * Script.implementation option) tzresult Lwt.t
 
-  val get_script :
-    context -> Contract_hash.t -> (context * Script.t option) tzresult Lwt.t
+  val get_script : context -> t -> (context * Script.t option) tzresult Lwt.t
 
   val get_storage :
-    context -> Contract_hash.t -> (context * Script.expr option) tzresult Lwt.t
+    context -> t -> (context * Script.expr option) tzresult Lwt.t
 
   val used_storage_space : context -> t -> Z.t tzresult Lwt.t
 

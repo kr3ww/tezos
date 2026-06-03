@@ -1822,7 +1822,9 @@ module Scripts = struct
         let* ctxt = originate_dummy_contracts ctxt other_contracts in
         let extra_big_maps = Option.value ~default:[] extra_big_maps in
         let* ctxt = initialize_big_maps ctxt extra_big_maps in
-        let* ctxt, script_opt = Contract.get_script ctxt contract_hash in
+        let* ctxt, script_opt =
+          Contract.get_script ctxt (Contract.Originated contract_hash)
+        in
         let*? script =
           Option.fold
             ~some:Result_syntax.return
@@ -1920,7 +1922,9 @@ module Scripts = struct
         let* ctxt = originate_dummy_contracts ctxt other_contracts in
         let extra_big_maps = Option.value ~default:[] extra_big_maps in
         let* ctxt = initialize_big_maps ctxt extra_big_maps in
-        let* ctxt, script_opt = Contract.get_script ctxt contract_hash in
+        let* ctxt, script_opt =
+          Contract.get_script ctxt (Contract.Originated contract_hash)
+        in
         let*? script =
           Option.fold
             ~some:Result_syntax.return
@@ -2570,7 +2574,9 @@ module Contract = struct
       S.get_storage_normalized
       (fun ctxt contract () unparsing_mode ->
         get_contract contract @@ fun contract ->
-        let* ctxt, script = Contract.get_script ctxt contract in
+        let* ctxt, script =
+          Contract.get_script ctxt (Contract.Originated contract)
+        in
         match script with
         | None -> return_none
         | Some script ->
@@ -2594,7 +2600,9 @@ module Contract = struct
       S.get_script_normalized
       (fun ctxt contract () (unparsing_mode, normalize_types) ->
         get_contract contract @@ fun contract ->
-        let* ctxt, script = Contract.get_script ctxt contract in
+        let* ctxt, script =
+          Contract.get_script ctxt (Contract.Originated contract)
+        in
         let parse_and_unparse ctxt script =
           let ctxt = Gas.set_unlimited ctxt in
           let+ script, _ctxt =
@@ -2650,7 +2658,9 @@ module Contract = struct
       S.all_ticket_balances
       (fun ctxt contract () () ->
         get_contract contract @@ fun contract ->
-        let* ctxt, script = Contract.get_script ctxt contract in
+        let* ctxt, script =
+          Contract.get_script ctxt (Contract.Originated contract)
+        in
         match script with
         | None -> return_none
         | Some script ->

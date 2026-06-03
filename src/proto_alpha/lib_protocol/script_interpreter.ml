@@ -474,7 +474,7 @@ module Raw = struct
       | Contract (Implicit _) | Sc_rollup _ | Zk_rollup _ ->
           (return_none [@ocaml.tailcall]) ctxt
       | Contract (Originated contract_hash as c) -> (
-          let* ctxt, script_opt = Contract.get_script ctxt contract_hash in
+          let* ctxt, script_opt = Contract.get_script ctxt c in
           match script_opt with
           | None -> (return_none [@ocaml.tailcall]) ctxt
           | Some script -> (

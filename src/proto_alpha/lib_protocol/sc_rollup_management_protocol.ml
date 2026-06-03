@@ -94,7 +94,9 @@ let internal_untyped_transaction ctxt
   let open Lwt_result_syntax in
   let* Script_ir_translator.Ex_script (Script {arg_type; entrypoints; _}), ctxt
       =
-    let* ctxt, _cache_key, cached = Script_cache.find ctxt destination in
+    let* ctxt, _cache_key, cached =
+      Script_cache.find ctxt (Contract.Originated destination)
+    in
     match cached with
     | Some (_script, ex_script) -> return (ex_script, ctxt)
     | None -> tzfail Sc_rollup_invalid_destination

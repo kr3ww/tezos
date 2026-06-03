@@ -570,42 +570,77 @@ let increment_counter c manager =
     contract
     (Manager_counter_repr.succ contract_counter)
 
-let get_script_code c contract_hash =
+let get_script_code c contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* c, code = Storage.Contract.Code.find c contract in
-  match code with
-  | Some code -> return (c, Some (Contract_kind_repr.Script_code code))
-  | None -> (
-      let* c, native_kind = Storage.Contract.Native.find c contract in
-      match native_kind with
-      | None -> return (c, None)
-      | Some native_kind ->
-          return (c, Some (Contract_kind_repr.Native_kind native_kind)))
+  match contract with
+  | Contract_repr.Implicit pkh ->
+      (* Implicit-attached authenticator scripts (SA-V1 item 9): code
+         lives in [Storage.Authenticator.Code] keyed by [Implicit_hash.t].
+         No native-kind variant on this branch. *)
+      let key = Implicit_hash.of_implicit_account pkh in
+      let* c, code = Storage.Authenticator.Code.find c key in
+      return (c, Option.map (fun e -> Contract_kind_repr.Script_code e) code)
+  | Contract_repr.Originated _ -> (
+      let* c, code = Storage.Contract.Code.find c contract in
+      match code with
+      | Some code -> return (c, Some (Contract_kind_repr.Script_code code))
+      | None -> (
+          let* c, native_kind = Storage.Contract.Native.find c contract in
+          match native_kind with
+          | None -> return (c, None)
+          | Some native_kind ->
+              return (c, Some (Contract_kind_repr.Native_kind native_kind))))
 
-let get_script c contract_hash =
+let get_script c contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* c, code = Storage.Contract.Code.find c contract in
-  let* c, storage = Storage.Contract.Storage.find c contract in
-  match (code, storage) with
-  | None, None -> return (c, None)
-  | Some code, Some storage ->
-      return (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
-  | None, Some storage -> (
-      let* c, native_kind = Storage.Contract.Native.find c contract in
-      match native_kind with
-      | None -> return (c, None)
-      | Some native_kind ->
+  match contract with
+  | Contract_repr.Implicit pkh -> (
+      (* Implicit-attached authenticator: code+storage live in
+         [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_hash.t]
+         (SA-V1 item 9 / C2b). *)
+      let key = Implicit_hash.of_implicit_account pkh in
+      let* c, code = Storage.Authenticator.Code.find c key in
+      let* c, storage = Storage.Authenticator.Storage.find c key in
+      match (code, storage) with
+      | None, None -> return (c, None)
+      | Some code, Some storage ->
           return
-            (c, Some (Contract_kind_repr.Native {kind = native_kind; storage})))
-  (* A contract without storage is an illformed contract. *)
-  | Some _, None -> failwith "get_script"
+            (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
+      | Some _, None | None, Some _ ->
+          (* Storage.Authenticator entries are written together by
+             [Authenticator_origination.originate]; a half-populated state
+             would mean an install was rolled back partially, which the
+             single-shot [install_at_implicit] sequence does not produce. *)
+          failwith "get_script: inconsistent Storage.Authenticator state")
+  | Contract_repr.Originated _ -> (
+      let* c, code = Storage.Contract.Code.find c contract in
+      let* c, storage = Storage.Contract.Storage.find c contract in
+      match (code, storage) with
+      | None, None -> return (c, None)
+      | Some code, Some storage ->
+          return
+            (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
+      | None, Some storage -> (
+          let* c, native_kind = Storage.Contract.Native.find c contract in
+          match native_kind with
+          | None -> return (c, None)
+          | Some native_kind ->
+              return
+                ( c,
+                  Some (Contract_kind_repr.Native {kind = native_kind; storage})
+                ))
+      (* An originated contract without storage is illformed. *)
+      | Some _, None -> failwith "get_script")
 
-let get_storage ctxt contract_hash =
+let get_storage ctxt contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* result = Storage.Contract.Storage.find ctxt contract in
+  let* result =
+    match contract with
+    | Contract_repr.Implicit pkh ->
+        let key = Implicit_hash.of_implicit_account pkh in
+        Storage.Authenticator.Storage.find ctxt key
+    | Contract_repr.Originated _ -> Storage.Contract.Storage.find ctxt contract
+  in
   match result with
   | ctxt, None -> return (ctxt, None)
   | ctxt, Some storage ->

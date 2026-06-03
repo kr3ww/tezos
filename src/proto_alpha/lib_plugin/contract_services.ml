@@ -371,7 +371,9 @@ module S = struct
 
     let single_sapling_get_id ctxt contract_id =
       let open Lwt_result_syntax in
-      let* ctxt, script = Contract.get_script ctxt contract_id in
+      let* ctxt, script =
+        Contract.get_script ctxt (Contract.Originated contract_id)
+      in
       match script with
       | None -> return (None, ctxt)
       | Some script ->
@@ -807,7 +809,7 @@ let register () =
           let+ counter = Contract.get_counter ctxt mgr in
           Some counter) ;
   register_originated_opt_field ~chunked:true S.script (fun c v ->
-      let* _, v = Contract.get_script c v in
+      let* _, v = Contract.get_script c (Contract.Originated v) in
       match v with
       | None -> return_none
       | Some (Script.Native {kind; storage}) ->
@@ -815,7 +817,9 @@ let register () =
           return_some s
       | Some (Script.Script s) -> return_some s) ;
   register_originated_opt_field ~chunked:true S.storage (fun ctxt contract ->
-      let* ctxt, script = Contract.get_script ctxt contract in
+      let* ctxt, script =
+        Contract.get_script ctxt (Contract.Originated contract)
+      in
       match script with
       | None -> return_none
       | Some script ->
@@ -905,7 +909,9 @@ let register () =
       match (contract : Contract.t) with
       | Implicit _ -> return_none
       | Originated contract -> (
-          let* ctxt, script = Contract.get_script ctxt contract in
+          let* ctxt, script =
+            Contract.get_script ctxt (Contract.Originated contract)
+          in
           let key_type_node = Micheline.root key_type in
           let*? Ex_comparable_ty key_type, ctxt =
             Script_ir_translator.parse_comparable_ty ctxt key_type_node
@@ -965,7 +971,9 @@ let register () =
             revealed = Some revealed;
           }
       | Originated contract -> (
-          let* ctxt, script = Contract.get_script ctxt contract in
+          let* ctxt, script =
+            Contract.get_script ctxt (Contract.Originated contract)
+          in
           match script with
           | None | Some (Native _) ->
               return

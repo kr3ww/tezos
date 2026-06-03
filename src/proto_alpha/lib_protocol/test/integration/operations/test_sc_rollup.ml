@@ -442,7 +442,9 @@ let verify_execute_outbox_message_operations ctxt rollup ~loc ~operations
         (* Load the arg-type and entrypoints of the destination script. *)
         let* ( Script_ir_translator.Ex_script (Script {arg_type; entrypoints; _}),
                ctxt ) =
-          let*@ ctxt, _cache_key, cached = Script_cache.find ctxt destination in
+          let*@ ctxt, _cache_key, cached =
+            Script_cache.find ctxt (Contract.Originated destination)
+          in
           match cached with
           | Some (_script, ex_script) -> return (ex_script, ctxt)
           | None -> failwith "Could not load script at %s" loc

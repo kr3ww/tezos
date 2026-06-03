@@ -4899,7 +4899,9 @@ and parse_originated_contract_parameter_type :
     (context * ex_parameter_ty_and_entrypoints option) tzresult Lwt.t =
  fun ~stack_depth ctxt contract_hash ->
   let open Lwt_result_syntax in
-  let* ctxt, code = Contract.get_script_code ctxt contract_hash in
+  let* ctxt, code =
+    Contract.get_script_code ctxt (Contract.Originated contract_hash)
+  in
   match code with
   | None -> return (ctxt, None)
   | Some (Script_code code) ->
