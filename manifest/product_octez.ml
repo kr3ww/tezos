@@ -903,12 +903,82 @@ let octez_libcrux_ml_dsa =
           ];
         ]
 
+let octez_rust_lean_multisig =
+  public_lib
+    "octez-rust-lean-multisig"
+    ~internal_name:"octez_rust_lean_multisig"
+    ~path:"src/rust_lean_multisig/src"
+    ~opam:"octez-rust-lean-multisig"
+    ~synopsis:
+      "Rust foreign archive for leanMultisig (XMSS + recursive aggregation)"
+    ~foreign_archives:["octez_rust_lean_multisig"]
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dune:
+      Dune.
+        [
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_rust_lean_multisig.a";
+              S "dlloctez_rust_lean_multisig.so";
+            ];
+            [
+              S "deps";
+              [S "glob_files"; S "*.rs"];
+              [S "file"; S "../Cargo.toml"];
+              [S "file"; S "../Cargo.lock"];
+              [S "file"; S "../../../rust-toolchain"];
+              [S "source_tree"; S "../.cargo"];
+              [S "source_tree"; S "../encoding"];
+              [S "source_tree"; S "../../../vendors/leanMultisig"];
+            ];
+            [
+              S "action";
+              [
+                S "progn";
+                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [
+                  S "run";
+                  S "sh";
+                  S "-c";
+                  S
+                    "mv ../target/release/liboctez_rust_lean_multisig.so \
+                     ./dlloctez_rust_lean_multisig.so 2> /dev/null || mv \
+                     ../target/release/liboctez_rust_lean_multisig.dylib \
+                     ./dlloctez_rust_lean_multisig.so";
+                ];
+                [
+                  S "run";
+                  S "mv";
+                  S "../target/release/liboctez_rust_lean_multisig.a";
+                  S "liboctez_rust_lean_multisig.a";
+                ];
+              ];
+            ];
+          ];
+        ]
+
 let octez_ml_dsa =
   public_lib
     "octez-ml-dsa"
     ~path:"src/lib_ml_dsa"
     ~synopsis:"ML-DSA-44 signature scheme"
     ~deps:[octez_libcrux_ml_dsa]
+
+let octez_lean_multisig =
+  public_lib
+    "octez-lean-multisig"
+    ~path:"src/lib_lean_multisig"
+    ~synopsis:"Idiomatic OCaml wrapper around the leanMultisig FFI"
+    ~deps:[octez_rust_lean_multisig]
+
+let _octez_lean_multisig_tests =
+  tezt
+    ["test_lean_multisig"]
+    ~path:"src/lib_lean_multisig/test"
+    ~opam:"octez-libs"
+    ~deps:[octez_lean_multisig |> open_; alcotezt]
 
 let octez_crypto =
   octez_lib
@@ -924,6 +994,7 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
+        octez_lean_multisig;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;
@@ -5559,6 +5630,20 @@ let _octez_libcrux_ml_dsa_tests =
         octez_stdlib_unix |> open_;
         alcotezt;
         octez_ml_dsa;
+      ]
+
+let _octez_rust_lean_multisig_tests =
+  tezt
+    ["test_main"; "test_bindings"]
+    ~path:"src/rust_lean_multisig/test"
+    ~opam:"octez-rust-lean-multisig-test"
+    ~synopsis:"Tests for the leanMultisig FFI bindings"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        alcotezt;
+        octez_rust_lean_multisig;
       ]
 
 let octez_layer2_store =

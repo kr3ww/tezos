@@ -1,0 +1,475 @@
+#![cfg_attr(not(test), allow(unused_crate_dependencies))]
+use backend::*;
+use lean_prover::SNARK_DOMAIN_SEP;
+use lean_prover::prove_execution::prove_execution;
+use lean_prover::verify_execution::ProofVerificationDetails;
+use lean_prover::verify_execution::verify_execution;
+use lean_vm::*;
+use tracing::instrument;
+use utils::{build_prover_state, get_poseidon16, poseidon_compress_slice, poseidon16_compress_pair};
+use xmss::{LOG_LIFETIME, MESSAGE_LEN_FE, SIG_SIZE_FE, XmssPublicKey, XmssSignature, slot_to_field_elements};
+
+/// Size of the per-signature blob fed into the VM as the `xmss_signature` hint:
+/// the on-wire signature (`SIG_SIZE_FE`) plus the 8 Merkle-direction nibbles
+/// derived from `slot` by `compute_merkle_chunks_for_slot`. Kept here rather
+/// than in `xmss` since the chunks are a VM-only precomputation.
+pub const SIG_HINT_SIZE_FE: usize = SIG_SIZE_FE + N_MERKLE_CHUNKS_FOR_SLOT;
+
+/// Stride of one (pubkey, message) pair in the VM's `pairs` buffer.
+/// The layout is `pk (DIGEST_LEN) | msg (MESSAGE_LEN_FE) | zero pad`,
+/// rounded up to the next multiple of `DIGEST_LEN` so the buffer stays
+/// chunk-aligned and the existing `slice_hash_*` helpers can absorb it
+/// without a special-case length.
+pub const PAIR_STRIDE_FE: usize = 24;
+const _: () = assert!(PAIR_STRIDE_FE >= DIGEST_LEN + MESSAGE_LEN_FE && PAIR_STRIDE_FE % DIGEST_LEN == 0);
+
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+use crate::compilation::bytecode_reduction_sumcheck_proof_size;
+pub use crate::compilation::{get_aggregation_bytecode, init_aggregation_bytecode};
+
+pub mod benchmark;
+mod compilation;
+
+const MERKLE_LEVELS_PER_CHUNK_FOR_SLOT: usize = 4;
+const N_MERKLE_CHUNKS_FOR_SLOT: usize = LOG_LIFETIME / MERKLE_LEVELS_PER_CHUNK_FOR_SLOT;
+
+// preamble memory layout: see `build_preamble_memory` in utils.py
+pub const ZERO_VEC_LEN: usize = 16;
+pub const NUM_REPEATED_ONES: usize = 32;
+pub const PREAMBLE_MEMORY_LEN: usize = ZERO_VEC_LEN + DIGEST_LEN + DIMENSION + NUM_REPEATED_ONES;
+
+#[derive(Debug, Clone)]
+pub struct AggregationTopology {
+    pub raw_xmss: usize,
+    pub children: Vec<AggregationTopology>,
+    pub log_inv_rate: usize,
+}
+
+pub(crate) fn count_signers(topology: &AggregationTopology, overlap: usize) -> usize {
+    let child_count: usize = topology.children.iter().map(|c| count_signers(c, overlap)).sum();
+    let n_overlaps = topology.children.len().saturating_sub(1);
+    topology.raw_xmss + child_count - overlap * n_overlaps
+}
+
+/// Hash of the list of (pubkey, message) pairs, in the same memory layout
+/// the VM reads (stride `PAIR_STRIDE_FE`, with the trailing slots zero).
+/// The verifier and the prover must agree on this hash for the aggregate
+/// to verify.
+pub fn hash_pairs(pairs: &[(XmssPublicKey, [F; MESSAGE_LEN_FE])]) -> [F; DIGEST_LEN] {
+    let mut flat: Vec<F> = Vec::with_capacity(pairs.len() * PAIR_STRIDE_FE);
+    for (pk, msg) in pairs {
+        flat.extend_from_slice(&pk.merkle_root);
+        flat.extend_from_slice(msg);
+        flat.extend(std::iter::repeat_n(
+            F::ZERO,
+            PAIR_STRIDE_FE - DIGEST_LEN - MESSAGE_LEN_FE,
+        ));
+    }
+    poseidon_compress_slice(&flat, true)
+}
+
+fn compute_merkle_chunks_for_slot(slot: u32) -> Vec<F> {
+    let mut chunks = Vec::with_capacity(N_MERKLE_CHUNKS_FOR_SLOT);
+    for chunk_idx in 0..N_MERKLE_CHUNKS_FOR_SLOT {
+        let mut nibble_val: usize = 0;
+        for bit in 0..4 {
+            let level = chunk_idx * 4 + bit;
+            let is_left = (((slot as u64) >> level) & 1) == 0;
+            if is_left {
+                nibble_val |= 1 << bit;
+            }
+        }
+        chunks.push(F::from_usize(nibble_val));
+    }
+    chunks
+}
+
+/// Builds the (padded) public-input data buffer that ends up being hashed.
+/// `pairs_hash` commits to the entire ordered (pubkey, message) list, so the
+/// message no longer appears separately in the public input.
+fn build_input_data(
+    n_sigs: usize,
+    pairs_hash: &[F; DIGEST_LEN],
+    bytecode_claim_output: &[F],
+    bytecode_hash: &[F; DIGEST_LEN],
+) -> Vec<F> {
+    let mut data = vec![];
+    data.push(F::from_usize(n_sigs));
+    data.extend_from_slice(pairs_hash);
+    data.extend_from_slice(bytecode_claim_output);
+    // Pad the bytecode claim itself up to DIGEST_LEN
+    let claim_padding = bytecode_claim_output.len().next_multiple_of(DIGEST_LEN) - bytecode_claim_output.len();
+    data.extend(std::iter::repeat_n(F::ZERO, claim_padding));
+    data.extend_from_slice(&poseidon16_compress_pair(bytecode_hash, &SNARK_DOMAIN_SEP));
+    // Round the whole buffer up to DIGEST_LEN so `slice_hash_with_iv` can absorb it chunk by chunk.
+    data.resize(data.len().next_multiple_of(DIGEST_LEN), F::ZERO);
+    data
+}
+
+pub(crate) fn hash_input_data(data: &[F]) -> [F; DIGEST_LEN] {
+    assert_eq!(data.len() % DIGEST_LEN, 0);
+    poseidon_compress_slice(data, true)
+}
+
+fn encode_xmss_signature(sig: &XmssSignature) -> Vec<F> {
+    let mut data = vec![];
+    data.extend(sig.wots_signature.randomness.to_vec());
+    data.extend(sig.wots_signature.chain_tips.iter().flat_map(|digest| digest.to_vec()));
+    for neighbor in &sig.merkle_proof {
+        data.extend(neighbor.to_vec());
+    }
+    let [slot_lo, slot_hi] = slot_to_field_elements(sig.slot);
+    data.push(slot_lo);
+    data.push(slot_hi);
+    data.extend(compute_merkle_chunks_for_slot(sig.slot));
+    assert_eq!(data.len(), SIG_HINT_SIZE_FE);
+    data
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AggregatedXMSS {
+    pub proof: Proof<F>,
+    pub bytecode_point: Option<MultilinearPoint<EF>>,
+    // benchmark / debug purpose
+    #[serde(skip, default)]
+    pub metadata: Option<ExecutionMetadata>,
+}
+
+impl AggregatedXMSS {
+    pub fn serialize(&self) -> Vec<u8> {
+        let encoded = postcard::to_allocvec(self).expect("postcard serialization failed");
+        lz4_flex::compress_prepend_size(&encoded)
+    }
+
+    pub fn deserialize(bytes: &[u8]) -> Option<Self> {
+        let decompressed = lz4_flex::decompress_size_prepended(bytes).ok()?;
+        postcard::from_bytes(&decompressed).ok()
+    }
+
+    pub(crate) fn input_data(&self, pairs: &[(XmssPublicKey, [F; MESSAGE_LEN_FE])]) -> Vec<F> {
+        let bytecode = get_aggregation_bytecode();
+        let bytecode_point_n_vars = bytecode.log_size() + log2_ceil_usize(N_INSTRUCTION_COLUMNS);
+        let bytecode_claim_size = (bytecode_point_n_vars + 1) * DIMENSION;
+
+        let bytecode_claim_output = match &self.bytecode_point {
+            Some(point) => {
+                let value = bytecode.instructions_multilinear.evaluate(point);
+                let mut ef_claim: Vec<EF> = point.0.clone();
+                ef_claim.push(value);
+                flatten_scalars_to_base::<F, EF>(&ef_claim)
+            }
+            None => {
+                let mut claim = vec![F::ZERO; bytecode_claim_size];
+                claim[bytecode_point_n_vars * DIMENSION] = bytecode.instructions_multilinear[0];
+                claim
+            }
+        };
+        assert_eq!(bytecode_claim_output.len(), bytecode_claim_size);
+
+        let pairs_hash = hash_pairs(pairs);
+
+        build_input_data(pairs.len(), &pairs_hash, &bytecode_claim_output, &bytecode.hash)
+    }
+
+    /// The 1-digest public input that the verifier passes to `verify_execution`.
+    pub fn public_input_hash(&self, pairs: &[(XmssPublicKey, [F; MESSAGE_LEN_FE])]) -> Vec<F> {
+        hash_input_data(&self.input_data(pairs)).to_vec()
+    }
+}
+
+pub fn xmss_verify_aggregation(
+    pairs: &[(XmssPublicKey, [F; MESSAGE_LEN_FE])],
+    agg_sig: &AggregatedXMSS,
+) -> Result<ProofVerificationDetails, ProofError> {
+    if !pairs.is_sorted() {
+        return Err(ProofError::InvalidProof);
+    }
+    let public_input = agg_sig.public_input_hash(pairs);
+    let bytecode = get_aggregation_bytecode();
+    verify_execution(bytecode, &public_input, agg_sig.proof.clone()).map(|(details, _)| details)
+}
+
+/// panics if one of the sub-proof (children) is invalid
+#[instrument(skip_all)]
+pub fn xmss_aggregate(
+    children: &[(&[(XmssPublicKey, [F; MESSAGE_LEN_FE])], AggregatedXMSS)],
+    mut raw_xmss: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE], XmssSignature)>,
+    log_inv_rate: usize,
+) -> (Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])>, AggregatedXMSS) {
+    // Sort by (pubkey, message) so duplicates land adjacent for `dedup_by`.
+    raw_xmss.sort_by(|(pk_a, msg_a, _), (pk_b, msg_b, _)| pk_a.cmp(pk_b).then_with(|| msg_a.cmp(msg_b)));
+    raw_xmss.dedup_by(|(pk_a, msg_a, _), (pk_b, msg_b, _)| pk_a.merkle_root == pk_b.merkle_root && msg_a == msg_b);
+
+    let n_recursions = children.len();
+    let raw_count = raw_xmss.len();
+    let whir_config = lean_prover::default_whir_config(log_inv_rate);
+
+    let bytecode = get_aggregation_bytecode();
+    let bytecode_point_n_vars = bytecode.log_size() + log2_ceil_usize(N_INSTRUCTION_COLUMNS);
+    let bytecode_claim_size = (bytecode_point_n_vars + 1) * DIMENSION;
+
+    // Build global_pairs as sorted deduplicated union of (pubkey, message).
+    let mut global_pairs: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])> =
+        raw_xmss.iter().map(|(pk, msg, _)| (pk.clone(), *msg)).collect();
+    for (child_pairs, _) in children.iter() {
+        assert!(
+            child_pairs.is_sorted(),
+            "child pairs must be sorted by (pubkey, message)"
+        );
+        global_pairs.extend_from_slice(child_pairs);
+    }
+    global_pairs.sort();
+    global_pairs.dedup();
+    let n_sigs = global_pairs.len();
+
+    // Verify child proofs
+    let mut child_input_data = vec![];
+    let mut child_input_hashes = vec![];
+    let mut child_bytecode_evals = vec![];
+    let mut child_raw_proofs = vec![];
+    for (child_pairs, child) in children {
+        let input_data = child.input_data(child_pairs);
+        let input_data_hash = hash_input_data(&input_data);
+        let (verif, raw_proof) = verify_execution(bytecode, &input_data_hash, child.proof.clone()).unwrap();
+        child_bytecode_evals.push(verif.bytecode_evaluation);
+        child_input_data.push(input_data);
+        child_input_hashes.push(input_data_hash);
+        child_raw_proofs.push(raw_proof);
+    }
+
+    // Bytecode sumcheck reduction
+    let (bytecode_claim_output, bytecode_point, final_sumcheck_transcript) = if n_recursions > 0 {
+        let bytecode_claim_offset = 1 + DIGEST_LEN;
+        let mut claims = vec![];
+        for (i, _child) in children.iter().enumerate() {
+            let first_claim = extract_bytecode_claim_from_input_data(
+                &child_input_data[i][bytecode_claim_offset..],
+                bytecode_point_n_vars,
+            );
+            claims.push(first_claim);
+            claims.push(child_bytecode_evals[i].clone());
+        }
+
+        let claims_hash = hash_bytecode_claims(&claims);
+
+        let mut reduction_prover = build_prover_state();
+        reduction_prover.add_base_scalars(&claims_hash);
+        let alpha: EF = reduction_prover.sample();
+
+        let n_claims = claims.len();
+        let alpha_powers: Vec<EF> = alpha.powers().take(n_claims).collect();
+
+        let weights_packed = claims
+            .par_iter()
+            .zip(&alpha_powers)
+            .map(|(eval, &alpha_i)| eval_eq_packed_scaled(&eval.point.0, alpha_i))
+            .reduce_with(|mut acc, eq_i| {
+                acc.par_iter_mut().zip(&eq_i).for_each(|(w, e)| *w += *e);
+                acc
+            })
+            .unwrap();
+
+        let claimed_sum: EF = dot_product(claims.iter().map(|c| c.value), alpha_powers.iter().copied());
+
+        let witness =
+            MleGroupOwned::ExtensionPacked(vec![bytecode.instructions_multilinear_packed.clone(), weights_packed]);
+
+        let (challenges, final_evals, _) = sumcheck_prove::<EF, _, _>(
+            witness,
+            &ProductComputation {},
+            &vec![],
+            None,
+            &mut reduction_prover,
+            claimed_sum,
+            false,
+        );
+
+        let reduced_point = challenges;
+        let reduced_value = final_evals[0];
+
+        let mut ef_claim: Vec<EF> = reduced_point.0.clone();
+        ef_claim.push(reduced_value);
+        let claim_output = flatten_scalars_to_base::<F, EF>(&ef_claim);
+        assert_eq!(claim_output.len(), bytecode_claim_size);
+
+        let final_sumcheck_proof = {
+            // Recover the transcript of the final sumcheck (for bytecode claim reduction)
+            let mut vs = VerifierState::<EF, _>::new(reduction_prover.into_proof(), get_poseidon16().clone()).unwrap();
+            vs.next_base_scalars_vec(claims_hash.len()).unwrap();
+            let _: EF = vs.sample();
+            sumcheck_verify(&mut vs, bytecode_point_n_vars, 2, claimed_sum, None).unwrap();
+            vs.into_raw_proof().transcript
+        };
+        assert_eq!(
+            final_sumcheck_proof.len(),
+            bytecode_reduction_sumcheck_proof_size(bytecode_point_n_vars),
+            "bytecode claim-reduction sumcheck transcript length disagrees with the formula",
+        );
+
+        (claim_output, Some(reduced_point), final_sumcheck_proof)
+    } else {
+        let mut claim_output = vec![F::ZERO; bytecode_claim_size];
+        claim_output[bytecode_point_n_vars * DIMENSION] = bytecode.instructions_multilinear[0];
+        (claim_output, None, vec![])
+    };
+
+    let pairs_hash = hash_pairs(&global_pairs);
+    let pub_input_data = build_input_data(n_sigs, &pairs_hash, &bytecode_claim_output, &bytecode.hash);
+    let public_input = hash_input_data(&pub_input_data).to_vec();
+
+    // Track which (pubkey, message) pairs from `global_pairs` have already
+    // been claimed (either by a raw signature or by an earlier child).
+    // Re-occurrences across children overflow into `dup_pairs`, matching the
+    // existing `dup_pub_keys` overflow pattern.
+    let mut claimed: HashSet<(XmssPublicKey, [F; MESSAGE_LEN_FE])> = HashSet::new();
+    let mut dup_pairs: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])> = Vec::new();
+
+    let xmss_signatures: Vec<Vec<F>> = raw_xmss.iter().map(|(_, _, sig)| encode_xmss_signature(sig)).collect();
+
+    // Raw XMSS indices.
+    let raw_indices: Vec<F> = raw_xmss
+        .iter()
+        .map(|(pk, msg, _)| {
+            let key = (pk.clone(), *msg);
+            let pos = global_pairs.binary_search(&key).unwrap();
+            claimed.insert(key);
+            F::from_usize(pos)
+        })
+        .collect();
+
+    let mut sub_indices_blobs = Vec::with_capacity(n_recursions);
+    let mut bytecode_value_hint_blobs = Vec::with_capacity(n_recursions);
+    let mut inner_bytecode_claim_blobs = Vec::with_capacity(n_recursions);
+    let mut proof_transcript_blobs = Vec::with_capacity(n_recursions);
+
+    let claim_offset_in_input = 1 + DIGEST_LEN;
+    let claim_size_padded = bytecode_claim_size.next_multiple_of(DIGEST_LEN);
+
+    // Sources 1..n_recursions: recursive children
+    for (i, (child_pairs, _)) in children.iter().enumerate() {
+        // sub_indices: [n_sub, idx_0, idx_1, ...] into global_pairs + dup_pairs
+        let mut sub_indices = vec![F::from_usize(child_pairs.len())];
+        for pair in *child_pairs {
+            if claimed.insert(pair.clone()) {
+                let pos = global_pairs.binary_search(pair).unwrap();
+                sub_indices.push(F::from_usize(pos));
+            } else {
+                sub_indices.push(F::from_usize(n_sigs + dup_pairs.len()));
+                dup_pairs.push(pair.clone());
+            }
+        }
+        sub_indices_blobs.push(sub_indices);
+
+        bytecode_value_hint_blobs.push(child_bytecode_evals[i].value.as_basis_coefficients_slice().to_vec());
+
+        inner_bytecode_claim_blobs.push(child_input_data[i][claim_offset_in_input..][..claim_size_padded].to_vec());
+
+        // Transcript minus Merkle data;
+        proof_transcript_blobs.push(child_raw_proofs[i].transcript.clone());
+    }
+
+    let n_dup = dup_pairs.len();
+
+    // Pack each (pubkey, message) into PAIR_STRIDE_FE field elements, with
+    // trailing zero padding so the VM can index the buffer with a constant
+    // stride and the existing hash helpers stay chunk-aligned.
+    let mut pairs_blob: Vec<F> = Vec::with_capacity((n_sigs + n_dup) * PAIR_STRIDE_FE);
+    let pad_per_pair = PAIR_STRIDE_FE - DIGEST_LEN - MESSAGE_LEN_FE;
+    let push_pair = |buf: &mut Vec<F>, (pk, msg): &(XmssPublicKey, [F; MESSAGE_LEN_FE])| {
+        buf.extend_from_slice(&pk.merkle_root);
+        buf.extend_from_slice(msg);
+        buf.extend(std::iter::repeat_n(F::ZERO, pad_per_pair));
+    };
+    for pair in &global_pairs {
+        push_pair(&mut pairs_blob, pair);
+    }
+    for pair in &dup_pairs {
+        push_pair(&mut pairs_blob, pair);
+    }
+
+    let (merkle_leaf_blobs, merkle_path_blobs): (Vec<Vec<F>>, Vec<Vec<F>>) = child_raw_proofs
+        .iter()
+        .flat_map(|p| p.merkle_openings.iter())
+        .map(|o| {
+            let leaf = o.leaf_data.clone();
+            let path: Vec<F> = o.path.iter().flat_map(|d| d.iter().copied()).collect();
+            (leaf, path)
+        })
+        .unzip();
+
+    let aggregate_sizes: Vec<F> = sub_indices_blobs.iter().map(|b| F::from_usize(b.len())).collect();
+
+    let mut hints: HashMap<String, Vec<Vec<F>>> = HashMap::new();
+    hints.insert("input_data".to_string(), vec![pub_input_data]);
+    // [n_recursions, n_dup, pairs_len, n_raw_xmss]
+    hints.insert(
+        "meta".to_string(),
+        vec![vec![
+            F::from_usize(n_recursions),
+            F::from_usize(n_dup),
+            F::from_usize(pairs_blob.len()),
+            F::from_usize(raw_count),
+        ]],
+    );
+    hints.insert("pairs".to_string(), vec![pairs_blob]);
+    hints.insert("raw_indices".to_string(), vec![raw_indices]);
+    let fast_path = n_recursions == 1 && raw_count == 0 && dup_pairs.is_empty();
+    let sub_indices_for_hints = if fast_path { Vec::new() } else { sub_indices_blobs };
+    hints.insert("sub_indices".to_string(), sub_indices_for_hints);
+    hints.insert("bytecode_value_hint".to_string(), bytecode_value_hint_blobs);
+    hints.insert("inner_bytecode_claim".to_string(), inner_bytecode_claim_blobs);
+    hints.insert(
+        "proof_transcript_size".to_string(),
+        proof_transcript_blobs
+            .iter()
+            .map(|b| vec![F::from_usize(b.len())])
+            .collect(),
+    );
+    hints.insert("proof_transcript".to_string(), proof_transcript_blobs);
+    hints.insert("xmss_signature".to_string(), xmss_signatures);
+    hints.insert("merkle_leaf".to_string(), merkle_leaf_blobs);
+    hints.insert("merkle_path".to_string(), merkle_path_blobs);
+    hints.insert("aggregate_sizes".to_string(), vec![aggregate_sizes]);
+    if n_recursions > 0 {
+        hints.insert("bytecode_sumcheck_proof".to_string(), vec![final_sumcheck_transcript]);
+    }
+
+    let witness = ExecutionWitness {
+        preamble_memory_len: PREAMBLE_MEMORY_LEN,
+        hints,
+    };
+    let execution_proof = prove_execution(bytecode, &public_input, &witness, &whir_config, false);
+
+    (
+        global_pairs,
+        AggregatedXMSS {
+            proof: execution_proof.proof,
+            bytecode_point,
+            metadata: Some(execution_proof.metadata),
+        },
+    )
+}
+
+pub fn extract_bytecode_claim_from_input_data(public_input: &[F], bytecode_point_n_vars: usize) -> Evaluation<EF> {
+    let claim_size = (bytecode_point_n_vars + 1) * DIMENSION;
+    let packed = pack_scalars_to_extension(&public_input[..claim_size]);
+    let point = MultilinearPoint(packed[..bytecode_point_n_vars].to_vec());
+    let value = packed[bytecode_point_n_vars];
+    Evaluation::new(point, value)
+}
+
+pub fn hash_bytecode_claims(claims: &[Evaluation<EF>]) -> [F; DIGEST_LEN] {
+    let mut running_hash = [F::ZERO; DIGEST_LEN];
+    for eval in claims {
+        let mut ef_data: Vec<EF> = eval.point.0.clone();
+        ef_data.push(eval.value);
+        let mut data = flatten_scalars_to_base::<F, EF>(&ef_data);
+        data.resize(data.len().next_multiple_of(DIGEST_LEN), F::ZERO);
+
+        let claim_hash = poseidon_compress_slice(&data, false);
+        running_hash = poseidon16_compress_pair(&running_hash, &claim_hash);
+    }
+    running_hash
+}
