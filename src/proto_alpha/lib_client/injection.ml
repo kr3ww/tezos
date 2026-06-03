@@ -897,8 +897,35 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
                 (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
             else Lwt.return_unit
           in
+          let* () =
+            (*TODO-PA tmp for testing*)
+            let* all_keys = Client_keys.get_keys cctxt in
+            let alias =
+              List.find_map
+                (fun (name, _pkh, _pk, sk_uri) ->
+                  if src_sk = sk_uri then Some name else None)
+                all_keys
+              |> Option.value ~default:"<key not found in client>"
+            in
+            let*! () =
+              cctxt#message
+                "------------- signed with %s -------------"
+                (match key_name with
+                | None -> Format.sprintf "wallet alias %S (default)" alias
+                | Some name ->
+                    Format.sprintf "key named %S (wallet alias %S)" name alias)
+            in
+            return_unit
+          in
           let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
           return_some (wrap_signature ?key_name signature)
+  in
+  let*! () =
+    (*TODO-PA tmp for testing*)
+    cctxt#message
+      "signature: %a"
+      (Format.pp_print_option Op_signature.pp)
+      signature
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}
