@@ -26,6 +26,7 @@ runtest
     (module Test_crypto_box);
     (module Test_deterministic_nonce);
     (module Test_merkle);
+    (module Test_p256_passkey);
     (module Test_signature);
     (module Test_signature_encodings);
     (module Test_timelock);

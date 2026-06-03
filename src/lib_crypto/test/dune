@@ -37,6 +37,7 @@
   test_crypto_box
   test_deterministic_nonce
   test_merkle
+  test_p256_passkey
   test_signature
   test_signature_encodings
   test_timelock_legacy

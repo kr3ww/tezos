@@ -9887,6 +9887,21 @@ end
 (** Tezos - P256 cryptography *)
 
 include S.SIGNATURE with type watermark := bytes
+
+(** [verify_passkey ~pk ~authenticator_data ~client_data_json ~signature]
+    verifies an ECDSA-P256 signature produced by a WebAuthn / FIDO2
+    passkey over [authenticator_data || SHA-256(client_data_json)].
+
+    Unlike {!check}, this entry point does NOT apply a Blake2b wrapper
+    to the message — it uses SHA-256 throughout, as mandated by
+    W3C WebAuthn §6.3.3 for the "ES256" (COSE algorithm -7) signing
+    scheme. *)
+val verify_passkey :
+  pk:Public_key.t ->
+  authenticator_data:bytes ->
+  client_data_json:bytes ->
+  signature:t ->
+  bool
 end
 # 96 "v17.in.ml"
 
