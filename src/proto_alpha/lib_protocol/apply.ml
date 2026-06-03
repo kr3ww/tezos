@@ -1250,6 +1250,18 @@ let apply_manager_operation : type kind.
                 else return_false
               in
               if installed then
+                (* SA-v2 (owner-field drop): admin authorization is the
+                   protocol's [sender == destination] gate, uniformly
+                   for v1 (pkh) and v2 (tzx) accounts. On this external
+                   path the immediate sender is the manager source. The
+                   v1 template's in-script [SENDER == owner] check
+                   remains as defensive duplication. *)
+                let*? () =
+                  error_unless
+                    (Implicit_account_repr.equal source pkh)
+                    (Authenticator.Admin_not_self_call
+                       {source; destination = pkh})
+                in
                 apply_admin_entrypoint_at_implicit
                   ~ctxt
                   ~sender:(Destination.Contract source_contract)

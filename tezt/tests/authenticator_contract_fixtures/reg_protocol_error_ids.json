@@ -1,7 +1,8 @@
 {
   "_comment": "Stable, sorted set of source-level protocol error ids the authenticator subsystem can emit. Includes (a) ids registered in authenticator.ml and authenticator_contract.ml, and (b) cross-cutting ids registered in validate_errors.ml (reveal-validation errors moved there) and contract_manager_storage.ml (previously_revealed_key). Pinned so that adding/removing/renaming any error becomes a deliberate two-line MR change. The shell prefixes these with 'proto.alpha.' on the wire. See test_protocol_error_ids_pin in tezt/tests/authenticator_contract.ml.",
-  "version": 4,
+  "version": 5,
   "error_ids": [
+    "authenticator.admin_not_self_call",
     "authenticator.invalid_key_name",
     "authenticator.unexpected_signature_format",
     "authenticator_contract.missing_script",

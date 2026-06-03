@@ -95,6 +95,44 @@ let is_valid_key_name_char c =
 
 type error += Invalid_key_name of {key_name : string; reason : string}
 
+(* SA-v2 (owner-field drop): admin entrypoints at an implicit address
+   are protocol-gated to self-Transactions ([sender == destination]) —
+   the v1 template's in-script [SENDER == owner] assertion stays as
+   defensive duplication for v1 accounts, and the v2 template has no
+   owner to assert against. *)
+type error +=
+  | Admin_not_self_call of {
+      source : Implicit_account_repr.t;
+      destination : Implicit_account_repr.t;
+    }
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.admin_not_self_call"
+    ~title:"Authenticator admin entrypoint requires a self-call"
+    ~description:
+      "The admin entrypoints (%set_keys, %add_key, %remove_key) of an implicit \
+       account's authenticator can only be invoked by the account itself, via \
+       a self-Transaction."
+    ~pp:(fun ppf (source, destination) ->
+      Format.fprintf
+        ppf
+        "Authenticator.Admin_not_self_call: source %a is not the destination \
+         account %a"
+        Implicit_account_repr.pp
+        source
+        Implicit_account_repr.pp
+        destination)
+    (obj2
+       (req "source" Implicit_account_repr.encoding)
+       (req "destination" Implicit_account_repr.encoding))
+    (function
+      | Admin_not_self_call {source; destination} -> Some (source, destination)
+      | _ -> None)
+    (fun (source, destination) -> Admin_not_self_call {source; destination})
+
 let () =
   let open Data_encoding in
   register_error_kind

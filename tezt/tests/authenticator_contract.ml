@@ -877,6 +877,35 @@ let test_set_keys_requires_owner =
   let* _ = Process.check_error ~msg:(rex "authenticator: not_owner") process in
   unit
 
+(* SA-v2 (owner-field drop): at an IMPLICIT address the protocol gates
+   the admin entrypoints on [sender == destination] before the script
+   runs, uniformly for v1 (pkh) and v2 (tzx) accounts — so a non-self
+   caller is bounced with [authenticator.admin_not_self_call] rather
+   than the v1 template's in-script "authenticator: not_owner" (which
+   remains as defensive duplication, exercised by the KT1-targeted
+   test above). *)
+let test_admin_entrypoint_requires_self_call_at_implicit =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: admin entrypoints at implicit addresses require \
+       a self-call"
+    ~tags:(tags ["contract"; "admin"; "set_keys"; "negative"; "auth"; "tzx"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.alias (* NOT the destination account *)
+      ~receiver:Constant.bootstrap1.public_key_hash
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list [("a", Constant.bootstrap3.public_key)])
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "Admin_not_self_call") process in
+  unit
+
 let test_set_keys_rejects_empty_list =
   Protocol.register_test
     ~__FILE__
@@ -3406,6 +3435,7 @@ let register ~protocols =
     test_ref_contract_multi_pk_unknown_name_reject protocols ;
     test_set_keys_replaces_full_list protocols ;
     test_set_keys_requires_owner protocols ;
+    test_admin_entrypoint_requires_self_call_at_implicit protocols ;
     test_set_keys_rejects_empty_list protocols ;
     test_set_keys_rejects_too_many_keys protocols ;
     test_remove_key_last_key_rejected protocols ;
