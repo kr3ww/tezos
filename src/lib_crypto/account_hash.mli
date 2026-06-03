@@ -39,6 +39,21 @@ val zero : t
 
 val is_tz5 : t -> bool
 
+(** [is_tzx h] is [true] iff [h] identifies a tzx (counterfactual)
+    account rather than a tz1..tz5 (public-key-hash-backed) one. *)
+val is_tzx : t -> bool
+
+(** [of_tzx_hash h] is the account hash of the tzx account identified by
+    [h]. *)
+val of_tzx_hash : Tzx_hash.t -> t
+
+(** [hash_tzx bytes_list] is the account hash of the tzx account whose
+    authentication-policy commitment is the concatenation of
+    [bytes_list]: a 20-byte Blake2b digest, as for tz1..tz5 public key
+    hashes. SA-v2 passes
+    [[template_hash; initial_storage_bytes; salt]]. *)
+val hash_tzx : bytes list -> t
+
 type error += Invalid_notation of string (* `Permanent *)
 
 module Map : sig
@@ -58,6 +73,8 @@ end
    comment starting with "FIXME-PA", followed by a very brief justification.
    Test files are exempt from this. *)
 module Forbidden : sig
+  (** @raise Invalid_argument on tzx account hashes, which have no
+      underlying public key hash. *)
   val to_pkh : t -> Signature.Public_key_hash.t
 
   val of_pkh : Signature.Public_key_hash.t -> t

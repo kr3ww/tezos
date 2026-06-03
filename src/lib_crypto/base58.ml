@@ -386,6 +386,8 @@ module Prefix = struct
 
   let mldsa44_public_key_hash = "\006\161\169" (* tz5(36) *)
 
+  let tzx_account_hash = "\006\162\039" (* tzx(36) *)
+
   let smart_rollup_address = "\006\124\117" (* sr1(36) *)
 
   (* 16 *)

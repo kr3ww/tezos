@@ -30,6 +30,17 @@ val zero : t
 
 val is_tz5 : t -> bool
 
+(** [is_tzx h] is [true] iff [h] identifies a tzx (counterfactual)
+    account rather than a tz1..tz5 (public-key-hash-backed) one. *)
+val is_tzx : t -> bool
+
+(** [hash_tzx bytes_list] is the account hash of the tzx account whose
+    authentication-policy commitment is the concatenation of
+    [bytes_list]: a 20-byte Blake2b digest, as for tz1..tz5 public key
+    hashes. SA-v2 passes
+    [[template_hash; initial_storage_bytes; salt]]. *)
+val hash_tzx : bytes list -> t
+
 type error += Account_hash_invalid_notation of string (* `Permanent *)
 
 module Map : sig
