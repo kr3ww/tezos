@@ -306,6 +306,8 @@
   Zk_rollup_apply
   Baking
   Validate_errors
+  Authenticator
+  Authenticator_contract
   Amendment
   Validate
   Mempool_validation
@@ -626,6 +628,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -947,6 +951,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -1252,6 +1258,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli

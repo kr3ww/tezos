@@ -982,6 +982,7 @@ let apply_manager_operation : type kind.
     (* See the comment above [fixed_gas_cost] in the
        {!Validate.check_contents} function. *)
     let fixed_gas_cost =
+      (*TODO: update this*)
       let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
       match consume_gas_for_sig_check with
       | None -> manager_op_cost
@@ -1002,66 +1003,15 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Reveal {public_key; proof} ->
-        (* TODO #2603
-
-           Even if [precheck_manager_contents] has already asserted that
-           the implicit contract is allocated, we must re-do this check in
-           case the manager has been emptied while collecting fees. This
-           should be solved by forking out [validate_operation] from
-           [apply_operation]. *)
-        let* () = Contract.must_be_allocated ctxt source_contract in
-        (* Cryptographic verification of the BLS proof of possession.
-           The gas budget for this check was reserved during validation
-           (see {!Validate.check_bls_proof_for_manager_pk}); here we
-           consume the gas and perform the actual [pop_verify]. If the
-           proof is invalid the operation fails, is backtracked, and
-           fees are collected — the block remains valid. *)
-        let* ctxt =
-          match (public_key, proof) with
-          | Bls bls_public_key, Some proof ->
-              let*? ctxt =
-                let gas_cost_for_sig_check =
-                  let open Saturation_repr.Syntax in
-                  let size = Bls.Public_key.size bls_public_key in
-                  Operation_costs.serialization_cost size
-                  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
-                      size
-                in
-                Gas.consume ctxt gas_cost_for_sig_check
-              in
-              let* () =
-                fail_unless
-                  (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
-                  (Validate_errors.Manager.Incorrect_bls_proof
-                     {kind = Manager_pk; public_key; proof})
-              in
-              return ctxt
-          | _, _ -> return ctxt
-        in
-        (* TODO tezos/tezos#3070
-
-           We have already asserted the consistency of the supplied public
-           key during precheck, so we avoid re-checking that precondition
-           with [?check_consistency=false]. This optional parameter is
-           temporary, to avoid breaking compatibility with external legacy
-           usage of [Contract.reveal_manager_key]. However, the pattern of
-           using [Contract.check_public_key] and this usage of
-           [Contract.reveal_manager_key] should become the standard. *)
-        let* ctxt =
-          Contract.reveal_manager_key
-            ~check_consistency:false
-            ctxt
-            source
-            public_key
-        in
-        return
-          ( ctxt,
-            (Reveal_result
-               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
-              : kind successful_manager_operation_result),
-            [] )
+    | Reveal reveal ->
+        (Authenticator.apply_reveal
+           ~ctxt
+           ~ctxt_before_op
+           (Implicit_hash.of_implicit_account source)
+           reveal
+          : (_ * kind Apply_results.successful_manager_operation_result * _)
+            tzresult
+            Lwt.t)
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =
@@ -1839,7 +1789,7 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Reveal_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in
@@ -2635,16 +2585,10 @@ let apply_manager_contents_list ctxt ~payload_producer chain_id
     See the pipeline description above for the full validate/apply
     split semantics. *)
 let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
-    ~source ~operation contents_list =
+    ~source:_ ~operation:_ ~gas_cost_for_sig_check contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
-  let gas_cost_for_sig_check =
-    let algo =
-      Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
-    in
-    Operation_costs.check_signature_cost algo operation
-  in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
       ctxt
@@ -2728,7 +2672,7 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
   return (ctxt, Single_result (Double_baking_evidence_result contents_result))
 
 let apply_contents_list (type kind) ctxt chain_id (mode : mode)
-    ~payload_producer ~operation ~operation_hash
+    ~payload_producer ~(operation : kind operation) ~operation_hash
     (contents_list : kind contents_list) :
     (context * kind contents_result_list) tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -2849,6 +2793,15 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
          rejected by {!Validate.validate_operation}. *)
       tzfail Validate_errors.Failing_noop_error
   | Single (Manager_operation {source; _}) ->
+      (* Per-algo dispatch must agree with [Validate.check_manager_operation]
+         so the [gas_limit] sized for validate's pre-charge is enough at
+         apply. See session-notes/per-algo-gas-cap-tradeoff.md. *)
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
@@ -2856,13 +2809,21 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         ~mempool_mode
         ~source
         ~operation
+        ~gas_cost_for_sig_check
         contents_list
   | Cons (Manager_operation {source; _}, _) ->
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
         chain_id
         ~mempool_mode
+        ~gas_cost_for_sig_check
         ~source
         ~operation
         contents_list

@@ -64,6 +64,37 @@ type public_key = Signature.Public_key.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+val pkh_of_implicit_hash_when_pkh_backed :
+  implicit_hash -> Signature.public_key_hash
+
+module Internal_for_authenticator : sig
+  val find_key :
+    context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+end
+
+(** Thin Alpha_context-facing wrappers around {!Authenticator_origination}
+    so callers above Alpha_context (e.g. [apply.ml], [authenticator.ml])
+    can speak to the legacy KT1 store and the new
+    implicit-address namespace in terms of [context] rather than the
+    abstract-here [Raw_context.t]. *)
+module Internal_for_authenticator_contract : sig
+  val is_installed : context -> implicit_hash -> bool tzresult Lwt.t
+
+  val install_at_implicit :
+    context ->
+    implicit_hash ->
+    keys:(string * public_key) list ->
+    context tzresult Lwt.t
+
+  (** [update_storage ctxt address lazy_expr] writes [lazy_expr] to
+      [Storage.Authenticator.Storage[address]]. Called after an admin
+      entrypoint mutates the authenticator's Michelson storage. *)
+  val update_storage :
+    context -> implicit_hash -> Script_repr.lazy_expr -> context tzresult Lwt.t
+end
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t
@@ -605,6 +636,7 @@ module Script : sig
     | I_CDR
     | I_CHAIN_ID
     | I_CHECK_SIGNATURE
+    | I_CHECK_PASSKEY
     | I_COMPARE
     | I_CONCAT
     | I_CONS
@@ -1837,6 +1869,14 @@ module Contract : sig
     Implicit_account_repr.t ->
     public_key ->
     context tzresult Lwt.t
+
+  (** See {!Contract_manager_storage.check_reveal_consistency}. *)
+  val check_reveal_consistency :
+    ?check_consistency:bool ->
+    context ->
+    Implicit_account_repr.t ->
+    public_key ->
+    unit tzresult Lwt.t
 
   val get_counter :
     context -> Implicit_account_repr.t -> Manager_counter.t tzresult Lwt.t
@@ -5092,6 +5132,20 @@ val pp_consensus_content : Format.formatter -> consensus_content -> unit
 
 type dal_content = {attestations : Dal.Attestations.t}
 
+type reveal =
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+
+type op_signature =
+  | Signature_alone of signature
+  | For_auth of string
+  | Passkey of bytes
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type 'kind operation = {
   shell : Operation.shell_header;
   protocol_data : 'kind protocol_data;
@@ -5099,7 +5153,7 @@ type 'kind operation = {
 
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : signature option;
+  signature : op_signature option;
 }
 
 and _ contents_list =
@@ -5189,11 +5243,7 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
-    }
-      -> Kind.reveal manager_operation
+  | Reveal : reveal -> Kind.reveal manager_operation
   | Transaction : {
       amount : Tez.t;
       parameters : Script.lazy_expr;
@@ -5392,6 +5442,9 @@ module Operation : sig
   val check_signature :
     context -> public_key -> Chain_id.t -> _ operation -> unit tzresult
 
+  val check_manager_op_signature :
+    public_key -> 'kind Kind.manager operation -> signature -> unit tzresult
+
   val pack : 'kind operation -> packed_operation
 
   val compare :
@@ -5446,7 +5499,7 @@ module Operation : sig
 
     val failing_noop_case : Kind.failing_noop case
 
-    val reveal_case : Kind.reveal Kind.manager case
+    val old_reveal_case : Kind.reveal Kind.manager case
 
     val transaction_case : Kind.transaction Kind.manager case
 
@@ -5509,7 +5562,7 @@ module Operation : sig
           }
             -> 'kind case
 
-      val reveal_case : Kind.reveal case
+      val old_reveal_case : Kind.reveal case
 
       val transaction_case : Kind.transaction case
 

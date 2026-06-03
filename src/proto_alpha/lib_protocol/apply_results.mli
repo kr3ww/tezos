@@ -143,7 +143,7 @@ and successful_origination_result =
 
 (** Result of applying an external {!manager_operation_content}. *)
 and _ successful_manager_operation_result =
-  | Reveal_result : {
+  | Old_reveal_result : {
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result

@@ -404,10 +404,14 @@ let bake_operations_with_gas block list_list_dst =
 
 (* A sampler for gas limits, the returned value should always be high
    enough to apply a simple manager operation but lower than the
-   operation gas limit. *)
+   operation gas limit. The first op of every batch pays
+   [manager_operation +@ Authenticator_contract.gas_cap_cost_for_op op]
+   at validate; the largest cap is {!Multi_key_cap} (= BLS) at ~14_000
+   atomic-step gas, so the sampled limit must cover that plus
+   apply-time work — matching the bump in [transfers.ml]. *)
 let basic_gas_sampler () =
   Alpha_context.Gas.Arith.integral_of_int_exn
-    (Michelson_v1_gas.Internal_for_tests.int_cost_of_manager_operation + 1000
+    (Michelson_v1_gas.Internal_for_tests.int_cost_of_manager_operation + 18_000
    + Random.int 900)
 
 let generic_test_block_one_origination contract gas_sampler structure =

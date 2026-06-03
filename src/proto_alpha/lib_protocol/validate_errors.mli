@@ -303,6 +303,10 @@ module Manager : sig
         conflict_inbox_level : Raw_level.t;
         commitment_period_in_blocks : int;
       }
+    | Inconsistent_authenticator_storage of {
+        address : Implicit_hash.t;
+        storage_hash : Implicit_hash.t;
+      }
 end
 
 type error += Failing_noop_error

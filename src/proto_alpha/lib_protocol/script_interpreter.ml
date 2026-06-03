@@ -471,23 +471,41 @@ module Raw = struct
       in
       let legacy = Script_ir_translator_config.make ~legacy:true () in
       match addr.destination with
-      | Contract (Implicit _) | Sc_rollup _ | Zk_rollup _ ->
-          (return_none [@ocaml.tailcall]) ctxt
-      | Contract (Originated contract_hash as c) -> (
-          let* ctxt, script_opt = Contract.get_script ctxt c in
-          match script_opt with
+      | Sc_rollup _ | Zk_rollup _ -> (return_none [@ocaml.tailcall]) ctxt
+      | Contract c -> (
+          (* SA-V1 item 9 / C2b: VIEW dispatches uniformly to originated
+             KT1s and implicit accounts with an installed authenticator
+             script. The [Script_cache] / [Contract.get_script] loader
+             (broadened in C2b.1) handles the address-kind dispatch
+             internally; for Implicit destinations it reads from
+             [Storage.Authenticator.{Code, Storage}].
+
+             Phase 6 hardening (carried over from the legacy KT1 path):
+             repeated VIEW calls against the same target — typically the
+             authenticator hit on every manager op of the source — do
+             not re-parse the target's script. The cache parses with the
+             same flags ([allow_forged_*_in_storage:true]) the previous
+             direct path used. On a miss, [Script_cache.find] still pays
+             the load + elaborate gas (and populates the cache for the
+             next call). *)
+          let contract_hash =
+            match c with
+            | Contract.Originated kt1 -> kt1
+            | Contract.Implicit _ ->
+                (* SA-V1 sub-option (iii): implicit-attached scripts have
+                   no [Contract_hash.t]. [self] is structurally unreachable
+                   from the authenticator template (no SELF / SELF_ADDRESS
+                   in [contracts/authenticator.tz]), so the sentinel value
+                   never leaks. *)
+                Contract_hash.zero
+          in
+          let* ctxt, _cache_key, cached = Script_cache.find ctxt c in
+          match cached with
           | None -> (return_none [@ocaml.tailcall]) ctxt
-          | Some script -> (
-              let* ( Ex_script
-                       (Script {storage; storage_type; implementation; _}),
-                     ctxt ) =
-                parse_script
-                  ~elab_conf:legacy
-                  ~allow_forged_tickets_in_storage:true
-                  ~allow_forged_lazy_storage_id_in_storage:true
-                  ctxt
-                  script
-              in
+          | Some
+              ( _unparsed_script,
+                Ex_script (Script {storage; storage_type; implementation; _}) )
+            -> (
               match implementation with
               | Native {kind} -> (
                   let*? views = Script_native.get_views kind in

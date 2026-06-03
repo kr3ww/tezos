@@ -1790,6 +1790,10 @@ module Manager = struct
         conflict_inbox_level : Raw_level.t;
         commitment_period_in_blocks : int;
       }
+    | Inconsistent_authenticator_storage of {
+        address : Implicit_hash.t;
+        storage_hash : Implicit_hash.t;
+      }
 
   let () =
     register_error_kind
@@ -2124,7 +2128,34 @@ module Manager = struct
             earliest_start_level;
             conflict_inbox_level;
             commitment_period_in_blocks;
-          })
+          }) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.inconsistent_authenticator_storage"
+      ~title:"Inconsistent authenticator storage at reveal"
+      ~description:
+        "The address being revealed does not match the implicit-hash recorded \
+         in [Storage.Contract.Manager] for the same account. Should not be \
+         reachable post-migration."
+      ~pp:(fun ppf (address, storage_hash) ->
+        Format.fprintf
+          ppf
+          "Inconsistent authenticator storage: address %a but storage points \
+           to %a."
+          Implicit_hash.pp
+          address
+          Implicit_hash.pp
+          storage_hash)
+      Data_encoding.(
+        obj2
+          (req "address" Implicit_hash.encoding)
+          (req "storage_hash" Implicit_hash.encoding))
+      (function
+        | Inconsistent_authenticator_storage {address; storage_hash} ->
+            Some (address, storage_hash)
+        | _ -> None)
+      (fun (address, storage_hash) ->
+        Inconsistent_authenticator_storage {address; storage_hash})
 end
 
 type error += Failing_noop_error

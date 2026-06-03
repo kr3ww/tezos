@@ -37,7 +37,7 @@ type successful_origination_result =
   Apply_internal_results.successful_origination_result
 
 type _ successful_manager_operation_result =
-  | Reveal_result : {
+  | Old_reveal_result : {
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result
@@ -260,18 +260,18 @@ module Manager_result = struct
     in
     MCase {op_case; encoding; kind; select; proj; inj; t}
 
-  let reveal_case =
+  let old_reveal_case =
     make
-      ~op_case:Operation.Encoding.Manager_operations.reveal_case
+      ~op_case:Operation.Encoding.Manager_operations.old_reveal_case
       ~encoding:
         Data_encoding.(
           obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
       ~select:(function
-        | Successful_manager_result (Reveal_result _ as op) -> Some op
+        | Successful_manager_result (Old_reveal_result _ as op) -> Some op
         | _ -> None)
       ~kind:Kind.Reveal_manager_kind
-      ~proj:(function Reveal_result {consumed_gas} -> consumed_gas)
-      ~inj:(fun consumed_gas -> Reveal_result {consumed_gas})
+      ~proj:(function Old_reveal_result {consumed_gas} -> consumed_gas)
+      ~inj:(fun consumed_gas -> Old_reveal_result {consumed_gas})
 
   let transaction_contract_variant_cases =
     let case = function
@@ -873,7 +873,16 @@ let successful_manager_operation_result_encoding :
   def "operation.alpha.successful_manager_operation_result"
   @@ union
        [
-         make Manager_result.reveal_case;
+         (* TODO: this encoding doesn't have nearly all manager op
+            cases. Seems to work because it's only used for a block's
+            implicit operation results, that is, migration operations
+            and liquidity baking operations.
+
+            We should either extend this encoding to all cases, or
+            rename it and document that it's only to be used for block
+            implicity operations, with a careful examination of which
+            kinds these operations can be. *)
+         make Manager_result.old_reveal_case;
          make Manager_result.transaction_case;
          make Manager_result.origination_case;
          make Manager_result.delegation_case;
@@ -1490,13 +1499,14 @@ module Encoding = struct
               });
       }
 
-  let reveal_case =
+  let old_reveal_case =
     make_manager_case
-      Operation.Encoding.reveal_case
-      Manager_result.reveal_case
+      Operation.Encoding.old_reveal_case
+      Manager_result.old_reveal_case
       (function
       | Contents_and_result
-          ((Manager_operation {operation = Reveal _; _} as op), res) ->
+          ((Manager_operation {operation = Reveal (Old_reveal _); _} as op), res)
+        ->
           Some (op, res)
       | _ -> None)
 
@@ -1741,7 +1751,7 @@ let common_cases =
     proposals_case;
     ballot_case;
     drain_delegate_case;
-    reveal_case;
+    old_reveal_case;
     transaction_case;
     origination_case;
     delegation_case;
@@ -1956,27 +1966,27 @@ let kind_equal : type kind kind2.
   | Failing_noop _, _ ->
       (* the Failing_noop operation always fails and can't have result *)
       None
-  | ( Manager_operation {operation = Reveal _; _},
-      Manager_operation_result {operation_result = Applied (Reveal_result _); _}
-    ) ->
-      Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
+  | ( Manager_operation {operation = Reveal (Old_reveal _); _},
       Manager_operation_result
-        {operation_result = Backtracked (Reveal_result _, _); _} ) ->
+        {operation_result = Applied (Old_reveal_result _); _} ) ->
       Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
+  | ( Manager_operation {operation = Reveal (Old_reveal _); _},
+      Manager_operation_result
+        {operation_result = Backtracked (Old_reveal_result _, _); _} ) ->
+      Some Eq
+  | ( Manager_operation {operation = Reveal (Old_reveal _); _},
       Manager_operation_result
         {
           operation_result = Failed (Alpha_context.Kind.Reveal_manager_kind, _);
           _;
         } ) ->
       Some Eq
-  | ( Manager_operation {operation = Reveal _; _},
+  | ( Manager_operation {operation = Reveal (Old_reveal _); _},
       Manager_operation_result
         {operation_result = Skipped Alpha_context.Kind.Reveal_manager_kind; _} )
     ->
       Some Eq
-  | Manager_operation {operation = Reveal _; _}, _ -> None
+  | Manager_operation {operation = Reveal (Old_reveal _); _}, _ -> None
   | ( Manager_operation {operation = Transaction _; _},
       Manager_operation_result
         {operation_result = Applied (Transaction_result _); _} ) ->
@@ -2556,6 +2566,49 @@ let rec to_list = function
   | Contents_result_list (Cons_result (o, os)) ->
       Contents_result o :: to_list (Contents_result_list os)
 
+(*TODO-PA:
+
+TMP for compilation -- this is a breaking change in operation receipts
+
+Ideally, For_auth case will become a tag in the signature encoding, at
+the same level as Tag 3 for Bls and Tag 4 for MLD-SA44: then using the new encoding is backward-compatible here
+
+Otherwise, can use Operation_repr's op_signature_json_encoding for
+JSON so that the JSON case is backward-compatible, and define a binary
+encoding that also tries to decode with Signature.encoding and if it
+fails, converts the bytes to a string in For_auth
+*)
+(* Order matters: in [Data_encoding.union], JSON decoding tries each
+   case in list order. [Tag 1] uses [string Plain] which accepts any
+   string, so without an explicit envelope it would shadow the
+   [bytes Hex] JSON form of [Tag 2] (also a string). We list
+   [Tag 2] (passkey) {b before} [Tag 1] (for_auth) so the decoder
+   tries the typed-bytes form first; binary tag numbers are
+   unchanged. *)
+let op_signature_encoding =
+  def "operation.alpha.op_signature_for_operation_with_metadata"
+  @@ union
+       [
+         case
+           (Tag 0)
+           ~title:"signature_alone"
+           Signature.encoding
+           (function Signature_alone si -> Some si | _ -> None)
+           (fun si -> Signature_alone si);
+         case
+           (Tag 2)
+           ~title:"passkey"
+           (obj1 (req "passkey" (bytes Hex)))
+           (function Passkey b -> Some b | _ -> None)
+           (fun b -> Passkey b);
+         case
+           (Tag 1)
+           ~title:"for_auth"
+           (string Plain)
+           (function For_auth s -> Some s | _ -> None)
+           (fun s -> For_auth s);
+       ]
+
 let operation_data_and_metadata_encoding =
   def "operation.alpha.operation_with_metadata"
   @@ union
@@ -2565,7 +2618,7 @@ let operation_data_and_metadata_encoding =
            ~title:"Operation_with_metadata"
            (obj2
               (req "contents" (dynamic_size contents_and_result_list_encoding))
-              (opt "signature" Signature.encoding))
+              (opt "signature" op_signature_encoding))
            (function
              | Operation_data _, No_operation_metadata -> None
              | Operation_data op, Operation_metadata res -> (
@@ -2587,7 +2640,7 @@ let operation_data_and_metadata_encoding =
            ~title:"Operation_without_metadata"
            (obj2
               (req "contents" (dynamic_size Operation.contents_list_encoding))
-              (opt "signature" Signature.encoding))
+              (opt "signature" op_signature_encoding))
            (function
              | Operation_data op, No_operation_metadata ->
                  Some (Contents_list op.contents, op.signature)

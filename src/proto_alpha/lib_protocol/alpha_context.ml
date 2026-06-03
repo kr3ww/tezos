@@ -297,6 +297,40 @@ type public_key = Signature.Public_key.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+let pkh_of_implicit_hash_when_pkh_backed =
+  Implicit_hash.pkh_of_implicit_hash_when_pkh_backed
+
+module Internal_for_authenticator = struct
+  let find_key ctxt address =
+    Storage.Contract.Manager.find
+      ctxt
+      (Contract_repr.Implicit (Implicit_hash.to_implicit_account address))
+end
+
+module Internal_for_authenticator_contract = struct
+
+  (* Pre-install bootstrap: until the install flow lands, an
+     authenticator is "installed" iff [Storage.Authenticator.Code]
+     has an entry at the address. *)
+  let is_installed ctxt address =
+    let open Lwt_result_syntax in
+    let+ _ctxt, present = Storage.Authenticator.Code.mem ctxt address in
+    present
+
+  (* SA-V1 item 9 / C2b.2: persist the updated authenticator storage
+     after an admin entrypoint runs. Wraps the [Storage.Authenticator]
+     write into the [Alpha_context] world so [apply.ml] doesn't need to
+     poke at raw storage. *)
+  let update_storage ctxt address lazy_expr =
+    let open Lwt_result_syntax in
+    let+ ctxt, _new_size =
+      Storage.Authenticator.Storage.update ctxt address lazy_expr
+    in
+    ctxt
+end
+
 module Voting_period = struct
   include Voting_period_repr
   include Voting_period_storage

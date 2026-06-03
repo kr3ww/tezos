@@ -188,7 +188,7 @@ let pp_manager_operation_content (type kind) source ppf
       | None -> Format.fprintf ppf "@,No delegate for this contract"
       | Some delegate ->
           Format.fprintf ppf "@,Delegate: %a" Implicit_account_repr.pp delegate)
-  | Reveal {public_key = key; proof} ->
+  | Reveal (Old_reveal {public_key = key; proof}) ->
       Format.fprintf
         ppf
         "Revelation of manager public key:@,Contract: %a@,Key: %a%a"
@@ -854,7 +854,7 @@ let pp_manager_operation_contents_result ppf op_result =
   let manager_operation_name (type kind)
       (result : kind successful_manager_operation_result) =
     match result with
-    | Reveal_result _ -> "revelation"
+    | Old_reveal_result _ -> "revelation"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
     | Delegation_result _ -> "delegation"
@@ -885,7 +885,7 @@ let pp_manager_operation_contents_result ppf op_result =
   let pp_manager_operation_contents_result (type kind) ppf
       (result : kind successful_manager_operation_result) =
     match result with
-    | Reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Old_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;
         pp_balance_updates ppf balance_updates

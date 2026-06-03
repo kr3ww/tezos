@@ -86,7 +86,10 @@ let sign ctxt ?(companion_key : Delegate_services.companion_key option)
   let open Lwt_result_syntax in
   let* signature = raw_sign ctxt ~watermark ?companion_key sk branch contents in
   return
-    ({shell = {branch}; protocol_data = {contents; signature = Some signature}}
+    ({
+       shell = {branch};
+       protocol_data = {contents; signature = Some (Signature_alone signature)};
+     }
       : _ Operation.t)
 
 let create_proof sk =
@@ -285,7 +288,7 @@ let raw_aggregate attestations =
          ->
         match (contents, signature) with
         | ( Single (Attestation {consensus_content; dal_content}),
-            Some (Bls bls_sig) ) -> (
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -313,7 +316,9 @@ let raw_aggregate attestations =
          (* Reverse committee to preserve [attestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.attestations_aggregate operation)
 
 let raw_aggregate_preattestations preattestations =
@@ -323,7 +328,8 @@ let raw_aggregate_preattestations preattestations =
            ({shell; protocol_data = {contents; signature}} : _ Operation.t)
          ->
         match (contents, signature) with
-        | Single (Preattestation consensus_content), Some (Bls bls_sig) -> (
+        | ( Single (Preattestation consensus_content),
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -347,7 +353,9 @@ let raw_aggregate_preattestations preattestations =
          (* Reverse committee to preserve [preattestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.preattestations_aggregate operation)
 
 let attestation ?attesting_slot ?manager_pkh ?level ?round ?block_payload_hash
@@ -548,16 +556,21 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
 
 type gas_limit = Max | High | Low | Zero | Custom_gas of Gas.Arith.integral
 
-let default_low_gas_limit op pkh =
-  let {shell; protocol_data = Operation_data protocol_data} = op in
-  let op : _ operation = {shell; protocol_data} in
-  let check_sig_gas =
-    Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
-      op
-  in
+let default_low_gas_limit op _pkh =
+  (* Mirrors the [fixed_gas_cost] [Validate] charges for the first
+     operation of a manager batch: [manager_operation] plus the
+     per-algo authenticator-view cap selected by
+     [Authenticator_contract.gas_cap_kind_for_packed_op]. That
+     dispatch treats [signature = None] like [Signature_alone _]
+     so the helper picks the same cap as the protocol will after
+     signing. Tests like [test_low_gas_limit] in
+     [test_manager_operation_validation.ml] rely on [Op.Low]
+     producing exactly the protocol's fixed cost so subsequent
+     decoding gas exhausts as expected. *)
   let total_cost =
-    Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    Gas.(
+      Michelson_v1_gas.Cost_of.manager_operation
+      +@ Authenticator_contract.gas_cap_cost_for_packed_op op)
   in
   (* Some tests need milligas precision to distinguish failures in
      validation from failures in application but limits in the
@@ -648,7 +661,9 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
                   (Signature.Public_key.hash public_key);
               fee = Tez.zero;
               counter;
-              operation = Reveal {public_key; proof = create_proof account.sk};
+              operation =
+                Reveal
+                  (Old_reveal {public_key; proof = create_proof account.sk});
               gas_limit = default_high_gas_limit;
               storage_limit = Z.zero;
             }
@@ -741,7 +756,8 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
               (Signature.Public_key.hash public_key);
           fee = Tez.zero;
           counter;
-          operation = Reveal {public_key; proof = create_proof account.sk};
+          operation =
+            Reveal (Old_reveal {public_key; proof = create_proof account.sk});
           gas_limit = reveal_gas_limit;
           storage_limit = Z.zero;
         }
@@ -836,7 +852,7 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
       source = pkh;
       fee;
       counter;
-      operation = Reveal {public_key; proof};
+      operation = Reveal (Old_reveal {public_key; proof});
       gas_limit;
       storage_limit;
     }

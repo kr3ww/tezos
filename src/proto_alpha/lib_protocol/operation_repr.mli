@@ -242,6 +242,30 @@ val pp_public_key_kind : Format.formatter -> public_key_kind -> unit
 
 val consensus_to_public_key_kind : consensus_key_kind -> public_key_kind
 
+type reveal =
+  (* [Old_reveal {public_key; proof}] for the revelation of a public
+     key [public_key]. To prevent rogue key attacks, a proof of
+     possession [proof] must be provided if and only if the new key is
+     a BLS key. The [proof] is a signature over the public key itself
+     (cf. the IETF BLS Signature V4 standard
+     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3 *)
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+
+type op_signature =
+  | Signature_alone of Signature.t
+  | For_auth of string
+  | Passkey of bytes
+      (** Opaque WebAuthn / FIDO2 envelope. Schema: [0x03 || ad_len(2 BE)
+          || ad || cd_len(2 BE) || cd || sig(64)]. The protocol does
+          not parse the envelope; it is handed to the authenticator
+          KT1's view via {!Authenticator_contract.envelope_of_sig_case}. *)
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 val raw_encoding : raw Data_encoding.t
@@ -257,7 +281,7 @@ type 'kind operation = {
     the contents of the operation itself. *)
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : Signature.t option;
+  signature : op_signature option;
 }
 
 (** A [contents_list] is a list of contents, the GADT guarantees two
@@ -393,19 +417,10 @@ and _ contents =
 (** A [manager_operation] describes management and interactions
     between contracts (whether implicit or smart). *)
 and _ manager_operation =
-  (* [Reveal {public_key; proof}] for the revelation of a public key
-     [public_key], a one-time prerequisite to any signed operation, in
-     order to be able to check the sender’s signature. To prevent
-     rogue key attacks, a proof of possession [proof] must be provided
-     if and only if the new key is a BLS key. The [proof] is a
-     signature over the public key itself (cf. the IETF BLS Signature
-     V4 standard
-     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3 *)
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
-    }
-      -> Kind.reveal manager_operation
+  (* Revelation of either public key or authenticator, a one-time
+     prerequisite to any signed operation, in order to be able to
+     check the sender’s signature. See {!type-reveal}. *)
+  | Reveal : reveal -> Kind.reveal manager_operation
   (* [Transaction] of some amount to some destination contract. It can
      also be used to execute/call smart-contracts. *)
   | Transaction : {
@@ -737,6 +752,13 @@ val check_signature :
   _ operation ->
   unit tzresult
 
+(** Checks the signature of a manager operation. *)
+val check_manager_op_signature :
+  Signature.Public_key.t ->
+  'kind Kind.manager operation ->
+  Signature.t ->
+  unit tzresult
+
 (* Serializes the operation using the provided encoding. *)
 val serialize_unsigned_operation :
   (Operation.shell_header * packed_contents_list) Data_encoding.t ->
@@ -790,7 +812,7 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
-  val reveal_case : Kind.reveal Kind.manager case
+  val old_reveal_case : Kind.reveal Kind.manager case
 
   val transaction_case : Kind.transaction Kind.manager case
 
@@ -851,7 +873,7 @@ module Encoding : sig
         }
           -> 'kind case
 
-    val reveal_case : Kind.reveal case
+    val old_reveal_case : Kind.reveal case
 
     val transaction_case : Kind.transaction case
 

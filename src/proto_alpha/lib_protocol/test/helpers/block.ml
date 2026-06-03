@@ -1172,7 +1172,7 @@ let balance_update_of_operation_result : type a.
       match siopr with
       | Protocol.Apply_results.Transaction_result
           (Transaction_to_sc_rollup_result _)
-      | Reveal_result _ | Update_consensus_key_result _
+      | Old_reveal_result _ | Update_consensus_key_result _
       | Set_deposits_limit_result _ | Transfer_ticket_result _
       | Dal_publish_commitment_result _ | Sc_rollup_originate_result _
       | Sc_rollup_add_messages_result _ | Sc_rollup_cement_result _
@@ -1282,7 +1282,7 @@ let bake_n_with_origination_results ?baking_mode ?policy n b =
             (fun origination_results_rev ->
               let open Apply_results in
               function
-              | Successful_manager_result (Reveal_result _)
+              | Successful_manager_result (Old_reveal_result _)
               | Successful_manager_result (Delegation_result _)
               | Successful_manager_result (Update_consensus_key_result _)
               | Successful_manager_result (Transaction_result _)
