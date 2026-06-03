@@ -189,6 +189,13 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
 
   let kind = Sc_rollup.Kind.Wasm_2_0_0
 
+  (* Single-storage WASM PVM: [state] and [tree] coincide; no NDS to
+     restore.  The dual on-disk wiring overrides these in a follow-up
+     commit. *)
+  let state_of_tree t = Lwt.return t
+
+  let mut_state_of_ctxt_mut_state m = Lwt.return m
+
   let new_dissection = Game_helpers.Wasm.new_dissection
 
   module Inspect_durable_state = struct

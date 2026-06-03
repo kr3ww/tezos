@@ -237,6 +237,11 @@ include PVM
 
 let kind = Sc_rollup.Kind.Riscv
 
+(* Tree-only PVM: [state] and [tree] coincide. *)
+let state_of_tree t = Lwt.return t
+
+let mut_state_of_ctxt_mut_state m = Lwt.return m
+
 type status = Backend.status
 
 let string_of_status status = Backend.string_of_status status

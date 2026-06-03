@@ -98,7 +98,18 @@ module type MUTABLE_STATE_S = sig
   end
 end
 
-(** Desired module type of a PVM from the L2 node's perspective *)
+(** Desired module type of a PVM from the L2 node's perspective.
+
+    [tree] is the type persisted via the context backend
+    (a [Ctxt_wrapper.state]).  [state] is the PVM evaluation state.
+    For legacy tree-only PVMs (Arith, single-storage WASM, RISC-V)
+    the two coincide.  The dual-state WASM PVM (see
+    [Tezos_smart_rollup_wasm_on_disk.Dual_state_on_disk]) decouples
+    them: [tree] stays the Irmin tree (so the wrapper persists only
+    the durable storage), while [state = tree * nds_state] adds an
+    in-memory NDS handle alongside.  The plugin's [Mutable_state]
+    is responsible for restoring the [nds_state] half on checkout
+    and tearing it down on persistence. *)
 module type S = sig
   type repo
 
@@ -111,7 +122,6 @@ module type S = sig
     Sc_rollup.PVM.S
       with type hash = Sc_rollup.State_hash.t
        and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t
@@ -128,13 +138,37 @@ module type S = sig
     our_stop_chunk:Sc_rollup.Dissection_chunk.t ->
     Sc_rollup.Tick.t list
 
-  (** Mutable state API which allows updating the PVM state in-place. *)
+  (** Mutable state API which allows updating the PVM state in-place.
+
+      [t] is not constrained to [Ctxt_wrapper.mut_state] so dual-state
+      PVMs can attach an auxiliary [nds_state ref] alongside the
+      irmin tree ref.  The plugin is responsible for persistence:
+      its [set] writes the [Ctxt_wrapper]-typed half to the context,
+      and its [find] restores both halves on checkout. *)
   module Mutable_state :
     MUTABLE_STATE_S
-      with type t = Ctxt_wrapper.mut_state
-       and type repo = repo
+      with type repo = repo
        and type hash = hash
        and type status = status
+
+  (** [state_of_tree tree] promotes a persisted [tree]
+      ([Ctxt_wrapper.state]) to a PVM evaluation [state].  For
+      tree-only PVMs (Arith, RISC-V, single-storage WASM) this is the
+      identity injected into [Lwt.return].  For the dual-state WASM
+      PVM, this restores the NDS handle by checking out the on-disk
+      registry whose commit id is recorded in the durable tree's
+      [/readonly/nds_hash] path, returning [(tree, Active nds)] (or
+      [(tree, Inactive)] if no marker is present). *)
+  val state_of_tree : tree -> state Lwt.t
+
+  (** [mut_state_of_ctxt_mut_state s] is the mutable counterpart of
+      {!state_of_tree}.  Plugins whose [Mutable_state.t] equals
+      [Ctxt_wrapper.mut_state] return [s] unchanged; the dual-state
+      WASM plugin wraps the [Ctxt_wrapper.mut_state] (the irmin tree
+      [ref]) with a freshly-allocated [nds_state ref] restored from
+      the durable's [/readonly/nds_hash] path. *)
+  val mut_state_of_ctxt_mut_state :
+    Ctxt_wrapper.mut_state -> Mutable_state.t Lwt.t
 
   (** Expose unsafe state patching functions for manual intervention.
       At the moment this feature is only used to increase the maximum number of
