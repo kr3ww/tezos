@@ -943,7 +943,8 @@ let transfer_command amount (source : Contract.t) destination
       fee_parameter,
       entrypoint,
       replace_by_fees,
-      successor_level ) =
+      successor_level,
+      key_name ) =
   let open Lwt_result_syntax in
   (* When --force is used we want to inject the transfer even if it fails.
      In that case we cannot rely on simulation to compute limits and fees
@@ -965,6 +966,12 @@ let transfer_command amount (source : Contract.t) destination
   let*! r =
     match source with
     | Originated contract_hash ->
+        let*! () =
+          if Option.is_some key_name then
+            cctxt#error
+              "Argument --key-name is incompatible with a smart-contract source"
+          else Lwt.return_unit
+        in
         let contract = source in
         let* source =
           Managed_contract.get_contract_manager cctxt contract_hash
@@ -1017,6 +1024,7 @@ let transfer_command amount (source : Contract.t) destination
           ~verbose_signing
           ~fee_parameter
           ~source
+          ?key_name
           ?fee
           ~src_pk
           ~src_sk
@@ -1181,6 +1189,120 @@ let get_pop_material (cctxt : Protocol_client_context.full) pop
                 pkh
           | Error err -> fail err)
       | _ -> return_none)
+
+let parse_named_key cctxt input =
+  let open Lwt_result_syntax in
+  (* The CLI separator ':' is one of the characters
+     [Authenticator.check_key_name_format] forbids in [key_name], so the
+     [String.split ~limit:1 ':'] split is unambiguous: any [:] in the
+     input is the first one and belongs to the [<key_name>:<key>]
+     boundary, not to [key_name]. *)
+  match String.split ~limit:1 ':' input with
+  | [_] -> failwith "keys must have a name"
+  | [key_name; key] ->
+      let*? () =
+        Environment.wrap_tzresult (Authenticator.check_key_name_format key_name)
+      in
+      let* pkh = Client_keys.Public_key_hash.parse_source_string cctxt key in
+      return (key_name, pkh)
+  | _ -> (* Cannot happen due to String.split's implementation. *) assert false
+
+(* Helpers for the authenticator-KT1 admin commands [set keys for],
+   [add key], [remove key]. Each issues a Transaction(amount=0) to
+   the source's auto-originated authenticator KT1 with one of the admin
+   entrypoints (%set_keys / %add_key / %remove_key); authorisation
+   is enforced by the same view-based hook every other manager-op
+   signature check goes through. *)
+
+let escape_michelson_string s =
+  String.iter
+    (fun c ->
+      if Compare.Char.(c = '"') then
+        invalid_arg "authenticator-admin: key name contains a double quote")
+    s ;
+  s
+
+let render_keys_list keys =
+  let open Format in
+  let buf = Buffer.create 256 in
+  let ppf = formatter_of_buffer buf in
+  fprintf ppf "{ " ;
+  pp_print_list
+    ~pp_sep:(fun ppf () -> fprintf ppf " ; ")
+    (fun ppf (name, pk) ->
+      fprintf
+        ppf
+        {|Pair "%s" "%s"|}
+        (escape_michelson_string name)
+        (Signature.Public_key.to_b58check pk))
+    ppf
+    keys ;
+  fprintf ppf " }" ;
+  pp_print_flush ppf () ;
+  Buffer.contents buf
+
+let render_add_key_pair name pk =
+  Format.asprintf
+    {|Pair "%s" "%s"|}
+    (escape_michelson_string name)
+    (Signature.Public_key.to_b58check pk)
+
+let render_remove_key_string name =
+  Format.asprintf {|"%s"|} (escape_michelson_string name)
+
+let validator_admin_call (cctxt : #Protocol_client_context.full) ~chain ~block
+    ~source ~src_pk ~src_sk ?confirmations ?dry_run ?verbose_signing ?key_name
+    ?fee ~fee_parameter ~entrypoint ~arg () =
+  let open Lwt_result_syntax in
+  (* Callers work in wallet space ([Signature.Public_key_hash.t]); the
+     protocol API speaks [Implicit_account_repr.t]. *)
+  let source = Implicit_account_repr.Forbidden.of_pkh source in
+  (* SA-V1 item 9 / C2b.2: admin entrypoints are invoked as self-Transactions
+     against the source's own implicit address ([source = destination = pkh]).
+     The protocol's [apply.ml] dispatch routes any non-reserved entrypoint
+     on an installed implicit destination to the authenticator script. The
+     pre-C2b form resolved a KT1 via [resolve_validator] and targeted the
+     KT1; both the indirection and that resolution helper are gone. *)
+  let* _ =
+    transfer
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch:None
+      ~source
+      ?key_name
+      ~src_pk
+      ~src_sk
+      ~destination:(Contract.Implicit source)
+      ~entrypoint:(Entrypoint.of_string_strict_exn entrypoint)
+      ~arg
+      ~amount:Tez.zero
+      ?fee
+      ~fee_parameter
+      ()
+  in
+  return_unit
+
+let named_key_param next =
+  let name = "named_key" in
+  let desc =
+    Format.asprintf
+      "%s\n\
+       Format: '<key_name>:<key>'\n\
+       <key_name> will be the name recorded for the key in the account's \
+       authenticator in the protocol.\n\
+       <key> can be an alias or public key hash for a key known to the client, \
+       or a file. If the parameter is not a known alias, the client will look \
+       for a file, and if it does not exist, the argument will be read as a \
+       raw public key hash.\n\
+       Use '<key_name>:alias:<alias>', '<key_name>:file:<path>' or \
+       '<key_name>:text:<pkh>' to disable autodetect."
+      name
+  in
+  Tezos_clic.param ~name ~desc (Tezos_clic.parameter parse_named_key) next
 
 let commands_rw () =
   let open Client_proto_programs in
@@ -1858,7 +1980,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Transfer tokens / call a smart contract."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1873,7 +1995,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["transfer"]
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
@@ -1899,7 +2022,8 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            destination
@@ -1924,7 +2048,8 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Register a global constant"
@@ -1992,7 +2117,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Call a smart contract (same as 'transfer 0')."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2007,7 +2132,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["call"]
       @@ Contract_alias.destination_param
            ~name:"dst"
@@ -2031,7 +2157,8 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            destination
            source
            cctxt
@@ -2056,13 +2183,14 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
         "Stake the given amount for the source. The source must be a delegator \
          to be allowed to stake."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2075,7 +2203,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "stake"
       @@ tez_param ~name:"qty" ~desc:"amount staked from source"
       @@ prefix "for"
@@ -2095,7 +2224,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2131,7 +2261,8 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
@@ -2141,7 +2272,7 @@ let commands_rw () =
          operation. Once this period is over, the operation \"finalize \
          unstake\" must be called for the funds to appear in the liquid \
          balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2154,7 +2285,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "unstake"
       @@ everything_or_tez_param
            ~name:"qty"
@@ -2176,7 +2308,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2213,13 +2346,14 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
         "Transfer all the finalizable unstaked funds of the source to their \
          liquid balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2232,7 +2366,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["finalize"; "unstake"]
       @@ prefix "for"
       @@ Public_key_hash.source_param
@@ -2251,7 +2386,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2286,12 +2422,13 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     (* Start: sTEZ client commands *)
     command
       ~group
-      ~desc:"Deposit the given amount of tez into the sTEZ contract."
-      (args13
+      ~desc:"Deposit the given amount of tez into the CLST contract."
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2304,7 +2441,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["stez"; "deposit"]
       @@ tez_param ~name:"qty" ~desc:"amount deposited from source"
       @@ prefix "for"
@@ -2324,7 +2462,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            (cctxt : Protocol_client_context.full)
@@ -2359,11 +2498,12 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Redeem the given amount of tez from the sTEZ contract."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2376,8 +2516,9 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
-      (prefixes ["stez"; "redeem"]
+         successor_level_arg
+         key_name_arg)
+      (prefixes ["clst"; "redeem"]
       @@ tez_param ~name:"qty" ~desc:"amount in tez to redeem from sTEZ"
       @@ prefix "for"
       @@ Public_key_hash.source_param
@@ -2396,7 +2537,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2431,12 +2573,13 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     (* End: sTEZ client commands *)
     command
       ~group
       ~desc:"Set delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2451,7 +2594,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["set"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2469,7 +2613,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2536,11 +2681,12 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Update delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2555,7 +2701,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["update"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2573,7 +2720,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2679,7 +2827,8 @@ let commands_rw () =
               fee_parameter,
               entrypoint,
               replace_by_fees,
-              successor_level ));
+              successor_level,
+              key_name ));
     command
       ~group
       ~desc:"Reveal the public key of the contract manager."
@@ -2710,6 +2859,239 @@ let commands_rw () =
             ()
         in
         return_unit);
+    (* Helpers for the authenticator-KT1 admin commands below. Each
+       command issues a Transaction(amount=0) to the source's
+       auto-originated authenticator KT1 with one of the admin entrypoints
+       (%set_keys / %add_key / %remove_key). Authorisation is enforced
+       by the same view-based hook every other manager-op signature
+       check goes through, so the user must sign with one of the keys
+       currently authorised on the authenticator. *)
+    command
+      ~group
+      ~desc:
+        "Replace the keys list of the source's authenticator contract by \
+         calling its %set_keys entrypoint. The submitted Transaction is itself \
+         authorised by the authenticator's view, so the caller must sign with \
+         one of the currently-authorised keys (use [--key-name] when not \
+         signing with the [default] entry)."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["set"; "keys"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ prefixes ["to"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           source
+           named_keys
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "Cannot set keys to an empty list: the authenticator's \
+               %%set_keys rejects it (would leave the account unusable)."
+          else Lwt.return_unit
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk, _ = Client_keys.get_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"set_keys"
+          ~arg:(render_keys_list keys)
+          ());
+    command
+      ~group
+      ~desc:
+        "Append a key to the source authenticator by calling its %add_key \
+         entrypoint. Fails if a key with the same name already exists. See \
+         [set keys for] for the authorisation model."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["add"; "key"]
+      @@ named_key_param @@ prefixes ["for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           (new_key_name, new_pkh)
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, new_pk, _ = Client_keys.get_key cctxt new_pkh in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"add_key"
+          ~arg:(render_add_key_pair new_key_name new_pk)
+          ());
+    command
+      ~group
+      ~desc:
+        "Remove a named key from the source authenticator by calling its \
+         %remove_key entrypoint. Fails if no key with that name exists, or if \
+         the resulting key list would be empty."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["remove"; "key"]
+      @@ Tezos_clic.string
+           ~name:"key_name"
+           ~desc:
+             "name of the key to remove (the [name] field of the (name, pk) \
+              pair stored in the authenticator)"
+      @@ prefixes ["from"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           key_name_to_remove
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        (* Bounce locally if the supplied name could never be in storage
+           anyway (so the on-chain ITER would no-op): cheaper feedback
+           than a successful no-op transaction. *)
+        let*? () =
+          Environment.wrap_tzresult
+            (Authenticator.check_key_name_format key_name_to_remove)
+        in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"remove_key"
+          ~arg:(render_remove_key_string key_name_to_remove)
+          ());
+    command
+      ~group
+      ~desc:
+        "List the (name, public_key) entries currently registered on the \
+         source's authenticator KT1. Read-only wrapper around the \
+         [authenticator_keys] plugin RPC; no operation is injected. Use [set \
+         keys for] / [add key] / [remove key] to mutate the list."
+      no_options
+      (prefixes ["list"; "keys"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun () source (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let* keys_opt =
+          Plugin.Alpha_services.Contract.authenticator_keys
+            cctxt
+            (cctxt#chain, cctxt#block)
+            (Implicit_account_repr.Forbidden.of_pkh source)
+        in
+        match keys_opt with
+        | None ->
+            (* [cctxt#error] raises and never returns, so the [tzresult]
+               return type unifies with the other branch. The wording is
+               kept stable for callers that grep against
+               [set keys for] / [add key] / [list keys for] failure
+               strings. *)
+            cctxt#error
+              "Source %a has no authenticator contract mapped (account is not \
+               revealed?)."
+              Signature.Public_key_hash.pp
+              source
+        | Some keys ->
+            (* Two-column listing: name left-padded to the longest entry's
+               width so public keys line up. The exact widths are a UX
+               choice — callers should match against names/pk substrings,
+               not whitespace. We pre-format the whole message into a
+               single string so a single [cctxt#message "%s"] call emits
+               the listing (avoiding multiple calls with heterogeneous
+               format strings, which would lock [#message]'s polymorphism
+               in OCaml's method-type inference). *)
+            let pkh_str =
+              Format.asprintf "%a" Signature.Public_key_hash.pp source
+            in
+            let body =
+              match keys with
+              | [] ->
+                  Format.sprintf
+                    "Source %s: authenticator KT1 has no registered keys."
+                    pkh_str
+              | _ ->
+                  let name_width =
+                    List.fold_left
+                      (fun acc (name, _) -> max acc (String.length name))
+                      0
+                      keys
+                  in
+                  let lines =
+                    List.map
+                      (fun (name, pk) ->
+                        Format.asprintf
+                          "  %-*s  %s"
+                          name_width
+                          name
+                          (Signature.Public_key.to_b58check pk))
+                      keys
+                  in
+                  String.concat
+                    "\n"
+                    (Format.sprintf "Source %s:" pkh_str :: lines)
+            in
+            let*! () = cctxt#message "%s" body in
+            return_unit);
     command
       ~group
       ~desc:"Register the public key hash as a delegate."
