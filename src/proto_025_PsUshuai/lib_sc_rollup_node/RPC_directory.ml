@@ -79,7 +79,9 @@ let simulate_messages (node_ctxt : Node_context.ro) block ~reveal_pages
   in
   let* sim, num_ticks_0 = Simulation.simulate_messages sim messages in
   let* {state; inbox_level; _}, num_ticks_end = Simulation.end_simulation sim in
-  let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
+  let*! state =
+    PVM.mut_state_of_ctxt_mut_state (PVM.Ctxt_wrapper.of_node_pvmstate state)
+  in
   let*! insights =
     let open PVM in
     List.map_p
@@ -133,11 +135,10 @@ let () =
         |> Protocol.Alpha_context.Sc_rollup.is_reveal_enabled_predicate
       in
       let open (val Pvm.of_kind node_ctxt.kind) in
-      let*! status =
-        Mutable_state.get_status
-          ~is_reveal_enabled
-          (Ctxt_wrapper.of_node_pvmstate state)
+      let*! mut_state =
+        mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
       in
+      let*! status = Mutable_state.get_status ~is_reveal_enabled mut_state in
       return (string_of_status status)
 
 let get_outbox_messages node_ctxt block outbox_level =
@@ -153,11 +154,10 @@ let get_outbox_messages node_ctxt block outbox_level =
   in
   let* state = get_state node_ctxt block in
   let open (val Pvm.of_kind node_ctxt.kind) in
-  let*! outbox =
-    Mutable_state.get_outbox
-      outbox_level_int32
-      (Ctxt_wrapper.of_node_pvmstate state)
+  let*! mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
   in
+  let*! outbox = Mutable_state.get_outbox outbox_level_int32 mut_state in
   return outbox
 
 let () =

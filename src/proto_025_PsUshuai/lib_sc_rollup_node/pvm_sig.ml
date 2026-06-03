@@ -98,7 +98,13 @@ module type MUTABLE_STATE_S = sig
   end
 end
 
-(** Desired module type of a PVM from the L2 node's perspective *)
+(** Desired module type of a PVM from the L2 node's perspective.
+
+    [tree] is the type persisted via the context backend
+    (a [Ctxt_wrapper.state]).  [state] is the PVM evaluation state.
+    For legacy tree-only PVMs the two coincide.  The dual-state WASM
+    PVM decouples them: [tree] stays the Irmin tree, while [state]
+    pairs it with an in-memory NDS handle. *)
 module type S = sig
   type repo
 
@@ -111,7 +117,6 @@ module type S = sig
     Sc_rollup.PVM.S
       with type hash = Sc_rollup.State_hash.t
        and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t
@@ -152,13 +157,26 @@ module type S = sig
     our_stop_chunk:Sc_rollup.Dissection_chunk.t ->
     Sc_rollup.Tick.t list
 
-  (** Mutable state API which allows updating the PVM state in-place. *)
+  (** Mutable state API which allows updating the PVM state in-place.
+
+      [t] is not constrained to [Ctxt_wrapper.mut_state] so dual-state
+      PVMs can attach an auxiliary [nds_state ref] alongside the
+      irmin tree ref. *)
   module Mutable_state :
     MUTABLE_STATE_S
-      with type t = Ctxt_wrapper.mut_state
-       and type repo = repo
+      with type repo = repo
        and type hash = hash
        and type status = status
+
+  (** [state_of_tree tree] promotes a persisted [tree]
+      ([Ctxt_wrapper.state]) to a PVM evaluation [state].  Identity
+      on tree-only PVMs; restores the NDS handle on the dual-state
+      WASM PVM. *)
+  val state_of_tree : tree -> state Lwt.t
+
+  (** Mutable counterpart of {!state_of_tree}. *)
+  val mut_state_of_ctxt_mut_state :
+    Ctxt_wrapper.mut_state -> Mutable_state.t Lwt.t
 
   (** Inspect durable state using a more specialised way of reading the
       PVM state.

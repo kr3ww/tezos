@@ -56,6 +56,11 @@ module Impl : Pvm_sig.S = struct
 
   let kind = Sc_rollup.Kind.Example_arith
 
+  (* Tree-only PVM: [state] and [tree] coincide. *)
+  let state_of_tree t = Lwt.return t
+
+  let mut_state_of_ctxt_mut_state m = Lwt.return m
+
   module Inspect_durable_state = struct
     let lookup _state _keys =
       raise (Invalid_argument "No durable storage for arith PVM")
