@@ -960,9 +960,7 @@ let register () =
       | Originated _ -> return_none
       | Implicit pkh ->
           let* installed =
-            Internal_for_authenticator_contract.is_installed
-              ctxt
-              (Implicit_hash.of_implicit_account pkh)
+            Internal_for_authenticator_contract.is_installed ctxt pkh
           in
           if installed then return_some (Some Contract_hash.zero)
           else return_some None) ;
@@ -973,9 +971,7 @@ let register () =
       | Originated _ -> return_none
       | Implicit pkh ->
           let* installed =
-            Internal_for_authenticator_contract.is_installed
-              ctxt
-              (Implicit_hash.of_implicit_account pkh)
+            Internal_for_authenticator_contract.is_installed ctxt pkh
           in
           if installed then
             let+ keys = Implem.decode_authenticator_keys ctxt pkh in

@@ -144,11 +144,7 @@ let init = Storage.Contract.Manager.init
    pk_bin])])]) are accepted. *)
 let read_keyring_pk_from_authenticator ctxt pkh =
   let open Lwt_result_syntax in
-  let* _ctxt, storage_lazy_opt =
-    Storage.Authenticator.Storage.find
-      ctxt
-      (Implicit_hash.of_implicit_account pkh)
-  in
+  let* _ctxt, storage_lazy_opt = Storage.Authenticator.Storage.find ctxt pkh in
   match storage_lazy_opt with
   | None -> return_none
   | Some storage_lazy -> (
@@ -200,8 +196,7 @@ let is_manager_key_revealed c manager =
   | None ->
       (* Post-install (Manager deleted) or truly unallocated.
          Authenticator check distinguishes. *)
-      let address = Implicit_hash.of_implicit_account manager in
-      let* _ctxt, installed = Storage.Authenticator.Code.mem c address in
+      let* _ctxt, installed = Storage.Authenticator.Code.mem c manager in
       return installed
 
 let check_public_key public_key expected_hash =
@@ -251,8 +246,7 @@ let reveal_manager_key ?(check_consistency = true) c manager public_key =
          has already been revealed (the install only happens after
          the reveal supplied the seed public key). Re-Reveal is
          rejected with [Previously_revealed_key]. *)
-      let address = Implicit_hash.of_implicit_account manager in
-      let* _ctxt, installed = Storage.Authenticator.Code.mem c address in
+      let* _ctxt, installed = Storage.Authenticator.Code.mem c manager in
       if installed then tzfail (Previously_revealed_key contract)
       else
         (* Truly absent. Force the storage-missing failure the legacy
@@ -285,8 +279,7 @@ let check_reveal_consistency ?(check_consistency = true) c manager public_key =
       when_ check_consistency (fun () ->
           Lwt.return @@ check_public_key public_key expected_hash)
   | None ->
-      let address = Implicit_hash.of_implicit_account manager in
-      let* _ctxt, installed = Storage.Authenticator.Code.mem c address in
+      let* _ctxt, installed = Storage.Authenticator.Code.mem c manager in
       if installed then tzfail (Previously_revealed_key contract)
       else
         let* _ = Storage.Contract.Manager.get c contract in
@@ -304,8 +297,7 @@ let get_manager_key ?error ctxt pkh =
       | Some error -> tzfail error)
   | None -> (
       (* Post-install: return the [default] key from the keyring. *)
-      let address = Implicit_hash.of_implicit_account pkh in
-      let* _ctxt, installed = Storage.Authenticator.Code.mem ctxt address in
+      let* _ctxt, installed = Storage.Authenticator.Code.mem ctxt pkh in
       if installed then
         let* keyring_pk_opt = read_keyring_pk_from_authenticator ctxt pkh in
         match keyring_pk_opt with

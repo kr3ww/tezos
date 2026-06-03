@@ -304,8 +304,8 @@ module Manager : sig
         commitment_period_in_blocks : int;
       }
     | Inconsistent_authenticator_storage of {
-        address : Implicit_hash.t;
-        storage_hash : Implicit_hash.t;
+        address : Implicit_account_repr.t;
+        storage_hash : Implicit_account_repr.t;
       }
 end
 

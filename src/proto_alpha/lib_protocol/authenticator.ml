@@ -167,19 +167,11 @@ let check_keys_format (keys : Authenticator_repr.keys) =
    [Storage.Contract.Manager] in the current PoC. *)
 let validate_reveal _ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
-  match (reveal, address) with
-  | Old_reveal {public_key; proof}, Implicit_hash.Public_key_hash _pkh ->
+  match reveal with
+  | Old_reveal {public_key; proof} ->
+      let*? () = Contract_manager_storage.check_public_key public_key address in
       let*? () =
-        Contract_manager_storage.check_public_key
-          public_key
-          (Implicit_hash.to_implicit_account address)
-      in
-      let*? () =
-        check_bls_proof_for_manager_pk
-          remaining_gas
-          (Implicit_hash.to_implicit_account address)
-          public_key
-          proof
+        check_bls_proof_for_manager_pk remaining_gas address public_key proof
       in
       return_unit
 
@@ -196,9 +188,7 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let* ctxt, result =
     match reveal with
     | Old_reveal {public_key; proof} ->
-        let source_contract =
-          Contract.Implicit (Implicit_hash.to_implicit_account address)
-        in
+        let source_contract = Contract.Implicit address in
         (* Re-check allocation: fees may have emptied the source
            between validate and apply, in which case the op must fail
            with [Empty_implicit_contract] (matching the pre-PoC
@@ -219,7 +209,7 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
           Contract.check_reveal_consistency
             ~check_consistency:false
             ctxt
-            (Implicit_hash.to_implicit_account address)
+            address
             public_key
         in
         return

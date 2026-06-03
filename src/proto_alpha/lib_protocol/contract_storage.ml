@@ -586,10 +586,9 @@ let get_script_code c contract =
   match contract with
   | Contract_repr.Implicit pkh ->
       (* Implicit-attached authenticator scripts (SA-V1 item 9): code
-         lives in [Storage.Authenticator.Code] keyed by [Implicit_hash.t].
+         lives in [Storage.Authenticator.Code] keyed by [Implicit_account_repr.t].
          No native-kind variant on this branch. *)
-      let key = Implicit_hash.of_implicit_account pkh in
-      let* c, code = Storage.Authenticator.Code.find c key in
+      let* c, code = Storage.Authenticator.Code.find c pkh in
       return (c, Option.map (fun e -> Contract_kind_repr.Script_code e) code)
   | Contract_repr.Originated _ -> (
       let* c, code = Storage.Contract.Code.find c contract in
@@ -607,11 +606,10 @@ let get_script c contract =
   match contract with
   | Contract_repr.Implicit pkh -> (
       (* Implicit-attached authenticator: code+storage live in
-         [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_hash.t]
+         [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_account_repr.t]
          (SA-V1 item 9 / C2b). *)
-      let key = Implicit_hash.of_implicit_account pkh in
-      let* c, code = Storage.Authenticator.Code.find c key in
-      let* c, storage = Storage.Authenticator.Storage.find c key in
+      let* c, code = Storage.Authenticator.Code.find c pkh in
+      let* c, storage = Storage.Authenticator.Storage.find c pkh in
       match (code, storage) with
       | None, None -> return (c, None)
       | Some code, Some storage ->
@@ -647,9 +645,7 @@ let get_storage ctxt contract =
   let open Lwt_result_syntax in
   let* result =
     match contract with
-    | Contract_repr.Implicit pkh ->
-        let key = Implicit_hash.of_implicit_account pkh in
-        Storage.Authenticator.Storage.find ctxt key
+    | Contract_repr.Implicit pkh -> Storage.Authenticator.Storage.find ctxt pkh
     | Contract_repr.Originated _ -> Storage.Contract.Storage.find ctxt contract
   in
   match result with

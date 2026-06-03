@@ -690,7 +690,7 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
     [Storage.Contract] / [Fees.record_paid_storage_space] machinery
     isn't engaged on this path.
 
-    Caller pre-condition: [is_installed ctxt (Implicit_hash.of_implicit_account pkh)]
+    Caller pre-condition: [is_installed ctxt pkh]
     returns [true]. *)
 let apply_admin_entrypoint_at_implicit ~ctxt ~sender ~pkh ~amount ~entrypoint
     ~parameters ~payer ~chain_id ~before_operation =
@@ -755,7 +755,7 @@ let apply_admin_entrypoint_at_implicit ~ctxt ~sender ~pkh ~amount ~entrypoint
       let* ctxt =
         Internal_for_authenticator_contract.update_storage
           ctxt
-          (Implicit_hash.of_implicit_account pkh)
+          pkh
           updated_storage_lazy
       in
       (* Refresh the cache entry with the updated storage so the next
@@ -1120,11 +1120,7 @@ let apply_manager_operation : type kind.
     in
     match operation with
     | Reveal reveal ->
-        (Authenticator.apply_reveal
-           ~ctxt
-           ~ctxt_before_op
-           (Implicit_hash.of_implicit_account source)
-           reveal
+        (Authenticator.apply_reveal ~ctxt ~ctxt_before_op source reveal
           : (_ * kind Apply_results.successful_manager_operation_result * _)
             tzresult
             Lwt.t)
@@ -1250,9 +1246,7 @@ let apply_manager_operation : type kind.
               in
               let* installed =
                 if is_admin_entrypoint then
-                  Internal_for_authenticator_contract.is_installed
-                    ctxt
-                    (Implicit_hash.of_implicit_account pkh)
+                  Internal_for_authenticator_contract.is_installed ctxt pkh
                 else return_false
               in
               if installed then

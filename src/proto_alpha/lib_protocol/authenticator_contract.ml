@@ -797,13 +797,11 @@ let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   (* SA-V1 item 9 / C2b.2: dispatch on whether the source has an
      installed authenticator at its implicit-address namespace. The view
      runs against [Storage.Authenticator.{Code, Storage}] keyed by the
-     source's [Implicit_hash], not against a separately-originated KT1.
+     source's account id, not against a separately-originated KT1.
      Pre-install (e.g. first-Reveal) sources fall through to
      [check_first_reveal] for the legacy bootstrap path. *)
   let* installed =
-    Internal_for_authenticator_contract.is_installed
-      ctxt
-      (Implicit_hash.of_implicit_account source)
+    Internal_for_authenticator_contract.is_installed ctxt source
   in
   if installed then check_via_view ctxt ~chain_id source op
   else check_first_reveal ctxt source op

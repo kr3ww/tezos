@@ -15,11 +15,12 @@
     by [source]. *)
 val install_at_implicit :
   Raw_context.t ->
-  Implicit_hash.t ->
+  Implicit_account_repr.t ->
   keys:(string * Signature.Public_key.t) list ->
   Raw_context.t tzresult Lwt.t
 
 (** [is_installed ctxt source] returns [true] iff [source] has an
     authenticator entry at the implicit-address namespace. Single
     [mem] check on [Storage.Authenticator.Code]. *)
-val is_installed : Raw_context.t -> Implicit_hash.t -> bool tzresult Lwt.t
+val is_installed :
+  Raw_context.t -> Implicit_account_repr.t -> bool tzresult Lwt.t

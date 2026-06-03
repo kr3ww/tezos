@@ -905,25 +905,25 @@ end
 module Authenticator : sig
   module Code :
     Non_iterable_indexed_carbonated_data_storage
-      with type key = Implicit_hash.t
+      with type key = Implicit_account_repr.t
        and type value = Script_repr.lazy_expr
        and type t := Raw_context.t
 
   module Storage :
     Non_iterable_indexed_carbonated_data_storage
-      with type key = Implicit_hash.t
+      with type key = Implicit_account_repr.t
        and type value = Script_repr.lazy_expr
        and type t := Raw_context.t
 
   module Paid_storage_space :
     Indexed_data_storage
-      with type key = Implicit_hash.t
+      with type key = Implicit_account_repr.t
        and type value = Z.t
        and type t := Raw_context.t
 
   module Used_storage_space :
     Indexed_data_storage
-      with type key = Implicit_hash.t
+      with type key = Implicit_account_repr.t
        and type value = Z.t
        and type t := Raw_context.t
 end

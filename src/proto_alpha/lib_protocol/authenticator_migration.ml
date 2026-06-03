@@ -19,15 +19,14 @@ let seed_keys_for_account ctxt contract =
 
 let install_for_implicit ctxt contract =
   let open Lwt_result_syntax in
-  let pkh =
+  let address =
     match contract with
-    | Contract_repr.Implicit pkh -> pkh
+    | Contract_repr.Implicit address -> address
     | Contract_repr.Originated _ ->
         (* [install_for_implicit] is only ever called on implicit-typed
            contracts, see [init] below. *)
         assert false
   in
-  let address = Implicit_hash.of_implicit_account pkh in
   let* already_installed =
     Authenticator_origination.is_installed ctxt address
   in

@@ -106,9 +106,7 @@ let test_subkey_takeover_via_set_keys_then_legacy_signing () =
      target [src_contract] directly. *)
   let* alpha_ctxt = Context.get_alpha_ctxt (B blk) in
   let*@ installed =
-    Internal_for_authenticator_contract.is_installed
-      alpha_ctxt
-      (Implicit_hash.of_implicit_account src_pkh)
+    Internal_for_authenticator_contract.is_installed alpha_ctxt src_pkh
   in
   let () =
     if not installed then

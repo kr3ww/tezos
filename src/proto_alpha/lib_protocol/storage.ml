@@ -1992,14 +1992,14 @@ module Authenticator = struct
          (struct
            let name = ["index"]
          end))
-         (Make_index (Implicit_hash.Index))
+         (Make_index (Implicit_account_repr.Index))
 
   (* Consume gas for serialization and deserialization of [Script_repr.expr]
      in the Code/Storage maps, mirroring [Storage.Contract.Make_carbonated_map_expr]
-     but keyed by [Implicit_hash.t]. *)
+     but keyed by [Implicit_account_repr.t]. *)
   module Make_carbonated_map_expr (N : Storage_sigs.NAME) :
     Storage_sigs.Non_iterable_indexed_carbonated_data_storage
-      with type key = Implicit_hash.t
+      with type key = Implicit_account_repr.t
        and type value = Script_repr.lazy_expr
        and type t := Raw_context.t = struct
     module I =

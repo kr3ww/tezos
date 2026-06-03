@@ -297,16 +297,9 @@ type public_key = Signature.Public_key.t
 
 type signature = Signature.t
 
-type implicit_hash = Implicit_hash.t
-
-let pkh_of_implicit_hash_when_pkh_backed =
-  Implicit_hash.pkh_of_implicit_hash_when_pkh_backed
-
 module Internal_for_authenticator = struct
   let find_key ctxt address =
-    Storage.Contract.Manager.find
-      ctxt
-      (Contract_repr.Implicit (Implicit_hash.to_implicit_account address))
+    Storage.Contract.Manager.find ctxt (Contract_repr.Implicit address)
 end
 
 module Internal_for_authenticator_contract = struct

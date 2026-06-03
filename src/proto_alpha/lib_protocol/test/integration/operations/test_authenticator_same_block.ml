@@ -55,9 +55,7 @@ let test_intra_batch_remove_key_does_not_invalidate () =
      target the source pkh directly). *)
   let* alpha_ctxt = Context.get_alpha_ctxt (B blk) in
   let*@ installed =
-    Internal_for_authenticator_contract.is_installed
-      alpha_ctxt
-      (Implicit_hash.of_implicit_account src_pkh)
+    Internal_for_authenticator_contract.is_installed alpha_ctxt src_pkh
   in
   let () =
     if not installed then

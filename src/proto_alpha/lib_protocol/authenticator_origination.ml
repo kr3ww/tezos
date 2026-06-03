@@ -67,8 +67,7 @@ let code_constant_ref () : Script_repr.expr =
     counterfactual addresses are deferred — item 6). *)
 let install_at_implicit ctxt source ~keys =
   let open Lwt_result_syntax in
-  let owner = Implicit_hash.to_implicit_account source in
-  let storage_expr = init_storage_micheline ~owner ~keys in
+  let storage_expr = init_storage_micheline ~owner:source ~keys in
   let code_lazy = Script_repr.lazy_expr (code_constant_ref ()) in
   let storage_lazy = Script_repr.lazy_expr storage_expr in
   let* ctxt, _code_size =
@@ -83,7 +82,7 @@ let install_at_implicit ctxt source ~keys =
      [Contract_manager_storage] readers (is_manager_key_revealed /
      get_manager_key / reveal_manager_key) route through the keyring
      for installed accounts. *)
-  Contract_manager_storage.remove_existing ctxt (Contract_repr.Implicit owner)
+  Contract_manager_storage.remove_existing ctxt (Contract_repr.Implicit source)
 
 (** [is_installed ctxt source] returns [true] iff [source] has an
     authenticator entry at the implicit-address namespace. *)

@@ -9,6 +9,6 @@ type t
 
 val encoding : t Data_encoding.t
 
-val hash : t -> Implicit_hash.t
+val hash : t -> Implicit_account_repr.t
 
 val is_bls : t -> bool

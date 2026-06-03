@@ -47,7 +47,6 @@
         "Script_repr",
         "Script_native_repr",
         "Cache_memory_helpers",
-	"Implicit_hash",
         "Seed_repr",
         "Sampler",
         "Voting_period_repr",

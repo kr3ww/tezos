@@ -3226,11 +3226,7 @@ module Manager = struct
     in
     match operation with
     | Reveal reveal ->
-        Authenticator.validate_reveal
-          vi.ctxt
-          remaining_gas
-          (Implicit_hash.of_implicit_account source)
-          reveal
+        Authenticator.validate_reveal vi.ctxt remaining_gas source reveal
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =

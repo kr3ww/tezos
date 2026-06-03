@@ -8,7 +8,7 @@
 (** Protocol hook for the authenticator-contract PoC.
 
     Every implicit account carries a per-account authenticator script in
-    [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_hash.t]
+    [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_account_repr.t]
     (auto-installed at activation via [Authenticator_migration] for
     existing accounts and at reveal via [Authenticator.apply_reveal] for
     new ones — SA-V1 item 9, see

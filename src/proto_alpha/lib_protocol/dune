@@ -76,7 +76,6 @@
   Script_repr
   Script_native_repr
   Cache_memory_helpers
-  Implicit_hash
   Seed_repr
   Sampler
   Voting_period_repr
@@ -396,7 +395,6 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
-  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli
@@ -721,7 +719,6 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
-  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli
@@ -1030,7 +1027,6 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
-  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli

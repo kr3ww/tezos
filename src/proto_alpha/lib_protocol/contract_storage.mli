@@ -119,7 +119,7 @@ val get_counter :
     [code] (or native-kind tag), dispatching by address kind:
 
     - [Implicit pkh]: reads [Storage.Authenticator.Code] keyed by
-      [Implicit_hash.of_pkh pkh] (SA-V1 item 9 / C2b). No
+      [pkh] (SA-V1 item 9 / C2b). No
       [Native_kind] variant on this branch.
     - [Originated kt1]: reads [Storage.Contract.Code] / [Storage.Contract.Native]
       as before. *)
@@ -132,7 +132,7 @@ val get_script_code :
     (code + storage), dispatching by address kind:
 
     - [Implicit pkh]: reads [Storage.Authenticator.{Code, Storage}] keyed
-      by [Implicit_hash.of_pkh pkh] (SA-V1 item 9 / C2b). Returns the
+      by [pkh] (SA-V1 item 9 / C2b). Returns the
       [Contract_kind_repr.Script] variant; never [Native].
     - [Originated kt1]: reads [Storage.Contract.{Code, Storage,
       Native}] as before, supporting both [Script] and [Native]

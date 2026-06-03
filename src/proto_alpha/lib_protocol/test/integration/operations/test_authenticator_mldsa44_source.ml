@@ -59,7 +59,7 @@ let test_mldsa44_source_transfer_through_hook () =
   let*@ installed =
     Internal_for_authenticator_contract.is_installed
       alpha_ctxt
-      (Implicit_hash.Public_key_hash tz5_pkh)
+      (Implicit_account_repr.Forbidden.of_pkh tz5_pkh)
   in
   let* () =
     if installed then return_unit

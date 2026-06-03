@@ -1791,8 +1791,8 @@ module Manager = struct
         commitment_period_in_blocks : int;
       }
     | Inconsistent_authenticator_storage of {
-        address : Implicit_hash.t;
-        storage_hash : Implicit_hash.t;
+        address : Implicit_account_repr.t;
+        storage_hash : Implicit_account_repr.t;
       }
 
   let () =
@@ -2142,14 +2142,14 @@ module Manager = struct
           ppf
           "Inconsistent authenticator storage: address %a but storage points \
            to %a."
-          Implicit_hash.pp
+          Implicit_account_repr.pp
           address
-          Implicit_hash.pp
+          Implicit_account_repr.pp
           storage_hash)
       Data_encoding.(
         obj2
-          (req "address" Implicit_hash.encoding)
-          (req "storage_hash" Implicit_hash.encoding))
+          (req "address" Implicit_account_repr.encoding)
+          (req "storage_hash" Implicit_account_repr.encoding))
       (function
         | Inconsistent_authenticator_storage {address; storage_hash} ->
             Some (address, storage_hash)

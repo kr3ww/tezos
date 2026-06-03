@@ -64,14 +64,11 @@ type public_key = Signature.Public_key.t
 
 type signature = Signature.t
 
-type implicit_hash = Implicit_hash.t
-
-val pkh_of_implicit_hash_when_pkh_backed :
-  implicit_hash -> Signature.public_key_hash
-
 module Internal_for_authenticator : sig
   val find_key :
-    context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+    context ->
+    Implicit_account_repr.t ->
+    Manager_repr.manager_key option tzresult Lwt.t
 end
 
 (** Thin Alpha_context-facing wrappers around {!Authenticator_origination}
@@ -80,11 +77,11 @@ end
     implicit-address namespace in terms of [context] rather than the
     abstract-here [Raw_context.t]. *)
 module Internal_for_authenticator_contract : sig
-  val is_installed : context -> implicit_hash -> bool tzresult Lwt.t
+  val is_installed : context -> Implicit_account_repr.t -> bool tzresult Lwt.t
 
   val install_at_implicit :
     context ->
-    implicit_hash ->
+    Implicit_account_repr.t ->
     keys:(string * public_key) list ->
     context tzresult Lwt.t
 
@@ -92,7 +89,10 @@ module Internal_for_authenticator_contract : sig
       [Storage.Authenticator.Storage[address]]. Called after an admin
       entrypoint mutates the authenticator's Michelson storage. *)
   val update_storage :
-    context -> implicit_hash -> Script_repr.lazy_expr -> context tzresult Lwt.t
+    context ->
+    Implicit_account_repr.t ->
+    Script_repr.lazy_expr ->
+    context tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Slot_repr}. *)
