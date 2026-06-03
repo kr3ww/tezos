@@ -69,6 +69,23 @@ val reveal_manager_key :
   Signature.Public_key.t ->
   Raw_context.t tzresult Lwt.t
 
+(** [check_reveal_consistency ?check_consistency ctxt manager pk] runs the
+    same validation as {!reveal_manager_key} (raising
+    [Previously_revealed_key] / [Inconsistent_hash] under the same
+    conditions) but does {b not} write [Public_key pk] to
+    [Storage.Contract.Manager]. Used by SA-V1's apply-reveal path
+    ([authenticator.ml apply_reveal]), where
+    [Authenticator_origination.install_at_implicit] removes the slot
+    in the same step that writes [Storage.Authenticator] — the
+    intermediate [Hash -> Public_key] write [reveal_manager_key]
+    would do is wasted work. *)
+val check_reveal_consistency :
+  ?check_consistency:bool ->
+  Raw_context.t ->
+  Implicit_account_repr.t ->
+  Signature.Public_key.t ->
+  unit tzresult Lwt.t
+
 (** [get_manager_key ?error ctxt pkh] returns the revealed manager key of the
     contract represented by [pkh]. When [error] is not provided this function
     fails with "get_manager_key" error if [pkh] does not have a manager, and

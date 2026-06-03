@@ -489,13 +489,24 @@ let delete c contract =
          to delete them. Futhermore, these storages space are
          carbonated, thus, require gas to be deleted (even when they
          do not exist). An implicit contract deletion should not cost
-         extra gas. *)
+         extra gas.
+
+         The legacy [Storage.Contract.Manager] slot may already be
+         absent here: SA-V1 [Authenticator_origination.install_at_implicit]
+         deletes it atomically with the authenticator install, so any
+         revealed implicit account routed through the install path
+         (eager migration at activation, or post-migration first-touch
+         once item 3 lands) reaches deletion without a [Manager] slot
+         to remove. The [Authenticator.{Code,Storage}] entries are
+         left intact — drain-and-refund retains the prior keyring;
+         see OC5 in [session-notes/stateful-addresses-v1-draft.md] for
+         the alternative (clear on drain) and the trade-off. *)
       let* c = Contract_delegate_storage.unlink c contract in
       let update local =
         let* local =
           Storage.Contract.Spendable_balance.Local.remove_existing local
         in
-        let* local = Storage.Contract.Manager.Local.remove_existing local in
+        let*! local = Storage.Contract.Manager.Local.remove local in
         Storage.Contract.Counter.Local.remove_existing local
       in
       let+ c, () =

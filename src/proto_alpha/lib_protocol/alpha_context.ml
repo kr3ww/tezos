@@ -310,14 +310,11 @@ module Internal_for_authenticator = struct
 end
 
 module Internal_for_authenticator_contract = struct
-
-  (* Pre-install bootstrap: until the install flow lands, an
-     authenticator is "installed" iff [Storage.Authenticator.Code]
-     has an entry at the address. *)
   let is_installed ctxt address =
-    let open Lwt_result_syntax in
-    let+ _ctxt, present = Storage.Authenticator.Code.mem ctxt address in
-    present
+    Authenticator_origination.is_installed ctxt address
+
+  let install_at_implicit ctxt address ~keys =
+    Authenticator_origination.install_at_implicit ctxt address ~keys
 
   (* SA-V1 item 9 / C2b.2: persist the updated authenticator storage
      after an admin entrypoint runs. Wraps the [Storage.Authenticator]
@@ -486,6 +483,9 @@ module Contract = struct
   let check_public_key = Contract_manager_storage.check_public_key
 
   let reveal_manager_key = Contract_manager_storage.reveal_manager_key
+
+  let check_reveal_consistency =
+    Contract_manager_storage.check_reveal_consistency
 
   let get_manager_key = Contract_manager_storage.get_manager_key
 

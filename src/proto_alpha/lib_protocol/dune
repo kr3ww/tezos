@@ -227,6 +227,8 @@
   Liquidity_baking_lqt
   Liquidity_baking_migration
   Authenticator_template
+  Authenticator_origination
+  Authenticator_migration
   Sc_rollup_errors
   Sc_rollup_inbox_storage
   Legacy_script_patches
@@ -549,6 +551,8 @@
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
   authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -872,6 +876,8 @@
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
   authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -1179,6 +1185,8 @@
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
   authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml

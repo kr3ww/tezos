@@ -1,0 +1,56 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs, <contact@nomadic-labs.com>     *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Derive seed keys for [contract]'s authenticator install from the
+    manager-key store: revealed accounts have their public key there,
+    which becomes the [("default", pk)] singleton seeding the
+    keyring. Returns [None] when the account is unallocated or only has
+    a key hash without a revealed public key. *)
+let seed_keys_for_account ctxt contract =
+  let open Lwt_result_syntax in
+  let* mgr_opt = Storage.Contract.Manager.find ctxt contract in
+  match mgr_opt with
+  | Some (Manager_repr.Public_key pk) -> return_some [("default", pk)]
+  | Some (Manager_repr.Hash _) | None -> return_none
+
+let install_for_implicit ctxt contract =
+  let open Lwt_result_syntax in
+  let pkh =
+    match contract with
+    | Contract_repr.Implicit pkh -> pkh
+    | Contract_repr.Originated _ ->
+        (* [install_for_implicit] is only ever called on implicit-typed
+           contracts, see [init] below. *)
+        assert false
+  in
+  let address = Implicit_hash.of_implicit_account pkh in
+  let* already_installed =
+    Authenticator_origination.is_installed ctxt address
+  in
+  if already_installed then
+    (* Already populated (e.g. by [apply_reveal] for an account revealed
+       in this same activation block). Don't double-install. *)
+    return ctxt
+  else
+    let* keys_opt = seed_keys_for_account ctxt contract in
+    match keys_opt with
+    | None -> return ctxt
+    | Some keys ->
+        Authenticator_origination.install_at_implicit ctxt address ~keys
+
+let init ctxt =
+  let open Lwt_result_syntax in
+  let*! contracts = Storage.Contract.list ctxt in
+  let implicits =
+    List.filter_map
+      (function
+        | Contract_repr.Implicit _ as c -> Some c
+        | Contract_repr.Originated _ -> None)
+      contracts
+  in
+  let* ctxt = List.fold_left_es install_for_implicit ctxt implicits in
+  return (ctxt, [])

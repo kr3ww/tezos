@@ -74,6 +74,86 @@ let apply_bls_proof_for_manager_pk ctxt (public_key : Signature.Public_key.t)
    [contract.previously_revealed_key]). The local module declares no
    error types of its own. *)
 
+(* Maximum byte length of a key name in the authenticator's storage.
+   Keeps storage growth bounded and matches the upper bound the client
+   enforces locally. *)
+let max_key_name_bytes = 31
+
+(* Allowed characters in key names: ASCII alphanumeric plus [_-].
+   Rejects:
+   - the [For_auth] wire-format separator [.] (decoder splits on it);
+   - the client's [<name>:<key>] CLI separator [:];
+   - control bytes and non-ASCII (truncates inconsistently in tooling).
+   Keeps "default" and other reasonable identifiers valid. *)
+let is_valid_key_name_char c =
+  let open Compare.Int in
+  let code = Char.code c in
+  (Char.code 'a' <= code && code <= Char.code 'z')
+  || (Char.code 'A' <= code && code <= Char.code 'Z')
+  || (Char.code '0' <= code && code <= Char.code '9')
+  || Char.equal c '_' || Char.equal c '-'
+
+type error += Invalid_key_name of {key_name : string; reason : string}
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.invalid_key_name"
+    ~title:"Invalid key name in authenticator-contract keys list"
+    ~description:
+      "The proposed key name is empty, too long, or contains characters that \
+       conflict with the For_auth wire format or the client's <name>:<key> CLI \
+       separator."
+    ~pp:(fun ppf (key_name, reason) ->
+      Format.fprintf
+        ppf
+        "Authenticator.Invalid_key_name: key_name=%S reason=%s"
+        key_name
+        reason)
+    (obj2 (req "key_name" (string Plain)) (req "reason" (string Plain)))
+    (function
+      | Invalid_key_name {key_name; reason} -> Some (key_name, reason)
+      | _ -> None)
+    (fun (key_name, reason) -> Invalid_key_name {key_name; reason})
+
+(* The protocol environment v17 [String] module exposes [iter] but not
+   [exists]; roll our own to spot the first invalid byte. *)
+let string_for_all p s =
+  let exception Mismatch in
+  try
+    String.iter (fun c -> if not (p c) then raise Mismatch) s ;
+    true
+  with Mismatch -> false
+
+let check_key_name_format key_name =
+  let open Result_syntax in
+  let open Compare.Int in
+  let len = String.length key_name in
+  if len = 0 then tzfail (Invalid_key_name {key_name; reason = "empty"})
+  else if len > max_key_name_bytes then
+    tzfail
+      (Invalid_key_name
+         {
+           key_name;
+           reason =
+             Format.sprintf
+               "longer than %d bytes (got %d)"
+               max_key_name_bytes
+               len;
+         })
+  else if not (string_for_all is_valid_key_name_char key_name) then
+    tzfail
+      (Invalid_key_name
+         {
+           key_name;
+           reason = "contains characters outside the allowed set [a-zA-Z0-9_-]";
+         })
+  else return_unit
+
+let check_keys_format (keys : Authenticator_repr.keys) =
+  List.iter_e (fun (name, _pk) -> check_key_name_format name) keys
+
 (* Validation of a Reveal operation.
 
    We deliberately do not look up [Storage.Contract.Manager] here:
@@ -103,31 +183,71 @@ let validate_reveal _ctxt remaining_gas address reveal =
       in
       return_unit
 
+(* Seed keys for the authenticator installed at the implicit account
+   at reveal time. The single revealed pk is seeded under the
+   reserved "default" name. *)
+let seed_keys_of_reveal reveal =
+  match reveal with
+  | Old_reveal {public_key; proof = _} -> [("default", public_key)]
+
 let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let open Lwt_result_syntax in
   let open Apply_results in
-  match reveal with
-  | Old_reveal {public_key; proof} ->
-      let air = Implicit_hash.to_implicit_account address in
-      let source_contract = Contract.Implicit air in
-      (* Re-check allocation: fees may have emptied the source
-         between validate and apply, in which case the op must fail
-         with [Empty_implicit_contract] (matching the pre-PoC
-         contract that [test_reveal.ml]'s [test_empty_account_on_reveal]
-         relies on). *)
-      let* () = Contract.must_be_allocated ctxt source_contract in
-      (* Cryptographic BLS proof verification (gas was reserved at
-         validate); a bad proof yields [Incorrect_bls_proof] under
-         [allow_manager_failure] semantics. *)
-      let* ctxt = apply_bls_proof_for_manager_pk ctxt public_key proof in
-      let* ctxt =
-        Contract.reveal_manager_key ~check_consistency:false ctxt air public_key
-      in
-      return
-        ( ctxt,
-          Old_reveal_result
-            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
-          [] )
+  let* ctxt, result =
+    match reveal with
+    | Old_reveal {public_key; proof} ->
+        let source_contract =
+          Contract.Implicit (Implicit_hash.to_implicit_account address)
+        in
+        (* Re-check allocation: fees may have emptied the source
+           between validate and apply, in which case the op must fail
+           with [Empty_implicit_contract] (matching the pre-PoC
+           contract that [test_reveal.ml]'s [test_empty_account_on_reveal]
+           relies on). *)
+        let* () = Contract.must_be_allocated ctxt source_contract in
+        (* Cryptographic BLS proof verification (gas was reserved at
+           validate); a bad proof yields [Incorrect_bls_proof] under
+           [allow_manager_failure] semantics. *)
+        let* ctxt = apply_bls_proof_for_manager_pk ctxt public_key proof in
+        (* Validate the reveal's [Hash -> Public_key] consistency
+           without persisting the [Public_key] entry. The slot is
+           removed atomically by [install_at_implicit] below; writing
+           [Public_key] just to delete it in the same step is wasted
+           work. [~check_consistency:false] is sound because validate
+           has already cross-checked the pkh against the address. *)
+        let* () =
+          Contract.check_reveal_consistency
+            ~check_consistency:false
+            ctxt
+            (Implicit_hash.to_implicit_account address)
+            public_key
+        in
+        return
+          ( ctxt,
+            Old_reveal_result
+              {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
+  in
+  (* SA-V1 item 9: install the authenticator at the implicit account's
+     address. This is a protocol-mandated side-effect of the reveal,
+     not work the user explicitly requested, so we run it with
+     unlimited gas (matching [Authenticator_migration.init]) and
+     restore the user-facing gas state on the way out so
+     [Gas.consumed] reports only what the reveal itself spent. *)
+  let saved_gas_level = Gas.level ctxt in
+  let ctxt_unlimited = Gas.set_unlimited ctxt in
+  let keys = seed_keys_of_reveal reveal in
+  let* ctxt_after_install =
+    Internal_for_authenticator_contract.install_at_implicit
+      ctxt_unlimited
+      address
+      ~keys
+  in
+  let ctxt =
+    match saved_gas_level with
+    | Gas.Unaccounted -> ctxt_after_install
+    | Gas.Limited {remaining} -> Gas.set_limit ctxt_after_install remaining
+  in
+  return (ctxt, result, [])
 
 (*TODO-PA: move these errors to Validate_errors.Manager and register them*)
 type error +=
@@ -172,3 +292,11 @@ let decode_sig_multiple_pks s =
       tzfail
         (Unexpected_signature_format (Format.sprintf "%s: s = %s" __LOC__ s))
 
+let encode_sig_multiple_pks ~key_name si =
+  Format.sprintf
+    "%s%c%s%c%s"
+    multiple_pks_prefix
+    separator
+    key_name
+    separator
+    (Signature.to_b58check si)

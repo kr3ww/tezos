@@ -37,3 +37,14 @@ let script_opt : Script_repr.expr option =
 
 let script : Script_repr.expr =
   Option.value_f ~default:(fun () -> assert false) script_opt
+
+(** The [Script_expr_hash.t] under which [script] is registered as a global
+    constant at activation (see [Init_storage.prepare_first_block]). Computed
+    at module load from the canonical binary encoding of [script], so it
+    cannot drift from the template binary above. Post-activation, every
+    stateful-addressed account's on-chain [code] field is the singleton
+    reference [(constant "<key_ring_v1_hash>")], which expands to [script]
+    at script-load time via [Global_constants_storage.expand]. *)
+let key_ring_v1_hash : Script_expr_hash.t =
+  Script_expr_hash.hash_bytes
+    [Data_encoding.Binary.to_bytes_exn Script_repr.expr_encoding script]

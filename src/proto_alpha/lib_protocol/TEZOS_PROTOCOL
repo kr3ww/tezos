@@ -211,6 +211,8 @@
         "Liquidity_baking_lqt",
         "Liquidity_baking_migration",
         "Authenticator_template",
+        "Authenticator_origination",
+        "Authenticator_migration",
 
         "Sc_rollup_errors",
         "Sc_rollup_inbox_storage",
