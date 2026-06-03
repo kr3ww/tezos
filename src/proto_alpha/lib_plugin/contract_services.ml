@@ -76,6 +76,38 @@ let () =
     (function Non_activated_feature feature -> Some feature | _ -> None)
     (fun feature -> Non_activated_feature feature)
 
+type error +=
+  | Authenticator_storage_unexpected_shape of {
+      authenticator : Contract_hash.t;
+      reason : string;
+    }
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"plugin.authenticator_storage_unexpected_shape"
+    ~title:"Authenticator KT1 storage does not match expected shape"
+    ~description:
+      "The authenticator KT1's Michelson storage did not parse as the declared \
+       (pair address (list (pair string key))) shape."
+    ~pp:(fun ppf (authenticator, reason) ->
+      Format.fprintf
+        ppf
+        "Authenticator_storage_unexpected_shape: authenticator=%a reason=%s"
+        Contract_hash.pp
+        authenticator
+        reason)
+    (obj2
+       (req "authenticator" Contract_hash.encoding)
+       (req "reason" (string Plain)))
+    (function
+      | Authenticator_storage_unexpected_shape {authenticator; reason} ->
+          Some (authenticator, reason)
+      | _ -> None)
+    (fun (authenticator, reason) ->
+      Authenticator_storage_unexpected_shape {authenticator; reason})
+
 module S = struct
   open Data_encoding
 
@@ -201,6 +233,42 @@ module S = struct
       ~query:RPC_query.empty
       ~output:(option Signature.Public_key.encoding)
       RPC_path.(custom_root /: Contract.rpc_arg / "manager_key")
+
+  let authenticator_contract =
+    RPC_service.get_service
+      ~description:
+        "Access the authenticator KT1 mapped to a user contract. Returns null \
+         if the contract is a smart contract or has no authenticator contract \
+         (e.g. unallocated). Manager-operation signatures from this account \
+         are authorised by the authenticator's %authenticate_manager view; key \
+         updates go through Transaction calls to the authenticator's admin \
+         entrypoints."
+      ~query:RPC_query.empty
+      ~output:(option Contract_hash.encoding)
+      RPC_path.(custom_root /: Contract.rpc_arg / "authenticator_contract")
+
+  let authenticator_keys_entry_encoding =
+    let open Data_encoding in
+    conv
+      (fun (name, pk) -> (name, pk))
+      (fun (name, pk) -> (name, pk))
+      (obj2
+         (req "name" (string Plain))
+         (req "public_key" Signature.Public_key.encoding))
+
+  let authenticator_keys =
+    RPC_service.get_service
+      ~description:
+        "Access the decoded list of (name, public_key) entries registered in \
+         the authenticator KT1 mapped to a user contract. Returns null if the \
+         contract is a smart contract or has no authenticator contract (e.g. \
+         unallocated). This bundles the two-step lookup \
+         (.../authenticator_contract followed by .../<KT1>/storage) and \
+         decodes the [list (pair string key)] from the authenticator's storage \
+         server-side."
+      ~query:RPC_query.empty
+      ~output:(option (list authenticator_keys_entry_encoding))
+      RPC_path.(custom_root /: Contract.rpc_arg / "authenticator_keys")
 
   let delegate =
     RPC_service.get_service
@@ -650,6 +718,81 @@ module Implem = struct
             v
         in
         return (ex_params, ctxt)
+
+  (* Read the authenticator KT1's Michelson storage and decode the
+     [list (pair string key)] component. The authenticator-contract
+     storage is declared as [pair (address %owner) (list %keys (pair
+     string key))] (see [src/proto_alpha/lib_protocol/contracts/
+     authenticator.tz]); we mirror the shape of the existing
+     [S.storage] handler (parse, then unparse to [Readable]) so each
+     key is rendered as its b58check string, then pattern-match on
+     the resulting Micheline. Any deviation from the expected shape
+     surfaces as [Authenticator_storage_unexpected_shape] — this is
+     load-bearing because the authenticator KT1 is auto-originated
+     by the protocol, so its declared type is authoritative and
+     unexpected shapes signal a real bug rather than a user error. *)
+  let decode_authenticator_keys ctxt source_pkh =
+    let open Lwt_result_syntax in
+    (* SA-V1 item 9 / C2b.2: read code+storage directly from the
+       per-implicit-address [Storage.Authenticator] namespace via the
+       broadened [Contract.get_script]. The [authenticator] field on the
+       error variant is a vestige of the pre-C2b KT1 indirection; with
+       the script at the implicit address, that field is redundant with
+       [source]. We carry [Contract_hash.zero] to preserve the error
+       wire shape until the variants are normalised. *)
+    let unexpected reason =
+      tzfail
+        (Authenticator_storage_unexpected_shape
+           {authenticator = Contract_hash.zero; reason})
+    in
+    let _ = source_pkh in
+    let* ctxt, script =
+      Contract.get_script ctxt (Contract.Implicit source_pkh)
+    in
+    match script with
+    | None -> unexpected "implicit address has no installed authenticator"
+    | Some script -> (
+        let ctxt = Gas.set_unlimited ctxt in
+        let open Script_ir_translator in
+        let* Ex_script (Script {storage; storage_type; _}), ctxt =
+          parse_script
+            ctxt
+            ~elab_conf:legacy
+            ~allow_forged_tickets_in_storage:true
+            ~allow_forged_lazy_storage_id_in_storage:true
+            script
+        in
+        let* storage_expr, _ctxt =
+          unparse_data ctxt Readable storage_type storage
+        in
+        let entry_of_node = function
+          | Micheline.Prim
+              ( _,
+                Michelson_v1_primitives.D_Pair,
+                [Micheline.String (_, name); Micheline.String (_, pk_b58)],
+                _ ) -> (
+              match Signature.Public_key.of_b58check_opt pk_b58 with
+              | Some pk -> return (name, pk)
+              | None ->
+                  unexpected
+                    (Format.sprintf
+                       "key entry pk %S is not a valid b58check public key"
+                       pk_b58))
+          | _ -> unexpected "key entry is not (Pair (String name) (String pk))"
+        in
+        match Micheline.root storage_expr with
+        | Micheline.Prim
+            ( _,
+              Michelson_v1_primitives.D_Pair,
+              [_owner; Micheline.Seq (_, items)],
+              _ ) ->
+            List.map_es entry_of_node items
+        | Micheline.Prim (_, Michelson_v1_primitives.D_Pair, [_owner; _], _) ->
+            unexpected "keys field is not a Micheline Seq"
+        | _ ->
+            unexpected
+              "storage root is not (Pair owner keys) — declared shape is (pair \
+               address (list (pair string key)))")
 end
 
 let register () =
@@ -801,6 +944,43 @@ let register () =
           | true ->
               let+ key = Contract.get_manager_key ctxt mgr in
               Some (Some key))) ;
+  opt_register1
+    ~chunked:false
+    S.authenticator_contract
+    (fun ctxt contract () () ->
+      (* SA-V1 item 9 / C2b.2: the authenticator no longer lives at a
+         separately-originated KT1 — its code+storage live at the
+         implicit account's own address. The RPC's output type is still
+         [Contract_hash.t option]; we surface [Contract_hash.zero] when
+         an authenticator is installed (a sentinel "yes there is one,
+         it's at this same implicit address"). Indexers that key on the
+         presence of the field keep working; readers should migrate to
+         [/authenticator_keys] which returns the decoded keyring. *)
+      match contract with
+      | Originated _ -> return_none
+      | Implicit pkh ->
+          let* installed =
+            Internal_for_authenticator_contract.is_installed
+              ctxt
+              (Implicit_hash.of_implicit_account pkh)
+          in
+          if installed then return_some (Some Contract_hash.zero)
+          else return_some None) ;
+  opt_register1 ~chunked:false S.authenticator_keys (fun ctxt contract () () ->
+      (* SA-V1 item 9 / C2b.2: read directly from [Storage.Authenticator]
+         (no KT1 hop). *)
+      match contract with
+      | Originated _ -> return_none
+      | Implicit pkh ->
+          let* installed =
+            Internal_for_authenticator_contract.is_installed
+              ctxt
+              (Implicit_hash.of_implicit_account pkh)
+          in
+          if installed then
+            let+ keys = Implem.decode_authenticator_keys ctxt pkh in
+            Some (Some keys)
+          else return_some None) ;
   register_opt_field ~chunked:false S.delegate Contract.Delegate.find ;
   opt_register1 ~chunked:false S.counter (fun ctxt contract () () ->
       match contract with
@@ -1053,6 +1233,24 @@ let full_balance ctxt block contract =
 
 let manager_key ctxt block mgr =
   RPC_context.make_call1 S.manager_key ctxt block (Contract.Implicit mgr) () ()
+
+let authenticator_contract ctxt block mgr =
+  RPC_context.make_call1
+    S.authenticator_contract
+    ctxt
+    block
+    (Contract.Implicit mgr)
+    ()
+    ()
+
+let authenticator_keys ctxt block mgr =
+  RPC_context.make_call1
+    S.authenticator_keys
+    ctxt
+    block
+    (Contract.Implicit mgr)
+    ()
+    ()
 
 let delegate ctxt block contract =
   RPC_context.make_call1 S.delegate ctxt block contract () ()

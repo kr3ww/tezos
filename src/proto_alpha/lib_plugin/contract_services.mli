@@ -104,6 +104,18 @@ val manager_key :
   Implicit_account_repr.t ->
   public_key option shell_tzresult Lwt.t
 
+val authenticator_contract :
+  'a #RPC_context.simple ->
+  'a ->
+  Implicit_account_repr.t ->
+  Contract_hash.t option shell_tzresult Lwt.t
+
+val authenticator_keys :
+  'a #RPC_context.simple ->
+  'a ->
+  Implicit_account_repr.t ->
+  (string * Signature.Public_key.t) list option shell_tzresult Lwt.t
+
 val delegate :
   'a #RPC_context.simple ->
   'a ->
@@ -356,6 +368,24 @@ module S : sig
       unit,
       unit,
       Signature.Public_key.t option )
+    RPC_service.service
+
+  val authenticator_contract :
+    ( [`GET],
+      RPC_context.t,
+      RPC_context.t * Contract.t,
+      unit,
+      unit,
+      Contract_hash.t option )
+    RPC_service.service
+
+  val authenticator_keys :
+    ( [`GET],
+      RPC_context.t,
+      RPC_context.t * Contract.t,
+      unit,
+      unit,
+      (string * Signature.Public_key.t) list option )
     RPC_service.service
 
   val delegate :
