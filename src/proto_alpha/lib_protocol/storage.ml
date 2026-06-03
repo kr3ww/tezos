@@ -1974,6 +1974,126 @@ module Pending_migration = struct
     return (ctxt, balance_updates, operation_results)
 end
 
+(** Per-implicit-address authenticator state introduced in SA-V1 item 9
+    (see [session-notes/poc-vs-sa-v1-differences.md]). Holds the Michelson
+    [Code] and [Storage] of the authenticator script directly at the
+    implicit account's address, replacing the prior [pkh -> KT1] indirection
+    via [Storage.Contract.Authenticator_contract]. *)
+module Authenticator = struct
+  module Raw_context =
+    Make_subcontext (Registered) (Raw_context)
+      (struct
+        let name = ["authenticator"]
+      end)
+
+  module Indexed_context =
+    Make_indexed_subcontext
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["index"]
+         end))
+         (Make_index (Implicit_hash.Index))
+
+  (* Consume gas for serialization and deserialization of [Script_repr.expr]
+     in the Code/Storage maps, mirroring [Storage.Contract.Make_carbonated_map_expr]
+     but keyed by [Implicit_hash.t]. *)
+  module Make_carbonated_map_expr (N : Storage_sigs.NAME) :
+    Storage_sigs.Non_iterable_indexed_carbonated_data_storage
+      with type key = Implicit_hash.t
+       and type value = Script_repr.lazy_expr
+       and type t := Raw_context.t = struct
+    module I =
+      Indexed_context.Make_carbonated_map (Registered) (N)
+        (struct
+          type t = Script_repr.lazy_expr
+
+          let encoding = Script_repr.lazy_expr_encoding
+        end)
+
+    type context = I.context
+
+    type key = I.key
+
+    type value = I.value
+
+    let mem = I.mem
+
+    let remove_existing = I.remove_existing
+
+    let remove = I.remove
+
+    let consume_deserialize_gas ctxt value =
+      Raw_context.consume_gas ctxt (Script_repr.force_decode_cost value)
+
+    let consume_serialize_gas ctxt value =
+      Raw_context.consume_gas ctxt (Script_repr.force_bytes_cost value)
+
+    let get ctxt key =
+      let open Lwt_result_syntax in
+      let* ctxt, value = I.get ctxt key in
+      let*? ctxt = consume_deserialize_gas ctxt value in
+      return (ctxt, value)
+
+    let find ctxt key =
+      let open Lwt_result_syntax in
+      let* ctxt, value_opt = I.find ctxt key in
+      match value_opt with
+      | None -> return (ctxt, None)
+      | Some value ->
+          let*? ctxt = consume_deserialize_gas ctxt value in
+          return (ctxt, value_opt)
+
+    let update ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.update ctxt key value
+
+    let add_or_remove ctxt key value_opt =
+      let open Lwt_result_syntax in
+      match value_opt with
+      | None -> I.add_or_remove ctxt key None
+      | Some value ->
+          let*? ctxt = consume_serialize_gas ctxt value in
+          I.add_or_remove ctxt key value_opt
+
+    let init ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.init ctxt key value
+
+    let add ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.add ctxt key value
+
+    let keys_unaccounted = I.keys_unaccounted
+  end
+
+  module Code = Make_carbonated_map_expr (struct
+    let name = ["code"]
+  end)
+
+  module Storage = Make_carbonated_map_expr (struct
+    let name = ["storage"]
+  end)
+
+  module Paid_storage_space =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["paid_bytes"]
+      end)
+      (Encoding.Z)
+
+  module Used_storage_space =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["used_bytes"]
+      end)
+      (Encoding.Z)
+end
+
 module Liquidity_baking = struct
   module Toggle_ema =
     Make_single_data_storage (Registered) (Raw_context)

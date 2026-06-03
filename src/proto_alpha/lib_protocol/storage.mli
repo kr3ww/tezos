@@ -897,6 +897,37 @@ module Pending_migration : sig
     Lwt.t
 end
 
+(** Per-implicit-address authenticator state introduced in SA-V1 item 9
+    (see [session-notes/poc-vs-sa-v1-differences.md]). Holds the Michelson
+    [Code] and [Storage] of the authenticator script directly at the
+    implicit account's address, replacing the prior [pkh -> KT1] indirection
+    via [Storage.Contract.Authenticator_contract]. **)
+module Authenticator : sig
+  module Code :
+    Non_iterable_indexed_carbonated_data_storage
+      with type key = Implicit_hash.t
+       and type value = Script_repr.lazy_expr
+       and type t := Raw_context.t
+
+  module Storage :
+    Non_iterable_indexed_carbonated_data_storage
+      with type key = Implicit_hash.t
+       and type value = Script_repr.lazy_expr
+       and type t := Raw_context.t
+
+  module Paid_storage_space :
+    Indexed_data_storage
+      with type key = Implicit_hash.t
+       and type value = Z.t
+       and type t := Raw_context.t
+
+  module Used_storage_space :
+    Indexed_data_storage
+      with type key = Implicit_hash.t
+       and type value = Z.t
+       and type t := Raw_context.t
+end
+
 module Liquidity_baking : sig
   (** Exponential moving average (ema) of flags set in protocol_data.contents.
     The liquidity baking subsidy is not sent to the CPMM if this EMA is above

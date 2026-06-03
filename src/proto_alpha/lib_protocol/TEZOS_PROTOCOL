@@ -114,6 +114,7 @@
         "Destination_repr",
         "Script_int",
         "Ticket_amount",
+	"Authenticator_repr",
         "Operation_repr",
 	"Public_key_handler",
         "Manager_repr",

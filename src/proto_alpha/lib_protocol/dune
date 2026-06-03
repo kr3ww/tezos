@@ -137,6 +137,7 @@
   Destination_repr
   Script_int
   Ticket_amount
+  Authenticator_repr
   Operation_repr
   Public_key_handler
   Manager_repr
@@ -453,6 +454,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
@@ -772,6 +774,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
@@ -1075,6 +1078,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
