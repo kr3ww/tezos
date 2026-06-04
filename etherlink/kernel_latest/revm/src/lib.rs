@@ -3889,6 +3889,91 @@ mod test {
             );
         }
 
+        /// Regression test for TZX-81 (mutable sibling of L2-1462). In an
+        /// inbound Michelson → EVM CRAC frame the custom `ORIGIN` opcode
+        /// reports the transitive source (`cross_runtime_originator`),
+        /// while `TxEnv.caller` stays on the immediate sender. The first
+        /// mutable `POST` gateway call must forward that same transitive
+        /// source as `X-Tezos-Source`, not recapture the immediate sender.
+        ///
+        /// Reverting the `capture_original_source` fix makes
+        /// `X-Tezos-Source` collapse onto the immediate sender alias,
+        /// failing the `assert_eq` on the source and the `assert_ne`
+        /// between source and sender.
+        #[test]
+        fn generic_post_forwards_transitive_source_not_immediate_sender() {
+            let mut host = MockKernelHost::default();
+            let caller = Address::from([1u8; 20]); // immediate sender
+            let originator = Address::from([2u8; 20]); // transitive source
+            fund_caller(&mut host, caller);
+
+            let res = call_gateway_with_originator(
+                &mut host,
+                caller,
+                originator,
+                call_payload(1),
+            );
+            assert!(
+                res.result.is_success(),
+                "call(POST) should succeed, got {:?}",
+                res.result
+            );
+
+            let registry = Registry::new();
+            let expected_source = tezos_alias_of(&registry, originator);
+            let expected_sender = tezos_alias_of(&registry, caller);
+            assert_ne!(expected_source, expected_sender);
+
+            assert_eq!(
+                last_recorded_source(&host).as_deref(),
+                Some(expected_source.as_str()),
+                "X-Tezos-Source must be the alias of the transitive originator"
+            );
+            assert_eq!(
+                last_recorded_sender(&host).as_deref(),
+                Some(expected_sender.as_str()),
+                "X-Tezos-Sender must stay on the immediate sender alias"
+            );
+        }
+
+        /// Sibling of the above for the typed `callMichelson` selector,
+        /// which shares the mutable forwarding path.
+        #[test]
+        fn call_michelson_forwards_transitive_source_not_immediate_sender() {
+            let mut host = MockKernelHost::default();
+            let caller = Address::from([1u8; 20]);
+            let originator = Address::from([2u8; 20]);
+            fund_caller(&mut host, caller);
+
+            let res = call_gateway_with_originator(
+                &mut host,
+                caller,
+                originator,
+                call_michelson_payload(),
+            );
+            assert!(
+                res.result.is_success(),
+                "callMichelson should succeed, got {:?}",
+                res.result
+            );
+
+            let registry = Registry::new();
+            let expected_source = tezos_alias_of(&registry, originator);
+            let expected_sender = tezos_alias_of(&registry, caller);
+            assert_ne!(expected_source, expected_sender);
+
+            assert_eq!(
+                last_recorded_source(&host).as_deref(),
+                Some(expected_source.as_str()),
+                "X-Tezos-Source must be the alias of the transitive originator"
+            );
+            assert_eq!(
+                last_recorded_sender(&host).as_deref(),
+                Some(expected_sender.as_str()),
+                "X-Tezos-Sender must stay on the immediate sender alias"
+            );
+        }
+
         // --- payload surcharge parity ------------------------------
 
         /// Regression: the typed `callMichelsonView` selector

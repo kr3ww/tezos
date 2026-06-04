@@ -19,6 +19,14 @@
   alias. Previously these selectors recaptured the source from the
   immediate sender, so a Michelson -> EVM frame forwarded the wrong
   identity to the read-only call. (!22033)
+- The first mutable gateway call (`callMichelson`, `transfer`, or generic
+  `call(..., POST)`) from an inbound cross-runtime frame now forwards the
+  transitive originator as `X-Tezos-Source`, matching what the `ORIGIN`
+  opcode reports and the read-only path, while `X-Tezos-Sender` keeps the
+  immediate caller alias. Previously these selectors recaptured the
+  source from the immediate sender, so a Michelson -> EVM frame could
+  reach a Tezos contract gating mutations on `X-Tezos-Source` under the
+  wrong identity. (!22072)
 - Inbound Michelson-to-EVM calls (CRAC) now expose the live block
   observables to EVM bytecode instead of zero/placeholder values:
   `BASEFEE`, `GASLIMIT` (the block gas limit), `BLOBBASEFEE`,
