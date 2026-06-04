@@ -41,7 +41,7 @@ use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -230,62 +230,68 @@ where
 
     let mut safe_host = SafeStorage {
         host,
+        // `/evm/world_state` is accessed live in the instant-confirmation paths
+        // too (the BIP now lives there via the KeySpace API, and the receipts /
+        // current block reach it live through the redirect skip), so the live
+        // BIP/receipts accumulate directly across the multi-invocation
+        // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
+        // needed here: these paths never revert `/evm/world_state` (a single-tx
+        // execution either finishes or errors fatally) — they only accumulate
+        // and `assemble_block` promotes the remaining `/tmp` roots.
         world_states: config
             .storage_root_paths(input_data.block_number)
             .into_iter()
+            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
             .map(OwnedPath::from)
             .collect(),
-        // `/evm/world_state` stays on the `/tmp` working-copy scheme in the
-        // instant-confirmation paths for now: their multi-invocation
-        // accumulate-then-`assemble_block` model is migrated with the BIP (C5),
-        // not with the block-level `Snapshot` flip done in `block::produce`.
-        live_roots: vec![],
+        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
     };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
-    {
-        Some(bip) => {
-            if input_data.block_number != bip.number {
-                return Err(anyhow!(
-                    "Critical: Transaction and BIP block numbers do not match"
-                ));
+    let mut block_in_progress =
+        match crate::storage::read_block_in_progress(&mut safe_host)? {
+            Some(bip) => {
+                if input_data.block_number != bip.number {
+                    return Err(anyhow!(
+                        "Critical: Transaction and BIP block numbers do not match"
+                    ));
+                }
+                bip
             }
-            bip
-        }
-        None => {
-            safe_host.start()?;
+            None => {
+                safe_host.start()?;
 
-            BlockInProgress {
-                number: input_data.block_number,
-                tx_queue: VecDeque::new(),
-                valid_txs: Vec::new(),
-                delayed_txs: Vec::new(),
-                cumulative_gas: U256::zero(),
-                index: 0,
-                michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(&safe_host)?,
-                logs_bloom: Bloom::default(),
-                logs_offset: 0,
-                timestamp: input_data.timestamp,
-                base_fee_per_gas: block_constants
-                    .evm_runtime_block_constants
-                    .base_fee_per_gas(),
-                cumulative_execution_gas: U256::zero(),
-                cumulative_receipts: Vec::new(),
-                cumulative_tx_objects: Vec::new(),
-                cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    &safe_host,
-                    &crate::chains::TEZ_BLOCKS_PATH,
-                )
-                .unwrap_or_else(|_| {
-                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                }),
+                BlockInProgress {
+                    number: input_data.block_number,
+                    tx_queue: VecDeque::new(),
+                    valid_txs: Vec::new(),
+                    delayed_txs: Vec::new(),
+                    cumulative_gas: U256::zero(),
+                    index: 0,
+                    michelson_index: 0,
+                    ethereum_parent_hash: read_current_block_hash(&safe_host)?,
+                    logs_bloom: Bloom::default(),
+                    logs_offset: 0,
+                    timestamp: input_data.timestamp,
+                    base_fee_per_gas: block_constants
+                        .evm_runtime_block_constants
+                        .base_fee_per_gas(),
+                    cumulative_execution_gas: U256::zero(),
+                    cumulative_receipts: Vec::new(),
+                    cumulative_tx_objects: Vec::new(),
+                    cumulative_tezos_operation_receipts: OperationsWithReceipts::default(
+                    ),
+                    tezos_parent_hash: crate::block_storage::read_current_hash(
+                        &safe_host,
+                        &crate::chains::TEZ_BLOCKS_PATH,
+                    )
+                    .unwrap_or_else(|_| {
+                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                    }),
+                }
             }
-        }
-    };
+        };
 
     block_in_progress.repush_tx(input_data.tx);
 
@@ -357,19 +363,24 @@ where
     let mut configuration = fetch_configuration(host, &base);
     let mut safe_host = SafeStorage {
         host,
+        // `/evm/world_state` is accessed live in the instant-confirmation paths
+        // too (the BIP now lives there via the KeySpace API, and the receipts /
+        // current block reach it live through the redirect skip), so the live
+        // BIP/receipts accumulate directly across the multi-invocation
+        // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
+        // needed here: these paths never revert `/evm/world_state` (a single-tx
+        // execution either finishes or errors fatally) — they only accumulate
+        // and `assemble_block` promotes the remaining `/tmp` roots.
         world_states: config
             .storage_root_paths(input_data.block_number)
             .into_iter()
+            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
             .map(OwnedPath::from)
             .collect(),
-        // `/evm/world_state` stays on the `/tmp` working-copy scheme in the
-        // instant-confirmation paths for now: their multi-invocation
-        // accumulate-then-`assemble_block` model is migrated with the BIP (C5),
-        // not with the block-level `Snapshot` flip done in `block::produce`.
-        live_roots: vec![],
+        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?
+    let block_in_progress = crate::storage::read_block_in_progress(&mut safe_host)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
