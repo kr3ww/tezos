@@ -1310,11 +1310,78 @@ let named_key_param next =
   in
   Tezos_clic.param ~name ~desc (Tezos_clic.parameter parse_named_key) next
 
+let salt_arg =
+  Tezos_clic.arg
+    ~long:"salt"
+    ~placeholder:"hex"
+    ~doc:
+      "hex-encoded salt for the tzx address derivation. When omitted, a random \
+       32-byte salt is generated and printed: keep it, the address cannot be \
+       re-derived without it."
+    (Tezos_clic.parameter (fun _ s ->
+         let s =
+           Option.value ~default:s (String.remove_prefix ~prefix:"0x" s)
+         in
+         match Hex.to_bytes (`Hex s) with
+         | Some b -> Lwt_result_syntax.return b
+         | None -> failwith "Invalid hex-encoded salt: %S" s))
+
 let commands_rw () =
   let open Client_proto_programs in
   let open Tezos_micheline in
   let open Tezos_clic in
   [
+    command
+      ~group
+      ~desc:
+        "Compute the counterfactual (tzx) address committed by a v2 keyring \
+         and a salt: tzx = Blake2b-20(KEY_RING_V2_HASH \xe2\x80\x96 \
+         initial_storage_bytes \xe2\x80\x96 salt). Pure off-chain derivation: \
+         the v2 KeyRing template hash is embedded in the client, so no node \
+         access is needed and the address exists before the account does. \
+         Commit it on-chain with [init tzx account]."
+      (args1 salt_arg)
+      (prefixes ["compute"; "tzx"; "address"; "from"; "keys"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun salt named_keys (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "A tzx account commits to at least one key: the protocol rejects \
+               an empty keyring."
+          else Lwt.return_unit
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let salt, salt_was_generated =
+          match salt with
+          | Some s -> (s, false)
+          | None -> (Tezos_crypto.Rand.generate 32, true)
+        in
+        let tzx = Tzx_account.derive ~keys ~salt in
+        let (`Hex salt_hex) = Hex.of_bytes salt in
+        let (`Hex storage_hex) =
+          Hex.of_bytes (Tzx_account.initial_storage_bytes ~keys)
+        in
+        let*! () =
+          cctxt#message
+            "tzx address: %s@.salt: 0x%s%s@.initial storage (Optimized form): \
+             0x%s@.template (code_ref): %s"
+            (Implicit_account_repr.to_b58check tzx)
+            salt_hex
+            (if salt_was_generated then
+               " (generated; keep it to re-derive the address)"
+             else "")
+            storage_hex
+            (Protocol.Script_expr_hash.to_b58check Tzx_account.code_ref)
+        in
+        return_unit);
     command
       ~group
       ~desc:"Set the delegate of a contract."
