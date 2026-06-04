@@ -408,7 +408,7 @@ pub fn promote_block<Host>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(safe_host)?;
@@ -490,8 +490,8 @@ where
                 // The marker is written by `Snapshot::start` and cleared by
                 // commit/revert in lockstep with the BIP, so an in-progress
                 // marker always implies a live BIP.
-                let block_in_progress =
-                    read_block_in_progress(&safe_host)?.ok_or_else(|| {
+                let block_in_progress = read_block_in_progress(&mut safe_host)?
+                    .ok_or_else(|| {
                         anyhow::anyhow!(
                             "snapshot in-progress marker present but no \
                              block-in-progress found in storage"
@@ -2464,7 +2464,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
+        let mut safe_host = SafeStorage {
             host: &mut host,
             world_states: chain_config
                 .storage_root_paths(U256::zero())
@@ -2475,7 +2475,7 @@ mod tests {
             // so read it through the same live-root view rather than `/tmp`.
             live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(&mut safe_host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -2531,7 +2531,7 @@ mod tests {
             live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
         assert!(
-            read_block_in_progress(&safe_host)
+            read_block_in_progress(&mut safe_host)
                 .expect("BIP read should not fail")
                 .is_none(),
             "the committed block must have deleted the BIP"
@@ -2620,7 +2620,7 @@ mod tests {
         matches!(computation_result, ComputationResult::RebootNeeded);
 
         // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
+        let mut safe_host = SafeStorage {
             host: &mut host,
             world_states: chain_config
                 .storage_root_paths(U256::zero())
@@ -2631,7 +2631,7 @@ mod tests {
             // so read it through the same live-root view rather than `/tmp`.
             live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
-        let bip = read_block_in_progress(&safe_host)
+        let bip = read_block_in_progress(&mut safe_host)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
