@@ -39,6 +39,7 @@ use tezos_smart_rollup_host::path::{OwnedPath, Path};
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -120,7 +121,7 @@ pub fn compute<Host, ChainConfig: ChainConfigTrait>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
@@ -311,7 +312,7 @@ pub fn compute_bip<Host, ChainConfig: ChainConfigTrait>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
 {
     let constants: ChainConfig::BlockConstants =
         chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;
@@ -439,7 +440,7 @@ pub fn produce<Host, ChainConfig: ChainConfigTrait>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(host)?;
 
@@ -1055,7 +1056,7 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host>(host: &mut Host)
     where
-        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];

@@ -57,6 +57,7 @@ use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
@@ -454,7 +455,7 @@ pub trait ChainConfigTrait: Debug {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
     fn finalize_and_store<Host>(
         &self,
         host: &mut Host,
@@ -754,7 +755,7 @@ impl ChainConfigTrait for EvmChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {
@@ -1451,7 +1452,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match transaction {
             TezosXTransaction::Ethereum(_transaction) => {
