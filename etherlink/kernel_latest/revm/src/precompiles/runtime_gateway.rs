@@ -537,37 +537,23 @@ where
     Ok(OriginalSource::new(runtime, native_address, source_addr))
 }
 
-/// Capture the original source from `tx().caller()` for the
-/// state-mutating gateway entries, which persist the result via
-/// [`resolve_original_source`] and propagate it across re-entrant
-/// frames.
-fn capture_original_source<'j, CTX, Host, R>(
-    context: &CTX,
-    remaining_evm_gas: u64,
-) -> Result<OriginalSource, CustomPrecompileError>
-where
-    Host: StorageV1 + 'j,
-    R: Registry + 'j,
-    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
-{
-    build_original_source(context, context.tx().caller(), remaining_evm_gas)
-}
-
-/// Capture the original source for the read-only gateway entries
-/// (`callMichelsonView`, generic `call(..., GET)`) when no source has
-/// been persisted yet.
+/// Capture the original source for the gateway entries when no source
+/// has been persisted yet.
 ///
-/// Unlike [`capture_original_source`], this prefers the inbound CRAC's
-/// transitive originator ([`CrossRuntimeCall::cross_runtime_originator`])
-/// when one is present, falling back to `tx().caller()` for a direct EVM
-/// transaction — the exact precedence the custom `ORIGIN` opcode applies
-/// (`etherlink_origin` in `revm/src/lib.rs`). The outgoing
-/// `X-Tezos-Source` of the first read-only gateway call therefore agrees
+/// Prefers the inbound CRAC's transitive originator
+/// ([`CrossRuntimeCall::cross_runtime_originator`]) when one is present,
+/// falling back to `tx().caller()` for a direct EVM transaction — the
+/// exact precedence the custom `ORIGIN` opcode applies (`etherlink_origin`
+/// in `revm/src/lib.rs`). The outgoing `X-Tezos-Source` therefore agrees
 /// with `tx.origin` as observed in the same frame; without it, a
-/// Michelson → EVM CRAC frame would forward the immediate sender alias
-/// as `X-Tezos-Source` while `ORIGIN` reported the real transitive
-/// source (L2-1462). `X-Tezos-Sender` stays on the immediate caller.
-fn capture_readonly_original_source<'j, CTX, Host, R>(
+/// Michelson → EVM CRAC frame would forward the immediate sender alias as
+/// `X-Tezos-Source` while `ORIGIN` reported the real transitive source
+/// (read-only path: L2-1462; mutable `POST` path: TZX-81).
+/// `X-Tezos-Sender` stays on the immediate caller.
+///
+/// The state-mutating gateway entries persist the result via
+/// [`resolve_original_source`] and propagate it across re-entrant frames.
+fn capture_original_source<'j, CTX, Host, R>(
     context: &CTX,
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
@@ -967,7 +953,7 @@ where
             // one locally without writing to the journal.
             let source = match context.journal().original_source() {
                 Some(s) => s.clone(),
-                None => capture_readonly_original_source(context, gas.remaining())?,
+                None => capture_original_source(context, gas.remaining())?,
             };
             let sender_alias = context.journal().tezosx_resolve_source_alias_readonly(
                 inputs.caller,
@@ -1060,7 +1046,7 @@ where
                 // STATICCALL-compatible: capture without persisting.
                 let source = match context.journal().original_source() {
                     Some(s) => s.clone(),
-                    None => capture_readonly_original_source(context, gas.remaining())?,
+                    None => capture_original_source(context, gas.remaining())?,
                 };
                 (
                     context.journal().tezosx_resolve_source_alias_readonly(
