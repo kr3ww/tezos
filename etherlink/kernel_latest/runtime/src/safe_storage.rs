@@ -26,14 +26,47 @@ pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
 
 pub struct SafeStorage<Runtime> {
     pub host: Runtime,
+    /// Roots protected by the `/tmp` working-copy scheme: copied in by
+    /// [`SafeStorage::start`] and promoted out by [`SafeStorage::promote`].
     /// Invariant: paths must not overlap (no path is a prefix of another)
     pub world_states: Vec<OwnedPath>,
+    /// Roots accessed **live**, bypassing the `/tmp` redirection entirely.
+    /// A path under one of these is read/written on the real tree directly;
+    /// its rollback is provided by the `Snapshot` snapshotter, not by
+    /// `SafeStorage`. This is what lets a root migrated to the backup-outside
+    /// `Snapshot` model coexist with the legacy `/tmp` roots in a single
+    /// `SafeStorage` wrap. Must be disjoint from [`Self::world_states`].
+    pub live_roots: Vec<OwnedPath>,
+}
+
+impl<Runtime> SafeStorage<Runtime> {
+    /// Whether `path` is under one of the [live roots](Self::live_roots):
+    /// equal to a root, or a strict descendant (`<root>/...`). The descendant
+    /// check requires a `/` boundary so `/evm/world_state` does not match a
+    /// sibling like `/evm/world_state_backup`.
+    fn is_live(&self, path: &impl Path) -> bool {
+        let p = path.as_bytes();
+        self.live_roots.iter().any(|root| {
+            let r = root.as_bytes();
+            p == r || (p.len() > r.len() && p[..r.len()] == *r && p[r.len()] == b'/')
+        })
+    }
+
+    /// Resolve `path` to where it is actually accessed: the live path itself
+    /// for [live roots](Self::live_roots), otherwise its `/tmp` working copy.
+    fn resolve<T: Path>(&self, path: &T) -> Result<OwnedPath, RuntimeError> {
+        if self.is_live(path) {
+            Ok(OwnedPath::from(path))
+        } else {
+            safe_path(path)
+        }
+    }
 }
 
 impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_has(&path)
     }
 
@@ -44,7 +77,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_offset: usize,
         max_bytes: usize,
     ) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_read(&path, from_offset, max_bytes)
     }
 
@@ -55,13 +88,13 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_offset: usize,
         buffer: &mut [u8],
     ) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_read_slice(&path, from_offset, buffer)
     }
 
     #[inline(always)]
     fn store_read_all(&self, path: &impl Path) -> Result<Vec<u8>, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_read_all(&path)
     }
 
@@ -72,7 +105,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         src: &[u8],
         at_offset: usize,
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_write(&path, src, at_offset)
     }
 
@@ -82,25 +115,25 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         path: &T,
         src: &[u8],
     ) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_write_all(&path, src)
     }
 
     #[inline(always)]
     fn store_delete<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_delete(&path)
     }
 
     #[inline(always)]
     fn store_delete_value<T: Path>(&mut self, path: &T) -> Result<(), RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_delete_value(&path)
     }
 
     #[inline(always)]
     fn store_count_subkeys<T: Path>(&self, prefix: &T) -> Result<u64, RuntimeError> {
-        let prefix = safe_path(prefix)?;
+        let prefix = self.resolve(prefix)?;
         self.host.store_count_subkeys(&prefix)
     }
 
@@ -110,8 +143,8 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
+        let from_path = self.resolve(from_path)?;
+        let to_path = self.resolve(to_path)?;
         self.host.store_move(&from_path, &to_path)
     }
 
@@ -121,14 +154,14 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         from_path: &impl Path,
         to_path: &impl Path,
     ) -> Result<(), RuntimeError> {
-        let from_path = safe_path(from_path)?;
-        let to_path = safe_path(to_path)?;
+        let from_path = self.resolve(from_path)?;
+        let to_path = self.resolve(to_path)?;
         self.host.store_copy(&from_path, &to_path)
     }
 
     #[inline(always)]
     fn store_value_size(&self, path: &impl Path) -> Result<usize, RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_value_size(&path)
     }
 
@@ -137,7 +170,7 @@ impl<Host: StorageV1> StorageV1 for SafeStorage<&mut Host> {
         &self,
         path: &impl Path,
     ) -> Result<[u8; tezos_smart_rollup_core::STORE_HASH_SIZE], RuntimeError> {
-        let path = safe_path(path)?;
+        let path = self.resolve(path)?;
         self.host.store_get_hash(&path)
     }
 }
@@ -272,6 +305,7 @@ mod tests {
         let mut safe = SafeStorage {
             host: &mut host,
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![],
         };
 
         // First start: copy world state to /tmp
@@ -329,6 +363,7 @@ mod tests {
         let mut safe = SafeStorage {
             host: &mut host,
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![],
         };
 
         // Write through the SafeStorage wrap, so the data lands in /tmp.
@@ -365,6 +400,7 @@ mod tests {
         let mut safe = SafeStorage {
             host: &mut host,
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![],
         };
 
         // No writes done — promote must be a no-op.
@@ -385,6 +421,7 @@ mod tests {
         let mut safe = SafeStorage {
             host: &mut host,
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![],
         };
 
         // Simulate an interrupted block that left a /tmp/base/__http_trace entry.
@@ -418,6 +455,7 @@ mod tests {
         let mut safe = SafeStorage {
             host: &mut host,
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![],
         };
 
         // First start on a clean host (no stale /tmp)
@@ -427,6 +465,64 @@ mod tests {
         assert_eq!(
             safe.host.store_read_all(&tmp_accounts).unwrap(),
             b"account_data"
+        );
+    }
+
+    // ----- live_roots redirect skip -----
+
+    #[test]
+    fn live_root_writes_bypass_tmp() {
+        let mut host = MockKernelHost::default();
+        let mut safe = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        };
+
+        // A write under a live root lands on the real tree, not in /tmp.
+        let live = RefPath::assert_from(b"/evm/world_state/fees/backlog");
+        safe.store_write_all(&live, b"v").unwrap();
+
+        assert_eq!(safe.host.store_read_all(&live).unwrap(), b"v");
+        assert!(safe
+            .host
+            .store_has(&safe_path(&live).unwrap())
+            .unwrap()
+            .is_none());
+        // Read-back through the wrap sees the live value.
+        assert_eq!(safe.store_read_all(&live).unwrap(), b"v");
+    }
+
+    #[test]
+    fn non_live_root_writes_still_redirect_to_tmp() {
+        let mut host = MockKernelHost::default();
+        let mut safe = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        };
+
+        // A sibling that merely shares a prefix is NOT a live root: the `/`
+        // boundary check must keep it on the /tmp working copy.
+        let other = RefPath::assert_from(b"/evm/eth_accounts/0x00/balance");
+        let sibling = RefPath::assert_from(b"/evm/world_state_backup/x");
+        safe.store_write_all(&other, b"a").unwrap();
+        safe.store_write_all(&sibling, b"b").unwrap();
+
+        // Real tree untouched; the working copy holds the writes.
+        assert!(safe.host.store_has(&other).unwrap().is_none());
+        assert!(safe.host.store_has(&sibling).unwrap().is_none());
+        assert_eq!(
+            safe.host
+                .store_read_all(&safe_path(&other).unwrap())
+                .unwrap(),
+            b"a"
+        );
+        assert_eq!(
+            safe.host
+                .store_read_all(&safe_path(&sibling).unwrap())
+                .unwrap(),
+            b"b"
         );
     }
 }

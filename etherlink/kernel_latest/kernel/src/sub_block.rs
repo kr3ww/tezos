@@ -235,6 +235,11 @@ where
             .into_iter()
             .map(OwnedPath::from)
             .collect(),
+        // `/evm/world_state` stays on the `/tmp` working-copy scheme in the
+        // instant-confirmation paths for now: their multi-invocation
+        // accumulate-then-`assemble_block` model is migrated with the BIP (C5),
+        // not with the block-level `Snapshot` flip done in `block::produce`.
+        live_roots: vec![],
     };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
@@ -357,6 +362,11 @@ where
             .into_iter()
             .map(OwnedPath::from)
             .collect(),
+        // `/evm/world_state` stays on the `/tmp` working-copy scheme in the
+        // instant-confirmation paths for now: their multi-invocation
+        // accumulate-then-`assemble_block` model is migrated with the BIP (C5),
+        // not with the block-level `Snapshot` flip done in `block::produce`.
+        live_roots: vec![],
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(&safe_host)?

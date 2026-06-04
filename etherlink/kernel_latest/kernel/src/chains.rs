@@ -50,7 +50,7 @@ use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, Name};
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
     enc_wrappers::BlockNumber,
@@ -67,6 +67,16 @@ use crate::apply::push_withdrawals_to_outbox;
 use revm_etherlink::journal::commit_evm_journal_from_external;
 
 pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+
+/// Keyspace-[`Name`] form of [`ETHERLINK_SAFE_STORAGE_ROOT_PATH`], for driving
+/// the `Snapshot` snapshotter (which addresses safe roots by `Name`, not
+/// `RefPath`). Co-located with the authoritative `RefPath` so any divergence is
+/// visible here rather than restated inside the runtime crate.
+///
+/// [`Name::from_static`] is `const`, so the name is validated (irmin path rules
+/// *and* the keyspace length bound) at compile time, avoiding a fallible
+/// `RefPath -> Name` bridge at runtime.
+pub const ETHERLINK_WORLD_STATE_NAME: Name = Name::from_static("/evm/world_state");
 
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
 
