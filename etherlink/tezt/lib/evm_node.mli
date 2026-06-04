@@ -383,6 +383,13 @@ val wait_for_finished_exporting_snapshot : ?timeout:float -> t -> string Lwt.t
 
 val wait_for_block_producer_locked : ?timeout:float -> t -> unit Lwt.t
 
+(** Wait for the block producer to have effectively locked block
+    production (event [block_producer_lock_set.v0]). Contrary to
+    {!wait_for_block_producer_locked}, this event is emitted when the
+    lock is set, not when a production attempt is rejected because of
+    it. *)
+val wait_for_block_producer_lock_set : ?timeout:float -> t -> unit Lwt.t
+
 val wait_for_block_producer_tx_injected : ?timeout:float -> t -> string Lwt.t
 
 val wait_for_retrying_connect : ?timeout:float -> t -> unit Lwt.t
