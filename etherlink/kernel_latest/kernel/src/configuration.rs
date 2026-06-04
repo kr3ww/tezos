@@ -28,6 +28,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -144,7 +145,7 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
+fn fetch_tezos_contracts(host: &mut (impl StorageV1 + KeySpaceLoader)) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
     let ticketer = read_ticketer(host);
@@ -172,7 +173,7 @@ fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
 
 pub fn fetch_evm_limits<Host>(host: &mut Host) -> EvmLimits
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
@@ -198,7 +199,7 @@ where
     }
 }
 
-pub fn fetch_evm_chain_id(host: &mut impl StorageV1) -> U256 {
+pub fn fetch_evm_chain_id(host: &mut (impl StorageV1 + KeySpaceLoader)) -> U256 {
     read_evm_chain_id(host).unwrap_or_else(|err| {
         // Chain id not in storage yet: fall back to the default and persist.
         log!(
@@ -255,7 +256,7 @@ fn fetch_michelson_runtime_chain_id(
 
 pub fn fetch_tezosx_configuration<Host>(host: &mut Host) -> TezosXChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Read both runtime chain ids from storage. The EVM chain id falls back to
     // the default and is persisted on first use; the Michelson runtime chain id
@@ -276,7 +277,7 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =
