@@ -1418,165 +1418,28 @@ mod test {
         eprintln!("groth16 verifyProof (tampered) result = {tamper_result:?}");
     }
 
-    /// The **full moulinette end-to-end** on the Tezos X EVM: a Groth16
-    /// verifier exported from a *deployment-shaped* gnark circuit that
-    /// internally verifies a REAL Stwo Cairo STARK proof as a private
-    /// witness and binds a single public input — the MiMC digest of the
-    /// program memory (the program identity, GR-2). The Groth16 proof
-    /// thus attests "I know a Stwo proof verifying a Cairo execution of
-    /// the program whose memory digests to `0x022f59c9d6…`" without
-    /// revealing the proof.
+    /// End-to-end EVM-side test of the **enshrined** Groth16-BN254
+    /// verifier: a smart contract on the Tezos X EVM calls the
+    /// `runtime_gateway` precompile to reach `cairovm-verifier::groth16`
+    /// via the NAC gateway service-host branch. This is the production
+    /// dispatch path — per the Sprint 3.2 enshrined-only architecture
+    /// the on-EVM Solidity verifier (`revm/contracts/groth16-cairovm/
+    /// moulinette-verifier.sol`) is not a deployed path anymore.
     ///
-    /// The verifier here is the gnark export of that reshaped circuit
-    /// (30.6 M R1CS constraints; Setup ≈ 1h12, Prove ≈ 5 min off-chain).
-    /// On-chain it has 4 fixed-size args:
-    /// `verifyProof(uint256[8] proof, uint256[2] commitments, uint256[2]
-    /// commitmentPok, uint256[1] input)` (Pedersen commitment added by
-    /// gnark for circuits that use its commitment scheme). The verifier
-    /// reverts if the pairing check fails; on success the `view`
-    /// returns no data.
-    ///
-    /// This closes the moulinette loop end-to-end: real Stwo Cairo
-    /// proof → reshaped gnark circuit → Groth16 (BN254) → verified
-    /// on the Tezos X EVM via the BN254 pairing precompile (0x08).
-    #[test]
-    fn groth16_moulinette_runs_on_tezosx_evm() {
-        let deployed_hex = include_str!(
-            "testdata/groth16_moulinette_verifier_deployed.hex"
-        )
-        .trim();
-        let calldata_valid_hex = include_str!(
-            "testdata/groth16_moulinette_calldata_valid.hex"
-        )
-        .trim();
-        let calldata_tamper_hex = include_str!(
-            "testdata/groth16_moulinette_calldata_tamper.hex"
-        )
-        .trim();
-
-        let verifier_bytecode =
-            Bytecode::new_raw(Bytes::from(hex::decode(deployed_hex).unwrap()));
-        let calldata_valid = Bytes::from(hex::decode(calldata_valid_hex).unwrap());
-        let calldata_tamper = Bytes::from(hex::decode(calldata_tamper_hex).unwrap());
-
-        let caller =
-            Address::from_hex("1111111111111111111111111111111111111111").unwrap();
-        // distinct from the cubic-verifier address so both tests can
-        // coexist with isolated state.
-        let contract =
-            Address::from_hex("3333333333333333333333333333333333333333").unwrap();
-        let gas_limit: u64 = 30_000_000;
-
-        let run_verify = |call_data: Bytes| -> ExecutionResult {
-            let mut host = MockKernelHost::default();
-            let block_constants = BlockConstants::test_block_with_no_fees();
-
-            StorageAccount::from_address(&caller)
-                .unwrap()
-                .set_info_without_code(
-                    &mut host,
-                    AccountInfo {
-                        balance: U256::MAX,
-                        nonce: 0,
-                        code_hash: Default::default(),
-                        account_id: None,
-                        code: None,
-                    },
-                )
-                .unwrap();
-
-            StorageAccount::from_address(&contract)
-                .unwrap()
-                .set_info(
-                    &mut host,
-                    AccountInfo {
-                        balance: U256::ZERO,
-                        nonce: 0,
-                        code_hash: bytes_hash(
-                            verifier_bytecode.original_byte_slice(),
-                        ),
-                        account_id: None,
-                        code: Some(verifier_bytecode.clone()),
-                    },
-                )
-                .unwrap();
-
-            let registry = Registry::new();
-            let mut journal = TezosXJournal::default();
-            run_transaction(
-                &mut host,
-                &registry,
-                &mut journal,
-                DEFAULT_SPEC_ID,
-                &block_constants,
-                None,
-                caller,
-                Some(contract),
-                call_data,
-                GasData::new(gas_limit, 0, gas_limit),
-                U256::ZERO,
-                None,
-                None,
-                false,
-                TransactionOrigin::UserInput {
-                    access_list: AccessList::default(),
-                },
-            )
-            .unwrap()
-            .result
-        };
-
-        let valid_result = run_verify(calldata_valid);
-        match &valid_result {
-            ExecutionResult::Success { gas, output, .. } => {
-                eprintln!(
-                    "moulinette verifyProof (valid) gas used = {}",
-                    gas.spent()
-                );
-                eprintln!(
-                    "moulinette verifyProof (valid) output len = {}",
-                    output.data().len()
-                );
-            }
-            other => panic!(
-                "valid moulinette Groth16 proof should verify (Success), got {other:?}"
-            ),
-        }
-
-        let tamper_result = run_verify(calldata_tamper);
-        assert!(
-            !tamper_result.is_success(),
-            "tampered moulinette Groth16 proof must NOT verify, got {tamper_result:?}"
-        );
-        eprintln!(
-            "moulinette verifyProof (tampered) result = {tamper_result:?}"
-        );
-    }
-
-    /// **The architectural-correct counterpart** of
-    /// `groth16_moulinette_runs_on_tezosx_evm`: instead of deploying a
-    /// per-user Solidity verifier and calling its `verifyProof`, we route
-    /// through the existing NAC gateway service-host branch into the
-    /// **enshrined** moulinette Groth16-BN254 verifier (this commit's new
-    /// `cairovm-verifier::groth16` module).
-    ///
-    /// Why this matters: the smart-contract path injects a permanent non-PQ
-    /// surface + per-circuit trusted setup into anyone's contract; the
-    /// enshrined path lets EVM (here) AND Michelson (mirror test in
-    /// `tezos_execution::enshrined_contracts`) reach the SAME verifier via
-    /// the gateway. Symmetric dual-interface, single VK, single audit
-    /// surface.
+    /// Architecturally: EVM (here) AND Michelson (mirror test in
+    /// `tezos_execution::enshrined_contracts`) reach the SAME enshrined
+    /// verifier via the gateway. Symmetric dual-interface, single VK,
+    /// single audit surface.
     ///
     /// We dispatch through `runtime_gateway`'s `call` ABI:
-    /// - `url`     = `http://cairovm/verify-moulinette` (host = service,
-    ///                path = sub-verifier).
-    /// - `body`    = `[program_digest:32][moulinette_id:u32 LE][proof:388B]`.
+    /// - `url`     = `http://cairovm/verify-snark` (host = service,
+    ///                path = sub-verifier; `verify-moulinette` kept as alias).
+    /// - `body`    = `[program_digest:32][snark_wrapper_id:u32 LE][proof:388B]`.
     /// - `method`  = POST.
     /// - `value`   = 0 (rejected otherwise — GR-7).
     ///
-    /// The eprintln gas numbers are the **headline measurement** for the
-    /// design discussion: the smart-contract path costs ~336,780 gas; the
-    /// expectation here is ~50-100k.
+    /// The eprintln gas number is the **headline measurement** for the
+    /// design discussion (expectation ≈ 50-100k for the enshrined path).
     #[test]
     fn groth16_moulinette_enshrined_via_gateway() {
         // ── Build the envelope. ──────────────────────────────────────────────

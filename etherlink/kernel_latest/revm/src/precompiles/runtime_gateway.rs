@@ -145,10 +145,16 @@ fn build_http_request(
 ///   `cairovm-verifier` over Stwo/stwo-circuits, **no TzEL code** (D11);
 ///   enforces GR-3 (pinned profile) and GR-2 (program-hash binding).
 ///   Envelope: `[program_hash:32][profile_id:u32 LE][stwo-cairo proof bytes]`.
-/// - `cairovm/verify-moulinette` — the enshrined moulinette Groth16-BN254
-///   verifier (this commit, mirroring `revm/contracts/groth16-cairovm/
-///   moulinette-verifier.sol`). The EVM-native cheap-on-chain option (D3).
-///   Envelope: `[program_digest:32][moulinette_id:u32 LE][388-byte gnark proof]`.
+/// - `cairovm/verify-snark` — the enshrined Groth16-BN254 verifier (the
+///   `cairovm-verifier::verify_snark_envelope` entry, dispatched on
+///   `SnarkWrapperId`). Sprint 3.2+ replaces the deprecated
+///   `verify-moulinette` path name; the old name is kept as an alias.
+///   Envelope: `[program_digest:32][snark_wrapper_id:u32 LE][388-byte gnark proof]`.
+///   NOTE: per the enshrined-only architecture (Sprint 3.2), the
+///   on-EVM Solidity verifier (`revm/contracts/groth16-cairovm/
+///   moulinette-verifier.sol`) is no longer a production dispatch
+///   path — verification flows exclusively through this enshrined
+///   precompile entry.
 ///
 /// A missing or empty path falls through to the legacy STARK behaviour for
 /// backward compatibility (the original `cairovm` host signature predates the
@@ -173,10 +179,10 @@ fn cairovm_service_verdict(
     }
     // Sub-path dispatch. Both verifiers return a `VerifiedStatement`; we flatten
     // `public_output` (32 bytes per field element) into the precompile response
-    // for the consumer to decode + enforce exactly-once (FR-025). On the
-    // moulinette path `public_output` is empty by design — the digest IS the
-    // statement and travels back as `program_hash`, which the consumer pinned
-    // and already knows; the empty `Ok(vec![])` means "verified".
+    // for the consumer to decode + enforce exactly-once (FR-025). On the snark
+    // path `public_output` is empty by design — the digest IS the statement and
+    // travels back as `program_hash`, which the consumer pinned and already
+    // knows; the empty `Ok(vec![])` means "verified".
     let trimmed = path.trim_start_matches('/');
     match trimmed {
         // Backward-compatible default: legacy `cairovm` (no path) → STARK.
@@ -184,12 +190,17 @@ fn cairovm_service_verdict(
             Ok(stmt) => Some(Ok(stmt.public_output.concat())),
             Err(e) => Some(Err(format!("cairovm: {e}"))),
         },
-        // Moulinette Groth16-BN254. Same envelope shape (program-digest +
-        // pinned-id + proof bytes) for symmetry with the STARK path.
-        "verify-moulinette" => match cairovm_verifier::verify_moulinette_envelope(body) {
-            Ok(stmt) => Some(Ok(stmt.public_output.concat())),
-            Err(e) => Some(Err(format!("cairovm/verify-moulinette: {e}"))),
-        },
+        // Enshrined Groth16-BN254. Same envelope shape (program-digest +
+        // SnarkWrapperId + proof bytes) for symmetry with the STARK path.
+        // `verify-moulinette` is the Sprint 3.1- legacy name, kept as an
+        // alias for already-deployed clients; new callers should use
+        // `verify-snark`.
+        "verify-snark" | "verify-moulinette" => {
+            match cairovm_verifier::verify_snark_envelope(body) {
+                Ok(stmt) => Some(Ok(stmt.public_output.concat())),
+                Err(e) => Some(Err(format!("cairovm/{trimmed}: {e}"))),
+            }
+        }
         other => Some(Err(format!("cairovm: unknown sub-path {other:?}"))),
     }
 }
@@ -1103,9 +1114,9 @@ mod tests {
         digest.copy_from_slice(&raw);
 
         let mut body = digest.to_vec();
-        body.extend_from_slice(&0u32.to_le_bytes()); // MoulinetteId::DEFAULT
+        body.extend_from_slice(&0u32.to_le_bytes()); // SnarkWrapperId::DEFAULT
         body.extend_from_slice(&proof);
-        match cairovm_service_verdict(Some("cairovm"), "/verify-moulinette", true, &body) {
+        match cairovm_service_verdict(Some("cairovm"), "/verify-snark", true, &body) {
             Some(Ok(out)) => {
                 // The moulinette returns an empty `public_output` (the digest IS
                 // the statement and is the program_hash slot the consumer pinned).

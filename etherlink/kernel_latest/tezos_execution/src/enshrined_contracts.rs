@@ -1126,9 +1126,13 @@ fn build_ethereum_request(
 /// - `/verify` (or empty path) — enshrined STARK over Stwo/stwo-circuits;
 ///   GR-3 (pinned profile) + GR-2 (program-hash binding). Envelope:
 ///   `[program_hash:32][profile_id:u32 LE][stwo-cairo proof]`.
-/// - `/verify-moulinette` — enshrined moulinette Groth16-BN254 (cf.
-///   `revm/contracts/groth16-cairovm/moulinette-verifier.sol`). Envelope:
-///   `[program_digest:32][moulinette_id:u32 LE][388-byte gnark proof]`.
+/// - `/verify-snark` — enshrined Groth16-BN254 over a registered
+///   `SnarkWrapperId`. Envelope:
+///   `[program_digest:32][snark_wrapper_id:u32 LE][388-byte gnark proof]`.
+///   The pre-Sprint-3.2 `/verify-moulinette` path name is kept as a
+///   deprecated alias. Per the enshrined-only architecture, the
+///   on-EVM Solidity verifier under `revm/contracts/groth16-cairovm/`
+///   is no longer a production dispatch path.
 ///
 /// Verification carries no value and ignores the sender (GR-7).
 fn cairovm_verify_dispatch(
@@ -1142,13 +1146,13 @@ fn cairovm_verify_dispatch(
         )));
     }
     // Path-based dispatch — symmetric to the EVM gateway. Empty path =
-    // legacy default = STARK (backward compat with pre-moulinette consumers).
+    // legacy default = STARK (backward compat with pre-snark consumers).
     let trimmed = path.trim_start_matches('/');
     let result = match trimmed {
         "" | "verify" => cairovm_verifier::verify_envelope(body)
             .map_err(|e| format!("cairovm: {e}")),
-        "verify-moulinette" => cairovm_verifier::verify_moulinette_envelope(body)
-            .map_err(|e| format!("cairovm/verify-moulinette: {e}")),
+        "verify-snark" | "verify-moulinette" => cairovm_verifier::verify_snark_envelope(body)
+            .map_err(|e| format!("cairovm/{trimmed}: {e}")),
         other => Err(format!("cairovm: unknown sub-path {other:?}")),
     };
     match result {
@@ -1670,9 +1674,9 @@ mod tests {
         digest.copy_from_slice(&raw);
 
         let mut body = digest.to_vec();
-        body.extend_from_slice(&0u32.to_le_bytes()); // MoulinetteId::DEFAULT
+        body.extend_from_slice(&0u32.to_le_bytes()); // SnarkWrapperId::DEFAULT
         body.extend_from_slice(&proof);
-        match cairovm_verify_dispatch(0, "/verify-moulinette", &body) {
+        match cairovm_verify_dispatch(0, "/verify-snark", &body) {
             Ok(out) => assert!(out.is_empty(), "expected empty output, got {out:?}"),
             Err(e) => panic!("expected moulinette accept, got {e:?}"),
         }
