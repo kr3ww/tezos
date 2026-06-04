@@ -47,3 +47,10 @@ let evm_config_moved_to_world_state ~storage_version = storage_version >= 58
 let evm_accounts_isolated ~storage_version = storage_version >= 59
 
 let simulation_trace_ipc_moved_to_base ~storage_version = storage_version >= 60
+
+(* V61: the instant-confirmation paths were flipped live. The block-in-progress
+   moved to the KeySpace API and [/evm/world_state] became a [SafeStorage] live
+   root, so the single-tx-execution receipts at
+   [/evm/world_state/blocks/current/transactions_receipts] are written to the
+   live root instead of the [/tmp] working copy. *)
+let instant_confirmation_receipts_live ~storage_version = storage_version >= 61
