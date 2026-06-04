@@ -36,6 +36,27 @@ impl From<KeySpaceLoaderError> for SnapshotError {
     }
 }
 
+impl core::fmt::Display for SnapshotError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Loader(e) => write!(f, "keyspace loader error: {e:?}"),
+            Self::NothingToResume => {
+                write!(f, "no in-progress snapshot marker to resume from")
+            }
+            Self::RootHeldAcrossBoundary(name) => write!(
+                f,
+                "a live keyspace handle to {} is held across a snapshot boundary",
+                name.as_ref(),
+            ),
+            Self::InvalidName(e) => {
+                write!(f, "derived snapshot keyspace name is invalid: {e:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SnapshotError {}
+
 const FRAME_PREFIX: &str = "/__snapshot/frame";
 
 /// Backup keyspace name for `root` at frame `depth`.
