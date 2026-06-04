@@ -35,13 +35,11 @@ use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_installer_config::binary::promote::upgrade_reveal_flow;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
 use tezos_storage::read_optional_rlp;
 
 const KERNEL_UPGRADE: RefPath = RefPath::assert_from(b"/base/kernel_upgrade");
 pub const KERNEL_ROOT_HASH: RefPath = RefPath::assert_from(b"/base/kernel_root_hash");
-use revm_etherlink::storage::world_state_handler::GOVERNANCE_SEQUENCER_UPGRADE_PATH;
-use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_CHANGE_PATH;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct KernelUpgrade {
@@ -192,13 +190,30 @@ impl Encodable for SequencerUpgrade {
     }
 }
 
+// Relative `/evm/world_state` keys for the governance values, byte-identical to
+// the `GOVERNANCE_SEQUENCER_UPGRADE_PATH` / `SEQUENCER_KEY_CHANGE_PATH` paths.
+const SEQUENCER_UPGRADE_KEY: &Key = &Key::from_static(b"/sequencer_upgrade");
+const SEQUENCER_KEY_CHANGE_KEY: &Key = &Key::from_static(b"/sequencer_key_change");
+
+/// Read and RLP-decode an optional value at `key` (byte-identical to
+/// `read_optional_rlp`: a missing key is `None`).
+fn ks_read_optional_rlp<T: Decodable>(
+    ks: &impl KeySpace,
+    key: &Key,
+) -> anyhow::Result<Option<T>> {
+    match ks.get(key) {
+        Some(bytes) => Ok(Some(rlp::decode::<T>(&bytes)?)),
+        None => Ok(None),
+    }
+}
+
 pub fn store_sequencer_upgrade<Host>(
     host: &mut Host,
     base: &mut impl KeySpace,
     sequencer_upgrade: SequencerUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     log!(
         Info,
@@ -206,23 +221,25 @@ where
         sequencer_upgrade.sequencer.to_b58check(),
         sequencer_upgrade.activation_timestamp
     );
-    let bytes = &sequencer_upgrade.rlp_bytes();
+    let bytes = sequencer_upgrade.rlp_bytes();
     Event::SequencerUpgrade(sequencer_upgrade).store(host, base)?;
-    let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
-    host.store_write_all(&path, bytes)
+    storage::load_evm_world_state_keyspace(host)?
+        .set(SEQUENCER_UPGRADE_KEY, &bytes)
+        .map_err(crate::error::Error::from)
         .context("Failed to store sequencer upgrade")
 }
 
 pub fn read_sequencer_upgrade(
-    host: &impl StorageV1,
+    host: &mut impl KeySpaceLoader,
 ) -> anyhow::Result<Option<SequencerUpgrade>> {
-    let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
-    read_optional_rlp(host, &path).context("Failed to decode sequencer upgrade")
+    let ks = storage::load_evm_world_state_keyspace(host)?;
+    ks_read_optional_rlp(&ks, SEQUENCER_UPGRADE_KEY)
+        .context("Failed to decode sequencer upgrade")
 }
 
-fn delete_sequencer_upgrade(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&GOVERNANCE_SEQUENCER_UPGRADE_PATH)
-        .context("Failed to delete sequencer upgrade")
+fn delete_sequencer_upgrade(host: &mut impl KeySpaceLoader) -> anyhow::Result<()> {
+    storage::load_evm_world_state_keyspace(host)?.delete(SEQUENCER_UPGRADE_KEY);
+    Ok(())
 }
 
 fn sequencer_upgrade<Host>(
@@ -264,15 +281,16 @@ where
 pub use revm_etherlink::storage::sequencer_key_change::SequencerKeyChange as EVMBasedSequencerKeyChange;
 
 pub fn read_sequencer_key_change(
-    host: &impl StorageV1,
+    host: &mut impl KeySpaceLoader,
 ) -> anyhow::Result<Option<EVMBasedSequencerKeyChange>> {
-    let path = OwnedPath::from(SEQUENCER_KEY_CHANGE_PATH);
-    read_optional_rlp(host, &path).context("Failed to decode sequencer key change")
+    let ks = storage::load_evm_world_state_keyspace(host)?;
+    ks_read_optional_rlp(&ks, SEQUENCER_KEY_CHANGE_KEY)
+        .context("Failed to decode sequencer key change")
 }
 
-fn delete_sequencer_key_change(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&SEQUENCER_KEY_CHANGE_PATH)
-        .context("Failed to delete sequencer key change")
+fn delete_sequencer_key_change(host: &mut impl KeySpaceLoader) -> anyhow::Result<()> {
+    storage::load_evm_world_state_keyspace(host)?.delete(SEQUENCER_KEY_CHANGE_KEY);
+    Ok(())
 }
 
 fn sequencer_key_change<Host>(
@@ -280,7 +298,7 @@ fn sequencer_key_change<Host>(
     key_change: EVMBasedSequencerKeyChange,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(Info, "EVM based sequencer key change initialisation.");
 
@@ -297,7 +315,7 @@ pub fn possible_sequencer_key_change<Host>(
     evm_timestamp: Timestamp,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let upgrade = read_sequencer_key_change(host)?;
     if let Some(upgrade) = upgrade {
