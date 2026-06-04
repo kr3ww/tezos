@@ -1299,6 +1299,147 @@ let test_manager_slot_deleted_at_install =
     pre-originated by the activation-time migration) appends an extra
     key, then a transfer signed by that new key under its on-chain name
     is accepted by the view-based hook. *)
+
+(* ------------------------------------------------------------------------ *)
+(* SA-v2 — tzx account lifecycle through the client commands                 *)
+(* ------------------------------------------------------------------------ *)
+
+(* End-to-end SA-v2 flow against a live node: derive the counterfactual
+   address off-chain ([compute tzx address]), pre-fund it with a plain
+   transfer, commit it ([init tzx account] — fees from its own
+   balance), then operate it through the installed v2 authenticator:
+   plain transfer, %add_key self-call, named-key transfer, and the
+   sender == destination admin gate bouncing a third party. *)
+let test_tzx_account_lifecycle =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: tzx account lifecycle"
+    ~tags:(tags ["tzx"; "init_account"; "end_to_end"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let k1 =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"k1"
+  in
+  let* () = Client.import_secret_key client k1.secret_key ~alias:k1.alias in
+  let k2 =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"k2"
+  in
+  let* () = Client.import_secret_key client k2.secret_key ~alias:k2.alias in
+  Log.info "Compute the counterfactual address off-chain" ;
+  let* compute_out =
+    Client.spawn_command
+      client
+      [
+        "compute";
+        "tzx";
+        "address";
+        "from";
+        "keys";
+        "default:k1";
+        "--salt";
+        "00ff";
+      ]
+    |> Process.check_and_read_stdout
+  in
+  let tzx =
+    match compute_out =~* rex "tzx address: (tzx\\w+)" with
+    | Some addr -> addr
+    | None -> Test.fail "could not parse a tzx address from %S" compute_out
+  in
+  Check.(
+    (String.length tzx = 36)
+      int
+      ~__LOC__
+      ~error_msg:"expected a 36-character tzx address, got length %L") ;
+  Log.info "Pre-fund %s" tzx ;
+  let* () =
+    Client.transfer
+      ~amount:(Tez.of_int 10)
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:tzx
+      ~burn_cap
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Commit the account with init tzx account" ;
+  let* () =
+    Client.spawn_command
+      client
+      [
+        "--wait";
+        "none";
+        "init";
+        "tzx";
+        "account";
+        "acct";
+        "with";
+        "keys";
+        "default:k1";
+        "--salt";
+        "00ff";
+        "--burn-cap";
+        "0.5";
+      ]
+    |> Process.check
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* installed = is_authenticator_installed ~pkh:tzx client in
+  Check.is_true
+    installed
+    ~__LOC__
+    ~error_msg:"expected the tzx account to have an authenticator after init" ;
+  Log.info "Operate the account: plain transfer signed by default" ;
+  let* counter_before = get_counter ~id:tzx client in
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:"acct"
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* counter_after = get_counter ~id:tzx client in
+  Check.(
+    (counter_after = counter_before + 1)
+      int
+      ~__LOC__
+      ~error_msg:"counter should advance on the tzx transfer: %L -> %R") ;
+  Log.info "Admin self-call: add key k2" ;
+  let* () = add_key ~name:"k2" ~pkh:k2.public_key_hash ~src:"acct" client in
+  let* () = Client.bake_for_and_wait client in
+  let* keys = get_validator_keys ~pkh:tzx client in
+  Check.is_true
+    (List.exists (fun (n, _) -> n = "k2") keys)
+    ~__LOC__
+    ~error_msg:"expected 'k2' in the keyring after add_key" ;
+  Log.info "Named-key transfer signed by k2" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:"acct"
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"k2"
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Non-self admin call is bounced by the protocol gate" ;
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:tzx
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list [("a", Constant.bootstrap3.public_key)])
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "Admin_not_self_call") process in
+  unit
+
 let test_add_key_then_transfer_with_new_key =
   Protocol.register_test
     ~__FILE__
@@ -3436,6 +3577,7 @@ let register ~protocols =
     test_ref_contract_typechecks protocols ;
     test_key_ring_v1_constant_registered_at_activation protocols ;
     test_key_ring_v2_constant_registered_at_activation protocols ;
+    test_tzx_account_lifecycle protocols ;
     test_authenticator_namespace_populated_at_install protocols ;
     test_manager_slot_deleted_at_install protocols ;
     test_view_signature_abi_pin protocols ;
