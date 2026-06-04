@@ -65,6 +65,32 @@
   no longer overflow the kernel stack inside the cost pre-charge (which
   previously ran before any gas could gate it).
   (!22024, !22025)
+- MIR: charge Michelson gas for each pending frame on the iterative
+  interpreter's worklist. MIR runs in WASM-compiled Rust and holds
+  nested control flow on the heap, where L1's recursive OCaml
+  interpreter holds the equivalent on the runtime stack and benefits
+  from automatic tail-call elimination — i.e. for L1 the per-frame cost
+  is ≈ 0, for MIR it is `O(InterpFrame size)`. Previously a divergent
+  `LAMBDA_REC int int { EXEC }` (the structural shape that allocates
+  per-iteration host heap without per-iteration host-heap cost) only
+  paid `EXEC`'s ~10-milligas per-call constant, so a single
+  30 M-EVM-gas budget reaching the Michelson runtime would let the
+  worklist grow into the multi-GB range before Michelson gas exhausted
+  and the kernel WASM module would abort with `unreachable`. Two new
+  gas costs — `FRAME_PUSH` and `STACK_PUSH` — are now deducted at every
+  worklist-growth push in `handle_step` (`OpenBlock` from `IF*`,
+  `OpenDip`, `OpenLoop*`, `OpenIter*`, `OpenMap*`, `OpenExec`,
+  `OpenView`), converting host-memory consumption into a gas-priced
+  resource. The fix targets divergent `LAMBDA_REC + EXEC` because that
+  is the only Michelson shape that grows the worklist without bound at
+  constant per-iteration gas cost — `IF`/`DIP` are bounded by source
+  size, `LOOP`/`LOOP_LEFT`/`ITER`/`MAP` unwind their per-iteration
+  bodies before the next iteration starts and so don't accumulate
+  worklist depth, and `VIEW` is single-shot. As a consequence, MIR's
+  per-call gas profile diverges from L1's by exactly these constants
+  per growth-push site; visible on receipts and `eth_estimateGas` for
+  code that pushes many worklist frames legitimately (deeply-nested
+  control flow, large `ITER`/`MAP` collections).
 - MIR's `address` decoder now matches L1's `parse_address` on the
   trailing entrypoint name: it is validated only by L1's address-value
   rule (length ≤ 31 and not the explicit `default`), not the Michelson

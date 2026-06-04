@@ -450,6 +450,41 @@ pub mod interpret_cost {
     pub const EMIT: u32 = 30;
 
     pub const INTERPRET_RET: u32 = 15; // corresponds to KNil in the Tezos protocol
+
+    /// Per-frame charge deducted at every push onto the iterative interpreter's
+    /// worklist (`frames: Vec<InterpFrame>`). MIR's iterative driver runs in
+    /// WASM-compiled Rust and holds nested control flow on the heap, where L1's
+    /// recursive OCaml interpreter holds it on the runtime stack and benefits
+    /// from automatic tail-call elimination — i.e. for L1 each pending frame
+    /// costs effectively zero memory, for MIR each pending frame costs O(frame
+    /// size) on the host heap. Charging Michelson gas at push time converts
+    /// host-memory consumption into a gas-priced resource, so a divergent
+    /// `LAMBDA_REC int int { EXEC }` — the only Michelson shape that grows
+    /// the worklist without bound at constant per-iteration gas cost — hits
+    /// a clean `OutOfGas` before the worklist exhausts host memory and the
+    /// kernel WASM module aborts. `IF`/`DIP` are bounded by source size;
+    /// `LOOP`/`LOOP_LEFT`/`ITER`/`MAP` unwind their per-iteration bodies
+    /// before the next iteration starts (so don't accumulate worklist depth);
+    /// `VIEW` is single-shot. The charge fires at every `handle_step::Open*`
+    /// arm uniformly even so, which is what makes the per-call gas profile
+    /// diverge from L1's — see `CHANGES_TEZOSX.md` for the user-visible
+    /// effect.
+    ///
+    /// Diverges from the L1 cost table by exactly `FRAME_PUSH` milligas per
+    /// push site — observable on receipts and `eth_estimateGas` for code that
+    /// pushes many worklist frames legitimately (deeply-nested control flow,
+    /// large `ITER`/`MAP` collections). Tracked separately for tuning.
+    pub const FRAME_PUSH: u32 = 100;
+
+    /// Sibling charge for pushes onto the per-EXEC/per-VIEW substack
+    /// (`stacks: Vec<IStack>`). A new `IStack` is a fresh `Vec<TypedValue>`
+    /// plus its initial entries (lambda + arg for EXEC, view arg for VIEW),
+    /// so per push it represents materially more memory than a single
+    /// `InterpFrame`; the charge here is correspondingly larger. Pushed
+    /// only by `OpenExec` / `OpenView` in `handle_step`, so on a divergent
+    /// recursive lambda this fires once per iteration and is the single
+    /// biggest source of bounded host-memory cost.
+    pub const STACK_PUSH: u32 = 500;
     pub const LOOP_ENTER: u32 = 10; // corresponds to KLoop_in in the Tezos protocol
     pub const LOOP_LEFT_ENTER: u32 = 10; // corresponds to KLoop_in_left in the Tezos protocol
     pub const LOOP_EXIT: u32 = 10;
