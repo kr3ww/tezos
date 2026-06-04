@@ -1,5 +1,14 @@
 # [DRAFT] Stateful Addresses v2 — counterfactual `tzx` addresses
 
+> **Implementation status (2026-06-04).** Implemented on
+> `eugenz@tzx-poc-from-diane` (on top of !21555), protocol through
+> client: `Account_hash` tzx case → triage → v2 ownerless template →
+> `sender == destination` admin gate → `Init_account` (tag 116)
+> repr/validate/apply → `compute tzx address` / `init tzx account` /
+> tzx-aware transfer & keyring admin commands → unit + tezt e2e.
+> Known gaps: passkey-on-bootstrap (rejected with a TODO; see *Key
+> selection*), install storage-burn accounting, gas benchmark.
+
 ## Context
 
 SA-v1 ships fixed pkh-derived addresses (tz1-5). Every account is born
@@ -52,7 +61,7 @@ is structurally unrepresentable.
 ### Address derivation
 
 ```
-tzx = first 20 bytes of Blake2b-256(KEY_RING_V2_HASH ‖ initial_storage_bytes ‖ salt)
+tzx = Blake2b-20(KEY_RING_V2_HASH ‖ initial_storage_bytes ‖ salt)
 ```
 
 with `tzx(36)` b58 prefix `\006\162\039`. Inputs:
@@ -74,8 +83,12 @@ with `tzx(36)` b58 prefix `\006\162\039`. Inputs:
 - **`salt : bytes`** — user-supplied salt; rationale in
   Design decisions / Salt
 
-The truncation matches the tz1-5 derivation (also 20 bytes from a
-Blake2b-256 hash) and yields a 36-character b58 representation.
+The digest is Blake2b's *native* 20-byte output — the same digest
+the tz1-5 pkh derivation uses, not a truncated Blake2b-256 (Blake2b
+parameterizes the digest length into its IV, so the two are
+domain-separated; an earlier revision of this note said "first 20
+bytes of Blake2b-256", which the implementation deliberately does
+not do). Yields a 36-character b58 representation.
 
 ### New manager-op
 
@@ -106,6 +119,16 @@ that's what `source` has always been. v2 renaming these to a
 neutral term (e.g. "address" or "account id") is part of the
 implementation scope; the spec assumes it happens.
 
+**Status: satisfied upstream by !21555** ("Proto/Env: Abstract
+implicit account representation"): `Account_hash` (lib_crypto /
+env-V17) is the abstract account identifier,
+`Contract_repr.Implicit` and the manager-op `source` carry it, and
+the pkh→implicit_repr rename happened there. v2 only adds the tzx
+case *inside* `Account_hash` (wire tag 5 in the pkh union; pkh
+serializations stay bit-identical), so the protocol-wide ripple
+this paragraph anticipated reduced to the `Forbidden.to_pkh`
+escape-hatch sites, triaged separately.
+
 **Alternative considered:** wire-level aliasing — keep
 `source` typed as a pkh, give the tzX class a new 1-byte
 algorithm tag in the existing pkh encoding union, and treat
@@ -134,7 +157,7 @@ scope for v2; see *Pre-funding* above.)
 Two checks at validate time:
 
 1. **Address consistency.**
-   `first 20 bytes of Blake2b-256(code_ref ‖ initial_storage_bytes ‖ salt) == source`
+   `Blake2b-20(code_ref ‖ initial_storage_bytes ‖ salt) == source`
    (where `source` is the 20-byte address in the operation's
    source field — here a `tzx` hash; see *Source field type*
    above for the typing change v2 makes to that field).
@@ -473,7 +496,11 @@ otherwise depend on persistent storage. Two ways to verify:
 
 **v2 supports passkey on the bootstrap path** — i.e.,
 `Init_account` may be signed by a passkey key committed in
-`initial_storage`. The OC4 dependency in earlier framings of this
+`initial_storage`. (Implementation status: the current
+implementation rejects the passkey envelope on the bootstrap path
+with `authenticator_contract.init_account_passkey_unsupported` and
+a TODO pointing at Approach 1 below; flat-signature envelopes are
+supported.) The OC4 dependency in earlier framings of this
 spec was wrong: the PoC's OC4 choice is Option A (a dedicated
 `CHECK_PASSKEY` Michelson primitive), but that primitive is a
 thin wrapper over `P256.verify_passkey`, which already lives in
