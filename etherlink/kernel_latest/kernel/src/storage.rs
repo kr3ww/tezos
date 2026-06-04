@@ -197,10 +197,6 @@ const MAXIMUM_ALLOWED_TICKS_KEY: Key = Key::from_static(b"/maximum_allowed_ticks
 pub const STAGE_ONE_WITNESS_PATH: RefPath =
     RefPath::assert_from(b"/base/stage_one_witness");
 
-// Path to the block in progress, used between reboots
-pub const EVM_BLOCK_IN_PROGRESS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
-
 /// Relative key of the rollup events index inside the `/base` keyspace. It
 /// resolves to the absolute durable path `/base/rollup_events`, where the
 /// push-only counter (`length`) and indexed values are stored.
@@ -268,6 +264,7 @@ const L1_LEVEL_KEY: Key = Key::from_static(b"/l1_level");
 const CHAIN_ID_KEY: &Key = &Key::from_static(b"/chain_id");
 const SEQUENCER_GOVERNANCE_KEY: &Key = &Key::from_static(b"/sequencer_governance");
 const SEQUENCER_KEY: &Key = &Key::from_static(b"/sequencer");
+const BLOCK_IN_PROGRESS_KEY: &Key = &Key::from_static(b"/blocks/in_progress");
 const MAXIMUM_GAS_PER_TRANSACTION_KEY: &Key =
     &Key::from_static(b"/maximum_gas_per_transaction");
 const SEQUENCER_POOL_KEY: &Key = &Key::from_static(b"/sequencer_pool_address");
@@ -1062,16 +1059,17 @@ pub fn store_block_in_progress<Host>(
     bip: &BlockInProgress,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: KeySpaceLoader,
 {
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    let bytes = &bip.rlp_bytes();
+    let bytes = bip.rlp_bytes();
     log!(
         Benchmarking,
         "Storing Block In Progress of size {}",
         bytes.len()
     );
-    host.store_write_all(&path, bytes)
+    load_evm_world_state_keyspace(host)?
+        .set(BLOCK_IN_PROGRESS_KEY, &bytes)
+        .map_err(Error::from)
         .context("Failed to store current block in progress")
 }
 
@@ -1080,33 +1078,31 @@ where
 // function is visible in the profiling results.
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn read_block_in_progress<Host>(
-    host: &Host,
+    host: &mut Host,
 ) -> anyhow::Result<Option<BlockInProgress>>
 where
-    Host: StorageV1,
+    Host: KeySpaceLoader,
 {
-    let path = OwnedPath::from(EVM_BLOCK_IN_PROGRESS);
-    if let Some(ValueType::Value) = host.store_has(&path)? {
-        let bytes = host
-            .store_read_all(&path)
-            .context("Failed to read current block in progress")?;
-        log!(
-            Benchmarking,
-            "Reading Block In Progress of size {}",
-            bytes.len()
-        );
-        let decoder = Rlp::new(bytes.as_slice());
-        let bip = BlockInProgress::decode(&decoder)
-            .context("Failed to decode current block in progress")?;
-        Ok(Some(bip))
-    } else {
-        Ok(None)
+    let ks = load_evm_world_state_keyspace(host)?;
+    match ks.get(BLOCK_IN_PROGRESS_KEY) {
+        Some(bytes) => {
+            log!(
+                Benchmarking,
+                "Reading Block In Progress of size {}",
+                bytes.len()
+            );
+            let decoder = Rlp::new(bytes.as_slice());
+            let bip = BlockInProgress::decode(&decoder)
+                .context("Failed to decode current block in progress")?;
+            Ok(Some(bip))
+        }
+        None => Ok(None),
     }
 }
 
-pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&EVM_BLOCK_IN_PROGRESS)
-        .context("Failed to delete block in progress")
+pub fn delete_block_in_progress(host: &mut impl KeySpaceLoader) -> anyhow::Result<()> {
+    load_evm_world_state_keyspace(host)?.delete(BLOCK_IN_PROGRESS_KEY);
+    Ok(())
 }
 
 pub fn sequencer(host: &mut impl KeySpaceLoader) -> anyhow::Result<Option<PublicKey>> {
@@ -1788,6 +1784,29 @@ mod tests {
             .store_read_all(&RefPath::assert_from(b"/evm/world_state/sequencer"))
             .unwrap();
         assert_eq!(raw.as_slice(), b58.as_slice());
+    }
+
+    /// The block-in-progress KeySpace key lands at the exact legacy path
+    /// `/evm/world_state/blocks/in_progress`. (Round-trip via
+    /// `store`/`read_block_in_progress` is covered by the `produce` reboot
+    /// tests in `block.rs`.)
+    #[test]
+    fn c5_bip_byte_compatible_with_legacy_path() {
+        use tezos_smart_rollup_host::path::RefPath;
+        use tezos_smart_rollup_keyspace::KeySpace;
+
+        let mut host = MockKernelHost::default();
+        super::load_evm_world_state_keyspace(&mut host)
+            .unwrap()
+            .set(super::BLOCK_IN_PROGRESS_KEY, b"bip-rlp-bytes")
+            .unwrap();
+
+        let raw = host
+            .store_read_all(&RefPath::assert_from(
+                b"/evm/world_state/blocks/in_progress",
+            ))
+            .unwrap();
+        assert_eq!(raw.as_slice(), b"bip-rlp-bytes");
     }
 
     #[test]
