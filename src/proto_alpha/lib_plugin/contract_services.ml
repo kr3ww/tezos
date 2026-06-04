@@ -786,13 +786,19 @@ module Implem = struct
               Michelson_v1_primitives.D_Pair,
               [_owner; Micheline.Seq (_, items)],
               _ ) ->
+            (* v1 KeyRing: (Pair owner keys). *)
+            List.map_es entry_of_node items
+        | Micheline.Seq (_, items) ->
+            (* v2 (ownerless) KeyRing — SA-v2 tzx accounts: the storage
+               is the bare keys list. *)
             List.map_es entry_of_node items
         | Micheline.Prim (_, Michelson_v1_primitives.D_Pair, [_owner; _], _) ->
             unexpected "keys field is not a Micheline Seq"
         | _ ->
             unexpected
-              "storage root is not (Pair owner keys) — declared shape is (pair \
-               address (list (pair string key)))")
+              "storage root is neither (Pair owner keys) (v1) nor a bare keys \
+               list (v2) — declared shapes are (pair address (list (pair \
+               string key))) and (list (pair string key))")
 end
 
 let register () =

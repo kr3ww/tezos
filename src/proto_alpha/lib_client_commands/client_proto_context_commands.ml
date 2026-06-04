@@ -1010,11 +1010,16 @@ let transfer_command amount (source : Contract.t) destination
           ?counter
           ()
     | Implicit source ->
-        (* FIXME-PA *)
-        let* _, src_pk, src_sk =
-          Client_keys.get_key
+        (* SA-v2: [source_signing_key] resolves a pkh-backed account's
+           own wallet entry as before, and a tzx account's keyring
+           entry (selected by [--key-name], default [default]). *)
+        let* src_pk, src_sk =
+          source_signing_key
             cctxt
-            (Implicit_account_repr.Forbidden.to_pkh source)
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
         in
         transfer
           cctxt
@@ -1260,9 +1265,6 @@ let validator_admin_call (cctxt : #Protocol_client_context.full) ~chain ~block
     ~source ~src_pk ~src_sk ?confirmations ?dry_run ?verbose_signing ?key_name
     ?fee ~fee_parameter ~entrypoint ~arg () =
   let open Lwt_result_syntax in
-  (* Callers work in wallet space ([Signature.Public_key_hash.t]); the
-     protocol API speaks [Implicit_account_repr.t]. *)
-  let source = Implicit_account_repr.Forbidden.of_pkh source in
   (* SA-V1 item 9 / C2b.2: admin entrypoints are invoked as self-Transactions
      against the source's own implicit address ([source = destination = pkh]).
      The protocol's [apply.ml] dispatch routes any non-reserved entrypoint
@@ -1291,6 +1293,18 @@ let validator_admin_call (cctxt : #Protocol_client_context.full) ~chain ~block
       ()
   in
   return_unit
+
+(* SA-v2: the keyring admin commands accept any implicit account —
+   pkh-backed or tzx — so their source is parsed through the contracts
+   alias table ([Contract_alias]) rather than the pkh-only key table. *)
+let implicit_source_of_contract (cctxt : #Protocol_client_context.full) =
+  function
+  | Contract.Implicit source -> Lwt_result_syntax.return source
+  | Contract.Originated _ as c ->
+      cctxt#error
+        "%a is an originated contract; expected an implicit account"
+        Contract.pp
+        c
 
 let named_key_param next =
   let name = "named_key" in
@@ -1380,6 +1394,113 @@ let commands_rw () =
              else "")
             storage_hex
             (Protocol.Script_expr_hash.to_b58check Tzx_account.code_ref)
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Commit a counterfactual (tzx) account on-chain with an Init_account \
+         operation. The address is derived from the supplied keyring and salt \
+         (see [compute tzx address from keys]); the operation's source is that \
+         address, its fees are paid from the account's own balance (pre-fund \
+         it with a plain transfer first), and its signature is produced by the \
+         keyring entry selected with [--signing-key] (default: the reserved \
+         [default] entry). The committed address is remembered under <new> in \
+         the contracts alias table."
+      (args7
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         salt_arg
+         (Tezos_clic.arg
+            ~long:"signing-key"
+            ~placeholder:"key_name"
+            ~doc:
+              "name of the keyring entry that signs the Init_account (default: \
+               \"default\"); its secret key must be in the wallet"
+            (Tezos_clic.parameter (fun _ s -> Lwt_result_syntax.return s)))
+         (Tezos_clic.switch
+            ~long:"force"
+            ~doc:"overwrite an existing contract alias"
+            ()))
+      (prefixes ["init"; "tzx"; "account"]
+      @@ Client_proto_contracts.Raw_contract_alias.fresh_alias_param
+           ~name:"new"
+           ~desc:"name of the new tzx account alias"
+      @@ prefixes ["with"; "keys"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             fee_parameter,
+             salt,
+             signing_key,
+             force )
+           alias_name
+           named_keys
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "A tzx account commits to at least one key: the protocol rejects \
+               an empty keyring."
+          else Lwt.return_unit
+        in
+        let* alias_name =
+          Client_proto_contracts.Raw_contract_alias.of_fresh
+            cctxt
+            force
+            alias_name
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let salt, salt_was_generated =
+          match salt with
+          | Some s -> (s, false)
+          | None -> (Tezos_crypto.Rand.generate 32, true)
+        in
+        let* tzx, (_oph, _op, _result) =
+          Client_proto_context.init_tzx_account
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~dry_run
+            ~verbose_signing
+            ?fee
+            ?signing_key
+            ~keys
+            ~salt
+            ~fee_parameter
+            ()
+        in
+        let* () =
+          if dry_run then return_unit
+          else
+            Client_proto_contracts.Raw_contract_alias.add
+              ~force
+              cctxt
+              alias_name
+              (Contract.Implicit tzx)
+        in
+        let (`Hex salt_hex) = Hex.of_bytes salt in
+        let*! () =
+          cctxt#message
+            "tzx account %s committed as %s@.salt: 0x%s%s"
+            (Implicit_account_repr.to_b58check tzx)
+            alias_name
+            salt_hex
+            (if salt_was_generated then
+               " (generated; keep it to re-derive the address)"
+             else "")
         in
         return_unit);
     command
@@ -3049,9 +3170,9 @@ let commands_rw () =
          fee_parameter_args
          key_name_arg)
       (prefixes ["set"; "keys"; "for"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Client_proto_contracts.Contract_alias.destination_param
            ~name:"src"
-           ~desc:"name of the source contract"
+           ~desc:"name of the source account (pkh-backed or tzx)"
       @@ prefixes ["to"]
       @@ Tezos_clic.seq_of_param named_key_param)
       (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
@@ -3080,7 +3201,15 @@ let commands_rw () =
               return (key_name, pk))
             named_keys
         in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
         validator_admin_call
           cctxt
           ~chain:cctxt#chain
@@ -3111,9 +3240,9 @@ let commands_rw () =
          key_name_arg)
       (prefixes ["add"; "key"]
       @@ named_key_param @@ prefixes ["for"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Client_proto_contracts.Contract_alias.destination_param
            ~name:"src"
-           ~desc:"name of the source contract"
+           ~desc:"name of the source account (pkh-backed or tzx)"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
            (new_key_name, new_pkh)
@@ -3125,7 +3254,15 @@ let commands_rw () =
            build the Michelson literal, so passkey-only aliases (no
            [sk] in the wallet) must resolve here too. *)
         let* _, new_pk = Client_keys.get_public_key cctxt new_pkh in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
         validator_admin_call
           cctxt
           ~chain:cctxt#chain
@@ -3161,9 +3298,9 @@ let commands_rw () =
              "name of the key to remove (the [name] field of the (name, pk) \
               pair stored in the authenticator)"
       @@ prefixes ["from"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Client_proto_contracts.Contract_alias.destination_param
            ~name:"src"
-           ~desc:"name of the source contract"
+           ~desc:"name of the source account (pkh-backed or tzx)"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
            key_name_to_remove
@@ -3178,7 +3315,15 @@ let commands_rw () =
           Environment.wrap_tzresult
             (Authenticator.check_key_name_format key_name_to_remove)
         in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
         validator_admin_call
           cctxt
           ~chain:cctxt#chain
@@ -3204,17 +3349,18 @@ let commands_rw () =
          keys for] / [add key] / [remove key] to mutate the list."
       no_options
       (prefixes ["list"; "keys"; "for"]
-      @@ Client_keys.Public_key_hash.source_param
+      @@ Client_proto_contracts.Contract_alias.destination_param
            ~name:"src"
-           ~desc:"name of the source contract"
+           ~desc:"name of the source account (pkh-backed or tzx)"
       @@ stop)
       (fun () source (cctxt : Protocol_client_context.full) ->
         let open Lwt_result_syntax in
+        let* source = implicit_source_of_contract cctxt source in
         let* keys_opt =
           Plugin.Alpha_services.Contract.authenticator_keys
             cctxt
             (cctxt#chain, cctxt#block)
-            (Implicit_account_repr.Forbidden.of_pkh source)
+            source
         in
         match keys_opt with
         | None ->
@@ -3226,7 +3372,7 @@ let commands_rw () =
             cctxt#error
               "Source %a has no authenticator contract mapped (account is not \
                revealed?)."
-              Signature.Public_key_hash.pp
+              Implicit_account_repr.pp
               source
         | Some keys ->
             (* Two-column listing: name left-padded to the longest entry's
@@ -3238,7 +3384,7 @@ let commands_rw () =
                format strings, which would lock [#message]'s polymorphism
                in OCaml's method-type inference). *)
             let pkh_str =
-              Format.asprintf "%a" Signature.Public_key_hash.pp source
+              Format.asprintf "%a" Implicit_account_repr.pp source
             in
             let body =
               match keys with

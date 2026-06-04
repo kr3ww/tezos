@@ -197,6 +197,46 @@ let test_init_account_flow () =
   let* op =
     Op.sign (B blk) account.sk (Context.branch (B blk)) (Contents_list transfer)
   in
+  let* blk = Block.bake ~operation:op blk in
+  (* Admin self-call: %add_key through the protocol's
+     sender == destination gate, running the v2 template's code path. *)
+  let extra = Account.new_account () in
+  let* counter = Context.Contract.counter (B blk) (Contract.Implicit tzx) in
+  let parameters =
+    let open Environment.Micheline in
+    Script.lazy_expr
+      (strip_locations
+         (Prim
+            ( 0,
+              Michelson_v1_primitives.D_Pair,
+              [
+                String (0, "extra");
+                String (0, Signature.Public_key.to_b58check extra.pk);
+              ],
+              [] )))
+  in
+  let add_key =
+    Single
+      (Manager_operation
+         {
+           source = tzx;
+           fee = Tez.of_mutez_exn 1_000_000L;
+           counter = Manager_counter.succ counter;
+           operation =
+             Transaction
+               {
+                 amount = Tez.zero;
+                 parameters;
+                 entrypoint = Entrypoint.of_string_strict_exn "add_key";
+                 destination = Contract.Implicit tzx;
+               };
+           gas_limit = Gas.Arith.integral_of_int_exn 100_000;
+           storage_limit = Z.of_int 1_000;
+         })
+  in
+  let* op =
+    Op.sign (B blk) account.sk (Context.branch (B blk)) (Contents_list add_key)
+  in
   let* (_blk : Block.t) = Block.bake ~operation:op blk in
   return_unit
 

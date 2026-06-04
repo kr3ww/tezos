@@ -1539,7 +1539,15 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
                  else
                    let default_safety_guard =
                      match c.operation with
-                     | Transaction {destination = Implicit _; _}
+                     | Transaction {destination = Implicit _; entrypoint; _}
+                       when Entrypoint.is_default entrypoint ->
+                         (* Plain transfers to implicit accounts have an
+                            exactly-predictable gas cost. A non-default
+                            entrypoint on an implicit destination runs
+                            the account's authenticator script (SA admin
+                            entrypoints), whose preapply cost can exceed
+                            the simulation's — keep the safety margin. *)
+                         Gas.Arith.zero
                      | Reveal _ | Delegation _ | Set_deposits_limit _
                      | Increase_paid_storage _ ->
                          Gas.Arith.zero
@@ -2171,7 +2179,16 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
     | Some counter -> return counter
   in
   let* manager_key_opt =
-    Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+    (* A tzx source has no manager key, ever; it also must never have a
+       [Reveal] prepended (its committing operation is [Init_account],
+       supplied explicitly by the caller). Short-circuit to the
+       no-reveal path. *)
+    if Implicit_account_repr.is_tzx source then return_some ()
+    else
+      let+ mk =
+        Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+      in
+      Option.map (fun (_ : Signature.public_key) -> ()) mk
   in
   (* Assumes that a Reveal operation only appears as the first of a batch *)
   let reveal_opt =
@@ -2212,19 +2229,79 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
   let signing_via_passkey =
     Option.is_some passkey_alias || Option.is_some passkey_helper
   in
-  let* pk, sk =
-    match (signing_via_passkey, key_name) with
-    | true, _ | false, None ->
+  (* SA-v2: a tzx source has no wallet entry of its own — its signing
+     keys are the keyring entries. Resolve the [key_name] (or the
+     reserved [default]) entry's pk from the keyring — the on-chain one
+     ([authenticator_keys] RPC) for an initialized account, or the one
+     committed by the head [Init_account]'s own initial storage when
+     the account is being created by this very operation — then find
+     the corresponding secret key in the wallet by the pk's hash. *)
+  let tzx_signing_key () =
+    let entry_name =
+      Option.value key_name ~default:Authenticator_repr.default_key_name
+    in
+    let* keyring =
+      let payload_keyring =
+        match operations with
+        | Single_manager
+            (Manager_info {operation = Init_account {initial_storage; _}; _})
+        | Cons_manager
+            (Manager_info {operation = Init_account {initial_storage; _}; _}, _)
+          ->
+            Result.to_option
+              (let open Result_syntax in
+               let* expr =
+                 Environment.wrap_tzresult
+                   (Protocol.Script_repr.force_decode initial_storage)
+               in
+               Environment.wrap_tzresult
+                 (Protocol.Authenticator.keyring_of_initial_storage expr))
+        | _ -> None
+      in
+      match payload_keyring with
+      | Some keys -> return keys
+      | None -> (
+          let* keys_opt =
+            Plugin.Alpha_services.Contract.authenticator_keys
+              cctxt
+              (chain, block)
+              source
+          in
+          match keys_opt with
+          | Some keys -> return keys
+          | None ->
+              failwith
+                "tzx account %s has no authenticator keyring on chain; commit \
+                 it first with [init tzx account]"
+                (Implicit_account_repr.to_b58check source))
+    in
+    match List.assoc_opt ~equal:String.equal entry_name keyring with
+    | None ->
+        failwith
+          "no key named %S in the keyring of %s"
+          entry_name
+          (Implicit_account_repr.to_b58check source)
+    | Some pk ->
         let* _pkh, pk, sk =
-          Client_keys.get_key
-            cctxt
-            (Implicit_account_repr.Forbidden.to_pkh source)
+          Client_keys.get_key cctxt (Signature.Public_key.hash pk)
         in
         return (pk, sk)
-    | false, Some alias ->
-        let* alias_pkh = Client_keys.Public_key_hash.find cctxt alias in
-        let* _pkh, pk, sk = Client_keys.get_key cctxt alias_pkh in
-        return (pk, sk)
+  in
+  let* pk, sk =
+    if Implicit_account_repr.is_tzx source then tzx_signing_key ()
+    else
+      match (signing_via_passkey, key_name) with
+      | true, _ | false, None ->
+          let* _pkh, pk, sk =
+            Client_keys.get_key
+              cctxt
+              (Implicit_account_repr.Forbidden.to_pkh source)
+          in
+          return (pk, sk)
+      | false, Some alias ->
+          let* alias_pkh = Client_keys.Public_key_hash.find cctxt alias in
+          let* _pkh, pk, sk = Client_keys.get_key cctxt alias_pkh in
+          return (pk, sk)
   in
   let signature_algo =
     match pk with

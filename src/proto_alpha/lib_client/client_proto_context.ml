@@ -598,6 +598,118 @@ let drain_delegate cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing
   | Apply_results.Single_and_result ((Drain_delegate _ as op), result) ->
       return (oph, op, result)
 
+(* SA-v2: resolve the signing pk/sk the command layer must supply for
+   an implicit source. A pkh-backed account signs with its own wallet
+   entry (as before; a [--key-name] alias is re-resolved by
+   [Injection]). A tzx account has no wallet entry: its signer is the
+   keyring entry named [key_name] (default: the reserved [default]
+   one), resolved from the on-chain keyring and looked up in the
+   wallet by the pk's hash — mirroring [Injection]'s own resolution. *)
+let source_signing_key cctxt ~chain ~block ?key_name source =
+  let open Lwt_result_syntax in
+  if Implicit_account_repr.is_tzx source then
+    let entry_name = Option.value key_name ~default:"default" in
+    let* keys_opt =
+      Plugin.Alpha_services.Contract.authenticator_keys
+        cctxt
+        (chain, block)
+        source
+    in
+    match keys_opt with
+    | None ->
+        failwith
+          "tzx account %s has no authenticator keyring on chain; commit it \
+           first with [init tzx account]"
+          (Implicit_account_repr.to_b58check source)
+    | Some keys -> (
+        match List.assoc_opt ~equal:String.equal entry_name keys with
+        | None ->
+            failwith
+              "no key named %S in the keyring of %s"
+              entry_name
+              (Implicit_account_repr.to_b58check source)
+        | Some pk ->
+            let* _pkh, pk, sk =
+              Client_keys.get_key cctxt (Signature.Public_key.hash pk)
+            in
+            return (pk, sk))
+  else
+    (* FIXME-PA: wallet lookups speak pkh. *)
+    let* _pkh, pk, sk =
+      Client_keys.get_key cctxt (Implicit_account_repr.Forbidden.to_pkh source)
+    in
+    return (pk, sk)
+
+(* SA-v2: commit a counterfactual (tzx) account. [keys] and [salt]
+   determine the address ([Tzx_account.derive]); the operation's source
+   is that address and its signature is resolved by [Injection] from
+   the committed keyring itself (the [signing_key] entry; the reserved
+   [default] one signs with the legacy envelope). The account must be
+   pre-funded: fees come from its own balance. *)
+let init_tzx_account cctxt ~chain ~block ?confirmations ?dry_run
+    ?verbose_signing ?simulation ?fee ?(signing_key = "default") ~keys ~salt
+    ~fee_parameter () =
+  let open Lwt_result_syntax in
+  let source = Tzx_account.derive ~keys ~salt in
+  let operation =
+    Init_account
+      {
+        code_ref = Tzx_account.code_ref;
+        initial_storage =
+          Alpha_context.Script.lazy_expr
+            (Tzx_account.initial_storage_expr ~keys);
+        salt;
+      }
+  in
+  let operation =
+    Injection.prepare_manager_operation
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      operation
+  in
+  let operation = Annotated_manager_operation.Single_manager operation in
+  let key_name =
+    if String.equal signing_key "default" then None else Some signing_key
+  in
+  (* [src_pk]/[src_sk] are resolved by [Injection] from the keyring; the
+     parameters are ignored there but required by its interface — pass
+     the signing entry's pk and a dummy sk URI shape via the wallet
+     lookup it performs anyway. *)
+  let* signing_pk =
+    match List.assoc_opt ~equal:String.equal signing_key keys with
+    | Some pk -> return pk
+    | None ->
+        failwith
+          "the signing key %S is not part of the committed keyring"
+          signing_key
+  in
+  let* _pkh, src_pk, src_sk =
+    Client_keys.get_key cctxt (Signature.Public_key.hash signing_pk)
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?simulation
+      ~source
+      ?key_name
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      operation
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (source, (oph, op, result))
+
 let set_deposits_limit cctxt ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?fee contract ~src_pk ~manager_sk
     ~fee_parameter limit_opt =

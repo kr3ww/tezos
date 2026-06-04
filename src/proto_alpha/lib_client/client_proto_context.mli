@@ -254,6 +254,42 @@ val drain_delegate :
   unit ->
   Kind.drain_delegate Injection.result tzresult Lwt.t
 
+(** SA-v2: resolve the signing pk/sk for an implicit source: a
+    pkh-backed account's own wallet entry, or — for a tzx account —
+    the keyring entry named [key_name] (default ["default"]),
+    resolved on-chain and looked up in the wallet by the pk's hash. *)
+val source_signing_key :
+  #Protocol_client_context.full ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  ?key_name:string ->
+  Implicit_account_repr.t ->
+  (public_key * Client_keys.sk_uri) tzresult Lwt.t
+
+(** SA-v2: commit the counterfactual (tzx) account determined by
+    [keys] and [salt] (see {!Tzx_account.derive}) with an
+    [Init_account] operation, signed by the keyring entry named
+    [signing_key] (default ["default"]). The account must hold a
+    balance already (pre-funding). Returns the committed address along
+    with the usual injection result. *)
+val init_tzx_account :
+  #Protocol_client_context.full ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  ?confirmations:int ->
+  ?dry_run:bool ->
+  ?verbose_signing:bool ->
+  ?simulation:bool ->
+  ?fee:Tez.t ->
+  ?signing_key:string ->
+  keys:(string * public_key) list ->
+  salt:bytes ->
+  fee_parameter:Injection.fee_parameter ->
+  unit ->
+  (Implicit_account_repr.t * Kind.init_account Kind.manager Injection.result)
+  tzresult
+  Lwt.t
+
 (** Calls {!Injection.inject_manager_operation}
     with {!Annotated_manager_operation.Single_manager} {!Alpha_context.Set_deposits_limit} [limit_opt]
     as operation. *)
