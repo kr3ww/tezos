@@ -28,6 +28,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -144,7 +145,7 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
+fn fetch_tezos_contracts(host: &mut (impl StorageV1 + KeySpaceLoader)) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
     let ticketer = read_ticketer(host);
@@ -172,7 +173,7 @@ fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
 
 pub fn fetch_evm_limits<Host>(host: &mut Host) -> EvmLimits
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
@@ -200,7 +201,7 @@ where
 
 fn fetch_evm_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let config = fetch_pure_evm_config(host, chain_id);
     ChainConfig::Evm(Box::new(config))
@@ -235,7 +236,7 @@ fn fetch_michelson_runtime_chain_id(
 
 pub fn fetch_pure_evm_config<Host>(host: &mut Host, chain_id: U256) -> EvmChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let limits = fetch_evm_limits(host);
     let spec_id = read_evm_version(host).into();
@@ -283,7 +284,7 @@ fn try_chain_id_from_u256(chain_id: U256) -> Option<ChainId> {
 
 pub fn fetch_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // if the info is not in durable storage, we must not fail, but treat it as EVM
     let chain_family = read_chain_family(host, chain_id).unwrap_or_default();
@@ -302,7 +303,7 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =

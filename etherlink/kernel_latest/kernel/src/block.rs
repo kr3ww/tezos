@@ -203,7 +203,7 @@ enum BlueprintParsing<BIP> {
 }
 
 pub fn bip_from_blueprint<Host, ChainConfig: ChainConfigTrait>(
-    host: &Host,
+    host: &mut Host,
     chain_config: &ChainConfig,
     next_bip_number: U256,
     hash: H256,
@@ -211,7 +211,7 @@ pub fn bip_from_blueprint<Host, ChainConfig: ChainConfigTrait>(
     blueprint: Blueprint,
 ) -> BlockInProgress
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
 
@@ -261,7 +261,7 @@ fn build_next_bip_from_blueprints<Host, ChainConfig: ChainConfigTrait>(
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> anyhow::Result<BlueprintParsing<BlockInProgress>>
 where
-    Host: HostReveal + StorageV1 + WasmHost,
+    Host: HostReveal + StorageV1 + WasmHost + KeySpaceLoader,
 {
     log!(Debug, "Next blueprint number: {:?}", next_bip_number);
     let (blueprint, size) = read_blueprint::<_, ChainConfig>(
@@ -1088,7 +1088,7 @@ mod tests {
     }
 
     fn store_block_fees(
-        host: &mut impl StorageV1,
+        host: &mut impl KeySpaceLoader,
         block_fees: &BlockFees,
     ) -> anyhow::Result<()> {
         storage::store_minimum_base_fee_per_gas(
@@ -1973,7 +1973,7 @@ mod tests {
 
     fn first_block<MockHost>(host: &mut MockHost) -> TezosXBlockConstants
     where
-        MockHost: StorageV1,
+        MockHost: StorageV1 + KeySpaceLoader,
     {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));

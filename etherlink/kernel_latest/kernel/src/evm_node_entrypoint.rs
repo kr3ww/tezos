@@ -218,7 +218,7 @@ where
     );
 
     // Build context: chain config, block constants, outbox queue.
-    let eth_chain_id = match read_chain_id(&host) {
+    let eth_chain_id = match read_chain_id(&mut host) {
         Ok(id) => id,
         Err(err) => {
             log!(
@@ -259,7 +259,7 @@ where
     };
 
     let block_in_progress = bip_from_blueprint(
-        &host,
+        &mut host,
         &evm_config,
         blueprint_header.number,
         H256::zero(),

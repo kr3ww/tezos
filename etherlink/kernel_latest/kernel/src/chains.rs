@@ -407,7 +407,7 @@ pub trait ChainConfigTrait: Debug {
 
     fn constants(
         &self,
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         coinbase: H160,
@@ -433,7 +433,11 @@ pub trait ChainConfigTrait: Debug {
         bytes: &[u8],
         blueprint_version: u8,
     ) -> anyhow::Result<TezosXTransaction>;
-    fn base_fee_per_gas(&self, host: &impl StorageV1, timestamp: Timestamp) -> U256;
+    fn base_fee_per_gas(
+        &self,
+        host: &mut impl KeySpaceLoader,
+        timestamp: Timestamp,
+    ) -> U256;
     fn can_fit_in_reboot(
         &self,
         executed_gas: U256,
@@ -474,14 +478,14 @@ pub trait ChainConfigTrait: Debug {
         chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
     fn start_simulation_mode<Host>(
         &self,
         host: &mut Host,
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost;
+        Host: StorageV1 + WasmHost + KeySpaceLoader;
 }
 
 fn ethereum_transaction_from_bytes(
@@ -573,7 +577,7 @@ pub struct TezosXBlockConstants {
     pub michelson_runtime_block_constants: TezlinkBlockConstants<TezosRuntimeContext>,
 }
 
-fn read_or_init_michelson_to_evm_gas_multiplier(host: &mut impl StorageV1) -> u64 {
+fn read_or_init_michelson_to_evm_gas_multiplier(host: &mut impl KeySpaceLoader) -> u64 {
     match read_michelson_to_evm_gas_multiplier(host) {
         Ok(value) => value,
         Err(_) => {
@@ -610,7 +614,7 @@ impl ChainConfigTrait for EvmChainConfig {
 
     fn constants(
         &self,
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         coinbase: H160,
@@ -652,7 +656,11 @@ impl ChainConfigTrait for EvmChainConfig {
             .michelson_to_evm_gas_multiplier
     }
 
-    fn base_fee_per_gas(&self, host: &impl StorageV1, timestamp: Timestamp) -> U256 {
+    fn base_fee_per_gas(
+        &self,
+        host: &mut impl KeySpaceLoader,
+        timestamp: Timestamp,
+    ) -> U256 {
         crate::gas_price::base_fee_per_gas(
             host,
             timestamp,
@@ -867,7 +875,7 @@ impl ChainConfigTrait for EvmChainConfig {
         _chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let current_level = block_in_progress.number;
         block_in_progress.finalize_and_store(
@@ -883,7 +891,7 @@ impl ChainConfigTrait for EvmChainConfig {
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost,
+        Host: StorageV1 + WasmHost + KeySpaceLoader,
     {
         start_simulation_mode(host, registry, &self.spec_id)
     }
@@ -1336,7 +1344,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
     fn constants(
         &self,
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         _coinbase: H160,
@@ -1375,7 +1383,11 @@ impl ChainConfigTrait for MichelsonChainConfig {
     // Tezos X (EVM primary with embedded Michelson runtime) uses
     // `EvmChainConfig::base_fee_per_gas` instead, which does return the
     // dynamic Etherlink base fee.
-    fn base_fee_per_gas(&self, _host: &impl StorageV1, _timestamp: Timestamp) -> U256 {
+    fn base_fee_per_gas(
+        &self,
+        _host: &mut impl KeySpaceLoader,
+        _timestamp: Timestamp,
+    ) -> U256 {
         U256::zero()
     }
 
@@ -1525,7 +1537,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         chain_header: Self::ChainHeader,
     ) -> anyhow::Result<L2Block>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // After a protocol upgrade, the first block has
         // chain_header.next_protocol != TARGET_TEZOS_PROTOCOL (it still
@@ -1592,7 +1604,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         registry: &impl Registry,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost,
+        Host: StorageV1 + WasmHost + KeySpaceLoader,
     {
         fn read_inbox_message(
             host: &mut impl WasmHost,

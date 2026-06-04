@@ -17,7 +17,7 @@ use revm_etherlink::inspectors::call_tracer::CallTracerInput;
 use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
 use revm_etherlink::inspectors::{TracerInput, CALL_TRACER_CONFIG_PREFIX};
 use tezos_crypto_rs::hash::ChainId;
-use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
@@ -30,9 +30,12 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{
+    Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name,
+};
 use tezos_storage::{
     read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
-    store_read_slice, write_u256_le, write_u64_le,
+    store_read_slice, write_u256_le,
 };
 
 use crate::error::{Error, StorageError};
@@ -132,9 +135,6 @@ pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/base/delayed_bridge"
 pub const MAXIMUM_ALLOWED_TICKS: RefPath =
     RefPath::assert_from(b"/base/maximum_allowed_ticks");
 
-pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
-    RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
-
 // Path to the block in progress, used between reboots
 const EVM_BLOCK_IN_PROGRESS: RefPath =
     RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
@@ -146,8 +146,6 @@ pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
 
 pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
     RefPath::assert_from(b"/evm/world_state/transactions_objects");
-
-const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
 
 const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
     RefPath::assert_from(b"/tez/world_state/chain_id");
@@ -178,27 +176,94 @@ pub const ENABLE_MICHELSON_GAS_REFUND: RefPath =
 pub const CHAIN_CONFIGURATIONS: RefPath =
     RefPath::assert_from(b"/base/chain_configurations");
 
-const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
-const EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/michelson_to_evm_gas_multiplier");
-const EVM_DA_FEE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/da_fee_per_byte");
-const BACKLOG_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/fees/backlog");
-const BACKLOG_TIMESTAMP_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/fees/last_timestamp");
-
-/// The sequencer pool is the designated account that the data-availability fees are sent to.
-///
-/// This may be updated by the governance mechanism over time. If it is not set, the data-availability
-/// fees are instead burned.
-pub const SEQUENCER_POOL_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/sequencer_pool_address");
-
 /// Path to the last L1 level seen.
 const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/base/l1_level");
 
-const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
+// === `/evm/world_state` KeySpace access ===
+//
+// Consumers under `/evm/world_state` address the root through the `KeySpace`
+// API: a transiently-loaded keyspace named `/evm/world_state` plus a relative
+// `Key`. Because `KeySpace` resolves `name + key` by plain path concatenation,
+// each `Key` below reproduces the exact durable path of the matching `RefPath`
+// above, byte-for-byte (e.g. `/evm/world_state` + `/fees/backlog`).
+
+/// Relative keys within the [`load_evm_world_state_keyspace`] keyspace. Each is
+/// the corresponding `*_PATH`/`EVM_*` `RefPath` with the `/evm/world_state`
+/// prefix stripped.
+const CHAIN_ID_KEY: &Key = &Key::from_static(b"/chain_id");
+const SEQUENCER_GOVERNANCE_KEY: &Key = &Key::from_static(b"/sequencer_governance");
+const MAXIMUM_GAS_PER_TRANSACTION_KEY: &Key =
+    &Key::from_static(b"/maximum_gas_per_transaction");
+const SEQUENCER_POOL_KEY: &Key = &Key::from_static(b"/sequencer_pool_address");
+const MINIMUM_BASE_FEE_PER_GAS_KEY: &Key =
+    &Key::from_static(b"/fees/minimum_base_fee_per_gas");
+const MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY: &Key =
+    &Key::from_static(b"/fees/michelson_to_evm_gas_multiplier");
+const DA_FEE_KEY: &Key = &Key::from_static(b"/fees/da_fee_per_byte");
+const BACKLOG_KEY: &Key = &Key::from_static(b"/fees/backlog");
+const BACKLOG_TIMESTAMP_KEY: &Key = &Key::from_static(b"/fees/last_timestamp");
+const BURNED_FEES_KEY: &Key = &Key::from_static(b"/fees/burned");
+
+/// The `/evm/world_state` keyspace [`Name`].
+pub fn evm_world_state_name() -> Name {
+    "/evm/world_state"
+        .parse()
+        .expect("/evm/world_state is a valid keyspace name")
+}
+
+/// Load the `/evm/world_state` keyspace transiently.
+///
+/// Loading cannot fail in correct operation: the name is fixed and
+/// non-overlapping, and consumers load it transiently — never holding a handle
+/// across a `Snapshot` transaction boundary (the transient-handle
+/// precondition). An `AlreadyLoaded` / `Overlapping` error therefore signals a
+/// programming error.
+pub fn load_evm_world_state_keyspace<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, KeySpaceLoaderError> {
+    loader.load_or_create(evm_world_state_name())
+}
+
+/// Read a little-endian [`U256`] at `key`, mapping a missing key to
+/// `PathNotFound` to match the legacy `read_u256_le` behaviour.
+fn ks_read_u256_le(ks: &impl KeySpace, key: &Key) -> Result<U256, Error> {
+    match ks.get(key) {
+        Some(bytes) => Ok(U256::from_little_endian(&bytes)),
+        None => Err(Error::from(RuntimeError::PathNotFound)),
+    }
+}
+
+/// Write a little-endian [`U256`] at `key` (byte-identical to `write_u256_le`).
+fn ks_write_u256_le(ks: &mut impl KeySpace, key: &Key, value: U256) -> Result<(), Error> {
+    let mut bytes = [0u8; 32];
+    value.to_little_endian(&mut bytes);
+    ks.set(key, bytes).map_err(Error::from)
+}
+
+/// Read a little-endian [`u64`] at `key`, mapping a missing key to
+/// `PathNotFound` to match the legacy `read_u64_le` behaviour.
+fn ks_read_u64_le(ks: &impl KeySpace, key: &Key) -> Result<u64, Error> {
+    match ks.get_prefix_exact::<8>(key) {
+        Some(buf) => Ok(u64::from_le_bytes(buf)),
+        // `get_prefix_exact` collapses "missing" and "present but < 8 bytes"
+        // into `None`; split them back to preserve the legacy error mapping.
+        None if ks.contains(key) => Err(Error::from(RuntimeError::DecodingError)),
+        None => Err(Error::from(RuntimeError::PathNotFound)),
+    }
+}
+
+/// Write a little-endian [`u64`] at `key` (byte-identical to `write_u64_le`).
+fn ks_write_u64_le(ks: &mut impl KeySpace, key: &Key, value: u64) -> Result<(), Error> {
+    ks.set(key, value.to_le_bytes()).map_err(Error::from)
+}
+
+/// Read a base58-encoded KT1 contract hash at `key` (byte-identical to
+/// `read_b58_kt1`: the stored value is the b58 string).
+fn ks_read_b58_kt1(ks: &impl KeySpace, key: &Key) -> Option<ContractKt1Hash> {
+    let bytes = ks.get(key)?;
+    let kt1_b58 = String::from_utf8(bytes).ok()?;
+    ContractKt1Hash::from_b58check(&kt1_b58).ok()
+}
 
 /// Path to the last info per level timestamp seen.
 const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
@@ -622,12 +687,17 @@ where
     Ok(())
 }
 
-pub fn store_chain_id(host: &mut impl StorageV1, chain_id: U256) -> Result<(), Error> {
-    write_u256_le(host, &EVM_CHAIN_ID, chain_id).map_err(Error::from)
+pub fn store_chain_id(
+    host: &mut impl KeySpaceLoader,
+    chain_id: U256,
+) -> Result<(), Error> {
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u256_le(&mut ks, CHAIN_ID_KEY, chain_id)
 }
 
-pub fn read_chain_id(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_CHAIN_ID).map_err(Error::from)
+pub fn read_chain_id(host: &mut impl KeySpaceLoader) -> Result<U256, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u256_le(&ks, CHAIN_ID_KEY)
 }
 
 pub fn store_michelson_runtime_chain_id(
@@ -643,95 +713,109 @@ pub fn read_michelson_runtime_chain_id(
     read_optional_nom_value(host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
 }
 
-pub fn read_minimum_base_fee_per_gas(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS).map_err(Error::from)
+pub fn read_minimum_base_fee_per_gas(
+    host: &mut impl KeySpaceLoader,
+) -> Result<U256, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u256_le(&ks, MINIMUM_BASE_FEE_PER_GAS_KEY)
 }
 
-pub fn read_backlog(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_PATH).map_err(Error::from)
+pub fn read_backlog(host: &mut impl KeySpaceLoader) -> Result<u64, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u64_le(&ks, BACKLOG_KEY)
 }
 
-pub fn store_backlog(host: &mut impl StorageV1, value: u64) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_PATH, value).map_err(Error::from)
+pub fn store_backlog(host: &mut impl KeySpaceLoader, value: u64) -> Result<(), Error> {
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u64_le(&mut ks, BACKLOG_KEY, value)
 }
 
-pub fn read_backlog_timestamp(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &BACKLOG_TIMESTAMP_PATH).map_err(Error::from)
+pub fn read_backlog_timestamp(host: &mut impl KeySpaceLoader) -> Result<u64, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u64_le(&ks, BACKLOG_TIMESTAMP_KEY)
 }
 
 pub fn store_backlog_timestamp(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     value: u64,
 ) -> Result<(), Error> {
-    write_u64_le(host, &BACKLOG_TIMESTAMP_PATH, value)?;
-    Ok(())
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u64_le(&mut ks, BACKLOG_TIMESTAMP_KEY, value)
 }
 
 pub fn store_minimum_base_fee_per_gas(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     price: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_MINIMUM_BASE_FEE_PER_GAS, price).map_err(Error::from)
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u256_le(&mut ks, MINIMUM_BASE_FEE_PER_GAS_KEY, price)
 }
 
-pub fn read_michelson_to_evm_gas_multiplier(host: &impl StorageV1) -> Result<u64, Error> {
-    read_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER).map_err(Error::from)
+pub fn read_michelson_to_evm_gas_multiplier(
+    host: &mut impl KeySpaceLoader,
+) -> Result<u64, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u64_le(&ks, MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY)
 }
 
 pub fn store_michelson_to_evm_gas_multiplier(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     value: u64,
 ) -> Result<(), Error> {
-    write_u64_le(host, &EVM_MICHELSON_TO_EVM_GAS_MULTIPLIER, value).map_err(Error::from)
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u64_le(&mut ks, MICHELSON_TO_EVM_GAS_MULTIPLIER_KEY, value)
 }
 
 pub fn store_da_fee(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     base_fee_per_gas: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &EVM_DA_FEE, base_fee_per_gas).map_err(Error::from)
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks_write_u256_le(&mut ks, DA_FEE_KEY, base_fee_per_gas)
 }
 
-pub fn read_da_fee(host: &impl StorageV1) -> Result<U256, Error> {
-    read_u256_le(host, &EVM_DA_FEE).map_err(Error::from)
+pub fn read_da_fee(host: &mut impl KeySpaceLoader) -> Result<U256, Error> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    ks_read_u256_le(&ks, DA_FEE_KEY)
 }
 
 pub fn update_burned_fees(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     burned_fee: U256,
 ) -> Result<(), Error> {
-    let path = &EVM_BURNED_FEES;
-    let current = read_u256_le(host, path).unwrap_or_else(|_| U256::zero());
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    let current = ks_read_u256_le(&ks, BURNED_FEES_KEY).unwrap_or_else(|_| U256::zero());
     let new = current.saturating_add(burned_fee);
-    write_u256_le(host, path, new).map_err(Error::from)
+    ks_write_u256_le(&mut ks, BURNED_FEES_KEY, new)
 }
 
 #[cfg(test)]
-pub fn read_burned_fees(host: &mut impl StorageV1) -> U256 {
-    let path = &EVM_BURNED_FEES;
-    read_u256_le(host, path).unwrap_or_else(|_| U256::zero())
+pub fn read_burned_fees(host: &mut impl KeySpaceLoader) -> U256 {
+    let ks = load_evm_world_state_keyspace(host).unwrap();
+    ks_read_u256_le(&ks, BURNED_FEES_KEY).unwrap_or_else(|_| U256::zero())
 }
 
-pub fn read_sequencer_pool_address<Host>(host: &Host) -> Option<H160>
+pub fn read_sequencer_pool_address<L>(loader: &mut L) -> Option<H160>
 where
-    Host: StorageV1,
+    L: KeySpaceLoader,
 {
-    let mut bytes = [0; std::mem::size_of::<H160>()];
-    let Ok(20) = host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice())
-    else {
-        log!(Debug, "No sequencer pool address set");
-        return None;
-    };
-    Some(bytes.into())
+    let ks = load_evm_world_state_keyspace(loader).ok()?;
+    match ks.get_prefix_exact::<{ std::mem::size_of::<H160>() }>(SEQUENCER_POOL_KEY) {
+        Some(bytes) => Some(H160::from_slice(&bytes)),
+        None => {
+            log!(Debug, "No sequencer pool address set");
+            None
+        }
+    }
 }
 
 pub fn store_sequencer_pool_address(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     address: H160,
 ) -> Result<(), Error> {
-    let bytes = address.to_fixed_bytes();
-    host.store_write(&SEQUENCER_POOL_PATH, bytes.as_slice(), 0)?;
-    Ok(())
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks.set(SEQUENCER_POOL_KEY, address.to_fixed_bytes())
+        .map_err(Error::from)
 }
 
 pub fn store_timestamp_path(
@@ -783,8 +867,11 @@ pub fn read_admin(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
     read_b58_kt1(host, &ADMIN)
 }
 
-pub fn read_sequencer_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
-    read_b58_kt1(host, &SEQUENCER_GOVERNANCE)
+pub fn read_sequencer_governance(
+    host: &mut impl KeySpaceLoader,
+) -> Option<ContractKt1Hash> {
+    let ks = load_evm_world_state_keyspace(host).ok()?;
+    ks_read_b58_kt1(&ks, SEQUENCER_GOVERNANCE_KEY)
 }
 
 pub fn read_kernel_governance(host: &mut impl StorageV1) -> Option<ContractKt1Hash> {
@@ -805,12 +892,13 @@ pub fn read_maximum_allowed_ticks(host: &mut impl StorageV1) -> Option<u64> {
 /// we write the kernel default value in the storage. The value becomes accessible
 /// from outside the kernel.
 pub fn read_or_set_maximum_gas_per_transaction(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
 ) -> anyhow::Result<u64> {
-    match read_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION) {
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    match ks_read_u64_le(&ks, MAXIMUM_GAS_PER_TRANSACTION_KEY) {
         Ok(gas_limit) => Ok(gas_limit),
         Err(_) => {
-            write_u64_le(host, &MAXIMUM_GAS_PER_TRANSACTION, MAXIMUM_GAS_LIMIT)?;
+            ks_write_u64_le(&mut ks, MAXIMUM_GAS_PER_TRANSACTION_KEY, MAXIMUM_GAS_LIMIT)?;
             Ok(MAXIMUM_GAS_LIMIT)
         }
     }
@@ -1215,6 +1303,59 @@ mod tests {
 
         let burned = super::read_burned_fees(&mut host);
         assert_eq!(fst + snd, burned);
+    }
+
+    /// The KeySpace scalar accessors must land at the exact legacy durable
+    /// paths with the exact legacy encoding: write via the KeySpace helper,
+    /// read the raw `RefPath` back, and assert byte-identity. Guards the
+    /// `KeySpace` name+key concatenation against the old `RefPath`s.
+    #[test]
+    fn c3_scalars_byte_compatible_with_legacy_paths() {
+        use primitive_types::{H160, U256};
+        use tezos_smart_rollup_host::path::RefPath;
+
+        let mut host = MockKernelHost::default();
+
+        // chain_id — u256 little-endian at /evm/world_state/chain_id
+        super::store_chain_id(&mut host, U256::from(1337u64)).unwrap();
+        let raw = host
+            .store_read_all(&RefPath::assert_from(b"/evm/world_state/chain_id"))
+            .unwrap();
+        assert_eq!(U256::from_little_endian(&raw), U256::from(1337u64));
+        assert_eq!(
+            super::read_chain_id(&mut host).unwrap(),
+            U256::from(1337u64)
+        );
+
+        // da_fee — u256 little-endian at /evm/world_state/fees/da_fee_per_byte
+        super::store_da_fee(&mut host, U256::from(42u64)).unwrap();
+        let raw = host
+            .store_read_all(&RefPath::assert_from(
+                b"/evm/world_state/fees/da_fee_per_byte",
+            ))
+            .unwrap();
+        assert_eq!(U256::from_little_endian(&raw), U256::from(42u64));
+        assert_eq!(super::read_da_fee(&mut host).unwrap(), U256::from(42u64));
+
+        // backlog — u64 little-endian at /evm/world_state/fees/backlog
+        super::store_backlog(&mut host, 7u64).unwrap();
+        let raw = host
+            .store_read_all(&RefPath::assert_from(b"/evm/world_state/fees/backlog"))
+            .unwrap();
+        assert_eq!(raw, 7u64.to_le_bytes());
+        assert_eq!(super::read_backlog(&mut host).unwrap(), 7u64);
+
+        // sequencer pool address — 20 raw bytes at
+        // /evm/world_state/sequencer_pool_address
+        let addr = H160::from_low_u64_be(0xABCD);
+        super::store_sequencer_pool_address(&mut host, addr).unwrap();
+        let raw = host
+            .store_read_all(&RefPath::assert_from(
+                b"/evm/world_state/sequencer_pool_address",
+            ))
+            .unwrap();
+        assert_eq!(raw.as_slice(), addr.as_bytes());
+        assert_eq!(super::read_sequencer_pool_address(&mut host), Some(addr));
     }
 
     #[test]

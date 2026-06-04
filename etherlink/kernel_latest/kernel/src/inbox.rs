@@ -45,6 +45,7 @@ use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
@@ -483,7 +484,7 @@ pub fn handle_input<Host, Mode>(
     inbox_content: &mut Mode::Inbox,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
     Mode: Parsable + InputHandler,
 {
     match input {
@@ -542,7 +543,7 @@ fn read_and_dispatch_input<Host, Mode, ChainConfig>(
     chain_configuration: &ChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
     Mode: Parsable + InputHandler,
     ChainConfig: ChainConfigTrait,
 {
@@ -593,7 +594,7 @@ pub fn read_proxy_inbox<Host>(
     chain_configuration: &EvmChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -666,7 +667,7 @@ pub fn read_sequencer_inbox<Host, ChainConfig>(
     chain_configuration: &ChainConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
     ChainConfig: ChainConfigTrait,
 {
     // The mutable variable is used to retrieve the information of whether the
