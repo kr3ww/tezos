@@ -26,9 +26,19 @@ pub use cairo::{
 };
 pub use dal::{DalPageReader, DalProofRef};
 pub use groth16::{
-    verify_moulinette_envelope, verify_moulinette_proof, MoulinetteId,
-    MoulinetteVerifyingKey, MOULINETTE_ENVELOPE_LEN,
+    verify_snark_envelope, verify_snark_proof, SnarkVerifyingKey, SnarkWrapperId,
+    SNARK_ENVELOPE_LEN,
 };
+// Sprint 3.2 back-compat re-exports. Deprecated — remove once downstream
+// crates migrate to the `Snark`-prefixed names.
+#[allow(deprecated)]
+pub use groth16::{
+    verify_moulinette_envelope, verify_moulinette_proof, MoulinetteId,
+    MOULINETTE_ENVELOPE_LEN,
+};
+/// Deprecated alias kept for downstream callers — same type as `SnarkVerifyingKey`.
+#[deprecated(note = "use SnarkVerifyingKey — renamed in Sprint 3.2")]
+pub type MoulinetteVerifyingKey = groth16::SnarkVerifyingKey;
 
 /// BLAKE digest of the Cairo program — its stable on-chain identity (FR-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
