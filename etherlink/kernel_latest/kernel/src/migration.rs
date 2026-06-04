@@ -1186,6 +1186,18 @@ where
                 Ok(MigrationStatus::None)
             }
         }
+        StorageVersion::V62 => {
+            // Instant-confirmation paths flipped live: the block-in-progress
+            // moved to the KeySpace API (written live, bypassing the `/tmp`
+            // working copy) and `/evm/world_state` is now a `SafeStorage` live
+            // root, so the single-tx-execution receipts at
+            // `/evm/world_state/blocks/current/transactions_receipts` are
+            // written live instead of under `/tmp`. No store_move needed — the
+            // current-block receipts are transient and rewritten every block;
+            // the version bump only signals the EVM node to read them from the
+            // live root instead of the `/tmp` working copy.
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
