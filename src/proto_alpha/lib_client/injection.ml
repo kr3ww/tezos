@@ -1289,6 +1289,37 @@ let signature_size_of_algo : Signature.algo -> int = function
          [ff] prefix and a tag [04]. *)
       Signature.Mldsa44.size + 2
 
+(* b58check length of a signature of the given algo (edsig / spsig1 /
+   p2sig / BLsig / mldsasig literals). Used to size the [For_auth]
+   envelope, which carries the signature in b58 form. The Mldsa44
+   entry is an upper-bound formula rather than a pinned constant. *)
+let b58_signature_size_of_algo : Signature.algo -> int = function
+  | Ed25519 -> 99
+  | Secp256k1 -> 99
+  | P256 -> 98
+  | Bls -> 142
+  | Mldsa44 ->
+      (* ceil((prefix + payload + checksum) * log 256 / log 58), with a
+         small slack; overshooting only rounds the fee up slightly. *)
+      ((Signature.Mldsa44.size + 10) * 137 / 100) + 1
+
+(* Wire size of the signature slot, by envelope shape. [Signature_alone]
+   is the flat algo signature; a named key produces the [For_auth]
+   envelope [0xfe ‖ len ‖ "multiple_keys.<name>.<sig_b58>"], which is
+   what the fee-per-byte estimate must size — its b58-encoded signature
+   alone is ~1.5x the flat one, and underestimating makes bakers'
+   prefilters reject the patched fee. The passkey envelope is sized by
+   the helper-produced assertion and is not estimated here (pre-existing
+   behaviour; passkey flows pass explicit fees). *)
+let op_signature_size ?for_auth_key_name signature_algo =
+  match for_auth_key_name with
+  | None -> signature_size_of_algo signature_algo
+  | Some key_name ->
+      1 (* 0xfe tag *) + 4 (* string length *)
+      + String.length "multiple_keys"
+      + 1 + String.length key_name + 1
+      + b58_signature_size_of_algo signature_algo
+
 (* This value is used as a safety guard for gas limit. *)
 let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
 
@@ -1316,8 +1347,9 @@ let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
 *)
 
 let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
-    ~fee_parameter ~signature_algo ~chain ~block ?successor_level ?branch
-    ?(force = false) ?(simulation = false) ?safety_guard
+    ~fee_parameter ~signature_algo ?for_auth_key_name ~chain ~block
+    ?successor_level ?branch ?(force = false) ?(simulation = false)
+    ?safety_guard
     (annotated_contents : kind Annotated_manager_operation.annotated_list) :
     kind Kind.manager contents_list tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -1462,7 +1494,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
              + Data_encoding.Binary.length
                  Operation.contents_encoding
                  (Contents op)
-             + signature_size_of_algo signature_algo
+             + op_signature_size ?for_auth_key_name signature_algo
            else
              Data_encoding.Binary.length
                Operation.contents_encoding
@@ -2353,6 +2385,7 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
             cctxt
             ~fee_parameter
             ~signature_algo
+            ?for_auth_key_name:(if signing_via_passkey then None else key_name)
             ~chain
             ~block
             ?force
@@ -2413,6 +2446,7 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
             cctxt
             ~fee_parameter
             ~signature_algo
+            ?for_auth_key_name:(if signing_via_passkey then None else key_name)
             ~chain
             ~block
             ?force
