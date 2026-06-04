@@ -267,6 +267,7 @@ const L1_LEVEL_KEY: Key = Key::from_static(b"/l1_level");
 /// prefix stripped.
 const CHAIN_ID_KEY: &Key = &Key::from_static(b"/chain_id");
 const SEQUENCER_GOVERNANCE_KEY: &Key = &Key::from_static(b"/sequencer_governance");
+const SEQUENCER_KEY: &Key = &Key::from_static(b"/sequencer");
 const MAXIMUM_GAS_PER_TRANSACTION_KEY: &Key =
     &Key::from_static(b"/maximum_gas_per_transaction");
 const SEQUENCER_POOL_KEY: &Key = &Key::from_static(b"/sequencer_pool_address");
@@ -395,10 +396,6 @@ const DELAYED_INBOX_TIMEOUT_KEY: Key = Key::from_static(b"/delayed_inbox_timeout
 // timed out, inside the `/base` keyspace. Resolves to the durable path
 // `/base/delayed_inbox_min_levels`.
 const DELAYED_INBOX_MIN_LEVELS_KEY: Key = Key::from_static(b"/delayed_inbox_min_levels");
-
-// Path to the tz1 administrating the sequencer. If there is nothing
-// at this path, the kernel is in proxy mode.
-use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
 
 // Key to the one-shot "keep rollup events" flag, inside the `/base` keyspace.
 // Written by the installer/node; the reader goes through the `/base` keyspace.
@@ -1112,19 +1109,18 @@ pub fn delete_block_in_progress(host: &mut impl StorageV1) -> anyhow::Result<()>
         .context("Failed to delete block in progress")
 }
 
-pub fn sequencer(host: &impl StorageV1) -> anyhow::Result<Option<PublicKey>> {
-    if host.store_has(&SEQUENCER_KEY_PATH)?.is_some() {
-        let bytes = host.store_read_all(&SEQUENCER_KEY_PATH)?;
-        let Ok(tz1_b58) = String::from_utf8(bytes) else {
-            return Ok(None);
-        };
-        let Ok(tz1) = PublicKey::from_b58check(&tz1_b58) else {
-            return Ok(None);
-        };
-        Ok(Some(tz1))
-    } else {
-        Ok(None)
-    }
+pub fn sequencer(host: &mut impl KeySpaceLoader) -> anyhow::Result<Option<PublicKey>> {
+    let ks = load_evm_world_state_keyspace(host)?;
+    let Some(bytes) = ks.get(SEQUENCER_KEY) else {
+        return Ok(None);
+    };
+    let Ok(tz1_b58) = String::from_utf8(bytes) else {
+        return Ok(None);
+    };
+    let Ok(tz1) = PublicKey::from_b58check(&tz1_b58) else {
+        return Ok(None);
+    };
+    Ok(Some(tz1))
 }
 
 pub fn enable_dal(base: &impl KeySpace, is_evm_node: bool) -> bool {
@@ -1224,18 +1220,21 @@ pub fn read_dal_publishers_whitelist(
     }
 }
 
-pub fn remove_sequencer(host: &mut impl StorageV1) -> anyhow::Result<()> {
-    host.store_delete(&SEQUENCER_KEY_PATH).map_err(Into::into)
+pub fn remove_sequencer(host: &mut impl KeySpaceLoader) -> anyhow::Result<()> {
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks.delete(SEQUENCER_KEY);
+    Ok(())
 }
 
 pub fn store_sequencer(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     public_key: &PublicKey,
 ) -> anyhow::Result<()> {
     let pk_b58 = PublicKey::to_b58check(public_key);
-    let bytes = String::as_bytes(&pk_b58);
-    host.store_write(&SEQUENCER_KEY_PATH, bytes, 0)
-        .map_err(Into::into)
+    let mut ks = load_evm_world_state_keyspace(host)?;
+    ks.set(SEQUENCER_KEY, pk_b58.as_bytes())
+        .map_err(Error::from)?;
+    Ok(())
 }
 
 pub fn clear_events(base: &mut impl KeySpace) -> anyhow::Result<()> {
@@ -1768,6 +1767,27 @@ mod tests {
             .unwrap();
         assert_eq!(raw.as_slice(), addr.as_bytes());
         assert_eq!(super::read_sequencer_pool_address(&mut host), Some(addr));
+    }
+
+    /// The sequencer-key KeySpace accessor lands at the exact legacy durable
+    /// path `/evm/world_state/sequencer` with the same raw bytes the revm-side
+    /// readers (still on `StorageV1`) expect.
+    #[test]
+    fn c4_sequencer_key_byte_compatible_with_legacy_path() {
+        use tezos_smart_rollup_host::path::RefPath;
+        use tezos_smart_rollup_keyspace::KeySpace;
+
+        let mut host = MockKernelHost::default();
+        let b58 = b"edpkuDMUm7Y53wp4gxeLBXuiAhXZrLn8XB1R83ksvvesH8Lp8bmCfK";
+        super::load_evm_world_state_keyspace(&mut host)
+            .unwrap()
+            .set(super::SEQUENCER_KEY, b58)
+            .unwrap();
+
+        let raw = host
+            .store_read_all(&RefPath::assert_from(b"/evm/world_state/sequencer"))
+            .unwrap();
+        assert_eq!(raw.as_slice(), b58.as_slice());
     }
 
     #[test]
