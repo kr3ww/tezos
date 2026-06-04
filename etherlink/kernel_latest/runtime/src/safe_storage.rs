@@ -12,6 +12,7 @@ use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::{RuntimeError, ValueType},
 };
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
 
 pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
 pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/base/trace");
@@ -205,6 +206,24 @@ impl<Host: WithGas> WithGas for SafeStorage<&mut Host> {
 impl<Host: IsEvmNode> IsEvmNode for SafeStorage<&mut Host> {
     fn is_evm_node(&self) -> bool {
         self.host.is_evm_node()
+    }
+}
+
+// Forward `KeySpaceLoader` to the *live* wrapped host, deliberately bypassing
+// the `/tmp` redirection that `StorageV1` applies. A single `&mut SafeStorage`
+// therefore carries both capabilities: `StorageV1` (→ `/tmp`, for the roots
+// still protected by the `SafeStorage` working-copy scheme) and
+// `KeySpaceLoader` (→ live, for roots protected by the `Snapshot` snapshotter).
+// The forwarded `load_or_create` returns live handles, which is exactly what
+// the backup-outside `Snapshot` model requires.
+impl<Host: KeySpaceLoader> KeySpaceLoader for SafeStorage<&mut Host> {
+    type KeySpace = Host::KeySpace;
+
+    fn load_or_create(
+        &mut self,
+        name: Name,
+    ) -> Result<Self::KeySpace, KeySpaceLoaderError> {
+        self.host.load_or_create(name)
     }
 }
 
