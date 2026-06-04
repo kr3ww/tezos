@@ -2036,6 +2036,12 @@ where
     let mut safe_host = SafeStorage {
         host,
         world_states: safe_roots.to_vec(),
+        // No live roots at this (inner, per-operation) layer: when the outer
+        // `block::produce` host marks `/evm/world_state` live, this nested
+        // `SafeStorage` redirects its own accesses through that outer host, so
+        // the per-operation savepoint still isolates the root and flushes it to
+        // the live tree only on `promote`.
+        live_roots: vec![],
     };
 
     safe_host.start()?;
