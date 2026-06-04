@@ -651,16 +651,24 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
           decode = infallible_decode Ethereum_types.block_from_rlp;
         }
   | Current_receipts ->
-      static_ro
-        {
-          path =
-            Durable_storage_path.Block.current_receipts
-              ~root:Durable_storage_path.etherlink_safe_root;
-          decode =
-            infallible_decode
-              (Transaction_receipt.decode_last_from_list
-                 Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
-        }
+      (* On V61+ kernels the single-tx-execution receipts are written to the
+         live [/evm/world_state] root; older kernels write them to the [/tmp]
+         working copy. *)
+      versioned_ro (fun ~storage_version ->
+          let root =
+            if
+              Storage_version.instant_confirmation_receipts_live
+                ~storage_version
+            then Durable_storage_path.etherlink_root
+            else Durable_storage_path.etherlink_safe_root
+          in
+          {
+            path = Durable_storage_path.Block.current_receipts ~root;
+            decode =
+              infallible_decode
+                (Transaction_receipt.decode_last_from_list
+                   Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
+          })
   | Backlog -> static_ro (int64_le_ro_codec ~path:Durable_storage_path.backlog)
   | Minimum_base_fee_per_gas ->
       static_ro
