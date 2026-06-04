@@ -38,7 +38,7 @@ use tezos_smart_rollup::storage::path::RefPath;
 use tezos_smart_rollup_host::path::{concat, OwnedPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
 #[derive(Eq, PartialEq)]
 pub enum MigrationStatus {
@@ -57,7 +57,7 @@ const MAINNET_CHAIN_ID: u64 = 42793;
 
 #[allow(dead_code)]
 fn is_etherlink_network(
-    host: &impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     expected_chain_id: u64,
 ) -> Result<bool, Error> {
     match read_evm_chain_id(host) {
@@ -344,7 +344,7 @@ fn migrate_to<Host>(
     version: StorageVersion,
 ) -> anyhow::Result<MigrationStatus>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     log!(Info, "Migrating to {:?}", version);
     match version {
@@ -1213,7 +1213,7 @@ fn migration<Host>(
     base: &mut impl KeySpace,
 ) -> anyhow::Result<MigrationStatus>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     match read_storage_version(host, base)?.next() {
         Some(next_version) => {
@@ -1239,7 +1239,7 @@ pub fn storage_migration<Host>(
     base: &mut impl KeySpace,
 ) -> Result<MigrationStatus, Error>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     let migration_result = migration(host, base);
     migration_result.map_err(|_| Error::UpgradeError(UpgradeProcessError::Fallback))

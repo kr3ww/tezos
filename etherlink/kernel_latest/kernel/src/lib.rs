@@ -110,7 +110,7 @@ pub fn stage_zero<Host>(
     base: &mut impl KeySpace,
 ) -> Result<MigrationStatus, Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     log!(Debug, "Entering stage zero.");
     init_storage_versioning(host, base)?;
@@ -131,7 +131,7 @@ pub fn stage_one<Host>(
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
 {
     log!(Debug, "Entering stage one.");
     log!(Debug, "Chain Configuration: {chain_config:?}");
@@ -181,7 +181,7 @@ fn init_storage_versioning(
 
 fn retrieve_minimum_base_fee_per_gas<Host>(host: &mut Host) -> U256
 where
-    Host: StorageV1,
+    Host: KeySpaceLoader,
 {
     match read_minimum_base_fee_per_gas(host) {
         Ok(minimum_base_fee_per_gas) => minimum_base_fee_per_gas,
@@ -215,7 +215,7 @@ fn retrieve_base_fee_per_gas(
     }
 }
 
-fn retrieve_da_fee(host: &mut impl StorageV1) -> Result<U256, Error> {
+fn retrieve_da_fee(host: &mut impl KeySpaceLoader) -> Result<U256, Error> {
     match read_da_fee(host) {
         Ok(da_fee) => Ok(da_fee),
         Err(_) => {
@@ -231,7 +231,7 @@ fn retrieve_block_fees<Host>(
     host: &mut Host,
 ) -> Result<tezos_ethereum::block::BlockFees, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let minimum_base_fee_per_gas = retrieve_minimum_base_fee_per_gas(host);
     let base_fee_per_gas = retrieve_base_fee_per_gas(host, minimum_base_fee_per_gas);
