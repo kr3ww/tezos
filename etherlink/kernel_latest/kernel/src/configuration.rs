@@ -28,7 +28,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -148,7 +148,7 @@ impl TezosContracts {
 // The `/evm` contracts are read through the raw host; the `/base` ones go
 // through the keyspace handle.
 fn fetch_tezos_contracts(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     base: &impl KeySpace,
 ) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
@@ -178,7 +178,7 @@ fn fetch_tezos_contracts(
 
 pub fn fetch_evm_limits<Host>(host: &mut Host) -> EvmLimits
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
@@ -203,7 +203,7 @@ fn fetch_dal_configuration(
     }
 }
 
-pub fn fetch_evm_chain_id(host: &mut impl StorageV1) -> U256 {
+pub fn fetch_evm_chain_id(host: &mut (impl StorageV1 + KeySpaceLoader)) -> U256 {
     read_evm_chain_id(host).unwrap_or_else(|err| {
         // Chain id not in storage yet: fall back to the default and persist.
         log!(
@@ -263,7 +263,7 @@ pub fn fetch_tezosx_configuration<Host>(
     base: &impl KeySpace,
 ) -> TezosXChainConfig
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Read both runtime chain ids from storage. The EVM chain id falls back to
     // the default and is persisted on first use; the Michelson runtime chain id
@@ -286,7 +286,7 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host, base: &impl KeySpace) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
 {
     let tezos_contracts = fetch_tezos_contracts(host, base);
     let maximum_allowed_ticks =

@@ -7,7 +7,7 @@
 use primitive_types::U256;
 use softfloat::F64;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 const CAPACITY: u64 = 27_000_000;
 const TARGET: u64 = CAPACITY / 2;
@@ -19,7 +19,7 @@ const ALPHA: F64 = softfloat::f64!(0.000_000_000_99);
 
 /// Register a completed block into the tick backlog
 pub fn register_block(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     bip_cumulative_execution_gas: U256,
     bip_timestamp: Timestamp,
     bip_queue_length: usize,
@@ -42,7 +42,7 @@ pub fn register_block(
 
 /// Retrieve *base fee per gas*, according to the current timestamp.
 pub fn base_fee_per_gas(
-    host: &impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     timestamp: Timestamp,
     minimum_gas_price: U256,
 ) -> U256 {
@@ -58,7 +58,7 @@ pub fn base_fee_per_gas(
 }
 
 fn backlog_with_time_elapsed(
-    host: &impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     extra_gas: u64,
     current_timestamp: u64,
     last_timestamp: u64,
@@ -74,7 +74,7 @@ fn backlog_with_time_elapsed(
 }
 
 fn update_backlog(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     cumulative_execution_gas: u64,
     timestamp: Timestamp,
 ) -> anyhow::Result<()> {
@@ -241,7 +241,7 @@ mod test {
         let (min, gas_price) = load_gas_price(&mut host);
         assert_eq!(min, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
         assert_eq!(gas_price, crate::fees::MINIMUM_BASE_FEE_PER_GAS.into());
-        let gas_price_now = base_fee_per_gas(&host, timestamp.into(), min);
+        let gas_price_now = base_fee_per_gas(&mut host, timestamp.into(), min);
         assert_eq!(gas_price, gas_price_now);
 
         // register more blocks - now double tolerance
@@ -264,14 +264,15 @@ mod test {
         .unwrap();
         bip.finalize_and_store(&mut host, &dummy_block_constants, false)
             .unwrap();
-        let gas_price_now = base_fee_per_gas(&host, timestamp.into(), min);
+        let gas_price_now = base_fee_per_gas(&mut host, timestamp.into(), min);
 
         let (min, gas_price) = load_gas_price(&mut host);
         assert!(gas_price > min);
         assert_eq!(gas_price, gas_price_now);
 
         // after 10 seconds, reduces back to tolerance
-        let gas_price_after_10 = base_fee_per_gas(&host, (timestamp + 10).into(), min);
+        let gas_price_after_10 =
+            base_fee_per_gas(&mut host, (timestamp + 10).into(), min);
         assert_eq!(
             gas_price_after_10,
             crate::fees::MINIMUM_BASE_FEE_PER_GAS.into()
@@ -280,7 +281,7 @@ mod test {
 
     fn load_gas_price<Host>(host: &mut Host) -> (U256, U256)
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let bf = crate::retrieve_block_fees(host).unwrap();
 

@@ -104,6 +104,10 @@ pub enum Error {
     RlpDecoderError(DecoderError),
     #[error("Storage error: Failed to decode a value with NomReader: {0}")]
     NomReadError(String),
+    #[error("Keyspace write error: {0:?}")]
+    KeySpaceWrite(KeySpaceWriteError),
+    #[error("Keyspace load error: {0}")]
+    KeySpaceLoad(KeySpaceLoaderError),
     #[error("Invalid parsing")]
     InvalidParsing,
     #[error("Invalid run transaction: {0}")]
@@ -200,13 +204,13 @@ impl From<RuntimeError> for Error {
 
 impl From<KeySpaceWriteError> for Error {
     fn from(e: KeySpaceWriteError) -> Self {
-        Self::Storage(StorageError::KeySpaceWrite(e))
+        Self::KeySpaceWrite(e)
     }
 }
 
 impl From<KeySpaceLoaderError> for Error {
     fn from(e: KeySpaceLoaderError) -> Self {
-        Self::Storage(StorageError::KeySpaceLoad(e))
+        Self::KeySpaceLoad(e)
     }
 }
 
