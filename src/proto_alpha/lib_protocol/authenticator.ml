@@ -415,7 +415,7 @@ let apply_init_account ~ctxt ~ctxt_before_op source ~initial_storage =
   let open Lwt_result_syntax in
   let open Apply_results in
   let* () = Contract.must_be_allocated ctxt (Contract.Implicit source) in
-  let* ctxt =
+  let* ctxt, storage_size =
     Internal_for_authenticator_contract.install_v2_at_implicit
       ctxt
       source
@@ -424,7 +424,14 @@ let apply_init_account ~ctxt ~ctxt_before_op source ~initial_storage =
   return
     ( ctxt,
       Init_account_result
-        {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+        {
+          (* The storage burn is debited by the generic
+             storage-fees step in [Apply], which appends its
+             balance updates to this list. *)
+          balance_updates = [];
+          consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt;
+          storage_size;
+        },
       [] )
 
 (*TODO-PA: move these errors to Validate_errors.Manager and register them*)

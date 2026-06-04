@@ -1975,8 +1975,18 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Old_reveal_result _ | Init_account_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
+    | Init_account_result payload ->
+        (* SA-v2: burn the committed authenticator's storage (code
+           reference + initial storage) from the account's own
+           balance, mirroring the global-constant registration burn. *)
+        let consumed = payload.storage_size in
+        let+ ctxt, storage_limit, storage_bus =
+          Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
+        in
+        let balance_updates = storage_bus @ payload.balance_updates in
+        (ctxt, storage_limit, Init_account_result {payload with balance_updates})
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in
         let+ ctxt, storage_limit, storage_bus =

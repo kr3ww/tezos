@@ -1003,7 +1003,7 @@ let estimated_gas_single (type kind)
             | Transaction_to_zk_rollup_result {consumed_gas; _} )
         | Origination_result {consumed_gas; _}
         | Old_reveal_result {consumed_gas}
-        | Init_account_result {consumed_gas}
+        | Init_account_result {consumed_gas; _}
         | Delegation_result {consumed_gas; _}
         | Register_global_constant_result {consumed_gas; _}
         | Set_deposits_limit_result {consumed_gas}
@@ -1072,6 +1072,7 @@ let estimated_storage_single (type kind) ~origination_size
             Ok (Z.add paid_storage_size_diff origination_size)
         | Register_global_constant_result {size_of_constant; _} ->
             Ok size_of_constant
+        | Init_account_result {storage_size; _} -> Ok storage_size
         | Update_consensus_key_result _ -> Ok Z.zero
         | Sc_rollup_execute_outbox_message_result {paid_storage_size_diff; _}
         | Transfer_ticket_result {paid_storage_size_diff; _}
@@ -1083,7 +1084,7 @@ let estimated_storage_single (type kind) ~origination_size
         | Sc_rollup_originate_result {size; _} -> Ok size
         | Zk_rollup_origination_result {storage_size; _} -> Ok storage_size
         | Transaction_result (Transaction_to_sc_rollup_result _)
-        | Old_reveal_result _ | Init_account_result _ | Delegation_result _
+        | Old_reveal_result _ | Delegation_result _
         | Set_deposits_limit_result _ | Increase_paid_storage_result _
         | Dal_publish_commitment_result _ | Sc_rollup_add_messages_result _
         (* The following Sc_rollup operations have zero storage cost because we

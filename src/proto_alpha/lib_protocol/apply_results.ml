@@ -42,7 +42,9 @@ type _ successful_manager_operation_result =
     }
       -> Kind.reveal successful_manager_operation_result
   | Init_account_result : {
+      balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      storage_size : Z.t;
     }
       -> Kind.init_account successful_manager_operation_result
   | Transaction_result :
@@ -282,13 +284,19 @@ module Manager_result = struct
       ~op_case:Operation.Encoding.Manager_operations.init_account_case
       ~encoding:
         Data_encoding.(
-          obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
+          obj3
+            (dft "balance_updates" Receipt.balance_updates_encoding [])
+            (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero)
+            (dft "storage_size" Data_encoding.z Z.zero))
       ~select:(function
         | Successful_manager_result (Init_account_result _ as op) -> Some op
         | _ -> None)
       ~kind:Kind.Init_account_manager_kind
-      ~proj:(function Init_account_result {consumed_gas} -> consumed_gas)
-      ~inj:(fun consumed_gas -> Init_account_result {consumed_gas})
+      ~proj:(function
+        | Init_account_result {balance_updates; consumed_gas; storage_size} ->
+            (balance_updates, consumed_gas, storage_size))
+      ~inj:(fun (balance_updates, consumed_gas, storage_size) ->
+        Init_account_result {balance_updates; consumed_gas; storage_size})
 
   let transaction_contract_variant_cases =
     let case = function

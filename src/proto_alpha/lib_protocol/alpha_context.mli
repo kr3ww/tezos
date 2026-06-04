@@ -92,7 +92,7 @@ module Internal_for_authenticator_contract : sig
     context ->
     Implicit_account_repr.t ->
     initial_storage:Script_repr.lazy_expr ->
-    context tzresult Lwt.t
+    (context * Z.t) tzresult Lwt.t
 
   (** [update_storage ctxt address lazy_expr] writes [lazy_expr] to
       [Storage.Authenticator.Storage[address]]. Called after an admin

@@ -114,13 +114,23 @@ let code_constant_ref_v2 () : Script_repr.expr =
 let install_v2_at_implicit ctxt source ~initial_storage =
   let open Lwt_result_syntax in
   let code_lazy = Script_repr.lazy_expr (code_constant_ref_v2 ()) in
-  let* ctxt, _code_size =
+  let* ctxt, code_size =
     Storage.Authenticator.Code.init ctxt source code_lazy
   in
-  let* ctxt, _storage_size =
+  let* ctxt, storage_size =
     Storage.Authenticator.Storage.init ctxt source initial_storage
   in
-  return ctxt
+  let total_size = Z.of_int (code_size + storage_size) in
+  (* Record the paid/used space so the install burn has an auditable
+     baseline (and a future admin-mutation growth accounting has
+     something to diff against). *)
+  let*! ctxt =
+    Storage.Authenticator.Paid_storage_space.add ctxt source total_size
+  in
+  let*! ctxt =
+    Storage.Authenticator.Used_storage_space.add ctxt source total_size
+  in
+  return (ctxt, total_size)
 
 (** [is_installed ctxt source] returns [true] iff [source] has an
     authenticator entry at the implicit-address namespace. *)

@@ -897,7 +897,10 @@ let pp_manager_operation_contents_result ppf op_result =
       (result : kind successful_manager_operation_result) =
     match result with
     | Old_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
-    | Init_account_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Init_account_result {balance_updates; consumed_gas; storage_size} ->
+        pp_consumed_gas ppf consumed_gas ;
+        Format.fprintf ppf "@,Storage size: %s bytes" (Z.to_string storage_size) ;
+        pp_balance_updates ppf balance_updates
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;
         pp_balance_updates ppf balance_updates

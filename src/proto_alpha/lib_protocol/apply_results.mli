@@ -148,7 +148,13 @@ and _ successful_manager_operation_result =
     }
       -> Kind.reveal successful_manager_operation_result
   | Init_account_result : {
+      (* The cost of the committed account's authenticator storage
+         (code reference + initial storage) is burned from the
+         account's own balance; the update is included here. *)
+      balance_updates : Receipt.balance_updates;
       consumed_gas : Gas.Arith.fp;
+      (* Bytes written to [Storage.Authenticator.{Code, Storage}]. *)
+      storage_size : Z.t;
     }
       -> Kind.init_account successful_manager_operation_result
   | Transaction_result :

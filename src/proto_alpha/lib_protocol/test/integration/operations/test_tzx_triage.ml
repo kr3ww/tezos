@@ -161,6 +161,23 @@ let test_init_account_flow () =
     Op.sign (B blk) account.sk (Context.branch (B blk)) (Contents_list contents)
   in
   let* blk = Block.bake ~operation:op blk in
+  (* The install burned the authenticator's storage from the account's
+     own balance, on top of the fee. *)
+  let* balance_after =
+    Context.Contract.balance (B blk) (Contract.Implicit tzx)
+  in
+  let*?@ prefund_minus_fee =
+    Tez.(of_mutez_exn 50_000_000L -? of_mutez_exn 1_000_000L)
+  in
+  let* () =
+    Assert.lt
+      ~loc:__LOC__
+      Tez.compare
+      "expected the install burn to debit the account beyond the fee"
+      Tez.pp
+      balance_after
+      prefund_minus_fee
+  in
   (* The authenticator is installed at the tzx address. *)
   let* alpha_ctxt = Context.get_alpha_ctxt (B blk) in
   let*@ installed =
@@ -315,6 +332,32 @@ let test_init_account_readable_storage_rejected () =
     | Authenticator.Invalid_initial_storage _ -> true
     | _ -> false)
 
+(* The install's storage burn is bounded by the operation's
+   storage_limit: a zero limit cannot pay for the authenticator
+   bytes. *)
+let test_init_account_storage_limit () =
+  let open Lwt_result_wrap_syntax in
+  let* blk, bootstrap = Context.init1 ~consensus_threshold_size:0 () in
+  let account = Account.new_account () in
+  let storage_expr = initial_storage_expr [("default", account.pk)] in
+  let salt = Bytes.of_string "limit-salt" in
+  let tzx = tzx_of ~storage_expr ~salt in
+  let* blk = prefund blk bootstrap tzx in
+  let* contents = init_account_contents ~blk ~source:tzx ~storage_expr ~salt in
+  let contents =
+    match contents with
+    | Single (Manager_operation c) ->
+        Single (Manager_operation {c with storage_limit = Z.zero})
+  in
+  let* op =
+    Op.sign (B blk) account.sk (Context.branch (B blk)) (Contents_list contents)
+  in
+  let* i = Incremental.begin_construction blk in
+  let*! res = Incremental.add_operation i op in
+  Assert.proto_error ~loc:__LOC__ res (function
+    | Fees_storage.Operation_quota_exceeded -> true
+    | _ -> false)
+
 (* An account is committed at most once. *)
 let test_init_account_already_initialized () =
   let open Lwt_result_wrap_syntax in
@@ -370,6 +413,10 @@ let tests =
       "Init_account: double init rejected"
       `Quick
       test_init_account_already_initialized;
+    Tztest.tztest
+      "Init_account: storage burn bounded by storage_limit"
+      `Quick
+      test_init_account_storage_limit;
   ]
 
 let () =
