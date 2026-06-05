@@ -98,6 +98,41 @@ module type MUTABLE_STATE_S = sig
   end
 end
 
+(** Node-supplied inputs for refutation proof production.
+
+    This is exactly what the protocol's
+    {!Sc_rollup.Proof.PVM_with_context_and_state} requires *except* the
+    protocol PVM module itself, the evaluation [state] and the [context]
+    (which the plugin owns).  Passing these as a separate module lets the
+    plugin keep [state] and the protocol PVM module private:
+    they never escape to the L2 node. *)
+module type REFUTATION_INPUT = sig
+  val reveal : Sc_rollup_reveal_hash.t -> string option Lwt.t
+
+  module Inbox_with_history : sig
+    val inbox : Sc_rollup.Inbox.history_proof
+
+    val get_history :
+      Sc_rollup.Inbox.Hash.t -> Sc_rollup.Inbox.history_proof option Lwt.t
+
+    val get_payloads_history :
+      Sc_rollup.Inbox_merkelized_payload_hashes.Hash.t ->
+      Sc_rollup.Inbox_merkelized_payload_hashes.History.t Lwt.t
+  end
+
+  module Dal_with_history : sig
+    val confirmed_slots_history : Dal.Slots_history.t
+
+    val get_history : Dal.Slots_history.hash -> Dal.Slots_history.t option Lwt.t
+
+    val page_info : (Dal.Page.content * Dal.Page.proof) option
+
+    val dal_activation_level : Raw_level.t option
+
+    val dal_attested_slots_validity_lag : int
+  end
+end
+
 (** Desired module type of a PVM from the L2 node's perspective *)
 module type S = sig
   type repo
@@ -169,6 +204,25 @@ module type S = sig
     context ->
     Ctxt_wrapper.mut_state ->
     Sc_rollup.output ->
+    string tzresult Lwt.t
+
+  (** [produce_refutation_proof context state ~metadata ~find_dal_parameters
+      ~is_reveal_enabled ~inbox_level input] produces the refutation proof for
+      the execution step starting at the (persisted) [state] and returns it
+      serialized.  The promotion of [state] and every use of
+      the protocol PVM module (proof production, [pvm_step] deserialization and
+      the self-validation check) are performed internally, so neither the
+      immutable PVM [state] nor the protocol PVM module escape the plugin. *)
+  val produce_refutation_proof :
+    context ->
+    Ctxt_wrapper.mut_state ->
+    metadata:Sc_rollup.Metadata.t ->
+    find_dal_parameters:
+      (Raw_level.t ->
+      Constants.Parametric.dal Environment.Error_monad.tzresult Lwt.t) ->
+    is_reveal_enabled:Sc_rollup.is_reveal_enabled ->
+    inbox_level:Raw_level.t ->
+    (module REFUTATION_INPUT) ->
     string tzresult Lwt.t
 
   (** Inspect durable state using a more specialised way of reading the

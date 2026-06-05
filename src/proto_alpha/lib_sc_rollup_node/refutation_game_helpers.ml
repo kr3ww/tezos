@@ -173,13 +173,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
       node_ctxt
       start_state
   in
-  let module P = struct
-    include PVM
-
-    let context : context = Ctxt_wrapper.of_node_context context
-
-    let state = state
-
+  let module Input = struct
     let reveal hash =
       let open Lwt_syntax in
       let* res =
@@ -279,47 +273,20 @@ let generate_proof (node_ctxt : _ Node_context.t)
                     pp_print_trace
                     err)))
   in
-  let* proof =
-    trace
-      (Sc_rollup_node_errors.Cannot_produce_proof
-         {
-           inbox_level = game.inbox_level;
-           start_tick = Sc_rollup.Tick.to_z start_tick;
-         })
-    @@ let*! result =
-         Sc_rollup.Proof.produce
-           ~metadata
-           ~find_dal_parameters
-           (module P)
-           (Raw_level.of_int32_exn game.inbox_level)
-           ~is_reveal_enabled
-       in
-       Lwt.return @@ Environment.wrap_tzresult result
-  in
-  let*? pvm_step =
-    Sc_rollup.Proof.unserialize_pvm_step ~pvm:(module PVM) proof.pvm_step
-    |> Environment.wrap_tzresult
-  in
-  let unserialized_proof = {proof with pvm_step} in
-  let*! result =
-    Sc_rollup.Proof.valid
-      ~metadata
-      snapshot
-      (Raw_level.of_int32_exn game.inbox_level)
-      dal_slots_history
-      ~dal_activation_level
-      ~find_dal_parameters
-      ~pvm:(module PVM)
-      unserialized_proof
-      ~is_reveal_enabled
-      ~dal_attested_slots_validity_lag
-  in
-  let res = Environment.wrap_tzresult result in
-  assert (Result.is_ok res) ;
-  let proof =
-    Data_encoding.Binary.to_string_exn Sc_rollup.Proof.encoding proof
-  in
-  return proof
+  trace
+    (Sc_rollup_node_errors.Cannot_produce_proof
+       {
+         inbox_level = game.inbox_level;
+         start_tick = Sc_rollup.Tick.to_z start_tick;
+       })
+  @@ PVM.produce_refutation_proof
+       (PVM.Ctxt_wrapper.of_node_context context)
+       (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+       ~metadata
+       ~find_dal_parameters
+       ~is_reveal_enabled
+       ~inbox_level:(Raw_level.of_int32_exn game.inbox_level)
+       (module Input)
 
 let make_dissection plugin (node_ctxt : _ Node_context.t) state_cache
     ~start_state ~start_chunk ~our_stop_chunk ~default_number_of_sections
