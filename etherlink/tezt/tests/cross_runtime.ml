@@ -11959,6 +11959,103 @@ let test_crac_orig_two_cracs_one_tx =
          KT1 (%L).") ;
   unit
 
+(* EVM recurses through a chain of nested [this.recurse] calls, then at the
+   deepest frame invokes a diverging Michelson lambda. The depth is kept
+   moderate on purpose: each external [this.recurse] hop forwards at most
+   63/64 of the remaining gas, so at depth 1023 only ~(63/64)^1023 ≈ 1e-7 of
+   the budget survives to the deepest frame — exhausted by the gateway base
+   cost before the Michelson call is ever dispatched. A depth that leaves
+   enough budget guarantees the diverging lambda is actually reached, so the
+   test exercises the Michelson OOG path (not pure EVM self-recursion). The
+   transaction must fail (Michelson runs out of gas) without trapping the
+   kernel: a kernel trap produces no receipt, which [craft_and_send_transaction]
+   turns into [Test.fail], so [~expected_status:false] only passes on a clean
+   OOG. *)
+let crac_evm_recurse_depth = 50
+
+let test_crac_evm_deep_recurse_then_michelson_oog =
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:
+      "CRAC: deep EVM recursion then Michelson diverging lambda returns OOG"
+    ~time_between_blocks:Nothing
+    ~tags:["tezosx"; "tezos"; "crac"; "stack_overflow"; "oog"]
+    ~kernel:Latest
+    ~with_runtimes:Tezosx_runtime.[Tezos]
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({
+         sc_rollup_address;
+         sc_rollup_node;
+         client;
+         l1_contracts;
+         sequencer;
+         evm_version;
+         _;
+       } :
+        Tezt_etherlink.Setup.sequencer_setup)
+      protocol
+    ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate diverging_lambda Michelson contract" ;
+  let* _lambda_hex, lambda_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["mini_scenarios"; "diverging_lambda"]
+      ~init_storage_data:"0"
+      protocol
+  in
+  Log.debug ~prefix "Deploy DeepRecurseThenMichelson EVM contract" ;
+  let* contract_addr =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:0
+      ~contract:Solidity_contracts.deep_recurse_then_michelson
+      ()
+  in
+  Log.debug ~prefix "Initialize with Michelson contract address" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:1
+      ~value:Wei.zero
+      ~address:contract_addr
+      ~abi_signature:"initialize(string)"
+      ~arguments:[lambda_kt1]
+      ()
+  in
+  Log.debug
+    ~prefix
+    "Call recurse(%d) with block gas limit, expect tx failure"
+    crac_evm_recurse_depth ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:2
+      ~value:Wei.zero
+      ~address:contract_addr
+      ~abi_signature:"recurse(uint256)"
+      ~arguments:[string_of_int crac_evm_recurse_depth]
+      ~gas:30_000_000
+      ~expected_status:false
+      ()
+  in
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -12076,4 +12173,5 @@ let () =
   test_crac_evm_to_tez_high_gas [Alpha] ;
   test_crac_orig_two_txs_one_block [Alpha] ;
   test_crac_orig_two_txs_two_blocks [Alpha] ;
-  test_crac_orig_two_cracs_one_tx [Alpha]
+  test_crac_orig_two_cracs_one_tx [Alpha] ;
+  test_crac_evm_deep_recurse_then_michelson_oog [Alpha]
