@@ -6,8 +6,10 @@
 > `sender == destination` admin gate → `Init_account` (tag 116)
 > repr/validate/apply → `compute tzx address` / `init tzx account` /
 > tzx-aware transfer & keyring admin commands → unit + tezt e2e.
-> Known gaps: passkey-on-bootstrap (rejected with a TODO; see *Key
-> selection*), install storage-burn accounting, gas benchmark.
+> Follow-ups landed 2026-06-04: spec reconciliation, For_auth
+> fee sizing, install storage burn. Known gaps: passkey-on-bootstrap
+> (rejected with a TODO; parked — see *Key selection* for the
+> implementation fork), gas benchmark.
 
 ## Context
 
@@ -500,7 +502,19 @@ otherwise depend on persistent storage. Two ways to verify:
 implementation rejects the passkey envelope on the bootstrap path
 with `authenticator_contract.init_account_passkey_unsupported` and
 a TODO pointing at Approach 1 below; flat-signature envelopes are
-supported.) The OC4 dependency in earlier framings of this
+supported. Implementing Approach 1 is not a drop-in reuse of the
+installed-account machinery: the Michelson `VIEW` opcode resolves
+its target's script and storage *from the context*, so the
+synthetic-viewer trick `check_via_view` uses cannot reach a
+supplied storage. It needs a protocol-internal view-execution
+helper — typecheck the template, locate the `authenticate_manager`
+view's typed IR, and run it through `Script_interpreter` against
+the supplied storage — i.e. `Script_ir_translator` / interpreter
+surface, not just authenticator code. The fallback remains
+Approach 2 (decode the packed passkey envelope protocol-side and
+call `P256.verify_passkey` plus the challenge-binding checks in
+OCaml), at the cost of duplicating the template's WebAuthn logic.
+Deliberately parked, 2026-06-05.) The OC4 dependency in earlier framings of this
 spec was wrong: the PoC's OC4 choice is Option A (a dedicated
 `CHECK_PASSKEY` Michelson primitive), but that primitive is a
 thin wrapper over `P256.verify_passkey`, which already lives in

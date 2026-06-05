@@ -736,7 +736,12 @@ let gas_cap_cost_for_packed_op packed =
    same [Operation.check_manager_op_signature] as the legacy path.
    TODO: support the Passkey envelope here — preferably by driving the
    template's view with the supplied storage (Approach 1 of the SA-v2
-   design notes) so the WebAuthn checks are not duplicated in OCaml. *)
+   design notes) so the WebAuthn checks are not duplicated in OCaml.
+   Note this needs a protocol-internal view-execution helper:
+   Michelson's [VIEW] resolves its target from the context, so the
+   synthetic-viewer trick of [check_via_view] cannot reach a supplied
+   storage — see the parked-work note under "Key selection" in
+   [session-notes/stateful-addresses-v2-counterfactual-addresses.md]. *)
 let check_init_account_signature ~initial_storage
     (op : 'kind Kind.manager operation) =
   let open Result_syntax in
