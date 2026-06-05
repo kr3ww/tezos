@@ -3716,42 +3716,45 @@ enum TvFrame<'a, 'b> {
         acc: Vec<Rc<TypedValue<'a>>>,
     },
     /// Set element iteration with ordering check.
-    SetAccum {
-        remaining: &'b [Micheline<'a>],
-        elem_t: Type,
-        set_ty: Type,
-        acc: BTreeSet<TypedValue<'a>>,
-        prev: Option<TypedValue<'a>>,
-    },
+    SetAccum(Box<SetAccumState<'a, 'b>>),
     /// Map or in-memory big map iteration.
-    MapAccum {
-        remaining: &'b [Micheline<'a>],
-        key_t: Type,
-        val_t: Type,
-        map_ty: Type,
-        finalize: MapFinalize,
-        acc: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
-        prev_key: Option<TypedValue<'a>>,
-        stage: MapStage<'a, 'b>,
-    },
+    MapAccum(Box<MapAccumState<'a, 'b>>),
     /// Big map from id with a diff overlay.
-    BigMapDiffAccum {
-        remaining: &'b [Micheline<'a>],
-        key_t: Type,
-        val_t: Type,
-        map_ty: Type,
-        big_map_id: BigMapId,
-        tk_final: Type,
-        tv_final: Type,
-        acc: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
-        prev_key: Option<TypedValue<'a>>,
-        stage: BigMapDiffStage<'a, 'b>,
-    },
+    BigMapDiffAccum(Box<BigMapDiffAccumState<'a, 'b>>),
     /// Ticket from the explicit four argument form: pop ticketer, content,
     /// and amount results (in that LIFO order they were pushed) and build.
     BuildTicketExplicit { content_type: Rc<Type> },
     /// Ticket from the legacy pair form: pop one `TV::Pair`, destructure.
     BuildTicketLegacy { content_type: Type },
+}
+
+struct SetAccumState<'a, 'b> {
+    remaining: &'b [Micheline<'a>],
+    elem_t: Type,
+    set_ty: Type,
+    acc: BTreeSet<TypedValue<'a>>,
+}
+
+struct MapAccumState<'a, 'b> {
+    remaining: &'b [Micheline<'a>],
+    key_t: Type,
+    val_t: Type,
+    map_ty: Type,
+    finalize: MapFinalize,
+    acc: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
+    stage: MapStage<'a, 'b>,
+}
+
+struct BigMapDiffAccumState<'a, 'b> {
+    remaining: &'b [Micheline<'a>],
+    key_t: Type,
+    val_t: Type,
+    map_ty: Type,
+    big_map_id: BigMapId,
+    tk_final: Type,
+    tv_final: Type,
+    acc: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+    stage: BigMapDiffStage<'a, 'b>,
 }
 
 /// How a map style iteration finishes once all elements are typed.
@@ -3777,7 +3780,7 @@ enum BigMapDiffStage<'a, 'b> {
 fn set_ordering_check<'a>(
     ctx: &mut impl TypecheckingCtx<'a>,
     set_ty: &Type,
-    prev: &Option<TypedValue<'a>>,
+    prev: Option<&TypedValue<'a>>,
     next: &TypedValue<'a>,
 ) -> Result<(), TcError> {
     if let Some(prev) = prev {
@@ -3797,7 +3800,7 @@ fn set_ordering_check<'a>(
 fn map_key_ordering_check<'a>(
     ctx: &mut impl TypecheckingCtx<'a>,
     map_ty: &Type,
-    prev_key: &Option<TypedValue<'a>>,
+    prev_key: Option<&TypedValue<'a>>,
     next_key: &TypedValue<'a>,
 ) -> Result<(), TcError> {
     if let Some(prev) = prev_key {
@@ -3956,53 +3959,27 @@ fn step_typecheck_value<'a, 'b>(
             }
             Ok(())
         }
-        TvFrame::SetAccum {
-            remaining,
-            elem_t,
-            set_ty,
-            mut acc,
-            prev,
-        } => {
+        TvFrame::SetAccum(mut st) => {
             let elem = results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "set elem" }))?;
-            set_ordering_check(ctx, &set_ty, &prev, &elem)?;
-            let next_prev = Some(elem.clone());
-            acc.insert(elem);
-            if let Some((next, rest)) = remaining.split_first() {
-                frames.push(TvFrame::SetAccum {
-                    remaining: rest,
-                    elem_t: elem_t.clone(),
-                    set_ty,
-                    acc,
-                    prev: next_prev,
-                });
+            set_ordering_check(ctx, &st.set_ty, st.acc.last(), &elem)?;
+            st.acc.insert(elem);
+            if let Some((next, rest)) = st.remaining.split_first() {
+                st.remaining = rest;
+                let elem_t = st.elem_t.clone();
+                frames.push(TvFrame::SetAccum(st));
                 frames.push(TvFrame::Visit { v: next, t: elem_t });
             } else {
-                results.push(TV::Set(acc.into_iter().map(Rc::new).collect()));
+                results.push(TV::Set(st.acc.into_iter().map(Rc::new).collect()));
             }
             Ok(())
         }
-        TvFrame::MapAccum {
-            remaining,
-            key_t,
-            val_t,
-            map_ty,
-            finalize,
-            acc,
-            prev_key,
-            stage,
-        } => match stage {
+        TvFrame::MapAccum(mut st) => match &mut st.stage {
             MapStage::AwaitingKey { v_expr } => {
+                let v_expr = *v_expr;
                 let key = results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "map key" }))?;
-                frames.push(TvFrame::MapAccum {
-                    remaining,
-                    key_t,
-                    val_t: val_t.clone(),
-                    map_ty,
-                    finalize,
-                    acc,
-                    prev_key,
-                    stage: MapStage::AwaitingValue { key },
-                });
+                st.stage = MapStage::AwaitingValue { key };
+                let val_t = st.val_t.clone();
+                frames.push(TvFrame::MapAccum(st));
                 frames.push(TvFrame::Visit {
                     v: v_expr,
                     t: val_t,
@@ -4011,154 +3988,121 @@ fn step_typecheck_value<'a, 'b>(
             }
             MapStage::AwaitingValue { key } => {
                 let value = results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "map value" }))?;
-                map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
-                let next_prev = Some(key.clone());
-                let mut acc = acc;
-                acc.insert(key, value);
-                if let Some((next_elt, rest)) = remaining.split_first() {
-                    let (next_k_expr, next_v_expr) = expect_elt(next_elt, &map_ty)?;
-                    frames.push(TvFrame::MapAccum {
-                        remaining: rest,
-                        key_t: key_t.clone(),
-                        val_t,
-                        map_ty,
-                        finalize,
-                        acc,
-                        prev_key: next_prev,
-                        stage: MapStage::AwaitingKey {
-                            v_expr: next_v_expr,
-                        },
-                    });
+                map_key_ordering_check(ctx, &st.map_ty, st.acc.last_key_value().map(|(k, _)| k), key)?;
+                let key = std::mem::replace(key, TV::Unit);
+                st.acc.insert(key, value);
+                if let Some((next_elt, rest)) = st.remaining.split_first() {
+                    let (next_k_expr, next_v_expr) = expect_elt(next_elt, &st.map_ty)?;
+                    st.remaining = rest;
+                    st.stage = MapStage::AwaitingKey {
+                        v_expr: next_v_expr,
+                    };
+                    let key_t = st.key_t.clone();
+                    frames.push(TvFrame::MapAccum(st));
                     frames.push(TvFrame::Visit {
                         v: next_k_expr,
                         t: key_t,
                     });
                 } else {
-                    match finalize {
+                    let st = *st;
+                    match st.finalize {
                         MapFinalize::Map => {
                             results.push(TV::Map(
-                                acc.into_iter()
+                                st.acc
+                                    .into_iter()
                                     .map(|(k, v)| (Rc::new(k), Rc::new(v)))
                                     .collect(),
                             ));
                         }
                         MapFinalize::BigMapInMem { tk, tv } => {
-                            results.push(TV::BigMap(BigMap::new(tk, tv, acc)));
+                            results.push(TV::BigMap(BigMap::new(tk, tv, st.acc)));
                         }
                     }
                 }
                 Ok(())
             }
         },
-        TvFrame::BigMapDiffAccum {
-            remaining,
-            key_t,
-            val_t,
-            map_ty,
-            big_map_id,
-            tk_final,
-            tv_final,
-            acc,
-            prev_key,
-            stage,
-        } => match stage {
+        TvFrame::BigMapDiffAccum(mut st) => match &mut st.stage {
             BigMapDiffStage::AwaitingKey { v_expr } => {
+                let v_expr = *v_expr;
                 let key = results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "big_map key" }))?;
                 // Decide what to do with v_expr.
                 match v_expr {
                     V::App(Prim::Some, [inner], _) => {
-                        frames.push(TvFrame::BigMapDiffAccum {
-                            remaining,
-                            key_t,
-                            val_t: val_t.clone(),
-                            map_ty,
-                            big_map_id,
-                            tk_final,
-                            tv_final,
-                            acc,
-                            prev_key,
-                            stage: BigMapDiffStage::AwaitingValue { key },
-                        });
+                        st.stage = BigMapDiffStage::AwaitingValue { key };
+                        let val_t = st.val_t.clone();
+                        frames.push(TvFrame::BigMapDiffAccum(st));
                         frames.push(TvFrame::Visit { v: inner, t: val_t });
                     }
                     V::App(Prim::None, [], _) => {
                         // None entry: no value typecheck; commit (key, None)
                         // right away and continue with the next Elt.
-                        map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
-                        let next_prev = Some(key.clone());
-                        let mut acc = acc;
-                        acc.insert(key, None);
-                        if let Some((next_elt, rest)) = remaining.split_first() {
-                            let (next_k_expr, next_v_expr) = expect_elt(next_elt, &map_ty)?;
-                            frames.push(TvFrame::BigMapDiffAccum {
-                                remaining: rest,
-                                key_t: key_t.clone(),
-                                val_t,
-                                map_ty,
-                                big_map_id,
-                                tk_final,
-                                tv_final,
-                                acc,
-                                prev_key: next_prev,
-                                stage: BigMapDiffStage::AwaitingKey {
-                                    v_expr: next_v_expr,
-                                },
-                            });
+                        map_key_ordering_check(
+                            ctx,
+                            &st.map_ty,
+                            st.acc.last_key_value().map(|(k, _)| k),
+                            &key,
+                        )?;
+                        st.acc.insert(key, None);
+                        if let Some((next_elt, rest)) = st.remaining.split_first() {
+                            let (next_k_expr, next_v_expr) = expect_elt(next_elt, &st.map_ty)?;
+                            st.remaining = rest;
+                            st.stage = BigMapDiffStage::AwaitingKey {
+                                v_expr: next_v_expr,
+                            };
+                            let key_t = st.key_t.clone();
+                            frames.push(TvFrame::BigMapDiffAccum(st));
                             frames.push(TvFrame::Visit {
                                 v: next_k_expr,
                                 t: key_t,
                             });
                         } else {
+                            let st = *st;
                             results.push(TV::BigMap(BigMap {
                                 content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
-                                    id: big_map_id,
-                                    overlay: acc,
+                                    id: st.big_map_id,
+                                    overlay: st.acc,
                                 }),
-                                key_type: tk_final,
-                                value_type: tv_final,
+                                key_type: st.tk_final,
+                                value_type: st.tv_final,
                             }));
                         }
                     }
                     other => {
-                        return Err(TcError::InvalidEltForMap(format!("{other:?}"), map_ty));
+                        return Err(TcError::InvalidEltForMap(
+                            format!("{other:?}"),
+                            st.map_ty.clone(),
+                        ));
                     }
                 }
                 Ok(())
             }
             BigMapDiffStage::AwaitingValue { key } => {
                 let value = results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "big_map value" }))?;
-                map_key_ordering_check(ctx, &map_ty, &prev_key, &key)?;
-                let next_prev = Some(key.clone());
-                let mut acc = acc;
-                acc.insert(key, Some(value));
-                if let Some((next_elt, rest)) = remaining.split_first() {
-                    let (next_k_expr, next_v_expr) = expect_elt(next_elt, &map_ty)?;
-                    frames.push(TvFrame::BigMapDiffAccum {
-                        remaining: rest,
-                        key_t: key_t.clone(),
-                        val_t,
-                        map_ty,
-                        big_map_id,
-                        tk_final,
-                        tv_final,
-                        acc,
-                        prev_key: next_prev,
-                        stage: BigMapDiffStage::AwaitingKey {
-                            v_expr: next_v_expr,
-                        },
-                    });
+                map_key_ordering_check(ctx, &st.map_ty, st.acc.last_key_value().map(|(k, _)| k), key)?;
+                let key = std::mem::replace(key, TV::Unit);
+                st.acc.insert(key, Some(value));
+                if let Some((next_elt, rest)) = st.remaining.split_first() {
+                    let (next_k_expr, next_v_expr) = expect_elt(next_elt, &st.map_ty)?;
+                    st.remaining = rest;
+                    st.stage = BigMapDiffStage::AwaitingKey {
+                        v_expr: next_v_expr,
+                    };
+                    let key_t = st.key_t.clone();
+                    frames.push(TvFrame::BigMapDiffAccum(st));
                     frames.push(TvFrame::Visit {
                         v: next_k_expr,
                         t: key_t,
                     });
                 } else {
+                    let st = *st;
                     results.push(TV::BigMap(BigMap {
                         content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
-                            id: big_map_id,
-                            overlay: acc,
+                            id: st.big_map_id,
+                            overlay: st.acc,
                         }),
-                        key_type: tk_final,
-                        value_type: tv_final,
+                        key_type: st.tk_final,
+                        value_type: st.tv_final,
                     }));
                 }
                 Ok(())
@@ -4345,13 +4289,12 @@ fn visit_value<'a, 'b>(
                 vs.len(),
             )?)?;
             if let Some((first, rest)) = vs.split_first() {
-                frames.push(TvFrame::SetAccum {
+                frames.push(TvFrame::SetAccum(Box::new(SetAccumState {
                     remaining: rest,
                     elem_t: elem_t.clone(),
                     set_ty: t.clone(),
                     acc: BTreeSet::new(),
-                    prev: None,
-                });
+                })));
                 frames.push(TvFrame::Visit {
                     v: first,
                     t: elem_t,
@@ -4437,7 +4380,7 @@ fn visit_value<'a, 'b>(
                             // Keep this branch for safety even though `diff`
                             // is always true once vs_opt is Some.
                         }
-                        frames.push(TvFrame::BigMapDiffAccum {
+                        frames.push(TvFrame::BigMapDiffAccum(Box::new(BigMapDiffAccumState {
                             remaining: rest,
                             key_t: key_t.clone(),
                             val_t,
@@ -4446,9 +4389,8 @@ fn visit_value<'a, 'b>(
                             tk_final,
                             tv_final,
                             acc: BTreeMap::new(),
-                            prev_key: None,
                             stage: BigMapDiffStage::AwaitingKey { v_expr },
-                        });
+                        })));
                         frames.push(TvFrame::Visit {
                             v: k_expr,
                             t: key_t,
@@ -4680,16 +4622,15 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
 
     if let Some((first_elt, rest)) = vs.split_first() {
         let (k_expr, v_expr) = expect_elt(first_elt, &map_ty)?;
-        frames.push(TvFrame::MapAccum {
+        frames.push(TvFrame::MapAccum(Box::new(MapAccumState {
             remaining: rest,
             key_t: key_t.clone(),
             val_t,
             map_ty,
             finalize,
             acc: BTreeMap::new(),
-            prev_key: None,
             stage: MapStage::AwaitingKey { v_expr },
-        });
+        })));
         frames.push(TvFrame::Visit {
             v: k_expr,
             t: key_t,

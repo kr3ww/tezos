@@ -8,22 +8,8 @@
 use super::constants::*;
 use bitvec::{order::Lsb0, vec::BitVec, view::BitView};
 use num_bigint::{BigInt, Sign};
-use smallvec::SmallVec;
 use strum::EnumCount;
 use typed_arena::Arena;
-
-/// If the number of arguments is small, an allocation-avoiding optimization is
-/// used. This constant specifies the upper bound for the number of arguments
-/// where it triggers.
-/// At most we expect primitives with 3 arguments.
-const EXPECTED_MAX_APP_ARGS: usize = 3;
-
-/// If the number of arguments is small, an allocation-avoiding optimization is
-/// used. This constant specifies the upper bound for the number of sequence
-/// elements where it triggers.
-/// 3 elements doesn't waste too much stack space and seems like a reasonable
-/// optimization for small sequences.
-const EXPECTED_MAX_SEQ_ELTS: usize = 3;
 
 use crate::{
     ast::{
@@ -180,16 +166,16 @@ impl<'a> From<&'a [u8]> for BytesIt<'a> {
 /// `AppArgs` reads N children from the parent iterator. `Container` opens
 /// a sub iterator scoped to one Seq or one many arg App and finalizes
 /// when that sub iterator is exhausted.
-enum DecFrame<'a> {
+enum DecFrame {
     AppArgs {
         prim: Prim,
-        remaining: usize,
+        remaining: u32,
         annots: bool,
-        acc: SmallVec<[Micheline<'a>; EXPECTED_MAX_APP_ARGS]>,
+        start: u32,
     },
     Container {
         kind: ContainerKind,
-        acc: SmallVec<[Micheline<'a>; EXPECTED_MAX_SEQ_ELTS]>,
+        start: u32,
     },
 }
 
@@ -229,20 +215,25 @@ fn decode_micheline<'a, 'b>(
 ) -> Result<Micheline<'a>, DecodeError> {
     let initial = std::mem::replace(bytes, BytesIt(&[]));
     let mut iters: Vec<BytesIt<'b>> = vec![initial];
-    let mut frames: Vec<DecFrame<'a>> = Vec::new();
+    let mut frames: Vec<DecFrame> = Vec::new();
+    let mut results: Vec<Micheline<'a>> = Vec::new();
 
     // Single helper to deliver a finished node to the top frame, or return
     // it as the root when the stack is empty.
-    fn deliver<'a>(frames: &mut Vec<DecFrame<'a>>, m: Micheline<'a>) -> Option<Micheline<'a>> {
+    fn deliver<'a>(
+        frames: &mut Vec<DecFrame>,
+        results: &mut Vec<Micheline<'a>>,
+        m: Micheline<'a>,
+    ) -> Option<Micheline<'a>> {
         match frames.last_mut() {
             None => Some(m),
-            Some(DecFrame::AppArgs { remaining, acc, .. }) => {
-                acc.push(m);
+            Some(DecFrame::AppArgs { remaining, .. }) => {
+                results.push(m);
                 *remaining -= 1;
                 None
             }
-            Some(DecFrame::Container { acc, .. }) => {
-                acc.push(m);
+            Some(DecFrame::Container { .. }) => {
+                results.push(m);
                 None
             }
         }
@@ -263,7 +254,10 @@ fn decode_micheline<'a, 'b>(
             }
             let m = match frames.pop().unwrap() {
                 DecFrame::AppArgs {
-                    prim, annots, acc, ..
+                    prim,
+                    annots,
+                    start,
+                    ..
                 } => {
                     let active = iters.last_mut().unwrap();
                     let anns = if annots {
@@ -271,12 +265,16 @@ fn decode_micheline<'a, 'b>(
                     } else {
                         NO_ANNS
                     };
-                    // Allocating from a SmallVec is safe; the iterable does
-                    // not touch the arena. See the note on alloc_extend.
+                    // The drain iterator does not allocate in the arena, so
+                    // the alloc_extend pothole does not apply here.
                     #[allow(clippy::disallowed_methods)]
-                    Micheline::App(prim, arena.alloc_extend(acc), anns)
+                    Micheline::App(
+                        prim,
+                        arena.alloc_extend(results.drain(start as usize..)),
+                        anns,
+                    )
                 }
-                DecFrame::Container { kind, acc } => {
+                DecFrame::Container { kind, start } => {
                     // The scoped iter is exhausted; pop it so the parent
                     // iter is active again. Any annot suffix for AppMany
                     // is read from the parent iter.
@@ -285,7 +283,7 @@ fn decode_micheline<'a, 'b>(
                         ContainerKind::Seq =>
                         {
                             #[allow(clippy::disallowed_methods)]
-                            Micheline::Seq(arena.alloc_extend(acc))
+                            Micheline::Seq(arena.alloc_extend(results.drain(start as usize..)))
                         }
                         ContainerKind::AppMany { prim, annots } => {
                             let active = iters.last_mut().unwrap();
@@ -295,12 +293,16 @@ fn decode_micheline<'a, 'b>(
                                 NO_ANNS
                             };
                             #[allow(clippy::disallowed_methods)]
-                            Micheline::App(prim, arena.alloc_extend(acc), anns)
+                            Micheline::App(
+                                prim,
+                                arena.alloc_extend(results.drain(start as usize..)),
+                                anns,
+                            )
                         }
                     }
                 }
             };
-            if let Some(root) = deliver(&mut frames, m) {
+            if let Some(root) = deliver(&mut frames, &mut results, m) {
                 std::mem::swap(bytes, &mut iters[0]);
                 return Ok(root);
             }
@@ -324,7 +326,7 @@ fn decode_micheline<'a, 'b>(
                     iters.push(scoped);
                     frames.push(DecFrame::Container {
                         kind: ContainerKind::Seq,
-                        acc: SmallVec::new(),
+                        start: results.len() as u32,
                     });
                     None
                 }
@@ -346,7 +348,7 @@ fn decode_micheline<'a, 'b>(
                         prim,
                         remaining: 1,
                         annots,
-                        acc: SmallVec::new(),
+                        start: results.len() as u32,
                     });
                     None
                 }
@@ -357,7 +359,7 @@ fn decode_micheline<'a, 'b>(
                         prim,
                         remaining: 2,
                         annots,
-                        acc: SmallVec::new(),
+                        start: results.len() as u32,
                     });
                     None
                 }
@@ -367,7 +369,7 @@ fn decode_micheline<'a, 'b>(
                     iters.push(scoped);
                     frames.push(DecFrame::Container {
                         kind: ContainerKind::AppMany { prim, annots: true },
-                        acc: SmallVec::new(),
+                        start: results.len() as u32,
                     });
                     None
                 }
@@ -375,7 +377,7 @@ fn decode_micheline<'a, 'b>(
             }
         };
         if let Some(m) = produced {
-            if let Some(root) = deliver(&mut frames, m) {
+            if let Some(root) = deliver(&mut frames, &mut results, m) {
                 std::mem::swap(bytes, &mut iters[0]);
                 return Ok(root);
             }

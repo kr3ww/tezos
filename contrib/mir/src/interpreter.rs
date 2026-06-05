@@ -426,39 +426,51 @@ enum InterpFrame<'a, 'b> {
     LoopLeftBody {
         body: CodeRef<'a, 'b>,
     },
-    IterList {
-        body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
-    },
-    IterSet {
-        body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_set::IntoIter<Rc<TypedValue<'a>>>,
-    },
-    IterMap {
-        body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
-    },
-    MapListAccum {
-        body: CodeRef<'a, 'b>,
-        remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
-        acc: Vec<Rc<TypedValue<'a>>>,
-    },
+    IterList(Box<IterListState<'a, 'b>>),
+    IterSet(Box<IterSetState<'a, 'b>>),
+    IterMap(Box<IterMapState<'a, 'b>>),
+    MapListAccum(Box<MapListAccumState<'a, 'b>>),
     MapOptionAfter,
-    MapMapAccum {
-        body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
-        acc: BTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
-        current_key: Option<Rc<TypedValue<'a>>>,
-    },
+    MapMapAccum(Box<MapMapAccumState<'a, 'b>>),
     /// EXEC body just finished on the top sub stack; pop sub stack,
     /// take its single result, push to the new top stack.
     AfterExec,
-    AfterView {
-        saved_self_address: AddressHash,
-        saved_sender: AddressHash,
-        saved_amount: i64,
-        saved_balance: i64,
-    },
+    AfterView(Box<AfterViewState>),
+}
+
+struct IterListState<'a, 'b> {
+    body: CodeRef<'a, 'b>,
+    remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+}
+
+struct IterSetState<'a, 'b> {
+    body: CodeRef<'a, 'b>,
+    remaining: std::collections::btree_set::IntoIter<Rc<TypedValue<'a>>>,
+}
+
+struct IterMapState<'a, 'b> {
+    body: CodeRef<'a, 'b>,
+    remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+}
+
+struct MapListAccumState<'a, 'b> {
+    body: CodeRef<'a, 'b>,
+    remaining: std::vec::IntoIter<Rc<TypedValue<'a>>>,
+    acc: Vec<Rc<TypedValue<'a>>>,
+}
+
+struct MapMapAccumState<'a, 'b> {
+    body: CodeRef<'a, 'b>,
+    remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+    acc: BTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+    current_key: Option<Rc<TypedValue<'a>>>,
+}
+
+struct AfterViewState {
+    saved_self_address: AddressHash,
+    saved_sender: AddressHash,
+    saved_amount: i64,
+    saved_balance: i64,
 }
 
 /// What a per instruction step yields. Non recursive arms produce Done;
@@ -610,20 +622,15 @@ fn restore_pending_view_context<'a>(
     ctx: &mut impl CtxTrait<'a>,
     frames: &[InterpFrame<'a, '_>],
 ) {
-    if let Some(InterpFrame::AfterView {
-        saved_self_address,
-        saved_sender,
-        saved_amount,
-        saved_balance,
-    }) = frames
+    if let Some(InterpFrame::AfterView(st)) = frames
         .iter()
-        .find(|f| matches!(f, InterpFrame::AfterView { .. }))
+        .find(|f| matches!(f, InterpFrame::AfterView(_)))
     {
         ctx.set_view_context(
-            saved_self_address.clone(),
-            saved_sender.clone(),
-            *saved_amount,
-            *saved_balance,
+            st.saved_self_address.clone(),
+            st.saved_sender.clone(),
+            st.saved_amount,
+            st.saved_balance,
         );
     }
 }
@@ -706,42 +713,35 @@ fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
     for frame in frames {
         match frame {
             InterpFrame::AfterDip { protected, .. } => pending.extend(protected),
-            InterpFrame::IterList { remaining, .. } => pending.extend(remaining),
-            InterpFrame::IterSet { remaining, .. } => pending.extend(remaining),
-            InterpFrame::IterMap { remaining, .. } => {
-                for (k, v) in remaining {
+            InterpFrame::IterList(st) => pending.extend(st.remaining),
+            InterpFrame::IterSet(st) => pending.extend(st.remaining),
+            InterpFrame::IterMap(st) => {
+                for (k, v) in st.remaining {
                     pending.push(k);
                     pending.push(v);
                 }
             }
-            InterpFrame::MapListAccum {
-                remaining, acc, ..
-            } => {
-                pending.extend(remaining);
-                pending.extend(acc);
+            InterpFrame::MapListAccum(st) => {
+                pending.extend(st.remaining);
+                pending.extend(st.acc);
             }
-            InterpFrame::MapMapAccum {
-                remaining,
-                acc,
-                current_key,
-                ..
-            } => {
-                for (k, v) in remaining {
+            InterpFrame::MapMapAccum(st) => {
+                for (k, v) in st.remaining {
                     pending.push(k);
                     pending.push(v);
                 }
-                for (k, v) in acc {
+                for (k, v) in st.acc {
                     pending.push(k);
                     pending.push(v);
                 }
-                pending.extend(current_key);
+                pending.extend(st.current_key);
             }
             InterpFrame::NextInstr { .. }
             | InterpFrame::LoopBody { .. }
             | InterpFrame::LoopLeftBody { .. }
             | InterpFrame::MapOptionAfter
             | InterpFrame::AfterExec
-            | InterpFrame::AfterView { .. } => {}
+            | InterpFrame::AfterView(_) => {}
         }
     }
     for rc in pending {
@@ -887,80 +887,58 @@ fn run_interp_driver<'a, 'b>(
                     }
                 }
             }
-            InterpFrame::IterList {
-                body,
-                mut remaining,
-            } => {
-                if let Some(elem) = remaining.next() {
+            InterpFrame::IterList(mut st) => {
+                if let Some(elem) = st.remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     active_stack_mut(stacks)?.push(elem);
-                    frames.push(InterpFrame::IterList {
-                        body: body.clone(),
-                        remaining,
-                    });
+                    let body = st.body.clone();
+                    frames.push(InterpFrame::IterList(st));
                     frames.push(InterpFrame::NextInstr {
                         block: body,
                         idx: 0,
                     });
                 }
             }
-            InterpFrame::IterSet {
-                body,
-                mut remaining,
-            } => {
-                if let Some(elem) = remaining.next() {
+            InterpFrame::IterSet(mut st) => {
+                if let Some(elem) = st.remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     active_stack_mut(stacks)?.push(elem);
-                    frames.push(InterpFrame::IterSet {
-                        body: body.clone(),
-                        remaining,
-                    });
+                    let body = st.body.clone();
+                    frames.push(InterpFrame::IterSet(st));
                     frames.push(InterpFrame::NextInstr {
                         block: body,
                         idx: 0,
                     });
                 }
             }
-            InterpFrame::IterMap {
-                body,
-                mut remaining,
-            } => {
-                if let Some((k, v)) = remaining.next() {
+            InterpFrame::IterMap(mut st) => {
+                if let Some((k, v)) = st.remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     active_stack_mut(stacks)?.push(TypedValue::Pair(k, v));
-                    frames.push(InterpFrame::IterMap {
-                        body: body.clone(),
-                        remaining,
-                    });
+                    let body = st.body.clone();
+                    frames.push(InterpFrame::IterMap(st));
                     frames.push(InterpFrame::NextInstr {
                         block: body,
                         idx: 0,
                     });
                 }
             }
-            InterpFrame::MapListAccum {
-                body,
-                mut remaining,
-                mut acc,
-            } => {
+            InterpFrame::MapListAccum(mut st) => {
                 // The body just finished; its result is on top of the stack.
                 let stk = active_stack_mut(stacks)?;
                 let result = pop_value(stk)?;
-                acc.push(result);
-                if let Some(elem) = remaining.next() {
+                st.acc.push(result);
+                if let Some(elem) = st.remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     stk.push(elem);
-                    frames.push(InterpFrame::MapListAccum {
-                        body: body.clone(),
-                        remaining,
-                        acc,
-                    });
+                    let body = st.body.clone();
+                    frames.push(InterpFrame::MapListAccum(st));
                     frames.push(InterpFrame::NextInstr {
                         block: body,
                         idx: 0,
                     });
                 } else {
-                    stk.push(TypedValue::List(crate::ast::MichelsonList::from(acc)));
+                    stk.push(TypedValue::List(crate::ast::MichelsonList::from(st.acc)));
                 }
             }
             InterpFrame::MapOptionAfter => {
@@ -968,35 +946,27 @@ fn run_interp_driver<'a, 'b>(
                 let result = pop_value(stk)?;
                 stk.push(TypedValue::new_option(Some(TypedValue::unwrap_rc(result))));
             }
-            InterpFrame::MapMapAccum {
-                body,
-                mut remaining,
-                mut acc,
-                current_key,
-            } => {
+            InterpFrame::MapMapAccum(mut st) => {
                 // Body just finished; pop the resulting value and pair it
                 // with the key we pushed.
                 let stk = active_stack_mut(stacks)?;
                 let new_val = pop_value(stk)?;
-                let prev_key = current_key.ok_or(InterpretError::InternalError(
+                let prev_key = st.current_key.take().ok_or(InterpretError::InternalError(
                     InterpretInvariant::UnreachableState,
                 ))?;
-                acc.insert(prev_key, new_val);
-                if let Some((k, v)) = remaining.next() {
+                st.acc.insert(prev_key, new_val);
+                if let Some((k, v)) = st.remaining.next() {
                     ctx.gas().consume(interpret_cost::PUSH)?;
                     stk.push(TypedValue::Pair(k.clone(), v));
-                    frames.push(InterpFrame::MapMapAccum {
-                        body: body.clone(),
-                        remaining,
-                        acc,
-                        current_key: Some(k),
-                    });
+                    st.current_key = Some(k);
+                    let body = st.body.clone();
+                    frames.push(InterpFrame::MapMapAccum(st));
                     frames.push(InterpFrame::NextInstr {
                         block: body,
                         idx: 0,
                     });
                 } else {
-                    stk.push(TypedValue::Map(acc));
+                    stk.push(TypedValue::Map(st.acc));
                 }
             }
             InterpFrame::AfterExec => {
@@ -1006,20 +976,16 @@ fn run_interp_driver<'a, 'b>(
                 let result = pop_value(&mut sub)?;
                 active_stack_mut(stacks)?.push(result);
             }
-            InterpFrame::AfterView {
-                saved_self_address,
-                saved_sender,
-                saved_amount,
-                saved_balance,
-            } => {
+            InterpFrame::AfterView(st) => {
                 let mut sub = stacks.pop().ok_or(InterpretError::InternalError(
                     InterpretInvariant::UnreachableState,
                 ))?;
+                let st = *st;
                 ctx.set_view_context(
-                    saved_self_address,
-                    saved_sender,
-                    saved_amount,
-                    saved_balance,
+                    st.saved_self_address,
+                    st.saved_sender,
+                    st.saved_amount,
+                    st.saved_balance,
                 );
                 let result = pop_value(&mut sub)?;
                 active_stack_mut(stacks)?
@@ -1065,31 +1031,31 @@ fn handle_step<'a, 'b>(
             frames.push(InterpFrame::LoopLeftBody { body });
         }
         StepResult::OpenIterList { body, iter } => {
-            frames.push(InterpFrame::IterList {
+            frames.push(InterpFrame::IterList(Box::new(IterListState {
                 body,
                 remaining: iter,
-            });
+            })));
         }
         StepResult::OpenIterSet { body, iter } => {
-            frames.push(InterpFrame::IterSet {
+            frames.push(InterpFrame::IterSet(Box::new(IterSetState {
                 body,
                 remaining: iter,
-            });
+            })));
         }
         StepResult::OpenIterMap { body, iter } => {
-            frames.push(InterpFrame::IterMap {
+            frames.push(InterpFrame::IterMap(Box::new(IterMapState {
                 body,
                 remaining: iter,
-            });
+            })));
         }
         StepResult::OpenMapList { body, iter } => {
             // First element was already pushed by interpret_step; run the
             // body and then collect from MapListAccum.
-            frames.push(InterpFrame::MapListAccum {
+            frames.push(InterpFrame::MapListAccum(Box::new(MapListAccumState {
                 body: body.clone(),
                 remaining: iter,
                 acc: Vec::new(),
-            });
+            })));
             frames.push(InterpFrame::NextInstr {
                 block: body,
                 idx: 0,
@@ -1107,12 +1073,12 @@ fn handle_step<'a, 'b>(
             iter,
             first_key,
         } => {
-            frames.push(InterpFrame::MapMapAccum {
+            frames.push(InterpFrame::MapMapAccum(Box::new(MapMapAccumState {
                 body: body.clone(),
                 remaining: iter,
                 acc: BTreeMap::new(),
                 current_key: Some(first_key),
-            });
+            })));
             frames.push(InterpFrame::NextInstr {
                 block: body,
                 idx: 0,
@@ -1140,12 +1106,12 @@ fn handle_step<'a, 'b>(
             let saved_balance = ctx.balance();
             ctx.set_view_context(new_self_address, new_sender, new_amount, new_balance);
             stacks.push(initial);
-            frames.push(InterpFrame::AfterView {
+            frames.push(InterpFrame::AfterView(Box::new(AfterViewState {
                 saved_self_address,
                 saved_sender,
                 saved_amount,
                 saved_balance,
-            });
+            })));
             frames.push(InterpFrame::NextInstr {
                 block: CodeRef::Owned(code),
                 idx: 0,
@@ -3503,29 +3469,29 @@ mod interpreter_tests {
                         protected: stk![(*deep()).clone()],
                         opt_height: None,
                     },
-                    InterpFrame::IterList {
+                    InterpFrame::IterList(Box::new(IterListState {
                         body: body(),
                         remaining: vec![deep()].into_iter(),
-                    },
-                    InterpFrame::IterSet {
+                    })),
+                    InterpFrame::IterSet(Box::new(IterSetState {
                         body: body(),
                         remaining: BTreeSet::from([deep()]).into_iter(),
-                    },
-                    InterpFrame::IterMap {
+                    })),
+                    InterpFrame::IterMap(Box::new(IterMapState {
                         body: body(),
                         remaining: BTreeMap::from([(Rc::new(V::int(0)), deep())]).into_iter(),
-                    },
-                    InterpFrame::MapListAccum {
+                    })),
+                    InterpFrame::MapListAccum(Box::new(MapListAccumState {
                         body: body(),
                         remaining: vec![deep()].into_iter(),
                         acc: vec![deep()],
-                    },
-                    InterpFrame::MapMapAccum {
+                    })),
+                    InterpFrame::MapMapAccum(Box::new(MapMapAccumState {
                         body: body(),
                         remaining: BTreeMap::from([(Rc::new(V::int(0)), deep())]).into_iter(),
                         acc: BTreeMap::from([(Rc::new(V::int(0)), deep())]),
                         current_key: Some(deep()),
-                    },
+                    })),
                 ];
                 drain_value_frames(frames);
             })
@@ -7472,18 +7438,18 @@ mod interpreter_tests {
         // an inner AfterView carries an intermediate context. The restore
         // must select the outermost.
         let frames = vec![
-            super::InterpFrame::AfterView {
+            super::InterpFrame::AfterView(Box::new(super::AfterViewState {
                 saved_self_address: orig_self.clone(),
                 saved_sender: orig_sender.clone(),
                 saved_amount: orig_amount,
                 saved_balance: orig_balance,
-            },
-            super::InterpFrame::AfterView {
+            })),
+            super::InterpFrame::AfterView(Box::new(super::AfterViewState {
                 saved_self_address: inner.clone(),
                 saved_sender: inner.clone(),
                 saved_amount: 1,
                 saved_balance: 2,
-            },
+            })),
         ];
 
         // Live context overridden to a view's values (as set_view_context
