@@ -206,4 +206,45 @@ let _teztale_snitch =
       ]
     ~release_status
 
+(* Client libraries of the active protocols, linked so the node can decode
+   mempool operations into their typed form locally.  One [*_mempool.ml]
+   instance file is hand-written per active protocol; anything off this set
+   falls through to the upstream proxy. *)
+let teztale_node_protocol_client_deps =
+  List.filter_map Protocol.client Protocol.active
+
+let _teztale_node =
+  public_exe
+    (sf "octez-teztale-node")
+    ~internal_name:(sf "teztale_node_main")
+    ~path:"teztale/bin_teztale_node"
+    ~opam:"octez-teztale"
+    ~synopsis:"Tezos: teztale, a delegate operations monitor"
+    ~with_macos_security_framework:true
+    ~static:false
+    ~link_flags
+    ~deps:
+      ([
+         bls12_381_archive;
+         aches;
+         cmdliner;
+         cohttp_lwt_unix;
+         octez_base |> open_ ~m:"TzPervasives";
+         octez_base_unix |> open_;
+         octez_base_p2p_identity_file |> open_;
+         octez_stdlib_unix |> open_;
+         octez_node_config |> open_;
+         octez_p2p |> open_;
+         octez_p2p_services |> open_;
+         octez_shell_services |> open_;
+         octez_shell |> open_;
+         octez_rpc;
+         octez_rpc_http |> open_;
+         octez_rpc_http_server;
+         octez_rpc_http_client_unix;
+         octez_version_value;
+       ]
+      @ teztale_node_protocol_client_deps)
+    ~release_status
+
 let () = generate_content_input ()

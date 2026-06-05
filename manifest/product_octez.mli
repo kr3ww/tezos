@@ -21,6 +21,18 @@ val octez_base_test_helpers : Manifest.target
 
 val octez_base_unix : Manifest.target
 
+val octez_base_p2p_identity_file : Manifest.target
+
+val octez_node_config : Manifest.target
+
+val octez_p2p : Manifest.target
+
+val octez_p2p_services : Manifest.target
+
+val octez_shell : Manifest.target
+
+val octez_rpc : Manifest.target
+
 val octez_profiler : Manifest.target
 
 val octez_profiler_backends : Manifest.target
