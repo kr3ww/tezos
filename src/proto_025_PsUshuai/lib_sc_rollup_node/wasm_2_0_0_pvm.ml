@@ -175,11 +175,11 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
 
   type repo = Irmin_context.repo
 
-  type tree = Irmin_context.tree
-
   module Ctxt_wrapper = Context_wrapper.Irmin
 
   let kind = Sc_rollup.Kind.Wasm_2_0_0
+
+  let mut_state_of_ctxt_mut_state m = Lwt.return m
 
   let produce_serialized_output_proof context state output =
     let open Lwt_result_syntax in

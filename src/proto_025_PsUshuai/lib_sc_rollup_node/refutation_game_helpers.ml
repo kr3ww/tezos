@@ -66,9 +66,10 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
   in
   let*! input_request =
     let open (val Pvm.of_kind node_ctxt.kind) in
-    Mutable_state.is_input_state
-      ~is_reveal_enabled
-      (Ctxt_wrapper.of_node_pvmstate start_state)
+    let*! mut_state =
+      mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate start_state)
+    in
+    Mutable_state.is_input_state ~is_reveal_enabled mut_state
   in
   match input_request with
   | Sc_rollup.(Needs_reveal (Request_dal_page page_id)) -> (
@@ -156,15 +157,18 @@ let generate_proof (node_ctxt : _ Node_context.t)
           )
     | _ -> return (None, max_int)
   in
-  let state = PVM.Ctxt_wrapper.(to_imm @@ of_node_pvmstate start_state) in
   let* page_info =
     (* The page content that could be imported at the current import level of
        the PVM. It is expected to be [None] if the page id is not valid or if
        the slot is not attested. *)
     let*! import_level =
-      let*! import_level = PVM.get_current_level state in
+      let*! mut_state =
+        PVM.mut_state_of_ctxt_mut_state
+          (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+      in
+      let*! import_level = PVM.Mutable_state.get_current_level mut_state in
       match import_level with
-      | Some level -> Raw_level.to_int32 level |> Lwt.return
+      | Some level -> Lwt.return level
       | None -> Lwt.return node_ctxt.genesis_info.level
     in
     page_info_from_pvm_state
@@ -232,7 +236,11 @@ let generate_proof (node_ctxt : _ Node_context.t)
   end in
   let metadata = metadata node_ctxt in
   let*! start_tick =
-    PVM.Mutable_state.get_tick (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+    let*! mut_state =
+      PVM.mut_state_of_ctxt_mut_state
+        (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+    in
+    PVM.Mutable_state.get_tick mut_state
   in
   let is_reveal_enabled =
     match constants.sc_rollup.reveal_activation_level with

@@ -133,53 +133,39 @@ module type REFUTATION_INPUT = sig
   end
 end
 
-(** Desired module type of a PVM from the L2 node's perspective *)
+(** Desired module type of a PVM from the L2 node's perspective. *)
 module type S = sig
   type repo
 
-  type tree
+  module Ctxt_wrapper : Context.Wrapper.S with type repo = repo
 
-  module Ctxt_wrapper :
-    Context.Wrapper.S with type repo = repo and type state = tree
+  (** State hashes of the PVM. *)
+  type hash = Sc_rollup.State_hash.t
 
-  include
-    Sc_rollup.PVM.S
-      with type hash = Sc_rollup.State_hash.t
-       and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
+  (** Read/write index on the PVM's context backend. *)
+  type context = ([`Read | `Write], repo) Context_sigs.raw_index
+
+  (** The PVM's outbox proof.  Kept abstract: the L2 node only threads it
+      between {!output_proof_encoding} and {!output_info_of_output_proof}
+      (e.g. to decode an outbox proof carried by an L1 operation). *)
+  type output_proof
+
+  val output_proof_encoding : output_proof Data_encoding.t
+
+  val output_info_of_output_proof : output_proof -> Sc_rollup.output_info
+
+  (** [parse_boot_sector s] parses [s] as a boot sector for this PVM,
+      returning [None] if [s] is not a valid boot sector. *)
+  val parse_boot_sector : string -> string option
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t
 
-  (** [get_tick state] gets the total tick counter for the given PVM state. *)
-  val get_tick : state -> Sc_rollup.Tick.t Lwt.t
-
   (** PVM status *)
   type status
 
-  (** [get_status ~is_reveal_enabled state] gives you the current execution status for the PVM. *)
-  val get_status :
-    is_reveal_enabled:Sc_rollup.is_reveal_enabled -> state -> status Lwt.t
-
   (** [string_of_status status] returns a string representation of [status]. *)
   val string_of_status : status -> string
-
-  (** [get_outbox outbox_level state] returns a list of outputs
-     available in the outbox of [state] at a given [outbox_level]. *)
-  val get_outbox : Raw_level.t -> state -> Sc_rollup.output list Lwt.t
-
-  (** [eval_many ~max_steps s0] returns a state [s1] resulting from the
-      execution of up to [~max_steps] steps of the rollup at state [s0]. *)
-  val eval_many :
-    ?check_invalid_kernel:bool ->
-    ?fallback_to_slow_vm:bool ->
-    reveal_builtins:Tezos_scoru_wasm.Builtins.reveals ->
-    write_debug:Tezos_scoru_wasm.Builtins.write_debug ->
-    is_reveal_enabled:Sc_rollup.is_reveal_enabled ->
-    ?stop_at_snapshot:bool ->
-    max_steps:int64 ->
-    state ->
-    (state * int64) Lwt.t
 
   val new_dissection :
     default_number_of_sections:int ->
@@ -187,13 +173,20 @@ module type S = sig
     our_stop_chunk:Sc_rollup.Dissection_chunk.t ->
     Sc_rollup.Tick.t list
 
-  (** Mutable state API which allows updating the PVM state in-place. *)
+  (** Mutable state API which allows updating the PVM state in-place.
+
+      [t] is intentionally not constrained to [Ctxt_wrapper.mut_state],
+      so a PVM whose mutable evaluation state is richer than the
+      context-persisted state can still satisfy this signature. *)
   module Mutable_state :
     MUTABLE_STATE_S
-      with type t = Ctxt_wrapper.mut_state
-       and type repo = repo
+      with type repo = repo
        and type hash = hash
        and type status = status
+
+  (** Promotes a persisted [Ctxt_wrapper.mut_state] to a [Mutable_state.t]. *)
+  val mut_state_of_ctxt_mut_state :
+    Ctxt_wrapper.mut_state -> Mutable_state.t Lwt.t
 
   (** [produce_serialized_output_proof context state output] produces the
       outbox proof witnessing that [output] belongs to [state]'s outbox and
@@ -225,17 +218,6 @@ module type S = sig
     (module REFUTATION_INPUT) ->
     string tzresult Lwt.t
 
-  (** Inspect durable state using a more specialised way of reading the
-      PVM state.
-      For example in WASM, it decodes the durable storage in the state
-      before reading values.
-  *)
-  module Inspect_durable_state : sig
-    (** [lookup state path] returns the data stored for the path [path] in the
-        PVM state [state].  *)
-    val lookup : state -> string list -> bytes option Lwt.t
-  end
-
   (** Expose unsafe state patching functions for manual intervention.
       At the moment this feature is only used to increase the maximum number of
       ticks of the WASM PVM in a non refutable setting.  *)
@@ -244,9 +226,6 @@ module type S = sig
 
     (** [of_patch p] returns the PVM patch if it has a corresponding one. *)
     val of_patch : Pvm_patches.unsafe_patch -> t tzresult
-
-    (** [apply state patch] applies the unsafe patch [patch] on the state. *)
-    val apply : state -> t -> state Lwt.t
 
     val apply_mutable : Mutable_state.t -> t -> unit Lwt.t
   end

@@ -186,6 +186,8 @@ include PVM
 let kind = Sc_rollup.Kind.Riscv
 
 (* Tree-only PVM: [state] and [tree] coincide. *)
+let mut_state_of_ctxt_mut_state m = Lwt.return m
+
 let produce_serialized_output_proof context state output =
   let open Lwt_result_syntax in
   let*! proof =
@@ -398,8 +400,6 @@ module Unsafe_patches = struct
     | Increase_max_nb_ticks _ -> assert false
     | Patch_durable_storage _ -> assert false
     | Patch_PVM_version _ -> assert false
-
-  let apply _state (x : t) = match x with _ -> .
 
   let apply_mutable _ (x : t) = match x with _ -> .
 end

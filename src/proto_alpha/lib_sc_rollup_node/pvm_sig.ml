@@ -133,20 +133,34 @@ module type REFUTATION_INPUT = sig
   end
 end
 
-(** Desired module type of a PVM from the L2 node's perspective *)
+(** Desired module type of a PVM from the L2 node's perspective.
+
+    The protocol evaluation state is kept plugin-internal and never
+    escapes to the node: only the context-persisted state
+    ([Ctxt_wrapper.state]) and the items below are exposed. *)
 module type S = sig
   type repo
 
-  type tree
+  module Ctxt_wrapper : Context.Wrapper.S with type repo = repo
 
-  module Ctxt_wrapper :
-    Context.Wrapper.S with type repo = repo and type state = tree
+  (** State hashes of the PVM. *)
+  type hash = Sc_rollup.State_hash.t
 
-  include
-    Sc_rollup.PVM.S
-      with type hash = Sc_rollup.State_hash.t
-       and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
+  (** Read/write index on the PVM's context backend. *)
+  type context = ([`Read | `Write], repo) Context_sigs.raw_index
+
+  (** The PVM's outbox proof.  Kept abstract: the L2 node only threads it
+      between {!output_proof_encoding} and {!output_info_of_output_proof}
+      (e.g. to decode an outbox proof carried by an L1 operation). *)
+  type output_proof
+
+  val output_proof_encoding : output_proof Data_encoding.t
+
+  val output_info_of_output_proof : output_proof -> Sc_rollup.output_info
+
+  (** [parse_boot_sector s] parses [s] as a boot sector for this PVM,
+      returning [None] if [s] is not a valid boot sector. *)
+  val parse_boot_sector : string -> string option
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t
@@ -163,13 +177,23 @@ module type S = sig
     our_stop_chunk:Sc_rollup.Dissection_chunk.t ->
     Sc_rollup.Tick.t list
 
-  (** Mutable state API which allows updating the PVM state in-place. *)
+  (** Mutable state API which allows updating the PVM state in-place.
+
+      [t] is intentionally not constrained to [Ctxt_wrapper.mut_state],
+      so a PVM whose mutable evaluation state is richer than the
+      context-persisted state can still satisfy this signature. *)
   module Mutable_state :
     MUTABLE_STATE_S
-      with type t = Ctxt_wrapper.mut_state
-       and type repo = repo
+      with type repo = repo
        and type hash = hash
        and type status = status
+
+  (** [mut_state_of_ctxt_mut_state s] promotes a persisted
+      [Ctxt_wrapper.mut_state] to the plugin's [Mutable_state.t].  Plugins
+      whose [Mutable_state.t] equals [Ctxt_wrapper.mut_state] return [s]
+      unchanged. *)
+  val mut_state_of_ctxt_mut_state :
+    Ctxt_wrapper.mut_state -> Mutable_state.t Lwt.t
 
   (** [produce_serialized_output_proof context state output] produces the
       outbox proof witnessing that [output] belongs to [state]'s outbox and
@@ -209,9 +233,6 @@ module type S = sig
 
     (** [of_patch p] returns the PVM patch if it has a corresponding one. *)
     val of_patch : Pvm_patches.unsafe_patch -> t tzresult
-
-    (** [apply state patch] applies the unsafe patch [patch] on the state. *)
-    val apply : state -> t -> state Lwt.t
 
     val apply_mutable : Mutable_state.t -> t -> unit Lwt.t
   end

@@ -57,6 +57,8 @@ module Impl : Pvm_sig.S = struct
   let kind = Sc_rollup.Kind.Example_arith
 
   (* Tree-only PVM: [state] and [tree] coincide. *)
+  let mut_state_of_ctxt_mut_state m = Lwt.return m
+
   let produce_serialized_output_proof context state output =
     let open Lwt_result_syntax in
     let*! proof =
@@ -133,8 +135,6 @@ module Impl : Pvm_sig.S = struct
       | Increase_max_nb_ticks _ | Patch_durable_storage _ | Patch_PVM_version _
         ->
           assert false
-
-    let apply _state (x : t) = match x with _ -> .
 
     let apply_mutable _ (x : t) = match x with _ -> .
   end
