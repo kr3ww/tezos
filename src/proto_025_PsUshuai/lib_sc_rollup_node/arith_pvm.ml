@@ -56,6 +56,21 @@ module Impl : Pvm_sig.S = struct
 
   let kind = Sc_rollup.Kind.Example_arith
 
+  (* Tree-only PVM: [state] and [tree] coincide. *)
+  let produce_serialized_output_proof context state output =
+    let open Lwt_result_syntax in
+    let*! proof =
+      produce_output_proof context (Ctxt_wrapper.to_imm state) output
+    in
+    match proof with
+    | Ok proof ->
+        return (Data_encoding.Binary.to_string_exn output_proof_encoding proof)
+    | Error err ->
+        failwith
+          "Error producing outbox proof (%a)"
+          Environment.Error_monad.pp
+          err
+
   module Inspect_durable_state = struct
     let lookup _state _keys =
       raise (Invalid_argument "No durable storage for arith PVM")

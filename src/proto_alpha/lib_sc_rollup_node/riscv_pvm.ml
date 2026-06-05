@@ -237,6 +237,21 @@ include PVM
 
 let kind = Sc_rollup.Kind.Riscv
 
+(* Tree-only PVM: [state] and [tree] coincide. *)
+let produce_serialized_output_proof context state output =
+  let open Lwt_result_syntax in
+  let*! proof =
+    produce_output_proof context (Ctxt_wrapper.to_imm state) output
+  in
+  match proof with
+  | Ok proof ->
+      return (Data_encoding.Binary.to_string_exn output_proof_encoding proof)
+  | Error err ->
+      failwith
+        "Error producing outbox proof (%a)"
+        Environment.Error_monad.pp
+        err
+
 type status = Backend.status
 
 let string_of_status status = Backend.string_of_status status

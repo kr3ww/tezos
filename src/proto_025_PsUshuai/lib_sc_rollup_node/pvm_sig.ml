@@ -160,6 +160,17 @@ module type S = sig
        and type hash = hash
        and type status = status
 
+  (** [produce_serialized_output_proof context state output] produces the
+      outbox proof witnessing that [output] belongs to [state]'s outbox and
+      returns it serialized.  The promotion of the persisted
+      [state] is performed internally so the immutable PVM [state] does not
+      escape the plugin. *)
+  val produce_serialized_output_proof :
+    context ->
+    Ctxt_wrapper.mut_state ->
+    Sc_rollup.output ->
+    string tzresult Lwt.t
+
   (** Inspect durable state using a more specialised way of reading the
       PVM state.
       For example in WASM, it decodes the durable storage in the state

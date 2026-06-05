@@ -45,25 +45,15 @@ let proof_of_output node_ctxt output =
            must have been considered by the rollup node at startup time.
         *)
       failwith "Error producing outbox proof (no cemented state in the node)"
-  | Some state -> (
+  | Some state ->
       let open (val Pvm.of_kind node_ctxt.kind) in
-      let*! proof =
-        produce_output_proof
+      let+ serialized_proof =
+        produce_serialized_output_proof
           (Ctxt_wrapper.of_node_context node_ctxt.context)
-          Ctxt_wrapper.(to_imm @@ of_node_pvmstate state)
+          (Ctxt_wrapper.of_node_pvmstate state)
           output
       in
-      match proof with
-      | Ok proof ->
-          let serialized_proof =
-            Data_encoding.Binary.to_string_exn output_proof_encoding proof
-          in
-          return @@ (lcc.commitment, serialized_proof)
-      | Error err ->
-          failwith
-            "Error producing outbox proof (%a)"
-            Environment.Error_monad.pp
-            err)
+      (lcc.commitment, serialized_proof)
 
 let proof_of_output_simple node_ctxt ~outbox_level ~message_index =
   let open Lwt_result_syntax in
