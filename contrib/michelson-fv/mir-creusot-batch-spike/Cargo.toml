@@ -1,0 +1,19 @@
+# Creusot spike — counterpart to ../mir-aeneas-spike. The point of Creusot is
+# "no rewrite": keep the real Vec-backed stack and add specs in place, discharged
+# to Why3 + Z3. (creusot-std is redirected to the local source by the global
+# [patch.crates-io] in ~/.cargo/config.toml.)
+[package]
+name = "mir_creusot_batch_spike"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[workspace]
+
+[dependencies]
+creusot-std = "0.12.0-dev"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }

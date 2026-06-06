@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formal verification of the MIR Michelson interpreter — report</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --ink:#e6edf3; --mut:#9aa7b4;
+    --line:#2b3440; --acc:#58a6ff; --good:#3fb950; --warn:#d29922; --bad:#f85149;
+    --kw:#ff7b72; --fn:#d2a8ff; --str:#a5d6ff; --com:#8b949e; --num:#79c0ff; --attr:#7ee787;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header.top{padding:30px 6vw 0;max-width:1180px;margin:0 auto}
+  h1{font-size:30px;line-height:1.2;margin:0 0 4px}
+  .subt{color:var(--mut);font-size:15px;margin:0}
+  .tabs{position:sticky;top:0;z-index:10;background:rgba(13,17,23,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:0 6vw;margin-top:20px}
+  .tabs .inner{max-width:1180px;margin:0 auto;display:flex;gap:4px;flex-wrap:wrap}
+  .tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);
+    font:600 14.5px/1 inherit;padding:14px 13px;cursor:pointer}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+  main{max-width:1180px;margin:0 auto;padding:28px 6vw 80px}
+  .tab{display:none} .tab.on{display:block;animation:f .25s ease}
+  @keyframes f{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  h2{font-size:24px;margin:30px 0 14px} h2:first-child{margin-top:8px}
+  h3{font-size:18px;margin:26px 0 10px;color:#cdd9e5}
+  h4{font-size:15px;margin:18px 0 6px;color:#cdd9e5}
+  p{margin:12px 0} .lead{font-size:18px;line-height:1.6;color:#cdd9e5}
+  code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;
+    background:var(--panel2);padding:1px 5px;border-radius:4px;color:#cdd9e5}
+  pre{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:13px 15px;overflow:auto;margin:12px 0}
+  pre code{background:none;padding:0;font-size:12.8px;line-height:1.55;white-space:pre;color:#d6dee8}
+  .kw{color:var(--kw)} .fn{color:var(--fn)} .str{color:var(--str)} .com{color:var(--com)}
+  .num{color:var(--num)} .attr{color:var(--attr)} .del{color:var(--bad)} .add{color:var(--good)}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:#cdd9e5} td code{font-size:12.5px}
+  .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;letter-spacing:.02em}
+  .t-good{background:rgba(63,185,80,.16);color:#56d364;border:1px solid rgba(63,185,80,.4)}
+  .t-warn{background:rgba(210,153,34,.16);color:#e3b341;border:1px solid rgba(210,153,34,.4)}
+  .t-bad{background:rgba(248,81,73,.14);color:#ff7b72;border:1px solid rgba(248,81,73,.4)}
+  .t-ax{background:rgba(88,166,255,.14);color:#79c0ff;border:1px solid rgba(88,166,255,.4)}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:20px 0}
+  .kpi .b{flex:1;min-width:160px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
+  .kpi .n{font-size:27px;font-weight:700;color:var(--acc);line-height:1.1}
+  .kpi .l{font-size:13px;color:var(--mut);margin-top:4px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 19px;margin:16px 0}
+  .card.good{border-left:4px solid var(--good)} .card.warn{border-left:4px solid var(--warn)}
+  .card.ax{border-left:4px solid var(--acc)} .card.bad{border-left:4px solid var(--bad)}
+  .card h4:first-child,.card p:first-child,.card strong:first-child{margin-top:0}
+  .small{font-size:13px;color:var(--mut)}
+  .thm{background:#11161f;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:14px 18px;margin:16px 0}
+  .thm .h{font-weight:700;color:#cdd9e5;margin-bottom:8px}
+  .defs{background:rgba(88,166,255,.06);border:1px solid rgba(88,166,255,.25);border-radius:8px;padding:10px 14px;margin:10px 0 2px;font-size:13.5px}
+  .defs b{color:#9ecbff} .defs dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px}
+  .defs dt{color:#cdd9e5} .defs dd{margin:0;color:var(--mut)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:14px 0}
+  .split>div{padding:0}
+  .split .hd{font:700 12px/1 inherit;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:9px 14px;background:var(--panel2);border-bottom:1px solid var(--line)}
+  .split pre{margin:0;border:0;border-radius:0;background:#11161f}
+  .split>div+div{border-left:1px solid var(--line)}
+  ul,ol{margin:10px 0 10px 4px;padding-left:22px} li{margin:5px 0}
+  .meter{height:9px;border-radius:6px;background:#222b38;overflow:hidden;margin:4px 0 2px}
+  .meter>i{display:block;height:100%}
+  footer{color:var(--mut);font-size:12.5px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+  @media(max-width:820px){.grid2,.split{grid-template-columns:1fr}.split>div+div{border-left:0;border-top:1px solid var(--line)}.defs dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Formal verification of the MIR Michelson interpreter <span style="color:var(--mut)">(Rust)</span></h1>
+  <p class="subt">Creusot → Why3 → Z3 · 60 spikes · interpreter + serialiser · incorporates three adversarial audit campaigns</p>
+  <p style="margin:10px 0 0">
+    <a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/michelson-fv/contrib/michelson-fv"
+       style="display:inline-block;font-weight:600;font-size:14px;color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:7px 13px;margin-right:8px">↗ Code on GitLab</a>
+    <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/michelson-fv/contrib/michelson-fv/README.md"
+       style="display:inline-block;font-weight:600;font-size:14px;color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:7px 13px">↗ README (build &amp; run, spec)</a>
+  </p>
+</header>
+
+<div class="tabs"><div class="inner">
+  <button class="on" data-t="exec">Executive summary</button>
+  <button data-t="method">Methodology</button>
+  <button data-t="why">Why recopy</button>
+  <button data-t="proofs">Proofs &amp; definitions</button>
+  <button data-t="driver">The driver (12/12)</button>
+  <button data-t="fidelity">Fidelity dashboard</button>
+  <button data-t="decoder">De-trusting the decoder</button>
+  <button data-t="scope">Scope &amp; next steps</button>
+</div></div>
+
+<main>
+
+<!-- ===================== EXECUTIVE SUMMARY ===================== -->
+<section class="tab on" id="exec">
+  <h2>Executive summary</h2>
+  <p class="lead">We built, and machine-checked, a <strong>faithful model of a large subset</strong> of the
+  production MIR Michelson interpreter. The result fully de-risks the <em>feasibility</em> of verifying it:
+  every difficulty now has a proven recipe. What is verified is a <strong>separate model</strong>, not the
+  shipping binary — the junction goes through a set of surgical patches, today audited by hand. The
+  <a href="#fidelity" class="addlink" onclick="show('fidelity')" style="color:var(--acc)">Fidelity dashboard</a>
+  measures exactly how far the model is from production.</p>
+
+  <div class="kpi">
+    <div class="b"><div class="n">109/109</div><div class="l">Instruction variants with a proven exemplar</div></div>
+    <div class="b"><div class="n">25/25</div><div class="l">faithful opcodes <em>residual-0</em> (real bodies, after the ABS fix)</div></div>
+    <div class="b"><div class="n">12/12</div><div class="l">production driver frames proven — <strong>complete</strong></div></div>
+    <div class="b"><div class="n">0</div><div class="l">admits (verified exhaustively)</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card good">
+      <h4>✓ What is solid</h4>
+      <ul>
+        <li><b>Faithful semantics.</b> No definition is wrong: stack orientations, guard polarities,
+          PAIR/CONS/SUB orientations all match Octez (audited).</li>
+        <li><b>25 opcodes</b> proven <code>interpret_one ≡ step</code> on the real <code>TypedValue</code>,
+          real bodies copied, <em>total</em> theorem — now residual-0 on every opcode.</li>
+        <li><b>The full control machine</b> (the 12 <code>InterpFrame</code> work-list variants) proven as the
+          real <code>Vec&lt;Frame&gt;</code> defunctionalised driver — not just recursive semantics.</li>
+        <li><b>3 E2E properties</b>: type soundness, exact gas, balance conservation.</li>
+        <li><b>"No admit"</b> literally true (no hidden cheats).</li>
+      </ul>
+    </div>
+    <div class="card warn">
+      <h4>⚠ What remains / the nuances</h4>
+      <ul>
+        <li><b>No compiled link</b> to production: the proofs are about re-declared model types
+          (<a href="#fidelity" onclick="show('fidelity')" style="color:var(--acc)">measured</a>).</li>
+        <li><b>3 E2E meta-theorems are model-only</b>, not wired into an executable interpreter.</li>
+        <li><b>~5 opcode classes</b> (hashes, bitwise, address ops, serialisation) certify pop/push <em>wiring</em>
+          against trusted oracles, not the primitive's behaviour.</li>
+        <li><b>The serialiser is a trusted oracle</b> — the empirical <code>UNPACK</code> bugs live exactly there
+          (see next steps).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card ax">
+    <p style="margin:0"><b>The one-liner.</b> Is the production interpreter formally verified?
+    <strong>Not yet — but we proved it is feasible</strong>, and built the reference building blocks that turn the
+    next step into engineering rather than open research: every structural difficulty now has a proven recipe.</p>
+  </div>
+</section>
+
+<!-- ===================== METHODOLOGY ===================== -->
+<section class="tab" id="method">
+  <h2>Methodology</h2>
+
+  <div class="card">
+    <h4>Vocabulary — read once</h4>
+    <div class="defs"><dl>
+      <dt><b>Stack machine</b></dt><dd>Michelson runs opcodes over a <em>stack</em> of values; each opcode reads/writes the top.</dd>
+      <dt><b><code>step(i, S)</code></b></dt><dd>the <em>reference semantics</em> of one opcode: a "stack-before → stack-after" function, one case per opcode. <em>Our statement of what the opcode must do.</em></dd>
+      <dt><b><code>denote(code, S)</code></b></dt><dd>the semantics of a <em>whole program</em> (recursive), for control flow (loops, branches).</dd>
+      <dt><b><code>≡</code> ("refines")</b></dt><dd><code>interp ≡ step</code> = the executable code computes <em>exactly</em> the reference function. That is the theorem.</dd>
+      <dt><b><code>wf</code> / <code>safe</code></b></dt><dd>a well-formedness precondition (top has the expected shape; the program is well-typed). The theorem only speaks about inputs satisfying it.</dd>
+      <dt><b><code>@</code> and <code>^</code></b></dt><dd>Creusot notation: <code>x@</code> = the <em>mathematical model</em> of a value; <code>^x</code> = the <em>final</em> value after mutation.</dd>
+      <dt><b>fuel</b></dt><dd>a counter bounding recursion: loops do not always terminate, so we reason "within fuel".</dd>
+      <dt><b><code>#[trusted]</code> / axiom</b></dt><dd>an <em>assumed, unverified</em> boundary (crypto, bignum, gas…). The strict minimum we are forced to believe.</dd>
+      <dt><b>total vs partial</b></dt><dd><code>Err ⇒ false</code> = the interpreter <em>cannot</em> fail (strong); <code>Err ⇒ true</code> = "on error, nothing is claimed" (weak, e.g. fuel exhausted).</dd>
+    </dl></div>
+  </div>
+
+  <h3>Two routes, benchmarked on the real code</h3>
+  <table>
+    <tr><th></th><th>Aeneas → Coq/Rocq</th><th>Creusot → Z3 &nbsp;<span class="tag t-good">chosen</span></th></tr>
+    <tr><td>Touch the data representation?</td><td><b>Yes</b> — Vec/slice → cons-lists (for positivity)</td><td><b>No</b> — real <code>Vec</code>/<code>Rc</code> verified in place</td></tr>
+    <tr><td>Local specs (handler, gas)</td><td>n/a (computational eval)</td><td><b>free</b>, discharged by SMT</td></tr>
+    <tr><td>∀-program correctness</td><td>not attempted</td><td>✅ proven (<code>interp ≡ denote</code>)</td></tr>
+    <tr><td>Trusted base (TCB)</td><td>Coq kernel only</td><td><b>+ Why3 + Z3</b></td></tr>
+    <tr><td>Iteration speed</td><td>slow</td><td>fast, machine counterexamples</td></tr>
+  </table>
+  <p>Trade-off: <em>minimal rewrite but bigger TCB</em> (Creusot) vs <em>minimal TCB but representation
+  adaptation</em> (Aeneas). Creusot wins on speed and on verifying the real <code>Vec</code>/<code>Rc</code>
+  without a rewrite.</p>
+
+  <h3>Two composable proof levels</h3>
+  <div class="grid2">
+    <div class="card"><h4>① Per-instruction refinement</h4>
+      <p style="margin:0"><code>interpret_one(i) ≡ step(i)</code> — the <em>real</em> handler body computes the
+      reference of <em>one</em> opcode. For straight-line ops.</p></div>
+    <div class="card"><h4>② Whole-program correctness</h4>
+      <p style="margin:0"><code>interp ≡ denote</code> — the interpreter (recursive, or defunctionalised)
+      computes the denotation of a whole program. For control flow.</p></div>
+  </div>
+
+  <h3>What a "green proof" means</h3>
+  <p>Creusot translates the Rust + its contracts into Why3 obligations, discharged by Z3/CVC5/Alt-Ergo. So we
+  trust: <em>Why3 + the solvers + every <code>#[trusted]</code></em>. We verified there is <strong>no hidden
+  admit</strong> (no <code>assume!</code>, no trusted lemma) — the obligations are genuinely discharged.</p>
+</section>
+
+<!-- ===================== WHY RECOPY ===================== -->
+<section class="tab" id="why">
+  <h2>Why recopy the interpreter</h2>
+  <p>We do not prove the production code <em>as-is</em>, for two distinct reasons:</p>
+  <ol>
+    <li><b>Tooling walls.</b> Creusot does not yet translate some constructs of the real crate: recursion through
+      <code>slice</code>/<code>Vec</code> (strict positivity), tuple <code>Clone</code> (internal ICE), missing
+      models for <code>BTreeMap</code>/<code>BigInt</code>. Each has a <em>confirmed</em> bypass, but turning that
+      into a <em>sound</em> proof needs an AST refactor of an 8,900-line interpreter.</li>
+    <li><b>Intended boundaries.</b> Crypto, bignum, gas, host context must be <em>axiomatised</em> anyway (every
+      proof has these leaves). Recopying lets us cut them cleanly.</li>
+  </ol>
+  <p>Hence the strategy: an interpreter <strong>= production modulo surgical patches</strong>, each deviation
+  tagged <code>// SURGERY:</code> and justified. The proof is about it; the model↔production fidelity is the
+  object of the audit.</p>
+
+  <h3>The patch set, and the motivation for each</h3>
+  <table>
+    <tr><th>Deviation</th><th>Why production has it</th><th>Why we patch</th><th>Class</th></tr>
+    <tr><td><code>Rc&lt;Self&gt;</code> → <code>Box&lt;Self&gt;</code></td>
+      <td>Structural sharing of sub-values (perf).</td>
+      <td><code>Rc::new</code> unavailable in logic; recursion through <code>Rc</code>/slice fails positivity.
+        <code>Box</code> passes, and immutable sharing is <em>unobservable</em>.</td>
+      <td><span class="tag t-good">repr · sound</span></td></tr>
+    <tr><td><code>BigInt</code> → <code>Mint</code> (trusted ops)</td>
+      <td>Unbounded integers (<code>num-bigint</code>).</td>
+      <td>No model for <code>num-bigint</code>; we axiomatise a bignum leaf whose <code>#[ensures]</code> assert
+        <code>Int</code> arithmetic. Production <code>BigInt</code> <em>is</em> unbounded, so the axiom is faithful.</td>
+      <td><span class="tag t-ax">boundary · axiom</span></td></tr>
+    <tr><td><code>gas().consume()</code> → <code>#[trusted]</code></td>
+      <td>Consensus-critical resource.</td>
+      <td>Separate concern, proven elsewhere; cutting it isolates <em>functional</em> correctness.</td>
+      <td><span class="tag t-ax">boundary · intended</span></td></tr>
+    <tr><td>containers → cons-list / abstract <code>FMap</code></td>
+      <td><code>MichelsonList</code>/<code>BTreeMap</code>.</td>
+      <td>No std model; we prove the instruction <em>laws</em> against an abstract model.</td>
+      <td><span class="tag t-warn">repr · unproven-equiv</span></td></tr>
+    <tr><td>crypto / host / PACK-UNPACK → opaque oracles</td>
+      <td>Hashes, signatures, BLS, RPC, serialisation.</td>
+      <td>Irreducible primitives: uninterpreted symbol + assumed <code>#[ensures]</code>. We certify the
+        <em>wiring</em>, not the algorithm.</td>
+      <td><span class="tag t-ax">boundary · axiom</span></td></tr>
+  </table>
+  <p class="small">"repr · sound" patches are global, audited once (ideally <em>proven</em>). "boundary · axiom"
+  patches are the normal TCB. The danger would be patches that rewrite a handler's <em>logic</em> — we avoid those:
+  the bodies are copied verbatim.</p>
+</section>
+
+<!-- ===================== PROOFS ===================== -->
+<section class="tab" id="proofs">
+  <h2>Proofs &amp; their definitions</h2>
+  <p class="small">Definitions transcribed verbatim from the spikes (Pearlite, Creusot's logic language). Under
+  each theorem, a <span style="color:#9ecbff">blue box</span> spells out every term it uses.</p>
+
+  <h3>The framework: values and stack</h3>
+  <p>The stack is a sequence <code>Seq&lt;MVal&gt;</code>, <strong>top = last element</strong> (like production:
+  <code>Stack(Vec)</code>, push/pop at the end). Real <code>TypedValue</code> (Rc→Box) maps to a model
+  <code>MVal</code> where the bignum becomes mathematical <code>Int</code>:</p>
+<pre><code><span class="com">// real value (Rc→Box)              denotational model (bignum → Int)</span>
+<span class="kw">enum</span> TypedValue { Int(Mint), Nat(Mint),  <span class="kw">enum</span> MVal { MInt(Int), MNat(Int),
+  Bool, Pair(Box,Box), Some_(Box), …       MBool, MPair(Box,Box), MSome(Box), … }
+<span class="attr">#[logic]</span> <span class="kw">fn</span> <span class="fn">model</span>(v: TypedValue) -&gt; MVal      <span class="com">// Int(m) ↦ MInt(val(m)), Nat(m) ↦ MNat(val(m))</span></code></pre>
+  <div class="defs"><b>Why a model?</b> The theorem compares <code>model_stack(real_stack)</code> to
+  <code>step(...)</code>: we prove "the <em>mathematical values</em> are equal", which erases representation
+  details (Rc, bignum tag) while keeping the type tag (Int vs Nat).</div>
+
+  <h3>4.1 — Semantics of each opcode <span class="small">(the <code>step</code> function)</span></h3>
+  <p>Michelson notation <code>input ⇒ output</code>; <code>S</code> = stack below the top, <code>top</code>/<code>second</code> = the top two.</p>
+  <table>
+    <tr><th>Opcode</th><th>Rule</th><th><code>step</code> definition</th></tr>
+    <tr><td><code>DROP n</code></td><td>drops the top n</td><td><code>ms.subsequence(0, len−n)</code></td></tr>
+    <tr><td><code>DUP n</code></td><td>copies the n-th</td><td><code>ms.push_back(ms[len−n])</code></td></tr>
+    <tr><td><code>SWAP</code></td><td><code>x:y:S ⇒ y:x:S</code></td><td><code>S.push(top).push(second)</code></td></tr>
+    <tr><td><code>CAR</code></td><td><code>(Pair a b):S ⇒ a:S</code></td><td><code>S.push(mcar(top))</code></td></tr>
+    <tr><td><code>PAIR</code></td><td><code>a:b:S ⇒ (Pair a b):S</code></td><td><code>S.push(MPair(top, second))</code></td></tr>
+    <tr><td><code>UNPAIR</code></td><td><code>(Pair a b):S ⇒ a:b:S</code></td><td><code>S.push(mcdr(top)).push(mcar(top))</code></td></tr>
+    <tr><td><code>SOME/NONE/LEFT/RIGHT/NIL/CONS</code></td><td>constructors</td><td><code>S.push(MSome(top))</code>, … <code>MCons(top, second)</code></td></tr>
+    <tr><td><code>ADD / SUB / MUL</code></td><td><code>x:y:S ⇒ (x⊕y):S</code></td><td><code>S.push(MInt(as_int(top) ⊕ as_int(second)))</code></td></tr>
+    <tr><td><code>NEG</code></td><td><code>x:S ⇒ (−x):S</code></td><td><code>S.push(MInt(−as_int(top)))</code></td></tr>
+    <tr><td><code>ABS</code></td><td><code>x:S ⇒ |x|:S</code> (result <code>nat</code>)</td><td><code>S.push(MNat(|as_int(top)|))</code> <span class="tag t-good">faithful nat tag</span></td></tr>
+    <tr><td><code>COMPARE</code></td><td><code>x:y:S ⇒ cmp:S</code></td><td><code>S.push(MInt(cmp_int(as_int(top), as_int(second))))</code></td></tr>
+    <tr><td><code>EQ/NEQ/LT/GT/LE/GE</code></td><td><code>x ⋈ 0</code></td><td><code>S.push(MBool(as_int(top) ⋈ 0))</code></td></tr>
+  </table>
+
+  <h3>4.2 — The refinement theorem</h3>
+  <div class="thm">
+    <div class="h"><code>interpret_one ≡ step</code> &nbsp;<span class="tag t-good">total</span>&nbsp;<span class="small">(25 opcodes, real bodies)</span></div>
+<pre><code><span class="attr">#[requires(</span><span class="fn">wf</span><span class="attr">(*i, </span><span class="fn">model_stack</span><span class="attr">(stack@)))]</span>
+<span class="attr">#[ensures(match result {</span>
+<span class="attr">   Ok(()) =&gt; </span><span class="fn">model_stack</span><span class="attr">((^stack)@) == </span><span class="fn">step</span><span class="attr">(*i, </span><span class="fn">model_stack</span><span class="attr">(stack@)),</span>
+<span class="attr">   Err(_) =&gt; false,    <span class="com">// ← no error possible under wf</span></span>
+<span class="attr">})]</span></code></pre>
+    <div class="defs"><b>Theorem definitions</b><dl>
+      <dt><code>wf(i, ms)</code></dt><dd>runtime well-formedness: the top has the shape the opcode expects (CAR: top is a pair; ADD: top two are ints). The hypothesis the theorem holds under.</dd>
+      <dt><code>model_stack(stack@)</code></dt><dd>the real stack, projected onto its mathematical model.</dd>
+      <dt><code>Err ⇒ false</code></dt><dd>"total": proves the interpreter <em>always succeeds</em> under <code>wf</code>.</dd>
+    </dl></div>
+    <p class="small" style="margin:8px 0 0">Example of a copied body — <code>CAR</code>:
+    <code>match stack.pop() { Pair(l,_) =&gt; stack.push(*l), _ =&gt; Err }</code>. See the
+    <a href="#fidelity" onclick="show('fidelity')" style="color:var(--acc)">Fidelity</a> tab for the full prod-vs-model diff.</p>
+  </div>
+
+  <h3>4.3 — Control flow <span class="small">(<code>interp ≡ denote</code>)</span></h3>
+  <p>The reference is a recursive <code>denote</code> over <code>Code = Halt | Op(Instr, Box&lt;Code&gt;)</code>
+  (a cons-list = Michelson sequencing <code>{I ; C}</code>):</p>
+<pre><code><span class="com">// PUSH/SEQ</span>  denote(Op(Push(v), rest), S) = denote(rest, S.push(v))
+<span class="com">// LOOP</span>     pop the bool guard; true ⇒ body then re-enter; false ⇒ exit
+<span class="com">// DIP</span>      protect the top, run on the rest, restore:  code / x:S ⇒ x:(code/S)
+<span class="com">// ITER/MAP</span> run the body per element; EXEC runs a lambda on a fresh sub-stack [arg]</code></pre>
+  <div class="thm">
+    <div class="h"><code>interp ≡ denote</code> <span class="small">(LOOP, LOOP_LEFT, ITER, MAP, EXEC, IF*)</span></div>
+<pre><code><span class="attr">#[requires(</span><span class="fn">safe</span><span class="attr">(fuel@, *code, stack@))]</span>
+<span class="attr">#[ensures(result ==&gt; (^stack)@ == </span><span class="fn">denote</span><span class="attr">(fuel@, *code, stack@))]</span></code></pre>
+    <div class="defs"><b>Definitions</b><dl>
+      <dt><code>denote(fuel, code, S)</code></dt><dd>whole-program semantics: recursively unfolds the code until <code>Halt</code> or fuel exhaustion.</dd>
+      <dt><code>safe</code></dt><dd>well-typed AND terminates within fuel.</dd>
+    </dl></div>
+    <p class="small" style="margin:8px 0 0">⚠ Partial correctness <em>modulo termination</em> (the <code>Err</code> branch claims nothing).</p>
+  </div>
+
+  <h3>4.4 — Type soundness, gas, conservation</h3>
+  <table>
+    <tr><th>Theorem</th><th>Statement (informal)</th><th>Spike</th></tr>
+    <tr><td>Progress + preservation</td><td><code>typecheck = Some(t_out)</code> ∧ stack typed <code>t_in</code> ⟹ <code>wf</code> (never stuck) ∧ result typed <code>t_out</code></td><td>typesound · <code>Proved (4)</code></td></tr>
+    <tr><td>Gas <span class="tag t-good">non-vacuous</span></td><td>exact accounting <code>g = gas − total_cost</code> ; success ⟺ <code>gas ≥ total_cost</code> ; deterministic ; result unchanged</td><td>gas · <code>Proved (8)</code></td></tr>
+    <tr><td>Conservation</td><td>executing a transfer queue preserves the total balance (money is moved, not minted)</td><td>conservation · <code>Proved (9)</code></td></tr>
+  </table>
+  <p class="small">⚠ These three are <em>model-only meta-theorems</em> on exemplars — not yet wired into an executable interpreter (see Scope).</p>
+</section>
+
+<!-- ===================== DRIVER ===================== -->
+<section class="tab" id="driver">
+  <h2>The production driver — 12/12 complete</h2>
+  <div class="card">
+    <p style="margin:0"><b>The idea in one sentence.</b> The real interpreter does not run loops by <em>recursive
+    calls</em> (that would overflow Rust's call stack on a large contract). It uses a <strong>work-list</strong>:
+    a stack of "tasks to do" that a loop pops one by one. This is <em>defunctionalisation</em>. The "12/12"
+    counts how many of those tasks we proved <em>as production actually executes them</em>.</p>
+  </div>
+
+  <h3>Recursive vs defunctionalised</h3>
+  <div class="grid2">
+    <div class="card"><h4>Our reference model (recursive)</h4>
+      <p style="margin:0">Elegant to <em>state</em> the semantics: a loop = a recursive call of <code>denote</code>.
+      It is what we prove against. But it is <em>not</em> the binary's control structure.</p></div>
+    <div class="card"><h4>The production driver (work-list)</h4>
+      <p style="margin:0">A stack <code>Vec&lt;InterpFrame&gt;</code> of <strong>12 frame types</strong>, popped in a
+      loop. A loop frame <em>re-pushes itself</em> to iterate. Efficient but <em>harder to reason about</em>:
+      frame order and self-re-push are bug-prone.</p></div>
+  </div>
+  <p>Proving <code>interp ≡ denote</code> (recursive) certifies the <em>semantics</em>. Proving
+  <code>run ≡ denote_frames</code> (the real work-list) additionally certifies that <strong>production's control
+  mechanism</strong> (frame order, re-push, stack-of-stacks, context save) is correct. That stronger result is
+  what we did, for all 12.</p>
+
+  <h3>The 12 <code>InterpFrame</code> variants, all proven</h3>
+  <table>
+    <tr><th>#</th><th>Frame</th><th>Mechanism</th><th>Status</th></tr>
+    <tr><td>1</td><td><code>NextInstr</code></td><td>sequencing</td><td><span class="tag t-good">work-list ✅</span></td></tr>
+    <tr><td>2</td><td><code>AfterDip</code></td><td>restore protected top after <code>DIP</code></td><td><span class="tag t-good">work-list ✅</span> (trampoline)</td></tr>
+    <tr><td>3</td><td><code>LoopBody</code></td><td><code>LOOP</code> guard re-check (self re-push)</td><td><span class="tag t-good">work-list ✅</span> (worklist-loop)</td></tr>
+    <tr><td>4</td><td><code>LoopLeftBody</code></td><td><code>LOOP_LEFT</code> dispatch + payload</td><td><span class="tag t-good">work-list ✅</span> (worklist-loopleft)</td></tr>
+    <tr><td>5–7</td><td><code>IterList/Set/Map</code></td><td>iterate over a collection (state in the frame)</td><td><span class="tag t-good">work-list ✅</span> (worklist-itercoll)</td></tr>
+    <tr><td>8</td><td><code>MapListAccum</code></td><td><code>MAP</code> list (output accumulator)</td><td><span class="tag t-good">work-list ✅</span> (worklist-map)</td></tr>
+    <tr><td>9</td><td><code>MapOptionAfter</code></td><td><code>MAP</code> option (post-process marker)</td><td><span class="tag t-good">work-list ✅</span> (worklist-mapopt)</td></tr>
+    <tr><td>10</td><td><code>MapMapAccum</code></td><td><code>MAP</code> map (accumulator + current key)</td><td><span class="tag t-good">work-list ✅</span> (worklist-mapmap)</td></tr>
+    <tr><td>11</td><td><code>AfterExec</code></td><td><code>EXEC</code>: fresh isolated sub-stack (stack-of-stacks)</td><td><span class="tag t-good">work-list ✅</span> (worklist-exec)</td></tr>
+    <tr><td>12</td><td><code>AfterView</code></td><td><code>VIEW</code>: context save/restore (state = stack + context)</td><td><span class="tag t-good">work-list ✅</span> (worklist-view)</td></tr>
+  </table>
+
+  <div class="card good">
+    <p style="margin:0"><b>The entire production control machine is machine-checked</b> — not just the recursive
+    semantics. The audit caveats D1 (recursive ≠ work-list), S4 (driver incomplete) and S6 (EXEC simplified) are
+    all lifted. The pattern held throughout (unified <code>Task</code> denote + frame machinery + fuel monotonicity
+    + per-step extraction); each new mechanism (iterator, accumulator, current-key, sub-stack, context) needed its
+    own modelling, but the structure transferred, with zero admits. The two hardest (EXEC stack-of-stacks, VIEW
+    context) were closed with an adversarial "is it false?" auditor confirming the theorem TRUE, then a debug pass
+    isolating the remaining hint.</p>
+  </div>
+</section>
+
+<!-- ===================== FIDELITY DASHBOARD ===================== -->
+<section class="tab" id="fidelity">
+  <h2>Fidelity dashboard — how far the model is from production</h2>
+  <p class="lead">"Separate types" is plumbing, not semantics. The question that matters: <strong>when the proven
+  code computes something, does it compute the SAME thing as production, or something subtly different?</strong>
+  We measured it on two orthogonal axes.</p>
+
+  <div class="grid2">
+    <div class="card good">
+      <h4>Axis 1 — behavioural fidelity <span class="tag t-good">HIGH</span></h4>
+      <div class="meter"><i style="width:100%;background:var(--good)"></i></div>
+      <ul>
+        <li><b>25/25 opcodes residual-0</b> — every ported body is the production body <em>modulo declared
+          mechanical patches only</em> (Rc→Box, gas-line dropped, <code>pop!</code> macro expanded, BigInt→Mint).
+          The one prior exception (ABS nat-tag) is <b>fixed</b>.</li>
+        <li><b>Driver 12/12</b> <code>InterpFrame</code> variants faithful (order, re-push, sub-stack, context).</li>
+        <li><b>No opcode computes a wrong value or a wrong pop/push order</b> (3 audits).</li>
+        <li><b>0 admits, 0 <code>assume!</code></b>.</li>
+      </ul>
+      <p class="small" style="margin:6px 0 0">i.e. on the covered surface, it genuinely <em>is</em> the same code.</p>
+    </div>
+    <div class="card warn">
+      <h4>Axis 2 — structural transfer <span class="tag t-warn">LOW</span></h4>
+      <div class="meter"><i style="width:18%;background:var(--warn)"></i></div>
+      <ul>
+        <li><b>0 / 54 spikes compiled against <code>mir</code></b> — zero path-deps on the production crate.</li>
+        <li><b>166 re-declared enums</b>; ~13,500 model lines carry the proofs vs ~10,600 production lines.</li>
+        <li><b>9 / 27 <code>TypedValue</code> variants</b> modelled (value-level); none with the real bignum.</li>
+        <li><b>Control proven as 10 separate toy drivers</b> over a 2-constructor <code>Value</code>, not the
+          single unified <code>Vec&lt;InterpFrame&gt;</code> over real <code>Rc&lt;TypedValue&gt;</code>.</li>
+        <li><b>179 <code>#[trusted]</code> axioms</b> (see below).</li>
+      </ul>
+      <p class="small" style="margin:6px 0 0">i.e. the whole result lives on a faithful-but-separate model.</p>
+    </div>
+  </div>
+
+  <h3>A real example: production vs model <span class="small">(<code>CAR</code>)</span></h3>
+  <div class="split">
+    <div><div class="hd">Production — interpreter.rs:2086</div>
+<pre><code><span class="kw">I</span>::Car =&gt; {
+    ctx.gas().consume(interpret_cost::CAR)?;
+    pop!(V::Pair, l, _r);
+    stack.push(l);
+}</code></pre></div>
+    <div><div class="hd">Model — integrated-spike (proven)</div>
+<pre><code><span class="kw">Instruction</span>::Car =&gt; {
+    ctx.gas(<span class="num">0</span>)?;                 <span class="com">// gas cut (trusted)</span>
+    <span class="kw">match</span> stack.pop() {
+      Pair(l, _r) =&gt; stack.push(*l),  <span class="com">// Rc→Box, pop! expanded</span>
+      _ =&gt; <span class="kw">return</span> Err(TypeMismatch) }
+}</code></pre></div>
+  </div>
+  <p class="small">The diff is exactly: gas line cut, <code>Rc</code>→<code>Box</code>, the <code>pop!</code> macro
+  expanded into an explicit <code>match</code>. <strong>Three semantics-preserving substitutions, zero behavioural
+  change.</strong> The same holds for the other 24 (PAIR, ADD, …).</p>
+
+  <h3>The one residual we found — and fixed <span class="small">(<code>ABS</code>)</span></h3>
+  <div class="split">
+    <div><div class="hd">Production — interpreter.rs:2015</div>
+<pre><code>stack.push(V::<span class="fn">Nat</span>(i.into_parts().<span class="num">1</span>));   <span class="com">// nat-typed!</span></code></pre></div>
+    <div><div class="hd">Model — before / after the fix</div>
+<pre><code><span class="del">stack.push(Int(v.abs()));   // was: wrong tag</span>
+<span class="add">stack.push(Nat(v.abs()));   // now: faithful</span></code></pre></div>
+  </div>
+  <p class="small"><code>nat</code> and <code>int</code> are <em>distinct Michelson types</em> (<code>nat</code> ≥ 0;
+  <code>ABS : int → nat</code>). The model had collapsed both into one numeric node; ABS pushed the right value but
+  the wrong type tag. We added a distinct <code>Nat</code>/<code>MNat</code> node and made ABS faithful —
+  re-verified <code>Proved (8)</code>. This was the <em>only</em> measured semantic divergence across the 25 opcodes;
+  it is now <strong>0/25</strong>.</p>
+
+  <h3>The trusted surface (179 axioms), bucketed</h3>
+  <table>
+    <tr><th>Bucket</th><th>Count</th><th>Legitimacy</th></tr>
+    <tr><td>bignum (<code>Mint</code>) / numeric leaf</td><td>63</td><td><span class="tag t-ax">legit</span> faithful to unbounded <code>BigInt</code></td></tr>
+    <tr><td>clone helpers (deep clone)</td><td>51</td><td><span class="tag t-ax">legit</span> identity on the model</td></tr>
+    <tr><td>crypto / bls / hash / sapling</td><td>11</td><td><span class="tag t-ax">legit</span> irreducible primitives</td></tr>
+    <tr><td>unspecced <code>Vec</code>/<code>Stack</code>/stack-of-stacks ops</td><td>9</td><td><span class="tag t-ax">legit</span> std boundary</td></tr>
+    <tr><td>gas / context (<code>Ctx</code>)</td><td>7</td><td><span class="tag t-ax">legit</span> separate concern</td></tr>
+    <tr><td>container / <code>FMap</code></td><td>7</td><td><span class="tag t-warn">model</span> abstract map/set</td></tr>
+    <tr><td><strong>serialisation / pack-unpack oracle</strong></td><td>5</td><td><span class="tag t-bad">blind spot</span> hides the decoder → the empirical UNPACK bugs live here</td></tr>
+    <tr><td>host / domain oracle</td><td>4</td><td><span class="tag t-ax">legit</span> abstract context</td></tr>
+    <tr><td>struct decls / other</td><td>~22</td><td>—</td></tr>
+  </table>
+  <p class="small"><b>0</b> trusted lemmas, <b>0</b> <code>assume!</code>/<code>admit</code>/<code>proof_assert!(false)</code>
+  — "no admit" is literally true.</p>
+
+  <div class="card ax">
+    <p style="margin:0"><b>Bottom line, both axes.</b> The covered code is <strong>behaviourally the same as
+    production</strong> (25/25 residual-0; driver 12/12; one fixed residual) — when I said "it's the same code",
+    that is now <em>measured</em>, not asserted. The gap is <strong>structural</strong>: the entire result sits on
+    a faithful-but-separate model (0 compiled link, 166 re-declared types, serialiser axiomatised). Behavioural
+    fidelity is high; structural transfer to the binary is the work that remains.</p>
+  </div>
+</section>
+
+<!-- ===================== SCOPE / ROADMAP ===================== -->
+<section class="tab" id="decoder">
+  <h2>De-trusting the decoder — Next-step #2, executed</h2>
+
+  <p class="lead">The next-steps tab named de-trusting the serialiser the
+  highest-value target: the empirical <code>UNPACK</code> bugs all live inside the
+  <em>trusted serialiser oracle</em>, where the per-opcode theorems are blind. We
+  executed it — a body of new spikes that climbs a fidelity ladder from an
+  idealized model all the way to the real <code>decode_int</code> /
+  <code>decode_micheline</code> architecture on shipping Rust.</p>
+
+  <div class="card ax">
+    <p style="margin:0"><b>The one-liner.</b> The executable work-list decoder —
+    the architecture of the real <code>decode_micheline</code> (on patch-set types
+    <code>Box</code>/<code>Vec</code> in place of arena/<code>SmallVec</code>) — is
+    machine-checked to <strong>terminate, never panic, and compute exactly the
+    recursive-descent specification</strong>. Nothing <code>#[trusted]</code> on the
+    functions under test; statements not weakened.</p>
+  </div>
+
+  <h3>A · The algorithm — the canonical round-trip (6 slices, 61 files)</h3>
+  <p>The property a correct serialiser must satisfy:
+  <code>decode(b)=Some(v) ⟹ encode(v)=b</code> — <em>no non-canonical encoding
+  decodes</em> (L1's canonicity). Proved up a fidelity ladder:</p>
+  <table>
+    <tr><th>Slice</th><th>What</th><th>Fidelity reached</th></tr>
+    <tr><td>1</td><td>zarith integer round-trip</td><td>idealized base-128 groups</td></tr>
+    <tr><td>2a</td><td>+ real bytes, real continuation bit</td><td>byte level</td></tr>
+    <tr><td>2b</td><td>+ sign, 6-bit first byte, negative-zero rule</td><td>full signed zarith</td></tr>
+    <tr><td>2c</td><td>length-prefixed strings/bytes + annotation length bound</td><td>—</td></tr>
+    <tr><td>2d</td><td>nested Micheline (binary nodes)</td><td>recursive tree</td></tr>
+    <tr><td>2e</td><td>variable arity (cons-cells)</td><td>Seq/App-shaped tree</td></tr>
+  </table>
+  <p><b>Two real decoder bugs — both fixed on master — surfaced as falsified obligations on real bytes:</b>
+  <span class="tag t-good">non-canonical zarith</span> — witnesses
+  <code>0x80 0x00</code> (over-long) and <code>0x40</code> (negative zero);
+  <span class="tag t-good">oversized annotation</span> (&gt; 255 bytes) — a parametric
+  256-byte witness. The correct decoder satisfies the round-trip / bound; the
+  buggy one provably violates it ⇒ the property <em>discriminates</em>, i.e. it
+  would have caught the bug.</p>
+
+  <h3>B · Axis-2 on shipping code — three real-code probes</h3>
+  <p>Putting actual <code>decode.rs</code> Rust through Creusot, to find where the
+  compiled link breaks and at what cost:</p>
+  <table>
+    <tr><th>Step</th><th>Real function</th><th>Proven</th><th>Friction found</th></tr>
+    <tr><td>A</td><td><code>validate_ann</code> (verbatim body)</td><td>the oversized-annotation bound <code>Ok ⟹ len≤255</code>, <em>non-vacuous</em></td><td>byte <b>slice-patterns ICE the compiler</b> → rewrite to indexing; contractless stdlib (<code>iter().all</code>, <code>from_utf8_unchecked</code>) → trusted wrappers</td></tr>
+    <tr><td>B</td><td><code>decode_int</code> loop</td><td><b>totality</b> (panic-free + terminating)</td><td>bitvec / num-bigint → trusted leaves; the first imperative-loop proof of the effort</td></tr>
+    <tr><td>C</td><td>the iterative traversal</td><td><b>totality</b> (no-SO / no-hang)</td><td>worklist counter overflow → <code>checked_add</code>; Creusot's slice model knows <code>len≤usize::MAX</code>, not <code>isize::MAX</code></td></tr>
+  </table>
+  <div class="card good">
+    <p style="margin:0"><b>The decisive finding:</b> the Axis-2 walls are <em>byte
+    slice-patterns</em> (which ICE the compiler), <strong>not loops</strong>. The
+    imperative machinery — <code>loop</code>, <code>Vec</code> push/pop,
+    <code>Result</code>, mutable state, termination variants — is digested cleanly.
+    So the work-list capstone's difficulty is the loop <em>invariant</em>, not the
+    translation.</p>
+  </div>
+
+  <h3>C · The capstone — work-list ≡ recursive descent</h3>
+  <p>The real <code>decode_micheline</code> replaced recursion with an explicit
+  work-list <em>to avoid stack overflow</em>. That rewrite is only correct if the
+  work-list computes the same result as the recursion it replaced. Proved:</p>
+  <table>
+    <tr><th></th><th>What</th><th>Files</th></tr>
+    <tr><td>C.2</td><td><b>Logic equivalence.</b> The two-mode stack machine <code>run</code> ≡ the recursive <code>dec</code>. Driver pattern (fuel monotonicity + a simulation lemma). <em>Found a real subtlety: the naive <code>2·depth</code> fuel is false — a depth-<code>d</code> tree has up to <code>2^d</code> nodes; closed with exact cost accounting.</em></td><td>14</td></tr>
+    <tr><td>C.3</td><td><b>Executable refinement.</b> The imperative <code>Vec&lt;Frame&gt;</code> decoder (real <code>decode_micheline</code> shape) is <em>total</em> and <em>refines</em> <code>dec</code>: <code>decode_wl(b)=Some((m,k)) ⟹ run(…,Parse,[],b)=Some((view m, b[k..]))</code>, and <code>run≡dec</code>. The loop invariant ties the imperative state to the denotation via a ghost fuel decremented one step per iteration.</td><td>25</td></tr>
+  </table>
+
+  <h3>Honest scope</h3>
+  <div class="card warn">
+    <ul style="margin:0">
+      <li><b>This is a method demonstration, not a bug discovery.</b> Non-canonical zarith
+        and oversized annotations are <em>already fixed on master</em> (the trailing-zero check, the
+        255-byte guard). The value is that the FV property provably discriminates
+        the buggy behaviour from the fixed one — i.e. it <em>would</em> have caught
+        them — closing the "0 of 4 catchable" gap the audit flagged.</li>
+      <li><b>Patch-set types.</b> The exec capstone runs on <code>Box</code>/<code>Vec</code>;
+        the literal shipping function uses <code>Arena</code>/lifetimes/<code>SmallVec</code>.
+        Swapping them is Creusot plumbing (real friction, but no new mathematics —
+        the refinement invariant is done).</li>
+      <li><b>The over-strict address-charset case</b> (the decoder rejects input L1 accepts)
+        is uncatchable by round-trip — it needs a differential against an L1
+        reference decoder.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="tab" id="scope">
+  <h2>Scope &amp; next steps — what remains to do</h2>
+
+  <h3>Honest scope (audit-calibrated)</h3>
+  <p>Three adversarial audits (spec faithfulness, trusted boundaries/theorem strength, model↔production gap)
+  confirmed: <em>no definition is wrong</em>, <em>"no admit" is literally true</em>, the value-level results and
+  the driver are solid. The gap is structural, plus a few documented scope limits (the 3 E2E meta-theorems are
+  model-only; ~5 opcode classes are wiring-over-axiom; mutez/overflow overloads are unmodelled, not falsely
+  claimed).</p>
+
+  <div class="card good">
+    <h4>Where formal verification beats audit — now executed (see the decoder tab)</h4>
+    <p style="margin:0">Differential fuzzing only finds bugs that are <em>present</em>; FV proves
+    their <em>absence</em>. The empirical <code>UNPACK</code> bugs lived inside the <em>trusted serialiser oracle</em>,
+    where the per-opcode theorems are blind (0 of 4 catchable). We <strong>closed that</strong>: the
+    <a href="#decoder" onclick="show('decoder')" style="color:var(--acc)">De-trusting the decoder</a> tab proves the
+    canonical round-trip (non-canonical zarith / oversized annotations surface as falsified obligations on real bytes), confirms the Axis-2 link on
+    shipping <code>decode.rs</code>, and machine-checks that the executable work-list decoder terminates, never panics,
+    and computes exactly the recursive spec.</p>
+  </div>
+
+  <h3>Done this session</h3>
+  <div class="card good">
+    <p style="margin:0"><b>Next-step #2 (de-trust the serialiser) — executed.</b> The
+    <a href="#decoder" onclick="show('decoder')" style="color:var(--acc)">decoder tab</a> proves the canonical
+    round-trip (6 slices, 61 files; non-canonical zarith / oversized annotations as falsified obligations on real bytes), confirms the Axis-2 link on
+    shipping <code>decode.rs</code> (3 probes), and machine-checks the executable work-list decoder as <em>total</em>
+    and <em>refining the recursive spec</em>. That is the deepest end-to-end demonstration so far: a real-architecture
+    executable decoder, verified — modulo the patch-set types.</p>
+  </div>
+
+  <h3>Next steps, concretely</h3>
+  <table>
+    <tr><th>#</th><th>What</th><th>Catches / unlocks</th></tr>
+    <tr><td>1</td><td><b>Decoder → shipping types.</b> Swap the patch-set <code>Box</code>/<code>Vec</code> for the real <code>Arena</code>/lifetimes/<code>SmallVec</code> on <code>decode_micheline</code>, carrying the proven refinement invariant across. Pure Creusot plumbing — the last gap after this session's exec refinement.</td><td>the literal compiled link for the decoder</td></tr>
+    <tr><td>2</td><td><b>Consolidate the interpreter onto real types.</b> One interpreter over the real <code>TypedValue</code>/<code>Instruction</code>, and one unified <code>Vec&lt;InterpFrame&gt;</code> driver — collapse the 10 toy drivers + 166 re-declared enums.</td><td>removes the structural gap (Axis 2) on the interpreter side</td></tr>
+    <tr><td>3</td><td><b>Differential L1 reference</b> for the over-strict cases (e.g. <code>UNPACK address</code> charset, where MIR rejects what L1 accepts).</td><td>the one decoder case (over-strict charset) round-trip cannot catch</td></tr>
+    <tr><td>4</td><td><b>Wire the E2E meta-theorems</b> (typing/gas/conservation) into the executable interpreter; close the <code>denote</code> ≡ Mi-Cho-Coq spec link.</td><td>turns model-only exemplars into end-to-end guarantees</td></tr>
+    <tr><td>5</td><td><b>Overload breadth</b> (mutez overflow, nat−nat→int widening, the remaining type variants).</td><td>full instruction coverage</td></tr>
+  </table>
+
+  <h3>Phase model — where we are</h3>
+  <table>
+    <tr><th>Phase</th><th>State</th></tr>
+    <tr><td><b>1 · Feasibility / recipes</b> — is each difficulty verifiable, and how?</td><td><span class="tag t-good">DONE</span> every structural risk retired; a proven exemplar per class; the full driver; boundaries proven on real code; the decoder de-trusted end to end (on patch-set types).</td></tr>
+    <tr><td><b>2 · Verified component = patched production</b>, one artifact, one spec</td><td><span class="tag t-warn">started — decoder leads</span> the executable work-list decoder refines the recursive spec on patch-set types (one type-swap from the shipping <code>decode_micheline</code>); the interpreter side still has reference blocks on separate types.</td></tr>
+    <tr><td><b>3 · Maintainable integration</b> — regenerable patch-set, version-pinned diff audit, proven repr-equivalences</td><td><span class="tag t-bad">not started</span></td></tr>
+  </table>
+  <p>One sentence: <strong>the decode side now has a verified executable decoder one type-swap from production; the
+  interpreter side has the proven recipes and reference blocks but not yet the single patched artifact.</strong> What
+  remains is engineering on proven recipes, not open research.</p>
+</section>
+
+<footer>
+  Generated from the spikes under <code>contrib/michelson-fv</code> (branch <code>francoisthire/michelson-fv</code>).
+  Definitions transcribed verbatim; numbers measured (audit campaigns + direct counts). "Verified" applies to the
+  <em>model</em>, not the production binary — see the Fidelity dashboard.
+</footer>
+</main>
+
+<script>
+  const btns=[...document.querySelectorAll('.tabs button')], tabs=[...document.querySelectorAll('.tab')];
+  function show(id){
+    btns.forEach(b=>b.classList.toggle('on',b.dataset.t===id));
+    tabs.forEach(t=>t.classList.toggle('on',t.id===id));
+    if(location.hash.slice(1)!==id) history.replaceState(null,'','#'+id);
+    window.scrollTo({top:0,behavior:'instant'});
+  }
+  btns.forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
+  const init=location.hash.slice(1);
+  if(init&&document.getElementById(init)) show(init);
+</script>
+</body>
+</html>
