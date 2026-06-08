@@ -562,32 +562,32 @@ let rec precompute_aux order n st acc =
     Big_int_Z.big_int -> (delegate -> delegate -> bool) -> state -> delegate
     list * state **)
 
-let precompute_cycle r order st =
+let precompute_cycle b order st =
   precompute_aux order
     ((fun z -> if Big_int_Z.sign_big_int z <= 0 then 0
              else Big_int_Z.int_of_big_int z)
-      r)
+      b)
     st []
 
 (** val selected_of :
     Big_int_Z.big_int -> (delegate -> delegate -> bool) -> state -> delegate
     list **)
 
-let selected_of r order st =
-  fst (precompute_cycle r order st)
+let selected_of b order st =
+  fst (precompute_cycle b order st)
 
 (** val final_credits_of :
     Big_int_Z.big_int -> (delegate -> delegate -> bool) -> state -> state **)
 
-let final_credits_of r order st =
-  snd (precompute_cycle r order st)
+let final_credits_of b order st =
+  snd (precompute_cycle b order st)
 
 (** val baker_at :
     Big_int_Z.big_int -> delegate list -> Big_int_Z.big_int ->
     Big_int_Z.big_int -> delegate option **)
 
-let baker_at r selected level round_ =
-  let idx = Z.modulo (Z.add level (Z.mul shift_offset round_)) r in
+let baker_at b selected level round_ =
+  let idx = Z.modulo (Z.add level (Z.mul shift_offset round_)) b in
   nth_error selected
     ((fun z -> if Big_int_Z.sign_big_int z <= 0 then 0
              else Big_int_Z.int_of_big_int z)

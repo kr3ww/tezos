@@ -1,6 +1,24 @@
 # F-02 credit-upper-bound — consolidated bilan, P API, confidence argument
 
-**Status:** F-02 PARKED behind the empirical Hypothesis (fallback endorsed).
+> **⚠️ CORRECTION (cont. 100, 2026-06-04) — the confidence argument below is
+> WEAKENED: `at_most_one_near2S0` / `gate = 0` is FALSE under `max_stake_third`
+> alone.** Counterexample, verified on the real `tick` AND proto `tick_mtf`
+> from clean genesis (`Σc = 0`): the multi-cluster ladder
+> `(1,10,100,1000,10000,100000) ×5` (`D = 30`, `3·s_max ≤ S₀`) reaches
+> `c = 2.045·S₀` with two delegates at `c+s ≥ 2·S₀` (witness:
+> `notes/witness6b.v`, ladder `notes/skew_check.v`/`ladder.v`; ratio climbs
+> `1.47/1.67/1.85/2.05` over 3/4/5/6 strata). So the "5-layer + screens ⟹
+> gate=0" rows below (esp. table row 1) held only because the sweep space
+> excluded such clusters (the retired multiplicity bound did). The empirical
+> fallback for `D≥6` is therefore NOT sound under the per-delegate cap alone;
+> the correct precondition for `c<2·S₀` is reopened (the danger is multi-scale
+> equal-stake clusters, not multiplicity per se). Axiom-free results
+> (lower bound, `_at_D5`, periodicity, `optimal_le_S0`, `(D−1)·S₀`) stand.
+> See `../STATUS.md` Trust root + `SwrrSpec.v:72`.
+
+**Status:** F-02 PARKED behind the empirical Hypothesis (fallback endorsed,
+**but see the cont. 100 correction above** — the empirical basis is refuted
+under `max_stake_third` alone).
 This document is the single authoritative synthesis of every closure attempt
 (cont. 60–95), the modular P interface, and the confidence case for the fallback.
 For the proof-backed working map see `P_CHARACTERIZATION.md`; for the

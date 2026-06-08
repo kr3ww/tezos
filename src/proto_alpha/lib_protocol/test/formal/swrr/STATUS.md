@@ -13,6 +13,28 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**Live state — cont. 97 (2026-06-02). Spec `R`-definition corrected +
+orbit-periodicity strengthened to the reduced period.** Per the F-02
+design-doc author (Nemkovych, `SWRRSpec.tex` bib), the spec had conflated two
+objects under `R`. Corrected: the LaTeX now uses `B` = blocks-per-cycle
+(10800; the operational `mod B` shift, precompute length, P1/P4) and reserves
+`R` = **orbit period** = `S / gcd_i(s_i)` (new Notation "Orbit period" +
+Theorem P5 "Orbit periodicity"). New axiom-free Rocq theorem
+`orbit_periodic_at_reduced_period` (`theories/SwrrSpec.v`): from a clean valid
+entry, after `reduced_period st = total_stake / pgcd_stakes` ticks every credit
+returns to 0 — **STRENGTHENS** `orbit_periodic_at_total_stake` (period `S0`)
+since `R | S0` (equality iff coprime stakes, the generic mainnet case).
+`Print Assumptions` Closed; `Check` carries only `order` (no `R`, no F-02
+premise). cont. 98: the Rocq Section variable was RENAMED `R` -> `B`
+(blocks-per-cycle) for full symbol parity with the LaTeX; the orbit period is
+the derived function `reduced_period` (= LaTeX `R`). Build green, theorem still
+`Print Assumptions` Closed. NB cont. 97 also
+recorded (negative) that the pgcd reduction does NOT help close F-02: it is a
+scale-invariant WLOG normalisation (the `c/S0` ratio is unchanged), and the
+hard regime already has `gcd = 1`. 5 theories GREEN; F-02 still PARKED.
+Screen `notes/distinct_stake_ce.v` (distinct-stake `c+s` vs `S0`, real
+`tick`/`tick_mtf`) accompanies the colleague Q&A; untracked.
+
 **Live state — cont. 95 (2026-06-01). cont. 92 closed the amortised leads +
 corrected the proto ceiling; cont. 93 resolved directive lead #1 (cap-aware
 `H(D)`) NEGATIVE; cont. 94 resolved directive lead #2 (the MTF-recency opening,
@@ -198,7 +220,9 @@ feasibility (cross-horizon EDF consistency cited, not re-formalised); does NOT
 discharge the proto rule (max-deficit reaches `28>27` on `[1;1;1;8;8;8]`,
 S0=27), so neither closes nor weakens F-02. See `P_CHARACTERIZATION.md §7.2`.
 
-**Other proven theorems (axiom-free).** `orbit_periodic_at_total_stake` (F-06),
+**Other proven theorems (axiom-free).** `orbit_periodic_at_total_stake` (F-06)
++ `orbit_periodic_at_reduced_period` (cont. 97 — strengthens it to the reduced
+period `R = S0 / gcd_i(s_i)`, with `R | S0`; LaTeX Theorem P5),
 `nemkovych_structural_relation` (`c_i(n) = n·s_i − w_i·S0`), the M-drift
 substrate (`winner_within_max_stake_of_max`, `max_credit`,
 `credit_tick_le_max_plus_stake`, `loss_run_credit_growth`). `StaticInsufficiency.v`
@@ -220,9 +244,12 @@ Tier-3 6/6, Tier-4 1/3. Phase 7 lens-3 audit SETTLED (F-07/08/09 triaged). See
 
 Assumptions the conformance chain rests on:
 
-- **Cycle length**: R = 10800 blocks/cycle on mainnet `proto_alpha`. Spec
-  generalises to abstract R; the harness uses the live
-  `Constants_storage.blocks_per_cycle` value.
+- **Cycle length** (LaTeX `B`, Rocq Section `R`): 10800 blocks/cycle on
+  mainnet `proto_alpha`. Spec generalises to abstract `B`; the harness uses the
+  live `Constants_storage.blocks_per_cycle` value. (NB cont. 97: in the LaTeX,
+  `R` now denotes the orbit period `S / gcd_i(s_i)`, NOT the cycle length — see
+  Notation "Orbit period" + Theorem P5. cont. 98: the Rocq Section variable
+  spelling the cycle length was renamed `R` -> `B` to match.)
 - **Shift offset**: 3, hard-coded in proto (`swrr_sampler.ml:265`) and in
   spec (`SWRRSpec.tex` Notation 2.2 + Definition 3.4). Justified by
   Tenderbake's 2-confirmation finality (Remark 3.1).
@@ -238,20 +265,57 @@ Assumptions the conformance chain rests on:
   This spec does not re-axiomatise stake snapshotting.
 - **Z.t arithmetic**: proto uses `Z.t` (Zarith) for credits to avoid overflow;
   spec models credits as `Z` (Rocq integers); extraction targets Zarith.
-- **Stake-multiplicity bound** (`SWRRSpec.tex` Notation 2.5; replaces the
-  earlier `no_duplicate_stakes` precondition): at every cycle entry, for
-  every delegate `i`, `3 · mult(stake_i) · stake_i ≤ total_stake` where
-  `mult(s)` is the number of delegates holding stake `s`.  Equivalently:
-  each duplicate-stake group's total contribution is bounded by `S0/3`.
-  Implies `max_stake_third_bound` (set `mult = 1`).
-  The third threshold aligns with Tenderbake's BFT safety bound (no single
-  party ≥ 1/3 of the stake).  Mainnet satisfies it trivially (all 226
-  active bakingPowers distinct on TzKT ⟹ mult = 1 everywhere, reducing to
-  `3·stake ≤ S0`; top baker ~10% of `S0`).
-- **Max-stake third bound** (retained, `SWRRSpec.tex` Notation 2.6):
-  `3 · stake_i ≤ S0` for every `i`.  Implied by the multiplicity bound
-  but kept as a separate named hypothesis because the β/γ origin branches
-  close by direct invocation of this form (without needing multiplicity).
+- **Max-stake third bound** (the per-delegate stake precondition currently
+  carried by `is_valid_cycle_entry`; `SWRRSpec.tex` Notation "Max-stake third
+  bound", Rocq `max_stake_third_bound`): `3 · stake_i ≤ total_stake` for every
+  delegate `i`.  Aligns with Tenderbake's per-party BFT bound (no single party
+  ≥ 1/3); mainnet satisfies it (top baker ~10% of `S0`).
+- **⚠️ OPEN (cont. 100): `max_stake_third` per-delegate does NOT suffice for
+  `credit_upper_bound` (`c < 2·S0`).**  Counterexample, verified on the real
+  `tick` AND proto `tick_mtf` from clean genesis, `Σc = 0`: the multi-cluster
+  ladder `(1,10,100,1000,10000,100000) ×5` (`D = 30`, `S0 = 555 555`,
+  `3·s_max = 300 000 ≤ S0` ✓) reaches `max c = 2.045·S0` with TWO delegates at
+  `c + s ≥ 2·S0` — so `at_most_one_near2S0` (the F-02 hypothesis) and the
+  empirical `gate = 0` are FALSE under the per-delegate cap alone.  The ratio
+  climbs monotonically with the number of equal-stake strata
+  (`1.47 / 1.67 / 1.85 / 2.05` for 3/4/5/6 strata, crossing 2 at 6).
+  Consequence: the `stake_multiplicity_bound` retired 2026-05-27 was in fact
+  **load-bearing** for `c < 2·S0` (it excluded exactly these clusters); its
+  retirement, and the cont. 99 claim that the per-delegate cap suffices, are
+  unsound for this property.  But the multiplicity bound is itself
+  mis-shaped — it excludes the SAFE homogeneous case (`mult = D` ⟹
+  `3D·s ≤ D·s` impossible) where `|c|` stays small.  The dangerous regime is
+  **multiple equal-stake clusters at geometrically separated scales**, not
+  multiplicity per se nor a single party ≥ 1/3.  **The correct precondition
+  for `c < 2·S0` is therefore reopened** (neither `max_stake_third` nor the
+  multiplicity bound is right); see `notes/skew_check.v` + `notes/ladder.v`
+  for the screens.  Per-delegate `max_stake_third` remains the right
+  Tenderbake *safety* bound; it is just not sufficient for the *credit*
+  ceiling.  (`feedback_no_centralization_preconditions` still applies: any
+  reinstated condition must target multi-scale clusters, not penalise equal
+  stakes / homogeneity.)
+- **Characterization (cont. 102) — NO clean stake precondition for `c < 2·S0`;
+  the bound is governed by `H(D)`.**  Screens (`notes/charac.v`,
+  `charac2.v`, real `tick`): (i) homogeneous is always SAFE, `maxc/S0 =
+  (D−1)/D < 1`; (ii) the per-equal-class total is **non-predictive** —
+  `classtot/S0 = 0.9` identically for the safe `(1,10,100)×20` (`maxc=1.60`)
+  and the CE `(1,…,100000)×5` (`2.045`); (iii) **distinctness fails too** —
+  the distinct geometric ladder `(1,…,100000)×1` already reaches `1.334·S0`
+  (this **refutes** the earlier "distinct ⟹ `c+s ≤ S0`" claim, which was
+  over-generalised from staircase families; corrected in
+  `notes/distinct_stake_ce.v`).  The driver is the **number of geometric
+  stake-scales** (≈ `log(s_max/s_min)`), amplified by multiplicity, tracking
+  the harmonic `H(D) = Σ_{k≤D} 1/k` (Adler SPAA 2003).  `2·S0` is NOT a
+  ceiling — crossed at ~6 scales, keeps growing toward `H(D)·S0`.
+  **Recommendation (endorsed by the user): make FAIRNESS = the exact period
+  result** (`selected_count_exact_over_period`: `Selected_i^{[R]} = s_i/gcd`,
+  zero deviation, axiom-free, UNCONDITIONAL — holds for the CE, homogeneous,
+  everything), and DEMOTE `c < 2·S0` to a secondary smoothing bound
+  (unconditional ceiling `(D−1)·S0` banked / `H(D)·S0` portable; `≤2` on
+  mainnet-realistic distinct/few-scale inputs).  This dissolves the
+  precondition problem.  LaTeX reframed accordingly (cont. 102:
+  `§ Properties` math layer now states exact proportionality as *the*
+  fairness guarantee; `rem:discrepancy` carries the CE + `H(D)`).
 
 ## Architecture
 

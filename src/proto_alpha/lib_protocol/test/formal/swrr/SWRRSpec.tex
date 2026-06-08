@@ -38,7 +38,9 @@
 \newcommand{\stake}[1]{s_{#1}}
 \newcommand{\credit}[1]{c_{#1}}
 \newcommand{\totalstake}{S}
-\newcommand{\bpc}{R}                       % blocks per cycle (Nemkovych's R)
+\newcommand{\bpc}{B}                       % blocks per cycle = 10800 (operational; mod-shift, precompute length)
+\newcommand{\period}{R}                    % Nemkovych orbit period = S / gcd_i s_i
+\newcommand{\stakegcd}{\gcd_{i \in \Delegates} \stake{i}}  % pgcd of the stakes
 \newcommand{\Selected}{\mathit{selected}}
 \DeclareMathOperator*{\argmax}{arg\,max}
 \newcommand{\proto}{\texttt{proto\_alpha}}
@@ -133,6 +135,20 @@ $0, \dots, \bpc - 1$; for a level $\level$ within a cycle we write $\level
 \in \{0, 1, \dots, \bpc - 1\}$. Rounds are nonnegative integers; $\rd \in
 \mathbb{N}$. The constant $\shift$ is the per-round shift offset, justified
 in~\cref{rem:shift3}.
+\end{notation}
+
+\begin{notation}[Orbit period]
+\label{not:period}
+$\period \;\triangleq\; \dfrac{\totalstake}{\stakegcd}$ is the
+\emph{orbit period} of the credit lottery, where $\stakegcd$ is the
+greatest common divisor of the delegates' stakes.  Equivalently,
+$\period = \sum_{i \in \Delegates} \stake{i} / \stakegcd$ is the total
+of the \emph{reduced} (coprime) stakes $\stake{i}/\stakegcd$.  This is an
+intrinsic quantity of the credit dynamics, \emph{distinct} from the
+operational cycle length $\bpc$: it is the number of ticks after which a
+clean cycle returns to all-zero credits (\cref{thm:periodicity}).  In
+general $\period \neq \bpc$ on mainnet; the round-$0$ sequence of
+length $\bpc$ realises a prefix of the $\period$-periodic orbit.
 \end{notation}
 
 \begin{notation}[Selected sequence]
@@ -299,7 +315,11 @@ delegates with $\credit{} + \stake{} \ge 2\,\totalstake$ would each carry
 $\credit{} \ge \tfrac{5}{3}\,\totalstake$ (using \cref{not:max-stake-third}),
 and their sum exceeds what $\sum_d \credit{d} = 0$ together with
 $\credit{} > -\totalstake$ permits for fewer than six delegates.  For
-larger $D$ it is assumed.
+larger $D$ it is \emph{false} in general: it fails on multi-scale
+equal-stake clusters even under \cref{not:max-stake-third}
+(\cref{rem:discrepancy}).  It holds on mainnet-realistic inputs (distinct
+stakes, few scales), so the $2\,\totalstake$ ceiling is a conditional
+guarantee there; the unconditional ceiling is $H(D)\,\totalstake$.
 
 This condition is genuinely a property of the \emph{reachable} states, not
 a local one-step invariant.  It is not preserved by a single tick in
@@ -358,8 +378,109 @@ tick.
 \section{Properties}
 \label{sec:properties}
 
-The following four properties are proved against the operational semantics of
-\cref{sec:semantics}.
+SWRR's guarantees live on two layers.  The \emph{mathematical layer}
+(\cref{sec:prop-math}) describes the credit lottery over one full period
+$\period$ on a fixed stake vector; it is independent of the operational cycle
+length $\bpc$ and its guarantees are \emph{exact}.  The \emph{operational
+projection} (\cref{sec:prop-op}) reads off the round-$0$ baker sequence as the
+length-$\bpc$ prefix of that orbit; its guarantees carry the slack induced by
+truncating the orbit at $\bpc$.
+
+\subsection{Mathematical layer: one full period}
+\label{sec:prop-math}
+
+The fundamental object is the credit lottery (\cref{def:tick}) on a fixed
+stake vector.  Over one period it is exactly balanced, and this exactness is
+\emph{the} fairness guarantee of SWRR: \cref{cor:exact-prop} states that each
+delegate is selected in \emph{exact} proportion to its stake over a period,
+with zero deviation, \emph{unconditionally} (no stake precondition, any
+tie-break order).  The bounded short-term deviation of
+\cref{sec:prop-op}/\cref{rem:discrepancy} is a secondary smoothing guarantee
+layered on top.
+
+\begin{theorem}[P5: Orbit periodicity]
+\label{thm:periodicity}
+Fix a cycle entered from a \emph{clean} cycle entry (all inherited credits
+$\credit{i} = 0$).  Then after exactly $\period = \totalstake / \stakegcd$
+ticks (\cref{not:period}), every delegate $i$ has been selected exactly
+$\stake{i} / \stakegcd$ times and all credits return to zero:
+\[
+  \credit{i}^{[\period]} \;=\; 0
+  \qquad \text{for every } i \in \Delegates.
+\]
+Hence the credit dynamics are periodic with period $\period$.  Proven
+axiom-free in Rocq (\texttt{orbit\_periodic\_at\_reduced\_period}).
+\end{theorem}
+
+\begin{corollary}[Exact proportionality over a period]
+\label{cor:exact-prop}
+Over one full period the selection count is \emph{exactly} proportional to
+stake (zero deviation): writing $\Selected_i^{[\period]}$ for the number of
+selections of $i$ in the first $\period$ ticks from a clean entry,
+\[
+  \Selected_i^{[\period]} \;=\; \frac{\period \cdot \stake{i}}{\totalstake}
+  \;=\; \frac{\stake{i}}{\stakegcd}
+  \qquad \text{for every } i \in \Delegates.
+\]
+\end{corollary}
+
+\begin{remark}[On the period and its proof]
+\label{rem:periodicity}
+\Cref{thm:periodicity} is a free corollary of the lower half of
+\cref{lem:credit-bound}.  By the structural identity
+$\credit{i}^{[n]} = n\,\stake{i} - \kappa_i(n)\,\totalstake$
+(with $\kappa_i(n)$ the number of selections of $i$ in the first $n$
+ticks) at $n = \period$, and using $\period\,\stake{i} =
+(\stake{i}/\stakegcd)\,\totalstake$, we get
+$\credit{i}^{[\period]} = \totalstake\,(\stake{i}/\stakegcd - \kappa_i)$.
+The proven lower bound $\credit{i} > -\totalstake$ forces
+$\kappa_i \le \stake{i}/\stakegcd$; since
+$\sum_i \kappa_i = \period = \sum_i \stake{i}/\stakegcd$, every deficit
+is zero, so $\kappa_i = \stake{i}/\stakegcd$ and
+$\credit{i}^{[\period]} = 0$ (whence \cref{cor:exact-prop}).  The period
+$\period$ \emph{refines} the coarser $\totalstake$-period (as $\period \mid
+\totalstake$); the two coincide exactly when the stakes are coprime
+($\stakegcd = 1$), the generic mainnet case.  This holds independently of the
+operational cycle length $\bpc$ and of the tie-break order
+$\prec_{\Delegates}$.
+\end{remark}
+
+\begin{remark}[Short-term deviation is a secondary, non-unconditional bound]
+\label{rem:discrepancy}
+Away from period boundaries the deviation from perfect proportionality is
+carried by the bounded credit: via
+$\Selected_i^{[n]}\,\totalstake - n\,\stake{i} = -\,\credit{i}^{[n]}$ the
+prefix deviation equals $\credit{i}^{[n]} / \totalstake$.  This short-term
+bound is a one-sided \emph{discrepancy} bound of the greedy max-credit orbit,
+with a global (non-inductive) proof (balanced words / proportionate-fair
+scheduling), and it is \emph{not unconditional}.  A clean counterexample
+(verified on the real tick, $\sum_i \credit{i} = 0$) is the multi-scale
+cluster ladder $(1,10,100,1000,10000,100000)$ each repeated five times
+($D = 30$, with $3\,\stake{i} \le \totalstake$ for \emph{every} delegate),
+where one delegate reaches $\credit{} = 2.045\,\totalstake > 2\,\totalstake$.
+No simple stake precondition characterises the bound: the per-delegate cap
+(\cref{not:max-stake-third}) is too weak; a per-equal-class total bound is
+non-predictive (it equally rejects the \emph{safe} homogeneous case); and
+distinctness fails (a distinct geometric ladder already reaches
+$1.33\,\totalstake$).  The deviation grows with the number of geometric
+stake-scales, tracking the harmonic $H(D) = \sum_{k=1}^{D} 1/k$ of
+proportionate-fair scheduling~\cite{adler2003}: the \emph{unconditional}
+ceiling is $\credit{} < H(D)\,\totalstake$ (and the axiom-free
+$\credit{} < (D-1)\,\totalstake$), \emph{not} $2\,\totalstake$.  The classical
+$\credit{} < 2\,\totalstake$ holds on mainnet-realistic inputs (distinct
+stakes, few scales) and under the reachability condition of
+\cref{rem:credit-bound-reachable}, but is not a universal ceiling.  Fairness
+therefore rests on the \emph{exact} period result (\cref{cor:exact-prop}),
+which needs no precondition; the credit ceiling is a layered smoothing
+guarantee, unconditionally $H(D)\,\totalstake$.
+\end{remark}
+
+\subsection{Operational projection: the cycle of blocks}
+\label{sec:prop-op}
+
+The round-$0$ sequence $\Selected$ is the length-$\bpc$ prefix of the orbit of
+\cref{sec:prop-math} (\cref{def:precompute}); deeper rounds shift within it
+(\cref{def:lookup}).  The following hold for this projection.
 
 \begin{theorem}[P1: Proportionality]
 \label{thm:proportionality}
@@ -380,7 +501,10 @@ $|\credit{i}^{[\bpc]}| < 2\,\totalstake$, immediate from
 2\,\totalstake) \subset (-2\,\totalstake, 2\,\totalstake)$.  The
 clean-entry restriction is what holds the constant at $2$: from a general
 valid entry both the entry and exit credits range over $(-\totalstake,
-2\,\totalstake)$, and the bound degrades to $3$.
+2\,\totalstake)$, and the bound degrades to $3$.  Equivalently, the $\le 2$
+is the truncation slack of the exact period result (\cref{cor:exact-prop}):
+over a full period the deviation is $0$, and the length-$\bpc$ prefix inherits
+at most the credit-bound slack.
 \end{remark}
 
 \begin{theorem}[P2: Determinism]
@@ -448,6 +572,12 @@ Working note, 2025.
 N.~Astefanoaei, P.~Hong, J.~Lasalle, A.~Ranchal-Pedrosa, S.~Tucci-Piergiovanni.
 \emph{Tenderbake: A Solution to the Block-Finality Problem in Tezos}.
 Tezos Foundation, 2022.
+
+\bibitem{adler2003}
+M.~Adler, P.~Berenbrink, T.~Friedetzky, L.~A.~Goldberg, P.~W.~Goldberg,
+M.~Paterson.
+\emph{A Proportionate Fair Scheduling Rule with Good Worst-case Performance}.
+SPAA 2003.
 \end{thebibliography}
 
 \end{document}

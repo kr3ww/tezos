@@ -74,18 +74,43 @@ Definition max_stake_third_bound (st : state) : Prop :=
    boundary.  Under the relaxed [c < 2·S0] bound (DIVERGENCE_FINDINGS.md
    §F-02) the plain [max_stake_third_bound] suffices, so the definition
    was excised together with the bracket machinery and the
-   [no_duplicate_stakes]/F-01 layer. *)
+   [no_duplicate_stakes]/F-01 layer.
+
+   CORRECTION (cont. 100, 2026-06-04): the claim above that
+   [max_stake_third_bound] suffices for [c < 2·S0] is FALSE.  The
+   multi-cluster ladder [(1,10,100,1000,10000,100000) x5] (D=30,
+   3*s_max = 300000 <= S0 = 555555) reaches c = 2.045*S0 from a CLEAN entry
+   on the real [tick] AND proto [tick_mtf], with two delegates at
+   c+s >= 2*S0 — so [at_most_one_near2S0] (the F-02 premise of
+   [credit_upper_bound]) and the empirical gate=0 do NOT hold under the
+   per-delegate cap alone.  The retired multiplicity bound WAS load-bearing
+   for this property.  No axiom-free result is affected (lower bound,
+   [..._at_D5], periodicity, [optimal_le_S0], the (D-1)*S0 backstop all stand);
+   what is refuted is the empirical basis of the F-02 fallback for D>=6 under
+   [max_stake_third] alone.  The correct precondition for [c < 2*S0] is
+   reopened — the multiplicity bound is itself mis-shaped (it excludes the
+   SAFE homogeneous case).  Witness: notes/witness6b.v (delegate id 29,
+   stake 100000, credit 1136440); ladder notes/skew_check.v + notes/ladder.v;
+   STATUS.md Trust root. *)
 
 (* § 2.2 Cycle geometry.
 
-   In LaTeX:  R = blocks-per-cycle (10800 on mainnet);
+   In LaTeX (post-rename): B = blocks-per-cycle (10800 on mainnet);
               shift offset = 3 (Remark 3.1).
 
-   R is a section variable so the spec generalises across networks; the
-   conformance harness pins R to [Constants_storage.blocks_per_cycle]. *)
+   NOTE (LaTeX <-> Rocq notation).  Both sides now agree: B = blocks-per-cycle,
+   and R is reserved for the ORBIT PERIOD S/gcd_i(s_i) (LaTeX Notation
+   "Orbit period", Theorem P5).  This Rocq Section variable [B] is the LaTeX
+   [B] (blocks-per-cycle); the LaTeX [R] (orbit period) is the derived Rocq
+   function [reduced_period] (see [orbit_periodic_at_reduced_period] below) —
+   it must be a function of the state, not a Section constant, since it
+   depends on the stakes.
 
-Variable R : Z.
-Hypothesis R_pos : R > 0.
+   [B] is a section variable so the spec generalises across networks; the
+   conformance harness pins it to [Constants_storage.blocks_per_cycle]. *)
+
+Variable B : Z.
+Hypothesis B_pos : B > 0.
 
 Definition shift_offset : Z := 3.
 
@@ -176,7 +201,7 @@ Definition tick (st : state) : option (delegate * state) :=
       Some (winner, st'')
   end.
 
-(* Def 3.3 — Round-0 precomputation: iterate [tick] R times.
+(* Def 3.3 — Round-0 precomputation: iterate [tick] B times.
 
    The auxiliary recursion uses [nat] for fuel.  If [tick] ever returns
    [None] (impossible under [wf_state]), the accumulator is returned as-is. *)
@@ -193,7 +218,7 @@ Fixpoint precompute_aux (n : nat) (st : state) (acc : list delegate)
   end.
 
 Definition precompute_cycle (st : state) : list delegate * state :=
-  precompute_aux (Z.to_nat R) st [].
+  precompute_aux (Z.to_nat B) st [].
 
 (* The "Selected" function of LaTeX §2.3 is the first projection. *)
 Definition selected_of (st : state) : list delegate :=
@@ -205,11 +230,11 @@ Definition final_credits_of (st : state) : state :=
 
 (* § 3.2 — Deeper-round derivation (Def 3.4).
 
-   In LaTeX:  baker(ℓ, r) = Selected((ℓ + 3·r) mod R). *)
+   In LaTeX:  baker(ℓ, r) = Selected((ℓ + 3·r) mod B). *)
 
 Definition baker_at (selected : list delegate) (level round_ : Z)
     : option delegate :=
-  let idx := Z.modulo (level + shift_offset * round_) R in
+  let idx := Z.modulo (level + shift_offset * round_) B in
   nth_error selected (Z.to_nat idx).
 
 (* § 3.3 — Cross-cycle state (Def 3.5 — Cycle transition).
@@ -298,7 +323,7 @@ Inductive reachable_in_cycle (st_entry : state) : state -> Prop :=
    § 4 Properties (mirrors §sec:properties in SWRRSpec.tex)
    ========================================================================= *)
 
-(* Helper: |{ ℓ ∈ {0,…,R-1} : Selected(ℓ) = i }|, i.e. LaTeX's Selected_i. *)
+(* Helper: |{ ℓ ∈ {0,…,B-1} : Selected(ℓ) = i }|, i.e. LaTeX's Selected_i. *)
 Definition count_selected (selected : list delegate) (i : delegate) : Z :=
   Z.of_nat (count_occ Nat.eq_dec selected i).
 
@@ -312,7 +337,7 @@ Definition count_selected (selected : list delegate) (i : delegate) : Z :=
            identical inputs produce identical sequences.
 
    Rocq form: this property is structural — [precompute_cycle] is a pure
-   function of its arguments and the section variables (R, order).  We state
+   function of its arguments and the section variables (B, order).  We state
    it as the standard "same input ⇒ same output" extensional equality on
    the underlying state representation (no allowed shuffle: §2.4's ≺_𝒟 is
    abstract but FIXED for both invocations). *)
@@ -334,13 +359,13 @@ Qed.
    Auxiliary lemmas for P4 conservation.
 
    Proof outline:
-     (a) length (selected_of st) = Z.to_nat R           (length_selected_of)
+     (a) length (selected_of st) = Z.to_nat B           (length_selected_of)
      (b) every element of selected_of st is in (map d_id st)
                                                         (precompute_winners_in_ids)
      (c) summing count_occ over a NoDup list of ids that contains every
          occurrence in a smaller list gives the smaller list's length
                                                         (fold_count_eq_length)
-     (d) combine (a), (b), (c) and bridge Z.of_nat through Z.to_nat with R > 0.
+     (d) combine (a), (b), (c) and bridge Z.of_nat through Z.to_nat with B > 0.
 
    The chain depends on showing [tick] always succeeds under [wf_state]
    and preserves [wf_state] (so the induction in [precompute_aux_length]
@@ -545,7 +570,7 @@ Qed.
 Lemma length_selected_of :
   forall st,
   wf_state st ->
-  Z.of_nat (length (selected_of st)) = R.
+  Z.of_nat (length (selected_of st)) = B.
 Proof.
   intros st Hwf. unfold selected_of, precompute_cycle.
   rewrite (precompute_aux_length _ st [] Hwf). simpl Nat.add.
@@ -720,13 +745,13 @@ Qed.
 
 (* Theorem 4.4 — P4: Conservation.
 
-   LaTeX:  Σ_{i ∈ D} Selected_i = R. *)
+   LaTeX:  Σ_{i ∈ D} Selected_i = B. *)
 Theorem P4_conservation :
   forall st,
   wf_state st ->
   credit_bound_inv st ->
   fold_left (fun acc d => acc + count_selected (selected_of st) (d_id d)) st 0
-    = R.
+    = B.
 Proof.
   intros st Hwf _.
   rewrite fold_count_via_d_id.
@@ -820,7 +845,7 @@ Qed.
 
 Lemma selected_of_winners_at : forall st,
   wf_state st ->
-  selected_of st = winners_at (Z.to_nat R) st.
+  selected_of st = winners_at (Z.to_nat B) st.
 Proof.
   intros st Hwf.
   unfold selected_of, precompute_cycle.
@@ -3440,13 +3465,13 @@ Qed.
 (* Theorem 4.1 — P1: Proportionality (bound ≤ 2·S under a CLEAN
    cycle entry — all inherited credits 0).
 
-   LaTeX: |Selected_i − R · s_i / S| ≤ 2.
+   LaTeX: |Selected_i − B · s_i / S| ≤ 2.
 
    Proof: [nemkovych_structural_relation] gives
-     count · S − R · s_i = c_i(entry) − c_i(state_at_step R).
-   On a clean entry c_i(entry) = 0, so this equals − c_i(R); the new
-   asymmetric [credit_bound] bounds c_i(R) ∈ (−S, 2·S) ⊂ (−2·S, 2·S),
-   hence |count · S − R · s_i| < 2·S.  (Over a general valid entry the
+     count · S − B · s_i = c_i(entry) − c_i(state_at_step B).
+   On a clean entry c_i(entry) = 0, so this equals − c_i(B); the new
+   asymmetric [credit_bound] bounds c_i(B) ∈ (−S, 2·S) ⊂ (−2·S, 2·S),
+   hence |count · S − B · s_i| < 2·S.  (Over a general valid entry the
    asymmetric bound only yields ≤ 3·S — see DIVERGENCE_FINDINGS.md
    §F-02 and SWRRSpec.tex thm:proportionality.) *)
 Theorem P1_proportionality :
@@ -3456,24 +3481,24 @@ Theorem P1_proportionality :
   forall i,
   In i (map d_id st_entry) ->
   Z.abs (count_selected (selected_of st_entry) i * total_stake st_entry
-         - R * lookup_stake st_entry i)
+         - B * lookup_stake st_entry i)
     <= 2 * total_stake st_entry.
 Proof.
   intros st_entry Hentry Hclean i Hi.
   pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
-  pose proof R_pos as HR_pos.
+  pose proof B_pos as HB_pos.
   apply in_map_iff in Hi.
   destruct Hi as [d_e [Hd_e_id Hd_e_in]].
   rewrite (lookup_stake_eq _ _ _ Hwf Hd_e_in Hd_e_id).
   rewrite (selected_of_winners_at _ Hwf).
   unfold count_selected.
-  pose proof (nemkovych_structural_relation (Z.to_nat R) st_entry i Hwf) as Hnem.
-  assert (HnR : Z.of_nat (Z.to_nat R) = R) by (rewrite Z2Nat.id; lia).
+  pose proof (nemkovych_structural_relation (Z.to_nat B) st_entry i Hwf) as Hnem.
+  assert (HnR : Z.of_nat (Z.to_nat B) = B) by (rewrite Z2Nat.id; lia).
   rewrite HnR in Hnem.
   rewrite (lookup_credit_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
   rewrite (Hclean d_e Hd_e_in) in Hnem.
   rewrite (lookup_stake_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
-  set (st_R := state_at_step (Z.to_nat R) st_entry) in *.
+  set (st_R := state_at_step (Z.to_nat B) st_entry) in *.
   assert (Hwf_R : wf_state st_R) by (apply state_at_step_preserves_wf; auto).
   assert (Hi_in_R : In i (map d_id st_R)).
   { unfold st_R. rewrite state_at_step_preserves_d_ids; auto.
@@ -3482,7 +3507,7 @@ Proof.
   destruct Hi_in_R as [d_R [Hd_R_id Hd_R_in]].
   rewrite (lookup_credit_eq _ _ _ Hwf_R Hd_R_in Hd_R_id) in Hnem.
   pose proof (credit_bound _ _ Hentry (reach_self _)) as Hb_entry.
-  pose proof (state_at_step_reachable_in_cycle (Z.to_nat R) st_entry Hwf) as Hreach_R.
+  pose proof (state_at_step_reachable_in_cycle (Z.to_nat B) st_entry Hwf) as Hreach_R.
   fold st_R in Hreach_R.
   pose proof (credit_bound _ _ Hentry Hreach_R) as Hb_R.
   unfold credit_bound_inv in Hb_entry, Hb_R.
@@ -3761,6 +3786,250 @@ Proof.
   rewrite Hz. ring.
 Qed.
 
+(* =========================================================================
+   ORBIT PERIODICITY AT THE REDUCED PERIOD  R = S0 / gcd_i s_i  (LaTeX P5).
+
+   Strengthens [orbit_periodic_at_total_stake] (period S0) to the REDUCED
+   period [reduced_period st] = total_stake st / gcd(stakes).  Since g | S0,
+   we have R | S0, so this refines the coarser S0-period; the two coincide
+   when the stakes are coprime (g = 1, the generic mainnet case).
+
+   NOTE on notation (LaTeX <-> Rocq).  Both sides agree: B = blocks-per-cycle
+   (the Section variable [B]) and R = orbit period = S / gcd_i s_i (LaTeX
+   Notation "Orbit period").  The orbit period is the derived function
+   [reduced_period] below (= LaTeX R).  The period must be a function of the
+   state (it depends on the stakes), not a Section constant.
+
+   Proof: a free corollary of the proven [credit_lower_bound], exactly as for
+   the S0-period — c_i(R) = R*s_i - k_i*S0 = S0*(s_i/g - k_i) is a multiple of
+   S0, > -S0 by the lower bound (hence >= 0), and sums to 0; so each = 0.
+   ========================================================================= *)
+
+Definition pgcd_stakes (st : state) : Z :=
+  fold_right (fun d g => Z.gcd (d_stake d) g) 0 st.
+
+Definition reduced_period (st : state) : Z :=
+  total_stake st / pgcd_stakes st.
+
+(* g divides every stake in the list. *)
+Lemma pgcd_divides_stake : forall st d,
+  In d st -> (pgcd_stakes st | d_stake d).
+Proof.
+  induction st as [|d0 st' IH]; intros d Hin; [inversion Hin|].
+  cbn [pgcd_stakes]. destruct Hin as [->|Hin].
+  - apply Z.gcd_divide_l.
+  - apply (Z.divide_trans _ (pgcd_stakes st')); [apply Z.gcd_divide_r|].
+    apply IH; exact Hin.
+Qed.
+
+(* g divides the total stake. *)
+Lemma pgcd_divides_total : forall st, (pgcd_stakes st | total_stake st).
+Proof.
+  induction st as [|d st' IH].
+  - rewrite total_stake_nil. apply Z.divide_0_r.
+  - rewrite total_stake_cons. cbn [pgcd_stakes].
+    apply Z.divide_add_r; [apply Z.gcd_divide_l|].
+    apply (Z.divide_trans _ (pgcd_stakes st')); [apply Z.gcd_divide_r|exact IH].
+Qed.
+
+Lemma pgcd_stakes_nonneg : forall st, 0 <= pgcd_stakes st.
+Proof.
+  induction st as [|d st' IH]; [cbn; lia|].
+  cbn [pgcd_stakes]. apply Z.gcd_nonneg.
+Qed.
+
+Lemma pgcd_stakes_pos : forall st, total_stake st > 0 -> pgcd_stakes st > 0.
+Proof.
+  intros st Hpos. pose proof (pgcd_stakes_nonneg st) as Hnn.
+  destruct (pgcd_divides_total st) as [q Hq].
+  destruct (Z.eq_dec (pgcd_stakes st) 0) as [Hz|Hnz].
+  - rewrite Hz, Z.mul_0_r in Hq. lia.
+  - lia.
+Qed.
+
+Lemma reduced_period_pos : forall st, total_stake st > 0 -> reduced_period st > 0.
+Proof.
+  intros st Hpos. pose proof (pgcd_stakes_pos st Hpos) as Hg.
+  destruct (pgcd_divides_total st) as [qS HqS].
+  unfold reduced_period. rewrite HqS, (Z.div_mul qS (pgcd_stakes st)) by lia.
+  nia.
+Qed.
+
+(* Key rearrangement: (S0/g)*s_i = S0*(s_i/g), using g | s_i and g | S0. *)
+Lemma reduced_period_times_stake : forall st d,
+  total_stake st > 0 -> In d st ->
+  reduced_period st * d_stake d = total_stake st * (d_stake d / pgcd_stakes st).
+Proof.
+  intros st d Hpos Hin.
+  pose proof (pgcd_stakes_pos st Hpos) as Hg.
+  destruct (pgcd_divides_total st) as [qS HqS].
+  destruct (pgcd_divides_stake st d Hin) as [qd Hqd].
+  unfold reduced_period. rewrite HqS, Hqd.
+  rewrite (Z.div_mul qS (pgcd_stakes st)) by lia.
+  rewrite (Z.div_mul qd (pgcd_stakes st)) by lia.
+  ring.
+Qed.
+
+(* Sum commutes with division by g when g divides every summand. *)
+Lemma sum_div_distrib : forall g L,
+  g > 0 -> (forall d, In d L -> (g | d_stake d)) ->
+  fold_right (fun d acc => d_stake d / g + acc) 0 L
+  = (fold_right (fun d acc => d_stake d + acc) 0 L) / g.
+Proof.
+  intros g L Hg. induction L as [|d L' IH]; intros Hdiv.
+  - cbn. reflexivity.
+  - cbn [fold_right].
+    rewrite IH by (intros d0 Hd0; apply Hdiv; right; exact Hd0).
+    destruct (Hdiv d (or_introl eq_refl)) as [q Hq].
+    rewrite Hq, (Z.div_mul q g) by lia.
+    rewrite (Z.div_add_l q g (fold_right (fun d0 acc => d_stake d0 + acc) 0 L'))
+      by lia.
+    reflexivity.
+Qed.
+
+(* deficit_sum for a general per-delegate value [q] (deficit_sum is hardcoded
+   to [d_stake]; here we need it for [d_stake d / g]). *)
+Lemma gen_deficit_sum :
+  forall (q : delegate_state -> Z) (W : list delegate) (st : state),
+  fold_right (fun d acc =>
+    (q d - Z.of_nat (count_occ Nat.eq_dec W (d_id d))) + acc) 0 st
+  = fold_right (fun d acc => q d + acc) 0 st
+    - Z.of_nat (fold_right (fun d acc =>
+        (count_occ Nat.eq_dec W (d_id d) + acc)%nat) 0%nat st).
+Proof.
+  intros q W st. induction st as [|d st' IH]; [cbn; lia|].
+  cbn [fold_right]. rewrite IH, Nat2Z.inj_add. lia.
+Qed.
+
+Theorem orbit_periodic_at_reduced_period :
+  forall st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  forall i,
+  In i (map d_id st_entry) ->
+  lookup_credit
+    (state_at_step (Z.to_nat (reduced_period st_entry)) st_entry) i = 0.
+Proof.
+  intros st_entry Hentry Hclean.
+  pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
+  assert (Hnd : NoDup (map d_id st_entry))
+    by (destruct Hwf as [_ [H _]]; exact H).
+  assert (Htot_pos : total_stake st_entry > 0)
+    by (destruct Hwf as [_ [_ H]]; exact H).
+  pose proof (pgcd_stakes_pos st_entry Htot_pos) as Hg.
+  remember (total_stake st_entry) as S0 eqn:HS0def.
+  remember (reduced_period st_entry) as Rr eqn:HRrdef.
+  remember (Z.to_nat Rr) as Rn eqn:HRndef.
+  assert (HRr_pos : Rr > 0)
+    by (rewrite HRrdef; apply reduced_period_pos; lia).
+  assert (HRn : Z.of_nat Rn = Rr)
+    by (rewrite HRndef, Z2Nat.id by lia; reflexivity).
+  (* (1) per-delegate credit identity at the reduced period. *)
+  assert (Hcred : forall d, In d st_entry ->
+            lookup_credit (state_at_step Rn st_entry) (d_id d)
+            = S0 * (d_stake d / pgcd_stakes st_entry
+                    - Z.of_nat (count_occ Nat.eq_dec
+                                  (winners_at Rn st_entry) (d_id d)))).
+  { intros d Hd.
+    pose proof (nemkovych_structural_relation Rn st_entry (d_id d) Hwf) as Hnem.
+    rewrite (lookup_credit_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+    rewrite (Hclean d Hd) in Hnem.
+    rewrite (lookup_stake_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+    rewrite HRn, <- HS0def in Hnem.
+    pose proof (reduced_period_times_stake st_entry d ltac:(lia) Hd) as Hrt.
+    rewrite <- HRrdef, <- HS0def in Hrt.
+    rewrite Hnem, Hrt. ring. }
+  (* (2) every deficit s_i/g - k_i is nonnegative, via the lower bound. *)
+  assert (Hnn : Forall (fun d => 0 <= d_stake d / pgcd_stakes st_entry
+                  - Z.of_nat (count_occ Nat.eq_dec
+                       (winners_at Rn st_entry) (d_id d))) st_entry).
+  { apply Forall_forall. intros d Hd.
+    assert (Hin_R : In (d_id d) (map d_id (state_at_step Rn st_entry))).
+    { rewrite (state_at_step_preserves_d_ids Rn st_entry Hwf).
+      apply in_map; exact Hd. }
+    apply in_map_iff in Hin_R. destruct Hin_R as [dR [HdR_id HdR_in]].
+    assert (Hwf_R : wf_state (state_at_step Rn st_entry))
+      by (apply state_at_step_preserves_wf; exact Hwf).
+    pose proof (credit_lower_bound _
+                  (state_at_step_valid Rn st_entry Hentry)) as Hlow.
+    rewrite Forall_forall in Hlow.
+    pose proof (Hlow dR HdR_in) as HdR_low.
+    rewrite (state_at_step_preserves_total_stake Rn st_entry Hwf) in HdR_low.
+    rewrite <- HS0def in HdR_low.
+    rewrite <- (lookup_credit_eq _ _ _ Hwf_R HdR_in eq_refl) in HdR_low.
+    rewrite HdR_id, (Hcred d Hd) in HdR_low.
+    nia. }
+  (* (3) the deficit total is zero (Σ s_i/g = R = Σ wins). *)
+  assert (Hsum0 : fold_right (fun d acc =>
+            (d_stake d / pgcd_stakes st_entry
+             - Z.of_nat (count_occ Nat.eq_dec
+                 (winners_at Rn st_entry) (d_id d))) + acc) 0 st_entry = 0).
+  { rewrite (gen_deficit_sum (fun d => d_stake d / pgcd_stakes st_entry)
+               (winners_at Rn st_entry) st_entry).
+    rewrite (sum_div_distrib (pgcd_stakes st_entry) st_entry Hg
+               (fun d Hd => pgcd_divides_stake st_entry d Hd)).
+    rewrite <- total_stake_as_fold_right.
+    rewrite (wincount_sum_eq_length st_entry (winners_at Rn st_entry) Hnd
+               (fun a Ha => winners_at_in_ids Rn st_entry a Hwf Ha)).
+    rewrite (winners_at_length Rn st_entry Hwf).
+    replace (total_stake st_entry / pgcd_stakes st_entry) with Rr
+      by (rewrite HRrdef; unfold reduced_period; reflexivity).
+    rewrite HRn. lia. }
+  (* (4) hence each deficit is zero; (5) conclude credit = 0. *)
+  pose proof (forall_nonneg_sum_zero
+                (fun d => d_stake d / pgcd_stakes st_entry
+                   - Z.of_nat (count_occ Nat.eq_dec
+                       (winners_at Rn st_entry) (d_id d)))
+                st_entry Hnn Hsum0) as Hzero.
+  rewrite Forall_forall in Hzero.
+  intros i Hi.
+  apply in_map_iff in Hi. destruct Hi as [d [Hd_id Hd_in]]. subst i.
+  rewrite (Hcred d Hd_in).
+  pose proof (Hzero d Hd_in) as Hz. cbn beta in Hz.
+  rewrite Hz. ring.
+Qed.
+
+(* C1 — exact proportionality over one period (LaTeX Corollary cor:exact-prop).
+   Over a full period R = S0/gcd the selection count of i is EXACTLY s_i/gcd
+   (deviation 0).  Direct corollary of [orbit_periodic_at_reduced_period]
+   (credit returns to 0) + Nemkovych + the [reduced_period_times_stake]
+   rearrangement: from c_i(R) = 0 = R*s_i - k_i*S0 and R*s_i = S0*(s_i/gcd),
+   cancel S0 > 0 to get k_i = s_i/gcd. *)
+Corollary selected_count_exact_over_period :
+  forall st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  forall d, In d st_entry ->
+  Z.of_nat (count_occ Nat.eq_dec
+              (winners_at (Z.to_nat (reduced_period st_entry)) st_entry) (d_id d))
+  = d_stake d / pgcd_stakes st_entry.
+Proof.
+  intros st_entry Hentry Hclean d Hd.
+  pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
+  assert (Htot_pos : total_stake st_entry > 0)
+    by (destruct Hwf as [_ [_ H]]; exact H).
+  pose proof (orbit_periodic_at_reduced_period st_entry Hentry Hclean (d_id d)
+                (in_map d_id st_entry d Hd)) as Hzero.
+  pose proof (nemkovych_structural_relation
+                (Z.to_nat (reduced_period st_entry)) st_entry (d_id d) Hwf) as Hnem.
+  rewrite (lookup_credit_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+  rewrite (Hclean d Hd) in Hnem.
+  rewrite (lookup_stake_eq _ _ _ Hwf Hd eq_refl) in Hnem.
+  rewrite Hzero in Hnem.
+  assert (HRn : Z.of_nat (Z.to_nat (reduced_period st_entry))
+                = reduced_period st_entry).
+  { pose proof (reduced_period_pos st_entry Htot_pos) as Hp.
+    rewrite Z2Nat.id by lia. reflexivity. }
+  rewrite HRn in Hnem.
+  rewrite (reduced_period_times_stake st_entry d Htot_pos Hd) in Hnem.
+  assert (Hq : total_stake st_entry
+                 * (d_stake d / pgcd_stakes st_entry
+                    - Z.of_nat (count_occ Nat.eq_dec
+                        (winners_at (Z.to_nat (reduced_period st_entry)) st_entry)
+                        (d_id d))) = 0) by nia.
+  apply Zmult_integral in Hq. destruct Hq as [H|H]; lia.
+Qed.
+
 (* === Reachability hypothesis: no consecutive selection of the same
    delegate ===
 
@@ -3802,14 +4071,14 @@ Hypothesis no_consecutive_repeats :
   forall st_entry,
   is_valid_cycle_entry st_entry ->
   forall level i,
-  0 <= level <= R - 2 ->
+  0 <= level <= B - 2 ->
   nth_error (selected_of st_entry) (Z.to_nat level) = Some i ->
   nth_error (selected_of st_entry) (Z.to_nat (level + 1)) = Some i ->
   False.
 
 (* Theorem 4.3 — P3: Temporal dispersion.
 
-   LaTeX: ∀ ℓ ∈ {0, …, R - 2}, if Selected(ℓ) = Selected(ℓ + 1) = i,
+   LaTeX: ∀ ℓ ∈ {0, …, B - 2}, if Selected(ℓ) = Selected(ℓ + 1) = i,
    then s_i ≥ S/3.
 
    Proof: under [max_stake_third_bound] (carried by
@@ -3821,7 +4090,7 @@ Theorem P3_dispersion :
   forall st_entry,
   is_valid_cycle_entry st_entry ->
   forall level i,
-  0 <= level <= R - 2 ->
+  0 <= level <= B - 2 ->
   nth_error (selected_of st_entry) (Z.to_nat level) = Some i ->
   nth_error (selected_of st_entry) (Z.to_nat (level + 1)) = Some i ->
   3 * lookup_stake st_entry i >= total_stake st_entry.

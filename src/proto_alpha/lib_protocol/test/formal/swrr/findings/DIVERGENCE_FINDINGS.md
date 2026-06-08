@@ -193,6 +193,33 @@ construction, an abstraction-boundary gap.
 
 ### F-02 — Credit bound — proven lower + 2·S0 upper, derived from a single-state `at_most_one_near2S0` hypothesis (abstract order)
 
+> **⚠️ CORRECTION (cont. 100, 2026-06-04).** The empirical basis of the
+> `at_most_one_near2S0` hypothesis below (the "gate = 0 / max|c|/S0 ≈ 0.90 on
+> mainnet + sweeps" evidence) is REFUTED under `max_stake_third` alone. CE,
+> verified on the real `tick` AND proto `tick_mtf` from clean genesis,
+> `Σc = 0`: the multi-cluster ladder `(1,10,100,1000,10000,100000) ×5`
+> (`D = 30`, `3·s_max = 300000 ≤ S0 = 555555`) reaches `c = 2.045·S0` with TWO
+> delegates at `c+s ≥ 2·S0` (witness `notes/witness6b.v`: id 29, stake 100000,
+> c = 1136440; ladder `notes/skew_check.v`/`ladder.v`, ratio 1.47/1.67/1.85/2.05
+> for 3/4/5/6 strata). So `at_most_one_near2S0` (hence `credit_upper_bound`
+> `c<2·S0`) does NOT hold under the per-delegate cap alone — it needs the
+> multiplicity-style condition retired 2026-05-27, which was load-bearing.
+> The correct precondition is reopened (danger = multi-scale equal-stake
+> clusters; the multiplicity bound is itself mis-shaped — it excludes the safe
+> homogeneous case). The `D≤5` unconditional result, the lower bound, and all
+> axiom-free theorems are unaffected. See `../STATUS.md` Trust root +
+> `SwrrSpec.v:72`.
+>
+> **Characterization (cont. 102):** NO simple stake precondition separates
+> safe from unsafe (`notes/charac.v`/`charac2.v`): per-delegate cap too weak;
+> per-class total non-predictive (`classtot/S0=0.9` for both safe `(1,10,100)×20`
+> and the CE); distinctness fails (distinct geometric ladder reaches `1.334·S0`).
+> The credit ceiling grows with the number of geometric stake-scales, tracking
+> `H(D)` (Adler SPAA 2003); `2·S0` is not a ceiling. **Resolution: FAIRNESS =
+> the exact period result** (`selected_count_exact_over_period`, unconditional,
+> axiom-free); `c<2·S0` demoted to a secondary smoothing bound (unconditional
+> `(D−1)·S0` / `H(D)·S0`). LaTeX reframed (cont. 102).
+
 **Status as of 2026-05-27 (spec rewrite)**: `credit_bound` in
 `theories/SwrrSpec.v` is no longer a single research-grade Hypothesis.
 It is now an assembly of:
