@@ -1,10 +1,11 @@
+# check=skip=InvalidDefaultArgInFrom,SecretsUsedInArgOrEnv
 ARG BASE_IMAGE
 ARG BASE_IMAGE_VERSION
 ARG RUST_TOOLCHAIN_IMAGE_NAME
 ARG RUST_TOOLCHAIN_IMAGE_TAG
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as without-evm-artifacts
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} AS without-evm-artifacts
 # use alpine /bin/ash and set pipefail.
 # see https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#run
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
@@ -132,7 +133,7 @@ RUN --network=host \
 
 # We move the EVM kernel in the final image in a dedicated stage to parallelize
 # the two builder stages.
-FROM without-evm-artifacts as with-evm-artifacts
+FROM without-evm-artifacts AS with-evm-artifacts
 COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/evm_installer.wasm evm_kernel
 COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/_evm_installer_preimages/ evm_kernel/_evm_installer_preimages
 COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/evm_benchmark_kernel.wasm evm_kernel
