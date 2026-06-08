@@ -2976,11 +2976,14 @@ let test_kernel_upgrade_evm_to_evm =
     gen_test_kernel_upgrade ~installee:Constant.WASM.evm_kernel protocol
   in
   (* We ensure the upgrade went well by checking if the kernel still
-     produces blocks. *)
+     produces blocks. The rollup node follows finalized heads by default,
+     so [gen_test_kernel_upgrade]'s [next_rollup_node_level] bakes three L1
+     blocks per call; the sequencer produces a catch-up block per finalized
+     level, raising the post-upgrade block level accordingly. *)
   check_block_progression
     ~produce_block
     ~block_number:(block_number_generic mode ~sc_rollup_node)
-    ~expected_block_level:5
+    ~expected_block_level:14
 
 let test_kernel_upgrade_wrong_key =
   Protocol.register_test
@@ -3106,10 +3109,13 @@ let test_kernel_upgrade_failing_migration =
      kernel still produces blocks since it has booted back to the previous,
      original kernel. *)
   let*@ _ = produce_block () in
+  (* See [test_kernel_upgrade_evm_to_evm]: the finalized-head default makes
+     [gen_test_kernel_upgrade] bake three L1 blocks per [next_rollup_node_level],
+     so the sequencer catches up with more blocks and the level is higher. *)
   check_block_progression
     ~produce_block
     ~block_number:(block_number_generic mode ~sc_rollup_node)
-    ~expected_block_level:6
+    ~expected_block_level:17
 
 let test_kernel_upgrade_via_governance =
   Protocol.register_test
@@ -5186,7 +5192,13 @@ let test_kernel_upgrade_delay =
     ~title:"Upgrade after a delay when activation timestamp is in the future"
   @@ fun protocol ->
   let timestamp = Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z")) in
-  let activation_timestamp = "2020-01-01T00:00:10Z" in
+  (* The rollup node follows finalized heads by default, so in proxy mode
+     [produce_block] (and [gen_test_kernel_upgrade]'s [next_rollup_node_level])
+     bake three L1 blocks each; with [minimal_block_delay = 1s] the chain
+     advances ~3x faster than before. Push the activation timestamp out so it
+     is not crossed during [gen_test_kernel_upgrade] (which reaches ~level 16)
+     but is reached by the blocks produced below (~level 31). *)
+  let activation_timestamp = "2020-01-01T00:00:24Z" in
   (* It shoulnd't be upgrade in a single block, which {!gen_test_kernel_upgrade}
      expect. *)
   let* sc_rollup_node, _node, _client, _evm_node, _, _root_hash, produce_block =
