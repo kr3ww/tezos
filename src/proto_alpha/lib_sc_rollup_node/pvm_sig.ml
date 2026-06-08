@@ -98,20 +98,69 @@ module type MUTABLE_STATE_S = sig
   end
 end
 
-(** Desired module type of a PVM from the L2 node's perspective *)
+(** Node-supplied inputs for refutation proof production.
+
+    This is exactly what the protocol's
+    {!Sc_rollup.Proof.PVM_with_context_and_state} requires *except* the
+    protocol PVM module itself, the evaluation [state] and the [context]
+    (which the plugin owns).  Passing these as a separate module lets the
+    plugin keep [state] and the protocol PVM module private:
+    they never escape to the L2 node. *)
+module type REFUTATION_INPUT = sig
+  val reveal : Sc_rollup_reveal_hash.t -> string option Lwt.t
+
+  module Inbox_with_history : sig
+    val inbox : Sc_rollup.Inbox.history_proof
+
+    val get_history :
+      Sc_rollup.Inbox.Hash.t -> Sc_rollup.Inbox.history_proof option Lwt.t
+
+    val get_payloads_history :
+      Sc_rollup.Inbox_merkelized_payload_hashes.Hash.t ->
+      Sc_rollup.Inbox_merkelized_payload_hashes.History.t Lwt.t
+  end
+
+  module Dal_with_history : sig
+    val confirmed_slots_history : Dal.Slots_history.t
+
+    val get_history : Dal.Slots_history.hash -> Dal.Slots_history.t option Lwt.t
+
+    val page_info : (Dal.Page.content * Dal.Page.proof) option
+
+    val dal_activation_level : Raw_level.t option
+
+    val dal_attested_slots_validity_lag : int
+  end
+end
+
+(** Desired module type of a PVM from the L2 node's perspective.
+
+    The protocol evaluation state is kept plugin-internal and never
+    escapes to the node: only the context-persisted state
+    ([Ctxt_wrapper.state]) and the items below are exposed. *)
 module type S = sig
   type repo
 
-  type tree
+  module Ctxt_wrapper : Context.Wrapper.S with type repo = repo
 
-  module Ctxt_wrapper :
-    Context.Wrapper.S with type repo = repo and type state = tree
+  (** State hashes of the PVM. *)
+  type hash = Sc_rollup.State_hash.t
 
-  include
-    Sc_rollup.PVM.S
-      with type hash = Sc_rollup.State_hash.t
-       and type context = ([`Read | `Write], repo) Context_sigs.raw_index
-       and type state = tree
+  (** Read/write index on the PVM's context backend. *)
+  type context = ([`Read | `Write], repo) Context_sigs.raw_index
+
+  (** The PVM's outbox proof.  Kept abstract: the L2 node only threads it
+      between {!output_proof_encoding} and {!output_info_of_output_proof}
+      (e.g. to decode an outbox proof carried by an L1 operation). *)
+  type output_proof
+
+  val output_proof_encoding : output_proof Data_encoding.t
+
+  val output_info_of_output_proof : output_proof -> Sc_rollup.output_info
+
+  (** [parse_boot_sector s] parses [s] as a boot sector for this PVM,
+      returning [None] if [s] is not a valid boot sector. *)
+  val parse_boot_sector : string -> string option
 
   (** Kind of the PVM. *)
   val kind : Sc_rollup.Kind.t
@@ -128,13 +177,53 @@ module type S = sig
     our_stop_chunk:Sc_rollup.Dissection_chunk.t ->
     Sc_rollup.Tick.t list
 
-  (** Mutable state API which allows updating the PVM state in-place. *)
+  (** Mutable state API which allows updating the PVM state in-place.
+
+      [t] is intentionally not constrained to [Ctxt_wrapper.mut_state],
+      so a PVM whose mutable evaluation state is richer than the
+      context-persisted state can still satisfy this signature. *)
   module Mutable_state :
     MUTABLE_STATE_S
-      with type t = Ctxt_wrapper.mut_state
-       and type repo = repo
+      with type repo = repo
        and type hash = hash
        and type status = status
+
+  (** [mut_state_of_ctxt_mut_state s] promotes a persisted
+      [Ctxt_wrapper.mut_state] to the plugin's [Mutable_state.t].  Plugins
+      whose [Mutable_state.t] equals [Ctxt_wrapper.mut_state] return [s]
+      unchanged. *)
+  val mut_state_of_ctxt_mut_state :
+    Ctxt_wrapper.mut_state -> Mutable_state.t Lwt.t
+
+  (** [produce_serialized_output_proof context state output] produces the
+      outbox proof witnessing that [output] belongs to [state]'s outbox and
+      returns it serialized.  The promotion of the persisted
+      [state] is performed internally so the immutable PVM [state] does not
+      escape the plugin. *)
+  val produce_serialized_output_proof :
+    context ->
+    Ctxt_wrapper.mut_state ->
+    Sc_rollup.output ->
+    string tzresult Lwt.t
+
+  (** [produce_refutation_proof context state ~metadata ~find_dal_parameters
+      ~is_reveal_enabled ~inbox_level input] produces the refutation proof for
+      the execution step starting at the (persisted) [state] and returns it
+      serialized.  The promotion of [state] and every use of
+      the protocol PVM module (proof production, [pvm_step] deserialization and
+      the self-validation check) are performed internally, so neither the
+      immutable PVM [state] nor the protocol PVM module escape the plugin. *)
+  val produce_refutation_proof :
+    context ->
+    Ctxt_wrapper.mut_state ->
+    metadata:Sc_rollup.Metadata.t ->
+    find_dal_parameters:
+      (Raw_level.t ->
+      Constants.Parametric.dal Environment.Error_monad.tzresult Lwt.t) ->
+    is_reveal_enabled:Sc_rollup.is_reveal_enabled ->
+    inbox_level:Raw_level.t ->
+    (module REFUTATION_INPUT) ->
+    string tzresult Lwt.t
 
   (** Expose unsafe state patching functions for manual intervention.
       At the moment this feature is only used to increase the maximum number of
@@ -144,9 +233,6 @@ module type S = sig
 
     (** [of_patch p] returns the PVM patch if it has a corresponding one. *)
     val of_patch : Pvm_patches.unsafe_patch -> t tzresult
-
-    (** [apply state patch] applies the unsafe patch [patch] on the state. *)
-    val apply : state -> t -> state Lwt.t
 
     val apply_mutable : Mutable_state.t -> t -> unit Lwt.t
   end

@@ -66,9 +66,10 @@ let page_info_from_pvm_state constants (node_ctxt : _ Node_context.t)
   in
   let*! input_request =
     let open (val Pvm.of_kind node_ctxt.kind) in
-    Mutable_state.is_input_state
-      ~is_reveal_enabled
-      (Ctxt_wrapper.of_node_pvmstate start_state)
+    let*! mut_state =
+      mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate start_state)
+    in
+    Mutable_state.is_input_state ~is_reveal_enabled mut_state
   in
   match input_request with
   | Sc_rollup.(Needs_reveal (Request_dal_page page_id)) -> (
@@ -156,15 +157,18 @@ let generate_proof (node_ctxt : _ Node_context.t)
           )
     | _ -> return (None, max_int)
   in
-  let state = PVM.Ctxt_wrapper.(to_imm @@ of_node_pvmstate start_state) in
   let* page_info =
     (* The page content that could be imported at the current import level of
        the PVM. It is expected to be [None] if the page id is not valid or if
        the slot is not attested. *)
     let*! import_level =
-      let*! import_level = PVM.get_current_level state in
+      let*! mut_state =
+        PVM.mut_state_of_ctxt_mut_state
+          (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+      in
+      let*! import_level = PVM.Mutable_state.get_current_level mut_state in
       match import_level with
-      | Some level -> Raw_level.to_int32 level |> Lwt.return
+      | Some level -> Lwt.return level
       | None -> Lwt.return node_ctxt.genesis_info.level
     in
     page_info_from_pvm_state
@@ -173,13 +177,7 @@ let generate_proof (node_ctxt : _ Node_context.t)
       node_ctxt
       start_state
   in
-  let module P = struct
-    include PVM
-
-    let context : context = Ctxt_wrapper.of_node_context context
-
-    let state = state
-
+  let module Input = struct
     let reveal hash =
       let open Lwt_syntax in
       let* res =
@@ -238,7 +236,11 @@ let generate_proof (node_ctxt : _ Node_context.t)
   end in
   let metadata = metadata node_ctxt in
   let*! start_tick =
-    PVM.Mutable_state.get_tick (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+    let*! mut_state =
+      PVM.mut_state_of_ctxt_mut_state
+        (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+    in
+    PVM.Mutable_state.get_tick mut_state
   in
   let is_reveal_enabled =
     match constants.sc_rollup.reveal_activation_level with
@@ -279,47 +281,20 @@ let generate_proof (node_ctxt : _ Node_context.t)
                     pp_print_trace
                     err)))
   in
-  let* proof =
-    trace
-      (Sc_rollup_node_errors.Cannot_produce_proof
-         {
-           inbox_level = game.inbox_level;
-           start_tick = Sc_rollup.Tick.to_z start_tick;
-         })
-    @@ let*! result =
-         Sc_rollup.Proof.produce
-           ~metadata
-           ~find_dal_parameters
-           (module P)
-           (Raw_level.of_int32_exn game.inbox_level)
-           ~is_reveal_enabled
-       in
-       Lwt.return @@ Environment.wrap_tzresult result
-  in
-  let*? pvm_step =
-    Sc_rollup.Proof.unserialize_pvm_step ~pvm:(module PVM) proof.pvm_step
-    |> Environment.wrap_tzresult
-  in
-  let unserialized_proof = {proof with pvm_step} in
-  let*! result =
-    Sc_rollup.Proof.valid
-      ~metadata
-      snapshot
-      (Raw_level.of_int32_exn game.inbox_level)
-      dal_slots_history
-      ~dal_activation_level
-      ~find_dal_parameters
-      ~pvm:(module PVM)
-      unserialized_proof
-      ~is_reveal_enabled
-      ~dal_attested_slots_validity_lag
-  in
-  let res = Environment.wrap_tzresult result in
-  assert (Result.is_ok res) ;
-  let proof =
-    Data_encoding.Binary.to_string_exn Sc_rollup.Proof.encoding proof
-  in
-  return proof
+  trace
+    (Sc_rollup_node_errors.Cannot_produce_proof
+       {
+         inbox_level = game.inbox_level;
+         start_tick = Sc_rollup.Tick.to_z start_tick;
+       })
+  @@ PVM.produce_refutation_proof
+       (PVM.Ctxt_wrapper.of_node_context context)
+       (PVM.Ctxt_wrapper.of_node_pvmstate start_state)
+       ~metadata
+       ~find_dal_parameters
+       ~is_reveal_enabled
+       ~inbox_level:(Raw_level.of_int32_exn game.inbox_level)
+       (module Input)
 
 let make_dissection plugin (node_ctxt : _ Node_context.t) state_cache
     ~start_state ~start_chunk ~our_stop_chunk ~default_number_of_sections

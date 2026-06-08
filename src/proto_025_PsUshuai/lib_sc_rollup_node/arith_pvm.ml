@@ -56,6 +56,71 @@ module Impl : Pvm_sig.S = struct
 
   let kind = Sc_rollup.Kind.Example_arith
 
+  (* Tree-only PVM: [state] and [tree] coincide. *)
+  let mut_state_of_ctxt_mut_state m = Lwt.return m
+
+  let produce_serialized_output_proof context state output =
+    let open Lwt_result_syntax in
+    let*! proof =
+      produce_output_proof context (Ctxt_wrapper.to_imm state) output
+    in
+    match proof with
+    | Ok proof ->
+        return (Data_encoding.Binary.to_string_exn output_proof_encoding proof)
+    | Error err ->
+        failwith
+          "Error producing outbox proof (%a)"
+          Environment.Error_monad.pp
+          err
+
+  let produce_refutation_proof context start_state ~metadata
+      ~find_dal_parameters ~is_reveal_enabled ~inbox_level
+      (module Input : Pvm_sig.REFUTATION_INPUT) =
+    let open Lwt_result_syntax in
+    let state = Ctxt_wrapper.to_imm start_state in
+    let module P = struct
+      include PVM
+
+      let context = context
+
+      let state = state
+
+      let reveal = Input.reveal
+
+      module Inbox_with_history = Input.Inbox_with_history
+      module Dal_with_history = Input.Dal_with_history
+    end in
+    let*! result =
+      Sc_rollup.Proof.produce
+        ~metadata
+        ~find_dal_parameters
+        (module P)
+        inbox_level
+        ~is_reveal_enabled
+    in
+    let*? proof = Environment.wrap_tzresult result in
+    let*? pvm_step =
+      Sc_rollup.Proof.unserialize_pvm_step ~pvm:(module PVM) proof.pvm_step
+      |> Environment.wrap_tzresult
+    in
+    let unserialized_proof = {proof with pvm_step} in
+    let*! valid_result =
+      Sc_rollup.Proof.valid
+        ~metadata
+        Input.Inbox_with_history.inbox
+        inbox_level
+        Input.Dal_with_history.confirmed_slots_history
+        ~dal_activation_level:Input.Dal_with_history.dal_activation_level
+        ~find_dal_parameters
+        ~pvm:(module PVM)
+        unserialized_proof
+        ~is_reveal_enabled
+        ~dal_attested_slots_validity_lag:
+          Input.Dal_with_history.dal_attested_slots_validity_lag
+    in
+    assert (Result.is_ok (Environment.wrap_tzresult valid_result)) ;
+    return (Data_encoding.Binary.to_string_exn Sc_rollup.Proof.encoding proof)
+
   module Inspect_durable_state = struct
     let lookup _state _keys =
       raise (Invalid_argument "No durable storage for arith PVM")
@@ -70,8 +135,6 @@ module Impl : Pvm_sig.S = struct
       | Increase_max_nb_ticks _ | Patch_durable_storage _ | Patch_PVM_version _
         ->
           assert false
-
-    let apply _state (x : t) = match x with _ -> .
 
     let apply_mutable _ (x : t) = match x with _ -> .
   end
