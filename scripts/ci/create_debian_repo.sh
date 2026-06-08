@@ -185,6 +185,22 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
   # Detached signatures (e.g. Release.gpg) require both the sig file and the data file.
   ./scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/Release.gpg" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "Release.gpg signature"
 
+  # Publish indices under by-hash/ (content-addressed) so clients fetch them
+  # via immutable paths. Done after Release so by-hash is not listed in it.
+  for architecture in $ARCHITECTURES; do
+    byhash_target="dists/${release}/main/binary-${architecture}"
+    for index in Packages Packages.gz; do
+      index_path="$TARGETDIR/${byhash_target}/${index}"
+      [ -f "$index_path" ] || continue
+      for spec in SHA256:sha256sum SHA512:sha512sum; do
+        field="${spec%%:*}"
+        sum=$("${spec#*:}" "$index_path" | cut -d' ' -f1)
+        mkdir -p "$TARGETDIR/${byhash_target}/by-hash/${field}"
+        cp "$index_path" "$TARGETDIR/${byhash_target}/by-hash/${field}/${sum}"
+      done
+    done
+  done
+
   # back to base
   cd "$oldPWD"
 done
@@ -195,4 +211,10 @@ export GOOGLE_OAUTH_ACCESS_TOKEN
 
 echo "Push to $BUCKET"
 
-gsutil -m cp -r public/* gs://"${BUCKET}"
+# Upload content first, then the signed Release files last, so a client never
+# sees a new Release before the indices it references. No -d: keep old blobs.
+gsutil -m rsync -r -x '.*/(InRelease|Release|Release\.gpg)$' public "gs://${BUCKET}"
+
+find public -type f \( -name InRelease -o -name Release -o -name Release.gpg \) \
+  -exec sh -c 'bucket=$1; shift; for f do gsutil cp "$f" "gs://${bucket}/${f#public/}"; done' \
+  sh "$BUCKET" {} +
