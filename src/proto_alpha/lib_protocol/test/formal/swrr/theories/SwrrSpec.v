@@ -1,53 +1,26 @@
 (** SwrrSpec — Layer-1 abstract relational specification for SWRR.
 
-    Source of truth: ../SWRRSpec.tex (v0.1, LOCKED 2026-05-14).
-    This file implements the LaTeX specification as a Rocq mathematical
-    model.  Theorem signatures mirror the LaTeX statements bit-for-bit;
-    proofs ship as [Admitted] at end of Phase 5 and are discharged in
-    Phase 6+.
+    Source of truth: ../SWRRSpec.tex.  This file implements the LaTeX
+    specification as a Rocq mathematical model; theorem signatures mirror
+    the LaTeX statements.
 
-    =======================================================================
-    RESULT STRUCTURE (two-layer reframe, cont. 102, 2026-06-08).
+    Result structure (two layers, mirroring § Properties of the LaTeX):
 
-    The headline guarantees are organised in two layers, mirroring the
-    cont. 102 LaTeX reframe (§ Properties math layer + rem:discrepancy):
-
-    LAYER 1 — FAIRNESS (the PRIMARY guarantee; UNCONDITIONAL, AXIOM-FREE).
-      Exact proportional selection over one orbit period.  No Hypothesis,
-      no precondition beyond well-formedness + clean entry.
-        - orbit_periodic_at_reduced_period   (§ 4.w) : credits return to 0
-            after R = S0/gcd ticks.
-        - selected_count_exact_over_period   (§ 4.w) : each delegate is
-            selected EXACTLY s_i/gcd times over the period (deviation 0).
-      These ARE the fairness theorems.  Fairness := exact-period
-      proportionality, stated and proven without any open premise.
+    LAYER 1 — FAIRNESS (primary; unconditional, axiom-free).  Exact
+      proportional selection over one orbit period, with no precondition
+      beyond well-formedness + clean entry:
+        - [orbit_periodic_at_reduced_period] : credits return to 0 after
+            R = S0/gcd ticks;
+        - [selected_count_exact_over_period] : each delegate is selected
+            exactly s_i/gcd times over the period (deviation 0).
 
     LAYER 2 — SMOOTHING / CREDIT BOUNDS (secondary; how far credit drifts
-      WITHIN a period).  Both bounds are UNCONDITIONAL and AXIOM-FREE — the
-      honest ceilings:
-            - credit_lower_bound                : -S0 < c
-            - credit_upper_bound_unconditional  : c <= (D-1)*S0
-              (the no-divergence backstop; conservation + lower bound)
-      These assemble into [credit_bound] (axiom-free), which feeds the
-      smoothing form of P1 ([P1_proportionality], |dev| <= D*S0).
-
-    F-02 IS RESOLVED-NEGATIVE (cont. 104).  The conditional [c < 2*S0] upper
-    bound — and the ENTIRE framework built to close it (the
-    [at_most_one_near2S0] Definition + its non-reachable Section Hypothesis,
-    [credit_upper_step], [credit_upper_bound], the D<=5 discharge, the P-API
-    [credit_upper_bound_via_transition]/[_via_abstract_P]/[_via_competitive]/
-    [_phantom_exists]/[_via_phantom], the [bounded_gap] and [max_credit] and
-    [optimal_le_S0]/EDF blocks, and the [tick_mtf] instance in SwrrMtf §E) —
-    was DELETED OUTRIGHT.  [c < 2*S0] is FALSE under [max_stake_third_bound]
-    alone: a clean-entry CE on the real [tick] AND proto [tick_mtf] reaches
-    c = 2.045*S0 (notes/witness6b.v; ladder notes/skew_check.v +
-    notes/ladder.v).  [2*S0] is NOT a ceiling; the true unconditional drift
-    tracks the harmonic H(D) (Adler SPAA 2003, H(D) > 2 for D >= 4), which is
-    the OPTIONAL future tightening (C2) of the kept [(D-1)*S0] backstop.
-
-    See findings/DIVERGENCE_FINDINGS.md §F-02 + notes/F02_SYNTHESIS.md for the
-    bilan, CE, and the full record of the (deleted) closure attempts.
-    ======================================================================= *)
+      within a period).  Both bounds are unconditional and axiom-free:
+        - [credit_lower_bound]               : -S0 < c
+        - [credit_upper_bound_unconditional] : c <= (D-1)*S0
+      assembled into [credit_bound], which feeds the per-prefix discrepancy
+      bound [selection_discrepancy_bound] and its single-horizon instance
+      [P1_proportionality] (|dev| <= D*S0). *)
 
 From Stdlib Require Import ZArith List Bool Lia Permutation.
 From Stdlib Require Import Wf_nat.
@@ -86,68 +59,21 @@ Definition wf_state (st : state) : Prop :=
   /\ total_stake st > 0.
 
 (* Mainnet-realism precondition: no single delegate's stake exceeds S0/3.
-
-   Justification (operational): Tenderbake's Byzantine safety bound is
-   [< 1/3]: any delegate accumulating ≥ S0/3 stake already violates the
-   protocol's BFT assumption.  Hence [3 · s ≤ S0] is the natural "plausible"
-   precondition aligned with Tenderbake's invariant.
-
-   Justification (empirical, originally for the stricter [4 · s ≤ S0]):
-   a 2026-05-20 sweep (S0 ∈ [51, 80], D ∈ [4, 13], 5 tie-break orders,
-   ~3.5M total runs) found adversarial CEs to the (now retired) per-tick
-   [at_most_one_A2_preservation] invariant under [no_duplicate_stakes]
-   alone (229 CEs total across 5 orders, e.g. S0=54 stakes=[1;3;5;18;27]
-   n=29).  The filter [4 · max ≤ S0] eliminated all CEs (71692 × 5 =
-   358K runs, 0 CEs); the looser filter [3 · max ≤ S0] is the
-   production-aligned form, retained here as the strongest reachable-
-   states precondition consistent with Tenderbake's BFT bound.
-
-   Mainnet top baker is ~10% of S0, well within S0/3.  See
-   experiments/a2_sweep/nodup_sweep_extended.ml for the screening
-   harness.  Historical note: the per-tick decomposition that motivated
-   the original filter (Sub-Lemma 1-8, [at_most_one_A2_preservation],
-   the four origin-pair case-A combinatorial facts) was retired
-   2026-05-24 cont. 41 in favor of the DeltaInv chain; see
-   DIVERGENCE_FINDINGS.md §F-02 History for the lineage. *)
+   This aligns with Tenderbake's Byzantine safety bound [< 1/3]: any delegate
+   accumulating >= S0/3 stake already violates the protocol's BFT assumption.
+   The mainnet top baker is ~10% of S0, well within S0/3. *)
 Definition max_stake_third_bound (st : state) : Prop :=
   Forall (fun d => 3 * d_stake d <= total_stake st) st.
 
-(* [stake_multiplicity_bound] (retired 2026-05-27): the multiplicity
-   generalisation existed only to push the *tight* [c < S0] credit
-   boundary.  Under the relaxed [c < 2·S0] bound (DIVERGENCE_FINDINGS.md
-   §F-02) the plain [max_stake_third_bound] suffices, so the definition
-   was excised together with the bracket machinery and the
-   [no_duplicate_stakes]/F-01 layer.
-
-   CORRECTION (cont. 100, 2026-06-04): the claim above that
-   [max_stake_third_bound] suffices for [c < 2·S0] is FALSE.  The
-   multi-cluster ladder [(1,10,100,1000,10000,100000) x5] (D=30,
-   3*s_max = 300000 <= S0 = 555555) reaches c = 2.045*S0 from a CLEAN entry
-   on the real [tick] AND proto [tick_mtf], with two delegates at
-   c+s >= 2*S0 — so [c < 2*S0] and the empirical gate=0 do NOT hold under the
-   per-delegate cap alone.  The retired multiplicity bound WAS load-bearing
-   for this property.  RESOLUTION (cont. 104): F-02 is RESOLVED-NEGATIVE and
-   the whole [c < 2*S0] framework was DELETED; the kept axiom-free results
-   (lower bound [-S0 < c], periodicity, the (D-1)*S0 backstop, P1/P2/P4) are
-   unaffected.  Witness: notes/witness6b.v (delegate id 29,
-   stake 100000, credit 1136440); ladder notes/skew_check.v + notes/ladder.v;
-   STATUS.md Trust root. *)
-
 (* § 2.2 Cycle geometry.
 
-   In LaTeX (post-rename): B = blocks-per-cycle (10800 on mainnet);
-              shift offset = 3 (Remark 3.1).
-
-   NOTE (LaTeX <-> Rocq notation).  Both sides now agree: B = blocks-per-cycle,
-   and R is reserved for the ORBIT PERIOD S/gcd_i(s_i) (LaTeX Notation
-   "Orbit period", Theorem P5).  This Rocq Section variable [B] is the LaTeX
-   [B] (blocks-per-cycle); the LaTeX [R] (orbit period) is the derived Rocq
-   function [reduced_period] (see [orbit_periodic_at_reduced_period] below) —
-   it must be a function of the state, not a Section constant, since it
-   depends on the stakes.
-
-   [B] is a section variable so the spec generalises across networks; the
-   conformance harness pins it to [Constants_storage.blocks_per_cycle]. *)
+   [B] = blocks-per-cycle (10800 on mainnet); shift offset = 3 (LaTeX
+   Remark 3.1).  [B] is a Section variable so the spec generalises across
+   networks; the conformance harness pins it to
+   [Constants_storage.blocks_per_cycle].  The orbit period [R] = S/gcd_i(s_i)
+   (LaTeX Theorem P5) is NOT a Section constant — it depends on the stakes,
+   so it is the derived function [reduced_period] (see
+   [orbit_periodic_at_reduced_period] below). *)
 
 Variable B : Z.
 Hypothesis B_pos : B > 0.
@@ -322,16 +248,10 @@ Definition deactivation_reset
    In LaTeX:  at every tick within a cycle, c_i ∈ (-S, (D-1)·S] for
               every i, provided the inherited credits satisfy the bound.
 
-   *Bound shape (cont. 104 rewrite — DIVERGENCE_FINDINGS.md §F-02).*
-   Both sides are now PROVEN UNCONDITIONALLY (no Section [Hypothesis]):
-   the lower [-S < c] is [credit_lower_bound] and the upper
-   [c ≤ (D-1)·S] is [credit_upper_bound_unconditional] (conservation +
-   the lower bound; the no-divergence backstop).  The earlier conditional
-   [c < 2·S] upper was DELETED (cont. 104): it rested on the
-   [at_most_one_near2S0] Hypothesis, which is FALSE under
-   [max_stake_third_bound] alone — a clean-entry CE on the real [tick] and
-   proto [tick_mtf] reaches c = 2.045·S (notes/witness6b.v); [2·S] is not
-   a ceiling, the true unconditional drift tracks the harmonic H(D).
+   Both sides are proven unconditionally (no Section [Hypothesis]): the
+   lower [-S < c] is [credit_lower_bound] and the upper [c ≤ (D-1)·S] is
+   [credit_upper_bound_unconditional] (conservation + the lower bound; the
+   no-divergence backstop).
 
    *Important distinction*: the LaTeX statement is a REACHABILITY claim
    ("at every tick within a cycle, GIVEN the inherited credits"), not a
@@ -359,11 +279,9 @@ Inductive reachable_in_cycle (st_entry : state) : state -> Prop :=
       reachable_in_cycle st_entry st'.
 
 (* Lemma 3.1 (Credit bound): see [is_valid_cycle_entry] and the
-   [credit_bound] lemma declared further down in this section.  As of
-   the 2026-05-27 rewrite (DIVERGENCE_FINDINGS.md §F-02) [credit_bound]
-   assembles a PROVEN lower bound ([credit_lower_bound]) with a single
-   upper [Hypothesis] ([credit_upper_bound], c < 2·S0); the earlier
-   strict [c < S0] bound was false for the abstract order. *)
+   [credit_bound] lemma declared further down in this section.
+   [credit_bound] assembles the proven [credit_lower_bound] ([-S < c])
+   with [credit_upper_bound_unconditional] ([c ≤ (D-1)·S]). *)
 
 (* =========================================================================
    § 4 Properties (mirrors §sec:properties in SWRRSpec.tex)
@@ -811,25 +729,21 @@ Qed.
    no separate Rocq lemma needed since it is a direct corollary. *)
 
 (* =========================================================================
-   § 4.x — Infrastructure for [P3_dispersion] (Phase 6 step 1, deferred).
+   § 4.x — Win-count infrastructure (used by [nemkovych_structural_relation],
+   [P1_proportionality], [selection_discrepancy_bound] (P3), and
+   [selected_count_exact_over_period]).
 
    Three pieces, all independent of [credit_bound]:
 
    (1) [state_at_step n st] = state after [n] applications of [tick].
-       Used to express "the state just before the (n+1)-th tick".
+       Lets us name "the state reached after the first [n] ticks".
 
-   (2) Selected/tick correspondence: [nth_error (selected_of st) k = Some i]
-       implies [tick (state_at_step k st) = Some (i, ...)].  Bridges the
-       LaTeX claim ([Selected(level) = i]) to the per-tick winner condition
-       on which the inequality manipulation operates.
+   (2) [winners_at n st] = the list of the first [n] winners; its
+       [count_occ … i] is the win count k_i(n).  Selected/tick correspondence
+       bridges [Selected(level) = i] to the per-tick winner condition.
 
-   (3) [sum_credits] preservation by [tick] (sum-zero invariant).  The
-       [P3_dispersion] derivation uses [Σ_{j ≠ i} c_j = -c_i] which requires
-       sum-zero to hold at the intermediate state.
-
-   The eventual [P3] proof will combine these with [credit_bound] (Lemma 3.1,
-   Admitted) at the intermediate state and a tight pair-wise inequality
-   argument over the two consecutive winner conditions.
+   (3) [sum_credits] preservation by [tick] (sum-zero invariant), the
+       conservation backbone of the credit/win-count identity.
    ========================================================================= *)
 
 Fixpoint state_at_step (n : nat) (st : state) : state :=
@@ -899,8 +813,8 @@ Proof.
   reflexivity.
 Qed.
 
-(* sum_credits — sum of all delegate credits.  Used as a sum-zero invariant
-   in the inequality manipulation of [P3_dispersion]. *)
+(* sum_credits — sum of all delegate credits.  The sum-zero invariant
+   underpinning conservation (P4) and the credit/win-count identity. *)
 Definition sum_credits (st : state) : Z :=
   fold_left (fun acc d => acc + d_credit d) st 0.
 
@@ -1251,13 +1165,6 @@ Proof.
   eapply tick_preserves_wf; eauto.
 Qed.
 
-(* [c_bracket] / [bracket_inv] / [bracket_inv_implies_credit_bound]
-   (retired 2026-05-27): the bracket machinery discharged the *tight*
-   [c < S0] bound and is dead code under the relaxed [c < 2·S0] bound.
-   The lower bound is now proven directly via [credit_lower_bound]
-   below; see DIVERGENCE_FINDINGS.md §F-02. *)
-
-
 (* ---- Per-tick correspondence ----
 
    Each [d ∈ st'] has the same id and stake as some [d_old ∈ st], and
@@ -1448,34 +1355,19 @@ Proof.
 Qed.
 
 (* =========================================================================
-   credit_bound — PROVEN lower bound + single upper Hypothesis  [2026-05-27]
+   credit_bound — both halves proven unconditionally for the abstract order:
 
-   The 2026-05-27 rewrite (DIVERGENCE_FINDINGS.md §F-02) replaces the
-   cont. 41 [Hypothesis credit_bound] (and the retired DeltaInv.v
-   discharge chain) with an asymmetric bound that holds for the ABSTRACT
-   order:
-
-     - lower  [-S0 < c_d]   : PROVEN unconditionally ([credit_lower_bound]
-                              below) — the colleague's contradiction proof
-                              (winner's intermediate credit is positive by
-                              conservation, so post-deduction it stays
-                              above -S0; losers stay above by IH + s_d ≥ 0).
-     - upper  [c_d < 2·S0]  : the SOLE [Hypothesis] ([credit_upper_bound]).
-                              Conjectural under bare [max_stake_third_bound]
-                              (no sweep yet); empirically the sup is ~1.25·S0
-                              across tested orders, never near 2·S0.
+     - lower  [-S0 < c_d]   : [credit_lower_bound] — the winner's
+                              intermediate credit is positive by conservation,
+                              so post-deduction it stays above -S0; losers
+                              stay above by IH and s_d >= 0.
+     - upper  [c_d <= (D-1)·S0] : [credit_upper_bound_unconditional] —
+                              conservation pins the sum to 0, so a single
+                              credit cannot exceed (D-1)·S0 given the others
+                              each exceed -S0.
 
    [credit_bound] assembles the two into [credit_bound_inv] on every
-   reachable state.
-
-   Verification note ([[feedback-print-assumptions-section-pitfall]]):
-   [credit_upper_bound] is a Section [Hypothesis], so on [End SWRRSpec]
-   it discharges into the TYPE of every consumer (visible via
-   [Check credit_bound]), NOT into a global axiom.  Hence
-   [Print Assumptions credit_bound] reports "Closed under the global
-   context" (confirming no [Admitted]/[Axiom] leaked); the
-   [credit_upper_bound] obligation is the explicit forall-bound
-   hypothesis in [Check credit_bound]'s output. *)
+   reachable state. *)
 
 (* All-zero credits ⇒ sum_credits = 0 (clean-genesis base case). *)
 Lemma sum_credits_all_zero : forall st,
@@ -1561,17 +1453,13 @@ Proof.
   subst e'. exact Hd_w_ge.
 Qed.
 
-(* ---- Same-stake credit gap (colleague's tool toward [credit_upper_bound]) ----
+(* ---- Same-stake credit gap ----
 
    Two delegates with the SAME stake never differ in credit by more than
    S0, on every valid cycle entry.  (At clean entry both are 0; under a
    tick, equal stakes make the credit-increment order coincide with the
    credit order, so the winner among an equal-stake pair is the one with
-   ≥ credit — keeping the gap within S0.)  PROVEN, axiom-free.
-
-   NB: by itself this bounds the max-credit delegate by (D/K)·S0 where K
-   is its equal-stake group size — it gives [c < 2·S0] only for K ≥ D/2.
-   Kept as a building block; see DIVERGENCE_FINDINGS.md §F-02. *)
+   ≥ credit — keeping the gap within S0.)  Proven, axiom-free. *)
 Definition same_stake_diff_inv (st : state) : Prop :=
   forall i j, In i st -> In j st -> d_stake i = d_stake j ->
   Z.abs (d_credit i - d_credit j) <= total_stake st.
@@ -1664,23 +1552,10 @@ Proof.
   exists d_w. split; [exact Hd_in | exact Hid].
 Qed.
 
-(* ---- Shared helpers for the UNCONDITIONAL credit bounds ----
+(* ---- Shared helpers for the unconditional credit bounds ----
 
    [sum_credits] permutation-invariance + a constant per-element lower
-   bound; both feed [credit_upper_bound_unconditional] ((D-1)·S0) below.
-
-   cont. 104 DELETED the dead [c < 2·S0] framework that used to live here:
-   the [at_most_one_near2S0] Definition + its (NON-reachable) Section
-   [Hypothesis], the single-tick [credit_upper_step], the D <= 5 discharge
-   [at_most_one_near2S0_at_D5], and the [is_valid_cycle_entry_max_stake]
-   helper.  F-02 is RESOLVED-NEGATIVE: [c < 2·S0] is FALSE under
-   [max_stake_third_bound] alone (clean-entry CE reaches c = 2.045·S0 on
-   the real [tick] AND proto [tick_mtf]; notes/witness6b.v).  The honest
-   ceilings are [credit_lower_bound] (-S0 < c) and
-   [credit_upper_bound_unconditional] (c <= (D-1)·S0).  See
-   findings/DIVERGENCE_FINDINGS.md §F-02 + notes/F02_SYNTHESIS.md. *)
-
-(* [sum_credits] is invariant under permutation of the delegate list. *)
+   bound; both feed [credit_upper_bound_unconditional] ((D-1)·S0) below. *)
 
 (* [sum_credits] is invariant under permutation of the delegate list. *)
 Lemma sum_credits_Permutation : forall l l',
@@ -1707,17 +1582,13 @@ Proof.
     nia.
 Qed.
 
-(* ---- UNCONDITIONAL upper backstop (cont. 96; the honest ceiling, cont. 104) ----
+(* ---- Unconditional upper backstop ----
 
-   With NO Hypothesis, conservation ([total_credit_zero]) + the proven lower
-   bound ([credit_lower_bound]) already give a finite per-delegate ceiling
+   With no Hypothesis, conservation ([total_credit_zero]) + the proven lower
+   bound ([credit_lower_bound]) give a finite per-delegate ceiling
    [c <= (D-1)*S0]  (D = number of delegates; strict for D >= 2, equality only
    at D = 1 where c is pinned to 0).  This is the axiom-free guarantee that no
-   delegate's credit can diverge, and (cont. 104) it is THE established upper
-   bound: the old [c < 2*S0] sharpening was DELETED because its premise
-   [at_most_one_near2S0] is FALSE under [max_stake_third_bound] alone (CE
-   2.045*S0).  The honest tightening direction is the harmonic [H(D)*S0]
-   (C2, optional), not [2*S0].  See notes/F02_SYNTHESIS.md Part III. *)
+   delegate's credit can diverge. *)
 Theorem credit_upper_bound_unconditional : forall st,
   is_valid_cycle_entry st ->
   Forall (fun d => d_credit d <= (Z.of_nat (length st) - 1) * total_stake st) st.
@@ -1747,12 +1618,10 @@ Proof.
   rewrite Hsum0 in Hsp. rewrite Hlen. lia.
 Qed.
 
-(* Assembly: the two UNCONDITIONAL bounds ⇒ credit_bound_inv.  AXIOM-FREE
-   (cont. 104): assembles the proven lower bound [credit_lower_bound]
-   ([-S < c]) with the proven upper backstop
-   [credit_upper_bound_unconditional] ([c ≤ (D-1)·S]).  No Section
-   [Hypothesis] in this chain (the old [at_most_one_near2S0_inv]-gated
-   [credit_upper_bound] route was deleted in cont. 104). *)
+(* Assembly: the two unconditional bounds ⇒ credit_bound_inv, axiom-free —
+   the proven lower bound [credit_lower_bound] ([-S < c]) with the proven
+   upper backstop [credit_upper_bound_unconditional] ([c ≤ (D-1)·S]).  No
+   Section [Hypothesis] in this chain. *)
 Lemma credit_bound :
   forall st_entry st,
   is_valid_cycle_entry st_entry ->
@@ -1773,17 +1642,13 @@ Qed.
 
 
 
-
-
-
 (* =========================================================================
    § 4 Properties (continued): P1 proof.
 
-   P1_proportionality was declared at §4 but its proof depends on
-   [credit_bound] (now AXIOM-FREE — the two unconditional bounds; cont. 104,
-   see DIVERGENCE_FINDINGS.md §F-02).  So it lives here, after [credit_bound].
-   (P3_dispersion lives further down; it depends on the separate F-03 Section
-   [Hypothesis] [no_consecutive_repeats], not on [credit_bound].)
+   P1_proportionality's proof depends on [credit_bound], so it lives here,
+   after [credit_bound].  Its per-prefix generalisation P3
+   ([selection_discrepancy_bound]) lives further down and derives from
+   [credit_bound] + [nemkovych_structural_relation], axiom-free.
    ========================================================================= *)
 
 (* Transitivity of [reachable_in_cycle]. *)
@@ -1872,21 +1737,18 @@ Proof.
   unfold lookup_stake. rewrite (find_d_id_some _ _ _ Hnd Hin Hid). reflexivity.
 Qed.
 
-(* Theorem 4.1 — P1: Proportionality (HONEST bound ≤ D·S under a CLEAN
-   cycle entry — all inherited credits 0).  AXIOM-FREE (cont. 104).
+(* Theorem 4.1 — P1: Proportionality (bound ≤ D·S under a clean cycle entry —
+   all inherited credits 0).  Axiom-free.
 
    LaTeX: |Selected_i · S − B · s_i| ≤ D · S, i.e. |Selected_i − B·s_i/S| ≤ D.
 
    Proof: [nemkovych_structural_relation] gives
      count · S − B · s_i = c_i(entry) − c_i(state_at_step B).
    On a clean entry c_i(entry) = 0, so this equals − c_i(B); the
-   UNCONDITIONAL [credit_bound] bounds c_i(B) ∈ (−S, (D−1)·S], hence
-   |count · S − B · s_i| ≤ D·S.  (cont. 104: the old RHS was 2·S, which
-   rested on the deleted [at_most_one_near2S0] Hypothesis; 2·S is FALSE
-   under [max_stake_third_bound] alone — see §F-02.  The STRONG fairness
-   guarantee is the exact-period [selected_count_exact_over_period]
-   (deviation 0); this smoothing bound is the per-state corollary with the
-   honest unconditional constant.  See SWRRSpec.tex thm:proportionality.) *)
+   unconditional [credit_bound] bounds c_i(B) ∈ (−S, (D−1)·S], hence
+   |count · S − B · s_i| ≤ D·S.  This is the smoothing form of proportionality;
+   the exact fairness guarantee is [selected_count_exact_over_period]
+   (deviation 0 over a period).  See SWRRSpec.tex thm:proportionality. *)
 Theorem P1_proportionality :
   forall st_entry,
   is_valid_cycle_entry st_entry ->
@@ -1941,44 +1803,26 @@ Proof.
 Qed.
 
 (* =========================================================================
-   § 4.w — Orbit periodicity (F-06), AXIOM-FREE.
+   § 4.w — Orbit periodicity, AXIOM-FREE.
 
-   ★ PRIMARY FAIRNESS GUARANTEE (LAYER 1, cont. 102 reframe). ★
+   ★ PRIMARY FAIRNESS GUARANTEE. ★
    [orbit_periodic_at_reduced_period] + its corollary
-   [selected_count_exact_over_period] ARE the headline fairness result:
+   [selected_count_exact_over_period] are the headline fairness result:
    exact proportional selection (deviation 0) over one orbit period,
-   UNCONDITIONAL and axiom-free.  Fairness := exact-period proportionality.
-   Everything in LAYER 2 (the credit bounds, § 3.4 / § 4.P) is secondary
-   smoothing and includes the conditional, NON-reachable [c < 2·S0].
-
-   The directive's "the orbit is P = S0-periodic" target and the
-   win-count / balanced-words substrate for the F-02 reachability route
-   (notes/F02_explanation_fr.md §6.10/§6.12).
+   unconditional and axiom-free.  Fairness := exact-period proportionality.
+   The credit bounds (§ 3.4) are secondary smoothing.
 
    Statement.  After exactly S0 = total_stake ticks from a CLEAN cycle
    entry, every delegate has won exactly [d_stake] times and all credits
    return to 0 — i.e. the abstract orbit is periodic with period S0.
-   Confirmed on proto by the cont. 75 probe (P = S0, 0 violations over
-   7156 runs).
-
-   Why this is a THEOREM, not a Hypothesis.  It follows from the already
-   axiom-free [credit_lower_bound] + integrality of win counts + win-count
-   conservation, and does NOT depend on the open upper-bound Hypothesis
-   [at_most_one_near2S0_inv].  cont. 44 (DIVERGENCE_FINDINGS.md §F-06)
-   explored periodicity only as a *discharge surface* for [credit_bound],
-   ruled that route out (a boundary fact does not constrain the cycle
-   interior), and mischaracterised the periodicity FACT as "same research
-   grade as F-02" — but never proved it.  The integrality argument below
-   shows it is strictly weaker (a free corollary of the proven lower
-   bound), and it is the correct finite-cyclic-word substrate for porting
-   the balanced-words / Tijdeman discrepancy theory.
 
    Argument.  By [nemkovych_structural_relation] at n = S0 with clean
    entry, c_i(S0) = S0 · (s_i − k_i) where k_i = (win count of i in the
    first S0 ticks).  The proven [credit_lower_bound] gives c_i(S0) > −S0,
    so s_i − k_i > −1; by integrality s_i ≥ k_i.  But Σ_i k_i = S0 (one
    winner per tick) = Σ_i s_i, so Σ_i (s_i − k_i) = 0 with every summand
-   ≥ 0 ⟹ every summand = 0 ⟹ k_i = s_i ⟹ c_i(S0) = 0.
+   ≥ 0 ⟹ every summand = 0 ⟹ k_i = s_i ⟹ c_i(S0) = 0.  (The reduced
+   period R = S0/gcd refines this; see [orbit_periodic_at_reduced_period].)
    ========================================================================= *)
 
 (* Reachability/validity is preserved by iterating [tick]: the orbit stays
@@ -2458,74 +2302,78 @@ Proof.
   apply Zmult_integral in Hq. destruct Hq as [H|H]; lia.
 Qed.
 
-(* === Reachability hypothesis: no consecutive selection of the same
-   delegate ===
+(* === Theorem 4.3 — P3: Bounded selection discrepancy (controlled
+   variance) === AXIOM-FREE.
 
-   STATUS: explicit Section [Hypothesis] of [P3_dispersion] (research-
-   grade structural-reachability claim, analogous to the uniform-D
-   [credit_bound] Hypothesis above; see DIVERGENCE_FINDINGS.md §F-03).
+   Statement.  From a CLEAN cycle entry (inherited credits 0), for EVERY
+   prefix length n and every delegate i, the win count k_i(n) in the first
+   n ticks never strays from the proportional target n·s_i/S by more than
+   D = #delegates:
+       | k_i(n)·S − n·s_i |  ≤  D·S      (i.e. |k_i(n) − n·s_i/S| ≤ D).
+   This is the per-prefix ("short-term variance") form; [P1_proportionality]
+   is its single-horizon instance at n = B (one full cycle), and
+   [selected_count_exact_over_period] sharpens it to deviation 0 at the
+   orbit period.  Together they are SWRR's fairness guarantee.
 
-   Claim.  Under [is_valid_cycle_entry st_entry] (which carries
-   [max_stake_third_bound] : 3·s_d ≤ S for every delegate), the
-   precomputed selection sequence cannot have two equal consecutive
-   entries — i.e. the Hypothesis is strictly stronger than the LaTeX
-   P3 conclusion (which says only that consecutive repeats imply
-   `3·s_i ≥ S`).  Under [max_stake_third_bound] the LaTeX P3
-   conclusion is satisfiable only at the equality corner `3·s_i = S`;
-   on mainnet (top baker ~10% of S0), this corner is never realised.
+   This is a discrepancy bound, NOT an anti-consecutiveness guarantee: SWRR
+   does not prevent a delegate from being selected on consecutive levels
+   (that is the role of a separate stride post-processor, not deployed here).
 
-   Why a Hypothesis.  P3's proof requires bracket-aware multi-case
-   analysis (winner-argmax at level + level+1 combined with bracket
-   transitions on the winner's credit) that the algebraic system
-   alone cannot reduce uniformly in D.  The simple analytical bound
-   from winner-argmax + sum-zero gives `s_i > S/(2·D)`, which for
-   D ≥ 3 is weaker than `S/3` and so doesn't contradict
-   [max_stake_third_bound].  D-stratification (proving D = 2 then
-   D ≥ 3 separately) is explicitly forbidden per
-   feedback_d_stratification_non_converging.  The empirical sweep
-   under [max_stake_third_bound] (~358K reachable runs from the
-   credit_bound chain) shows no consecutive selections in any
-   trace.
-
-   Tezos protocol rationale.  Tenderbake's safety bound requires
-   `max stake < S/3`; [max_stake_third_bound] uses `≤` for ease of
-   `lia`-arithmetic but the corner `3·s = S` doesn't manifest on
-   mainnet.  The hypothesis formalises the reachability consequence
-   of the protocol's BFT [< 1/3] invariant.
-
-   See findings/DIVERGENCE_FINDINGS.md §F-03 for the operational
-   justification and the historical record of attempted proofs. *)
-Hypothesis no_consecutive_repeats :
+   Proof.  [nemkovych_structural_relation] gives
+       k_i(n)·S − n·s_i = c_i(entry) − c_i(state_at_step n) = − c_i(n)
+   on a clean entry; the unconditional axiom-free [credit_bound] bounds
+   c_i(n) ∈ (−S, (D−1)·S], hence | k_i(n)·S − n·s_i | ≤ D·S.  (The bound
+   tightens to (D−1)·S for D ≥ 2; D·S is stated for a uniform proof matching
+   [P1_proportionality]'s constant and to cover the degenerate D = 1 case.)
+   A corollary of [nemkovych_structural_relation] + [credit_bound] — no
+   Section Hypothesis, no reachability assumption. *)
+Corollary selection_discrepancy_bound :
   forall st_entry,
   is_valid_cycle_entry st_entry ->
-  forall level i,
-  0 <= level <= B - 2 ->
-  nth_error (selected_of st_entry) (Z.to_nat level) = Some i ->
-  nth_error (selected_of st_entry) (Z.to_nat (level + 1)) = Some i ->
-  False.
-
-(* Theorem 4.3 — P3: Temporal dispersion.
-
-   LaTeX: ∀ ℓ ∈ {0, …, B - 2}, if Selected(ℓ) = Selected(ℓ + 1) = i,
-   then s_i ≥ S/3.
-
-   Proof: under [max_stake_third_bound] (carried by
-   [is_valid_cycle_entry]), the conclusion `3·s_i ≥ S` is
-   unsatisfiable, so the claim reduces to "consecutive selection is
-   impossible" — which is the [no_consecutive_repeats] Section
-   Hypothesis. *)
-Theorem P3_dispersion :
-  forall st_entry,
-  is_valid_cycle_entry st_entry ->
-  forall level i,
-  0 <= level <= B - 2 ->
-  nth_error (selected_of st_entry) (Z.to_nat level) = Some i ->
-  nth_error (selected_of st_entry) (Z.to_nat (level + 1)) = Some i ->
-  3 * lookup_stake st_entry i >= total_stake st_entry.
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  forall n i,
+  In i (map d_id st_entry) ->
+  Z.abs (Z.of_nat (count_occ Nat.eq_dec (winners_at n st_entry) i)
+            * total_stake st_entry
+         - Z.of_nat n * lookup_stake st_entry i)
+    <= Z.of_nat (length st_entry) * total_stake st_entry.
 Proof.
-  intros st_entry Hentry level i Hlvl Hsel_level Hsel_level1.
-  exfalso.
-  eapply no_consecutive_repeats; eauto.
+  intros st_entry Hentry Hclean n i Hi.
+  pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
+  apply in_map_iff in Hi.
+  destruct Hi as [d_e [Hd_e_id Hd_e_in]].
+  rewrite (lookup_stake_eq _ _ _ Hwf Hd_e_in Hd_e_id).
+  pose proof (nemkovych_structural_relation n st_entry i Hwf) as Hnem.
+  rewrite (lookup_credit_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
+  rewrite (Hclean d_e Hd_e_in) in Hnem.
+  rewrite (lookup_stake_eq _ _ _ Hwf Hd_e_in Hd_e_id) in Hnem.
+  set (st_R := state_at_step n st_entry) in *.
+  assert (Hwf_R : wf_state st_R) by (apply state_at_step_preserves_wf; auto).
+  assert (Hi_in_R : In i (map d_id st_R)).
+  { unfold st_R. rewrite state_at_step_preserves_d_ids; auto.
+    apply in_map_iff. exists d_e; split; auto. }
+  apply in_map_iff in Hi_in_R.
+  destruct Hi_in_R as [d_R [Hd_R_id Hd_R_in]].
+  rewrite (lookup_credit_eq _ _ _ Hwf_R Hd_R_in Hd_R_id) in Hnem.
+  pose proof (credit_bound _ _ Hentry (reach_self _)) as Hb_entry.
+  pose proof (state_at_step_reachable_in_cycle n st_entry Hwf) as Hreach_R.
+  fold st_R in Hreach_R.
+  pose proof (credit_bound _ _ Hentry Hreach_R) as Hb_R.
+  unfold credit_bound_inv in Hb_entry, Hb_R.
+  rewrite Forall_forall in Hb_entry, Hb_R.
+  pose proof (Hb_entry d_e Hd_e_in) as [Hde_lo Hde_hi].
+  pose proof (Hb_R d_R Hd_R_in) as [HdR_lo HdR_hi].
+  assert (Htot_R : total_stake st_R = total_stake st_entry)
+    by (apply state_at_step_preserves_total_stake; auto).
+  assert (Hlen_eq : length st_R = length st_entry).
+  { pose proof (state_at_step_preserves_d_ids n st_entry Hwf) as Hids.
+    apply (f_equal (@length _)) in Hids.
+    rewrite !map_length in Hids. exact Hids. }
+  rewrite Htot_R in HdR_lo, HdR_hi. rewrite Hlen_eq in HdR_hi.
+  assert (Hpos_len : (0 < length st_entry)%nat)
+    by (destruct st_entry; [inversion Hd_e_in | cbn; lia]).
+  destruct Hwf as [_ [_ HS_pos]].
+  apply Z.abs_le; split; nia.
 Qed.
 
 End SWRRSpec.

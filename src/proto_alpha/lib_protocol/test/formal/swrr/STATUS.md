@@ -13,6 +13,35 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**✅ F-03 / P3 RESOLVED-NEGATIVE (2026-06-08) — branch (b).** Verify-before-proving
+confirmed on the certified extraction AND the real `Swrr_sampler` (0 recon
+mismatches): **a delegate CAN win twice in a row, mid-period, with `s_i` far below
+`S/3`, under the cap** (e.g. `[3;10;10;10;10;10;10;12]`, S0=75, repeater `s=12`,
+`3·s=36 < 75`).  So LaTeX P3 (`consecutive ⟹ s_i ≥ S/3`) AND the
+`no_consecutive_repeats` Section Hypothesis are both **FALSE** — and were DELETED.
+Root cause (Nemkovych report `~/Downloads/report_nemkovych.pdf`): `S/3` was an
+over-formalisation of a *Desirable* (non-mandatory), *conditional* goal; the report
+tables SWRR as "allows same baker in a row: not often", and the hard no-consecutive
+guarantee belongs to the SSSA post-processor (not deployed).  The team confirmed
+anti-consecutiveness was never an SWRR intent.  **Disposition (done):**
+`P3_dispersion` + `no_consecutive_repeats` replaced by the proven axiom-free
+**`selection_discrepancy_bound`** (`|k_i(n)·S − n·s_i| ≤ D·S` for every prefix `n`
+— the per-prefix form of `P1_proportionality`; "Closed under the global context").
+LaTeX `thm:dispersion` reframed to "Bounded selection discrepancy (controlled
+variance)" + `rem:p3-discrepancy`; PDF rebuilt clean.  **The spec now has ZERO
+research-grade Section Hypotheses** (only the `B_pos`/`order_*`/`R_pos` model
+parameters remain).  Screens: `test/swrr_p3_screen.ml` (extraction),
+`test/swrr_proto_probe.ml` Pass 5 (real sampler).  See
+`findings/DIVERGENCE_FINDINGS.md` §F-03.
+
+**Build set reduced to 2 theories (2026-06-08).** `SwrrInfra.v` (orphaned once
+the DeltaInv chain was gone), `SwrrMtf.v` (orphaned `tick_mtf` model + Computes,
+not load-bearing — the headline holds for an arbitrary order, and proto fidelity
+is the extraction≡proto conformance), and `Harmonic.v` (the excluded C2 partial;
+C2 is CLOSED) were all REMOVED.  The built project is now `SwrrSpec.v` +
+`SwrrExtraction.v` only — both "Closed under the global context", 0 admits.  All
+removed theories are recoverable from git history (and `Harmonic.v` from origin).
+
 **⛔ C2 CLOSED — NOT PROVEN (cont. 111, 2026-06-08; user decision).**
 `credit_upper_bound_harmonic` (`c < H(D)·S0`) is TRUE (empirically: reachable lag
 ≤ 0.6·H(D), 0 crossings) but is an **unprovable-by-our-means reachability
@@ -21,16 +50,15 @@ conjecture**: every candidate invariant is reachability-only, NOT single-tick-lo
 charging; cont. 105–110 — plus the stake-constraint brainstorm cont. 111: a cap
 does not make a realistic case tractable). The only handle is the full Adler-SPAA-
 2003 charging argument over traces (a heavy dedicated sub-project, NOT opened).
-**Banked** in `theories/Harmonic.v` (kept on disk; 0 admits; carries ONLY the 4
-standard classical-Reals axioms): the reduction `credit_le_harmonic_of_Phi`, base
-case `Phi_le_exp_harmonic_clean`, brick `incr_term_bound`. **As of cont. 112,
-`Harmonic.v` is EXCLUDED from `_CoqProject`** (it was the only theory using
-`Stdlib.Reals`), so the BUILT project is now **strictly 0-axiom project-wide**. The
-**headline** (fairness=exact-period proportionality, `credit_bound`
-`(−S0,(D−1)·S0]`, P1/P2/P4) is FULLY axiom-free and INDEPENDENT of C2 — verified
-`Print Assumptions` = "Closed under the global context" (4 built theories). C2 only tightened a constant (linear `(D−1)` → log
-`H(D)`) on an already-proven bound. Full record: `notes/C2_HARMONIC.md` (closure
-banner + refuted-routes table). The cont.105–111 live-state entries below are the
+The C2 partial (the reduction `credit_le_harmonic_of_Phi`, base case
+`Phi_le_exp_harmonic_clean`, brick `incr_term_bound`) was banked in
+`theories/Harmonic.v`, then **REMOVED 2026-06-08** along with the other
+non-load-bearing theories (recoverable from git history / origin if C2 is ever
+resumed).  The **headline** (fairness=exact-period proportionality, `credit_bound`
+`(−S0,(D−1)·S0]`, P1/P2/P4) is FULLY axiom-free and INDEPENDENT of C2 —
+`Print Assumptions` = "Closed under the global context". C2 only tightened a
+constant (linear `(D−1)` → log `H(D)`) on an already-proven bound. Full record:
+`notes/C2_HARMONIC.md`. The cont.105–111 live-state entries below are the
 historical detail of the (now-closed) attempt.
 
 **Live state — cont. 105 (2026-06-08). C2 (`credit_upper_bound_harmonic`,
@@ -182,7 +210,9 @@ honest RHS `|Selected_i·S0 − B·s_i| ≤ D·S0` (was the now-deleted `2·S0`)
 `credit_lower_bound`, `orbit_periodic_at_reduced_period`, `P4_conservation`.**
 The ONLY remaining Section Hypothesis on the spec is `no_consecutive_repeats`
 (F-03, separate); `B_pos` + the `order_*` total-order axioms are spec
-parameters, not the dead framework. 0 `Admitted`/`admit` across all theories;
+parameters, not the dead framework.  **[SUPERSEDED 2026-06-08:
+`no_consecutive_repeats` has since been DELETED (F-03 RESOLVED-NEGATIVE);
+the spec now has ZERO research-grade Section Hypotheses — see State summary.]** 0 `Admitted`/`admit` across all theories;
 all 5 (kept) theories GREEN. LaTeX `SWRRSpec.tex` reconciled: `lem:credit-bound`
 now the unconditional `(−S0, (D−1)·S0]`, `thm:proportionality` RHS `≤ D`, the
 at-most-one exposition remarks collapsed to one "abandoned" remark; PDF rebuilt.
@@ -450,119 +480,65 @@ Assumptions the conformance chain rests on:
   bound", Rocq `max_stake_third_bound`): `3 · stake_i ≤ total_stake` for every
   delegate `i`.  Aligns with Tenderbake's per-party BFT bound (no single party
   ≥ 1/3); mainnet satisfies it (top baker ~10% of `S0`).
-- **RESOLVED-NEGATIVE (cont. 100, framework DELETED cont. 104): `max_stake_third`
-  per-delegate does NOT suffice for `c < 2·S0` — the bound is FALSE.**  Counterexample, verified on the real
-  `tick` AND proto `tick_mtf` from clean genesis, `Σc = 0`: the multi-cluster
-  ladder `(1,10,100,1000,10000,100000) ×5` (`D = 30`, `S0 = 555 555`,
-  `3·s_max = 300 000 ≤ S0` ✓) reaches `max c = 2.045·S0` with TWO delegates at
-  `c + s ≥ 2·S0` — so `at_most_one_near2S0` (the F-02 hypothesis) and the
-  empirical `gate = 0` are FALSE under the per-delegate cap alone.  The ratio
-  climbs monotonically with the number of equal-stake strata
-  (`1.47 / 1.67 / 1.85 / 2.05` for 3/4/5/6 strata, crossing 2 at 6).
-  Consequence: the `stake_multiplicity_bound` retired 2026-05-27 was in fact
-  **load-bearing** for `c < 2·S0` (it excluded exactly these clusters); its
-  retirement, and the cont. 99 claim that the per-delegate cap suffices, are
-  unsound for this property.  But the multiplicity bound is itself
-  mis-shaped — it excludes the SAFE homogeneous case (`mult = D` ⟹
-  `3D·s ≤ D·s` impossible) where `|c|` stays small.  The dangerous regime is
-  **multiple equal-stake clusters at geometrically separated scales**, not
-  multiplicity per se nor a single party ≥ 1/3.  **The correct precondition
-  for `c < 2·S0` is therefore reopened** (neither `max_stake_third` nor the
-  multiplicity bound is right); see `notes/skew_check.v` + `notes/ladder.v`
-  for the screens.  Per-delegate `max_stake_third` remains the right
-  Tenderbake *safety* bound; it is just not sufficient for the *credit*
-  ceiling.  (`feedback_no_centralization_preconditions` still applies: any
-  reinstated condition must target multi-scale clusters, not penalise equal
-  stakes / homogeneity.)
-- **Characterization (cont. 102) — NO clean stake precondition for `c < 2·S0`;
-  the bound is governed by `H(D)`.**  Screens (`notes/charac.v`,
-  `charac2.v`, real `tick`): (i) homogeneous is always SAFE, `maxc/S0 =
-  (D−1)/D < 1`; (ii) the per-equal-class total is **non-predictive** —
-  `classtot/S0 = 0.9` identically for the safe `(1,10,100)×20` (`maxc=1.60`)
-  and the CE `(1,…,100000)×5` (`2.045`); (iii) **distinctness fails too** —
-  the distinct geometric ladder `(1,…,100000)×1` already reaches `1.334·S0`
-  (this **refutes** the earlier "distinct ⟹ `c+s ≤ S0`" claim, which was
-  over-generalised from staircase families; corrected in
-  `notes/distinct_stake_ce.v`).  The driver is the **number of geometric
-  stake-scales** (≈ `log(s_max/s_min)`), amplified by multiplicity, tracking
-  the harmonic `H(D) = Σ_{k≤D} 1/k` (Adler SPAA 2003).  `2·S0` is NOT a
-  ceiling — crossed at ~6 scales, keeps growing toward `H(D)·S0`.
-  **Recommendation (endorsed by the user): make FAIRNESS = the exact period
-  result** (`selected_count_exact_over_period`: `Selected_i^{[R]} = s_i/gcd`,
-  zero deviation, axiom-free, UNCONDITIONAL — holds for the CE, homogeneous,
-  everything), and DEMOTE `c < 2·S0` to a secondary smoothing bound
-  (unconditional ceiling `(D−1)·S0` banked / `H(D)·S0` portable; `≤2` on
-  mainnet-realistic distinct/few-scale inputs).  This dissolves the
-  precondition problem.  LaTeX reframed accordingly (cont. 102:
-  `§ Properties` math layer now states exact proportionality as *the*
-  fairness guarantee; `rem:discrepancy` carries the CE + `H(D)`).
-- **Rocq spec mirrors the reframe (cont. 103, 2026-06-08) — clean part DONE,
-  comment/structure only, 0 proof changes, 5 theories GREEN.**
-  `theories/SwrrSpec.v` now carries the two-layer result structure: (1) a
-  file-header `RESULT STRUCTURE` banner — LAYER 1 = fairness (exact period,
-  unconditional, axiom-free: `orbit_periodic_at_reduced_period` +
-  `selected_count_exact_over_period`), LAYER 2 = smoothing bounds
-  (unconditional `−S0 < c`, `c ≤ (D−1)·S0`, `c < 2·S0` for D≤5; conditional
-  `credit_upper_bound` DEMOTED); (2) the `at_most_one_near2S0_inv` Hypothesis
-  doc-comment now states its premise is NOT universally reachable (cont. 100
-  CE, witness6b/skew_check/ladder), replacing the stale "Mainnet-true,
-  max|c|/S0≈0.90" claim; (3) `credit_upper_bound` / `..._phantom_exists`
-  doc-comments + the § 4.P P-API block relabel `c<2·S0` as conditional/
-  secondary (no longer "endorsed shipping route"), and flag the open target
-  as C2 `credit_upper_bound_harmonic` (`c<H(D)·S0`, unconditional, does not
-  recover 2·S0); (4) § 4.w gets a `★ PRIMARY FAIRNESS GUARANTEE ★` banner.
-  No theorem statement or proof changed; axiom profile unchanged.
-  **Remaining (optional, substantive, ~3–6 sessions, ~40–60%):** C2
-  `credit_upper_bound_harmonic` — the real new proof (encode `H(D)`, define
-  the harmonic potential Φ, prove the per-tick amortised inequality).
-- **DELETED the dead framework (cont. 104, 2026-06-08) — SUPERSEDES the
-  cont. 103 "relabel" stopgap.** Per the user decision, the entire `c < 2·S0`
-  framework was removed (not relabelled): `at_most_one_near2S0` + its Section
-  Hypothesis, `credit_upper_step`/`credit_upper_bound`, the D≤5 chain, the
-  `§ 4.P` P-API, the `bounded_gap`/`max_credit`/`optimal_le_S0`/EDF blocks,
-  SwrrMtf `§ E`, and the whole `StaticInsufficiency.v` (−2300 lines).
-  `credit_bound` is now `(−S0 < c) ∧ (c ≤ (D−1)·S0)`, AXIOM-FREE;
-  `P1_proportionality` honest RHS `≤ D·S0`. `Print Assumptions` = "Closed
-  under the global context" for P1 / `credit_bound` /
-  `credit_upper_bound_unconditional` / `credit_lower_bound` /
-  `orbit_periodic_at_reduced_period` / P4. **The headline is now FULLY
-  axiom-free; the only remaining Section Hypothesis is `no_consecutive_repeats`
-  (F-03).** LaTeX `SWRRSpec.tex` reconciled (`lem:credit-bound` unconditional
-  `(−S0,(D−1)·S0]`; `thm:proportionality` `≤ D`; PDF rebuilt). **F-02 =
-  RESOLVED-NEGATIVE**; `H(D)·S0` is the OPTIONAL tightening, not a `2·S0`
-  recovery. See the cont. 104 State-summary entry (top) for the full record.
+### Final results state (2026-06-08)
+
+- **Headline is FULLY AXIOM-FREE, with ZERO research-grade Section
+  Hypotheses.** `Print Assumptions` = "Closed under the global context" for
+  every headline result; 0 `Admitted` / 0 `admit`. The only Section variables
+  remaining are the model *parameters* `B_pos` / the abstract tie-break
+  `order_*` / `R_pos`, which discharge into theorem types on section close
+  (not global axioms). Built project = **2 theories** (`SwrrSpec.v` +
+  `SwrrExtraction.v`).
+
+- **Fairness = exact-period proportionality** (`selected_count_exact_over_period`,
+  via `orbit_periodic_at_reduced_period`): over one orbit period each delegate
+  is selected exactly `s_i/gcd` times — **zero deviation, unconditional,
+  axiom-free**. This is *the* fairness guarantee. The per-prefix discrepancy
+  bound (`selection_discrepancy_bound`, P3) and `P1_proportionality` are the
+  secondary short-term-variance corollaries (`|k_i(n)·S − n·s_i| ≤ D·S`).
+
+- **Credit bound (Lemma 3.1) is unconditional:** `−S0 < c ≤ (D−1)·S0`
+  (`credit_lower_bound` + `credit_upper_bound_unconditional`, assembled in
+  `credit_bound`).
+
+- **F-02 (credit upper bound) — RESOLVED-NEGATIVE.** The conditional
+  `c < 2·S0` is FALSE under `max_stake_third` alone (clean-entry CE
+  `c = 2.045·S0` on the real `tick`; the deficit tracks the harmonic `H(D)`,
+  not a constant `2`). The entire `c < 2·S0` framework was deleted; the
+  shipped ceiling is the unconditional `(D−1)·S0`. The harmonic `H(D)·S0`
+  tightening (C2) is CLOSED-not-proven and not pursued. Detail:
+  `findings/DIVERGENCE_FINDINGS.md` §F-02.
+
+- **F-03 (temporal dispersion / P3) — RESOLVED-NEGATIVE.** The LaTeX
+  `consecutive ⟹ s_i ≥ S/3` and the `no_consecutive_repeats` hypothesis are
+  both FALSE: a delegate can be selected on consecutive levels mid-period with
+  `s_i` far below `S/3` under the cap (confirmed on the certified extraction
+  AND the real `Swrr_sampler`). **SWRR does not guarantee anti-consecutiveness
+  by design** — even spacing is a *desirable*, non-mandatory goal in Nemkovych,
+  delivered by the separate SSSA post-processor (not deployed). P3 was reframed
+  to the axiom-free `selection_discrepancy_bound`. Detail:
+  `findings/DIVERGENCE_FINDINGS.md` §F-03.
+
+- The chronicle of how F-02/F-03 were reached (the cont.-by-cont. record,
+  counterexample witnesses, the deleted theories) lives in the History archive
+  below and in `findings/DIVERGENCE_FINDINGS.md`; it is not part of the trust
+  root.
 
 ## Architecture
 
 3-layer (spec → executable model → conformance harness; no rate-aware
-logic, no simulation proof needed).
+logic, no simulation proof needed), realised by **2 Rocq theories**:
 
 - **Spec layer** (`theories/SwrrSpec.v`): pure functional model of one
   cycle.  `tick` is the per-step transition (credit_increment + argmax
-  selection + winner credit deduction).  Five main theorems P1–P4 +
-  Nemkovych are stated and proven against this layer.  Since cont. 104 the
-  ONLY research-grade Section Hypothesis is `no_consecutive_repeats` (F-03);
-  the former `credit_bound` F-02 Hypothesis was deleted (F-02 RESOLVED-NEGATIVE)
-  and `credit_bound` is now an axiom-free lemma (P1–P4 + Nemkovych all close
-  "under the global context").
-- **Infrastructure layer** (`theories/SwrrInfra.v`): axiomfree primitives
-  shared by the spec and the Δ-bound chain.  Was split out from the
-  former `PhiABound.v` in cont. 44 once the Σc² Option B chain was
-  retired; keeps `winner_credit_plus_stake_pos`, `win_count`, the
-  state_at_step lookup-equality bridges, and similar low-level facts.
-- **Δ-bound chain** (`theories/DeltaInv.v`): closes
-  `SwrrSpec.credit_bound` closed-form (§10 `credit_bound_discharged`)
-  via a per-step preservation argument on Δ_d = floor of n·s/S0 − k.
-  Phase 8 closes Δ ≥ 0 axiomfree at D ≤ 3 under `no_zero_stakes_at`;
-  Phase 9 splits the bracket invariant into two clauses and closes
-  clause 3 (`Δ = 1 ⟹ r > 0`) axiomfree at all D via the
-  `credit_strict_lower` lemma; Phase 10 packages the discharge as
-  `credit_bound_discharged`; Phase 11/12 provide an alternative
-  single-state Hypothesis surface `at_most_one_above_threshold_globally`
-  proven iff-equivalent to `at_most_zero_case_T_globally` (no formal
-  cost in switching).
-- **Extraction** (`theories/SwrrExtraction.v`): OCaml extraction
-  directives.  Conformance harness scaffolding IN PROGRESS.
+  selection + winner credit deduction).  The main theorems P1–P4 + Nemkovych
+  + the credit bounds + orbit periodicity are stated and proven against this
+  layer, all axiom-free ("Closed under the global context").  No research-grade
+  Section Hypothesis remains (only the `B_pos` / abstract-order / `R_pos`
+  model parameters).
+- **Extraction** (`theories/SwrrExtraction.v`): Rocq → OCaml/Zarith
+  extraction directives; produces `extraction/SwrrModelZ.{ml,mli}`, the
+  certified model the conformance harness differences against `proto_alpha`.
 
 ## Test intensity
 

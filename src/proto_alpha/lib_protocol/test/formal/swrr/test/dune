@@ -48,3 +48,12 @@
  (name swrr_harmonic_screen)
  (modules swrr_harmonic_screen)
  (libraries swrr_model zarith))
+
+; F-03 — exploratory P3 / no_consecutive_repeats SCREEN (verify-before-proving:
+; the team reports a consecutive win; find its stake regime).  Same
+; SCREEN-FIDELITY constraint: runs ONLY the certified extraction
+; [SwrrModel.tick], never a reimpl.
+(executable
+ (name swrr_p3_screen)
+ (modules swrr_p3_screen)
+ (libraries swrr_model zarith))

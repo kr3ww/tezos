@@ -15,8 +15,8 @@ Robin) baker-selection mechanism: round-0 precomputation via a deterministic
 credit-tracking lottery, deeper-round derivation via cyclic shift of 3
 positions per round, cross-cycle credit persistence, and deactivation-driven
 credit reset. Specifies four properties — exact proportionality (P1),
-determinism (P2), temporal dispersion (P3), and conservation (P4) — plus a
-credit-bound cycle invariant. Source of truth: `SWRRSpec.tex` v0.1 (5 pages,
+determinism (P2), bounded selection discrepancy (P3), and conservation (P4) —
+plus a credit-bound cycle invariant. Source of truth: `SWRRSpec.tex` v0.1 (5 pages,
 LOCKED 2026-05-14). Conformance target: `Swrr_sampler` in
 `proto_alpha/lib_protocol/swrr_sampler.ml`, behind feature flag
 `swrr_new_baker_lottery_enable`. Governing policies live verbatim under
@@ -128,11 +128,9 @@ all eleven signatures bit-for-bit.
 
 ## Known audit gaps
 
-- All four properties (P1 proportionality, P2 determinism, P3 temporal
-  dispersion, P4 conservation) and Lemma 3.1 (credit bound) ship as
-  `Admitted` at end of Phase 5. Discharging them is Phase 6+ work.
-- No live `Block.alpha_context` conformance harness yet — Phase 5 ships a
-  compile-only stub; Phase 6 wires the first real round-trip.
+- All four properties (P1 proportionality, P2 determinism, P3 bounded
+  selection discrepancy, P4 conservation) and Lemma 3.1 (credit bound) are
+  proven axiom-free ("Closed under the global context", 0 `Admitted`).
 - Tie-break composition with the staking subsystem's delegate-iteration order
   is unmodelled; see `METHODOLOGY.md` §"Composition boundary".
 

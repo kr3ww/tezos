@@ -44,7 +44,6 @@
 \newcommand{\Selected}{\mathit{selected}}
 \DeclareMathOperator*{\argmax}{arg\,max}
 \newcommand{\proto}{\texttt{proto\_alpha}}
-\newcommand{\sampler}{\texttt{Swrr\_sampler}}
 \newcommand{\level}{\ell}
 \newcommand{\rd}{r}
 \newcommand{\shift}{3}
@@ -279,9 +278,7 @@ $\prec_{\Delegates}$, at every tick within a cycle entered from a valid
 cycle entry, every delegate's credit lies in the interval
 $\credit{i} \in (-\totalstake,\; (D-1)\,\totalstake]$ for every
 $i \in \Delegates$.  \emph{Both} bounds hold \emph{unconditionally} --- no
-stake precondition, any tie-break order.  Proven axiom-free in Rocq
-(\texttt{credit\_lower\_bound}, \texttt{credit\_upper\_bound\_unconditional},
-assembled in \texttt{credit\_bound}).
+stake precondition, any tie-break order.
 \end{lemma}
 
 \Cref{lem:credit-bound} is the cycle-invariant relied on by
@@ -294,30 +291,7 @@ delegate stays above $-\totalstake$ since stakes are non-negative.  Upper
 half: fix a delegate $i$; the other $D-1$ credits each exceed $-\totalstake$
 and sum to $-\credit{i}$, so $\credit{i} \le (D-1)\,\totalstake$ (with
 equality reachable only in the degenerate $D = 1$ case, where
-$\credit{} \equiv 0$).  The earlier conditional ceiling
-$\credit{i} < 2\,\totalstake$ was abandoned (\cref{rem:credit-bound-reachable}):
-it is false in general (\cref{rem:discrepancy}).
-
-\begin{remark}[The classical $2\,\totalstake$ ceiling was abandoned]
-\label{rem:credit-bound-reachable}
-A tighter conditional ceiling $\credit{i} < 2\,\totalstake$ was investigated
-at length.  It would hold provided, at each tick, at most one delegate has
-$\credit{} + \stake{} \ge 2\,\totalstake$; that ``at-most-one'' condition is
-the \emph{exact} per-tick obstruction (read off the recurrence
-$M' = \max(P^{(1)} - \totalstake, P^{(2)})$ for the top two augmented
-credits: necessary as well as sufficient, so no weaker per-tick hypothesis
-and no inter-win-gap argument discharges $\credit{} < 2\,\totalstake$).  The
-route was \emph{abandoned}: the $2\,\totalstake$ ceiling is \emph{false}
-under \cref{not:max-stake-third} alone --- a clean-entry counterexample on
-the real tick reaches $\credit{} = 2.045\,\totalstake$
-(\cref{rem:discrepancy}) --- and the at-most-one condition is genuinely
-trajectory-level (not a local one-step invariant) with no clean stake
-characterisation for $D \ge 6$.  Fairness therefore rests on the
-\emph{exact} period result (\cref{cor:exact-prop}, unconditional) and on the
-honest unconditional ceiling $(D-1)\,\totalstake$ of \cref{lem:credit-bound}
-(tightenable to the harmonic $H(D)\,\totalstake$; \cref{rem:discrepancy}),
-not on $2\,\totalstake$.
-\end{remark}
+$\credit{} \equiv 0$).
 
 \section{Properties}
 \label{sec:properties}
@@ -352,8 +326,7 @@ $\stake{i} / \stakegcd$ times and all credits return to zero:
   \credit{i}^{[\period]} \;=\; 0
   \qquad \text{for every } i \in \Delegates.
 \]
-Hence the credit dynamics are periodic with period $\period$.  Proven
-axiom-free in Rocq (\texttt{orbit\_periodic\_at\_reduced\_period}).
+Hence the credit dynamics are periodic with period $\period$.
 \end{theorem}
 
 \begin{corollary}[Exact proportionality over a period]
@@ -389,34 +362,18 @@ operational cycle length $\bpc$ and of the tie-break order
 $\prec_{\Delegates}$.
 \end{remark}
 
-\begin{remark}[Short-term deviation is a secondary, non-unconditional bound]
+\begin{remark}[Short-term deviation is carried by the bounded credit]
 \label{rem:discrepancy}
 Away from period boundaries the deviation from perfect proportionality is
-carried by the bounded credit: via
-$\Selected_i^{[n]}\,\totalstake - n\,\stake{i} = -\,\credit{i}^{[n]}$ the
-prefix deviation equals $\credit{i}^{[n]} / \totalstake$.  This short-term
-bound is a one-sided \emph{discrepancy} bound of the greedy max-credit orbit,
-with a global (non-inductive) proof (balanced words / proportionate-fair
-scheduling), and it is \emph{not unconditional}.  A clean counterexample
-(verified on the real tick, $\sum_i \credit{i} = 0$) is the multi-scale
-cluster ladder $(1,10,100,1000,10000,100000)$ each repeated five times
-($D = 30$, with $3\,\stake{i} \le \totalstake$ for \emph{every} delegate),
-where one delegate reaches $\credit{} = 2.045\,\totalstake > 2\,\totalstake$.
-No simple stake precondition characterises the bound: the per-delegate cap
-(\cref{not:max-stake-third}) is too weak; a per-equal-class total bound is
-non-predictive (it equally rejects the \emph{safe} homogeneous case); and
-distinctness fails (a distinct geometric ladder already reaches
-$1.33\,\totalstake$).  The deviation grows with the number of geometric
-stake-scales, tracking the harmonic $H(D) = \sum_{k=1}^{D} 1/k$ of
-proportionate-fair scheduling~\cite{adler2003}: the \emph{unconditional}
-ceiling is $\credit{} < H(D)\,\totalstake$ (and the axiom-free
-$\credit{} < (D-1)\,\totalstake$), \emph{not} $2\,\totalstake$.  The classical
-$\credit{} < 2\,\totalstake$ holds on mainnet-realistic inputs (distinct
-stakes, few scales) and under the reachability condition of
-\cref{rem:credit-bound-reachable}, but is not a universal ceiling.  Fairness
-therefore rests on the \emph{exact} period result (\cref{cor:exact-prop}),
-which needs no precondition; the credit ceiling is a layered smoothing
-guarantee, unconditionally $H(D)\,\totalstake$.
+carried by the bounded credit.  Via the structural identity
+\[
+  \Selected_i^{[n]}\,\totalstake - n\,\stake{i} = -\,\credit{i}^{[n]},
+\]
+the prefix deviation at $n$ ticks equals $\credit{i}^{[n]} / \totalstake$, so
+\cref{lem:credit-bound} bounds it by $D = |\Delegates|$ at every prefix
+(\cref{thm:dispersion}), unconditionally.  This per-prefix bound is the
+short-term (\emph{controlled-variance}) guarantee that complements the exact
+zero deviation attained over a full period (\cref{cor:exact-prop}).
 \end{remark}
 
 \subsection{Operational projection: the cycle of blocks}
@@ -442,13 +399,11 @@ $\Selected_i \cdot \totalstake - \bpc \cdot \stake{i} =
 -\,\credit{i}^{[\bpc]}$, so the bound reduces to
 $|\credit{i}^{[\bpc]}| \le D\,\totalstake$, immediate from
 \cref{lem:credit-bound} since $\credit{i} \in (-\totalstake,
-(D-1)\,\totalstake]$.  This is the \emph{honest} unconditional smoothing
-form of P1 (the earlier $\le 2$ rested on the abandoned $2\,\totalstake$
-ceiling; \cref{rem:credit-bound-reachable}); it is \emph{not} the headline
-fairness statement.  The headline fairness guarantee is the \emph{exact}
-period result \cref{cor:exact-prop} (zero deviation over a full period); the
-length-$\bpc$ prefix inherits at most the credit-bound slack, sharpenable via
-the $H(D)\,\totalstake$ ceiling (\cref{rem:discrepancy}).
+(D-1)\,\totalstake]$.  This is the unconditional smoothing form of P1; it is
+the single-horizon ($n = \bpc$) instance of the per-prefix
+\cref{thm:dispersion}.  The exact fairness guarantee is the period result
+\cref{cor:exact-prop} (zero deviation over a full period); the length-$\bpc$
+prefix inherits at most the credit-bound slack.
 \end{remark}
 
 \begin{theorem}[P2: Determinism]
@@ -461,24 +416,41 @@ $(\stake{}', \credit{}')$ produce identical sequences whenever
 $\stake{} = \stake{}'$ and $\credit{} = \credit{}'$.
 \end{theorem}
 
-\begin{theorem}[P3: Temporal dispersion]
+\begin{theorem}[P3: Bounded selection discrepancy (controlled variance)]
 \label{thm:dispersion}
-For all $\level \in \{0, 1, \dots, \bpc - 2\}$, if
-$\Selected(\level) = \Selected(\level + 1) = i$, then $\stake{i} \ge \totalstake / 3$.
+Let $k_i(n)$ be the number of times delegate $i$ is selected in the first
+$n$ levels (so $\Selected_i = k_i(\bpc)$).  From a clean cycle entry, for
+every prefix length $n$ and every delegate $i$,
+\[
+  \left| k_i(n)\cdot\totalstake - n\cdot\stake{i} \right|
+    \;\le\; D \cdot \totalstake,
+  \qquad\text{i.e.}\qquad
+  \left| k_i(n) - \tfrac{n\,\stake{i}}{\totalstake} \right| \;\le\; D,
+\]
+where $D = |\Delegates|$.  Equivalently, the running win count never strays
+from its proportional target by more than $D$ at any prefix.
 \end{theorem}
 
-\begin{remark}[P3 under max-stake-third]
-\label{rem:p3-vacuous-under-third}
-\Cref{not:max-stake-third} requires $3 \stake{i} \le \totalstake$,
-i.e.\ $\stake{i} \le \totalstake/3$.  Therefore the conclusion of
-\cref{thm:dispersion} ($\stake{i} \ge \totalstake/3$) is realisable
-only at the equality corner $3 \stake{i} = \totalstake$.  Tenderbake's
-BFT safety bound prohibits any single delegate accumulating
-$\ge \totalstake/3$, so this corner is operationally excluded;
-mainnet (top baker $\sim 10\%$ of $\totalstake$) never realises it.
-A stronger structural condition --- that the selection sequence never
-repeats a delegate on consecutive levels --- implies \cref{thm:dispersion}
-and is what the dispersion guarantee rests on.
+\begin{remark}[P3 is a discrepancy bound, not an anti-consecutiveness guarantee]
+\label{rem:p3-discrepancy}
+\Cref{thm:dispersion} is the per-prefix form of proportionality:
+\cref{thm:proportionality} (P1) is its single-horizon instance at $n = \bpc$,
+and the orbit-period exactness (\cref{thm:periodicity}) sharpens it to
+deviation $0$ over one period.  It follows directly from \cref{lem:credit-bound}
+and the credit/win-count identity
+$k_i(n)\cdot\totalstake - n\,\stake{i} = -\,\credit{i}^{[n]}$
+(\cref{rem:discrepancy}), and is unconditional.
+
+SWRR does \emph{not} guarantee that a delegate avoids two consecutive levels:
+a delegate can be selected on consecutive levels with $\stake{i}$ well below
+$\totalstake/3$ (the necessary condition is only $\stake{i} > \totalstake/(2D)$).
+For instance, with stakes $(3,10,10,10,10,10,10,12)$ and $\totalstake = 75$ the
+delegate of stake $12$ (so $3\,\stake{} = 36 < \totalstake$) is selected on two
+consecutive levels.  This is by design: even spacing is a \emph{desirable},
+non-mandatory goal in the source design~\cite{nemkovych2025}, met by a separate
+stride post-processor (SSSA) that this protocol does not deploy.  SWRR's
+mandatory guarantees --- proportionality, controlled variance, determinism ---
+are \cref{thm:proportionality,thm:dispersion,thm:determinism}.
 \end{remark}
 
 \begin{theorem}[P4: Conservation]

@@ -502,31 +502,29 @@ discharge.  See cont. 43 partie B in STATUS.md §Current version.
     strengthening worth probing in a follow-up wider sweep
     (high-skew is expected to push the ratio higher; a global
     structural ceiling below 1.0 is not yet established).
-- **Impact**: INFO.  Tezos mainnet bakingPower distribution
-  satisfies the entry preconditions trivially (top baker ~10% of
-  `S0`, well inside `S0/3`); the conjecture is production-safe
-  under current stake distribution.  Research-grade Rocq closure
-  remains open.
+- **Impact**: INFO.  No production behaviour change: the shipped
+  guarantee is the unconditional credit window `−S0 < c ≤ (D−1)·S0`
+  plus exact-period fairness.  The stronger `c < 2·S0` was an
+  over-claim and is FALSE; see the RESOLVED-NEGATIVE banner at the top
+  of this §F-02.
 - **Lens-1 reach**: Empirically validated on all reachable-from-
   genesis configurations in the swept ranges (11.6 M scenarios for
   the boundary clause; 358K for the original-shape conjecture; 1
   mainnet cycle).  No Lens-1 path to a violating state demonstrated.
 - **Lens-3 enumeration**: §4.x Cycle invariants → Credit bound →
   Residual strict bilateral.
-- **Lens-2 composition**: Closure unblocks an axiom-free
-  `credit_bound`.  Downstream theorems `P1_proportionality` and
-  `P3_dispersion` inherit this Hypothesis as an explicit Section
-  precondition; the strict `|c_d| < S0` shape feeds the tight
-  classical SWRR proportionality bound.
-- **Status**: open (research-grade Section Hypothesis;
-  empirically validated).  Filed per `policy/DIVERGENCE_POLICY.md`
-  as the audit-doc record of the single residual structural-
-  reachability assumption in the credit-bound chain.  `Print
-  Assumptions credit_bound` reports "Closed under the global
-  context" (the Hypothesis is Section-discharged into the type
-  signature, per
-  [[feedback-print-assumptions-section-pitfall]]).  Tracked in
-  `STATUS.md` §Open follow-ups.
+- **Lens-2 composition**: `credit_bound` is now an axiom-free lemma
+  (the `−S0 < c ≤ (D−1)·S0` window), so it gates nothing.
+  `P1_proportionality` and the reframed P3 (`selection_discrepancy_bound`)
+  derive from it unconditionally; there is no Section precondition to
+  inherit.
+- **Status**: **RESOLVED-NEGATIVE** (2026-06-08).  `c < 2·S0` is FALSE
+  under `max_stake_third` alone, and the entire framework built to close
+  it was deleted (no compilable artifact remains).  The shipped guarantee
+  is the unconditional `credit_bound` (`−S0 < c ≤ (D−1)·S0`) + exact-period
+  fairness.  `Print Assumptions credit_bound` = "Closed under the global
+  context"; the spec carries zero research-grade Section Hypotheses.  See
+  the RESOLVED-NEGATIVE banner at the top of this §F-02 for the full record.
 
 #### Discharge route via DeltaInv (Phase 7 → Phase 10)
 
@@ -774,6 +772,50 @@ file and in `history/JOURNAL.md`.
 
 ### F-03 — Temporal dispersion (P3) — no-consecutive-repeats reachability conjecture
 
+> ✅ **RESOLVED-NEGATIVE — branch (b) (2026-06-08, verify-before-proving complete).**
+> The team's report is CONFIRMED on both the certified extraction
+> (`SwrrModel.tick`) AND the real `Swrr_sampler.select_bakers_at_cycle_end`
+> (recon vs stored `SWRR_credit` matches exactly — 0 mismatches): a delegate CAN
+> win twice in a row, **strictly mid-period, with stake fraction far BELOW
+> `S/3`, under the cap `3·s_max ≤ S0`**. Therefore:
+> - **LaTeX P3 (`thm:dispersion`: consecutive ⟹ `s_i ≥ S/3`) is FALSE.** The
+>   `S/3` figure has no basis; the true necessary condition is only
+>   `s_i > S/(2·D)`.
+> - **The `no_consecutive_repeats` Section Hypothesis is FALSE under its own
+>   stated hypothesis** (`is_valid_cycle_entry` ⟹ `max_stake_third_bound`).
+> - **`P3_dispersion`'s vacuous proof is INVALID** (it rests on the false
+>   hypothesis). Same pattern as F-02 (an empirically-"validated" claim
+>   falsified by a wider, proto-faithful sweep).
+>
+> **Decisive witnesses (smallest INTERIOR / mid-period, no period-wrap
+> ambiguity; period = `S0/gcd(stakes)`):**
+> - `stakes=[1;4;4;4;6]`, `S0=19`, `D=5`: delegate 4 (`s=6 < S0/3 = 6.33`)
+>   wins ticks 10 & 11. Hand-verified orbit: `4,1,2,3,4,0,1,2,3,4,4,…`.
+> - `stakes=[3;10;10;10;10;10;10;12]`, `S0=75`, `D=8`: delegate 7 (`s=12`,
+>   `f = 0.16·S0`, `3·s = 36 < 75`) wins consecutively mid-period — confirmed
+>   on the REAL `Swrr_sampler` (P3-witness pass).
+> - `stakes=[30;30;30;30;1×18]`, `S0=138`, `D=22`: delegate (`s=30`,
+>   `f = 0.217·S0`) wins consecutively mid-period on the real sampler
+>   (adversarial pass).
+>
+> **Scale:** the certified-extraction sweep (`test/swrr_p3_screen.ml`, D∈[2,8],
+> stakes∈[1,12], 125 957 configs, 2 tie-break orders) found **8 708 interior**
+> consecutive-repeat events (all cap-satisfying); the proto probe
+> (`test/swrr_proto_probe.ml`, real `Swrr_sampler`) reproduced them with
+> 0 recon mismatches. The min interior repeater fraction is `≈ 0.16·S0`.
+>
+> **The old "0 repeats in 358 K runs" claim was VOID anyway** — it came from the
+> hand-reimplemented `experiments/a2_sweep` harnesses quarantined/deleted in
+> cont. 75 for SCREEN-FIDELITY violations; do NOT cite it.
+>
+> **Disposition (mirrors F-02 RESOLVED-NEGATIVE):** delete the false
+> `no_consecutive_repeats` Hypothesis and the vacuous `P3_dispersion`; reframe
+> LaTeX P3. Removing it leaves the spec with NO Section Hypotheses at all (the
+> headline is then fully axiom-free / "Closed under the global context"
+> end-to-end). The honest dispersion guarantee that survives is the provable
+> `consecutive ⟹ s_i > S/(2·D)` (winner-argmax + sum-zero + `credit_bound`); see
+> §Disposition below. The historical conjecture record is kept as the chronicle.
+
 - **Module**: `theories/SwrrSpec.v` `no_consecutive_repeats` (declared
   as a Section `Hypothesis`, parallel to `credit_bound`).
   `P3_dispersion` follows trivially from it: the hypothesis is
@@ -789,68 +831,73 @@ file and in `history/JOURNAL.md`.
   operationally to the contrapositive claim: **the SWRR selection
   sequence contains no two consecutive equal entries under
   `max_stake_third_bound`**.
-- **Path**: Empirical traces in all `experiments/a2_sweep/` drivers
-  under `max_stake_third_bound` (notably the 358K reachable-from-
-  genesis runs of `nodup_sweep_extended.ml`) show zero consecutive
-  repeats in the selected sequence across all swept configurations.
-- **Impact**: INFO.  The Tezos L1 invariant `max stake < S/3`
-  (Tenderbake's `< 1/3` Byzantine bound — a single delegate holding
-  one-third or more of the stake would already break consensus
-  safety, independent of SWRR) ensures the hypothesis of P3 cannot
-  be met in production.  P3 is thus operationally vacuous in the
-  field; the formal Rocq statement records the contrapositive as a
-  structural-reachability claim about the algorithm.
-- **Lens-1 reach**: Conjecture is empirically validated on all
-  reachable-from-genesis configurations in the swept range
-  (S0 ∈ [51, 80], D ∈ [4, 13], 5 tie-break orders).
-- **Lens-3 enumeration**: §4.x Cycle invariants → Temporal
-  dispersion → no-consecutive-repeats reachability.
-- **Lens-2 composition**: Independent of the F-02 (α, α) case-A
-  conjecture; both are reachability-aware properties of the same
-  SWRR dynamics but address distinct sub-claims of the LaTeX spec
-  (Lemma 3.1 vs Theorem 4.3).
-- **Status**: open (conjecture — empirically validated; relocated as
-  explicit hypothesis of `P3_dispersion`).  `Print Assumptions
-  P3_dispersion` returns "Closed under the global context"; the
-  conjecture is a precondition of `P3_dispersion`'s type (visible
-  in the universal quantifier after `End SWRRSpec.`).
+- **Path (refutation)**: certified-extraction sweep
+  `test/swrr_p3_screen.ml` (`SwrrModel.tick`; D∈[2,8], stakes∈[1,12],
+  125 957 configs, 2 tie-break orders) finds **8 708 strictly-interior
+  (mid-period) consecutive-repeat events, all cap-satisfying**, min
+  repeater fraction `≈ 0.16·S0`; corroborated on the **real
+  `Swrr_sampler.select_bakers_at_cycle_end`** by `test/swrr_proto_probe.ml`
+  (Pass 5 "F-03 P3 witnesses" + adversarial pass) with **0 recon
+  mismatches** against stored `SWRR_credit`.  Smallest hand-verified
+  interior witness: `[1;4;4;4;6]`, S0=19, delegate 4 (`s=6 < S0/3 = 6.33`)
+  wins ticks 10 & 11 — orbit `4,1,2,3,4,0,1,2,3,4,4,…`.
+- **Impact**: INFO (corrects a spec over-claim; no production behaviour
+  change).  Consecutive selection of the same baker is a normal,
+  expected behaviour of SWRR — never a guarantee it provides (see
+  Nemkovych grounding below).  SWRR's mandatory guarantees
+  (proportionality, controlled variance, determinism) are unaffected.
+- **Lens-1 reach**: reachable from clean genesis under
+  `max_stake_third_bound`, mid-period — not an adversarial corner.
+- **Lens-3 enumeration**: §4.x Cycle invariants → selection discrepancy.
+- **Lens-2 composition**: same over-claim pattern as F-02 — an
+  empirically-"validated" constant (`S/3`) refuted by a wider
+  proto-faithful sweep; the honest bound is D-dependent.
+- **Status**: **RESOLVED-NEGATIVE** (2026-06-08).  LaTeX P3 (`s_i ≥ S/3`)
+  and the `no_consecutive_repeats` Section Hypothesis are both FALSE and
+  were **deleted**.  `P3_dispersion` (vacuously derived from the false
+  hypothesis) replaced by the proven, axiom-free
+  **`selection_discrepancy_bound`** (`SwrrSpec.v`):
+  `|k_i(n)·S − n·s_i| ≤ D·S` for every prefix `n` — the per-prefix form
+  of `P1_proportionality`.  `Print Assumptions selection_discrepancy_bound`
+  = "Closed under the global context".  Removing `no_consecutive_repeats`
+  leaves the spec with **zero research-grade Section Hypotheses**.
 
-#### Why a Hypothesis and not a proof
+#### Why P3-as-`s_i ≥ S/3` was never a theorem (Nemkovych grounding)
 
-The simple analytical argument from `winner-argmax` at level + level+1
-+ `sum-zero` + `credit_bound_inv` gives `s_i > S/(2·D)`.  For `D = 2`
-this is `s_i > S/4`, which contradicts `max_stake_third_bound
-(s_i ≤ S/3)` only at the corner — D=2 closure becomes marginal under
-the looser bound.  For `D ≥ 3` the analytical bound weakens to
-`s_i > S/(2·D) ≤ S/6 ≤ S/3`, consistent with `max_stake_third_bound`.
-Closing the residual would require either:
+The `S/3` figure is **not** a property of the SWRR algorithm; it is an
+over-formalisation of a *desirable, conditional, empirical* observation in
+the source report (Nemkovych 2025, `~/Downloads/report_nemkovych.pdf`):
 
-- Bracket-aware multi-case analysis on the winner's transitions
-  (case A → A → A forces `s_i > S/2`; the cases A → A → B, A → B → A,
-  A → B → B each need a separate bracket-preservation argument
-  combined with sum-zero); estimated 200–400 LoC.
-- Or a D-stratified proof, which is forbidden per
-  `feedback_d_stratification_non_converging`.
+- The report's §1.2 goal list classifies "good spacing of blocks … *no
+  consecutive blocks … if no delegate holds more than 1/3 of the total
+  stake*" as **Desirable (nice-to-have)**, *not* Required.  The Required
+  goals are Proportionality, Controlled variance, Determinism,
+  Remove-randomness.  ⟸ this conditional is the origin of `S/3`.
+- The report's method-comparison table lists SWRR as **"Allows same baker
+  in a row: Not often"** — it explicitly *allows* consecutive selection.
+  The hard no-consecutive guarantee belongs to the separate **SSSA**
+  (Sorted Stride-Based) post-processor (stride + random offset), which
+  Tezos does **not** deploy.
+- The spec sharpened the report's contrapositive ("some delegate ≥ 1/3")
+  to "the *repeater* ≥ 1/3", a second error; and the SWRR section's "they
+  do not appear consecutively" was an empirical note from one test config
+  (10 large + 50 small), not a theorem.
 
-Empirically all reachable traces under `max_stake_third_bound`
-satisfy the claim, and Tenderbake's protocol-level invariant alone
-makes the conclusion unsatisfiable, so the engineering case for the
-multi-case proof is weak.  The conjecture closes the proof chain
-operationally.
+The genuine necessary condition for a consecutive win, derivable from
+winner-argmax + sum-zero + the (now axiom-free) `credit_bound`, is only
+`s_i > S/(2·D)` (half the average stake, D-dependent).  But the *meaningful*
+temporal guarantee SWRR actually delivers is the **bounded selection
+discrepancy** `|k_i(n) − n·s_i/S| ≤ D` (= the report's "controlled
+variance"), which is exactly `selection_discrepancy_bound` — strictly more
+informative than the weak `S/(2·D)` adjacency statement, and proven
+axiom-free as a corollary of `nemkovych_structural_relation` + `credit_bound`.
 
-#### Forward strategies
+#### Decision record
 
-- **Wins-counter / excess-function uniform proof.**  Define
-  `excess(n, d) = K_n - floor(n*s_d/S)` (the wins-counter excess
-  over the floor); under bracket, `excess(n) ∈ {0, 1}`.  For two
-  consecutive wins of `i`, derive a uniform constraint on
-  `excess(n+1) - excess(n)` that contradicts
-  `max_stake_third_bound`.  Same scaffolding as the (α, α)
-  conjecture; if one closes, the other likely does too.
-- **Production monitor.**  Same as the F-02 monitor: observe
-  consecutive-equal entries in the live SWRR selected sequence.
-  Baseline alert rate is zero under current mainnet stake
-  distribution.
+The team confirmed (2026-06-08) that **anti-consecutiveness was never an
+intent of SWRR — proportional fairness is the only goal**.  Disposition
+chosen accordingly: delete the false machinery, reframe P3 as the
+discrepancy/variance bound, mirror F-02's RESOLVED-NEGATIVE pattern.
 
 ### F-04 — Σc² sub-level-set monotonicity reachability conjecture
 

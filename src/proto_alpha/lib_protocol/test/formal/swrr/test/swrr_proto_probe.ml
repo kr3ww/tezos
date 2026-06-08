@@ -160,6 +160,22 @@ let adversarial max_delegates =
       big 2 60 24;   (* D=26 S0=144 *)
     ]
 
+(* F-03 / P3 witnesses: cap-satisfying configs in which the certified
+   extraction (swrr_p3_screen) found a consecutive winner with stake fraction
+   BELOW 1/3 — corroborated here on the REAL Swrr_sampler.  Structure: one
+   slightly-larger delegate (≤ S0/3) among many near-equal smaller ones. *)
+let p3_witnesses max_delegates =
+  List.filter
+    (fun s -> List.length s <= max_delegates && cap_ok s)
+    [
+      [1; 4; 4; 4; 6];                  (* S0=19  rep stake 6  f=0.316 *)
+      [1; 3; 3; 3; 3; 6];               (* S0=19  rep stake 6  f=0.316 *)
+      [1; 1; 3; 3; 3; 3; 6];            (* S0=20  rep stake 6  f=0.300 *)
+      [1; 1; 1; 3; 3; 3; 3; 6];         (* S0=21  rep stake 6  f=0.286 *)
+      [3; 10; 10; 10; 10; 10; 10; 12];  (* S0=75  rep stake 12 f=0.160 *)
+      [2; 2; 2; 2; 2; 4];               (* S0=14  rep stake 4  f=0.286 (wrap) *)
+    ]
+
 (* ---- per-distribution proto run + orbit reconstruction ---- *)
 
 type agg = {
@@ -189,7 +205,18 @@ type agg = {
          the first S0 ticks ⟺ orbit period P divides S0.  Violations = 0
          confirms P = S0 on the proto orbit (§6.10 table, F-06). *)
   mutable witness_deficit : (int list * float) option;
+  (* ---- F-03 (P3 / no_consecutive_repeats): consecutive equal winners ---- *)
+  mutable p3_repeats : int;            (* total consecutive-equal-winner pairs *)
+  mutable p3_repeats_interior : int;   (* of which strictly mid-period         *)
+  mutable p3_min_frac : float;         (* smallest repeater stake fraction     *)
+  mutable p3_min_witness : (int list * int * float * bool) option;
+      (* (stakes, repeater_idx, frac, interior?) for the smallest-frac repeat  *)
 }
+
+let rec gcd a b = if b = 0 then a else gcd b (a mod b)
+
+let arr_gcd a =
+  Array.fold_left gcd 0 a
 
 let fresh_agg () =
   {
@@ -208,6 +235,10 @@ let fresh_agg () =
     periodicity_checks = 0;
     periodicity_violations = 0;
     witness_deficit = None;
+    p3_repeats = 0;
+    p3_repeats_interior = 0;
+    p3_min_frac = infinity;
+    p3_min_witness = None;
   }
 
 (* reconstruct the orbit from proto's win sequence [wins] (delegate index per
@@ -277,6 +308,23 @@ let analyse_orbit agg ~stakes ~(wins : int array) =
     done ;
     if not !returns_to_genesis then
       agg.periodicity_violations <- agg.periodicity_violations + 1) ;
+  (* F-03 / P3: scan proto's win sequence for consecutive equal winners.
+     period = S0/gcd(stakes); a pair at index n is a period-wrap iff
+     n mod period = 0, else strictly interior (unimpeachable, mid-period). *)
+  let period = s0 / arr_gcd s in
+  for n = 1 to r - 1 do
+    if wins.(n) >= 0 && wins.(n) = wins.(n - 1) then begin
+      let id = wins.(n) in
+      let frac = float_of_int s.(id) /. s0f in
+      let interior = period > 0 && n mod period <> 0 in
+      agg.p3_repeats <- agg.p3_repeats + 1 ;
+      if interior then agg.p3_repeats_interior <- agg.p3_repeats_interior + 1 ;
+      if frac < agg.p3_min_frac then begin
+        agg.p3_min_frac <- frac ;
+        agg.p3_min_witness <- Some (stakes, id, frac, interior)
+      end
+    end
+  done ;
   (* return reconstructed final credit per delegate index for the self-check *)
   Array.init d (fun i -> (r * s.(i)) - (k.(i) * s0))
 
@@ -386,9 +434,11 @@ let run () =
   let agg_desc = fresh_agg () in
   let agg_main = fresh_agg () in
   let agg_adv = fresh_agg () in
+  let agg_p3 = fresh_agg () in
   let dists = distributions n_real in
   let mains = mainnet_shapes n_real in
   let advs = adversarial n_real in
+  let p3s = p3_witnesses n_real in
   (* Pass 1: every distribution, ascending stake order. *)
   let* acc =
     List.fold_left_es (run_one ~agg:agg_asc ~rev:false) (raw_ctxt, 0) dists
@@ -399,8 +449,13 @@ let run () =
   let* acc = List.fold_left_es (run_one ~agg:agg_main ~rev:false) acc mains in
   (* Pass 4 (cont. 92): adversarial many-tinies family, ascending + descending. *)
   let* acc = List.fold_left_es (run_one ~agg:agg_adv ~rev:false) acc advs in
-  let* (_ctxt : Raw_context.t), _ =
+  let* acc =
     List.fold_left_es (run_one ~agg:agg_adv ~rev:true) acc advs
+  in
+  (* Pass 5 (F-03): the P3 below-1/3 consecutive-winner witnesses, both orders. *)
+  let* acc = List.fold_left_es (run_one ~agg:agg_p3 ~rev:false) acc p3s in
+  let* (_ctxt : Raw_context.t), _ =
+    List.fold_left_es (run_one ~agg:agg_p3 ~rev:true) acc p3s
   in
   let print_agg label agg =
     Printf.printf "\n  -- %s (%d runs) --\n" label agg.n_runs ;
@@ -428,6 +483,24 @@ let run () =
       (agg.periodicity_checks - agg.periodicity_violations)
       agg.periodicity_checks
       agg.periodicity_violations ;
+    (* F-03 / P3 line *)
+    Printf.printf
+      "     F-03 consecutive winners: %d pairs (%d interior); min repeater \
+       frac=%s\n"
+      agg.p3_repeats agg.p3_repeats_interior
+      (if agg.p3_min_frac = infinity then "n/a"
+       else Printf.sprintf "%.4f" agg.p3_min_frac) ;
+    (match agg.p3_min_witness with
+    | Some (s, id, f, interior) ->
+        Printf.printf
+          "       witness: stakes=[%s] repeater=id%d (stake %d) f=%.4f %s%s\n"
+          (String.concat ";" (List.map string_of_int s))
+          id
+          (Stdlib.List.nth s id)
+          f
+          (if interior then "INTERIOR" else "wrap")
+          (if f < 1.0 /. 3.0 then "  *** f < 1/3 ⟹ LaTeX P3 FALSE ***" else "")
+    | None -> ()) ;
     match agg.witness_ceiling with
     | Some (s, c) ->
         Printf.printf
@@ -444,6 +517,7 @@ let run () =
   print_agg "order-robustness    : DESCENDING stake order" agg_desc ;
   print_agg "mainnet-SHAPE        : skewed power-law-ish" agg_main ;
   print_agg "ADVERSARIAL (cont.92): many-tinies, D up to 33" agg_adv ;
+  print_agg "F-03 P3 WITNESSES    : below-1/3 consecutive winners" agg_p3 ;
   Printf.printf
     "\n\
     \  READ:\n\

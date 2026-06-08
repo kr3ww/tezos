@@ -169,31 +169,19 @@ Required 7 links. Update as the project builds out.
 
 - [x] `theories/` with Rocq spec
 - [x] `extraction/` mapping spec to OCaml/Zarith
-- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across the 4
-      ACTIVE theories (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `SwrrExtraction`;
-      `StaticInsufficiency` was deleted cont. 104).  `Print Assumptions`
+- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across the 2
+      ACTIVE theories (`SwrrSpec`, `SwrrExtraction`).  `Print Assumptions`
       reports "Closed under the global context" for every named headline
-      theorem.  **Since cont. 104 (F-02 RESOLVED-NEGATIVE, the dead `c < 2·S0`
-      framework DELETED) the headline is FULLY AXIOM-FREE.**  The SOLE
-      remaining Section `Hypothesis` on the spec is `no_consecutive_repeats`
-      (F-03) — a caller-supplied ∀-bound PREMISE, NOT a global axiom
-      (acceptable per `~/.claude/skills/formal-apparatus/docs/methodology.md`
-      §CMBT completeness chain item 3; documented in
-      `findings/DIVERGENCE_FINDINGS.md` §F-03).  AXIOM-FREE theorems
-      ("Closed under the global context"): `P1_proportionality` (honest RHS
-      `≤ D·S0`), `P2_determinism`, `P4_conservation`,
-      `nemkovych_structural_relation`, `credit_lower_bound`,
-      `credit_upper_bound_unconditional` (`c ≤ (D−1)·S0`), `credit_bound`
-      (now axiom-free), `orbit_periodic_at_reduced_period` +
-      `selected_count_exact_over_period` (the exact-period fairness headline);
-      `P3_dispersion` carries only `no_consecutive_repeats`.  The former
-      `DeltaInv.v` discharge chain (Phases 1–12, `credit_bound_discharged`,
-      `credit_strict_lower`, the threshold-surface iff) was SUPERSEDED by the
-      2·S0 rewrite (cont. 41+) and the transition-parametric closure;
-      `DeltaInv_legacy.v` is unbuilt history (cont. 66).  The earlier R-02
-      `sigma_csq_sublevel_set` (PhiABound.v) and F-05 path 1
-      `stride_inv_winner_loser_residual` (StrideInv.v) Hypotheses + gated
-      chains were removed cont. 44.
+      theorem.  **The headline is FULLY AXIOM-FREE, with ZERO research-grade
+      Section `Hypothesis`** (only the `B_pos` / abstract-order / `R_pos`
+      model parameters remain — discharged into theorem types on section
+      close, not global axioms).  Axiom-free headline theorems:
+      `P1_proportionality` (RHS `≤ D·S0`), `P2_determinism`, `P4_conservation`,
+      `P3` as `selection_discrepancy_bound` (per-prefix `|k_i(n)·S − n·s_i|
+      ≤ D·S`), `nemkovych_structural_relation`, `credit_lower_bound`,
+      `credit_upper_bound_unconditional` (`c ≤ (D−1)·S0`), `credit_bound`,
+      and `orbit_periodic_at_reduced_period` +
+      `selected_count_exact_over_period` (the exact-period fairness headline).
 - [x] `test/` with a model↔proto differential conformance check —
       `test/test_swrr_proto_conformance.ml` runs 19 Alcotest scenarios (TC_S1
       pure-model smoke + TC_C1 v0/v1/v2/v3 multi-cycle round-trip +

@@ -1,9 +1,3 @@
 -R theories SwrrSpec
 theories/SwrrSpec.v
-theories/SwrrMtf.v
-theories/SwrrInfra.v
 theories/SwrrExtraction.v
-# theories/Harmonic.v — C2 (harmonic ceiling) BANKED but EXCLUDED from the build
-# (cont. 111): it is the only theory using Stdlib.Reals (the 4 standard classical-
-# Reals axioms), and C2 is CLOSED-not-proven (notes/C2_HARMONIC.md). Kept on disk as
-# a reusable partial result; excluded so the built project is strictly 0-axiom.
