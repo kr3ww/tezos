@@ -13,6 +13,152 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**⛔ C2 CLOSED — NOT PROVEN (cont. 111, 2026-06-08; user decision).**
+`credit_upper_bound_harmonic` (`c < H(D)·S0`) is TRUE (empirically: reachable lag
+≤ 0.6·H(D), 0 crossings) but is an **unprovable-by-our-means reachability
+conjecture**: every candidate invariant is reachability-only, NOT single-tick-local
+(four routes exhausted — Φ potential, static potentials, per-rank lag, orbit
+charging; cont. 105–110 — plus the stake-constraint brainstorm cont. 111: a cap
+does not make a realistic case tractable). The only handle is the full Adler-SPAA-
+2003 charging argument over traces (a heavy dedicated sub-project, NOT opened).
+**Banked** in `theories/Harmonic.v` (kept on disk; 0 admits; carries ONLY the 4
+standard classical-Reals axioms): the reduction `credit_le_harmonic_of_Phi`, base
+case `Phi_le_exp_harmonic_clean`, brick `incr_term_bound`. **As of cont. 112,
+`Harmonic.v` is EXCLUDED from `_CoqProject`** (it was the only theory using
+`Stdlib.Reals`), so the BUILT project is now **strictly 0-axiom project-wide**. The
+**headline** (fairness=exact-period proportionality, `credit_bound`
+`(−S0,(D−1)·S0]`, P1/P2/P4) is FULLY axiom-free and INDEPENDENT of C2 — verified
+`Print Assumptions` = "Closed under the global context" (4 built theories). C2 only tightened a constant (linear `(D−1)` → log
+`H(D)`) on an already-proven bound. Full record: `notes/C2_HARMONIC.md` (closure
+banner + refuted-routes table). The cont.105–111 live-state entries below are the
+historical detail of the (now-closed) attempt.
+
+**Live state — cont. 105 (2026-06-08). C2 (`credit_upper_bound_harmonic`,
+`c < H(D)·S0` unconditional) — verify-before-proving DONE + the working
+sufficient invariant IDENTIFIED. No `.v` change yet (axiom profile unchanged).**
+The directive was to prove the optional harmonic tightening of the banked
+`(D−1)·S0`. cont. 105 did the disciplined groundwork on the certified extraction
+`SwrrModel.tick` (SCREEN-FIDELITY, new artifact `test/swrr_harmonic_screen.ml`):
+(1) the bound HOLDS, unconditional, margin ~0.42 (worst realised
+`sup_def/H(D) = 0.58`, no break to D=30/S0=2.8M; the cont.100 `2.045·S0` CE sits
+at ratio 0.51); it is LOOSE for constructible inputs (Adler's "tight at H(D)"
+needs pathological weights). (2) The naive routes are screened-DEAD: the sorted
+partial-sum invariant `S_j<(H_D−H_{j−1})S0` is FALSE for j≥2, and the
+exponential/ℓ²/excess potentials are NOT Lyapunov (oscillate). (3) **BREAKTHROUGH:
+`Φ := Σ_i e^{c_i/S0} ≤ e^{H(D)}` is a TRUE sufficient invariant** — `e^{maxc/S0}
+≤ Φ ≤ e^{H(D)} ⟹ maxc ≤ H(D)·S0` exactly; ZERO crossings across every family
+(incl. many-tinies D≤1206, homogeneous D≤100), ~25–40% margin. Base MUST be `e`
+(log₂D > H(D)). The per-tick core reduces to `ΔΦ ≤ Σ_i x_i e^{p_i} −
+(1−1/e)e^{p_w}` (`x_i=s_i/S0`); Φ is not Lyapunov (rises on homogeneous, harmless
+since Φ tiny there) — it holds by SELF-CORRECTION, so it's a reachability
+invariant needing either a locally-inductive strengthening (contraction `Φ_post ≤
+F(Φ_pre)`) or the stake-credit coupling (high stake ⟹ low credit). This clears
+cont. 91's "no working potential" blocker. **⚠ Architecture fork (first proof-phase
+decision): Reals/Coquelicot route (native to `e^{c/S0}`, new dependency on a
+Z-based spec) vs integer threshold-count route (`N_k=#{c≥kS0}` geometric decay,
+combinatorial but needs an unfound count-invariant; conservation alone = linear).
+Recommend Reals.** Full record + tables + the per-tick algebra: `notes/C2_HARMONIC.md`.
+Estimate revised to ~2–5 sessions, ~50% (potential now identified). NOT committed.
+**Reals route chosen (user) + reduction LANDED:** new theory `theories/Harmonic.v`
+(in `_CoqProject`, GREEN, 0 Admitted) proves the COMPLETE reduction half
+`credit_le_harmonic_of_Phi` (`total_stake>0 → Phi st ≤ exp(H(D)) → Forall (c_d ≤
+Rharmonic(length st)·S0R st) st`) + `exp_le_inv`/`Phi_denom_nonneg`/`_ge_term`;
+the C2 invariant `Phi ≤ exp(H(D))` is the caller-supplied premise (open core =
+discharge it on `reachable_in_cycle`). ⚠ **AXIOM COST (concrete): `Print
+Assumptions credit_le_harmonic_of_Phi` = 4 standard classical-Reals axioms**
+(`classic`, `functional_extensionality_dep`, `ClassicalDedekindReals.{sig_not_dec,
+sig_forall_dec}`) — inherent to Stdlib `Reals`; Harmonic.v is the ONLY non-axiom-
+free theory; the Z-based fairness/core (P1/P2/P4, lower bound, (D-1)·S0,
+exact-period) is UNAFFECTED. Pivot to QArith integer route preserves strict
+axiom-freeness at the cost of an unfound count-invariant — **user acceptability
+call pending**.
+
+**Live state — cont. 106 (2026-06-08). C2 invariant: BASE CASE proven + the
+per-element ΔΦ brick LANDED in `theories/Harmonic.v` (GREEN, 0 Admitted, axiom
+profile UNCHANGED — same 4 classical-Reals axioms, `Print Assumptions` confirms
+NO new/SWRR-specific axiom). NOT committed.** Three new lemmas:
+(1) **`Rharmonic_exp_lower`** (`INR n + 1 ≤ exp(H(n))`, i.e. `D ≤ e^{H(D)}`) — the
+number-theoretic base fact, induction via `exp_ineq1_le`;
+(2) **`Phi_clean_entry_eq` / `Phi_le_exp_harmonic_clean`** — the directive's
+"holds at clean entry": a clean entry (all credits 0) has `Φ = INR D ≤ exp(H(D))`,
+DONE — this is the BASE CASE of the eventual induction
+`is_valid_cycle_entry st → Φ ≤ exp(H(length st))`;
+(3) **`incr_term_bound`** (`exp q·(exp x−1) ≤ x·exp(q+x)`) — the directive's
+"Start from the per-tick bound … use `exp_minus1_le`": the pointwise core of the
+ΔΦ-bound LHS `Σ_i x_i e^{p_i}`.
+**Open core narrows to the `reach_step` (per-tick) case.** Confirmed structurally:
+induction on `is_valid_cycle_entry` (whose `reach_step` constructor is "closed
+under tick") needs single-tick-LOCAL preservation in the step, which is FALSE
+(homogeneous Φ rises, §J) — so naive induction does NOT close it; the
+single-tick-preserved strengthening `J ⟹ Φ ≤ e^{H(D)}` (route (a) contraction
+`Φ_post ≤ F(Φ_pre)` or route (b) stake-credit coupling) is the research-grade
+locus. Estimate ~2–4 sessions. Full record: `notes/C2_HARMONIC.md`.
+
+**Live state — cont. 107–108 (2026-06-08). Open `reach_step` core CHARACTERISED;
+the static-potential class (routes a + b) SCREENED-DEAD; only trajectory-level
+remains. Notes + screen only (no `.v` change; theories GREEN, axiom profile
+unchanged).** Extended `test/swrr_harmonic_screen.ml` §M/§N (certified
+`SwrrModel.tick`). Three decisive negatives:
+(1) **Barrier via Φ is circular** — `T_rise ≈ supΦ` (sup reached BY a rising tick,
+`r@sup>1`), so `sup ≤ T_rise+maxJump` is an identity not a bound (§M).
+(2) **Symmetric-convex impossibility** — a homogeneous tick spreads credits at
+fixed sum, so by Jensen every symmetric convex `Σg(c_i)` rises (one-line proof
+exp/ℓ²/excess all dead) (§M).
+(3) **ALL static sum-potentials rise** — concave power `(c/S0+1)^α` (every α, AND
+useless `D^{1/α}−1` bound), rank-weighted top-heavy `Σ(1/j)e^{c_(j)/S0}`,
+stake-weighted `Σ(s_i/S0)e^{c_i/S0}`, convex `exp` — ALL non-Lyapunov (§N+§L).
+**Route (2) (stake-aware/asymmetric static potential) EXHAUSTED.**
+**Deep reason:** a static sum-potential sees only conservation `Σc=0` = the linear
+`(D−1)S0` ceiling; beating it to `H(D)` needs the greedy SELECTION history (a
+trajectory property), not any level set of the current credits — the SAME wall as
+F-02's `2·S0`. **Remaining route = trajectory/orbit-level ONLY:** (i) integer
+threshold-count `N_k=#{c_i≥kS0}` with a dynamic rule-aware count-invariant, or
+(ii) amortised inter-win-gap over the orbit (cont. 92/95 hit avg-not-peak walls
+for `2·S0`). No identified handle. The base case + reduction stay banked;
+`Phi ≤ exp(H(D))` remains an empirically-validated reachability conjecture
+(0 crossings, margin ~0.4). Full record: `notes/C2_HARMONIC.md` §cont.107/108 +
+refuted-routes table.
+
+**Live state — cont. 109 (2026-06-08). Route B (trajectory/integer per-rank lag
+bound) SCREENED-DEAD too; ALL natural C2 invariants are reachability-only. Notes +
+screen only (no `.v`; theories GREEN, axiom profile unchanged).** Screen §O/§P
+(certified `SwrrModel.tick`): the per-rank sorted-lag bound `λ_(j) ≤ Σ_{i=j}^D 1/i`
+(`j=1` = the C2 goal) HOLDS on all reachable trajectories (ratio ≤ 0.72) but is
+**NOT single-tick-local** — adversarial saturating states cross in one tick.
+UNCAPPED: 4 CEs (witness D=8 S0=1534, whale stake 986, rank-3 cluster to 1.024·RHS).
+Under **`max_stake_third`**: random screen gave 0 (FALSE POSITIVE, under-sampled),
+but the TARGETED near-cap construction (whale x≈1/3 at a saturated mid-rank) gives
+185 829 CEs, worst 1.26·RHS (D=12, rank 4). Mechanism: rank-`j+1` delegate with
+`x > 1/j` (harmonic gap) crosses `RHS_j`; cap `1/3` only shifts it to ranks `j≥4`.
+Same multi-scale-cluster flavor as F-02's CE. **CONCLUSION: Route A (Φ) + Route B
+(per-rank), capped or not, are ALL reachability-only — the harmonic ceiling is a
+property of the reachable set's distance-from-boundary, NOT a locally-inductive
+invariant (same wall as F-02 `2·S0`).** No static-state invariant closes C2; a
+closure needs an orbit-amortised argument encoding the selection history, no handle
+identified. **C2 attempt CLOSED — recommend STOP.** Banked: reduction + base case +
+`incr_term_bound` (axiom-free-mod-Reals); `c < H(D)·S0` stands as an
+empirically-validated reachability conjecture (reachable ratio ≤ 0.72). Methodology
+win: adversarial sufficiency-test caught the non-locality before a wasted Rocq
+induction ([[feedback-test-hypothesis-sufficiency-first]]). Full record:
+`notes/C2_HARMONIC.md` §cont.109 + CONCLUSION.
+
+**Live state — cont. 110 (2026-06-08). Orbit/trajectory CHARGING argument probed
+(screen §Q) — harmonic structure REAL but only via intricate Adler-style trace
+bookkeeping, NO clean inductive invariant. Notes + screen only (theories GREEN).**
+At the global-peak-lag state, the peak delegate `m`'s starvation window has every
+blocker winning EXACTLY ONCE and `peak-lag ≤ H(#distinct-blockers) ≤ H(D−1) < H(D)`
+(Adler SPAA 2003 signature). But (1) "each blocker once" is SPECIFIC to the
+high-stake peak delegate (a tiny starving delegate has a whale blocker winning
+hundreds of times — not general); (2) "each once" alone gives only the LINEAR
+`(D−1)x_m`; the harmonic gain needs the WEIGHTED charging (blocker stakes +
+credit-comparison along the window). ⟹ the genuine (literature) route is intricate
+trajectory bookkeeping over traces, NOT a single-state inductive invariant — a
+substantial multi-session formalisation with real risk (same average-not-peak wall
+as cont. 92/95). **All four routes explored — Φ (A), per-rank (B), static
+potentials, orbit charging — none yields a clean handle. C2 CLOSED; STOP unless
+committing to the full Adler-charging trace proof as a dedicated sub-project.**
+Full record: `notes/C2_HARMONIC.md` §cont.110.
+
 **Live state — cont. 104 (2026-06-08). F-02 RESOLVED-NEGATIVE; the dead
 `c < 2·S0` framework DELETED OUTRIGHT; the headline is now FULLY AXIOM-FREE.**
 Per the user decision ("abandon closing 2·S0, it is false"), cont. 104 deleted

@@ -40,3 +40,11 @@
  (name swrr_cap_scaling_screen)
  (modules swrr_cap_scaling_screen)
  (libraries swrr_model zarith))
+
+; C2 — exploratory harmonic SCREEN (verify-before-proving for
+; credit_upper_bound_harmonic).  Same SCREEN-FIDELITY constraint as above:
+; runs ONLY the certified extraction [SwrrModel.tick], never a reimpl.
+(executable
+ (name swrr_harmonic_screen)
+ (modules swrr_harmonic_screen)
+ (libraries swrr_model zarith))
