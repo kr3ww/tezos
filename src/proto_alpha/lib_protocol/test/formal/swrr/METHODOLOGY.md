@@ -77,51 +77,28 @@ research front (F-02). Its closure is structured as a **single
 transition-parametric primitive with several discharge faces** — the
 proof-side counterpart to the tie-break-oracle discipline above.
 
-**Why parametric on the transition, not the order.** The spec keeps `≺_𝒟`
-an abstract STATIC total order, so the worst-order bound is `2·S0`. But the
-proto's actual tie-break is move-to-front — DYNAMIC (recency-based), and no
-static order expresses it. So rather than parametrise the bound over the
-order, we parametrise the *closure proof* over the TRANSITION itself.
+**Transition-parametric closure — APPLICATION DELETED (cont. 104), lesson
+retained.** A transition-parametric closure (`credit_upper_bound_via_transition`
+and its `tick`/`tick_mtf` instances + abstract-P / competitive faces) was built
+to prove the conditional `c < 2·S0` once for any "tick-like" transition.  That
+ENTIRE machinery was **deleted in cont. 104**: `c < 2·S0` is FALSE
+(F-02 RESOLVED-NEGATIVE; clean-entry CE `2.045·S0` on the real `tick` AND
+`tick_mtf`), so there was nothing for it to close.  The shipped credit bounds
+(`credit_lower_bound`, `credit_upper_bound_unconditional`) are unconditional and
+hold for `tick` directly; the fairness guarantee is the unconditional
+exact-period result.
 
-- **The primitive** — `credit_upper_bound_via_transition`
-  (`theories/SwrrSpec.v` §4.y‡) proves `c < 2·S0` ONCE for any "tick-like"
-  transition `T` satisfying an interface: `T` preserves `wf_state` and
-  `max_stake_third_bound`, and admits a per-step preservation of `c < 2·S0`
-  given `at_most_one_near2S0`. The per-step lemma depends ONLY on the winner
-  being the argmax of augmented credit `c+s` — the credit dynamics are
-  identical across tie-breaks; only the winner *selection* and list
-  *reordering* differ.
-- **Two transition instances** —
-  - `tick` (abstract static order) → `credit_upper_bound_tick_via_transition`.
-  - `tick_mtf` (proto move-to-front, `theories/SwrrMtf.v` §E) →
-    `credit_upper_bound_mtf_via_transition`. The interface lemmas transfer
-    because `tick_mtf`'s output is a PERMUTATION of the same per-tick credit
-    map (`move_to_front` only reorders): `In`, `total_stake`, the cap, the
-    state correspondence, and the winner-is-argmax property are all
-    permutation-invariant. **Verified by `Compute` on the real `tick_mtf`
-    before refactoring** (winner = argmax `c+s`, recurrence
-    `M' = max(P¹−S0,P²)`) per the verify-before-proving discipline.
-- **Three discharge faces** of the same primitive, each exposing the open
-  D≥6 obligation in a different but equivalent form:
-  - `credit_upper_bound_via_abstract_P` — single-state `P_inv` (cont. 90: now
-    a thin corollary of the `tick` instance, via `reachable_in_cycle ↔
-    reachable_via tick`).
-  - `credit_upper_bound_mtf_via_transition` — the proto rule directly.
-  - `credit_upper_bound_via_competitive` — a trajectory/competitive-analysis
-    premise (`opt ≤ S0` + `c < S0 + opt`), the CE3-immune shape.
-
-**Methodological lesson (apparatus-promotable).** When the spec keeps an
-abstract choice (here, the order) but the proto's realisation is *dynamic*
-and cannot instantiate that abstraction, prove the property over the
-TRANSITION (a behavioural interface: state-invariant preservation + the one
-structural fact the proof actually uses) rather than over the abstraction.
-The spec's worst case and the proto's real rule then share a single closure;
-the discharge difficulty is unchanged across instances (here, the F-02
-trajectory wall is identical for `tick` and `tick_mtf` — see
-`notes/P_CHARACTERIZATION.md` §7.1/§7.2), but the *target* and *relevance*
-are concretised to the real proto rule (empirical ceiling 1.23·S0).
-Compute-verify that the substrate transfers to the dynamic transition before
-refactoring.
+**Methodological lesson (apparatus-promotable; survives the deletion).** When
+the spec keeps an abstract choice (here, the tie-break order) but the proto's
+realisation is *dynamic* (move-to-front, recency-based) and cannot instantiate
+that abstraction, the right move is to prove the property over the TRANSITION
+(a behavioural interface: state-invariant preservation + the one structural fact
+the proof uses) rather than over the abstraction — the spec's worst case and the
+proto's real rule then share a single closure.  *Caveat learned the hard way:*
+this technique relocates difficulty but does not reduce it.  Here the discharge
+target (`at_most_one_near2S0`) turned out to be FALSE, so the elegant shared
+closure closed nothing — verify the TARGET property is true (small-parameter
+sweep on the real transition) before investing in a parametric closure for it.
 
 ## Composition boundary
 
@@ -192,27 +169,24 @@ Required 7 links. Update as the project builds out.
 
 - [x] `theories/` with Rocq spec
 - [x] `extraction/` mapping spec to OCaml/Zarith
-- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across the 5
-      ACTIVE theories (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`,
-      `StaticInsufficiency`, `SwrrExtraction`).  `Print Assumptions` reports
-      "Closed under the global context" for every named theorem — full
-      breakdown in `STATUS.md` §"Assumption audit (cont. 90)".  The SOLE
-      assumption — F-02 `at_most_one_near2S0` on valid entries — is a
-      research-grade Section `Hypothesis at_most_one_near2S0_inv`
-      (`SwrrSpec.v`); on `End` it discharges into the *type* of
-      `credit_bound` / `credit_upper_bound` / `credit_upper_bound_via_phantom`
-      as an explicit ∀-bound, caller-supplied PREMISE — NOT a global axiom
+- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across the 4
+      ACTIVE theories (`SwrrSpec`, `SwrrMtf`, `SwrrInfra`, `SwrrExtraction`;
+      `StaticInsufficiency` was deleted cont. 104).  `Print Assumptions`
+      reports "Closed under the global context" for every named headline
+      theorem.  **Since cont. 104 (F-02 RESOLVED-NEGATIVE, the dead `c < 2·S0`
+      framework DELETED) the headline is FULLY AXIOM-FREE.**  The SOLE
+      remaining Section `Hypothesis` on the spec is `no_consecutive_repeats`
+      (F-03) — a caller-supplied ∀-bound PREMISE, NOT a global axiom
       (acceptable per `~/.claude/skills/formal-apparatus/docs/methodology.md`
       §CMBT completeness chain item 3; documented in
-      `findings/DIVERGENCE_FINDINGS.md` §F-02 with 5-layer empirical
-      validation).  `no_consecutive_repeats` (F-03) is the second such
-      Hypothesis.  Headline AXIOM-FREE theorems (carry no F-02 premise):
-      `P1_proportionality`, `P2_determinism`, `P3_dispersion`,
-      `P4_conservation`, `nemkovych_structural_relation`, `credit_lower_bound`,
-      the credit-bound closure primitive `credit_upper_bound_via_transition`
-      with its `tick` / `tick_mtf` instances and the abstract-P / competitive
-      faces, and `optimal_le_S0` (achievable optimum ≤ S0);
-      `credit_upper_bound_at_D5` is fully unconditional for D≤5.  The former
+      `findings/DIVERGENCE_FINDINGS.md` §F-03).  AXIOM-FREE theorems
+      ("Closed under the global context"): `P1_proportionality` (honest RHS
+      `≤ D·S0`), `P2_determinism`, `P4_conservation`,
+      `nemkovych_structural_relation`, `credit_lower_bound`,
+      `credit_upper_bound_unconditional` (`c ≤ (D−1)·S0`), `credit_bound`
+      (now axiom-free), `orbit_periodic_at_reduced_period` +
+      `selected_count_exact_over_period` (the exact-period fairness headline);
+      `P3_dispersion` carries only `no_consecutive_repeats`.  The former
       `DeltaInv.v` discharge chain (Phases 1–12, `credit_bound_discharged`,
       `credit_strict_lower`, the threshold-surface iff) was SUPERSEDED by the
       2·S0 rewrite (cont. 41+) and the transition-parametric closure;

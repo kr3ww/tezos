@@ -191,7 +191,31 @@ construction, an abstraction-boundary gap.
   examples.  Uniform-D Rocq discharge of the renamed axiom
   remains open (tracked in `STATUS.md` §Open follow-ups).
 
-### F-02 — Credit bound — proven lower + 2·S0 upper, derived from a single-state `at_most_one_near2S0` hypothesis (abstract order)
+### F-02 — Credit bound — RESOLVED-NEGATIVE (`c < 2·S0` is FALSE); shipped guarantee = unconditional `(−S0, (D−1)·S0]` + exact-period fairness
+
+> **✅ RESOLVED-NEGATIVE (cont. 104, 2026-06-08).** `c < 2·S0` is FALSE
+> (clean-entry CE `c = 2.045·S0` on the real `tick` AND `tick_mtf`,
+> `notes/witness6b.v`), so the entire `c < 2·S0` framework was **DELETED
+> OUTRIGHT** from the Rocq spec (per the user decision "abandon closing 2·S0").
+> Removed: the `at_most_one_near2S0` Definition + its Section Hypothesis,
+> `credit_upper_step`, `credit_upper_bound`, the D≤5 chain, the `§ 4.P` P-API
+> (`credit_upper_bound_via_transition` / `_via_abstract_P` / `_via_competitive`
+> / `_phantom_exists` / `_via_phantom`), the `bounded_gap` / `max_credit` /
+> `optimal_le_S0` / EDF blocks, SwrrMtf `§ E`, and the whole
+> `StaticInsufficiency.v` (≈ −2300 lines). **Shipped, AXIOM-FREE guarantees:**
+> (1) exact-period fairness — `selected_count_exact_over_period` (deviation 0,
+> unconditional) — THE fairness statement; (2) the unconditional credit window
+> `−S0 < c ≤ (D−1)·S0` (`credit_lower_bound` + `credit_upper_bound_unconditional`,
+> assembled in the now-axiom-free `credit_bound`); (3) `P1_proportionality` with
+> the honest RHS `|Selected_i·S0 − B·s_i| ≤ D·S0`. `Print Assumptions` = "Closed
+> under the global context" for all of these; the only remaining Section
+> Hypothesis on the spec is `no_consecutive_repeats` (F-03). The harmonic
+> `H(D)·S0` (Adler SPAA 2003) is the OPTIONAL future tightening (C2) of the kept
+> `(D−1)·S0`, NOT a recovery of `2·S0`. **There is NO endorsed `gate=0` fallback
+> — that framing is retired.** The historical record below (cont. 100 correction,
+> cont. 102 characterization, and the pre-cont.-104 assembly) is kept as the
+> chronicle of how the negative result was reached; the deleted lemmas have no
+> compilable artifact (record is prose only).
 
 > **⚠️ CORRECTION (cont. 100, 2026-06-04).** The empirical basis of the
 > `at_most_one_near2S0` hypothesis below (the "gate = 0 / max|c|/S0 ≈ 0.90 on

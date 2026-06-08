@@ -2,5 +2,4 @@
 theories/SwrrSpec.v
 theories/SwrrMtf.v
 theories/SwrrInfra.v
-theories/StaticInsufficiency.v
 theories/SwrrExtraction.v

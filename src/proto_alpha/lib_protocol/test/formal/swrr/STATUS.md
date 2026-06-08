@@ -13,6 +13,40 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**Live state — cont. 104 (2026-06-08). F-02 RESOLVED-NEGATIVE; the dead
+`c < 2·S0` framework DELETED OUTRIGHT; the headline is now FULLY AXIOM-FREE.**
+Per the user decision ("abandon closing 2·S0, it is false"), cont. 104 deleted
+the entire `c < 2·S0` framework rather than carrying it as a known-false
+Section Hypothesis. Removed from `theories/SwrrSpec.v`: the
+`at_most_one_near2S0` Definition + its `at_most_one_near2S0_inv` Section
+Hypothesis, `credit_upper_step`, `credit_upper_bound`, the D≤5 discharge
+(`at_most_one_near2S0_at_D5` + `is_valid_cycle_entry_max_stake` + `two_in_perm`),
+the entire `§ 4.P` P-API (`credit_upper_bound_via_transition` / `_via_abstract_P`
+/ `_via_competitive` / `_phantom_exists` / `_via_phantom` + bridges), the
+`bounded_gap_*`, `max_credit_*`, and `optimal_le_S0`/EDF blocks; from
+`theories/SwrrMtf.v`: all of `§ E` (`credit_upper_bound_mtf_via_transition` +
+`credit_upper_step_mtf` + the `tick_mtf` faithfulness infra); and the whole
+`theories/StaticInsufficiency.v` file (deleted + dropped from `_CoqProject`).
+Net ≈ −2300 lines. `credit_bound_inv` redefined to `(−S0 < c) ∧ (c ≤ (D−1)·S0)`;
+`credit_bound` re-proved AXIOM-FREE by assembling `credit_lower_bound` +
+`credit_upper_bound_unconditional`; `P1_proportionality` re-proved with the
+honest RHS `|Selected_i·S0 − B·s_i| ≤ D·S0` (was the now-deleted `2·S0`).
+**`Print Assumptions` reports "Closed under the global context" for
+`P1_proportionality`, `credit_bound`, `credit_upper_bound_unconditional`,
+`credit_lower_bound`, `orbit_periodic_at_reduced_period`, `P4_conservation`.**
+The ONLY remaining Section Hypothesis on the spec is `no_consecutive_repeats`
+(F-03, separate); `B_pos` + the `order_*` total-order axioms are spec
+parameters, not the dead framework. 0 `Admitted`/`admit` across all theories;
+all 5 (kept) theories GREEN. LaTeX `SWRRSpec.tex` reconciled: `lem:credit-bound`
+now the unconditional `(−S0, (D−1)·S0]`, `thm:proportionality` RHS `≤ D`, the
+at-most-one exposition remarks collapsed to one "abandoned" remark; PDF rebuilt.
+**F-02 is RESOLVED-NEGATIVE** — `c < 2·S0` is FALSE (clean-entry CE 2.045·S0 on
+real `tick`+`tick_mtf`, `notes/witness6b.v`); shipped guarantees = exact-period
+fairness (deviation 0, `selected_count_exact_over_period`) + the unconditional
+`(D−1)·S0` ceiling + `−S0 < c`. `H(D)·S0` (harmonic) is the OPTIONAL future
+tightening (C2), NOT a recovery of `2·S0`. **All "fallback gate=0 endorsed" /
+"PARKED" framing below is SUPERSEDED.** Build: `PATH=$HOME/.opam/rocq/bin:$PATH make`.
+
 **Live state — cont. 97 (2026-06-02). Spec `R`-definition corrected +
 orbit-periodicity strengthened to the reduced period.** Per the F-02
 design-doc author (Nemkovych, `SWRRSpec.tex` bib), the spec had conflated two
@@ -270,8 +304,8 @@ Assumptions the conformance chain rests on:
   bound", Rocq `max_stake_third_bound`): `3 · stake_i ≤ total_stake` for every
   delegate `i`.  Aligns with Tenderbake's per-party BFT bound (no single party
   ≥ 1/3); mainnet satisfies it (top baker ~10% of `S0`).
-- **⚠️ OPEN (cont. 100): `max_stake_third` per-delegate does NOT suffice for
-  `credit_upper_bound` (`c < 2·S0`).**  Counterexample, verified on the real
+- **RESOLVED-NEGATIVE (cont. 100, framework DELETED cont. 104): `max_stake_third`
+  per-delegate does NOT suffice for `c < 2·S0` — the bound is FALSE.**  Counterexample, verified on the real
   `tick` AND proto `tick_mtf` from clean genesis, `Σc = 0`: the multi-cluster
   ladder `(1,10,100,1000,10000,100000) ×5` (`D = 30`, `S0 = 555 555`,
   `3·s_max = 300 000 ≤ S0` ✓) reaches `max c = 2.045·S0` with TWO delegates at
@@ -316,6 +350,41 @@ Assumptions the conformance chain rests on:
   precondition problem.  LaTeX reframed accordingly (cont. 102:
   `§ Properties` math layer now states exact proportionality as *the*
   fairness guarantee; `rem:discrepancy` carries the CE + `H(D)`).
+- **Rocq spec mirrors the reframe (cont. 103, 2026-06-08) — clean part DONE,
+  comment/structure only, 0 proof changes, 5 theories GREEN.**
+  `theories/SwrrSpec.v` now carries the two-layer result structure: (1) a
+  file-header `RESULT STRUCTURE` banner — LAYER 1 = fairness (exact period,
+  unconditional, axiom-free: `orbit_periodic_at_reduced_period` +
+  `selected_count_exact_over_period`), LAYER 2 = smoothing bounds
+  (unconditional `−S0 < c`, `c ≤ (D−1)·S0`, `c < 2·S0` for D≤5; conditional
+  `credit_upper_bound` DEMOTED); (2) the `at_most_one_near2S0_inv` Hypothesis
+  doc-comment now states its premise is NOT universally reachable (cont. 100
+  CE, witness6b/skew_check/ladder), replacing the stale "Mainnet-true,
+  max|c|/S0≈0.90" claim; (3) `credit_upper_bound` / `..._phantom_exists`
+  doc-comments + the § 4.P P-API block relabel `c<2·S0` as conditional/
+  secondary (no longer "endorsed shipping route"), and flag the open target
+  as C2 `credit_upper_bound_harmonic` (`c<H(D)·S0`, unconditional, does not
+  recover 2·S0); (4) § 4.w gets a `★ PRIMARY FAIRNESS GUARANTEE ★` banner.
+  No theorem statement or proof changed; axiom profile unchanged.
+  **Remaining (optional, substantive, ~3–6 sessions, ~40–60%):** C2
+  `credit_upper_bound_harmonic` — the real new proof (encode `H(D)`, define
+  the harmonic potential Φ, prove the per-tick amortised inequality).
+- **DELETED the dead framework (cont. 104, 2026-06-08) — SUPERSEDES the
+  cont. 103 "relabel" stopgap.** Per the user decision, the entire `c < 2·S0`
+  framework was removed (not relabelled): `at_most_one_near2S0` + its Section
+  Hypothesis, `credit_upper_step`/`credit_upper_bound`, the D≤5 chain, the
+  `§ 4.P` P-API, the `bounded_gap`/`max_credit`/`optimal_le_S0`/EDF blocks,
+  SwrrMtf `§ E`, and the whole `StaticInsufficiency.v` (−2300 lines).
+  `credit_bound` is now `(−S0 < c) ∧ (c ≤ (D−1)·S0)`, AXIOM-FREE;
+  `P1_proportionality` honest RHS `≤ D·S0`. `Print Assumptions` = "Closed
+  under the global context" for P1 / `credit_bound` /
+  `credit_upper_bound_unconditional` / `credit_lower_bound` /
+  `orbit_periodic_at_reduced_period` / P4. **The headline is now FULLY
+  axiom-free; the only remaining Section Hypothesis is `no_consecutive_repeats`
+  (F-03).** LaTeX `SWRRSpec.tex` reconciled (`lem:credit-bound` unconditional
+  `(−S0,(D−1)·S0]`; `thm:proportionality` `≤ D`; PDF rebuilt). **F-02 =
+  RESOLVED-NEGATIVE**; `H(D)·S0` is the OPTIONAL tightening, not a `2·S0`
+  recovery. See the cont. 104 State-summary entry (top) for the full record.
 
 ## Architecture
 
@@ -325,9 +394,11 @@ logic, no simulation proof needed).
 - **Spec layer** (`theories/SwrrSpec.v`): pure functional model of one
   cycle.  `tick` is the per-step transition (credit_increment + argmax
   selection + winner credit deduction).  Five main theorems P1–P4 +
-  Nemkovych are stated and proven against this layer.  Two research-grade
-  Section Hypotheses (`credit_bound` F-02, `no_consecutive_repeats` F-03)
-  are declared but discharged elsewhere or backed empirically.
+  Nemkovych are stated and proven against this layer.  Since cont. 104 the
+  ONLY research-grade Section Hypothesis is `no_consecutive_repeats` (F-03);
+  the former `credit_bound` F-02 Hypothesis was deleted (F-02 RESOLVED-NEGATIVE)
+  and `credit_bound` is now an axiom-free lemma (P1–P4 + Nemkovych all close
+  "under the global context").
 - **Infrastructure layer** (`theories/SwrrInfra.v`): axiomfree primitives
   shared by the spec and the Δ-bound chain.  Was split out from the
   former `PhiABound.v` in cont. 44 once the Σc² Option B chain was

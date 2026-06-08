@@ -274,105 +274,49 @@ delegate.
 
 \begin{lemma}[Credit bound]
 \label[lemma]{lem:credit-bound}
-For any strict total tie-break order $\prec_{\Delegates}$, at every tick
-within a cycle entered from a valid cycle entry satisfying
-\cref{not:max-stake-third}, every delegate's credit lies in the
-asymmetric interval $\credit{i} \in (-\totalstake, 2\,\totalstake)$ for
-every $i \in \Delegates$.  The lower bound $-\totalstake < \credit{i}$
-holds unconditionally; the upper bound $\credit{i} < 2\,\totalstake$
-holds provided at most one delegate has $\credit{} + \stake{} \ge
-2\,\totalstake$ at each tick (\cref{rem:credit-bound-reachable}).
+Write $D = |\Delegates|$.  For any strict total tie-break order
+$\prec_{\Delegates}$, at every tick within a cycle entered from a valid
+cycle entry, every delegate's credit lies in the interval
+$\credit{i} \in (-\totalstake,\; (D-1)\,\totalstake]$ for every
+$i \in \Delegates$.  \emph{Both} bounds hold \emph{unconditionally} --- no
+stake precondition, any tie-break order.  Proven axiom-free in Rocq
+(\texttt{credit\_lower\_bound}, \texttt{credit\_upper\_bound\_unconditional},
+assembled in \texttt{credit\_bound}).
 \end{lemma}
 
 \Cref{lem:credit-bound} is the cycle-invariant relied on by
-\cref{thm:proportionality}, proved by induction on the cycle.  Lower
-half: the selected delegate's pre-deduction credit $\credit{i^*} +
-\stake{i^*}$ is positive by conservation ($\sum_d \credit{d} = 0$ makes
-some increment positive, and $i^*$ has the maximal increment), so it
+\cref{thm:proportionality}.  Both halves follow from credit conservation
+$\sum_d \credit{d} = 0$.  Lower half: the selected delegate's pre-deduction
+credit $\credit{i^*} + \stake{i^*}$ is positive ($\sum_d \credit{d} = 0$
+makes some increment positive, and $i^*$ has the maximal increment), so it
 stays above $-\totalstake$ after the $\totalstake$ deduction; every other
 delegate stays above $-\totalstake$ since stakes are non-negative.  Upper
-half: a delegate reaches $2\,\totalstake$ only as a non-selected delegate
-with increment $\credit{} + \stake{} \ge 2\,\totalstake$; but the
-selected delegate has the maximal increment, so it would then also
-satisfy $\credit{} + \stake{} \ge 2\,\totalstake$ --- a second such
-delegate --- which the ``at most one'' condition excludes.
+half: fix a delegate $i$; the other $D-1$ credits each exceed $-\totalstake$
+and sum to $-\credit{i}$, so $\credit{i} \le (D-1)\,\totalstake$ (with
+equality reachable only in the degenerate $D = 1$ case, where
+$\credit{} \equiv 0$).  The earlier conditional ceiling
+$\credit{i} < 2\,\totalstake$ was abandoned (\cref{rem:credit-bound-reachable}):
+it is false in general (\cref{rem:discrepancy}).
 
-\begin{remark}[On the asymmetric bound]
+\begin{remark}[The classical $2\,\totalstake$ ceiling was abandoned]
 \label{rem:credit-bound-reachable}
-The interval is asymmetric --- ceiling $2\,\totalstake$ rather than the
-classical $\totalstake$ --- because the tie-break order is left abstract.
-The classical tight bound $\credit{i} \in (-\totalstake, \totalstake)$
-holds for tie-break orders that do not systematically starve a delegate,
-but an adversarial fixed order (for instance one always preferring the
-lowest-identifier delegate among credit-maximisers) can drive a credit
-above $\totalstake$.  Requiring the bound to hold for \emph{every} strict
-total order therefore forces the looser $2\,\totalstake$ ceiling.
-
-The upper half rests on a single structural condition on the reachable
-cycle states: at each tick at most one delegate has $\credit{} + \stake{}
-\ge 2\,\totalstake$.  This holds automatically when $D \le 5$ --- two
-delegates with $\credit{} + \stake{} \ge 2\,\totalstake$ would each carry
-$\credit{} \ge \tfrac{5}{3}\,\totalstake$ (using \cref{not:max-stake-third}),
-and their sum exceeds what $\sum_d \credit{d} = 0$ together with
-$\credit{} > -\totalstake$ permits for fewer than six delegates.  For
-larger $D$ it is \emph{false} in general: it fails on multi-scale
-equal-stake clusters even under \cref{not:max-stake-third}
-(\cref{rem:discrepancy}).  It holds on mainnet-realistic inputs (distinct
-stakes, few scales), so the $2\,\totalstake$ ceiling is a conditional
-guarantee there; the unconditional ceiling is $H(D)\,\totalstake$.
-
-This condition is genuinely a property of the \emph{reachable} states, not
-a local one-step invariant.  It is not preserved by a single tick in
-isolation: there exist structurally admissible states --- well-formed, with
-$\sum_d \credit{d} = 0$, with every stake at most $\totalstake/3$, with every
-credit inside $(-\totalstake, 2\,\totalstake)$, and themselves satisfying the
-at-most-one condition --- whose single successor has \emph{two} delegates at
-$\credit{} + \stake{} = 2\,\totalstake$.  (Such a state needs $D \ge 10$:
-conservation must absorb the compensating negative credit, which is why no
-counterexample exists below six delegates.)  Consequently the bound for
-general $D$ cannot be reduced to a local invariant and rests on how the
-states are actually produced from a clean cycle entry.
-\end{remark}
-
-\begin{remark}[The at-most-one condition is the exact per-tick obstruction]
-\label{rem:credit-bound-recurrence}
-The at-most-one condition is not merely \emph{sufficient} for one-tick
-preservation of $\credit{} < 2\,\totalstake$ but \emph{necessary}, and the
-two facts together pin it as the exact per-tick obstruction.  This is read
-off the evolution of the maximum credit $M = \max_{d \in \Delegates}
-\credit{d}$.  Write $P^{(1)} \ge P^{(2)}$ for the two largest augmented
-credits $\credit{d} + \stake{d}$ over the current state.  A single tick
-maps
-\[
-  M' \;=\; \max\bigl(P^{(1)} - \totalstake,\; P^{(2)}\bigr),
-\]
-because the selected delegate --- the one attaining the maximal augmented
-credit $P^{(1)}$ --- drops by $\totalstake$, while every other delegate
-keeps its augmented credit (so the surviving maximum is the larger of the
-selected delegate's new credit $P^{(1)} - \totalstake$ and the best
-non-selected augmented credit $P^{(2)}$).
-
-Under \cref{not:max-stake-third} the first branch is unconditionally
-harmless: $P^{(1)} \le M + \totalstake/3$, hence $P^{(1)} - \totalstake \le
-M - \tfrac{2}{3}\,\totalstake < 2\,\totalstake$ whenever $M <
-2\,\totalstake$.  The second branch $P^{(2)} < 2\,\totalstake$ is
-\emph{equivalent} to the at-most-one condition: $P^{(2)} < 2\,\totalstake$
-says that at most one delegate --- necessarily the maximiser --- has
-$\credit{} + \stake{} \ge 2\,\totalstake$, so the runner-up stays strictly
-below $2\,\totalstake$.  Therefore, from any state with $M < 2\,\totalstake$
-satisfying \cref{not:max-stake-third}, a single tick preserves $\credit{} <
-2\,\totalstake$ \emph{if and only if} the at-most-one condition holds.
-
-There is thus no weaker per-tick hypothesis that would discharge the upper
-bound, and no per-delegate ``inter-win gap'' argument can do better: such an
-argument bounds a delegate's credit between two of its own selections by
-$\credit{} < 2\,\totalstake + \stake{}$, off the target by exactly one
-stake, and tightening it back to $2\,\totalstake$ requires precisely
-$P^{(1)} < 2\,\totalstake$, i.e.\ the at-most-one condition again.  The
-entire residual difficulty is therefore the reachability of the at-most-one
-condition for $D \ge 6$ (\cref{rem:credit-bound-reachable}), which is a
-genuinely trajectory-level statement rather than anything obtainable per
-tick.
+A tighter conditional ceiling $\credit{i} < 2\,\totalstake$ was investigated
+at length.  It would hold provided, at each tick, at most one delegate has
+$\credit{} + \stake{} \ge 2\,\totalstake$; that ``at-most-one'' condition is
+the \emph{exact} per-tick obstruction (read off the recurrence
+$M' = \max(P^{(1)} - \totalstake, P^{(2)})$ for the top two augmented
+credits: necessary as well as sufficient, so no weaker per-tick hypothesis
+and no inter-win-gap argument discharges $\credit{} < 2\,\totalstake$).  The
+route was \emph{abandoned}: the $2\,\totalstake$ ceiling is \emph{false}
+under \cref{not:max-stake-third} alone --- a clean-entry counterexample on
+the real tick reaches $\credit{} = 2.045\,\totalstake$
+(\cref{rem:discrepancy}) --- and the at-most-one condition is genuinely
+trajectory-level (not a local one-step invariant) with no clean stake
+characterisation for $D \ge 6$.  Fairness therefore rests on the
+\emph{exact} period result (\cref{cor:exact-prop}, unconditional) and on the
+honest unconditional ceiling $(D-1)\,\totalstake$ of \cref{lem:credit-bound}
+(tightenable to the harmonic $H(D)\,\totalstake$; \cref{rem:discrepancy}),
+not on $2\,\totalstake$.
 \end{remark}
 
 \section{Properties}
@@ -484,11 +428,11 @@ The round-$0$ sequence $\Selected$ is the length-$\bpc$ prefix of the orbit of
 
 \begin{theorem}[P1: Proportionality]
 \label{thm:proportionality}
-Fix a cycle entered from a \emph{clean} cycle entry (all inherited
-credits $\credit{i} = 0$) satisfying \cref{not:max-stake-third}.  Then
-for every delegate $i \in \Delegates$,
+Write $D = |\Delegates|$.  Fix a cycle entered from a \emph{clean} cycle
+entry (all inherited credits $\credit{i} = 0$).  Then for every delegate
+$i \in \Delegates$,
 \[
-  \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; 2.
+  \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; D.
 \]
 \end{theorem}
 
@@ -496,15 +440,15 @@ for every delegate $i \in \Delegates$,
 With a clean entry, \cref{def:precompute} gives
 $\Selected_i \cdot \totalstake - \bpc \cdot \stake{i} =
 -\,\credit{i}^{[\bpc]}$, so the bound reduces to
-$|\credit{i}^{[\bpc]}| < 2\,\totalstake$, immediate from
+$|\credit{i}^{[\bpc]}| \le D\,\totalstake$, immediate from
 \cref{lem:credit-bound} since $\credit{i} \in (-\totalstake,
-2\,\totalstake) \subset (-2\,\totalstake, 2\,\totalstake)$.  The
-clean-entry restriction is what holds the constant at $2$: from a general
-valid entry both the entry and exit credits range over $(-\totalstake,
-2\,\totalstake)$, and the bound degrades to $3$.  Equivalently, the $\le 2$
-is the truncation slack of the exact period result (\cref{cor:exact-prop}):
-over a full period the deviation is $0$, and the length-$\bpc$ prefix inherits
-at most the credit-bound slack.
+(D-1)\,\totalstake]$.  This is the \emph{honest} unconditional smoothing
+form of P1 (the earlier $\le 2$ rested on the abandoned $2\,\totalstake$
+ceiling; \cref{rem:credit-bound-reachable}); it is \emph{not} the headline
+fairness statement.  The headline fairness guarantee is the \emph{exact}
+period result \cref{cor:exact-prop} (zero deviation over a full period); the
+length-$\bpc$ prefix inherits at most the credit-bound slack, sharpenable via
+the $H(D)\,\totalstake$ ceiling (\cref{rem:discrepancy}).
 \end{remark}
 
 \begin{theorem}[P2: Determinism]
