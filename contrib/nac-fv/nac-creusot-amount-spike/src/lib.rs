@@ -743,6 +743,7 @@ pub fn parseable(s: Seq<u8>, i: Int, d: Int) -> bool {
 #[requires(decimals@ == 6 || decimals@ == 18)]
 #[ensures(exists<i: Int> dot_split_at(result@, i)
           && parseable(result@, i, decimals@)
+          && frac_of(result@, i).len() <= decimals@
           && tez_den(result@, i, decimals@) == amount@)]
 pub fn format_tez_amount(amount: u128, decimals: usize) -> Vec<u8> {
     if amount == 0 {
@@ -751,6 +752,7 @@ pub fn format_tez_amount(amount: u128, decimals: usize) -> Vec<u8> {
         proof_assert!(out@.pop_back().ext_eq(Seq::empty()));
         proof_assert!(out@.subsequence(0, 1).ext_eq(out@));
         proof_assert!(dot_split_at(out@, 1));
+        proof_assert!(frac_of(out@, 1).len() == 0);
         proof_assert!(tez_den(out@, 1, decimals@) == amount@);
         proof_assert!(parseable(out@, 1, decimals@));
         return out;
@@ -813,6 +815,7 @@ pub fn format_tez_amount(amount: u128, decimals: usize) -> Vec<u8> {
     proof_assert!(frac_of(out@, int_len@).ext_eq(trimmed@));
     proof_assert!(frac_of(out@, int_len@)
         .subsequence(0, trimmed@.len()).ext_eq(trimmed@));
+    proof_assert!(frac_of(out@, int_len@).len() <= decimals@);
     proof_assert!(flen(out@, int_len@, decimals@) == trimmed@.len());
     proof_assert!(dec_value(out@.subsequence(0, int_len@)) == integer_part@);
     proof_assert!(dec_value(padded@)
@@ -965,4 +968,190 @@ pub fn parse_tez_amount(s: &[u8], decimals: usize) -> Option<u128> {
             return None;
         }
     }
+}
+
+// ===========================================================================
+// B3 — the NAC-VAL theorems.
+// ===========================================================================
+
+/// Division by a positive divisor shrinks a non-negative dividend
+/// (Euclidean `Div_bound`, surfaced as a lemma).
+#[logic]
+#[requires(a >= 0 && b >= 1)]
+#[ensures(0 <= a / b && a / b <= a)]
+pub fn lemma_div_le(a: Int, b: Int) {}
+
+#[logic(open)]
+#[requires(a >= 0 && b >= 1)]
+#[ensures(result)]
+pub fn div_le_holds(a: Int, b: Int) -> bool {
+    pearlite! { { lemma_div_le(a, b); 0 <= a / b && a / b <= a } }
+}
+
+/// **Value-scale identity** (pure arithmetic core of the 18→6 crossing):
+/// for `q, a ≥ 0` and a fraction of `fl ≤ 18` digits,
+/// `(q·10¹⁸ + a·10^(18−fl)) / 10¹² = q·10⁶ + (a·10^(6−fl) | a/10^(fl−6))`.
+#[logic]
+#[requires(q >= 0 && a >= 0 && 0 <= fl && fl <= 18)]
+#[ensures((q * pow10(18) + a * pow10(18 - fl)) / pow10(12)
+          == q * pow10(6)
+             + if fl <= 6 { a * pow10(6 - fl) } else { a / pow10(fl - 6) })]
+pub fn lemma_value_scale(q: Int, a: Int, fl: Int) {
+    pearlite! {
+        if fl <= 6 {
+            {
+                lemma_pow10_pos(12);
+                lemma_pow10_add(6 - fl, 12);
+                lemma_pow10_add(6, 12);
+                lemma_mult_nonneg(q, pow10(6));
+                lemma_mult_nonneg(a, pow10(6 - fl));
+                lemma_pow10_pos(6 - fl);
+                lemma_pow10_pos(6);
+                lemma_euclid_div(
+                    q * pow10(18) + a * pow10(18 - fl),
+                    q * pow10(6) + a * pow10(6 - fl),
+                    pow10(12),
+                    0,
+                )
+            }
+        } else {
+            {
+                lemma_pow10_pos(12);
+                lemma_pow10_pos(fl - 6);
+                lemma_pow10_pos(18 - fl);
+                lemma_pow10_pos(6);
+                lemma_pow10_add(fl - 6, 18 - fl);
+                lemma_pow10_add(6, 12);
+                lemma_div_le(a, pow10(fl - 6));
+                lemma_mult_lt(a % pow10(fl - 6), pow10(fl - 6), pow10(18 - fl));
+                lemma_mult_nonneg(a % pow10(fl - 6), pow10(18 - fl));
+                lemma_mult_nonneg(q, pow10(6));
+                lemma_euclid_div(
+                    q * pow10(18) + a * pow10(18 - fl),
+                    q * pow10(6) + a / pow10(fl - 6),
+                    pow10(12),
+                    (a % pow10(fl - 6)) * pow10(18 - fl),
+                )
+            }
+        }
+    }
+}
+
+/// Unfolding helper: at 18 decimals a fraction of `fl ≤ 18` digits is kept
+/// whole, so the denotation is the raw two-term expression.
+#[logic]
+#[requires(0 <= i && i <= s.len())]
+#[requires(frac_of(s, i).len() <= 18)]
+#[ensures(tez_den(s, i, 18)
+          == dec_value(s.subsequence(0, i)) * pow10(18)
+             + dec_value(frac_of(s, i)) * pow10(18 - frac_of(s, i).len()))]
+pub fn lemma_den_unfold18(s: Seq<u8>, i: Int) {
+    pearlite! { lemma_subseq_full(frac_of(s, i)) }
+}
+
+/// Unfolding helper: at 6 decimals, a short fraction (`fl ≤ 6`) is kept whole.
+#[logic]
+#[requires(0 <= i && i <= s.len())]
+#[requires(frac_of(s, i).len() <= 6)]
+#[ensures(tez_den(s, i, 6)
+          == dec_value(s.subsequence(0, i)) * pow10(6)
+             + dec_value(frac_of(s, i)) * pow10(6 - frac_of(s, i).len()))]
+pub fn lemma_den_unfold6_lo(s: Seq<u8>, i: Int) {
+    pearlite! { lemma_subseq_full(frac_of(s, i)) }
+}
+
+/// Unfolding helper: at 6 decimals, a long fraction (`fl > 6`) is truncated
+/// to its first 6 digits, i.e. divided by `10^(fl−6)` (truncation-is-division).
+#[logic]
+#[requires(0 <= i && i <= s.len())]
+#[requires(all_digits(frac_of(s, i)))]
+#[requires(frac_of(s, i).len() > 6)]
+#[ensures(tez_den(s, i, 6)
+          == dec_value(s.subsequence(0, i)) * pow10(6)
+             + dec_value(frac_of(s, i)) / pow10(frac_of(s, i).len() - 6))]
+pub fn lemma_den_unfold6_hi(s: Seq<u8>, i: Int) {
+    pearlite! { lemma_trunc_is_div(frac_of(s, i), 6) }
+}
+
+/// **Denotation scale**: reading the same tez string at 6 instead of 18
+/// decimals divides the denotation by 10¹² (floor) — digit truncation
+/// (ADR L2-1004) is division, end to end.
+#[logic]
+#[requires(0 <= i && i <= s.len())]
+#[requires(all_digits(s.subsequence(0, i)) && all_digits(frac_of(s, i)))]
+#[requires(frac_of(s, i).len() <= 18)]
+#[ensures(tez_den(s, i, 6) == tez_den(s, i, 18) / pow10(12))]
+pub fn lemma_den_scale(s: Seq<u8>, i: Int) {
+    pearlite! {
+        {
+            lemma_value_nonneg(s.subsequence(0, i));
+            lemma_value_nonneg(frac_of(s, i));
+            lemma_den_unfold18(s, i);
+            if frac_of(s, i).len() <= 6 {
+                {
+                    lemma_den_unfold6_lo(s, i);
+                    lemma_value_scale(
+                        dec_value(s.subsequence(0, i)),
+                        dec_value(frac_of(s, i)),
+                        frac_of(s, i).len(),
+                    )
+                }
+            } else {
+                {
+                    lemma_den_unfold6_hi(s, i);
+                    lemma_value_scale(
+                        dec_value(s.subsequence(0, i)),
+                        dec_value(frac_of(s, i)),
+                        frac_of(s, i).len(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+#[logic(open)]
+#[requires(0 <= i && i <= s.len())]
+#[requires(all_digits(s.subsequence(0, i)) && all_digits(frac_of(s, i)))]
+#[requires(frac_of(s, i).len() <= 18)]
+#[ensures(result)]
+pub fn den_scale_holds(s: Seq<u8>, i: Int) -> bool {
+    pearlite! {
+        { lemma_den_scale(s, i);
+          tez_den(s, i, 6) == tez_den(s, i, 18) / pow10(12) }
+    }
+}
+
+/// **NAC-VAL-1 / NAC-VAL-2** — same-precision round-trip: parsing a
+/// formatted amount (mutez at 6 decimals, wei-scale at 18) always succeeds
+/// and returns exactly the amount. No value distortion through the
+/// `X-Tezos-Amount` header in either runtime's own precision.
+#[check(terminates)]
+#[requires(decimals@ == 6 || decimals@ == 18)]
+#[ensures(match result {
+    Some(v) => v@ == amount@,
+    None => false,
+})]
+pub fn theorem_tez_roundtrip(amount: u128, decimals: usize) -> Option<u128> {
+    let s = format_tez_amount(amount, decimals);
+    parse_tez_amount(&s, decimals)
+}
+
+/// **NAC-VAL-3** — the no-mint crossing: format at 18 decimals (EVM wei
+/// side), parse at 6 (Michelson mutez side, ADR L2-1004 truncation). The
+/// result is exactly `⌊amount / 10¹²⌋`: a floor, never a ceiling — dust is
+/// destroyed, never minted.
+#[check(terminates)]
+#[ensures(match result {
+    Some(v) => v@ == amount@ / pow10(12),
+    None => false,
+})]
+pub fn theorem_no_mint_crossing(amount: u128) -> Option<u128> {
+    let s = format_tez_amount(amount, 18);
+    proof_assert!(forall<i: Int>
+        dot_split_at(s@, i) && all_digits(s@.subsequence(0, i))
+            && all_digits(frac_of(s@, i)) && frac_of(s@, i).len() <= 18
+        ==> den_scale_holds(s@, i));
+    proof_assert!(div_le_holds(amount@, pow10(12)));
+    parse_tez_amount(&s, 6)
 }
