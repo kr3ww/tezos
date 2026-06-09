@@ -13,6 +13,25 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**✅ M3 — Tier-4 multi-actor rows 1–2 COVERED (2026-06-09). Tier-4 now 3/3.**
+The two open Tier-4 ("SHOULD be covered before lock") scenarios are closed by
+adding two family constructors to `Swrr_generators` — `large_power_law` (Zipf,
+`stake_i = max 1 (scale/(i+1))`, D ≥ 51, no `2^i` overflow; tagged `Power_law`)
+and `bimodal` (one ~49% whale + many equal small; tagged `Over_cap`) — and
+wiring both into ALL THREE PBT tiers: the QCheck2 quick grammar
+(`test/swrr_pbt.ml`), the Monolith long runner (`test/bakeoff/swrr_monolith_native.ml`,
+fam-branches 8/9, primitive bumped to `lt 11`), and the M1f model-vs-proto
+differential (`test/swrr_model_proto_diff.ml`, four Tier-4 reps; `n_delegates`
+bumped 34→60 so the 50+-delegate shapes are proto-feasible). **Row 1 (50+
+delegates, power-law — P1 bound)** is asserted by `o_credit_bound`+`o_discrepancy`
+on the certified extraction AND by the real `Swrr_sampler` in the differential;
+**row 2 (bimodal ~49% whale — P3 dispersion)** by `o_discrepancy` (= the proven
+`selection_discrepancy_bound`) likewise on model + proto. Both reach the
+`DC_51_plus` eq-class bucket. Refreshed counts: **QCheck2 212, Monolith 275
+(40 s smoke, 2489 scenarios), differential 49 reps — all 0 violations / 0
+divergences.** Tiers 5–6 remain MAY-stay-uncovered (rare/doc-grade) with the
+written rationale in `findings/UNCOVERED_EDGE_CASES.md`. NOT committed.
+
 **✅ M1f — model-vs-proto DIFFERENTIAL LANDED (2026-06-09). M1 COMPLETE.**
 `test/swrr_model_proto_diff.ml` is the proto-coupled PBT tier: for ONE
 representative clean entry per entry-config eq-class (same family grammar +
@@ -523,7 +542,9 @@ sup max|c|/S0 = **1.46** on the cont. 92 adversarial many-tinies family (was
 mis-reported 1.23 from the under-explored `D≤8` sweep; the gate stays 0).
 
 **Conformance / coverage.** 19 Alcotest scenarios GREEN; Tier-1 4/4, Tier-2 3/3,
-Tier-3 6/6, Tier-4 1/3. Phase 7 lens-3 audit SETTLED (F-07/08/09 triaged). See
+Tier-3 6/6, **Tier-4 3/3** (rows 1–2 closed at M3 via the PBT family grammar +
+M1f differential; Tiers 5–6 MAY remain uncovered with rationale). Phase 7
+lens-3 audit SETTLED (F-07/08/09 triaged). See
 §Test intensity, §Open findings, §Open follow-ups below for detail.
 
 ## Trust root

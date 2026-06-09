@@ -59,7 +59,7 @@ let divergences = ref 0
 let run_scenario fam a b c d carry_sel : unit =
   let open G in
   let sh =
-    match fam mod 9 with
+    match fam mod 11 with
     | 0 -> homogeneous ~d:(1 + (a mod 12)) ~unit_:(1 + (b mod 20))
     | 1 ->
         one_larger_among_equals
@@ -91,6 +91,14 @@ let run_scenario fam a b c d carry_sel : unit =
                ~start:(1 + (b mod 4))
                ~step:(1 + (c mod 3)))
           ~factor:(2 + (d mod 5))
+    | 8 ->
+        (* Tier-4 row 1: 50+ delegates, power-law distribution (P1 bound). *)
+        large_power_law ~d:(51 + (a mod 20)) ~scale:(20 + (b mod 61))
+    | 9 ->
+        (* Tier-4 row 2: bimodal — one ~49% whale, rest equal small (P3). *)
+        let n_small = 48 + (a mod 21) in
+        let small = 1 + (b mod 3) in
+        bimodal ~whale:((n_small - 2) * small) ~n_small ~small
     | _ ->
         uniform_baseline
           ~stakes:
@@ -117,7 +125,7 @@ let nop _ _ _ _ _ _ = ()
 let declare_primitives () =
   declare
     "scenario"
-    (lt 9 ^> lt 4096 ^> lt 4096 ^> lt 4096 ^> lt 4096 ^> lt 3 ^!> unit)
+    (lt 11 ^> lt 4096 ^> lt 4096 ^> lt 4096 ^> lt 4096 ^> lt 3 ^!> unit)
     nop
     run_scenario
 

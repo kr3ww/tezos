@@ -71,6 +71,29 @@ let power_law ~(d : int) ~(base : int) : shape =
   let base = max 1 base in
   {stakes = List.init d (fun i -> base * (1 lsl min i 30)); family = Power_law}
 
+(** Large-D power-law (Zipf / harmonic): stake_i = max 1 (scale / (i+1)) — a
+    heavy head with a long unit tail.  Reaches the DC_51_plus delegate bucket
+    (D ≥ 51) without the int overflow of [power_law]'s [2^i]; tagged
+    [Power_law].  Realises the Tier-4 "50+ delegates, power-law stake
+    distribution" coverage row (P1 bound). *)
+let large_power_law ~(d : int) ~(scale : int) : shape =
+  let d = max 1 d and scale = max 1 scale in
+  {stakes = List.init d (fun i -> max 1 (scale / (i + 1))); family = Power_law}
+
+(** Bimodal: one [whale] delegate plus [n_small] equal [small] delegates — the
+    Tier-4 "one ~49% delegate, rest equal small" shape (P3 dispersion).  Tagged
+    by the cap: [Over_cap] when 3·whale > S0 (the 49%-whale case), else
+    [Near_cap]. *)
+let bimodal ~(whale : int) ~(n_small : int) ~(small : int) : shape =
+  let whale = max 1 whale and small = max 1 small in
+  let smalls = List.init (max 1 n_small) (fun _ -> small) in
+  let stakes = whale :: smalls in
+  let s0 = List.fold_left ( + ) 0 stakes in
+  let family : CP.stake_shape_family =
+    if 3 * whale > s0 then Over_cap else Near_cap
+  in
+  {stakes; family}
+
 (** Every stake distinct: arithmetic progression [start, start+step, …]. *)
 let all_distinct ~(d : int) ~(start : int) ~(step : int) : shape =
   let start = max 1 start and step = max 1 step in

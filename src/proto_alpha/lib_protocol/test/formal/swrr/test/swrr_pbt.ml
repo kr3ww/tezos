@@ -83,6 +83,14 @@ let gen_shape : G.shape QCheck2.Gen.t =
        G.varied_gcd ~base:(G.all_distinct ~d ~start ~step) ~factor);
       (let+ stakes = list_size (int_range 1 12) (int_range 1 20) in
        G.uniform_baseline ~stakes);
+      (* Tier-4 row 1: 50+ delegates, power-law distribution (P1 bound). *)
+      (let* d = int_range 51 70 in
+       let+ scale = int_range 20 80 in
+       G.large_power_law ~d ~scale);
+      (* Tier-4 row 2: bimodal — one ~49% whale, rest equal small (P3). *)
+      (let* n_small = int_range 48 68 in
+       let+ small = int_range 1 3 in
+       G.bimodal ~whale:((n_small - 2) * small) ~n_small ~small);
     ]
 
 let gen_regime : CP.entry_credit_regime QCheck2.Gen.t =

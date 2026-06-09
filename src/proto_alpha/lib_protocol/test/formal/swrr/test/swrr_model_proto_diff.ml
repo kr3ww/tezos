@@ -81,8 +81,10 @@ let probe_constants () =
     blocks_per_cycle = r_blocks;
   }
 
-(* number of bootstrap delegates to harvest; bounds the max D of a rep. *)
-let n_delegates = 34
+(* number of bootstrap delegates to harvest; bounds the max D of a rep.  60
+   admits the Tier-4 multi-actor reps (50+ delegate power-law; ~49%-whale
+   bimodal) at the proto layer. *)
+let n_delegates = 60
 
 (* leave headroom under [r_blocks] so the reduced period R = S0/gcd ≤ S0 always
    fits inside one proto cycle (needed to read counts over a full period). *)
@@ -174,7 +176,19 @@ let shape_catalogue () : G.shape list =
         [1; 1; 1; 8; 8; 8];
       ]
   in
+  (* Tier-4 multi-actor reps (S0 ≤ s0_max, D ≤ n_delegates so the proto chain
+     covers a full period): 50+ delegate power-law (row 1, P1 bound) and the
+     ~49%-whale bimodal (row 2, P3 dispersion). *)
+  let tier4 =
+    [
+      G.large_power_law ~d:55 ~scale:76;
+      G.large_power_law ~d:60 ~scale:60;
+      G.bimodal ~whale:49 ~n_small:51 ~small:1;
+      G.bimodal ~whale:98 ~n_small:50 ~small:2;
+    ]
+  in
   homog @ one_larger @ geom @ power @ distinct @ near @ over @ vgcd @ uniform
+  @ tier4
 
 (* proto-feasible: positive, S0 within one cycle, D within the harvested set. *)
 let feasible (sh : G.shape) : bool =
