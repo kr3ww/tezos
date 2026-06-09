@@ -34,6 +34,14 @@ You should **not** copy from this directory manually. The recommended path is:
 
 ## Apparatus version
 
-This template is at version **0.1.0-draft** as of 2026-05-14. It will be retrofit-tested against the 5 existing formal projects (staking, token, op_compare, validation, clst) and validated against SWRR before locking to v1.0.0.
+This template is at version **1.0.0** — **LOCKED 2026-06-09**. Both lock
+criteria passed: validated end-to-end against SWRR (criterion #1, locked
+at spec v0.1) and retrofit-tested against the 5 pre-existing formal
+projects — staking (Grade A), token / op_compare / validation / clst
+(Grade B) — per the skill-side `RETROFIT.md` tracker (criterion #2). One
+rule revision was taken during the retrofit: the Conformance-grades
+amendment (`SKILL.md §Conformance grades` — full rule set mandatory for
+apparatus-native projects; proof hygiene never waived for the legacy
+cohort, heavy artifacts recorded-optional there).
 
 See `~/.claude/skills/formal-apparatus/VERSION.md` for the authoritative lock state.
