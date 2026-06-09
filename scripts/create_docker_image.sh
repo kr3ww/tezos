@@ -291,19 +291,6 @@ else
   bake_targets="$variants"
 fi
 
-# A docker-container buildx builder is required here. The default 'docker'
-# driver does not grant the network.host entitlement to bake's linked 'build'
-# target, and build.Dockerfile has 'RUN --network=host' (cargo CI mirror /
-# sccache). Create one idempotently with the entitlement enabled. (This builder
-# is also a prerequisite for emitting attestations in a later change.)
-builder="octez-bake"
-if ! docker buildx inspect "$builder" > /dev/null 2>&1; then
-  docker buildx create \
-    --name "$builder" \
-    --driver docker-container \
-    --buildkitd-flags "--allow-insecure-entitlement network.host" > /dev/null
-fi
-
 echo "### Building tezos via docker buildx bake (targets: ${bake_targets})..."
 
 # shellcheck disable=SC2086
@@ -324,7 +311,6 @@ IMAGE_NAME="$image_name" \
   SCCACHE_GCS_BUCKET="$sccache_bucket" \
   PUSH="false" \
   docker buildx bake \
-  --builder "$builder" \
   --allow network.host \
   -f "$src_dir/docker-bake.hcl" \
   $bake_targets
