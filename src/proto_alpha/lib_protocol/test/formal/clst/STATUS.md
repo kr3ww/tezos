@@ -1,8 +1,22 @@
 # CLST Formal Specification — Status
 
-**Branch**: `zaynah@formal-experiments`
-**Date**: 2026-04-07
+**Branch**: `zaynah@formal-experiments` (now continued on `zaynah@formal-experiments2`)
+**Date**: 2026-06-09 (apparatus retrofit audit; content current through completion 2026-04-07, TC5 boot-case fix 2026-04-15)
 **Phase**: Complete (4-layer whitepaper-driven architecture)
+**Apparatus grade**: **B — legacy-complete (pre-apparatus)**, per the
+formal-apparatus `SKILL.md §Conformance grades` amendment (2026-06-09).
+Mandatory Grade B bar PASSES: canonical docs present; proof hygiene
+mechanically re-verified 2026-06-09 (full rebuild clean; fresh
+`Print Assumptions` probe on 27 theorems — 4-layer headliners
+(spec wf ×5, `deposit_rate_error_bound`, `last_redeemer_exact`,
+6 forward `*_refines`, 4 backward `*_complete`) + the 11 legacy-core
+audits — all "Closed under the global context"; 0 `Admitted`/`admit`);
+`findings/` ledger added. Recorded-optional artifacts ABSENT by grade:
+LaTeX spec (the CLST whitepaper served as the external spec source),
+verbatim policy library (apparatus central copies govern),
+`coverage_probe.ml`, Monolith-native long tier, `report/BENCHMARKS.md`.
+Upgrading any of these is discretionary; see apparatus
+`RETROFIT.md §clst`.
 
 ## Summary
 
