@@ -1,0 +1,48 @@
+# nac-creusot-depth-gas-spike — findings
+
+**Status: Proved (5 files) ✔ — no admits, no `#[trusted]`. First-shot green.**
+
+## What is proven
+
+### NAC-DEPTH (`check_crac_depth`, `headers.rs:108-115`)
+- `Ok(())` ⟺ `depth ≤ MAX_CRAC_DEPTH` (= 128; the cap value itself passes —
+  matches the unit test at `headers.rs:306-311`).
+- The **only** error ever produced is `BadRequest` (proven as an iff with the
+  rejection condition). This is the load-bearing clause: `BadRequest` is
+  4xx-classified (catchable operation revert), so a regression that switches
+  this user-triggerable path to any 5xx-classified variant (`HeaderError`,
+  `Custom`, …) — a whole-block abort, the battle-test F-0120/F-0200 DoS class —
+  now fails a machine obligation instead of relying on a comment
+  (`headers.rs:98-107`).
+
+### NAC-GAS-1 (`gas::convert`, `lib.rs:273-281`)
+- **Soundness**: E→T is exactly `gas × 100` with `None` exactly on u64
+  overflow; T→E is total floor `gas ÷ 100`; same-runtime is the identity.
+- **Loss bound** (T→E): `0 ≤ loss < 100` milligas — truncation never *mints*
+  gas and loses strictly less than one EVM gas unit.
+- **Exact round-trip** E→T→E: identity whenever the outbound conversion does
+  not overflow (an EVM gas limit forwarded to Tezos and reported back is
+  undistorted).
+- **Monotonicity**: `g1 ≤ g2` ⟹ converted values ordered, and the
+  overflow-inversion case (`g1` overflows, `g2` does not) is unreachable.
+
+## Fidelity ledger (model → prod deltas)
+
+| # | Delta | Risk |
+|---|-------|------|
+| P1 | `TezosXRuntimeError` `String` payloads dropped (`format!` unsupported) | none for these properties: the gateways' 4xx/5xx classification reads the variant, never the message |
+| P2 | derives / `thiserror` / encoding attributes dropped | no semantics |
+| P3 | lemma harness rebuilds `RuntimeId` by match instead of `Copy` | lemma-internal only; `convert` itself takes its arguments as in prod |
+
+`EVM_GAS_TO_MILLIGAS = 100` is recopied as a literal; if `tezosx-constants`
+changes it, the loss-bound/round-trip statements rescale automatically (they
+are stated against the constant), but the recopy must be refreshed.
+
+## Notes
+
+- Pearlite `let` bindings inside match arms work (`let loss = …;` in the
+  loss-bound ensures).
+- `checked_mul` has a creusot-std contract; the overflow iff came out for
+  free.
+- Whole spike proved first-shot — the pure value layer is exactly as cheap
+  as the spec's § 6 (M0/M1) predicted.
