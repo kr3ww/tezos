@@ -1,0 +1,1919 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="author" content="François Thiré" />
+  <title>NAC — Formal Specification for Creusot</title>
+  <style>
+
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+  <style type="text/css">
+
+:root {
+
+--bg: #fafafa; 
+--surface: #ffffff; 
+--sidebar-bg: #f5f5f5;
+
+--text: #1f2328;
+--text-soft: #555;
+--text-muted: #8a929b;
+
+--border: #e0e0e0;
+--rule: #ccc; 
+
+--accent: #0366d6;
+--accent-soft: #eef4fb;
+--green: #1f7a3b;
+--green-soft: #e8f5ed;
+--warn: #b45309;
+--warn-soft: #fef3c7;
+--danger: #b91c1c;
+--danger-soft: #fde8e8;
+
+--code-bg: #272822;
+--code-fg: #f8f8f2;
+--code-inline-bg: #eef2f5;
+
+--th-bg: #f6f8fa;
+--row-stripe: #fafbfc;
+--row-hover: #f0f6ff;
+
+--sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+--serif: Georgia, Cambria, "Times New Roman", serif;
+--mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+--body-font: var(--sans); 
+--body-size: 17px;
+--body-line: 1.65;
+
+--measure: 900px; 
+--measure-wide: 900px; 
+--content-max: 960px; 
+--content-gutter: 3rem; 
+--sidebar-width: 280px;
+}
+
+
+
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+color-scheme: dark; 
+--bg: #22272e;
+--surface: #22272e;
+--sidebar-bg: #1c2128;
+--text: #adbac7;
+--text-soft: #8b949e;
+--text-muted: #636e7b;
+--border: #444c56;
+--rule: #373e47;
+--accent: #539bf5;
+--accent-soft: rgba(65,132,228,0.15);
+--green: #57ab5a;
+--green-soft: rgba(70,149,74,0.15);
+--warn: #c69026;
+--warn-soft: rgba(174,124,20,0.15);
+--danger: #e5534b;
+--danger-soft: rgba(229,83,75,0.15);
+--code-bg: #1c2128;
+--code-fg: #adbac7;
+--code-inline-bg: #2d333b;
+--th-bg: #2d333b;
+--row-stripe: #262c34;
+--row-hover: rgba(65,132,228,0.12);
+}
+}
+
+:root[data-theme="dark"] {
+color-scheme: dark;
+--bg: #22272e;
+--surface: #22272e;
+--sidebar-bg: #1c2128;
+--text: #adbac7;
+--text-soft: #8b949e;
+--text-muted: #636e7b;
+--border: #444c56;
+--rule: #373e47;
+--accent: #539bf5;
+--accent-soft: rgba(65,132,228,0.15);
+--green: #57ab5a;
+--green-soft: rgba(70,149,74,0.15);
+--warn: #c69026;
+--warn-soft: rgba(174,124,20,0.15);
+--danger: #e5534b;
+--danger-soft: rgba(229,83,75,0.15);
+--code-bg: #1c2128;
+--code-fg: #adbac7;
+--code-inline-bg: #2d333b;
+--th-bg: #2d333b;
+--row-stripe: #262c34;
+--row-hover: rgba(65,132,228,0.12);
+}
+
+html { scroll-behavior: smooth; background: var(--bg); }
+body {
+margin: 0;
+padding: 0;
+font-family: var(--body-font);
+font-size: var(--body-size);
+line-height: var(--body-line);
+color: var(--text);
+background: var(--bg);
+}
+
+body > *:not(nav#TOC):not(.theme-toggle):not(.toc-toggle):not(.toc-backdrop) {
+box-sizing: border-box;
+width: 100%;
+max-width: var(--measure);
+margin-left: max(var(--sidebar-width),
+calc(50% - var(--content-max) / 2 + var(--sidebar-width) / 2));
+margin-right: auto;
+padding-left: var(--content-gutter);
+padding-right: var(--content-gutter);
+background: var(--surface);
+}
+
+body > pre,
+body > table,
+body > div.sourceCode,
+body > figure { max-width: var(--measure-wide); }
+
+body:not(:has(nav#TOC)) > *:not(nav#TOC) { margin-left: auto; }
+
+body > nav#TOC {
+position: fixed;
+top: 0;
+left: 0;
+width: var(--sidebar-width);
+z-index: 10;
+height: 100vh;
+height: 100dvh;
+overflow-y: auto;
+padding: 2rem 1rem 2rem 2rem;
+border-right: 1px solid var(--border);
+background: var(--sidebar-bg);
+font-size: 13px;
+line-height: 1.4;
+margin: 0;
+box-sizing: border-box;
+scrollbar-width: thin;
+scrollbar-color: var(--rule) transparent;
+}
+body > nav#TOC::-webkit-scrollbar { width: 6px; }
+body > nav#TOC::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
+body > nav#TOC::-webkit-scrollbar-track { background: transparent; }
+
+body > nav#TOC::before {
+content: "CONTENTS";
+display: block;
+font-weight: 700;
+font-size: 11px;
+letter-spacing: 0.1em;
+color: var(--text-muted);
+margin-bottom: 1.2em;
+padding: 0 0.6em;
+}
+nav#TOC ul { list-style: none; padding: 0; margin: 0; }
+nav#TOC > ul { padding-left: 0; }
+nav#TOC ul ul { padding-left: 0.8em; }
+nav#TOC li { margin: 0; }
+nav#TOC a {
+color: var(--text-soft);
+text-decoration: none;
+display: block;
+padding: 4px 0.7em;
+border-left: 2px solid transparent;
+transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+nav#TOC a:hover { color: var(--accent); background: var(--accent-soft); }
+nav#TOC > ul > li > a {
+font-weight: 600;
+color: var(--text);
+font-size: 13px;
+margin-top: 0.9em;
+}
+nav#TOC > ul > li:first-child > a { margin-top: 0; }
+nav#TOC > ul > li > ul > li > a { font-weight: 400; color: var(--text-soft); }
+
+nav#TOC a.active {
+color: var(--accent);
+border-left-color: var(--accent);
+font-weight: 600;
+background: var(--accent-soft);
+}
+
+.toc-search {
+width: 100%;
+margin: 0 0 1em;
+padding: 0.5em 0.7em;
+font: inherit;
+font-size: 12px;
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 4px;
+color: var(--text);
+box-sizing: border-box;
+}
+.toc-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+nav#TOC li.toc-hidden { display: none; }
+
+body > header#title-block-header { padding-top: 2rem; }
+header#title-block-header h1.title {
+font-size: 2em;
+line-height: 1.2;
+margin: 0 0 0.2em 0;
+border-bottom: 2px solid var(--text);
+padding-bottom: 0.3em;
+}
+header#title-block-header p.subtitle {
+color: var(--text-soft);
+font-size: 1.1em;
+font-style: normal;
+margin: 0.4em 0;
+}
+header#title-block-header p.author,
+header#title-block-header p.date {
+font-size: 13px;
+color: var(--text-soft);
+font-family: var(--mono);
+margin: 0.15em 0;
+}
+
+h1, h2, h3, h4 { line-height: 1.3; color: var(--text); }
+body > h1, body > section > h1 {
+font-size: 1.55em;
+border-bottom: 1px solid var(--rule);
+padding-bottom: 0.2em;
+margin-top: 2.8em;
+margin-bottom: 0.9em;
+}
+h2 { font-size: 1.22em; margin-top: 2em; margin-bottom: 0.7em; }
+h3 { font-size: 1.10em; margin-top: 1.6em; margin-bottom: 0.6em; }
+h4 { font-size: 1.02em; margin-top: 1.4em; margin-bottom: 0.5em; }
+
+h2, h3, h4 { position: relative; }
+h2[id]::before, h3[id]::before, h4[id]::before {
+content: "#";
+position: absolute;
+left: -1.1em;
+color: var(--text-muted);
+opacity: 0;
+font-weight: normal;
+transition: opacity 0.15s, color 0.15s;
+}
+h2[id]:hover::before, h3[id]:hover::before, h4[id]:hover::before { opacity: 0.6; }
+
+p, li { font-size: 1em; }
+p { margin: 1em 0; }
+ul, ol { margin: 1em 0; padding-left: 1.6em; }
+li { margin: 0.3em 0; }
+a { color: var(--accent); }
+hr { border: none; border-top: 1px solid var(--rule); margin: 2.5em 0; }
+abbr[title] { border-bottom: 1px dotted var(--text-muted); cursor: help; text-decoration: none; }
+
+code {
+background: var(--code-inline-bg);
+padding: .1em .35em;
+border-radius: 3px;
+font-family: var(--mono);
+font-size: 0.92em;
+}
+pre {
+background: var(--code-bg);
+color: var(--code-fg);
+padding: 1em 1.25em;
+border-radius: 6px;
+overflow-x: auto; 
+font-size: 0.88em;
+line-height: 1.5;
+margin: 1.5em 0;
+}
+pre code { background: transparent; padding: 0; color: inherit; white-space: pre; }
+
+table {
+border-collapse: collapse;
+margin: 1.6em 0;
+width: 100%;
+font-size: 0.95em;
+line-height: 1.5;
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 6px;
+overflow: hidden; 
+box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+th, td {
+padding: 0.6em 0.9em;
+text-align: left;
+vertical-align: top;
+border-bottom: 1px solid var(--border);
+}
+th { background: var(--th-bg); font-weight: 600; border-bottom-width: 2px; }
+tbody tr:nth-child(even) { background: var(--row-stripe); }
+tbody tr:hover { background: var(--row-hover); }
+tbody tr:last-child td { border-bottom: none; }
+
+blockquote table, .callout table { font-size: 0.9em; margin: 1em 0; box-shadow: none; }
+blockquote th, blockquote td, .callout th, .callout td { padding: 0.5em 0.7em; }
+
+.callout {
+padding: 0.8em 1.2em;
+border-left: 4px solid var(--accent);
+background: var(--accent-soft);
+margin: 1.6em 0;
+border-radius: 0 4px 4px 0;
+}
+.callout.note { border-left-color: var(--accent); background: var(--accent-soft); }
+.callout.green,
+.callout.tip { border-left-color: var(--green); background: var(--green-soft); }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.callout.danger { border-left-color: var(--danger); background: var(--danger-soft); }
+.callout strong { display: block; margin-bottom: 0.3em; }
+.callout > p:first-child { margin-top: 0; }
+.callout > p:last-child { margin-bottom: 0; }
+blockquote {
+border-left: 4px solid var(--accent);
+padding: 0.6em 1em;
+color: var(--text-soft);
+margin: 1.6em 0;
+background: var(--accent-soft);
+border-radius: 0 3px 3px 0;
+}
+blockquote > p:first-child { margin-top: 0; }
+blockquote > p:last-child { margin-bottom: 0; }
+.actor {
+border-left: 3px solid var(--accent);
+padding: 0.6em 1em;
+background: var(--bg);
+margin: 1em 0;
+border-radius: 0 4px 4px 0;
+}
+.actor > p:first-child { margin-top: 0; }
+.actor > p:last-child { margin-bottom: 0; }
+
+details { margin: 1.2em 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] > summary { margin-bottom: 0.6em; }
+
+
+.reading-time {
+display: inline-block;
+font-size: 0.85em;
+color: var(--text-muted);
+margin: -0.5em 0 1.5em;
+padding: 0.2em 0.6em;
+background: var(--th-bg);
+border-radius: 3px;
+}
+.reading-time::before { content: "\23F1 "; opacity: 0.7; }
+
+.chapter-nav {
+display: flex;
+justify-content: space-between;
+gap: 1em;
+margin: 4em 0 2em;
+padding-top: 2em;
+border-top: 2px solid var(--border);
+font-size: 0.95em;
+}
+.chapter-nav a {
+flex: 1;
+padding: 1em 1.2em;
+text-decoration: none;
+background: var(--th-bg);
+border: 1px solid var(--border);
+border-radius: 6px;
+color: var(--text);
+transition: background 0.12s, border-color 0.12s, transform 0.06s;
+}
+.chapter-nav a:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chapter-nav a:active { transform: translateY(1px); }
+.chapter-nav a.prev { text-align: left; }
+.chapter-nav a.next { text-align: right; }
+.chapter-nav a span.label {
+display: block;
+font-size: 0.78em;
+color: var(--text-muted);
+letter-spacing: 0.05em;
+text-transform: uppercase;
+margin-bottom: 0.3em;
+}
+.chapter-nav a.prev::before { content: "\2190 "; color: var(--text-muted); }
+.chapter-nav a.next::after { content: " \2192"; color: var(--text-muted); }
+.chapter-nav a:only-child.next { margin-left: auto; flex: 0 1 50%; }
+.chapter-nav a:only-child.prev { margin-right: auto; flex: 0 1 50%; }
+
+
+.theme-toggle, .toc-toggle {
+position: fixed;
+z-index: 60;
+border: 1px solid var(--border);
+background: var(--sidebar-bg); 
+color: var(--text);
+cursor: pointer;
+box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+display: flex;
+align-items: center;
+justify-content: center;
+transition: border-color 0.12s, color 0.12s, transform 0.06s;
+}
+.theme-toggle:hover, .toc-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.theme-toggle:active, .toc-toggle:active { transform: translateY(1px); }
+.theme-toggle {
+top: 1rem;
+right: 1rem;
+width: 2.6rem;
+height: 2.6rem;
+border-radius: 50%;
+font-size: 1.15rem;
+}
+
+.toc-toggle {
+display: none;
+top: 0.9rem;
+left: 0.9rem;
+height: 2.6rem;
+padding: 0 0.9rem;
+border-radius: 6px;
+font-size: 0.9rem;
+font-weight: 600;
+gap: 0.45em;
+}
+
+.toc-backdrop {
+position: fixed;
+inset: 0;
+z-index: 40;
+background: rgba(0,0,0,0.4);
+backdrop-filter: blur(1px);
+opacity: 0;
+visibility: hidden;
+transition: opacity 0.2s, visibility 0.2s;
+}
+
+@media (max-width: 900px) {
+body { display: block; background: var(--surface); }
+body > *:not(nav#TOC):not(.theme-toggle):not(.toc-toggle):not(.toc-backdrop) { max-width: 100%; margin-left: 0; padding: 0 1.25rem; }
+.toc-toggle { display: flex; } 
+.theme-toggle { top: 1rem; right: 1rem; } 
+
+body > header#title-block-header,
+body > h1:first-of-type { padding-top: 3.6rem; }
+
+body > nav#TOC {
+position: fixed;
+top: 0;
+left: 0;
+width: min(82vw, 320px);
+height: 100vh;
+margin: 0;
+border-right: 1px solid var(--border);
+box-shadow: 4px 0 24px rgba(0,0,0,0.25);
+transform: translateX(-100%);
+transition: transform 0.25s ease;
+z-index: 50;
+padding-top: 3.4rem; 
+-webkit-overflow-scrolling: touch;
+}
+body.toc-open > nav#TOC { transform: translateX(0); }
+body.toc-open .toc-backdrop { opacity: 1; visibility: visible; }
+body > table, body > div > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+@media print {
+body { display: block; background: #fff; color: #000; font-size: 11pt; }
+body > nav#TOC, .theme-toggle, .toc-search, .chapter-nav, .reading-time { display: none; }
+body > *:not(nav#TOC) { max-width: 100%; margin: 0; padding: 0; }
+h1, h2, h3, h4 { break-after: avoid; color: #000; }
+pre, blockquote, .callout, .actor, table, figure { break-inside: avoid; }
+pre { white-space: pre-wrap; } 
+blockquote { background: #f8f8f8; border-left-color: #888; }
+a { color: #000; }
+a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #555; word-break: break-all; }
+}
+</style>
+  <style type="text/css">
+:root {
+--measure: 900px; 
+--accent: #0366d6;
+--accent-soft: #eef4fb;
+}
+
+.timeline-step {
+border: 1px solid var(--border);
+border-left: 4px solid var(--accent);
+border-radius: 0 6px 6px 0;
+padding: 0.4em 1.4em 1em 1.4em;
+margin: 1.4em 0;
+background: var(--bg);
+}
+.timeline-step h3 { margin-top: 0.8em; margin-bottom: 0.4em; color: var(--accent); }
+.timeline-step > p:last-child { margin-bottom: 0; }
+.timeline-step .callout { margin-top: 1.2em; }
+</style>
+  <!-- Anti-flash theme init. Include via: pandoc --include-in-header css/head-darkmode.html
+       Runs before first paint. Dark by default; only an explicit "light" choice
+       (persisted in localStorage) opts out. -->
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem("theme"); } catch (e) {}
+      document.documentElement.dataset.theme = (t === "light") ? "light" : "dark";
+    })();
+  </script>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">NAC — Formal Specification for Creusot</h1>
+<p class="subtitle">Deductive verification targets for the CRAC kernel
+code</p>
+<p class="author">François Thiré</p>
+<p class="date">Draft • 2026-06-10 — M0 + M1 core proven</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#nac-formal-specification-for-deductive-verification-with-creusot" id="toc-nac-formal-specification-for-deductive-verification-with-creusot">NAC
+— Formal specification for deductive verification with Creusot</a>
+<ul>
+<li><a href="#proof-status-at-a-glance" id="toc-proof-status-at-a-glance">Proof status at a glance</a></li>
+<li><a href="#scope-and-verification-target" id="toc-scope-and-verification-target">1. Scope and verification
+target</a></li>
+<li><a href="#tiered-verification-strategy" id="toc-tiered-verification-strategy">2. Tiered verification
+strategy</a></li>
+<li><a href="#abstract-state-model" id="toc-abstract-state-model">3.
+Abstract state model</a></li>
+<li><a href="#the-specification" id="toc-the-specification">4. The
+specification</a></li>
+<li><a href="#what-each-proof-buys-battle-test-cross-check" id="toc-what-each-proof-buys-battle-test-cross-check">5. What each proof
+buys (battle-test cross-check)</a></li>
+<li><a href="#verification-plan" id="toc-verification-plan">6.
+Verification plan</a></li>
+<li><a href="#assumptions-trust-base" id="toc-assumptions-trust-base">7.
+Assumptions / trust base</a></li>
+<li><a href="#open-questions" id="toc-open-questions">8. Open
+questions</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="nac-formal-specification-for-deductive-verification-with-creusot">NAC
+— Formal specification for deductive verification with Creusot</h1>
+<blockquote>
+<p><strong>Naming.</strong> NAC (Native Atomic Composability) is the
+public name; the internal/code name is CRAC. This document uses CRAC
+when referring to code identifiers and NAC for the feature-level
+properties.</p>
+</blockquote>
+<h2 id="proof-status-at-a-glance">Proof status at a glance</h2>
+<p>As of <strong>2026-06-10</strong>, M0 and the M1 core are
+machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no admits, no
+<code>#[trusted]</code></strong>; 74 proof files total). Code &amp;
+README: <a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv"><code>tezos/tezos@francoisthire/nac-fv</code>
+→ <code>contrib/nac-fv/</code></a> — per-spike fidelity ledgers in each
+<code>SPIKE-FINDINGS.md</code>. Each proven property below carries its
+machine-checked contract in a collapsible block.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Property (§ 4)</th>
+<th>Proof artifact</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NAC-SLOT</td>
+<td><code>nac-creusot-slot-spike</code></td>
+<td><strong>Proved ✔</strong></td>
+</tr>
+<tr>
+<td>NAC-DEPTH</td>
+<td><code>nac-creusot-depth-gas-spike</code></td>
+<td><strong>Proved ✔</strong></td>
+</tr>
+<tr>
+<td>NAC-GAS-1</td>
+<td><code>nac-creusot-depth-gas-spike</code></td>
+<td><strong>Proved ✔</strong></td>
+</tr>
+<tr>
+<td>NAC-VAL-1</td>
+<td><code>theorem_mutez_roundtrip_exact</code> — exact spec shape, prod
+wrappers + u64 cap</td>
+<td><strong>Proved ✔</strong></td>
+</tr>
+<tr>
+<td>NAC-VAL-2</td>
+<td><code>theorem_tez_roundtrip(·, 18)</code></td>
+<td><strong>Proved ✔</strong> (u128 scale, delta P1)</td>
+</tr>
+<tr>
+<td>NAC-VAL-3 no-mint</td>
+<td><code>theorem_no_mint_to_mutez_exact</code> — exact spec shape, u64
+cap incl.</td>
+<td><strong>Proved ✔</strong> (u128 wei, delta P1)</td>
+</tr>
+<tr>
+<td>NAC-VAL-4</td>
+<td>two-sided parse iff (<code>Some ⟺ parseable</code>, value
+pinned)</td>
+<td><strong>Proved ✔</strong></td>
+</tr>
+<tr>
+<td>NAC-GAS-2</td>
+<td>—</td>
+<td>pending (M2, gateway layer)</td>
+</tr>
+<tr>
+<td>NAC-J1..J5, NAC-ORIG</td>
+<td>—</td>
+<td>pending (M2, journal layer)</td>
+</tr>
+<tr>
+<td>NAC-ALIAS-1..3</td>
+<td>—</td>
+<td>pending (M2)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1..4</td>
+<td>—</td>
+<td>pending (M3, model-level)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="scope-and-verification-target">1. Scope and verification
+target</h2>
+<p><strong>Target code</strong>: the CRAC implementation in the Tezos X
+kernel, <code>etherlink/kernel_latest</code> (worktree
+<code>~/git/tezos</code>, branch
+<code>saroupille@mir-address-registry-no-ff</code>, commit
+<code>968266fcd8</code> at the time of writing — re-pin before starting
+proofs).</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Crate / file</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Value layer</td>
+<td><code>tezosx-types/src/headers.rs</code>,
+<code>tezosx-types/src/lib.rs</code></td>
+<td>TEZ amount parse/format, header parsing, depth cap, gas
+conversion</td>
+</tr>
+<tr>
+<td>Journal layer</td>
+<td><code>tezosx-journal/src/michelson_journal.rs</code>,
+<code>tezosx-journal/src/tezosx_journal.rs</code></td>
+<td>checkpoint / commit / revert machinery, CRAC receipts, origination
+nonces</td>
+</tr>
+<tr>
+<td>Gateway layer</td>
+<td><code>revm/src/precompiles/runtime_gateway.rs</code>,
+<code>revm/src/journal.rs</code></td>
+<td>EVM-side precompile, header injection, response classification</td>
+</tr>
+<tr>
+<td>Dispatch layer</td>
+<td><code>kernel/src/registry_impl.rs</code>,
+<code>tezosx-{tezos,ethereum}-runtime</code></td>
+<td>cross-runtime <code>serve()</code> loop</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Favourable facts</strong> (verified on the worktree):</p>
+<ul>
+<li><strong>Zero <code>unsafe</code></strong> in all CRAC layers
+(gateway precompile, journals, types).</li>
+<li><code>tezosx-types</code> is a pure crate (no I/O, no host
+access).</li>
+<li>All storage effects in the journal go through three methods of one
+trait (<code>StorageV1</code>: <code>store_copy</code>,
+<code>store_move</code>, <code>store_delete</code>) — a narrow,
+modelable effect boundary.</li>
+</ul>
+<p><strong>Known blockers</strong> (assessed on the worktree, see §
+6):</p>
+<ul>
+<li><code>primitive_types::U256</code> is an external limb-based bignum
+— needs a trusted logical model (<code>extern_spec</code> mapping to
+mathematical <code>Int</code>). <em>Still open; meanwhile the amount
+spike works at u128 scale (identical behaviour on the protocol-relevant
+domain &lt; 2¹⁰⁵).</em></li>
+<li><code>format_tez_amount</code> / <code>parse_tez_amount</code> use
+<code>format!</code>, <code>from_dec_str</code>,
+<code>trim_end_matches</code> — string machinery Creusot does not
+handle; these two functions need a proof-friendly rewrite (see NAC-VAL).
+<em>Resolved: the rewrite exists and is proven
+(<code>nac-creusot-amount-spike</code>); upstreaming it is what closes
+the twin gap (A5).</em></li>
+<li><code>http::HeaderMap</code> is opaque — wrap or
+<code>extern_spec</code>; low proof value anyway.</li>
+<li><code>revm</code> (the EVM itself) is far beyond Creusot’s reach —
+anything that recurses through EVM execution is provable only on an
+abstract model (Tier 3 below).</li>
+</ul>
+<h2 id="tiered-verification-strategy">2. Tiered verification
+strategy</h2>
+<p>Following the project’s fidelity-calibration discipline, each
+property is tagged with <strong>where the proof lives</strong> and
+<strong>how it transfers to production</strong>:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Proof object</th>
+<th>Transfer to prod</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Tier 1</strong></td>
+<td>The real production function, verbatim (or a rewrite upstreamed to
+replace it)</td>
+<td>Direct — the proven artifact ships</td>
+</tr>
+<tr>
+<td><strong>Tier 2</strong></td>
+<td>The real journal code, with the <code>Host</code> trait replaced by
+a ghost-map model via <code>extern_spec</code></td>
+<td>Direct for the journal logic; the host’s
+<code>store_copy/move/delete</code> semantics become explicit trust
+assumptions (A1)</td>
+</tr>
+<tr>
+<td><strong>Tier 3</strong></td>
+<td>An abstract two-runtime kernel model (small Rust model crate, or
+Why3 directly)</td>
+<td>Structural-correspondence argument only — documented gap, no
+mechanical link</td>
+</tr>
+</tbody>
+</table>
+<p>Rule of thumb: Tier 1–2 are engineering; Tier 3 is research. The spec
+below is written so that Tier 1–2 proofs are <em>useful on their
+own</em> (each would have caught at least one real battle-test finding,
+see § 5).</p>
+<h2 id="abstract-state-model">3. Abstract state model</h2>
+<p>All specifications are stated against this ghost model.</p>
+<pre class="text"><code>Path     ≜ sequences of bytes (durable-storage paths, prefix-ordered)
+Store    ≜ Path ⇀ Bytes              -- the durable store, as a partial map
+                                      -- subtree(D, p) ≜ D restricted to keys with prefix p
+
+Receipt  ≜ (seq: ℕ, op: AppliedOperation)
+Status(op) ∈ {Applied, Failed, Backtracked, Skipped}   -- per result node
+
+MichelsonJournal (ghost view, mirrors the Rust struct):
+  J = ⟨ snapshots        : Seq⟨(snap_path: Path, from_path: Path)⟩,
+        checkpoints      : Seq⟨(wm: ℕ, rc: ℕ, oi: ℕ)⟩,      -- watermark, receipt count, origination index
+        slots            : Seq⟨Option⟨Bytes⟩⟩,
+        pending, failed, backtracked : Seq⟨Receipt⟩,
+        next_seq         : ℕ,
+        op_hash          : Bytes32,
+        orig_index       : ℕ ⟩</code></pre>
+<p>The host trait is modeled by an <code>extern_spec</code> over
+<code>StorageV1</code> (assumption A1):</p>
+<pre class="text"><code>store_copy(D, from, to)   ensures  D&#39; = D[subtree(to) := subtree(D, from)]
+store_move(D, from, to)   ensures  D&#39; = (D \ subtree(from))[subtree(to) := subtree(D, from)]
+store_delete(D, p)        ensures  D&#39; = D \ subtree(p)</code></pre>
+<h3 id="journal-type-invariant-inv-j">Journal type invariant
+(INV-J)</h3>
+<p>Attached as a Creusot type invariant on
+<code>MichelsonJournal</code>; every public method must preserve it.</p>
+<pre class="text"><code>INV-J1 (stack shape)
+  ∀ i &lt; |checkpoints|.  checkpoints[i].wm ≤ |snapshots|
+                      ∧ checkpoints[i].rc ≤ |pending|
+  ∀ i &lt; j.              checkpoints[i].wm ≤ checkpoints[j].wm
+                      ∧ checkpoints[i].rc ≤ checkpoints[j].rc
+                      ∧ checkpoints[i].oi ≤ checkpoints[j].oi
+
+INV-J2 (receipt partition + seq discipline)
+  ∀ r ∈ pending.      top_status(r.op) = Applied
+  ∀ r ∈ failed.       top_status(r.op) = Failed
+  ∀ r ∈ backtracked.  every_status(r.op) ∈ {Backtracked, Failed, Skipped}
+  the seq fields of pending ∪ failed ∪ backtracked are pairwise distinct,
+  all &lt; next_seq, and strictly increasing within each list
+
+INV-J3 (snapshot indexing)
+  ∀ i &lt; |snapshots|.  snapshots[i].snap_path = indexed_path(i, snapshots[i].from_path)</code></pre>
+<p><code>INV-J2</code> is load-bearing for receipt merging
+(<code>drain_pending_crac_receipts</code> sorts by <code>seq</code> to
+recover execution order); the code comments state it informally at
+<code>michelson_journal.rs:113-130</code> — the proof makes it a machine
+obligation.</p>
+<h2 id="the-specification">4. The specification</h2>
+<p>Properties are named <code>NAC-*</code>. Each entry gives: informal
+statement, formal contract (Pearlite-style sketch — syntax to be
+finalized against the pinned Creusot release), tier, and the code it
+binds to.</p>
+<hr />
+<h3 id="value-layer-tier-1">4.1 Value layer (Tier 1)</h3>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+the logic denotation model (<code>nac-creusot-amount-spike</code>)
+</summary>
+<p><em>These logic functions are definitions, not assumptions: every
+contract below is stated against them.</em></p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> is_digit(c<span class="op">:</span> <span class="dt">u8</span>) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span> <span class="dv">48</span> <span class="op">&lt;=</span> c<span class="op">@</span> <span class="op">&amp;&amp;</span> c<span class="op">@</span> <span class="op">&lt;=</span> <span class="dv">57</span> <span class="op">}</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> all_digits(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span> forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;</span> s<span class="op">.</span>len() <span class="op">==&gt;</span> is_digit(s[i]) <span class="op">}</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>variant<span class="at">(</span>n<span class="at">)]</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>n <span class="op">&gt;=</span> <span class="dv">0</span><span class="at">)]</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> pow10(n<span class="op">:</span> Int) <span class="op">-&gt;</span> Int <span class="op">{</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span> <span class="cf">if</span> n <span class="op">&lt;=</span> <span class="dv">0</span> <span class="op">{</span> <span class="dv">1</span> <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="dv">10</span> <span class="op">*</span> pow10(n <span class="op">-</span> <span class="dv">1</span>) <span class="op">}</span> <span class="op">}</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>variant<span class="at">(</span>s<span class="op">.</span>len<span class="at">())]</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dec_value(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> Int <span class="op">{</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> s<span class="op">.</span>len() <span class="op">==</span> <span class="dv">0</span> <span class="op">{</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>            <span class="dv">0</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>            dec_value(s<span class="op">.</span>pop_back()) <span class="op">*</span> <span class="dv">10</span> <span class="op">+</span> (s[s<span class="op">.</span>len() <span class="op">-</span> <span class="dv">1</span>]<span class="op">@</span> <span class="op">-</span> <span class="dv">48</span>)</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> canonical_dec(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
+<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>        all_digits(s) <span class="op">&amp;&amp;</span> s<span class="op">.</span>len() <span class="op">&gt;=</span> <span class="dv">1</span> <span class="op">&amp;&amp;</span> (s<span class="op">.</span>len() <span class="op">==</span> <span class="dv">1</span> <span class="op">||</span> s[<span class="dv">0</span>]<span class="op">@</span> <span class="op">!=</span> <span class="dv">48</span>)</span>
+<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">(</span>open<span class="at">)]</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dot_split_at(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a>        <span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len()</span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> (forall<span class="op">&lt;</span>j<span class="op">:</span> Int<span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&lt;=</span> j <span class="op">&amp;&amp;</span> j <span class="op">&lt;</span> i <span class="op">==&gt;</span> s[j]<span class="op">@</span> <span class="op">!=</span> <span class="dv">46</span>)</span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> (i <span class="op">==</span> s<span class="op">.</span>len() <span class="op">||</span> s[i]<span class="op">@</span> <span class="op">==</span> <span class="dv">46</span>)</span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">(</span>open<span class="at">)]</span></span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">())]</span></span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> frac_of(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int) <span class="op">-&gt;</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> i <span class="op">&lt;</span> s<span class="op">.</span>len() <span class="op">{</span> s<span class="op">.</span>subsequence(i <span class="op">+</span> <span class="dv">1</span><span class="op">,</span> s<span class="op">.</span>len()) <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> <span class="pp">Seq::</span>empty() <span class="op">}</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">(</span>open<span class="at">)]</span></span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">())]</span></span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> flen(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int<span class="op">,</span> d<span class="op">:</span> Int) <span class="op">-&gt;</span> Int <span class="op">{</span></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> frac_of(s<span class="op">,</span> i)<span class="op">.</span>len() <span class="op">&lt;=</span> d <span class="op">{</span> frac_of(s<span class="op">,</span> i)<span class="op">.</span>len() <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span> d <span class="op">}</span></span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">(</span>open<span class="at">)]</span></span>
+<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">()</span> <span class="op">&amp;&amp;</span> d <span class="op">&gt;=</span> <span class="dv">0</span><span class="at">)]</span></span>
+<span id="cb4-64"><a href="#cb4-64" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> tez_den(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int<span class="op">,</span> d<span class="op">:</span> Int) <span class="op">-&gt;</span> Int <span class="op">{</span></span>
+<span id="cb4-65"><a href="#cb4-65" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-66"><a href="#cb4-66" aria-hidden="true" tabindex="-1"></a>        dec_value(s<span class="op">.</span>subsequence(<span class="dv">0</span><span class="op">,</span> i)) <span class="op">*</span> pow10(d)</span>
+<span id="cb4-67"><a href="#cb4-67" aria-hidden="true" tabindex="-1"></a>        <span class="op">+</span> dec_value(frac_of(s<span class="op">,</span> i)<span class="op">.</span>subsequence(<span class="dv">0</span><span class="op">,</span> flen(s<span class="op">,</span> i<span class="op">,</span> d)))</span>
+<span id="cb4-68"><a href="#cb4-68" aria-hidden="true" tabindex="-1"></a>          <span class="op">*</span> pow10(d <span class="op">-</span> flen(s<span class="op">,</span> i<span class="op">,</span> d))</span>
+<span id="cb4-69"><a href="#cb4-69" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-70"><a href="#cb4-70" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-71"><a href="#cb4-71" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-72"><a href="#cb4-72" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">(</span>open<span class="at">)]</span></span>
+<span id="cb4-73"><a href="#cb4-73" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">()</span> <span class="op">&amp;&amp;</span> d <span class="op">&gt;=</span> <span class="dv">0</span><span class="at">)]</span></span>
+<span id="cb4-74"><a href="#cb4-74" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parseable(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int<span class="op">,</span> d<span class="op">:</span> Int) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
+<span id="cb4-75"><a href="#cb4-75" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span></span>
+<span id="cb4-76"><a href="#cb4-76" aria-hidden="true" tabindex="-1"></a>        s<span class="op">.</span>len() <span class="op">&gt;=</span> <span class="dv">1</span></span>
+<span id="cb4-77"><a href="#cb4-77" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> <span class="op">!</span>(i <span class="op">==</span> <span class="dv">0</span> <span class="op">&amp;&amp;</span> i <span class="op">&lt;</span> s<span class="op">.</span>len() <span class="op">&amp;&amp;</span> i <span class="op">+</span> <span class="dv">1</span> <span class="op">==</span> s<span class="op">.</span>len())</span>
+<span id="cb4-78"><a href="#cb4-78" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> all_digits(s<span class="op">.</span>subsequence(<span class="dv">0</span><span class="op">,</span> i))</span>
+<span id="cb4-79"><a href="#cb4-79" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> all_digits(frac_of(s<span class="op">,</span> i))</span>
+<span id="cb4-80"><a href="#cb4-80" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> tez_den(s<span class="op">,</span> i<span class="op">,</span> d) <span class="op">&lt;=</span> <span class="dt">u128</span><span class="pp">::</span>MAX<span class="op">@</span></span>
+<span id="cb4-81"><a href="#cb4-81" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-82"><a href="#cb4-82" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+</details>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+the core pair <code>format_tez_amount</code> /
+<code>parse_tez_amount</code> (contracts; bodies mirror prod
+<code>headers.rs:160-247</code>)
+</summary>
+<div class="sourceCode" id="cb5"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>exists<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>result<span class="op">@,</span> i<span class="at">)</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> parseable<span class="at">(</span>result<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> frac_of<span class="at">(</span>result<span class="op">@,</span> i<span class="at">)</span><span class="op">.</span>len<span class="at">()</span> <span class="op">&lt;=</span> decimals<span class="op">@</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> tez_den<span class="at">(</span>result<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span> <span class="op">==</span> amount<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> format_tez_amount(amount<span class="op">:</span> <span class="dt">u128</span><span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;;</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>s<span class="op">@,</span> i<span class="at">)</span> <span class="op">==&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>v<span class="at">)</span> <span class="op">=&gt;</span> v<span class="op">@</span> <span class="op">==</span> tez_den<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span> <span class="op">&amp;&amp;</span> parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="op">!</span>parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_amount(s<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>]<span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;;</span></span></code></pre></div>
+</details>
+<h4 id="nac-val-1-mutez-round-trip-no-value-distortion-on-michelsonheadermichelson">NAC-VAL-1
+— Mutez round-trip (no value distortion on
+Michelson→header→Michelson)</h4>
+<p><code>headers.rs:133</code> / <code>headers.rs:148</code>.
+<strong>Proved ✔</strong> — <code>theorem_mutez_roundtrip_exact</code>
+in <code>nac-creusot-amount-spike</code>: exactly this statement,
+through the modeled production wrappers
+(<code>format_tez_from_mutez</code> / <code>parse_tez_to_mutez</code>,
+u64 cap included).</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+<code>theorem_mutez_roundtrip_exact</code> + the wrapper models
+</summary>
+<div class="sourceCode" id="cb6"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>exists<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>result<span class="op">@,</span> i<span class="at">)</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> parseable<span class="at">(</span>result<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> frac_of<span class="at">(</span>result<span class="op">@,</span> i<span class="at">)</span><span class="op">.</span>len<span class="at">()</span> <span class="op">&lt;=</span> <span class="dv">6</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>          <span class="op">&amp;&amp;</span> tez_den<span class="at">(</span>result<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">==</span> mutez<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> format_tez_from_mutez(mutez<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    format_tez_amount(mutez <span class="kw">as</span> <span class="dt">u128</span><span class="op">,</span> <span class="dv">6</span>)</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>s<span class="op">@,</span> i<span class="at">)</span> <span class="op">==&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>m<span class="at">)</span> <span class="op">=&gt;</span> m<span class="op">@</span> <span class="op">==</span> tez_den<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>               <span class="op">&amp;&amp;</span> parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>               <span class="op">&amp;&amp;</span> tez_den<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">&lt;=</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="op">!</span>parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">||</span> tez_den<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_to_mutez(s<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>]) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> parse_tez_amount(s<span class="op">,</span> <span class="dv">6</span>) <span class="op">{</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span>(amount) <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> amount <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span><span class="cn">MAX</span> <span class="kw">as</span> <span class="dt">u128</span> <span class="op">{</span></span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span> <span class="cn">None</span><span class="op">;</span></span>
+<span id="cb6-22"><a href="#cb6-22" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb6-23"><a href="#cb6-23" aria-hidden="true" tabindex="-1"></a>            <span class="cn">Some</span>(amount <span class="kw">as</span> <span class="dt">u64</span>)</span>
+<span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Some</span><span class="at">(</span>mutez<span class="at">))]</span></span>
+<span id="cb6-31"><a href="#cb6-31" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> theorem_mutez_roundtrip_exact(mutez<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_from_mutez(mutez)<span class="op">;</span></span>
+<span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>    parse_tez_to_mutez(<span class="op">&amp;</span>s)</span>
+<span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+</details>
+<pre class="text"><code>∀ m : u64.  parse_tez_to_mutez(format_tez_from_mutez(m)) = Ok(m)</code></pre>
+<h4 id="nac-val-2-wei-round-trip">NAC-VAL-2 — Wei round-trip</h4>
+<p><code>headers.rs:126</code> / <code>headers.rs:140</code>.
+<strong>Proved ✔</strong> —
+<code>theorem_tez_roundtrip(amount, 18)</code>, stated on
+<code>u128</code> (covers every wei value &lt; 2¹²⁸; the full-U256
+statement waits on the A3 model — delta P1 in the spike’s fidelity
+ledger).</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+<code>theorem_tez_roundtrip</code>
+</summary>
+<div class="sourceCode" id="cb8"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>v<span class="at">)</span> <span class="op">=&gt;</span> v<span class="op">@</span> <span class="op">==</span> amount<span class="op">@,</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> theorem_tez_roundtrip(amount<span class="op">:</span> <span class="dt">u128</span><span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_amount(amount<span class="op">,</span> decimals)<span class="op">;</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    parse_tez_amount(<span class="op">&amp;</span>s<span class="op">,</span> decimals)</span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+</details>
+<pre class="text"><code>∀ w : U256.  parse_tez_to_wei(format_tez_from_wei(w)) = Ok(w)</code></pre>
+<h4 id="nac-val-3-cross-precision-crossing-is-floor-never-ceiling-no-mint">NAC-VAL-3
+— Cross-precision crossing is floor, never ceiling
+(<strong>no-mint</strong>)</h4>
+<p><strong>Proved ✔</strong> —
+<code>theorem_no_mint_to_mutez_exact</code>: exactly this statement
+(side condition and u64 cap included, <code>w</code> at u128 scale —
+delta P1), through the modeled production wrappers; plus the inner-pair
+form <code>theorem_no_mint_crossing</code>. Both via
+<em>truncation-is-division</em> (<code>lemma_trunc_is_div</code> →
+<code>lemma_den_scale</code>).</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+<code>theorem_no_mint_to_mutez_exact</code> + the truncation-is-division
+lemma chain
+</summary>
+<p><em>Proof hints (<code>proof_assert!</code> nudges) elided from the
+theorem bodies for readability.</em></p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>wei<span class="op">@</span> <span class="op">/</span> pow10<span class="at">(</span><span class="dv">12</span><span class="at">)</span> <span class="op">&lt;=</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>m<span class="at">)</span> <span class="op">=&gt;</span> m<span class="op">@</span> <span class="op">==</span> wei<span class="op">@</span> <span class="op">/</span> pow10<span class="at">(</span><span class="dv">12</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> theorem_no_mint_to_mutez_exact(wei<span class="op">:</span> <span class="dt">u128</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_from_wei(wei)<span class="op">;</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>    parse_tez_to_mutez(<span class="op">&amp;</span>s)</span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>v<span class="at">)</span> <span class="op">=&gt;</span> v<span class="op">@</span> <span class="op">==</span> amount<span class="op">@</span> <span class="op">/</span> pow10<span class="at">(</span><span class="dv">12</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> theorem_no_mint_crossing(amount<span class="op">:</span> <span class="dt">u128</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_amount(amount<span class="op">,</span> <span class="dv">18</span>)<span class="op">;</span></span>
+<span id="cb10-19"><a href="#cb10-19" aria-hidden="true" tabindex="-1"></a>    parse_tez_amount(<span class="op">&amp;</span>s<span class="op">,</span> <span class="dv">6</span>)</span>
+<span id="cb10-20"><a href="#cb10-20" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>all_digits<span class="at">(</span>s<span class="at">))]</span></span>
+<span id="cb10-24"><a href="#cb10-24" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> k <span class="op">&amp;&amp;</span> k <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">())]</span></span>
+<span id="cb10-25"><a href="#cb10-25" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>dec_value<span class="at">(</span>s<span class="op">.</span>subsequence<span class="at">(</span><span class="dv">0</span><span class="op">,</span> k<span class="at">))</span> <span class="op">==</span> dec_value<span class="at">(</span>s<span class="at">)</span> <span class="op">/</span> pow10<span class="at">(</span>s<span class="op">.</span>len<span class="at">()</span> <span class="op">-</span> k<span class="at">))]</span></span>
+<span id="cb10-26"><a href="#cb10-26" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> lemma_trunc_is_div(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> k<span class="op">:</span> Int)<span class="op">;</span></span>
+<span id="cb10-27"><a href="#cb10-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-28"><a href="#cb10-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
+<span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;=</span> s<span class="op">.</span>len<span class="at">())]</span></span>
+<span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>all_digits<span class="at">(</span>s<span class="op">.</span>subsequence<span class="at">(</span><span class="dv">0</span><span class="op">,</span> i<span class="at">))</span> <span class="op">&amp;&amp;</span> all_digits<span class="at">(</span>frac_of<span class="at">(</span>s<span class="op">,</span> i<span class="at">)))]</span></span>
+<span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>frac_of<span class="at">(</span>s<span class="op">,</span> i<span class="at">)</span><span class="op">.</span>len<span class="at">()</span> <span class="op">&lt;=</span> <span class="dv">18</span><span class="at">)]</span></span>
+<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>tez_den<span class="at">(</span>s<span class="op">,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">==</span> tez_den<span class="at">(</span>s<span class="op">,</span> i<span class="op">,</span> <span class="dv">18</span><span class="at">)</span> <span class="op">/</span> pow10<span class="at">(</span><span class="dv">12</span><span class="at">))]</span></span>
+<span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> lemma_den_scale(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int)<span class="op">;</span></span></code></pre></div>
+</details>
+<p>The EVM→Michelson crossing formats 18-decimals wei and re-parses at 6
+decimals, truncating (ADR L2-1004, <code>headers.rs:147</code>,
+<code>headers.rs:218-224</code>). The conservation-critical
+direction:</p>
+<pre class="text"><code>∀ w : U256.  w / 10¹² ≤ u64::MAX  ⟹
+    parse_tez_to_mutez(format_tez_from_wei(w)) = Ok(⌊w / 10¹²⌋)</code></pre>
+<p>Corollary (the property that forbids minting):
+<code>mutez_out · 10¹² ≤ wei_in &lt; mutez_out · 10¹² + 10¹²</code> — at
+most <code>10¹² − 1</code> wei of dust is <em>destroyed</em> per
+crossing, none created. The reverse direction is exact:</p>
+<pre class="text"><code>∀ m : u64.  parse_tez_to_wei(format_tez_from_mutez(m)) = Ok(m · 10¹²)</code></pre>
+<blockquote>
+<p><strong>System-level conservation</strong> (the debited wei equals
+credited mutez·10¹² + dust, and the dust’s fate is defined) is a Tier 3
+property — see NAC-ATOM-3. Battle-test refs: H-0014, H-0113.</p>
+</blockquote>
+<p>Pearlite sketch (after the proof-friendly rewrite, with
+<code>u256@ : Int</code> from the U256 model):</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span> <span class="kw">fn</span> tez_value(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span>Int<span class="op">&gt;;</span>   <span class="co">// decimal-string denotation</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span><span class="at">(</span>m<span class="at">)</span>  <span class="op">=&gt;</span> <span class="cn">Some</span><span class="at">(</span>m<span class="op">@</span><span class="at">)</span> <span class="op">==</span> tez_value<span class="at">(</span>s<span class="op">@</span><span class="at">)</span><span class="op">.</span>map<span class="at">(</span><span class="op">|</span>v<span class="op">|</span> v <span class="op">/</span> pow<span class="at">(</span><span class="dv">10</span><span class="op">,</span> <span class="dv">12</span><span class="at">))</span> <span class="co">/* floor by Int div */</span><span class="op">,</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Err</span><span class="at">(</span>_<span class="at">)</span> <span class="op">=&gt;</span> tez_value<span class="at">(</span>s<span class="op">@</span><span class="at">)</span> <span class="op">==</span> <span class="cn">None</span> <span class="op">||</span> tez_value<span class="at">(</span>s<span class="op">@</span><span class="at">)</span><span class="op">.</span>unwrap<span class="at">()</span> <span class="op">/</span> pow<span class="at">(</span><span class="dv">10</span><span class="op">,</span><span class="dv">12</span><span class="at">)</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_to_mutez(s<span class="op">:</span> <span class="op">&amp;</span><span class="dt">str</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span></span></code></pre></div>
+<p><strong>Implementation note.</strong> <code>format_tez_amount</code>
+/ <code>parse_tez_amount</code> (<code>headers.rs:160-247</code>) must
+be rewritten over digit vectors (no <code>format!</code>, no
+<code>from_dec_str</code>) to be Creusot-checkable. The rewrite is ~100
+lines, is a candidate for upstreaming (it also removes hot-path
+allocations), and until upstreamed the proven twin must be
+differential-tested against the prod function (the existing unit tests
+at <code>headers.rs:325-519</code> are a seed corpus).</p>
+<h4 id="nac-val-4-parser-rejects-garbage">NAC-VAL-4 — Parser rejects
+garbage</h4>
+<p><strong>Proved ✔</strong> — as the two-sided characterization on
+<code>parse_tez_amount</code> (<code>Some(v) ⟺ parseable</code>, and
+then <code>v</code> = the denotation): rejecting a valid amount
+<em>and</em> accepting sign/whitespace/exponent/second-dot both fail a
+machine obligation. (The <code>Some ⟹ parseable</code> direction was
+added by the 2026-06-10 fidelity audit — the first version pinned only
+the value.)</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+the two-sided <code>parse_tez_amount</code> characterization
+</summary>
+<div class="sourceCode" id="cb14"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>s<span class="op">@,</span> i<span class="at">)</span> <span class="op">==&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>v<span class="at">)</span> <span class="op">=&gt;</span> v<span class="op">@</span> <span class="op">==</span> tez_den<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span> <span class="op">&amp;&amp;</span> parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="op">!</span>parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_amount(s<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>]<span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;;</span></span></code></pre></div>
+</details>
+<pre class="text"><code>parse_tez_amount(s, d) = Ok(v)  ⟹  s matches  [0-9]*(&#39;.&#39;[0-9]*)?  ∧ s ≠ &quot;&quot; ∧ s ≠ &quot;.&quot;
+                                   ∧ v = ⌊denotation(s) · 10^d⌋  (truncated at d decimals)</code></pre>
+<p>This pins the <em>only</em> accepted grammar — no whitespace, no
+sign, no exponent — so a future “helpful” parser extension becomes a
+spec violation instead of a silent consensus risk (the header travels
+between runtimes; both sides must agree byte-for-byte).</p>
+<h4 id="nac-depth-depth-cap-is-enforced-and-catchable">NAC-DEPTH — Depth
+cap is enforced <em>and</em> catchable</h4>
+<p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
+(<code>lib.rs:45</code>). <strong>Proved ✔</strong> — both clauses, as
+iffs, in <code>nac-creusot-depth-gas-spike</code>. Two clauses, and the
+second is the one with teeth:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(())</span> <span class="op">&lt;==&gt;</span> depth<span class="op">@</span> <span class="op">&lt;=</span> <span class="dv">128</span><span class="at">)]</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>e<span class="op">:</span> _<span class="op">&gt;</span> result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span>e<span class="at">)</span> <span class="op">==&gt;</span> is_bad_request<span class="at">(</span>e<span class="at">))]</span>   <span class="co">// 400, never 5xx</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> check_crac_depth(depth<span class="op">:</span> <span class="dt">u32</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span></span></code></pre></div>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+<code>check_crac_depth</code> (<code>nac-creusot-depth-gas-spike</code>)
+</summary>
+<p><em>Both clauses are iffs, so together they also prove “the only
+reachable error is BadRequest”.</em></p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(()))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&lt;=</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">TezosXRuntimeError::</span>BadRequest<span class="at">))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&gt;</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> check_crac_depth(depth<span class="op">:</span> <span class="dt">u32</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> depth <span class="op">&gt;</span> MAX_CRAC_DEPTH <span class="op">{</span></span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">TezosXRuntimeError::</span>BadRequest)<span class="op">;</span></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(())</span>
+<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+</details>
+<p>The catchability clause encodes the kernel-wide convention <em>4xx =
+operation revert, 5xx = whole-block abort</em>
+(<code>headers.rs:98-107</code>). A user-triggerable limit returning
+anything 5xx-classified is a block-abort DoS (battle-test F-0120/F-0200
+class). Extending <code>is_bad_request</code>-style postconditions to
+every user-influenced error path of the Tezos runtime’s
+<code>serve</code> is the natural follow-up (NAC-CLASS, Tier 2).</p>
+<h4 id="nac-gas-1-gas-conversion-soundness">NAC-GAS-1 — Gas conversion
+soundness</h4>
+<p><code>lib.rs:268-281</code> (<code>gas::convert</code>).
+<strong>Proved ✔</strong> — soundness, loss bound, monotonicity, plus an
+exact E→T→E round-trip not listed below
+(<code>nac-creusot-depth-gas-spike</code>).</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+<code>convert</code> + the three gas lemma-theorems
+</summary>
+<div class="sourceCode" id="cb18"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>source<span class="op">,</span> target<span class="at">)</span> <span class="op">{</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">/</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>    _ <span class="op">=&gt;</span> result <span class="op">==</span> <span class="cn">Some</span><span class="at">(</span>gas<span class="at">)</span><span class="op">,</span></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert(source<span class="op">:</span> RuntimeId<span class="op">,</span> target<span class="op">:</span> RuntimeId<span class="op">,</span> gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> (source<span class="op">,</span> target) <span class="op">{</span></span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos) <span class="op">=&gt;</span> gas<span class="op">.</span>checked_mul(EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
+<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum) <span class="op">=&gt;</span> <span class="cn">Some</span>(gas <span class="op">/</span> EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
+<span id="cb18-17"><a href="#cb18-17" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">Some</span>(gas)<span class="op">,</span></span>
+<span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb18-20"><a href="#cb18-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb18-22"><a href="#cb18-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span>)]</span>
+<span id="cb18-23"><a href="#cb18-23" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> tezos_to_evm_loss_bound(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb18-24"><a href="#cb18-24" aria-hidden="true" tabindex="-1"></a>    convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> gas)</span>
+<span id="cb18-25"><a href="#cb18-25" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb18-26"><a href="#cb18-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-27"><a href="#cb18-27" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb18-28"><a href="#cb18-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb18-29"><a href="#cb18-29" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@,</span></span>
+<span id="cb18-30"><a href="#cb18-30" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb18-31"><a href="#cb18-31" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb18-32"><a href="#cb18-32" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> evm_roundtrip_exact(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb18-33"><a href="#cb18-33" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> convert(<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> gas) <span class="op">{</span></span>
+<span id="cb18-34"><a href="#cb18-34" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span>(milligas) <span class="op">=&gt;</span> convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> milligas)<span class="op">,</span></span>
+<span id="cb18-35"><a href="#cb18-35" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb18-36"><a href="#cb18-36" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb18-37"><a href="#cb18-37" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb18-38"><a href="#cb18-38" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-39"><a href="#cb18-39" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb18-40"><a href="#cb18-40" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>g1<span class="op">@</span> <span class="op">&lt;=</span> g2<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb18-41"><a href="#cb18-41" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>result<span class="op">.</span><span class="dv">0</span><span class="op">,</span> result<span class="op">.</span><span class="dv">1</span><span class="at">)</span> <span class="op">{</span></span>
+<span id="cb18-42"><a href="#cb18-42" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>a<span class="at">)</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>b<span class="at">))</span> <span class="op">=&gt;</span> a<span class="op">@</span> <span class="op">&lt;=</span> b<span class="op">@,</span></span>
+<span id="cb18-43"><a href="#cb18-43" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>_<span class="at">)</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
+<span id="cb18-44"><a href="#cb18-44" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>_<span class="at">))</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb18-45"><a href="#cb18-45" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
+<span id="cb18-46"><a href="#cb18-46" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb18-47"><a href="#cb18-47" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert_monotone(</span>
+<span id="cb18-48"><a href="#cb18-48" aria-hidden="true" tabindex="-1"></a>    source<span class="op">:</span> RuntimeId<span class="op">,</span></span>
+<span id="cb18-49"><a href="#cb18-49" aria-hidden="true" tabindex="-1"></a>    target<span class="op">:</span> RuntimeId<span class="op">,</span></span>
+<span id="cb18-50"><a href="#cb18-50" aria-hidden="true" tabindex="-1"></a>    g1<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
+<span id="cb18-51"><a href="#cb18-51" aria-hidden="true" tabindex="-1"></a>    g2<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
+<span id="cb18-52"><a href="#cb18-52" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> (<span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;,</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span>)<span class="op">;</span></span></code></pre></div>
+</details>
+<pre class="text"><code>convert(E, T, g) = Some(g · R)          when g · R ≤ u64::MAX,  None otherwise
+convert(T, E, g) = Some(⌊g / R⌋)        (total)
+convert(X, X, g) = Some(g)
+       where R = EVM_GAS_TO_MILLIGAS
+
+Round-trip loss bound:   ∀ g.  convert(T, E, g) = Some(g&#39;)  ⟹
+                               0 ≤ g − g&#39;·R &lt; R          (loss &lt; one EVM gas unit, never negative)
+Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t, g₂)</code></pre>
+<h4 id="nac-gas-2-consumed-gas-header-is-bounded-by-the-forwarded-limit">NAC-GAS-2
+— Consumed-gas header is bounded by the forwarded limit</h4>
+<p><em>Pending (M2 — gateway layer).</em></p>
+<p>Gateway-level (Tier 2, <code>runtime_gateway.rs:145</code>
+<code>classify_and_charge_crac_response</code> and the Tezos-side
+responder):</p>
+<pre class="text"><code>For every response the Tezos runtime returns to the EVM gateway:
+    value(X-Tezos-Gas-Consumed) ≤ value(X-Tezos-Gas-Limit of the request)</code></pre>
+<p>This is precisely the property violated by the <code>u64::MAX</code>
+sentinel on early-error paths (battle-test <strong>F-0391</strong>:
+errors raised before the gas tracker starts ship <code>u64::MAX</code>,
+which the EVM gateway charges before classifying — turning a catchable
+4xx into <code>OutOfGas</code>). A proof obligation here fails today;
+the spec doubles as the fix’s acceptance criterion.</p>
+<hr />
+<h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
+<p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
+INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
+before/after. <em>Status: NAC-SLOT is proven; the checkpoint machinery
+(NAC-J1..J5, NAC-ORIG) is the M2 work package.</em></p>
+<h4 id="nac-j1-checkpoint-records-the-exact-frame-boundary">NAC-J1 —
+Checkpoint records the exact frame boundary</h4>
+<p><code>push_external_checkpoint</code>
+(<code>michelson_journal.rs:298</code>):</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>checkpoints<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>push<span class="at">((</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>snapshots<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>pending<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>orig_index<span class="op">@</span><span class="at">)))]</span></span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="co">/* every other field unchanged */</span><span class="at">)]</span></span></code></pre></div>
+<h4 id="nac-j2-balanced-frames-no-default-checkpoint-fallback">NAC-J2 —
+Balanced frames (no default-checkpoint fallback)</h4>
+<p>Both <code>commit_frame</code> (<code>:356</code>) and
+<code>revert_frame</code> (<code>:397</code>) currently do
+<code>pop().unwrap_or(ExternalCheckpoint { 0, 0, 0 })</code>. The spec
+makes the balanced-stack discipline a <strong>precondition</strong>
+instead:</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="at">)]</span></span></code></pre></div>
+<p>An unbalanced commit/revert is a kernel bug; today the fallback
+silently reverts/commits <em>to the journal’s origin</em>, wiping every
+pending receipt and snapshot (battle-test <strong>H-0189</strong>).
+Under verification this becomes: either (a) prove every caller maintains
+balance (the EVM journal’s
+<code>checkpoint</code>/<code>checkpoint_commit</code>/<code>checkpoint_revert</code>
+pairing in <code>revm/src/journal.rs:319-348</code>), or (b) if
+unprovable, the fallback is reachable and that is a finding. Either
+outcome is valuable.</p>
+<h4 id="nac-j3-revert-restores-the-checkpointed-world-the-atomicity-core">NAC-J3
+— Revert restores the checkpointed world (<strong>the atomicity
+core</strong>)</h4>
+<p><code>revert_frame</code> (<code>:397</code>), with checkpoint
+<code>c = last(checkpoints)</code>:</p>
+<pre class="text"><code>ensures  checkpoints&#39; = checkpoints[.. |checkpoints|−1]
+ensures  orig_index&#39;  = c.oi                                    (CREATE_CONTRACT slots freed)
+ensures  pending&#39;     = pending[.. c.rc]                        (frame&#39;s receipts drained)
+ensures  backtracked&#39; = backtracked ++ map(backtrack, pending[c.rc ..])
+         where backtrack preserves seq and maps every Applied status to Backtracked,
+               leaving Failed/Skipped untouched                  (michelson_journal.rs:28)
+ensures  failed&#39;      = failed                                  (failed receipts immune to revert)
+ensures  ∀ s ∈ snapshots[c.wm ..].
+             subtree(D&#39;, s.from_path) = subtree(D_at_checkpoint, s.from_path)
+         -- concretely: snapshots after wm are deleted, snapshot AT wm is moved back
+         -- onto its from_path (store_move), restoring the durable subtree
+ensures  snapshots&#39;   = snapshots[.. c.wm]</code></pre>
+<p>Three battle-test hypotheses are clauses of this single contract:
+H-0173 (failed receipts are not subject to revert — the
+<code>failed&#39; = failed</code> clause), H-0189 (the precondition,
+NAC-J2), and the receipt-migration semantics verified live in H-0001
+(<code>Backtracked</code> not vanished, <code>seq</code> order
+preserved).</p>
+<blockquote>
+<p><strong>Code-shape note.</strong> <code>drain(range..)</code> +
+iterator <code>collect</code> may fall outside Creusot’s supported std
+subset; an equivalent <code>split_off</code>-based formulation is a
+trivial, behavior-preserving upstream MR if needed.</p>
+</blockquote>
+<h4 id="nac-j4-commit-keeps-effects-and-frees-nothing-visible">NAC-J4 —
+Commit keeps effects and frees nothing visible</h4>
+<p><code>commit_frame</code> (<code>:356</code>), with checkpoint
+<code>c</code>:</p>
+<pre class="text"><code>ensures  pending&#39;, failed&#39;, backtracked&#39;, orig_index&#39;  all unchanged
+ensures  ∀ p : Path. p not under any snapshot path ⟹ D&#39;(p) = D(p)
+         -- durable world state untouched; only snapshot scratch space is deleted
+ensures  if checkpoints&#39; = ε  then snapshots&#39; = snapshots[.. c.wm]      (outermost: delete all)
+         else                      snapshots&#39; = snapshots[.. max(c.wm+1, …)]
+         -- the snapshot AT the watermark survives for the parent&#39;s potential revert</code></pre>
+<p>The asymmetric drain boundary (<code>c.wm</code> vs
+<code>c.wm + 1</code>, <code>michelson_journal.rs:373-377</code>) is
+exactly the kind of off-by-one a prover pins down: the parent’s revert
+capability (NAC-J3 applied later at the outer checkpoint) must still
+hold after an inner commit — provable as a composition lemma:</p>
+<pre class="text"><code>LEMMA J-COMPOSE:  checkpoint; (commit | revert)* ; revert  restores the
+                  outer checkpoint&#39;s world, for any interleaving of balanced
+                  inner frames.</code></pre>
+<h4 id="nac-j5-receipt-seq-uniqueness-and-monotonicity">NAC-J5 — Receipt
+seq uniqueness and monotonicity</h4>
+<p><code>claim_receipt_seq</code> (<code>:205</code>),
+<code>push_{pending,failed}_crac_receipt</code>: maintenance of INV-J2;
+<code>next_seq</code> strictly increases; <code>checked_add</code> never
+panics under the documented “&lt; 2⁶⁴ receipts per block” assumption
+(encode as precondition <code>next_seq &lt; u64::MAX</code>, discharged
+by a per-block receipt bound).</p>
+<h4 id="nac-slot-dispatch-slot-discipline">NAC-SLOT — Dispatch-slot
+discipline</h4>
+<p><code>push_dispatch_slot</code> / <code>set_dispatch_result</code> /
+<code>take_dispatch_result</code> (<code>:309-348</code>): a strict
+stack of write-once cells.</p>
+<pre class="text"><code>set_dispatch_result ensures:  Err(NoSlot)      ⟺ slots = ε
+                              Err(AlreadySet)  ⟺ last(slots) ≠ None
+                              Ok(())           ⟹ slots&#39; = slots[.. n−1] ++ [Some(bytes)]
+take_dispatch_result ensures: pops exactly one slot, returns its content</code></pre>
+<p>Small, self-contained, fully provable on day one — the right
+<em>first proof</em> to validate the harness.</p>
+<p><strong>Proved ✔</strong> — <code>nac-creusot-slot-spike</code>,
+exactly as planned: it was the M0 exit criterion and the first NAC
+proof. Both error cases as iffs, full frame conditions, plus a LIFO
+round-trip lemma (<code>push; set(b); take</code> returns
+<code>Some(b)</code> and restores the stack) derived purely from the
+contracts.</p>
+<details>
+<summary>
+<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
+the dispatch-slot contracts + LIFO round-trip
+(<code>nac-creusot-slot-spike</code>)
+</summary>
+<div class="sourceCode" id="cb27"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>push_back<span class="at">(</span><span class="cn">None</span><span class="at">))]</span></span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> push_dispatch_slot(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>)<span class="op">;</span></span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb27-7"><a href="#cb27-7" aria-hidden="true" tabindex="-1"></a><span class="co">// Error cases are an iff, and leave the journal untouched.</span></span>
+<span id="cb27-8"><a href="#cb27-8" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
+<span id="cb27-9"><a href="#cb27-9" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
+<span id="cb27-10"><a href="#cb27-10" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>AlreadySet<span class="at">))</span></span>
+<span id="cb27-11"><a href="#cb27-11" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
+<span id="cb27-12"><a href="#cb27-12" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span> <span class="op">!=</span> <span class="cn">None</span>))]</span>
+<span id="cb27-13"><a href="#cb27-13" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">!=</span> <span class="cn">Ok</span><span class="at">(())</span></span>
+<span id="cb27-14"><a href="#cb27-14" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb27-15"><a href="#cb27-15" aria-hidden="true" tabindex="-1"></a><span class="co">// Success: exactly the top slot becomes Some(bytes); the rest is untouched.</span></span>
+<span id="cb27-16"><a href="#cb27-16" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(())</span></span>
+<span id="cb27-17"><a href="#cb27-17" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span></span>
+<span id="cb27-18"><a href="#cb27-18" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span></span>
+<span id="cb27-19"><a href="#cb27-19" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="cn">Some</span>(bytes)</span>
+<span id="cb27-20"><a href="#cb27-20" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span></span>
+<span id="cb27-21"><a href="#cb27-21" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==&gt;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i] <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i])]</span>
+<span id="cb27-22"><a href="#cb27-22" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> set_dispatch_result(</span>
+<span id="cb27-23"><a href="#cb27-23" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
+<span id="cb27-24"><a href="#cb27-24" aria-hidden="true" tabindex="-1"></a>    bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span></span>
+<span id="cb27-25"><a href="#cb27-25" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DispatchSlotError<span class="op">&gt;;</span></span>
+<span id="cb27-26"><a href="#cb27-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-27"><a href="#cb27-27" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb27-28"><a href="#cb27-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
+<span id="cb27-29"><a href="#cb27-29" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
+<span id="cb27-30"><a href="#cb27-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span></span>
+<span id="cb27-31"><a href="#cb27-31" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb27-32"><a href="#cb27-32" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
+<span id="cb27-33"><a href="#cb27-33" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span>)</span>
+<span id="cb27-34"><a href="#cb27-34" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
+<span id="cb27-35"><a href="#cb27-35" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>subsequence(<span class="dv">0</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span>))]</span>
+<span id="cb27-36"><a href="#cb27-36" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> take_dispatch_result(</span>
+<span id="cb27-37"><a href="#cb27-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
+<span id="cb27-38"><a href="#cb27-38" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;,</span> DispatchSlotError<span class="op">&gt;;</span></span>
+<span id="cb27-39"><a href="#cb27-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-40"><a href="#cb27-40" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb27-41"><a href="#cb27-41" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb27-42"><a href="#cb27-42" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>out<span class="at">)</span> <span class="op">=&gt;</span> out<span class="op">@</span> <span class="op">==</span> bytes<span class="op">@,</span></span>
+<span id="cb27-43"><a href="#cb27-43" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb27-44"><a href="#cb27-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb27-45"><a href="#cb27-45" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span>slots<span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> slots<span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb27-46"><a href="#cb27-46" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispatch_roundtrip(slots<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> DispatchSlots<span class="op">,</span> bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;</span> <span class="op">{</span></span>
+<span id="cb27-47"><a href="#cb27-47" aria-hidden="true" tabindex="-1"></a>    slots<span class="op">.</span>push_dispatch_slot()<span class="op">;</span></span>
+<span id="cb27-48"><a href="#cb27-48" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>set_dispatch_result(bytes) <span class="op">{</span></span>
+<span id="cb27-49"><a href="#cb27-49" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> ()<span class="op">,</span></span>
+<span id="cb27-50"><a href="#cb27-50" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb27-51"><a href="#cb27-51" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb27-52"><a href="#cb27-52" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>take_dispatch_result() <span class="op">{</span></span>
+<span id="cb27-53"><a href="#cb27-53" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(<span class="cn">Some</span>(out)) <span class="op">=&gt;</span> <span class="cn">Some</span>(out)<span class="op">,</span></span>
+<span id="cb27-54"><a href="#cb27-54" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb27-55"><a href="#cb27-55" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb27-56"><a href="#cb27-56" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+</details>
+<h4 id="nac-orig-originated-address-uniqueness">NAC-ORIG —
+Originated-address uniqueness</h4>
+<p><code>origination_index</code> (<code>:273</code>),
+<code>operation_hash</code> (<code>:255</code>), child address
+<code>KT1 = digest_160(op_hash ‖ index)</code>:</p>
+<pre class="text"><code>Within one synthetic op: indices handed out are consecutive; revert_frame
+rolls the counter back to c.oi  ⟹  an index is reused only if every durable
+effect written under it was reverted by the same revert (follows from NAC-J3:
+the KT1&#39;s writes live in the reverted subtree).
+
+Across synthetic ops: distinct op_hash ⟹ distinct children — REQUIRES the
+op_hash seed to be unique per (block, crac_id). The seed derivation
+(`TezosXJournal::new`, blake2b(crac:&lt;block&gt;:&lt;crac_id&gt;)) is in scope;
+blake2b collision-freedom is assumption A2.</code></pre>
+<p>Battle-test refs: H-0095, F-0017 (the historical “every CRAC-KT1
+collapses onto one address” bug was exactly a violation of the
+seed-uniqueness clause — note the <code>Default</code> impl at
+<code>michelson_journal.rs:165-176</code> still has the collapsing
+behavior, guarded only by a doc comment; the spec turns its use on any
+production path into a proof failure).</p>
+<hr />
+<h3 id="alias-layer-tier-12">4.3 Alias layer (Tier 1–2)</h3>
+<p><em>Status: pending (M2).</em></p>
+<h4 id="nac-alias-1-read-and-write-paths-agree">NAC-ALIAS-1 — Read and
+write paths agree</h4>
+<p><code>compute_alias</code> (read-only,
+<code>registry_impl.rs:65</code>) and <code>ensure_alias</code>
+(materializing, <code>registry_impl.rs:30</code>) must derive
+byte-identical addresses:</p>
+<pre class="text"><code>∀ a, target.  compute_alias(D, a, target) = addr_of(ensure_alias(D, a, target))</code></pre>
+<p>(Verified by review as H-0056; a contract keeps it true under
+refactoring.)</p>
+<h4 id="nac-alias-2-injectivity-modulo-hash-collision">NAC-ALIAS-2 —
+Injectivity modulo hash collision</h4>
+<p>With A2 (blake2b_160 and keccak256[..20] injective on the used
+domains — a standard idealization, stated, not proven):</p>
+<pre class="text"><code>alias(a₁) = alias(a₂) ⟹ a₁ = a₂      (per direction; no two native accounts
+                                       share an alias, so no balance/identity merge)</code></pre>
+<h4 id="nac-alias-3-routing-totality-and-round-trip-stability">NAC-ALIAS-3 —
+Routing totality and round-trip stability</h4>
+<p><code>resolve_routing</code> (<code>lib.rs:213</code>): pure, total
+on <code>Option&lt;Origin&gt;</code>; a <code>RoundTrip</code> answer
+returns exactly the recorded native address (no re-derivation drift).
+Trivially provable; pins the two-runtime assumption
+(<code>Transitive</code> unreachable) explicitly.</p>
+<hr />
+<h3 id="end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
+atomicity (Tier 3 — model-level)</h3>
+<p><em>Status: pending (M3, go/no-go after M2).</em></p>
+<p>The theorems below quantify over the dispatch loop
+(<code>registry_impl::serve</code> ↔︎ runtime handlers ↔︎ gateway
+precompile), which recurses through full EVM/MIR execution. They are
+<strong>not</strong> provable on the production crates with Creusot; the
+proposal is a small executable model (two toy runtimes + the
+<em>real</em> journal types) proven in Creusot, with the correspondence
+to prod documented per the fidelity-calibration rule (Axe 1: semantic
+essence proven; Axe 2: structural transfer argued, gap listed).</p>
+<pre class="text"><code>NAC-ATOM-1 (caller-controlled atomicity)
+  For any nested call tree with depth ≤ MAX_CRAC_DEPTH:
+  if a frame f fails (4xx), then the durable store after f&#39;s handling equals
+  the store at f&#39;s checkpoint (NAC-J3 lifted through J-COMPOSE), and exactly
+  the receipts of f&#39;s subtree appear as Failed (the root) / Backtracked
+  (applied descendants). The caller&#39;s subsequent effects are independent.
+
+NAC-ATOM-2 (Michelson group atomicity)
+  A FAILWITH anywhere in a Michelson operation group reverts every effect of
+  the group, including effects of EVM sub-calls already performed (their EVM
+  checkpoints are reverted transitively).
+
+NAC-ATOM-3 (tez conservation)
+  Σ balances(D&#39;) + fees + dust = Σ balances(D) over any transaction, where
+  dust &lt; 10¹² wei per crossing (NAC-VAL-3) and is debited, never minted.
+
+NAC-ATOM-4 (classification soundness)
+  Every error reachable from user input maps to 4xx (operation revert);
+  5xx is reachable only from kernel-internal invariant violations.
+  [Today FALSE in prod: F-0120/F-0200/F-0130 — the model states the target.]</code></pre>
+<p>NAC-ATOM-1/2 were validated <em>dynamically</em> on build
+<code>c08c264f</code> (battle-test H-0001); the Tier 3 proof would
+replace point observations with a ∀-quantified statement on the
+model.</p>
+<h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
+buys (battle-test cross-check)</h2>
+<p>A spec is worth its cost if its obligations fail on real, historical
+bugs:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Property</th>
+<th>Would have caught / pins down</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NAC-GAS-2</td>
+<td><strong>F-0391</strong> — <code>u64::MAX</code> gas-consumed
+sentinel charged before 4xx classification</td>
+</tr>
+<tr>
+<td>NAC-DEPTH (catchability) <strong>✔ proven</strong></td>
+<td>F-0120/F-0200 class — user-triggerable 5xx = block-abort DoS</td>
+</tr>
+<tr>
+<td>NAC-J2 precondition</td>
+<td><strong>H-0189</strong> — <code>unwrap_or_default</code> checkpoint
+on unbalanced stack</td>
+</tr>
+<tr>
+<td>NAC-J3 <code>failed&#39; = failed</code></td>
+<td>H-0173 — failed receipts wrongly subjected to revert</td>
+</tr>
+<tr>
+<td>NAC-ORIG seed uniqueness</td>
+<td><strong>F-0017</strong> — all CRAC-originated KT1 collapsed onto one
+address</td>
+</tr>
+<tr>
+<td>NAC-VAL-3 <strong>✔ proven</strong></td>
+<td>H-0014 — cross-runtime precision: floor-only, dust bounded</td>
+</tr>
+<tr>
+<td>NAC-ALIAS-1</td>
+<td>H-0056 — ghost-address divergence between read and write paths</td>
+</tr>
+<tr>
+<td>NAC-SLOT <strong>✔ proven</strong></td>
+<td>once-per-dispatch <code>%collect_result</code> invariant (MRs
+!21506/!21710/!21738 area)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="verification-plan">6. Verification plan</h2>
+<p>Effort figures are calendar for <strong>one engineer already fluent
+in Creusot</strong>; add 3–6 weeks of ramp-up otherwise. Formal
+verification is in the non-compressible category: agents help with
+harness boilerplate and spec drafting, not with making proofs go
+through.</p>
+<p><strong>M0 — Harness (1–2 weeks).</strong> Pin Creusot release +
+nightly; carve <code>tezosx-types</code> out so
+<code>cargo creusot</code> processes it (feature-gate the
+<code>tezos_data_encoding</code>/<code>http</code> impls); write the
+trusted <code>extern_spec</code> model for the ~10 <code>U256</code> ops
+used (<code>/ % checked_mul checked_add exp10 is_zero cmp from</code>),
+mapping to <code>Int</code>. Exit criterion: NAC-SLOT proven end-to-end
+(it needs no U256, no Host).</p>
+<blockquote>
+<p><strong>Status — 2026-06-09: M0 exit criterion met, same
+day.</strong> The <code>contrib/michelson-fv</code> harness (Creusot →
+Why3 → Z3/CVC5/Alt-Ergo, spike crates with recopied bodies + fidelity
+ledger) revalidated green and was reused as-is: branch
+<code>francoisthire/nac-fv</code>, directory
+<code>contrib/nac-fv/</code>. Proven, no admits, no
+<code>#[trusted]</code>: <strong>NAC-SLOT</strong> (iff error cases,
+frame conditions, LIFO round-trip lemma —
+<code>nac-creusot-slot-spike</code>) and, ahead of schedule from M1,
+<strong>NAC-DEPTH</strong> (cap iff + only-<code>BadRequest</code>
+catchability) and <strong>NAC-GAS-1</strong> (soundness,
+<code>0 ≤ loss &lt; 100</code>, exact E→T→E round-trip, monotonicity) —
+<code>nac-creusot-depth-gas-spike</code>, first-shot green. The U256
+<code>extern_spec</code> model was not needed by these spikes and moves
+to M1, where the amount layer first requires it.</p>
+</blockquote>
+<p><strong>M1 — Tier 1 value layer (2–4 weeks).</strong> Rewrite
+<code>parse_tez_amount</code>/<code>format_tez_amount</code>
+proof-friendly; prove NAC-VAL-1..4, NAC-DEPTH, NAC-GAS-1.
+Differential-test the twin against prod (seed: existing unit tests +
+fuzz). Propose the rewrite upstream so the proven artifact becomes the
+production artifact (closes the twin gap).</p>
+<blockquote>
+<p><strong>Status — 2026-06-10: M1 core proven, at u128 scale.</strong>
+<code>nac-creusot-amount-spike</code> (Proved 59 ✔, no admits):
+proof-friendly
+<code>format_tez_amount</code>/<code>parse_tez_amount</code> mirroring
+the prod structure (zero short-circuit, first-dot split, full-part digit
+validation before truncation, L2-1004 truncation, padding, checked
+assembly), fully characterized against a logic denotation;
+<strong>NAC-VAL-1/2</strong> as <code>theorem_tez_roundtrip</code> (d ∈
+{6,18}) and <strong>NAC-VAL-3</strong> as
+<code>theorem_no_mint_crossing</code>
+(<code>parse₆(format₁₈(w)) = ⌊w/10¹²⌋</code> — floor, never ceiling;
+truncation-is-division proven end to end). NAC-VAL-4 is pinned by the
+parse iff (grammar lenience = proof failure). Remaining for verbatim
+Tier 1: the U256 <code>extern_spec</code> model (amounts are u128 in the
+spike — identical on the protocol-relevant domain &lt; 2¹⁰⁵),
+differential twin-vs-prod tests, upstream proposal. Fidelity ledger and
+solver lessons:
+<code>contrib/nac-fv/nac-creusot-amount-spike/SPIKE-FINDINGS.md</code>.</p>
+</blockquote>
+<p><strong>M2 — Tier 2 journal (1–2 months).</strong> Ghost-map
+<code>extern_spec</code> for <code>StorageV1</code> (A1); INV-J as type
+invariant; NAC-J1..J5, NAC-ORIG (journal half), NAC-GAS-2 (responder
+half), J-COMPOSE. Possible upstream MRs: <code>split_off</code> instead
+of <code>drain().collect()</code>; turn the
+<code>unwrap_or_default</code> checkpoints into explicit errors
+(independently a good hardening, whatever the proof outcome).</p>
+<p><strong>M3 — Tier 3 model (research-grade, ≥ 3 months, separate
+go/no-go).</strong> Two-toy-runtime kernel model reusing the real
+journal crate; NAC-ATOM-1..4. Decide <em>after</em> M2: M2’s lemmas
+(especially J-COMPOSE) are the hard kernel of M3, so M2 de-risks the
+decision.</p>
+<h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>ID</th>
+<th>Assumption</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1</td>
+<td><code>store_copy/move/delete</code> of the rollup host behave as the
+ghost-map spec (§ 3)</td>
+<td>Trusted — implemented by the WASM/RISC-V host, outside any Rust
+proof; partially testable</td>
+</tr>
+<tr>
+<td>A2</td>
+<td>blake2b_160 / keccak256[..20] injective on used domains</td>
+<td>Standard cryptographic idealization</td>
+</tr>
+<tr>
+<td>A3</td>
+<td>The U256 <code>extern_spec</code> model is faithful to
+<code>primitive_types</code></td>
+<td>Trusted; mitigable by differential tests against the model</td>
+</tr>
+<tr>
+<td>A4</td>
+<td>&lt; 2⁶⁴ CRAC receipts per block</td>
+<td>Resource-bound, enforced by gas</td>
+</tr>
+<tr>
+<td>A5</td>
+<td>Tier 1 twin ≡ prod function until the rewrite is upstreamed</td>
+<td>Differential testing; gap closes at upstream merge</td>
+</tr>
+<tr>
+<td>A6</td>
+<td>Creusot toolchain + Why3 + SMT solvers sound</td>
+<td>Tool trust, as usual</td>
+</tr>
+</tbody>
+</table>
+<h2 id="open-questions">8. Open questions</h2>
+<ol type="1">
+<li><strong>Upstream appetite</strong> — M1/M2 only deliver direct (Axe
+2) value if Nomadic Labs accepts the proof-friendly rewrites and,
+ideally, annotations in-tree (Creusot attributes compile to no-ops
+without the tool, so the runtime cost is zero; the maintenance cost is
+real and must be negotiated).</li>
+<li><strong>Branch volatility</strong> — the CRAC code is under active
+development (the pinned commit is a feature branch). Proofs on a moving
+target need a re-verification budget per rebase; CI integration
+(<code>cargo creusot</code> job) is the only sustainable mode after
+M1.</li>
+<li><strong><code>EvmJournal</code> half</strong> — this spec covers the
+Michelson journal in depth; the EVM-side <code>checkpoint_revert</code>
+(<code>revm/src/journal.rs:335</code>) interleaves with revm’s own
+journal. Scoping how much of that pairing is provable without modeling
+revm is an M2 task.</li>
+<li><strong>Tool alternatives</strong> — if M0 reveals Creusot friction
+on this codebase (U256 model, trait-heavy generics), Verus is the
+fallback to evaluate; the <em>specification</em> in § 4 is tool-agnostic
+and survives the switch.</li>
+</ol>
+<!-- Shared navigation behaviour for pandoc HTML in this repo.
+     Include via: pandoc --include-after-body css/nav.html
+     Generic only — no document-specific logic. Provides:
+       • sticky-TOC scroll-spy (highlights the current section)
+       • live TOC filter box
+       • dark/light theme toggle (persisted in localStorage)
+       • mobile off-canvas TOC drawer (hamburger + backdrop)
+     Styling for the injected elements lives in css/_base.css. -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var nav = document.querySelector("nav#TOC");
+
+  /* ---- Theme toggle (works even when there is no TOC) ------------------- */
+  var toggle = document.createElement("button");
+  toggle.className = "theme-toggle";
+  toggle.type = "button";
+  toggle.setAttribute("aria-label", "Toggle dark mode");
+  function syncIcon() {
+    var dark = getComputedStyle(document.body).backgroundColor;
+    // Icon reflects the action: show moon in light mode, sun in dark mode.
+    var isDark = document.documentElement.dataset.theme === "dark" ||
+      (document.documentElement.dataset.theme !== "light" &&
+       window.matchMedia("(prefers-color-scheme: dark)").matches);
+    toggle.textContent = isDark ? "☀" : "☾";
+  }
+  toggle.addEventListener("click", function () {
+    var cur = document.documentElement.dataset.theme;
+    var isDark = cur === "dark" ||
+      (cur !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = isDark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("theme", next); } catch (e) {}
+    syncIcon();
+  });
+  document.body.appendChild(toggle);
+  syncIcon();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncIcon);
+
+  /* ---- Prose chrome: reading-time + prev/next, multi-chapter docs only -- */
+  var fr = document.documentElement.lang === "fr";
+  var chapterH1s = Array.prototype.slice.call(document.querySelectorAll("h1[id]"))
+    .filter(function (h) { return !h.closest("#title-block-header"); });
+  if (chapterH1s.length > 1) {
+    chapterH1s.forEach(function (h1, i) {                 // reading time per chapter
+      var next = chapterH1s[i + 1], text = "", cur = h1.nextElementSibling;
+      while (cur && cur !== next) { text += " " + (cur.textContent || ""); cur = cur.nextElementSibling; }
+      var words = text.trim().split(/\s+/).filter(Boolean).length;
+      var mins = Math.max(1, Math.round(words / 250));
+      var badge = document.createElement("div");
+      badge.className = "reading-time";
+      badge.textContent = fr
+        ? "~" + mins + " min de lecture · " + words.toLocaleString("fr-FR") + " mots"
+        : "~" + mins + " min read · " + words.toLocaleString("en-US") + " words";
+      h1.after(badge);
+    });
+    chapterH1s.forEach(function (h1, i) {                 // prev/next at each boundary
+      var prev = chapterH1s[i - 1], next = chapterH1s[i + 1];
+      var box = document.createElement("nav");
+      box.className = "chapter-nav";
+      box.setAttribute("aria-label", fr ? "Navigation entre chapitres" : "Chapter navigation");
+      function mk(target, cls, label) {
+        var a = document.createElement("a");
+        a.href = "#" + target.id; a.className = cls;
+        a.innerHTML = "<span class=\"label\">" + label + "</span>" + target.textContent.replace(/^[#\s]+/, "");
+        return a;
+      }
+      if (prev) box.appendChild(mk(prev, "prev", fr ? "Précédent" : "Previous"));
+      if (next) box.appendChild(mk(next, "next", fr ? "Suivant" : "Next"));
+      if (next) next.before(box); else h1.parentElement.appendChild(box);
+    });
+  }
+
+  if (nav) {
+    /* ---- Mobile off-canvas drawer ------------------------------------- */
+    var menuBtn = document.createElement("button");
+    menuBtn.className = "toc-toggle";
+    menuBtn.type = "button";
+    menuBtn.setAttribute("aria-label", "Open contents");
+    menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn.innerHTML = "<span aria-hidden=\"true\">☰</span><span>" +
+      (document.documentElement.lang === "fr" ? "Sommaire" : "Contents") + "</span>";
+    var backdrop = document.createElement("div");
+    backdrop.className = "toc-backdrop";
+    function setOpen(open) {
+      document.body.classList.toggle("toc-open", open);
+      menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    menuBtn.addEventListener("click", function () {
+      setOpen(!document.body.classList.contains("toc-open"));
+    });
+    backdrop.addEventListener("click", function () { setOpen(false); });
+    nav.addEventListener("click", function (e) {
+      if (e.target.closest("a")) setOpen(false);   // close after picking a section
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setOpen(false);
+    });
+    document.body.appendChild(menuBtn);
+    document.body.appendChild(backdrop);
+
+    /* ---- Live TOC filter ---------------------------------------------- */
+    var search = document.createElement("input");
+    search.type = "search";
+    search.className = "toc-search";
+    var fr = document.documentElement.lang === "fr";
+    search.placeholder = fr ? "Rechercher…" : "Filter…";
+    search.setAttribute("aria-label", search.placeholder);
+    nav.insertBefore(search, nav.firstChild);
+    var allLis = Array.prototype.slice.call(nav.querySelectorAll("li"));
+    search.addEventListener("input", function () {
+      var q = search.value.trim().toLowerCase();
+      allLis.forEach(function (li) {
+        if (!q) { li.classList.remove("toc-hidden"); return; }
+        var a = li.querySelector(":scope > a");
+        var txt = a ? a.textContent.toLowerCase() : "";
+        var childMatch = Array.prototype.slice.call(li.querySelectorAll("li > a"))
+          .some(function (c) { return c.textContent.toLowerCase().indexOf(q) !== -1; });
+        li.classList.toggle("toc-hidden", !(txt.indexOf(q) !== -1 || childMatch));
+      });
+    });
+
+    /* ---- Scroll-spy: highlight the current section -------------------- */
+    var headings = Array.prototype.slice.call(document.querySelectorAll("h1[id], h2[id], h3[id]"));
+    var links = Array.prototype.slice.call(nav.querySelectorAll("a"));
+    var byHash = {};
+    links.forEach(function (a) { byHash[a.getAttribute("href")] = a; });
+    var lastActive = null;
+    function updateActive() {
+      var y = window.scrollY + 140, active = null;
+      for (var i = 0; i < headings.length; i++) {
+        if (headings[i].offsetTop <= y) active = headings[i]; else break;
+      }
+      if (!active || active === lastActive) return;
+      lastActive = active;
+      links.forEach(function (a) { a.classList.remove("active"); });
+      var link = byHash["#" + active.id];
+      if (link) {
+        link.classList.add("active");
+        var nr = nav.getBoundingClientRect(), lr = link.getBoundingClientRect();
+        if (lr.top < nr.top + 20 || lr.bottom > nr.bottom - 20) link.scrollIntoView({ block: "nearest" });
+      }
+    }
+    var ticking = false;
+    window.addEventListener("scroll", function () {
+      if (!ticking) { requestAnimationFrame(function () { updateActive(); ticking = false; }); ticking = true; }
+    }, { passive: true });
+    updateActive();
+  }
+});
+</script>
+</body>
+</html>

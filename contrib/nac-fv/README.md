@@ -1,47 +1,109 @@
 # NAC (CRAC) formal-verification spikes
 
-Deductive verification of the **Tezos X cross-runtime (NAC/CRAC) kernel code**
-with [Creusot](https://github.com/creusot-rs/creusot) → Why3 → SMT, following
-the method proven out by [`../michelson-fv/`](../michelson-fv/): small
-self-contained spike crates, production code **recopied** with audited patches,
-a fidelity ledger per spike, no admits, no `#[trusted]` on the function under
-test.
+Deductive verification of the **Tezos X cross-runtime (NAC/CRAC) kernel
+code** with [Creusot](https://github.com/creusot-rs/creusot) → Why3 → SMT
+(Z3, Alt-Ergo, CVC5/CVC4). Same goal and method as the
+[`../michelson-fv/`](../michelson-fv/) campaign on the MIR interpreter:
+*deductive* verification of the real kernel logic — production code
+**recopied** into small self-contained spike crates with audited patches, a
+fidelity ledger per spike, **no admits, no `#[trusted]`** on the function
+under test.
 
-**The specification** these spikes implement lives in the tezos-x repo:
-`docs/nac-creusot-spec.md` (rendered: `docs/nac-creusot-spec.html`) — property
-names (`NAC-SLOT`, `NAC-DEPTH`, `NAC-GAS-*`, `NAC-VAL-*`, `NAC-J*`) refer to
-its § 4. Source of recopy: `etherlink/kernel_latest` at commit `968266fcd8`
-(this branch's base).
+**Rendered specification & status (per-property proven contracts in
+collapsible blocks):**
+[`nac-creusot-spec.html`](./nac-creusot-spec.html) — a self-contained HTML
+page, open it in a browser.
 
-## Spikes
+**Code on GitLab:**
+[`tezos/tezos@francoisthire/nac-fv` → `contrib/nac-fv/`](https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv)
 
-| Spike | Property | Status |
+> **Status — honest framing.** M0 (harness + first proof) and the M1 value
+> layer are done; the journal layer (M2) and the end-to-end atomicity model
+> (M3) are not started. What is verified is a faithful **model / patched
+> copy** of the kernel functions at commit `968266fcd8` (this branch's
+> base), not the shipping binary: amounts are `u128` where prod uses `U256`
+> (identical on the protocol-relevant domain < 2¹⁰⁵), and `format!`-based
+> string code is re-implemented as proven loops. Every delta is recorded in
+> the spike's `SPIKE-FINDINGS.md` fidelity ledger. A 2026-06-10 fidelity
+> audit double-checked statements-vs-spec-vs-prod and fixed the two gaps it
+> found (one-sided parse contract; missing u64-cap wrapper layer).
+
+---
+
+## What is proven
+
+| Spike | Property (spec § 4) | Result |
 | --- | --- | --- |
-| `nac-creusot-slot-spike` | NAC-SLOT — dispatch-slot stack discipline, once-per-dispatch, LIFO round-trip lemma | **Proved ✔** |
-| `nac-creusot-depth-gas-spike` | NAC-DEPTH — depth cap iff + only-BadRequest; NAC-GAS-1 — conversion soundness, loss bound, monotonicity, round-trip | **Proved ✔** |
-| `nac-creusot-amount-spike` | NAC-VAL-1..4 — proof-friendly `format/parse_tez_amount`, numeral core, same-precision round-trips, **no-mint floor crossing** (`⌊w/10¹²⌋`) | **Proved ✔** |
+| `nac-creusot-slot-spike` | **NAC-SLOT** — the `%collect_result` dispatch-slot machinery of `MichelsonJournal` (`michelson_journal.rs:309-348`): error cases as iffs, write-once top slot, untouched state on error, full frame conditions, plus a LIFO round-trip lemma derived purely from the contracts | Proved (5) ✔ |
+| `nac-creusot-depth-gas-spike` | **NAC-DEPTH** — `check_crac_depth`: `Ok ⟺ depth ≤ 128` **and** the only reachable error is the catchable `BadRequest` (a regression to a 5xx-classified variant — the block-abort DoS class — fails a machine obligation). **NAC-GAS-1** — `gas::convert`: exact ×100 / floor ÷100 with overflow iff, `0 ≤ loss < 100` truncation bound (gas is never *minted*), exact E→T→E round-trip, monotonicity | Proved (5) ✔ |
+| `nac-creusot-amount-spike` | **NAC-VAL-1..4** — proof-friendly `format_tez_amount` / `parse_tez_amount` (`headers.rs:160-247`) fully characterized against a logic denotation (two-sided: `Some ⟺ parseable`, value pinned), and the theorems: `theorem_mutez_roundtrip_exact` (`∀ m:u64. parse_to_mutez(format_from_mutez(m)) = Some(m)`, prod wrappers + u64 cap), `theorem_tez_roundtrip` (d ∈ {6,18}), and **`theorem_no_mint_to_mutez_exact`**: `⌊w/10¹²⌋ ≤ u64::MAX ⟹ parse_to_mutez(format_from_wei(w)) = Some(⌊w/10¹²⌋)` — the EVM→Michelson value crossing is **floor, never ceiling**: dust is destroyed, never minted. Core lemma: digit truncation **is** Euclidean division | Proved (64) ✔ |
 
-## Run
+Why these properties: each is the spec-level guard for a real bug class
+found by the Tezos X battle-test campaign (gas-sentinel misclassification,
+block-abort-on-user-input DoS, unbalanced-checkpoint wipe, cross-precision
+value distortion). The mapping is § 5 of the rendered spec page.
+
+## Verify one spike
 
 ```sh
-cd <spike>
-cargo creusot     # translates to Why3, discharges all VCs; success = "Proved (N files) ✔"
+cd nac-creusot-amount-spike
+cargo creusot          # translates the Rust to Why3 and discharges all VCs
 ```
 
-Requires the Creusot toolchain set up as for `../michelson-fv` (creusot-std
-redirected to the local clone by `[patch.crates-io]` in `~/.cargo/config.toml`,
-provers via why3find — see `why3find.json` in each spike).
+Success prints `Proved (N files) ✔` with no `✘`. Requires the same
+toolchain setup as `../michelson-fv` (creusot-std redirected to the local
+clone by `[patch.crates-io]` in `~/.cargo/config.toml`; provers via
+why3find — see `why3find.json` in each spike).
 
-## Roadmap (from the spec's § 6)
+### Verify everything
 
-- **M0** (done): harness re-validated on this codebase; NAC-SLOT proven.
-- **M1** (core done, u128 scale): value layer — proof-friendly rewrite of
-  `parse_tez_amount` / `format_tez_amount`, NAC-VAL-1..4 round-trips and the
-  no-mint floor property, all proven in `nac-creusot-amount-spike`.
-  Remaining for verbatim fidelity: the trusted `U256` `extern_spec` model
-  (lift P1), differential tests of the twin vs prod, upstream proposal.
-- **M2**: journal layer — ghost-map `extern_spec` for `StorageV1`; INV-J type
-  invariant; `push_external_checkpoint` / `commit_frame` / `revert_frame`
-  (NAC-J1..J5), the H-0189 balanced-stack precondition, J-COMPOSE.
-- **M3**: two-toy-runtime model for the end-to-end atomicity theorems
-  (NAC-ATOM-1..4) — go/no-go after M2.
+```sh
+for d in nac-creusot-*-spike; do ( echo "== $d =="; cd "$d" && cargo creusot 2>&1 | tail -1 ); done
+```
+
+## How to read the spec
+
+- **The properties and their status** — the rendered page
+  [`nac-creusot-spec.html`](./nac-creusot-spec.html): per-property badges
+  and the proven Pearlite contracts, verbatim, in collapsible blocks.
+- **The machine-checked statements** — the `#[ensures]`/`#[requires]`
+  contracts and `#[logic]` denotation definitions in each spike's
+  `src/lib.rs`. They are the spec; the page mirrors them.
+- **What each spike establishes, and at what fidelity** — its
+  `SPIKE-FINDINGS.md` (results + model→prod delta ledger + solver-engineering
+  lessons).
+
+## Scope & caveats
+
+- **Model vs binary.** Theorems hold on faithful recopies with audited,
+  behaviour-equal patches (`?`→`match`, `last_mut`→index, `format!`→proven
+  loops, error payloads dropped — the 4xx/5xx classification reads the
+  variant, never the message). Closing the compiled link (U256 `extern_spec`
+  model, differential twin-vs-prod tests, upstreaming the proof-friendly
+  rewrites) is the remaining M1 engineering.
+- **Trusted leaves.** The Seq/integer theories of creusot-std/Why3, and —
+  from M2 on — the rollup host's `store_copy/move/delete` semantics
+  (`StorageV1`), which will be modeled as a ghost map and become explicit
+  trust assumptions.
+- **Creusot-build notes** (this toolchain version): Pearlite `<==>` chains
+  need parentheses; enum `derive(PartialEq)` pulls `DeepModel` (drop it —
+  Pearlite `==` is logical); private fields can't appear in public
+  contracts; quantifiers must be *index-natural* (`a[j] == b[j - off]`, not
+  `a[off + j] == b[j]`) or E-matching never instantiates them; big error
+  branches want explicit one-hop `proof_assert!` chains; bool-form lemma
+  wrappers (`*_holds`) are the way to invoke lemmas from executable code.
+
+## Roadmap
+
+- **M0** (done): harness revalidated; NAC-SLOT proven (the planned exit
+  criterion), plus NAC-DEPTH / NAC-GAS-1 ahead of schedule.
+- **M1** (core done): the value layer above. Remaining: U256 model,
+  differential tests, upstream proposal.
+- **M2** (next): the journal layer — ghost-map `extern_spec` for
+  `StorageV1`, the INV-J type invariant, `push_external_checkpoint` /
+  `commit_frame` / `revert_frame` (NAC-J1..J5: the revert/atomicity core),
+  the balanced-stack precondition, the J-COMPOSE composition lemma,
+  NAC-ORIG origination-nonce safety, NAC-GAS-2, NAC-ALIAS.
+- **M3** (go/no-go after M2): a two-toy-runtime kernel model reusing the
+  real journal types, for the end-to-end caller-controlled atomicity and
+  tez-conservation theorems (NAC-ATOM-1..4).
