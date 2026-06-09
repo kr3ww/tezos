@@ -36,16 +36,15 @@ use tezos_tezlink::operation::{
 };
 use tezos_tezlink::operation_result::{
     produce_skipped_receipt, BacktrackedResult, ContentResult,
-    InternalContentWithMetadata, InternalOperationSum, OperationWithMetadata, Originated,
-    OriginationSuccess, TransferTarget,
+    InternalContentWithMetadata, InternalOperationSum, OperationKind, OperationResult,
+    OperationWithMetadata, Originated, OriginationSuccess, TransferTarget,
 };
 use tezos_tezlink::{
     operation::{OperationContent, Parameters, RevealContent, TransferContent},
     operation_result::{
-        produce_operation_result, ApplyOperationError, Balance, BalanceTooLow,
-        BalanceUpdate, EventContent, EventSuccess, OperationError, OperationResultSum,
-        OriginationError, RevealError, RevealSuccess, TransferError, TransferSuccess,
-        UpdateOrigin,
+        ApplyOperationError, Balance, BalanceTooLow, BalanceUpdate, EventContent,
+        EventSuccess, OperationError, OperationResultSum, OriginationError, RevealError,
+        RevealSuccess, TransferError, TransferSuccess, UpdateOrigin,
     },
 };
 use tezosx_interfaces::{Origin, Registry};
@@ -160,6 +159,167 @@ mod gas;
 pub mod mir_ctx;
 mod storage_fees;
 mod validate;
+
+/// Apply the exec-failure cascade that turns a raw
+/// `(parent_result, internal_results)` pair into a finalized
+/// [`ContentResult`]. Mirrors the logic that
+/// `produce_operation_result` performs before assembling the wire
+/// receipt:
+///
+/// - If `result` is `Ok(success)` and every internal is Applied, the
+///   parent stays Applied.
+/// - If `result` is `Ok(success)` but a later internal has failed, the
+///   parent is demoted to BackTracked and every Applied internal is
+///   cascade-demoted to BackTracked without errors attached.
+/// - If `result` is `Err`, the parent becomes Failed and every Applied
+///   internal is cascade-demoted to BackTracked.
+///
+/// The internals' [`ContentResult`]s are mutated in place via
+/// [`InternalOperationSum::transform_result_backtrack`]; their origin
+/// tags are left untouched so the burn pass can still consult them.
+fn finalize_statuses<M: OperationKind>(
+    result: Result<M::Success, ApplyOperationError>,
+    internal_operations_receipts: &mut [InternalOperationSum],
+) -> ContentResult<M> {
+    match result {
+        Ok(success) => {
+            // Mirror the heuristic used by `produce_operation_result`:
+            // a top-level Applied stays Applied iff the last internal
+            // op is Applied (internals fail linearly — once one fails,
+            // the following ones are not attempted).
+            let all_internal_succeeded = internal_operations_receipts
+                .last()
+                .is_none_or(InternalOperationSum::is_applied);
+            if all_internal_succeeded {
+                ContentResult::Applied(success)
+            } else {
+                internal_operations_receipts
+                    .iter_mut()
+                    .for_each(InternalOperationSum::transform_result_backtrack);
+                ContentResult::BackTracked(BacktrackedResult {
+                    errors: None,
+                    result: success,
+                })
+            }
+        }
+        Err(operation_error) => {
+            internal_operations_receipts
+                .iter_mut()
+                .for_each(InternalOperationSum::transform_result_backtrack);
+            ContentResult::Failed(vec![operation_error].into())
+        }
+    }
+}
+
+/// Charge the payer for the storage allocated by a finalized
+/// `(content, tagged_internals)` pair. The parent is burned in place
+/// on `content`; the internals are drained out of `tagged` and burned
+/// with clone-then-rebuild semantics — on a per-entry burn failure,
+/// the partial mutations to the preceding internals are discarded, and
+/// the returned vec carries the *pre-burn* internals so no stray
+/// storage-fees entry survives on what the caller is about to
+/// cascade-demote to BackTracked.
+///
+/// Entries tagged [`InternalOpOrigin::Crac`] are left untouched: their
+/// storage cost belongs to a foreign-runtime caller, not the current
+/// frame. Non-Applied [`ContentResult`]s skip silently at the dispatch
+/// layer (see [`storage_fees::burn_content_storage_fees`]), so this
+/// function is safe to call after [`finalize_statuses`] has cascaded
+/// the exec-failure status.
+fn burn_pass<Host, M, A>(
+    host: &mut Host,
+    payer: &A,
+    storage_limit_remaining: &mut BigUint,
+    content: &mut ContentResult<M>,
+    internal_operations_receipts: Vec<InternalOperationSum>,
+) -> (Vec<InternalOperationSum>, Result<(), ApplyOperationError>)
+where
+    Host: StorageV1,
+    M: storage_fees::StorageFeesBurn,
+    A: account_storage::TezlinkAccount,
+{
+    let parent_outcome = storage_fees::burn_content_storage_fees::<_, M>(
+        host,
+        payer,
+        storage_limit_remaining,
+        content,
+    );
+
+    if parent_outcome.is_err() {
+        return (internal_operations_receipts, parent_outcome);
+    }
+
+    let burned: Result<Vec<InternalOperationSum>, ApplyOperationError> =
+        internal_operations_receipts
+            .iter()
+            .map(|op| {
+                let mut op = op.clone();
+                storage_fees::burn_internal_op_storage_fees(
+                    host,
+                    payer,
+                    storage_limit_remaining,
+                    &mut op,
+                )?;
+                Ok(op)
+            })
+            .collect();
+
+    match burned {
+        Ok(burned) => (burned, Ok(())),
+        Err(e) => (internal_operations_receipts, Err(e)),
+    }
+}
+
+/// Orchestrate the three steps that turn a freshly-executed operation
+/// into a wire [`OperationResult`]:
+///
+/// 1. Cascade exec-failure statuses through [`finalize_statuses`].
+/// 2. Burn storage fees on the finalized content via [`burn_pass`].
+///    Non-Applied entries skip silently — the burn never adds stray
+///    balance updates on entries that will not be reported as Applied.
+/// 3. If the burn itself fails, cascade-demote the (still Applied)
+///    parent and every Applied internal to BackTracked with the burn
+///    errors attached to the parent.
+///
+/// The wire receipt is assembled at the very end from the finalized
+/// content and internals — `OperationResult` carries no logic, only
+/// data.
+fn finalize_and_burn<Host, M, A>(
+    host: &mut Host,
+    payer: &A,
+    storage_limit: &Narith,
+    balance_updates: Vec<BalanceUpdate>,
+    result: Result<M::Success, ApplyOperationError>,
+    internal_operations_receipts: Vec<InternalOperationSum>,
+) -> OperationResult<M>
+where
+    Host: StorageV1,
+    M: storage_fees::StorageFeesBurn,
+    A: account_storage::TezlinkAccount,
+{
+    let mut internal_operations_receipts = internal_operations_receipts;
+    let mut content = finalize_statuses::<M>(result, &mut internal_operations_receipts);
+    let mut storage_limit_remaining: BigUint = storage_limit.0.clone();
+    let (mut internals, burn_outcome) = burn_pass(
+        host,
+        payer,
+        &mut storage_limit_remaining,
+        &mut content,
+        internal_operations_receipts,
+    );
+    if let Err(errors) = burn_outcome {
+        log!(Debug, "Storage burn failed: {errors:?}");
+        content.backtrack_if_applied_with_errors(errors.into());
+        internals
+            .iter_mut()
+            .for_each(InternalOperationSum::transform_result_backtrack);
+    }
+    OperationResult {
+        balance_updates,
+        result: content,
+        internal_operation_results: internals,
+    }
+}
 
 /// Cost of a single durable-store write of `payload_bytes`, in
 /// milligas. Public counterpart of [`consume_storage_write_milligas`]
@@ -1678,12 +1838,17 @@ where
     };
     let parser = Parser::new();
     let mut counter = 0u128;
-    let mut receipt = match &validated_operation.content.operation {
+    let storage_limit = &validated_operation.content.storage_limit;
+    let balance_updates = validated_operation.balance_updates;
+    let receipt = match &validated_operation.content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(&mut tc_ctx, source_account, pk);
             log_on_operation_failure("Reveal", &reveal_result);
-            OperationResultSum::Reveal(produce_operation_result(
-                validated_operation.balance_updates,
+            OperationResultSum::Reveal(finalize_and_burn::<_, RevealContent, _>(
+                tc_ctx.host,
+                source_account,
+                storage_limit,
+                balance_updates,
                 reveal_result.map_err(Into::into),
                 internal_operations_receipts,
             ))
@@ -1754,8 +1919,11 @@ where
                     Err(e)
                 }
             };
-            OperationResultSum::Transfer(produce_operation_result(
-                validated_operation.balance_updates,
+            OperationResultSum::Transfer(finalize_and_burn::<_, TransferContent, _>(
+                tc_ctx.host,
+                source_account,
+                storage_limit,
+                balance_updates,
                 transfer_result.map_err(Into::into),
                 internal_operations_receipts,
             ))
@@ -1781,23 +1949,18 @@ where
                 Err(err) => Err(err),
             };
             log_on_operation_failure("Origination", &origination_result);
-            OperationResultSum::Origination(produce_operation_result(
-                validated_operation.balance_updates,
-                origination_result.map_err(|e| e.into()),
-                internal_operations_receipts,
-            ))
+            OperationResultSum::Origination(
+                finalize_and_burn::<_, OriginationContent, _>(
+                    tc_ctx.host,
+                    source_account,
+                    storage_limit,
+                    balance_updates,
+                    origination_result.map_err(|e| e.into()),
+                    internal_operations_receipts,
+                ),
+            )
         }
     };
-
-    if let Err(errors) = storage_fees::burn_manager_storage_fees(
-        tc_ctx.host,
-        source_account,
-        &validated_operation.content.storage_limit,
-        &mut receipt,
-    ) {
-        log!(Debug, "Storage burn failed: {errors:?}");
-        receipt.transform_applied_into_backtracked_with_errors(errors.into());
-    }
 
     // Read the total gas consumed since the start of the operation, immune
     // to baseline resets performed by per-segment measurements (e.g. via
