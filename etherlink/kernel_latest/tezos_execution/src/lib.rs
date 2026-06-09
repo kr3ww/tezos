@@ -173,7 +173,6 @@ enum InternalOpOrigin {
 /// frame's tree.
 struct TaggedInternalOp {
     op: InternalOperationSum,
-    #[allow(dead_code)]
     origin: InternalOpOrigin,
 }
 
@@ -296,12 +295,14 @@ where
             .iter()
             .map(|tagged_op| {
                 let mut op = tagged_op.op.clone();
-                storage_fees::burn_internal_op_storage_fees(
-                    host,
-                    payer,
-                    storage_limit_remaining,
-                    &mut op,
-                )?;
+                if matches!(tagged_op.origin, InternalOpOrigin::Own) {
+                    storage_fees::burn_internal_op_storage_fees(
+                        host,
+                        payer,
+                        storage_limit_remaining,
+                        &mut op,
+                    )?;
+                }
                 Ok(op)
             })
             .collect();
