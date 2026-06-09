@@ -135,9 +135,9 @@ parts (cycle-boundary logic, queue management, multi-step drift).
 | 3b | Also added `slash_split_conforms` in-section | ✅ done (Qed) |
 | 4a | Toolchain validation: minimal Monolith test of pure arithmetic | ✅ done 2026-04-21 — 330 K ops/s, 0 divergences on do_mint/do_redeem; afl++ installed |
 | 4b | Monolith on SymbolicMachine (scope revised after throughput analysis) | ✅ done 2026-04-21 — 55 K ops/s on stateful SM, 1 M scenarios in 30 s, 0 wf violations.  AFL mode requires Linux CI or `sudo afl-system-config` on macOS. |
-| 5 | Write `ppx_monolith_gen` or use existing Monolith helpers | ⏳ |
-| 6 | Add Crowbar arithmetic tests: `test_shares_arith_crowbar.ml` | ⏳ |
-| 7 | CI job: nightly Monolith (4 h), nightly Crowbar (30 min) | ⏳ |
+| 5 | Write `ppx_monolith_gen` or use existing Monolith helpers | ✅ superseded 2026-05-12 (session 62) — the monolith-native row declares typed primitives directly via Monolith's `declare` API (`test/bakeoff/stateful_monolith_native.ml`); no ppx needed |
+| 6 | Add Crowbar arithmetic tests: `test_shares_arith_crowbar.ml` | ✅ done — `test/bakeoff/test_shares_arith_crowbar.ml`; ran as the arithmetic-tier rows of the 2026-Q2 matrix (`report/BENCHMARKS.md §3`) |
+| 7 | CI job: nightly Monolith (4 h), nightly Crowbar (30 min) | ⏳ infrastructure — needs nightly-runner buy-in (see §Open decisions #1); out of project scope, runs on-demand via `test/bakeoff/nightly.sh` meanwhile |
 | 8 | Retire `genopt_denounce_val` overflow gate | ✅ done 2026-04-21 session 6 — gate removed after root-causing Finding 3 to a test-harness double-conversion bug in `SymbolicMachine.apply_step` (ExternalUnstake).  All 63 tests pass with gate removed and Denounce firing at genesis scale. |
 | 9 | Phantom types (`Mutez.t`, `Shares.t`, `Cycle.t`, `Pct.t`) throughout the facade and consumer tests | ✅ done 2026-04-21 session 7 — compile-time enforcement of tez/shares/cycle/percentage distinction.  Finding-2/3-class bugs now impossible without explicit conversion. |
 

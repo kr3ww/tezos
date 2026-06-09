@@ -238,7 +238,9 @@ BUILT (this release):
 - `[x]` `/coverage-next` slash command.
 - `[x]` Nightly bake-off via `launchd` + runner script.
 
-DESIGN (prioritised in `formal/AGENT_WORKFLOW.md §"Global automation"`):
+DESIGN (prioritised in the local `AGENT_WORKFLOW.md` design note of that
+session — a pre-apparatus artifact, since superseded by the
+formal-apparatus skill):
 
 - `[ ]` `/coverage-report` — weekly eq-class delta summariser.
 - `[ ]` PreToolUse on `test/` — enforce `lib_protocol` symbol presence,
@@ -250,13 +252,14 @@ DESIGN (prioritised in `formal/AGENT_WORKFLOW.md §"Global automation"`):
 - `[ ]` On-push `/formal-check` — pre-commit hook or CI gate.
 
 Each remaining item is estimated at 2 h – 1 d of authoring.  The four
-built pieces close the highest-yield gaps first, per the priority
-reasoning in `AGENT_WORKFLOW.md`.
+built pieces close the highest-yield gaps first.
 
-See `.claude/README.md` for the live install/verify checklist and
-`formal/AGENT_WORKFLOW.md` for the cross-component framing
-(per-component trio, new-component bootstrap checklist, session
-workflow, feedback discipline).
+The `AGENT_WORKFLOW.md` / `.claude/README.md` artifacts referenced by
+this section were local session files (never committed); their role —
+cross-component framing, new-component bootstrap checklist, session
+workflow, feedback discipline — is now carried by the
+**formal-apparatus skill** (`~/.claude/skills/formal-apparatus/`,
+in-repo half at `../_apparatus/`).
 
 ## 4.6. Key Properties — Rocq evidence map
 
@@ -293,15 +296,21 @@ Full tables in `report/BENCHMARKS.md`.  Highlights:
 
 - **Iteration count**: ~52 000 scenario instances, ~1 M model steps,
   ~40 K protocol bakings at S0 (baseline).
-- **Wall-clock**: _being collected._
-- **Code coverage**: _bisect_ppx setup pending — S0 task._
-- **Domain-space coverage**: _instrumentation pending — S0 task._
+- **Wall-clock**: per-row ledgers in `report/BENCHMARKS.md` +
+  `coverage/bakeoff_2026Q2/ledger*.jsonl` (5-row 1 h canonical matrix
+  + monolith-native extension).
+- **Code coverage** (source axis): bisect_ppx blocked by a
+  ppx-ecosystem issue (see `report/BENCHMARKS.md §Source coverage`);
+  authoritative Linux measurement via Lima VM + ocaml-option-afl
+  switch: union coverage across 12 staking files = **72.3 %**.
+- **Domain-space coverage** (eq-class axis): instrumented via
+  `test_helpers/coverage_probe.ml`; monolith-native reaches
+  **524 eq_classes at 3600 s** (Pareto-optimal at every duration band —
+  `report/BENCHMARKS.md §2`).
 
-Predictions for later stages:
-- **S1 (+Monolith)**: +15–40 pp branch coverage, 1–3 new findings
-  expected in first 4h run.
-- **S2 (+Crowbar)**: arithmetic-path coverage → ~100 % in ≤ 30 min.
-- **S3 (+nightly CI)**: cadence, not coverage; measure stability.
+(The S1/S2/S3 stage predictions formerly listed here are settled —
+outcomes recorded in `report/BENCHMARKS.md` and `policy/PBT_STACK.md`
+§Toolchain conclusions.)
 
 ## 6. Validation plan
 
