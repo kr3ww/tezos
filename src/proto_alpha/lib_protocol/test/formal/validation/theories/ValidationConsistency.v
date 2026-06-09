@@ -423,7 +423,9 @@ Proof.
 Qed.
 
 (* =========================================================================
-   3. Print Assumptions audit — must be zero axioms (except soundness)
+   3. Print Assumptions audit — must be zero axioms for ALL theorems
+      (the historical "except soundness" carve-out closed at V19/V20:
+      soundness + soundness_prefix are Qed and Closed)
    ========================================================================= *)
 
 Print Assumptions soundness.

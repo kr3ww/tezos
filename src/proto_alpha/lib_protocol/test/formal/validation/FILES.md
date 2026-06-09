@@ -14,8 +14,13 @@ ValidationConsistency.v                               ↓
                          test/integration/test_validation_conformance.ml (C1–C15)
 ```
 
-Superseded (retained for reference, not in `_CoqProject`):
-- `ValidationManagerOp.v`, `ValidationVotingOp.v`, `ValidationAnonymousOp.v`
+Superseded (retained for reference, not in `_CoqProject`; moved out of
+`theories/` to `history/superseded/` during the 2026-06-09 apparatus
+retrofit so that mechanical hygiene greps over `theories/` see only the
+certified surface — the superseded files no longer compile and
+`ValidationAnonymousOp.v` carries the pre-V19 `Parameter`/`Axiom`
+declarations eliminated from the live model):
+- `history/superseded/Validation{ManagerOp,VotingOp,AnonymousOp}.v`
 
 ## Build commands
 

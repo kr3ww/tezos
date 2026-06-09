@@ -29,18 +29,17 @@
         [eexists; reflexivity] closes by computation (reflexivity reduces
         [negb true = false] and [if false then None else X = X]).
 
-    Sequence soundness gap:
-      [soundness] (co_valid ctx cs ops -> safe_to_apply ctx ops) is NOT
-      provable in general.  [validate_all] reads a fixed snapshot ctx₀ for
-      every op; [apply_all] evolves ctx: ctx₀ -> ctx₁ -> ctx₂ -> ...
-      An [OpDoubleEvidence] op can slash a manager source's balance in ctx₁
-      even though validate_op checked the balance against ctx₀ (where it was
-      sufficient).  The subsequent manager op then fails apply_op's balance
-      check against the modified ctx₁.
-
-      [soundness] and [soundness_prefix] are therefore Admitted.
-      [soundness_step] (first op of a co_valid list applies) and
-      [validate_all_prefix] (validate propagates to prefixes) are fully proved.
+    Sequence soundness (historical note):
+      In the PRE-V19 model (separate conflict_state / apply_state, validate
+      reading a fixed snapshot ctx₀ while apply evolved ctx), [soundness]
+      (co_valid ctx cs ops -> safe_to_apply ctx ops) was not provable in
+      general — an [OpDoubleEvidence] op could slash a balance that
+      validate_op had checked against the stale snapshot — and was at the
+      time Admitted.  The V19 redesign (unified [world] record; both
+      [validate_op] and [apply_op] perform the real state transitions)
+      removed that gap: [soundness] and [soundness_prefix] are now FULLY
+      PROVED below (Qed; Print Assumptions closed), alongside
+      [soundness_step] and [validate_all_prefix].
 *)
 
 From ValidationSpec Require Import ValidationTypes.

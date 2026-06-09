@@ -1,8 +1,25 @@
 # Validation Formal Specification — Status
 
-**Branch**: `zaynah@formal-experiments`
-**Date**: 2026-04-11
+**Branch**: `zaynah@formal-experiments` (now continued on `zaynah@formal-experiments2`)
+**Date**: 2026-06-09 (apparatus retrofit audit; content current through completion 2026-04-11)
 **Phase**: Complete — zero `Admitted`, zero axioms (context/conflict_state split model)
+**Apparatus grade**: **B — legacy-complete (pre-apparatus)**, per the
+formal-apparatus `SKILL.md §Conformance grades` amendment (2026-06-09).
+Mandatory Grade B bar PASSES: canonical docs present; proof hygiene
+mechanically re-verified 2026-06-09 (full rebuild clean; fresh
+`Print Assumptions` probe on the 16 audited theorems → 16 × "Closed
+under the global context"; 0 `Admitted`/`admit` in `theories/`);
+`findings/` ledger added. Retrofit hygiene actions 2026-06-09: the three
+SUPERSEDED non-compiling reference theories (carrying the pre-V19
+`Parameter`/`Axiom` declarations) moved `theories/` →
+`history/superseded/` so mechanical greps over `theories/` see only the
+certified surface; stale "soundness Admitted" header comment in
+`ValidationProofs.v` corrected (soundness/soundness_prefix are Qed since
+V19/V20). Recorded-optional artifacts ABSENT by grade: LaTeX spec,
+verbatim policy library (apparatus central copies govern),
+`coverage_probe.ml`, Monolith-native long tier, `report/BENCHMARKS.md`.
+Upgrading any of these is discretionary; see apparatus
+`RETROFIT.md §validation`.
 
 ## Summary
 
