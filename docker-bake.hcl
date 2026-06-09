@@ -101,6 +101,12 @@ target "_variant" {
     "com.tezos.build-tezos-revision" = CI_COMMIT_SHA
   }
   output = PUSH == "true" ? ["type=image,push=true"] : ["type=docker"]
+  # Attestations (SLSA provenance + CycloneDX/SPDX SBOM) are only meaningful
+  # on the pushed image index; the local `type=docker` exporter cannot carry
+  # them. The intermediate `build` target carries none (it is cacheonly and
+  # consumed in-graph). Because the build stage stays in-graph, attaching
+  # attestations here does NOT reintroduce a registry round-trip.
+  attest = PUSH == "true" ? ["type=provenance,mode=max", "type=sbom"] : []
 }
 
 target "debug" {

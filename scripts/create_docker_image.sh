@@ -26,6 +26,7 @@ rust_toolchain_image_tag="master"
 commit_datetime=$(git show -s --pretty=format:%ci HEAD)
 commit_tag=$(git describe --tags --always)
 sccache_bucket=""
+push="false"
 
 # usage and help
 usage() {
@@ -155,7 +156,7 @@ EOF
 }
 
 options=$(getopt -o h \
-  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag:,sccache-bucket: -- "$@")
+  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag:,sccache-bucket:,push -- "$@")
 eval set - "$options"
 # parse options and flags
 while true; do
@@ -221,6 +222,9 @@ while true; do
   --sccache-bucket)
     shift
     sccache_bucket="$1"
+    ;;
+  --push)
+    push="true"
     ;;
   -h | --help)
     usage
@@ -322,7 +326,7 @@ IMAGE_NAME="$image_name" \
   RUST_TOOLCHAIN_IMAGE_NAME="$rust_toolchain_image_name" \
   RUST_TOOLCHAIN_IMAGE_TAG="$rust_toolchain_image_tag" \
   SCCACHE_GCS_BUCKET="$sccache_bucket" \
-  PUSH="false" \
+  PUSH="$push" \
   docker buildx bake \
   --builder "$builder" \
   --allow network.host \

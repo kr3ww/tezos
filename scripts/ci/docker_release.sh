@@ -29,6 +29,7 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
 # optional arguments rust_toolchain_image_{name,tag}
 # shellcheck disable=SC2046
 ./scripts/create_docker_image.sh \
+  --push \
   --image-name "${DOCKER_IMAGE_NAME}" \
   --image-version "${DOCKER_IMAGE_TAG}" \
   --ci-image-name "${ci_image_name}" \
@@ -43,13 +44,9 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
     if [ -n "${GCP_SCCACHE_BUCKET:-}" ]; then echo "--sccache-bucket ${GCP_SCCACHE_BUCKET}"; fi
   )
 
-# auth gitlab or dockerhub registry
-# notice the different namespace for gitlab and that we remove the `-`
-# Test bare image
+# Test bare image. [create_docker_image.sh --push] already published it to
+# the registry, so [docker run] auto-pulls it when absent locally.
 REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${DOCKER_IMAGE_NAME}bare:${DOCKER_IMAGE_TAG}" "${CI_COMMIT_SHORT_SHA}" version
-
-# Push minimal, bare and debug images
-./scripts/ci/docker_push_all.sh
 
 # Sign images
 ./scripts/ci/docker_sign.sh
