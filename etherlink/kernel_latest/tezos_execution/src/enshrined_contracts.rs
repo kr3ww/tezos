@@ -1776,38 +1776,40 @@ where
         }
     })?;
     let crac_depth = crac_chain_depth.saturating_add(1);
-    let request = http::Request::builder()
+    // `timestamp` / `block_number` arrive as decimal strings (the caller
+    // formats them from the operation context); parse them back to the
+    // header builder's numeric form. These are kernel-internal values, so
+    // a parse failure is a 500 (`DispatchSetup`), not caller-reachable.
+    let timestamp_secs: u64 = timestamp
+        .parse()
+        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
+    let block_number_u32: u32 = block_number
+        .parse()
+        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
+    let mut request = http::Request::builder()
         .method(http::Method::GET)
         .uri(uri)
-        .header(tezosx_interfaces::X_TEZOS_SENDER, sender_addr_hex.as_str())
-        // `source_addr_hex` is the carried CRAC originator when present,
-        // else the operation source (see its derivation above). This
-        // keeps the immediate caller (`X-Tezos-Sender`) distinct from the
-        // transitive originator (`X-Tezos-Source`) so `tx.origin` survives
-        // a nested cross-runtime round-trip (L2-1455).
-        .header(tezosx_interfaces::X_TEZOS_SOURCE, source_addr_hex.as_str())
-        // Native runtime of `X-Tezos-Source`, so the EVM side reports a
-        // self-consistent `(sourceRuntime, sourceAddress)` tuple instead
-        // of defaulting absent → Tezos (mirrors the state-mutating
-        // `inject_context_headers_raw`).
-        .header(
-            tezosx_interfaces::X_TEZOS_SOURCE_RUNTIME,
-            u8::from(source_runtime).to_string(),
-        )
-        .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
-        .header(
-            tezosx_interfaces::X_TEZOS_GAS_LIMIT,
-            evm_gas_limit.to_string(),
-        )
-        .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, timestamp)
-        .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, block_number)
-        .header(tezosx_interfaces::X_TEZOS_CRAC_ID, crac_id)
-        .header(
-            tezosx_interfaces::X_TEZOS_CRAC_DEPTH,
-            crac_depth.to_string(),
-        )
         .body(calldata.to_vec())
         .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
+    // Inject the trusted X-Tezos-* context headers through the SAME builder
+    // the state-mutating path uses, so the two paths can never drift on
+    // which headers exist or how they are formatted (e.g. the previously
+    // missing `X-Tezos-Source-Runtime`). A view cannot move value, so the
+    // amount is always zero. `crac_depth` is already incremented above,
+    // matching `inject_context_headers`'s contract with the raw builder.
+    inject_context_headers_raw(
+        request.headers_mut(),
+        &sender_addr_hex,
+        &source_addr_hex,
+        source_runtime,
+        0,
+        evm_gas_limit,
+        timestamp_secs,
+        block_number_u32,
+        crac_id,
+        crac_depth,
+    )
+    .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
 
     let response = registry.serve(host, journal, request);
     let status = response.status().as_u16();
