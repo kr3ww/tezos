@@ -8,17 +8,20 @@
 
 use num_bigint::{BigInt, BigUint, TryFromBigIntError};
 use num_traits::{ops::checked::CheckedSub, Zero};
-use tezos_data_encoding::types::{Narith, Zarith};
+use tezos_data_encoding::types::Zarith;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_tezlink::operation::{OriginationContent, RevealContent, TransferContent};
 use tezos_tezlink::operation_result::{
-    ApplyOperationError, Balance, BalanceUpdate, ContentResult, InternalOperationSum,
-    OperationResultSum, OriginationSuccess, TransferError, TransferSuccess,
-    TransferTarget, UpdateOrigin,
+    ApplyOperationError, Balance, BalanceUpdate, ContentResult, EventContent,
+    EventSuccess, InternalContentWithMetadata, InternalOperationSum, OperationKind,
+    OriginationSuccess, RevealSuccess, TransferError, TransferSuccess, TransferTarget,
+    UpdateOrigin,
 };
 
 use crate::account_storage::TezlinkAccount;
 use crate::burn_tez;
+use crate::{InternalOpOrigin, TaggedInternalOp};
 
 // Values from src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml.
 pub const COST_PER_BYTES: u64 = 250;
@@ -90,113 +93,119 @@ fn compute_storage_balance_updates(
     Ok(vec![source_update, block_fees])
 }
 
-/// Charge the source of a manager operation for the storage allocated
-/// by the operation and its successful internal operations. Refuses
-/// to bill more than `storage_limit` bytes across the whole tree.
-pub fn burn_manager_storage_fees<Host: StorageV1>(
-    host: &mut Host,
-    payer: &impl TezlinkAccount,
-    storage_limit: &Narith,
-    receipt: &mut OperationResultSum,
-) -> Result<(), ApplyOperationError> {
-    let mut storage_limit_remaining: BigUint = storage_limit.0.clone();
-    match receipt {
-        OperationResultSum::Reveal(op) => {
-            if matches!(op.result, ContentResult::Applied(_)) {
-                burn_internals(
-                    host,
-                    payer,
-                    &mut storage_limit_remaining,
-                    &mut op.internal_operation_results,
-                )?;
-            }
-            Ok(())
-        }
-        OperationResultSum::Transfer(op) => {
-            if let ContentResult::Applied(TransferTarget::ToContrat(success)) =
-                &mut op.result
-            {
-                let updates = burn_for_transfer(
-                    host,
-                    payer,
-                    &mut storage_limit_remaining,
-                    success,
-                )?;
-                success.balance_updates = updates;
-                burn_internals(
-                    host,
-                    payer,
-                    &mut storage_limit_remaining,
-                    &mut op.internal_operation_results,
-                )?;
-            }
-            Ok(())
-        }
-        OperationResultSum::Origination(op) => {
-            if let ContentResult::Applied(success) = &mut op.result {
-                let updates = burn_for_origination(
-                    host,
-                    payer,
-                    &mut storage_limit_remaining,
-                    success,
-                )?;
-                success.balance_updates = updates;
-                burn_internals(
-                    host,
-                    payer,
-                    &mut storage_limit_remaining,
-                    &mut op.internal_operation_results,
-                )?;
-            }
-            Ok(())
-        }
+/// Per-`OperationKind` storage-burn behaviour. Each implementation
+/// describes how the payer is charged for the storage allocated by a
+/// successful operation of that kind, and how the resulting balance
+/// updates are recorded on the operation's success structure.
+///
+/// The receiver (`success`) is reached only when the operation's
+/// [`ContentResult`] is `Applied`; non-Applied content results are
+/// skipped at the dispatch layer, so implementations never see them.
+pub trait StorageFeesBurn: OperationKind {
+    fn burn_storage_fees<Host: StorageV1>(
+        host: &mut Host,
+        payer: &impl TezlinkAccount,
+        storage_limit_remaining: &mut BigUint,
+        success: &mut Self::Success,
+    ) -> Result<(), ApplyOperationError>;
+}
+
+impl StorageFeesBurn for TransferContent {
+    fn burn_storage_fees<Host: StorageV1>(
+        host: &mut Host,
+        payer: &impl TezlinkAccount,
+        storage_limit_remaining: &mut BigUint,
+        success: &mut TransferTarget,
+    ) -> Result<(), ApplyOperationError> {
+        let TransferTarget::ToContrat(success) = success;
+        let updates = burn_for_transfer(host, payer, storage_limit_remaining, success)?;
+        success.balance_updates = updates;
+        Ok(())
     }
 }
 
-/// Charge the source of a manager operation for the storage that
-/// each of its successful internal operations allocated.
-fn burn_internals<Host: StorageV1>(
+impl StorageFeesBurn for OriginationContent {
+    fn burn_storage_fees<Host: StorageV1>(
+        host: &mut Host,
+        payer: &impl TezlinkAccount,
+        storage_limit_remaining: &mut BigUint,
+        success: &mut OriginationSuccess,
+    ) -> Result<(), ApplyOperationError> {
+        let updates =
+            burn_for_origination(host, payer, storage_limit_remaining, success)?;
+        success.balance_updates = updates;
+        Ok(())
+    }
+}
+
+impl StorageFeesBurn for RevealContent {
+    fn burn_storage_fees<Host: StorageV1>(
+        _host: &mut Host,
+        _payer: &impl TezlinkAccount,
+        _storage_limit_remaining: &mut BigUint,
+        _success: &mut RevealSuccess,
+    ) -> Result<(), ApplyOperationError> {
+        Ok(())
+    }
+}
+
+impl StorageFeesBurn for EventContent {
+    fn burn_storage_fees<Host: StorageV1>(
+        _host: &mut Host,
+        _payer: &impl TezlinkAccount,
+        _storage_limit_remaining: &mut BigUint,
+        _success: &mut EventSuccess,
+    ) -> Result<(), ApplyOperationError> {
+        Ok(())
+    }
+}
+
+/// Charge the payer for the storage allocated by `content`, when its
+/// status is `Applied`. No-op on every other status: a non-Applied
+/// content result records work that did not allocate anything (Failed,
+/// Skipped) or that has been rolled back (BackTracked).
+pub fn burn_content_storage_fees<Host: StorageV1, M: StorageFeesBurn>(
     host: &mut Host,
     payer: &impl TezlinkAccount,
     storage_limit_remaining: &mut BigUint,
-    internals: &mut Vec<InternalOperationSum>,
+    content: &mut ContentResult<M>,
 ) -> Result<(), ApplyOperationError> {
-    let burned: Result<Vec<InternalOperationSum>, ApplyOperationError> = internals
-        .iter()
-        .cloned()
-        .map(|mut internal| {
-            match &mut internal {
-                InternalOperationSum::Transfer(inner) => {
-                    if let ContentResult::Applied(TransferTarget::ToContrat(success)) =
-                        &mut inner.result
-                    {
-                        let updates = burn_for_transfer(
-                            host,
-                            payer,
-                            storage_limit_remaining,
-                            success,
-                        )?;
-                        success.balance_updates = updates;
-                    }
-                }
-                InternalOperationSum::Origination(inner) => {
-                    if let ContentResult::Applied(success) = &mut inner.result {
-                        let updates = burn_for_origination(
-                            host,
-                            payer,
-                            storage_limit_remaining,
-                            success,
-                        )?;
-                        success.balance_updates = updates;
-                    }
-                }
-                InternalOperationSum::Event(_) => {}
-            }
-            Ok(internal)
-        })
-        .collect();
-    *internals = burned?;
-    Ok(())
+    match content {
+        ContentResult::Applied(success) => {
+            M::burn_storage_fees(host, payer, storage_limit_remaining, success)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn burn_internal_meta_storage_fees<Host: StorageV1, M: StorageFeesBurn>(
+    host: &mut Host,
+    payer: &impl TezlinkAccount,
+    storage_limit_remaining: &mut BigUint,
+    meta: &mut InternalContentWithMetadata<M>,
+) -> Result<(), ApplyOperationError> {
+    burn_content_storage_fees(host, payer, storage_limit_remaining, &mut meta.result)
+}
+
+/// Charge the payer for the storage allocated by a single internal
+/// operation, dispatching on its [`InternalOperationSum`] variant.
+pub fn burn_internal_op_storage_fees<Host: StorageV1>(
+    host: &mut Host,
+    payer: &impl TezlinkAccount,
+    storage_limit_remaining: &mut BigUint,
+    op: &mut InternalOperationSum,
+) -> Result<(), ApplyOperationError> {
+    match op {
+        InternalOperationSum::Transfer(meta) => {
+            burn_internal_meta_storage_fees(host, payer, storage_limit_remaining, meta)
+        }
+        InternalOperationSum::Origination(meta) => {
+            burn_internal_meta_storage_fees(host, payer, storage_limit_remaining, meta)
+        }
+        InternalOperationSum::Event(meta) => {
+            burn_internal_meta_storage_fees(host, payer, storage_limit_remaining, meta)
+        }
+    }
 }
 
 /// Charge the source for the storage allocated by a successful
@@ -255,6 +264,7 @@ fn burn_for_origination<Host: StorageV1>(
 mod tests {
     use super::*;
     use tezos_crypto_rs::hash::ContractKt1Hash;
+    use tezos_data_encoding::types::Narith;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_tezlink::operation::{
@@ -262,8 +272,8 @@ mod tests {
     };
     use tezos_tezlink::operation_result::{
         ApplyOperationErrors, Balance, BalanceTooLow, BalanceUpdate,
-        InternalContentWithMetadata, OperationResult, Originated, RevealSuccess,
-        TransferSuccess, UpdateOrigin,
+        InternalContentWithMetadata, OperationResult, OperationResultSum, Originated,
+        RevealSuccess, TransferSuccess, UpdateOrigin,
     };
 
     use crate::account_storage::{TezlinkImplicitAccount, TezosImplicitAccount};
@@ -301,6 +311,82 @@ mod tests {
         account.allocate(host).unwrap();
         account.set_balance(host, &balance.into()).unwrap();
         account
+    }
+
+    fn burn_manager_storage_fees<Host: StorageV1>(
+        host: &mut Host,
+        payer: &impl TezlinkAccount,
+        storage_limit: &Narith,
+        receipt: &mut OperationResultSum,
+    ) -> Result<(), ApplyOperationError> {
+        let mut storage_limit_remaining: BigUint = storage_limit.0.clone();
+        match receipt {
+            OperationResultSum::Reveal(op) => {
+                burn_content_storage_fees::<_, RevealContent>(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.result,
+                )?;
+                burn_internals(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.internal_operation_results,
+                )
+            }
+            OperationResultSum::Transfer(op) => {
+                burn_content_storage_fees::<_, TransferContent>(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.result,
+                )?;
+                burn_internals(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.internal_operation_results,
+                )
+            }
+            OperationResultSum::Origination(op) => {
+                burn_content_storage_fees::<_, OriginationContent>(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.result,
+                )?;
+                burn_internals(
+                    host,
+                    payer,
+                    &mut storage_limit_remaining,
+                    &mut op.internal_operation_results,
+                )
+            }
+        }
+    }
+
+    fn burn_internals<Host: StorageV1>(
+        host: &mut Host,
+        payer: &impl TezlinkAccount,
+        storage_limit_remaining: &mut BigUint,
+        internals: &mut Vec<InternalOperationSum>,
+    ) -> Result<(), ApplyOperationError> {
+        let burned: Result<Vec<InternalOperationSum>, ApplyOperationError> = internals
+            .iter()
+            .cloned()
+            .map(|mut internal| {
+                burn_internal_op_storage_fees(
+                    host,
+                    payer,
+                    storage_limit_remaining,
+                    &mut internal,
+                )?;
+                Ok(internal)
+            })
+            .collect();
+        *internals = burned?;
+        Ok(())
     }
 
     /// On a zero-byte input, `burn_storage_fee` returns no balance
@@ -404,8 +490,15 @@ mod tests {
             }),
             internal_operation_results: vec![],
         });
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
     }
 
@@ -422,8 +515,15 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         let burn = 10 * COST_PER_BYTES;
         assert_eq!(
@@ -463,8 +563,15 @@ mod tests {
         let mut host = MockKernelHost::default();
         let payer = init_payer(&mut host, 1_000);
         let mut receipt = applied_transfer(TransferSuccess::default());
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
         let OperationResultSum::Transfer(op) = &receipt else {
             panic!("expected Transfer receipt");
@@ -487,8 +594,15 @@ mod tests {
             result: ContentResult::Failed(ApplyOperationErrors { errors: vec![] }),
             internal_operation_results: vec![],
         });
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
     }
 
@@ -503,9 +617,15 @@ mod tests {
             paid_storage_size_diff: 10_u64.into(),
             ..Default::default()
         });
-        let err =
-            burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-                .expect_err("burn must fail when payer is insolvent");
+        let tagged = all_own(&receipt);
+        let err = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("burn must fail when payer is insolvent");
 
         assert_eq!(
             err,
@@ -545,8 +665,15 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         let burn = 4 * COST_PER_BYTES;
         assert_eq!(payer.balance(&host).unwrap(), (100_000 - burn).into());
@@ -594,8 +721,15 @@ mod tests {
         let payer = init_payer(&mut host, 1_000_000);
         let mut receipt = applied_origination(origination_success(38));
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         let variable = 38 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -643,8 +777,15 @@ mod tests {
         let payer = init_payer(&mut host, 1_000_000);
         let mut receipt = applied_origination(origination_success(0));
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),
@@ -688,9 +829,15 @@ mod tests {
         let payer = init_payer(&mut host, 10_000);
         let mut receipt = applied_origination(origination_success(38));
 
-        let err =
-            burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-                .expect_err("slot burn must fail when payer is insolvent");
+        let tagged = all_own(&receipt);
+        let err = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("slot burn must fail when payer is insolvent");
 
         assert_eq!(
             err,
@@ -744,8 +891,15 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -812,8 +966,15 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),
@@ -857,8 +1018,15 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -916,9 +1084,15 @@ mod tests {
             ..Default::default()
         });
 
-        let err =
-            burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-                .expect_err("slot burn must fail when payer is insolvent");
+        let tagged = all_own(&receipt);
+        let err = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("slot burn must fail when payer is insolvent");
 
         assert_eq!(
             err,
@@ -974,8 +1148,15 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &u64::MAX.into(), &mut receipt)
-            .unwrap();
+        let tagged = all_own(&receipt);
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &u64::MAX.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),
@@ -1032,9 +1213,15 @@ mod tests {
             ..Default::default()
         });
 
-        let trace =
-            burn_manager_storage_fees(&mut host, &payer, &9_u64.into(), &mut receipt)
-                .expect_err("burn must fail when consumed exceeds storage_limit");
+        let tagged = all_own(&receipt);
+        let trace = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &9_u64.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("burn must fail when consumed exceeds storage_limit");
 
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
         assert_eq!(
@@ -1055,11 +1242,13 @@ mod tests {
         let payer = init_payer(&mut host, 10_000_000);
         let mut receipt = applied_origination(origination_success(38));
 
+        let tagged = all_own(&receipt);
         let trace = burn_manager_storage_fees(
             &mut host,
             &payer,
             &(38_u64 + ORIGINATION_SIZE - 1).into(),
             &mut receipt,
+            &tagged,
         )
         .expect_err("slot burn must fail when budget cannot cover both burns");
 
@@ -1095,9 +1284,15 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        let trace =
-            burn_manager_storage_fees(&mut host, &payer, &8_u64.into(), &mut receipt)
-                .expect_err("internal burn must overshoot the shared budget");
+        let tagged = all_own(&receipt);
+        let trace = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &8_u64.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("internal burn must overshoot the shared budget");
 
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
     }
@@ -1140,9 +1335,15 @@ mod tests {
         // and internal 1 needs 257.
         let storage_limit = (2 * ORIGINATION_SIZE - 1).into();
 
-        let trace =
-            burn_manager_storage_fees(&mut host, &payer, &storage_limit, &mut receipt)
-                .expect_err("second internal must overshoot the shared budget");
+        let tagged = all_own(&receipt);
+        let trace = burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &storage_limit,
+            &mut receipt,
+            &tagged,
+        )
+        .expect_err("second internal must overshoot the shared budget");
 
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
 
@@ -1210,5 +1411,116 @@ mod tests {
         )
         .expect_err("any positive burn against a zero remainder must fail");
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
+    }
+
+    /// When an internal op is tagged `Crac`, the burn pass leaves it
+    /// untouched: no `balance_updates` are appended on the internal
+    /// op, and its `paid_storage_size_diff` does not consume the
+    /// shared `storage_limit`. An `Own` entry sitting next to it is
+    /// burned as usual. The vec order is preserved.
+    #[test]
+    fn burn_internals_skips_crac_tagged_entries() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 100_000);
+
+        let own_internal = InternalOperationSum::Transfer(InternalContentWithMetadata {
+            sender: payer.contract(),
+            nonce: 0,
+            content: TransferContent {
+                amount: 0_u64.into(),
+                destination: payer.contract(),
+                parameters: Parameters::default(),
+            },
+            result: ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                paid_storage_size_diff: 4_u64.into(),
+                ..Default::default()
+            })),
+        });
+        let crac_internal = InternalOperationSum::Transfer(InternalContentWithMetadata {
+            sender: payer.contract(),
+            nonce: 1,
+            content: TransferContent {
+                amount: 0_u64.into(),
+                destination: payer.contract(),
+                parameters: Parameters::default(),
+            },
+            result: ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                // Non-zero diff is the worst case: a buggy burn would
+                // try to charge 7 bytes and consume from the budget.
+                paid_storage_size_diff: 7_u64.into(),
+                ..Default::default()
+            })),
+        });
+        let tagged = vec![
+            TaggedInternalOp {
+                op: own_internal.clone(),
+                origin: InternalOpOrigin::Own,
+            },
+            TaggedInternalOp {
+                op: crac_internal.clone(),
+                origin: InternalOpOrigin::Crac,
+            },
+        ];
+        let mut receipt = OperationResultSum::Transfer(OperationResult {
+            balance_updates: vec![],
+            result: ContentResult::Applied(TransferTarget::ToContrat(
+                TransferSuccess::default(),
+            )),
+            internal_operation_results: vec![own_internal, crac_internal],
+        });
+
+        // Storage limit deliberately tight: 4 bytes is just enough for
+        // the Own internal alone. A buggy burn that also charged the
+        // Crac internal (7 bytes) would overshoot and return an error.
+        burn_manager_storage_fees(
+            &mut host,
+            &payer,
+            &4_u64.into(),
+            &mut receipt,
+            &tagged,
+        )
+        .expect("Own internal must be burned, Crac internal must be skipped");
+
+        // (a) The Own internal got its `Debited / Credited(StorageFees)`
+        // pair, charging 4 × COST_PER_BYTES against the payer's balance.
+        let own_burn = 4 * COST_PER_BYTES;
+        assert_eq!(payer.balance(&host).unwrap(), (100_000 - own_burn).into());
+
+        let OperationResultSum::Transfer(op) = &receipt else {
+            panic!("expected Transfer receipt");
+        };
+        assert_eq!(op.internal_operation_results.len(), 2);
+
+        // (b) The Crac internal is intact: its body's balance_updates
+        // are empty and its position in the vec is unchanged.
+        let InternalOperationSum::Transfer(own_after) = &op.internal_operation_results[0]
+        else {
+            panic!("expected Own internal at index 0");
+        };
+        let ContentResult::Applied(TransferTarget::ToContrat(own_success)) =
+            &own_after.result
+        else {
+            panic!("expected Applied Own");
+        };
+        assert_eq!(own_success.balance_updates.len(), 2);
+
+        let InternalOperationSum::Transfer(crac_after) =
+            &op.internal_operation_results[1]
+        else {
+            panic!("expected Crac internal at index 1");
+        };
+        let ContentResult::Applied(TransferTarget::ToContrat(crac_success)) =
+            &crac_after.result
+        else {
+            panic!("expected Applied Crac");
+        };
+        assert!(
+            crac_success.balance_updates.is_empty(),
+            "Crac internal must not have storage-fee balance_updates"
+        );
+
+        // (c) The vec order is preserved (Own first, Crac second).
+        assert_eq!(own_after.nonce, 0);
+        assert_eq!(crac_after.nonce, 1);
     }
 }
