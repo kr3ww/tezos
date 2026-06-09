@@ -1698,6 +1698,48 @@ Proof.
       rewrite Htick in Hsome. discriminate.
 Qed.
 
+(* [tick] rewrites only the credit field (both [credit_increment] and the
+   winner deduction are [map]s that preserve [d_id]/[d_stake] positionally),
+   so [state_at_step] preserves the stake list pointwise, exactly like
+   [state_at_step_preserves_d_ids]. *)
+Lemma state_at_step_preserves_d_stakes :
+  forall n st,
+  wf_state st ->
+  map d_stake (state_at_step n st) = map d_stake st.
+Proof.
+  induction n as [|k IH]; intros st Hwf.
+  - reflexivity.
+  - cbn [state_at_step].
+    destruct (tick st) as [[w st']|] eqn:Htick.
+    + assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+      rewrite (IH _ Hwf'). eapply tick_preserves_d_stakes; exact Htick.
+    + exfalso. destruct (tick_some_on_wf _ Hwf) as [w' [st'' Hsome]].
+      rewrite Htick in Hsome. discriminate.
+Qed.
+
+(* Two states with the same id list, the same stake list, and all-zero
+   credits are equal.  A [delegate] is fully determined by [(id, stake,
+   credit)], so pointwise agreement on the three projections forces list
+   equality. *)
+Lemma state_eq_of_components : forall xs ys,
+  map d_id xs = map d_id ys ->
+  map d_stake xs = map d_stake ys ->
+  Forall (fun d => d_credit d = 0) xs ->
+  Forall (fun d => d_credit d = 0) ys ->
+  xs = ys.
+Proof.
+  induction xs as [|a xs IH]; intros ys Hid Hst Hxs Hys.
+  - destruct ys as [|b ys]; [reflexivity | cbn in Hid; discriminate].
+  - destruct ys as [|b ys]; [cbn in Hid; discriminate|].
+    cbn in Hid, Hst.
+    injection Hid as Hid_hd Hid_tl. injection Hst as Hst_hd Hst_tl.
+    pose proof (Forall_inv Hxs) as Hca. pose proof (Forall_inv_tail Hxs) as Hxs'.
+    pose proof (Forall_inv Hys) as Hcb. pose proof (Forall_inv_tail Hys) as Hys'.
+    f_equal.
+    + destruct a as [ai asx ac], b as [bi bsx bc]; cbn in *; subst; reflexivity.
+    + apply IH; assumption.
+Qed.
+
 (* With [NoDup (map d_id st)], [find] by id returns the unique match. *)
 Lemma find_d_id_some : forall st i d,
   NoDup (map d_id st) ->
@@ -2374,6 +2416,68 @@ Proof.
     by (destruct st_entry; [inversion Hd_e_in | cbn; lia]).
   destruct Hwf as [_ [_ HS_pos]].
   apply Z.abs_le; split; nia.
+Qed.
+
+(* === Orbit closure: the state literally returns to the clean entry ===
+   AXIOM-FREE.
+
+   [orbit_periodic_at_total_stake] / [orbit_periodic_at_reduced_period]
+   establish that every credit returns to 0 at the period.  Because [tick]
+   only ever rewrites credits ([state_at_step] preserves [d_id]/[d_stake]
+   pointwise), "all credits 0" on a clean entry is enough to recover the
+   ENTIRE state: [state_at_step P st_entry = st_entry] as a list equality,
+   not merely credit-wise.  This is F-05's strongest empirical form
+   (`state_at_step order P st_entry = st_entry`).  Generic reduction first,
+   then the two period instances. *)
+Lemma orbit_returns_of_credits_zero :
+  forall n st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  (forall i, In i (map d_id st_entry) ->
+     lookup_credit (state_at_step n st_entry) i = 0) ->
+  state_at_step n st_entry = st_entry.
+Proof.
+  intros n st_entry Hentry Hclean Hzero.
+  pose proof (is_valid_cycle_entry_wf _ Hentry) as Hwf.
+  assert (Hwf_n : wf_state (state_at_step n st_entry))
+    by (apply state_at_step_preserves_wf; auto).
+  apply state_eq_of_components.
+  - apply state_at_step_preserves_d_ids; auto.
+  - apply state_at_step_preserves_d_stakes; auto.
+  - apply Forall_forall. intros d Hd.
+    assert (Hid_in : In (d_id d) (map d_id st_entry)).
+    { rewrite <- (state_at_step_preserves_d_ids n st_entry Hwf).
+      apply in_map; auto. }
+    pose proof (Hzero (d_id d) Hid_in) as Hz.
+    rewrite (lookup_credit_eq _ _ _ Hwf_n Hd eq_refl) in Hz. exact Hz.
+  - apply Forall_forall. intros d Hd. apply Hclean; auto.
+Qed.
+
+(* F-05 (literal form, period P = total_stake): from a clean valid entry the
+   SWRR state is exactly periodic — [state_at_step S0 st_entry = st_entry]. *)
+Theorem orbit_returns_to_entry :
+  forall st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  state_at_step (Z.to_nat (total_stake st_entry)) st_entry = st_entry.
+Proof.
+  intros st_entry Hentry Hclean.
+  apply orbit_returns_of_credits_zero; auto.
+  apply orbit_periodic_at_total_stake; auto.
+Qed.
+
+(* The sharper instance at the reduced period R = S0 / gcd(stakes); since
+   R | S0 this strengthens [orbit_returns_to_entry] (the state already
+   returns after R ≤ S0 ticks). *)
+Theorem orbit_returns_to_entry_reduced :
+  forall st_entry,
+  is_valid_cycle_entry st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  state_at_step (Z.to_nat (reduced_period st_entry)) st_entry = st_entry.
+Proof.
+  intros st_entry Hentry Hclean.
+  apply orbit_returns_of_credits_zero; auto.
+  apply orbit_periodic_at_reduced_period; auto.
 Qed.
 
 End SWRRSpec.

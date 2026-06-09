@@ -13,6 +13,57 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**✅ M1e — Monolith-native long runner LANDED (2026-06-09).**
+`test/bakeoff/swrr_monolith_native.ml` drives the SAME family grammar + oracles
+under Monolith (coverage-guided under AFL; random otherwise), pushing the
+eq-class count to plateau and surfacing any oracle violation as a divergence.
+Pure model layer (no proto). 12s random-mode smoke: 2775 scenarios, **0
+divergences, 274 eq-classes** (> the QCheck2 quick tier's 207 — Monolith
+explores more of the entry-config space). `cfg_for`/`entry_of_shape` factored
+into `Swrr_generators` so both harnesses share scenario assembly. **Remaining
+M1: only M1f (model-vs-proto differential, one representative per eq-class)** —
+the proto-coupled piece; QCheck2 quick + Monolith long are both done.
+
+**✅ M1a–d — QCheck2 PBT layer LANDED (2026-06-09, M1 of the maximal plan).**
+The locked CMBT component SWRR lacked (a property-based-testing layer) now
+exists, in its CI-fast QCheck2 tier.  Built around SWRR's real variety axis —
+the static cycle ENTRY (stake vector + credits + D + tie-break), not operation
+sequences — per the recorded design.  New files: `test_helpers/coverage_probe.ml`
+(REFINED to the entry-config eq-class tuple — mandate-first artifact),
+`test_helpers/swrr_generators.ml` (a GRAMMAR of stake-shape families: the F-02
+geometric-cluster + F-03 one-larger shapes uniform sampling provably misses,
+plus near-/over-cap, varied-gcd, power-law, all-distinct, uniform baseline;
+clean + carried regimes), `test_helpers/swrr_oracles.ml` (proven-invariant
+oracles — credit bound, P4, P1/P3 discrepancy, exact-period return-to-entry —
+plus metamorphic — scale / list-perm / tie-break-order invariance, determinism;
+all on the certified extraction, SCREEN-FIDELITY), `test/swrr_pbt.ml` (QCheck2
+harness, Alcotest-integrated).  Run: 3000 random + 6000 deterministic scenarios,
+**0 oracle violations, 0 skips, 207 entry-config eq-classes covered**.  Conformance
+still 20/20.  **Remaining M1: the Monolith-native long runner (coverage-guided)
++ the model-vs-proto differential one-per-eq-class (M1e/M1f)** — they remain the
+sole open `/formal-check` Check 6 item; the QCheck2 quick half is done.  Next:
+M2 (dual-axis BENCHMARKS from the eq-class count) once the long runner lands.
+
+**✅ F-05 CLOSED — covered-by-theorem (2026-06-09, M4 of the maximal plan).**
+The cycle-level periodicity observation (period `P = total_stake`) is now
+proven axiom-free in its LITERAL strongest form.  `tick` rewrites only the
+credit field (`credit_increment` + winner deduction are both `map`s that
+preserve `d_id`/`d_stake` positionally), so all-credits-0 + a clean entry
+recovers the ENTIRE state — not just credits.  Three new results in
+`theories/SwrrSpec.v` (all "Closed under the global context", 0 admits):
+`state_at_step_preserves_d_stakes`, `state_eq_of_components` (generic
+list-equality from id+stake+zero-credit agreement), and the helper
+`orbit_returns_of_credits_zero` ⟹ **`orbit_returns_to_entry`**
+(`state_at_step S0 st_entry = st_entry`) + **`orbit_returns_to_entry_reduced`**
+(sharper, at `R = S0/gcd`).  These join the existing
+`orbit_periodic_at_total_stake` / `orbit_periodic_at_reduced_period` (credits
+→ 0) and `selected_count_exact_over_period` (exact win counts) — together they
+discharge BOTH of F-05's empirical forms.  The two old closure-candidate paths
+(stride-INV port; periodicity → strict credit bound) are MOOT post-F-02-
+RESOLVED-NEGATIVE.  Build GREEN, conformance 20/20.  No new proof was needed
+for the periodicity FACT — only the full-state-equality strengthening.  See
+`findings/DIVERGENCE_FINDINGS.md` §F-05.
+
 **✅ F-03 / P3 RESOLVED-NEGATIVE (2026-06-08) — branch (b).** Verify-before-proving
 confirmed on the certified extraction AND the real `Swrr_sampler` (0 recon
 mismatches): **a delegate CAN win twice in a row, mid-period, with `s_i` far below
@@ -480,7 +531,7 @@ Assumptions the conformance chain rests on:
   bound", Rocq `max_stake_third_bound`): `3 · stake_i ≤ total_stake` for every
   delegate `i`.  Aligns with Tenderbake's per-party BFT bound (no single party
   ≥ 1/3); mainnet satisfies it (top baker ~10% of `S0`).
-### Final results state (2026-06-08)
+### Final results state (2026-06-09)
 
 - **Headline is FULLY AXIOM-FREE, with ZERO research-grade Section
   Hypotheses.** `Print Assumptions` = "Closed under the global context" for
@@ -518,6 +569,17 @@ Assumptions the conformance chain rests on:
   delivered by the separate SSSA post-processor (not deployed). P3 was reframed
   to the axiom-free `selection_discrepancy_bound`. Detail:
   `findings/DIVERGENCE_FINDINGS.md` §F-03.
+
+- **F-05 (cycle-level periodicity at `P = total_stake`) — CLOSED,
+  covered-by-theorem (2026-06-09).** From a clean valid entry the SWRR state
+  is exactly periodic: `state_at_step S0 st_entry = st_entry` as a full list
+  equality (`orbit_returns_to_entry`), sharper at the orbit period `R =
+  S0/gcd` (`orbit_returns_to_entry_reduced`); credits return to 0
+  (`orbit_periodic_at_{total_stake,reduced_period}`) and each delegate is
+  selected exactly `s_d/gcd` times over `R` (`selected_count_exact_over_period`,
+  deviation 0). All axiom-free. The old ambition of deriving a strict credit
+  bound from periodicity is MOOT (F-02 RESOLVED-NEGATIVE). Detail:
+  `findings/DIVERGENCE_FINDINGS.md` §F-05.
 
 - The chronicle of how F-02/F-03 were reached (the cont.-by-cont. record,
   counterexample witnesses, the deleted theories) lives in the History archive
@@ -720,16 +782,19 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
       where empirical ties occur, characterise the tie-break
       mismatch surface, then wire the proto's stateful tie-break
       into a model-side oracle so round-trip survives.
-- **Monolith-native generator + bake-off** — NOT yet built (Phase-6 future
-  item; no SWRR-native generator/runner exists — see FILES.md §Scripts).
-  This is the sole open `/formal-check` item (Check 6 `pending`, last audit
-  cont. 90 2026-06-01); it is a planned deliverable, not drift, and is not
-  lock-blocking under CONFORMANCE_POLICY v3.  When built: a QCheck2 +
-  Monolith-native generator driving `SwrrModel.tick`/`precompute_cycle`
-  (never a reimpl — `/formal-check` Check 9 / SCREEN-FIDELITY), covering the
-  Tier 1–3 rows of `findings/UNCOVERED_EDGE_CASES.md`, with the dual-axis
-  (eq-classes, source-cov%) results recorded in `report/BENCHMARKS.md` and the
-  §Last bake-off block below populated.
+- **PBT layer (QCheck2 quick + Monolith-native long) + bake-off** — **QCheck2
+  quick tier DONE (2026-06-09, M1a–d)**: `test/swrr_pbt.ml` drives
+  `SwrrModel.tick`/`precompute_cycle` (never a reimpl — `/formal-check` Check 9 /
+  SCREEN-FIDELITY) via a stake-shape-family grammar against proven-invariant +
+  metamorphic oracles; 207 entry-config eq-classes, 0 violations.  **Still open
+  (M1e/M1f): the Monolith-native COVERAGE-GUIDED long runner** (push the eq-class
+  count to plateau, esp. into the adversarial cluster/ladder regimes) **and the
+  model-vs-proto differential** (one representative per eq-class through the real
+  `Swrr_sampler`, reusing `swrr_proto_probe` scaffolding).  This remains the sole
+  open `/formal-check` Check 6 item (was `pending`; now half-built) — a planned
+  deliverable, not drift, not lock-blocking under CONFORMANCE_POLICY v3.  Then M2
+  records the dual-axis (eq-classes, source-cov%) table in `report/BENCHMARKS.md`
+  and populates the §Last bake-off block below.
 - **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7) —
   **FULLY SETTLED 2026-05-26 cont. 65**.  Scaffolded + first pass DONE
   cont. 63; lens-1 re-rating DONE cont. 64; F-09 closure + LaTeX-style

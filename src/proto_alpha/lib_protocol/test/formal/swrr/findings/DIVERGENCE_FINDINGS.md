@@ -10,12 +10,13 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 | Status | Count |
 |---|---|
 | Closed (atomic) | 2 |
-| Closed (verified — no action) | 0 |
+| Closed (covered-by-theorem) | 1 |
+| Resolved-negative (property false → reframed) | 2 |
 | Triaged (terminal — INFO with documented rationale) | 1 |
 | Deferred-with-rationale (terminal — closure prerequisite cited) | 1 |
 | Out-of-scope | 0 |
-| Open (research Hypothesis — empirically validated) | 2 |
-| Open (structural observation) | 1 |
+| Open (research Hypothesis — empirically validated) | 0 |
+| Open (structural observation) | 0 |
 | Open (proto-side lens-3 abstraction-boundary, INFO) | 0 |
 | Ruled-out route (recorded for future sessions) | 1 |
 | Refuted candidate (recorded, not adopted) | 2 |
@@ -24,10 +25,15 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 Closed-atomic: F-01 (`no_duplicate_stakes` distinct-stake precondition,
 2026-05-22 cont. 41), F-09 (migration bridge — `SWRRSpec.tex §Scope`
 activation-boundary bullet, 2026-05-26 cont. 65).
-Open Hypotheses: F-02 (`at_most_one_near2S0_inv`, single-state on valid
-entries — 2026-05-27 rewrite; the retired pre-rewrite uniform-D form was
-`credit_bound`), F-03 (`no_consecutive_repeats`).  Both in `SwrrSpec.v`.
-Open structural observation: F-05 (cycle-level periodicity at `P = total_stake`).
+Resolved-negative (property false → reframed; framework deleted from
+`SwrrSpec.v`): F-02 (`c < 2·S0` FALSE under `max_stake_third` — clean-entry
+CE `2.045·S0`; reframed to the unconditional `(−S0, (D−1)·S0]` ceiling +
+exact-period fairness, 2026-06-08 cont. 104), F-03 (`no_consecutive_repeats`
+/ `s_i ≥ S/3` FALSE — consecutive wins reachable below the cap; reframed to
+the axiom-free `selection_discrepancy_bound`, 2026-06-08 cont., F-03 branch (b)).
+Closed (covered-by-theorem): F-05 (cycle-level periodicity at `P = total_stake`
+— proven axiom-free by `orbit_periodic_at_total_stake` /
+`orbit_periodic_at_reduced_period` / `orbit_returns_to_entry`, 2026-06-09).
 Triaged: F-07 (cache layer at index 4 — performance-transparent at
 protocol-state level; INFO; track-and-watch).
 Deferred-with-rationale: F-08 (mid-protocol flag-toggle credit
@@ -37,11 +43,13 @@ Ruled-out route: F-06 (cycle-periodicity as a discharge surface for
 `at_most_zero_case_T_globally`).
 
 **Phase 7 lens-3-walk phase: FULLY SETTLED 2026-05-26 cont. 65.**
-All lens-3 findings (F-07, F-08, F-09) in terminal state.  Remaining
-open audit-surface is the research-grade Hypothesis cohort (F-02, F-03 —
-Section Hypotheses in `SwrrSpec.v`) plus the F-05 structural observation
-(cycle-level periodicity at `P = total_stake`; its Hypothesis form was retired
-cont. 44), tracked as long-running open problems with empirical validation.
+All lens-3 findings (F-07, F-08, F-09) in terminal state.  The former
+research-grade cohort is now fully discharged: F-02 and F-03 are
+RESOLVED-NEGATIVE (both properties FALSE; reframed and the dead frameworks
+deleted from `SwrrSpec.v`), and the F-05 structural observation
+(cycle-level periodicity at `P = total_stake`) is CLOSED covered-by-theorem
+(2026-06-09; see §F-05).  No open research-grade audit surface remains;
+F-07/F-08 stay terminal (INFO, track-and-watch / deferred-with-rationale).
 
 ## Coverage taxonomy
 
@@ -1047,7 +1055,36 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
   baseline alert rate is zero under current mainnet stake
   distribution.
 
-### F-05 — Cycle-level periodicity at P = total_stake (open structural observation)
+### F-05 — Cycle-level periodicity at P = total_stake — CLOSED (covered-by-theorem)
+
+> ✅ **CLOSED — covered-by-theorem (2026-06-09).** The periodicity FACT is
+> proven axiom-free in `theories/SwrrSpec.v`:
+> - `orbit_periodic_at_total_stake` — from a clean valid entry, every credit
+>   returns to 0 after `S0 = total_stake` ticks;
+> - `orbit_periodic_at_reduced_period` — the sharper instance at the orbit
+>   period `R = S0/gcd(stakes)` (with `R | S0`);
+> - `selected_count_exact_over_period` — each delegate is selected EXACTLY
+>   `s_d/gcd` times over `R` (deviation 0 — the win-count form);
+> - `orbit_returns_to_entry` / `orbit_returns_to_entry_reduced` (added
+>   2026-06-09) — the LITERAL strongest form `state_at_step P st_entry =
+>   st_entry` as a full LIST equality (not merely credit-wise), at `P = S0`
+>   and at `P = R`. Provable because `tick` rewrites only the credit field
+>   (`credit_increment` and the winner deduction are both `map`s that
+>   preserve `d_id`/`d_stake` positionally), so all-credits-0 + a clean entry
+>   recovers the entire state.
+>
+> All "Closed under the global context"; 0 admits. This matches F-05's exact
+> empirical statement below (`state_at_step order S0 st_entry = st_entry` and
+> "every delegate wins exactly `s_d` times in `S0` ticks").
+>
+> The two "closure-candidate paths" recorded below (stride-INV port;
+> periodicity-proof to derive a NEW *credit* bound) are now **MOOT**: they
+> aimed to use periodicity to recover a strict `|c_d| < S0` / `< 2·S0` credit
+> bound, but F-02 is RESOLVED-NEGATIVE (no such constant bound exists; the
+> shipped ceiling is the unconditional `(−S0, (D−1)·S0]`). Periodicity is
+> valuable on its own (it IS the exact-period fairness guarantee), not as a
+> route to the abandoned credit bound. The material below is retained as the
+> historical record of how the property was reached.
 
 - **Module**: SWRR `tick` / `state_at_step` dynamics; observation, not
   yet formally stated as a Rocq theorem.  Discovered 2026-05-23 while
@@ -1107,8 +1144,13 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
   but the absolute single-client lag is explicitly `O(n_c)`, not
   strict.  No prior Coq / Lean / Isabelle / F* formalization of
   stride scheduling has been found; SWRR would be the first.
-- **Status**: **open structural observation** with two formal
-  closure-candidate paths, both research-grade:
+- **Status**: **CLOSED — covered-by-theorem (2026-06-09)** by
+  `orbit_periodic_at_total_stake` / `orbit_periodic_at_reduced_period` /
+  `selected_count_exact_over_period` / `orbit_returns_to_entry`(`_reduced`),
+  all axiom-free.  See the closure banner at the top of this §F-05.  The two
+  formal closure-candidate paths recorded below are now MOOT (they targeted
+  the abandoned strict credit bound; F-02 RESOLVED-NEGATIVE) and are retained
+  as historical record:
 
   1. **Stride-INV port (~50–70%, ~3–4 sessions)**: in SWRR
      coordinates the Waldspurger pairwise invariant becomes

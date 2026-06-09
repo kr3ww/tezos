@@ -1,0 +1,12 @@
+; =========================================================================
+; SWRR PBT bake-off — the Monolith-native LONG tier of the locked PBT stack
+; (QCheck2 quick lives at ../swrr_pbt.ml).  Coverage-guided (AFL-aware) input
+; generation over the same stake-shape-family grammar + oracles; pushes the
+; entry-config eq-class count to plateau.  Pure model layer (no proto link):
+; drives ONLY the certified extraction SwrrModel via swrr_test_helpers
+; (SCREEN-FIDELITY — never a reimplemented tick).
+; =========================================================================
+(executable
+ (name swrr_monolith_native)
+ (modules swrr_monolith_native)
+ (libraries swrr_test_helpers swrr_model zarith monolith unix))

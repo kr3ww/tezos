@@ -57,3 +57,15 @@
  (name swrr_p3_screen)
  (modules swrr_p3_screen)
  (libraries swrr_model zarith))
+
+; M1 — QCheck2 "quick" PBT layer.  Drives the certified extraction
+; [SwrrModel] via a grammar of stake-shape families (swrr_test_helpers:
+; Swrr_generators), checks the proven-invariant + metamorphic oracles
+; (Swrr_oracles), and records entry-config eq-class coverage (Coverage_probe).
+; Pure model layer — no proto link (fast); the model-vs-proto differential is
+; a separate stanza (M1f).  SCREEN-FIDELITY: never a reimplemented tick.
+(executable
+ (name swrr_pbt)
+ (modules swrr_pbt)
+ (libraries swrr_test_helpers swrr_model zarith qcheck-core qcheck-alcotest
+   alcotest))

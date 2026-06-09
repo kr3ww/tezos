@@ -29,11 +29,17 @@ swrr/
 │   ├── SwrrModel.ml                # hand-written OCaml facade over extracted model
 │   └── dune
 ├── test_helpers/
-│   ├── coverage_probe.ml           # 7-dim eq-class probe (MANDATORY first artifact)
+│   ├── coverage_probe.ml           # entry-config eq-class probe (MANDATORY first artifact)
+│   ├── swrr_generators.ml          # M1b — grammar of stake-shape families (pure)
+│   ├── swrr_oracles.ml             # M1c — proven-invariant + metamorphic oracles
 │   ├── swrr_machine.ml             # SymbolicMachine + ValidationMachine wrapper
 │   └── dune
 ├── test/
 │   ├── dune
+│   ├── swrr_pbt.ml                 # M1d — QCheck2 quick PBT harness (Alcotest)
+│   ├── bakeoff/                    # M1e — Monolith-native long runner
+│   │   ├── dune
+│   │   └── swrr_monolith_native.ml
 │   └── test_swrr_proto_conformance.ml   # Alcotest skeleton hitting Block.alpha_context
 ├── experiments/                    # (cont. 75) QUARANTINED — reimpl screens removed
 │   └── a2_sweep/                   # only QUARANTINE.md remains; triage moved to test/swrr_proto_probe.ml
@@ -81,8 +87,12 @@ findings/DIVERGENCE_FINDINGS.md; all are recoverable from git history.
 
 | File | Lines | Purpose |
 |---|---|---|
-| `test_helpers/coverage_probe.ml` | 181 | 7-dim eq-class probe (delegate_count, round, stake_distribution_shape, prior_credit_bucket, selection_event, tie_present, cycle_offset) |
+| `test_helpers/coverage_probe.ml` | ~290 | M1a — entry-config eq-class probe (d_bucket, stake_shape_family, max_stake_fraction_bucket, cap_satisfied?, period_class [R=S0 vs R<S0], entry_credit_regime [clean\|carried], n_distinct_stakes_bucket).  Refined from the stale conformance-era 7-dim tuple. |
+| `test_helpers/swrr_generators.ml` | ~150 | M1b — pure GRAMMAR of stake-shape families (homogeneous, one-larger-among-equals, geometric clusters, power-law, all-distinct, near-cap, over-cap, varied-gcd, uniform baseline) + carried-credit (`carry_ticks`).  QCheck-free so it feeds both QCheck2 + Monolith. |
+| `test_helpers/swrr_oracles.ml` | ~300 | M1c — proven-invariant oracles (credit bound, P4 conservation, P1/P3 discrepancy, exact-period return-to-entry) + metamorphic oracles (scale invariance, list-permutation invariance, tie-break-order invariance, determinism); all drive `SwrrModel.tick`/`precompute_cycle` (SCREEN-FIDELITY). |
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
+| `test/swrr_pbt.ml` | ~180 | M1d — QCheck2 "quick" PBT harness: family-grammar generators × oracles, 3000 random + 6000 deterministic scenarios, Alcotest-integrated (`QCheck_alcotest`).  Records entry-config eq-class coverage (207 classes; 0 oracle violations).  Pure model layer (no proto link). |
+| `test/bakeoff/swrr_monolith_native.ml` | ~140 | M1e — Monolith-native LONG runner: same family grammar + oracles under Monolith (coverage-guided/AFL or random), pushing eq-class count to plateau, oracle violation ⇒ divergence.  12s random smoke: 2775 scenarios, 0 divergences, 274 eq-classes.  Emits the apparatus BENCHMARKS JSON line.  Pure model (no proto). |
 | `test/test_swrr_proto_conformance.ml` | 3973 | Phase 6.1–6.18 conformance harness: TC_S1 pure model + TC_C1 v0/v1/v2/v3 (3-delegate shape / single-cycle round-trip / multi-cycle via init_first_cycles / production-path carry across cycle boundary) + TC_C3 singleton (Tier-1) + TC_C4 feature flag (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model (Tier-3, 3 sub-scenarios) + TC_C9 equal-stakes tie-break (Tier-3, P1 tie-break-invariant) + TC_C10a cycle-transition drop half (Tier-2 row 1, two-phase bake + model round-trip across deactivation boundary) + TC_C10b cycle-transition new-delegate half (Tier-2 row 1, mid-chain Register_as_delegate + stake + model round-trip on cycle 3 with D'=4) + TC_C11 high-credit-winner deactivation (Tier-2 row 2, baking-driven natural inactivity → Def 3.6 + P1 cycle m+1) + TC_C12 mid-cycle stake snapshot drift (Tier-2 row 3, composition-boundary negative test via Op.transaction between bootstrap delegates within cycle 0) + TC_C13 Tier-4 row 3 alternating deactivate/reactivate (one round of [active → deact₁ → react₁ → deact₂ → react₂] with bake-driven natural inactivity + Op.delegation self-delegate reactivation; F-02 + ratio probed at 5 cycle boundaries; GLOBAL_MAX ratio 0.500 at D=2 deactivation phase) + TC_F02b intra-cycle F-02 pure-model check + ratio instrumentation (Lemma 3.1 empirical validation at the model layer at every intra-cycle post-tick state, 5 scenarios × 10 cycles × 12 ticks = 600 checks, max ratio 0.750 = (D−1)/D on equal-stakes D=4) + TC_F02 proto-side F-02 credit-bound boundary check (Lemma 3.1 empirical validation at the proto layer across 11 cycle boundaries).  All Tier-1 closed; all 3 Tier-2 closed (row 1 carry+drop+new via TC_C1 v3 / TC_C10a / TC_C10b, row 2 via TC_C11, row 3 via TC_C12); all 6 Tier-3 closed; **Tier-4 1/3 closed (row 3 alt-deact-reactivate via TC_C13)**.  F-02 (research-grade Section Hypothesis in SwrrSpec.v + DeltaInv.v) now empirically validated at BOTH model and proto layers across 11.6M+ scenarios + 11 proto cycle boundaries + 600 intra-cycle model post-tick states + 5 under-perturbation proto cycle boundaries; the previously implicit model→proto transfer (via TC_C1 v1/v2/v3 + TC_C10a/b conformance) is now also directly tested at cycle-boundary, intra-cycle, and under-perturbation granularity.  CMBT chain item 4 GREEN. |
 
 ## Experiments (`experiments/a2_sweep/`) — QUARANTINED (cont. 75)
