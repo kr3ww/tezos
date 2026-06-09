@@ -1,6 +1,6 @@
 # nac-creusot-amount-spike — findings
 
-**Status: Proved (59 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (64 files) ✔ — no admits, no `#[trusted]`.**
 
 The M1 value layer of the NAC Creusot spec (tezos-x `docs/nac-creusot-spec.md`
 § 4.1): a proof-friendly rewrite of `format_tez_amount` / `parse_tez_amount`
@@ -24,12 +24,15 @@ against a logic denotation, up to the three NAC-VAL theorems.
   `amount`** in `10^-decimals` units.
 - `parse_tez_amount` (first-dot split, full-part digit validation **before**
   truncation, ADR L2-1004 truncation, right-pad, checked assembly):
-  `Some(v)` ⟹ `v` = the denotation `tez_den`; `None` ⟹ the input is not
-  parseable (malformed, non-digits, or denotation > u128::MAX). This pins
-  the accepted grammar (NAC-VAL-4): no whitespace, sign, exponent, or
-  second dot can ever be accepted without a proof failure.
+  **two-sided characterization** — `Some(v)` ⟺ the input is parseable, and
+  then `v` = the denotation `tez_den`; `None` ⟺ not parseable (malformed,
+  non-digits, or denotation > u128::MAX). This pins the accepted grammar
+  (NAC-VAL-4) in both directions: rejecting a valid amount *and* accepting
+  whitespace/sign/exponent/second-dot are machine-obligation failures.
+  *(The `Some ⟹ parseable` direction was added by the 2026-06-10 fidelity
+  audit — the first version proved only value-correctness on `Some`.)*
 
-### Stage C — the NAC-VAL theorems
+### Stage C/D — the NAC-VAL theorems (inner pair, then prod wrappers)
 - **`theorem_tez_roundtrip`** (NAC-VAL-1 at d=6, NAC-VAL-2 at d=18):
   `parse(format(amount, d), d) = Some(amount)` — no value distortion
   through the `X-Tezos-Amount` header at either runtime's precision.
@@ -39,6 +42,17 @@ against a logic denotation, up to the three NAC-VAL theorems.
   destroyed per crossing, none created. Core lemma: digit truncation **is**
   Euclidean division (`lemma_trunc_is_div`, lifted to denotations by
   `lemma_den_scale`).
+- **Spec-exact wrapper theorems** (2026-06-10 audit, stage D): the spec's
+  NAC-VAL-1/3 are stated over the production wrappers `format_tez_from_mutez`
+  / `parse_tez_to_mutez` (`headers.rs:126-158`), whose one semantic addition
+  is the **u64 cap** ("TEZ amount too large for mutez"). The wrappers are now
+  modeled and the theorems restated at the exact spec shape:
+  `theorem_mutez_roundtrip_exact`
+  (`∀ m: u64. parse_to_mutez(format_from_mutez(m)) = Some(m)`) and
+  `theorem_no_mint_to_mutez_exact`
+  (`⌊w/10¹²⌋ ≤ u64::MAX ⟹ parse_to_mutez(format_from_wei(w)) = Some(⌊w/10¹²⌋)`).
+  Not modeled (no semantics): the wrappers' error-message mapping, and
+  `parse_tez_to_wei` (pure pass-through).
 
 ## Fidelity ledger (model → prod deltas)
 

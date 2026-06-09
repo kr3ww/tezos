@@ -836,7 +836,7 @@ pub fn format_tez_amount(amount: u128, decimals: usize) -> Vec<u8> {
 #[check(terminates)]
 #[requires(decimals@ == 6 || decimals@ == 18)]
 #[ensures(forall<i: Int> dot_split_at(s@, i) ==> match result {
-    Some(v) => v@ == tez_den(s@, i, decimals@),
+    Some(v) => v@ == tez_den(s@, i, decimals@) && parseable(s@, i, decimals@),
     None => !parseable(s@, i, decimals@),
 })]
 pub fn parse_tez_amount(s: &[u8], decimals: usize) -> Option<u128> {
@@ -1154,4 +1154,86 @@ pub fn theorem_no_mint_crossing(amount: u128) -> Option<u128> {
         ==> den_scale_holds(s@, i));
     proof_assert!(div_le_holds(amount@, pow10(12)));
     parse_tez_amount(&s, 6)
+}
+
+// ===========================================================================
+// B4 — the production wrappers (headers.rs:126-158) and the spec-exact
+// theorem shapes. `parse_tez_to_mutez` adds the u64 cap on top of
+// `parse_tez_amount`; NAC-VAL-1 and NAC-VAL-3 are stated on THESE in the
+// spec, so the theorems below restate the proofs at the exact shape.
+// ===========================================================================
+
+/// Model of `format_tez_from_mutez` (`headers.rs:133-135`): format a u64
+/// mutez amount at 6 decimals.
+#[check(terminates)]
+#[ensures(exists<i: Int> dot_split_at(result@, i)
+          && parseable(result@, i, 6)
+          && frac_of(result@, i).len() <= 6
+          && tez_den(result@, i, 6) == mutez@)]
+pub fn format_tez_from_mutez(mutez: u64) -> Vec<u8> {
+    format_tez_amount(mutez as u128, 6)
+}
+
+/// Model of `format_tez_from_wei` (`headers.rs:126-128`), u128 standing in
+/// for U256 (delta P1): format at 18 decimals.
+#[check(terminates)]
+#[ensures(exists<i: Int> dot_split_at(result@, i)
+          && parseable(result@, i, 18)
+          && frac_of(result@, i).len() <= 18
+          && tez_den(result@, i, 18) == wei@)]
+pub fn format_tez_from_wei(wei: u128) -> Vec<u8> {
+    format_tez_amount(wei, 18)
+}
+
+/// Model of `parse_tez_to_mutez` (`headers.rs:148-158`): parse at 6
+/// decimals, then reject amounts above `u64::MAX` ("TEZ amount too large
+/// for mutez"). The cap is the one semantic addition of the prod wrapper.
+#[check(terminates)]
+#[ensures(forall<i: Int> dot_split_at(s@, i) ==> match result {
+    Some(m) => m@ == tez_den(s@, i, 6)
+               && parseable(s@, i, 6)
+               && tez_den(s@, i, 6) <= u64::MAX@,
+    None => !parseable(s@, i, 6) || tez_den(s@, i, 6) > u64::MAX@,
+})]
+pub fn parse_tez_to_mutez(s: &[u8]) -> Option<u64> {
+    match parse_tez_amount(s, 6) {
+        Some(amount) => {
+            if amount > u64::MAX as u128 {
+                return None;
+            }
+            Some(amount as u64)
+        }
+        None => None,
+    }
+}
+
+/// **NAC-VAL-1, exactly as specified**:
+/// `∀ m : u64. parse_tez_to_mutez(format_tez_from_mutez(m)) = Some(m)`
+/// — through the production wrapper pair, u64 cap included.
+#[check(terminates)]
+#[ensures(result == Some(mutez))]
+pub fn theorem_mutez_roundtrip_exact(mutez: u64) -> Option<u64> {
+    let s = format_tez_from_mutez(mutez);
+    parse_tez_to_mutez(&s)
+}
+
+/// **NAC-VAL-3, exactly as specified**:
+/// `∀ w. ⌊w/10¹²⌋ ≤ u64::MAX ⟹
+///      parse_tez_to_mutez(format_tez_from_wei(w)) = Some(⌊w/10¹²⌋)`
+/// — the wei→string→mutez crossing through the production wrappers is the
+/// floor division, u64 cap included (w at u128 scale, delta P1).
+#[check(terminates)]
+#[requires(wei@ / pow10(12) <= u64::MAX@)]
+#[ensures(match result {
+    Some(m) => m@ == wei@ / pow10(12),
+    None => false,
+})]
+pub fn theorem_no_mint_to_mutez_exact(wei: u128) -> Option<u64> {
+    let s = format_tez_from_wei(wei);
+    proof_assert!(forall<i: Int>
+        dot_split_at(s@, i) && all_digits(s@.subsequence(0, i))
+            && all_digits(frac_of(s@, i)) && frac_of(s@, i).len() <= 18
+        ==> den_scale_holds(s@, i));
+    proof_assert!(div_le_holds(wei@, pow10(12)));
+    parse_tez_to_mutez(&s)
 }
