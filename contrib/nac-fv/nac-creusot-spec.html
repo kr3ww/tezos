@@ -431,8 +431,21 @@ border-radius: 0 4px 4px 0;
 .actor > p:last-child { margin-bottom: 0; }
 
 details { margin: 1.2em 0; }
-summary { cursor: pointer; font-weight: 600; }
+summary {
+cursor: pointer; font-weight: 600;
+background: var(--code-inline-bg); border: 1px solid var(--border);
+border-radius: 6px; padding: 0.5em 0.8em;
+}
+summary:hover { border-color: var(--accent); }
+summary::marker { color: var(--accent); }
 details[open] > summary { margin-bottom: 0.6em; }
+
+.badge {
+display: inline-block; padding: 0.05em 0.55em; border-radius: 999px;
+background: var(--green-soft); color: var(--green);
+font-weight: 600; font-size: 0.85em; white-space: nowrap;
+}
+.badge.pending { background: var(--warn-soft); color: var(--warn); }
 
 
 .reading-time {
@@ -532,7 +545,7 @@ transition: opacity 0.2s, visibility 0.2s;
 
 @media (max-width: 900px) {
 body { display: block; background: var(--surface); }
-body > *:not(nav#TOC):not(.theme-toggle):not(.toc-toggle):not(.toc-backdrop) { max-width: 100%; margin-left: 0; padding: 0 1.25rem; }
+body > *:not(nav#TOC):not(.theme-toggle):not(.toc-toggle):not(.toc-backdrop) { max-width: 100%; margin-left: 0; padding-inline: 1.25rem; }
 .toc-toggle { display: flex; } 
 .theme-toggle { top: 1rem; right: 1rem; } 
 
@@ -557,6 +570,7 @@ padding-top: 3.4rem;
 body.toc-open > nav#TOC { transform: translateX(0); }
 body.toc-open .toc-backdrop { opacity: 1; visibility: visible; }
 body > table, body > div > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre { -webkit-overflow-scrolling: touch; }
 }
 
 @media print {
@@ -570,6 +584,29 @@ blockquote { background: #f8f8f8; border-left-color: #888; }
 a { color: #000; }
 a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #555; word-break: break-all; }
 }
+
+:root[data-theme="dark"] code span.kw { color: #f47067; }
+:root[data-theme="dark"] code span.cf { color: #f47067; }
+:root[data-theme="dark"] code span.im { color: #f47067; }
+:root[data-theme="dark"] code span.dt { color: #f69d50; }
+:root[data-theme="dark"] code span.va { color: #f69d50; }
+:root[data-theme="dark"] code span.dv, :root[data-theme="dark"] code span.bn,
+:root[data-theme="dark"] code span.fl { color: #6cb6ff; }
+:root[data-theme="dark"] code span.st, :root[data-theme="dark"] code span.ch,
+:root[data-theme="dark"] code span.sc, :root[data-theme="dark"] code span.ss,
+:root[data-theme="dark"] code span.vs { color: #96d0ff; }
+:root[data-theme="dark"] code span.fu { color: #dcbdfb; }
+:root[data-theme="dark"] code span.pp { color: #dcbdfb; }
+:root[data-theme="dark"] code span.at { color: #6cb6ff; }
+:root[data-theme="dark"] code span.op { color: #adbac7; }
+:root[data-theme="dark"] code span.ot { color: #6cb6ff; }
+:root[data-theme="dark"] code span.co, :root[data-theme="dark"] code span.do,
+:root[data-theme="dark"] code span.an, :root[data-theme="dark"] code span.cv,
+:root[data-theme="dark"] code span.in, :root[data-theme="dark"] code span.wa { color: #768390; font-style: italic; }
+:root[data-theme="dark"] code span.er, :root[data-theme="dark"] code span.al { color: #f47067; font-weight: 600; }
+:root[data-theme="dark"] code span.cn { color: #6cb6ff; }
+:root[data-theme="dark"] code span.re, :root[data-theme="dark"] code span.bu,
+:root[data-theme="dark"] code span.ex { color: #8ddb8c; }
 </style>
   <style type="text/css">
 :root {
@@ -591,12 +628,16 @@ background: var(--bg);
 .timeline-step .callout { margin-top: 1.2em; }
 </style>
   <!-- Anti-flash theme init. Include via: pandoc --include-in-header css/head-darkmode.html
-       Runs before first paint. Dark by default; only an explicit "light" choice
-       (persisted in localStorage) opts out. -->
+       Runs before first paint. Explicit choice (localStorage) wins; otherwise
+       follow the system preference, defaulting to dark when there is none. -->
   <script>
     (function () {
       var t; try { t = localStorage.getItem("theme"); } catch (e) {}
-      document.documentElement.dataset.theme = (t === "light") ? "light" : "dark";
+      if (t !== "light" && t !== "dark") {
+        t = (window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches)
+          ? "light" : "dark";
+      }
+      document.documentElement.dataset.theme = t;
     })();
   </script>
 </head>
@@ -610,18 +651,29 @@ code</p>
 </header>
 <nav id="TOC" role="doc-toc">
 <ul>
-<li><a href="#nac-formal-specification-for-deductive-verification-with-creusot" id="toc-nac-formal-specification-for-deductive-verification-with-creusot">NAC
-— Formal specification for deductive verification with Creusot</a>
-<ul>
 <li><a href="#proof-status-at-a-glance" id="toc-proof-status-at-a-glance">Proof status at a glance</a></li>
 <li><a href="#scope-and-verification-target" id="toc-scope-and-verification-target">1. Scope and verification
 target</a></li>
 <li><a href="#tiered-verification-strategy" id="toc-tiered-verification-strategy">2. Tiered verification
 strategy</a></li>
 <li><a href="#abstract-state-model" id="toc-abstract-state-model">3.
-Abstract state model</a></li>
+Abstract state model</a>
+<ul>
+<li><a href="#journal-type-invariant-inv-j" id="toc-journal-type-invariant-inv-j">Journal type invariant
+(INV-J)</a></li>
+</ul></li>
 <li><a href="#the-specification" id="toc-the-specification">4. The
-specification</a></li>
+specification</a>
+<ul>
+<li><a href="#value-layer-tier-1" id="toc-value-layer-tier-1">4.1 Value
+layer (Tier 1)</a></li>
+<li><a href="#journal-layer-tier-2" id="toc-journal-layer-tier-2">4.2
+Journal layer (Tier 2)</a></li>
+<li><a href="#alias-layer-tier-12" id="toc-alias-layer-tier-12">4.3
+Alias layer (Tier 1–2)</a></li>
+<li><a href="#end-to-end-atomicity-tier-3-model-level" id="toc-end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
+atomicity (Tier 3 — model-level)</a></li>
+</ul></li>
 <li><a href="#what-each-proof-buys-battle-test-cross-check" id="toc-what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</a></li>
 <li><a href="#verification-plan" id="toc-verification-plan">6.
@@ -630,11 +682,8 @@ Verification plan</a></li>
 Assumptions / trust base</a></li>
 <li><a href="#open-questions" id="toc-open-questions">8. Open
 questions</a></li>
-</ul></li>
 </ul>
 </nav>
-<h1 id="nac-formal-specification-for-deductive-verification-with-creusot">NAC
-— Formal specification for deductive verification with Creusot</h1>
 <blockquote>
 <p><strong>Naming.</strong> NAC (Native Atomic Composability) is the
 public name; the internal/code name is CRAC. This document uses CRAC
@@ -664,65 +713,69 @@ machine-checked contract in a collapsible block.</p>
 </thead>
 <tbody>
 <tr>
-<td>NAC-SLOT</td>
-<td><code>nac-creusot-slot-spike</code></td>
-<td><strong>Proved ✔</strong></td>
+<td><a href="#nac-slot">NAC-SLOT</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-slot-spike"><code>nac-creusot-slot-spike</code></a></td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>NAC-DEPTH</td>
-<td><code>nac-creusot-depth-gas-spike</code></td>
-<td><strong>Proved ✔</strong></td>
+<td><a href="#nac-depth">NAC-DEPTH</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>NAC-GAS-1</td>
-<td><code>nac-creusot-depth-gas-spike</code></td>
-<td><strong>Proved ✔</strong></td>
+<td><a href="#nac-gas-1">NAC-GAS-1</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>NAC-VAL-1</td>
-<td><code>theorem_mutez_roundtrip_exact</code> — exact spec shape, prod
-wrappers + u64 cap</td>
-<td><strong>Proved ✔</strong></td>
+<td><a href="#nac-val-1">NAC-VAL-1</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike"><code>theorem_mutez_roundtrip_exact</code></a>
+— exact spec shape, prod wrappers + u64 cap</td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>NAC-VAL-2</td>
-<td><code>theorem_tez_roundtrip(·, 18)</code></td>
-<td><strong>Proved ✔</strong> (u128 scale, delta P1)</td>
+<td><a href="#nac-val-2">NAC-VAL-2</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike"><code>theorem_tez_roundtrip(·, 18)</code></a></td>
+<td><span class="badge">Proved ✔</span> (u128 scale, delta P1)</td>
 </tr>
 <tr>
-<td>NAC-VAL-3 no-mint</td>
-<td><code>theorem_no_mint_to_mutez_exact</code> — exact spec shape, u64
-cap incl.</td>
-<td><strong>Proved ✔</strong> (u128 wei, delta P1)</td>
+<td><a href="#nac-val-3">NAC-VAL-3</a> no-mint</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike"><code>theorem_no_mint_to_mutez_exact</code></a>
+— exact spec shape, u64 cap incl.</td>
+<td><span class="badge">Proved ✔</span> (u128 wei, delta P1)</td>
 </tr>
 <tr>
-<td>NAC-VAL-4</td>
+<td><a href="#nac-val-4">NAC-VAL-4</a></td>
 <td>two-sided parse iff (<code>Some ⟺ parseable</code>, value
 pinned)</td>
-<td><strong>Proved ✔</strong></td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>NAC-GAS-2</td>
+<td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td>—</td>
-<td>pending (M2, gateway layer)</td>
+<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>, gateway layer)</td>
 </tr>
 <tr>
-<td>NAC-J1..J5, NAC-ORIG</td>
+<td><a href="#nac-j1">NAC-J1..J5</a>, <a href="#nac-orig">NAC-ORIG</a></td>
 <td>—</td>
-<td>pending (M2, journal layer)</td>
+<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>, journal layer)</td>
 </tr>
 <tr>
-<td>NAC-ALIAS-1..3</td>
+<td><a href="#alias-layer-tier-12">NAC-ALIAS-1..3</a></td>
 <td>—</td>
-<td>pending (M2)</td>
+<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>)</td>
 </tr>
 <tr>
-<td>NAC-ATOM-1..4</td>
+<td><a href="#end-to-end-atomicity-tier-3-model-level">NAC-ATOM-1..4</a></td>
 <td>—</td>
-<td>pending (M3, model-level)</td>
+<td><span class="badge pending">pending</span> (<a href="#verification-plan">M3</a>, model-level)</td>
 </tr>
 </tbody>
 </table>
+<p><em>Routing: status only → the table above. Reviewing the contracts →
+the <a href="#abstract-state-model">state model</a> then <a href="#the-specification">§ 4</a> (each proven property carries its
+machine-checked contract in a collapsible block). Resuming work → the
+dated callouts in <a href="#verification-plan">§ 6</a> and the <a href="#open-questions">open questions</a>.</em></p>
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
@@ -900,18 +953,84 @@ recover execution order); the code comments state it informally at
 obligation.</p>
 <h2 id="the-specification">4. The specification</h2>
 <p>Properties are named <code>NAC-*</code>. Each entry gives: informal
-statement, formal contract (Pearlite-style sketch — syntax to be
-finalized against the pinned Creusot release), tier, and the code it
-binds to.</p>
+statement, formal contract, tier, and the code it binds to.
+<strong>Proven</strong> entries carry their machine-checked contract
+<em>verbatim from the spike sources</em> in a collapsible block;
+<strong>pending</strong> entries show a Pearlite-style sketch to be
+finalized.</p>
+<details>
+<summary>
+<strong>How to read Pearlite</strong> — one-time legend for the contract
+blocks
+</summary>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Notation</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#[requires(P)]</code> / <code>#[ensures(Q)]</code></td>
+<td>pre-/postcondition, machine-checked</td>
+</tr>
+<tr>
+<td><code>#[check(terminates)]</code></td>
+<td>termination is proven (with <code>#[variant]</code> as the
+decreasing measure)</td>
+</tr>
+<tr>
+<td><code>#[logic]</code></td>
+<td>specification-only function (not compiled); its body
+<strong>is</strong> its definition</td>
+</tr>
+<tr>
+<td><code>x@</code></td>
+<td>the logical view of <code>x</code> (e.g. a
+<code>Vec&lt;u8&gt;</code>’s <code>Seq&lt;u8&gt;</code>, a
+<code>u64</code>’s mathematical <code>Int</code>)</td>
+</tr>
+<tr>
+<td><code>^x</code></td>
+<td>the <strong>final</strong> value of a <code>&amp;mut</code> borrow —
+<code>(^self).f == self.f</code> is a frame condition (“unchanged”)</td>
+</tr>
+<tr>
+<td><code>==&gt;</code>, <code>&lt;==&gt;</code></td>
+<td>logical implication / equivalence</td>
+</tr>
+<tr>
+<td><code>Int</code>, <code>Seq&lt;T&gt;</code></td>
+<td>unbounded mathematical integers / sequences</td>
+</tr>
+<tr>
+<td><code>forall&lt;i: Int&gt; …</code>,
+<code>exists&lt;i: Int&gt; …</code></td>
+<td>quantifiers over logical types</td>
+</tr>
+</tbody>
+</table>
+<p>Conventions: a signature ending in <code>;</code> shows the contract
+only (body elided); bodies are shown when they are the proven artifact
+(theorems, logic definitions); <code>proof_assert!</code> hints are
+always elided.</p>
+</details>
 <hr />
 <h3 id="value-layer-tier-1">4.1 Value layer (Tier 1)</h3>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-the logic denotation model (<code>nac-creusot-amount-spike</code>)
+Logic model — the denotation definitions (<code>dec_value</code>,
+<code>tez_den</code>, <code>parseable</code>, …)
 </summary>
 <p><em>These logic functions are definitions, not assumptions: every
-contract below is stated against them.</em></p>
+contract below is stated against them. Note <code>parseable</code>
+bounds the denotation by <code>u128::MAX</code> — the spike scale (delta
+P1); prod is U256.</em></p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>logic<span class="at">]</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> is_digit(c<span class="op">:</span> <span class="dt">u8</span>) <span class="op">-&gt;</span> <span class="dt">bool</span> <span class="op">{</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="pp">pearlite!</span> <span class="op">{</span> <span class="dv">48</span> <span class="op">&lt;=</span> c<span class="op">@</span> <span class="op">&amp;&amp;</span> c<span class="op">@</span> <span class="op">&lt;=</span> <span class="dv">57</span> <span class="op">}</span></span>
@@ -994,13 +1113,13 @@ contract below is stated against them.</em></p>
 <span id="cb4-80"><a href="#cb4-80" aria-hidden="true" tabindex="-1"></a>        <span class="op">&amp;&amp;</span> tez_den(s<span class="op">,</span> i<span class="op">,</span> d) <span class="op">&lt;=</span> <span class="dt">u128</span><span class="pp">::</span>MAX<span class="op">@</span></span>
 <span id="cb4-81"><a href="#cb4-81" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb4-82"><a href="#cb4-82" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-the core pair <code>format_tez_amount</code> /
-<code>parse_tez_amount</code> (contracts; bodies mirror prod
-<code>headers.rs:160-247</code>)
+<code>format_tez_amount</code> / <code>parse_tez_amount</code> —
+core-pair contracts (bodies mirror prod <code>headers.rs:160-247</code>)
 </summary>
 <div class="sourceCode" id="cb5"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
@@ -1017,20 +1136,20 @@ the core pair <code>format_tez_amount</code> /
 <span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="op">!</span>parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
 <span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_amount(s<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>]<span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;;</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
-<h4 id="nac-val-1-mutez-round-trip-no-value-distortion-on-michelsonheadermichelson">NAC-VAL-1
-— Mutez round-trip (no value distortion on
+<h4 id="nac-val-1">NAC-VAL-1 — Mutez round-trip (no value distortion on
 Michelson→header→Michelson)</h4>
-<p><code>headers.rs:133</code> / <code>headers.rs:148</code>.
-<strong>Proved ✔</strong> — <code>theorem_mutez_roundtrip_exact</code>
-in <code>nac-creusot-amount-spike</code>: exactly this statement,
-through the modeled production wrappers
-(<code>format_tez_from_mutez</code> / <code>parse_tez_to_mutez</code>,
-u64 cap included).</p>
+<p><code>headers.rs:133</code> / <code>headers.rs:148</code>. <span class="badge">Proved ✔</span> —
+<code>theorem_mutez_roundtrip_exact</code> in
+<code>nac-creusot-amount-spike</code>: exactly this statement, through
+the modeled production wrappers (<code>format_tez_from_mutez</code> /
+<code>parse_tez_to_mutez</code>, u64 cap included).</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-<code>theorem_mutez_roundtrip_exact</code> + the wrapper models
+<code>theorem_mutez_roundtrip_exact</code> + wrapper models — proven
+contracts
 </summary>
 <div class="sourceCode" id="cb6"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>exists<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>result<span class="op">@,</span> i<span class="at">)</span></span>
@@ -1066,19 +1185,19 @@ u64 cap included).</p>
 <span id="cb6-32"><a href="#cb6-32" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_from_mutez(mutez)<span class="op">;</span></span>
 <span id="cb6-33"><a href="#cb6-33" aria-hidden="true" tabindex="-1"></a>    parse_tez_to_mutez(<span class="op">&amp;</span>s)</span>
 <span id="cb6-34"><a href="#cb6-34" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>∀ m : u64.  parse_tez_to_mutez(format_tez_from_mutez(m)) = Ok(m)</code></pre>
-<h4 id="nac-val-2-wei-round-trip">NAC-VAL-2 — Wei round-trip</h4>
-<p><code>headers.rs:126</code> / <code>headers.rs:140</code>.
-<strong>Proved ✔</strong> —
+<h4 id="nac-val-2">NAC-VAL-2 — Wei round-trip</h4>
+<p><code>headers.rs:126</code> / <code>headers.rs:140</code>. <span class="badge">Proved ✔</span> —
 <code>theorem_tez_roundtrip(amount, 18)</code>, stated on
 <code>u128</code> (covers every wei value &lt; 2¹²⁸; the full-U256
 statement waits on the A3 model — delta P1 in the spike’s fidelity
 ledger).</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-<code>theorem_tez_roundtrip</code>
+<code>theorem_tez_roundtrip</code> — proven contract
 </summary>
 <div class="sourceCode" id="cb8"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
@@ -1090,12 +1209,16 @@ ledger).</p>
 <span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">let</span> s <span class="op">=</span> format_tez_amount(amount<span class="op">,</span> decimals)<span class="op">;</span></span>
 <span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    parse_tez_amount(<span class="op">&amp;</span>s<span class="op">,</span> decimals)</span>
 <span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>∀ w : U256.  parse_tez_to_wei(format_tez_from_wei(w)) = Ok(w)</code></pre>
-<h4 id="nac-val-3-cross-precision-crossing-is-floor-never-ceiling-no-mint">NAC-VAL-3
-— Cross-precision crossing is floor, never ceiling
-(<strong>no-mint</strong>)</h4>
-<p><strong>Proved ✔</strong> —
+<p><em>Target statement (U256). Proven today at u128 scale — see the
+contract block above; the full range waits on the A3 U256 model (delta
+P1).</em></p>
+<h4 id="nac-val-3">NAC-VAL-3 — Cross-precision crossing is floor, never
+ceiling (<strong>no-mint</strong>)</h4>
+<p><span class="badge">Proved ✔</span> —
 <code>theorem_no_mint_to_mutez_exact</code>: exactly this statement
 (side condition and u64 cap included, <code>w</code> at u128 scale —
 delta P1), through the modeled production wrappers; plus the inner-pair
@@ -1104,9 +1227,8 @@ form <code>theorem_no_mint_crossing</code>. Both via
 <code>lemma_den_scale</code>).</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-<code>theorem_no_mint_to_mutez_exact</code> + the truncation-is-division
-lemma chain
+<code>theorem_no_mint_to_mutez_exact</code> + truncation-is-division
+chain — proven contracts
 </summary>
 <p><em>Proof hints (<code>proof_assert!</code> nudges) elided from the
 theorem bodies for readability.</em></p>
@@ -1143,6 +1265,8 @@ theorem bodies for readability.</em></p>
 <span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>frac_of<span class="at">(</span>s<span class="op">,</span> i<span class="at">)</span><span class="op">.</span>len<span class="at">()</span> <span class="op">&lt;=</span> <span class="dv">18</span><span class="at">)]</span></span>
 <span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>tez_den<span class="at">(</span>s<span class="op">,</span> i<span class="op">,</span> <span class="dv">6</span><span class="at">)</span> <span class="op">==</span> tez_den<span class="at">(</span>s<span class="op">,</span> i<span class="op">,</span> <span class="dv">18</span><span class="at">)</span> <span class="op">/</span> pow10<span class="at">(</span><span class="dv">12</span><span class="at">))]</span></span>
 <span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> lemma_den_scale(s<span class="op">:</span> Seq<span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span> i<span class="op">:</span> Int)<span class="op">;</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <p>The EVM→Michelson crossing formats 18-decimals wei and re-parses at 6
 decimals, truncating (ADR L2-1004, <code>headers.rs:147</code>,
@@ -1150,11 +1274,17 @@ decimals, truncating (ADR L2-1004, <code>headers.rs:147</code>,
 direction:</p>
 <pre class="text"><code>∀ w : U256.  w / 10¹² ≤ u64::MAX  ⟹
     parse_tez_to_mutez(format_tez_from_wei(w)) = Ok(⌊w / 10¹²⌋)</code></pre>
+<p><em>Target statement (U256); proven at u128 wei scale, u64 cap
+included (<code>theorem_no_mint_to_mutez_exact</code> — block
+above).</em></p>
 <p>Corollary (the property that forbids minting):
 <code>mutez_out · 10¹² ≤ wei_in &lt; mutez_out · 10¹² + 10¹²</code> — at
 most <code>10¹² − 1</code> wei of dust is <em>destroyed</em> per
 crossing, none created. The reverse direction is exact:</p>
 <pre class="text"><code>∀ m : u64.  parse_tez_to_wei(format_tez_from_mutez(m)) = Ok(m · 10¹²)</code></pre>
+<p><em>Target statement — <strong>not yet covered by a theorem</strong>
+(easy corollary of the same lemma chain; queued with the U256
+lift).</em></p>
 <blockquote>
 <p><strong>System-level conservation</strong> (the debited wei equals
 credited mutez·10¹² + dust, and the dust’s fate is defined) is a Tier 3
@@ -1177,20 +1307,20 @@ lines, is a candidate for upstreaming (it also removes hot-path
 allocations), and until upstreamed the proven twin must be
 differential-tested against the prod function (the existing unit tests
 at <code>headers.rs:325-519</code> are a seed corpus).</p>
-<h4 id="nac-val-4-parser-rejects-garbage">NAC-VAL-4 — Parser rejects
-garbage</h4>
-<p><strong>Proved ✔</strong> — as the two-sided characterization on
-<code>parse_tez_amount</code> (<code>Some(v) ⟺ parseable</code>, and
-then <code>v</code> = the denotation): rejecting a valid amount
-<em>and</em> accepting sign/whitespace/exponent/second-dot both fail a
-machine obligation. (The <code>Some ⟹ parseable</code> direction was
-added by the 2026-06-10 fidelity audit — the first version pinned only
-the value.)</p>
+<h4 id="nac-val-4">NAC-VAL-4 — Parser rejects garbage</h4>
+<p><span class="badge">Proved ✔</span> — as the two-sided
+characterization on <code>parse_tez_amount</code>
+(<code>Some(v) ⟺ parseable</code>, and then <code>v</code> = the
+denotation): rejecting a valid amount <em>and</em> accepting
+sign/whitespace/exponent/second-dot both fail a machine obligation. (The
+<code>Some ⟹ parseable</code> direction was added by the 2026-06-10
+fidelity audit — the first version pinned only the value.)</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-the two-sided <code>parse_tez_amount</code> characterization
+<code>parse_tez_amount</code> — the two-sided characterization (proven)
 </summary>
+<p><em>Same contract as in the core-pair block above — repeated for
+self-containment.</em></p>
 <div class="sourceCode" id="cb14"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">6</span> <span class="op">||</span> decimals<span class="op">@</span> <span class="op">==</span> <span class="dv">18</span><span class="at">)]</span></span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> dot_split_at<span class="at">(</span>s<span class="op">@,</span> i<span class="at">)</span> <span class="op">==&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
@@ -1198,6 +1328,8 @@ the two-sided <code>parse_tez_amount</code> characterization
 <span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="op">!</span>parseable<span class="at">(</span>s<span class="op">@,</span> i<span class="op">,</span> decimals<span class="op">@</span><span class="at">)</span><span class="op">,</span></span>
 <span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
 <span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> parse_tez_amount(s<span class="op">:</span> <span class="op">&amp;</span>[<span class="dt">u8</span>]<span class="op">,</span> decimals<span class="op">:</span> <span class="dt">usize</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u128</span><span class="op">&gt;;</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-amount-spike/src/lib.rs"><code>nac-creusot-amount-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>parse_tez_amount(s, d) = Ok(v)  ⟹  s matches  [0-9]*(&#39;.&#39;[0-9]*)?  ∧ s ≠ &quot;&quot; ∧ s ≠ &quot;.&quot;
                                    ∧ v = ⌊denotation(s) · 10^d⌋  (truncated at d decimals)</code></pre>
@@ -1205,31 +1337,29 @@ the two-sided <code>parse_tez_amount</code> characterization
 sign, no exponent — so a future “helpful” parser extension becomes a
 spec violation instead of a silent consensus risk (the header travels
 between runtimes; both sides must agree byte-for-byte).</p>
-<h4 id="nac-depth-depth-cap-is-enforced-and-catchable">NAC-DEPTH — Depth
-cap is enforced <em>and</em> catchable</h4>
+<h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
+catchable</h4>
 <p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
-(<code>lib.rs:45</code>). <strong>Proved ✔</strong> — both clauses, as
-iffs, in <code>nac-creusot-depth-gas-spike</code>. Two clauses, and the
-second is the one with teeth:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(())</span> <span class="op">&lt;==&gt;</span> depth<span class="op">@</span> <span class="op">&lt;=</span> <span class="dv">128</span><span class="at">)]</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>forall<span class="op">&lt;</span>e<span class="op">:</span> _<span class="op">&gt;</span> result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span>e<span class="at">)</span> <span class="op">==&gt;</span> is_bad_request<span class="at">(</span>e<span class="at">))]</span>   <span class="co">// 400, never 5xx</span></span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> check_crac_depth(depth<span class="op">:</span> <span class="dt">u32</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span></span></code></pre></div>
+(<code>lib.rs:45</code>). <span class="badge">Proved ✔</span> — both
+clauses, as iffs, in <code>nac-creusot-depth-gas-spike</code>. The
+second clause is the one with teeth:</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-<code>check_crac_depth</code> (<code>nac-creusot-depth-gas-spike</code>)
+<code>check_crac_depth</code> — proven contract
 </summary>
 <p><em>Both clauses are iffs, so together they also prove “the only
 reachable error is BadRequest”.</em></p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(()))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&lt;=</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">TezosXRuntimeError::</span>BadRequest<span class="at">))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&gt;</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> check_crac_depth(depth<span class="op">:</span> <span class="dt">u32</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> depth <span class="op">&gt;</span> MAX_CRAC_DEPTH <span class="op">{</span></span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">TezosXRuntimeError::</span>BadRequest)<span class="op">;</span></span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(())</span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(()))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&lt;=</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">TezosXRuntimeError::</span>BadRequest<span class="at">))</span> <span class="op">==</span> <span class="at">(</span>depth<span class="op">@</span> <span class="op">&gt;</span> MAX_CRAC_DEPTH<span class="op">@</span><span class="at">))]</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> check_crac_depth(depth<span class="op">:</span> <span class="dt">u32</span>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> TezosXRuntimeError<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> depth <span class="op">&gt;</span> MAX_CRAC_DEPTH <span class="op">{</span></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="cn">Err</span>(<span class="pp">TezosXRuntimeError::</span>BadRequest)<span class="op">;</span></span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Ok</span>(())</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike/src/lib.rs"><code>nac-creusot-depth-gas-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <p>The catchability clause encodes the kernel-wide convention <em>4xx =
 operation revert, 5xx = whole-block abort</em>
@@ -1238,69 +1368,74 @@ anything 5xx-classified is a block-abort DoS (battle-test F-0120/F-0200
 class). Extending <code>is_bad_request</code>-style postconditions to
 every user-influenced error path of the Tezos runtime’s
 <code>serve</code> is the natural follow-up (NAC-CLASS, Tier 2).</p>
-<h4 id="nac-gas-1-gas-conversion-soundness">NAC-GAS-1 — Gas conversion
-soundness</h4>
-<p><code>lib.rs:268-281</code> (<code>gas::convert</code>).
-<strong>Proved ✔</strong> — soundness, loss bound, monotonicity, plus an
-exact E→T→E round-trip not listed below
+<h4 id="nac-gas-1">NAC-GAS-1 — Gas conversion soundness</h4>
+<p><code>lib.rs:268-281</code> (<code>gas::convert</code>). <span class="badge">Proved ✔</span> — soundness, loss bound, monotonicity,
+plus an exact E→T→E round-trip
 (<code>nac-creusot-depth-gas-spike</code>).</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-<code>convert</code> + the three gas lemma-theorems
+<code>convert</code> + the gas lemma-theorems — proven contracts
 </summary>
-<div class="sourceCode" id="cb18"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>source<span class="op">,</span> target<span class="at">)</span> <span class="op">{</span></span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
-<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">/</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
-<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
-<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
-<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>    _ <span class="op">=&gt;</span> result <span class="op">==</span> <span class="cn">Some</span><span class="at">(</span>gas<span class="at">)</span><span class="op">,</span></span>
-<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
-<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert(source<span class="op">:</span> RuntimeId<span class="op">,</span> target<span class="op">:</span> RuntimeId<span class="op">,</span> gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> (source<span class="op">,</span> target) <span class="op">{</span></span>
-<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos) <span class="op">=&gt;</span> gas<span class="op">.</span>checked_mul(EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
-<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum) <span class="op">=&gt;</span> <span class="cn">Some</span>(gas <span class="op">/</span> EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
-<span id="cb18-17"><a href="#cb18-17" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">Some</span>(gas)<span class="op">,</span></span>
-<span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb18-20"><a href="#cb18-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
-<span id="cb18-22"><a href="#cb18-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span>)]</span>
-<span id="cb18-23"><a href="#cb18-23" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> tezos_to_evm_loss_bound(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb18-24"><a href="#cb18-24" aria-hidden="true" tabindex="-1"></a>    convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> gas)</span>
-<span id="cb18-25"><a href="#cb18-25" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb18-26"><a href="#cb18-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-27"><a href="#cb18-27" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb18-28"><a href="#cb18-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
-<span id="cb18-29"><a href="#cb18-29" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@,</span></span>
-<span id="cb18-30"><a href="#cb18-30" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
-<span id="cb18-31"><a href="#cb18-31" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
-<span id="cb18-32"><a href="#cb18-32" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> evm_roundtrip_exact(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb18-33"><a href="#cb18-33" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> convert(<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> gas) <span class="op">{</span></span>
-<span id="cb18-34"><a href="#cb18-34" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span>(milligas) <span class="op">=&gt;</span> convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> milligas)<span class="op">,</span></span>
-<span id="cb18-35"><a href="#cb18-35" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
-<span id="cb18-36"><a href="#cb18-36" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb18-37"><a href="#cb18-37" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb18-38"><a href="#cb18-38" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-39"><a href="#cb18-39" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb18-40"><a href="#cb18-40" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>g1<span class="op">@</span> <span class="op">&lt;=</span> g2<span class="op">@</span><span class="at">)]</span></span>
-<span id="cb18-41"><a href="#cb18-41" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>result<span class="op">.</span><span class="dv">0</span><span class="op">,</span> result<span class="op">.</span><span class="dv">1</span><span class="at">)</span> <span class="op">{</span></span>
-<span id="cb18-42"><a href="#cb18-42" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>a<span class="at">)</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>b<span class="at">))</span> <span class="op">=&gt;</span> a<span class="op">@</span> <span class="op">&lt;=</span> b<span class="op">@,</span></span>
-<span id="cb18-43"><a href="#cb18-43" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>_<span class="at">)</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
-<span id="cb18-44"><a href="#cb18-44" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>_<span class="at">))</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
-<span id="cb18-45"><a href="#cb18-45" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
-<span id="cb18-46"><a href="#cb18-46" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
-<span id="cb18-47"><a href="#cb18-47" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert_monotone(</span>
-<span id="cb18-48"><a href="#cb18-48" aria-hidden="true" tabindex="-1"></a>    source<span class="op">:</span> RuntimeId<span class="op">,</span></span>
-<span id="cb18-49"><a href="#cb18-49" aria-hidden="true" tabindex="-1"></a>    target<span class="op">:</span> RuntimeId<span class="op">,</span></span>
-<span id="cb18-50"><a href="#cb18-50" aria-hidden="true" tabindex="-1"></a>    g1<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
-<span id="cb18-51"><a href="#cb18-51" aria-hidden="true" tabindex="-1"></a>    g2<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
-<span id="cb18-52"><a href="#cb18-52" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> (<span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;,</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span>)<span class="op">;</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>source<span class="op">,</span> target<span class="at">)</span> <span class="op">{</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="at">)</span> <span class="op">=&gt;</span> <span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@</span> <span class="op">/</span> EVM_GAS_TO_MILLIGAS<span class="op">@,</span></span>
+<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">},</span></span>
+<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a>    _ <span class="op">=&gt;</span> result <span class="op">==</span> <span class="cn">Some</span><span class="at">(</span>gas<span class="at">)</span><span class="op">,</span></span>
+<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert(source<span class="op">:</span> RuntimeId<span class="op">,</span> target<span class="op">:</span> RuntimeId<span class="op">,</span> gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> (source<span class="op">,</span> target) <span class="op">{</span></span>
+<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos) <span class="op">=&gt;</span> gas<span class="op">.</span>checked_mul(EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
+<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a>        (<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum) <span class="op">=&gt;</span> <span class="cn">Some</span>(gas <span class="op">/</span> EVM_GAS_TO_MILLIGAS)<span class="op">,</span></span>
+<span id="cb17-17"><a href="#cb17-17" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">Some</span>(gas)<span class="op">,</span></span>
+<span id="cb17-18"><a href="#cb17-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb17-19"><a href="#cb17-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb17-20"><a href="#cb17-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-21"><a href="#cb17-21" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb17-22"><a href="#cb17-22" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb17-23"><a href="#cb17-23" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>ge<span class="at">)</span> <span class="op">=&gt;</span> <span class="op">{</span></span>
+<span id="cb17-24"><a href="#cb17-24" aria-hidden="true" tabindex="-1"></a>        <span class="kw">let</span> loss <span class="op">=</span> gas<span class="op">@</span> <span class="op">-</span> ge<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@;</span></span>
+<span id="cb17-25"><a href="#cb17-25" aria-hidden="true" tabindex="-1"></a>        <span class="dv">0</span> <span class="op">&lt;=</span> loss <span class="op">&amp;&amp;</span> loss <span class="op">&lt;</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span></span>
+<span id="cb17-26"><a href="#cb17-26" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb17-27"><a href="#cb17-27" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb17-28"><a href="#cb17-28" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb17-29"><a href="#cb17-29" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> tezos_to_evm_loss_bound(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb17-30"><a href="#cb17-30" aria-hidden="true" tabindex="-1"></a>    convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> gas)</span>
+<span id="cb17-31"><a href="#cb17-31" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb17-32"><a href="#cb17-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-33"><a href="#cb17-33" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb17-34"><a href="#cb17-34" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb17-35"><a href="#cb17-35" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>g<span class="at">)</span> <span class="op">=&gt;</span> g<span class="op">@</span> <span class="op">==</span> gas<span class="op">@,</span></span>
+<span id="cb17-36"><a href="#cb17-36" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> gas<span class="op">@</span> <span class="op">*</span> EVM_GAS_TO_MILLIGAS<span class="op">@</span> <span class="op">&gt;</span> <span class="dt">u64</span><span class="pp">::</span>MAX<span class="op">@,</span></span>
+<span id="cb17-37"><a href="#cb17-37" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb17-38"><a href="#cb17-38" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> evm_roundtrip_exact(gas<span class="op">:</span> <span class="dt">u64</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb17-39"><a href="#cb17-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> convert(<span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> <span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> gas) <span class="op">{</span></span>
+<span id="cb17-40"><a href="#cb17-40" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Some</span>(milligas) <span class="op">=&gt;</span> convert(<span class="pp">RuntimeId::</span>Tezos<span class="op">,</span> <span class="pp">RuntimeId::</span>Ethereum<span class="op">,</span> milligas)<span class="op">,</span></span>
+<span id="cb17-41"><a href="#cb17-41" aria-hidden="true" tabindex="-1"></a>        <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb17-42"><a href="#cb17-42" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb17-43"><a href="#cb17-43" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb17-44"><a href="#cb17-44" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-45"><a href="#cb17-45" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb17-46"><a href="#cb17-46" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span>g1<span class="op">@</span> <span class="op">&lt;=</span> g2<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb17-47"><a href="#cb17-47" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> <span class="at">(</span>result<span class="op">.</span><span class="dv">0</span><span class="op">,</span> result<span class="op">.</span><span class="dv">1</span><span class="at">)</span> <span class="op">{</span></span>
+<span id="cb17-48"><a href="#cb17-48" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>a<span class="at">)</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>b<span class="at">))</span> <span class="op">=&gt;</span> a<span class="op">@</span> <span class="op">&lt;=</span> b<span class="op">@,</span></span>
+<span id="cb17-49"><a href="#cb17-49" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">Some</span><span class="at">(</span>_<span class="at">)</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
+<span id="cb17-50"><a href="#cb17-50" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">Some</span><span class="at">(</span>_<span class="at">))</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb17-51"><a href="#cb17-51" aria-hidden="true" tabindex="-1"></a>    <span class="at">(</span><span class="cn">None</span><span class="op">,</span> <span class="cn">None</span><span class="at">)</span> <span class="op">=&gt;</span> <span class="cn">true</span><span class="op">,</span></span>
+<span id="cb17-52"><a href="#cb17-52" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb17-53"><a href="#cb17-53" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> convert_monotone(</span>
+<span id="cb17-54"><a href="#cb17-54" aria-hidden="true" tabindex="-1"></a>    source<span class="op">:</span> RuntimeId<span class="op">,</span></span>
+<span id="cb17-55"><a href="#cb17-55" aria-hidden="true" tabindex="-1"></a>    target<span class="op">:</span> RuntimeId<span class="op">,</span></span>
+<span id="cb17-56"><a href="#cb17-56" aria-hidden="true" tabindex="-1"></a>    g1<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
+<span id="cb17-57"><a href="#cb17-57" aria-hidden="true" tabindex="-1"></a>    g2<span class="op">:</span> <span class="dt">u64</span><span class="op">,</span></span>
+<span id="cb17-58"><a href="#cb17-58" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> (<span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;,</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">u64</span><span class="op">&gt;</span>)<span class="op">;</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike/src/lib.rs"><code>nac-creusot-depth-gas-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>convert(E, T, g) = Some(g · R)          when g · R ≤ u64::MAX,  None otherwise
 convert(T, E, g) = Some(⌊g / R⌋)        (total)
@@ -1310,9 +1445,10 @@ convert(X, X, g) = Some(g)
 Round-trip loss bound:   ∀ g.  convert(T, E, g) = Some(g&#39;)  ⟹
                                0 ≤ g − g&#39;·R &lt; R          (loss &lt; one EVM gas unit, never negative)
 Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t, g₂)</code></pre>
-<h4 id="nac-gas-2-consumed-gas-header-is-bounded-by-the-forwarded-limit">NAC-GAS-2
-— Consumed-gas header is bounded by the forwarded limit</h4>
-<p><em>Pending (M2 — gateway layer).</em></p>
+<h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
+forwarded limit</h4>
+<p><span class="badge pending">pending</span> <em>(M2 — gateway
+layer)</em></p>
 <p>Gateway-level (Tier 2, <code>runtime_gateway.rs:145</code>
 <code>classify_and_charge_crac_response</code> and the Tezos-side
 responder):</p>
@@ -1330,21 +1466,21 @@ the spec doubles as the fix’s acceptance criterion.</p>
 INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
 before/after. <em>Status: NAC-SLOT is proven; the checkpoint machinery
 (NAC-J1..J5, NAC-ORIG) is the M2 work package.</em></p>
-<h4 id="nac-j1-checkpoint-records-the-exact-frame-boundary">NAC-J1 —
-Checkpoint records the exact frame boundary</h4>
+<h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
+boundary</h4>
 <p><code>push_external_checkpoint</code>
 (<code>michelson_journal.rs:298</code>):</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>checkpoints<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>push<span class="at">((</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>snapshots<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>pending<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>orig_index<span class="op">@</span><span class="at">)))]</span></span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="co">/* every other field unchanged */</span><span class="at">)]</span></span></code></pre></div>
-<h4 id="nac-j2-balanced-frames-no-default-checkpoint-fallback">NAC-J2 —
-Balanced frames (no default-checkpoint fallback)</h4>
+<div class="sourceCode" id="cb20"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>checkpoints<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>push<span class="at">((</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>snapshots<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>pending<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>orig_index<span class="op">@</span><span class="at">)))]</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="co">/* every other field unchanged */</span><span class="at">)]</span></span></code></pre></div>
+<h4 id="nac-j2">NAC-J2 — Balanced frames (no default-checkpoint
+fallback)</h4>
 <p>Both <code>commit_frame</code> (<code>:356</code>) and
 <code>revert_frame</code> (<code>:397</code>) currently do
 <code>pop().unwrap_or(ExternalCheckpoint { 0, 0, 0 })</code>. The spec
 makes the balanced-stack discipline a <strong>precondition</strong>
 instead:</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="at">)]</span></span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>requires<span class="at">(</span><span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="at">)]</span></span></code></pre></div>
 <p>An unbalanced commit/revert is a kernel bug; today the fallback
 silently reverts/commits <em>to the journal’s origin</em>, wiping every
 pending receipt and snapshot (battle-test <strong>H-0189</strong>).
@@ -1354,9 +1490,8 @@ balance (the EVM journal’s
 pairing in <code>revm/src/journal.rs:319-348</code>), or (b) if
 unprovable, the fallback is reachable and that is a finding. Either
 outcome is valuable.</p>
-<h4 id="nac-j3-revert-restores-the-checkpointed-world-the-atomicity-core">NAC-J3
-— Revert restores the checkpointed world (<strong>the atomicity
-core</strong>)</h4>
+<h4 id="nac-j3">NAC-J3 — Revert restores the checkpointed world
+(<strong>the atomicity core</strong>)</h4>
 <p><code>revert_frame</code> (<code>:397</code>), with checkpoint
 <code>c = last(checkpoints)</code>:</p>
 <pre class="text"><code>ensures  checkpoints&#39; = checkpoints[.. |checkpoints|−1]
@@ -1383,8 +1518,8 @@ iterator <code>collect</code> may fall outside Creusot’s supported std
 subset; an equivalent <code>split_off</code>-based formulation is a
 trivial, behavior-preserving upstream MR if needed.</p>
 </blockquote>
-<h4 id="nac-j4-commit-keeps-effects-and-frees-nothing-visible">NAC-J4 —
-Commit keeps effects and frees nothing visible</h4>
+<h4 id="nac-j4">NAC-J4 — Commit keeps effects and frees nothing
+visible</h4>
 <p><code>commit_frame</code> (<code>:356</code>), with checkpoint
 <code>c</code>:</p>
 <pre class="text"><code>ensures  pending&#39;, failed&#39;, backtracked&#39;, orig_index&#39;  all unchanged
@@ -1401,16 +1536,14 @@ hold after an inner commit — provable as a composition lemma:</p>
 <pre class="text"><code>LEMMA J-COMPOSE:  checkpoint; (commit | revert)* ; revert  restores the
                   outer checkpoint&#39;s world, for any interleaving of balanced
                   inner frames.</code></pre>
-<h4 id="nac-j5-receipt-seq-uniqueness-and-monotonicity">NAC-J5 — Receipt
-seq uniqueness and monotonicity</h4>
+<h4 id="nac-j5">NAC-J5 — Receipt seq uniqueness and monotonicity</h4>
 <p><code>claim_receipt_seq</code> (<code>:205</code>),
 <code>push_{pending,failed}_crac_receipt</code>: maintenance of INV-J2;
 <code>next_seq</code> strictly increases; <code>checked_add</code> never
 panics under the documented “&lt; 2⁶⁴ receipts per block” assumption
 (encode as precondition <code>next_seq &lt; u64::MAX</code>, discharged
 by a per-block receipt bound).</p>
-<h4 id="nac-slot-dispatch-slot-discipline">NAC-SLOT — Dispatch-slot
-discipline</h4>
+<h4 id="nac-slot">NAC-SLOT — Dispatch-slot discipline</h4>
 <p><code>push_dispatch_slot</code> / <code>set_dispatch_result</code> /
 <code>take_dispatch_result</code> (<code>:309-348</code>): a strict
 stack of write-once cells.</p>
@@ -1420,77 +1553,80 @@ stack of write-once cells.</p>
 take_dispatch_result ensures: pops exactly one slot, returns its content</code></pre>
 <p>Small, self-contained, fully provable on day one — the right
 <em>first proof</em> to validate the harness.</p>
-<p><strong>Proved ✔</strong> — <code>nac-creusot-slot-spike</code>,
-exactly as planned: it was the M0 exit criterion and the first NAC
-proof. Both error cases as iffs, full frame conditions, plus a LIFO
-round-trip lemma (<code>push; set(b); take</code> returns
-<code>Some(b)</code> and restores the stack) derived purely from the
-contracts.</p>
+<p><span class="badge">Proved ✔</span> —
+<code>nac-creusot-slot-spike</code>, exactly as planned: it was the M0
+exit criterion and the first NAC proof. Both error cases as iffs, full
+frame conditions, plus a LIFO round-trip lemma
+(<code>push; set(b); take</code> returns <code>Some(b)</code> and
+restores the stack) derived purely from the contracts.</p>
 <details>
 <summary>
-<strong>Proven statement (Pearlite, verbatim from the spike)</strong> —
-the dispatch-slot contracts + LIFO round-trip
-(<code>nac-creusot-slot-spike</code>)
+Dispatch-slot contracts + LIFO round-trip lemma (proven)
 </summary>
-<div class="sourceCode" id="cb27"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>push_back<span class="at">(</span><span class="cn">None</span><span class="at">))]</span></span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> push_dispatch_slot(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>)<span class="op">;</span></span>
-<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb27-7"><a href="#cb27-7" aria-hidden="true" tabindex="-1"></a><span class="co">// Error cases are an iff, and leave the journal untouched.</span></span>
-<span id="cb27-8"><a href="#cb27-8" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
-<span id="cb27-9"><a href="#cb27-9" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
-<span id="cb27-10"><a href="#cb27-10" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>AlreadySet<span class="at">))</span></span>
-<span id="cb27-11"><a href="#cb27-11" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
-<span id="cb27-12"><a href="#cb27-12" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span> <span class="op">!=</span> <span class="cn">None</span>))]</span>
-<span id="cb27-13"><a href="#cb27-13" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">!=</span> <span class="cn">Ok</span><span class="at">(())</span></span>
-<span id="cb27-14"><a href="#cb27-14" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
-<span id="cb27-15"><a href="#cb27-15" aria-hidden="true" tabindex="-1"></a><span class="co">// Success: exactly the top slot becomes Some(bytes); the rest is untouched.</span></span>
-<span id="cb27-16"><a href="#cb27-16" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(())</span></span>
-<span id="cb27-17"><a href="#cb27-17" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span></span>
-<span id="cb27-18"><a href="#cb27-18" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span></span>
-<span id="cb27-19"><a href="#cb27-19" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="cn">Some</span>(bytes)</span>
-<span id="cb27-20"><a href="#cb27-20" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span></span>
-<span id="cb27-21"><a href="#cb27-21" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==&gt;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i] <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i])]</span>
-<span id="cb27-22"><a href="#cb27-22" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> set_dispatch_result(</span>
-<span id="cb27-23"><a href="#cb27-23" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
-<span id="cb27-24"><a href="#cb27-24" aria-hidden="true" tabindex="-1"></a>    bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span></span>
-<span id="cb27-25"><a href="#cb27-25" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DispatchSlotError<span class="op">&gt;;</span></span>
-<span id="cb27-26"><a href="#cb27-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-27"><a href="#cb27-27" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb27-28"><a href="#cb27-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
-<span id="cb27-29"><a href="#cb27-29" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
-<span id="cb27-30"><a href="#cb27-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span></span>
-<span id="cb27-31"><a href="#cb27-31" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
-<span id="cb27-32"><a href="#cb27-32" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
-<span id="cb27-33"><a href="#cb27-33" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span>)</span>
-<span id="cb27-34"><a href="#cb27-34" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
-<span id="cb27-35"><a href="#cb27-35" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>subsequence(<span class="dv">0</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span>))]</span>
-<span id="cb27-36"><a href="#cb27-36" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> take_dispatch_result(</span>
-<span id="cb27-37"><a href="#cb27-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
-<span id="cb27-38"><a href="#cb27-38" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;,</span> DispatchSlotError<span class="op">&gt;;</span></span>
-<span id="cb27-39"><a href="#cb27-39" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb27-40"><a href="#cb27-40" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
-<span id="cb27-41"><a href="#cb27-41" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
-<span id="cb27-42"><a href="#cb27-42" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>out<span class="at">)</span> <span class="op">=&gt;</span> out<span class="op">@</span> <span class="op">==</span> bytes<span class="op">@,</span></span>
-<span id="cb27-43"><a href="#cb27-43" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
-<span id="cb27-44"><a href="#cb27-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
-<span id="cb27-45"><a href="#cb27-45" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span>slots<span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> slots<span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
-<span id="cb27-46"><a href="#cb27-46" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispatch_roundtrip(slots<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> DispatchSlots<span class="op">,</span> bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;</span> <span class="op">{</span></span>
-<span id="cb27-47"><a href="#cb27-47" aria-hidden="true" tabindex="-1"></a>    slots<span class="op">.</span>push_dispatch_slot()<span class="op">;</span></span>
-<span id="cb27-48"><a href="#cb27-48" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>set_dispatch_result(bytes) <span class="op">{</span></span>
-<span id="cb27-49"><a href="#cb27-49" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> ()<span class="op">,</span></span>
-<span id="cb27-50"><a href="#cb27-50" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">None</span><span class="op">,</span></span>
-<span id="cb27-51"><a href="#cb27-51" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb27-52"><a href="#cb27-52" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>take_dispatch_result() <span class="op">{</span></span>
-<span id="cb27-53"><a href="#cb27-53" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(<span class="cn">Some</span>(out)) <span class="op">=&gt;</span> <span class="cn">Some</span>(out)<span class="op">,</span></span>
-<span id="cb27-54"><a href="#cb27-54" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
-<span id="cb27-55"><a href="#cb27-55" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb27-56"><a href="#cb27-56" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>The spike models the slot stack as a standalone struct narrowed
+to the one <code>MichelsonJournal</code> field these methods touch
+(<code>dispatch_result_slots</code>) — fidelity ledger P3 in the spike’s
+SPIKE-FINDINGS.</em></p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>push_back<span class="at">(</span><span class="cn">None</span><span class="at">))]</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> push_dispatch_slot(<span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span>)<span class="op">;</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a><span class="co">// Error cases are an iff, and leave the journal untouched.</span></span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
+<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
+<span id="cb26-10"><a href="#cb26-10" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>AlreadySet<span class="at">))</span></span>
+<span id="cb26-11"><a href="#cb26-11" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
+<span id="cb26-12"><a href="#cb26-12" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span> <span class="op">!=</span> <span class="cn">None</span>))]</span>
+<span id="cb26-13"><a href="#cb26-13" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">!=</span> <span class="cn">Ok</span><span class="at">(())</span></span>
+<span id="cb26-14"><a href="#cb26-14" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb26-15"><a href="#cb26-15" aria-hidden="true" tabindex="-1"></a><span class="co">// Success: exactly the top slot becomes Some(bytes); the rest is untouched.</span></span>
+<span id="cb26-16"><a href="#cb26-16" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span>result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(())</span></span>
+<span id="cb26-17"><a href="#cb26-17" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span></span>
+<span id="cb26-18"><a href="#cb26-18" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span></span>
+<span id="cb26-19"><a href="#cb26-19" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="cn">Some</span>(bytes)</span>
+<span id="cb26-20"><a href="#cb26-20" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> forall<span class="op">&lt;</span>i<span class="op">:</span> Int<span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&lt;=</span> i <span class="op">&amp;&amp;</span> i <span class="op">&lt;</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span></span>
+<span id="cb26-21"><a href="#cb26-21" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==&gt;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i] <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[i])]</span>
+<span id="cb26-22"><a href="#cb26-22" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> set_dispatch_result(</span>
+<span id="cb26-23"><a href="#cb26-23" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
+<span id="cb26-24"><a href="#cb26-24" aria-hidden="true" tabindex="-1"></a>    bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;,</span></span>
+<span id="cb26-25"><a href="#cb26-25" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span>()<span class="op">,</span> DispatchSlotError<span class="op">&gt;;</span></span>
+<span id="cb26-26"><a href="#cb26-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-27"><a href="#cb26-27" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb26-28"><a href="#cb26-28" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span>result <span class="op">==</span> <span class="cn">Err</span><span class="at">(</span><span class="pp">DispatchSlotError::</span>NoSlot<span class="at">))</span></span>
+<span id="cb26-29"><a href="#cb26-29" aria-hidden="true" tabindex="-1"></a>          <span class="op">==</span> <span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span><span class="at">))]</span></span>
+<span id="cb26-30"><a href="#cb26-30" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">==</span> <span class="dv">0</span></span>
+<span id="cb26-31"><a href="#cb26-31" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> <span class="at">(</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb26-32"><a href="#cb26-32" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">&gt;</span> <span class="dv">0</span></span>
+<span id="cb26-33"><a href="#cb26-33" aria-hidden="true" tabindex="-1"></a>          <span class="op">==&gt;</span> result <span class="op">==</span> <span class="cn">Ok</span><span class="at">(</span><span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span>[<span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len<span class="at">()</span> <span class="op">-</span> <span class="dv">1</span><span class="at">]</span>)</span>
+<span id="cb26-34"><a href="#cb26-34" aria-hidden="true" tabindex="-1"></a>              <span class="op">&amp;&amp;</span> (<span class="op">^</span><span class="kw">self</span>)<span class="op">.</span>dispatch_result_slots<span class="op">@</span></span>
+<span id="cb26-35"><a href="#cb26-35" aria-hidden="true" tabindex="-1"></a>                 <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>subsequence(<span class="dv">0</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>dispatch_result_slots<span class="op">@.</span>len() <span class="op">-</span> <span class="dv">1</span>))]</span>
+<span id="cb26-36"><a href="#cb26-36" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> take_dispatch_result(</span>
+<span id="cb26-37"><a href="#cb26-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">&amp;</span><span class="kw">mut</span> <span class="kw">self</span><span class="op">,</span></span>
+<span id="cb26-38"><a href="#cb26-38" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> <span class="dt">Result</span><span class="op">&lt;</span><span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;,</span> DispatchSlotError<span class="op">&gt;;</span></span>
+<span id="cb26-39"><a href="#cb26-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-40"><a href="#cb26-40" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>check<span class="at">(</span>terminates<span class="at">)]</span></span>
+<span id="cb26-41"><a href="#cb26-41" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="cf">match</span> result <span class="op">{</span></span>
+<span id="cb26-42"><a href="#cb26-42" aria-hidden="true" tabindex="-1"></a>    <span class="cn">Some</span><span class="at">(</span>out<span class="at">)</span> <span class="op">=&gt;</span> out<span class="op">@</span> <span class="op">==</span> bytes<span class="op">@,</span></span>
+<span id="cb26-43"><a href="#cb26-43" aria-hidden="true" tabindex="-1"></a>    <span class="cn">None</span> <span class="op">=&gt;</span> <span class="cn">false</span><span class="op">,</span></span>
+<span id="cb26-44"><a href="#cb26-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="at">)]</span></span>
+<span id="cb26-45"><a href="#cb26-45" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span>slots<span class="at">)</span><span class="op">.</span>dispatch_result_slots<span class="op">@</span> <span class="op">==</span> slots<span class="op">.</span>dispatch_result_slots<span class="op">@</span><span class="at">)]</span></span>
+<span id="cb26-46"><a href="#cb26-46" aria-hidden="true" tabindex="-1"></a><span class="kw">pub</span> <span class="kw">fn</span> dispatch_roundtrip(slots<span class="op">:</span> <span class="op">&amp;</span><span class="kw">mut</span> DispatchSlots<span class="op">,</span> bytes<span class="op">:</span> <span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;</span>) <span class="op">-&gt;</span> <span class="dt">Option</span><span class="op">&lt;</span><span class="dt">Vec</span><span class="op">&lt;</span><span class="dt">u8</span><span class="op">&gt;&gt;</span> <span class="op">{</span></span>
+<span id="cb26-47"><a href="#cb26-47" aria-hidden="true" tabindex="-1"></a>    slots<span class="op">.</span>push_dispatch_slot()<span class="op">;</span></span>
+<span id="cb26-48"><a href="#cb26-48" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>set_dispatch_result(bytes) <span class="op">{</span></span>
+<span id="cb26-49"><a href="#cb26-49" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(()) <span class="op">=&gt;</span> ()<span class="op">,</span></span>
+<span id="cb26-50"><a href="#cb26-50" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Err</span>(_) <span class="op">=&gt;</span> <span class="cf">return</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb26-51"><a href="#cb26-51" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb26-52"><a href="#cb26-52" aria-hidden="true" tabindex="-1"></a>    <span class="cf">match</span> slots<span class="op">.</span>take_dispatch_result() <span class="op">{</span></span>
+<span id="cb26-53"><a href="#cb26-53" aria-hidden="true" tabindex="-1"></a>        <span class="cn">Ok</span>(<span class="cn">Some</span>(out)) <span class="op">=&gt;</span> <span class="cn">Some</span>(out)<span class="op">,</span></span>
+<span id="cb26-54"><a href="#cb26-54" aria-hidden="true" tabindex="-1"></a>        _ <span class="op">=&gt;</span> <span class="cn">None</span><span class="op">,</span></span>
+<span id="cb26-55"><a href="#cb26-55" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb26-56"><a href="#cb26-56" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><em>Source: <a href="https://gitlab.com/tezos/tezos/-/blob/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-slot-spike/src/lib.rs"><code>nac-creusot-slot-spike/src/lib.rs</code></a>,
+branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
-<h4 id="nac-orig-originated-address-uniqueness">NAC-ORIG —
-Originated-address uniqueness</h4>
+<h4 id="nac-orig">NAC-ORIG — Originated-address uniqueness</h4>
 <p><code>origination_index</code> (<code>:273</code>),
 <code>operation_hash</code> (<code>:255</code>), child address
 <code>KT1 = digest_160(op_hash ‖ index)</code>:</p>
@@ -1511,9 +1647,8 @@ behavior, guarded only by a doc comment; the spec turns its use on any
 production path into a proof failure).</p>
 <hr />
 <h3 id="alias-layer-tier-12">4.3 Alias layer (Tier 1–2)</h3>
-<p><em>Status: pending (M2).</em></p>
-<h4 id="nac-alias-1-read-and-write-paths-agree">NAC-ALIAS-1 — Read and
-write paths agree</h4>
+<p><span class="badge pending">pending</span> <em>(M2)</em></p>
+<h4 id="nac-alias-1">NAC-ALIAS-1 — Read and write paths agree</h4>
 <p><code>compute_alias</code> (read-only,
 <code>registry_impl.rs:65</code>) and <code>ensure_alias</code>
 (materializing, <code>registry_impl.rs:30</code>) must derive
@@ -1537,7 +1672,8 @@ Trivially provable; pins the two-runtime assumption
 <hr />
 <h3 id="end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
 atomicity (Tier 3 — model-level)</h3>
-<p><em>Status: pending (M3, go/no-go after M2).</em></p>
+<p><span class="badge pending">pending</span> <em>(M3, go/no-go after
+M2)</em></p>
 <p>The theorems below quantify over the dispatch loop
 (<code>registry_impl::serve</code> ↔︎ runtime handlers ↔︎ gateway
 precompile), which recurses through full EVM/MIR execution. They are
@@ -1573,7 +1709,8 @@ model.</p>
 <h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</h2>
 <p>A spec is worth its cost if its obligations fail on real, historical
-bugs:</p>
+bugs. (H-/F- identifiers reference the internal tezos-x battle-test
+corpus, <code>battle-test/hypotheses/</code> — not public.)</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
@@ -1587,38 +1724,38 @@ bugs:</p>
 </thead>
 <tbody>
 <tr>
-<td>NAC-GAS-2</td>
+<td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td><strong>F-0391</strong> — <code>u64::MAX</code> gas-consumed
 sentinel charged before 4xx classification</td>
 </tr>
 <tr>
-<td>NAC-DEPTH (catchability) <strong>✔ proven</strong></td>
+<td><a href="#nac-depth">NAC-DEPTH</a> (catchability) <span class="badge">✔</span></td>
 <td>F-0120/F-0200 class — user-triggerable 5xx = block-abort DoS</td>
 </tr>
 <tr>
-<td>NAC-J2 precondition</td>
+<td><a href="#nac-j2">NAC-J2</a> precondition</td>
 <td><strong>H-0189</strong> — <code>unwrap_or_default</code> checkpoint
 on unbalanced stack</td>
 </tr>
 <tr>
-<td>NAC-J3 <code>failed&#39; = failed</code></td>
+<td><a href="#nac-j3">NAC-J3</a> <code>failed&#39; = failed</code></td>
 <td>H-0173 — failed receipts wrongly subjected to revert</td>
 </tr>
 <tr>
-<td>NAC-ORIG seed uniqueness</td>
+<td><a href="#nac-orig">NAC-ORIG</a> seed uniqueness</td>
 <td><strong>F-0017</strong> — all CRAC-originated KT1 collapsed onto one
 address</td>
 </tr>
 <tr>
-<td>NAC-VAL-3 <strong>✔ proven</strong></td>
+<td><a href="#nac-val-3">NAC-VAL-3</a> <span class="badge">✔</span></td>
 <td>H-0014 — cross-runtime precision: floor-only, dust bounded</td>
 </tr>
 <tr>
-<td>NAC-ALIAS-1</td>
+<td><a href="#nac-alias-1">NAC-ALIAS-1</a></td>
 <td>H-0056 — ghost-address divergence between read and write paths</td>
 </tr>
 <tr>
-<td>NAC-SLOT <strong>✔ proven</strong></td>
+<td><a href="#nac-slot">NAC-SLOT</a> <span class="badge">✔</span></td>
 <td>once-per-dispatch <code>%collect_result</code> invariant (MRs
 !21506/!21710/!21738 area)</td>
 </tr>
@@ -1653,7 +1790,8 @@ catchability) and <strong>NAC-GAS-1</strong> (soundness,
 <code>0 ≤ loss &lt; 100</code>, exact E→T→E round-trip, monotonicity) —
 <code>nac-creusot-depth-gas-spike</code>, first-shot green. The U256
 <code>extern_spec</code> model was not needed by these spikes and moves
-to M1, where the amount layer first requires it.</p>
+to M1, where the amount layer first requires it. <em>Current truth: the
+<a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <p><strong>M1 — Tier 1 value layer (2–4 weeks).</strong> Rewrite
 <code>parse_tez_amount</code>/<code>format_tez_amount</code>
@@ -1679,7 +1817,8 @@ Tier 1: the U256 <code>extern_spec</code> model (amounts are u128 in the
 spike — identical on the protocol-relevant domain &lt; 2¹⁰⁵),
 differential twin-vs-prod tests, upstream proposal. Fidelity ledger and
 solver lessons:
-<code>contrib/nac-fv/nac-creusot-amount-spike/SPIKE-FINDINGS.md</code>.</p>
+<code>contrib/nac-fv/nac-creusot-amount-spike/SPIKE-FINDINGS.md</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <p><strong>M2 — Tier 2 journal (1–2 months).</strong> Ghost-map
 <code>extern_spec</code> for <code>StorageV1</code> (A1); INV-J as type
