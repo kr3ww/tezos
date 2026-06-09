@@ -71,6 +71,17 @@ pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
     /// as the outbound `X-Tezos-Source` so `tx.origin` stays invariant
     /// across an `EVM -> Michelson -> EVM` round-trip (L2-1363).
     pub crac_origin: Option<Contract>,
+    /// Per-frame accumulator of storage costs delegated *to* this frame
+    /// by sub-executions it initiated — in mutez. Each successful
+    /// outgoing CRAC that returns `X-Tezos-Storage-Cost: V` adds `V`,
+    /// and each outgoing alias materialization whose target runtime
+    /// returns `delegated_storage_cost: Some(V)` adds `V`. The value
+    /// is consumed either by the frame itself when it delegates upward
+    /// (sub-execution callee: written into its own response header) or
+    /// by the top-level burn (manager-op root: absorbed into the
+    /// mutez burn against the payer, plus an exact bytes deduction
+    /// against `storage_limit_remaining`).
+    pub received_storage_cost: u64,
 }
 
 pub struct ExecCtx {
@@ -718,6 +729,20 @@ pub trait HasCracChainDepth {
     fn crac_origin(&self) -> Option<Contract>;
 }
 
+/// Read and mutate the per-frame accumulator of storage costs
+/// delegated *to* this frame by its sub-executions. See
+/// [`OperationCtx::received_storage_cost`] for the semantics.
+pub trait HasReceivedStorageCost {
+    fn received_storage_cost(&self) -> u64;
+
+    /// Add a delegated cost (in mutez) to the accumulator. Saturating
+    /// on overflow: at `u64::MAX` mutez (≈ 1.8e13 tez) the addition
+    /// would only saturate under an adversarial or buggy input, and
+    /// silently capping is safer than panicking inside the CRAC
+    /// dispatch path.
+    fn add_received_storage_cost(&mut self, v: u64);
+}
+
 /// Read the runtime classification record for an address.
 /// Handles host and context access so callers can resolve
 /// cross-runtime aliases without separate borrows.
@@ -851,6 +876,19 @@ impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasCracChainDe
 
     fn crac_origin(&self) -> Option<Contract> {
         self.operation_ctx.crac_origin.clone()
+    }
+}
+
+impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasReceivedStorageCost
+    for Ctx<'_, '_, Host, C, R>
+{
+    fn received_storage_cost(&self) -> u64 {
+        self.operation_ctx.received_storage_cost
+    }
+
+    fn add_received_storage_cost(&mut self, v: u64) {
+        self.operation_ctx.received_storage_cost =
+            self.operation_ctx.received_storage_cost.saturating_add(v);
     }
 }
 
@@ -1764,6 +1802,7 @@ pub mod tests {
             source_public_key: &source_public_key,
             crac_chain_depth: 0,
             crac_origin: None,
+            received_storage_cost: 0,
         };
 
         let exec_ctx = ExecCtx {
@@ -2321,6 +2360,7 @@ pub mod tests {
             source_public_key: &source_public_key,
             crac_chain_depth: 0,
             crac_origin: None,
+            received_storage_cost: 0,
         };
 
         let exec_ctx = ExecCtx {
@@ -2415,6 +2455,7 @@ pub(crate) mod mock {
         pub context: crate::context::TezlinkContext,
         pub crac_chain_depth: u32,
         pub crac_origin: Option<Contract>,
+        pub received_storage_cost: u64,
     }
 
     impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry>
@@ -2445,6 +2486,7 @@ pub(crate) mod mock {
                 context: crate::context::TezlinkContext::init_context(),
                 crac_chain_depth: 0,
                 crac_origin: None,
+                received_storage_cost: 0,
             }
         }
     }
@@ -2458,6 +2500,18 @@ pub(crate) mod mock {
 
         fn crac_origin(&self) -> Option<Contract> {
             self.crac_origin.clone()
+        }
+    }
+
+    impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry>
+        HasReceivedStorageCost for MockCtx<'h, 'j, 'r, Host, R>
+    {
+        fn received_storage_cost(&self) -> u64 {
+            self.received_storage_cost
+        }
+
+        fn add_received_storage_cost(&mut self, v: u64) {
+            self.received_storage_cost = self.received_storage_cost.saturating_add(v);
         }
     }
 
