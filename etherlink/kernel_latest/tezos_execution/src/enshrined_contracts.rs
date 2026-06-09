@@ -778,6 +778,50 @@ fn inject_context_headers_raw(
     Ok(())
 }
 
+/// Materialize a derived alias on `target_runtime` via the registry's
+/// `ensure_alias` (which may persist the alias), metering the generation
+/// cost: forward the remaining milligas as the target-runtime budget, run
+/// `ensure_alias`, then charge back the consumed amount converted to Tezos
+/// milligas. The state-mutating counterpart of the `compute_alias` step in
+/// [`tezosx_resolve_source_alias_readonly`].
+fn ensure_alias_metered<'a, Host>(
+    ctx: &mut (impl CtxTrait<'a> + HasOperationGas + HasCrossRuntime<Host>),
+    alias_info: AliasInfo,
+    native_public_key: Option<&[u8]>,
+    target_runtime: RuntimeId,
+    context: CrossRuntimeContext,
+) -> Result<String, TransferError>
+where
+    Host: StorageV1,
+{
+    let remaining_milligas = ctx.gas().milligas().ok_or(OutOfGas)? as u64;
+    // Convert remaining milligas to target runtime gas: this caps the
+    // budget that ensure_alias may spend on alias generation.
+    let target_budget = convert_gas(RuntimeId::Tezos, target_runtime, remaining_milligas)
+        .ok_or(OutOfGas)?;
+    let (alias, target_remaining) = {
+        let (host, journal, registry) = ctx.cross_runtime_split();
+        registry
+            .ensure_alias(
+                host,
+                journal,
+                alias_info,
+                native_public_key,
+                target_runtime,
+                context,
+                target_budget,
+            )
+            .map_err(|e| TransferError::GatewayError(e.to_string()))?
+    };
+    let target_consumed = target_budget - target_remaining;
+    let milligas =
+        convert_gas(target_runtime, RuntimeId::Tezos, target_consumed).ok_or(OutOfGas)?;
+    ctx.operation_gas()
+        .cast_and_consume_milligas(milligas)
+        .map_err(TransferError::OutOfGas)?;
+    Ok(alias)
+}
+
 /// Inject trusted X-Tezos-* context headers derived from `ctx` into `request`.
 ///
 /// The target runtime is derived from the request URI host (e.g. `"ethereum"`,
@@ -816,11 +860,7 @@ where
     // `EVM -> Michelson -> EVM` round-trip preserves the EOA origin
     // instead of collapsing onto this runtime's null source (L2-1363).
     // Mirrors the EVM side's `origin = hdrs.source.unwrap_or(hdrs.sender)`.
-    let source = match ctx.crac_origin() {
-        Some(Contract::Originated(kt1)) => AddressHash::Kt1(kt1),
-        Some(Contract::Implicit(pkh)) => AddressHash::Implicit(pkh),
-        None => AddressHash::from(ctx.source()),
-    };
+    let source = select_source(ctx.crac_origin(), &ctx.source());
     let amount_mutez: u64 = ctx
         .amount()
         .try_into()
@@ -849,6 +889,14 @@ where
     //   consumes gas internally. Idempotent: a second call on the same
     //   source short-circuits and reports zero consumed.
 
+    // Both aliases are resolved through the shared `classify_alias`
+    // arm-mapping; the only state-mutating specific is materializing a
+    // derived alias with `ensure_alias` (which persists it and charges
+    // generation gas). The source's native runtime — `RoundTrip` → target,
+    // `Transitive` → recorded, `Native`/Tezos → Tezos — is forwarded as
+    // `X-Tezos-Source-Runtime` so the EVM side reports a self-consistent
+    // `(sourceRuntime, sourceAddress)` tuple.
+
     // --- sender alias ---
     ctx.operation_gas()
         .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
@@ -857,62 +905,29 @@ where
     // transfers), pass the source pubkey so the alias is created with
     // the credential attached.
     let sender_is_source = sender == source;
-    // Each alias resolution also yields the address's *native* runtime —
-    // `RoundTrip` resolves to an account native to the target runtime,
-    // `Transitive` to the runtime recorded in its alias info, and `Native`
-    // to Tezos (this runtime). The source's native runtime is forwarded as
-    // `X-Tezos-Source-Runtime` so the EVM side reports a self-consistent
-    // `(sourceRuntime, sourceAddress)` tuple.
-    let (sender_alias, sender_runtime) = 'sender: {
-        if target_runtime == RuntimeId::Tezos {
-            // Short-circuit for Tezos target: the alias is the sender's
-            // base58-encoded address. This covers both implicit and
-            // originated accounts since both fit the same pattern.
-            break 'sender (sender.to_base58_check(), RuntimeId::Tezos);
-        }
-        let alias_info = match read_and_resolve_routing(ctx, &sender, target_runtime)? {
-            RoutingDecision::RoundTrip(target) => break 'sender (target, target_runtime),
-            RoutingDecision::Transitive(info) => info,
-            RoutingDecision::Native => AliasInfo {
-                runtime: RuntimeId::Tezos,
-                native_address: sender.to_base58_check().into_bytes(),
-            },
-        };
-        let sender_runtime = alias_info.runtime;
-        let remaining_milligas = ctx.gas().milligas().ok_or(OutOfGas)? as u64;
-        // Convert remaining milligas to target runtime gas: this caps the budget
-        // that ensure_alias may spend on alias generation.
-        let target_budget =
-            convert_gas(RuntimeId::Tezos, target_runtime, remaining_milligas)
-                .ok_or(OutOfGas)?;
-        let sender_pubkey: Option<&[u8]> = if sender_is_source {
-            Some(&source_public_key)
-        } else {
-            None
-        };
-        let (sender_alias, target_remaining) = {
-            let (host, journal, registry) = ctx.cross_runtime_split();
-            registry
-                .ensure_alias(
-                    host,
-                    journal,
+    let sender_pubkey: Option<&[u8]> =
+        sender_is_source.then_some(source_public_key.as_slice());
+    let (sender_alias, sender_runtime) =
+        match classify_alias(ctx, &sender, target_runtime)? {
+            AliasClassification::Direct { alias, runtime } => (alias, runtime),
+            AliasClassification::Derive {
+                native_address,
+                source_runtime,
+            } => {
+                let alias_info = AliasInfo {
+                    runtime: source_runtime,
+                    native_address,
+                };
+                let alias = ensure_alias_metered(
+                    ctx,
                     alias_info,
                     sender_pubkey,
                     target_runtime,
                     context.clone(),
-                    target_budget,
-                )
-                .map_err(|e| TransferError::GatewayError(e.to_string()))?
+                )?;
+                (alias, source_runtime)
+            }
         };
-        let sender_target_consumed = target_budget - target_remaining;
-        let sender_milligas =
-            convert_gas(target_runtime, RuntimeId::Tezos, sender_target_consumed)
-                .ok_or(OutOfGas)?;
-        ctx.operation_gas()
-            .cast_and_consume_milligas(sender_milligas)
-            .map_err(TransferError::OutOfGas)?;
-        (sender_alias, sender_runtime)
-    };
 
     // --- source alias ---
     // Fast path: when sender == source (a user's implicit account calling
@@ -924,51 +939,25 @@ where
         ctx.operation_gas()
             .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
             .map_err(TransferError::OutOfGas)?;
-        'source: {
-            if target_runtime == RuntimeId::Tezos {
-                // Short-circuit for Tezos target: the alias is the source's
-                // base58-encoded address.
-                break 'source (source.to_base58_check(), RuntimeId::Tezos);
+        match classify_alias(ctx, &source, target_runtime)? {
+            AliasClassification::Direct { alias, runtime } => (alias, runtime),
+            AliasClassification::Derive {
+                native_address,
+                source_runtime,
+            } => {
+                let alias_info = AliasInfo {
+                    runtime: source_runtime,
+                    native_address,
+                };
+                let alias = ensure_alias_metered(
+                    ctx,
+                    alias_info,
+                    Some(&source_public_key),
+                    target_runtime,
+                    context,
+                )?;
+                (alias, source_runtime)
             }
-
-            let alias_info = match read_and_resolve_routing(ctx, &source, target_runtime)?
-            {
-                RoutingDecision::RoundTrip(target) => {
-                    break 'source (target, target_runtime)
-                }
-                RoutingDecision::Transitive(info) => info,
-                RoutingDecision::Native => AliasInfo {
-                    runtime: RuntimeId::Tezos,
-                    native_address: source.to_base58_check().into_bytes(),
-                },
-            };
-            let source_runtime = alias_info.runtime;
-            let remaining_milligas = ctx.gas().milligas().ok_or(OutOfGas)? as u64;
-            let target_budget =
-                convert_gas(RuntimeId::Tezos, target_runtime, remaining_milligas)
-                    .ok_or(OutOfGas)?;
-            let (source_alias, target_remaining) = {
-                let (host, journal, registry) = ctx.cross_runtime_split();
-                registry
-                    .ensure_alias(
-                        host,
-                        journal,
-                        alias_info,
-                        Some(&source_public_key),
-                        target_runtime,
-                        context,
-                        target_budget,
-                    )
-                    .map_err(|e| TransferError::GatewayError(e.to_string()))?
-            };
-            let source_target_consumed = target_budget - target_remaining;
-            let source_milligas =
-                convert_gas(target_runtime, RuntimeId::Tezos, source_target_consumed)
-                    .ok_or(OutOfGas)?;
-            ctx.operation_gas()
-                .cast_and_consume_milligas(source_milligas)
-                .map_err(TransferError::OutOfGas)?;
-            (source_alias, source_runtime)
         }
     };
     // Convert remaining Tezos milligas to the target runtime's units.
@@ -999,54 +988,112 @@ where
     Ok(request)
 }
 
+/// Select the address whose alias becomes `X-Tezos-Source` (the inner
+/// callee's `tx.origin`): the carried inbound CRAC originator when this
+/// execution services a CRAC, otherwise the operation source. Shared by
+/// the state-mutating ([`inject_context_headers`]) and read-only
+/// ([`dispatch_staticcall_evm_get`]) paths so they cannot disagree on
+/// what "the source" is (L2-1455).
+fn select_source(
+    crac_origin: Option<Contract>,
+    operation_source: &PublicKeyHash,
+) -> AddressHash {
+    match crac_origin {
+        Some(contract) => address_from_contract(contract),
+        None => AddressHash::Implicit(operation_source.clone()),
+    }
+}
+
+/// Classification of an address for a target runtime — the single source
+/// of truth for the routing arm-mapping that both the state-mutating and
+/// read-only paths consume. Keeping this in one place stops the two paths
+/// from independently re-deriving (and disagreeing on) the source runtime.
+enum AliasClassification {
+    /// No alias derivation needed: the alias and its runtime are final.
+    /// Covers a Tezos target and `RoundTrip` (an account native to the
+    /// target runtime).
+    Direct { alias: String, runtime: RuntimeId },
+    /// The target runtime must derive a name from `native_address`; the
+    /// address is native to `source_runtime`. How the name is materialized
+    /// — `compute_alias` (read-only) vs `ensure_alias` (state-mutating) —
+    /// is the caller's concern.
+    Derive {
+        native_address: Vec<u8>,
+        source_runtime: RuntimeId,
+    },
+}
+
+/// Classify `address` for `target_runtime` (durable origin read included).
+/// Does not charge gas or write storage — the caller materializes the
+/// alias and meters it per its path.
+fn classify_alias(
+    ctx: &impl HasOriginLookup,
+    address: &AddressHash,
+    target_runtime: RuntimeId,
+) -> Result<AliasClassification, TransferError> {
+    if target_runtime == RuntimeId::Tezos {
+        // Short-circuit for Tezos target: the alias is the address's
+        // base58check form (both implicit and originated accounts fit).
+        return Ok(AliasClassification::Direct {
+            alias: address.to_base58_check(),
+            runtime: RuntimeId::Tezos,
+        });
+    }
+    Ok(
+        match read_and_resolve_routing(ctx, address, target_runtime)? {
+            RoutingDecision::RoundTrip(target) => AliasClassification::Direct {
+                alias: target,
+                runtime: target_runtime,
+            },
+            RoutingDecision::Transitive(info) => AliasClassification::Derive {
+                native_address: info.native_address,
+                source_runtime: info.runtime,
+            },
+            RoutingDecision::Native => AliasClassification::Derive {
+                native_address: address.to_base58_check().into_bytes(),
+                source_runtime: RuntimeId::Tezos,
+            },
+        },
+    )
+}
+
 /// Resolve a source address to its target-runtime alias without writing
 /// to storage (the read-only counterpart of `inject_context_headers`).
 ///
 /// Returns the resolved alias together with the source address's *native*
-/// runtime — the value the state-mutating path forwards as
-/// `X-Tezos-Source-Runtime`. `RoundTrip` resolves to an account native to
-/// the target runtime, `Transitive` to the runtime recorded in its alias
-/// info, and `Native` (or a Tezos target) to Tezos (this runtime).
+/// runtime (the value forwarded as `X-Tezos-Source-Runtime`). Shares the
+/// routing classification with the state-mutating path via
+/// [`classify_alias`]; the only read-only specific is materializing the
+/// derived alias with `compute_alias` (deterministic, no storage write).
 fn tezosx_resolve_source_alias_readonly(
     ctx: &impl HasOriginLookup,
     registry: &impl Registry,
     source: &AddressHash,
     target_runtime: RuntimeId,
 ) -> Result<(String, RuntimeId), TransferError> {
-    if target_runtime == RuntimeId::Tezos {
-        // Short-circuit for Tezos target: the alias is the source's
-        // base58check address. This avoids the durable read and alias
-        // computation for the common case of a Tezos contract calling
-        // the Tezos gateway.
-        return Ok((source.to_base58_check(), RuntimeId::Tezos));
+    match classify_alias(ctx, source, target_runtime)? {
+        AliasClassification::Direct { alias, runtime } => Ok((alias, runtime)),
+        AliasClassification::Derive {
+            native_address,
+            source_runtime,
+        } => {
+            // Reproduce the name the target runtime's `ensure_alias` would
+            // compute (and persist on the state-mutating path), but skip
+            // the storage writes. `compute_alias` dispatches on
+            // `AliasInfo.runtime`, so it must name the *target* runtime
+            // here (whereas `ensure_alias` takes the target separately and
+            // carries the source runtime in the info — see registry_impl).
+            let alias = registry
+                .compute_alias(AliasInfo {
+                    runtime: target_runtime,
+                    native_address,
+                })
+                .map_err(|e| {
+                    TransferError::GatewayError(format!("Alias computation failed: {e}"))
+                })?;
+            Ok((alias, source_runtime))
+        }
     }
-
-    let (native_bytes, source_runtime) =
-        match read_and_resolve_routing(ctx, source, target_runtime)? {
-            RoutingDecision::RoundTrip(target) => return Ok((target, target_runtime)),
-            RoutingDecision::Transitive(info) => (info.native_address, info.runtime),
-            RoutingDecision::Native => {
-                (source.to_base58_check().into_bytes(), RuntimeId::Tezos)
-            }
-        };
-    // Deterministic fallback: reproduce the alias that the target
-    // runtime's `ensure_alias` would compute (and persist on the
-    // state-mutating path), but skip the storage writes.
-    //
-    // Each branch duplicates the deterministic name-derivation
-    // step from the corresponding runtime's `ensure_alias` — the
-    // canonical implementation — and must stay in sync with it.
-    // If either formula changes, this read-only path must change
-    // too.
-    let alias = registry
-        .compute_alias(AliasInfo {
-            runtime: target_runtime,
-            native_address: native_bytes,
-        })
-        .map_err(|e| {
-            TransferError::GatewayError(format!("Alias computation failed: {e}"))
-        })?;
-    Ok((alias, source_runtime))
 }
 
 /// Extract (evm_contract, address_bytes, value) from a typed
@@ -1690,61 +1737,47 @@ where
     // (`ALIAS_LOOKUP_MILLIGAS`); the read-only path skips only the alias
     // *generation* (write) cost. The target is always Ethereum here, so
     // the read always happens (no Tezos short-circuit to skip).
+    // The sender is the immediate Michelson caller; the source is the
+    // carried CRAC originator or, absent one, the operation source — the
+    // same selection the state-mutating path makes (L2-1455). `tx.origin`
+    // (`X-Tezos-Source`) thus survives a nested cross-runtime round-trip
+    // while `msg.sender` (`X-Tezos-Sender`) stays the immediate caller.
+    let sender = AddressHash::Kt1(calling_kt1.clone());
+    let source = select_source(crac_origin.cloned(), source);
+    let sender_is_source = sender == source;
+
     let lookup = ViewOriginLookup {
         host: &*host,
         context,
     };
+    // --- sender alias ---
     operation_gas
         .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
         .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
     let (sender_addr_hex, sender_runtime) = tezosx_resolve_source_alias_readonly(
         &lookup,
         registry,
-        &AddressHash::Kt1(calling_kt1.clone()),
+        &sender,
         RuntimeId::Ethereum,
     )
     .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?;
 
-    // `X-Tezos-Source` → the inner EVM callee's `tx.origin`: the carried
-    // inbound originator when present (so the round-trip preserves the
-    // outer originator, L2-1455), else the operation source — the account
-    // that signed the outer operation, resolved independently of the
-    // immediate caller (which stays `X-Tezos-Sender`).
-    let (source_addr_hex, source_runtime) = match crac_origin {
-        // No carried originator: resolve the operation source as its own
-        // durable origin read (metered like the sender's).
-        None => {
-            operation_gas
-                .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
-                .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
-            tezosx_resolve_source_alias_readonly(
-                &lookup,
-                registry,
-                &AddressHash::Implicit(source.clone()),
-                RuntimeId::Ethereum,
-            )
-            .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
-        }
-        // Originator is the immediate caller: reuse its resolved alias and
-        // runtime, skipping the redundant read (mirrors
-        // `inject_context_headers`'s `sender == source` fast path).
-        Some(Contract::Originated(kt1)) if kt1 == calling_kt1 => {
-            (sender_addr_hex.clone(), sender_runtime)
-        }
-        // Distinct originator: a second durable origin read, metered like
-        // the sender's.
-        Some(origin) => {
-            operation_gas
-                .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
-                .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
-            tezosx_resolve_source_alias_readonly(
-                &lookup,
-                registry,
-                &address_from_contract(origin.clone()),
-                RuntimeId::Ethereum,
-            )
-            .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
-        }
+    // --- source alias ---
+    // Fast path: when sender == source, reuse the resolved alias and skip
+    // the second origin read (mirrors `inject_context_headers`).
+    let (source_addr_hex, source_runtime) = if sender_is_source {
+        (sender_addr_hex.clone(), sender_runtime)
+    } else {
+        operation_gas
+            .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
+            .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
+        tezosx_resolve_source_alias_readonly(
+            &lookup,
+            registry,
+            &source,
+            RuntimeId::Ethereum,
+        )
+        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
     };
 
     // Inner EVM gas budget derived from the view's remaining
