@@ -1,8 +1,18 @@
 # Token Formal Specification — Status
 
-**Branch**: `zaynah@formal-experiments`
-**Date**: 2026-04-06
+**Branch**: `zaynah@formal-experiments` (now continued on `zaynah@formal-experiments2`)
+**Date**: 2026-06-09 (apparatus retrofit audit; content current through completion 2026-04-06)
 **Phase**: Complete (conservation + overflow + `transfer_n`)
+**Apparatus grade**: **B — legacy-complete (pre-apparatus)**, per the
+formal-apparatus `SKILL.md §Conformance grades` amendment (2026-06-09).
+Mandatory Grade B bar PASSES: canonical docs present; proof hygiene
+mechanically re-verified 2026-06-09 (`make -f Makefile.coq` fresh; fresh
+`Print Assumptions` probe on the 8 audited theorems → 8 × "Closed under
+the global context"; 0 `Admitted`/`admit`); `findings/` ledger added.
+Recorded-optional artifacts ABSENT by grade: LaTeX spec, verbatim policy
+library (apparatus central copies govern), `coverage_probe.ml`,
+Monolith-native long tier, `report/BENCHMARKS.md`. Upgrading any of these
+is discretionary; see apparatus `RETROFIT.md §token`.
 
 ## Summary
 
