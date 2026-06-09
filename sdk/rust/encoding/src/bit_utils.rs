@@ -33,6 +33,7 @@ mod test_utils {
     /// can only ever be implemented locally, and no downstream crates are able to
     /// implement it on new types.
     #[cfg(test)]
+    #[allow(dead_code)] // some associated constants are documentation-only on 1.96+
     pub trait Bits:
     Binary
     + BitAnd<Self, Output=Self>

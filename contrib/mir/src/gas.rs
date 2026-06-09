@@ -826,7 +826,7 @@ pub mod interpret_cost {
                     _,
                 ) => return Err(CompareError::Incomparable),
             };
-            total = total + node;
+            total += node;
         }
         Ok(total.as_gas_cost()?)
     }

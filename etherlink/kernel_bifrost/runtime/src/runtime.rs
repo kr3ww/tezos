@@ -25,7 +25,6 @@ use tezos_smart_rollup_host::{
     metadata::RollupMetadata,
     path::{Path, RefPath},
     runtime::{Runtime as SdkRuntime, RuntimeError, ValueType},
-    Error,
 };
 
 // Set by the node, contains the verbosity for the logs

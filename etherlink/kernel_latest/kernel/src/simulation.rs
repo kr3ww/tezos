@@ -78,6 +78,9 @@ pub struct ExecutionResult {
 
 type CallResult = SimulationResult<ExecutionResult, Vec<u8>>;
 
+// Constructed only via its Decodable impl / tests; kept for the validation
+// encoding API. 1.96's dead-code analysis flags it as never constructed.
+#[allow(dead_code)]
 #[derive(Debug, PartialEq, Clone)]
 pub struct ValidationResult {
     transaction_object: TransactionObject,

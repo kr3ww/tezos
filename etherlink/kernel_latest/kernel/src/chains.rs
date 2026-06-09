@@ -95,16 +95,13 @@ pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/eth_accounts");
 
 #[derive(Clone, Copy, Debug)]
+#[derive(Default)]
 pub enum ChainFamily {
+    #[default]
     Evm,
     Michelson,
 }
 
-impl Default for ChainFamily {
-    fn default() -> Self {
-        Self::Evm
-    }
-}
 
 impl From<String> for ChainFamily {
     fn from(value: String) -> Self {
@@ -392,7 +389,7 @@ pub trait ChainConfigTrait: Debug {
 
     fn is_tezos_runtime_enabled(&self, current_level: U256) -> bool;
 
-    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath>;
+    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath<'_>>;
 
     fn constants(
         &self,
@@ -877,7 +874,7 @@ impl ChainConfigTrait for EvmChainConfig {
         start_simulation_mode(host, registry, &self.spec_id)
     }
 
-    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
+    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath<'_>> {
         if self.is_tezos_runtime_enabled(block_number) {
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
@@ -1681,7 +1678,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         Ok(())
     }
 
-    fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath> {
+    fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath<'_>> {
         vec![
             ETHERLINK_SAFE_STORAGE_ROOT_PATH,
             EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,

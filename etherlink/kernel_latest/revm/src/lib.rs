@@ -505,9 +505,8 @@ where
     Host: StorageV1,
 {
     let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
-        if transaction_hash.is_some() && cfg!(feature = "tracing") {
-            // The following unwrap is safe, see condition above.
-            let hash = B256::from(transaction_hash.unwrap());
+        if let (Some(tx_hash), true) = (transaction_hash, cfg!(feature = "tracing")) {
+            let hash = B256::from(tx_hash);
             let pretty_hash = format!("{hash}");
             let __attrs = [(
                 "etherlink.transaction.hash".to_string(),
@@ -4488,8 +4487,6 @@ mod test {
     #[test]
     fn test_alias_forwarder_transfers_preexisting_balance() {
         let mut host = MockKernelHost::default();
-        let mut block_constants = BlockConstants::test_block_with_no_fees();
-        block_constants.tezos_experimental_features = true;
 
         // Initialize all precompiles (including AliasForwarder)
         init_precompile_bytecodes(&mut host, true).unwrap();

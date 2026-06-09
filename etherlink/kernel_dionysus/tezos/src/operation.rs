@@ -31,7 +31,7 @@ impl OperationContent {
         }
     }
 
-    pub fn from_bytes(tag: u8, bytes: &[u8]) -> NomResult<Self> {
+    pub fn from_bytes(tag: u8, bytes: &[u8]) -> NomResult<'_, Self> {
         match tag {
             REVEAL_TAG => {
                 let (array, pk) = PublicKey::nom_read(bytes)?;
@@ -104,7 +104,7 @@ impl BinWriter for ManagerOperation {
 
 // TODO: !17672, derive all NomReader and BinWriter implementations in this module.
 impl NomReader<'_> for ManagerOperation {
-    fn nom_read(bytes: &[u8]) -> tezos_data_encoding::nom::NomResult<Self> {
+    fn nom_read(bytes: &[u8]) -> tezos_data_encoding::nom::NomResult<'_, Self> {
         // Retrieve the tag of the operation, it will be used to decode the OperationContent
         let (bytes, tag) = nom::number::complete::u8(bytes)?;
 
@@ -166,7 +166,7 @@ impl BinWriter for Operation {
 
 // TODO: !17672, derive all NomReader and BinWriter implementations in this module.
 impl NomReader<'_> for Operation {
-    fn nom_read(bytes: &[u8]) -> NomResult<Self> {
+    fn nom_read(bytes: &[u8]) -> NomResult<'_, Self> {
         let (bytes, branch) =
             map(take::<usize, &[u8], NomError>(32_usize), H256::from_slice)(bytes)?;
 

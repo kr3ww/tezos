@@ -29,7 +29,7 @@ impl Node {
         }
 
         let mut keys: Vec<_> = self.inner.iter().collect();
-        keys.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
+        keys.sort_by_key(|(k1, _)| *k1);
 
         for (k, v) in keys.iter() {
             let prefix = format!("{prefix}/{k}");
