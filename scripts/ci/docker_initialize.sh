@@ -12,12 +12,22 @@
 #
 # With --image-names: additionally computes Octez distribution image names
 # (DOCKER_IMAGE_NAME, DOCKER_IMAGE_TAG) via docker_image_names.sh.
-# Required by Octez distribution jobs (docker_release.sh, docker_push_all.sh,
+# Required by Octez distribution jobs (docker_release.sh,
 # docker_merge_manifests.sh, docker_sign.sh, docker_verify_signature.sh).
 
 ./scripts/ci/docker_wait_for_daemon.sh
 ./scripts/ci/docker_check_version.sh "${DOCKER_VERSION}"
 ./scripts/ci/docker_registry_auth.sh
+
+# Ensure a docker-container buildx builder with the network.host entitlement
+# is available and selected. It is used by [docker buildx bake]
+# (create_docker_image.sh), by [docker buildx imagetools create]
+# (docker_merge_manifests.sh, docker-promote.sh) which preserves attestation
+# referrers, and by attestation-producing builds. Idempotent.
+docker buildx inspect octez-bake > /dev/null 2>&1 ||
+  docker buildx create --name octez-bake --driver docker-container \
+    --buildkitd-flags "--allow-insecure-entitlement network.host" > /dev/null
+docker buildx use octez-bake
 
 if [ "${1:-}" = "--image-names" ]; then
   ./scripts/ci/docker_image_names.sh
