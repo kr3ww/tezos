@@ -9,9 +9,17 @@
 ; extraction + extracted-model diff (TC_C1 v1).
 ; =========================================================================
 
+; swrr_model_proto_diff is the M1f model-vs-proto differential: for one
+; representative clean entry per eq-class it runs BOTH the certified extraction
+; [SwrrModel.precompute_cycle] and the real [Swrr_sampler.select_bakers_at_cycle_end]
+; and asserts they agree on the tie-break-robust quantities (per-delegate win
+; counts over a full period = s_i/gcd, and return-to-0 final credits) — NOT the
+; selection sequence (proto's tie-break is an unspecified internal oracle).  It
+; reuses the family grammar + eq-class probe (swrr_test_helpers) and the proto
+; chain scaffolding of swrr_proto_probe.
 (executables
- (names test_swrr_proto_conformance swrr_proto_probe)
- (modules test_swrr_proto_conformance swrr_proto_probe)
+ (names test_swrr_proto_conformance swrr_proto_probe swrr_model_proto_diff)
+ (modules test_swrr_proto_conformance swrr_proto_probe swrr_model_proto_diff)
  (libraries
   octez-libs.base
   octez-libs.stdlib
@@ -21,6 +29,7 @@
   tezos-protocol-alpha.parameters
   octez-protocol-alpha-libs.test-helpers
   swrr_model
+  swrr_test_helpers
   alcotest)
  (link_flags
   (:standard)

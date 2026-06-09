@@ -13,6 +13,31 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
+**✅ M1f — model-vs-proto DIFFERENTIAL LANDED (2026-06-09). M1 COMPLETE.**
+`test/swrr_model_proto_diff.ml` is the proto-coupled PBT tier: for ONE
+representative clean entry per entry-config eq-class (same family grammar +
+`Coverage_probe` tuple as the QCheck2 / Monolith tiers) it runs BOTH the
+certified extraction `SwrrModel.precompute_cycle` AND the real
+`Swrr_sampler.select_bakers_at_cycle_end`, and asserts agreement on the
+**tie-break-robust** quantities only — NOT the selection sequence (proto's
+tie-break is an unspecified internal oracle that would yield false
+divergences). The four assertions, all proven-spec-backed: (1) per-delegate
+WIN COUNTS over one full reduced period `R = S0/gcd` equal `s_i/gcd` on BOTH
+sides (`selected_count_exact_over_period`); (2) model win counts ≡ proto win
+counts; (3) FINAL credit vectors at `R` agree; (4) both return to 0
+(`orbit_returns_to_entry_reduced`). Plus the proto orbit reconstruction
+(Nemkovych `c_d(n)=n·s_d−k_d(n)·S0`) is self-checked against proto's stored
+`SWRR_credit`. Reuses `swrr_proto_probe.ml`'s chain scaffolding (init chain,
+harvest `consensus_pk`, call the real sampler, read back `Selected_bakers`).
+SCREEN-FIDELITY: no tick reimplementation on either side. Run:
+**46 representatives = 46 clean eq-classes, 0 win-count divergences, 0
+win-count≠s/gcd, 0 final-credit divergences, 0 final-credit≠0, 0 recon
+mismatches** — each clean eq-class now has ≥1 proto differential check (the M1
+acceptance criterion). Scope is clean-genesis entries (proto resets to clean
+genesis at cycle entry; the carried regime is covered by the pure-model
+tiers). **M1 (PBT layer) is now COMPLETE: QCheck2 quick + Monolith long +
+proto differential all GREEN.** NOT committed (awaiting explicit "commit").
+
 **✅ M1e — Monolith-native long runner LANDED (2026-06-09).**
 `test/bakeoff/swrr_monolith_native.ml` drives the SAME family grammar + oracles
 under Monolith (coverage-guided under AFL; random otherwise), pushing the
