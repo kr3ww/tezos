@@ -2,11 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-use mir::ast::Type;
 use mir::ast::{
     Address, AddressHash, BinWriter, ByteReprTrait, Operation, OperationInfo,
     TransferTokens, TypedValue,
 };
+use mir::ast::{PublicKeyHash, Type};
 use mir::typechecker::typecheck_value;
 use mir::{
     ast::{Entrypoint, Micheline},
@@ -1651,6 +1651,7 @@ pub fn dispatch_staticcall_evm_get<'a, Host, R, C>(
     journal: &mut TezosXJournal,
     context: &C,
     calling_kt1: &ContractKt1Hash,
+    source: &PublicKeyHash,
     crac_origin: Option<&Contract>,
     crac_id: &str,
     timestamp: &str,
@@ -1706,12 +1707,24 @@ where
 
     // `X-Tezos-Source` → the inner EVM callee's `tx.origin`: the carried
     // inbound originator when present (so the round-trip preserves the
-    // outer originator, L2-1455), else a mirror of the sender — the view
-    // path has no separate operation source, matching the EVM side's
-    // `origin = hdrs.source.unwrap_or(hdrs.sender)`.
+    // outer originator, L2-1455), else the operation source — the account
+    // that signed the outer operation, resolved independently of the
+    // immediate caller (which stays `X-Tezos-Sender`).
     let source_addr_hex = match crac_origin {
-        // No carried originator: mirror the sender.
-        None => sender_addr_hex.clone(),
+        // No carried originator: resolve the operation source as its own
+        // durable origin read (metered like the sender's).
+        None => {
+            operation_gas
+                .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
+                .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
+            tezosx_resolve_source_alias_readonly(
+                &lookup,
+                registry,
+                &AddressHash::Implicit(source.clone()),
+                RuntimeId::Ethereum,
+            )
+            .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
+        }
         // Originator is the immediate caller: reuse its resolved alias and
         // skip the redundant read (mirrors `inject_context_headers`'s
         // `sender == source` fast path).
@@ -2973,6 +2986,8 @@ mod tests {
         );
         let context = crate::context::TezlinkContext::init_context();
         let calling_kt1 = ContractKt1Hash::from([0u8; 20]);
+        let source =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let mut operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(100_000_000).unwrap();
         dispatch_staticcall_evm_get(
@@ -2982,6 +2997,7 @@ mod tests {
             &mut journal,
             &context,
             &calling_kt1,
+            &source,
             None,
             "1",
             "0",
@@ -3020,6 +3036,7 @@ mod tests {
     /// consumed, and the injected `X-Tezos-Sender` / `X-Tezos-Source`.
     fn run_staticcall_evm_get_as(
         calling_kt1: &ContractKt1Hash,
+        source: &PublicKeyHash,
         crac_origin: Option<&Contract>,
     ) -> (
         Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'static>>,
@@ -3046,6 +3063,7 @@ mod tests {
             &mut journal,
             &context,
             calling_kt1,
+            source,
             crac_origin,
             "1",
             "0",
@@ -3089,9 +3107,13 @@ mod tests {
         // Carried as an EVM alias (`Contract::Originated`); a native
         // `Contract::Implicit` originator resolves through the same arm.
         let origin_contract = Contract::Originated(crac_origin.clone());
+        // Carried originator is present, so the operation source is taken
+        // from `crac_origin`, not this PKH; any valid value works here.
+        let op_source =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
 
         let (result, consumed, sender, source) =
-            run_staticcall_evm_get_as(&calling_kt1, Some(&origin_contract));
+            run_staticcall_evm_get_as(&calling_kt1, &op_source, Some(&origin_contract));
 
         assert_eq!(result, Ok(Some(vec![])));
         // Two distinct origin reads (sender + crac_origin), one
@@ -3111,24 +3133,36 @@ mod tests {
         );
     }
 
-    /// Mirror case: with no inbound CRAC originator (a top-level
-    /// Michelson view), `X-Tezos-Source` falls back to the sender — and
-    /// only the single sender lookup is charged.
+    /// With no inbound CRAC originator (a top-level Michelson view),
+    /// `X-Tezos-Source` resolves the *operation source* independently of
+    /// the immediate caller: the inner callee's `tx.origin` is the
+    /// account that signed the outer operation, not `msg.sender`. The
+    /// source is a distinct durable origin read, so two alias-lookup
+    /// charges are billed (sender + operation source). Reverting to the
+    /// old "mirror the sender" shortcut collapses `source` onto `sender`
+    /// and drops one charge.
     #[test]
-    fn test_staticcall_evm_mirrors_sender_without_crac_origin() {
+    fn test_staticcall_evm_uses_operation_source_without_crac_origin() {
         let calling_kt1 = ContractKt1Hash::from([0xAA; 20]);
+        let op_source =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
 
         let (result, consumed, sender, source) =
-            run_staticcall_evm_get_as(&calling_kt1, None);
+            run_staticcall_evm_get_as(&calling_kt1, &op_source, None);
 
         assert_eq!(result, Ok(Some(vec![])));
+        // Two distinct origin reads (sender + operation source), one
+        // ALIAS_LOOKUP_MILLIGAS each.
         assert_eq!(
-            consumed, ALIAS_LOOKUP_MILLIGAS,
-            "expected a single alias-lookup charge when crac_origin is absent"
+            consumed,
+            2 * ALIAS_LOOKUP_MILLIGAS,
+            "expected two alias-lookup charges (sender + operation source)"
         );
-        assert_eq!(
+        assert_eq!(sender, AddressHash::Kt1(calling_kt1).to_base58_check());
+        assert_eq!(source, AddressHash::Implicit(op_source).to_base58_check());
+        assert_ne!(
             sender, source,
-            "without crac_origin, source must mirror sender"
+            "tx.origin (operation source) must not collapse onto msg.sender (sender)"
         );
     }
 
