@@ -12,7 +12,7 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 | Closed (atomic) | 2 |
 | Closed (covered-by-theorem) | 1 |
 | Resolved-negative (property false → reframed) | 2 |
-| Triaged (terminal — INFO with documented rationale) | 1 |
+| Triaged (terminal — INFO with documented rationale) | 2 |
 | Deferred-with-rationale (terminal — closure prerequisite cited) | 1 |
 | Out-of-scope | 0 |
 | Open (research Hypothesis — empirically validated) | 0 |
@@ -35,7 +35,10 @@ Closed (covered-by-theorem): F-05 (cycle-level periodicity at `P = total_stake`
 — proven axiom-free by `orbit_periodic_at_total_stake` /
 `orbit_periodic_at_reduced_period` / `orbit_returns_to_entry`, 2026-06-09).
 Triaged: F-07 (cache layer at index 4 — performance-transparent at
-protocol-state level; INFO; track-and-watch).
+protocol-state level; INFO; track-and-watch); F-10 (steady-state SWRR→alias
+fallback target uninitialised — latent robustness, NOT reachable, proto-side,
+out-of-spec-scope; surfaced + verified at the 2026-06-09 M5 pre-lock security
+review).
 Deferred-with-rationale: F-08 (mid-protocol flag-toggle credit
 residue — governance-gated multi-amendment; INFO; `Remove when:` a
 second SWRR toggle is contemplated).
@@ -50,6 +53,14 @@ deleted from `SwrrSpec.v`), and the F-05 structural observation
 (cycle-level periodicity at `P = total_stake`) is CLOSED covered-by-theorem
 (2026-06-09; see §F-05).  No open research-grade audit surface remains;
 F-07/F-08 stay terminal (INFO, track-and-watch / deferred-with-rationale).
+
+**Pre-lock staleness re-walk: CLEAN 2026-06-09 (M5).** A lens-3 staleness
+re-verification of `lib_protocol/swrr_sampler.ml` (the conformance target)
+against current code — mandated before the v0.1 lock — re-mapped every branch
+of the module and confirmed each lands on a spec-modelled transition or a
+terminal out-of-scope finding (F-07/F-08/F-09). **No new abstraction-boundary
+gap; all terminal verdicts current (not stale); the spec-modelled boundary
+table is accurate.** See the 2026-06-09 row in §Modules walked.
 
 ## Coverage taxonomy
 
@@ -1354,6 +1365,82 @@ content equivalent to F-02's `(α, α)` case-A combinatorial fact
 - **Mitigation proposal**: out-of-scope justification.  The bridge is documented in the proto-side `delegate_sampler.ml` comment block (L230-240 "Fallback chain: SWRR → Alias sampling") and naturally absent from the SWRR spec since it precedes `is_valid_cycle_entry`.  Closure: add a one-paragraph note to `SWRRSpec.tex` §Trust root explaining that the spec applies starting from the first cycle where SWRR was enabled at `cycle_end`; bridge cycles are out of scope.
 - **Status**: **CLOSED 2026-05-26** (atomic; cont. 65 — `SWRRSpec.tex §Scope` itemize gained a third bullet "Activation boundary" explaining that the spec governs cycles starting from the first cycle whose round-0 sequence was produced by `precompute` at the preceding cycle-end; cycles before SWRR activation + the bridging cycles bounded by `consensus_rights_delay` are explicitly outside the spec's scope; the cross-algorithm transition is a one-time activation event not modelled here).  PDF rebuilt cleanly (7 pages, 0 errors).
 
+### F-10 — Steady-state SWRR→alias fallback target is uninitialised (latent robustness, INFO)
+
+- **Module**: `lib_protocol/delegate_sampler.ml:248-256` (`baking_rights_owner`
+  fallback) + `:406-418` (`select_distribution_for_cycle` dispatch) +
+  `:475-488` (`clear_outdated_sampling_data`).
+- **Spec coverage**: unmodelled (proto-side sampler-dispatch chain; the SWRR
+  spec models the algorithm, not the SWRR-vs-alias dispatch).
+- **Branch**: when SWRR is enabled, `select_distribution_for_cycle` calls
+  `Swrr_sampler.select_bakers_at_cycle_end` and does **NOT** initialise
+  `Delegate_sampler_state` (only the alias `else` branch does, `:415`; the
+  `:460-466` comment states this intentionally). So in **steady-state SWRR**
+  the alias sampler state does not exist for SWRR-computed cycles. The
+  `baking_rights_owner` fallback `None → Random.owner` (`:253`) reads
+  `Delegate_sampler_state.get` (`:208`), which would raise `Missing_key` if
+  ever reached for such a cycle.
+- **Lens**: 3 (abstraction-boundary, proto-side).
+- **Reachability analysis (verify-before-reporting, 2026-06-09 M5 security
+  review)**: **NOT a reachable consensus halt.** `Selected_bakers` for a cycle
+  is precomputed `consensus_rights_delay` cycles ahead
+  (`select_new_distribution_at_cycle_end`, `:453-456`: `for_cycle = new_cycle
+  + crd`) and retained for the preserved-cycles window, so in steady-state
+  SWRR `get_baker` always finds data and returns `Some` — the fallback is
+  never entered. The fallback IS entered only during the activation bridge
+  (cycles computed under alias before the flag flip), where
+  `Delegate_sampler_state` DOES exist and `Random.owner` succeeds (this is
+  exactly the F-09 bridge mechanism). There is no reachable cycle that is
+  simultaneously flag-on, missing `Selected_bakers`, and missing alias state.
+- **Impact**: INFO. The docstring's "SWRR can be toggled on/off … without
+  breaking consensus" (`:239-240`) is precise only at the toggle/migration
+  boundary; in steady state the `None → Random.owner` branch is a latent
+  double-fault (it would crash on `Missing_key` rather than recover) but is
+  unreachable. Were a FUTURE change or storage corruption to make
+  `Selected_bakers` absent for an active SWRR cycle, this branch would not
+  provide the graceful recovery its presence implies. Pure proto-side
+  robustness observation; the SWRR spec's guarantees are unaffected.
+- **Adjacent observations from the same review** (all INFO/LOW, non-blocking):
+    - **Determinism (consensus safety) — CONFIRMED SAFE (positive result).**
+      `stakes_pk` is built from `get_stakes`' `~order:\`Sorted` fold over
+      `Active_delegates_with_minimal_stake` (`:341-343`), so its order is a
+      deterministic function of the sorted pkh set. The credit-lottery
+      tie-break is order-sensitive but is fed a deterministically-ordered
+      list ⇒ `Selected_bakers` is bit-identical across honest nodes. This is
+      the load-bearing leader-selection safety property and it holds; it
+      backstops the spec's abstract `≺_𝒟` oracle with a deterministic proto
+      realisation.
+    - **Cycle-end ordering — SAFE.** `update_activity` removes deactivated
+      delegates from the active set BEFORE the `get_stakes` snapshot
+      (`delegate_cycles.ml`), and `reset_credit_for_deactivated_delegates` is
+      scoped to that list, so a deactivated delegate cannot appear in the next
+      cycle's `stakes_pk`, and a stale credit cannot be carried for a delegate
+      dropped from the set.
+    - **`get_baker` index bounds — SAFE.** `cycle_position ∈ [0, blocks_per_cycle)`,
+      `idx = (pos + 3·round) mod len`, array never empty; the only overflow
+      concern (`3·round_int`) is a 32-bit-OCaml non-issue on the 64-bit target.
+    - **SWRR_credit storage retention — LOW.** `clear_outdated_sampling_data`
+      (`:475-488`) removes per-cycle `Selected_bakers` / sampler / stake-info /
+      seed but NOT `Storage.Contract.SWRR_credit` (keyed by delegate, reset to
+      0 on deactivation, never deleted). Growth is O(distinct delegates ever
+      active), NOT O(cycles) — a minor per-contract retention, not unbounded
+      cycle-keyed growth. Optional cleanup could purge entries for delegates
+      long outside the active set.
+    - **Deactivation/reactivation credit reset — INFO (intended design).**
+      Resetting `SWRR_credit` to 0 on deactivation is the intended fair
+      restart (TC_C6/C11/C13). Shedding a bounded credit debt requires
+      `tolerated_inactivity_period` of forgone rewards — economically
+      irrational; not a profitable attack.
+- **Mitigation proposal**: out-of-scope justification (proto-side dispatch
+  robustness, outside the SWRR spec boundary). Optional proto hardening:
+  replace the `None → Random.owner` fallback with an explicit
+  `Selected_bakers`-absent error for flag-on cycles past the bridge horizon,
+  so a future regression surfaces as a clear error rather than a `Missing_key`
+  double-fault. NOT required for the v0.1 spec lock.
+- **Status**: **triaged (INFO, proto-side robustness; not reachable;
+  out-of-spec-scope).** Surfaced + verified during the 2026-06-09 (M5)
+  pre-lock security review. Does not block the v0.1 lock.
+
 ## Out-of-scope clusters
 
 <!-- Findings that belong to a different formal project's scope.
@@ -1404,6 +1491,7 @@ findings surfaced + notes.
 | `lib_protocol/delegate_cycles.ml` lines 230-279 (cycle_end orchestration) | 2026-05-26 (cont. 63) | F-08 (mid-protocol toggle reset gap) | Calls `Swrr_sampler.reset_credit_for_deactivated_delegates` under the flag-on branch (`delegate_cycles.ml:252-258`); calls `Delegate_sampler.select_new_distribution_at_cycle_end` for the next cycle's compute (line 268). |
 | `lib_protocol/delegate_sampler.ml` lines 241-256 + 371-456 + 475-488 | 2026-05-26 (cont. 63) | F-09 (migration bridge fallback) | `baking_rights_owner` SWRR-then-alias fallback chain (L241-256); `select_distribution_for_cycle` flag dispatch (L406-419); `clear_outdated_sampling_data` cleanup orchestration (L475-488). |
 | `lib_protocol/storage.ml` `Contract.SWRR_credit` (L392-402) + `Stake.Selected_bakers` (L1326-1336) + `Storage.mli` interfaces | 2026-05-26 (cont. 63) | (none new) | Both are `Indexed_context.Make_map`; `SWRR_credit` keyed by `Contract_repr.t` with `Z.t` value, `Selected_bakers` keyed by `Cycle_repr.t` with `Raw_context.consensus_pk FallbackArray.t` value.  No encoding-tax / migration-edge gap beyond F-07 (cache invalidation). |
+| `lib_protocol/swrr_sampler.ml` (300 LoC) — **pre-lock staleness re-walk** | 2026-06-09 (M5) | (none new; verdicts confirmed current) | Lens-3 staleness re-verification before the v0.1 lock (`feedback_divergence_audit_workflow.md` §Pre-closure verdict re-verification). Every branch of the current module re-mapped: cache module L54-107 → F-07 (current); credit load + newcomer default-zero L140-145 → `is_valid_cycle_entry`/TC_C5; `assert false` on empty `stakes_pk` L158 → trust-root total-stake>0; `loop` credit-increment + first-in-list argmax + winner−S0 L173-219 → `tick` (Def 3.2-3.3), tie-break = abstract `≺_𝒟`; store + credit `add` L224-245 → `precompute_cycle`; `get_baker` `(pos+3·round) mod len` L265 → Def 3.4 (shift=3, trust-root ref EXACT); `get_baker` `None` L262 → F-08/F-09; `reset_credit_for_deactivated_delegates` L285-297 → Def 3.6 (TC_C6/C11); `remove_outdated_cycle` L299 → F-07 cache subsection. **No new abstraction-boundary gap; F-07/F-08/F-09 verdicts not stale; spec-modelled boundary table accurate against current code.** Module structurally unchanged since the cont. 63 walk. |
 
 **Modules deferred** (out-of-scope for this walk, recorded for future):
 

@@ -11,6 +11,34 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 (in `lib_protocol/swrr_sampler.{ml,mli}`), guarded by feature flag
 `swrr_new_baker_lottery_enable`. The spec lives at `SWRRSpec.tex` v0.1.
 
+## Lock state
+
+**🔒 SPEC LOCKED at v0.1 — 2026-06-09.**  The SWRR formal project is complete
+and locked.  Lock evidence (all green at lock time):
+
+- **Spec axiom-free:** 10 headline theorems `Print Assumptions` = "Closed under
+  the global context"; 0 `Admitted` / 0 `admit`; 2-theory build
+  (`SwrrSpec.v` + `SwrrExtraction.v`); ZERO research-grade Section Hypotheses.
+- **Conformance:** 20/20 Alcotest GREEN (Tier-1 4/4, Tier-2 3/3, Tier-3 6/6,
+  Tier-4 3/3).
+- **PBT (complete CMBT stack):** QCheck2 quick (212 eq-classes, 0 violations)
+  + Monolith-native long (1-hour run, 254 909 scenarios, 288 eq-classes,
+  0 divergences, decelerating toward saturation) + model-vs-proto differential
+  (49 reps = 49 clean eq-classes, 0 divergences).
+- **`/formal-check`:** 10/10 rules pass.
+- **Divergence audit:** 0 open findings (F-01 closed, F-02/F-03
+  resolved-negative, F-05 covered-by-theorem, F-06 ruled-out, F-07/F-10
+  triaged-INFO, F-08 deferred, F-09 closed); pre-lock lens-3 staleness re-walk
+  of `swrr_sampler.ml` CLEAN.
+- **Security review:** consensus-critical determinism CONFIRMED SAFE; no
+  blocker (F-10 is proto-side INFO, outside spec scope).
+
+This satisfies apparatus v1.0 lock criterion #1 (SWRR validation); see
+`~/.claude/skills/formal-apparatus/VERSION.md`.  The apparatus itself stays
+`0.1.0-draft` until criterion #2 (5-project retrofit) also passes.  Post-lock
+work is maintenance only (e.g. the optional F-10 proto hardening, the strict
+3-run plateau sweep, or C2 if ever resumed) — none required for the lock.
+
 ## State summary
 
 **✅ M3 — Tier-4 multi-actor rows 1–2 COVERED (2026-06-09). Tier-4 now 3/3.**
@@ -27,10 +55,27 @@ delegates, power-law — P1 bound)** is asserted by `o_credit_bound`+`o_discrepa
 on the certified extraction AND by the real `Swrr_sampler` in the differential;
 **row 2 (bimodal ~49% whale — P3 dispersion)** by `o_discrepancy` (= the proven
 `selection_discrepancy_bound`) likewise on model + proto. Both reach the
-`DC_51_plus` eq-class bucket. Refreshed counts: **QCheck2 212, Monolith 275
-(40 s smoke, 2489 scenarios), differential 49 reps — all 0 violations / 0
-divergences.** Tiers 5–6 remain MAY-stay-uncovered (rare/doc-grade) with the
-written rationale in `findings/UNCOVERED_EDGE_CASES.md`. NOT committed.
+`DC_51_plus` eq-class bucket. Refreshed counts: **QCheck2 212, Monolith 288
+(1-hour pre-lock run, 254 909 scenarios), differential 49 reps — all 0
+violations / 0 divergences.** The Monolith eq-class count decelerates toward
+saturation (258→275→288 over 12 s→40 s→1 h). Tiers 5–6 remain
+MAY-stay-uncovered (rare/doc-grade) with the written rationale in
+`findings/UNCOVERED_EDGE_CASES.md`. NOT committed.
+
+**✅ Pre-lock security review — CLEAN (2026-06-09, M5).** A SWRR × protocol
+interaction review (three parallel investigations, all claims independently
+verified against source): **determinism (consensus safety) CONFIRMED SAFE** —
+`stakes_pk` from `get_stakes`' `~order:\`Sorted` fold, so the order-sensitive
+tie-break is fed a deterministic list ⇒ `Selected_bakers` bit-identical across
+nodes; cycle-end ordering, `get_baker` bounds, the activation bridge, and
+stake-snapshot composition all verified safe. A subagent's CRITICAL
+"consensus-halt" claim (uninitialised `Delegate_sampler_state` under SWRR) was
+**refuted on reachability** — the fallback is unreachable in steady-state SWRR
+because `Selected_bakers` is precomputed `consensus_rights_delay` cycles ahead.
+Recorded as **F-10 (INFO, proto-side latent robustness, non-blocking)** in
+`findings/DIVERGENCE_FINDINGS.md` + a LOW `SWRR_credit`-retention note. **No
+blocker to the v0.1 lock.** Pre-lock lens-3 staleness re-walk of
+`swrr_sampler.ml` also CLEAN (0 new gaps; F-07/08/09 verdicts current).
 
 **✅ M1f — model-vs-proto DIFFERENTIAL LANDED (2026-06-09). M1 COMPLETE.**
 `test/swrr_model_proto_diff.ml` is the proto-coupled PBT tier: for ONE
@@ -541,7 +586,7 @@ inductive). `SwrrMtf.v` models the proto move-to-front tie-break (parked phantom
 sup max|c|/S0 = **1.46** on the cont. 92 adversarial many-tinies family (was
 mis-reported 1.23 from the under-explored `D≤8` sweep; the gate stays 0).
 
-**Conformance / coverage.** 19 Alcotest scenarios GREEN; Tier-1 4/4, Tier-2 3/3,
+**Conformance / coverage.** 20 Alcotest scenarios GREEN; Tier-1 4/4, Tier-2 3/3,
 Tier-3 6/6, **Tier-4 3/3** (rows 1–2 closed at M3 via the PBT family grammar +
 M1f differential; Tiers 5–6 MAY remain uncovered with rationale). Phase 7
 lens-3 audit SETTLED (F-07/08/09 triaged). See

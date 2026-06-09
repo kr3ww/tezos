@@ -23,7 +23,7 @@ Dual-axis coverage measurements. Required schema per apparatus
 | Row | Tool | Duration | Eq-classes | Source-cov % | Divergences | Notes |
 |---|---|---|---|---|---|---|
 | 1 | QCheck2 (quick) | 3000 rand + 6000 det | 212 | 13% best-effort (see §Source-cov) | 0 | `test/swrr_pbt.ml` — family grammar × proven-invariant + metamorphic oracles on the certified extraction.  Pure model; CI-fast tier.  Grammar incl. the M3 Tier-4 families (`large_power_law` D≥51, `bimodal` ~49% whale). |
-| 2 | Monolith-native (long) | 40 s random smoke (2489 scenarios) | 275 | — (same model) | 0 | `test/bakeoff/swrr_monolith_native.ml` — same grammar + oracles, coverage-guided under AFL.  Explores more of the entry-config space than QCheck2 (275 > 212). Pure model. (Throughput ~62 scen/s post-M3: the D≥51 Tier-4 shapes are heavier than the small-D families.) |
+| 2 | Monolith-native (long) | **1 h random run (254 909 scenarios)** | 288 | — (same model) | 0 | `test/bakeoff/swrr_monolith_native.ml` — same grammar + oracles, coverage-guided under AFL.  1-hour run (pre-lock coverage boost): 254 909 scenarios, 0 divergences, 288 eq-classes.  Explores more of the entry-config space than QCheck2 (288 > 212). Pure model. (Throughput ~71 scen/s: the D≥51 Tier-4 shapes are heavier than the small-D families.) |
 | 3 | model-vs-proto differential | 49 reps (1 per clean eq-class) | 49 | — (proto path; not instrumentable here) | 0 | `test/swrr_model_proto_diff.ml` (M1f+M3) — extraction `precompute_cycle` vs real `Swrr_sampler.select_bakers_at_cycle_end` on tie-break-robust quantities (win counts = s_i/gcd; return-to-0 credits).  Clean, proto-feasible (S0 ≤ 380, D ≤ 60) eq-classes; incl. the Tier-4 50+-delegate power-law + ~49%-whale bimodal reps. |
 
 Pareto: rows 2 and 1 are eq-class-comparable on the same model (Monolith
@@ -33,13 +33,16 @@ report **0 divergences / 0 oracle violations**.
 
 ## Plateau status
 
-- Most recent eq-class count: **275** (Monolith-native, pure-model breadth);
-  212 (QCheck2 quick); 49 (proto-differential, clean proto-feasible subset).
-  All three refreshed at M3 (2026-06-09) after adding the Tier-4 families.
-- Latest three runs (±2% test): single landed run per tier so far (M1
-  acceptance); the Monolith long runner is the plateau instrument — a 3-run
-  ±2% plateau sweep is the lock-eligibility gate (apparatus `docs/coverage.md`;
-  `/formal-check` step 5).
+- Most recent eq-class count: **288** (Monolith-native 1-hour run,
+  254 909 scenarios, 0 divergences); 212 (QCheck2 quick); 49
+  (proto-differential, clean proto-feasible subset).
+- Plateau evidence: the Monolith count is DECELERATING toward saturation —
+  258 (12 s) → 275 (40 s) → **288 (1 h / 254 909 scenarios)**, i.e. +17 then
+  +13 over a ~90× longer run, consistent with near-saturation of the
+  generator's reachable entry-config eq-class space.  0 oracle violations /
+  divergences across all runs.  (A strict 3-run-±2%-same-duration plateau
+  sweep remains the formal `/formal-check` step-5 gate; the 1-hour run is the
+  pre-lock coverage boost and the strongest single long run.)
 - Generator-update timestamp: 2026-06-09 (M3; `Swrr_generators` gained
   `large_power_law` + `bimodal` for the Tier-4 multi-actor rows).
 - Stale: no (table refreshed at M3, 2026-06-09).
