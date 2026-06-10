@@ -82,6 +82,18 @@ Mldsa44 (tag 4)
 +---------------------------+----------+------------------------+
 
 
+Xmss (tag 5)
+============
+
++----------------------+----------+------------------------+
+| Name                 | Size     | Contents               |
++======================+==========+========================+
+| Tag                  | 1 byte   | unsigned 8-bit integer |
++----------------------+----------+------------------------+
+| XMSS.Public_key_hash | 20 bytes | bytes                  |
++----------------------+----------+------------------------+
+
+
 X_1
 ***
 
@@ -306,7 +318,7 @@ $DAL_commitment:
   /* Commitment representation for the DAL (Base58Check-encoded) */
   $unistring
 $Signature.Public_key_hash:
-  /* A Ed25519, Secp256k1, P256, BLS or Mldsa44 public key hash
+  /* A Ed25519, Secp256k1, P256, BLS, Mldsa44 or Xmss public key hash
      (Base58Check-encoded) */
   $unistring
 $p2p_point.id:
