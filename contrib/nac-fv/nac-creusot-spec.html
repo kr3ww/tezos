@@ -445,7 +445,15 @@ display: inline-block; padding: 0.05em 0.55em; border-radius: 999px;
 background: var(--green-soft); color: var(--green);
 font-weight: 600; font-size: 0.85em; white-space: nowrap;
 }
-.badge.pending { background: var(--warn-soft); color: var(--warn); }
+.badge.partial {
+background: transparent; color: var(--accent);
+box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.badge.target { background: var(--warn-soft); color: var(--warn); }
+.badge.pending {
+background: var(--code-inline-bg); color: var(--muted, #888);
+box-shadow: inset 0 0 0 1px var(--border);
+}
 
 a.btn {
 display: inline-block; padding: 0.5em 1em; border-radius: 8px;
@@ -727,6 +735,25 @@ and run <code>cargo creusot</code> in each spike
 <a class="btn" href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv">⚙
 Validate — tezos/tezos @ francoisthire/nac-fv</a>
 </p>
+<p><strong>Reading the status badges</strong> — a green badge means a
+<em>lemma was proved</em>, not always that <em>the kernel guarantees the
+property</em>. The distinction is load-bearing here:</p>
+<ul>
+<li><span class="badge">Proved</span> — end-to-end theorem on
+recopied/model code; the stated property holds at the model’s fidelity,
+no known prod violation.</li>
+<li><span class="badge partial">Partial</span> — a true theorem proves
+the <strong>core</strong>, but the property as a reader reads it
+<strong>rests on a stated assumption or a review</strong> (sound, not
+known-violated). The “rests on” is named in the row.</li>
+<li><span class="badge target">Target</span> — the property is
+<strong>specified and a fix/mechanism is proved</strong>, but
+<strong>production currently violates it</strong> (a battle-test
+finding). The proof is the acceptance criterion, not a statement that
+prod conforms.</li>
+<li><span class="badge pending">pending</span> — specified or
+backlogged, not yet attacked.</li>
+</ul>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -781,10 +808,11 @@ pinned)</td>
 </tr>
 <tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
-<td>fix-shape acceptance criterion + <strong>F-0391 as a counterfactual
-theorem</strong></td>
-<td><span class="badge">Proved ✔</span> (model; prod responder clamp
-pending)</td>
+<td>fix-shape acceptance criterion + <strong>F-0391
+counterfactual</strong> proved</td>
+<td><span class="badge target">Target</span> — prod ships the
+<code>u64::MAX</code> sentinel (F-0391); proof is the fix’s acceptance
+test</td>
 </tr>
 <tr>
 <td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
@@ -841,10 +869,26 @@ per-<code>serve</code>-path obligations)</td>
 <td><span class="badge pending">pending</span> (audit backlog)</td>
 </tr>
 <tr>
-<td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx table), <a href="#nac-view">NAC-VIEW-1..3</a>, <a href="#nac-ident">NAC-IDENT-1..2</a></td>
+<td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
+classification)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
-<td><span class="badge">Proved ✔</span> (model; mediation/AV1
-caveats)</td>
+<td><span class="badge target">Target</span> — <strong>mapping
+proved</strong>; the guarantee (no user-triggerable abort) is
+<strong>review-gated (I-12) and prod-violated</strong>
+(F-0120/F-0200/F-0130)</td>
+</tr>
+<tr>
+<td><a href="#nac-view">NAC-VIEW-1..3</a> (dispatch guards)</td>
+<td><code>nac-creusot-gateway-spike</code></td>
+<td><span class="badge partial">Partial</span> — <strong>guard logic
+proved</strong>; the no-write-under-static <em>consequence</em> rests on
+AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
+</tr>
+<tr>
+<td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
+alias)</td>
+<td><code>nac-creusot-gateway-spike</code></td>
+<td><span class="badge">Proved</span> (structural model)</td>
 </tr>
 <tr>
 <td>NAC-EVT, NAC-CREDIT, NAC-J6 (outbox/tickets), NAC-ALIAS-G8 +
@@ -1075,7 +1119,9 @@ review at <code>968266fcd8</code> + a proposed CI lint over
 <code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
 open live violations of the <em>coverage</em> (some user-influenced
 paths still reach a 5xx). This is the spec audit’s “complete mediation”
-P1, made concrete.</p>
+P1, made concrete — and the reason NAC-CLASS carries a <span class="badge target">Target</span>, not a green badge: the
+classification <em>mapping</em> is proved, but the <em>guarantee</em> is
+neither proved (review-gated) nor true in prod today.</p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
 <blockquote>
@@ -1821,7 +1867,8 @@ Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t,
                           Some(_) ≼ None allowed — overflow only above)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
-<p><span class="badge">Proved ✔</span> <em>(model level)</em> —
+<p><span class="badge target">Target</span> <em>(fix-shape proved; prod
+violates via F-0391)</em> —
 <code>theorem_gas2_fixed_preserves_catchability</code>: with a responder
 that clamps the early-error charge to the forwarded limit, the gateway’s
 charge-before-classify order can never flip a 4xx to
@@ -2195,9 +2242,15 @@ close three of the audit-backlog P1 gaps; each is
 where a model proof reaches — with the residual mediation facts flagged,
 not hidden.</p>
 <h4 id="nac-class-tbl">NAC-CLASS — error classification</h4>
-<p><span class="badge">Proved ✔</span> <em>(core; reachability
-review-gated)</em> — the normative variant → status → classification
-table:</p>
+<p><span class="badge target">Target</span> <em>(mapping proved;
+guarantee review-gated and prod-violated)</em> — the normative variant →
+status → classification table. <strong>What is proved:</strong> the
+mapping below and that every <em>user-triggerable</em> row is a
+catchable revert. <strong>What it rests on:</strong> that the
+“user-triggerable?” column is faithful to real reachability (review,
+I-12). <strong>Prod status:</strong> the <em>coverage</em> is currently
+violated — F-0120/F-0200/F-0130 are live paths where user-influenced
+input reaches a 5xx. So this is a Target, not a guarantee.</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -2258,8 +2311,13 @@ the faithfulness of the “user-triggerable?” column to actual
 reachability is a whole-codebase claim, discharged by review + a
 proposed CI lint, not by proof.</p>
 <h4 id="nac-view">NAC-VIEW — dispatch guards</h4>
-<p><span class="badge">Proved ✔</span> <em>(guard logic; AV1 for the
-no-write consequence)</em></p>
+<p><span class="badge partial">Partial</span> <em>(guard logic proved;
+no-write consequence rests on AV1)</em> — <strong>what is
+proved:</strong> the guard’s decision (below). <strong>What it rests
+on:</strong> that the guard runs before any journal write (structural in
+the recopy — the model does not contain the precompile body) and that
+REVM commits a custom precompile’s writes only on <code>Ok</code>
+(assumption AV1).</p>
 <ul>
 <li><strong>NAC-VIEW-1</strong>: a static frame that proceeds is always
 a read-only selector — no journal write (alias persistence,
@@ -2279,6 +2337,8 @@ journal before the static check breaks it silently; mitigated by a
 “guard first” lint.</p>
 <h4 id="nac-ident">NAC-IDENT — sender injection</h4>
 <p><span class="badge">Proved ✔</span></p>
+<p><span class="badge">Proved</span> <em>(structural model — same
+fidelity as the alias layer)</em></p>
 <ul>
 <li><strong>NAC-IDENT-1</strong>: the sender visible to the callee is
 the <strong>derived alias of the caller</strong> — always an alias,
