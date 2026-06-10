@@ -33,7 +33,7 @@ let tag_arm64 = Runner.Tag.show Gcp_arm64
     *)
 let debian_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
   | Common.Packaging.Partial ->
-      [[("RELEASE", ["bookworm"; "trixie"]); ("TAGS", [tag_amd64 ~ramfs])]]
+      [[("RELEASE", ["trixie"]); ("TAGS", [tag_amd64 ~ramfs])]]
   | Full | Release ->
       [
         [
@@ -167,6 +167,11 @@ let make_apt_repo_job ~pipeline_type ~build_job ~distribution ~releases =
 
 let job_apt_repo_debian =
   Cacio.parameterize @@ fun pipeline_type ->
+  let releases =
+    match pipeline_type with
+    | Common.Packaging.Partial -> ["trixie"]
+    | Full | Release -> ["bookworm"; "trixie"]
+  in
   make_apt_repo_job
     "apt_repo_debian"
     ~__POS__
@@ -174,7 +179,7 @@ let job_apt_repo_debian =
     ~build_job:job_build_debian
     ~image:Images.Base_images.debian_trixie
     ~distribution:"debian"
-    ~releases:["bookworm"; "trixie"]
+    ~releases
 
 let job_apt_repo_ubuntu =
   Cacio.parameterize @@ fun pipeline_type ->
@@ -213,13 +218,18 @@ let job_lintian_ubuntu =
 
 let job_lintian_debian =
   Cacio.parameterize @@ fun pipeline_type ->
+  let image, releases =
+    match pipeline_type with
+    | Common.Packaging.Partial -> (Images.Base_images.debian_trixie, ["trixie"])
+    | Full | Release -> (Images.Base_images.debian_bookworm, ["bookworm"])
+  in
   make_lintian_job
     "oc.lintian_debian"
     ~__POS__
     ~needs:[(Artifacts, job_build_debian pipeline_type)]
-    ~image:Images.Base_images.debian_bookworm
+    ~image
     ~distribution:"debian"
-    ~releases:["bookworm"]
+    ~releases
 
 let make_install_bin_job ~distribution ~release =
   CI.job
@@ -268,6 +278,16 @@ let job_install_bin_debian_bookworm =
     ~image:Images.Base_images.debian_bookworm
     ~distribution:"debian"
     ~release:"bookworm"
+
+let job_install_bin_debian_trixie =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_install_bin_job
+    "oc.install_bin_debian_trixie"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~image:Images.Base_images.debian_trixie
+    ~distribution:"debian"
+    ~release:"trixie"
 
 let make_systemd_test_job ~script ~distribution ~release =
   CI.job
@@ -343,6 +363,15 @@ let job_install_bin_debian_bookworm_systemd =
     ~distribution:"debian"
     ~release:"bookworm"
 
+let job_install_bin_debian_trixie_systemd =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_install_job
+    "oc.install_bin_debian_trixie_systemd"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~distribution:"debian"
+    ~release:"trixie"
+
 (* Note: this job is in the publish stage because it depends on a job
    that is in the publish stage, but it is a test.
    Ideally we would build the images in the build stage, test them in the test stage,
@@ -356,6 +385,15 @@ let job_upgrade_bin_debian_bookworm_systemd =
     ~distribution:"debian"
     ~release:"bookworm"
 
+let job_upgrade_bin_debian_trixie_systemd =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_upgrade_job
+    "oc.upgrade_bin_debian_trixie-systemd"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~distribution:"debian"
+    ~release:"trixie"
+
 let () =
   (* In merge pipelines we tests only Debian.
      Ubuntu packages are built and tested in the scheduled pipelines. *)
@@ -364,9 +402,9 @@ let () =
     [
       (Auto, job_apt_repo_debian Partial);
       (Auto, job_lintian_debian Partial);
-      (Auto, job_install_bin_debian_bookworm Partial);
-      (Auto, job_install_bin_debian_bookworm_systemd Partial);
-      (Auto, job_upgrade_bin_debian_bookworm_systemd Partial);
+      (Auto, job_install_bin_debian_trixie Partial);
+      (Auto, job_install_bin_debian_trixie_systemd Partial);
+      (Auto, job_upgrade_bin_debian_trixie_systemd Partial);
     ] ;
   Cacio.register_jobs
     Debian_daily
