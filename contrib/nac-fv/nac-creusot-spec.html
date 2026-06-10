@@ -705,6 +705,11 @@ discovered by proof</a></li>
 target</a></li>
 <li><a href="#tiered-verification-strategy" id="toc-tiered-verification-strategy">2. Tiered verification
 strategy</a></li>
+<li><a href="#what-nac-guarantees" id="toc-what-nac-guarantees">What NAC
+guarantees — in plain language</a>
+<ul>
+<li><a href="#the-guarantees-by-theme" id="toc-the-guarantees-by-theme">The guarantees, by theme</a></li>
+</ul></li>
 <li><a href="#abstract-state-model" id="toc-abstract-state-model">3.
 Abstract state model</a>
 <ul>
@@ -1385,6 +1390,83 @@ mechanical link</td>
 below is written so that Tier 1–2 proofs are <em>useful on their
 own</em> (each would have caught at least one real battle-test finding,
 see § 5).</p>
+<h2 id="what-nac-guarantees">What NAC guarantees — in plain
+language</h2>
+<p><em>Read this first. Each guarantee below is stated for a builder or
+auditor in plain words; it then <strong>refines</strong> into formal
+properties (the abstract model in § 3, the <code>NAC-*</code> statements
+in § 4), and only at the deepest rung — the collapsible “Proof” block on
+each property — does it touch actual Rust. The specification is
+<strong>self-contained down to that last rung</strong>: you can
+understand and audit what NAC promises without reading kernel
+code.</em></p>
+<p><strong>The three rungs, on every property:</strong></p>
+<blockquote>
+<p><strong>Guarantee</strong> — what it promises, in plain language
+(this section, and the lead line of each property). →
+<strong>Specification</strong> — the same statement, made formal over
+the abstract model of § 3 (∀-quantified, <strong>no code</strong>). →
+<strong>Proof</strong> — the machine-checked Pearlite contract bound to
+the recopied kernel function (collapsible; the only rung that mentions
+Rust).</p>
+</blockquote>
+<p>The badge on each property says how far down the ladder the
+<em>guarantee</em> (not just a lemma) is actually established — see the
+<a href="#proof-status-at-a-glance">key</a>.</p>
+<h3 id="the-guarantees-by-theme">The guarantees, by theme</h3>
+<p><strong>1. Atomicity — a cross-runtime call commits or reverts as one
+unit, and the caller decides.</strong> When an EVM contract calls
+Michelson (or vice versa, nested arbitrarily deep), either all the
+cross-runtime effects stick or none do; an EVM caller may <em>catch</em>
+a failure and keep its own work, while a Michelson <code>FAILWITH</code>
+reverts its whole operation group. <em>Refines into:</em> <a href="#nac-j3">NAC-J3</a> (a frame’s revert restores its world
+byte-for-byte), <a href="#nac-j4">J-COMPOSE</a> (this holds at any
+nesting depth — proved), and the end-to-end <a href="#nac-atom-1">NAC-ATOM-1/2</a>.</p>
+<p><strong>2. Value safety — no tez is minted or lost when value crosses
+runtimes.</strong> A transfer across the EVM↔︎Michelson boundary converts
+precision by <em>flooring</em> (the EVM side has 18 decimals, Michelson
+6): at most a sub-µtez “dust” is <strong>burned</strong>, never created,
+and never more than one µtez per crossing. <em>Refines into:</em> <a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
+runtime’s own precision), <a href="#nac-val-3">NAC-VAL-3</a> (the
+crossing is floor-not-ceiling — proved), and the system-level <a href="#nac-atom-3">NAC-ATOM-3</a>.</p>
+<p><strong>3. Identity — a caller crossing a runtime speaks as its
+deterministic alias, never as a forgeable one.</strong> Every account
+has a deterministic address in the other runtime (its <em>alias</em>);
+when it calls across, the callee sees that alias as sender. You can
+safely authorize against the alias, but <strong>never</strong> against
+an EOA <code>tx.origin == msg.sender</code> check — the gateway
+re-aliases identity, so that check is meaningless across runtimes.
+<em>Refines into:</em> <a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G2/G4</a>
+(the alias is a deterministic, injective function — proved generically
+for N runtimes), <a href="#nac-ident">NAC-IDENT-1</a> (the sender is the
+caller’s alias — proved).</p>
+<p><strong>4. Isolation — read-only calls cannot write; one operation’s
+bookkeeping cannot collide with another’s.</strong> A
+view/<code>STATICCALL</code> across runtimes cannot persist state,
+deploy code, or move value; addresses originated inside one
+cross-runtime operation never collide with another’s. <em>Refines
+into:</em> <a href="#nac-view">NAC-VIEW-1/2</a> (no write under a
+read-only frame — guard proved, rests on AV1), <a href="#nac-orig">NAC-ORIG</a> (originated addresses are unique; reuse
+after revert is safe — proved), <a href="#nac-slot">NAC-SLOT</a> (the
+result-passing slots are a strict write-once stack — proved).</p>
+<p><strong>5. Liveness &amp; DoS resistance — user input cannot wedge a
+block.</strong> A crafted cross-runtime call must, at worst, fail
+<em>its own</em> operation — it must never abort the whole block, and it
+must not be able to spin the kernel forever. <em>Refines into:</em> <a href="#nac-depth">NAC-DEPTH</a> (the recursion cap), <a href="#nac-class-tbl">NAC-CLASS</a> / <a href="#nac-atom-4">NAC-ATOM-4</a> (every user-reachable error is a
+catchable revert, not a block abort). <strong>This is the theme where
+the guarantee is not yet met in production</strong> — the classification
+<em>mapping</em> is proved, but real paths still abort the block (<span class="badge target">Target</span>, F-0120/F-0200/F-0130); the spec
+states the target the fixes must reach.</p>
+<p><strong>6. Observability — what happened can be reconstructed, with
+honest fidelity bounds.</strong> Each crossing emits exactly one
+correlation event so indexers can rebuild the call graph; the
+<em>durable</em> state is always correct. <em>Caveat made explicit:</em>
+the synthetic receipts and <code>CracSent</code> logs are
+<strong>not</strong> a faithful per-crossing value record — reconcile
+value from durable balances, never from receipt legs. <em>Refines
+into:</em> <a href="#spec-audit-2026-06-10">NAC-EVT / NAC-RCPT-VAL</a>
+(pending — the exactly-one event is structurally true; the value-field
+divergence is documented, see the backlog).</p>
 <h2 id="abstract-state-model">3. Abstract state model</h2>
 <p>All specifications are stated against this ghost model.</p>
 <pre class="text"><code>Path     ≜ sequences of bytes (durable-storage paths, prefix-ordered)
@@ -3196,14 +3278,15 @@ color: var(--surface);
 (function () {
   // Tab name -> the h2 ids it groups (document order preserved).
   var TABS = [
-    ["Invariants", ["design-invariants-discovered-by-proof"]],
+    ["Guarantees", ["what-nac-guarantees"]],
     ["Specification", ["abstract-state-model", "the-specification", "gateway-behavioral-layer"]],
+    ["Invariants", ["design-invariants-discovered-by-proof"]],
     ["Scope & method", ["adversary-model-and-scope", "scope-and-verification-target", "tiered-verification-strategy"]],
     ["Battle-test", ["what-each-proof-buys-battle-test-cross-check"]],
     ["Plan & log", ["spec-audit-2026-06-10", "verification-plan"]],
     ["Trust & questions", ["assumptions-trust-base", "open-questions"]],
   ];
-  var DEFAULT_TAB = "Invariants";
+  var DEFAULT_TAB = "Guarantees";
 
   // Compute every h2 section's node range BEFORE any DOM mutation
   // (wrapping changes siblinghood, so boundaries must be captured first),
