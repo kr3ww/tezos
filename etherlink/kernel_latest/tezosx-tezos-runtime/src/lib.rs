@@ -51,7 +51,7 @@ use tezos_tezlink::{
 use tezosx_interfaces::{
     AliasInfo, AliasResolution, Classification, CrossRuntimeContext, Origin, Registry,
     RuntimeId, RuntimeInterface, TezosXRuntimeError, ALIAS_LOOKUP_MILLIGAS,
-    X_TEZOS_GAS_CONSUMED,
+    X_TEZOS_GAS_CONSUMED, X_TEZOS_STORAGE_COST,
 };
 use tezosx_journal::{DispatchSlotError, TezosXJournal};
 
@@ -119,6 +119,7 @@ pub fn crac_top_level_applied_result() -> ContentResult<TransferContent> {
 fn build_response(
     result: Result<(), TezosXRuntimeError>,
     consumed_milligas: u64,
+    delegated_storage_cost: u64,
     frame_result: Option<Vec<u8>>,
 ) -> http::Response<Vec<u8>> {
     let gas_header = consumed_milligas.to_string();
@@ -146,6 +147,14 @@ fn build_response(
             format!("{e:?}").into_bytes(),
         ),
     };
+    // Emit `X-Tezos-Storage-Cost: V` only on 2xx and only when V > 0.
+    // Absent header signals "nothing to delegate" — either the frame
+    // allocated no bytes (V == 0) or the response is an error (RFC §1:
+    // the header is meaningful only on 2xx).
+    if status.is_success() && delegated_storage_cost > 0 {
+        builder =
+            builder.header(X_TEZOS_STORAGE_COST, delegated_storage_cost.to_string());
+    }
     // Safe to unwrap: status is a predefined constant, header names are
     // static ASCII strings, and the values are ASCII-only.
     builder.status(status).body(body).unwrap()
@@ -164,6 +173,7 @@ fn build_response(
 fn finalize_response(
     result: Result<(), TezosXRuntimeError>,
     consumed_milligas: u64,
+    delegated_storage_cost: u64,
     dispatch: Result<Option<Vec<u8>>, DispatchSlotError>,
 ) -> http::Response<Vec<u8>> {
     let result = match (result, &dispatch) {
@@ -173,7 +183,12 @@ fn finalize_response(
         (other, _) => other,
     };
     let frame_result = dispatch.ok().flatten();
-    build_response(result, consumed_milligas, frame_result)
+    build_response(
+        result,
+        consumed_milligas,
+        delegated_storage_cost,
+        frame_result,
+    )
 }
 
 /// Build a serialized two-step receipt for an incoming CRAC (EVM → Michelson).
@@ -529,6 +544,7 @@ fn execute_request<Host>(
     journal: &mut TezosXJournal,
     request: http::Request<Vec<u8>>,
     consumed_milligas: &mut u64,
+    delegated_storage_cost: &mut u64,
 ) -> Result<(), TezosXRuntimeError>
 where
     Host: StorageV1,
@@ -542,6 +558,7 @@ where
                 journal,
                 request,
                 consumed_milligas,
+                delegated_storage_cost,
             )
             .map(|_| ())
         }
@@ -571,6 +588,13 @@ where
 
 /// Execute an entrypoint call (state-mutating transfer targeting a
 /// Michelson contract or implicit account).
+///
+/// `delegated_storage_cost` is an out-parameter: on success, it is
+/// filled with the total mutez cost this frame chooses to delegate
+/// upward — the sum of values received from inner outgoing CRACs
+/// (`OperationCtx::received_storage_cost`) and the standalone cost
+/// of this frame's own internal operations. `serve` then folds that
+/// value into the response's `X-Tezos-Storage-Cost` header.
 fn execute_entrypoint_call<Host>(
     chain_id: &ChainId,
     registry: &impl Registry,
@@ -578,6 +602,7 @@ fn execute_entrypoint_call<Host>(
     journal: &mut TezosXJournal,
     request: http::Request<Vec<u8>>,
     consumed_milligas: &mut u64,
+    delegated_storage_cost: &mut u64,
 ) -> Result<TransferSuccess, TezosXRuntimeError>
 where
     Host: StorageV1,
@@ -828,6 +853,15 @@ where
             )
         }
     };
+    // Snapshot the per-frame received-storage-cost accumulator before
+    // `operation_ctx` falls out of use — its mutable borrows of
+    // `nonce` and `next_temp_id` need to release for the subsequent
+    // `set_origination_index(nonce.index)` and
+    // `clear_temporary_big_maps(host, ..., &mut next_temp_id)` calls
+    // below. The accumulator is a `Copy` `u64`, so this is a value
+    // capture, and `cross_runtime_transfer` has already returned —
+    // no inner code can mutate the accumulator afterwards.
+    let received_storage_cost = operation_ctx.received_storage_cost;
     // Persist the post-execution origination index back to the
     // journal on every path (success, failure, OOG): MIR has had
     // its mutable borrow of `nonce` released by `cross_runtime_transfer`
@@ -933,6 +967,17 @@ where
     // caller for the kernel bookkeeping nor can it downgrade a
     // successful CRAC to an OutOfGas error when the caller's leftover
     // budget is tight (L2-1464).
+    // Compute the value this frame chooses to delegate to its caller
+    // via `X-Tezos-Storage-Cost`. RFC §3 (incoming CRAC callee):
+    // the reported value is the sum of (a) every value received from
+    // inner outgoing CRACs initiated during this sub-execution and
+    // (b) the standalone storage cost of the sub-execution's own
+    // operations. Computed for every successful response; the
+    // response builder gates emission on `> 0` (absent header signals
+    // "nothing to delegate", per the RFC).
+    *delegated_storage_cost =
+        received_storage_cost.saturating_add(result.own_storage_cost);
+
     let transfer = if is_crac {
         let source_contract = hdrs.crac_origin_contract.as_ref().ok_or_else(|| {
             TezosXRuntimeError::Custom(
@@ -1224,6 +1269,12 @@ impl RuntimeInterface for TezosRuntime {
         // actual value (early setup error), the caller sees full gas
         // consumption rather than a free call.
         let mut consumed_milligas = u64::MAX;
+        // Default to 0: an early-failure path leaves the accumulator
+        // untouched, so no `X-Tezos-Storage-Cost` is emitted (header
+        // is omitted on non-2xx anyway, but keeping the value at 0
+        // also covers an early Ok path that did not reach the
+        // delegation site).
+        let mut delegated_storage_cost = 0u64;
         let result = execute_request(
             &self.0,
             registry,
@@ -1231,10 +1282,12 @@ impl RuntimeInterface for TezosRuntime {
             journal,
             request,
             &mut consumed_milligas,
+            &mut delegated_storage_cost,
         );
         finalize_response(
             result,
             consumed_milligas,
+            delegated_storage_cost,
             journal.michelson.take_dispatch_result(),
         )
     }
@@ -1356,7 +1409,7 @@ mod tests {
 
     #[test]
     fn build_response_success_uses_frame_result() {
-        let resp = build_response(Ok(()), 0, Some(b"collected".to_vec()));
+        let resp = build_response(Ok(()), 0, 0, Some(b"collected".to_vec()));
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(resp.body(), b"collected");
         assert_eq!(
@@ -1369,7 +1422,7 @@ mod tests {
 
     #[test]
     fn build_response_success_no_frame_result() {
-        let resp = build_response(Ok(()), 0, None);
+        let resp = build_response(Ok(()), 0, 0, None);
         assert_eq!(resp.status(), StatusCode::OK);
         assert!(resp.body().is_empty());
         assert_eq!(
@@ -1382,7 +1435,7 @@ mod tests {
 
     #[test]
     fn build_response_success_empty_frame_result() {
-        let resp = build_response(Ok(()), 0, Some(vec![]));
+        let resp = build_response(Ok(()), 0, 0, Some(vec![]));
         assert_eq!(resp.status(), StatusCode::OK);
         assert!(resp.body().is_empty());
         assert_eq!(
@@ -1398,6 +1451,7 @@ mod tests {
         // On revert, the %collect_result payload must not surface.
         let resp = build_response(
             Err(TezosXRuntimeError::BadRequest("invalid URL".into())),
+            0,
             0,
             Some(b"leaked".to_vec()),
         );
@@ -1418,6 +1472,7 @@ mod tests {
         let resp = build_response(
             Err(TezosXRuntimeError::BadRequest("invalid URL".into())),
             0,
+            0,
             None,
         );
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
@@ -1428,6 +1483,7 @@ mod tests {
     fn build_response_not_found() {
         let resp = build_response(
             Err(TezosXRuntimeError::NotFound("KT1 not found".into())),
+            0,
             0,
             None,
         );
@@ -1442,6 +1498,7 @@ mod tests {
                 "PUT not allowed".into(),
             )),
             0,
+            0,
             None,
         );
         assert_eq!(resp.status(), StatusCode::METHOD_NOT_ALLOWED);
@@ -1451,7 +1508,7 @@ mod tests {
     #[test]
     fn build_response_success_has_gas_consumed_header() {
         // consumed_milligas = 0 → reported as 0
-        let resp = build_response(Ok(()), 0, None);
+        let resp = build_response(Ok(()), 0, 0, None);
         assert_eq!(
             resp.headers()
                 .get(X_TEZOS_GAS_CONSUMED)
@@ -1463,7 +1520,7 @@ mod tests {
     #[test]
     fn build_response_gas_consumed_reports_milligas() {
         // 5000 milligas → reported as 5000
-        let resp = build_response(Ok(()), 5000, None);
+        let resp = build_response(Ok(()), 5000, 0, None);
         assert_eq!(
             resp.headers()
                 .get(X_TEZOS_GAS_CONSUMED)
@@ -1474,13 +1531,61 @@ mod tests {
 
     #[test]
     fn build_response_error_has_no_gas_consumed_header() {
-        let resp =
-            build_response(Err(TezosXRuntimeError::BadRequest("err".into())), 0, None);
+        let resp = build_response(
+            Err(TezosXRuntimeError::BadRequest("err".into())),
+            0,
+            0,
+            None,
+        );
         assert_eq!(
             resp.headers()
                 .get(X_TEZOS_GAS_CONSUMED)
                 .and_then(|v| v.to_str().ok()),
             Some("0")
+        );
+    }
+
+    /// `delegated_storage_cost = 0` on a 2xx response: the header is
+    /// omitted entirely. Absence signals "nothing to delegate" per RFC.
+    #[test]
+    fn build_response_no_storage_cost_header_when_zero() {
+        let resp = build_response(Ok(()), 0, 0, None);
+        assert!(
+            resp.headers().get(X_TEZOS_STORAGE_COST).is_none(),
+            "X-Tezos-Storage-Cost must be absent when delegated cost is 0"
+        );
+    }
+
+    /// `delegated_storage_cost > 0` on a 2xx response: the header is
+    /// present, ASCII-decimal, exact value match (no leading zeros,
+    /// no spaces).
+    #[test]
+    fn build_response_emits_storage_cost_header_on_2xx() {
+        let resp = build_response(Ok(()), 0, 12345, None);
+        assert_eq!(
+            resp.headers()
+                .get(X_TEZOS_STORAGE_COST)
+                .and_then(|v| v.to_str().ok()),
+            Some("12345"),
+            "X-Tezos-Storage-Cost must carry the exact mutez value"
+        );
+    }
+
+    /// Even with `delegated_storage_cost > 0`, a non-2xx response
+    /// MUST NOT carry `X-Tezos-Storage-Cost` (RFC: the header is
+    /// meaningful only on 2xx; a reverted frame has no persisted
+    /// allocation to charge for).
+    #[test]
+    fn build_response_no_storage_cost_header_on_error() {
+        let resp = build_response(
+            Err(TezosXRuntimeError::BadRequest("bad".into())),
+            0,
+            999,
+            None,
+        );
+        assert!(
+            resp.headers().get(X_TEZOS_STORAGE_COST).is_none(),
+            "X-Tezos-Storage-Cost must be absent on non-2xx responses"
         );
     }
 
@@ -1495,7 +1600,7 @@ mod tests {
     // payload — 200 with the payload as body.
     #[test]
     fn finalize_response_success_with_payload() {
-        let resp = finalize_response(Ok(()), 42, Ok(Some(b"collected".to_vec())));
+        let resp = finalize_response(Ok(()), 42, 0, Ok(Some(b"collected".to_vec())));
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(resp.body(), b"collected");
         assert_eq!(
@@ -1513,6 +1618,7 @@ mod tests {
     fn finalize_response_error_discards_payload() {
         let resp = finalize_response(
             Err(TezosXRuntimeError::BadRequest("nope".into())),
+            0,
             0,
             Ok(Some(b"leaked".to_vec())),
         );
@@ -1532,7 +1638,7 @@ mod tests {
     // 2xx response.
     #[test]
     fn finalize_response_success_with_unbalanced_slot_escalates_to_500() {
-        let resp = finalize_response(Ok(()), 7, Err(DispatchSlotError::NoSlot));
+        let resp = finalize_response(Ok(()), 7, 0, Err(DispatchSlotError::NoSlot));
         assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert!(
             String::from_utf8_lossy(resp.body()).contains("dispatch slot inconsistency"),
@@ -1550,6 +1656,7 @@ mod tests {
     fn finalize_response_error_with_unbalanced_slot_preserves_request_error() {
         let resp = finalize_response(
             Err(TezosXRuntimeError::NotFound("KT1 missing".into())),
+            0,
             0,
             Err(DispatchSlotError::NoSlot),
         );

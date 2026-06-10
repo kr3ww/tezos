@@ -1165,6 +1165,13 @@ fn gw<E: ToString>(e: E) -> TransferError {
 pub struct CrossRuntimeTransferResult {
     pub target: TransferTarget,
     pub internal_receipts: Vec<InternalOperationSum>,
+    /// Standalone storage cost — in mutez — of the internal operations
+    /// the sub-execution emitted directly. Excludes operations
+    /// surfaced from CRAC sub-executions (their cost is reported
+    /// upward by those sub-executions through their own
+    /// `X-Tezos-Storage-Cost` header, which the caller frame
+    /// accumulates separately into `OperationCtx::received_storage_cost`).
+    pub own_storage_cost: u64,
 }
 
 /// Error from [`cross_runtime_transfer`], carrying both the transfer
@@ -1255,9 +1262,20 @@ where
                     .michelson
                     .checkpoint_commit(tc_ctx.host, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
+                // Sum the standalone storage cost of own-frame entries
+                // before discarding the tag. Crac-tagged entries are
+                // excluded — their cost is reported upward by the
+                // sub-executions that produced them, not duplicated
+                // here.
+                let own_storage_cost: u64 = internal_receipts
+                    .iter()
+                    .filter(|t| matches!(t.origin, InternalOpOrigin::Own))
+                    .map(|t| storage_fees::compute_internal_op_storage_fees(&t.op))
+                    .fold(0u64, |acc, v| acc.saturating_add(v));
                 Ok(CrossRuntimeTransferResult {
                     target: success.into(),
                     internal_receipts: untag_internals(internal_receipts),
+                    own_storage_cost,
                 })
             } else {
                 // revert: restore the snapshot

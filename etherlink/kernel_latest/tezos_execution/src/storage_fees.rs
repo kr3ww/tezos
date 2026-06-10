@@ -107,6 +107,20 @@ pub trait StorageFeesBurn: OperationKind {
         storage_limit_remaining: &mut BigUint,
         success: &mut Self::Success,
     ) -> Result<(), ApplyOperationError>;
+
+    /// Compute, in mutez, the storage cost of `success` without
+    /// mutating the receipt, without debiting the payer, and without
+    /// consuming `storage_limit`. Sister of `burn_storage_fees` for
+    /// the delegation paths where the cost is reported to a foreign
+    /// caller (`X-Tezos-Storage-Cost` header, `alias_storage_cost`)
+    /// rather than burned locally.
+    ///
+    /// Saturating at `u64::MAX` on overflow — practically unreachable
+    /// since `paid_storage_size_diff` is bounded by
+    /// `HARD_STORAGE_LIMIT_PER_OPERATION` (60_000) bytes per op and
+    /// `COST_PER_BYTES = 250` mutez, but `u64::try_from` may
+    /// theoretically fail and we want a defined fall-through.
+    fn compute_storage_fees(success: &Self::Success) -> u64;
 }
 
 impl StorageFeesBurn for TransferContent {
@@ -120,6 +134,15 @@ impl StorageFeesBurn for TransferContent {
         let updates = burn_for_transfer(host, payer, storage_limit_remaining, success)?;
         success.balance_updates = updates;
         Ok(())
+    }
+
+    fn compute_storage_fees(success: &TransferTarget) -> u64 {
+        let TransferTarget::ToContrat(success) = success;
+        let mut cost = mutez_from_bytes(&success.paid_storage_size_diff);
+        if success.allocated_destination_contract {
+            cost = cost.saturating_add(ORIGINATION_SIZE.saturating_mul(COST_PER_BYTES));
+        }
+        cost
     }
 }
 
@@ -135,6 +158,11 @@ impl StorageFeesBurn for OriginationContent {
         success.balance_updates = updates;
         Ok(())
     }
+
+    fn compute_storage_fees(success: &OriginationSuccess) -> u64 {
+        mutez_from_bytes(&success.paid_storage_size_diff)
+            .saturating_add(ORIGINATION_SIZE.saturating_mul(COST_PER_BYTES))
+    }
 }
 
 impl StorageFeesBurn for RevealContent {
@@ -145,6 +173,10 @@ impl StorageFeesBurn for RevealContent {
         _success: &mut RevealSuccess,
     ) -> Result<(), ApplyOperationError> {
         Ok(())
+    }
+
+    fn compute_storage_fees(_success: &RevealSuccess) -> u64 {
+        0
     }
 }
 
@@ -157,6 +189,21 @@ impl StorageFeesBurn for EventContent {
     ) -> Result<(), ApplyOperationError> {
         Ok(())
     }
+
+    fn compute_storage_fees(_success: &EventSuccess) -> u64 {
+        0
+    }
+}
+
+/// Convert a byte count (as a `Zarith` field of a receipt) into the
+/// mutez cost of that many bytes at the standard `COST_PER_BYTES`
+/// rate. Saturating on `u64` overflow.
+fn mutez_from_bytes(bytes: &Zarith) -> u64 {
+    BigUint::try_from(&bytes.0)
+        .ok()
+        .and_then(|n| u64::try_from(n).ok())
+        .unwrap_or(u64::MAX)
+        .saturating_mul(COST_PER_BYTES)
 }
 
 /// Charge the payer for the storage allocated by `content`, when its
@@ -204,6 +251,39 @@ pub fn burn_internal_op_storage_fees<Host: StorageV1>(
         InternalOperationSum::Event(meta) => {
             burn_internal_meta_storage_fees(host, payer, storage_limit_remaining, meta)
         }
+    }
+}
+
+/// Compute, in mutez, the storage cost a `content` would burn if it
+/// were submitted to [`burn_content_storage_fees`]. No mutation. Used
+/// by the delegation paths where the callee reports its cost to a
+/// caller (e.g. `X-Tezos-Storage-Cost` header) instead of burning
+/// locally. Returns 0 on every non-Applied content result.
+pub fn compute_content_storage_fees<M: StorageFeesBurn>(
+    content: &ContentResult<M>,
+) -> u64 {
+    match content {
+        ContentResult::Applied(success) => M::compute_storage_fees(success),
+        _ => 0,
+    }
+}
+
+fn compute_internal_meta_storage_fees<M: StorageFeesBurn>(
+    meta: &InternalContentWithMetadata<M>,
+) -> u64 {
+    compute_content_storage_fees(&meta.result)
+}
+
+/// Compute, in mutez, the storage cost a single internal operation
+/// would burn — sister of [`burn_internal_op_storage_fees`]. No
+/// mutation. Dispatches on [`InternalOperationSum`].
+pub fn compute_internal_op_storage_fees(op: &InternalOperationSum) -> u64 {
+    match op {
+        InternalOperationSum::Transfer(meta) => compute_internal_meta_storage_fees(meta),
+        InternalOperationSum::Origination(meta) => {
+            compute_internal_meta_storage_fees(meta)
+        }
+        InternalOperationSum::Event(meta) => compute_internal_meta_storage_fees(meta),
     }
 }
 
