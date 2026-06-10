@@ -26,6 +26,19 @@
 - **Monotonicity**: `g1 ≤ g2` ⟹ converted values ordered, and the
   overflow-inversion case (`g1` overflows, `g2` does not) is unreachable.
 
+### NAC-DEPTH — what is NOT closed (mediation)
+
+`check_crac_depth` is proved iff-tight and catchable. But the property a
+reader reads — "cross-runtime reentrancy is bounded" — additionally needs
+that **every** crossing increments and checks the header. That is a
+mediation claim a per-function proof cannot reach, and it has **confirmed
+counterexamples** in the battle-test: H-0197/F-0130 (no unified
+cross-runtime depth counter — an alternating EVM↔Michelson chain can
+exceed the same-runtime 1024 frame reach), plus H-0171/H-1315/H-1467.
+Reason category: 🔗 mediation (with confirmed prod violation). The leaf
+proof stands; the guarantee is Partial. Dashboard re-badged accordingly
+2026-06-10.
+
 ### NAC-GAS-2 (model level, 2026-06-10)
 
 The responder bound (`X-Tezos-Gas-Consumed ≤ X-Tezos-Gas-Limit`) and its

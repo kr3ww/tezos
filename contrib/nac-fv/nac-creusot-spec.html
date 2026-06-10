@@ -754,6 +754,29 @@ prod conforms.</li>
 <li><span class="badge pending">pending</span> — specified or
 backlogged, not yet attacked.</li>
 </ul>
+<p><strong>When a proof isn’t fully closed, the row names the
+reason</strong> — one of:</p>
+<ul>
+<li>🐛 <strong>prod-violated</strong> — a battle-test finding shows
+production breaks the property; the proof is the <em>fix’s acceptance
+criterion</em>, not conformance.</li>
+<li>🔗 <strong>mediation</strong> — the leaf function is proved, but
+“<em>every</em> entry point routes through it” is a whole-codebase
+reachability claim a per-function proof cannot reach — sometimes with
+confirmed counterexamples.</li>
+<li>⚓ <strong>assumption</strong> — rests on a trusted external fact,
+named by its A-id (host store, REVM behavior, U256 model, a crypto
+idealization).</li>
+<li>📐 <strong>model-fidelity</strong> — proved on a structural / u128 /
+reference-store model, not the production binary (the recopy-twin gap,
+A5).</li>
+<li>🧗 <strong>complexity / scope</strong> — not attempted: recurses
+beyond Creusot’s reach (through revm/MIR) or deliberately deferred.</li>
+</ul>
+<p>These tags are the honest answer to “why is this not green?” — they
+distinguish <em>a potential bug</em> (🐛) from <em>a sound external
+dependency</em> (⚓) from <em>a hard but tractable gap</em> (🔗/📐) from
+<em>out of present reach</em> (🧗).</p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -776,7 +799,11 @@ backlogged, not yet attacked.</li>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge">Proved ✔</span></td>
+<td><span class="badge partial">Partial</span> 🔗 — <strong>the cap leaf
+is proved</strong> iff-tight + only-<code>BadRequest</code>; that
+<strong>every</strong> crossing enforces it is mediation, with confirmed
+counterexamples (H-0197/F-0130, no unified cross-runtime counter;
+H-0171/H-1315/H-1467 cluster)</td>
 </tr>
 <tr>
 <td><a href="#nac-gas-1">NAC-GAS-1</a></td>
@@ -810,7 +837,7 @@ pinned)</td>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td>fix-shape acceptance criterion + <strong>F-0391
 counterfactual</strong> proved</td>
-<td><span class="badge target">Target</span> — prod ships the
+<td><span class="badge target">Target</span> 🐛 — prod ships the
 <code>u64::MAX</code> sentinel (F-0391); proof is the fix’s acceptance
 test</td>
 </tr>
@@ -818,7 +845,7 @@ test</td>
 <td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
 theorems)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-journal-spike"><code>nac-creusot-journal-spike</code></a></td>
-<td><span class="badge">Proved ✔</span> (reference-store A1)</td>
+<td><span class="badge">Proved ✔</span> 📐 (reference-store A1)</td>
 </tr>
 <tr>
 <td><a href="#nac-j2">NAC-J2</a></td>
@@ -847,20 +874,21 @@ theorems)</td>
 G2-G4, G6a-c</a> (generic, N runtimes)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-alias-spike"><code>nac-creusot-alias-spike</code></a>
 — incl. the N ≥ 3 transitive collapse</td>
-<td><span class="badge">Proved ✔</span> (structural model PA1/PA2; G1 by
-review; G5 under registry-health)</td>
+<td><span class="badge">Proved ✔</span> 📐 (structural model PA1/PA2);
+G1 🔗 by review; G5 ⚓ under registry-health</td>
 </tr>
 <tr>
 <td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
 forwarder</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> (behavioral, RFC
+<td><span class="badge pending">pending</span> 🧗 (behavioral, RFC
 <em>Generalised alias code</em>)</td>
 </tr>
 <tr>
 <td><a href="#end-to-end-atomicity-tier-3-model-level">NAC-ATOM-1..4</a></td>
 <td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#verification-plan">M3</a>, model-level)</td>
+<td><span class="badge pending">pending</span> 🧗 (recurses through
+revm/MIR — <a href="#verification-plan">M3</a> model-level only)</td>
 </tr>
 <tr>
 <td>NAC-CLASS (exhaustive 4xx/5xx variant table +
@@ -872,7 +900,7 @@ per-<code>serve</code>-path obligations)</td>
 <td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
 classification)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
-<td><span class="badge target">Target</span> — <strong>mapping
+<td><span class="badge target">Target</span> 🐛🔗 — <strong>mapping
 proved</strong>; the guarantee (no user-triggerable abort) is
 <strong>review-gated (I-12) and prod-violated</strong>
 (F-0120/F-0200/F-0130)</td>
@@ -880,7 +908,7 @@ proved</strong>; the guarantee (no user-triggerable abort) is
 <tr>
 <td><a href="#nac-view">NAC-VIEW-1..3</a> (dispatch guards)</td>
 <td><code>nac-creusot-gateway-spike</code></td>
-<td><span class="badge partial">Partial</span> — <strong>guard logic
+<td><span class="badge partial">Partial</span> ⚓ — <strong>guard logic
 proved</strong>; the no-write-under-static <em>consequence</em> rests on
 AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 </tr>
@@ -888,13 +916,13 @@ AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 <td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
 alias)</td>
 <td><code>nac-creusot-gateway-spike</code></td>
-<td><span class="badge">Proved</span> (structural model)</td>
+<td><span class="badge">Proved</span> 📐 (structural model)</td>
 </tr>
 <tr>
 <td>NAC-EVT, NAC-CREDIT, NAC-J6 (outbox/tickets), NAC-ALIAS-G8 +
 NAC-BURN, NAC-SLOT-2, liveness</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#spec-audit-2026-06-10">audit backlog</a>)</td>
+<td><span class="badge pending">pending</span> 🔗🧗 (<a href="#spec-audit-2026-06-10">audit backlog</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -1758,9 +1786,18 @@ between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
 <p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
-(<code>lib.rs:45</code>). <span class="badge">Proved ✔</span> — both
-clauses, as iffs, in <code>nac-creusot-depth-gas-spike</code>. The
-second clause is the one with teeth:</p>
+(<code>lib.rs:45</code>). <span class="badge partial">Partial</span> 🔗
+<em>(leaf proved; enforcement is mediation)</em> — <strong>what is
+proved:</strong> both clauses of <code>check_crac_depth</code>, as iffs
+(the cap is tight; the only error is the catchable
+<code>BadRequest</code>). <strong>What it rests on:</strong> that
+<em>every</em> cross-runtime crossing increments and checks the depth
+header — a mediation claim with <strong>confirmed
+counterexamples</strong>: H-0197/F-0130 (no unified cross-runtime
+counter; an alternating EVM↔︎Michelson chain may not count against EVM’s
+1024 frame limit), and the H-0171/H-1315/H-1467 cluster. So the <em>cap
+arithmetic</em> is proved; the <em>reentrancy-bounding guarantee</em> is
+not. The second clause is the one with teeth:</p>
 <details>
 <summary>
 <code>check_crac_depth</code> — proven contract
