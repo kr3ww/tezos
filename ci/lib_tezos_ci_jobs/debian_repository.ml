@@ -218,16 +218,16 @@ let job_lintian_ubuntu =
 
 let job_lintian_debian =
   Cacio.parameterize @@ fun pipeline_type ->
-  let image, releases =
+  let releases =
     match pipeline_type with
-    | Common.Packaging.Partial -> (Images.Base_images.debian_trixie, ["trixie"])
-    | Full | Release -> (Images.Base_images.debian_bookworm, ["bookworm"])
+    | Common.Packaging.Partial -> ["trixie"]
+    | Full | Release -> ["bookworm"; "trixie"]
   in
   make_lintian_job
     "oc.lintian_debian"
     ~__POS__
     ~needs:[(Artifacts, job_build_debian pipeline_type)]
-    ~image
+    ~image:Images.Base_images.debian_trixie
     ~distribution:"debian"
     ~releases
 
@@ -421,8 +421,11 @@ let () =
       (Auto, job_upgrade_bin_ubuntu_22_04_systemd Full);
       (Auto, job_upgrade_bin_ubuntu_24_04_systemd Full);
       (Auto, job_install_bin_debian_bookworm Full);
+      (Auto, job_install_bin_debian_trixie Full);
       (Auto, job_install_bin_debian_bookworm_systemd Full);
+      (Auto, job_install_bin_debian_trixie_systemd Full);
       (Auto, job_upgrade_bin_debian_bookworm_systemd Full);
+      (Auto, job_upgrade_bin_debian_trixie_systemd Full);
     ] ;
   ()
 
