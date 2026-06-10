@@ -297,3 +297,75 @@ pub fn starkdal_sample_indices(
         .map(|i| i as u32)
         .collect())
 }
+
+// ── Rollup page openings (cell-level row tree) ───────────────────────────────
+
+/// Open the `page_index`-th aligned block of `cells_per_page` cells in row `row`
+/// of `Z` (a rollup page; design §2). Returns `(cells, in_row_path, row_path)`:
+/// the page cells, the in-row Merkle path (block node → the row's inner
+/// cell-tree root) and the row-to-`Z` path (inner root → `row_root`).
+/// `cells_per_page` must be a power of two dividing `m'`.
+#[ocaml::func]
+#[ocaml::sig(
+    "encoding -> row:int -> page_index:int -> cells_per_page:int -> (bytes * bytes * bytes, string) result"
+)]
+pub fn starkdal_open_page(
+    enc: &Encoding,
+    row: u32,
+    page_index: u32,
+    cells_per_page: u32,
+) -> Result<(Value, Value, Value), String> {
+    let (row, page_index, cpp) = (row as usize, page_index as usize, cells_per_page as usize);
+    let m_prime = enc.0.m_prime;
+    if row >= enc.0.m {
+        return Err(format!("row index {row} out of range (m = {})", enc.0.m));
+    }
+    if !(cpp.is_power_of_two() && cpp <= m_prime && m_prime % cpp == 0) {
+        return Err(format!(
+            "cells_per_page {cpp} must be a power of two dividing m' = {m_prime}"
+        ));
+    }
+    if (page_index + 1) * cpp > m_prime {
+        return Err(format!(
+            "page_index {page_index} out of range ({} pages)",
+            m_prime / cpp
+        ));
+    }
+    let p = enc.0.open_page(row, page_index, cpp);
+    let cells = f_vec_to_bytes(&p.cells);
+    let in_row = path_to_bytes(&p.in_row_path);
+    let row_path = path_to_bytes(&p.row_path);
+    Ok(unsafe { (Value::bytes(cells), Value::bytes(in_row), Value::bytes(row_path)) })
+}
+
+/// Verify a rollup page against `row_root` (design §2): rebuild the block's
+/// subtree node from `cells`, fold the in-row path to the row's inner root, then
+/// fold the row-to-`Z` path to `row_root`. `cells_per_page` must be a power of
+/// two and equal to the number of `cells`.
+#[ocaml::func]
+#[ocaml::sig(
+    "row_root:bytes -> row:int -> page_index:int -> cells_per_page:int -> cells:bytes -> in_row_path:bytes -> row_path:bytes -> (bool, string) result"
+)]
+pub fn starkdal_verify_page(
+    row_root: &[u8],
+    row: u32,
+    page_index: u32,
+    cells_per_page: u32,
+    cells: &[u8],
+    in_row_path: &[u8],
+    row_path: &[u8],
+) -> Result<bool, String> {
+    let root = hash_from_bytes(row_root)?;
+    let cells = f_vec_from_bytes(cells)?;
+    let in_row_path = path_from_bytes(in_row_path)?;
+    let row_path = path_from_bytes(row_path)?;
+    Ok(verify_page(
+        &root,
+        row as usize,
+        page_index as usize,
+        cells_per_page as usize,
+        &cells,
+        &in_row_path,
+        &row_path,
+    ))
+}

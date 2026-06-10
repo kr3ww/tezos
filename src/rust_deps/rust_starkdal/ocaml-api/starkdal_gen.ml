@@ -17,3 +17,5 @@ external starkdal_verify_row_line: row_root:bytes -> index:int -> cells:bytes ->
 external starkdal_verify_col_line: col_root:bytes -> index:int -> cells:bytes -> path:bytes -> (bool, string) result = "starkdal_verify_col_line"
 external starkdal_reconstruct_from_rows: rows:bytes -> m:int -> m_prime:int -> n:int -> n_prime:int -> (bytes, string) result = "starkdal_reconstruct_from_rows"
 external starkdal_sample_indices: root:bytes -> domain_sep:int -> count:int -> modulus:int -> (int array, string) result = "starkdal_sample_indices"
+external starkdal_open_page: encoding -> row:int -> page_index:int -> cells_per_page:int -> (bytes * bytes * bytes, string) result = "starkdal_open_page"
+external starkdal_verify_page: row_root:bytes -> row:int -> page_index:int -> cells_per_page:int -> cells:bytes -> in_row_path:bytes -> row_path:bytes -> (bool, string) result = "starkdal_verify_page_bytecode" "starkdal_verify_page"
