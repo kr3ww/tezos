@@ -359,11 +359,12 @@ pub mod interpret_cost {
     pub const IF_CONS: u32 = 10;
     pub const IF_LEFT: u32 = 10;
     pub const LOOP: u32 = 10;
-    // Iteration cost (`cost_N_IList_iter` / `cost_N_ISet_iter` /
-    // `cost_N_IMap_iter`). L1's `set`/`map` variants are size-dependent
-    // because L1 first materialises the collection into a list; MIR iterates
-    // the entries directly (no such setup), so a flat cost matches MIR's work.
-    pub const ITER: u32 = 20;
+    // corresponds to cost_N_IList_iter in the Tezos protocol
+    pub const ITER_LIST: u32 = 15;
+    // corresponds to cost_N_ISet_iter in the Tezos protocol
+    pub const ITER_SET: u32 = 20;
+    // corresponds to cost_N_IMap_iter in the Tezos protocol
+    pub const ITER_MAP: u32 = 20;
     pub const SWAP: u32 = 10;
     pub const ABS: u32 = 10;
     pub const INT_NAT: u32 = 10;
@@ -416,12 +417,11 @@ pub mod interpret_cost {
 
     // See `cost_N_IOpt_map` in the Tezos protocol
     pub const MAP_OPTION: u32 = 10;
-    // See `cost_N_IList_map` in the Tezos protocol
-    pub const MAP_LIST: u32 = 20;
-    // L1's `cost_N_IMap_map` is size-dependent because it folds the `map` into
-    // a list of key-value pairs first. MIR iterates the map's entries directly
-    // (no such setup), so a flat cost matches MIR's actual work.
-    pub const MAP_MAP: u32 = 20;
+    // corresponds to cost_N_IList_map in the Tezos protocol
+    pub const MAP_LIST: u32 = 70;
+    // corresponds to cost_N_IMap_map in the Tezos protocol. The MIR
+    // micro-benchmarks confirm the flat cost (fitted size coefficient is 0).
+    pub const MAP_MAP: u32 = 45;
 
     // Gas costs obtained from https://gitlab.com/tezos/tezos/-/blob/9875fbebe032a8c5ce62b3b3cb1588ca9855a37e/src/proto_017_PtNairob/lib_protocol/michelson_v1_gas_costs_generated.ml
     pub const TRANSFER_TOKENS: u32 = 60;
