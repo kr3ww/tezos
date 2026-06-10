@@ -23,6 +23,7 @@
 //! status, drain loops rewritten order-preserving, etc.).
 
 #![allow(unused)]
+#![recursion_limit = "512"]
 use creusot_std::prelude::*;
 
 // ===========================================================================
@@ -896,5 +897,205 @@ pub fn theorem_multi_path_revert_gap(
     j.checkpoint_commit(host, idx_b);
     // EVM frame reverts: only the watermark snapshot (A) is moved back;
     // B's snapshot is deleted without restoration.
+    j.revert_frame(host);
+}
+
+// ===========================================================================
+// J-COMPOSE, step 1 — the frame-capital invariant and flat traces.
+// ===========================================================================
+
+/// **The frame-capital invariant** — the semantic heart of the journal
+/// design, made explicit. Inside an open frame whose watermark is `wm` and
+/// whose entry value of the (constancy, A7) path `p` was `v`:
+/// either nothing was snapshotted yet in this frame era and the live value
+/// still **is** `v`, or the watermark snapshot holds `v` (the
+/// "restoration capital") and its recorded revert target is `p`.
+/// `revert_frame` then restores `v` in both cases; every journal
+/// operation below preserves the predicate.
+#[logic(open)]
+pub fn frame_capital(
+    j: MichelsonJournalModel,
+    h: ModelHost,
+    p: Int,
+    wm: Int,
+    v: Option<Seq<u8>>,
+) -> bool {
+    pearlite! {
+        if j.snapshots@.len() == wm {
+            opt_view(h.user@[p]) == v
+        } else {
+            j.snapshots@.len() > wm
+            && opt_view(h.snaps@[wm]) == v
+            && j.snapshots@[wm].from@ == p
+        }
+    }
+}
+
+/// One Michelson CRAC over the constancy path: snapshot, execute (one
+/// write), then commit or revert its own pair — exactly prod's
+/// `cross_runtime_transfer` bracketing. The caller-discipline
+/// preconditions of `checkpoint_commit`/`checkpoint_revert` are
+/// **discharged by proof** here (no hand-audited assumption left inside
+/// the harness).
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(p@ < host.user@.len())]
+#[requires(host.user@[p@] != None)]
+#[requires(j.external_checkpoints@.len() > 0)]
+#[requires({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    wm <= j.snapshots@.len() && frame_capital(*j, *host, p@, wm, *v)
+})]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    frame_capital(^j, ^host, p@, wm, *v)
+    && (^j).snapshots@.len() >= j.snapshots@.len()
+})]
+// Frames for everything the outer induction will rely on:
+#[ensures((^j).external_checkpoints@ == j.external_checkpoints@)]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+#[ensures(forall<i: Int> 0 <= i && i < j.snapshots@.len()
+          && i < (^j).snapshots@.len() ==> (^j).snapshots@[i] == j.snapshots@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != p@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@[p@] != None)]
+#[ensures(forall<i: Int>
+          0 <= i && i < j.external_checkpoints@[j.external_checkpoints@.len() - 1]
+              .snapshot_watermark@
+          && i < host.snaps@.len()
+          ==> (^host).snaps@[i] == host.snaps@[i])]
+pub fn run_crac(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    p: usize,
+    value: Vec<u8>,
+    succeed: bool,
+    v: Snapshot<Option<Seq<u8>>>,
+) {
+    let idx = j.checkpoint(host, p);
+    host.user_write(p, value);
+    if succeed {
+        j.checkpoint_commit(host, idx);
+    } else {
+        j.checkpoint_revert(host, idx);
+    }
+}
+
+/// One flat trace element: a CRAC writing `value`, succeeding or failing.
+pub struct CracOp {
+    pub succeed: bool,
+    pub value: Vec<u8>,
+}
+
+/// Run a flat sequence of CRACs inside the current frame. Preserves the
+/// frame capital and every frame condition `run_crac` guarantees,
+/// transitively.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(p@ < host.user@.len())]
+#[requires(host.user@[p@] != None)]
+#[requires(j.external_checkpoints@.len() > 0)]
+#[requires({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    wm <= j.snapshots@.len() && frame_capital(*j, *host, p@, wm, *v)
+})]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    frame_capital(^j, ^host, p@, wm, *v)
+    && (^j).snapshots@.len() >= j.snapshots@.len()
+})]
+#[ensures((^j).external_checkpoints@ == j.external_checkpoints@)]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+#[ensures(forall<i: Int> 0 <= i && i < j.snapshots@.len()
+          && i < (^j).snapshots@.len() ==> (^j).snapshots@[i] == j.snapshots@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != p@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@[p@] != None)]
+#[ensures(forall<i: Int>
+          0 <= i && i < j.external_checkpoints@[j.external_checkpoints@.len() - 1]
+              .snapshot_watermark@
+          && i < host.snaps@.len()
+          ==> (^host).snaps@[i] == host.snaps@[i])]
+pub fn run_flat_trace(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    p: usize,
+    ops: &Vec<CracOp>,
+    v: Snapshot<Option<Seq<u8>>>,
+) {
+    let entry_cps = snapshot!(j.external_checkpoints@);
+    let entry_pending = snapshot!(j.pending@);
+    let entry_failed = snapshot!(j.failed@);
+    let entry_back = snapshot!(j.backtracked@);
+    let entry_orig = snapshot!(j.origination_index);
+    let entry_snapshots = snapshot!(j.snapshots@);
+    let entry_user = snapshot!(host.user@);
+    let entry_snaps = snapshot!(host.snaps@);
+    let mut k: usize = 0;
+    #[variant(ops@.len() - k@)]
+    #[invariant(k@ <= ops@.len())]
+    #[invariant(inv_j(*j) && linked(*j, *host))]
+    #[invariant(j.external_checkpoints@ == *entry_cps)]
+    #[invariant(j.pending@ == *entry_pending && j.failed@ == *entry_failed
+                && j.backtracked@ == *entry_back && j.origination_index == *entry_orig)]
+    #[invariant(j.snapshots@.len() >= entry_snapshots.len())]
+    #[invariant(forall<i: Int> 0 <= i && i < entry_snapshots.len()
+                ==> j.snapshots@[i] == entry_snapshots[i])]
+    #[invariant(host.user@.len() == entry_user.len())]
+    #[invariant(forall<i: Int> 0 <= i && i < entry_user.len() && i != p@
+                ==> host.user@[i] == entry_user[i])]
+    #[invariant(host.user@[p@] != None)]
+    #[invariant({
+        let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+        wm <= j.snapshots@.len() && frame_capital(*j, *host, p@, wm, *v)
+    })]
+    #[invariant(forall<i: Int>
+        0 <= i && i < j.external_checkpoints@[j.external_checkpoints@.len() - 1]
+            .snapshot_watermark@
+        && i < entry_snaps.len()
+        ==> host.snaps@[i] == entry_snaps[i])]
+    while k < ops.len() {
+        let val = clone_bytes(&ops[k].value);
+        let succeed = ops[k].succeed;
+        run_crac(j, host, p, val, succeed, v);
+        k += 1;
+    }
+}
+
+/// **J-COMPOSE, flat case** — US-1 generalized from one CRAC to **any**
+/// flat sequence of succeeding/failing CRACs inside one EVM frame: when
+/// the frame reverts, the constancy path is back to its entry value,
+/// byte for byte, whatever the sequence did.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(p@ < host.user@.len())]
+#[requires(host.user@[p@] != None)]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures(opt_view((^host).user@[p@]) == opt_view(host.user@[p@]))]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != p@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+pub fn theorem_flat_frame_revert(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    p: usize,
+    ops: &Vec<CracOp>,
+) {
+    let v = snapshot!(opt_view(host.user@[p@]));
+    j.push_external_checkpoint();
+    run_flat_trace(j, host, p, ops, v);
+    proof_assert!(j.pending@
+        .ext_eq(j.pending@.subsequence(0, j.pending@.len())));
     j.revert_frame(host);
 }
