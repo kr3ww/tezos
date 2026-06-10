@@ -2286,5 +2286,169 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 });
 </script>
+<!-- Doc-specific tabs for the NAC proof dashboard (nac-creusot-spec).
+     Progressive enhancement: the markdown stays linear; this script groups
+     the h2 sections into tab panels at load time. No-JS and print readers
+     get the full linear page. Include AFTER css/nav.html via a second
+     - -include-after-body (see docs/Makefile, DEEPTOC rule). -->
+<style>
+.tab-bar {
+display: flex; flex-wrap: wrap; gap: 0.4rem;
+margin: 1.6rem 0 1.2rem; padding-bottom: 0.8rem;
+border-bottom: 2px solid var(--border);
+}
+.tab-bar button {
+font: inherit; font-weight: 600; font-size: 0.92em;
+padding: 0.45em 0.95em; border-radius: 8px 8px 0 0;
+border: 1px solid var(--border); border-bottom: none;
+background: var(--code-inline-bg); color: var(--muted, inherit);
+cursor: pointer;
+}
+.tab-bar button:hover { color: var(--accent); border-color: var(--accent); }
+.tab-bar button.active {
+background: var(--accent); border-color: var(--accent);
+color: var(--surface);
+}
+.tab-panel-hidden { display: none; }
+@media print {
+.tab-bar { display: none; }
+.tab-panel-hidden { display: block; }
+}
+</style>
+<script>
+(function () {
+  // Tab name -> the h2 ids it groups (document order preserved).
+  var TABS = [
+    ["Invariants", ["design-invariants-discovered-by-proof"]],
+    ["Specification", ["abstract-state-model", "the-specification"]],
+    ["Scope & method", ["scope-and-verification-target", "tiered-verification-strategy"]],
+    ["Battle-test", ["what-each-proof-buys-battle-test-cross-check"]],
+    ["Plan & log", ["verification-plan"]],
+    ["Trust & questions", ["assumptions-trust-base", "open-questions"]],
+  ];
+  var DEFAULT_TAB = "Invariants";
+
+  // Compute every h2 section's node range BEFORE any DOM mutation
+  // (wrapping changes siblinghood, so boundaries must be captured first),
+  // then wrap each range in a tab-owned div.
+  var ranges = {}; // h2 id -> [nodes]
+  Array.prototype.forEach.call(document.querySelectorAll("body > h2"), function (h2) {
+    var nodes = [h2];
+    var n = h2.nextSibling;
+    while (n && n.tagName !== "H2") {
+      nodes.push(n);
+      n = n.nextSibling;
+    }
+    ranges[h2.id] = nodes;
+  });
+
+  var idToTab = {};   // section id -> tab name
+  var panels = {};    // tab name -> [wrapper]
+  var buttons = {};   // tab name -> button
+  var firstWrap = null;
+
+  TABS.forEach(function (t) {
+    var name = t[0];
+    panels[name] = [];
+    t[1].forEach(function (id) {
+      var nodes = ranges[id];
+      if (!nodes || !nodes.length) return;
+      var wrap = document.createElement("div");
+      nodes[0].parentNode.insertBefore(wrap, nodes[0]);
+      nodes.forEach(function (nd) { wrap.appendChild(nd); });
+      wrap.dataset.tab = name;
+      panels[name].push(wrap);
+      idToTab[id] = name;
+      if (!firstWrap) firstWrap = wrap;
+    });
+  });
+  // Keep document order for panels of multi-section tabs and the bar anchor.
+  firstWrap = document.querySelector("[data-tab]");
+  if (!firstWrap) return; // ids changed: degrade to the linear page
+
+  // The tab bar, inserted where the first tabbed section was.
+  var bar = document.createElement("div");
+  bar.className = "tab-bar";
+  bar.setAttribute("role", "tablist");
+  TABS.forEach(function (t) {
+    var name = t[0];
+    if (!panels[name].length) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.setAttribute("role", "tab");
+    b.addEventListener("click", function () { activate(name, true); });
+    buttons[name] = b;
+    bar.appendChild(b);
+  });
+  firstWrap.parentNode.insertBefore(bar, firstWrap);
+
+  // Sidebar TOC: top-level entries follow the active tab.
+  var tocLis = [];
+  var toc = document.querySelector("nav#TOC > ul");
+  if (toc) {
+    Array.prototype.forEach.call(toc.children, function (li) {
+      var a = li.querySelector(":scope > a[href^='#']");
+      if (!a) return;
+      var tab = idToTab[decodeURIComponent(a.getAttribute("href")).slice(1)];
+      if (tab) tocLis.push([li, tab]);
+    });
+  }
+
+  function activate(name, store) {
+    Object.keys(panels).forEach(function (t) {
+      var on = t === name;
+      panels[t].forEach(function (w) {
+        w.classList.toggle("tab-panel-hidden", !on);
+      });
+      if (buttons[t]) buttons[t].classList.toggle("active", on);
+    });
+    tocLis.forEach(function (e) {
+      e[0].style.display = e[1] === name ? "" : "none";
+    });
+    if (store) { try { sessionStorage.setItem("nac-tab", name); } catch (e) {} }
+  }
+
+  // Anchor navigation activates the owning tab first (TOC links, in-page
+  // cross-references, and direct #hash loads all keep working).
+  function tabOf(el) {
+    var w = el && el.closest("[data-tab]");
+    return w ? w.dataset.tab : null;
+  }
+  function goTo(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var tab = tabOf(el);
+    if (tab) activate(tab, true);
+    el.scrollIntoView();
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest("a[href^='#']");
+    if (!a) return;
+    var id = decodeURIComponent(a.getAttribute("href")).slice(1);
+    if (!document.getElementById(id)) return;
+    ev.preventDefault();
+    history.pushState(null, "", "#" + id);
+    goTo(id);
+  });
+  window.addEventListener("hashchange", function () {
+    goTo(decodeURIComponent(location.hash.slice(1)));
+  });
+
+  // Initial state: deep link wins, then the remembered tab, then default.
+  var initial = null;
+  if (location.hash) {
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    initial = tabOf(el);
+  }
+  if (!initial) { try { initial = sessionStorage.getItem("nac-tab"); } catch (e) {} }
+  if (!initial || !panels[initial] || !panels[initial].length) initial = DEFAULT_TAB;
+  activate(initial, false);
+  if (location.hash) {
+    var t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (t) t.scrollIntoView();
+  }
+})();
+</script>
 </body>
 </html>
