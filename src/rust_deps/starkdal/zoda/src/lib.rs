@@ -657,6 +657,36 @@ pub fn sample_indices(root: &Hash, domain_sep: u32, count: usize, modulus: usize
     indices
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  Tezos integration surface
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Thin public helpers used by the OCaml FFI binding
+// (`src/rust_deps/rust_starkdal`). They keep the leaf-hashing / domain-tag and
+// Merkle-walk convention inside this crate, so the binding never re-implements
+// it. Local addition on top of the upstream snapshot — see VENDORED.md.
+
+/// Merkle-inclusion check that `cells` is the row at `index` of `Z` committed
+/// by `root_rows`. This is the per-line gossip-validation check (design §4) —
+/// it confirms the line is the *committed* one, and is **not** the proximity
+/// test (which folds whole lines against the proof vectors at attestation).
+pub fn verify_row_line(root_rows: &Hash, index: usize, cells: &[F], path: &[Hash]) -> bool {
+    MerkleProof {
+        index,
+        path: path.to_vec(),
+    }
+    .verify(&hash_f_slice_tagged(TAG_ROW, cells), root_rows)
+}
+
+/// As [`verify_row_line`], for a column of `Z` against `root_cols`.
+pub fn verify_col_line(root_cols: &Hash, index: usize, cells: &[F], path: &[Hash]) -> bool {
+    MerkleProof {
+        index,
+        path: path.to_vec(),
+    }
+    .verify(&hash_f_slice_tagged(TAG_COL, cells), root_cols)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -932,5 +962,4 @@ mod tests {
             }
         }
     }
-
 }
