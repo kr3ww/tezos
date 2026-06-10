@@ -392,7 +392,8 @@ pub mod interpret_cost {
     pub const NOT_BOOL: u32 = 10;
     pub const CAR: u32 = 10;
     pub const CDR: u32 = 10;
-    pub const PAIR: u32 = 10;
+    // corresponds to cost_N_ICons_pair in the Tezos protocol
+    pub const PAIR: u32 = 20;
     pub const UNPAIR: u32 = 10;
     pub const SOME: u32 = 10;
     // corresponds to cost_N_ICons_none in the Tezos protocol
