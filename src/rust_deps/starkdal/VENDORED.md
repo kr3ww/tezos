@@ -81,3 +81,6 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
    old loop). Measured perf-neutral on the scalar path (see `PERFORMANCE.md`);
    kept as **groundwork for the SIMD milestone**, where a vectorised butterfly
    must gather twiddles from a table.
+5. **Tezos FFI helper surface** (`zoda/src/lib.rs`) — added the public
+   `verify_row_line` / `verify_col_line` Merkle-inclusion helpers used by the
+   OCaml binding, keeping the leaf-hash/tag convention inside the crate.
