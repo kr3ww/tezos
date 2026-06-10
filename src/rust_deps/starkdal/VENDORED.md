@@ -1,0 +1,60 @@
+# Vendored `starkdal` / `zoda` (ZODA tensor-variation crypto)
+
+This directory is an **in-tree vendored snapshot** of the `zoda` crate from the
+`starkdal` research repository, together with the minimal leanVM field crates it
+depends on. It backs the post-quantum DAL (`lib_crypto_zodal`); see
+`dal-pq-notes/` for the design and `dal-pq-notes/implementation-plan.md` Phase 0.
+
+## Source
+
+| | |
+|---|---|
+| Upstream repo | <https://github.com/murbard/starkdal> |
+| Upstream commit | `cbe5d27fa90c7c11e77018096fbb661c7b45003d` (2026-05-16) |
+| Imported on | 2026-06-10 |
+
+## What was vendored, and why these crates
+
+`zoda` (upstream `zoda/`, package `zoda-bench`) implements exactly the ZODA
+**tensor variation** (Appendix E of Evans–Mohnblatt–Angeris 2025/034): the
+construction these notes target. Upstream it does `pub use backend::*` and uses
+two field types — `KoalaBear` and `QuinticExtensionFieldKB`.
+
+The **degree-5 quintic extension** (`|E| = p⁵ ≈ 2¹⁵⁵`, fixed by design §5) is a
+**bespoke leanVM type** — it is *not* available on crates.io (stock Plonky3 ships
+only degree-4 and degree-8 binomial extensions for KoalaBear), and it compiles
+only against leanVM's own `field`/`koala-bear` (the latter a fork of
+`p3-monty-31`). So the self-contained closure `zoda` actually needs was vendored:
+
+| Dir | Upstream path | Role |
+|---|---|---|
+| `zoda/` | `zoda/` | the tensor-variation encoder/verifier/decoder |
+| `koala-bear/` | `leanvm/crates/backend/koala-bear/` | KoalaBear field + degree-5 quintic extension |
+| `field/` | `leanvm/crates/backend/field/` | the finite-field trait framework |
+| `utils/` | `leanvm/crates/backend/utils/` | small serde/array helpers |
+
+The unused leanVM sibling crates (`whir`, `sumcheck`, `air`, `poseidon`,
+`fiat-shamir`, …) were **not** vendored. `concrete-ntt` (SIMD NTT) and `blake3`
+stay as ordinary crates.io dependencies.
+
+## License
+
+The leanVM field crates credit Plonky3 (MIT / Apache-2.0); `LICENSE.leanvm`
+(Apache-2.0) is the leanVM repository license, preserved here. The `zoda` crate
+carries no separate license file upstream.
+
+## Provenance discipline
+
+Per `dal-pq-notes/implementation-plan.md` Phase 0: the verbatim upstream snapshot
+landed as a **single import commit**; every local change (build-system flattening,
+the cell-level row-tree adaptation, the FFI surface) lives in **separate follow-up
+commits**, so the delta-from-upstream stays visible and re-vendoring stays
+tractable. Vendored code is excluded from the repo's lint/format gates.
+
+## Local modifications (delta from upstream)
+
+- *(import commit: none — verbatim)*
+- Build-system flattening: removed leanVM workspace inheritance
+  (`version.workspace`/`edition.workspace`/`*.workspace = true` deps), repointed
+  `zoda`'s `backend` dependency to the vendored field crates, renamed the `zoda`
+  package (was `zoda-bench`), dropped the upstream `zoda` benchmark binary.
