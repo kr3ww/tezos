@@ -798,8 +798,8 @@ theorems)</td>
 </tr>
 <tr>
 <td><a href="#nac-orig">NAC-ORIG</a></td>
-<td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a> remainder)</td>
+<td>live-uniqueness lemma + reuse/collapse/cross-op theorems</td>
+<td><span class="badge">Proved ✔</span> (seed opaque, PJ8)</td>
 </tr>
 <tr>
 <td><a href="#alias-layer-tier-12">NAC-ALIAS-1..3</a></td>
@@ -928,6 +928,27 @@ H-0189’s blast radius is
 comment “Called by Michelson CRAC logic”
 (<code>michelson_journal.rs:467,486</code>) and the lexically paired
 single call site (<code>tezos_execution/src/lib.rs:958-1023</code>).</p>
+<h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
+pairing, not by avoidance</h4>
+<blockquote>
+<p>A reverted frame <strong>frees its <code>CREATE_CONTRACT</code>
+indices</strong>, and the next origination hands out the <strong>same
+child address again</strong>. This is sound — not a collision — because
+the revert that freed the index also erased the previous child’s record
+and durable state (NAC-J3): address uniqueness is a property of the
+<strong>live</strong> set, not of history. Corollary: cross-operation
+uniqueness rests entirely on the operation-hash seed — an equal seed
+(e.g. the <code>Default</code> 32-zero hash) collapses every CRAC
+origination onto one address space.</p>
+</blockquote>
+<p><em>Machine-checked:</em> <code>lemma_live_children_unique</code>,
+<code>theorem_orig_index_reuse_after_revert</code>,
+<code>theorem_f0017_same_seed_collapse</code>. <em>Prod:</em>
+<code>michelson_journal.rs:148-176</code> (seed + derivation, the
+<code>Default</code> hazard doc), <code>:409-417</code> (rollback frees
+indices <em>because</em> state dies with them); battle-test
+<strong>H-0095</strong> / <strong>F-0017</strong> (the historical
+collapse bug).</p>
 <h4 id="inv-trunc-div">I-7 — Value crossing: digit truncation
 <strong>is</strong> Euclidean division</h4>
 <blockquote>
@@ -1663,10 +1684,12 @@ INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
 before/after. <em>Status: NAC-SLOT and the checkpoint machinery
 (NAC-J1/J3/J4/J5, plus the H-0189 and US-1 theorems) are proven in
 <code>nac-creusot-journal-spike</code> against a two-region reference
-store, plus <code>theorem_multi_path_revert_gap</code> (assumption A7)
-and the <strong>J-COMPOSE bracketing theorem at arbitrary nesting
+store, plus <code>theorem_multi_path_revert_gap</code> (assumption A7),
+the <strong>J-COMPOSE bracketing theorem at arbitrary nesting
 depth</strong> (<code>theorem_jcompose_frame_revert</code>,
-<code>frame_capital</code> invariant); NAC-ORIG remains.</em></p>
+<code>frame_capital</code> invariant), and <strong>NAC-ORIG</strong>
+(live-uniqueness, safe index reuse, the F-0017 collapse as a theorem).
+M2 closed; NAC-GAS-2 and NAC-ALIAS remain before M3.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
 <p><code>push_external_checkpoint</code>
@@ -1831,6 +1854,15 @@ SPIKE-FINDINGS.</em></p>
 branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <h4 id="nac-orig">NAC-ORIG — Originated-address uniqueness</h4>
+<p><span class="badge">Proved ✔</span> —
+<code>lemma_live_children_unique</code>,
+<code>theorem_orig_index_reuse_after_revert</code> (H-0095: reuse is
+real and safe), <code>theorem_f0017_same_seed_collapse</code> (the
+historical collapse, reduced to seed reuse),
+<code>theorem_distinct_seeds_distinct_children</code> — in
+<code>nac-creusot-journal-spike</code>, with the child address modeled
+as the (seed, index) pair (A2 structural; seed derivation opaque, delta
+PJ8).</p>
 <p><code>origination_index</code> (<code>:273</code>),
 <code>operation_hash</code> (<code>:255</code>), child address
 <code>KT1 = digest_160(op_hash ‖ index)</code>:</p>

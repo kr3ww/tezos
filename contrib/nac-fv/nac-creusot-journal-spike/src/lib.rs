@@ -168,6 +168,17 @@ pub struct Tagged {
     pub status: RStatus,
 }
 
+/// An originated child address, modeled as the pair the digest is
+/// computed from: prod derives `KT1 = digest_160(operation_hash ‖ index)`
+/// (`michelson_journal.rs:148-154`). Making the address BE the pair makes
+/// the A2 idealization (blake2b collision-freedom) structural: two model
+/// addresses are equal iff their (seed, index) pairs are — exactly what A2
+/// grants for the real digests.
+pub struct ChildAddr {
+    pub op_seed: u64,
+    pub index: u32,
+}
+
 pub struct MichelsonJournalModel {
     pub snapshots: Vec<SnapshotEntry>,
     pub external_checkpoints: Vec<ExternalCheckpoint>,
@@ -176,6 +187,18 @@ pub struct MichelsonJournalModel {
     pub backtracked: Vec<Tagged>,
     pub next_receipt_seq: u64,
     pub origination_index: u32,
+    /// Models `operation_hash` (set once at construction, never mutated;
+    /// prod seeds it with blake2b(crac:<block>:<crac_id>) — see
+    /// `TezosXJournal::new`). Seed-derivation uniqueness per
+    /// (block, crac_id) is not modeled here (fidelity note PJ8).
+    pub op_seed: u64,
+    /// The children originated through this synthetic op whose durable
+    /// state is **live** (not reverted). In prod this "list" is the
+    /// originated KT1s' durable storage itself, which the snapshot
+    /// mechanism reverts together with the origination-index rollback
+    /// (`michelson_journal.rs:409-417`); the model keeps it explicit so
+    /// uniqueness/reuse become provable statements (fidelity note PJ9).
+    pub live_children: Vec<ChildAddr>,
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +282,13 @@ pub fn inv_j(j: MichelsonJournalModel) -> bool {
         && tags_disjoint(j.pending@, j.failed@)
         && tags_disjoint(j.pending@, j.backtracked@)
         && tags_disjoint(j.failed@, j.backtracked@)
+        // INV-ORIG: live children carry this op's seed, indices strictly
+        // increasing (hence pairwise distinct) and below the counter.
+        && (forall<i: Int> 0 <= i && i < j.live_children@.len()
+            ==> j.live_children@[i].op_seed == j.op_seed
+                && j.live_children@[i].index@ < j.origination_index@)
+        && (forall<i: Int, k: Int> 0 <= i && i < k && k < j.live_children@.len()
+            ==> j.live_children@[i].index@ < j.live_children@[k].index@)
     }
 }
 
@@ -291,14 +321,15 @@ pub fn backtrack_tagged(t: &Tagged) -> Tagged {
 }
 
 impl MichelsonJournalModel {
-    /// `MichelsonJournal::new` (operation hash out of scope here).
+    /// `MichelsonJournal::new(operation_hash)`.
     #[check(terminates)]
     #[ensures(inv_j(result))]
     #[ensures(result.snapshots@.len() == 0 && result.external_checkpoints@.len() == 0
               && result.pending@.len() == 0 && result.failed@.len() == 0
               && result.backtracked@.len() == 0
-              && result.next_receipt_seq@ == 0 && result.origination_index@ == 0)]
-    pub fn new() -> Self {
+              && result.next_receipt_seq@ == 0 && result.origination_index@ == 0
+              && result.op_seed == op_seed && result.live_children@.len() == 0)]
+    pub fn new(op_seed: u64) -> Self {
         MichelsonJournalModel {
             snapshots: Vec::new(),
             external_checkpoints: Vec::new(),
@@ -307,6 +338,8 @@ impl MichelsonJournalModel {
             backtracked: Vec::new(),
             next_receipt_seq: 0,
             origination_index: 0,
+            op_seed,
+            live_children: Vec::new(),
         }
     }
 
@@ -326,7 +359,9 @@ impl MichelsonJournalModel {
     #[ensures((^self).snapshots@ == self.snapshots@ && (^self).pending@ == self.pending@
               && (^self).failed@ == self.failed@ && (^self).backtracked@ == self.backtracked@
               && (^self).next_receipt_seq == self.next_receipt_seq
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     pub fn push_external_checkpoint(&mut self) {
         self.external_checkpoints.push(ExternalCheckpoint {
             snapshot_watermark: self.snapshots.len(),
@@ -346,7 +381,9 @@ impl MichelsonJournalModel {
               && (^self).external_checkpoints@ == self.external_checkpoints@
               && (^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
               && (^self).backtracked@ == self.backtracked@
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     fn claim_receipt_seq(&mut self) -> u64 {
         let seq = self.next_receipt_seq;
         // Patch PJ5: prod uses checked_add + expect; the precondition makes
@@ -368,7 +405,9 @@ impl MichelsonJournalModel {
               && (^self).pending@[self.pending@.len()].status == RStatus::Applied)]
     #[ensures((^self).failed@ == self.failed@ && (^self).backtracked@ == self.backtracked@
               && (^self).snapshots@ == self.snapshots@
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     #[ensures((^self).external_checkpoints@ == self.external_checkpoints@)]
     #[ensures((^self).next_receipt_seq@ == self.next_receipt_seq@ + 1)]
     pub fn push_pending_crac_receipt(&mut self) {
@@ -391,7 +430,9 @@ impl MichelsonJournalModel {
               && (^self).failed@[self.failed@.len()].status == RStatus::Failed)]
     #[ensures((^self).pending@ == self.pending@ && (^self).backtracked@ == self.backtracked@
               && (^self).snapshots@ == self.snapshots@
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     #[ensures((^self).external_checkpoints@ == self.external_checkpoints@)]
     #[ensures((^self).next_receipt_seq@ == self.next_receipt_seq@ + 1)]
     pub fn push_failed_crac_receipt(&mut self) {
@@ -400,6 +441,41 @@ impl MichelsonJournalModel {
             seq,
             status: RStatus::Failed,
         });
+    }
+
+    /// One `CREATE_CONTRACT` through an inbound CRAC: the child address is
+    /// derived from (operation hash, current index) and the counter
+    /// advances (`michelson_journal.rs:148-162,261-284`; prod batches the
+    /// counter write-back per call via `set_origination_index` — PJ9).
+    #[check(terminates)]
+    #[requires(inv_j(*self))]
+    #[requires(self.origination_index@ < u32::MAX@)]
+    #[ensures(inv_j(^self))]
+    #[ensures(result.op_seed == self.op_seed && result.index == self.origination_index)]
+    #[ensures((^self).origination_index@ == self.origination_index@ + 1)]
+    #[ensures((^self).live_children@.len() == self.live_children@.len() + 1)]
+    #[ensures(forall<i: Int> 0 <= i && i < self.live_children@.len()
+              ==> (^self).live_children@[i] == self.live_children@[i])]
+    #[ensures((^self).live_children@[self.live_children@.len()].op_seed == self.op_seed
+              && (^self).live_children@[self.live_children@.len()].index
+                  == self.origination_index)]
+    #[ensures((^self).snapshots@ == self.snapshots@
+              && (^self).external_checkpoints@ == self.external_checkpoints@
+              && (^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
+              && (^self).backtracked@ == self.backtracked@
+              && (^self).next_receipt_seq == self.next_receipt_seq
+              && (^self).op_seed == self.op_seed)]
+    pub fn originate(&mut self) -> ChildAddr {
+        let index = self.origination_index;
+        self.origination_index = index + 1;
+        self.live_children.push(ChildAddr {
+            op_seed: self.op_seed,
+            index,
+        });
+        ChildAddr {
+            op_seed: self.op_seed,
+            index,
+        }
     }
 
     /// `checkpoint` (`michelson_journal.rs:449-465`): snapshot `from`'s
@@ -425,7 +501,9 @@ impl MichelsonJournalModel {
               && (^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
               && (^self).backtracked@ == self.backtracked@
               && (^self).next_receipt_seq == self.next_receipt_seq
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     pub fn checkpoint(&mut self, host: &mut ModelHost, from: usize) -> usize {
         let new_index = self.snapshots.len();
         host.snap_copy(from, new_index);
@@ -463,7 +541,9 @@ impl MichelsonJournalModel {
               && (^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
               && (^self).backtracked@ == self.backtracked@
               && (^self).next_receipt_seq == self.next_receipt_seq
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     pub fn checkpoint_commit(&mut self, host: &mut ModelHost, checkpoint_index: usize) {
         // `idx + 1 <= len` phrased as `idx < len` to avoid the usize
         // overflow VC on `idx + 1` (same value; prod's `.min()` form would
@@ -529,7 +609,9 @@ impl MichelsonJournalModel {
               && (^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
               && (^self).backtracked@ == self.backtracked@
               && (^self).next_receipt_seq == self.next_receipt_seq
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     pub fn checkpoint_revert(&mut self, host: &mut ModelHost, checkpoint_index: usize) {
         let start = checkpoint_index + 1;
         let old_len = snapshot!(self.snapshots@.len());
@@ -593,11 +675,14 @@ impl MichelsonJournalModel {
     })]
     #[ensures((^host).user@ == host.user@)]
     #[ensures((^host).snaps@.len() == host.snaps@.len())]
-    // Commit keeps every receipt and the origination index (NAC-J4).
+    // Commit keeps every receipt, the origination index and the children
+    // (NAC-J4).
     #[ensures((^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
               && (^self).backtracked@ == self.backtracked@
               && (^self).next_receipt_seq == self.next_receipt_seq
-              && (^self).origination_index == self.origination_index)]
+              && (^self).origination_index == self.origination_index
+              && (^self).op_seed == self.op_seed
+              && (^self).live_children@ == self.live_children@)]
     pub fn commit_frame(&mut self, host: &mut ModelHost) {
         let checkpoint = match self.external_checkpoints.pop() {
             Some(c) => c,
@@ -695,6 +780,22 @@ impl MichelsonJournalModel {
     })]
     #[ensures((^host).user@.len() == host.user@.len())]
     #[ensures((^host).snaps@.len() == host.snaps@.len())]
+    // Children rollback: exactly the records at or above the restored
+    // origination index are dropped — their durable state is inside the
+    // reverted subtree (prod comment michelson_journal.rs:409-417); the
+    // freed indices become reusable (H-0095), soundly, because no live
+    // record survives for them.
+    #[ensures({
+        let n = self.external_checkpoints@.len();
+        let oi = if n == 0 { 0 } else { self.external_checkpoints@[n - 1].origination_index@ };
+        (^self).live_children@.len() <= self.live_children@.len()
+        && (forall<i: Int> 0 <= i && i < (^self).live_children@.len()
+            ==> (^self).live_children@[i] == self.live_children@[i]
+                && self.live_children@[i].index@ < oi)
+        && (forall<i: Int> (^self).live_children@.len() <= i && i < self.live_children@.len()
+            ==> self.live_children@[i].index@ >= oi)
+    })]
+    #[ensures((^self).op_seed == self.op_seed)]
     pub fn revert_frame(&mut self, host: &mut ModelHost) {
         let checkpoint = match self.external_checkpoints.pop() {
             Some(c) => c,
@@ -705,6 +806,34 @@ impl MichelsonJournalModel {
             },
         };
         self.origination_index = checkpoint.origination_index;
+        // Drop the child records freed by the index rollback (sorted by
+        // index, so a back-to-front pop-while suffices).
+        let old_children = snapshot!(self.live_children@);
+        proof_assert!(old_children.subsequence(0, self.live_children@.len())
+            .ext_eq(*old_children));
+        #[variant(self.live_children@.len())]
+        #[invariant(self.live_children@.len() <= old_children.len())]
+        #[invariant(self.live_children@
+            == old_children.subsequence(0, self.live_children@.len()))]
+        #[invariant(forall<i: Int> self.live_children@.len() <= i && i < old_children.len()
+            ==> old_children[i].index@ >= checkpoint.origination_index@)]
+        while self.live_children.len() > 0
+            && self.live_children[self.live_children.len() - 1].index
+                >= checkpoint.origination_index
+        {
+            self.live_children.pop();
+            proof_assert!(forall<i: Int> 0 <= i && i < self.live_children@.len()
+                ==> self.live_children@[i] == old_children[i]);
+            proof_assert!(self.live_children@
+                .ext_eq(old_children.subsequence(0, self.live_children@.len())));
+        }
+        // Sorted + last-below-threshold ⟹ every kept child is below the
+        // restored counter (feeds the INV-ORIG re-establishment).
+        proof_assert!(self.live_children@.len() == 0
+            || self.live_children@[self.live_children@.len() - 1].index@
+                < checkpoint.origination_index@);
+        proof_assert!(forall<i: Int> 0 <= i && i < self.live_children@.len()
+            ==> self.live_children@[i].index@ < self.origination_index@);
         // Receipt migration (patch PJ4: prod's drain+transform+push,
         // rewritten as an order-preserving copy loop + truncation).
         let rc = checkpoint.receipt_count;
@@ -1224,4 +1353,74 @@ pub fn theorem_jcompose_frame_revert(
     proof_assert!(j.pending@
         .ext_eq(j.pending@.subsequence(0, j.pending@.len())));
     j.revert_frame(host);
+}
+
+// ===========================================================================
+// NAC-ORIG theorems.
+// ===========================================================================
+
+/// **NAC-ORIG, uniqueness of live children**: under INV-J, no two live
+/// originated children share an address (their indices are strictly
+/// increasing, and the address is the (seed, index) pair).
+#[logic]
+#[requires(inv_j(j))]
+#[ensures(forall<i: Int, k: Int> 0 <= i && i < k && k < j.live_children@.len()
+          ==> !(j.live_children@[i].op_seed == j.live_children@[k].op_seed
+                && j.live_children@[i].index == j.live_children@[k].index))]
+pub fn lemma_live_children_unique(j: MichelsonJournalModel) {}
+
+/// **NAC-ORIG / H-0095 — index reuse after revert is real, and safe.**
+/// A child originated inside a reverted frame frees its index; the next
+/// origination reuses it — `result.0` (reverted) and `result.1` (new)
+/// have the SAME address. This is sound, not a collision: the reverted
+/// child's record (and, by NAC-J3, its durable state) is gone, so the
+/// live set never holds two children with one address
+/// (`lemma_live_children_unique` still applies to the final state).
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(j.origination_index@ < u32::MAX@)]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures(result.0.op_seed == result.1.op_seed && result.0.index == result.1.index)]
+#[ensures((^j).live_children@.len() == j.live_children@.len() + 1)]
+pub fn theorem_orig_index_reuse_after_revert(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+) -> (ChildAddr, ChildAddr) {
+    j.push_external_checkpoint();
+    let a = j.originate();
+    j.revert_frame(host);
+    let b = j.originate();
+    (a, b)
+}
+
+/// **F-0017, as a theorem — why the `Default` operation hash is
+/// production-unsafe.** Two synthetic operations seeded with the SAME
+/// operation hash (e.g. `OperationHash::default()`'s 32 zero bytes,
+/// `michelson_journal.rs:165-176`) originate **colliding** children at
+/// equal indices — the historical "every CRAC-originated KT1 collapses
+/// onto one address" bug class, reduced to seed reuse.
+#[check(terminates)]
+#[ensures(result.0.op_seed == result.1.op_seed && result.0.index == result.1.index)]
+pub fn theorem_f0017_same_seed_collapse(seed: u64) -> (ChildAddr, ChildAddr) {
+    let mut j1 = MichelsonJournalModel::new(seed);
+    let mut j2 = MichelsonJournalModel::new(seed);
+    let a = j1.originate();
+    let b = j2.originate();
+    (a, b)
+}
+
+/// **NAC-ORIG, cross-operation uniqueness**: distinct operation-hash
+/// seeds give disjoint child-address spaces (the seed is part of the
+/// address pair). Reduces cross-op uniqueness to the uniqueness of the
+/// seed derivation `blake2b(crac:<block>:<crac_id>)` per (block, CRAC-ID)
+/// — assumption PJ8 + A2.
+#[check(terminates)]
+#[requires(s1@ != s2@)]
+#[ensures(result.0.op_seed != result.1.op_seed)]
+pub fn theorem_distinct_seeds_distinct_children(s1: u64, s2: u64) -> (ChildAddr, ChildAddr) {
+    let mut j1 = MichelsonJournalModel::new(s1);
+    let mut j2 = MichelsonJournalModel::new(s2);
+    let a = j1.originate();
+    let b = j2.originate();
+    (a, b)
 }

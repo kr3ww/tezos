@@ -1,6 +1,6 @@
 # nac-creusot-journal-spike — findings
 
-**Status: Proved (24 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (29 files) ✔ — no admits, no `#[trusted]`.**
 
 The M2 journal layer of the NAC Creusot spec: the snapshot/checkpoint
 state machine of `MichelsonJournal`
@@ -65,6 +65,17 @@ against a two-region reference store.
   preconditions are discharged by proof** inside the harness — last
   session's hand-audited claim is now machine-checked within the model;
   what remains assumed is only REVM's structural frame balance.
+- **NAC-ORIG** — origination-address uniqueness, with the address modeled
+  as the (operation-hash seed, index) pair (A2 made structural):
+  `lemma_live_children_unique` (no two live children share an address);
+  `theorem_orig_index_reuse_after_revert` (**H-0095**: a reverted frame
+  frees its indices and the next origination reuses the SAME address —
+  proven safe because the revert also dropped the previous child's record
+  and, by NAC-J3, its durable state); `theorem_f0017_same_seed_collapse`
+  (**F-0017** reduced to seed reuse: equal operation hashes — e.g. the
+  `Default` 32-zero hash — collide children at equal indices);
+  `theorem_distinct_seeds_distinct_children` (cross-op uniqueness reduces
+  to seed-derivation uniqueness, PJ8).
 - **US-1, as a theorem** — `theorem_us1_catch_restores_world`:
   the ∀-quantified version of prod's
   `test_us1_evm_calls_mich_failwith` unit test (push frame → checkpoint →
@@ -131,12 +142,12 @@ against a two-region reference store.
 | PJ5 | `checked_add().expect()` on the seq counter → explicit `requires` (A4: < 2⁶⁴ receipts) | same guard, panic made a proof obligation |
 | PJ6 | host I/O errors (`RuntimeError`) not modeled; `checkpoint` requires the copied path present | prod propagates host errors (kernel-fatal); error path carries no journal semantics |
 | PJ7 | `(wm + 1).min(len)` → branch on `wm < len` | avoids the usize-overflow VC; same value everywhere reachable |
+| PJ8 | `operation_hash` → opaque `u64` seed; the prod seed derivation `blake2b(crac:<block>:<crac_id>)` (`tezosx_journal.rs:227`) and its per-(block, CRAC-ID) uniqueness are not modeled | cross-op uniqueness is proven *relative to* distinct seeds; the derivation is one short hash of distinct inputs (A2) |
+| PJ9 | per-origination counter increment + explicit `live_children` record; prod batches the counter via `set_origination_index` per call and "records" children as their own durable storage | same indices; the record models exactly what the snapshot revert erases (`michelson_journal.rs:409-417`) |
 | AJ8 | snapshot-path constancy per frame era (assumed in prod, not enforced) | held by construction today (single `TEZ_TEZ_ACCOUNTS` root at every prod `checkpoint` site); `theorem_multi_path_revert_gap` proves what breaks without it |
 
-Not yet covered (M2 remainder): `take_pending_alias_origination_internals`
-/ NAC-ORIG (operation-hash seeding), the general J-COMPOSE lemma over
-arbitrary nesting interleavings (US-1 is its depth-1 instance), NAC-GAS-2,
-NAC-ALIAS.
+Not yet covered: `take_pending_alias_origination_internals` (alias
+origination internals drain), NAC-GAS-2, NAC-ALIAS.
 
 ## Notes
 
