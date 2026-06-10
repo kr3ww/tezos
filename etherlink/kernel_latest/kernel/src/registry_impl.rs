@@ -1,6 +1,7 @@
 pub struct RegistryImpl {
     ethereum: tezosx_ethereum_runtime::EthereumRuntime,
     tezos: tezosx_tezos_runtime::TezosRuntime,
+    zk: tezosx_zk_runtime::ZkRuntime,
 }
 
 impl Default for RegistryImpl {
@@ -14,6 +15,7 @@ impl RegistryImpl {
         Self {
             ethereum: EthereumRuntime::new(eth_chain_id),
             tezos: TezosRuntime::new(tez_chain_id),
+            zk: ZkRuntime::new(),
         }
     }
 }
@@ -25,6 +27,7 @@ use tezosx_ethereum_runtime::EthereumRuntime;
 use tezosx_interfaces::{Registry, RuntimeInterface};
 use tezosx_journal::TezosXJournal;
 use tezosx_tezos_runtime::TezosRuntime;
+use tezosx_zk_runtime::ZkRuntime;
 
 impl Registry for RegistryImpl {
     fn ensure_alias<Host>(
@@ -107,6 +110,9 @@ impl Registry for RegistryImpl {
             }
             Some(h) if h == self.ethereum.host() => {
                 self.ethereum.serve(self, host, journal, request)
+            }
+            Some(h) if h == self.zk.host() => {
+                self.zk.serve(self, host, journal, request)
             }
             unknown => http::Response::builder()
                 .status(http::StatusCode::NOT_FOUND)

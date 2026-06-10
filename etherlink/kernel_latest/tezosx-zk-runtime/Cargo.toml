@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Nomadic-Labs <contact@nomadic-labs.com>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "tezosx-zk-runtime"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+http.workspace = true
+hex.workspace = true
+
+tezosx-interfaces.workspace = true
+tezosx-journal.workspace = true
+tezos-smart-rollup-host.workspace = true
+
+# verify_snark: commitment-aware gnark Groth16 BN254 verifier.
+ark-bn254.workspace = true
+ark-ec.workspace = true
+ark-ff.workspace = true
+ark-groth16.workspace = true
+ark-serialize.workspace = true
+sha2.workspace = true
+
+# blake2s: personalized BLAKE2S-256 primitive.
+blake2s_simd.workspace = true
+
+[dev-dependencies]
+
+[features]
+testing = ["tezosx-interfaces/testing"]

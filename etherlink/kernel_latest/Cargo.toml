@@ -28,6 +28,7 @@ members = [
   "tezosx-types",
   "tezosx-ethereum-runtime",
   "tezosx-tezos-runtime",
+  "tezosx-zk-runtime",
 ]
 
 [workspace.dependencies]
@@ -65,6 +66,15 @@ bn = { package = "substrate-bn", version = "0.6", default-features = false }
 
 # crypto stuff
 sha2 = { version = "0.10.6", default-features = false }
+# Commitment-aware gnark Groth16 BN254 verifier (tezosx-snark-runtime). All
+# default-features=false to stay wasm/kernel-friendly.
+ark-bn254 = { version = "0.5", default-features = false, features = ["curve"] }
+ark-ec = { version = "0.5", default-features = false }
+ark-ff = { version = "0.5", default-features = false }
+ark-groth16 = { version = "0.5", default-features = false }
+ark-serialize = { version = "0.5", default-features = false }
+# Personalized BLAKE2S (zk runtime blake2s primitive). Pure-Rust, no_std.
+blake2s_simd = { version = "1.0", default-features = false }
 sha3 = { version = "0.10.6", default-features = false }
 ripemd = { version = "0.1.3", default-features = false }
 tezos_crypto_rs = { version = "0.6", path = "../../sdk/rust/crypto", default-features = false }
@@ -91,6 +101,7 @@ tezosx-interfaces = { package = "tezosx-interfaces", path = "./tezosx-interfaces
 tezosx-types = { package = "tezosx-types", path = "./tezosx-types" }
 tezosx-ethereum-runtime = { package = "tezosx-ethereum-runtime", path = "./tezosx-ethereum-runtime" }
 tezosx-tezos-runtime = { package = "tezosx-tezos-runtime", path = "./tezosx-tezos-runtime" }
+tezosx-zk-runtime = { package = "tezosx-zk-runtime", path = "./tezosx-zk-runtime" }
 kernel = { package = "evm_kernel", path = "./kernel"}
 
 # SDK
