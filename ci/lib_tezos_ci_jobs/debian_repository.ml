@@ -20,6 +20,15 @@ let tag_amd64 ~ramfs =
 
 let tag_arm64 = Runner.Tag.show Gcp_arm64
 
+(** Debian releases tested per pipeline type.
+
+    Partial pipelines (merge requests) only test the current Debian
+    stable; Full and Release pipelines test both supported releases. *)
+let debian_releases : Common.Packaging.repository_pipeline -> string list =
+  function
+  | Partial -> ["trixie"]
+  | Full | Release -> ["bookworm"; "trixie"]
+
 (** These are the set of Debian release-architecture combinations for
     which we build deb packages in the job [oc.build-debian].
     A dependency image will be built once for each combination of [RELEASE] and [TAGS].
@@ -31,16 +40,14 @@ let tag_arm64 = Runner.Tag.show Gcp_arm64
 
     Set [arm64] to false to exclude from the matrix arm64 architecture.
     *)
-let debian_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
-  | Common.Packaging.Partial ->
-      [[("RELEASE", ["trixie"]); ("TAGS", [tag_amd64 ~ramfs])]]
-  | Full | Release ->
-      [
-        [
-          ("RELEASE", ["bookworm"; "trixie"]);
-          ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
-        ];
-      ]
+let debian_package_release_matrix ?(ramfs = false) ?(arm64 = true) pipeline_type
+    =
+  let tags =
+    match pipeline_type with
+    | Common.Packaging.Partial -> [tag_amd64 ~ramfs]
+    | Full | Release -> tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else [])
+  in
+  [[("RELEASE", debian_releases pipeline_type); ("TAGS", tags)]]
 
 (* Points to [(debian|ubuntu)-build] static images. *)
 let build_dependency_image =
@@ -167,11 +174,6 @@ let make_apt_repo_job ~pipeline_type ~build_job ~distribution ~releases =
 
 let job_apt_repo_debian =
   Cacio.parameterize @@ fun pipeline_type ->
-  let releases =
-    match pipeline_type with
-    | Common.Packaging.Partial -> ["trixie"]
-    | Full | Release -> ["bookworm"; "trixie"]
-  in
   make_apt_repo_job
     "apt_repo_debian"
     ~__POS__
@@ -179,7 +181,7 @@ let job_apt_repo_debian =
     ~build_job:job_build_debian
     ~image:Images.Base_images.debian_trixie
     ~distribution:"debian"
-    ~releases
+    ~releases:(debian_releases pipeline_type)
 
 let job_apt_repo_ubuntu =
   Cacio.parameterize @@ fun pipeline_type ->
@@ -218,18 +220,13 @@ let job_lintian_ubuntu =
 
 let job_lintian_debian =
   Cacio.parameterize @@ fun pipeline_type ->
-  let releases =
-    match pipeline_type with
-    | Common.Packaging.Partial -> ["trixie"]
-    | Full | Release -> ["bookworm"; "trixie"]
-  in
   make_lintian_job
     "oc.lintian_debian"
     ~__POS__
     ~needs:[(Artifacts, job_build_debian pipeline_type)]
     ~image:Images.Base_images.debian_trixie
     ~distribution:"debian"
-    ~releases
+    ~releases:(debian_releases pipeline_type)
 
 let make_install_bin_job ~distribution ~release =
   CI.job
