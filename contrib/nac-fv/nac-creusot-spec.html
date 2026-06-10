@@ -449,7 +449,30 @@ font-weight: 600; font-size: 0.85em; white-space: nowrap;
 background: transparent; color: var(--accent);
 box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.badge.target { background: var(--warn-soft); color: var(--warn); }
+
+.badge.target {
+background: rgba(220, 60, 60, 0.16); color: #e5534b;
+box-shadow: inset 0 0 0 1px rgba(220, 60, 60, 0.45);
+}
+
+#verdict { margin: 0.6rem 0 1.2rem; }
+.verdict-row {
+display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.6rem 1.4rem;
+}
+.verdict-pct { font-size: 2.4rem; font-weight: 700; line-height: 1; color: var(--green); }
+.verdict-pct small { font-size: 0.9rem; font-weight: 600; color: var(--muted, #888); }
+.verdict-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.verdict-bar {
+display: flex; height: 0.7rem; width: 100%; margin-top: 0.5rem;
+border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border);
+}
+.verdict-bar span { display: block; }
+.verdict-bar .seg-proved { background: var(--green); }
+.verdict-bar .seg-partial { background: var(--accent); }
+.verdict-bar .seg-target { background: #e5534b; }
+.verdict-bar .seg-pending { background: var(--border); }
+.verdict-warn { color: #e5534b; font-weight: 600; margin-top: 0.5rem; }
+.verdict-chips .badge { cursor: default; }
 .badge.pending {
 background: var(--code-inline-bg); color: var(--muted, #888);
 box-shadow: inset 0 0 0 1px var(--border);
@@ -714,6 +737,9 @@ when referring to code identifiers and NAC for the feature-level
 properties.</p>
 </blockquote>
 <h2 id="proof-status-at-a-glance">Proof status at a glance</h2>
+<div id="verdict">
+
+</div>
 <p>As of <strong>2026-06-10</strong>, M0, M1 and M2 (incl. J-COMPOSE)
 are machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no
 admits, no <code>#[trusted]</code></strong>; 121 proof files across 5
@@ -735,25 +761,16 @@ and run <code>cargo creusot</code> in each spike
 <a class="btn" href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv">⚙
 Validate — tezos/tezos @ francoisthire/nac-fv</a>
 </p>
-<p><strong>Reading the status badges</strong> — a green badge means a
-<em>lemma was proved</em>, not always that <em>the kernel guarantees the
-property</em>. The distinction is load-bearing here:</p>
-<ul>
-<li><span class="badge">Proved</span> — end-to-end theorem on
-recopied/model code; the stated property holds at the model’s fidelity,
-no known prod violation.</li>
-<li><span class="badge partial">Partial</span> — a true theorem proves
-the <strong>core</strong>, but the property as a reader reads it
-<strong>rests on a stated assumption or a review</strong> (sound, not
-known-violated). The “rests on” is named in the row.</li>
-<li><span class="badge target">Target</span> — the property is
-<strong>specified and a fix/mechanism is proved</strong>, but
-<strong>production currently violates it</strong> (a battle-test
-finding). The proof is the acceptance criterion, not a statement that
-prod conforms.</li>
-<li><span class="badge pending">pending</span> — specified or
-backlogged, not yet attacked.</li>
-</ul>
+<p><strong>Key</strong> — a green badge means <em>a lemma was
+proved</em>, not always that <em>the kernel guarantees the
+property</em>: <span class="badge">Proved</span> end-to-end at model
+fidelity · <span class="badge partial">Partial</span> core proved, rests
+on a named assumption/review · <span class="badge target">Target</span>
+specified + fix proved but <strong>prod violates it</strong> · <span class="badge pending">pending</span> not started.</p>
+<details>
+<summary>
+Why a proof isn’t green — reason codes 🐛🔗⚓📐🧗
+</summary>
 <p><strong>When a proof isn’t fully closed, the row names the
 reason</strong> — one of:</p>
 <ul>
@@ -777,6 +794,8 @@ beyond Creusot’s reach (through revm/MIR) or deliberately deferred.</li>
 distinguish <em>a potential bug</em> (🐛) from <em>a sound external
 dependency</em> (⚓) from <em>a hard but tractable gap</em> (🔗/📐) from
 <em>out of present reach</em> (🧗).</p>
+</details>
+<div id="status-summary">
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -926,6 +945,7 @@ NAC-BURN, NAC-SLOT-2, liveness</td>
 </tr>
 </tbody>
 </table>
+</div>
 <p><em>Routing: status only → the table above. The design’s load-bearing
 facts → <a href="#design-invariants-discovered-by-proof">invariants</a>.
 Reviewing the contracts → the <a href="#abstract-state-model">state
@@ -2988,6 +3008,86 @@ color: var(--surface);
 }
 </style>
 <script>
+// --- Answer-first verdict strip: count the status badges (scoped to the
+// #status-summary table so legend examples and §4 sub-tables don't skew
+// it) and render headline % + chips + a stacked bar. Auto-computed so the
+// numbers can never drift from the rows. ---
+(function () {
+  var host = document.getElementById("verdict");
+  var table = document.getElementById("status-summary");
+  if (!host || !table) return;
+  function isClass(b, c) { return b.classList.contains(c); }
+  var badges = Array.prototype.slice.call(table.querySelectorAll(".badge"));
+  var n = { proved: 0, partial: 0, target: 0, pending: 0 };
+  badges.forEach(function (b) {
+    if (isClass(b, "partial")) n.partial++;
+    else if (isClass(b, "target")) n.target++;
+    else if (isClass(b, "pending")) n.pending++;
+    else n.proved++;
+  });
+  var total = n.proved + n.partial + n.target + n.pending;
+  if (!total) return;
+  var guaranteed = n.proved + n.partial;
+  var pct = Math.round((guaranteed / total) * 100);
+  function seg(cls, k) {
+    return k ? '<span class="seg-' + cls + '" style="width:' +
+      (k / total * 100) + '%"></span>' : "";
+  }
+  function chip(cls, k, label) {
+    var c = cls ? "badge " + cls : "badge";
+    return '<span class="' + c + '">' + k + " " + label + "</span>";
+  }
+  var warn = n.target
+    ? '<div class="verdict-warn">⚠ ' + n.target +
+      " propert" + (n.target === 1 ? "y holds" : "ies hold") +
+      " in the model but " + (n.target === 1 ? "is" : "are") +
+      " <strong>violated in production</strong> (battle-test findings).</div>"
+    : "";
+  host.innerHTML =
+    '<div class="verdict-row">' +
+      '<span class="verdict-pct">' + pct + '%<br><small>guaranteed (proved + partial)</small></span>' +
+      '<span class="verdict-chips">' +
+        chip("", n.proved, "proved") +
+        chip("partial", n.partial, "partial") +
+        chip("target", n.target, "prod-violated") +
+        chip("pending", n.pending, "pending") +
+      '</span>' +
+    '</div>' +
+    '<div class="verdict-bar">' +
+      seg("proved", n.proved) + seg("partial", n.partial) +
+      seg("target", n.target) + seg("pending", n.pending) +
+    '</div>' + warn;
+})();
+
+// --- Accessibility + hover meaning for the reason-code emoji (never let the
+// glyph be the only signal). ---
+(function () {
+  var MEAN = {
+    "🐛": "prod-violated", "🔗": "mediation gap", "⚓": "rests on an assumption",
+    "📐": "model fidelity (not the prod binary)", "🧗": "complexity / out of present reach",
+  };
+  var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var nodes = [], node;
+  while ((node = tw.nextNode())) {
+    if (/[🐛🔗⚓📐🧗]/.test(node.nodeValue)) nodes.push(node);
+  }
+  nodes.forEach(function (t) {
+    var frag = document.createDocumentFragment();
+    var parts = t.nodeValue.split(/([🐛🔗⚓📐🧗])/);
+    parts.forEach(function (p) {
+      if (MEAN[p]) {
+        var s = document.createElement("span");
+        s.textContent = p; s.title = MEAN[p];
+        s.setAttribute("aria-label", MEAN[p]);
+        frag.appendChild(s);
+      } else if (p) {
+        frag.appendChild(document.createTextNode(p));
+      }
+    });
+    t.parentNode.replaceChild(frag, t);
+  });
+})();
+
 (function () {
   // Tab name -> the h2 ids it groups (document order preserved).
   var TABS = [
