@@ -20,6 +20,7 @@ use tezos_data_encoding::{
 use tezos_evm_logging::{log, Level::*};
 use tezos_execution::{
     account_storage::{TezlinkAccount, TezosOriginatedAccount},
+    compute_internal_op_storage_fees,
     context::Context,
     cross_runtime_transfer,
     enshrined_contracts::CracError,
@@ -1229,14 +1230,26 @@ impl RuntimeInterface for TezosRuntime {
         // separate AppliedOperation for the alias materialization;
         // it surfaces only as an internal op of the enclosing CRAC.
         let internal_op = build_alias_origination_internal(&null_pkh, script, receipt);
+        // Compute the mutez cost of the bytes written by this
+        // materialization — forwarder paid_storage_size_diff plus the
+        // origination slot at `COST_PER_BYTES` each — and delegate it
+        // to the caller through `AliasResolution::delegated_storage_cost`.
+        // Symmetric to the EVM caller's `alias_storage_cost / base_fee_per_gas`
+        // deduction (L2-1340) and to the `X-Tezos-Storage-Cost` header
+        // emitted at the end of an incoming CRAC: same delegation
+        // principle, pre-dispatch channel instead of HTTP response.
+        let alias_storage_cost = compute_internal_op_storage_fees(&internal_op);
         journal
             .michelson
             .push_pending_alias_origination_internal(internal_op);
 
-        // TODO(L2-1519): compute the mutez cost of the bytes written
-        // here and set `delegated_storage_cost` to `Some(cost)` so the
-        // caller can absorb it.
-        Ok((kt1_str, AliasResolution::build(remaining)))
+        Ok((
+            kt1_str,
+            AliasResolution::build_with_delegated_storage_cost(
+                remaining,
+                alias_storage_cost,
+            ),
+        ))
     }
 
     fn compute_alias(&self, native_address: &[u8]) -> Result<String, TezosXRuntimeError> {

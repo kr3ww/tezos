@@ -61,6 +61,7 @@ use crate::mir_ctx::{
     clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx, OperationCtx,
     TcCtx,
 };
+pub use crate::storage_fees::compute_internal_op_storage_fees;
 
 /// Result of applying a single operation within a batch.
 ///
