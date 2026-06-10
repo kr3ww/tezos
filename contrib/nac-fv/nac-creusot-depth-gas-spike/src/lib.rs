@@ -167,3 +167,179 @@ pub fn convert_monotone(
     );
     (convert(source, target, g1), convert(s2, t2, g2))
 }
+
+// ===========================================================================
+// NAC-GAS-2 — the responder bound and the F-0391 sentinel, at model level.
+// ===========================================================================
+
+/// Outcome of executing an inbound Michelson call on the Tezos side.
+pub enum TezosOutcome {
+    /// The gas tracker ran; success.
+    Applied { consumed: u64 },
+    /// The gas tracker ran; Michelson-level failure (maps to 4xx).
+    FailedTracked { consumed: u64 },
+    /// Failure BEFORE the tracker starts (early URL/entrypoint parsing) —
+    /// the F-0391 path: no consumed figure exists.
+    FailedEarly,
+}
+
+pub enum RStatus {
+    Ok200,
+    Err4xx,
+}
+
+/// **Current prod responder shape**: early errors ship the `u64::MAX`
+/// sentinel in `X-Tezos-Gas-Consumed` (battle-test F-0391 / MR !21715
+/// audit caveat).
+#[check(terminates)]
+#[requires(match outcome {
+    TezosOutcome::Applied { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedTracked { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedEarly => true,
+})]
+#[ensures(match outcome {
+    TezosOutcome::Applied { consumed }
+        => result.1 == *consumed && result.0 == RStatus::Ok200,
+    TezosOutcome::FailedTracked { consumed }
+        => result.1 == *consumed && result.0 == RStatus::Err4xx,
+    TezosOutcome::FailedEarly
+        => result.1@ == u64::MAX@ && result.0 == RStatus::Err4xx,
+})]
+pub fn responder_current(outcome: &TezosOutcome, limit: u64) -> (RStatus, u64) {
+    match outcome {
+        TezosOutcome::Applied { consumed } => (RStatus::Ok200, *consumed),
+        TezosOutcome::FailedTracked { consumed } => (RStatus::Err4xx, *consumed),
+        TezosOutcome::FailedEarly => (RStatus::Err4xx, u64::MAX),
+    }
+}
+
+/// **Fixed responder shape** (the NAC-GAS-2 acceptance criterion): an
+/// early error charges at most the forwarded limit — conservative full
+/// charge, but bounded.
+#[check(terminates)]
+#[requires(match outcome {
+    TezosOutcome::Applied { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedTracked { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedEarly => true,
+})]
+// NAC-GAS-2, the bound itself: the header never exceeds the request's
+// forwarded limit.
+#[ensures(result.1@ <= limit@)]
+#[ensures(match outcome {
+    TezosOutcome::Applied { .. } => result.0 == RStatus::Ok200,
+    _ => result.0 == RStatus::Err4xx,
+})]
+pub fn responder_fixed(outcome: &TezosOutcome, limit: u64) -> (RStatus, u64) {
+    match outcome {
+        TezosOutcome::Applied { consumed } => (RStatus::Ok200, *consumed),
+        TezosOutcome::FailedTracked { consumed } => (RStatus::Err4xx, *consumed),
+        TezosOutcome::FailedEarly => (RStatus::Err4xx, limit),
+    }
+}
+
+/// What the EVM precompile frame observes after the gateway processes the
+/// response.
+pub enum GwResult {
+    Success { left: u64 },
+    /// The catchable operation-level revert — what a 4xx MUST become.
+    Catchable { left: u64 },
+    /// The frame is out of gas: the caller's catch logic never sees a
+    /// clean revert for the callee.
+    OutOfGas,
+}
+
+/// `classify_and_charge_crac_response` shape
+/// (`runtime_gateway.rs:145`): the consumed header is converted and
+/// charged **before** the status is classified — so an oversized header
+/// flips the outcome to `OutOfGas` regardless of the status.
+#[check(terminates)]
+#[ensures({
+    let charge = consumed_hdr@ / EVM_GAS_TO_MILLIGAS@;
+    if charge > gas_forwarded@ {
+        result == GwResult::OutOfGas
+    } else {
+        match status {
+            RStatus::Ok200 => match result {
+                GwResult::Success { left } => left@ == gas_forwarded@ - charge,
+                _ => false,
+            },
+            RStatus::Err4xx => match result {
+                GwResult::Catchable { left } => left@ == gas_forwarded@ - charge,
+                _ => false,
+            },
+        }
+    }
+})]
+pub fn gateway_classify(status: RStatus, consumed_hdr: u64, gas_forwarded: u64) -> GwResult {
+    let charge = match convert(RuntimeId::Tezos, RuntimeId::Ethereum, consumed_hdr) {
+        Some(c) => c,
+        None => return GwResult::OutOfGas,
+    };
+    if charge > gas_forwarded {
+        return GwResult::OutOfGas;
+    }
+    match status {
+        RStatus::Ok200 => GwResult::Success {
+            left: gas_forwarded - charge,
+        },
+        RStatus::Err4xx => GwResult::Catchable {
+            left: gas_forwarded - charge,
+        },
+    }
+}
+
+/// Division by the gas ratio is monotone in the numerator (nudge).
+#[logic]
+#[requires(0 <= a && a <= b)]
+#[ensures(a / EVM_GAS_TO_MILLIGAS@ <= b / EVM_GAS_TO_MILLIGAS@)]
+pub fn lemma_div_ratio_mono(a: Int, b: Int) {}
+
+/// **NAC-GAS-2, end to end (fixed shape)**: when the Tezos-side limit is
+/// the outbound conversion of the forwarded EVM gas (the gateway's own
+/// arithmetic) and the responder respects the bound, classification can
+/// NEVER flip to `OutOfGas` — a failure stays a catchable revert, and a
+/// success is charged within budget.
+#[check(terminates)]
+#[requires(gas_forwarded@ * EVM_GAS_TO_MILLIGAS@ <= u64::MAX@)]
+#[requires(limit@ == gas_forwarded@ * EVM_GAS_TO_MILLIGAS@)]
+#[requires(match outcome {
+    TezosOutcome::Applied { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedTracked { consumed } => consumed@ <= limit@,
+    TezosOutcome::FailedEarly => true,
+})]
+#[ensures(match result {
+    GwResult::OutOfGas => false,
+    GwResult::Catchable { .. } => match outcome {
+        TezosOutcome::Applied { .. } => false,
+        _ => true,
+    },
+    GwResult::Success { .. } => match outcome {
+        TezosOutcome::Applied { .. } => true,
+        _ => false,
+    },
+})]
+pub fn theorem_gas2_fixed_preserves_catchability(
+    outcome: &TezosOutcome,
+    limit: u64,
+    gas_forwarded: u64,
+) -> GwResult {
+    let (status, hdr) = responder_fixed(outcome, limit);
+    proof_assert!(lemma_div_ratio_mono(hdr@, limit@) == ());
+    gateway_classify(status, hdr, gas_forwarded)
+}
+
+/// **F-0391, as a theorem**: with the CURRENT responder, an early Tezos
+/// error (4xx, user-influenceable) plus the charge-before-classify order
+/// yields `OutOfGas` at the precompile frame — the catchable revert is
+/// lost — for every realistic budget (any forwarded gas below the
+/// sentinel's converted value).
+#[check(terminates)]
+#[requires(gas_forwarded@ < u64::MAX@ / EVM_GAS_TO_MILLIGAS@)]
+#[ensures(result == GwResult::OutOfGas)]
+pub fn theorem_f0391_sentinel_loses_catchability(
+    limit: u64,
+    gas_forwarded: u64,
+) -> GwResult {
+    let (status, hdr) = responder_current(&TezosOutcome::FailedEarly, limit);
+    gateway_classify(status, hdr, gas_forwarded)
+}

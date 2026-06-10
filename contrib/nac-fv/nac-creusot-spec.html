@@ -770,8 +770,10 @@ pinned)</td>
 </tr>
 <tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
-<td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>, gateway layer)</td>
+<td>fix-shape acceptance criterion + <strong>F-0391 as a counterfactual
+theorem</strong></td>
+<td><span class="badge">Proved ✔</span> (model; prod responder clamp
+pending)</td>
 </tr>
 <tr>
 <td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
@@ -1694,8 +1696,16 @@ Round-trip loss bound:   ∀ g.  convert(T, E, g) = Some(g&#39;)  ⟹
 Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t, g₂)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
-<p><span class="badge pending">pending</span> <em>(M2 — gateway
-layer)</em></p>
+<p><span class="badge">Proved ✔</span> <em>(model level)</em> —
+<code>theorem_gas2_fixed_preserves_catchability</code>: with a responder
+that clamps the early-error charge to the forwarded limit, the gateway’s
+charge-before-classify order can never flip a 4xx to
+<code>OutOfGas</code> — the acceptance criterion for the F-0391 fix. And
+<code>theorem_f0391_sentinel_loses_catchability</code>: the
+<strong>current</strong> sentinel responder loses the catchable revert
+for every realistic budget — F-0391 as a machine-checked counterfactual
+(<code>nac-creusot-depth-gas-spike</code>). <em>The prod responder still
+ships the sentinel; the clamp is the pending upstream fix.</em></p>
 <p>Gateway-level (Tier 2, <code>runtime_gateway.rs:145</code>
 <code>classify_and_charge_crac_response</code> and the Tezos-side
 responder):</p>
