@@ -560,3 +560,294 @@ impl MichelsonJournalModel {
         }
     }
 }
+
+// ===========================================================================
+// Journal methods — EVM-frame side (NAC-J3/J4 proper + the H-0189 fallback).
+// ===========================================================================
+
+impl MichelsonJournalModel {
+    /// `commit_frame` (`michelson_journal.rs:356-382`), **total contract**:
+    /// the `unwrap_or(default checkpoint)` fallback (battle-test H-0189) is
+    /// part of the postcondition instead of being silently absorbed — on an
+    /// empty checkpoint stack the drain boundary collapses to 0 and every
+    /// snapshot is discarded.
+    #[check(terminates)]
+    #[requires(inv_j(*self) && linked(*self, *host))]
+    #[ensures(inv_j(^self) && linked(^self, ^host))]
+    #[ensures({
+        let n = self.external_checkpoints@.len();
+        let wm = if n == 0 { 0 } else { self.external_checkpoints@[n - 1].snapshot_watermark@ };
+        let drain_from = if n <= 1 { wm }
+                         else if wm + 1 <= self.snapshots@.len() { wm + 1 }
+                         else { self.snapshots@.len() };
+        (^self).external_checkpoints@.len() == (if n == 0 { 0 } else { n - 1 })
+        && (forall<i: Int> 0 <= i && i < (^self).external_checkpoints@.len()
+            ==> (^self).external_checkpoints@[i] == self.external_checkpoints@[i])
+        && (^self).snapshots@ == self.snapshots@.subsequence(0, drain_from)
+        && (forall<i: Int> drain_from <= i && i < self.snapshots@.len()
+            ==> (^host).snaps@[i] == None)
+        && (forall<i: Int> 0 <= i && i < host.snaps@.len()
+              && !(drain_from <= i && i < self.snapshots@.len())
+            ==> (^host).snaps@[i] == host.snaps@[i])
+    })]
+    #[ensures((^host).user@ == host.user@)]
+    #[ensures((^host).snaps@.len() == host.snaps@.len())]
+    // Commit keeps every receipt and the origination index (NAC-J4).
+    #[ensures((^self).pending@ == self.pending@ && (^self).failed@ == self.failed@
+              && (^self).backtracked@ == self.backtracked@
+              && (^self).next_receipt_seq == self.next_receipt_seq
+              && (^self).origination_index == self.origination_index)]
+    pub fn commit_frame(&mut self, host: &mut ModelHost) {
+        let checkpoint = match self.external_checkpoints.pop() {
+            Some(c) => c,
+            None => ExternalCheckpoint {
+                snapshot_watermark: 0,
+                receipt_count: 0,
+                origination_index: 0,
+            },
+        };
+        let _ = checkpoint.origination_index;
+        let drain_from = if self.external_checkpoints.len() == 0 {
+            checkpoint.snapshot_watermark
+        } else if checkpoint.snapshot_watermark < self.snapshots.len() {
+            // Patch PJ7: prod's `(wm + 1).min(len)` phrased without the
+            // usize-overflow on `wm + 1` (same value).
+            checkpoint.snapshot_watermark + 1
+        } else {
+            self.snapshots.len()
+        };
+        let old_len = snapshot!(self.snapshots@.len());
+        let old_snaps = snapshot!(host.snaps@);
+        let old_self = snapshot!(self.snapshots@);
+        let old_user = snapshot!(host.user@);
+        proof_assert!(old_self.subsequence(0, self.snapshots@.len()).ext_eq(*old_self));
+        #[variant(self.snapshots@.len() - drain_from@)]
+        #[invariant(drain_from@ <= self.snapshots@.len() && self.snapshots@.len() <= *old_len)]
+        #[invariant(self.snapshots@ == old_self.subsequence(0, self.snapshots@.len()))]
+        #[invariant(host.snaps@.len() == old_snaps.len())]
+        #[invariant(forall<i: Int> self.snapshots@.len() <= i && i < *old_len
+                    ==> host.snaps@[i] == None)]
+        #[invariant(forall<i: Int> 0 <= i && i < old_snaps.len()
+                      && !(self.snapshots@.len() <= i && i < *old_len)
+                    ==> host.snaps@[i] == old_snaps[i])]
+        #[invariant(host.user@ == *old_user)]
+        while self.snapshots.len() > drain_from {
+            let i = self.snapshots.len() - 1;
+            host.snap_delete(i);
+            self.snapshots.pop();
+            proof_assert!(self.snapshots@
+                .ext_eq(old_self.subsequence(0, self.snapshots@.len())));
+        }
+    }
+
+    /// `revert_frame` (`michelson_journal.rs:397-443`), **total contract**
+    /// (NAC-J3): pops the frame's checkpoint (H-0189 fallback = the origin
+    /// checkpoint), rolls the origination index back, migrates the frame's
+    /// pending receipts to `backtracked` (order- and seq-preserving,
+    /// `failed` untouched), and restores durable storage from the
+    /// watermark snapshot.
+    #[check(terminates)]
+    #[requires(inv_j(*self) && linked(*self, *host))]
+    #[ensures(inv_j(^self) && linked(^self, ^host))]
+    #[ensures({
+        let n = self.external_checkpoints@.len();
+        let wm = if n == 0 { 0 } else { self.external_checkpoints@[n - 1].snapshot_watermark@ };
+        let rc = if n == 0 { 0 } else { self.external_checkpoints@[n - 1].receipt_count@ };
+        let oi = if n == 0 { 0u32 } else { self.external_checkpoints@[n - 1].origination_index };
+        // Stack pop (fallback: stays empty).
+        (^self).external_checkpoints@.len() == (if n == 0 { 0 } else { n - 1 })
+        && (forall<i: Int> 0 <= i && i < (^self).external_checkpoints@.len()
+            ==> (^self).external_checkpoints@[i] == self.external_checkpoints@[i])
+        // Origination rollback (frees CREATE_CONTRACT slots).
+        && (^self).origination_index == oi
+        // Receipt migration: pending truncated to the checkpoint count…
+        && (^self).pending@ == self.pending@.subsequence(0, rc)
+        // …the frame's entries land in backtracked, order and seq kept,
+        // every status Backtracked…
+        && (^self).backtracked@.len() == self.backtracked@.len() + (self.pending@.len() - rc)
+        && (forall<i: Int> 0 <= i && i < self.backtracked@.len()
+            ==> (^self).backtracked@[i] == self.backtracked@[i])
+        && (forall<i: Int> self.backtracked@.len() <= i && i < (^self).backtracked@.len()
+            ==> (^self).backtracked@[i].seq
+                    == self.pending@[rc + (i - self.backtracked@.len())].seq
+                && (^self).backtracked@[i].status == RStatus::Backtracked)
+        // …and failed receipts are NOT subject to revert (H-0173 clause).
+        && (^self).failed@ == self.failed@
+        && (^self).next_receipt_seq == self.next_receipt_seq
+        // Store restoration at the watermark.
+        && (if wm < self.snapshots@.len() {
+                (^self).snapshots@ == self.snapshots@.subsequence(0, wm)
+                && (^host).user@[self.snapshots@[wm].from@] == host.snaps@[wm]
+                && (forall<i: Int> 0 <= i && i < host.user@.len()
+                      && i != self.snapshots@[wm].from@
+                    ==> (^host).user@[i] == host.user@[i])
+                && (forall<i: Int> wm <= i && i < self.snapshots@.len()
+                    ==> (^host).snaps@[i] == None)
+                && (forall<i: Int> 0 <= i && i < host.snaps@.len()
+                      && !(wm <= i && i < self.snapshots@.len())
+                    ==> (^host).snaps@[i] == host.snaps@[i])
+            } else {
+                (^self).snapshots@ == self.snapshots@
+                && (^host).user@ == host.user@
+                && (^host).snaps@ == host.snaps@
+            })
+    })]
+    #[ensures((^host).user@.len() == host.user@.len())]
+    #[ensures((^host).snaps@.len() == host.snaps@.len())]
+    pub fn revert_frame(&mut self, host: &mut ModelHost) {
+        let checkpoint = match self.external_checkpoints.pop() {
+            Some(c) => c,
+            None => ExternalCheckpoint {
+                snapshot_watermark: 0,
+                receipt_count: 0,
+                origination_index: 0,
+            },
+        };
+        self.origination_index = checkpoint.origination_index;
+        // Receipt migration (patch PJ4: prod's drain+transform+push,
+        // rewritten as an order-preserving copy loop + truncation).
+        let rc = checkpoint.receipt_count;
+        let old_pending = snapshot!(self.pending@);
+        let old_back = snapshot!(self.backtracked@);
+        let mut k = rc;
+        #[variant(self.pending@.len() - k@)]
+        #[invariant(rc@ <= k@ && k@ <= self.pending@.len())]
+        #[invariant(self.pending@ == *old_pending)]
+        #[invariant(self.backtracked@.len() == old_back.len() + (k@ - rc@))]
+        #[invariant(forall<i: Int> 0 <= i && i < old_back.len()
+                    ==> self.backtracked@[i] == old_back[i])]
+        #[invariant(forall<i: Int> old_back.len() <= i && i < self.backtracked@.len()
+                    ==> self.backtracked@[i].seq == old_pending[rc@ + (i - old_back.len())].seq
+                        && self.backtracked@[i].status == RStatus::Backtracked)]
+        while k < self.pending.len() {
+            let migrated = backtrack_tagged(&self.pending[k]);
+            self.backtracked.push(migrated);
+            k += 1;
+        }
+        proof_assert!(old_pending.subsequence(0, self.pending@.len())
+            .ext_eq(*old_pending));
+        #[variant(self.pending@.len() - rc@)]
+        #[invariant(self.pending@.len() <= old_pending.len())]
+        #[invariant(self.pending@ == old_pending.subsequence(0, self.pending@.len()))]
+        #[invariant(rc@ <= self.pending@.len())]
+        while self.pending.len() > rc {
+            self.pending.pop();
+            proof_assert!(forall<i: Int> 0 <= i && i < self.pending@.len()
+                ==> self.pending@[i] == old_pending[i]);
+            proof_assert!(self.pending@
+                .ext_eq(old_pending.subsequence(0, self.pending@.len())));
+        }
+        proof_assert!(self.pending@.ext_eq(old_pending.subsequence(0, rc@)));
+        // Snapshot handling (prod michelson_journal.rs:433-442).
+        let wm = checkpoint.snapshot_watermark;
+        // INV-J re-establishment hops (shared by both exits).
+        proof_assert!(all_status(self.backtracked@, false, false, true));
+        proof_assert!(distinct_tags(self.backtracked@));
+        proof_assert!(tags_disjoint(self.pending@, self.backtracked@));
+        proof_assert!(tags_disjoint(self.failed@, self.backtracked@));
+        proof_assert!(tags_disjoint(self.pending@, self.failed@));
+        proof_assert!(sorted_tags(self.pending@));
+        if wm >= self.snapshots.len() {
+            proof_assert!(inv_j(*self));
+            return;
+        }
+        let old_len = snapshot!(self.snapshots@.len());
+        let old_snaps = snapshot!(host.snaps@);
+        let old_self = snapshot!(self.snapshots@);
+        let old_user = snapshot!(host.user@);
+        proof_assert!(old_self.subsequence(0, self.snapshots@.len()).ext_eq(*old_self));
+        #[variant(self.snapshots@.len() - wm@)]
+        #[invariant(wm@ + 1 <= self.snapshots@.len() && self.snapshots@.len() <= *old_len)]
+        #[invariant(self.snapshots@ == old_self.subsequence(0, self.snapshots@.len()))]
+        #[invariant(host.snaps@.len() == old_snaps.len())]
+        #[invariant(forall<i: Int> self.snapshots@.len() <= i && i < *old_len
+                    ==> host.snaps@[i] == None)]
+        #[invariant(forall<i: Int> 0 <= i && i < old_snaps.len()
+                      && !(self.snapshots@.len() <= i && i < *old_len)
+                    ==> host.snaps@[i] == old_snaps[i])]
+        #[invariant(host.user@ == *old_user)]
+        while self.snapshots.len() > wm + 1 {
+            let i = self.snapshots.len() - 1;
+            host.snap_delete(i);
+            self.snapshots.pop();
+            proof_assert!(self.snapshots@
+                .ext_eq(old_self.subsequence(0, self.snapshots@.len())));
+        }
+        proof_assert!(self.snapshots@.len() == wm@ + 1);
+        proof_assert!(forall<i: Int> 0 <= i && i < self.snapshots@.len()
+            ==> self.snapshots@[i] == old_self[i]);
+        if let Some(snap) = self.snapshots.pop() {
+            proof_assert!(forall<i: Int> 0 <= i && i < self.snapshots@.len()
+                ==> self.snapshots@[i] == old_self[i]);
+            proof_assert!(self.snapshots@.len() == wm@);
+            proof_assert!(self.snapshots@
+                .ext_eq(old_self.subsequence(0, wm@)));
+            host.snap_move_back(wm, snap.from);
+        }
+        proof_assert!(inv_j(*self));
+    }
+}
+
+// ===========================================================================
+// Theorems.
+// ===========================================================================
+
+/// **H-0189, as a theorem.** Calling `revert_frame` with no open external
+/// checkpoint (the `unwrap_or(default)` fallback, `michelson_journal.rs:
+/// 401-408`) silently reverts to the journal's origin: every applied CRAC
+/// receipt of the whole journal era is wiped to `backtracked`, the
+/// origination index is zeroed, every snapshot is consumed, and the
+/// durable state rolls back to the very first snapshot. An unbalanced
+/// stack is a kernel bug; this pins exactly how destructive the silent
+/// fallback is.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(j.external_checkpoints@.len() == 0)]
+#[requires(j.snapshots@.len() > 0)]
+#[ensures((^j).pending@.len() == 0)]
+#[ensures((^j).backtracked@.len() == j.backtracked@.len() + j.pending@.len())]
+#[ensures((^j).origination_index@ == 0)]
+#[ensures((^j).snapshots@.len() == 0)]
+#[ensures((^host).user@[j.snapshots@[0].from@] == host.snaps@[0])]
+pub fn theorem_h0189_unbalanced_revert_wipes(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+) {
+    j.revert_frame(host);
+}
+
+/// **US-1, as a theorem** (∀-quantified version of prod's
+/// `test_us1_evm_calls_mich_failwith`, `michelson_journal.rs:534-556`):
+/// an EVM frame opens, a Michelson callee checkpoints the world, writes,
+/// then FAILWITHs (`checkpoint_revert`); the EVM caller catches and
+/// commits. The world subtree is back byte-for-byte — for **every**
+/// initial journal/store state and **every** written value, not just the
+/// unit test's `v0`/`vb`.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(from@ < host.user@.len())]
+#[requires(host.user@[from@] != None)]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures(opt_view((^host).user@[from@]) == opt_view(host.user@[from@]))]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != from@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+pub fn theorem_us1_catch_restores_world(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    from: usize,
+    vb: Vec<u8>,
+) {
+    // A enters: external checkpoint at the current boundary.
+    j.push_external_checkpoint();
+    // B starts: snapshot the world, then B writes.
+    let idx = j.checkpoint(host, from);
+    host.user_write(from, vb);
+    // B FAILWITH: its frame reverts; the world is restored.
+    j.checkpoint_revert(host, idx);
+    // A catches: nothing left in A's frame, commit is a no-op.
+    j.commit_frame(host);
+}

@@ -1,0 +1,88 @@
+# nac-creusot-journal-spike — findings
+
+**Status: Proved (18 files) ✔ — no admits, no `#[trusted]`.**
+
+The M2 journal layer of the NAC Creusot spec: the snapshot/checkpoint
+state machine of `MichelsonJournal`
+(`tezosx-journal/src/michelson_journal.rs`, commit `968266fcd8`), proven
+against a two-region reference store.
+
+## What is proven
+
+- **The A1 store, as a reference implementation** (no `extern_spec`, no
+  `#[trusted]`): `user` region (durable world subtrees) + `snaps` region
+  (snapshot slots), with `snap_copy` / `snap_delete` / `snap_move_back` /
+  `user_write` fully specified and proven. A1 becomes "the rollup host
+  behaves like this store".
+- **NAC-J1** — `push_external_checkpoint` records exactly the
+  (watermark, receipt-count, origination) boundary; the INV-J stack-shape
+  invariant is preserved by every method.
+- **NAC-J3** (the atomicity core) — `revert_frame` with a **total
+  contract**: checkpoint popped, origination index rolled back, the
+  frame's pending receipts migrated to `backtracked` order- and
+  seq-preserving with every status `Backtracked`, **`failed` untouched
+  (the H-0173 clause)**, and the durable subtree restored from the
+  watermark snapshot with everything else framed. The Michelson-side
+  `checkpoint` / `checkpoint_revert` / `checkpoint_commit` carry the
+  same-style contracts.
+- **NAC-J4** — `commit_frame`: receipts and origination kept, snapshot
+  scratch dropped down to the parent-revert boundary (the asymmetric
+  `wm` vs `wm+1` drain rule is in the contract).
+- **NAC-J5** (modeled receipts) — `claim_receipt_seq` monotonicity with
+  the A4 resource bound as an explicit precondition; tag sortedness
+  (pending/failed), pairwise distinctness (backtracked), and three-way
+  cross-list disjointness preserved everywhere.
+- **H-0189, twice**: the `unwrap_or(default)` fallback is *part of the
+  total contracts* (no silent absorption), and
+  `theorem_h0189_unbalanced_revert_wipes` pins its blast radius — an
+  unbalanced `revert_frame` wipes **all** pending receipts to
+  `backtracked`, zeroes the origination index, consumes every snapshot
+  and rolls the world back to snapshot 0.
+- **US-1, as a theorem** — `theorem_us1_catch_restores_world`:
+  the ∀-quantified version of prod's
+  `test_us1_evm_calls_mich_failwith` unit test (push frame → checkpoint →
+  write → FAILWITH-revert → catch-commit ⟹ the world subtree is back
+  byte-for-byte, receipts and origination untouched) — for every initial
+  state and every written value, not one fixture.
+
+## Spec discoveries (found by the proof)
+
+1. **INV-J2 was wrong in the spec.** "seq tags strictly increasing within
+   each list" is FALSE for `backtracked`: nested reverts migrate receipt
+   groups out of order (inner frame's receipts first, outer's — with
+   smaller seqs — later). Prod recovers execution order by sorting on
+   `seq` at drain time. Corrected invariant: pairwise-**distinct** for
+   `backtracked`, sorted for `pending`/`failed`.
+2. **`checkpoint_commit`/`checkpoint_revert` preserve INV-J1 only under a
+   caller discipline**: the committed/reverted index must not undercut
+   the newest external checkpoint's watermark. Prod states this as the
+   comment "Called by Michelson CRAC logic"; the proof makes it an
+   explicit `requires`.
+
+## Fidelity ledger (model → prod deltas)
+
+| # | Delta | Risk |
+|---|-------|------|
+| PJ1 | one prefixed store (`indexed_path(depth, path)`) → two-region store | sound iff `indexed_path` separates the regions injectively — true by construction; prefix-overlap hazards (INV-J3) deferred |
+| PJ2 | snapshot path stored in the entry → entry position (slot `i` = `indexed_path(i, ·)`) | equal by the push/pop-only discipline (positions never shift) — this *is* INV-J3, baked in |
+| PJ3 | `AppliedOperation` receipt tree → flat status (`Applied/Failed/Backtracked`); `backtrack_receipt`'s tree walk → status overwrite | per-node statuses (`Skipped`, nested internals) out of scope |
+| PJ4 | `drain(..)` iterators → order-preserving copy loop + pop-shrink / back-to-front delete loops | final state equal; deletion order differs (distinct slots) |
+| PJ5 | `checked_add().expect()` on the seq counter → explicit `requires` (A4: < 2⁶⁴ receipts) | same guard, panic made a proof obligation |
+| PJ6 | host I/O errors (`RuntimeError`) not modeled; `checkpoint` requires the copied path present | prod propagates host errors (kernel-fatal); error path carries no journal semantics |
+| PJ7 | `(wm + 1).min(len)` → branch on `wm < len` | avoids the usize-overflow VC; same value everywhere reachable |
+
+Not yet covered (M2 remainder): `take_pending_alias_origination_internals`
+/ NAC-ORIG (operation-hash seeding), the general J-COMPOSE lemma over
+arbitrary nesting interleavings (US-1 is its depth-1 instance), NAC-GAS-2,
+NAC-ALIAS.
+
+## Notes
+
+- `Vec::pop`'s creusot-std contract is two-sided
+  (`new == old.subsequence(0, len-1)` **and** `old == new.push_back(x)`)
+  — but Why3's `s[a..b]` is underspecified outside bounds, so shrink
+  loops need an explicit `len ≤ old_len` invariant or the subsequence
+  *length* axiom never fires and `ext_eq` dies on the length conjunct.
+- Multiple `impl` blocks for one type land in separate
+  `impl_<Type>_<k>/` verif directories.
+- `Vec::is_empty` has no terminates contract — use `len() == 0`.
