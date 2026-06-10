@@ -38,8 +38,7 @@ let release_token release = String.map (function '.' -> '_' | c -> c) release
     which we build deb packages in the job [oc.build-debian].
     A dependency image will be built once for each combination of [RELEASE] and [TAGS].
 
-    If [release_pipeline] is false, we only tests a subset of the matrix,
-    one release, and one architecture.
+    The release dimension of the matrix is given by {!debian_releases}.
 
     Specify [ramfs] to select the specific runner for amd64.
 
@@ -315,81 +314,75 @@ let make_systemd_upgrade_job =
     ~description:"Check the upgrade process in a systemd enabled Docker image."
     ~script:"scripts/packaging/tests/deb/upgrade-systemd-test.sh"
 
-let job_install_bin_ubuntu_24_04_systemd =
+let job_install_bin_systemd ~distribution ~release ~apt_repo =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_install_job
-    "oc.install_bin_ubuntu_24_04_systemd"
+    (sf "oc.install_bin_%s_%s_systemd" distribution (release_token release))
     ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
-    ~distribution:"ubuntu"
-    ~release:"24.04"
+    ~needs:[(Job, apt_repo pipeline_type)]
+    ~distribution
+    ~release
 
-let job_install_bin_ubuntu_26_04_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_install_job
-    "oc.install_bin_ubuntu_26_04_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
-    ~distribution:"ubuntu"
-    ~release:"26.04"
-
-let job_upgrade_bin_ubuntu_22_04_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_upgrade_job
-    "oc.upgrade_bin_ubuntu_22_04_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
-    ~distribution:"ubuntu"
-    ~release:"22.04"
-
-let job_upgrade_bin_ubuntu_24_04_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_upgrade_job
-    "oc.upgrade_bin_ubuntu_24_04_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
-    ~distribution:"ubuntu"
-    ~release:"24.04"
-
-let job_install_bin_debian_bookworm_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_install_job
-    "oc.install_bin_debian_bookworm_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
-    ~distribution:"debian"
-    ~release:"bookworm"
-
-let job_install_bin_debian_trixie_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_install_job
-    "oc.install_bin_debian_trixie_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
-    ~distribution:"debian"
-    ~release:"trixie"
-
-(* Note: this job is in the publish stage because it depends on a job
-   that is in the publish stage, but it is a test.
+(* Note: these jobs are in the publish stage because they depend on a job
+   that is in the publish stage, but they are tests.
    Ideally we would build the images in the build stage, test them in the test stage,
    and only then publish them in the publish stage. *)
-let job_upgrade_bin_debian_bookworm_systemd =
+let job_upgrade_bin_systemd ~distribution ~release ~apt_repo =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_upgrade_job
-    "oc.upgrade_bin_debian_bookworm-systemd"
+    (sf "oc.upgrade_bin_%s_%s_systemd" distribution (release_token release))
     ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~needs:[(Job, apt_repo pipeline_type)]
+    ~distribution
+    ~release
+
+let job_install_bin_ubuntu_24_04_systemd =
+  job_install_bin_systemd
+    ~distribution:"ubuntu"
+    ~release:"24.04"
+    ~apt_repo:job_apt_repo_ubuntu
+
+let job_install_bin_ubuntu_26_04_systemd =
+  job_install_bin_systemd
+    ~distribution:"ubuntu"
+    ~release:"26.04"
+    ~apt_repo:job_apt_repo_ubuntu
+
+let job_upgrade_bin_ubuntu_22_04_systemd =
+  job_upgrade_bin_systemd
+    ~distribution:"ubuntu"
+    ~release:"22.04"
+    ~apt_repo:job_apt_repo_ubuntu
+
+let job_upgrade_bin_ubuntu_24_04_systemd =
+  job_upgrade_bin_systemd
+    ~distribution:"ubuntu"
+    ~release:"24.04"
+    ~apt_repo:job_apt_repo_ubuntu
+
+let job_install_bin_debian_bookworm_systemd =
+  job_install_bin_systemd
     ~distribution:"debian"
     ~release:"bookworm"
+    ~apt_repo:job_apt_repo_debian
 
-let job_upgrade_bin_debian_trixie_systemd =
-  Cacio.parameterize @@ fun pipeline_type ->
-  make_systemd_upgrade_job
-    "oc.upgrade_bin_debian_trixie_systemd"
-    ~__POS__
-    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+let job_install_bin_debian_trixie_systemd =
+  job_install_bin_systemd
     ~distribution:"debian"
     ~release:"trixie"
+    ~apt_repo:job_apt_repo_debian
+
+let job_upgrade_bin_debian_bookworm_systemd =
+  job_upgrade_bin_systemd
+    ~distribution:"debian"
+    ~release:"bookworm"
+    ~apt_repo:job_apt_repo_debian
+
+let job_upgrade_bin_debian_trixie_systemd =
+  job_upgrade_bin_systemd
+    ~distribution:"debian"
+    ~release:"trixie"
+    ~apt_repo:job_apt_repo_debian
 
 let () =
   (* In merge pipelines we tests only Debian.

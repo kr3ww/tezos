@@ -38,18 +38,21 @@ RELEASES=$*
 # bookworm's debhelper legitimately ships them there. Suppress that tag
 # for Debian only: Ubuntu's older lintian (2.117) does not know it and
 # errors out on an unknown --suppress-tags argument.
+# TODO: tezos/tezos!21944
+# Remove this suppression once bookworm (non-usr-merged) is no longer
+# supported.
 suppress=""
 if [ "$DISTRIBUTION" = "debian" ]; then
   suppress="--suppress-tags aliased-location"
 fi
 
 for release in $RELEASES; do # unstable, 22_04, 24_04 ...
-  find "packages/${DISTRIBUTION}/${release}" -name '*amd64.deb' |
-    parallel -j4 '
-      echo "Lintian package {}"
-      lintian "{}" --tag-display-limit 0 --verbose --allow-root '"$suppress"'
-    '
-done
+  find "packages/${DISTRIBUTION}/${release}" -name '*amd64.deb'
+done |
+  parallel -j4 '
+    echo "Lintian package {}"
+    lintian "{}" --tag-display-limit 0 --verbose --allow-root '"$suppress"'
+  '
 
 if [ ${#FAILED_FILES[@]} -ne 0 ]; then
   echo "Lintian check failed for the following files:"
