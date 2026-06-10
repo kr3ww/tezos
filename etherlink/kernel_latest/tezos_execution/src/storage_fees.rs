@@ -66,6 +66,53 @@ fn burn_storage_fee<Host: StorageV1>(
     })
 }
 
+/// Charge `mutez_cost` against the payer at the top-level Michelson
+/// burn — the channel that absorbs storage costs delegated upward
+/// from inner CRAC sub-executions (`X-Tezos-Storage-Cost` header) or
+/// from inner alias materializations
+/// (`AliasResolution::delegated_storage_cost`).
+///
+/// Mechanics:
+/// - The byte-equivalent is `mutez_cost / COST_PER_BYTES`, exact in
+///   practice because all delegated costs originate as
+///   `bytes × COST_PER_BYTES` on the callee side. A `debug_assert`
+///   pins the invariant in debug builds; release builds round down
+///   (the worst-case drift is `COST_PER_BYTES - 1` mutez, irrelevant
+///   in practice).
+/// - The byte-equivalent is deducted from `storage_limit_remaining`;
+///   overshoot raises `OperationQuotaExceeded`.
+/// - The mutez is burned against the payer's balance via the same
+///   path as `burn_storage_fee`; insufficient balance raises
+///   `CannotPayStorageFee`. The returned balance updates carry the
+///   standard `Debited(payer) / Credited(StorageFees)` pair.
+///
+/// No-op on `mutez_cost == 0`.
+pub fn burn_received_storage_cost<Host: StorageV1>(
+    host: &mut Host,
+    payer: &impl TezlinkAccount,
+    storage_limit_remaining: &mut BigUint,
+    mutez_cost: u64,
+) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
+    if mutez_cost == 0 {
+        return Ok(vec![]);
+    }
+    debug_assert_eq!(
+        mutez_cost % COST_PER_BYTES,
+        0,
+        "received storage cost {mutez_cost} is not a multiple of COST_PER_BYTES \
+         ({COST_PER_BYTES}); a Michelson-emitted cost is always bytes × COST_PER_BYTES, \
+         so a non-multiple signals a foreign-runtime delegation that does not honour \
+         the contract"
+    );
+    let bytes = mutez_cost / COST_PER_BYTES;
+    burn_storage_fee(
+        host,
+        payer,
+        storage_limit_remaining,
+        &Zarith(BigInt::from(bytes)),
+    )
+}
+
 /// Prepares balance updates when accounting storage fees in the format expected by the Tezos operation.
 fn compute_storage_balance_updates(
     source_contract: Contract,
@@ -1104,5 +1151,102 @@ mod tests {
         )
         .expect_err("any positive burn against a zero remainder must fail");
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
+    }
+
+    /// `burn_received_storage_cost(0, ...)` is a no-op: no payer
+    /// debit, no `storage_limit` consumed, no balance updates.
+    #[test]
+    fn burn_received_storage_cost_zero_is_noop() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 1_000_000);
+        let mut storage_limit_remaining = BigUint::from(100u64);
+        let updates = burn_received_storage_cost(
+            &mut host,
+            &payer,
+            &mut storage_limit_remaining,
+            0,
+        )
+        .unwrap();
+        assert!(updates.is_empty());
+        assert_eq!(storage_limit_remaining, BigUint::from(100u64));
+        assert_eq!(payer.balance(&host).unwrap(), 1_000_000_u64.into());
+    }
+
+    /// `burn_received_storage_cost(V, ...)` with V a multiple of
+    /// `COST_PER_BYTES` and budget large enough: bytes are deducted
+    /// from `storage_limit_remaining` exactly (`V / COST_PER_BYTES`),
+    /// the payer is debited `V` mutez, and the returned balance
+    /// updates carry the standard `Debited(payer) / Credited(StorageFees)`
+    /// pair.
+    #[test]
+    fn burn_received_storage_cost_within_limit_debits_payer() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 1_000_000);
+        // Pick V = 10 × COST_PER_BYTES to land exactly on 10 bytes.
+        let mutez_cost: u64 = 10 * COST_PER_BYTES;
+        let mut storage_limit_remaining = BigUint::from(100u64);
+        let updates = burn_received_storage_cost(
+            &mut host,
+            &payer,
+            &mut storage_limit_remaining,
+            mutez_cost,
+        )
+        .expect("absorption must succeed when limit and balance suffice");
+        assert_eq!(storage_limit_remaining, BigUint::from(90u64));
+        assert_eq!(
+            payer.balance(&host).unwrap(),
+            (1_000_000_u64 - mutez_cost).into()
+        );
+        assert_eq!(updates.len(), 2);
+        assert!(
+            matches!(updates[0].balance, Balance::Account(_)),
+            "first update must debit the payer's account"
+        );
+        assert!(updates[0].changes < 0);
+        assert!(matches!(updates[1].balance, Balance::StorageFees));
+        assert!(updates[1].changes > 0);
+    }
+
+    /// `burn_received_storage_cost(V, ...)` overshoots
+    /// `storage_limit_remaining`: `OperationQuotaExceeded` and the
+    /// payer's balance is left intact.
+    #[test]
+    fn burn_received_storage_cost_overshoot_returns_quota_exceeded() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 1_000_000);
+        // 10 bytes worth of cost, but the budget only allows 9.
+        let mutez_cost: u64 = 10 * COST_PER_BYTES;
+        let mut storage_limit_remaining = BigUint::from(9u64);
+        let err = burn_received_storage_cost(
+            &mut host,
+            &payer,
+            &mut storage_limit_remaining,
+            mutez_cost,
+        )
+        .expect_err("overshoot must surface OperationQuotaExceeded");
+        assert!(matches!(err, ApplyOperationError::OperationQuotaExceeded));
+        assert_eq!(
+            payer.balance(&host).unwrap(),
+            1_000_000_u64.into(),
+            "payer balance must be untouched when the limit check rejects the burn"
+        );
+    }
+
+    /// `burn_received_storage_cost(V, ...)` with insufficient payer
+    /// balance: `CannotPayStorageFee` carrying the would-be debit.
+    #[test]
+    fn burn_received_storage_cost_insolvent_returns_cannot_pay() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 100);
+        let mutez_cost: u64 = 10 * COST_PER_BYTES;
+        let mut storage_limit_remaining = BigUint::from(100u64);
+        let err = burn_received_storage_cost(
+            &mut host,
+            &payer,
+            &mut storage_limit_remaining,
+            mutez_cost,
+        )
+        .expect_err("insufficient balance must surface CannotPayStorageFee");
+        assert!(matches!(err, ApplyOperationError::CannotPayStorageFee(_)));
     }
 }

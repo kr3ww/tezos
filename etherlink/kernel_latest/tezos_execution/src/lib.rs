@@ -322,6 +322,7 @@ fn finalize_and_burn<Host, M, A>(
     payer: &A,
     storage_limit: &Narith,
     balance_updates: Vec<BalanceUpdate>,
+    received_storage_cost: u64,
     result: Result<M::Success, ApplyOperationError>,
     mut internal_operation_results: Vec<TaggedInternalOp>,
 ) -> OperationResult<M>
@@ -332,6 +333,7 @@ where
 {
     let mut content = finalize_statuses::<M>(result, &mut internal_operation_results);
     let mut storage_limit_remaining: BigUint = storage_limit.0.clone();
+    let mut balance_updates = balance_updates;
     let (mut internals, burn_outcome) = burn_pass(
         host,
         payer,
@@ -339,6 +341,31 @@ where
         &mut content,
         internal_operation_results,
     );
+    // Absorb the cost delegated upward by inner CRAC sub-executions
+    // and alias materializations (`X-Tezos-Storage-Cost` header,
+    // `AliasResolution::delegated_storage_cost`). At the top-level
+    // Michelson manager-op — the only path that reaches
+    // `finalize_and_burn` — this is the burn that pays for every
+    // delegated byte. If the burn pass already failed, we don't
+    // attempt absorption (cascade backtrack will follow); the same
+    // chained-Err pattern carries any absorption failure to the
+    // cascade.
+    //
+    // TODO(L2-1520): the produced `Debited(payer) /
+    // Credited(StorageFees)` pair lands on the parent's
+    // `balance_updates` here as an interim placement. L2-1520 will
+    // distribute storage-fee balance updates per inner op based on
+    // each op's standalone storage burn.
+    let burn_outcome = burn_outcome.and_then(|()| {
+        let extra = storage_fees::burn_received_storage_cost(
+            host,
+            payer,
+            &mut storage_limit_remaining,
+            received_storage_cost,
+        )?;
+        balance_updates.extend(extra);
+        Ok(())
+    });
     if let Err(errors) = burn_outcome {
         log!(Debug, "Storage burn failed: {errors:?}");
         content.backtrack_if_applied_with_errors(errors.into());
@@ -1900,6 +1927,9 @@ where
                 source_account,
                 storage_limit,
                 balance_updates,
+                // Reveal cannot initiate a CRAC and does not materialize
+                // any alias, so no upward delegation can have happened.
+                0,
                 reveal_result.map_err(Into::into),
                 internal_operations_receipts,
             ))
@@ -1977,6 +2007,10 @@ where
                 source_account,
                 storage_limit,
                 balance_updates,
+                // Top-level Michelson transfer is the manager-op root:
+                // it absorbs everything that inner CRAC sub-executions
+                // and alias materializations delegated upward.
+                operation_ctx.received_storage_cost,
                 transfer_result.map_err(Into::into),
                 internal_operations_receipts,
             ))
@@ -2008,6 +2042,10 @@ where
                     source_account,
                     storage_limit,
                     balance_updates,
+                    // Top-level Origination cannot initiate a CRAC and
+                    // does not materialize any alias, so no upward
+                    // delegation can have happened.
+                    0,
                     origination_result.map_err(|e| e.into()),
                     internal_operations_receipts,
                 ),
