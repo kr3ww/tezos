@@ -1,6 +1,6 @@
-From 405cafd71c6b7225723082caf9aec9462eaf8af6 Mon Sep 17 00:00:00 2001
-From: Pierrick Couderc <pierrick.couderc@nomadic-labs.com>
-Date: Tue, 14 Apr 2026 15:11:11 +0200
+From 6760558188fec643351a6dba1f90bef8bd973495 Mon Sep 17 00:00:00 2001
+From: Adam <adam.allombert@nomadic-labs.com>
+Date: Wed, 10 Jun 2026 09:29:24 +0200
 Subject: [PATCH 1/1] Profiler: patch proto_alpha
 
 ---
@@ -22,10 +22,10 @@ Subject: [PATCH 1/1] Profiler: patch proto_alpha
  create mode 100644 src/lib_protocol_environment/sigs/v17/profiler.mli
 
 diff --git a/src/lib_protocol_environment/sigs/v17.in.ml b/src/lib_protocol_environment/sigs/v17.in.ml
-index d32dcb6db3..707f471c1b 100644
+index d07609aef3..163660c5d5 100644
 --- a/src/lib_protocol_environment/sigs/v17.in.ml
 +++ b/src/lib_protocol_environment/sigs/v17.in.ml
-@@ -107,6 +107,8 @@ module type T = sig
+@@ -109,6 +109,8 @@ module type T = sig
  
    module Operation_list_list_hash : [%sig "v17/operation_list_list_hash.mli"]
  
@@ -35,11 +35,11 @@ index d32dcb6db3..707f471c1b 100644
  
    module Context_hash : [%sig "v17/context_hash.mli"]
 diff --git a/src/lib_protocol_environment/sigs/v17.ml b/src/lib_protocol_environment/sigs/v17.ml
-index be2221d09e..ecf25ac4be 100644
+index 004cebb153..280596295f 100644
 --- a/src/lib_protocol_environment/sigs/v17.ml
 +++ b/src/lib_protocol_environment/sigs/v17.ml
-@@ -10128,6 +10128,51 @@ end
- # 108 "v17.in.ml"
+@@ -10223,6 +10223,51 @@ end
+ # 110 "v17.in.ml"
  
  
 +  module Profiler : sig
@@ -84,189 +84,189 @@ index be2221d09e..ecf25ac4be 100644
 +
 +val mark : verbosity -> ids -> unit
 +end
-+# 110 "v17.in.ml"
++# 112 "v17.in.ml"
 +
 +
    module Protocol_hash : sig
  # 1 "v17/protocol_hash.mli"
  (*****************************************************************************)
-@@ -10158,7 +10203,7 @@ end
+@@ -10253,7 +10298,7 @@ end
  (** Protocol hashes / IDs. *)
  include S.HASH
- end
--# 110 "v17.in.ml"
-+# 112 "v17.in.ml"
- 
- 
-   module Context_hash : sig
-@@ -10211,7 +10256,7 @@ end
- 
- type version = Version.t
  end
 -# 112 "v17.in.ml"
 +# 114 "v17.in.ml"
  
  
-   module Sapling : sig
-@@ -10359,7 +10404,7 @@ module Verification : sig
-   val final_check : t -> UTXO.transaction -> string -> bool
- end
+   module Context_hash : sig
+@@ -10306,7 +10351,7 @@ end
+ 
+ type version = Version.t
  end
 -# 114 "v17.in.ml"
 +# 116 "v17.in.ml"
  
  
-   module Timelock : sig
-@@ -10416,7 +10461,7 @@ val open_chest : chest -> chest_key -> time:int -> opening_result
-     Used for gas accounting*)
- val get_plaintext_size : chest -> int
+   module Sapling : sig
+@@ -10454,7 +10499,7 @@ module Verification : sig
+   val final_check : t -> UTXO.transaction -> string -> bool
+ end
  end
 -# 116 "v17.in.ml"
 +# 118 "v17.in.ml"
  
  
-   module Vdf : sig
-@@ -10504,7 +10549,7 @@ val prove : discriminant -> challenge -> difficulty -> result * proof
-     @raise Invalid_argument when inputs are invalid *)
- val verify : discriminant -> challenge -> difficulty -> result -> proof -> bool
+   module Timelock : sig
+@@ -10511,7 +10556,7 @@ val open_chest : chest -> chest_key -> time:int -> opening_result
+     Used for gas accounting*)
+ val get_plaintext_size : chest -> int
  end
 -# 118 "v17.in.ml"
 +# 120 "v17.in.ml"
  
  
-   module Micheline : sig
-@@ -10564,7 +10609,7 @@ val annotations : ('l, 'p) node -> string list
- 
- val strip_locations : (_, 'p) node -> 'p canonical
+   module Vdf : sig
+@@ -10599,7 +10644,7 @@ val prove : discriminant -> challenge -> difficulty -> result * proof
+     @raise Invalid_argument when inputs are invalid *)
+ val verify : discriminant -> challenge -> difficulty -> result -> proof -> bool
  end
 -# 120 "v17.in.ml"
 +# 122 "v17.in.ml"
  
  
-   module Block_header : sig
-@@ -10621,7 +10666,7 @@ type t = {shell : shell_header; protocol_data : bytes}
+   module Micheline : sig
+@@ -10659,7 +10704,7 @@ val annotations : ('l, 'p) node -> string list
  
- include S.HASHABLE with type t := t and type hash := Block_hash.t
+ val strip_locations : (_, 'p) node -> 'p canonical
  end
 -# 122 "v17.in.ml"
 +# 124 "v17.in.ml"
  
  
-   module Bounded : sig
-@@ -10770,7 +10815,7 @@ module Int8 (B : BOUNDS with type ocaml_type := int) :
- module Uint8 (B : BOUNDS with type ocaml_type := int) :
-   S with type ocaml_type := int
+   module Block_header : sig
+@@ -10716,7 +10761,7 @@ type t = {shell : shell_header; protocol_data : bytes}
+ 
+ include S.HASHABLE with type t := t and type hash := Block_hash.t
  end
 -# 124 "v17.in.ml"
 +# 126 "v17.in.ml"
  
  
-   module Fitness : sig
-@@ -10804,7 +10849,7 @@ end
-     compared in a lexicographical order (longer list are greater). *)
- include S.T with type t = bytes list
+   module Bounded : sig
+@@ -10865,7 +10910,7 @@ module Int8 (B : BOUNDS with type ocaml_type := int) :
+ module Uint8 (B : BOUNDS with type ocaml_type := int) :
+   S with type ocaml_type := int
  end
 -# 126 "v17.in.ml"
 +# 128 "v17.in.ml"
  
  
-   module Operation : sig
-@@ -10848,7 +10893,7 @@ type t = {shell : shell_header; proto : bytes}
- 
- include S.HASHABLE with type t := t and type hash := Operation_hash.t
+   module Fitness : sig
+@@ -10899,7 +10944,7 @@ end
+     compared in a lexicographical order (longer list are greater). *)
+ include S.T with type t = bytes list
  end
 -# 128 "v17.in.ml"
 +# 130 "v17.in.ml"
  
  
-   module Context : sig
-@@ -11485,7 +11530,7 @@ module Cache :
-      and type key = cache_key
-      and type value = cache_value
+   module Operation : sig
+@@ -10943,7 +10988,7 @@ type t = {shell : shell_header; proto : bytes}
+ 
+ include S.HASHABLE with type t := t and type hash := Operation_hash.t
  end
 -# 130 "v17.in.ml"
 +# 132 "v17.in.ml"
  
  
-   module Updater : sig
-@@ -12021,7 +12066,7 @@ end
-     not complete until [init] in invoked. *)
- val activate : Context.t -> Protocol_hash.t -> Context.t Lwt.t
+   module Context : sig
+@@ -11580,7 +11625,7 @@ module Cache :
+      and type key = cache_key
+      and type value = cache_value
  end
 -# 132 "v17.in.ml"
 +# 134 "v17.in.ml"
  
  
-   module RPC_context : sig
-@@ -12175,7 +12220,7 @@ val make_opt_call3 :
-   'i ->
-   'o option shell_tzresult Lwt.t
+   module Updater : sig
+@@ -12116,7 +12161,7 @@ end
+     not complete until [init] in invoked. *)
+ val activate : Context.t -> Protocol_hash.t -> Context.t Lwt.t
  end
 -# 134 "v17.in.ml"
 +# 136 "v17.in.ml"
  
  
-   module Context_binary : sig
-@@ -12218,7 +12263,7 @@ module Tree :
- 
- val make_empty_context : ?root:string -> unit -> t
+   module RPC_context : sig
+@@ -12270,7 +12315,7 @@ val make_opt_call3 :
+   'i ->
+   'o option shell_tzresult Lwt.t
  end
 -# 136 "v17.in.ml"
 +# 138 "v17.in.ml"
  
  
-   module Plonk : sig
-@@ -12337,7 +12382,7 @@ val scalar_array_encoding : scalar array Data_encoding.t
-     on the given [inputs] according to the [public_parameters]. *)
- val verify : public_parameters -> verifier_inputs -> proof -> bool
+   module Context_binary : sig
+@@ -12313,7 +12358,7 @@ module Tree :
+ 
+ val make_empty_context : ?root:string -> unit -> t
  end
 -# 138 "v17.in.ml"
 +# 140 "v17.in.ml"
  
  
-   module Dal : sig
-@@ -12492,7 +12537,7 @@ val share_is_trap :
-   traps_fraction:Q.t ->
-   (bool, [> `Decoding_error]) Result.t
+   module Plonk : sig
+@@ -12432,7 +12477,7 @@ val scalar_array_encoding : scalar array Data_encoding.t
+     on the given [inputs] according to the [public_parameters]. *)
+ val verify : public_parameters -> verifier_inputs -> proof -> bool
  end
 -# 140 "v17.in.ml"
 +# 142 "v17.in.ml"
  
  
-   module Skip_list : sig
-@@ -12724,7 +12769,7 @@ module Make (_ : sig
-   val basis : int
- end) : S
+   module Dal : sig
+@@ -12587,7 +12632,7 @@ val share_is_trap :
+   traps_fraction:Q.t ->
+   (bool, [> `Decoding_error]) Result.t
  end
 -# 142 "v17.in.ml"
 +# 144 "v17.in.ml"
  
  
-   module Smart_rollup : sig
-@@ -12781,7 +12826,7 @@ module Inbox_hash : S.HASH
- (** Smart rollup merkelized payload hashes' hash *)
- module Merkelized_payload_hashes_hash : S.HASH
+   module Skip_list : sig
+@@ -12819,7 +12864,7 @@ module Make (_ : sig
+   val basis : int
+ end) : S
  end
 -# 144 "v17.in.ml"
 +# 146 "v17.in.ml"
  
  
-   module Wasm_2_0_0 : sig
-@@ -12881,7 +12926,7 @@ end
- 
- module Wasm_pvm_machine : WASM_PVM_MACHINE
+   module Smart_rollup : sig
+@@ -12876,7 +12921,7 @@ module Inbox_hash : S.HASH
+ (** Smart rollup merkelized payload hashes' hash *)
+ module Merkelized_payload_hashes_hash : S.HASH
  end
 -# 146 "v17.in.ml"
 +# 148 "v17.in.ml"
  
  
-   module Riscv : sig
-@@ -12944,6 +12989,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
- 
- val get_current_level : state -> int32 option Lwt.t
+   module Wasm_2_0_0 : sig
+@@ -12989,7 +13034,7 @@ val wasm_pvm_machine :
+       and type state = wasm_pvm_machine_state
+       and type proof = wasm_pvm_machine_proof)
  end
 -# 148 "v17.in.ml"
 +# 150 "v17.in.ml"
+ 
+ 
+   module Riscv : sig
+@@ -13052,6 +13097,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
+ 
+ val get_current_level : state -> int32 option Lwt.t
+ end
+-# 150 "v17.in.ml"
++# 152 "v17.in.ml"
  
  end
 diff --git a/src/lib_protocol_environment/sigs/v17/profiler.mli b/src/lib_protocol_environment/sigs/v17/profiler.mli
@@ -315,10 +315,10 @@ index 0000000000..efbc52c38a
 +
 +val mark : verbosity -> ids -> unit
 diff --git a/src/proto_alpha/lib_protocol/apply.ml b/src/proto_alpha/lib_protocol/apply.ml
-index 368c935741..2290a4ad56 100644
+index f07786d13e..d82ddfa3a1 100644
 --- a/src/proto_alpha/lib_protocol/apply.ml
 +++ b/src/proto_alpha/lib_protocol/apply.ml
-@@ -2586,7 +2586,11 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
+@@ -2639,7 +2639,11 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
      ~source ~operation contents_list =
    let open Lwt_result_syntax in
    let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
@@ -331,7 +331,7 @@ index 368c935741..2290a4ad56 100644
    let gas_cost_for_sig_check =
      let algo =
        Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
-@@ -2865,11 +2869,12 @@ let may_start_new_cycle ctxt =
+@@ -2908,11 +2912,12 @@ let may_start_new_cycle ctxt =
    match Level.dawn_of_a_new_cycle ctxt with
    | None -> return (ctxt, [], [])
    | Some last_cycle ->
@@ -661,10 +661,10 @@ index d7c5e71d6e..0dc4d4e1f7 100644
    let ctxt =
      (* Store the resulting map in the context as [allowed_consensus]. *)
 diff --git a/src/proto_alpha/lib_protocol/raw_context.ml b/src/proto_alpha/lib_protocol/raw_context.ml
-index 36ec3324e3..92e533033c 100644
+index 0a37a5a881..c8317333fa 100644
 --- a/src/proto_alpha/lib_protocol/raw_context.ml
 +++ b/src/proto_alpha/lib_protocol/raw_context.ml
-@@ -1660,12 +1660,12 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
+@@ -1673,12 +1673,12 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
      (* End of alpha predecessor stitching. Comment used for automatic snapshot *)
    in
    let+ ctxt =
@@ -805,5 +805,5 @@ index e48748c928..8b9a693b5d 100644
  let parse_view ~elab_conf ctxt ty view =
    parse_view ~unparse_code_rec ~elab_conf ctxt ty view
 -- 
-2.53.0
+2.50.1 (Apple Git-155)
 
