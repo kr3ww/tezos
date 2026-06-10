@@ -12,7 +12,11 @@
 //! - [`decode_from_rows`] — recovers original data from Z rows
 //! - [`NttPlan`] — reusable SIMD NTT plan backed by concrete-ntt
 
-pub use backend::*;
+// Vendored field closure. Upstream this was `pub use backend::*`; the leanVM
+// `backend` crate is not vendored — only the field types ZODA uses are
+// (`KoalaBear`, `QuinticExtensionFieldKB`, and the field traits).
+pub use mt_field::*;
+pub use mt_koala_bear::*;
 #[allow(unused_imports)]
 use rayon::prelude::*;
 

@@ -1,19 +1,15 @@
 [package]
-name = "zoda-bench"
+name = "zoda"
 version = "0.1.0"
 edition = "2024"
 
-[[bin]]
-name = "zoda-bench"
-path = "src/main.rs"
+[lib]
+name = "zoda"
+path = "src/lib.rs"
 
 [dependencies]
-# leanVM backend for KoalaBear field types only
-backend = { path = "../leanvm/crates/backend" }
+mt-koala-bear = { path = "../koala-bear", package = "mt-koala-bear" }
+mt-field = { path = "../field", package = "mt-field" }
 blake3 = "1"
 concrete-ntt = "0.2.0"
 rayon = "1.11"
-serde_json = "1.0"
-
-[profile.release]
-lto = "thin"
