@@ -447,6 +447,13 @@ font-weight: 600; font-size: 0.85em; white-space: nowrap;
 }
 .badge.pending { background: var(--warn-soft); color: var(--warn); }
 
+a.btn {
+display: inline-block; padding: 0.5em 1em; border-radius: 8px;
+border: 1.5px solid var(--accent); color: var(--accent);
+font-weight: 600; text-decoration: none;
+}
+a.btn:hover { background: var(--accent); color: var(--surface); }
+
 
 .reading-time {
 display: inline-block;
@@ -652,6 +659,8 @@ code</p>
 <nav id="TOC" role="doc-toc">
 <ul>
 <li><a href="#proof-status-at-a-glance" id="toc-proof-status-at-a-glance">Proof status at a glance</a></li>
+<li><a href="#design-invariants-discovered-by-proof" id="toc-design-invariants-discovered-by-proof">Design invariants,
+discovered by proof</a></li>
 <li><a href="#scope-and-verification-target" id="toc-scope-and-verification-target">1. Scope and verification
 target</a></li>
 <li><a href="#tiered-verification-strategy" id="toc-tiered-verification-strategy">2. Tiered verification
@@ -691,13 +700,22 @@ when referring to code identifiers and NAC for the feature-level
 properties.</p>
 </blockquote>
 <h2 id="proof-status-at-a-glance">Proof status at a glance</h2>
-<p>As of <strong>2026-06-10</strong>, M0 and the M1 core are
-machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no admits, no
-<code>#[trusted]</code></strong>; 74 proof files total). Code &amp;
-README: <a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv"><code>tezos/tezos@francoisthire/nac-fv</code>
-→ <code>contrib/nac-fv/</code></a> — per-spike fidelity ledgers in each
-<code>SPIKE-FINDINGS.md</code>. Each proven property below carries its
-machine-checked contract in a collapsible block.</p>
+<p>As of <strong>2026-06-10</strong>, M0, M1 and M2 (incl. J-COMPOSE)
+are machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no
+admits, no <code>#[trusted]</code></strong>; 98 proof files across 4
+spikes).</p>
+<p><strong>This page is self-contained</strong>: proof status (table
+below), the <a href="#design-invariants-discovered-by-proof">design
+invariants</a> the proofs surfaced, the full specification (§ 4) with
+every proven Pearlite contract verbatim in collapsible blocks, and the
+assumptions (§ 7). The repository exists to <strong>validate</strong>:
+clone the branch and run <code>cargo creusot</code> in each spike
+(<code>Proved (N) ✔</code>, ~1–2 min each). Process rules:
+<code>contrib/nac-fv/METHODOLOGY.md</code>.</p>
+<p>
+<a class="btn" href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv">⚙
+Validate — tezos/tezos @ francoisthire/nac-fv</a>
+</p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -795,10 +813,161 @@ theorems)</td>
 </tr>
 </tbody>
 </table>
-<p><em>Routing: status only → the table above. Reviewing the contracts →
-the <a href="#abstract-state-model">state model</a> then <a href="#the-specification">§ 4</a> (each proven property carries its
-machine-checked contract in a collapsible block). Resuming work → the
+<p><em>Routing: status only → the table above. The design’s load-bearing
+facts → <a href="#design-invariants-discovered-by-proof">invariants</a>.
+Reviewing the contracts → the <a href="#abstract-state-model">state
+model</a> then <a href="#the-specification">§ 4</a>. Resuming work → the
 dated callouts in <a href="#verification-plan">§ 6</a> and the <a href="#open-questions">open questions</a>.</em></p>
+<h2 id="design-invariants-discovered-by-proof">Design invariants,
+discovered by proof</h2>
+<p>The most valuable output of the campaign so far is not the checkmarks
+but the <strong>invariants the proofs forced into writing</strong> —
+properties the kernel relies on that were stated nowhere. Each entry:
+what it says, where it is machine-checked, what breaks without it, where
+prod relies on it. (Capture rules:
+<code>contrib/nac-fv/METHODOLOGY.md</code> § 2.)</p>
+<h4 id="inv-frame-capital">I-1 — The frame capital</h4>
+<blockquote>
+<p>Inside an open EVM frame (watermark <code>wm</code>, entry value
+<code>v</code> of the snapshot path): <strong>either nothing has been
+snapshotted in this frame’s era and the live value still <em>is</em>
+<code>v</code>, or the watermark snapshot holds <code>v</code>.</strong>
+<code>revert_frame</code> restores <code>v</code> from either
+branch.</p>
+</blockquote>
+<p>This is the journal design’s central correctness argument, previously
+implicit. <em>Machine-checked:</em> <code>frame_capital</code>
+predicate, preserved by every journal operation; carries
+<code>theorem_jcompose_frame_revert</code> (bracketing at arbitrary
+nesting depth). <em>Without it:</em> no statement of why “restore the
+watermark snapshot” equals “restore the frame-entry state”.
+<em>Prod:</em> <code>michelson_journal.rs</code> (whole checkpoint
+machinery) — candidate for an upstream code comment.</p>
+<h4 id="inv-drain-rule">I-2 — Commit’s asymmetric drain rule funds the
+parent’s capital</h4>
+<blockquote>
+<p><code>commit_frame</code> keeps the snapshot <strong>at</strong> the
+watermark (drains only above it) when a parent frame exists. This is
+<strong>not</strong> an optimization: when the parent’s first snapshot
+was taken by a <em>committed inner frame</em>, that kept slot
+<strong>is</strong> the parent’s restoration capital.</p>
+</blockquote>
+<p><em>Machine-checked:</em> the <code>wm</code> vs <code>wm+1</code>
+drain rule is in <code>commit_frame</code>’s contract; the funding role
+is exercised by the J-COMPOSE induction (outer frame with no own CRAC +
+committed inner frame). <em>Without it:</em> the outer revert would have
+nothing to restore in that case — silent loss of EVM-revert atomicity.
+<em>Prod:</em> <code>michelson_journal.rs:373-377</code> (“leaves the
+snapshot at watermark for the parent’s potential revert” — the comment
+says <em>what</em>; the proof shows it is exactly load-bearing).</p>
+<h4 id="inv-crac-only-writes">I-3 — Michelson state is written only
+inside CRAC pairs</h4>
+<blockquote>
+<p>The first CRAC of a frame era snapshots the frame-entry value
+<strong>only because</strong> nothing writes the Michelson world state
+between a frame’s opening and its first CRAC (EVM writes live in the
+separate EVM journal).</p>
+</blockquote>
+<p>A cross-component assumption stated nowhere in prod.
+<em>Machine-checked:</em> baked into the J-COMPOSE trace alphabet
+(writes occur only via <code>run_crac</code>); the capital invariant is
+its beneficiary. <em>Without it:</em> the capital is wrong from birth
+and frame revert restores a stale value. <em>Prod:</em> implicit in the
+runtime split (<code>revm</code> journal vs
+<code>tezosx-journal</code>).</p>
+<h4 id="inv-path-constancy">I-4 — Snapshot-path constancy per frame era
+(assumption A7)</h4>
+<blockquote>
+<p>Every <code>journal.michelson.checkpoint</code> within one frame era
+targets the <strong>same</strong> subtree. Held today by construction —
+the unique prod call site uses the single <code>TEZ_TEZ_ACCOUNTS</code>
+root.</p>
+</blockquote>
+<p><em>Machine-checked counterfactual:</em>
+<code>theorem_multi_path_revert_gap</code> — two committed CRACs on
+<strong>different</strong> subtrees in one frame ⟹ frame revert restores
+the first and <strong>silently keeps the second’s writes</strong> (its
+snapshot is deleted unrestored). <em>Prod:</em>
+<code>tezosx-tezos-runtime/src/ lib.rs:617,1007</code>,
+<code>view.rs:178</code>; companion of battle-test
+<strong>H-0122</strong> (refuted: all account state lives under the one
+root). Any future second snapshot root within a frame breaks EVM-revert
+atomicity exactly like this.</p>
+<h4 id="inv-receipt-tags">I-5 — Receipt-tag discipline: distinctness is
+the load-bearing half</h4>
+<blockquote>
+<p><code>pending</code>/<code>failed</code> are push-ordered (sorted);
+<strong><code>backtracked</code> is not</strong> — nested reverts
+migrate receipt groups out of order. What the drain relies on is that
+all tags are <strong>pairwise distinct</strong>, making its
+<code>sort_by_key(seq)</code> deterministic.</p>
+</blockquote>
+<p>This <em>corrected</em> the spec’s original INV-J2 (“strictly
+increasing within each list” — false for <code>backtracked</code>).
+<em>Machine-checked:</em> <code>inv_j</code> (distinctness + cross-list
+disjointness preserved everywhere). <em>Validated downstream:</em>
+<code>kernel/src/apply.rs:341-385</code> concatenates the three lists
+and sorts by seq — bucket order is never trusted. <em>Without
+distinctness:</em> nondeterministic receipt order in merged
+operations.</p>
+<h4 id="inv-discipline">I-6 — Frame-stack discipline: implicit in prod,
+proof-discharged in the model</h4>
+<blockquote>
+<p><code>checkpoint_commit</code>/<code>checkpoint_revert</code>
+preserve the journal invariant only if the index does not undercut the
+newest external watermark; and an unbalanced <code>revert_frame</code>
+(empty stack — battle-test <strong>H-0189</strong>) silently wipes every
+pending receipt and rolls the world to snapshot 0.</p>
+</blockquote>
+<p><em>Machine-checked:</em> explicit <code>requires</code> on the pair,
+<strong>discharged by proof</strong> inside the J-COMPOSE harness
+(well-nested traces satisfy it structurally — what remains assumed is
+only REVM’s frame balance, <code>revm/src/journal.rs:319-348</code>);
+H-0189’s blast radius is
+<code>theorem_h0189_unbalanced_revert_wipes</code>. <em>Prod:</em> the
+comment “Called by Michelson CRAC logic”
+(<code>michelson_journal.rs:467,486</code>) and the lexically paired
+single call site (<code>tezos_execution/src/lib.rs:958-1023</code>).</p>
+<h4 id="inv-trunc-div">I-7 — Value crossing: digit truncation
+<strong>is</strong> Euclidean division</h4>
+<blockquote>
+<p>Parsing a TEZ decimal at 6 decimals that was formatted at 18 yields
+exactly <code>⌊w/10¹²⌋</code> — truncation of the digit string and
+division of the value are the same operation. Floor, never ceiling: dust
+is destroyed, never minted.</p>
+</blockquote>
+<p><em>Machine-checked:</em> <code>lemma_trunc_is_div</code> →
+<code>lemma_den_scale</code> →
+<code>theorem_no_mint_to_mutez_exact</code> (prod wrappers, u64 cap
+included). <em>Prod:</em> ADR L2-1004, <code>headers.rs:218-224</code>;
+battle-test H-0014.</p>
+<h4 id="inv-grammar">I-8 — The amount grammar is consensus-relevant and
+two-sided</h4>
+<blockquote>
+<p><code>parse_tez_amount</code> accepts <strong>exactly</strong> the
+parseable strings and returns <strong>exactly</strong> the denotation —
+both directions are machine obligations. The <code>X-Tezos-Amount</code>
+header crosses runtimes, so any unilateral parser lenience (sign,
+whitespace, exponent, second dot) <em>or</em> new strictness is a
+consensus hazard, not a UX choice.</p>
+</blockquote>
+<p><em>Machine-checked:</em> the two-sided iff on
+<code>parse_tez_amount</code> (the <code>Some ⟹ parseable</code> half
+was added by the 2026-06-10 fidelity audit — the first version was
+one-sided). <em>Prod:</em> <code>headers.rs:182-247</code>.</p>
+<h4 id="inv-classification">I-9 — Error classification reads the
+variant, never the message</h4>
+<blockquote>
+<p>The gateways map errors to HTTP 4xx (catchable operation revert) vs
+5xx (whole-block abort) from the <strong>error variant alone</strong>. A
+user-triggerable path that produces a 5xx-classified variant is a
+block-abort DoS (battle-test F-0120/F-0200 class).</p>
+</blockquote>
+<p><em>Machine-checked:</em> NAC-DEPTH’s second iff
+(<code>check_crac_depth</code> errors are exactly
+<code>BadRequest</code>); the general obligation (NAC-GAS-2, every
+user-influenced <code>serve</code> path) is pending M2-remainder.
+<em>Prod:</em> <code>headers.rs:98-107</code>.</p>
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X

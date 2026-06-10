@@ -14,6 +14,11 @@ collapsible blocks):**
 [`nac-creusot-spec.html`](./nac-creusot-spec.html) — a self-contained HTML
 page, open it in a browser.
 
+**Process rules** (dashboard-first, invariant capture, fidelity
+discipline): [`METHODOLOGY.md`](./METHODOLOGY.md). The page's
+[Design invariants](./nac-creusot-spec.html) section is where
+proof-discovered, previously-unwritten kernel invariants are persisted.
+
 **Code on GitLab:**
 [`tezos/tezos@francoisthire/nac-fv` → `contrib/nac-fv/`](https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv)
 
