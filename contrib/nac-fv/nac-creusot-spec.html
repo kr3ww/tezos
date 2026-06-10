@@ -877,11 +877,13 @@ test</td>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge target">Target</span> 🐛🔗 — <strong>the cap leaf
-is proved</strong> iff-tight + only-<code>BadRequest</code>, but the
-reentrancy-bounding <em>guarantee</em> is <strong>violated in
-prod</strong> (H-0197/F-0130: no unified cross-runtime counter;
-H-0171/H-1315/H-1467 cluster) and enforcement is mediation</td>
+<td><span class="badge partial">Partial</span> 🔗 — <strong>the cap leaf
+is proved</strong> iff-tight + only-<code>BadRequest</code>; the
+all-crossings-enforce <em>mediation</em> is by code review,
+<strong>confirmed satisfied at <code>968266fcd8</code></strong> (unified
+<code>X-Tezos-CRAC-Depth</code>, <code>inbound+1</code> on all 4 gateway
+paths, checked on both runtimes). H-0197/F-0130 (no unified counter)
+were <strong>older builds</strong> — re-verified 2026-06-10</td>
 </tr>
 <tr>
 <td><strong>▸ Journal &amp; atomicity (the core)</strong></td>
@@ -1998,18 +2000,27 @@ between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
 <p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
-(<code>lib.rs:45</code>). <span class="badge target">Target</span> 🐛🔗
-<em>(leaf proved; the reentrancy guarantee is prod-violated +
-mediation)</em> — <strong>what is proved:</strong> both clauses of
+(<code>lib.rs:45</code>). <span class="badge partial">Partial</span> 🔗
+<em>(leaf proved; mediation confirmed by review at the pinned
+commit)</em> — <strong>what is proved:</strong> both clauses of
 <code>check_crac_depth</code>, as iffs (the cap is tight; the only error
 is the catchable <code>BadRequest</code>). <strong>What it rests
 on:</strong> that <em>every</em> cross-runtime crossing increments and
-checks the depth header — a mediation claim with <strong>confirmed
-counterexamples</strong>: H-0197/F-0130 (no unified cross-runtime
-counter; an alternating EVM↔︎Michelson chain may not count against EVM’s
-1024 frame limit), and the H-0171/H-1315/H-1467 cluster. So the <em>cap
-arithmetic</em> is proved; the <em>reentrancy-bounding guarantee</em> is
-not. The second clause is the one with teeth:</p>
+checks the depth header. <strong>Re-verified by code review at
+<code>968266fcd8</code> (2026-06-10):</strong> the unified
+<code>X-Tezos-CRAC-Depth</code> counter is stamped
+<code>inbound + 1</code> (<code>runtime_gateway.rs:403</code>,
+<code>saturating_add</code>) on <strong>all four</strong> gateway paths
+(<code>:521/601/693/813</code>) and checked on <strong>both</strong>
+runtimes (<code>tezos/ethereum headers.rs</code>). So the mediation is
+<em>satisfied</em> at this commit — H-0197/F-0130 (“no unified
+cross-runtime counter”) were on <strong>older builds</strong>
+(<code>c08c264f</code>/<code>52e5cf5a12</code>, before the header
+existed) and do <strong>not</strong> apply here. <strong>Distinct
+residual</strong> (not this property): whether the catchable cap fires
+<em>before</em> a WASM-stack overflow / gas exhaustion at a lower depth
+(the F-0001 / H-1475 stack-safety class) — a separate concern. The
+second clause is the one with teeth:</p>
 <details>
 <summary>
 <code>check_crac_depth</code> — proven contract

@@ -35,9 +35,18 @@ mediation claim a per-function proof cannot reach, and it has **confirmed
 counterexamples** in the battle-test: H-0197/F-0130 (no unified
 cross-runtime depth counter — an alternating EVM↔Michelson chain can
 exceed the same-runtime 1024 frame reach), plus H-0171/H-1315/H-1467.
-Reason category: 🔗 mediation (with confirmed prod violation). The leaf
-proof stands; the guarantee is Partial. Dashboard re-badged accordingly
-2026-06-10.
+Reason category: 🔗 mediation. **Re-verified 2026-06-10 at the pinned
+commit 968266fcd8** (prompted by "is master still affected?"): the unified
+`X-Tezos-CRAC-Depth` counter EXISTS and is enforced — stamped `inbound+1`
+on all 4 gateway paths (`runtime_gateway.rs:403,521,601,693,813`,
+`saturating_add`), checked on both runtimes (`tezos/ethereum headers.rs`).
+So the mediation is *satisfied by code review* at this commit; H-0197/F-0130
+("no unified counter") were on OLDER builds (c08c264f/52e5cf5a12) before
+the header existed. Correct badge = **Partial 🔗** (leaf proved + mediation
+review-confirmed), NOT Target. A brief Target mis-badge (2026-06-10, from
+trusting the stale finding status) was corrected after re-checking the
+build. Distinct residual: cap-fires-before-stack-overflow (F-0001/H-1475
+class) — a separate property.
 
 ### NAC-GAS-2 (model level, 2026-06-10)
 
