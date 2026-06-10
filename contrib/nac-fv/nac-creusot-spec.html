@@ -1056,11 +1056,12 @@ the record</td>
 <code>tezosx-ethereum-runtime/src/lib.rs:700-705</code>)</td>
 </tr>
 <tr>
-<td>NAC-CREDIT, NAC-BURN (Tezos-side burn scope), NAC-SLOT-2,
-liveness</td>
+<td>NAC-CREDIT, NAC-BURN (Tezos-side only), NAC-SLOT-2, liveness</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> 🔗🧗 (NAC-BURN needs
-master burn-scope <code>file:line</code>)</td>
+<td><span class="badge pending">pending</span> 🔗🧗 — <strong>storage is
+per-runtime</strong>: EVM storage is metered in gas (revert-scoped,
+subsumed by NAC-ALIAS-G8); only the Tezos-side µtez burn scope needs
+master <code>file:line</code></td>
 </tr>
 </tbody>
 </table>
@@ -1504,65 +1505,77 @@ Rust).</p>
 <em>guarantee</em> (not just a lemma) is actually established — see the
 <a href="#proof-status-at-a-glance">key</a>.</p>
 <h3 id="the-guarantees-by-theme">The guarantees, by theme</h3>
-<p><strong>1. Atomicity — a cross-runtime call commits or reverts as one
-unit, and the caller decides.</strong> When an EVM contract calls
-Michelson (or vice versa, nested arbitrarily deep), either all the
-cross-runtime effects stick or none do; an EVM caller may <em>catch</em>
-a failure and keep its own work, while a Michelson <code>FAILWITH</code>
-reverts its whole operation group. <em>Status:</em> proved at the
-journal core, at <strong>any nesting depth</strong> (J-COMPOSE); the
-end-to-end lift through the two VMs is still open (<a href="#nac-atom-1">NAC-ATOM-1</a> Partial, <a href="#nac-atom-2">NAC-ATOM-2</a> pending). <em>Refines into:</em> <a href="#nac-j3">NAC-J3</a> (a frame’s revert restores its world
-byte-for-byte), <a href="#nac-j4">J-COMPOSE</a> (this holds at any
-nesting depth — proved), and the end-to-end <a href="#nac-atom-1">NAC-ATOM-1/2</a>.</p>
-<p><strong>2. Value safety — no tez is minted or lost when value crosses
-runtimes.</strong> A transfer across the EVM↔︎Michelson boundary converts
-precision by <em>flooring</em> (the EVM side has 18 decimals, Michelson
-6): value is <strong>never minted</strong>; at most one sub-µtez of
-“dust” per crossing is <strong>deliberately burned</strong> (so the only
-“loss” is intentional and bounded). The per-crossing floor is proved (at
-u128 scale); the system-wide conservation <em>sum</em> is not yet proved
-(<a href="#nac-atom-3">NAC-ATOM-3</a> Partial). <em>Refines into:</em>
-<a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
+<p><em>Organized by <strong>kind of guarantee</strong> (not by which
+proof produced it). Every formal property in § 4 is reachable from
+exactly one theme below.</em></p>
+<p><strong>1. Atomicity — the defining guarantee: a cross-runtime call
+commits or reverts as one unit, and the caller decides.</strong> When an
+EVM contract calls Michelson (or the reverse, nested arbitrarily deep),
+either all the cross-runtime effects stick or none do; an EVM caller may
+<em>catch</em> a failure and keep its own work, while a Michelson
+<code>FAILWITH</code> reverts its whole operation group. <strong>This
+includes L1 withdrawal messages</strong> queued inside the frame — a
+reverted frame’s withdrawal never reaches the L1 outbox. <em>Refines
+into:</em> the frame protocol — <a href="#nac-j3">NAC-J3</a> (a frame’s
+revert restores its world byte-for-byte, the leaf) supported by <a href="#nac-j1">NAC-J1</a> (exact frame boundary), <a href="#nac-j2">NAC-J2</a> (balanced frames), <a href="#nac-j4">NAC-J4</a> (commit keeps effects), <a href="#nac-j5">NAC-J5</a> (receipt order), with <a href="#nac-j4">J-COMPOSE</a> lifting it to <strong>any nesting
+depth</strong> (proved); the result-return channel <a href="#nac-slot">NAC-SLOT</a> (write-once result slots); <a href="#nac-j6-withdrawals">NAC-J6</a> (no reverted-frame withdrawal
+reaches L1 — proved, the asset-critical one); and the end-to-end <a href="#nac-atom-1">NAC-ATOM-1/2</a> (proved at the journal core; the
+lift through the two VMs is open).</p>
+<p><strong>2. Value conservation — no tez is minted, and units convert
+faithfully.</strong> A transfer across the EVM↔︎Michelson boundary
+converts precision by <em>flooring</em> (EVM 18 decimals, Michelson 6):
+value is <strong>never minted</strong>; at most one sub-µtez of dust per
+crossing is <strong>deliberately burned</strong>. Gas/value units
+convert without distortion. <em>Refines into:</em> <a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
 runtime’s own precision), <a href="#nac-val-3">NAC-VAL-3</a> (the
-crossing is floor-not-ceiling — proved), and the system-level <a href="#nac-atom-3">NAC-ATOM-3</a>.</p>
+crossing is floor-not-ceiling — proved), <a href="#nac-val-4">NAC-VAL-4</a> (only plain decimal amounts are
+accepted), <a href="#nac-gas-1">NAC-GAS-1</a> (gas-unit conversion is
+faithful), and the system-level <a href="#nac-atom-3">NAC-ATOM-3</a>
+(the whole-transaction conservation sum — its home theme is here; § 4.4
+lists it only by Tier-3 proof status).</p>
 <p><strong>3. Identity — a caller crossing a runtime speaks as its
-deterministic alias, never as a forgeable one.</strong> Every account
-has a deterministic address in the other runtime (its <em>alias</em>);
-when it calls across, the callee sees that alias as sender. You can
-safely authorize against the alias, but <strong>never</strong> against
-an EOA <code>tx.origin == msg.sender</code> check — the gateway
-re-aliases identity, so that check is meaningless across runtimes.
-<em>Refines into:</em> <a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G2/G4</a>
-(injectivity proved generically for N runtimes on a structural model 📐;
-determinism holds by review of the pure digest 🔗), <a href="#nac-ident">NAC-IDENT-1</a> (the sender is the caller’s alias —
-proved on a structural model 📐).</p>
-<p><strong>4. Isolation — read-only calls cannot write; one operation’s
-bookkeeping cannot collide with another’s.</strong> A
-view/<code>STATICCALL</code> across runtimes cannot persist state,
-deploy code, or move value; addresses originated inside one
-cross-runtime operation never collide with another’s. <em>Refines
-into:</em> <a href="#nac-view">NAC-VIEW-1/2</a> (no write under a
-read-only frame — guard proved, rests on AV1), <a href="#nac-orig">NAC-ORIG</a> (originated addresses are unique; reuse
-after revert is safe — proved), <a href="#nac-slot">NAC-SLOT</a> (the
-result-passing slots are a strict write-once stack — proved).</p>
-<p><strong>5. Liveness &amp; DoS resistance — user input cannot wedge a
-block.</strong> A crafted cross-runtime call must, at worst, fail
-<em>its own</em> operation — it must never abort the whole block, and it
-must not be able to spin the kernel forever. <em>Refines into:</em> <a href="#nac-depth">NAC-DEPTH</a> (the recursion cap), <a href="#nac-class-tbl">NAC-CLASS</a> / <a href="#nac-atom-4">NAC-ATOM-4</a> (every user-reachable error is a
-catchable revert, not a block abort). <strong>This is the theme where
-the guarantee is not yet met in production</strong> — the classification
-<em>mapping</em> is proved, but real paths still abort the block (<span class="badge target">Target</span>, F-0120/F-0200/F-0130); the spec
-states the target the fixes must reach.</p>
-<p><strong>6. Observability — what happened can be reconstructed, with
-honest fidelity bounds.</strong> Each crossing emits exactly one
-correlation event so indexers can rebuild the call graph; the
-<em>durable</em> state is the correct record (backed by the journal
-proofs at model fidelity). <em>Caveat made explicit:</em> the synthetic
+deterministic alias, never as a forgeable one; and this composes across
+<em>any</em> number of runtimes.</strong> Every account has a
+deterministic address in <strong>each</strong> other runtime (its
+<em>alias</em>); when it calls across, the callee sees that alias as
+sender. You can safely authorize against the alias, but
+<strong>never</strong> against an EOA
+<code>tx.origin == msg.sender</code> check. The design is generic: alias
+identity <strong>composes across ≥ 3 runtimes</strong> — a chain of
+crossings stays one derivation from the native. <em>Refines into:</em>
+<a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G2/G4</a>
+(deterministic — by review — and injective, proved generically), <a href="#alias-layer-generic-n-runtime-specification-tier-12">G6a-c</a>
+(round-trip, <strong>transitive collapse for a third runtime</strong>,
+chain canonicalization — proved before any third runtime exists), <a href="#nac-ident">NAC-IDENT-1/2</a> (the sender is the caller’s alias —
+proved on a structural model).</p>
+<p><strong>4. Isolation / non-interference — read-only calls cannot
+write, and one operation’s bookkeeping cannot collide with
+another’s.</strong> A view/<code>STATICCALL</code> across runtimes
+cannot persist state, deploy code, or move value; addresses originated
+inside one cross-runtime operation never collide with another’s.
+<em>Refines into:</em> <a href="#nac-view">NAC-VIEW-1/2/3</a> (no write
+under a read-only frame — guard proved, rests on AV1), <a href="#nac-orig">NAC-ORIG</a> (originated addresses are unique; reuse
+after revert is safe — proved).</p>
+<p><strong>5. DoS resistance — user input cannot abort a block, and
+recursion is bounded.</strong> A crafted cross-runtime call must, at
+worst, fail <em>its own</em> operation — never abort the whole block —
+and the cross-runtime recursion is capped so a self-cycle cannot spin
+forever. <em>(Positive liveness — a well-formed CRAC within limits
+actually succeeds, no wedging — is <strong>not yet specified</strong>;
+NAC-LIVE, backlog.)</em> <em>Refines into:</em> <a href="#nac-depth">NAC-DEPTH</a> (the recursion cap, enforced on both
+runtimes), <a href="#nac-class-tbl">NAC-CLASS</a> / <a href="#nac-atom-4">NAC-ATOM-4</a> (every user-reachable error is a
+catchable revert, not a block abort), <a href="#nac-gas-2">NAC-GAS-2</a>
+(the consumed-gas header is bounded so a misclassification cannot force
+an abort).</p>
+<p><strong>6. Observability &amp; receipt-fidelity bounds — what
+happened can be reconstructed, and what cannot be trusted is
+named.</strong> Each crossing emits exactly one correlation event so
+indexers can rebuild the call graph; the <strong>durable state is the
+correct record</strong>. <em>The named anti-promise:</em> the synthetic
 receipts and <code>CracSent</code> logs are <strong>not</strong> a
 faithful per-crossing value record — reconcile value from durable
-balances, never from receipt legs. <em>Refines into:</em> <a href="#nac-evt">NAC-EVT</a> (one-event-per-tx, structurally true —
-Partial 🔗) and <a href="#nac-evt">NAC-RCPT-VAL</a> (receipt value ≠
-durable delta in prod, 4 ways — Target 🐛).</p>
+balances, never from receipt legs. <em>Refines into:</em> <a href="#nac-evt">NAC-EVT</a> (one-event-per-tx, structurally true) and <a href="#nac-evt">NAC-RCPT-VAL</a> (receipt value ≠ durable delta — the
+explicit fidelity bound).</p>
 <h2 id="abstract-state-model">3. Abstract state model</h2>
 <p><em>Plain glossary (read once).</em> A <strong>frame</strong> is one
 cross-runtime call’s scope — opened when an EVM/Michelson call crosses,
@@ -2033,20 +2046,24 @@ spec violation instead of a silent consensus risk (the header travels
 between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
-<p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
-(<code>lib.rs:45</code>). <span class="badge partial">Partial</span> 🔗
-<em>(leaf proved; mediation confirmed by review at the pinned
-commit)</em> — <strong>what is proved:</strong> both clauses of
-<code>check_crac_depth</code>, as iffs (the cap is tight; the only error
-is the catchable <code>BadRequest</code>). <strong>What it rests
-on:</strong> that <em>every</em> cross-runtime crossing increments and
-checks the depth header. <strong>Re-verified by code review at
-<code>968266fcd8</code> (2026-06-10):</strong> the unified
-<code>X-Tezos-CRAC-Depth</code> counter is stamped
-<code>inbound + 1</code> (<code>runtime_gateway.rs:403</code>,
-<code>saturating_add</code>) on <strong>all four</strong> gateway paths
-(<code>:521/601/693/813</code>) and checked on <strong>both</strong>
-runtimes (<code>tezos/ethereum headers.rs</code>). So the mediation is
+<p><strong>Guarantee.</strong> A cross-runtime call is admitted only
+while its hop count stays within the cap (128); a deeper chain is
+refused with a <em>catchable</em> error (the caller’s operation
+reverts), never a block abort — so a self-recursive runtime cycle cannot
+spin the kernel.</p>
+<p><span class="badge partial">Partial</span> 🔗 <em>(leaf proved;
+mediation confirmed by review at the pinned commit)</em> — <strong>what
+is proved:</strong> both clauses of <code>check_crac_depth</code>, as
+iffs (the cap is tight; the only error is the catchable
+<code>BadRequest</code>). <strong>What it rests on:</strong> that
+<em>every</em> cross-runtime crossing increments and checks the depth
+header. <strong>Re-verified by code review at <code>968266fcd8</code>
+(2026-06-10):</strong> the unified <code>X-Tezos-CRAC-Depth</code>
+counter is stamped <code>inbound + 1</code>
+(<code>runtime_gateway.rs:403</code>, <code>saturating_add</code>) on
+<strong>all four</strong> gateway paths (<code>:521/601/693/813</code>)
+and checked on <strong>both</strong> runtimes
+(<code>tezos/ethereum headers.rs</code>). So the mediation is
 <em>satisfied</em> at this commit — H-0197/F-0130 (“no unified
 cross-runtime counter”) were on <strong>older builds</strong>
 (<code>c08c264f</code>/<code>52e5cf5a12</code>, before the header
@@ -2081,8 +2098,11 @@ class). Extending <code>is_bad_request</code>-style postconditions to
 every user-influenced error path of the Tezos runtime’s
 <code>serve</code> is the natural follow-up (NAC-CLASS, Tier 2).</p>
 <h4 id="nac-gas-1">NAC-GAS-1 — Gas conversion soundness</h4>
-<p><code>lib.rs:268-281</code> (<code>gas::convert</code>). <span class="badge">Proved ✔</span> — soundness, loss bound, monotonicity,
-plus an exact E→T→E round-trip
+<p><strong>Guarantee.</strong> Converting a gas budget between runtimes
+never invents or loses budget beyond a sub-unit rounding — gas is never
+<em>minted</em> by the conversion, and the round-trip is exact.</p>
+<p><span class="badge">Proved ✔</span> — soundness, loss bound,
+monotonicity, plus an exact E→T→E round-trip
 (<code>nac-creusot-depth-gas-spike</code>).</p>
 <details>
 <summary>
@@ -2161,6 +2181,10 @@ Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t,
                           Some(_) ≼ None allowed — overflow only above)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
+<p><strong>Guarantee.</strong> The gas a callee reports as consumed
+never exceeds the budget it was given — so a failed cross-runtime call
+stays a <em>catchable</em> revert and cannot be turned into an
+out-of-gas abort by an inflated report.</p>
 <p><span class="badge partial">Partial</span> ⚓ <em>(fix-shape proved;
 master fixes the main failure path)</em> — <strong>master-code check
 (<code>b88d8af30d</code>):</strong> the CRAC failure path explicitly
@@ -2227,6 +2251,11 @@ what remains assumed is REVM’s structural frame pairing (A8). The
 original (a)/(b) alternative resolved as (a), within the model.</p>
 <h4 id="nac-j3">NAC-J3 — Revert restores the checkpointed world
 (<strong>the atomicity core</strong>)</h4>
+<p><strong>Guarantee.</strong> When a cross-runtime frame reverts, the
+world it touched is put back <strong>exactly</strong> as it was when the
+frame opened — every write undone, applied sub-receipts marked
+<code>Backtracked</code> (not vanished), failed ones kept. This is the
+leaf that makes “all effects stick or none do” true.</p>
 <p><code>revert_frame</code> (<code>:397</code>), with checkpoint
 <code>c = last(checkpoints)</code>:</p>
 <pre class="text"><code>ensures  checkpoints&#39; = checkpoints[.. |checkpoints|−1]

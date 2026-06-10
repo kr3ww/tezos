@@ -51,11 +51,16 @@ brick or half-create a victim's alias: no code-without-classification
 half-state is even representable) and `theorem_g8_committed_alias_persists`
 (committed → durable) give the full all-or-nothing.
 
-**NAC-BURN is NOT asserted here.** The EVM side uses gas (no storage burn);
-the Tezos-side KT1-forwarder burn (originate_contract storage fees) and
-whether it is inside the revert scope on master is **not yet verified
-against master code** — per the confidence rule, no Target/leak claim
-until a master `file:line` settles it. Marked pending.
+**NAC-BURN is per-runtime** (clarified 2026-06-10): storage cost follows
+each runtime's own model. **EVM storage is metered in gas** (no separate
+storage burn) — so an EVM alias's materialization cost is part of the EVM
+frame's gas accounting, **revert-scoped by construction**: a reverted
+frame is not charged, and there is no separate "burn" to leak. So on the
+EVM alias path NAC-BURN is subsumed by NAC-ALIAS-G8 (the staged alias
+reverts with the frame). The **Tezos-side** storage burn (µtez, its own
+model) and whether it sits inside the CRAC revert scope on master is the
+only open part — not yet verified against master `file:line`, so no
+leak/Target claim. Marked pending (Tezos side only).
 
 ## Fidelity ledger (model → prod deltas)
 
