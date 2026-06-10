@@ -1,15 +1,15 @@
 [package]
 name = "mt-field"
-version.workspace = true
-edition.workspace = true
+version = "0.1.0"
+edition = "2024"
 
 [dependencies]
 utils = { path = "../utils", package = "mt-utils" }
 
-itertools.workspace = true
-num-bigint = "*"
-paste = "*"
-rand.workspace = true
-rayon.workspace = true
-serde.workspace = true
-tracing.workspace = true
+itertools = "0.14.0"
+num-bigint = "0.4"
+paste = "1"
+rand = "0.10.0"
+rayon = "1.11.0"
+serde = { version = "1.0.228", features = ["derive"] }
+tracing = "0.1.26"
