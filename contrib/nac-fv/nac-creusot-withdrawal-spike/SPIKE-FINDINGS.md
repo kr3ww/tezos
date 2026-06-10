@@ -1,6 +1,6 @@
 # nac-creusot-withdrawal-spike — findings
 
-**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (17 files) ✔ — no admits, no `#[trusted]`.**
 
 NAC-J6: no L1 withdrawal / outbox effect queued **inside a reverted CRAC
 frame** ever reaches L1. This is the L1-theft-class property — a

@@ -900,10 +900,11 @@ path does the same is open; the proof is the acceptance shape</td>
 <td><span class="badge partial">Partial</span> 🔗 — <strong>the cap leaf
 is proved</strong> iff-tight + only-<code>BadRequest</code>; the
 all-crossings-enforce <em>mediation</em> is by code review,
-<strong>confirmed satisfied at <code>968266fcd8</code></strong> (unified
-<code>X-Tezos-CRAC-Depth</code>, <code>inbound+1</code> on all 4 gateway
-paths, checked on both runtimes). H-0197/F-0130 (no unified counter)
-were <strong>older builds</strong> — re-verified 2026-06-10</td>
+<strong>confirmed satisfied at <code>b88d8af30d</code>
+(origin/master)</strong> (unified <code>X-Tezos-CRAC-Depth</code>,
+<code>inbound+1</code> on all 4 gateway paths, checked on both
+runtimes). H-0197/F-0130 (no unified counter) were <strong>older
+builds</strong> — re-verified 2026-06-10</td>
 </tr>
 <tr>
 <td><strong>▸ Journal &amp; atomicity (the core)</strong></td>
@@ -1056,12 +1057,18 @@ the record</td>
 <code>tezosx-ethereum-runtime/src/lib.rs:700-705</code>)</td>
 </tr>
 <tr>
-<td>NAC-CREDIT, NAC-BURN (Tezos-side only), NAC-SLOT-2, liveness</td>
+<td>NAC-CREDIT (inbound credit checkpoint-scoped)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-withdrawal-spike"><code>nac-creusot-withdrawal-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> 📐 (master: the credit lives
+behind <code>journaled_state.checkpoint()</code>, reverts on a failed
+result — <code>revm/src/lib.rs:74-84</code>)</td>
+</tr>
+<tr>
+<td>NAC-BURN (Tezos-side only), NAC-SLOT-2, liveness</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> 🔗🧗 — <strong>storage is
-per-runtime</strong>: EVM storage is metered in gas (revert-scoped,
-subsumed by NAC-ALIAS-G8); only the Tezos-side µtez burn scope needs
-master <code>file:line</code></td>
+<td><span class="badge pending">pending</span> 🔗🧗 — EVM storage is
+metered in gas (revert-scoped, subsumed by NAC-ALIAS-G8); only the Tezos
+µtez burn scope needs master <code>file:line</code></td>
 </tr>
 </tbody>
 </table>
@@ -1281,8 +1288,8 @@ anti-DoS property is exactly as strong as that review.</p>
 gate — a user-flagged 5xx variant fails it) +
 <code>theorem_nac_class_infra_aborts</code> (the counterfactual making
 the dependency explicit). <em>Discharge of the residual:</em> code
-review at <code>968266fcd8</code> + a proposed CI lint over
-<code>serve</code> paths. <em>Prod:</em>
+review at <code>b88d8af30d</code> (origin/master) + a proposed CI lint
+over <code>serve</code> paths. <em>Prod:</em>
 <code>tezosx-tezos-runtime/src/lib.rs:125-147</code>,
 <code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
 open live violations of the <em>coverage</em> (some user-influenced
@@ -1356,11 +1363,33 @@ user-influenced <code>serve</code> path) is pending M2-remainder.
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
-kernel, <code>etherlink/kernel_latest</code> (worktree
-<code>~/git/tezos</code>, branch
-<code>saroupille@mir-address-registry-no-ff</code>, commit
-<code>968266fcd8</code> at the time of writing — re-pin before starting
-proofs).</p>
+kernel, <code>etherlink/kernel_latest</code>, on
+<strong><code>origin/master</code></strong> — pinned at
+<code>b88d8af30d</code> (2026-06-10). The spikes recopy from this
+code.</p>
+<blockquote>
+<p><strong>Master re-grounding (2026-06-10).</strong> The proofs were
+first written against an earlier feature-branch commit
+(<code>968266fcd8</code>); per the <a href="#proof-status-at-a-glance">confidence rule</a> they were
+re-grounded on <code>origin/master</code>. Verified by
+<code>git diff 968266fcd8 origin/master</code>: the recopied
+<strong>value</strong> functions (<code>check_crac_depth</code>,
+<code>gas::convert</code>,
+<code>format_tez_amount</code>/<code>parse_tez_amount</code>,
+<code>MAX_CRAC_DEPTH</code>) are <strong>unchanged</strong>; the
+<strong>journal</strong> file (<code>michelson_journal.rs</code>) is
+<strong>byte-identical</strong>; the <strong>gateway</strong> guards
+(DELEGATECALL/CALLCODE + STATICCALL-on-mutating) and the
+<code>classify_and_charge</code> order (charge-before-classify,
+<strong>4xx→catchable Revert / 5xx→Abort</strong>) are
+<strong>preserved</strong> (master
+<code>runtime_gateway.rs:834/864/1144/233-263</code>); the
+<strong>alias</strong> materialization and the <strong>inbound
+credit</strong> are grounded on master
+(<code>tezosx-ethereum-runtime/src/lib.rs:700-705</code>,
+<code>revm/src/lib.rs:74-84</code>). So the proofs hold on master code,
+not just the old pin.</p>
+</blockquote>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -2071,13 +2100,13 @@ is proved:</strong> both clauses of <code>check_crac_depth</code>, as
 iffs (the cap is tight; the only error is the catchable
 <code>BadRequest</code>). <strong>What it rests on:</strong> that
 <em>every</em> cross-runtime crossing increments and checks the depth
-header. <strong>Re-verified by code review at <code>968266fcd8</code>
-(2026-06-10):</strong> the unified <code>X-Tezos-CRAC-Depth</code>
-counter is stamped <code>inbound + 1</code>
-(<code>runtime_gateway.rs:403</code>, <code>saturating_add</code>) on
-<strong>all four</strong> gateway paths (<code>:521/601/693/813</code>)
-and checked on <strong>both</strong> runtimes
-(<code>tezos/ethereum headers.rs</code>). So the mediation is
+header. <strong>Re-verified by code review at <code>b88d8af30d</code>
+(origin/master, 2026-06-10):</strong> the unified
+<code>X-Tezos-CRAC-Depth</code> counter is stamped
+<code>inbound + 1</code> (<code>runtime_gateway.rs:403</code>,
+<code>saturating_add</code>) on <strong>all four</strong> gateway paths
+(<code>:521/601/693/813</code>) and checked on <strong>both</strong>
+runtimes (<code>tezos/ethereum headers.rs</code>). So the mediation is
 <em>satisfied</em> at this commit — H-0197/F-0130 (“no unified
 cross-runtime counter”) were on <strong>older builds</strong>
 (<code>c08c264f</code>/<code>52e5cf5a12</code>, before the header

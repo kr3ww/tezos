@@ -233,3 +233,91 @@ pub fn theorem_g8_committed_alias_persists(l: &mut Layered, alias: u64) {
     l.checkpoint_commit();
     proof_assert!(l.withdrawals@.len() == 1 && l.withdrawals@[0] == alias);
 }
+
+// ===========================================================================
+// NAC-CREDIT — the inbound temporary credit is checkpoint-scoped.
+// ===========================================================================
+//
+// **Grounded in master** (`b88d8af30d`): an inbound value-bearing CRAC
+// credits the synthetic EVM sender *before* bytecode runs, so the callee
+// can observe the balance in-frame — but the credit "lives behind a
+// `journaled_state.checkpoint()`" (`revm/src/lib.rs:74-84`,
+// `TransactionOrigin::CrossRuntime { credit }`). On a failed EVM result the
+// checkpoint revert undoes it. So no durable/applied effect conditioned on
+// the credit survives a failed frame. Modeled as a checkpoint-scoped
+// balance: the credit is observable while the frame is open and gone after
+// revert.
+
+pub struct Balance {
+    pub bal: u64,
+    /// Watermark stack: saved balance at each open frame.
+    pub saved: Vec<u64>,
+}
+
+#[logic(open)]
+pub fn inv_bal(_b: Balance) -> bool { pearlite! { true } }
+
+impl Balance {
+    #[check(terminates)]
+    #[ensures(result.bal@ == b0@ && result.saved@.len() == 0)]
+    pub fn new(b0: u64) -> Self { Balance { bal: b0, saved: Vec::new() } }
+
+    /// Open the inbound-CRAC frame (REVM `journaled_state.checkpoint()`):
+    /// save the current balance.
+    #[check(terminates)]
+    #[ensures((^self).bal@ == self.bal@)]
+    #[ensures((^self).saved@ == self.saved@.push_back(self.bal))]
+    pub fn checkpoint(&mut self) { let b = self.bal; self.saved.push(b); }
+
+    /// Apply the pre-execution credit (the callee can observe `bal` now).
+    #[check(terminates)]
+    #[requires(self.bal@ + amount@ <= u64::MAX@)]
+    #[ensures((^self).bal@ == self.bal@ + amount@)]
+    #[ensures((^self).saved@ == self.saved@)]
+    pub fn credit(&mut self, amount: u64) { self.bal += amount; }
+
+    /// Commit the frame: keep the balance, drop the saved watermark.
+    #[check(terminates)]
+    #[requires(self.saved@.len() > 0)]
+    #[ensures((^self).bal@ == self.bal@)]
+    #[ensures((^self).saved@ == self.saved@.subsequence(0, self.saved@.len() - 1))]
+    pub fn checkpoint_commit(&mut self) { self.saved.pop(); }
+
+    /// Revert the frame (failed EVM result): restore the saved balance —
+    /// the credit is undone.
+    #[check(terminates)]
+    #[requires(self.saved@.len() > 0)]
+    #[ensures((^self).bal@ == self.saved@[self.saved@.len() - 1]@)]
+    #[ensures((^self).saved@ == self.saved@.subsequence(0, self.saved@.len() - 1))]
+    pub fn checkpoint_revert(&mut self) {
+        let b = self.saved[self.saved.len() - 1];
+        self.bal = b;
+        self.saved.pop();
+    }
+}
+
+/// **NAC-CREDIT**: the inbound credit is observable in-frame but does not
+/// survive a failed frame — after the frame reverts the balance is exactly
+/// what it was before the credit, for any prior balance and any amount.
+#[check(terminates)]
+#[requires(b.bal@ + amount@ <= u64::MAX@)]
+#[ensures((^b).bal@ == b.bal@)]
+pub fn theorem_credit_does_not_survive_revert(b: &mut Balance, amount: u64) {
+    let before = snapshot!(b.bal@);
+    b.checkpoint();
+    b.credit(amount);
+    proof_assert!(b.bal@ == *before + amount@);   // callee observes it in-frame
+    b.checkpoint_revert();
+    proof_assert!(b.bal@ == *before);             // and it is gone after revert
+}
+
+/// **NAC-CREDIT (committed)**: if the inbound frame commits, the credit
+/// stays — the value really crossed.
+#[check(terminates)]
+#[requires(b.bal@ + amount@ <= u64::MAX@ && b.saved@.len() == 0)]
+#[ensures((^b).bal@ == b.bal@ + amount@)]
+pub fn theorem_credit_survives_commit(b: &mut Balance, amount: u64) {
+    b.checkpoint();
+    b.credit(amount);
+    b.checkpoint_commit();
+}
