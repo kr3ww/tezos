@@ -43,17 +43,17 @@ let app_message_callback_failed =
     ("message_id", Types.Message_id.encoding)
     ("failure", trace_encoding)
 
-let send_p2p_message_failed =
-  declare_2
+let message_dropped =
+  declare_1
     ~section
     ~prefix_name_with_section:true
-    ~name:"p2p_send_failed"
-    ~msg:"Sending P2P message to {peer} failed with error {failure}"
-    ~level:Warning
+    ~name:"p2p_message_dropped"
+    ~msg:
+      "Dropped P2P message to {peer}: its outbound queue is full (the peer is \
+       not consuming fast enough)"
+    ~level:Info
     ~pp1:P2p_peer.Id.pp
-    ~pp2:pp_print_trace
     ("peer", P2p_peer.Id.encoding)
-    ("failure", trace_encoding)
 
 let send_p2p_message =
   declare_2

@@ -129,20 +129,21 @@ module P2p_callback_worker = struct
               (* This could happen when the peer is disconnected or the
                  connection is accepted but not running (authenticated) yet. *)
               Events.(emit no_connection_for_peer to_peer.peer_id)
-          | Some conn -> (
-              let* (res : unit tzresult) =
-                let* () =
-                  if state.log_sending_message p2p_message then
-                    Events.(
-                      emit send_p2p_message (to_peer.peer_id, p2p_message))
-                  else return_unit
-                in
-                P2p.send state.p2p_layer conn p2p_message
+          | Some conn ->
+              let* () =
+                if state.log_sending_message p2p_message then
+                  Events.(emit send_p2p_message (to_peer.peer_id, p2p_message))
+                else return_unit
               in
-              match res with
-              | Ok () -> return_unit
-              | Error err ->
-                  Events.(emit send_p2p_message_failed (to_peer.peer_id, err))))
+              (* [try_send] enqueues the message in the peer's outbound queue
+                 without blocking: if that queue is full (the peer is too slow
+                 to drain it), the message is dropped for this peer only,
+                 instead of stalling the broadcast loop for every other peer
+                 (head-of-line blocking). This makes bounded outbound queues
+                 safe: memory stays capped and a slow peer cannot back-pressure
+                 the whole gossipsub output stream. *)
+              if P2p.try_send state.p2p_layer conn p2p_message then return_unit
+              else Events.(emit message_dropped to_peer.peer_id))
       | Disconnect {peer} ->
           P2p.find_connection_by_peer_id state.p2p_layer peer.peer_id
           |> Option.iter_s

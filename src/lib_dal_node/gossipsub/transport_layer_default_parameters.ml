@@ -56,15 +56,15 @@ module P2p_limits = struct
 
   let read_buffer_size = 1 lsl 14
 
-  let read_queue_size = None
+  let read_queue_size = Some (1 lsl 23)
 
-  let write_queue_size = None
+  let write_queue_size = Some (1 lsl 23)
 
-  let incoming_app_message_queue_size = None
+  let incoming_app_message_queue_size = Some (1 lsl 23)
 
-  let incoming_message_queue_size = None
+  let incoming_message_queue_size = Some (1 lsl 23)
 
-  let outgoing_message_queue_size = None
+  let outgoing_message_queue_size = Some (1 lsl 23)
 
   let max_known_points =
     Some (400 * dal_amplification_factor, 300 * dal_amplification_factor)
