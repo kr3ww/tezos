@@ -1,6 +1,6 @@
 # nac-creusot-journal-spike — findings
 
-**Status: Proved (19 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (24 files) ✔ — no admits, no `#[trusted]`.**
 
 The M2 journal layer of the NAC Creusot spec: the snapshot/checkpoint
 state machine of `MichelsonJournal`
@@ -53,6 +53,18 @@ against a two-region reference store.
   but the constancy is **implicit**: introducing a second snapshot root
   within a frame would break EVM revert atomicity exactly as the theorem
   shows. Recorded as assumption AJ8.
+- **J-COMPOSE, at arbitrary nesting depth** —
+  `theorem_jcompose_frame_revert`: open a frame, run **any** well-nested
+  trace of CRACs and sub-frames (committing or reverting, in any mix,
+  any depth), revert the frame ⟹ the constancy path is back to its entry
+  value byte-for-byte, no other user path moves, receipts and origination
+  untouched. Built on the **`frame_capital`** invariant (see below) with
+  a fuel-recursive interpreter over a Box cons-list trace whose contract
+  is its own induction hypothesis (no loop invariants). Crucially, the
+  `checkpoint_commit`/`checkpoint_revert` **caller-discipline
+  preconditions are discharged by proof** inside the harness — last
+  session's hand-audited claim is now machine-checked within the model;
+  what remains assumed is only REVM's structural frame balance.
 - **US-1, as a theorem** — `theorem_us1_catch_restores_world`:
   the ∀-quantified version of prod's
   `test_us1_evm_calls_mich_failwith` unit test (push frame → checkpoint →
@@ -61,6 +73,20 @@ against a two-region reference store.
   state and every written value, not one fixture.
 
 ## Spec discoveries (found by the proof, validated against downstream prod code)
+
+0. **`frame_capital` — the design's load-bearing invariant, written down
+   for the first time.** Inside an open frame (watermark `wm`, entry
+   value `v` of the constancy path): either nothing was snapshotted in
+   this frame era and the live value still *is* `v`, or the watermark
+   snapshot holds `v`. Every journal operation preserves it; `revert_frame`
+   restores `v` from either branch. Two non-obvious corollaries the proof
+   needed: (a) `commit_frame`'s asymmetric drain rule (keep the `wm` slot
+   when a parent exists) is **not** an optimization — it is what *funds
+   the parent's capital* when the parent's first snapshot was taken by a
+   committed inner frame; (b) the first CRAC of a frame era snapshots the
+   frame-entry value precisely because Michelson state is only ever
+   written inside CRAC pairs (EVM writes live in the separate EVM
+   journal) — a cross-component assumption nowhere stated in prod.
 
 1. **INV-J2 was wrong in the spec.** "seq tags strictly increasing within
    each list" is FALSE for `backtracked`: nested reverts migrate receipt

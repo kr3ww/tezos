@@ -36,7 +36,7 @@ page, open it in a browser.
 | --- | --- | --- |
 | `nac-creusot-slot-spike` | **NAC-SLOT** — the `%collect_result` dispatch-slot machinery of `MichelsonJournal` (`michelson_journal.rs:309-348`): error cases as iffs, write-once top slot, untouched state on error, full frame conditions, plus a LIFO round-trip lemma derived purely from the contracts | Proved (5) ✔ |
 | `nac-creusot-depth-gas-spike` | **NAC-DEPTH** — `check_crac_depth`: `Ok ⟺ depth ≤ 128` **and** the only reachable error is the catchable `BadRequest` (a regression to a 5xx-classified variant — the block-abort DoS class — fails a machine obligation). **NAC-GAS-1** — `gas::convert`: exact ×100 / floor ÷100 with overflow iff, `0 ≤ loss < 100` truncation bound (gas is never *minted*), exact E→T→E round-trip, monotonicity | Proved (5) ✔ |
-| `nac-creusot-journal-spike` | **NAC-J1/J3/J4/J5** — the `MichelsonJournal` checkpoint/commit/revert machinery against a two-region A1 reference store: total contracts (the H-0189 `unwrap_or_default` fallback is *in* the contract, plus a wipe theorem pinning its blast radius), receipt migration with the H-0173 `failed`-immunity clause, and prod's US-1 unit test promoted to a ∀-quantified theorem. Two spec discoveries: INV-J2 corrected (backtracked is distinct-not-sorted), and an explicit caller-discipline precondition on `checkpoint_commit/revert` | Proved (18) ✔ |
+| `nac-creusot-journal-spike` | **NAC-J1/J3/J4/J5** — the `MichelsonJournal` checkpoint/commit/revert machinery against a two-region A1 reference store: total contracts (the H-0189 `unwrap_or_default` fallback is *in* the contract, plus a wipe theorem pinning its blast radius), receipt migration with the H-0173 `failed`-immunity clause, prod's US-1 unit test promoted to a ∀-quantified theorem, **J-COMPOSE at arbitrary nesting depth** (`theorem_jcompose_frame_revert`, via the newly-written-down `frame_capital` invariant, discipline preconditions discharged by proof), and `theorem_multi_path_revert_gap` (snapshot-path constancy shown load-bearing, companion to H-0122). Spec discoveries: INV-J2 corrected (backtracked is distinct-not-sorted), caller discipline made explicit then proof-discharged | Proved (24) ✔ |
 | `nac-creusot-amount-spike` | **NAC-VAL-1..4** — proof-friendly `format_tez_amount` / `parse_tez_amount` (`headers.rs:160-247`) fully characterized against a logic denotation (two-sided: `Some ⟺ parseable`, value pinned), and the theorems: `theorem_mutez_roundtrip_exact` (`∀ m:u64. parse_to_mutez(format_from_mutez(m)) = Some(m)`, prod wrappers + u64 cap), `theorem_tez_roundtrip` (d ∈ {6,18}), and **`theorem_no_mint_to_mutez_exact`**: `⌊w/10¹²⌋ ≤ u64::MAX ⟹ parse_to_mutez(format_from_wei(w)) = Some(⌊w/10¹²⌋)` — the EVM→Michelson value crossing is **floor, never ceiling**: dust is destroyed, never minted. Core lemma: digit truncation **is** Euclidean division | Proved (64) ✔ |
 
 Why these properties: each is the spec-level guard for a real bug class
@@ -100,11 +100,11 @@ for d in nac-creusot-*-spike; do ( echo "== $d =="; cd "$d" && cargo creusot 2>&
   criterion), plus NAC-DEPTH / NAC-GAS-1 ahead of schedule.
 - **M1** (core done): the value layer above. Remaining: U256 model,
   differential tests, upstream proposal.
-- **M2** (core done): the journal layer — NAC-J1/J3/J4/J5 proven in
+- **M2** (done incl. J-COMPOSE): the journal layer — NAC-J1/J3/J4/J5 and
+  the J-COMPOSE bracketing theorem at arbitrary nesting depth, proven in
   `nac-creusot-journal-spike` (reference-store A1, total contracts,
-  H-0189 + US-1 theorems). Remaining: the general J-COMPOSE lemma
-  (arbitrary nesting; US-1 is its depth-1 instance), NAC-ORIG, NAC-GAS-2,
-  NAC-ALIAS.
+  H-0189 / US-1 / multi-path-gap theorems). Remaining: NAC-ORIG,
+  NAC-GAS-2, NAC-ALIAS.
 - **M3** (go/no-go after M2): a two-toy-runtime kernel model reusing the
   real journal types, for the end-to-end caller-controlled atomicity and
   tez-conservation theorems (NAC-ATOM-1..4).

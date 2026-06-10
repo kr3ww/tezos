@@ -773,7 +773,13 @@ theorems)</td>
 <td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td><a href="#nac-orig">NAC-ORIG</a>, J-COMPOSE (general)</td>
+<td>J-COMPOSE (arbitrary nesting)</td>
+<td><code>theorem_jcompose_frame_revert</code> +
+<code>frame_capital</code> invariant</td>
+<td><span class="badge">Proved ✔</span> (model, A7 constancy)</td>
+</tr>
+<tr>
+<td><a href="#nac-orig">NAC-ORIG</a></td>
 <td>—</td>
 <td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a> remainder)</td>
 </tr>
@@ -1488,9 +1494,10 @@ INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
 before/after. <em>Status: NAC-SLOT and the checkpoint machinery
 (NAC-J1/J3/J4/J5, plus the H-0189 and US-1 theorems) are proven in
 <code>nac-creusot-journal-spike</code> against a two-region reference
-store, plus <code>theorem_multi_path_revert_gap</code> pinning
-assumption A7 (snapshot-path constancy); NAC-ORIG and the general
-J-COMPOSE lemma remain.</em></p>
+store, plus <code>theorem_multi_path_revert_gap</code> (assumption A7)
+and the <strong>J-COMPOSE bracketing theorem at arbitrary nesting
+depth</strong> (<code>theorem_jcompose_frame_revert</code>,
+<code>frame_capital</code> invariant); NAC-ORIG remains.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
 <p><code>push_external_checkpoint</code>
@@ -1560,7 +1567,10 @@ capability (NAC-J3 applied later at the outer checkpoint) must still
 hold after an inner commit — provable as a composition lemma:</p>
 <pre class="text"><code>LEMMA J-COMPOSE:  checkpoint; (commit | revert)* ; revert  restores the
                   outer checkpoint&#39;s world, for any interleaving of balanced
-                  inner frames.</code></pre>
+                  inner frames.
+-- PROVEN (2026-06-10): theorem_jcompose_frame_revert in the journal
+-- spike — fuel-recursive trace interpreter, frame_capital invariant,
+-- discipline preconditions discharged by proof. See § 6 M2 callout.</code></pre>
 <h4 id="nac-j5">NAC-J5 — Receipt seq uniqueness and monotonicity</h4>
 <p><code>claim_receipt_seq</code> (<code>:205</code>),
 <code>push_{pending,failed}_crac_receipt</code>: maintenance of INV-J2;

@@ -1099,3 +1099,129 @@ pub fn theorem_flat_frame_revert(
         .ext_eq(j.pending@.subsequence(0, j.pending@.len())));
     j.revert_frame(host);
 }
+
+// ===========================================================================
+// J-COMPOSE, step 2 — nested frames (fuel-bounded recursion over a
+// Box cons-list; Creusot rejects type recursion through Vec, same wall and
+// same remedy as michelson-fv's `Code` lists).
+// ===========================================================================
+
+/// A well-nested trace, as a cons-list: a CRAC then the rest, or a nested
+/// EVM frame (with its own sub-trace, closed by commit `true` / revert
+/// `false`) then the rest. Nesting is structural, so every executed frame
+/// is balanced by construction — exactly REVM's guarantee.
+pub enum Trace {
+    Done,
+    Crac(bool, Vec<u8>, Box<Trace>),
+    Frame(bool, Box<Trace>, Box<Trace>),
+}
+
+/// Run a trace inside the current frame, recursing with `fuel` covering
+/// both length and depth (an exhausted-fuel tail is skipped — a skipped
+/// tail is itself a valid trace truncation, so no generality is lost for
+/// the restoration property). Preserves the frame capital and all frame
+/// conditions; **every** checkpoint/commit/revert discipline precondition
+/// along the way is discharged by proof. The contract is the induction
+/// hypothesis — no loop invariants needed.
+#[check(terminates)]
+#[variant(fuel@)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(p@ < host.user@.len())]
+#[requires(host.user@[p@] != None)]
+#[requires(j.external_checkpoints@.len() > 0)]
+#[requires({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    wm <= j.snapshots@.len() && frame_capital(*j, *host, p@, wm, *v)
+})]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures({
+    let wm = j.external_checkpoints@[j.external_checkpoints@.len() - 1].snapshot_watermark@;
+    frame_capital(^j, ^host, p@, wm, *v)
+    && wm <= (^j).snapshots@.len()
+})]
+#[ensures((^j).external_checkpoints@ == j.external_checkpoints@)]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+#[ensures(forall<i: Int>
+          0 <= i && i < j.external_checkpoints@[j.external_checkpoints@.len() - 1]
+              .snapshot_watermark@
+          && i < j.snapshots@.len() && i < (^j).snapshots@.len()
+          ==> (^j).snapshots@[i] == j.snapshots@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != p@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@[p@] != None)]
+#[ensures(forall<i: Int>
+          0 <= i && i < j.external_checkpoints@[j.external_checkpoints@.len() - 1]
+              .snapshot_watermark@
+          && i < host.snaps@.len()
+          ==> (^host).snaps@[i] == host.snaps@[i])]
+pub fn run_trace(
+    fuel: u64,
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    p: usize,
+    t: &Trace,
+    v: Snapshot<Option<Seq<u8>>>,
+) {
+    if fuel == 0 {
+        return;
+    }
+    match t {
+        Trace::Done => {}
+        Trace::Crac(succeed, value, rest) => {
+            let val = clone_bytes(value);
+            run_crac(j, host, p, val, *succeed, v);
+            run_trace(fuel - 1, j, host, p, rest, v);
+        }
+        Trace::Frame(commit, sub, rest) => {
+            let vg = snapshot!(opt_view(host.user@[p@]));
+            j.push_external_checkpoint();
+            run_trace(fuel - 1, j, host, p, sub, vg);
+            if *commit {
+                j.commit_frame(host);
+            } else {
+                proof_assert!(j.pending@
+                    .ext_eq(j.pending@.subsequence(0, j.pending@.len())));
+                j.revert_frame(host);
+            }
+            proof_assert!(j.external_checkpoints@.len() >= 1);
+            run_trace(fuel - 1, j, host, p, rest, v);
+        }
+    }
+}
+
+/// **J-COMPOSE** — the bracketing theorem at arbitrary nesting depth:
+/// open a frame, run ANY well-nested trace of CRACs and sub-frames
+/// (committing or reverting, in any mix), then revert the frame — the
+/// constancy path is restored to its entry value, byte for byte, no other
+/// user path moves, and receipts/origination are untouched. US-1 is the
+/// depth-1, length-1 instance; `theorem_flat_frame_revert` the depth-1
+/// case.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(p@ < host.user@.len())]
+#[requires(host.user@[p@] != None)]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+#[ensures(opt_view((^host).user@[p@]) == opt_view(host.user@[p@]))]
+#[ensures(forall<i: Int> 0 <= i && i < host.user@.len() && i != p@
+          ==> (^host).user@[i] == host.user@[i])]
+#[ensures((^host).user@.len() == host.user@.len())]
+#[ensures((^j).pending@ == j.pending@ && (^j).failed@ == j.failed@
+          && (^j).backtracked@ == j.backtracked@
+          && (^j).origination_index == j.origination_index)]
+pub fn theorem_jcompose_frame_revert(
+    fuel: u64,
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    p: usize,
+    t: &Trace,
+) {
+    let v = snapshot!(opt_view(host.user@[p@]));
+    j.push_external_checkpoint();
+    run_trace(fuel, j, host, p, t, v);
+    proof_assert!(j.pending@
+        .ext_eq(j.pending@.subsequence(0, j.pending@.len())));
+    j.revert_frame(host);
+}
