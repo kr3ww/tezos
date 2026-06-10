@@ -754,7 +754,7 @@ properties.</p>
 </div>
 <p>As of <strong>2026-06-10</strong>, M0, M1 and M2 (incl. J-COMPOSE)
 are machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no
-admits, no <code>#[trusted]</code></strong>; 121 proof files across 5
+admits, no <code>#[trusted]</code></strong>; 140 proof files across 7
 spikes). <strong>No production binary is verified by these
 proofs</strong>: every check holds on recopied/model code, at the
 fidelity recorded per dashboard row and per spike ledger (twin /
@@ -830,11 +830,11 @@ dependency</em> (⚓) from <em>a hard but tractable gap</em> (🔗/📐) from
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge partial">Partial</span> 🔗 — <strong>the cap leaf
-is proved</strong> iff-tight + only-<code>BadRequest</code>; that
-<strong>every</strong> crossing enforces it is mediation, with confirmed
-counterexamples (H-0197/F-0130, no unified cross-runtime counter;
-H-0171/H-1315/H-1467 cluster)</td>
+<td><span class="badge target">Target</span> 🐛🔗 — <strong>the cap leaf
+is proved</strong> iff-tight + only-<code>BadRequest</code>, but the
+reentrancy-bounding <em>guarantee</em> is <strong>violated in
+prod</strong> (H-0197/F-0130: no unified cross-runtime counter;
+H-0171/H-1315/H-1467 cluster) and enforcement is mediation</td>
 </tr>
 <tr>
 <td><a href="#nac-gas-1">NAC-GAS-1</a></td>
@@ -939,12 +939,6 @@ system sum pending</td>
 <td>= NAC-CLASS lifted</td>
 <td><span class="badge target">Target</span> 🐛🔗 — prod-violated +
 mediation</td>
-</tr>
-<tr>
-<td>NAC-CLASS (exhaustive 4xx/5xx variant table +
-per-<code>serve</code>-path obligations)</td>
-<td>—</td>
-<td><span class="badge pending">pending</span> (audit backlog)</td>
 </tr>
 <tr>
 <td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
@@ -1438,14 +1432,20 @@ unit, and the caller decides.</strong> When an EVM contract calls
 Michelson (or vice versa, nested arbitrarily deep), either all the
 cross-runtime effects stick or none do; an EVM caller may <em>catch</em>
 a failure and keep its own work, while a Michelson <code>FAILWITH</code>
-reverts its whole operation group. <em>Refines into:</em> <a href="#nac-j3">NAC-J3</a> (a frame’s revert restores its world
+reverts its whole operation group. <em>Status:</em> proved at the
+journal core, at <strong>any nesting depth</strong> (J-COMPOSE); the
+end-to-end lift through the two VMs is still open (<a href="#nac-atom-1">NAC-ATOM-1</a> Partial, <a href="#nac-atom-2">NAC-ATOM-2</a> pending). <em>Refines into:</em> <a href="#nac-j3">NAC-J3</a> (a frame’s revert restores its world
 byte-for-byte), <a href="#nac-j4">J-COMPOSE</a> (this holds at any
 nesting depth — proved), and the end-to-end <a href="#nac-atom-1">NAC-ATOM-1/2</a>.</p>
 <p><strong>2. Value safety — no tez is minted or lost when value crosses
 runtimes.</strong> A transfer across the EVM↔︎Michelson boundary converts
 precision by <em>flooring</em> (the EVM side has 18 decimals, Michelson
-6): at most a sub-µtez “dust” is <strong>burned</strong>, never created,
-and never more than one µtez per crossing. <em>Refines into:</em> <a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
+6): value is <strong>never minted</strong>; at most one sub-µtez of
+“dust” per crossing is <strong>deliberately burned</strong> (so the only
+“loss” is intentional and bounded). The per-crossing floor is proved (at
+u128 scale); the system-wide conservation <em>sum</em> is not yet proved
+(<a href="#nac-atom-3">NAC-ATOM-3</a> Partial). <em>Refines into:</em>
+<a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
 runtime’s own precision), <a href="#nac-val-3">NAC-VAL-3</a> (the
 crossing is floor-not-ceiling — proved), and the system-level <a href="#nac-atom-3">NAC-ATOM-3</a>.</p>
 <p><strong>3. Identity — a caller crossing a runtime speaks as its
@@ -1456,9 +1456,9 @@ safely authorize against the alias, but <strong>never</strong> against
 an EOA <code>tx.origin == msg.sender</code> check — the gateway
 re-aliases identity, so that check is meaningless across runtimes.
 <em>Refines into:</em> <a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G2/G4</a>
-(the alias is a deterministic, injective function — proved generically
-for N runtimes), <a href="#nac-ident">NAC-IDENT-1</a> (the sender is the
-caller’s alias — proved).</p>
+(injectivity proved generically for N runtimes on a structural model 📐;
+determinism holds by review of the pure digest 🔗), <a href="#nac-ident">NAC-IDENT-1</a> (the sender is the caller’s alias —
+proved on a structural model 📐).</p>
 <p><strong>4. Isolation — read-only calls cannot write; one operation’s
 bookkeeping cannot collide with another’s.</strong> A
 view/<code>STATICCALL</code> across runtimes cannot persist state,
@@ -1479,15 +1479,31 @@ states the target the fixes must reach.</p>
 <p><strong>6. Observability — what happened can be reconstructed, with
 honest fidelity bounds.</strong> Each crossing emits exactly one
 correlation event so indexers can rebuild the call graph; the
-<em>durable</em> state is always correct. <em>Caveat made explicit:</em>
-the synthetic receipts and <code>CracSent</code> logs are
-<strong>not</strong> a faithful per-crossing value record — reconcile
-value from durable balances, never from receipt legs. <em>Refines
-into:</em> <a href="#spec-audit-2026-06-10">NAC-EVT / NAC-RCPT-VAL</a>
-(pending — the exactly-one event is structurally true; the value-field
-divergence is documented, see the backlog).</p>
+<em>durable</em> state is the correct record (backed by the journal
+proofs at model fidelity). <em>Caveat made explicit:</em> the synthetic
+receipts and <code>CracSent</code> logs are <strong>not</strong> a
+faithful per-crossing value record — reconcile value from durable
+balances, never from receipt legs. <em>Refines into:</em> <a href="#nac-evt">NAC-EVT</a> (one-event-per-tx, structurally true —
+Partial 🔗) and <a href="#nac-evt">NAC-RCPT-VAL</a> (receipt value ≠
+durable delta in prod, 4 ways — Target 🐛).</p>
 <h2 id="abstract-state-model">3. Abstract state model</h2>
-<p>All specifications are stated against this ghost model.</p>
+<p><em>Plain glossary (read once).</em> A <strong>frame</strong> is one
+cross-runtime call’s scope — opened when an EVM/Michelson call crosses,
+closed when it commits or reverts; frames nest. A
+<strong>checkpoint</strong> is the bookmark taken when a frame opens.
+The <strong>watermark</strong> is how much of each stack (snapshots,
+receipts, originated addresses) existed at that bookmark — revert
+rewinds to it. A <strong>snapshot</strong> is a saved copy of a
+durable-storage subtree, used to restore it on revert. A <strong>frame
+era</strong> is the lifetime of one frame between its checkpoint and its
+close. The helper predicates below
+(<code>top_status</code>/<code>every_status</code> over a receipt’s
+result tree, <code>indexed_path</code> for a snapshot’s storage key) are
+defined in the spike sources; here they read as their names suggest.</p>
+<p>All specifications are stated against this ghost model (the
+<strong>Specification</strong> rung — formal but
+<strong>code-free</strong>; Rust appears only in the per-property
+<strong>Proof</strong> blocks).</p>
 <pre class="text"><code>Path     ≜ sequences of bytes (durable-storage paths, prefix-ordered)
 Store    ≜ Path ⇀ Bytes              -- the durable store, as a partial map
                                       -- subtree(D, p) ≜ D restricted to keys with prefix p
@@ -1734,7 +1750,10 @@ branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <h4 id="nac-val-1">NAC-VAL-1 — Mutez round-trip (no value distortion on
 Michelson→header→Michelson)</h4>
-<p><code>headers.rs:133</code> / <code>headers.rs:148</code>. <span class="badge">Proved ✔</span> —
+<p><strong>Guarantee.</strong> A tez amount written into a cross-runtime
+header and read back at Michelson precision (µtez) comes back
+<strong>exactly</strong> — no rounding, no loss.</p>
+<p><span class="badge">Proved ✔</span> —
 <code>theorem_mutez_roundtrip_exact</code> in
 <code>nac-creusot-amount-spike</code>: exactly this statement, through
 the modeled production wrappers (<code>format_tez_from_mutez</code> /
@@ -1783,6 +1802,8 @@ branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>∀ m : u64.  parse_tez_to_mutez(format_tez_from_mutez(m)) = Ok(m)</code></pre>
 <h4 id="nac-val-2">NAC-VAL-2 — Wei round-trip</h4>
+<p><strong>Guarantee.</strong> The same, at EVM precision (wei): an
+amount round-trips through the header undistorted.</p>
 <p><code>headers.rs:126</code> / <code>headers.rs:140</code>. <span class="badge">Proved ✔</span> —
 <code>theorem_tez_roundtrip(amount, 18)</code>, stated on
 <code>u128</code> (covers every wei value &lt; 2¹²⁸; the full-U256
@@ -1811,6 +1832,9 @@ contract block above; the full range waits on the A3 U256 model (delta
 P1).</em></p>
 <h4 id="nac-val-3">NAC-VAL-3 — Cross-precision crossing is floor, never
 ceiling (<strong>no-mint</strong>)</h4>
+<p><strong>Guarantee.</strong> When value crosses from EVM (18 decimals)
+to Michelson (6 decimals), it is <strong>rounded down</strong>: at most
+a sub-µtez of dust is burned, <strong>never minted</strong>.</p>
 <p><span class="badge">Proved ✔</span> —
 <code>theorem_no_mint_to_mutez_exact</code>: exactly this statement
 (side condition and u64 cap included, <code>w</code> at u128 scale —
@@ -1933,13 +1957,13 @@ between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
 <p><code>headers.rs:108</code>, <code>MAX_CRAC_DEPTH = 128</code>
-(<code>lib.rs:45</code>). <span class="badge partial">Partial</span> 🔗
-<em>(leaf proved; enforcement is mediation)</em> — <strong>what is
-proved:</strong> both clauses of <code>check_crac_depth</code>, as iffs
-(the cap is tight; the only error is the catchable
-<code>BadRequest</code>). <strong>What it rests on:</strong> that
-<em>every</em> cross-runtime crossing increments and checks the depth
-header — a mediation claim with <strong>confirmed
+(<code>lib.rs:45</code>). <span class="badge target">Target</span> 🐛🔗
+<em>(leaf proved; the reentrancy guarantee is prod-violated +
+mediation)</em> — <strong>what is proved:</strong> both clauses of
+<code>check_crac_depth</code>, as iffs (the cap is tight; the only error
+is the catchable <code>BadRequest</code>). <strong>What it rests
+on:</strong> that <em>every</em> cross-runtime crossing increments and
+checks the depth header — a mediation claim with <strong>confirmed
 counterexamples</strong>: H-0197/F-0130 (no unified cross-runtime
 counter; an alternating EVM↔︎Michelson chain may not count against EVM’s
 1024 frame limit), and the H-0171/H-1315/H-1467 cluster. So the <em>cap
@@ -2521,7 +2545,7 @@ journal before the static check breaks it silently; mitigated by a
 “guard first” lint.</p>
 <h4 id="nac-ident">NAC-IDENT — sender injection</h4>
 <p><span class="badge">Proved ✔</span></p>
-<p><span class="badge">Proved</span> <em>(structural model — same
+<p><span class="badge">Proved</span> 📐 <em>(structural model — same
 fidelity as the alias layer)</em></p>
 <ul>
 <li><strong>NAC-IDENT-1</strong>: the sender visible to the callee is
@@ -3255,7 +3279,7 @@ color: var(--surface);
     : "";
   host.innerHTML =
     '<div class="verdict-row">' +
-      '<span class="verdict-pct">' + pct + '%<br><small>guaranteed (proved + partial)</small></span>' +
+      '<span class="verdict-pct">' + pct + '%<br><small>model-proved or partial<br>(not a production guarantee)</small></span>' +
       '<span class="verdict-chips">' +
         chip("", n.proved, "proved") +
         chip("partial", n.partial, "partial") +
