@@ -682,6 +682,8 @@ layer (Tier 1)</a></li>
 Journal layer (Tier 2)</a></li>
 <li><a href="#alias-layer-generic-n-runtime-specification-tier-12" id="toc-alias-layer-generic-n-runtime-specification-tier-12">4.3 Alias
 layer — generic N-runtime specification (Tier 1–2)</a></li>
+<li><a href="#gateway-behavioral-layer" id="toc-gateway-behavioral-layer">4.3bis Gateway behavioral layer (Tier
+2)</a></li>
 <li><a href="#end-to-end-atomicity-tier-3-model-level" id="toc-end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
 atomicity (Tier 3 — model-level)</a></li>
 </ul></li>
@@ -839,8 +841,14 @@ per-<code>serve</code>-path obligations)</td>
 <td><span class="badge pending">pending</span> (audit backlog)</td>
 </tr>
 <tr>
-<td>NAC-VIEW, NAC-IDENT, NAC-EVT, NAC-CREDIT, NAC-J6 (outbox/tickets),
-NAC-ALIAS-G8 + NAC-BURN, NAC-SLOT-2, liveness</td>
+<td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx table), <a href="#nac-view">NAC-VIEW-1..3</a>, <a href="#nac-ident">NAC-IDENT-1..2</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> (model; mediation/AV1
+caveats)</td>
+</tr>
+<tr>
+<td>NAC-EVT, NAC-CREDIT, NAC-J6 (outbox/tickets), NAC-ALIAS-G8 +
+NAC-BURN, NAC-SLOT-2, liveness</td>
 <td>—</td>
 <td><span class="badge pending">pending</span> (<a href="#spec-audit-2026-06-10">audit backlog</a>)</td>
 </tr>
@@ -1047,6 +1055,27 @@ resolving (<code>revm/src/journal.rs:673-777</code>);
 resolves a never-ensured alias re-introduces the hazard silently.
 <em>(The model makes alias-of-alias unrepresentable by type — the design
 goal stated as a type.)</em></p>
+<h4 id="inv-class-review">I-12 — The top DoS guarantee is review-gated,
+not proof-gated</h4>
+<blockquote>
+<p>NAC-CLASS (no user-triggerable block abort) is <em>conditional on
+which error variants are reachable from user input</em> — a
+whole-codebase reachability fact a per-function proof cannot establish.
+The variant → status → class table is machine-checked; the
+“user-triggerable?” column is a review claim. So the spec’s headline
+anti-DoS property is exactly as strong as that review.</p>
+</blockquote>
+<p><em>Machine-checked:</em> <code>theorem_nac_class</code> (table is a
+gate — a user-flagged 5xx variant fails it) +
+<code>theorem_nac_class_infra_aborts</code> (the counterfactual making
+the dependency explicit). <em>Discharge of the residual:</em> code
+review at <code>968266fcd8</code> + a proposed CI lint over
+<code>serve</code> paths. <em>Prod:</em>
+<code>tezosx-tezos-runtime/src/lib.rs:125-147</code>,
+<code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
+open live violations of the <em>coverage</em> (some user-influenced
+paths still reach a 5xx). This is the spec audit’s “complete mediation”
+P1, made concrete.</p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
 <blockquote>
@@ -2158,6 +2187,112 @@ returns exactly the recorded native address (no re-derivation drift).
 Trivially provable; pins the two-runtime assumption
 (<code>Transitive</code> unreachable) explicitly.</p>
 <hr />
+<h3 id="gateway-behavioral-layer">4.3bis Gateway behavioral layer (Tier
+2)</h3>
+<p>Proven in <code>nac-creusot-gateway-spike</code> (Proved 11 ✔). These
+close three of the audit-backlog P1 gaps; each is
+<strong>normative</strong> (a statement of what NAC must do) and proven
+where a model proof reaches — with the residual mediation facts flagged,
+not hidden.</p>
+<h4 id="nac-class-tbl">NAC-CLASS — error classification</h4>
+<p><span class="badge">Proved ✔</span> <em>(core; reachability
+review-gated)</em> — the normative variant → status → classification
+table:</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th><code>TzErr</code> variant</th>
+<th>HTTP status</th>
+<th>Class</th>
+<th>User-triggerable?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BadRequest</code></td>
+<td>400</td>
+<td>catchable revert</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>NotFound</code></td>
+<td>404</td>
+<td>catchable revert</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>MethodNotAllowed</code></td>
+<td>405</td>
+<td>catchable revert</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>OutOfGas</code></td>
+<td>429</td>
+<td>catchable revert</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>Custom</code> / <code>HeaderError</code> /
+<code>Runtime</code> / <code>Storage</code> / <code>Path</code> /
+<code>ConversionError</code> / <code>RuntimeNotFound</code></td>
+<td>500</td>
+<td><strong>block abort</strong></td>
+<td>no (review)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Normative requirement</strong>: every error reachable from
+user input MUST classify ≤ 499 (catchable operation revert); a
+user-triggerable 5xx is a block-abort DoS (F-0120/F-0200/F-0130).
+<code>theorem_nac_class</code> proves this for the table above;
+<code>theorem_nac_class_infra_aborts</code> is the counterfactual.
+<strong>Residual</strong> (see <a href="#inv-class-review">I-12</a>):
+the faithfulness of the “user-triggerable?” column to actual
+reachability is a whole-codebase claim, discharged by review + a
+proposed CI lint, not by proof.</p>
+<h4 id="nac-view">NAC-VIEW — dispatch guards</h4>
+<p><span class="badge">Proved ✔</span> <em>(guard logic; AV1 for the
+no-write consequence)</em></p>
+<ul>
+<li><strong>NAC-VIEW-1</strong>: a static frame that proceeds is always
+a read-only selector — no journal write (alias persistence,
+<code>CracSent</code> log, residual burn) under STATICCALL.</li>
+<li><strong>NAC-VIEW-2</strong>: DELEGATECALL/CALLCODE rejected for
+every selector — no identity/value re-wiring through a delegated
+frame.</li>
+<li><strong>NAC-VIEW-3</strong>: every guard outcome is
+reject-before-effects or proceed.</li>
+</ul>
+<p><strong>Residual (AV1)</strong>: REVM commits a custom precompile’s
+journal writes unconditionally on <code>Ok</code> return, so
+NAC-VIEW-1’s <em>no-write</em> consequence holds only because the guard
+returns <code>Err</code> before any write — a recopy-structural fact +
+assumption A8-adjacent (REVM behavior). A refactor that touches the
+journal before the static check breaks it silently; mitigated by a
+“guard first” lint.</p>
+<h4 id="nac-ident">NAC-IDENT — sender injection</h4>
+<p><span class="badge">Proved ✔</span></p>
+<ul>
+<li><strong>NAC-IDENT-1</strong>: the sender visible to the callee is
+the <strong>derived alias of the caller</strong> — always an alias,
+never the raw caller — so a same-runtime
+<code>tx.origin == msg.sender</code> EOA gate is bypassed
+(F-0015/F-0021). <em>Never gate on <code>tx.origin == msg.sender</code>;
+do gate on the deterministic alias.</em></li>
+<li><strong>NAC-IDENT-2</strong>: the injected sender is a deterministic
+function of (caller, target).</li>
+</ul>
+<p><em>Pending under NAC-IDENT</em>: the Michelson-side SOURCE = null
+<code>tz1Ke2h7…</code> constant (RFC; a runtime fact, not in this model)
+and the same-runtime re-aliasing round-trip; folded into the alias-layer
+follow-up.</p>
 <h3 id="end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
 atomicity (Tier 3 — model-level)</h3>
 <p><span class="badge pending">pending</span> <em>(M3, go/no-go after
@@ -2329,9 +2464,10 @@ id)</td>
 <tr>
 <td>NAC-CLASS</td>
 <td>the exhaustive <code>TezosXRuntimeError</code> variant → 4xx/5xx
-table, normative, plus per-<code>serve</code>-path obligations
-(generalizes NAC-DEPTH’s second clause; F-0120/F-0200/F-0130 are the
-open violations)</td>
+table, normative — <strong>proven core</strong>
+(<code>nac-creusot-gateway-spike</code>); the
+per-<code>serve</code>-path reachability (<code>user_triggerable</code>)
+is review/CI-lint, see I-12</td>
 <td>the spec’s own top DoS class</td>
 </tr>
 <tr>
@@ -2533,6 +2669,14 @@ re-checked for every added runtime</td>
 <code>Native</code></td>
 <td>Consequence of A2 + the ensure-time capture guard; precondition of
 the alias chain theorems (G5/G6c)</td>
+</tr>
+<tr>
+<td>AV1</td>
+<td><strong>REVM commits a custom precompile’s journal writes only on
+<code>Ok</code></strong>, never on the <code>Err</code> reject path
+(<code>revm-handler::frame::Frame::make_call_frame</code>)</td>
+<td>The fact behind NAC-VIEW-1’s no-write-under-static consequence;
+REVM-structural</td>
 </tr>
 <tr>
 <td>A12</td>
@@ -2751,7 +2895,7 @@ color: var(--surface);
   // Tab name -> the h2 ids it groups (document order preserved).
   var TABS = [
     ["Invariants", ["design-invariants-discovered-by-proof"]],
-    ["Specification", ["abstract-state-model", "the-specification"]],
+    ["Specification", ["abstract-state-model", "the-specification", "gateway-behavioral-layer"]],
     ["Scope & method", ["adversary-model-and-scope", "scope-and-verification-target", "tiered-verification-strategy"]],
     ["Battle-test", ["what-each-proof-buys-battle-test-cross-check"]],
     ["Plan & log", ["spec-audit-2026-06-10", "verification-plan"]],
