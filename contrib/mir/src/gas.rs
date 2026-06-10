@@ -398,7 +398,11 @@ pub mod interpret_cost {
     pub const NONE: u32 = 10;
     pub const AMOUNT: u32 = 10;
     pub const NIL: u32 = 10;
-    pub const CONS: u32 = 15;
+    // corresponds to cost_N_ICons_list in the Tezos protocol
+    // TODO(L2-1548): the benchmarked constant (~840 ns flat) looks like a
+    // measurement artefact (same as N_IDupN, see TODO(L2-1553) on dupn);
+    // re-check the micro-benchmarks.
+    pub const CONS: u32 = 845;
     pub const EMPTY_SET: u32 = 300;
     pub const SIZE_STRING: u32 = 15;
     pub const SIZE_BYTES: u32 = 10;
