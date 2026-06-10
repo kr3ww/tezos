@@ -1648,15 +1648,24 @@ obligation. <em>(Corrected 2026-06-10 by the M2 proof: this spec
 originally required all three lists strictly increasing — false for
 <code>backtracked</code> under nested reverts.)</em></p>
 <h2 id="the-specification">4. The specification</h2>
-<p>Properties are named <code>NAC-*</code>. Each entry gives: informal
-statement, formal contract, tier, and the code it binds to.
-<strong>Proven</strong> entries carry their machine-checked contract
-<em>verbatim from the spike sources</em> in a collapsible block;
-<strong>pending</strong> entries show a Pearlite-style sketch to be
-finalized. (Prose statements use prod’s
+<p>Properties are named <code>NAC-*</code>. <strong>Every property
+follows the same three-rung shape</strong> (see <a href="#nac-j6-withdrawals">NAC-J6</a> for the exemplar):</p>
+<ol type="1">
+<li><strong>Guarantee</strong> — one plain-language sentence (what it
+promises).</li>
+<li><strong>Specification</strong> — the formal statement over the § 3
+abstract model, <strong>code-free</strong>.</li>
+<li><strong>Proof</strong> — the machine-checked Pearlite contract,
+bound to the recopied kernel function, in a <strong>collapsible</strong>
+block (the only rung that names Rust / <code>file:line</code>).</li>
+</ol>
+<p>Proven entries carry their contract <em>verbatim from the spike
+sources</em>; pending entries show a sketch. (Prose uses prod’s
 <code>Result</code>/<code>Ok</code>; the proven twins return
 <code>Option</code>/<code>Some</code> — same partition, error payloads
-carry no semantics.)</p>
+carry no semantics.) <em>Retrofit status: the Guarantee rung is now on
+every property; some older journal/alias entries still inline
+<code>file:line</code> in rung 2 — being moved into rung 3.</em></p>
 <details>
 <summary>
 <strong>How to read Pearlite</strong> — one-time legend for the contract
@@ -2015,6 +2024,11 @@ allocations), and until upstreamed the proven twin must be
 differential-tested against the prod function (the existing unit tests
 at <code>headers.rs:325-519</code> are a seed corpus).</p>
 <h4 id="nac-val-4">NAC-VAL-4 — Parser rejects garbage</h4>
+<p><strong>Guarantee.</strong> Only a plain decimal amount is accepted
+from a cross-runtime header — no sign, whitespace, exponent, or second
+dot — and a wrongful <em>rejection</em> is as much a violation as a
+wrongful acceptance (both sides of the boundary must agree
+byte-for-byte).</p>
 <p><span class="badge">Proved ✔</span> — as the two-sided
 characterization on <code>parse_tez_amount</code>
 (<code>Some(v) ⟺ parseable</code>, and then <code>v</code> = the
@@ -2229,6 +2243,9 @@ depth</strong> (<code>theorem_jcompose_frame_revert</code>,
 M2 closed; NAC-GAS-2 and NAC-ALIAS remain before M3.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
+<p><strong>Guarantee.</strong> Opening a cross-runtime frame records
+<em>exactly</em> how much state existed at that moment — the precise
+line a later revert rewinds to.</p>
 <p><code>push_external_checkpoint</code>
 (<code>michelson_journal.rs:298</code>):</p>
 <div class="sourceCode" id="cb20"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>checkpoints<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>push<span class="at">((</span></span>
@@ -2236,6 +2253,9 @@ boundary</h4>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="co">/* every other field unchanged */</span><span class="at">)]</span></span></code></pre></div>
 <h4 id="nac-j2">NAC-J2 — Balanced frames (no default-checkpoint
 fallback)</h4>
+<p><strong>Guarantee.</strong> Every frame that opens is closed by
+exactly one commit or revert; an unbalanced close (a kernel bug) is
+total and its blast radius is pinned, not silently absorbed.</p>
 <p>Both <code>commit_frame</code> (<code>:356</code>) and
 <code>revert_frame</code> (<code>:397</code>) do
 <code>pop().unwrap_or(ExternalCheckpoint { 0, 0, 0 })</code>. <strong>As
@@ -2284,6 +2304,10 @@ trivial, behavior-preserving upstream MR if needed.</p>
 </blockquote>
 <h4 id="nac-j4">NAC-J4 — Commit keeps effects and frees nothing
 visible</h4>
+<p><strong>Guarantee.</strong> When a frame commits, its effects are
+kept and only its scratch space is freed — and the <em>parent</em> keeps
+the ability to revert through it (the composition that makes nesting
+work).</p>
 <p><code>commit_frame</code> (<code>:356</code>), with checkpoint
 <code>c</code>:</p>
 <pre class="text"><code>ensures  pending&#39;, failed&#39;, backtracked&#39;, orig_index&#39;  all unchanged
@@ -2304,6 +2328,9 @@ hold after an inner commit — provable as a composition lemma:</p>
 -- spike — fuel-recursive trace interpreter, frame_capital invariant,
 -- discipline preconditions discharged by proof. See § 6 M2 callout.</code></pre>
 <h4 id="nac-j5">NAC-J5 — Receipt seq uniqueness and monotonicity</h4>
+<p><strong>Guarantee.</strong> Every cross-runtime receipt carries a
+unique, ordered tag, so an indexer can reconstruct the true execution
+order even after reverts shuffle the receipt lists.</p>
 <p><code>claim_receipt_seq</code> (<code>:205</code>),
 <code>push_{pending,failed}_crac_receipt</code>: maintenance of INV-J2;
 <code>next_seq</code> strictly increases; <code>checked_add</code> never
@@ -2311,6 +2338,9 @@ panics under the documented “&lt; 2⁶⁴ receipts per block” assumption
 (encode as precondition <code>next_seq &lt; u64::MAX</code>, discharged
 by a per-block receipt bound).</p>
 <h4 id="nac-slot">NAC-SLOT — Dispatch-slot discipline</h4>
+<p><strong>Guarantee.</strong> The channel that carries a cross-runtime
+call’s result back is a strict write-once stack — a result is deposited
+once and read once, with no cross-talk between sibling calls.</p>
 <p><code>push_dispatch_slot</code> / <code>set_dispatch_result</code> /
 <code>take_dispatch_result</code> (<code>:309-348</code>): a strict
 stack of write-once cells.</p>
@@ -2394,6 +2424,10 @@ SPIKE-FINDINGS.</em></p>
 branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <h4 id="nac-orig">NAC-ORIG — Originated-address uniqueness</h4>
+<p><strong>Guarantee.</strong> Two contracts originated through
+cross-runtime calls never collide on one address; an address freed by a
+revert may be reused, safely, because the previous occupant’s state died
+with the revert.</p>
 <p><span class="badge">Proved ✔</span> —
 <code>lemma_live_children_unique</code>,
 <code>theorem_orig_index_reuse_after_revert</code> (H-0095: reuse is
@@ -2543,6 +2577,10 @@ scope</td>
 requires its source to be native or <strong>recorded</strong> — see
 invariant <a href="#inv-registry-completeness">I-11</a>.</p>
 <h4 id="nac-alias-1">NAC-ALIAS-1 — Read and write paths agree</h4>
+<p><strong>Guarantee.</strong> The address an alias is <em>computed</em>
+to have and the address it is <em>materialized</em> at are
+byte-identical — there is no ghost address a reader and a writer could
+disagree on.</p>
 <p><code>compute_alias</code> (read-only,
 <code>registry_impl.rs:65</code>) and <code>ensure_alias</code>
 (materializing, <code>registry_impl.rs:30</code>) must derive
@@ -2668,7 +2706,6 @@ assumption A8-adjacent (REVM behavior). A refactor that touches the
 journal before the static check breaks it silently; mitigated by a
 “guard first” lint.</p>
 <h4 id="nac-ident">NAC-IDENT — sender injection</h4>
-<p><span class="badge">Proved ✔</span></p>
 <p><span class="badge">Proved</span> 📐 <em>(structural model — same
 fidelity as the alias layer)</em></p>
 <ul>
