@@ -969,8 +969,27 @@ alias)</td>
 <td><span class="badge">Proved</span> 📐 (structural model)</td>
 </tr>
 <tr>
-<td>NAC-EVT, NAC-CREDIT, NAC-J6 (outbox/tickets), NAC-ALIAS-G8 +
-NAC-BURN, NAC-SLOT-2, liveness</td>
+<td><a href="#nac-j6-withdrawals">NAC-J6</a> (no reverted-frame
+withdrawal reaches L1)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-withdrawal-spike"><code>nac-creusot-withdrawal-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> 📐 (model of the layered-state
+revert; holds by construction in prod)</td>
+</tr>
+<tr>
+<td>NAC-EVT (one CRAC-ID event per tx, before effects)</td>
+<td>code research</td>
+<td><span class="badge partial">Partial</span> 🔗 — structurally true
+(research); not yet a ∀-theorem</td>
+</tr>
+<tr>
+<td>NAC-RCPT-VAL (receipt value = durable delta)</td>
+<td>—</td>
+<td><span class="badge target">Target</span> 🐛 — <strong>prod
+diverges</strong> 4 ways (F-0320/F-0370/F-0390/F-0025); reconcile from
+durable balances</td>
+</tr>
+<tr>
+<td>NAC-CREDIT, NAC-ALIAS-G8 + NAC-BURN, NAC-SLOT-2, liveness</td>
 <td>—</td>
 <td><span class="badge pending">pending</span> 🔗🧗 (<a href="#spec-audit-2026-06-10">audit backlog</a>)</td>
 </tr>
@@ -2589,6 +2608,52 @@ kernel-internal invariant violations.</p>
 coverage is <strong>violated in prod today</strong>
 (F-0120/F-0200/F-0130) and the all-paths obligation is mediation (I-12).
 The normative statement is the target the fixes must reach.</p>
+<h4 id="nac-j6-withdrawals">NAC-J6 — No reverted-frame withdrawal
+reaches L1</h4>
+<p><span class="badge">Proved ✔</span> 📐 <em>(model of the
+layered-state revert)</em> — the L1-theft-class property.</p>
+<blockquote>
+<p><strong>Guarantee.</strong> A withdrawal (L1 outbox message) queued
+inside a cross-runtime frame that <strong>reverts</strong> MUST never
+reach the L1 outbox.</p>
+<p><strong>Specification.</strong> For any frame, a withdrawal queued
+after the frame’s checkpoint is absent from the finalized queue once the
+frame reverts; a committed sibling’s withdrawal survives
+independently.</p>
+<p><strong>Proof.</strong>
+<code>theorem_j6_reverted_withdrawal_never_fires</code> +
+<code>theorem_j6_commit_survives_revert_drops</code>
+(<code>nac-creusot-withdrawal-spike</code>). Holds <strong>by
+construction</strong> in prod: the withdrawal queue lives in the EVM
+<code>LayeredState</code>, inside the revert scope;
+<code>checkpoint_revert</code> pops queued withdrawals
+(<code>layered_state.rs:168-209</code>), and the L1 flush happens only
+at block promotion, after all reverts are final
+(<code>block.rs:421</code>). Battle-test family: H-0085, H-0147.</p>
+</blockquote>
+<h4 id="nac-evt">NAC-EVT / NAC-RCPT-VAL — event &amp; receipt
+fidelity</h4>
+<p><span class="badge partial">Partial</span> 🔗 (events) · <span class="badge target">Target</span> 🐛 (receipt value)</p>
+<blockquote>
+<p><strong>Guarantee.</strong> Exactly one CRAC-ID correlation event per
+top-level crossing lets indexers rebuild the call graph; <strong>durable
+state is always correct</strong>, but receipt/log <em>value fields</em>
+are not a faithful per-crossing record — reconcile value from durable
+balances.</p>
+<p><strong>Status (code research, 968266fcd8).</strong>
+Emission-before-effects and one-event-per-top-level-tx are
+<strong>structurally true</strong> (<code>apply.rs:283-299</code> orders
+the CRAC-ID log first; <code>CracId{origin_runtime, tx_index}</code>
+shared by all sub-calls; <code>merge_crac_internals</code> keeps exactly
+one — confirmed live in H-0001). The receipt <strong>value</strong>
+diverges from the durable delta four documented ways: F-0320 (multi-CRAC
+under-count), F-0370 (sub-µtez burn over-count, ≤ 10¹² wei), F-0390
+(static-GET false zero), F-0025 (credit-only balance-update leg). These
+are NF/indexer-fidelity, not protocol bugs — durable state is correct.
+The normative NAC-RCPT-VAL requires either value = durable delta or the
+documented divergence bound; <strong>currently unmet</strong> for
+F-0320/F-0390/F-0025.</p>
+</blockquote>
 <h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</h2>
 <p>A spec is worth its cost if its obligations fail on real, historical
