@@ -17,9 +17,9 @@ page, open it in a browser.
 **Code on GitLab:**
 [`tezos/tezos@francoisthire/nac-fv` → `contrib/nac-fv/`](https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv)
 
-> **Status — honest framing.** M0 (harness + first proof) and the M1 value
-> layer are done; the journal layer (M2) and the end-to-end atomicity model
-> (M3) are not started. What is verified is a faithful **model / patched
+> **Status — honest framing.** M0, the M1 value layer and the M2 journal
+> core are done; the general nesting-composition lemma and the end-to-end
+> atomicity model (M3) are not. What is verified is a faithful **model / patched
 > copy** of the kernel functions at commit `968266fcd8` (this branch's
 > base), not the shipping binary: amounts are `u128` where prod uses `U256`
 > (identical on the protocol-relevant domain < 2¹⁰⁵), and `format!`-based
@@ -82,10 +82,10 @@ for d in nac-creusot-*-spike; do ( echo "== $d =="; cd "$d" && cargo creusot 2>&
   variant, never the message). Closing the compiled link (U256 `extern_spec`
   model, differential twin-vs-prod tests, upstreaming the proof-friendly
   rewrites) is the remaining M1 engineering.
-- **Trusted leaves.** The Seq/integer theories of creusot-std/Why3, and —
-  from M2 on — the rollup host's `store_copy/move/delete` semantics
-  (`StorageV1`), which will be modeled as a ghost map and become explicit
-  trust assumptions.
+- **Trusted leaves.** The Seq/integer theories of creusot-std/Why3, and
+  the rollup host's `store_copy/move/delete` semantics (`StorageV1`),
+  modeled in the journal spike as a proven two-region reference store
+  (assumption A1 = "the real host behaves like it"; no `#[trusted]` code).
 - **Creusot-build notes** (this toolchain version): Pearlite `<==>` chains
   need parentheses; enum `derive(PartialEq)` pulls `DeepModel` (drop it —
   Pearlite `==` is logical); private fields can't appear in public

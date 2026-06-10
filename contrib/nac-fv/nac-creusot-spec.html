@@ -756,9 +756,26 @@ pinned)</td>
 <td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>, gateway layer)</td>
 </tr>
 <tr>
-<td><a href="#nac-j1">NAC-J1..J5</a>, <a href="#nac-orig">NAC-ORIG</a></td>
+<td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
+theorems)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-journal-spike"><code>nac-creusot-journal-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> (reference-store A1)</td>
+</tr>
+<tr>
+<td><a href="#nac-j2">NAC-J2</a></td>
+<td>total contracts expose the fallback +
+<code>theorem_h0189_unbalanced_revert_wipes</code></td>
+<td><span class="badge">Proved ✔</span> (as hazard semantics)</td>
+</tr>
+<tr>
+<td><a href="#nac-j5">NAC-J5</a></td>
+<td>tag discipline inside INV-J2 (modeled receipts)</td>
+<td><span class="badge">Proved ✔</span></td>
+</tr>
+<tr>
+<td><a href="#nac-orig">NAC-ORIG</a>, J-COMPOSE (general)</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>, journal layer)</td>
+<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a> remainder)</td>
 </tr>
 <tr>
 <td><a href="#alias-layer-tier-12">NAC-ALIAS-1..3</a></td>
@@ -942,7 +959,9 @@ INV-J2 (receipt partition + seq discipline)
   ∀ r ∈ failed.       top_status(r.op) = Failed
   ∀ r ∈ backtracked.  every_status(r.op) ∈ {Backtracked, Failed, Skipped}
   the seq fields of pending ∪ failed ∪ backtracked are pairwise distinct,
-  all &lt; next_seq, and strictly increasing within each list
+  all &lt; next_seq; pending and failed are strictly increasing;
+  backtracked is NOT sorted (nested reverts migrate receipt groups out
+  of order — prod re-sorts by seq at drain time)
 
 INV-J3 (snapshot indexing)
   ∀ i &lt; |snapshots|.  snapshots[i].snap_path = indexed_path(i, snapshots[i].from_path)</code></pre>
@@ -950,7 +969,9 @@ INV-J3 (snapshot indexing)
 (<code>drain_pending_crac_receipts</code> sorts by <code>seq</code> to
 recover execution order); the code comments state it informally at
 <code>michelson_journal.rs:113-130</code> — the proof makes it a machine
-obligation.</p>
+obligation. <em>(Corrected 2026-06-10 by the M2 proof: this spec
+originally required all three lists strictly increasing — false for
+<code>backtracked</code> under nested reverts.)</em></p>
 <h2 id="the-specification">4. The specification</h2>
 <p>Properties are named <code>NAC-*</code>. Each entry gives: informal
 statement, formal contract, tier, and the code it binds to.
@@ -1464,8 +1485,10 @@ the spec doubles as the fix’s acceptance criterion.</p>
 <h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
 <p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
 INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
-before/after. <em>Status: NAC-SLOT is proven; the checkpoint machinery
-(NAC-J1..J5, NAC-ORIG) is the M2 work package.</em></p>
+before/after. <em>Status: NAC-SLOT and the checkpoint machinery
+(NAC-J1/J3/J4/J5, plus the H-0189 and US-1 theorems) are proven in
+<code>nac-creusot-journal-spike</code> against a two-region reference
+store; NAC-ORIG and the general J-COMPOSE lemma remain.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
 <p><code>push_external_checkpoint</code>
@@ -1827,6 +1850,22 @@ half), J-COMPOSE. Possible upstream MRs: <code>split_off</code> instead
 of <code>drain().collect()</code>; turn the
 <code>unwrap_or_default</code> checkpoints into explicit errors
 (independently a good hardening, whatever the proof outcome).</p>
+<blockquote>
+<p><strong>Status — 2026-06-10: M2 core proven.</strong>
+<code>nac-creusot-journal-spike</code> (Proved 18 ✔): the A1 store as a
+proven two-region reference implementation (no <code>extern_spec</code>,
+no <code>#[trusted]</code>); INV-J preserved by every method (with
+INV-J2 corrected — see § 3); <code>revert_frame</code> /
+<code>commit_frame</code> with <strong>total contracts</strong> (the
+H-0189 fallback is part of the postcondition), the H-0173
+<code>failed</code>-immunity clause, the caller-discipline preconditions
+on <code>checkpoint_commit/revert</code> made explicit; theorems
+<code>theorem_h0189_unbalanced_revert_wipes</code> and
+<code>theorem_us1_catch_restores_world</code> (prod’s US-1 unit test,
+∀-quantified). Remaining: J-COMPOSE over arbitrary nesting (US-1 is its
+depth-1 instance), NAC-ORIG, NAC-GAS-2, NAC-ALIAS. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <p><strong>M3 — Tier 3 model (research-grade, ≥ 3 months, separate
 go/no-go).</strong> Two-toy-runtime kernel model reusing the real
 journal crate; NAC-ATOM-1..4. Decide <em>after</em> M2: M2’s lemmas
