@@ -1,6 +1,6 @@
 # nac-creusot-withdrawal-spike — findings
 
-**Status: Proved (8 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`.**
 
 NAC-J6: no L1 withdrawal / outbox effect queued **inside a reverted CRAC
 frame** ever reaches L1. This is the L1-theft-class property — a
@@ -38,6 +38,24 @@ So the withdrawal queue is **inside** the revert scope (the layered
 in-memory state), not a side-region, and the flush is strictly after
 finalization. NAC-J6 holds **by construction** in prod; this spike proves
 the discipline ∀-quantified.
+
+## NAC-ALIAS-G8 (alias materialization atomicity) — same mechanism
+
+Grounded in **master `b88d8af30d`** (not the battle-test): the EVM alias
+is staged in `layered_state.create_alias` and "reverts with its EVM frame
+and flushes only at commit, so a failed parent leaves no durable state"
+(`tezosx-ethereum-runtime/src/lib.rs:700-705`). So a materialized alias is
+**one atomic staged item** in the same revert-scoped layer as withdrawals
+— `theorem_g8_reverted_alias_leaves_no_state` (a failed parent cannot
+brick or half-create a victim's alias: no code-without-classification
+half-state is even representable) and `theorem_g8_committed_alias_persists`
+(committed → durable) give the full all-or-nothing.
+
+**NAC-BURN is NOT asserted here.** The EVM side uses gas (no storage burn);
+the Tezos-side KT1-forwarder burn (originate_contract storage fees) and
+whether it is inside the revert scope on master is **not yet verified
+against master code** — per the confidence rule, no Target/leak claim
+until a master `file:line` settles it. Marked pending.
 
 ## Fidelity ledger (model → prod deltas)
 

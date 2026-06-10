@@ -1049,9 +1049,18 @@ the record</td>
 <td></td>
 </tr>
 <tr>
-<td>NAC-CREDIT, NAC-ALIAS-G8 + NAC-BURN, NAC-SLOT-2, liveness</td>
+<td>NAC-ALIAS-G8 (materialization all-or-nothing)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-withdrawal-spike"><code>nac-creusot-withdrawal-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> 📐 (master stages the alias in
+<code>layered_state</code>, reverts with the frame —
+<code>tezosx-ethereum-runtime/src/lib.rs:700-705</code>)</td>
+</tr>
+<tr>
+<td>NAC-CREDIT, NAC-BURN (Tezos-side burn scope), NAC-SLOT-2,
+liveness</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> 🔗🧗 (<a href="#spec-audit-2026-06-10">audit backlog</a>)</td>
+<td><span class="badge pending">pending</span> 🔗🧗 (NAC-BURN needs
+master burn-scope <code>file:line</code>)</td>
 </tr>
 </tbody>
 </table>

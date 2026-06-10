@@ -176,3 +176,60 @@ pub fn theorem_j6_commit_survives_revert_drops(l: &mut Layered, wc: u64, wr: u64
     l.checkpoint_revert();
     proof_assert!(l.withdrawals@.len() == 1 && l.withdrawals@[0] == wc);
 }
+
+// ===========================================================================
+// NAC-ALIAS-G8 — alias materialization is all-or-nothing in the frame.
+// ===========================================================================
+//
+// **Grounded in master** (`b88d8af30d`, not the battle-test): on master the
+// EVM alias is *staged in `layered_state`* —
+//   `journal.evm.layered_state.create_alias(alias, Origin::Alias(...))`
+// with the comment "The staged alias reverts with its EVM frame and flushes
+// only at commit, so a failed parent leaves no durable state"
+// (`tezosx-ethereum-runtime/src/lib.rs:700-705`). So a materialized alias is
+// ONE staged entry in the same revert-scoped layer as withdrawals — the
+// all-or-nothing property is the NAC-J6 mechanism applied to a single
+// alias item, and no half-state (code-without-classification) is even
+// representable because `create_alias` stages the whole alias atomically.
+//
+// The `Layered` model already captures exactly this (a staged item that
+// reverts to the frame watermark); an alias materialization is modeled as
+// one staged item (id), so the two theorems below are NAC-ALIAS-G8.
+
+/// **NAC-ALIAS-G8 (materialization atomicity)**: an alias staged inside a
+/// frame that reverts leaves **no** durable alias state — and because the
+/// alias is staged as one atomic item (`create_alias`), no partial
+/// materialization (code without classification) can survive either. Same
+/// shape as the withdrawal theorem; named separately as the asset-safety
+/// statement that a failed parent cannot brick or half-create a victim's
+/// alias.
+#[check(terminates)]
+#[requires(inv_w(*l))]
+#[requires(!contains(l.withdrawals@, alias))]
+#[ensures(inv_w(^l))]
+#[ensures(!contains((^l).withdrawals@, alias))]
+#[ensures((^l).withdrawals@ == l.withdrawals@)]
+pub fn theorem_g8_reverted_alias_leaves_no_state(l: &mut Layered, alias: u64) {
+    let before = snapshot!(l.withdrawals@);
+    l.checkpoint();
+    // `create_alias`: stage the whole alias as one atomic item.
+    l.push_withdrawal(alias);
+    l.checkpoint_revert();
+    proof_assert!(l.withdrawals@.ext_eq(*before));
+}
+
+/// **NAC-ALIAS-G8 (committed alias persists)**: an alias staged in a frame
+/// that commits reaches finalize (becomes durable). With the reverted case
+/// above, this is the full all-or-nothing: the alias is either entirely
+/// durable or entirely absent — never half.
+#[check(terminates)]
+#[requires(inv_w(*l))]
+#[requires(l.withdrawals@.len() == 0 && l.checkpoints@.len() == 0)]
+#[ensures(inv_w(^l))]
+#[ensures(contains((^l).withdrawals@, alias))]
+pub fn theorem_g8_committed_alias_persists(l: &mut Layered, alias: u64) {
+    l.checkpoint();
+    l.push_withdrawal(alias);
+    l.checkpoint_commit();
+    proof_assert!(l.withdrawals@.len() == 1 && l.withdrawals@[0] == alias);
+}
