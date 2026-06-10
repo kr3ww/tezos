@@ -851,3 +851,50 @@ pub fn theorem_us1_catch_restores_world(
     // A catches: nothing left in A's frame, commit is a no-op.
     j.commit_frame(host);
 }
+
+/// **The snapshot-path-constancy constraint is load-bearing** (companion
+/// to battle-test H-0122, which established that prod snapshots the single
+/// root `/tez/tez_accounts`). The journal mechanism itself accepts a
+/// per-snapshot `from_path`, but `revert_frame` `store_move`s **only the
+/// watermark snapshot** and deletes the rest. Proven consequence: if two
+/// CRACs in one EVM frame ever snapshot **different** subtrees (both
+/// committed Michelson-side, as prod does), the frame revert restores the
+/// first subtree and **silently keeps the second subtree's writes** — its
+/// snapshot is discarded unrestored. Not reachable today (every prod
+/// `checkpoint` uses the one `TEZ_TEZ_ACCOUNTS` root; the other context
+/// root is test-only), but any future second snapshot root breaks EVM
+/// revert atomicity exactly like this.
+#[check(terminates)]
+#[requires(inv_j(*j) && linked(*j, *host))]
+#[requires(j.external_checkpoints@.len() == 0)]
+#[requires(j.snapshots@.len() == 0)]
+#[requires(pa@ < host.user@.len() && pb@ < host.user@.len() && pa@ != pb@)]
+#[requires(host.user@[pa@] != None && host.user@[pb@] != None)]
+// The first subtree is restored to its pre-frame value…
+#[ensures(opt_view((^host).user@[pa@]) == opt_view(host.user@[pa@]))]
+// …but the second subtree KEEPS the in-frame write: vb survives the revert.
+#[ensures((^host).user@[pb@] == Some(vb))]
+#[ensures(inv_j(^j) && linked(^j, ^host))]
+pub fn theorem_multi_path_revert_gap(
+    j: &mut MichelsonJournalModel,
+    host: &mut ModelHost,
+    pa: usize,
+    pb: usize,
+    va: Vec<u8>,
+    vb: Vec<u8>,
+) {
+    // EVM frame opens.
+    j.push_external_checkpoint();
+    // CRAC 1: snapshot subtree A, write it, commit (snapshot kept for the
+    // parent's potential revert — prod checkpoint_commit semantics).
+    let idx_a = j.checkpoint(host, pa);
+    host.user_write(pa, va);
+    j.checkpoint_commit(host, idx_a);
+    // CRAC 2: snapshot a DIFFERENT subtree B, write it, commit.
+    let idx_b = j.checkpoint(host, pb);
+    host.user_write(pb, vb);
+    j.checkpoint_commit(host, idx_b);
+    // EVM frame reverts: only the watermark snapshot (A) is moved back;
+    // B's snapshot is deleted without restoration.
+    j.revert_frame(host);
+}

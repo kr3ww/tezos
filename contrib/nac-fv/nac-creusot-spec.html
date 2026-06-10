@@ -1488,7 +1488,9 @@ INV-J. <code>D</code> and <code>D&#39;</code> denote the ghost store
 before/after. <em>Status: NAC-SLOT and the checkpoint machinery
 (NAC-J1/J3/J4/J5, plus the H-0189 and US-1 theorems) are proven in
 <code>nac-creusot-journal-spike</code> against a two-region reference
-store; NAC-ORIG and the general J-COMPOSE lemma remain.</em></p>
+store, plus <code>theorem_multi_path_revert_gap</code> pinning
+assumption A7 (snapshot-path constancy); NAC-ORIG and the general
+J-COMPOSE lemma remain.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
 <p><code>push_external_checkpoint</code>
@@ -1918,6 +1920,18 @@ proof; partially testable</td>
 <td>A6</td>
 <td>Creusot toolchain + Why3 + SMT solvers sound</td>
 <td>Tool trust, as usual</td>
+</tr>
+<tr>
+<td>A7</td>
+<td><strong>Snapshot-path constancy per frame era</strong>: every
+<code>journal.michelson.checkpoint</code> within one EVM frame targets
+the same subtree</td>
+<td>Holds in prod by construction (single <code>TEZ_TEZ_ACCOUNTS</code>
+root at the unique call site; companion of battle-test H-0122).
+<strong>Load-bearing and implicit</strong>:
+<code>theorem_multi_path_revert_gap</code> (journal spike) proves that a
+second snapshot root would make <code>revert_frame</code> silently keep
+the second subtree’s writes</td>
 </tr>
 </tbody>
 </table>

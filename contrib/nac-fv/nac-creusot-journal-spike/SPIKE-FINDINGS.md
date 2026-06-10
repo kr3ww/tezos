@@ -1,6 +1,6 @@
 # nac-creusot-journal-spike — findings
 
-**Status: Proved (18 files) ✔ — no admits, no `#[trusted]`.**
+**Status: Proved (19 files) ✔ — no admits, no `#[trusted]`.**
 
 The M2 journal layer of the NAC Creusot spec: the snapshot/checkpoint
 state machine of `MichelsonJournal`
@@ -38,6 +38,21 @@ against a two-region reference store.
   unbalanced `revert_frame` wipes **all** pending receipts to
   `backtracked`, zeroes the origination index, consumes every snapshot
   and rolls the world back to snapshot 0.
+- **The snapshot-path-constancy constraint, shown load-bearing** —
+  `theorem_multi_path_revert_gap`: if two CRACs in one EVM frame snapshot
+  **different** subtrees (each committed Michelson-side, which keeps its
+  snapshot for the parent), `revert_frame` restores the first subtree and
+  **silently keeps the second subtree's in-frame writes** (its snapshot is
+  deleted unrestored). Companion to battle-test **H-0122** (refuted: prod
+  account state lives under the single root `/tez/tez_accounts`):
+  the hazard is unreachable today because every production
+  `journal.michelson.checkpoint` call goes through
+  `TezosRuntimeContext::from_root(TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)`
+  (`tezosx-tezos-runtime/src/lib.rs:617,1007`, `view.rs:178`; the
+  `ETHERLINK_SAFE_STORAGE_ROOT_PATH` contexts are `#[cfg(test)]`-only) —
+  but the constancy is **implicit**: introducing a second snapshot root
+  within a frame would break EVM revert atomicity exactly as the theorem
+  shows. Recorded as assumption AJ8.
 - **US-1, as a theorem** — `theorem_us1_catch_restores_world`:
   the ∀-quantified version of prod's
   `test_us1_evm_calls_mich_failwith` unit test (push frame → checkpoint →
@@ -90,6 +105,7 @@ against a two-region reference store.
 | PJ5 | `checked_add().expect()` on the seq counter → explicit `requires` (A4: < 2⁶⁴ receipts) | same guard, panic made a proof obligation |
 | PJ6 | host I/O errors (`RuntimeError`) not modeled; `checkpoint` requires the copied path present | prod propagates host errors (kernel-fatal); error path carries no journal semantics |
 | PJ7 | `(wm + 1).min(len)` → branch on `wm < len` | avoids the usize-overflow VC; same value everywhere reachable |
+| AJ8 | snapshot-path constancy per frame era (assumed in prod, not enforced) | held by construction today (single `TEZ_TEZ_ACCOUNTS` root at every prod `checkpoint` site); `theorem_multi_path_revert_gap` proves what breaks without it |
 
 Not yet covered (M2 remainder): `take_pending_alias_origination_internals`
 / NAC-ORIG (operation-hash seeding), the general J-COMPOSE lemma over
