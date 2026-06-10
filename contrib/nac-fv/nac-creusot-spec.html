@@ -723,7 +723,7 @@ layer — generic N-runtime specification (Tier 1–2)</a></li>
 <li><a href="#gateway-behavioral-layer" id="toc-gateway-behavioral-layer">4.3bis Gateway behavioral layer (Tier
 2)</a></li>
 <li><a href="#end-to-end-atomicity-tier-3-model-level" id="toc-end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
-atomicity (Tier 3 — model-level)</a></li>
+atomicity — the defining property</a></li>
 </ul></li>
 <li><a href="#what-each-proof-buys-battle-test-cross-check" id="toc-what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</a></li>
@@ -911,10 +911,29 @@ forwarder</td>
 <em>Generalised alias code</em>)</td>
 </tr>
 <tr>
-<td><a href="#end-to-end-atomicity-tier-3-model-level">NAC-ATOM-1..4</a></td>
+<td><a href="#nac-atom-1">NAC-ATOM-1</a> caller-controlled
+atomicity</td>
+<td>J-COMPOSE (journal core)</td>
+<td><span class="badge partial">Partial</span> 🧗 — core proved;
+end-to-end lift through revm/MIR pending</td>
+</tr>
+<tr>
+<td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> 🧗 (recurses through
-revm/MIR — <a href="#verification-plan">M3</a> model-level only)</td>
+<td><span class="badge pending">pending</span> 🧗 (MIR
+<code>FAILWITH</code> semantics)</td>
+</tr>
+<tr>
+<td><a href="#nac-atom-3">NAC-ATOM-3</a> tez conservation</td>
+<td>NAC-VAL-3 (per-crossing)</td>
+<td><span class="badge partial">Partial</span> 🧗 — dust bound proved;
+system sum pending</td>
+</tr>
+<tr>
+<td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
+<td>= NAC-CLASS lifted</td>
+<td><span class="badge target">Target</span> 🐛🔗 — prod-violated +
+mediation</td>
 </tr>
 <tr>
 <td>NAC-CLASS (exhaustive 4xx/5xx variant table +
@@ -2418,41 +2437,76 @@ function of (caller, target).</li>
 and the same-runtime re-aliasing round-trip; folded into the alias-layer
 follow-up.</p>
 <h3 id="end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
-atomicity (Tier 3 — model-level)</h3>
-<p><span class="badge pending">pending</span> <em>(M3, go/no-go after
-M2)</em></p>
-<p>The theorems below quantify over the dispatch loop
-(<code>registry_impl::serve</code> ↔︎ runtime handlers ↔︎ gateway
-precompile), which recurses through full EVM/MIR execution. They are
-<strong>not</strong> provable on the production crates with Creusot; the
-proposal is a small executable model (two toy runtimes + the
-<em>real</em> journal types) proven in Creusot, with the correspondence
-to prod documented per the fidelity-calibration rule (Axe 1: semantic
-essence proven; Axe 2: structural transfer argued, gap listed).</p>
-<pre class="text"><code>NAC-ATOM-1 (caller-controlled atomicity)
-  For any nested call tree with depth ≤ MAX_CRAC_DEPTH:
-  if a frame f fails (4xx), then the durable store after f&#39;s handling equals
-  the store at f&#39;s checkpoint (NAC-J3 lifted through J-COMPOSE), and exactly
-  the receipts of f&#39;s subtree appear as Failed (the root) / Backtracked
-  (applied descendants). The caller&#39;s subsequent effects are independent.
-
-NAC-ATOM-2 (Michelson group atomicity)
-  A FAILWITH anywhere in a Michelson operation group reverts every effect of
-  the group, including effects of EVM sub-calls already performed (their EVM
-  checkpoints are reverted transitively).
-
-NAC-ATOM-3 (tez conservation)
-  Σ balances(D&#39;) + fees + dust = Σ balances(D) over any transaction, where
-  dust &lt; 10¹² wei per crossing (NAC-VAL-3) and is debited, never minted.
-
-NAC-ATOM-4 (classification soundness)
-  Every error reachable from user input maps to 4xx (operation revert);
-  5xx is reachable only from kernel-internal invariant violations.
-  [Today FALSE in prod: F-0120/F-0200/F-0130 — the model states the target.]</code></pre>
-<p>NAC-ATOM-1/2 were validated <em>dynamically</em> on build
-<code>c08c264f</code> (battle-test H-0001); the Tier 3 proof would
-replace point observations with a ∀-quantified statement on the
-model.</p>
+atomicity — the defining property</h3>
+<p>These are <strong>normative</strong> (RFC-2119 MUST): they are the
+guarantees NAC <em>exists to provide</em>, stated as requirements
+<strong>ahead of their full proofs</strong> (audit P1). Each quantifies
+over the dispatch loop (<code>registry_impl::serve</code> ↔︎ runtime
+handlers ↔︎ gateway precompile), which recurses through full EVM/MIR
+execution — <strong>not</strong> provable end-to-end on the production
+crates with Creusot (🧗). The plan is a small executable model (two toy
+runtimes + the <em>real</em> journal types), with the correspondence to
+prod documented per the fidelity-calibration rule (Axe 1 semantic
+essence proven; Axe 2 structural transfer argued, gap listed).
+Crucially, the <strong>journal kernel of ATOM-1 is already
+proved</strong> (J-COMPOSE), so several of these are Partial, not
+pending.</p>
+<h4 id="nac-atom-1">NAC-ATOM-1 — Caller-controlled atomicity</h4>
+<p><span class="badge partial">Partial</span> 🧗 <em>(journal core
+proved; end-to-end lift pending)</em></p>
+<blockquote>
+<p>For any nested call tree with depth ≤ <code>MAX_CRAC_DEPTH</code>, if
+a frame <code>f</code> fails and its caller does not propagate, the
+durable store after <code>f</code>’s handling <strong>MUST</strong>
+equal the store at <code>f</code>’s checkpoint, exactly the receipts of
+<code>f</code>’s subtree <strong>MUST</strong> appear as
+<code>Failed</code> (root) / <code>Backtracked</code> (applied
+descendants), and the caller’s subsequent effects <strong>MUST</strong>
+be independent of <code>f</code>.</p>
+</blockquote>
+<p><em>Proved core:</em> <code>theorem_jcompose_frame_revert</code>
+(J-COMPOSE) is exactly this at the journal layer, at arbitrary nesting
+depth — the store restoration and receipt migration. <em>Pending
+lift:</em> threading it through the real revm/MIR execution loop (🧗).
+Validated dynamically on <code>c08c264f</code> (battle-test H-0001).</p>
+<h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
+<p><span class="badge pending">pending</span> 🧗</p>
+<blockquote>
+<p>A <code>FAILWITH</code> anywhere in a Michelson operation group
+<strong>MUST</strong> revert every effect of the group, including
+effects of EVM sub-calls already performed (their EVM checkpoints
+reverted transitively).</p>
+</blockquote>
+<p>Recurses through MIR <code>FAILWITH</code> semantics; model-level
+only. The journal half (transitive EVM-checkpoint revert) is the
+J-COMPOSE nested-frame-revert case; the MIR-trigger half is
+unmodeled.</p>
+<h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
+<p><span class="badge partial">Partial</span> 🧗 <em>(per-crossing dust
+bound proved; system-level sum pending)</em></p>
+<blockquote>
+<p>Over any transaction,
+<code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
+crossing <code>0 ≤ dust &lt; 10¹²</code> wei and dust is
+<strong>debited, never minted</strong>.</p>
+</blockquote>
+<p><em>Proved core:</em> the per-crossing no-mint floor
+(<code>theorem_no_mint_to_mutez_exact</code>, NAC-VAL-3) bounds and
+signs the dust. <em>Pending:</em> the system-level balance sum over a
+whole transaction (needs the multi-account model — Tier 3).</p>
+<h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
+<p><span class="badge target">Target</span> 🐛🔗 <em>(specified;
+prod-violated; = NAC-CLASS lifted)</em></p>
+<blockquote>
+<p>Every error reachable from user input <strong>MUST</strong> map to
+4xx (operation revert); 5xx <strong>MUST</strong> be reachable only from
+kernel-internal invariant violations.</p>
+</blockquote>
+<p>This is <a href="#nac-class-tbl">NAC-CLASS</a> quantified over all
+<code>serve</code> paths. The classification mapping is proved; the
+coverage is <strong>violated in prod today</strong>
+(F-0120/F-0200/F-0130) and the all-paths obligation is mediation (I-12).
+The normative statement is the target the fixes must reach.</p>
 <h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</h2>
 <p>A spec is worth its cost if its obligations fail on real, historical
