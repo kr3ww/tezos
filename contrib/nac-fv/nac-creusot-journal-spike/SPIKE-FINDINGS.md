@@ -45,19 +45,39 @@ against a two-region reference store.
   byte-for-byte, receipts and origination untouched) — for every initial
   state and every written value, not one fixture.
 
-## Spec discoveries (found by the proof)
+## Spec discoveries (found by the proof, validated against downstream prod code)
 
 1. **INV-J2 was wrong in the spec.** "seq tags strictly increasing within
    each list" is FALSE for `backtracked`: nested reverts migrate receipt
    groups out of order (inner frame's receipts first, outer's — with
-   smaller seqs — later). Prod recovers execution order by sorting on
-   `seq` at drain time. Corrected invariant: pairwise-**distinct** for
+   smaller seqs — later). Corrected invariant: pairwise-**distinct** for
    `backtracked`, sorted for `pending`/`failed`.
+   **Validation (2026-06-10, is this correction masking a prod bug? — no):**
+   the unique consumer `drain_pending_crac_receipts`
+   (`kernel/src/apply.rs:341-385`) concatenates
+   `failed ++ backtracked ++ pending` and **explicitly
+   `sort_by_key(seq)`s** (`apply.rs:356`); its doc comment states bucket
+   order ≠ execution order and the sort is what recovers it. So prod never
+   relies on per-list sortedness of `backtracked`; what it *does* rely on
+   is tag **distinctness** for the sort to be deterministic — exactly the
+   invariant this spike preserves everywhere.
 2. **`checkpoint_commit`/`checkpoint_revert` preserve INV-J1 only under a
    caller discipline**: the committed/reverted index must not undercut
-   the newest external checkpoint's watermark. Prod states this as the
-   comment "Called by Michelson CRAC logic"; the proof makes it an
+   the newest external checkpoint's watermark. The proof makes it an
    explicit `requires`.
+   **Validation (2026-06-10, does any prod call site violate it? — no):**
+   the trio has exactly one production call site,
+   `cross_runtime_transfer` (`tezos_execution/src/lib.rs:958-1023`),
+   where the index is taken and committed/reverted **lexically in-scope**
+   (recursive inner CRACs nest strictly); and the external-checkpoint
+   trio is driven only by REVM's frame hooks
+   (`revm/src/journal.rs:319-348`), which pair checkpoint/commit/revert
+   LIFO by construction. The combined stack is therefore well-nested, so
+   the watermark can never exceed a later Michelson checkpoint index.
+   The `requires` documents a real structural guarantee — it does not
+   mask a bug. (Both validations are code-review facts at commit
+   `968266fcd8`, not machine-checked; discharging the discipline inside
+   the model via a well-nestedness harness is the J-COMPOSE work item.)
 
 ## Fidelity ledger (model → prod deltas)
 
