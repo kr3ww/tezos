@@ -29,6 +29,11 @@ let debian_releases : Common.Packaging.repository_pipeline -> string list =
   | Partial -> ["trixie"]
   | Full | Release -> ["bookworm"; "trixie"]
 
+(* Job names use [_] instead of [.] in releases (e.g. [22_04] for
+   Ubuntu [22.04]). Debian codenames have no dots so this is a no-op
+   for them. *)
+let release_token release = String.map (function '.' -> '_' | c -> c) release
+
 (** These are the set of Debian release-architecture combinations for
     which we build deb packages in the job [oc.build-debian].
     A dependency image will be built once for each combination of [RELEASE] and [TAGS].
@@ -236,11 +241,6 @@ let make_install_bin_job ~distribution ~release =
     ~script:
       ["./docs/introduction/install-bin-deb.sh " ^ distribution ^ " " ^ release]
 
-(* Job names use [_] instead of [.] in releases (e.g. [22_04] for
-   Ubuntu [22.04]). Debian codenames have no dots so this is a no-op
-   for them. *)
-let release_token release = String.map (function '.' -> '_' | c -> c) release
-
 let job_install_bin ~distribution ~release ~image ~apt_repo =
   Cacio.parameterize @@ fun pipeline_type ->
   make_install_bin_job
@@ -385,7 +385,7 @@ let job_upgrade_bin_debian_bookworm_systemd =
 let job_upgrade_bin_debian_trixie_systemd =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_upgrade_job
-    "oc.upgrade_bin_debian_trixie-systemd"
+    "oc.upgrade_bin_debian_trixie_systemd"
     ~__POS__
     ~needs:[(Job, job_apt_repo_debian pipeline_type)]
     ~distribution:"debian"
