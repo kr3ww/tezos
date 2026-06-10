@@ -167,10 +167,7 @@ enum InternalOpOrigin {
     /// Operation surfaced by the CRAC drain mechanism. The flag
     /// records whether the source CRAC chose to delegate its
     /// storage-fees cost.
-    Crac {
-        #[allow(dead_code)]
-        storage_fees_delegated: bool,
-    },
+    Crac { storage_fees_delegated: bool },
 }
 
 /// An internal operation accumulated during the execution of a manager
@@ -282,13 +279,21 @@ where
             .iter()
             .map(|tagged_op| {
                 let mut op = tagged_op.op.clone();
-                if matches!(tagged_op.origin, InternalOpOrigin::Own) {
-                    storage_fees::burn_internal_op_storage_fees(
+                match tagged_op.origin {
+                    InternalOpOrigin::Own => storage_fees::burn_internal_op_storage_fees(
                         host,
                         payer,
                         storage_limit_remaining,
                         &mut op,
-                    )?;
+                    )?,
+                    InternalOpOrigin::Crac {
+                        storage_fees_delegated: true,
+                    } => storage_fees::add_internal_op_storage_burn_balance_updates(
+                        payer, &mut op,
+                    )?,
+                    InternalOpOrigin::Crac {
+                        storage_fees_delegated: false,
+                    } => {}
                 }
                 Ok(op)
             })
@@ -330,7 +335,6 @@ where
         &mut content,
         internal_operation_results,
     );
-    // TODO(L2-1520): render the dedicated balance-updates for the delegated cost.
     let burn_outcome = burn_outcome.and_then(|()| {
         storage_fees::burn_storage_cost(
             host,
@@ -9126,5 +9130,126 @@ mod tests {
         // (d) The vec order is preserved (Own first, Crac second).
         assert_eq!(own_after.nonce, 0);
         assert_eq!(crac_after.nonce, 1);
+    }
+
+    /// burn_pass on a vec mixing Own + Crac{delegated:true} +
+    /// Crac{delegated:false} writes balance_updates differently per
+    /// origin:
+    ///
+    /// - Own internal → debit + per-op pair (the standard burn).
+    /// - Crac{delegated:true} → per-op pair, NO payer debit (the
+    ///   absorption call further up handles that centrally).
+    /// - Crac{delegated:false} → untouched (empty balance_updates).
+    ///
+    /// Total mutez debited from the payer == own_cost only.
+    #[test]
+    fn burn_pass_distributes_balance_updates_per_crac_delegation() {
+        let mut host = MockKernelHost::default();
+        let pkh = PublicKeyHash::from_b58check(PAYER_PKH).unwrap();
+        let payer = init_account(&mut host, &pkh, 100_000);
+
+        let mk_transfer = |nonce, paid_bytes: u64| {
+            InternalOperationSum::Transfer(InternalContentWithMetadata {
+                sender: payer.contract(),
+                nonce,
+                content: TransferContent {
+                    amount: 0_u64.into(),
+                    destination: payer.contract(),
+                    parameters: Parameters::default(),
+                },
+                result: ContentResult::Applied(TransferTarget::ToContrat(
+                    TransferSuccess {
+                        paid_storage_size_diff: paid_bytes.into(),
+                        ..Default::default()
+                    },
+                )),
+            })
+        };
+
+        let own_bytes = 3_u64;
+        let delegated_bytes = 5_u64;
+        let absorbed_bytes = 7_u64;
+        let tagged = vec![
+            TaggedInternalOp::own(mk_transfer(0, own_bytes)),
+            TaggedInternalOp::from_crac(mk_transfer(1, delegated_bytes), true),
+            TaggedInternalOp::from_crac(mk_transfer(2, absorbed_bytes), false),
+        ];
+        let mut content: ContentResult<TransferContent> =
+            ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess::default()));
+
+        // Budget covers Own only; the burn pass must not consume
+        // anything for the Crac entries (delegated or absorbed) on
+        // top — if it did, the limit would not suffice.
+        let mut storage_limit_remaining = num_bigint::BigUint::from(own_bytes);
+        let (internals, outcome) = burn_pass::<_, TransferContent, _>(
+            &mut host,
+            &payer,
+            &mut storage_limit_remaining,
+            &mut content,
+            tagged,
+        );
+        outcome.expect("burn must succeed within budget");
+
+        // Only the Own burn debits the payer; Crac{delegated:true}
+        // produces a per-op pair without debit (the central
+        // absorption call would do that — not exercised here).
+        let own_burn = own_bytes * COST_PER_BYTES;
+        assert_eq!(payer.balance(&host).unwrap(), (100_000 - own_burn).into());
+
+        assert_eq!(internals.len(), 3);
+
+        // Own internal: storage-fee pair (one Debited + one Credited).
+        let InternalOperationSum::Transfer(own_after) = &internals[0] else {
+            panic!("expected Own at index 0");
+        };
+        let ContentResult::Applied(TransferTarget::ToContrat(own_success)) =
+            &own_after.result
+        else {
+            panic!("expected Applied Own");
+        };
+        assert_eq!(
+            own_success.balance_updates.len(),
+            2,
+            "Own internal must have one Debited/Credited pair"
+        );
+
+        // Crac{delegated:true}: pair filled by the rendering pass.
+        let InternalOperationSum::Transfer(delegated_after) = &internals[1] else {
+            panic!("expected Crac{{delegated:true}} at index 1");
+        };
+        let ContentResult::Applied(TransferTarget::ToContrat(delegated_success)) =
+            &delegated_after.result
+        else {
+            panic!("expected Applied Crac");
+        };
+        assert_eq!(
+            delegated_success.balance_updates.len(),
+            2,
+            "Crac{{delegated:true}} must have one Debited/Credited pair (rendered)"
+        );
+        let expected_delegated = (delegated_bytes * COST_PER_BYTES) as i64;
+        assert_eq!(
+            delegated_success.balance_updates[0].changes,
+            -expected_delegated
+        );
+        assert_eq!(
+            delegated_success.balance_updates[1].changes,
+            expected_delegated
+        );
+
+        // Crac{delegated:false}: empty balance_updates (cost
+        // absorbed elsewhere — RFC §3 mandates no pair here).
+        let InternalOperationSum::Transfer(absorbed_after) = &internals[2] else {
+            panic!("expected Crac{{delegated:false}} at index 2");
+        };
+        let ContentResult::Applied(TransferTarget::ToContrat(absorbed_success)) =
+            &absorbed_after.result
+        else {
+            panic!("expected Applied Crac");
+        };
+        assert!(
+            absorbed_success.balance_updates.is_empty(),
+            "Crac{{delegated:false}} must keep empty balance_updates",
+        );
     }
 }
