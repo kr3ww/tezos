@@ -82,3 +82,31 @@ Kept where the next prover session will find them: each spike's
 assert ordering, unfold micro-lemmas, `len ≤ old_len` bounds for
 subsequence axioms, Box cons-lists for recursive types, …). New lessons
 go there, not in commit messages.
+
+## 6. Sources of confidence — master code and proofs only
+
+Adopted 2026-06-10. A property's status is grounded in exactly two things:
+
+1. **Review of the `tezos/tezos` master kernel code** — cited as
+   `file:line` at a named commit.
+2. The **Creusot proofs** in this campaign.
+
+The internal battle-test corpus (`H-`/`F-` identifiers) is **not a
+confidence source**. A finding's age, build, severity, or "confirmed"
+status does *not* establish that master is affected — findings are tested
+on specific (often older) builds and may be fixed, stale, or
+build-specific. Rules:
+
+- Every **Target** ("prod-violated") badge **must** cite a master-code
+  `file:line` showing the violation. A claim resting only on a finding is
+  marked *"not yet re-verified against master"* and carries **no
+  confidence weight** (badge: Partial/pending, never Target).
+- Battle-test references, where kept, are **informal motivation** ("why
+  this property is worth specifying") and clearly marked non-authoritative.
+- Pin the commit and prefer re-checking against `origin/master`; a stale
+  pin is itself a risk.
+
+This rule was adopted after a NAC-DEPTH badge was wrongly set to Target by
+trusting a "confirmed" finding (H-0197) instead of reading the code; the
+re-read showed the unified depth counter is present on master and the
+finding was on older builds. The lesson generalizes: **read the code.**

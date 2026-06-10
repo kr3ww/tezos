@@ -784,7 +784,8 @@ proved</em>, not always that <em>the kernel guarantees the
 property</em>: <span class="badge">Proved</span> end-to-end at model
 fidelity · <span class="badge partial">Partial</span> core proved, rests
 on a named assumption/review · <span class="badge target">Target</span>
-specified + fix proved but <strong>prod violates it</strong> · <span class="badge pending">pending</span> not started.</p>
+specified + fix proved and <strong>master code confirms prod violates
+it</strong> (file:line required) · <span class="badge pending">pending</span> not started.</p>
 <details>
 <summary>
 Why a proof isn’t green — reason codes 🐛🔗⚓📐🧗
@@ -813,6 +814,23 @@ distinguish <em>a potential bug</em> (🐛) from <em>a sound external
 dependency</em> (⚓) from <em>a hard but tractable gap</em> (🔗/📐) from
 <em>out of present reach</em> (🧗).</p>
 </details>
+<blockquote>
+<p><strong>Sources of confidence — master code and the proofs, nothing
+else.</strong> A property’s status is grounded in (1) <strong>review of
+the <code>tezos/tezos</code> master kernel code</strong> (cited as
+<code>file:line</code>) and (2) the <strong>Creusot proofs</strong> in
+this campaign. Battle-test <code>H-</code>/<code>F-</code> identifiers,
+where they appear, are <strong>informal motivation only — not a
+confidence source</strong>: a finding’s age, build, or “confirmed”
+status does <strong>not</strong> establish that master is affected.
+Every “prod-violated” (<span class="badge target">Target</span>) claim
+must be backed by a master-code reference; a claim resting only on a
+battle-test finding is marked <em>“not yet re-verified against
+master”</em> and carries no confidence weight. (This rule was adopted
+2026-06-10 after a NAC-DEPTH badge was wrongly set to Target by trusting
+a stale finding instead of reading the code — the re-read showed master
+is not affected.)</p>
+</blockquote>
 <div id="status-summary">
 <table>
 <colgroup>
@@ -868,11 +886,13 @@ pinned)</td>
 </tr>
 <tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
-<td>fix-shape acceptance criterion + <strong>F-0391
-counterfactual</strong> proved</td>
-<td><span class="badge target">Target</span> 🐛 — prod ships the
-<code>u64::MAX</code> sentinel (F-0391); proof is the fix’s acceptance
-test</td>
+<td>fix-shape acceptance criterion proved (model)</td>
+<td><span class="badge partial">Partial</span> ⚓ — <strong>master fixes
+the main path</strong>: the CRAC failure path sets the real consumed gas
+“so the caller doesn’t see <code>u64::MAX</code>”
+(<code>tezosx-tezos-runtime/src/lib.rs:899-903</code>, master
+<code>b88d8af30d</code>). A full check that <em>every</em> early-parse
+path does the same is open; the proof is the acceptance shape</td>
 </tr>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
@@ -952,8 +972,8 @@ system sum pending</td>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
 <td>= NAC-CLASS lifted</td>
-<td><span class="badge target">Target</span> 🐛🔗 — prod-violated +
-mediation</td>
+<td><span class="badge partial">Partial</span> 🔗 — mediation; coverage
+not yet master-verified</td>
 </tr>
 <tr>
 <td><strong>▸ Alias &amp; identity</strong></td>
@@ -990,10 +1010,12 @@ alias)</td>
 <td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
 classification)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
-<td><span class="badge target">Target</span> 🐛🔗 — <strong>mapping
-proved</strong>; the guarantee (no user-triggerable abort) is
-<strong>review-gated (I-12) and prod-violated</strong>
-(F-0120/F-0200/F-0130)</td>
+<td><span class="badge partial">Partial</span> 🔗 — <strong>mapping
+proved</strong> (<code>lib.rs:125-147</code>,
+<code>runtime_gateway.rs:170-186</code>); the all-paths-are-4xx
+<em>guarantee</em> is review-gated (I-12). Whether a user-reachable 5xx
+path exists on master is <strong>not yet re-verified</strong> (the old
+F-0120 claim is battle-test, not a confidence source)</td>
 </tr>
 <tr>
 <td><a href="#nac-view">NAC-VIEW-1..3</a> (dispatch guards)</td>
@@ -1016,9 +1038,10 @@ AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 <tr>
 <td>NAC-RCPT-VAL (receipt value = durable delta)</td>
 <td>—</td>
-<td><span class="badge target">Target</span> 🐛 — <strong>prod
-diverges</strong> 4 ways (F-0320/F-0370/F-0390/F-0025); reconcile from
-durable balances</td>
+<td><span class="badge pending">pending</span> 🔗 — receipt-value
+divergence claim rests on battle-test (F-0320/…); <strong>needs
+master-code grounding</strong> before any Target badge. Durable state is
+the record</td>
 </tr>
 <tr>
 <td><strong>▸ Backlog</strong></td>
@@ -1254,9 +1277,11 @@ review at <code>968266fcd8</code> + a proposed CI lint over
 <code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
 open live violations of the <em>coverage</em> (some user-influenced
 paths still reach a 5xx). This is the spec audit’s “complete mediation”
-P1, made concrete — and the reason NAC-CLASS carries a <span class="badge target">Target</span>, not a green badge: the
-classification <em>mapping</em> is proved, but the <em>guarantee</em> is
-neither proved (review-gated) nor true in prod today.</p>
+P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
+<em>mapping</em> is proved (master code), but the <em>guarantee</em> is
+review-gated. Whether master actually has a user-reachable 5xx path is a
+separate question to settle by <strong>reading master</strong>, not by
+citing a finding.</p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
 <blockquote>
@@ -2127,8 +2152,15 @@ Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t,
                           Some(_) ≼ None allowed — overflow only above)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
-<p><span class="badge target">Target</span> <em>(fix-shape proved; prod
-violates via F-0391)</em> —
+<p><span class="badge partial">Partial</span> ⚓ <em>(fix-shape proved;
+master fixes the main failure path)</em> — <strong>master-code check
+(<code>b88d8af30d</code>):</strong> the CRAC failure path explicitly
+sets <code>consumed_milligas</code> to the real consumed value, with the
+comment “so the caller doesn’t see <code>u64::MAX</code> (which would …
+prevent try/catch from working)”
+(<code>tezosx-tezos-runtime/src/lib.rs:899-903</code>). So the sentinel
+is <em>not</em> shipped on that path. Whether an even-earlier
+URL/entrypoint-parse error path also sets it is the open residual.
 <code>theorem_gas2_fixed_preserves_catchability</code>: with a responder
 that clamps the early-error charge to the forwarded limit, the gateway’s
 charge-before-classify order can never flip a 4xx to
@@ -2502,15 +2534,17 @@ close three of the audit-backlog P1 gaps; each is
 where a model proof reaches — with the residual mediation facts flagged,
 not hidden.</p>
 <h4 id="nac-class-tbl">NAC-CLASS — error classification</h4>
-<p><span class="badge target">Target</span> <em>(mapping proved;
-guarantee review-gated and prod-violated)</em> — the normative variant →
-status → classification table. <strong>What is proved:</strong> the
-mapping below and that every <em>user-triggerable</em> row is a
-catchable revert. <strong>What it rests on:</strong> that the
-“user-triggerable?” column is faithful to real reachability (review,
-I-12). <strong>Prod status:</strong> the <em>coverage</em> is currently
-violated — F-0120/F-0200/F-0130 are live paths where user-influenced
-input reaches a 5xx. So this is a Target, not a guarantee.</p>
+<p><span class="badge partial">Partial</span> 🔗 <em>(mapping proved;
+guarantee review-gated)</em> — the normative variant → status →
+classification table. <strong>What is proved:</strong> the mapping below
+(<code>build_response</code>, <code>lib.rs:125-147</code>) and that
+every <em>user-triggerable</em> row is a catchable revert. <strong>What
+it rests on:</strong> that the “user-triggerable?” column is faithful to
+real reachability — a whole-<code>serve</code> mediation claim (I-12).
+<strong>Master status:</strong> whether a user-reachable 5xx path exists
+is <strong>not yet re-verified against master code</strong>; the older
+F-0120 claim is battle-test (not a confidence source). The mapping
+itself is grounded in master code.</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -2672,8 +2706,8 @@ crossing <code>0 ≤ dust &lt; 10¹²</code> wei and dust is
 signs the dust. <em>Pending:</em> the system-level balance sum over a
 whole transaction (needs the multi-account model — Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
-<p><span class="badge target">Target</span> 🐛🔗 <em>(specified;
-prod-violated; = NAC-CLASS lifted)</em></p>
+<p><span class="badge partial">Partial</span> 🔗 <em>(specified; =
+NAC-CLASS lifted; coverage not yet master-verified)</em></p>
 <blockquote>
 <p>Every error reachable from user input <strong>MUST</strong> map to
 4xx (operation revert); 5xx <strong>MUST</strong> be reachable only from
@@ -2732,9 +2766,12 @@ F-0320/F-0390/F-0025.</p>
 </blockquote>
 <h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</h2>
-<p>A spec is worth its cost if its obligations fail on real, historical
-bugs. (H-/F- identifiers reference the internal tezos-x battle-test
-corpus, <code>battle-test/hypotheses/</code> — not public.)</p>
+<p><em>Non-authoritative motivation, not a confidence source.</em> The
+<code>H-</code>/<code>F-</code> identifiers below reference the internal
+battle-test corpus; per the <a href="#proof-status-at-a-glance">confidence rule</a> they only
+illustrate <em>why a property is worth specifying</em> — they do
+<strong>not</strong> establish that master is affected. Any conformance
+claim is grounded in master code + the proofs, not in this table.</p>
 <table>
 <colgroup>
 <col style="width: 50%" />
