@@ -359,11 +359,12 @@ pub mod interpret_cost {
     pub const IF_CONS: u32 = 10;
     pub const IF_LEFT: u32 = 10;
     pub const LOOP: u32 = 10;
-    // Iteration cost (`cost_N_IList_iter` / `cost_N_ISet_iter` /
-    // `cost_N_IMap_iter`). L1's `set`/`map` variants are size-dependent
-    // because L1 first materialises the collection into a list; MIR iterates
-    // the entries directly (no such setup), so a flat cost matches MIR's work.
-    pub const ITER: u32 = 20;
+    // corresponds to cost_N_IList_iter in the Tezos protocol
+    pub const ITER_LIST: u32 = 15;
+    // corresponds to cost_N_ISet_iter in the Tezos protocol
+    pub const ITER_SET: u32 = 20;
+    // corresponds to cost_N_IMap_iter in the Tezos protocol
+    pub const ITER_MAP: u32 = 20;
     pub const SWAP: u32 = 10;
     pub const ABS: u32 = 10;
     pub const INT_NAT: u32 = 10;

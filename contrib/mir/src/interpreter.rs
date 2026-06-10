@@ -1317,7 +1317,11 @@ fn interpret_step<'a, 'b, 'c>(
             Ok(StepResult::OpenLoopLeft(mk_body(body)))
         }
         I::Iter(overload, body) => {
-            ctx.gas().consume(interpret_cost::ITER)?;
+            ctx.gas().consume(match overload {
+                overloads::Iter::List => interpret_cost::ITER_LIST,
+                overloads::Iter::Set => interpret_cost::ITER_SET,
+                overloads::Iter::Map => interpret_cost::ITER_MAP,
+            })?;
             match overload {
                 overloads::Iter::List => {
                     let lst = pop_v!(V::List);
