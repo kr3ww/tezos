@@ -33,11 +33,21 @@ shift
 # E.g. '22_04', 'bookworm'
 RELEASES=$*
 
+# Debian trixie's lintian (2.122) flags bookworm's systemd units under
+# /lib/systemd/system as 'aliased-location' (usr-merge), even though
+# bookworm's debhelper legitimately ships them there. Suppress that tag
+# for Debian only: Ubuntu's older lintian (2.117) does not know it and
+# errors out on an unknown --suppress-tags argument.
+suppress=""
+if [ "$DISTRIBUTION" = "debian" ]; then
+  suppress="--suppress-tags aliased-location"
+fi
+
 for release in $RELEASES; do # unstable, 22_04, 24_04 ...
   find "packages/${DISTRIBUTION}/${release}" -name '*amd64.deb' |
     parallel -j4 '
       echo "Lintian package {}"
-      lintian "{}" --tag-display-limit 0 --verbose --allow-root
+      lintian "{}" --tag-display-limit 0 --verbose --allow-root '"$suppress"'
     '
 done
 
