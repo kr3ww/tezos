@@ -480,6 +480,12 @@ font-size: 0.8em; font-weight: 600; color: var(--muted, #888);
 cursor: pointer; align-self: center; padding: 0.05em 0.4em;
 }
 .vchip-reset:hover { color: var(--accent); }
+
+#status-summary tr.layer-row td {
+background: var(--code-inline-bg); border-top: 2px solid var(--border);
+font-weight: 700; color: var(--accent); letter-spacing: 0.01em;
+}
+#status-summary tr.layer-row td:first-child { padding-top: 0.6em; }
 .badge.pending {
 background: var(--code-inline-bg); color: var(--muted, #888);
 box-shadow: inset 0 0 0 1px var(--border);
@@ -823,23 +829,9 @@ dependency</em> (⚓) from <em>a hard but tractable gap</em> (🔗/📐) from
 </thead>
 <tbody>
 <tr>
-<td><a href="#nac-slot">NAC-SLOT</a></td>
-<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-slot-spike"><code>nac-creusot-slot-spike</code></a></td>
-<td><span class="badge">Proved ✔</span></td>
-</tr>
-<tr>
-<td><a href="#nac-depth">NAC-DEPTH</a></td>
-<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge target">Target</span> 🐛🔗 — <strong>the cap leaf
-is proved</strong> iff-tight + only-<code>BadRequest</code>, but the
-reentrancy-bounding <em>guarantee</em> is <strong>violated in
-prod</strong> (H-0197/F-0130: no unified cross-runtime counter;
-H-0171/H-1315/H-1467 cluster) and enforcement is mediation</td>
-</tr>
-<tr>
-<td><a href="#nac-gas-1">NAC-GAS-1</a></td>
-<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge">Proved ✔</span></td>
+<td><strong>▸ Value — no distortion, no mint</strong></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><a href="#nac-val-1">NAC-VAL-1</a></td>
@@ -865,12 +857,41 @@ pinned)</td>
 <td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
+<td><strong>▸ Resources &amp; DoS resistance</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#nac-gas-1">NAC-GAS-1</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
+<td><span class="badge">Proved ✔</span></td>
+</tr>
+<tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td>fix-shape acceptance criterion + <strong>F-0391
 counterfactual</strong> proved</td>
 <td><span class="badge target">Target</span> 🐛 — prod ships the
 <code>u64::MAX</code> sentinel (F-0391); proof is the fix’s acceptance
 test</td>
+</tr>
+<tr>
+<td><a href="#nac-depth">NAC-DEPTH</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
+<td><span class="badge target">Target</span> 🐛🔗 — <strong>the cap leaf
+is proved</strong> iff-tight + only-<code>BadRequest</code>, but the
+reentrancy-bounding <em>guarantee</em> is <strong>violated in
+prod</strong> (H-0197/F-0130: no unified cross-runtime counter;
+H-0171/H-1315/H-1467 cluster) and enforcement is mediation</td>
+</tr>
+<tr>
+<td><strong>▸ Journal &amp; atomicity (the core)</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#nac-slot">NAC-SLOT</a></td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-slot-spike"><code>nac-creusot-slot-spike</code></a></td>
+<td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
 <td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
@@ -901,19 +922,11 @@ theorems)</td>
 <td><span class="badge">Proved ✔</span> (seed opaque, PJ8)</td>
 </tr>
 <tr>
-<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS
-G2-G4, G6a-c</a> (generic, N runtimes)</td>
-<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-alias-spike"><code>nac-creusot-alias-spike</code></a>
-— incl. the N ≥ 3 transitive collapse</td>
-<td><span class="badge">Proved ✔</span> 📐 (structural model PA1/PA2);
-G1 🔗 by review; G5 ⚓ under registry-health</td>
-</tr>
-<tr>
-<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
-forwarder</td>
-<td>—</td>
-<td><span class="badge pending">pending</span> 🧗 (behavioral, RFC
-<em>Generalised alias code</em>)</td>
+<td><a href="#nac-j6-withdrawals">NAC-J6</a> (no reverted-frame
+withdrawal reaches L1)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-withdrawal-spike"><code>nac-creusot-withdrawal-spike</code></a></td>
+<td><span class="badge">Proved ✔</span> 📐 (model of the layered-state
+revert; holds by construction in prod)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-1">NAC-ATOM-1</a> caller-controlled
@@ -941,6 +954,37 @@ system sum pending</td>
 mediation</td>
 </tr>
 <tr>
+<td><strong>▸ Alias &amp; identity</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS
+G2-G4, G6a-c</a> (generic, N runtimes)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-alias-spike"><code>nac-creusot-alias-spike</code></a>
+— incl. the N ≥ 3 transitive collapse</td>
+<td><span class="badge">Proved ✔</span> 📐 (structural model PA1/PA2);
+G1 🔗 by review; G5 ⚓ under registry-health</td>
+</tr>
+<tr>
+<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
+forwarder</td>
+<td>—</td>
+<td><span class="badge pending">pending</span> 🧗 (behavioral, RFC
+<em>Generalised alias code</em>)</td>
+</tr>
+<tr>
+<td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
+alias)</td>
+<td><code>nac-creusot-gateway-spike</code></td>
+<td><span class="badge">Proved</span> 📐 (structural model)</td>
+</tr>
+<tr>
+<td><strong>▸ Gateway &amp; classification</strong></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
 classification)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
@@ -957,17 +1001,9 @@ proved</strong>; the no-write-under-static <em>consequence</em> rests on
 AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 </tr>
 <tr>
-<td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
-alias)</td>
-<td><code>nac-creusot-gateway-spike</code></td>
-<td><span class="badge">Proved</span> 📐 (structural model)</td>
-</tr>
-<tr>
-<td><a href="#nac-j6-withdrawals">NAC-J6</a> (no reverted-frame
-withdrawal reaches L1)</td>
-<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-withdrawal-spike"><code>nac-creusot-withdrawal-spike</code></a></td>
-<td><span class="badge">Proved ✔</span> 📐 (model of the layered-state
-revert; holds by construction in prod)</td>
+<td><strong>▸ Observability</strong></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td>NAC-EVT (one CRAC-ID event per tx, before effects)</td>
@@ -981,6 +1017,11 @@ revert; holds by construction in prod)</td>
 <td><span class="badge target">Target</span> 🐛 — <strong>prod
 diverges</strong> 4 ways (F-0320/F-0370/F-0390/F-0025); reconcile from
 durable balances</td>
+</tr>
+<tr>
+<td><strong>▸ Backlog</strong></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td>NAC-CREDIT, NAC-ALIAS-G8 + NAC-BURN, NAC-SLOT-2, liveness</td>
@@ -3294,6 +3335,10 @@ color: var(--surface);
 
   // Clickable chips: filter the status table to one state; click the active
   // chip again (or "show all") to reset. State of a row = its Status-cell badge.
+  Array.prototype.forEach.call(table.querySelectorAll("tr"), function (r) {
+    var c = r.querySelector("td");
+    if (c && c.textContent.trim().indexOf("▸") === 0) r.classList.add("layer-row");
+  });
   var rows = Array.prototype.slice.call(table.querySelectorAll("tr")).filter(function (r) {
     return r.querySelector("td .badge");
   });
