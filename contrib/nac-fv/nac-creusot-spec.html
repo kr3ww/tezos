@@ -472,7 +472,14 @@ border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border
 .verdict-bar .seg-target { background: #e5534b; }
 .verdict-bar .seg-pending { background: var(--border); }
 .verdict-warn { color: #e5534b; font-weight: 600; margin-top: 0.5rem; }
-.verdict-chips .badge { cursor: default; }
+.verdict-chips .vchip { cursor: pointer; user-select: none; }
+.verdict-chips .vchip:hover { filter: brightness(1.12); }
+.verdict-chips .vchip-active { box-shadow: inset 0 0 0 2px currentColor; }
+.vchip-reset {
+font-size: 0.8em; font-weight: 600; color: var(--muted, #888);
+cursor: pointer; align-self: center; padding: 0.05em 0.4em;
+}
+.vchip-reset:hover { color: var(--accent); }
 .badge.pending {
 background: var(--code-inline-bg); color: var(--muted, #888);
 box-shadow: inset 0 0 0 1px var(--border);
@@ -3035,7 +3042,9 @@ color: var(--surface);
   }
   function chip(cls, k, label) {
     var c = cls ? "badge " + cls : "badge";
-    return '<span class="' + c + '">' + k + " " + label + "</span>";
+    var f = cls || "proved";
+    return '<span class="' + c + ' vchip" data-filter="' + f + '" role="button" tabindex="0">' +
+      k + " " + label + "</span>";
   }
   var warn = n.target
     ? '<div class="verdict-warn">⚠ ' + n.target +
@@ -3057,6 +3066,48 @@ color: var(--surface);
       seg("proved", n.proved) + seg("partial", n.partial) +
       seg("target", n.target) + seg("pending", n.pending) +
     '</div>' + warn;
+
+  // Clickable chips: filter the status table to one state; click the active
+  // chip again (or "show all") to reset. State of a row = its Status-cell badge.
+  var rows = Array.prototype.slice.call(table.querySelectorAll("tr")).filter(function (r) {
+    return r.querySelector("td .badge");
+  });
+  function rowState(r) {
+    var b = r.querySelector("td .badge");
+    if (!b) return null;
+    if (isClass(b, "partial")) return "partial";
+    if (isClass(b, "target")) return "target";
+    if (isClass(b, "pending")) return "pending";
+    return "proved";
+  }
+  var active = null;
+  function applyFilter(f) {
+    active = (active === f) ? null : f;
+    rows.forEach(function (r) {
+      r.style.display = (!active || rowState(r) === active) ? "" : "none";
+    });
+    host.querySelectorAll(".vchip").forEach(function (c) {
+      c.classList.toggle("vchip-active", active && c.dataset.filter === active);
+    });
+    var reset = host.querySelector(".vchip-reset");
+    if (reset) reset.style.display = active ? "" : "none";
+  }
+  host.querySelectorAll(".vchip").forEach(function (c) {
+    c.addEventListener("click", function () { applyFilter(c.dataset.filter); });
+    c.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); applyFilter(c.dataset.filter); }
+    });
+  });
+  var chips = host.querySelector(".verdict-chips");
+  if (chips) {
+    var reset = document.createElement("span");
+    reset.className = "vchip-reset";
+    reset.textContent = "show all ✕";
+    reset.style.display = "none";
+    reset.setAttribute("role", "button"); reset.tabIndex = 0;
+    reset.addEventListener("click", function () { if (active) applyFilter(active); });
+    chips.appendChild(reset);
+  }
 })();
 
 // --- Accessibility + hover meaning for the reason-code emoji (never let the
