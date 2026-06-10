@@ -164,8 +164,13 @@ mod validate;
 enum InternalOpOrigin {
     /// Operation directly emitted by the current frame.
     Own,
-    /// Operation surfaced by the CRAC drain mechanism.
-    Crac,
+    /// Operation surfaced by the CRAC drain mechanism. The flag
+    /// records whether the source CRAC chose to delegate its
+    /// storage-fees cost.
+    Crac {
+        #[allow(dead_code)]
+        storage_fees_delegated: bool,
+    },
 }
 
 /// An internal operation accumulated during the execution of a manager
@@ -184,10 +189,12 @@ impl TaggedInternalOp {
         }
     }
 
-    fn from_crac(op: InternalOperationSum) -> Self {
+    fn from_crac(op: InternalOperationSum, storage_fees_delegated: bool) -> Self {
         Self {
             op,
-            origin: InternalOpOrigin::Crac,
+            origin: InternalOpOrigin::Crac {
+                storage_fees_delegated,
+            },
         }
     }
 }
@@ -597,6 +604,7 @@ where
         let failed_crac_receipts_before = journal.michelson.failed_crac_receipts.len();
         let backtracked_crac_receipts_before =
             journal.michelson.backtracked_crac_receipts.len();
+        let delegated_storage_cost_before = operation_ctx.delegated_storage_cost;
         let internal_receipt = match operation {
             mir::ast::Operation::TransferTokens(TransferTokens {
                 param,
@@ -816,8 +824,13 @@ where
             failed_crac_receipts_before,
             backtracked_crac_receipts_before,
         );
-        all_internal_receipts
-            .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_crac));
+        let storage_fees_delegated =
+            operation_ctx.delegated_storage_cost > delegated_storage_cost_before;
+        all_internal_receipts.extend(
+            reentrant_ops
+                .into_iter()
+                .map(|op| TaggedInternalOp::from_crac(op, storage_fees_delegated)),
+        );
     }
     Ok(())
 }
@@ -1955,6 +1968,7 @@ where
                 journal.michelson.failed_crac_receipts.len();
             let backtracked_crac_receipts_before =
                 journal.michelson.backtracked_crac_receipts.len();
+            let delegated_storage_cost_before = operation_ctx.delegated_storage_cost;
             let transfer_result = transfer_external(
                 &mut tc_ctx,
                 &mut operation_ctx,
@@ -1975,8 +1989,13 @@ where
                 failed_crac_receipts_before,
                 backtracked_crac_receipts_before,
             );
-            internal_operations_receipts
-                .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_crac));
+            let storage_fees_delegated =
+                operation_ctx.delegated_storage_cost > delegated_storage_cost_before;
+            internal_operations_receipts.extend(
+                reentrant_ops
+                    .into_iter()
+                    .map(|op| TaggedInternalOp::from_crac(op, storage_fees_delegated)),
+            );
             let transfer_result = match transfer_result {
                 Ok(v) => Ok(v),
                 Err(CracError::BlockAbort(msg)) => {
@@ -9054,7 +9073,7 @@ mod tests {
         });
         let tagged = vec![
             TaggedInternalOp::own(own_op),
-            TaggedInternalOp::from_crac(crac_op),
+            TaggedInternalOp::from_crac(crac_op, false),
         ];
         let mut content: ContentResult<TransferContent> =
             ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess::default()));
