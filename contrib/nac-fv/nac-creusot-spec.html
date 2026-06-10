@@ -678,8 +678,8 @@ specification</a>
 layer (Tier 1)</a></li>
 <li><a href="#journal-layer-tier-2" id="toc-journal-layer-tier-2">4.2
 Journal layer (Tier 2)</a></li>
-<li><a href="#alias-layer-tier-12" id="toc-alias-layer-tier-12">4.3
-Alias layer (Tier 1–2)</a></li>
+<li><a href="#alias-layer-generic-n-runtime-specification-tier-12" id="toc-alias-layer-generic-n-runtime-specification-tier-12">4.3 Alias
+layer — generic N-runtime specification (Tier 1–2)</a></li>
 <li><a href="#end-to-end-atomicity-tier-3-model-level" id="toc-end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
 atomicity (Tier 3 — model-level)</a></li>
 </ul></li>
@@ -802,9 +802,18 @@ theorems)</td>
 <td><span class="badge">Proved ✔</span> (seed opaque, PJ8)</td>
 </tr>
 <tr>
-<td><a href="#alias-layer-tier-12">NAC-ALIAS-1..3</a></td>
+<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G1..G6</a>
+(generic, N runtimes)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-alias-spike"><code>nac-creusot-alias-spike</code></a>
+— incl. the N ≥ 3 transitive collapse</td>
+<td><span class="badge">Proved ✔</span> (structural model, PA1/PA2)</td>
+</tr>
+<tr>
+<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
+forwarder</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> (<a href="#verification-plan">M2</a>)</td>
+<td><span class="badge pending">pending</span> (behavioral, RFC
+<em>Generalised alias code</em>)</td>
 </tr>
 <tr>
 <td><a href="#end-to-end-atomicity-tier-3-model-level">NAC-ATOM-1..4</a></td>
@@ -928,6 +937,27 @@ H-0189’s blast radius is
 comment “Called by Michelson CRAC logic”
 (<code>michelson_journal.rs:467,486</code>) and the lexically paired
 single call site (<code>tezos_execution/src/lib.rs:958-1023</code>).</p>
+<h4 id="inv-registry-completeness">I-11 — The alias registry is a
+correctness precondition, not metadata</h4>
+<blockquote>
+<p><code>resolve_routing</code>’s <code>Native</code> fallback applies
+to <strong>unrecorded</strong> sources too: translating an alias whose
+record is missing re-derives <strong>from the alias’s own repr</strong>
+— a double derivation that breaks round-trip and chain collapse. Correct
+routing therefore requires every alias to be <strong>ensured before it
+is resolved</strong>; the registry record is load-bearing, not an
+indexing convenience.</p>
+</blockquote>
+<p><em>Machine-checked:</em> <code>translate</code>’s
+<code>requires</code> in the generic model (the discipline as a machine
+obligation); the chain theorems hold only under it. <em>Prod:</em>
+maintained by <code>tezosx_resolve_source_alias</code> ensuring before
+resolving (<code>revm/src/journal.rs:673-777</code>);
+<code>resolve_routing</code>
+(<code>tezosx-types/src/lib.rs:213-224</code>). A future code path that
+resolves a never-ensured alias re-introduces the hazard silently.
+<em>(The model makes alias-of-alias unrepresentable by type — the design
+goal stated as a type.)</em></p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
 <blockquote>
@@ -1882,8 +1912,126 @@ seed-uniqueness clause — note the <code>Default</code> impl at
 behavior, guarded only by a doc comment; the spec turns its use on any
 production path into a proof failure).</p>
 <hr />
-<h3 id="alias-layer-tier-12">4.3 Alias layer (Tier 1–2)</h3>
-<p><span class="badge pending">pending</span> <em>(M2)</em></p>
+<h3 id="alias-layer-generic-n-runtime-specification-tier-12">4.3 Alias
+layer — generic N-runtime specification (Tier 1–2)</h3>
+<p>The alias system is specified <strong>generically over a finite set
+of runtimes <code>R</code>, |R| ≥ 2</strong> — nothing below fixes their
+number. Grounded in the Linear RFCs <em>Cross-runtime contract calls in
+Tezos X</em> (§ Accounts: every account is native to exactly one runtime
+and has an alias in <strong>each</strong> other runtime,
+deterministically derivable from the origin address alone, forbidden
+from holding tez) and <em>Generalised alias code</em> (runtime-agnostic
+forwarders, Approach B: uniform code parameterized by a stored target
+runtime identifier). Proven in <code>nac-creusot-alias-spike</code>
+(Proved 12 ✔) on a structural model (delta PA1/PA2): a native is the
+pair <code>(rt, id)</code>, a derived alias the pair
+<code>(rt, basis)</code> — A2 and repr-disjointness baked in,
+alias-of-alias unrepresentable by type.</p>
+<p><strong>The model.</strong></p>
+<pre class="text"><code>Runtimes      R, ids opaque; per runtime r: address space A_r, injective
+              canonical string repr_r (pairwise prefix-disjoint across R —
+              a REQUIREMENT: derivation inputs from different runtimes
+              must never collide), gateway host h_r (pairwise distinct).
+Derivation    d_r : Bytes → A_r, pure, total — alias_r(a) = d_r(repr(a)).
+              Prod: blake2b_160→KT1 (toward Michelson),
+              keccak256[..20]→0x (toward EVM).
+Registry      C : ⋃_r A_r ⇀ Origin,  Origin ::= Native | Alias(basis).
+              Per-runtime back-stop evidence may promote Unknown→Native at
+              read time (EVM: nonce/code, charged; Michelson: none).
+Routing       resolve_routing (tezosx-types/src/lib.rs:196-224):
+              source recorded Alias(b), target = runtime(b)  → RoundTrip(b)
+              source recorded Alias(b), target ≠ runtime(b)  → Transitive:
+                 re-derive from b — NEVER from the alias itself
+              source Native / unrecorded                     → derive from source</code></pre>
+<p><strong>Generic properties</strong> (<code>NAC-ALIAS-G*</code>; the
+old NAC-ALIAS-1..3 are the two-runtime instances):</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>Property</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>Determinism / off-chain computability: <code>alias_r</code> is a
+pure function of the origin address</td>
+<td>structural in the model; prod = pure digest (Tier 1, review)</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>Read/write agreement: <code>ensure_alias</code> materializes exactly
+<code>compute_alias</code>’s address (no ghost addresses) — H-0056
+generalized</td>
+<td><span class="badge">Proved ✔</span>
+<code>theorem_compute_equals_ensure</code></td>
+</tr>
+<tr>
+<td>G3</td>
+<td>Idempotence: re-ensuring changes nothing (branch 1)</td>
+<td><span class="badge">Proved ✔</span>
+<code>theorem_ensure_idempotent</code></td>
+</tr>
+<tr>
+<td>G4</td>
+<td>Injectivity (A2): distinct natives never share an alias, across all
+source runtimes</td>
+<td><span class="badge">Proved ✔</span>
+<code>lemma_alias_injective</code> (structural)</td>
+</tr>
+<tr>
+<td>G5</td>
+<td>Capture resistance: a derived address recorded <code>Native</code>
+is refused by ensure (the guard,
+<code>tezosx-tezos-runtime/src/lib.rs:1017-1021</code>); a
+<em>healthy</em> registry (no such record) is what A2 maintains</td>
+<td><span class="badge">Proved ✔</span> guard in
+<code>ensure_alias</code>’s contract; health = explicit
+precondition</td>
+</tr>
+<tr>
+<td>G6a</td>
+<td>Round-trip: alias → basis runtime returns the recorded native
+exactly</td>
+<td><span class="badge">Proved ✔</span>
+<code>theorem_roundtrip</code></td>
+</tr>
+<tr>
+<td>G6b</td>
+<td><strong>Transitive collapse (N ≥ 3)</strong>:
+<code>translate(translate(n,r2),r3) = translate(n,r3)</code> — the
+routing arm prod marks “unreachable in two runtime mode”, proven before
+any third runtime exists</td>
+<td><span class="badge">Proved ✔</span>
+<code>theorem_transitive_collapse</code></td>
+</tr>
+<tr>
+<td>G6c</td>
+<td>Chain canonicalization: through any hop sequence
+(ensure-before-resolve discipline), the address stays ≤ 1 derivation
+from the native</td>
+<td><span class="badge">Proved ✔</span>
+<code>theorem_chain_canonical</code></td>
+</tr>
+<tr>
+<td>G7</td>
+<td>Aliases never hold tez: the runtime-agnostic forwarder redirects
+(RFC Approach B)</td>
+<td><span class="badge pending">pending</span> behavioral, forwarder
+scope</td>
+</tr>
+</tbody>
+</table>
+<p><em>Registry-completeness discipline</em>: <code>translate</code>
+requires its source to be native or <strong>recorded</strong> — see
+invariant <a href="#inv-registry-completeness">I-11</a>.</p>
 <h4 id="nac-alias-1">NAC-ALIAS-1 — Read and write paths agree</h4>
 <p><code>compute_alias</code> (read-only,
 <code>registry_impl.rs:65</code>) and <code>ensure_alias</code>
