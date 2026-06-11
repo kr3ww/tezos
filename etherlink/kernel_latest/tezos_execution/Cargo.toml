@@ -42,3 +42,5 @@ tezosx-journal.workspace = true
 [dev-dependencies]
 pretty_assertions = "1.4.0"
 http.workspace = true
+# End-to-end test of the gateway `zk` view → ZkRuntime route.
+tezosx-zk-runtime.workspace = true

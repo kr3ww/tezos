@@ -3349,6 +3349,7 @@ dependencies = [
  "tezosx-constants",
  "tezosx-interfaces",
  "tezosx-journal",
+ "tezosx-zk-runtime",
  "thiserror 1.0.69",
  "typed-arena",
 ]

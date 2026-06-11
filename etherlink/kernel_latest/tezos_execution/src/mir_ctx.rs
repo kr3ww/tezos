@@ -1588,6 +1588,162 @@ pub mod tests {
             "expected Ok(None) for never-originated KT1, got {result:?}",
         );
     }
+
+    /// End-to-end of the synchronous `zk` gateway view, exercising the REAL
+    /// route a `Tezos.call_view "zk" (path, body) <gateway>` takes inside the
+    /// kernel — no octez sandbox:
+    ///
+    ///   try_dispatch_enshrined_view(gateway, "zk", ("blake2s", body))
+    ///     → dispatch_zk_view → dispatch_zk_get
+    ///     → registry.serve routes host "zk" → ZkRuntime::serve → real BLAKE2S
+    ///     → digest returned inline as Bytes.
+    ///
+    /// Asserts the returned digest equals BLAKE2S-256("abc") (RFC 7693), i.e.
+    /// the whole view path delivers the real primitive's output synchronously.
+    #[test]
+    fn zk_view_dispatches_blake2s_end_to_end() {
+        use crate::account_storage::{TezlinkImplicitAccount, TezlinkOriginatedAccount};
+        use crate::address::OriginationNonce;
+        use mir::ast::michelson_address::AddressHash;
+        use tezos_smart_rollup_host::path::RefPath;
+        use tezosx_interfaces::RuntimeInterface;
+
+        // A registry that routes the "zk" host to the real ZkRuntime.
+        struct ZkTestRegistry;
+        impl tezosx_interfaces::Registry for ZkTestRegistry {
+            fn ensure_alias<Host>(
+                &self,
+                _host: &mut Host,
+                _journal: &mut tezosx_journal::TezosXJournal,
+                _alias_info: tezosx_interfaces::AliasInfo,
+                _native_public_key: Option<&[u8]>,
+                _target_runtime: tezosx_interfaces::RuntimeId,
+                _context: tezosx_interfaces::CrossRuntimeContext,
+                _gas_remaining: u64,
+            ) -> Result<(String, u64), tezosx_interfaces::TezosXRuntimeError>
+            where
+                Host: StorageV1,
+            {
+                unreachable!("the zk view is stateless: no alias resolution")
+            }
+            fn compute_alias(
+                &self,
+                _alias_info: tezosx_interfaces::AliasInfo,
+            ) -> Result<String, tezosx_interfaces::TezosXRuntimeError> {
+                unreachable!()
+            }
+            fn address_from_string(
+                &self,
+                _address_str: &str,
+                _runtime_id: tezosx_interfaces::RuntimeId,
+            ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
+                unreachable!()
+            }
+            fn serve<Host>(
+                &self,
+                host: &mut Host,
+                journal: &mut tezosx_journal::TezosXJournal,
+                request: http::Request<Vec<u8>>,
+            ) -> http::Response<Vec<u8>>
+            where
+                Host: StorageV1,
+            {
+                match request.uri().host() {
+                    Some("zk") => tezosx_zk_runtime::ZkRuntime::new()
+                        .serve(self, host, journal, request),
+                    _ => http::Response::builder()
+                        .status(404)
+                        .header(tezosx_interfaces::X_TEZOS_GAS_CONSUMED, "0")
+                        .body(Vec::new())
+                        .unwrap(),
+                }
+            }
+        }
+
+        let mut host = MockKernelHost::default();
+        let context = TezlinkContext::init_context();
+        make_default_ctx!(tc_ctx, &mut host, &context);
+
+        let bootstrap_pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        // The calling contract (self_address) must be a KT1 for the view to
+        // proceed. Its raw address is forwarded to the stateless runtime.
+        let caller_kt1 =
+            ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
+                .unwrap();
+        let source = TezlinkImplicitAccount {
+            path: RefPath::assert_from(b"/mock_source").into(),
+            pkh: bootstrap_pkh.clone(),
+        };
+        let mut origination_nonce = OriginationNonce::default();
+        let mut counter = 0u128;
+        let level = BlockNumber { block_number: 0 };
+        let now = Timestamp::from(0);
+        let chain_id = ChainId::from([0, 0, 0, 0]);
+        let source_public_key: Vec<u8> = Vec::new();
+
+        let mut operation_ctx = OperationCtx {
+            source: &source,
+            origination_nonce: &mut origination_nonce,
+            counter: &mut counter,
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            source_public_key: &source_public_key,
+        };
+        let exec_ctx = ExecCtx {
+            sender: AddressHash::Implicit(bootstrap_pkh),
+            amount: 0,
+            self_address: AddressHash::Kt1(caller_kt1.clone()),
+            balance: 0,
+            contract_account: TezlinkOriginatedAccount {
+                path: RefPath::assert_from(b"/mock_self").into(),
+                kt1: caller_kt1,
+            },
+        };
+        let mut journal =
+            tezosx_journal::TezosXJournal::new(tezosx_journal::CracId::new(1, 0));
+        let registry = ZkTestRegistry;
+        let mut ctx = Ctx {
+            tc_ctx: &mut tc_ctx,
+            exec_ctx,
+            operation_ctx: &mut operation_ctx,
+            journal: &mut journal,
+            registry: &registry,
+        };
+
+        // The enshrined gateway KT1 (the view's target contract).
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .unwrap();
+
+        // blake2s wire body: perso_len(u32 BE)=0 ‖ data="abc"  → standard BLAKE2S.
+        let mut body = Vec::new();
+        body.extend_from_slice(&0u32.to_be_bytes());
+        body.extend_from_slice(b"abc");
+        let arena = Arena::new();
+        let input = TypedValue::new_pair(
+            TypedValue::String("blake2s".into()),
+            TypedValue::Bytes(body),
+        );
+
+        let result = ctx.try_dispatch_enshrined_view(
+            &gateway_kt1,
+            "zk",
+            &input,
+            &mir::ast::Type::Bytes,
+            &arena,
+        );
+
+        // BLAKE2S-256("abc") per RFC 7693.
+        let expected =
+            hex::decode("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982")
+                .unwrap();
+        match result {
+            Some(Ok(Some(TypedValue::Bytes(digest)))) => assert_eq!(digest, expected),
+            other => panic!("expected the zk view to return the blake2s digest, got {other:?}"),
+        }
+    }
 }
 
 #[cfg(test)]
