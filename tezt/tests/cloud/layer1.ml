@@ -567,7 +567,9 @@ let init_producer_i i (configuration : Scenarios_configuration.LAYER1.t)
   in
   let* dal_node =
     let name = name ^ "-dal-node" in
-    let* dal_node = Dal_node.Agent.create ~name cloud agent ~node in
+    let* dal_node =
+      Dal_node.Agent.create ~name ~rpc_allow_rollup_dal:true cloud agent ~node
+    in
     let* () =
       Dal_node.init_config
         ~expected_pow:26.
