@@ -1,6 +1,14 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (37 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE: the dispatch loop `serve_t` runs the REAL M2 journal twin and `theorem_atom1_twin_catch_restores` is green on it.**
+**Status: Proved (37 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE: `theorem_atom1_twin_catch_restores` is green on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + PJ1-PJ11.**
+
+Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
+recopy statement-faithful vs current master (drift zero since snapshot);
+no semantic divergence on any reachable input. Honest scope: receipts
+collapsed to a status enum (PJ3), paths to indices (PJ1/2), host = the A1
+reference (replace-semantics of store_move and indexed_path injectivity
+are A1 fine print); error paths out of scope (PJ6); dispatch slots and
+alias-origination internals outside the restored state (PJ11).
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked

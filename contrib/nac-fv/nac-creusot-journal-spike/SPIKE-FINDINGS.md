@@ -165,3 +165,24 @@ origination internals drain), NAC-GAS-2, NAC-ALIAS.
 PJ10: `checkpoint_revert` carries `requires checkpoint_index < snapshots.len()`;
 prod is total (out-of-range would still pop the TOP snapshot and store_move
 it). Unreachable at the single prod call site; narrowing now documented.
+
+## 2026-06-12 — twin-chain audit ledger additions
+
+- PJ11: the `dispatch_result_slots` machinery (prod :306-348, field :101)
+  is OUTSIDE the model — benign for the frame contracts (prod's frame
+  functions never touch the slots; the slot spike covers them), but
+  ATOM-1's "journal restored" silently excludes that state. Now documented.
+- Call-site note: `cross_runtime_transfer` has drifted to ~:1017-1130
+  (checkpoint :1047, commit :1079, revert :1089/:1110), and there is a
+  SECOND, unpaired `journal.michelson.checkpoint` in `ensure_alias`
+  (`tezosx-tezos-runtime/src/lib.rs:1062`) whose index is discarded —
+  never committed/reverted Michelson-side; cleanup defers to the frame's
+  commit_frame/revert_frame. It cannot violate the proven discipline
+  preconditions (it never calls commit/revert) and behaves like an
+  immediately-committed CRAC, but the "lexically in-scope, well-nested"
+  validation argument as previously written did not cover it.
+- A1 fine print made explicit: the proof leans on `store_move/copy`
+  REPLACING the destination subtree (merge semantics would let
+  frame-created keys survive a revert), on `indexed_path` injectivity
+  (true today by inspection, unproven), and says nothing about runs where
+  a host op errs mid-drain (journal/host desync — PJ6's sharpest edge).
