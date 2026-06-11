@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + S2 inc.1-2 done (ATOM-1(a)+(b) with EXACT receipt accounting & failed-immunity).**
+**Status: Proved (13 files) ✔ — no admits, no `#[trusted]`. M3: S1, S0, S0b, S2 inc.1-2, ATOM-2-lite, ATOM-4-lite done.**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -57,6 +57,20 @@ The catch theorem's clause is now an equality: backtracked grows by
 EXACTLY the subtree's emissions — nothing vanished, nothing duplicated.
 Solver note: long conjunction in one `#[ensures(match …)]` hit the macro
 recursion limit — `#![recursion_limit = "512"]` at crate root fixes it.
+
+## ATOM-2-lite + ATOM-4-lite (2026-06-11, later)
+
+`theorem_atom2_failwith_erases_group`: the no-catch (group semantics)
+variant — a failing group is erased exactly, INCLUDING through inner
+`CracToEvm` crossings that already committed (EJ-3's force), with the
+exact receipt accounting. The MIR trigger half stays assumption A13.
+
+`theorem_atom4_no_user_abort` + `kernel_fault`: `Outcome::Aborted` exists
+and is inhabited (kernel-internal), but `serve` over the user alphabet
+**cannot return it** — every user-expressible failure is the catchable
+`Reverted`. Architecture statement only; adds NO production coverage
+(I-12 untouched). The crossing matches carry vacuous Aborted arms
+(`proof_assert!(false)` under the callee contract).
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in

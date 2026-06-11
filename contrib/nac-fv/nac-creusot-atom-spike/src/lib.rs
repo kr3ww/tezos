@@ -173,7 +173,20 @@ pub struct World {
 
 pub enum Outcome {
     Applied,
+    /// Catchable operation revert (4xx class).
     Reverted,
+    /// Block abort (5xx class) — reachable ONLY from kernel-internal
+    /// faults, which are not expressible in the user alphabet `Prog`
+    /// (ATOM-4's architecture statement; adds no prod coverage — I-12).
+    Aborted,
+}
+
+/// The 5xx class is inhabited: a kernel-internal fault aborts the block.
+/// (Counterfactual companion of `serve`'s no-user-abort clause.)
+#[check(terminates)]
+#[ensures(match result { Outcome::Aborted => true, _ => false })]
+pub fn kernel_fault() -> Outcome {
+    Outcome::Aborted
 }
 
 /// Unified program tree (side in the op): `CracToMich(body, catch, k)`
@@ -273,6 +286,9 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
             - (^w).rcpt.emitted@.len()
           == (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len()
             - (*w).rcpt.emitted@.len())]
+// ATOM-4-lite: no user-reachable outcome is a block abort — every failure
+// expressible in the user alphabet is the catchable Reverted.
+#[ensures(match result { Outcome::Aborted => false, _ => true })]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -318,6 +334,11 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                         Outcome::Reverted // require(success): propagate
                     }
                 }
+                Outcome::Aborted => {
+                    // unreachable: the callee's contract excludes Aborted
+                    proof_assert!(false);
+                    Outcome::Aborted
+                }
             }
         }
         Prog::CracToEvm(body, k) => {
@@ -336,6 +357,10 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                     revert(&mut w.mich, cp_m);
                     migrate_pending(&mut w.rcpt, mark);
                     Outcome::Reverted // Michelson group: no catch
+                }
+                Outcome::Aborted => {
+                    proof_assert!(false);
+                    Outcome::Aborted
                 }
             }
         }
@@ -365,6 +390,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
            == (*w).rcpt.backtracked@.len()
               + ((^w).rcpt.emitted@.len() - (*w).rcpt.emitted@.len()),
     Outcome::Applied => true,
+    Outcome::Aborted => false,
 })]
 #[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
 #[ensures((^w).mich.stack@.len() == (*w).mich.stack@.len())]
@@ -390,5 +416,83 @@ pub fn theorem_atom1_catch_restores(w: &mut World, body: &Prog, fuel: u64) -> Ou
             proof_assert!(w.rcpt.pending@.ext_eq(*sp));
             Outcome::Reverted
         }
+        Outcome::Aborted => {
+            proof_assert!(false);
+            Outcome::Aborted
+        }
     }
+}
+
+/// **ATOM-2-lite — a Michelson `FAILWITH` erases the whole group, through
+/// committed EVM children** (the consequence half; the MIR trigger is
+/// assumption A13). The group is wrapped in the gateway crossing block
+/// with **no catch** (Michelson group semantics): if the group fails —
+/// even after inner `CracToEvm` crossings already **committed** — both
+/// runtimes' views and the caller's pending receipts are restored exactly,
+/// the group's receipts are migrated (never vanished), failed receipts
+/// survive. The "through committed children" force comes from EJ-3:
+/// an inner commit preserves the outer checkpoint's capture.
+#[check(terminates)]
+#[ensures(match result {
+    Outcome::Reverted =>
+        (^w).evm.state@ == (*w).evm.state@
+        && (^w).mich.state@ == (*w).mich.state@
+        && (^w).rcpt.pending@ == (*w).rcpt.pending@
+        && (^w).rcpt.backtracked@.len()
+           == (*w).rcpt.backtracked@.len()
+              + ((^w).rcpt.emitted@.len() - (*w).rcpt.emitted@.len())
+        && (^w).rcpt.failed@.len() >= (*w).rcpt.failed@.len()
+        && (forall<j: Int> 0 <= j && j < (*w).rcpt.failed@.len()
+            ==> (^w).rcpt.failed@[j] == (*w).rcpt.failed@[j]),
+    Outcome::Applied => true,
+    Outcome::Aborted => false,
+})]
+#[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
+#[ensures((^w).mich.stack@.len() == (*w).mich.stack@.len())]
+pub fn theorem_atom2_failwith_erases_group(
+    w: &mut World,
+    group: &Prog,
+    fuel: u64,
+) -> Outcome {
+    let se = snapshot!(w.evm.state@);
+    let sm = snapshot!(w.mich.state@);
+    let sp = snapshot!(w.rcpt.pending@);
+    let cp_e = checkpoint(&mut w.evm);
+    let cp_m = checkpoint(&mut w.mich);
+    let mark = w.rcpt.pending.len();
+    let r = serve(w, group, fuel);
+    match r {
+        Outcome::Applied => {
+            commit(&mut w.evm, cp_e);
+            commit(&mut w.mich, cp_m);
+            Outcome::Applied
+        }
+        Outcome::Reverted => {
+            // Michelson group semantics: no catch — full erasure.
+            revert(&mut w.evm, cp_e);
+            revert(&mut w.mich, cp_m);
+            migrate_pending(&mut w.rcpt, mark);
+            proof_assert!(w.evm.state@ == *se && w.mich.state@ == *sm);
+            proof_assert!(w.rcpt.pending@.ext_eq(*sp));
+            Outcome::Reverted
+        }
+        Outcome::Aborted => {
+            proof_assert!(false);
+            Outcome::Aborted
+        }
+    }
+}
+
+/// **ATOM-4-lite — no user-reachable block abort**: for any program of
+/// the user alphabet, any world, any fuel, the outcome is Applied or the
+/// catchable Reverted — never Aborted. The 5xx class is inhabited only
+/// by kernel-internal faults (`kernel_fault`), which the user alphabet
+/// cannot express. Honesty note: this is the ARCHITECTURE statement; it
+/// adds no production coverage (the I-12 mediation — is prod's
+/// user-reachable error surface contained in the 4xx variants on every
+/// serve path — is untouched).
+#[check(terminates)]
+#[ensures(match result { Outcome::Aborted => false, _ => true })]
+pub fn theorem_atom4_no_user_abort(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
+    serve(w, p, fuel)
 }
