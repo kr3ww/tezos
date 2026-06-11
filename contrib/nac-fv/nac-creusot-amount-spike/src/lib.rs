@@ -1237,3 +1237,27 @@ pub fn theorem_no_mint_to_mutez_exact(wei: u128) -> Option<u64> {
     proof_assert!(div_le_holds(wei@, pow10(12)));
     parse_tez_to_mutez(&s)
 }
+
+/// **NAC-RCPT-VAL, divergence class (ii) — the dust bound (proving-session
+/// target 2)**: on the wei→mutez crossing, the gap between the value a
+/// receipt leg reports at wei scale and the durable mutez delta is exactly
+/// `wei mod 10¹²` — bounded by one sub-µtez unit, debited never minted.
+/// Corollary of the proven floor chain (`theorem_no_mint_to_mutez_exact`).
+#[check(terminates)]
+#[requires(wei@ / pow10(12) <= u64::MAX@)]
+#[ensures(result.0@ == wei@ / pow10(12))]
+#[ensures(result.1@ == wei@ % pow10(12))]
+#[ensures(result.1@ < pow10(12))]
+#[ensures(wei@ == result.0@ * pow10(12) + result.1@)]
+pub fn theorem_rcptval_dust_bound(wei: u128) -> (u64, u128) {
+    let m = match theorem_no_mint_to_mutez_exact(wei) {
+        Some(m) => m,
+        None => 0, // unreachable: the theorem's None arm is `false`
+    };
+    proof_assert!(m@ == wei@ / pow10(12));
+    proof_assert!(pow10(12) > 0);
+    let dust = wei - (m as u128) * 1_000_000_000_000u128;
+    proof_assert!((1_000_000_000_000u128)@ == pow10(12));
+    proof_assert!(wei@ == m@ * pow10(12) + wei@ % pow10(12));
+    (m, dust)
+}

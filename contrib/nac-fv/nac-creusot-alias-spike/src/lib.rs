@@ -456,3 +456,34 @@ pub fn theorem_chain_canonical(
               == MAddr::Derived { rt: t, basis_rt: r2, basis_id: i2 }
           ==> r1 == r2 && i1 == i2)]
 pub fn lemma_alias_injective() {}
+
+/// **NAC-IDENT round-trip (pending item (b), proving-session target 1)**:
+/// a native caller in `rt` that crosses to `r2` and whose alias calls back
+/// home speaks as the **recorded native exactly** — never the double
+/// derivation `d_rt(repr(d_r2(repr(a))))`. Composition of the NAC-IDENT-1
+/// sender injection (hop 1: the callee in `r2` sees the caller's ensured
+/// alias, never the raw caller) with G6a's `RoundTrip` arm (hop 2), under
+/// the I-11 ensure-before-resolve discipline.
+#[check(terminates)]
+#[requires(inv_reg(*reg))]
+#[requires(!recorded(*reg, r2@, rt@, id@)
+           || recorded_alias(*reg, r2@, rt@, id@))]
+#[requires(rt@ != r2@)]
+#[ensures(result == MAddr::Native { rt, id })]
+pub fn theorem_ident_roundtrip(
+    reg: &mut AliasRegistry,
+    rt: usize, // the caller's native runtime
+    id: u64,   // the caller's native id
+    r2: usize, // the runtime crossed into
+) -> MAddr {
+    // Hop 1 — sender injection into r2: the ensured alias, never the raw
+    // caller (NAC-IDENT-1).
+    let sender_in_r2 = match reg.ensure_alias(r2, rt, id) {
+        Ok(a) => a,
+        Err(_) => unreachable_addr(rt, id),
+    };
+    proof_assert!(sender_in_r2 == MAddr::Derived { rt: r2, basis_rt: rt, basis_id: id });
+    // Hop 2 — the alias calls back home: resolve_routing's RoundTrip arm
+    // returns the recorded native, with no re-derivation.
+    reg.translate(&sender_in_r2, rt)
+}

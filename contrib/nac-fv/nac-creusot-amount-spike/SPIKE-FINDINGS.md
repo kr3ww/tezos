@@ -83,3 +83,12 @@ against a logic denotation, up to the three NAC-VAL theorems.
 5. Bool-form lemma wrappers (`*_holds`) with guarded invocation
    (`cond ==> wrapper(...)`) remain the way to use lemmas from executable
    code (pattern inherited from mir-creusot-decode-wl-exec).
+
+## 2026-06-11 — NAC-RCPT-VAL dust bound (session target 2)
+
+`theorem_rcptval_dust_bound` (Proved, 65 ✔ total): on the wei→mutez
+crossing, `reported_wei − durable_mutez·10¹² = wei mod 10¹² < 10¹²` —
+divergence class (ii) of NAC-RCPT-VAL is now machine-checked as a
+corollary of the floor chain. Classes (i)/(iii)/(iv) still need one master
+read each. First-shot green; the Euclidean link needed only two one-hop
+`proof_assert!`s.

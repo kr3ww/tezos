@@ -79,3 +79,12 @@ Linear RFCs *Cross-runtime contract calls in Tezos X* (§ Accounts) and
   handles fine, including under quantifiers.
 - By-value params need no deref in contracts even when match-bound
   references are in scope (`rt: target` vs `basis_rt: *rt`).
+
+## 2026-06-11 — NAC-IDENT round-trip (session target 1)
+
+`theorem_ident_roundtrip` (Proved, 13 ✔ total): a native caller in `rt`
+crossing to `r2` whose alias calls back home speaks as the **recorded
+native exactly** — never `d_rt(repr(d_r2(repr(a))))`. Hop 1 asserts
+NAC-IDENT-1 in-model (the injected sender is the ensured alias, never the
+raw caller); hop 2 is the `RoundTrip` arm. Hypotheses: `inv_reg` +
+ensure-before-resolve (I-11) + `rt ≠ r2`. First-shot green.
