@@ -628,10 +628,14 @@ pub fn byte_vec(x: u64) -> Vec<u8> {
     v
 }
 
-/// The twin-driven dispatch loop. The crossing block is prod's frame
-/// protocol verbatim: `push_external_checkpoint` + `checkpoint(host,
-/// root)` (the A7 single-root snapshot) at open; matched
-/// `commit_frame`/`revert_frame` at close.
+/// The twin-driven dispatch loop. The crossing block drives the
+/// verbatim-recopied `michelson_journal.rs` frame machinery in the
+/// canonical CRAC order — a SPECIALIZATION of prod's call discipline,
+/// not its verbatim shape (PM-S2F): prod opens the frame in revm's
+/// JournalTr::checkpoint for every EVM frame, takes the A7 snapshot
+/// later and callee-side (`cross_runtime_transfer:1045` /
+/// `ensure_alias:1060`), and interposes callee-side checkpoint_commit/
+/// checkpoint_revert that this loop does not compose.
 #[check(terminates)]
 #[variant(fuel@)]
 #[requires(inv_j(w.mj) && linked(w.mj, w.host))]
@@ -669,8 +673,10 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             serve_t(w, k, root, fuel - 1)
         }
         ProgT::EmitMich(k) => {
-            // checked-add semantics (prod claim_receipt_seq): exhaustion is
-            // a catchable failure, never a panic.
+            // POLARITY DELTA (PM-S2F.3): the model treats seq exhaustion as
+            // a catchable failure; prod's claim_receipt_seq panics
+            // (checked_add().expect() = block abort). Unreachable in
+            // practice (2^64 receipts/block, A4).
             if w.mj.next_receipt_seq == u64::MAX {
                 return Outcome::Reverted;
             }

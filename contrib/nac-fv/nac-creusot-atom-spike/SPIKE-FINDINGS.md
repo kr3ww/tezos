@@ -93,13 +93,40 @@ decomposition). PM-A3: single-unit ledger — the cross-precision dust leg
 is the separately-proven NAC-VAL-3 floor; fees/refunds out of scope (PM6).
 Solver note: `@` only parses inside `pearlite! {}` in #[logic] bodies.
 
+## PM-S2F — protocol-fidelity ledger (audit 2026-06-12)
+
+The journal MACHINERY is verbatim (audited); the CALL PROTOCOL in
+`serve_t` is a caller-side specialization of prod's discipline:
+1. **Open-to-snapshot window (the residual assumption):** prod separates
+   the frame open (revm `JournalTr::checkpoint`, `revm/src/journal.rs:321`,
+   on EVERY EVM frame) from the A7 snapshot (callee-side,
+   `tezos_execution/src/lib.rs:1045-1048`, `tezosx-tezos-runtime/src/
+   lib.rs:1060-1067`); serve_t fuses them adjacently. A durable Michelson
+   write in prod's window would NOT be restored (`michelson_journal.rs:
+   433-434` early return). None exists on current master (verified) — but
+   this is a code-discipline invariant the theorem ASSUMES by
+   construction, not verifies. Candidate lint/assumption.
+2. **Callee layer not composed:** checkpoint_commit/checkpoint_revert are
+   proved as standalone twin contracts but never driven by serve_t (prod's
+   common failure path restores via checkpoint_revert and hits
+   revert_frame's early return; serve_t always exercises the
+   revert_frame-restores branch).
+3. **Seq-exhaustion polarity DIVERGENT:** model = catchable revert;
+   prod = panic/abort (`checked_add().expect()`, :205-212). Unreachable
+   (2^64/block, A4); comment fixed.
+4. **Multiplicity:** prod frames carry 0, 1 or 2+ snapshots (plain EVM
+   frames; gateway frame with ensure_alias + CRT); serve_t fixes exactly 1.
+   The 2+ case is sound only under A7 same-root — covered by the twin's
+   total contracts, not by the composition theorem.
+5. Conservation ("nothing deletes") is a within-frame-protocol invariant;
+   prod has out-of-protocol consumers (`drain_reentrant_crac_ops`).
+
 ## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
 
 `serve_t` + `theorem_atom1_twin_catch_restores` (Proved): the crossing
-block is prod's frame protocol verbatim — `push_external_checkpoint` +
-`checkpoint(host, root)` (the A7 single-root snapshot) at open, matched
-`commit_frame`/`revert_frame` at close — over the **real recopied**
-`michelson_journal.rs` machinery. The theorem: for ANY callee program,
+block drives the verbatim-recopied `michelson_journal.rs` machinery in
+the canonical CRAC order (a specialization of prod's call discipline —
+see PM-S2F above). The theorem: for ANY callee program,
 journal/store state and fuel, a caught failing crossing restores the
 world subtree byte-for-byte, the caller's pending receipts exactly, and
 failed receipts are immune. Emission exhaustion is a catchable failure
