@@ -617,6 +617,11 @@ pub enum ProgT {
     EmitMich(Box<ProgT>),
     FailWith,
     Crac(Box<ProgT>, bool, Box<ProgT>),
+    /// Prod's TWO-LAYER protocol (PM-S2F.2 closed): the callee pairs its
+    /// own checkpoint with checkpoint_commit/checkpoint_revert, the frame
+    /// close then takes revert_frame's early-return path on failure —
+    /// prod's common failure shape (`cross_runtime_transfer` pattern).
+    CracProd(Box<ProgT>, bool, Box<ProgT>),
 }
 
 /// One-byte payload (audited stand-in; payload content is opaque).
@@ -682,6 +687,69 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             }
             w.mj.push_pending_crac_receipt();
             serve_t(w, k, root, fuel - 1)
+        }
+        ProgT::CracProd(body, catch, k) => {
+            let s0 = snapshot!(w.mj.snapshots@);
+            let h0 = snapshot!(w.host.snaps@);
+            let p0 = snapshot!(w.mj.pending@);
+            let f0 = snapshot!(w.mj.failed@);
+            // FRAME layer open (revm JournalTr::checkpoint):
+            w.mj.push_external_checkpoint();
+            // CALLEE layer: the A7 snapshot, callee-side
+            let idx = w.mj.checkpoint(&mut w.host, root);
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .snapshot_watermark@ == s0.len());
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .receipt_count@ == p0.len());
+            proof_assert!(w.mj.snapshots@[s0.len()].from == root);
+            proof_assert!(opt_view(w.host.snaps@[s0.len()])
+                          == opt_view(w.host.user@[root@]));
+            proof_assert!(opt_view(w.host.snaps@[s0.len()]) != None);
+            let r = serve_t(w, body, root, fuel - 1);
+            proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                          ==> w.host.snaps@[i] == h0[i]);
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .snapshot_watermark@ == s0.len());
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .receipt_count@ == p0.len());
+            match r {
+                Outcome::Applied => {
+                    w.mj.checkpoint_commit(&mut w.host, idx); // callee success
+                    w.mj.commit_frame(&mut w.host);           // frame close
+                    proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                                  ==> w.host.snaps@[i] == h0[i]);
+                    proof_assert!(w.host.user@[root@] != None);
+                    proof_assert!(forall<i: Int> 0 <= i && i < p0.len()
+                                  ==> w.mj.pending@[i] == p0[i]);
+                    proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
+                                  ==> w.mj.failed@[i] == f0[i]);
+                    serve_t(w, k, root, fuel - 1)
+                }
+                Outcome::Reverted => {
+                    proof_assert!(w.mj.snapshots@[s0.len()].from == root);
+                    proof_assert!(opt_view(w.host.snaps@[s0.len()]) != None);
+                    w.mj.checkpoint_revert(&mut w.host, idx); // CALLEE restores
+                    proof_assert!(w.host.user@[root@] != None);
+                    w.mj.revert_frame(&mut w.host);           // early-return path
+                    proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                                  ==> w.host.snaps@[i] == h0[i]);
+                    proof_assert!(w.host.user@[root@] != None);
+                    proof_assert!(forall<i: Int> 0 <= i && i < p0.len()
+                                  ==> w.mj.pending@[i] == p0[i]);
+                    proof_assert!(w.mj.pending@.len() == p0.len());
+                    proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
+                                  ==> w.mj.failed@[i] == f0[i]);
+                    if *catch {
+                        serve_t(w, k, root, fuel - 1)
+                    } else {
+                        Outcome::Reverted
+                    }
+                }
+                Outcome::Aborted => {
+                    proof_assert!(false);
+                    Outcome::Aborted
+                }
+            }
         }
         ProgT::Crac(body, catch, k) => {
             let s0 = snapshot!(w.mj.snapshots@);

@@ -106,11 +106,13 @@ The journal MACHINERY is verbatim (audited); the CALL PROTOCOL in
    433-434` early return). None exists on current master (verified) — but
    this is a code-discipline invariant the theorem ASSUMES by
    construction, not verifies. Candidate lint/assumption.
-2. **Callee layer not composed:** checkpoint_commit/checkpoint_revert are
-   proved as standalone twin contracts but never driven by serve_t (prod's
-   common failure path restores via checkpoint_revert and hits
-   revert_frame's early return; serve_t always exercises the
-   revert_frame-restores branch).
+2. **Callee layer not composed — CLOSED 2026-06-12 (later):** the new
+   `ProgT::CracProd` arm composes prod's two-layer discipline — callee
+   `checkpoint(host, root)` paired with `checkpoint_commit`/
+   `checkpoint_revert`, then the frame close, where `revert_frame` takes
+   its **early-return path** (prod's common failure shape). Proved within
+   `serve_t`'s full contract (37 ✔, first-shot): both call disciplines now
+   coexist in the same loop and theorem envelope.
 3. **Seq-exhaustion polarity DIVERGENT:** model = catchable revert;
    prod = panic/abort (`checked_add().expect()`, :205-212). Unreachable
    (2^64/block, A4); comment fixed.
