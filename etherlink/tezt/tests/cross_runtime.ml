@@ -9084,6 +9084,89 @@ let test_l1_vs_tezosx_nested_failwith_receipt =
     (List.combine l1_pairs tx_pairs) ;
   unit
 
+(** TzEL plumbing: a Michelson contract reaches the `zk` runtime through the
+ *  enshrined gateway as a SYNCHRONOUS view (`Tezos.call_view "zk"`).
+ *
+ *  Originates [zk_view_probe.tz] (parameter `(pair string bytes)`, storage
+ *  `bytes`), calls it with `("blake2s", 0x00000000|"abc")`, and asserts the
+ *  stored result is BLAKE2S-256("abc") (RFC 7693).
+ *
+ *  This closes the one kernel-side link the Rust E2E does not exercise: MIR's
+ *  `VIEW` instruction reaching the enshrined-view hook and routing to the zk
+ *  runtime, in a running sandbox.
+ *
+ *  Extend later: swap the arg to `("verify_snark", vk|proof|publics)` with a
+ *  real proof fixture to validate verify_snark in the sandbox; then point the
+ *  probe at the real TzEL contract (tzel_zk.mligo) once the OutHash binding is
+ *  wired. *)
+let test_zk_view_probe_blake2s =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"] @ List.map Tezosx_runtime.tag with_runtimes @ ["zk"; "view"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"TzEL: Michelson reaches the zk runtime via a synchronous gateway view"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let open TezContract in
+  let client = sequencer_setup.client in
+  let source = Constant.bootstrap5 in
+  let {Setup.sc_rollup_address; sc_rollup_node; l1_contracts; sequencer; _} =
+    sequencer_setup
+  in
+  let counter = ref 1 in
+  let next () =
+    let c = !counter in
+    incr counter ;
+    c
+  in
+  (* Originate the probe with empty (0x) initial storage. *)
+  let* probe_hex, probe_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~script_name:["mini_scenarios"; "zk_view_probe"]
+      ~init_storage_data:"0x"
+      protocol
+  in
+  Log.info "zk_view_probe originated at %s" probe_kt1 ;
+  (* Call it with ("blake2s", body) where body = persoLen(0x00000000) |
+     data("abc" = 0x616263), i.e. standard BLAKE2S of "abc". *)
+  let* () =
+    call_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~dest:probe_kt1
+      ~arg_data:{|Pair "blake2s" 0x00000000616263|}
+      ()
+  in
+  (* The stored bytes must equal BLAKE2S-256("abc") (RFC 7693). *)
+  let* storage = get_storage ~sc_rollup_node probe_hex in
+  let result = JSON.(storage |-> "bytes" |> as_string) in
+  Check.(
+    (result
+    = "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982")
+      string
+      ~error_msg:"zk view blake2s(\"abc\"): expected %R but got %L") ;
+  unit
+
 (** ABI encoding of uint256(42). *)
 let abi_encoded_uint256_42 =
   "000000000000000000000000000000000000000000000000000000000000002a"

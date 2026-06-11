@@ -1,0 +1,12 @@
+{ parameter (pair string bytes) ;
+  storage bytes ;
+  code { CAR ;
+         UNPAIR ;
+         PUSH address "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw" ;
+         DUG 2 ;
+         PAIR ;
+         VIEW "zk" bytes ;
+         IF_NONE { PUSH bytes 0x } {} ;
+         NIL operation ;
+         PAIR } }
+
