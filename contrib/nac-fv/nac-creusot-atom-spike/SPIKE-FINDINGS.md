@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + S2-increment-1 done (ATOM-1(a)+(b) with conservation & failed-immunity).**
+**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + S2 inc.1-2 done (ATOM-1(a)+(b) with EXACT receipt accounting & failed-immunity).**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -46,6 +46,17 @@ failed subtree's FAILED receipts **survive the revert** (immune), and
 nothing vanished across the catch (arithmetic conservation). Remaining for
 S2-full: the M2 twin-type import and the multiset exactness of migrated
 tags; the (c) independence two-run lemma stays M3b.
+
+## S2 increment 2 — exact accounting (2026-06-11, later)
+
+`MichReceipts.emitted`: an append-only emission log (ghost audit trail) —
+every `EmitMich` lands in pending AND emitted; migration never touches it.
+The conservation law becomes **exact and invariant**:
+`|pending| + |backtracked| − |emitted|` is constant under every operation.
+The catch theorem's clause is now an equality: backtracked grows by
+EXACTLY the subtree's emissions — nothing vanished, nothing duplicated.
+Solver note: long conjunction in one `#[ensures(match …)]` hit the macro
+recursion limit — `#![recursion_limit = "512"]` at crate root fixes it.
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in

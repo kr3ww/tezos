@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! M3 atom spike — step S1: the IFACE-EJ **reference implementation**.
 //!
 //! The M3 design (spec § 6 Log, 2026-06-11) axiomatizes the EVM journal
@@ -156,6 +157,11 @@ pub struct MichReceipts {
     pub pending: Vec<u64>,
     pub backtracked: Vec<u64>,
     pub failed: Vec<u64>,
+    /// Append-only emission log (ghost audit trail, S2): every EmitMich
+    /// lands here AND in pending; migration never touches it. Makes the
+    /// conservation law exact: |pending| + |backtracked| − |emitted| is
+    /// invariant under every operation.
+    pub emitted: Vec<u64>,
 }
 
 /// The model world: one journal per runtime + the receipt buckets.
@@ -203,6 +209,7 @@ pub enum Prog {
           ==> (^r).backtracked@[(*r).backtracked@.len() + j]
               == (*r).pending@[mark@ + j])]
 #[ensures((^r).failed@ == (*r).failed@)]
+#[ensures((^r).emitted@ == (*r).emitted@)]
 pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
     let p0 = snapshot!(r.pending@);
     let b0 = snapshot!(r.backtracked@);
@@ -256,10 +263,16 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 #[ensures((^w).rcpt.failed@.len() >= (*w).rcpt.failed@.len())]
 #[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.failed@.len()
           ==> (^w).rcpt.failed@[j] == (*w).rcpt.failed@[j])]
-// Receipt conservation (S2): pending + backtracked never shrinks — a
-// migration moves receipts, an emission adds one, nothing deletes.
+// Receipt accounting (S2, exact): emissions are append-only, and
+// |pending| + |backtracked| − |emitted| is INVARIANT — a migration moves,
+// an emission adds to both sides, nothing deletes or duplicates.
+#[ensures((^w).rcpt.emitted@.len() >= (*w).rcpt.emitted@.len())]
+#[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.emitted@.len()
+          ==> (^w).rcpt.emitted@[j] == (*w).rcpt.emitted@[j])]
 #[ensures((^w).rcpt.pending@.len() + (^w).rcpt.backtracked@.len()
-          >= (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len())]
+            - (^w).rcpt.emitted@.len()
+          == (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len()
+            - (*w).rcpt.emitted@.len())]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -281,6 +294,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         }
         Prog::EmitMich(x, k) => {
             w.rcpt.pending.push(*x);
+            w.rcpt.emitted.push(*x);
             serve(w, k, fuel - 1)
         }
         Prog::CracToMich(body, catch, k) => {
@@ -344,9 +358,12 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         && (^w).rcpt.failed@.len() >= (*w).rcpt.failed@.len()
         && (forall<j: Int> 0 <= j && j < (*w).rcpt.failed@.len()
             ==> (^w).rcpt.failed@[j] == (*w).rcpt.failed@[j])
-        // conservation: nothing vanished across the catch
-        && (^w).rcpt.pending@.len() + (^w).rcpt.backtracked@.len()
-           >= (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len(),
+        // EXACT accounting across the catch: pending restored, so the
+        // backtracked growth equals EXACTLY the subtree's emissions —
+        // nothing vanished, nothing duplicated.
+        && (^w).rcpt.backtracked@.len()
+           == (*w).rcpt.backtracked@.len()
+              + ((^w).rcpt.emitted@.len() - (*w).rcpt.emitted@.len()),
     Outcome::Applied => true,
 })]
 #[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
