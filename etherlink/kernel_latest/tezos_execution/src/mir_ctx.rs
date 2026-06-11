@@ -1119,6 +1119,95 @@ pub mod tests {
         };
     }
 
+    // A registry that routes the "zk" host to the real ZkRuntime; everything
+    // else (aliases) is unreachable, since the zk view is stateless.
+    struct ZkTestRegistry;
+    impl tezosx_interfaces::Registry for ZkTestRegistry {
+        fn ensure_alias<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut tezosx_journal::TezosXJournal,
+            _alias_info: tezosx_interfaces::AliasInfo,
+            _native_public_key: Option<&[u8]>,
+            _target_runtime: tezosx_interfaces::RuntimeId,
+            _context: tezosx_interfaces::CrossRuntimeContext,
+            _gas_remaining: u64,
+        ) -> Result<(String, u64), tezosx_interfaces::TezosXRuntimeError>
+        where
+            Host: StorageV1,
+        {
+            unreachable!("the zk view is stateless: no alias resolution")
+        }
+        fn compute_alias(
+            &self,
+            _alias_info: tezosx_interfaces::AliasInfo,
+        ) -> Result<String, tezosx_interfaces::TezosXRuntimeError> {
+            unreachable!()
+        }
+        fn address_from_string(
+            &self,
+            _address_str: &str,
+            _runtime_id: tezosx_interfaces::RuntimeId,
+        ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
+            unreachable!()
+        }
+        fn serve<Host>(
+            &self,
+            host: &mut Host,
+            journal: &mut tezosx_journal::TezosXJournal,
+            request: http::Request<Vec<u8>>,
+        ) -> http::Response<Vec<u8>>
+        where
+            Host: StorageV1,
+        {
+            use tezosx_interfaces::RuntimeInterface;
+            match request.uri().host() {
+                Some("zk") => {
+                    tezosx_zk_runtime::ZkRuntime::new().serve(self, host, journal, request)
+                }
+                _ => http::Response::builder()
+                    .status(404)
+                    .header(tezosx_interfaces::X_TEZOS_GAS_CONSUMED, "0")
+                    .body(Vec::new())
+                    .unwrap(),
+            }
+        }
+    }
+
+    /// Build the `verify_snark` view body for the REAL wrap fixtures
+    /// (tezosx-zk-runtime/testdata), using the EXACT framing the TzEL contract
+    /// produces: vkLen|vk  proofLen|proof  nPublics  (scLen|scalar32)*, all
+    /// length fields u32 big-endian, scalars 32-byte big-endian.
+    fn real_verify_snark_body() -> Vec<u8> {
+        const VK: &[u8] = include_bytes!("../../tezosx-zk-runtime/testdata/vk.bin");
+        const PROOF: &[u8] = include_bytes!("../../tezosx-zk-runtime/testdata/proof.bin");
+        const WITNESS: &str =
+            include_str!("../../tezosx-zk-runtime/testdata/wrap_public_witness.txt");
+
+        let mut body = Vec::new();
+        body.extend_from_slice(&(VK.len() as u32).to_be_bytes());
+        body.extend_from_slice(VK);
+        body.extend_from_slice(&(PROOF.len() as u32).to_be_bytes());
+        body.extend_from_slice(PROOF);
+
+        let scalars: Vec<[u8; 32]> = WITNESS
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|line| {
+                let v: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+                let mut s = [0u8; 32];
+                s[24..].copy_from_slice(&v.to_be_bytes());
+                s
+            })
+            .collect();
+        body.extend_from_slice(&(scalars.len() as u32).to_be_bytes());
+        for s in &scalars {
+            body.extend_from_slice(&32u32.to_be_bytes());
+            body.extend_from_slice(s);
+        }
+        body
+    }
+
     #[track_caller]
     fn check_is_dumped_map(map: BigMap, id: BigMapId) {
         match map.content {
@@ -1606,59 +1695,6 @@ pub mod tests {
         use crate::address::OriginationNonce;
         use mir::ast::michelson_address::AddressHash;
         use tezos_smart_rollup_host::path::RefPath;
-        use tezosx_interfaces::RuntimeInterface;
-
-        // A registry that routes the "zk" host to the real ZkRuntime.
-        struct ZkTestRegistry;
-        impl tezosx_interfaces::Registry for ZkTestRegistry {
-            fn ensure_alias<Host>(
-                &self,
-                _host: &mut Host,
-                _journal: &mut tezosx_journal::TezosXJournal,
-                _alias_info: tezosx_interfaces::AliasInfo,
-                _native_public_key: Option<&[u8]>,
-                _target_runtime: tezosx_interfaces::RuntimeId,
-                _context: tezosx_interfaces::CrossRuntimeContext,
-                _gas_remaining: u64,
-            ) -> Result<(String, u64), tezosx_interfaces::TezosXRuntimeError>
-            where
-                Host: StorageV1,
-            {
-                unreachable!("the zk view is stateless: no alias resolution")
-            }
-            fn compute_alias(
-                &self,
-                _alias_info: tezosx_interfaces::AliasInfo,
-            ) -> Result<String, tezosx_interfaces::TezosXRuntimeError> {
-                unreachable!()
-            }
-            fn address_from_string(
-                &self,
-                _address_str: &str,
-                _runtime_id: tezosx_interfaces::RuntimeId,
-            ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
-                unreachable!()
-            }
-            fn serve<Host>(
-                &self,
-                host: &mut Host,
-                journal: &mut tezosx_journal::TezosXJournal,
-                request: http::Request<Vec<u8>>,
-            ) -> http::Response<Vec<u8>>
-            where
-                Host: StorageV1,
-            {
-                match request.uri().host() {
-                    Some("zk") => tezosx_zk_runtime::ZkRuntime::new()
-                        .serve(self, host, journal, request),
-                    _ => http::Response::builder()
-                        .status(404)
-                        .header(tezosx_interfaces::X_TEZOS_GAS_CONSUMED, "0")
-                        .body(Vec::new())
-                        .unwrap(),
-                }
-            }
-        }
 
         let mut host = MockKernelHost::default();
         let context = TezlinkContext::init_context();
@@ -1742,6 +1778,93 @@ pub mod tests {
         match result {
             Some(Ok(Some(TypedValue::Bytes(digest)))) => assert_eq!(digest, expected),
             other => panic!("expected the zk view to return the blake2s digest, got {other:?}"),
+        }
+    }
+
+    /// The headline E2E: a REAL gnark Groth16 wrap proof verified through the
+    /// synchronous `zk` gateway view — the exact path the TzEL contract's
+    /// `verify_snark` takes. Same route as the blake2s test, but the body is
+    /// the real (vk, proof, 136 public scalars) fixture in the contract's wire
+    /// framing, and the runtime runs the full commitment-aware BN254
+    /// verification. A valid proof returns `Some 0x01` inline.
+    #[test]
+    fn zk_view_verifies_real_groth16_proof_end_to_end() {
+        use crate::account_storage::{TezlinkImplicitAccount, TezlinkOriginatedAccount};
+        use crate::address::OriginationNonce;
+        use mir::ast::michelson_address::AddressHash;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        let mut host = MockKernelHost::default();
+        let context = TezlinkContext::init_context();
+        make_default_ctx!(tc_ctx, &mut host, &context);
+
+        let bootstrap_pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        let caller_kt1 =
+            ContractKt1Hash::from_base58_check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton")
+                .unwrap();
+        let source = TezlinkImplicitAccount {
+            path: RefPath::assert_from(b"/mock_source").into(),
+            pkh: bootstrap_pkh.clone(),
+        };
+        let mut origination_nonce = OriginationNonce::default();
+        let mut counter = 0u128;
+        let level = BlockNumber { block_number: 0 };
+        let now = Timestamp::from(0);
+        let chain_id = ChainId::from([0, 0, 0, 0]);
+        let source_public_key: Vec<u8> = Vec::new();
+
+        let mut operation_ctx = OperationCtx {
+            source: &source,
+            origination_nonce: &mut origination_nonce,
+            counter: &mut counter,
+            level: &level,
+            now: &now,
+            chain_id: &chain_id,
+            source_public_key: &source_public_key,
+        };
+        let exec_ctx = ExecCtx {
+            sender: AddressHash::Implicit(bootstrap_pkh),
+            amount: 0,
+            self_address: AddressHash::Kt1(caller_kt1.clone()),
+            balance: 0,
+            contract_account: TezlinkOriginatedAccount {
+                path: RefPath::assert_from(b"/mock_self").into(),
+                kt1: caller_kt1,
+            },
+        };
+        let mut journal =
+            tezosx_journal::TezosXJournal::new(tezosx_journal::CracId::new(1, 0));
+        let registry = ZkTestRegistry;
+        let mut ctx = Ctx {
+            tc_ctx: &mut tc_ctx,
+            exec_ctx,
+            operation_ctx: &mut operation_ctx,
+            journal: &mut journal,
+            registry: &registry,
+        };
+
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .unwrap();
+        let arena = Arena::new();
+        let input = TypedValue::new_pair(
+            TypedValue::String("verify_snark".into()),
+            TypedValue::Bytes(real_verify_snark_body()),
+        );
+
+        let result = ctx.try_dispatch_enshrined_view(
+            &gateway_kt1,
+            "zk",
+            &input,
+            &mir::ast::Type::Bytes,
+            &arena,
+        );
+
+        // A valid proof → the runtime returns the single byte 0x01.
+        match result {
+            Some(Ok(Some(TypedValue::Bytes(b)))) => assert_eq!(b, vec![1u8]),
+            other => panic!("expected the zk view to verify the real proof, got {other:?}"),
         }
     }
 }
