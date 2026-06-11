@@ -397,6 +397,7 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
         // through to the standard view-code dispatch.
         match name {
             "staticcall_evm" => self.dispatch_staticcall_evm_view(input, return_type),
+            "zk" => self.dispatch_zk_view(input, return_type),
             _ => None,
         }
     }
@@ -466,6 +467,76 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
             &block_number_str,
             destination,
             calldata,
+        );
+        if let Ok(Some(ref bytes)) = result {
+            if crate::enshrined_contracts::charge_gateway_payload(self, bytes.len())
+                .is_err()
+            {
+                return Some(Err(mir::interpreter::InterpretError::OutOfGas));
+            }
+        }
+        match result {
+            Ok(Some(bytes)) => Some(Ok(Some(TypedValue::Bytes(bytes)))),
+            Ok(None) => Some(Ok(None)),
+            Err(e) => Some(Err(e)),
+        }
+    }
+
+    /// Body of the `zk` arm of
+    /// [`try_dispatch_enshrined_view`](CtxTrait::try_dispatch_enshrined_view).
+    /// Type-checks `return_type == bytes`, destructures the `(string path,
+    /// bytes body)` input, charges the boundary cost, then dispatches through
+    /// [`crate::enshrined_contracts::dispatch_zk_get`] (stateless: no alias).
+    ///
+    /// A Michelson contract calls it synchronously via
+    /// `Tezos.call_view "zk" (path, body) <gateway>`, e.g.
+    /// `("verify_snark", proof_body)` → `Some 0x01` iff the proof verifies,
+    /// or `("blake2s", perso_and_data)` → `Some digest`.
+    fn dispatch_zk_view(
+        &mut self,
+        input: &TypedValue<'a>,
+        return_type: &Type,
+    ) -> Option<Result<Option<TypedValue<'a>>, mir::interpreter::InterpretError<'a>>>
+    {
+        if !matches!(return_type, Type::Bytes) {
+            return Some(Ok(None));
+        }
+        let (path, body) = match input {
+            TypedValue::Pair(p, b) => match (p.as_ref(), b.as_ref()) {
+                (TypedValue::String(p), TypedValue::Bytes(b)) => {
+                    (p.as_str(), b.as_slice())
+                }
+                _ => return Some(Ok(None)),
+            },
+            _ => return Some(Ok(None)),
+        };
+        let calling_kt1 = match &self.exec_ctx.self_address {
+            AddressHash::Kt1(kt1) => kt1.clone(),
+            _ => return Some(Ok(None)),
+        };
+        if crate::enshrined_contracts::charge_gateway_base_cost(self).is_err()
+            || crate::enshrined_contracts::charge_gateway_payload(self, body.len())
+                .is_err()
+        {
+            return Some(Err(mir::interpreter::InterpretError::OutOfGas));
+        }
+        let crac_id_str = self.journal.crac_id().to_string();
+        let timestamp_str = i64::from(*self.operation_ctx.now).to_string();
+        let block_number_str = u32::from(*self.operation_ctx.level).to_string();
+        let host: &mut Host = self.tc_ctx.host;
+        let operation_gas: &mut crate::gas::TezlinkOperationGas =
+            self.tc_ctx.operation_gas;
+        let result = crate::enshrined_contracts::dispatch_zk_get(
+            host,
+            operation_gas,
+            self.registry,
+            self.journal,
+            &calling_kt1,
+            &crac_id_str,
+            &timestamp_str,
+            &block_number_str,
+            path,
+            body,
         );
         if let Ok(Some(ref bytes)) = result {
             if crate::enshrined_contracts::charge_gateway_payload(self, bytes.len())

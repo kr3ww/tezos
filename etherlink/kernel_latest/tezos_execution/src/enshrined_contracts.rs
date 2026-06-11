@@ -1347,6 +1347,89 @@ where
     }
 }
 
+/// Read-only synchronous bridge to the stateless `zk` runtime, backing the
+/// gateway's `zk` synthetic view. Builds a `GET http://zk/<path>` carrying
+/// `body`, serves it through the registry, and classifies the response like
+/// [`dispatch_staticcall_evm_get`]:
+///
+/// - **2xx** → `Ok(Some(body))` (e.g. `0x01` for a valid proof, or a digest),
+/// - **4xx** → `Ok(None)` (rejected proof / bad request — the caller treats
+///   `None` as failure and reverts),
+/// - other → `Err(UnclassifiableResponse)`.
+///
+/// Unlike the EVM bridge this resolves NO alias (the `zk` runtime is stateless
+/// and ignores sender/source) and does NO gas-unit conversion (`zk` reports
+/// Tezos milligas directly). The caller's raw address is forwarded for parity.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_zk_get<'a, Host, R>(
+    host: &mut Host,
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+    registry: &R,
+    journal: &mut TezosXJournal,
+    calling_kt1: &ContractKt1Hash,
+    crac_id: &str,
+    timestamp: &str,
+    block_number: &str,
+    path: &str,
+    body: &[u8],
+) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
+where
+    Host: StorageV1,
+    R: Registry,
+{
+    let sender = calling_kt1.to_base58_check();
+    // Forwarded gas budget stays in Tezos milligas (identity for zk).
+    let remaining_milligas = operation_gas
+        .remaining
+        .milligas()
+        .ok_or(mir::interpreter::InterpretError::OutOfGas)? as u64;
+
+    let url = format!("http://zk/{path}");
+    let uri: http::Uri = url.parse().map_err(|_| {
+        mir::interpreter::EnshrinedViewDispatchError::InvalidDestination {
+            destination: path.to_string(),
+        }
+    })?;
+    let request = http::Request::builder()
+        .method(http::Method::GET)
+        .uri(uri)
+        .header(tezosx_interfaces::X_TEZOS_SENDER, sender.as_str())
+        .header(tezosx_interfaces::X_TEZOS_SOURCE, sender.as_str())
+        .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+        .header(
+            tezosx_interfaces::X_TEZOS_GAS_LIMIT,
+            remaining_milligas.to_string(),
+        )
+        .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, timestamp)
+        .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, block_number)
+        .header(tezosx_interfaces::X_TEZOS_CRAC_ID, crac_id)
+        .body(body.to_vec())
+        .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
+
+    let response = registry.serve(host, journal, request);
+    let status = response.status().as_u16();
+
+    // zk reports gas already in Tezos milligas (identity); charge it back.
+    if let Ok(consumed_milligas) = extract_gas_consumed(&response, Some("zk")) {
+        operation_gas
+            .cast_and_consume_milligas(consumed_milligas)
+            .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
+    }
+
+    if (200..300).contains(&status) {
+        Ok(Some(response.into_body()))
+    } else if (400..500).contains(&status) {
+        Ok(None)
+    } else {
+        Err(
+            mir::interpreter::EnshrinedViewDispatchError::UnclassifiableResponse {
+                status,
+            }
+            .into(),
+        )
+    }
+}
+
 fn bigint_to_u256(value: &num_bigint::BigInt) -> Result<U256, TransferError> {
     let (_, bytes) = value.to_bytes_le();
     if bytes.len() > 32 {
