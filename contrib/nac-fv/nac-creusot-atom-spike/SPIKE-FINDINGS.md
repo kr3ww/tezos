@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + ATOM-1(a)+(b)-lite done.**
+**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + S2-increment-1 done (ATOM-1(a)+(b) with conservation & failed-immunity).**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -34,6 +34,18 @@ exactly, the failed subtree's receipts are migrated (never vanished),
 failed is immune. PM-S0b: receipts mirror the twin's *clauses* rather than
 importing the twin's types (full import = S2-full, with the multiset-
 exactness of the migrated tags).
+
+## S2 increment 1 — conservation + failed immunity (2026-06-11, later)
+
+New op `FailMich(tag)` records a FAILED receipt then fails — making the
+`failed`-immunity clause non-trivial. `serve` now ensures: failed is
+append-only (prefix-preserved), and **receipt conservation** —
+`|pending| + |backtracked|` never shrinks (migration moves, emission adds,
+nothing deletes). `theorem_atom1_catch_restores` gains the clauses: the
+failed subtree's FAILED receipts **survive the revert** (immune), and
+nothing vanished across the catch (arithmetic conservation). Remaining for
+S2-full: the M2 twin-type import and the multiset exactness of migrated
+tags; the (c) independence two-run lemma stays M3b.
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in

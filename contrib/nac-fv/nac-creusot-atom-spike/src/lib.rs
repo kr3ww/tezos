@@ -180,6 +180,8 @@ pub enum Prog {
     WriteMich(u64, Box<Prog>),
     /// Emit a Michelson receipt (a sub-operation record) — S0b.
     EmitMich(u64, Box<Prog>),
+    /// Fail with a FAILED receipt recorded (the Failed-root clause) — S2.
+    FailMich(u64),
     Fail,
     CracToMich(Box<Prog>, bool, Box<Prog>),
     CracToEvm(Box<Prog>, Box<Prog>),
@@ -251,7 +253,13 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 #[ensures((^w).rcpt.backtracked@.len() >= (*w).rcpt.backtracked@.len())]
 #[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.backtracked@.len()
           ==> (^w).rcpt.backtracked@[j] == (*w).rcpt.backtracked@[j])]
-#[ensures((^w).rcpt.failed@ == (*w).rcpt.failed@)]
+#[ensures((^w).rcpt.failed@.len() >= (*w).rcpt.failed@.len())]
+#[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.failed@.len()
+          ==> (^w).rcpt.failed@[j] == (*w).rcpt.failed@[j])]
+// Receipt conservation (S2): pending + backtracked never shrinks — a
+// migration moves receipts, an emission adds one, nothing deletes.
+#[ensures((^w).rcpt.pending@.len() + (^w).rcpt.backtracked@.len()
+          >= (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len())]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -259,6 +267,10 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     match p {
         Prog::Done => Outcome::Applied,
         Prog::Fail => Outcome::Reverted,
+        Prog::FailMich(t) => {
+            w.rcpt.failed.push(*t);
+            Outcome::Reverted
+        }
         Prog::WriteEvm(x, k) => {
             write(&mut w.evm, *x);
             serve(w, k, fuel - 1)
@@ -325,10 +337,16 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     Outcome::Reverted =>
         (^w).evm.state@ == (*w).evm.state@
         && (^w).mich.state@ == (*w).mich.state@
-        // ATOM-1(b)-lite — the receipt clauses of NAC-J3:
-        && (^w).rcpt.pending@ == (*w).rcpt.pending@          // own receipts drained
+        // ATOM-1(b) — the receipt clauses of NAC-J3:
+        && (^w).rcpt.pending@ == (*w).rcpt.pending@          // own pending restored exactly
         && (^w).rcpt.backtracked@.len() >= (*w).rcpt.backtracked@.len() // migrated, never vanished
-        && (^w).rcpt.failed@ == (*w).rcpt.failed@,           // failed immune to revert
+        // failed IMMUNE to revert: the subtree's Failed receipts survive
+        && (^w).rcpt.failed@.len() >= (*w).rcpt.failed@.len()
+        && (forall<j: Int> 0 <= j && j < (*w).rcpt.failed@.len()
+            ==> (^w).rcpt.failed@[j] == (*w).rcpt.failed@[j])
+        // conservation: nothing vanished across the catch
+        && (^w).rcpt.pending@.len() + (^w).rcpt.backtracked@.len()
+           >= (*w).rcpt.pending@.len() + (*w).rcpt.backtracked@.len(),
     Outcome::Applied => true,
 })]
 #[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
