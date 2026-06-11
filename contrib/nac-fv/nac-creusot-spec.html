@@ -281,6 +281,18 @@ font-weight: 600;
 background: var(--accent-soft);
 }
 
+nav#TOC a.toc-home {
+margin: 0 0 0.8em;
+padding: 0.45em 0.7em;
+font-size: 12px;
+font-weight: 600;
+color: var(--text-soft);
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 4px;
+}
+nav#TOC a.toc-home:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
 .toc-search {
 width: 100%;
 margin: 0 0 1em;
@@ -698,8 +710,8 @@ background: var(--bg);
 <p class="subtitle">Deductive verification targets for the CRAC kernel
 code</p>
 <p class="author">François Thiré</p>
-<p class="date">Draft • 2026-06-10 — M0-M2 proven (model scope);
-audited</p>
+<p class="date">Draft • 2026-06-11 — M0-M2 proven (model scope);
+audited; M3 designed</p>
 </header>
 <nav id="TOC" role="doc-toc">
 <ul>
@@ -917,8 +929,7 @@ builds</strong> — re-verified 2026-06-10</td>
 <td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td><a href="#nac-j1">NAC-J1, J3, J4</a> (+ H-0189 wipe &amp; US-1
-theorems)</td>
+<td><a href="#nac-j1">NAC-J1</a>, <a href="#nac-j3">NAC-J3</a>, <a href="#nac-j4">NAC-J4</a> (+ US-1 theorems)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-journal-spike"><code>nac-creusot-journal-spike</code></a></td>
 <td><span class="badge">Proved ✔</span> 📐 (reference-store A1)</td>
 </tr>
@@ -934,7 +945,7 @@ theorems)</td>
 <td><span class="badge">Proved ✔</span></td>
 </tr>
 <tr>
-<td>J-COMPOSE (arbitrary nesting)</td>
+<td><a href="#j-compose">J-COMPOSE</a> (arbitrary nesting)</td>
 <td><code>theorem_jcompose_frame_revert</code> +
 <code>frame_capital</code> invariant</td>
 <td><span class="badge">Proved ✔</span> (model, A7 constancy)</td>
@@ -954,21 +965,39 @@ revert; holds by construction in prod)</td>
 <tr>
 <td><a href="#nac-atom-1">NAC-ATOM-1</a> caller-controlled
 atomicity</td>
-<td>J-COMPOSE (journal core)</td>
-<td><span class="badge partial">Partial</span> 🧗 — core proved;
-end-to-end lift through revm/MIR pending</td>
+<td>J-COMPOSE + <code>theorem_atom1_twin_catch_restores</code> (atom
+spike, <strong>statement-faithful journal twin</strong>)</td>
+<td><span class="badge partial">Partial</span> 🧗📐 — core proved; the
+dispatch-loop lift is proved on a <strong>verbatim-transplanted,
+statement-faithful model recopy</strong> of
+<code>michelson_journal.rs</code> (current master, audit 2026-06-12:
+zero semantic divergence on reachable inputs) under A1 + PJ1-PJ11; the
+loop now composes <strong>both</strong> call disciplines — the
+caller-side specialization and prod’s two-layer shape (callee
+<code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
+frame-close early-return, <code>CracProd</code>, PM-S2F.2 closed); the
+open-to-snapshot window is now the <strong>named</strong> assumption
+A14; <strong>(c) step 1 proved</strong>: outcome independence
+(<code>theorem_atom5_outcome_independent</code> — on the emission-free
+fragment, control flow reads no journal/store state); remaining: the EVM
+half (A8*), revm/MIR execution (PM1), state-effect independence
+(M3b)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
-<td>—</td>
-<td><span class="badge pending">pending</span> 🧗 (MIR
-<code>FAILWITH</code> semantics)</td>
+<td><code>theorem_atom2_failwith_erases_group</code> (atom spike)</td>
+<td><span class="badge partial">Partial</span> 🧗⚓ —
+<strong>consequence half model-proved</strong> (group erasure through
+committed EVM children, exact receipt accounting); the MIR
+<code>FAILWITH</code> <em>trigger</em> half stays assumption A13</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-3">NAC-ATOM-3</a> tez conservation</td>
-<td>NAC-VAL-3 (per-crossing)</td>
+<td>NAC-VAL-3 (per-crossing) +
+<code>theorem_atom3_supply_conserved</code> (atom spike)</td>
 <td><span class="badge partial">Partial</span> 🧗 — dust bound proved;
-system sum pending</td>
+<strong>system-level sum model-proved</strong> (single-unit ledger
+PM-A3; fees/refunds out of scope PM6)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
@@ -1000,7 +1029,7 @@ forwarder</td>
 <td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
 alias)</td>
 <td><code>nac-creusot-gateway-spike</code></td>
-<td><span class="badge">Proved</span> 📐 (structural model)</td>
+<td><span class="badge">Proved ✔</span> 📐 (structural model)</td>
 </tr>
 <tr>
 <td><strong>▸ Gateway &amp; classification</strong></td>
@@ -1031,18 +1060,26 @@ AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 <td></td>
 </tr>
 <tr>
-<td>NAC-EVT (one CRAC-ID event per tx, before effects)</td>
-<td>code research</td>
-<td><span class="badge partial">Partial</span> 🔗 — structurally true
-(research); not yet a ∀-theorem</td>
+<td><a href="#nac-evt">NAC-EVT</a> (one CRAC-ID event per tx, before
+effects)</td>
+<td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-evt-spike"><code>nac-creusot-evt-spike</code></a>
+<code>theorem_evt_merge_unique</code></td>
+<td><span class="badge partial">Partial</span> 🔗 — <strong>merge
+uniqueness proved</strong> (exactly one event survives a merge, user
+EMITs pass through); per-receipt discipline + before-effects ordering
+stay review-grounded</td>
 </tr>
 <tr>
-<td>NAC-RCPT-VAL (receipt value = durable delta)</td>
-<td>—</td>
-<td><span class="badge pending">pending</span> 🔗 — receipt-value
-divergence claim rests on battle-test (F-0320/…); <strong>needs
-master-code grounding</strong> before any Target badge. Durable state is
-the record</td>
+<td><a href="#nac-rcpt-val">NAC-RCPT-VAL</a> (receipt value ≠ durable
+delta — the documented bound)</td>
+<td><code>theorem_rcptval_dust_bound</code> + master reads</td>
+<td><span class="badge partial">Partial</span> 🔗 — <strong>all four
+divergence classes settled 2026-06-11</strong>: (ii) machine-checked;
+(iii) obsolete on master; (i) <strong>reclassified
+not-a-divergence</strong> (EVM <code>tx.value</code> semantics —
+TechLead review); (iv) confirmed-and-documented
+(<code>file:line</code>). Durable state is the record; green needs
+∀-theorems on the receipt builders</td>
 </tr>
 <tr>
 <td><strong>▸ Backlog</strong></td>
@@ -1064,11 +1101,26 @@ behind <code>journaled_state.checkpoint()</code>, reverts on a failed
 result — <code>revm/src/lib.rs:74-84</code>)</td>
 </tr>
 <tr>
-<td>NAC-BURN (Tezos-side only), NAC-SLOT-2, liveness</td>
+<td>NAC-BURN (Tezos-side)</td>
+<td>containment corollary of NAC-J3</td>
+<td><span class="badge partial">Partial</span> 🔗 —
+<strong>master-grounded by review at <code>0766a884b0</code>
+(origin/master, 2026-06-11)</strong>: the only durable mutation is the
+payer debit <code>burn_tez</code> → <code>set_balance</code> under the
+snapshot-protected accounts root
+(<code>tezos_execution/src/lib.rs:349-369</code>); the
+<code>Balance::StorageFees</code> credit is <strong>receipt metadata
+only</strong> (<code>success.balance_updates</code>,
+<code>storage_fees.rs:68-91,125,143,179,190</code>) — no durable fees
+pot outside the snapshot scope, so a frame revert restores the payer
+exactly. EVM side metered in gas (subsumed by NAC-ALIAS-G8). Remaining:
+the in-frame-timing review pass + an optional machine lemma</td>
+</tr>
+<tr>
+<td>NAC-SLOT-2, liveness</td>
 <td>—</td>
-<td><span class="badge pending">pending</span> 🔗🧗 — EVM storage is
-metered in gas (revert-scoped, subsumed by NAC-ALIAS-G8); only the Tezos
-µtez burn scope needs master <code>file:line</code></td>
+<td><span class="badge pending">pending</span> 🔗🧗 — proof-ready
+statements adopted (see § 6 Log, 2026-06-11)</td>
 </tr>
 </tbody>
 </table>
@@ -1292,9 +1344,11 @@ review at <code>b88d8af30d</code> (origin/master) + a proposed CI lint
 over <code>serve</code> paths. <em>Prod:</em>
 <code>tezosx-tezos-runtime/src/lib.rs:125-147</code>,
 <code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
-open live violations of the <em>coverage</em> (some user-influenced
-paths still reach a 5xx). This is the spec audit’s “complete mediation”
-P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
+<em>historical battle-test motivations</em> for the coverage question —
+whether any user-reachable 5xx survives on master is
+<strong>unverified</strong> (no master <code>file:line</code>; per the
+confidence rule they carry no weight). This is the spec audit’s
+“complete mediation” P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
 <em>mapping</em> is proved (master code), but the <em>guarantee</em> is
 review-gated. Whether master actually has a user-reachable 5xx path is a
 separate question to settle by <strong>reading master</strong>, not by
@@ -1545,57 +1599,124 @@ either all the cross-runtime effects stick or none do; an EVM caller may
 <code>FAILWITH</code> reverts its whole operation group. <strong>This
 includes L1 withdrawal messages</strong> queued inside the frame — a
 reverted frame’s withdrawal never reaches the L1 outbox. <em>Refines
-into:</em> the frame protocol — <a href="#nac-j3">NAC-J3</a> (a frame’s
-revert restores its world byte-for-byte, the leaf) supported by <a href="#nac-j1">NAC-J1</a> (exact frame boundary), <a href="#nac-j2">NAC-J2</a> (balanced frames), <a href="#nac-j4">NAC-J4</a> (commit keeps effects), <a href="#nac-j5">NAC-J5</a> (receipt order), with <a href="#nac-j4">J-COMPOSE</a> lifting it to <strong>any nesting
-depth</strong> (proved); the result-return channel <a href="#nac-slot">NAC-SLOT</a> (write-once result slots); <a href="#nac-j6-withdrawals">NAC-J6</a> (no reverted-frame withdrawal
-reaches L1 — proved, the asset-critical one); and the end-to-end <a href="#nac-atom-1">NAC-ATOM-1/2</a> (proved at the journal core; the
-lift through the two VMs is open).</p>
+into:</em></p>
+<ol type="1">
+<li><strong>A frame’s revert restores its world exactly</strong> —
+revert rewinds the durable store byte-for-byte to the frame’s
+checkpoint, because the checkpoint records the exact boundary and frames
+are always balanced. Properties: <a href="#nac-j1">NAC-J1</a>, <a href="#nac-j2">NAC-J2</a>, <a href="#nac-j3">NAC-J3</a>.</li>
+<li><strong>Commit composes to any nesting depth</strong> — an inner
+commit keeps its effects, frees only scratch, and preserves the parent’s
+ability to revert through it, for arbitrary interleavings of balanced
+frames. Properties: <a href="#nac-j4">NAC-J4</a>, <a href="#j-compose">J-COMPOSE</a>.</li>
+<li><strong>Results and receipts cross back without cross-talk</strong>
+— a call’s result travels in a strict write-once slot, and every receipt
+carries a unique ordered tag so execution order survives reverts.
+Properties: <a href="#nac-slot">NAC-SLOT</a>, <a href="#nac-j5">NAC-J5</a>.</li>
+<li><strong>No reverted effect escapes to L1</strong> — a withdrawal
+queued inside a frame that reverts never reaches the L1 outbox (the
+asset-critical consequence). Property: <a href="#nac-j6-withdrawals">NAC-J6</a>.</li>
+<li><strong>End-to-end: the caller decides</strong> — an EVM caller may
+catch a cross-runtime failure and keep its own work; a Michelson
+<code>FAILWITH</code> reverts its whole operation group including EVM
+sub-effects. Properties: <a href="#nac-atom-1">NAC-ATOM-1</a>, <a href="#nac-atom-2">NAC-ATOM-2</a>.</li>
+</ol>
 <p><strong>2. Value conservation — no tez is minted, and units convert
 faithfully.</strong> A transfer across the EVM↔︎Michelson boundary
 converts precision by <em>flooring</em> (EVM 18 decimals, Michelson 6):
 value is <strong>never minted</strong>; at most one sub-µtez of dust per
 crossing is <strong>deliberately burned</strong>. Gas/value units
-convert without distortion. <em>Refines into:</em> <a href="#nac-val-1">NAC-VAL-1/2</a> (round-trips lose nothing at a
-runtime’s own precision), <a href="#nac-val-3">NAC-VAL-3</a> (the
-crossing is floor-not-ceiling — proved), <a href="#nac-val-4">NAC-VAL-4</a> (only plain decimal amounts are
-accepted), <a href="#nac-gas-1">NAC-GAS-1</a> (gas-unit conversion is
-faithful), and the system-level <a href="#nac-atom-3">NAC-ATOM-3</a>
-(the whole-transaction conservation sum — its home theme is here; § 4.4
-lists it only by Tier-3 proof status).</p>
-<p><strong>3. Identity — a caller crossing a runtime speaks as its
-deterministic alias, never as a forgeable one; and this composes across
-<em>any</em> number of runtimes.</strong> Every account has a
-deterministic address in <strong>each</strong> other runtime (its
-<em>alias</em>); when it calls across, the callee sees that alias as
-sender. You can safely authorize against the alias, but
+convert without distortion. <em>Refines into:</em></p>
+<ol type="1">
+<li><strong>Round-trips at native precision are lossless</strong> — a
+value leaving and re-entering a runtime at that runtime’s own precision
+returns exactly. Properties: <a href="#nac-val-1">NAC-VAL-1</a>, <a href="#nac-val-2">NAC-VAL-2</a>.</li>
+<li><strong>The crossing floors, never mints</strong> — EVM↔︎Michelson
+precision conversion floors; at most one sub-µtez of dust per crossing,
+debited never minted. Property: <a href="#nac-val-3">NAC-VAL-3</a>.</li>
+<li><strong>Only well-formed amounts enter</strong> — the amount grammar
+is two-sided: a header parses iff it is a plain decimal amount, with the
+value pinned. Property: <a href="#nac-val-4">NAC-VAL-4</a>.</li>
+<li><strong>Gas units convert faithfully</strong> — cross-runtime
+gas-unit conversion neither inflates nor deflates the budget. Property:
+<a href="#nac-gas-1">NAC-GAS-1</a>.</li>
+<li><strong>The whole-transaction sum balances</strong> — over any
+transaction, the sum of balances, fees and dust is conserved (the
+system-level lift of 2.2; home theme is here, § 4.4 lists it only by
+Tier-3 proof status). Property: <a href="#nac-atom-3">NAC-ATOM-3</a>.</li>
+</ol>
+<p><strong>3. Identity &amp; aliases — the cross-runtime alias system
+behaves correctly.</strong> Every account is native to one runtime and
+has a deterministic address in <strong>each</strong> other runtime (its
+<em>alias</em>). The theory is specified generically over an arbitrary
+set of runtimes (the <a href="#alias-layer-generic-n-runtime-specification-tier-12">alias
+layer</a>, proven in <code>nac-creusot-alias-spike</code>). The five
+numbered sub-branches below group those generic properties
+<code>NAC-ALIAS-G*</code> by the guarantee they back — each sub-branch
+lists <strong>only its own</strong> properties. <em>Refines
+into:</em></p>
+<ol type="1">
+<li><strong>Deterministic &amp; agreeing addresses</strong> — every
+account has exactly one computable alias per other runtime, and the
+address an alias is <em>computed</em> to have equals the address it is
+<em>materialized</em> at, so a reader and a writer can never disagree on
+a “ghost” address. Properties: <a href="#nac-alias-g1">NAC-ALIAS-G1</a>,
+<a href="#nac-alias-g2">NAC-ALIAS-G2</a>, <a href="#nac-alias-g3">NAC-ALIAS-G3</a>.</li>
+<li><strong>Injective &amp; unforgeable</strong> — distinct native
+accounts never share an alias (no balance/identity merge), and an
+address that is itself a derived alias can never be recorded as native
+(capture resistance). Properties: <a href="#nac-alias-g4">NAC-ALIAS-G4</a>, <a href="#nac-alias-g5">NAC-ALIAS-G5</a>.</li>
+<li><strong>Composes across ≥ 3 runtimes</strong> — a round-trip to the
+basis runtime returns the recorded native exactly; a hop through a
+<em>third</em> runtime collapses to a direct derivation; through any
+chain of crossings the address stays <strong>one</strong> derivation
+from the native — proven before a third runtime even exists. Properties:
+<a href="#nac-alias-g6a">NAC-ALIAS-G6a</a>, <a href="#nac-alias-g6b">NAC-ALIAS-G6b</a>, <a href="#nac-alias-g6c">NAC-ALIAS-G6c</a>.</li>
+<li><strong>A caller speaks as its alias</strong> — the sender the
+callee sees is the caller’s derived alias, a deterministic function of
+origin and target runtime. Authorize against that alias, but
 <strong>never</strong> against an EOA
-<code>tx.origin == msg.sender</code> check. The design is generic: alias
-identity <strong>composes across ≥ 3 runtimes</strong> — a chain of
-crossings stays one derivation from the native. <em>Refines into:</em>
-<a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G2/G4</a>
-(deterministic — by review — and injective, proved generically), <a href="#alias-layer-generic-n-runtime-specification-tier-12">G6a-c</a>
-(round-trip, <strong>transitive collapse for a third runtime</strong>,
-chain canonicalization — proved before any third runtime exists), <a href="#nac-ident">NAC-IDENT-1/2</a> (the sender is the caller’s alias —
-proved on a structural model).</p>
+<code>tx.origin == msg.sender</code> check. Property: <a href="#nac-ident">NAC-IDENT</a>.</li>
+<li><strong>Aliases never hold tez</strong> — the runtime-agnostic
+forwarder redirects value so an alias can never custody tez (RFC
+<em>Generalised alias code</em>, Approach B). Property: <a href="#nac-alias-g7">NAC-ALIAS-G7</a>.</li>
+</ol>
 <p><strong>4. Isolation / non-interference — read-only calls cannot
 write, and one operation’s bookkeeping cannot collide with
 another’s.</strong> A view/<code>STATICCALL</code> across runtimes
 cannot persist state, deploy code, or move value; addresses originated
 inside one cross-runtime operation never collide with another’s.
-<em>Refines into:</em> <a href="#nac-view">NAC-VIEW-1/2/3</a> (no write
-under a read-only frame — guard proved, rests on AV1), <a href="#nac-orig">NAC-ORIG</a> (originated addresses are unique; reuse
-after revert is safe — proved).</p>
+<em>Refines into:</em></p>
+<ol type="1">
+<li><strong>Read-only means read-only</strong> — a
+view/<code>STATICCALL</code> across runtimes cannot persist state,
+deploy code, or move value; mutating selectors revert under static
+before any charge or journal access. Property: <a href="#nac-view">NAC-VIEW</a>.</li>
+<li><strong>Originations never collide</strong> — addresses originated
+inside one cross-runtime operation are unique, and reuse after a revert
+is safe by pairing. Property: <a href="#nac-orig">NAC-ORIG</a>.</li>
+</ol>
 <p><strong>5. DoS resistance — user input cannot abort a block, and
 recursion is bounded.</strong> A crafted cross-runtime call must, at
 worst, fail <em>its own</em> operation — never abort the whole block —
 and the cross-runtime recursion is capped so a self-cycle cannot spin
 forever. <em>(Positive liveness — a well-formed CRAC within limits
 actually succeeds, no wedging — is <strong>not yet specified</strong>;
-NAC-LIVE, backlog.)</em> <em>Refines into:</em> <a href="#nac-depth">NAC-DEPTH</a> (the recursion cap, enforced on both
-runtimes), <a href="#nac-class-tbl">NAC-CLASS</a> / <a href="#nac-atom-4">NAC-ATOM-4</a> (every user-reachable error is a
-catchable revert, not a block abort), <a href="#nac-gas-2">NAC-GAS-2</a>
-(the consumed-gas header is bounded so a misclassification cannot force
-an abort).</p>
+NAC-LIVE, backlog.)</em> <em>Refines into:</em></p>
+<ol type="1">
+<li><strong>Recursion is bounded and the bound is catchable</strong> —
+the cross-runtime depth cap is enforced on every crossing of both
+runtimes, and overflow surfaces as a catchable revert, never an abort.
+Property: <a href="#nac-depth">NAC-DEPTH</a>.</li>
+<li><strong>Every user-reachable error is a catchable revert</strong> —
+error classification reads the variant and maps every user-reachable
+failure to a 4xx revert on all serve paths; a 5xx (block abort) is
+reachable only from kernel-internal invariant violations. Properties: <a href="#nac-class-tbl">NAC-CLASS</a>, <a href="#nac-atom-4">NAC-ATOM-4</a>.</li>
+<li><strong>Resource accounting cannot be weaponized</strong> — the
+consumed-gas header reported to the caller is bounded by the forwarded
+limit, so a misclassified failure cannot charge a sentinel and force an
+abort. Property: <a href="#nac-gas-2">NAC-GAS-2</a>.</li>
+</ol>
 <p><strong>6. Observability &amp; receipt-fidelity bounds — what
 happened can be reconstructed, and what cannot be trusted is
 named.</strong> Each crossing emits exactly one correlation event so
@@ -1603,8 +1724,16 @@ indexers can rebuild the call graph; the <strong>durable state is the
 correct record</strong>. <em>The named anti-promise:</em> the synthetic
 receipts and <code>CracSent</code> logs are <strong>not</strong> a
 faithful per-crossing value record — reconcile value from durable
-balances, never from receipt legs. <em>Refines into:</em> <a href="#nac-evt">NAC-EVT</a> (one-event-per-tx, structurally true) and <a href="#nac-evt">NAC-RCPT-VAL</a> (receipt value ≠ durable delta — the
-explicit fidelity bound).</p>
+balances, never from receipt legs. <em>Refines into:</em></p>
+<ol type="1">
+<li><strong>The call graph is reconstructible</strong> — exactly one
+CRAC-ID correlation event per top-level crossing, emitted before effects
+and shared by all sub-calls. Property: <a href="#nac-evt">NAC-EVT</a>.</li>
+<li><strong>The named anti-promise: receipts are not a value
+record</strong> — receipt and log value fields may diverge from the
+durable delta within documented bounds; durable state is the record,
+reconcile value from balances. Property: <a href="#nac-rcpt-val">NAC-RCPT-VAL</a>.</li>
+</ol>
 <h2 id="abstract-state-model">3. Abstract state model</h2>
 <p><em>Plain glossary (read once).</em> A <strong>frame</strong> is one
 cross-runtime call’s scope — opened when an EVM/Michelson call crosses,
@@ -1878,14 +2007,22 @@ branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <h4 id="nac-val-1">NAC-VAL-1 — Mutez round-trip (no value distortion on
 Michelson→header→Michelson)</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Does a µtez amount survive a round-trip through a
+cross-runtime header?</strong></p>
 <p><strong>Guarantee.</strong> A tez amount written into a cross-runtime
 header and read back at Michelson precision (µtez) comes back
 <strong>exactly</strong> — no rounding, no loss.</p>
-<p><span class="badge">Proved ✔</span> —
+<p><strong>Why it matters.</strong> Any distortion would make a
+same-precision transfer pay out a different amount than was sent — a
+silent value error on every Michelson-side crossing.</p>
+<p><strong>Where defined.</strong>
 <code>theorem_mutez_roundtrip_exact</code> in
-<code>nac-creusot-amount-spike</code>: exactly this statement, through
-the modeled production wrappers (<code>format_tez_from_mutez</code> /
-<code>parse_tez_to_mutez</code>, u64 cap included).</p>
+<code>nac-creusot-amount-spike</code>, through the modelled production
+wrappers (<code>format_tez_from_mutez</code> /
+<code>parse_tez_to_mutez</code>, u64 cap included).
+(<code>tez_den</code>, <code>parseable</code>, <code>dot_split_at</code>
+— the §4.1 logic model.)</p>
 <details>
 <summary>
 <code>theorem_mutez_roundtrip_exact</code> + wrapper models — proven
@@ -1930,9 +2067,17 @@ branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <pre class="text"><code>∀ m : u64.  parse_tez_to_mutez(format_tez_from_mutez(m)) = Ok(m)</code></pre>
 <h4 id="nac-val-2">NAC-VAL-2 — Wei round-trip</h4>
-<p><strong>Guarantee.</strong> The same, at EVM precision (wei): an
-amount round-trips through the header undistorted.</p>
-<p><code>headers.rs:126</code> / <code>headers.rs:140</code>. <span class="badge">Proved ✔</span> —
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Does a wei amount survive a round-trip through a
+cross-runtime header?</strong></p>
+<p><strong>Guarantee.</strong> A wei amount written into a cross-runtime
+header and read back at EVM precision (18 decimals) comes back
+<strong>exactly</strong> — no rounding, no loss.</p>
+<p><strong>Why it matters.</strong> A lossy wei round-trip would corrupt
+every EVM-side value crossing, including ones that never change
+precision at all.</p>
+<p><strong>Where defined.</strong> <code>headers.rs:126</code> /
+<code>headers.rs:140</code>; machine-checked as
 <code>theorem_tez_roundtrip(amount, 18)</code>, stated on
 <code>u128</code> (covers every wei value &lt; 2¹²⁸; the full-U256
 statement waits on the A3 model — delta P1 in the spike’s fidelity
@@ -1960,16 +2105,24 @@ contract block above; the full range waits on the A3 U256 model (delta
 P1).</em></p>
 <h4 id="nac-val-3">NAC-VAL-3 — Cross-precision crossing is floor, never
 ceiling (<strong>no-mint</strong>)</h4>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — Can a precision-changing crossing round <em>up</em> and
+mint tez?</strong></p>
 <p><strong>Guarantee.</strong> When value crosses from EVM (18 decimals)
-to Michelson (6 decimals), it is <strong>rounded down</strong>: at most
-a sub-µtez of dust is burned, <strong>never minted</strong>.</p>
-<p><span class="badge">Proved ✔</span> —
-<code>theorem_no_mint_to_mutez_exact</code>: exactly this statement
-(side condition and u64 cap included, <code>w</code> at u128 scale —
-delta P1), through the modeled production wrappers; plus the inner-pair
-form <code>theorem_no_mint_crossing</code>. Both via
+to Michelson (6 decimals) it is <strong>rounded down</strong>: at most a
+sub-µtez of dust is burned, <strong>never minted</strong>.</p>
+<p><strong>Why it matters.</strong> A crossing that rounded up — even by
+one sub-µtez — would mint tez from nothing on every EVM→Michelson
+transfer, compounding into unbounded supply inflation under repeated
+crossings.</p>
+<p><strong>Where defined.</strong>
+<code>theorem_no_mint_to_mutez_exact</code> (side condition and u64 cap
+included, <code>w</code> at u128 scale — delta P1) through the modelled
+production wrappers, plus the inner-pair form
+<code>theorem_no_mint_crossing</code> — both via
 <em>truncation-is-division</em> (<code>lemma_trunc_is_div</code> →
-<code>lemma_den_scale</code>).</p>
+<code>lemma_den_scale</code>). (<code>tez_den</code>,
+<code>pow10</code>, <code>frac_of</code> — the §4.1 logic model.)</p>
 <details>
 <summary>
 <code>theorem_no_mint_to_mutez_exact</code> + truncation-is-division
@@ -2033,7 +2186,7 @@ lift).</em></p>
 <blockquote>
 <p><strong>System-level conservation</strong> (the debited wei equals
 credited mutez·10¹² + dust, and the dust’s fate is defined) is a Tier 3
-property — see NAC-ATOM-3. Battle-test refs: H-0014, H-0113.</p>
+property — see NAC-ATOM-3.</p>
 </blockquote>
 <p>Pearlite sketch (after the proof-friendly rewrite, with
 <code>u256@ : Int</code> from the U256 model):</p>
@@ -2053,18 +2206,23 @@ allocations), and until upstreamed the proven twin must be
 differential-tested against the prod function (the existing unit tests
 at <code>headers.rs:325-519</code> are a seed corpus).</p>
 <h4 id="nac-val-4">NAC-VAL-4 — Parser rejects garbage</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Could the two runtimes disagree on whether an amount
+string is valid?</strong></p>
 <p><strong>Guarantee.</strong> Only a plain decimal amount is accepted
 from a cross-runtime header — no sign, whitespace, exponent, or second
 dot — and a wrongful <em>rejection</em> is as much a violation as a
-wrongful acceptance (both sides of the boundary must agree
-byte-for-byte).</p>
-<p><span class="badge">Proved ✔</span> — as the two-sided
-characterization on <code>parse_tez_amount</code>
-(<code>Some(v) ⟺ parseable</code>, and then <code>v</code> = the
-denotation): rejecting a valid amount <em>and</em> accepting
-sign/whitespace/exponent/second-dot both fail a machine obligation. (The
-<code>Some ⟹ parseable</code> direction was added by the 2026-06-10
-fidelity audit — the first version pinned only the value.)</p>
+wrongful acceptance.</p>
+<p><strong>Why it matters.</strong> The header travels between two
+independently implemented runtimes; if one accepted a string the other
+rejects, they would disagree on the meaning of a transfer — a
+consensus-grade failure.</p>
+<p><strong>Where defined.</strong> The two-sided characterization on
+<code>parse_tez_amount</code> (<code>Some(v) ⟺ parseable</code>, with
+<code>v</code> the denotation): rejecting a valid amount <em>and</em>
+accepting sign/whitespace/exponent/second-dot both fail a machine
+obligation. (<code>parseable</code>, <code>tez_den</code>,
+<code>dot_split_at</code> — the §4.1 logic model.)</p>
 <details>
 <summary>
 <code>parse_tez_amount</code> — the two-sided characterization (proven)
@@ -2089,32 +2247,38 @@ spec violation instead of a silent consensus risk (the header travels
 between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
+<p><span class="badge partial">Partial</span> 🔗</p>
+<p><strong>Q — Can a self-recursive cross-runtime cycle spin the kernel
+or abort a block?</strong></p>
 <p><strong>Guarantee.</strong> A cross-runtime call is admitted only
 while its hop count stays within the cap (128); a deeper chain is
 refused with a <em>catchable</em> error (the caller’s operation
-reverts), never a block abort — so a self-recursive runtime cycle cannot
-spin the kernel.</p>
-<p><span class="badge partial">Partial</span> 🔗 <em>(leaf proved;
-mediation confirmed by review at the pinned commit)</em> — <strong>what
-is proved:</strong> both clauses of <code>check_crac_depth</code>, as
-iffs (the cap is tight; the only error is the catchable
-<code>BadRequest</code>). <strong>What it rests on:</strong> that
-<em>every</em> cross-runtime crossing increments and checks the depth
-header. <strong>Re-verified by code review at <code>b88d8af30d</code>
-(origin/master, 2026-06-10):</strong> the unified
-<code>X-Tezos-CRAC-Depth</code> counter is stamped
-<code>inbound + 1</code> (<code>runtime_gateway.rs:403</code>,
-<code>saturating_add</code>) on <strong>all four</strong> gateway paths
-(<code>:521/601/693/813</code>) and checked on <strong>both</strong>
-runtimes (<code>tezos/ethereum headers.rs</code>). So the mediation is
-<em>satisfied</em> at this commit — H-0197/F-0130 (“no unified
-cross-runtime counter”) were on <strong>older builds</strong>
-(<code>c08c264f</code>/<code>52e5cf5a12</code>, before the header
-existed) and do <strong>not</strong> apply here. <strong>Distinct
-residual</strong> (not this property): whether the catchable cap fires
-<em>before</em> a WASM-stack overflow / gas exhaustion at a lower depth
-(the F-0001 / H-1475 stack-safety class) — a separate concern. The
-second clause is the one with teeth:</p>
+reverts), never a block abort.</p>
+<p><strong>Why it matters.</strong> Without the cap, or if overflow
+surfaced as a 5xx, a self-recursive EVM↔︎Michelson cycle would exhaust
+the WASM stack or gas, or abort the whole block — one crafted
+transaction stalling block production.</p>
+<p><strong>Where defined.</strong> <em>(leaf proved; mediation confirmed
+by review at the pinned commit.)</em> <strong>What is proved:</strong>
+both clauses of <code>check_crac_depth</code>, as iffs (the cap is
+tight; the only error is the catchable <code>BadRequest</code>).
+<strong>What it rests on:</strong> that <em>every</em> cross-runtime
+crossing increments and checks the depth header. <strong>Re-verified by
+code review at <code>b88d8af30d</code> (origin/master,
+2026-06-10):</strong> the unified <code>X-Tezos-CRAC-Depth</code>
+counter is stamped <code>inbound + 1</code>
+(<code>runtime_gateway.rs:403</code>, <code>saturating_add</code>) on
+<strong>all four</strong> gateway paths (<code>:521/601/693/813</code>)
+and checked on <strong>both</strong> runtimes
+(<code>tezos/ethereum headers.rs</code>). So the mediation is
+<em>satisfied</em> at this commit — the earlier “no unified
+cross-runtime counter” concern was observed on <strong>older
+builds</strong> (<code>c08c264f</code>/<code>52e5cf5a12</code>, before
+the header existed) and does <strong>not</strong> apply here.
+<strong>Distinct residual</strong> (not this property): whether the
+catchable cap fires <em>before</em> a WASM-stack overflow / gas
+exhaustion at a lower depth (the kernel stack-safety class) — a separate
+concern. The second clause is the one with teeth:</p>
 <details>
 <summary>
 <code>check_crac_depth</code> — proven contract
@@ -2136,17 +2300,25 @@ branch <code>francoisthire/nac-fv</code>.</em></p>
 <p>The catchability clause encodes the kernel-wide convention <em>4xx =
 operation revert, 5xx = whole-block abort</em>
 (<code>headers.rs:98-107</code>). A user-triggerable limit returning
-anything 5xx-classified is a block-abort DoS (battle-test F-0120/F-0200
-class). Extending <code>is_bad_request</code>-style postconditions to
-every user-influenced error path of the Tezos runtime’s
-<code>serve</code> is the natural follow-up (NAC-CLASS, Tier 2).</p>
+anything 5xx-classified is a block-abort DoS. Extending
+<code>is_bad_request</code>-style postconditions to every
+user-influenced error path of the Tezos runtime’s <code>serve</code> is
+the natural follow-up (NAC-CLASS, Tier 2).</p>
 <h4 id="nac-gas-1">NAC-GAS-1 — Gas conversion soundness</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Can converting a gas budget between runtimes invent or
+lose budget?</strong></p>
 <p><strong>Guarantee.</strong> Converting a gas budget between runtimes
 never invents or loses budget beyond a sub-unit rounding — gas is never
 <em>minted</em> by the conversion, and the round-trip is exact.</p>
-<p><span class="badge">Proved ✔</span> — soundness, loss bound,
-monotonicity, plus an exact E→T→E round-trip
-(<code>nac-creusot-depth-gas-spike</code>).</p>
+<p><strong>Why it matters.</strong> An inflated budget would let a
+caller buy more execution than it paid for; a deflated or non-monotonic
+one would make legitimate calls fail unpredictably at the boundary.</p>
+<p><strong>Where defined.</strong> Soundness, the sub-unit loss bound,
+monotonicity, and the exact E→T→E round-trip in
+<code>nac-creusot-depth-gas-spike</code>
+(<code>R = EVM_GAS_TO_MILLIGAS</code>; milligas is the Michelson-side
+unit).</p>
 <details>
 <summary>
 <code>convert</code> + the gas lemma-theorems — proven contracts
@@ -2224,39 +2396,47 @@ Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t,
                           Some(_) ≼ None allowed — overflow only above)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
+<p><span class="badge partial">Partial</span> ⚓</p>
+<p><strong>Q — Can an inflated consumed-gas report turn a catchable
+revert into an out-of-gas abort?</strong></p>
 <p><strong>Guarantee.</strong> The gas a callee reports as consumed
 never exceeds the budget it was given — so a failed cross-runtime call
-stays a <em>catchable</em> revert and cannot be turned into an
-out-of-gas abort by an inflated report.</p>
-<p><span class="badge partial">Partial</span> ⚓ <em>(fix-shape proved;
-master fixes the main failure path)</em> — <strong>master-code check
+stays a <em>catchable</em> revert.</p>
+<p><strong>Why it matters.</strong> A sentinel <code>u64::MAX</code>
+consumed-gas value, charged by the gateway <em>before</em>
+classification, drains the caller’s forwarded budget so its try/catch
+dies of out-of-gas instead of observing a catchable revert.</p>
+<p><strong>Where defined.</strong> <em>(fix-shape proved; master fixes
+the main failure path.)</em> <strong>Master-code check
 (<code>b88d8af30d</code>):</strong> the CRAC failure path explicitly
-sets <code>consumed_milligas</code> to the real consumed value, with the
-comment “so the caller doesn’t see <code>u64::MAX</code> (which would …
-prevent try/catch from working)”
-(<code>tezosx-tezos-runtime/src/lib.rs:899-903</code>). So the sentinel
-is <em>not</em> shipped on that path. Whether an even-earlier
-URL/entrypoint-parse error path also sets it is the open residual.
-<code>theorem_gas2_fixed_preserves_catchability</code>: with a responder
-that clamps the early-error charge to the forwarded limit, the gateway’s
-charge-before-classify order can never flip a 4xx to
-<code>OutOfGas</code> — the acceptance criterion for the F-0391 fix. And
-<code>theorem_f0391_sentinel_loses_catchability</code>: the
-<strong>current</strong> sentinel responder loses the catchable revert
-for every realistic budget — F-0391 as a machine-checked counterfactual
-(<code>nac-creusot-depth-gas-spike</code>). <em>The prod responder still
-ships the sentinel; the clamp is the pending upstream fix.</em></p>
+sets <code>consumed_milligas</code> to the real value, with the comment
+“so the caller doesn’t see <code>u64::MAX</code> (which would … prevent
+try/catch from working)”
+(<code>tezosx-tezos-runtime/src/lib.rs:899-903</code>) — the sentinel is
+<em>not</em> shipped on that path; whether an even-earlier
+URL/entrypoint-parse path also sets it is the open residual.
+<code>theorem_gas2_fixed_preserves_catchability</code>: a responder that
+clamps the early-error charge to the forwarded limit keeps the
+charge-before-classify order from ever flipping a 4xx to
+<code>OutOfGas</code>.
+<code>theorem_f0391_sentinel_loses_catchability</code>: the unclamped
+sentinel responder loses the catchable revert for every realistic budget
+— a machine-checked counterfactual
+(<code>nac-creusot-depth-gas-spike</code>). <em>The early-error
+responder may still ship the sentinel on pre-gas-tracker parse paths
+(the open residual above); the clamp is the pending upstream
+fix.</em></p>
 <p>Gateway-level (Tier 2, <code>runtime_gateway.rs:145</code>
 <code>classify_and_charge_crac_response</code> and the Tezos-side
 responder):</p>
 <pre class="text"><code>For every response the Tezos runtime returns to the EVM gateway:
     value(X-Tezos-Gas-Consumed) ≤ value(X-Tezos-Gas-Limit of the request)</code></pre>
-<p>This is precisely the property violated by the <code>u64::MAX</code>
-sentinel on early-error paths (battle-test <strong>F-0391</strong>:
-errors raised before the gas tracker starts ship <code>u64::MAX</code>,
-which the EVM gateway charges before classifying — turning a catchable
-4xx into <code>OutOfGas</code>). A proof obligation here fails today;
-the spec doubles as the fix’s acceptance criterion.</p>
+<p>This is precisely the property a <code>u64::MAX</code> sentinel on
+early-error paths violates: errors raised before the gas tracker starts
+ship <code>u64::MAX</code>, which the EVM gateway charges before
+classifying — turning a catchable 4xx into <code>OutOfGas</code>. The
+proof obligation on those residual early-error paths is still open
+today; the spec doubles as the fix’s acceptance criterion.</p>
 <hr />
 <h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
 <p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
@@ -2272,41 +2452,66 @@ depth</strong> (<code>theorem_jcompose_frame_revert</code>,
 M2 closed; NAC-GAS-2 and NAC-ALIAS remain before M3.</em></p>
 <h4 id="nac-j1">NAC-J1 — Checkpoint records the exact frame
 boundary</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — When a frame opens, do we record exactly how much to roll
+back to?</strong></p>
 <p><strong>Guarantee.</strong> Opening a cross-runtime frame records
 <em>exactly</em> how much state existed at that moment — the precise
 line a later revert rewinds to.</p>
-<p><code>push_external_checkpoint</code>
-(<code>michelson_journal.rs:298</code>):</p>
+<p><strong>Why it matters.</strong> If the boundary were off, a later
+revert would rewind too much (destroying a sibling’s committed effects)
+or too little (leaking the failed frame’s writes).</p>
+<p><strong>Where defined.</strong> <code>push_external_checkpoint</code>
+(<code>michelson_journal.rs:298</code>), which records the snapshot,
+receipt and origination counts (the
+<code>checkpoints</code>/<code>snapshots</code>/<code>pending</code>/<code>orig_index</code>
+fields of the journal model, §3):</p>
 <div class="sourceCode" id="cb20"><pre class="sourceCode rust"><code class="sourceCode rust"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">((</span><span class="op">^</span><span class="kw">self</span><span class="at">)</span><span class="op">.</span>checkpoints<span class="op">@</span> <span class="op">==</span> <span class="kw">self</span><span class="op">.</span>checkpoints<span class="op">@.</span>push<span class="at">((</span></span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">self</span><span class="op">.</span>snapshots<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>pending<span class="op">@.</span>len<span class="at">()</span><span class="op">,</span> <span class="kw">self</span><span class="op">.</span>orig_index<span class="op">@</span><span class="at">)))]</span></span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="at">#[</span>ensures<span class="at">(</span><span class="co">/* every other field unchanged */</span><span class="at">)]</span></span></code></pre></div>
 <h4 id="nac-j2">NAC-J2 — Balanced frames (no default-checkpoint
 fallback)</h4>
+<p><span class="badge">Proved ✔</span> ⚓</p>
+<p><strong>Q — What happens if a frame is closed that was never
+opened?</strong></p>
 <p><strong>Guarantee.</strong> Every frame that opens is closed by
-exactly one commit or revert; an unbalanced close (a kernel bug) is
-total and its blast radius is pinned, not silently absorbed.</p>
-<p>Both <code>commit_frame</code> (<code>:356</code>) and
-<code>revert_frame</code> (<code>:397</code>) do
-<code>pop().unwrap_or(ExternalCheckpoint { 0, 0, 0 })</code>. <strong>As
-proven</strong> (this supersedes the spec’s original precondition
-formulation): the contracts are <strong>total</strong> — the fallback
-semantics is part of the postcondition, and
-<code>theorem_h0189_unbalanced_revert_wipes</code> pins its blast radius
-(an empty-stack revert wipes every pending receipt, zeroes the
-origination index and rolls the world to snapshot 0 — battle-test
-<strong>H-0189</strong>). Balance itself is then <em>discharged by
-proof</em> for every well-nested execution inside the J-COMPOSE harness;
-what remains assumed is REVM’s structural frame pairing (A8). The
-original (a)/(b) alternative resolved as (a), within the model.</p>
+exactly one commit or revert; an unbalanced close (a kernel bug) has
+totally specified, pinned behaviour — not silent corruption.</p>
+<p><strong>Why it matters.</strong> A silent default checkpoint on an
+unmatched close would let a revert rewind past other operations’ state;
+the pinned fallback turns that bug class into a detectable, bounded
+blast radius instead.</p>
+<p><strong>Where defined.</strong> <code>commit_frame</code>
+(<code>:356</code>) and <code>revert_frame</code> (<code>:397</code>)
+use <code>pop().unwrap_or(ExternalCheckpoint { 0, 0, 0 })</code>; the
+contracts are <strong>total</strong> (the fallback semantics is part of
+the postcondition), and
+<code>theorem_h0189_unbalanced_revert_wipes</code> pins the empty-stack
+blast radius — wipes every pending receipt, zeroes the origination
+index, rolls the world to snapshot 0. Balance itself is then
+<em>discharged by proof</em> for every well-nested execution inside the
+J-COMPOSE harness; what remains assumed is REVM’s structural frame
+pairing (assumption <strong>A8</strong>).</p>
 <h4 id="nac-j3">NAC-J3 — Revert restores the checkpointed world
 (<strong>the atomicity core</strong>)</h4>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — When a frame reverts, is the world it touched put back
+exactly?</strong></p>
 <p><strong>Guarantee.</strong> When a cross-runtime frame reverts, the
 world it touched is put back <strong>exactly</strong> as it was when the
 frame opened — every write undone, applied sub-receipts marked
-<code>Backtracked</code> (not vanished), failed ones kept. This is the
-leaf that makes “all effects stick or none do” true.</p>
-<p><code>revert_frame</code> (<code>:397</code>), with checkpoint
-<code>c = last(checkpoints)</code>:</p>
+<code>Backtracked</code> (not vanished), failed ones kept.</p>
+<p><strong>Why it matters.</strong> Without exact restoration, a caught
+cross-runtime failure would leave partial Michelson writes behind —
+observable, spendable state from a call that “never happened”. This is
+the leaf that makes “all effects stick or none do” true.</p>
+<p><strong>Where defined.</strong> <code>revert_frame</code>
+(<code>:397</code>), with checkpoint <code>c = last(checkpoints)</code>,
+by the contract below. Three design decisions are clauses of it: failed
+receipts are immune to revert (the <code>failed&#39; = failed</code>
+clause), the unbalanced-close fallback (<a href="#nac-j2">NAC-J2</a>),
+and receipt migration — <code>Backtracked</code> preserved,
+<code>seq</code> order kept (<code>michelson_journal.rs:28</code>).</p>
 <pre class="text"><code>ensures  checkpoints&#39; = checkpoints[.. |checkpoints|−1]
 ensures  orig_index&#39;  = c.oi                                    (CREATE_CONTRACT slots freed)
 ensures  pending&#39;     = pending[.. c.rc]                        (frame&#39;s receipts drained)
@@ -2319,12 +2524,6 @@ ensures  ∀ s ∈ snapshots[c.wm ..].
          -- concretely: snapshots after wm are deleted, snapshot AT wm is moved back
          -- onto its from_path (store_move), restoring the durable subtree
 ensures  snapshots&#39;   = snapshots[.. c.wm]</code></pre>
-<p>Three battle-test hypotheses are clauses of this single contract:
-H-0173 (failed receipts are not subject to revert — the
-<code>failed&#39; = failed</code> clause), H-0189 (the precondition,
-NAC-J2), and the receipt-migration semantics verified live in H-0001
-(<code>Backtracked</code> not vanished, <code>seq</code> order
-preserved).</p>
 <blockquote>
 <p><strong>Code-shape note.</strong> <code>drain(range..)</code> +
 iterator <code>collect</code> may fall outside Creusot’s supported std
@@ -2333,23 +2532,42 @@ trivial, behavior-preserving upstream MR if needed.</p>
 </blockquote>
 <h4 id="nac-j4">NAC-J4 — Commit keeps effects and frees nothing
 visible</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — After an inner frame commits, can the parent still revert
+through it?</strong></p>
 <p><strong>Guarantee.</strong> When a frame commits, its effects are
 kept and only its scratch space is freed — and the <em>parent</em> keeps
-the ability to revert through it (the composition that makes nesting
-work).</p>
-<p><code>commit_frame</code> (<code>:356</code>), with checkpoint
-<code>c</code>:</p>
+the ability to revert through it.</p>
+<p><strong>Why it matters.</strong> If commit freed one snapshot too
+many, the parent could no longer revert through the committed child — an
+inner success would destroy the outer caller’s atomicity.</p>
+<p><strong>Where defined.</strong> <code>commit_frame</code>
+(<code>:356</code>); the asymmetric drain boundary (<code>c.wm</code> vs
+<code>c.wm + 1</code>, <code>michelson_journal.rs:373-377</code>) is the
+off-by-one the prover pins, and the parent’s revert capability is
+formalised as <a href="#j-compose">J-COMPOSE</a>.</p>
 <pre class="text"><code>ensures  pending&#39;, failed&#39;, backtracked&#39;, orig_index&#39;  all unchanged
 ensures  ∀ p : Path. p not under any snapshot path ⟹ D&#39;(p) = D(p)
          -- durable world state untouched; only snapshot scratch space is deleted
 ensures  if checkpoints&#39; = ε  then snapshots&#39; = snapshots[.. c.wm]      (outermost: delete all)
          else                      snapshots&#39; = snapshots[.. min(c.wm+1, |snapshots|)]
          -- the snapshot AT the watermark survives for the parent&#39;s potential revert</code></pre>
-<p>The asymmetric drain boundary (<code>c.wm</code> vs
-<code>c.wm + 1</code>, <code>michelson_journal.rs:373-377</code>) is
-exactly the kind of off-by-one a prover pins down: the parent’s revert
-capability (NAC-J3 applied later at the outer checkpoint) must still
-hold after an inner commit — provable as a composition lemma:</p>
+<h4 id="j-compose">J-COMPOSE — Commit composes at arbitrary nesting
+depth</h4>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — Does atomicity survive arbitrary nesting of cross-runtime
+calls?</strong></p>
+<p><strong>Guarantee.</strong> Across any interleaving of balanced inner
+frames, an outer revert still restores the outer checkpoint’s world —
+atomicity holds at unbounded nesting depth.</p>
+<p><strong>Why it matters.</strong> Per-frame correctness alone could
+break under interleaving; without composition, a deep call chain could
+reach a state no single revert can clean up.</p>
+<p><strong>Where defined.</strong>
+<code>theorem_jcompose_frame_revert</code> (journal spike) — a
+fuel-recursive trace interpreter carrying the <code>frame_capital</code>
+invariant (<a href="#inv-frame-capital">I-1</a>), discipline
+preconditions discharged by proof (§ 6 M2).</p>
 <pre class="text"><code>LEMMA J-COMPOSE:  checkpoint; (commit | revert)* ; revert  restores the
                   outer checkpoint&#39;s world, for any interleaving of balanced
                   inner frames.
@@ -2357,34 +2575,55 @@ hold after an inner commit — provable as a composition lemma:</p>
 -- spike — fuel-recursive trace interpreter, frame_capital invariant,
 -- discipline preconditions discharged by proof. See § 6 M2 callout.</code></pre>
 <h4 id="nac-j5">NAC-J5 — Receipt seq uniqueness and monotonicity</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Can two receipts collide or lose their order after a
+revert?</strong></p>
 <p><strong>Guarantee.</strong> Every cross-runtime receipt carries a
 unique, ordered tag, so an indexer can reconstruct the true execution
 order even after reverts shuffle the receipt lists.</p>
-<p><code>claim_receipt_seq</code> (<code>:205</code>),
-<code>push_{pending,failed}_crac_receipt</code>: maintenance of INV-J2;
-<code>next_seq</code> strictly increases; <code>checked_add</code> never
-panics under the documented “&lt; 2⁶⁴ receipts per block” assumption
-(encode as precondition <code>next_seq &lt; u64::MAX</code>, discharged
-by a per-block receipt bound).</p>
+<p><strong>Why it matters.</strong> Duplicate or unordered tags would
+make the drained receipt list ambiguous — the Michelson-side receipt
+merge and indexers could report sub-operations twice or in the wrong
+order.</p>
+<p><strong>Where defined.</strong> <code>claim_receipt_seq</code>
+(<code>:205</code>) and <code>push_{pending,failed}_crac_receipt</code>
+maintain INV-J2; <code>next_seq</code> strictly increases;
+<code>checked_add</code> never panics under the “&lt; 2⁶⁴ receipts per
+block” precondition. (INV-J2, <code>next_seq</code> — the §3 journal
+invariant.)</p>
 <h4 id="nac-slot">NAC-SLOT — Dispatch-slot discipline</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Can a sibling or nested call overwrite or steal another
+call’s result?</strong></p>
 <p><strong>Guarantee.</strong> The channel that carries a cross-runtime
 call’s result back is a strict write-once stack — a result is deposited
 once and read once, with no cross-talk between sibling calls.</p>
-<p><code>push_dispatch_slot</code> / <code>set_dispatch_result</code> /
-<code>take_dispatch_result</code> (<code>:309-348</code>): a strict
-stack of write-once cells.</p>
+<p><strong>Why it matters.</strong> Without write-once discipline, one
+call could read the wrong runtime’s answer, or a sibling could clobber a
+result before its caller takes it.</p>
+<p><strong>Where defined.</strong> <code>push_dispatch_slot</code> /
+<code>set_dispatch_result</code> / <code>take_dispatch_result</code>
+(<code>:309-348</code>) — a strict stack of write-once cells
+(<code>slots</code>, a journal field, §3):</p>
 <pre class="text"><code>set_dispatch_result ensures:  Err(NoSlot)      ⟺ slots = ε
                               Err(AlreadySet)  ⟺ last(slots) ≠ None
                               Ok(())           ⟹ slots&#39; = slots[.. n−1] ++ [Some(bytes)]
 take_dispatch_result ensures: pops exactly one slot, returns its content</code></pre>
-<p>Small, self-contained, fully provable on day one — the right
-<em>first proof</em> to validate the harness.</p>
-<p><span class="badge">Proved ✔</span> —
-<code>nac-creusot-slot-spike</code>, exactly as planned: it was the M0
-exit criterion and the first NAC proof. Both error cases as iffs, full
-frame conditions, plus a LIFO round-trip lemma
+<p>Proved in <code>nac-creusot-slot-spike</code> — the M0 exit criterion
+and the first NAC proof: both error cases as iffs, full frame
+conditions, plus a LIFO round-trip lemma
 (<code>push; set(b); take</code> returns <code>Some(b)</code> and
-restores the stack) derived purely from the contracts.</p>
+restores the stack), derived purely from the contracts.</p>
+<blockquote>
+<p><strong>Discovered 2026-06-11 (spec-sharpening pass):</strong> the
+slot stack is <strong>not</strong> checkpoint-scoped — the checkpoint
+tuple <code>(wm, rc, oi)</code> carries no slot watermark. Revert
+opacity (the pending NAC-SLOT-2) therefore rests on the
+<em>unconditional take</em> in <code>serve</code> +
+<code>build_response</code> discarding the payload on every
+<code>Err</code> arm — a refactor making the take conditional would
+break it silently. See the § 6 Log entry.</p>
+</blockquote>
 <details>
 <summary>
 Dispatch-slot contracts + LIFO round-trip lemma (proven)
@@ -2453,22 +2692,26 @@ SPIKE-FINDINGS.</em></p>
 branch <code>francoisthire/nac-fv</code>.</em></p>
 </details>
 <h4 id="nac-orig">NAC-ORIG — Originated-address uniqueness</h4>
+<p><span class="badge">Proved ✔</span> ⚓</p>
+<p><strong>Q — Can two contracts originated by cross-runtime calls land
+on the same address?</strong></p>
 <p><strong>Guarantee.</strong> Two contracts originated through
 cross-runtime calls never collide on one address; an address freed by a
-revert may be reused, safely, because the previous occupant’s state died
+revert may be reused safely, because the previous occupant’s state died
 with the revert.</p>
-<p><span class="badge">Proved ✔</span> —
-<code>lemma_live_children_unique</code>,
-<code>theorem_orig_index_reuse_after_revert</code> (H-0095: reuse is
-real and safe), <code>theorem_f0017_same_seed_collapse</code> (the
-historical collapse, reduced to seed reuse),
-<code>theorem_distinct_seeds_distinct_children</code> — in
-<code>nac-creusot-journal-spike</code>, with the child address modeled
-as the (seed, index) pair (A2 structural; seed derivation opaque, delta
-PJ8).</p>
-<p><code>origination_index</code> (<code>:273</code>),
-<code>operation_hash</code> (<code>:255</code>), child address
-<code>KT1 = digest_160(op_hash ‖ index)</code>:</p>
+<p><strong>Why it matters.</strong> An address collision merges two
+contracts’ storage and balance — the second origination would silently
+overwrite or co-own the first, an immediate theft vector.</p>
+<p><strong>Where defined.</strong> <code>origination_index</code>
+(<code>:273</code>), <code>operation_hash</code> (<code>:255</code>),
+child address <code>KT1 = digest_160(op_hash ‖ index)</code>;
+machine-checked as <code>lemma_live_children_unique</code>,
+<code>theorem_orig_index_reuse_after_revert</code> (reuse is real and
+safe), <code>theorem_f0017_same_seed_collapse</code>,
+<code>theorem_distinct_seeds_distinct_children</code> in
+<code>nac-creusot-journal-spike</code> — child address modelled as the
+(seed, index) pair (assumption <strong>A2</strong> structural; seed
+derivation opaque, delta PJ8). The contract:</p>
 <pre class="text"><code>Within one synthetic op: indices handed out are consecutive; revert_frame
 rolls the counter back to c.oi  ⟹  an index is reused only if every durable
 effect written under it was reverted by the same revert (follows from NAC-J3:
@@ -2478,12 +2721,10 @@ Across synthetic ops: distinct op_hash ⟹ distinct children — REQUIRES the
 op_hash seed to be unique per (block, crac_id). The seed derivation
 (`TezosXJournal::new`, blake2b(crac:&lt;block&gt;:&lt;crac_id&gt;)) is in scope;
 blake2b collision-freedom is assumption A2.</code></pre>
-<p>Battle-test refs: H-0095, F-0017 (the historical “every CRAC-KT1
-collapses onto one address” bug was exactly a violation of the
-seed-uniqueness clause — note the <code>Default</code> impl at
-<code>michelson_journal.rs:165-176</code> still has the collapsing
-behavior, guarded only by a doc comment; the spec turns its use on any
-production path into a proof failure).</p>
+<p>The seed-uniqueness clause is load-bearing: the <code>Default</code>
+impl at <code>michelson_journal.rs:165-176</code> still has the
+collapsing behaviour, guarded only by a doc comment, so the spec turns
+its use on any production path into a proof failure.</p>
 <hr />
 <h3 id="alias-layer-generic-n-runtime-specification-tier-12">4.3 Alias
 layer — generic N-runtime specification (Tier 1–2)</h3>
@@ -2516,120 +2757,138 @@ Routing       resolve_routing (tezosx-types/src/lib.rs:196-224):
               source recorded Alias(b), target ≠ runtime(b)  → Transitive:
                  re-derive from b — NEVER from the alias itself
               source Native / unrecorded                     → derive from source</code></pre>
-<p><strong>Generic properties</strong> (<code>NAC-ALIAS-G*</code>; the
-old NAC-ALIAS-1..3 are the two-runtime instances):</p>
-<table>
-<colgroup>
-<col style="width: 33%" />
-<col style="width: 33%" />
-<col style="width: 33%" />
-</colgroup>
-<thead>
-<tr>
-<th>#</th>
-<th>Property</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>G1</td>
-<td>Determinism / off-chain computability: <code>alias_r</code> is a
-pure function of the origin address</td>
-<td>structural in the model; prod = pure digest (Tier 1, review)</td>
-</tr>
-<tr>
-<td>G2</td>
-<td>Read/write agreement: <code>ensure_alias</code> materializes exactly
-<code>compute_alias</code>’s address (no ghost addresses) — H-0056
-generalized</td>
-<td><span class="badge">Proved ✔</span>
-<code>theorem_compute_equals_ensure</code></td>
-</tr>
-<tr>
-<td>G3</td>
-<td>Idempotence: re-ensuring changes nothing (branch 1)</td>
-<td><span class="badge">Proved ✔</span>
-<code>theorem_ensure_idempotent</code></td>
-</tr>
-<tr>
-<td>G4</td>
-<td>Injectivity (A2): distinct natives never share an alias, across all
-source runtimes</td>
-<td><span class="badge">Proved ✔</span>
-<code>lemma_alias_injective</code> (structural)</td>
-</tr>
-<tr>
-<td>G5</td>
-<td>Capture resistance: a derived address recorded <code>Native</code>
-is refused by ensure (the guard,
-<code>tezosx-tezos-runtime/src/lib.rs:1017-1021</code>); a
-<em>healthy</em> registry (no such record) is what A2 maintains</td>
-<td><span class="badge">Proved ✔</span> guard in
-<code>ensure_alias</code>’s contract; health = explicit
-precondition</td>
-</tr>
-<tr>
-<td>G6a</td>
-<td>Round-trip: alias → basis runtime returns the recorded native
-exactly</td>
-<td><span class="badge">Proved ✔</span>
-<code>theorem_roundtrip</code></td>
-</tr>
-<tr>
-<td>G6b</td>
-<td><strong>Transitive collapse (N ≥ 3)</strong>:
-<code>translate(translate(n,r2),r3) = translate(n,r3)</code> — the
-routing arm prod marks “unreachable in two runtime mode”, proven before
-any third runtime exists</td>
-<td><span class="badge">Proved ✔</span>
-<code>theorem_transitive_collapse</code></td>
-</tr>
-<tr>
-<td>G6c</td>
-<td>Chain canonicalization: through any hop sequence
-(ensure-before-resolve discipline), the address stays ≤ 1 derivation
-from the native</td>
-<td><span class="badge">Proved ✔</span>
-<code>theorem_chain_canonical</code></td>
-</tr>
-<tr>
-<td>G7</td>
-<td>Aliases never hold tez: the runtime-agnostic forwarder redirects
-(RFC Approach B)</td>
-<td><span class="badge pending">pending</span> behavioral, forwarder
-scope</td>
-</tr>
-</tbody>
-</table>
 <p><em>Registry-completeness discipline</em>: <code>translate</code>
 requires its source to be native or <strong>recorded</strong> — see
 invariant <a href="#inv-registry-completeness">I-11</a>.</p>
-<h4 id="nac-alias-1">NAC-ALIAS-1 — Read and write paths agree</h4>
+<p>The generic properties <code>NAC-ALIAS-G*</code> are stated below,
+grouped by the identity sub-branch they back (3.1–3.5). They
+<strong>subsume the former two-runtime statements</strong> — old
+NAC-ALIAS-1 ≡ G2, NAC-ALIAS-2 ≡ G4, NAC-ALIAS-3 ≡ G6a — which are no
+longer stated separately.</p>
+<h4 id="nac-alias-g1">NAC-ALIAS-G1 — Determinism / off-chain
+computability</h4>
+<p><span class="badge partial">Partial</span> 📐</p>
+<p><strong>Q — Can anyone compute an account’s alias without asking the
+chain?</strong></p>
+<p><strong>Guarantee.</strong> An account’s alias in another runtime is
+a pure, total function of its address alone.</p>
+<p><strong>Why it matters.</strong> If derivation needed chain state or
+could fail, a wallet could compute a different address than the chain
+uses and send funds to an address nobody controls.</p>
+<p><strong>Where defined.</strong> <code>d_r</code> is the per-runtime
+derivation of the §4.3 alias model (in prod: blake2b_160→KT1,
+keccak256[..20]→0x). The model proof is structural; prod is a pure
+digest (Tier 1, by review).</p>
+<pre class="text"><code>alias_r(a) = d_r(repr(a))          d_r : Bytes → A_r  pure, total</code></pre>
+<h4 id="nac-alias-g2">NAC-ALIAS-G2 — Read/write agreement (no ghost
+address)</h4>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — Could a reader and a writer disagree on where an
+account’s alias lives?</strong></p>
 <p><strong>Guarantee.</strong> The address an alias is <em>computed</em>
-to have and the address it is <em>materialized</em> at are
-byte-identical — there is no ghost address a reader and a writer could
-disagree on.</p>
-<p><code>compute_alias</code> (read-only,
-<code>registry_impl.rs:65</code>) and <code>ensure_alias</code>
-(materializing, <code>registry_impl.rs:30</code>) must derive
-byte-identical addresses:</p>
+to have is exactly the address it is <em>materialised</em> at — there is
+no “ghost” address.</p>
+<p><strong>Why it matters.</strong> If the two differed, tez credited at
+the computed address would be stranded at an address no key or contract
+can reach.</p>
+<p><strong>Where defined.</strong> <code>compute_alias</code>
+(read-only, <code>registry_impl.rs:65</code>) vs
+<code>ensure_alias</code> (materialising,
+<code>registry_impl.rs:30</code>); machine-checked as
+<code>theorem_compute_equals_ensure</code>.</p>
 <pre class="text"><code>∀ a, target.  compute_alias(D, a, target) = addr_of(ensure_alias(D, a, target))</code></pre>
-<p>(Verified by review as H-0056; a contract keeps it true under
-refactoring.)</p>
-<h4 id="nac-alias-2-injectivity-modulo-hash-collision">NAC-ALIAS-2 —
-Injectivity modulo hash collision</h4>
-<p>With A2 (blake2b_160 and keccak256[..20] injective on the used
-domains — a standard idealization, stated, not proven):</p>
-<pre class="text"><code>alias(a₁) = alias(a₂) ⟹ a₁ = a₂      (per direction; no two native accounts
-                                       share an alias, so no balance/identity merge)</code></pre>
-<h4 id="nac-alias-3-routing-totality-and-round-trip-stability">NAC-ALIAS-3 —
-Routing totality and round-trip stability</h4>
-<p><code>resolve_routing</code> (<code>lib.rs:213</code>): pure, total
-on <code>Option&lt;Origin&gt;</code>; a <code>RoundTrip</code> answer
-returns exactly the recorded native address (no re-derivation drift).
-Trivially provable; pins the two-runtime assumption
-(<code>Transitive</code> unreachable) explicitly.</p>
+<h4 id="nac-alias-g3">NAC-ALIAS-G3 — Idempotence</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Does materialising an alias twice differ from doing it
+once?</strong></p>
+<p><strong>Guarantee.</strong> Re-ensuring an already-materialised alias
+changes nothing.</p>
+<p><strong>Why it matters.</strong> Without it, a repeated crossing
+could reset or move an already-live alias in the middle of an
+operation.</p>
+<p><strong>Where defined.</strong> Branch 1 of
+<code>ensure_alias</code>; machine-checked as
+<code>theorem_ensure_idempotent</code>.</p>
+<pre class="text"><code>ensure_alias(ensure_alias(D, a, t))  =  ensure_alias(D, a, t)</code></pre>
+<h4 id="nac-alias-g4">NAC-ALIAS-G4 — Injectivity</h4>
+<p><span class="badge">Proved ✔</span> ⚓</p>
+<p><strong>Q — Can two different accounts end up sharing one
+alias?</strong></p>
+<p><strong>Guarantee.</strong> Distinct native accounts never share an
+alias — no balance or identity merge.</p>
+<p><strong>Why it matters.</strong> A shared alias would merge two
+accounts’ balances and authority; either could then spend or impersonate
+the other.</p>
+<p><strong>Where defined.</strong> <code>lemma_alias_injective</code>
+(structural), resting on assumption <strong>A2</strong> — that
+blake2b_160 and keccak256[..20] are injective on the used domains, a
+standard idealisation <em>stated, not proven</em>.</p>
+<pre class="text"><code>alias(a₁) = alias(a₂)  ⟹  a₁ = a₂        (per direction)</code></pre>
+<h4 id="nac-alias-g5">NAC-ALIAS-G5 — Capture resistance</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Can an attacker register an alias address as if it were a
+native account?</strong></p>
+<p><strong>Guarantee.</strong> An address that is itself a derived alias
+is refused when <code>ensure</code> tries to record it as native.</p>
+<p><strong>Why it matters.</strong> If an alias could be claimed as
+native, the attacker would capture the registry record and intercept the
+routing — and funds — meant for the real account.</p>
+<p><strong>Where defined.</strong> The guard in
+<code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1017-1021</code>); the explicit
+precondition is a <em>healthy</em> registry (no such record), which
+G4/A2 maintains.</p>
+<h4 id="nac-alias-g6a">NAC-ALIAS-G6a — Round-trip stability</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — When an alias calls back into its own runtime, does it
+reach itself?</strong></p>
+<p><strong>Guarantee.</strong> A round-trip to the basis runtime returns
+the recorded native address exactly — no re-derivation drift.</p>
+<p><strong>Why it matters.</strong> Drift on the way home would send a
+contract’s own replies, refunds and callbacks to a different
+account.</p>
+<p><strong>Where defined.</strong> <code>resolve_routing</code>
+(<code>tezosx-types/src/lib.rs:196-224</code>), pure and total on
+<code>Option&lt;Origin&gt;</code>; machine-checked as
+<code>theorem_roundtrip</code>.</p>
+<pre class="text"><code>alias  →  basis runtime  ↦  the recorded native, exactly</code></pre>
+<h4 id="nac-alias-g6b">NAC-ALIAS-G6b — Transitive collapse (N ≥ 3)</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Does hopping through a third runtime compound the
+derivation?</strong></p>
+<p><strong>Guarantee.</strong> A hop through a third runtime re-derives
+from the basis, never from the alias, so it collapses to a direct
+derivation.</p>
+<p><strong>Why it matters.</strong> Deriving from the alias would give
+one account different, path-dependent addresses — splitting its identity
+and balance once a third runtime ships.</p>
+<p><strong>Where defined.</strong> The <code>Transitive</code> routing
+arm; machine-checked as <code>theorem_transitive_collapse</code> —
+proven before any third runtime exists.</p>
+<pre class="text"><code>translate(translate(n, r₂), r₃)  =  translate(n, r₃)</code></pre>
+<h4 id="nac-alias-g6c">NAC-ALIAS-G6c — Chain canonicalization</h4>
+<p><span class="badge">Proved ✔</span></p>
+<p><strong>Q — Can a long chain of crossings pile up derivation
+layers?</strong></p>
+<p><strong>Guarantee.</strong> Through any sequence of hops the address
+stays at most one derivation from the native.</p>
+<p><strong>Why it matters.</strong> Compounded layers would produce
+addresses no off-chain party can recompute and no round-trip can
+undo.</p>
+<p><strong>Where defined.</strong> The ensure-before-resolve discipline;
+machine-checked as <code>theorem_chain_canonical</code>.</p>
+<h4 id="nac-alias-g7">NAC-ALIAS-G7 — Forwarder redirects value</h4>
+<p><span class="badge pending">pending</span> 🧗</p>
+<p><strong>Q — Can an alias end up holding tez it cannot
+spend?</strong></p>
+<p><strong>Guarantee.</strong> The runtime-agnostic forwarder redirects
+value so an alias never custodies tez.</p>
+<p><strong>Why it matters.</strong> Tez parked on an alias would sit
+outside the registry’s accounting — unspendable by the native owner and
+a breach of every balance invariant above it.</p>
+<p><strong>Where defined.</strong> RFC <em>Generalised alias code</em>,
+Approach B (a uniform forwarder parameterised by a stored target-runtime
+identifier). Not yet formalised.</p>
 <hr />
 <h3 id="gateway-behavioral-layer">4.3bis Gateway behavioral layer (Tier
 2)</h3>
@@ -2639,17 +2898,32 @@ close three of the audit-backlog P1 gaps; each is
 where a model proof reaches — with the residual mediation facts flagged,
 not hidden.</p>
 <h4 id="nac-class-tbl">NAC-CLASS — error classification</h4>
-<p><span class="badge partial">Partial</span> 🔗 <em>(mapping proved;
-guarantee review-gated)</em> — the normative variant → status →
-classification table. <strong>What is proved:</strong> the mapping below
-(<code>build_response</code>, <code>lib.rs:125-147</code>) and that
-every <em>user-triggerable</em> row is a catchable revert. <strong>What
-it rests on:</strong> that the “user-triggerable?” column is faithful to
-real reachability — a whole-<code>serve</code> mediation claim (I-12).
-<strong>Master status:</strong> whether a user-reachable 5xx path exists
-is <strong>not yet re-verified against master code</strong>; the older
-F-0120 claim is battle-test (not a confidence source). The mapping
-itself is grounded in master code.</p>
+<p><span class="badge partial">Partial</span> 🔗</p>
+<p><strong>Q — Can a user-reachable error abort a whole block instead of
+just reverting?</strong></p>
+<p><strong>Guarantee.</strong> Every user-triggerable error variant maps
+to a 4xx status — a catchable operation revert — and only
+kernel-internal variants map to 5xx (block abort).</p>
+<p><strong>Why it matters.</strong> A single user-reachable 5xx path
+would let any account abort entire blocks on demand — the cheapest
+possible chain-halting DoS.</p>
+<p><strong>Where defined.</strong> <em>(mapping proved; guarantee
+review-gated.)</em> <strong>What is proved:</strong> the variant →
+status → classification mapping below (<code>build_response</code>,
+<code>lib.rs:125-147</code>) and that every <em>user-triggerable</em>
+row is a catchable revert. <strong>What it rests on:</strong> that the
+“user-triggerable?” column is faithful to real reachability — a
+whole-<code>serve</code> mediation claim (I-12). <strong>Master
+status:</strong> whether a user-reachable 5xx path exists is <strong>not
+yet re-verified against master code</strong> (the older claim of such a
+path is battle-test evidence, not a confidence source); the mapping
+itself is grounded in master code. <strong>Drift alert (audit
+2026-06-11):</strong> master’s
+<code>classify_and_charge_crac_response</code> gained an
+<code>X-Tezos-Storage-Cost</code> branch that turns a <strong>2xx into a
+block Abort</strong> (<code>runtime_gateway.rs:221-271</code> @
+<code>0766a884b0</code>) — a new Abort producer the review at the pin
+never saw; it goes on the LINT-I12 adjudication list.</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -2702,7 +2976,7 @@ itself is grounded in master code.</p>
 </table>
 <p><strong>Normative requirement</strong>: every error reachable from
 user input MUST classify ≤ 499 (catchable operation revert); a
-user-triggerable 5xx is a block-abort DoS (F-0120/F-0200/F-0130).
+user-triggerable 5xx is a block-abort DoS.
 <code>theorem_nac_class</code> proves this for the table above;
 <code>theorem_nac_class_infra_aborts</code> is the counterfactual.
 <strong>Residual</strong> (see <a href="#inv-class-review">I-12</a>):
@@ -2710,13 +2984,23 @@ the faithfulness of the “user-triggerable?” column to actual
 reachability is a whole-codebase claim, discharged by review + a
 proposed CI lint, not by proof.</p>
 <h4 id="nac-view">NAC-VIEW — dispatch guards</h4>
-<p><span class="badge partial">Partial</span> <em>(guard logic proved;
-no-write consequence rests on AV1)</em> — <strong>what is
-proved:</strong> the guard’s decision (below). <strong>What it rests
-on:</strong> that the guard runs before any journal write (structural in
-the recopy — the model does not contain the precompile body) and that
-REVM commits a custom precompile’s writes only on <code>Ok</code>
-(assumption AV1).</p>
+<p><span class="badge partial">Partial</span> ⚓</p>
+<p><strong>Q — Can a read-only cross-runtime call (a view / STATICCALL)
+write state?</strong></p>
+<p><strong>Guarantee.</strong> A view/<code>STATICCALL</code> that
+crosses runtimes can only read: mutating selectors and
+DELEGATECALL/CALLCODE are rejected before any charge, journal write, or
+value movement.</p>
+<p><strong>Why it matters.</strong> A “read-only” call that could
+persist an alias, emit <code>CracSent</code>, or burn residual gas would
+let any contract mutate state from inside a static context — breaking
+every caller that relies on STATICCALL as a safety boundary.</p>
+<p><strong>Where defined.</strong> <em>(guard logic proved; the no-write
+consequence rests on AV1.)</em> <strong>What is proved:</strong> the
+guard’s decision (below). <strong>What it rests on:</strong> that the
+guard runs before any journal write (structural in the recopy — the
+model does not contain the precompile body) and that REVM commits a
+custom precompile’s writes only on <code>Ok</code> (assumption AV1).</p>
 <ul>
 <li><strong>NAC-VIEW-1</strong>: a static frame that proceeds is always
 a read-only selector — no journal write (alias persistence,
@@ -2725,7 +3009,19 @@ a read-only selector — no journal write (alias persistence,
 every selector — no identity/value re-wiring through a delegated
 frame.</li>
 <li><strong>NAC-VIEW-3</strong>: every guard outcome is
-reject-before-effects or proceed.</li>
+reject-before-<em>journal</em>-effects or proceed.</li>
+<li><strong>NAC-VIEW-4 (normative, adopted by team adjudication
+2026-06-11): guard-first</strong> — an inadmissible STATICCALL is
+rejected <em>before any gas charge</em>, uniformly across the gateway
+arms (the existing-precompile rule; cf. the arm-reconciliation proposal
+!22114). <strong>Master currently deviates on the <code>call</code>
+arm</strong> (<code>0766a884b0</code>: charge <code>:1085</code> before
+guard <code>:1144</code>;
+<code>transfer</code>/<code>callMichelson</code> conform) — low severity
+(self-inflicted bounded gas loss, catchable, no journal write; the
+guard-decision theorems and NAC-VIEW-1 are unaffected). Fix direction
+agreed: hoist the <code>is_static</code>+method check (~3 lines). The
+AV1 “guard-first” lint becomes coherent once the hoist lands.</li>
 </ul>
 <p><strong>Residual (AV1)</strong>: REVM commits a custom precompile’s
 journal writes unconditionally on <code>Ok</code> return, so
@@ -2735,22 +3031,40 @@ assumption A8-adjacent (REVM behavior). A refactor that touches the
 journal before the static check breaks it silently; mitigated by a
 “guard first” lint.</p>
 <h4 id="nac-ident">NAC-IDENT — sender injection</h4>
-<p><span class="badge">Proved</span> 📐 <em>(structural model — same
-fidelity as the alias layer)</em></p>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — Whose identity does a callee see when a caller crosses
+runtimes?</strong></p>
+<p><strong>Guarantee.</strong> The sender the callee sees is the
+caller’s derived alias — never the raw caller — and it is a
+deterministic function of (caller, target).</p>
+<p><strong>Why it matters.</strong> A contract gating on
+<code>tx.origin == msg.sender</code> to “prove EOA” is bypassed by a
+cross-runtime call, so authorisation must bind to the deterministic
+alias or it authorises the wrong principal.</p>
+<p><strong>Where defined.</strong> <em>(structural model — same fidelity
+as the alias layer.)</em></p>
 <ul>
 <li><strong>NAC-IDENT-1</strong>: the sender visible to the callee is
 the <strong>derived alias of the caller</strong> — always an alias,
 never the raw caller — so a same-runtime
-<code>tx.origin == msg.sender</code> EOA gate is bypassed
-(F-0015/F-0021). <em>Never gate on <code>tx.origin == msg.sender</code>;
-do gate on the deterministic alias.</em></li>
+<code>tx.origin == msg.sender</code> EOA gate is bypassed. <em>Never
+gate on <code>tx.origin == msg.sender</code>; do gate on the
+deterministic alias.</em></li>
 <li><strong>NAC-IDENT-2</strong>: the injected sender is a deterministic
 function of (caller, target).</li>
 </ul>
-<p><em>Pending under NAC-IDENT</em>: the Michelson-side SOURCE = null
-<code>tz1Ke2h7…</code> constant (RFC; a runtime fact, not in this model)
-and the same-runtime re-aliasing round-trip; folded into the alias-layer
-follow-up.</p>
+<p><em>Pending under NAC-IDENT</em>: (a) the Michelson-side SOURCE =
+null <code>tz1Ke2h7…</code> constant — <strong>master-grounded by review
+at <code>b88d8af30d</code></strong>
+(<code>tezosx-tezos-runtime/src/lib.rs:636-638</code>, “SOURCE is always
+the null implicit account”, via <code>tezos_execution::NULL_PKH</code>
+at <code>lib.rs:73</code>); what remains is one review pass that every
+MIR-context construction on the serve path uses that assembly. (b) the
+re-aliasing round-trip — <strong>proved 2026-06-11</strong>:
+<code>theorem_ident_roundtrip</code> (alias spike, 13 ✔) composes the
+NAC-IDENT-1 sender injection with G6a’s <code>RoundTrip</code> arm under
+the I-11 ensure-before-resolve hypothesis — the caller speaks as the
+recorded native exactly, never the double derivation.</p>
 <h3 id="end-to-end-atomicity-tier-3-model-level">4.4 End-to-end
 atomicity — the defining property</h3>
 <p>These are <strong>normative</strong> (RFC-2119 MUST): they are the
@@ -2767,8 +3081,19 @@ Crucially, the <strong>journal kernel of ATOM-1 is already
 proved</strong> (J-COMPOSE), so several of these are Partial, not
 pending.</p>
 <h4 id="nac-atom-1">NAC-ATOM-1 — Caller-controlled atomicity</h4>
-<p><span class="badge partial">Partial</span> 🧗 <em>(journal core
-proved; end-to-end lift pending)</em></p>
+<p><span class="badge partial">Partial</span> 🧗</p>
+<p><strong>Q — When an EVM caller catches a failed cross-runtime call,
+does it keep its own work cleanly?</strong></p>
+<p><strong>Guarantee.</strong> An EVM caller that catches a failed
+cross-runtime call keeps its own work: the failed frame’s effects are
+erased to its checkpoint, its sub-receipts are marked rather than
+vanished, and nothing the caller does afterwards depends on the failed
+frame.</p>
+<p><strong>Why it matters.</strong> This is the contract try/catch rests
+on — without it, a developer cannot write an EVM contract that safely
+tolerates a failing Michelson leg, because residue of the failure could
+corrupt the recovery path.</p>
+<p><em>(Journal core proved; end-to-end lift pending.)</em></p>
 <blockquote>
 <p>For any nested call tree with depth ≤ <code>MAX_CRAC_DEPTH</code>, if
 a frame <code>f</code> fails and its caller does not propagate, the
@@ -2779,95 +3104,186 @@ equal the store at <code>f</code>’s checkpoint, exactly the receipts of
 descendants), and the caller’s subsequent effects <strong>MUST</strong>
 be independent of <code>f</code>.</p>
 </blockquote>
-<p><em>Proved core:</em> <code>theorem_jcompose_frame_revert</code>
-(J-COMPOSE) is exactly this at the journal layer, at arbitrary nesting
-depth — the store restoration and receipt migration. <em>Pending
-lift:</em> threading it through the real revm/MIR execution loop (🧗).
-Validated dynamically on <code>c08c264f</code> (battle-test H-0001).</p>
+<p><strong>Where defined.</strong> <em>Proved core:</em>
+<code>theorem_jcompose_frame_revert</code> (J-COMPOSE) is exactly this
+at the journal layer, at arbitrary nesting depth — the store restoration
+and receipt migration. <em>Proved lift (S2-full):</em>
+<code>theorem_atom1_twin_catch_restores</code> (atom spike) — the
+dispatch loop <code>serve_t</code> drives the <strong>statement-faithful
+twin</strong> of <code>michelson_journal.rs</code> under
+<strong>both</strong> call disciplines (caller-side and prod’s two-layer
+<code>CracProd</code> shape) and a caught failing crossing restores the
+world subtree byte-for-byte, pending receipts exactly, failed receipts
+immune — for any program, state, fuel; under A1 + A14 + PJ1-PJ11.
+<em>Independence (c), step 1 proved:</em>
+<code>theorem_atom5_outcome_independent</code> — on the emission-free
+fragment the outcome is a pure function of (program, fuel): control flow
+never reads journal or store state, so a caught failure cannot steer the
+caller’s subsequent control path. <em>Pending:</em> the EVM half (A8*),
+revm/MIR execution (PM1), state-effect independence with receipt-seq
+offsets accounted (M3b). Validated dynamically against kernel commit
+<code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
-<p><span class="badge pending">pending</span> 🧗</p>
+<p><span class="badge partial">Partial</span> 🧗⚓</p>
+<p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
+sub-effects already performed in the group?</strong></p>
+<p><strong>Guarantee.</strong> A <code>FAILWITH</code> anywhere in a
+Michelson operation group undoes the entire group — including effects of
+nested EVM sub-calls — preserving the L1 semantics Michelson contracts
+are written against.</p>
+<p><strong>Why it matters.</strong> Ported Michelson contracts (and
+their proofs) assume group atomicity from L1; if an EVM sub-call’s
+effects survived a <code>FAILWITH</code>, every such safety argument
+would silently break.</p>
 <blockquote>
 <p>A <code>FAILWITH</code> anywhere in a Michelson operation group
 <strong>MUST</strong> revert every effect of the group, including
 effects of EVM sub-calls already performed (their EVM checkpoints
 reverted transitively).</p>
 </blockquote>
-<p>Recurses through MIR <code>FAILWITH</code> semantics; model-level
-only. The journal half (transitive EVM-checkpoint revert) is the
-J-COMPOSE nested-frame-revert case; the MIR-trigger half is
-unmodeled.</p>
+<p><strong>Where defined.</strong> Recurses through MIR
+<code>FAILWITH</code> semantics; model-level only. The journal half
+(transitive EVM-checkpoint revert) is the J-COMPOSE nested-frame-revert
+case; the MIR-trigger half is unmodeled.</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
-<p><span class="badge partial">Partial</span> 🧗 <em>(per-crossing dust
-bound proved; system-level sum pending)</em></p>
+<p><span class="badge partial">Partial</span> 🧗</p>
+<p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
+net out positive and mint tez?</strong></p>
+<p><strong>Guarantee.</strong> Over a whole transaction, tez is
+conserved: final balances plus fees plus burned dust equal the initial
+balances — no path through the crossing creates value.</p>
+<p><strong>Why it matters.</strong> Per-crossing no-mint (NAC-VAL-3)
+does not by itself rule out a composition of crossings and refunds that
+nets positive; only the transaction-level sum closes the inflation
+argument.</p>
+<p><em>(Per-crossing dust bound proved; system-level sum
+pending.)</em></p>
 <blockquote>
 <p>Over any transaction,
 <code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
 crossing <code>0 ≤ dust &lt; 10¹²</code> wei and dust is
 <strong>debited, never minted</strong>.</p>
 </blockquote>
-<p><em>Proved core:</em> the per-crossing no-mint floor
-(<code>theorem_no_mint_to_mutez_exact</code>, NAC-VAL-3) bounds and
-signs the dust. <em>Pending:</em> the system-level balance sum over a
-whole transaction (needs the multi-account model — Tier 3).</p>
+<p><strong>Where defined.</strong> <em>Proved core:</em> the
+per-crossing no-mint floor (<code>theorem_no_mint_to_mutez_exact</code>,
+NAC-VAL-3) bounds and signs the dust. <em>Pending:</em> the system-level
+balance sum over a whole transaction (needs the multi-account model —
+Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
-<p><span class="badge partial">Partial</span> 🔗 <em>(specified; =
-NAC-CLASS lifted; coverage not yet master-verified)</em></p>
-<blockquote>
-<p>Every error reachable from user input <strong>MUST</strong> map to
-4xx (operation revert); 5xx <strong>MUST</strong> be reachable only from
-kernel-internal invariant violations.</p>
-</blockquote>
-<p>This is <a href="#nac-class-tbl">NAC-CLASS</a> quantified over all
+<p><span class="badge partial">Partial</span> 🔗</p>
+<p><strong>Q — Does the catchable-error guarantee hold on <em>every</em>
+serve path, not just the table?</strong></p>
+<p><strong>Guarantee.</strong> Every error reachable from user input
+maps to a 4xx revert on all <code>serve</code> paths; a 5xx (block
+abort) is reachable only from kernel-internal invariant violations.</p>
+<p><strong>Why it matters.</strong> One unclassified path anywhere in
+<code>serve</code> reintroduces the block-abort DoS that the table-level
+NAC-CLASS proof rules out for the enumerated variants.</p>
+<p><strong>Where defined.</strong> <a href="#nac-class-tbl">NAC-CLASS</a> quantified over all
 <code>serve</code> paths. The classification mapping is proved; the
-coverage is <strong>violated in prod today</strong>
-(F-0120/F-0200/F-0130) and the all-paths obligation is mediation (I-12).
-The normative statement is the target the fixes must reach.</p>
+all-paths coverage is <strong>not yet re-verified against
+master</strong> (user-reachable 5xx paths were reported on older builds
+— battle-test evidence, see § 5), and the all-paths obligation is
+mediation (<a href="#inv-class-review">I-12</a>). The normative
+statement is the target the fixes must reach.</p>
 <h4 id="nac-j6-withdrawals">NAC-J6 — No reverted-frame withdrawal
 reaches L1</h4>
-<p><span class="badge">Proved ✔</span> 📐 <em>(model of the
-layered-state revert)</em> — the L1-theft-class property.</p>
-<blockquote>
+<p><span class="badge">Proved ✔</span> 📐</p>
+<p><strong>Q — Can a withdrawal queued inside a reverted frame still
+reach L1?</strong></p>
 <p><strong>Guarantee.</strong> A withdrawal (L1 outbox message) queued
-inside a cross-runtime frame that <strong>reverts</strong> MUST never
-reach the L1 outbox.</p>
-<p><strong>Specification.</strong> For any frame, a withdrawal queued
-after the frame’s checkpoint is absent from the finalized queue once the
-frame reverts; a committed sibling’s withdrawal survives
-independently.</p>
-<p><strong>Proof.</strong>
+inside a cross-runtime frame that <strong>reverts</strong> never reaches
+the L1 outbox.</p>
+<p><strong>Why it matters.</strong> L1 outbox messages are the one
+effect that escapes the rollup’s own state — a reverted withdrawal that
+still fired would be unrecoverable asset theft, not just bad bookkeeping
+(the L1-theft-class property).</p>
+<p><strong>Where defined.</strong>
 <code>theorem_j6_reverted_withdrawal_never_fires</code> +
 <code>theorem_j6_commit_survives_revert_drops</code>
-(<code>nac-creusot-withdrawal-spike</code>). Holds <strong>by
-construction</strong> in prod: the withdrawal queue lives in the EVM
-<code>LayeredState</code>, inside the revert scope;
-<code>checkpoint_revert</code> pops queued withdrawals
+(<code>nac-creusot-withdrawal-spike</code>, model of the layered-state
+revert). Holds <strong>by construction</strong> in prod: the withdrawal
+queue lives in the EVM <code>LayeredState</code>, inside the revert
+scope; <code>checkpoint_revert</code> pops queued withdrawals
 (<code>layered_state.rs:168-209</code>), and the L1 flush happens only
 at block promotion, after all reverts are final
-(<code>block.rs:421</code>). Battle-test family: H-0085, H-0147.</p>
-</blockquote>
-<h4 id="nac-evt">NAC-EVT / NAC-RCPT-VAL — event &amp; receipt
-fidelity</h4>
-<p><span class="badge partial">Partial</span> 🔗 (events) · <span class="badge target">Target</span> 🐛 (receipt value)</p>
-<blockquote>
+(<code>block.rs:421</code>).</p>
+<pre class="text"><code>For any frame: a withdrawal queued after the frame&#39;s checkpoint is absent
+from the finalized queue once the frame reverts; a committed sibling&#39;s
+withdrawal survives independently.</code></pre>
+<h4 id="nac-evt">NAC-EVT — One CRAC-ID event per tx, before effects</h4>
+<p><span class="badge partial">Partial</span> 🔗</p>
+<p><strong>Q — Can an indexer always correlate a crossing’s effects into
+one call graph?</strong></p>
 <p><strong>Guarantee.</strong> Exactly one CRAC-ID correlation event per
-top-level crossing lets indexers rebuild the call graph; <strong>durable
-state is always correct</strong>, but receipt/log <em>value fields</em>
-are not a faithful per-crossing record — reconcile value from durable
-balances.</p>
-<p><strong>Status (code research, 968266fcd8).</strong>
-Emission-before-effects and one-event-per-top-level-tx are
-<strong>structurally true</strong> (<code>apply.rs:283-299</code> orders
-the CRAC-ID log first; <code>CracId{origin_runtime, tx_index}</code>
-shared by all sub-calls; <code>merge_crac_internals</code> keeps exactly
-one — confirmed live in H-0001). The receipt <strong>value</strong>
-diverges from the durable delta four documented ways: F-0320 (multi-CRAC
-under-count), F-0370 (sub-µtez burn over-count, ≤ 10¹² wei), F-0390
-(static-GET false zero), F-0025 (credit-only balance-update leg). These
-are NF/indexer-fidelity, not protocol bugs — durable state is correct.
-The normative NAC-RCPT-VAL requires either value = durable delta or the
-documented divergence bound; <strong>currently unmet</strong> for
-F-0320/F-0390/F-0025.</p>
-</blockquote>
+top-level crossing, emitted before effects and shared by all
+sub-calls.</p>
+<p><strong>Why it matters.</strong> Duplicate, missing, or late events
+would make indexers mis-attribute or drop a crossing’s effects — the
+call graph could not be rebuilt.</p>
+<p><strong>Where defined.</strong> The merge half is now
+<strong>machine-checked</strong>: <code>theorem_evt_merge_unique</code>
+(<code>nac-creusot-evt-spike</code>, Proved 7 ✔, recopy of
+<code>merge_crac_internals</code>
+<code>kernel/src/apply.rs:477-537</code> at <code>0766a884b0</code>) —
+if each side carries ≤ 1 synthetic CRAC-ID event, the merged receipt
+carries exactly one iff either side did, and user EMITs always pass
+through. What stays review-grounded: the per-receipt discipline (the ≤ 1
+hypothesis, <code>build_crac_receipt</code>) and emission-before-effects
+ordering (<code>apply.rs:283-299</code>, code research at
+<code>968266fcd8</code> — re-grounding queued).</p>
+<h4 id="nac-rcpt-val">NAC-RCPT-VAL — Receipt value vs durable delta
+(fidelity bound)</h4>
+<p><span class="badge partial">Partial</span> 🔗</p>
+<p><strong>Q — Can an accountant trust receipt value fields to reconcile
+balances?</strong></p>
+<p><strong>Guarantee (anti-promise).</strong> <strong>Durable state is
+always the correct record</strong>; receipt/log <em>value fields</em>
+are <strong>not</strong> a faithful per-crossing record — reconcile
+value from durable balances, never from receipt legs.</p>
+<p><strong>Why it matters.</strong> An indexer, exchange or bridge
+accountant reconciling from receipt legs instead of durable state would
+book wrong balances; naming and bounding the divergence makes durable
+state the one authoritative record.</p>
+<p><strong>Where defined.</strong> All four divergence classes settled
+against master <code>0766a884b0</code>: <strong>(i) — resolved by design
+(L2-1408 / MR !22097, in flight)</strong>. The journey: the
+“under-count” framing was wrong (EVM <code>tx.value</code> never
+aggregates internal movements), but the first-hit latch
+(<code>evm_journal.rs:222-231</code>, guarded at
+<code>tezosx-ethereum-runtime/src/lib.rs:405-415</code>) hid a
+<strong>real adjacent bug</strong>: a read-only GET arriving
+<em>first</em> claimed the latch with <code>amount = 0</code> and
+shadowed a later value-bearing POST — the fake tx reported
+<code>value = 0</code> for a value-bearing operation
+(<strong>L2-1408</strong>). The adopted fix makes the fake tx a
+<strong>neutral envelope</strong>: <code>from</code>/<code>to</code> =
+the originator’s alias, <code>value = 0</code> always; per-crossing
+sender/target/amount live in the <code>CracReceived</code> logs; a
+read-only-only operation produces no synthetic tx at all (MR !22097 —
+open). Once merged, the fake-tx value field carries no per-crossing
+semantics by design. <strong>(ii) sub-µtez burn over-count —
+machine-checked</strong> (<code>theorem_rcptval_dust_bound</code>,
+amount spike 65 ✔: the gap is exactly
+<code>wei mod 10¹² &lt; 10¹²</code>). <strong>(iii) static-GET false
+zero — obsolete</strong>: a GET refuses any attached value
+(<code>runtime_gateway.rs:1117-1121</code>) and <code>CracSent</code> is
+intentionally skipped on GET (<code>:1209-1213</code>);
+<code>CracSent.amount</code> is the actual attached wei on all three
+arms (<code>:871/:934/:1114</code>). <strong>(iv) credit-only
+balance-update leg — confirmed, documented</strong>: the inbound
+transfer credits the receiver without a Michelson-side sender debit
+(<code>skip_sender_debit</code>, <em>“the calling runtime already
+debited the sender”</em>) and the receipt records a <strong>single
+credit leg</strong> (<code>tezos_execution/src/lib.rs:298-345</code>,
+<code>TODO: L2-882 design CRAC receipts</code>). Durable state is
+correct in all four; classes (i)/(iv) are the documented divergence
+bound the anti-promise names — NF/indexer-fidelity claims, not protocol
+bugs (durable state is correct). The normative statement requires value
+= durable delta or the documented divergence bound. Per the <a href="#proof-status-at-a-glance">confidence rule</a> this rests on
+battle-test findings and <strong>needs master-code grounding</strong>
+(one master read per class) before any Target badge carries weight —
+hence <em>pending</em>, not Target.</p>
 <h2 id="what-each-proof-buys-battle-test-cross-check">5. What each proof
 buys (battle-test cross-check)</h2>
 <p><em>Non-authoritative motivation, not a confidence source.</em> The
@@ -2916,7 +3332,7 @@ address</td>
 <td>H-0014 — cross-runtime precision: floor-only, dust bounded</td>
 </tr>
 <tr>
-<td><a href="#nac-alias-1">NAC-ALIAS-1</a></td>
+<td><a href="#nac-alias-g2">NAC-ALIAS-G2</a></td>
 <td>H-0056 — ghost-address divergence between read and write paths</td>
 </tr>
 <tr>
@@ -3122,6 +3538,457 @@ go/no-go).</strong> Two-toy-runtime kernel model reusing the real
 journal crate; NAC-ATOM-1..4. Decide <em>after</em> M2: M2’s lemmas
 (especially J-COMPOSE) are the hard kernel of M3, so M2 de-risks the
 decision.</p>
+<blockquote>
+<p><strong>Status — 2026-06-11: M3 design note adopted (PLAN — nothing
+proved); pending specs sharpened; I-12 lint designed.</strong> Two
+parallel design passes (Fable auditors) landed, all marked plan/pending:
+<strong>(1) M3 model design</strong> — one spike
+<code>nac-creusot-atom-spike</code>: two toy op alphabets
+(<code>EvmOp</code>/<code>MichOp</code>, the five journal-relevant
+effect classes) driving the <strong>real</strong> M2 journal twins, with
+the proven amount/depth twins <em>in</em> the crossing block; the EVM
+half axiomatized as a six-clause <strong>IFACE-EJ</strong> interface
+(checkpoint/revert/commit + lockstep pairing, write confinement,
+revert-scoped side queues) with a proven reference implementation —
+registered as planned assumption <strong>A8*</strong> (prod satisfies
+EJ-1..6, review-grounded at <code>revm/src/journal.rs:319/335</code>); a
+planned assumption <strong>A13</strong> (MIR <code>FAILWITH</code>
+reaches the group frame’s revert pair — the trigger half of ATOM-2 stays
+assumed). Honest gap ledger PM1–PM8; ATOM-4’s model proof adds
+<em>no</em> prod coverage (I-12 mediation untouched). Build order S0→S6,
+go/no-go gate at S2 (ATOM-1(a)+(b) via frame_capital through the serve
+recursion). <strong>(2) Proof-ready statements</strong> for NAC-SLOT-2
+(response binding via the unconditional take + <code>Err</code>-discard
+— the slot stack is <strong>not</strong> checkpoint-scoped, a refactor
+making the take conditional breaks revert opacity silently), NAC-VAL-6
+(per-header two-sided grammar; the user-<code>X-Tezos-*</code> injection
+barrier <code>runtime_gateway.rs:196-201</code> is what makes
+<code>HeaderError</code> kernel-internal), NAC-EVT (merge-invariant
+theorem on <code>merge_crac_internals</code>), NAC-RCPT-VAL (four
+divergence classes each need one master read), NAC-ALIAS-G7
+(design-ahead: G7 is false for bare alias addresses unless
+materialization-with-code precedes first credit — the clause the RFC
+must commit to), NAC-BURN (containment corollary of NAC-J3; <strong>open
+item: the <code>block_fees</code> credit side</strong>,
+<code>storage_fees.rs:69-85</code> — if that credit is a durable write
+outside the snapshotted root, a revert restores the payer but not the
+pot). <strong>(3) I-12 CI lint design</strong> — LINT-I12: every
+5xx-variant source site in the serve-reachable crates (~50 at the pin)
+carries a hash-keyed adjudication tag “not user-triggerable” or fails
+CI; canary checks pin the header-injection barrier and
+<code>build_response</code>’s arm set; with the lint green
+NAC-CLASS/ATOM-4 stay <strong>Partial 🔗</strong> (judgments stay
+human). <strong>Also surfaced:</strong>
+<code>X-Tezos-Storage-Cost</code> is a producer-side latent block-abort
+today (<code>runtime_gateway.rs:245-251</code>); Michelson SOURCE ≡
+null-tz1 is master-grounded (<code>lib.rs:636-638</code>) — NAC-IDENT
+note updated. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): NAC-BURN’s open item resolved
+favorably, by master read at <code>0766a884b0</code>
+(origin/master).</strong> The <code>block_fees</code> credit recorded by
+<code>compute_storage_balance_updates</code> is <strong>receipt metadata
+only</strong> — it lands in <code>success.balance_updates</code>
+(<code>storage_fees.rs:68-91</code>, consumed at
+<code>:125/:143/:179/:190</code>), never a durable write. The only
+durable mutation of the storage-fee pass is the payer debit
+<code>burn_tez</code> → <code>set_balance</code>
+(<code>tezos_execution/src/lib.rs:349-369</code>), under the
+snapshot-protected accounts root — so a frame revert restores the payer
+exactly and there is <strong>no conservation asymmetry</strong>:
+NAC-BURN (Tezos side) is a containment corollary of NAC-J3, badge moved
+pending → Partial 🔗 (review-grounded; the in-frame-timing pass and an
+optional machine lemma remain). <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): full sweep revalidated
+green.</strong> All seven spikes re-proved end-to-end
+(<code>cargo creusot</code>, why3find/Z3-CVC5-Alt-Ergo): alias 12 ✔,
+amount 64 ✔, depth-gas 11 ✔, gateway 11 ✔, journal 29 ✔, slot 5 ✔,
+withdrawal 17 ✔ — <strong>149 proof files, no admits, no
+<code>#[trusted]</code></strong>, at proof-branch commit
+<code>84ca8e8617</code>. The prepared session targets are in
+<code>contrib/nac-fv/PROVING-SESSION.md</code>. <em>Current truth: the
+<a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): session targets 1–2 proved,
+first-shot green.</strong> <code>theorem_ident_roundtrip</code> (alias
+spike, <strong>Proved 13 ✔</strong>): the NAC-IDENT re-aliasing
+round-trip — sender injection composed with the <code>RoundTrip</code>
+arm under I-11; the caller speaks as the recorded native, never the
+double derivation. <code>theorem_rcptval_dust_bound</code> (amount
+spike, <strong>Proved 65 ✔</strong>): NAC-RCPT-VAL divergence class (ii)
+machine-checked — the wei→mutez gap is exactly
+<code>wei mod 10¹² &lt; 10¹²</code>, a corollary of the floor chain.
+Proof branch <code>b53b365c26</code>; classes (i)/(iii)/(iv) of RCPT-VAL
+still need one master read each. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): session target 3 proved —
+NAC-EVT merge uniqueness.</strong> New
+<code>nac-creusot-evt-spike</code> (<strong>Proved 7 ✔</strong>): recopy
+of <code>merge_crac_internals</code> (<code>apply.rs:477-537</code> @
+<code>0766a884b0</code>); <code>theorem_evt_merge_unique</code> —
+exactly one synthetic CRAC-ID event survives a merge (never two, never
+zero), user EMITs pass through. Solver lessons logged:
+<code>count == len</code> does not give SMT element-wise facts (use a
+pointwise <code>forall</code> invariant); <code>count_synth</code> needs
+an explicit non-negativity lemma. NAC-EVT badge stays Partial 🔗 — the ≤
+1-per-receipt hypothesis and before-effects ordering remain
+review-grounded. Proof branch <code>c74fcf5eb2</code>. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): M3 step S1 green — the IFACE-EJ
+reference implementation.</strong> New
+<code>nac-creusot-atom-spike</code> (<strong>Proved 7 ✔</strong>): a
+LIFO snapshot stack machine-checking EJ-1 (checkpoint captures, mutates
+nothing), EJ-2 (revert restores exactly; older tokens untouched), EJ-3
+(commit keeps the view, funds the parent’s revert), plus
+<code>theorem_ej_commit_composes</code> — <strong>revert through a
+committed child</strong>, the ATOM-2-critical case. A8* keeps only its
+“prod behaves like the model” half. Solver lesson: loop invariants read
+<code>(*x)</code> as the CURRENT borrow — snapshot the entry state
+instead. Next: S0 (World + serve recursion), S2
+(<code>theorem_atom1_catch_restores</code>). Proof branch
+<code>8af8c6cd5b</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): M3 probe S0 + ATOM-1(a)-lite
+green — GO at the gate.</strong> The atom spike (now <strong>Proved 9
+✔</strong>) proves the dispatch loop <code>serve</code>: frame
+discipline as ensures (I-6 by construction) and
+<strong><code>theorem_atom1_catch_restores</code></strong> — for ANY
+callee program and any fuel, a caught failing crossing restores both
+runtimes’ views exactly (ATOM-1(a) at the lite model). Creusot-shaped
+deltas, ledger PM-S0: Box cons-tree programs (no recursion under Vec),
+ONE self-recursive <code>serve</code> (no mutual recursion), side
+encoded in the op alphabet, fuel debited per step; both sides on the EJ
+reference model. Next: S0b (M2 journal twin swap), S2-full (receipts +
+independence). Proof branch <code>787be0d94d</code>. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): independent fidelity audit — no
+semantic divergence; one gloss corrected; master drift flagged.</strong>
+A function-by- function diff of all 8 spikes against master
+<code>0766a884b0</code> found <strong>zero class-(c) semantic
+divergences</strong> (adversarial inputs constructed per recopy): the
+“recopy with audited patches” claim holds; the journal, slot, depth-gas,
+amount and evt cores match branch-for-branch within their ledgers. Fixes
+applied: the gateway “STATICCALL rejected before any charge” gloss was
+<strong>wrong for the <code>call</code>(POST) arm</strong> (gas charged
+before the static guard at pin and HEAD — NAC-VIEW reworded, theorems
+unaffected); four undocumented mechanical deltas added to ledgers (PJ10,
+PW5, PE2 sharpened, P6); master-drift flagged: <code>classify</code>
+gained an <code>X-Tezos-Storage-Cost</code> <strong>2xx→Abort</strong>
+branch (new Abort producer → LINT-I12 list), <code>ensure_alias</code>
+now checkpoints world state and charges
+<code>ALIAS_LOOKUP_MILLIGAS</code>. Proof branch
+<code>c57441d6c8</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): STATICCALL × gateway billing —
+question parked, awaiting team adjudication.</strong> The fidelity
+audit’s NAC-VIEW finding was discussed: the three gateway arms order the
+<code>is_static</code> guard vs billing differently
+(<code>transfer</code>/<code>callMichelson</code>: guard first, free
+rejection; <code>call</code>: base 5,000 + payload charged before the
+guard, <code>:1085</code> vs <code>:1144</code>). The TechLead’s reading
+— the charge is <strong>metering of work actually performed</strong>
+(decode + HTTP request build run before the guard) — is sound for the
+<code>call</code> arm alone; the residual inconsistency is that
+<strong>no single written rule explains all three arms</strong>
+(pay-for-work makes the free arms the deviants; guard-first makes
+<code>call</code> the deviant; the late guard is structural, not forced
+by information flow). Severity low (self-inflicted, bounded, catchable,
+no journal write — the proven theorems unaffected). <strong>No badge
+moved; no normative clause adopted</strong> — a Slack summary was sent
+and the adjudication (pay-for-work vs guard-first) is with the team. The
+AV1 “guard-first” lint wording should target <em>journal writes</em>,
+not gas, whichever way the decision goes. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): RCPT-VAL master reads — class
+(iii) obsolete on master; CracSent value grounded.</strong> At
+<code>0766a884b0</code>: a GET refuses any attached value
+(<code>runtime_gateway.rs:1117-1121</code>) and skips
+<code>CracSent</code> entirely (<code>:1209-1213</code>) — the
+“static-GET false zero” mechanism no longer exists; and
+<code>CracSent.amount</code> is the actual attached wei
+(<code>inputs.value.get()</code>) on all three arms. With class (ii)
+machine-checked, two of four divergence classes are settled; (i)
+multi-CRAC under-count (fake-tx surface) and (iv) credit-only leg
+(receipt <code>balance_updates</code>) remain queued. Badge stays
+pending until all four are settled. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): RCPT-VAL fully settled — badge
+pending → Partial.</strong> The two remaining reads landed: <strong>(i)
+confirmed</strong> — the fake-tx info is set-once from the FIRST
+incoming CRAC (<code>evm_journal.rs:222-231</code>;
+<code>apply.rs:297-303</code>), so N-CRAC transactions under-report
+value on the synthetic EVM tx; <strong>(iv) confirmed</strong> — the
+inbound transfer credits the receiver without a Michelson-side debit and
+the receipt carries a single credit leg
+(<code>tezos_execution/src/lib.rs:298-345</code>,
+<code>TODO: L2-882</code>). With (ii) machine-checked and (iii)
+obsolete, all four classes are settled with master
+<code>file:line</code>: the anti-promise’s documented-divergence bound
+is now master-grounded — NAC-RCPT-VAL moves pending → <strong>Partial
+🔗</strong> (green needs ∀-theorems on the receipt builders). Durable
+state is correct in all four. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): STATICCALL × billing — team
+adjudicated GUARD-FIRST (option 2).</strong> Slack thread (François,
+Aurélien, P-E C.): minor but legitimate; follow the existing-precompile
+rules; the arm-reconciliation proposal !22114 is the natural vehicle.
+Encoded as normative <strong>NAC-VIEW-4</strong> (reject-before-charge,
+uniform across arms); master deviates on the <code>call</code> arm with
+<code>file:line</code> (<code>:1085</code> vs <code>:1144</code>) — low
+severity, fix = ~3-line hoist. Per the confidence rule this is the
+campaign’s first master-grounded deviation from an adopted norm; the
+dashboard badge stays within NAC-VIEW’s Partial pending François’s call
+on surfacing a 🐛 sub-badge. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): M3 S0b green — receipts +
+ATOM-1(b)-lite.</strong> The atom spike (<strong>Proved 10 ✔</strong>)
+now carries the Michelson receipt buckets and
+<code>migrate_pending</code>, mirroring NAC-J3’s receipt clauses
+(<code>pending&#39; = pending[..rc]</code>,
+<code>backtracked&#39; = backtracked ++ pending[rc..]</code> in order,
+<code>failed&#39; = failed</code>); every crossing block marks and migrates
+on revert. <code>theorem_atom1_catch_restores</code> now also proves the
+<strong>(b) clauses</strong>: caller’s pending restored exactly, the
+failed subtree’s receipts migrated (never vanished), failed immune.
+PM-S0b: clause-mirror, not twin-import (S2-full = twin types + multiset
+exactness). Proof branch <code>c95504c5f3</code>. <em>Current truth: the
+<a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): M3 S2 increment 1 — receipt
+conservation + failed immunity.</strong> The atom spike (still 10 ✔,
+clauses strengthened) gains <code>FailMich</code> (a FAILED receipt
+recorded then failure — the Failed-root shape) and two new
+machine-checked clauses on the catch theorem: the failed subtree’s
+FAILED receipts <strong>survive the revert</strong> (immunity
+non-trivial now), and <strong>receipt conservation</strong> —
+<code>|pending| + |backtracked|</code> never shrinks across the catch
+(migration moves, emission adds, nothing deletes). Remaining for
+S2-full: M2 twin-type import + multiset exactness; (c) independence
+stays M3b. Proof branch <code>8bfe77aed1</code>. <em>Current truth: the
+<a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): RCPT-VAL class (i) reclassified
+— the under-count framing was wrong (TechLead review).</strong> The
+set-once mechanism is real, but judging the fake-tx <code>value</code>
+against “sum of crossings” imported an expectation EVM tooling does not
+hold: <code>tx.value</code> is the entry call’s value and never
+aggregates internal movements (true of real Ethereum). Class (i) is
+therefore convention-consistent, not a divergence; the spec, the status
+row and §8 Q5 are corrected (the documented bound now names (iv) as the
+one live reporting gap, with (ii) machine-checked and (iii) obsolete).
+Lesson logged: validate the <em>expectation</em> a divergence claim
+assumes, not just the mechanism. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): class (iv) team-adjudicated —
+deferred to 1.1+; class (i) amount chain re-verified
+end-to-end.</strong> Thomas: the credit-only receipt shape is acceptable
+for V1.0 (“tant que tzkt est content”), improvements in 1.1+; François
+asks for a “receipts as they are today” spec doc (no ADR exists) —
+NAC-RCPT-VAL’s settled classes are the seed. On class (i), the display
+chain was re-verified at <code>0766a884b0</code>:
+<code>set_crac_tx_info</code> (first-CRAC,
+<code>has_crac_data</code>-guarded,
+<code>tezosx-ethereum-runtime/src/lib.rs:405-415</code>) →
+<code>effect.amount</code> (<code>apply.rs:297-303</code>, extraction
+once per Michelson op, <code>clear()</code> only on the failure path) →
+<code>TransactionObject.value</code>
+(<code>block_in_progress.rs:817</code>) — the mechanism stands as
+described; the <em>framing</em> correction (EVM <code>tx.value</code>
+convention) is the operative one. Awaiting Thomas’s precision on “c’est
+faux pour amount”. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): M3 S2 increment 2 — EXACT
+receipt accounting.</strong> The atom spike (10 ✔) gains an append-only
+emission log (<code>MichReceipts.emitted</code> — ghost audit trail;
+every <code>EmitMich</code> lands in pending AND emitted, migration
+never touches it). The conservation law becomes an <strong>invariant
+equality</strong>: <code>|pending| + |backtracked| − |emitted|</code> is
+constant under every operation, and the catch theorem’s clause is now
+exact — backtracked grows by <strong>exactly</strong> the failed
+subtree’s emissions: nothing vanished, <strong>nothing
+duplicated</strong>. Solver lesson: a long
+<code>#[ensures(match …)]</code> conjunction hits the macro recursion
+limit — <code>#![recursion_limit = &quot;512&quot;]</code>. Remaining for S2-full:
+the M2 twin-type import; (c) independence stays M3b. Proof branch
+<code>c5a73f643f</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): class (i) closed by design —
+L2-1408 / MR !22097 (neutral envelope).</strong> Thomas’s “wrong for
+amount” decoded: the first-hit latch hid a real bug the campaign’s read
+missed — a read-only GET arriving first claimed the latch
+(<code>lib.rs:557</code>, “forced amount = 0”) and
+<strong>shadowed</strong> a later value-bearing POST: the fake tx
+reported <code>value = 0</code> for a value-bearing op (L2-1408). The
+in-flight fix (!22097): the fake tx becomes a <strong>neutral
+envelope</strong> (<code>value = 0</code> always,
+<code>from</code>/<code>to</code> = originator’s alias), per-crossing
+data moves to <code>CracReceived</code> logs, read-only-only ops produce
+no synthetic tx. The MR’s “Why” confirms the deeper point: <em>a single
+EVM tx has no honest single-valued representation of N distinct
+crossings</em>. Lesson compounded: the (iii) “obsolete” verdict checked
+the CracSent log but missed that the GET still touched the
+<strong>latch</strong> — adjacent mechanisms must be checked jointly.
+Spec body updated; re-grounding queued for when !22097 merges.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): ATOM-2-lite + ATOM-4-lite green
+(atom spike 13 ✔).</strong>
+<code>theorem_atom2_failwith_erases_group</code>: a failing group is
+erased exactly — <strong>through inner EVM crossings that already
+committed</strong> (EJ-3’s force) — with the exact receipt accounting;
+the MIR trigger half stays A13, so NAC-ATOM-2 moves pending →
+<strong>Partial 🧗⚓</strong>. <code>theorem_atom4_no_user_abort</code>
++ <code>kernel_fault</code>: <code>Aborted</code> exists and is
+kernel-inhabited, but the user alphabet <strong>cannot reach it</strong>
+— every user-expressible failure is the catchable Reverted (architecture
+statement; <strong>no prod coverage added</strong>, I-12 untouched).
+Proof branch <code>6c98b8ef83</code>. M3 probe now covers ATOM-1(a)+(b),
+ATOM-2 (consequence), ATOM-4 (architecture) — remaining: ATOM-3 (needs a
+balance model), the M2 twin import, (c) independence. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): ATOM-3-lite green — the M3 probe
+is COMPLETE at the lite model (atom spike 17 ✔).</strong>
+<code>theorem_atom3_supply_conserved</code>: across transfers,
+crossings, catches and reverts, <code>Σ ledger</code> is <strong>exactly
+conserved</strong> — no user-alphabet path mints or destroys value.
+Machinery: the ledger as a third journal in lockstep (faithful to the
+accounts-under-A7-root fact from the NAC-BURN read), guarded transfers
+(underfunded/overflow ⇒ catchable, zero mutation), and
+<code>lemma_sum_set</code> (Σ under an index write). PM-A3: single-unit
+ledger — the cross-precision dust leg is the separately-proven NAC-VAL-3
+floor; fees/refunds stay PM6. <strong>All four ATOM theorems are now
+green at the lite model</strong>; remaining: the M2 twin import
+(S2-full) and (c) independence (M3b). Proof branch
+<code>71bd6ee094</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-11 (later): S2-full step 1 — the M2 journal
+twin transplanted into the atom spike, re-proving (34 ✔).</strong>
+<code>twin.rs</code>: the journal spike’s model portion (ModelHost,
+MichelsonJournalModel, INV-J, the frame machinery) moved
+<strong>verbatim</strong> into the atom crate — 17 additional proof
+files re-discharged there. Step 2 (next session): drive the crossing
+block’s Michelson half with the twin
+(<code>push_external_checkpoint</code>/<code>commit_frame</code>/<code>revert_frame</code>)
+instead of the EJ mirror, threading <code>inv_j</code> +
+<code>linked</code> through <code>serve</code>. Solver lesson: a
+transplanted module gets fresh Coma hashes — purge a stale partial
+session (recorded ✘) or it blocks re-search; the hard
+<code>revert_frame</code> subgoals need a 10–30 s budget. Proof branch
+<code>47d5556a12</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12: S2-full DONE — ATOM-1 proved on the REAL
+journal twin (atom spike 37 ✔).</strong> The dispatch loop
+<code>serve_t</code> drives the transplanted
+<code>michelson_journal.rs</code> machinery with prod’s frame protocol
+verbatim (<code>push_external_checkpoint</code> +
+<code>checkpoint(host, root)</code> at open, matched
+<code>commit_frame</code>/<code>revert_frame</code> at close), and
+<strong><code>theorem_atom1_twin_catch_restores</code></strong> is
+green: for ANY callee program, journal/store state and fuel, a caught
+failing crossing restores the world subtree byte-for-byte, the caller’s
+pending receipts exactly, and failed receipts are immune. Emission
+exhaustion is a catchable failure (checked_add semantics). The honest
+residue is now concentrated: the EVM half (A8*), revm/MIR execution
+(PM1), the MIR trigger (A13). Hard-won solver lessons in the spike
+findings (0-indexed ensures names; session-XML debugging; never ensure
+what callees don’t expose; clause bisection). Proof branch
+<code>83aba925ec</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later): double fidelity audit of S2-full
+— chain holds, wording tightened, one polarity divergence
+fixed.</strong> Auditor A (twin chain): the transplant is
+<strong>byte-identical</strong>; the recopy is statement-faithful vs
+current master (drift zero since the snapshot — the proof is current);
+<strong>no semantic divergence on any reachable input</strong>; ledger
+additions PJ11 (dispatch slots outside the model) and the unpaired
+<code>ensure_alias</code> checkpoint site; A1 fine print made explicit
+(store_move replace-semantics, indexed_path injectivity, host error
+paths). Auditor B (call protocol): the machinery claim holds but “prod’s
+frame protocol verbatim” was an <strong>oversell</strong> —
+<code>serve_t</code> is a caller-side <em>specialization</em> (prod
+opens frames in revm for every EVM frame and snapshots later,
+callee-side; the callee checkpoint_commit/revert layer is not composed;
+snapshot multiplicity differs) — reworded everywhere; the
+<strong>open-to-snapshot window</strong> is recorded as the explicit
+residual code-discipline assumption (no durable write in the window on
+current master, verified); and one genuine <strong>polarity divergence
+fixed</strong>: seq exhaustion is catchable in the model but a
+panic/abort in prod (<code>checked_add().expect()</code>) — unreachable
+(2^64/block) but the comment mis-cited prod. PM-S2F ledger added; atom
+spike re-verified 37 ✔. Proof branch <code>d34e79160a</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later): PM-S2F.2 closed — prod’s
+two-layer call discipline composed and proven.</strong> New
+<code>ProgT::CracProd</code> arm in <code>serve_t</code>: the callee
+pairs its A7 snapshot with
+<code>checkpoint_commit</code>/<code>checkpoint_revert</code> (the
+<code>cross_runtime_transfer</code> pattern), then the frame closes —
+<code>revert_frame</code> taking its <strong>early-return path</strong>,
+prod’s common failure shape the loop never exercised before. First-shot
+green (atom spike still <strong>37 ✔</strong>): both call disciplines
+now coexist in the same loop and theorem envelope. Remaining honest
+residue: the open-to-snapshot window (code-discipline assumption), A8*
+(EVM half), PM1 (revm/MIR), A13 (MIR trigger), and (c) independence
+(M3b). Proof branch <code>a351bedb30</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [plan]: Log compacted — impact
+tags + folded details.</strong> The Log tab now renders one line per
+entry (tag, date, title) with the full prose folded under
+<em>details</em>; tags: PROVED / AUDIT / FIX / DECISION / PLAN. New
+entries may carry an explicit tag —
+<code>**Status — DATE [tag]: title.**</code> — which overrides the
+keyword heuristic used for legacy entries. The markdown stays the single
+source; nothing was rewritten. Convention recorded in the KB sheet.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-5 outcome
+independence — (c) step 1 — and A14 named (atom spike 40 ✔).</strong>
+<code>theorem_atom5_outcome_independent</code>: on the emission-free
+fragment, <code>serve_t</code>’s outcome is a <strong>pure function of
+(program, fuel)</strong> — control flow never reads journal or store
+state, so two arbitrary worlds (one after a caught CRAC failure, one
+where it never ran) drive the same program to the same outcome. Proved
+via a determinism ensures on <code>serve_t</code>
+(<code>result == pure_outcome(p, fuel)</code>), first-shot green.
+EmitMich excluded: its <code>u64::MAX</code> guard reads
+<code>next_receipt_seq</code> (unreachable, A4). Solver lesson: ADTs
+have no structural <code>WellFounded</code> in Creusot — fuel-index
+recursive logic predicates, mirroring the loop’s fuel consumption
+exactly. The open-to-snapshot window is now the <strong>named assumption
+A14</strong> (§ 7) with its candidate lint. Remaining for (c):
+state-effect independence with receipt-seq offsets accounted (M3b).
+Proof branch <code>7275e6a9c9</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -3229,6 +4096,45 @@ CRAC pairs (I-3)</td>
 <td>Used by I-1/I-3 and the J-COMPOSE trace alphabet;
 review-discharged</td>
 </tr>
+<tr>
+<td>A8*</td>
+<td><strong>(M3, S1 done)</strong> prod’s <code>JournaledState</code> +
+the tezosx <code>checkpoint_revert</code> glue satisfy the six IFACE-EJ
+clauses (capture/restore/compose, lockstep pairing, write confinement,
+revert-scoped side queues)</td>
+<td><strong>Reference impl proven 2026-06-11</strong>:
+<code>nac-creusot-atom-spike</code> (7 ✔) machine-checks EJ-1/2/3 +
+revert-through-committed-child; what remains assumed is only “prod
+behaves like the model”, review-grounded at
+<code>revm/src/journal.rs:319/335</code></td>
+</tr>
+<tr>
+<td>A13</td>
+<td><strong>(PLANNED, M3)</strong> MIR <code>FAILWITH</code> reaches
+exactly the group frame’s revert pair — the <em>trigger</em> half of
+NAC-ATOM-2</td>
+<td>M3 design; review-grounded at the paired call site
+(<code>tezos_execution/src/lib.rs:958-1023</code>, I-6); the model
+proves only trigger ⟹ erasure</td>
+</tr>
+<tr>
+<td>A14</td>
+<td><strong>Open-to-snapshot window discipline</strong>: no durable
+Michelson write lands between the frame open (revm
+<code>JournalTr::checkpoint</code> →
+<code>push_external_checkpoint</code>,
+<code>revm/src/journal.rs:321</code>) and the callee-side A7 snapshot
+(<code>tezos_execution/src/lib.rs:1045-1048</code>). A write in that
+window predates the captured snapshot, so <code>revert_frame</code>
+would silently <strong>keep</strong> it</td>
+<td>Holds on current master by review (the window only builds headers
+and resolves aliases — verified 2026-06-12, S2-full audit);
+<strong>code-discipline, not machine-checked</strong>. ATOM-1’s twin
+theorem assumes it by construction. Candidate lint: reject
+Michelson-root <code>store_write</code> while a frame is open but its
+snapshot not yet taken. Named 2026-06-12 (was implicit since the S2-full
+audit)</td>
+</tr>
 </tbody>
 </table>
 <h2 id="open-questions">8. Open questions</h2>
@@ -3252,6 +4158,25 @@ revm is an M2 task.</li>
 on this codebase (U256 model, trait-heavy generics), Verus is the
 fallback to evaluate; the <em>specification</em> in § 4 is tool-agnostic
 and survives the switch.</li>
+<li><strong>CRAC receipt design (L2-882) — awaiting product adjudication
+(2026-06-11).</strong> NAC-RCPT-VAL classes (i) and (iv) are
+state-correct but break the reporting conventions tools assume.
+<strong>(i) was reclassified 2026-06-11 (TechLead review): not a
+divergence</strong> — EVM <code>tx.value</code> never aggregates
+internal value movements, so the first-crossing value is
+convention-consistent; the only L2-882 design option there is
+per-crossing <em>visibility</em> (one fake tx per crossing), not a fix.
+<strong>(iv) stands, and is team-adjudicated (Thomas, 2026-06-11):
+deferred to 1.1+</strong> — “as long as tzkt is happy we can improve the
+receipts in 1.1 or later, unless something egregious shows up”. The
+single credit leg (<code>tezos_execution/src/lib.rs:330-338</code>) is
+acknowledged as the current shape; candidate fix when taken up: a
+cross-runtime counterparty leg. <strong>Follow-up adopted</strong>: no
+ADR specifies the receipt expectations for V1.0 — a “receipts as they
+are today” spec document is wanted (François); the NAC-RCPT-VAL section
+and its four settled classes are the natural seed for it. Until then the
+spec’s stance stays the anti-promise: reconcile from durable state,
+divergences named and bounded.</li>
 </ol>
 <!-- Shared navigation behaviour for pandoc HTML in this repo.
      Include via: pandoc --include-after-body css/nav.html
@@ -3260,6 +4185,8 @@ and survives the switch.</li>
        • live TOC filter box
        • dark/light theme toggle (persisted in localStorage)
        • mobile off-canvas TOC drawer (hamburger + backdrop)
+       • back-to-index link at the top of the TOC (repo-root index.html,
+         derived from the /docs/ or /kb/ segment of the page URL)
      Styling for the injected elements lives in css/_base.css. -->
 <script>
 document.addEventListener("DOMContentLoaded", function () {
@@ -3361,6 +4288,19 @@ document.addEventListener("DOMContentLoaded", function () {
     search.placeholder = fr ? "Rechercher…" : "Filter…";
     search.setAttribute("aria-label", search.placeholder);
     nav.insertBefore(search, nav.firstChild);
+
+    /* ---- Back-to-index link -------------------------------------------- */
+    /* All generated docs live under <root>/docs/… or <root>/kb/…, with the
+       catalogue at <root>/index.html. Works for file:// and GitHub Pages. */
+    var path = location.pathname;
+    var cut = Math.max(path.lastIndexOf("/docs/"), path.lastIndexOf("/kb/"));
+    if (cut !== -1) {
+      var home = document.createElement("a");
+      home.className = "toc-home";
+      home.href = path.slice(0, cut + 1) + "index.html";
+      home.textContent = fr ? "← Tous les documents" : "← All documents";
+      nav.insertBefore(home, search);
+    }
     var allLis = Array.prototype.slice.call(nav.querySelectorAll("li"));
     search.addEventListener("input", function () {
       var q = search.value.trim().toLowerCase();
@@ -3403,297 +4343,980 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 });
 </script>
-<!-- Doc-specific tabs for the NAC proof dashboard (nac-creusot-spec).
-     Progressive enhancement: the markdown stays linear; this script groups
-     the h2 sections into tab panels at load time. No-JS and print readers
-     get the full linear page. Include AFTER css/nav.html via a second
-     - -include-after-body (see docs/Makefile, DEEPTOC rule). -->
+<!-- Doc-specific DASHBOARD for nac-creusot-spec. Progressive enhancement:
+     the markdown stays the single source; this script transforms the
+     rendered page into a top-down drill-down status board —
+     Goal (prove NAC) -> Guarantees -> Properties -> Proof. No-JS / print
+     readers get the full linear document. Include AFTER css/nav.html. -->
 <style>
-.tab-bar {
-display: flex; flex-wrap: wrap; gap: 0.4rem;
-margin: 1.6rem 0 1.2rem; padding-bottom: 0.8rem;
-border-bottom: 2px solid var(--border);
+
+@media screen {
+body.nacdash > h1, body.nacdash > h2, body.nacdash > h3,
+body.nacdash > h4, body.nacdash > p, body.nacdash > ul, body.nacdash > ol,
+body.nacdash > table, body.nacdash > blockquote, body.nacdash > details,
+body.nacdash > pre, body.nacdash > hr, body.nacdash > div:not(#nacdash),
+body.nacdash > nav#TOC { display: none !important; }
 }
-.tab-bar button {
-font: inherit; font-weight: 600; font-size: 0.92em;
-padding: 0.45em 0.95em; border-radius: 8px 8px 0 0;
-border: 1px solid var(--border); border-bottom: none;
-background: var(--code-inline-bg); color: var(--muted, inherit);
-cursor: pointer;
-}
-.tab-bar button:hover { color: var(--accent); border-color: var(--accent); }
-.tab-bar button.active {
-background: var(--accent); border-color: var(--accent);
-color: var(--surface);
-}
-.tab-panel-hidden { display: none; }
-@media print {
-.tab-bar { display: none; }
-.tab-panel-hidden { display: block; }
-}
+body.nacdash { max-width: none; margin: 0; }
+#nacdash { max-width: 1180px; margin: 0 auto; padding: 1.2rem 1.4rem 4rem; }
+.nd-hero { margin: 0.4rem 0 1.4rem; }
+.nd-goal { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.2rem; }
+.nd-goal small { font-weight: 400; color: var(--text-muted, #888); }
+.nd-verdict { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; margin-top: 0.6rem; }
+.nd-score { line-height: 1; color: var(--fg, inherit); }
+.nd-score b { font-size: 2.6rem; font-weight: 800; color: var(--green); }
+.nd-score-den { font-size: 1.4rem; font-weight: 700; color: var(--text-muted, #888); }
+.nd-score small { display: block; margin-top: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted, #888); }
+.nd-bar { display: flex; height: 0.7rem; width: 320px; max-width: 60vw;
+border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
+.nd-bar span { display: block; }
+.nd-seg-proved { background: var(--green); } .nd-seg-partial { background: var(--accent); }
+.nd-seg-target { background: #e5534b; } .nd-seg-pending { background: var(--border); }
+.nd-seg-unknown { background: #d29922; }
+.nd-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.nd-chip { font-size: 0.82em; font-weight: 600; padding: 0.1em 0.6em; border-radius: 999px;
+background: var(--code-inline-bg); box-shadow: inset 0 0 0 1px var(--border); }
+.nd-chip .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; margin-right: 0.35em; vertical-align: baseline; }
+.nd-warn { color: #e5534b; font-weight: 600; margin-top: 0.4rem; }
+.nd-ok { color: var(--green); font-weight: 600; margin-top: 0.4rem; }
+
+.nd-term { border-bottom: 1px dotted var(--accent); cursor: help; position: relative; }
+.nd-term:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.nd-termdef { position: absolute; left: 0; bottom: 100%; margin-bottom: 7px; width: max-content; max-width: 280px;
+background: var(--surface); color: var(--fg, inherit); border: 1px solid var(--border);
+border-radius: 8px; padding: 0.5em 0.7em; font-size: 0.82em; font-weight: 400; line-height: 1.45;
+font-style: normal; text-align: left; box-shadow: 0 6px 22px rgba(0,0,0,0.35);
+opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 60; pointer-events: none; }
+.nd-termdef::after { content: ""; position: absolute; top: 100%; left: 1.1em; border: 6px solid transparent; border-top-color: var(--border); }
+.nd-term:hover > .nd-termdef, .nd-term:focus > .nd-termdef, .nd-term.show > .nd-termdef { opacity: 1; visibility: visible; }
+@media print { .nd-term { border-bottom: none; } .nd-termdef { display: none; } }
+
+.nd-log { display: flex; flex-direction: column; gap: 0.45rem; }
+.nd-log-entry { border: 1px solid var(--border); border-radius: 10px;
+background: var(--code-inline-bg); padding: 0.55rem 0.85rem; }
+.nd-log-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.nd-log-tag { font-size: 0.72em; font-weight: 700; padding: 0.12em 0.55em;
+border-radius: 999px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--border); }
+.nd-log-tag.proved { color: var(--green); }
+.nd-log-tag.audit { color: #d29922; }
+.nd-log-tag.decision { color: var(--accent); }
+.nd-log-tag.fix { color: #e5534b; }
+.nd-log-tag.plan { color: var(--text-muted, #888); }
+.nd-log-date { font-size: 0.8em; color: var(--text-muted, #888); font-weight: 600; white-space: nowrap; }
+.nd-log-title { font-weight: 600; flex: 1 1 auto; }
+.nd-log-entry details { margin-top: 0.4rem; }
+.nd-log-entry details summary { cursor: pointer; font-size: 0.82em; color: var(--accent); font-weight: 600; }
+.nd-log-entry details blockquote { margin: 0.4rem 0 0; }
+
+#nd-repofab { position: fixed; bottom: 1rem; right: 1rem; z-index: 40;
+display: inline-flex; align-items: center; gap: 0.4em;
+font-size: 0.8em; font-weight: 600; text-decoration: none; white-space: nowrap;
+padding: 0.45em 0.85em; border-radius: 999px;
+color: var(--accent); background: var(--surface);
+border: 1px solid var(--border); box-shadow: 0 2px 12px rgba(0,0,0,0.28);
+opacity: 0.9; transition: opacity .15s, border-color .15s, transform .15s; }
+#nd-repofab:hover { opacity: 1; border-color: var(--accent); transform: translateY(-1px); }
+@media print { #nd-repofab { display: none; } }
+
+.nd-crumb { display: flex; align-items: center; gap: 0.45rem; margin: 0.2rem 0 1rem;
+font-weight: 600; flex-wrap: wrap; font-size: 0.9em; padding: 0.4rem 0.8rem;
+background: var(--code-inline-bg); border: 1px solid var(--border); border-radius: 8px; }
+.nd-crumb::before { content: "›_"; content: "📍"; font-size: 0.95em; margin-right: 0.1rem; opacity: 0.8; }
+.nd-crumb a { cursor: pointer; color: var(--accent); text-decoration: none; }
+.nd-crumb a:hover { text-decoration: underline; }
+.nd-crumb .sep { color: var(--text-muted, #888); }
+.nd-crumb .cur { color: var(--fg, inherit); }
+
+.nd-nav { display: flex; gap: 0.35rem; flex-wrap: wrap; margin: 0 0 1.1rem; border-bottom: 2px solid var(--border); padding-bottom: 0.7rem; }
+.nd-nav button { font: inherit; font-weight: 600; font-size: 0.9em; padding: 0.4em 0.9em;
+border-radius: 8px; border: 1px solid var(--border); background: var(--code-inline-bg);
+color: var(--text-muted, inherit); cursor: pointer; }
+.nd-nav button:hover { color: var(--accent); border-color: var(--accent); }
+.nd-nav button.active { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+
+.nd-intro { border-left: 4px solid var(--accent); background: var(--code-inline-bg);
+padding: 0.7rem 1rem; border-radius: 0 8px 8px 0; margin: 0 0 1.1rem; max-width: 80ch; }
+.nd-intro p { margin: 0.3rem 0; line-height: 1.5; }
+.nd-intro p:first-child { margin-top: 0; } .nd-intro p:last-child { margin-bottom: 0; }
+.nd-intro .lead { font-weight: 600; }
+.nd-intro dl { margin: 0.5rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.8rem; }
+.nd-intro dt { font-weight: 700; color: var(--accent); }
+.nd-intro dd { margin: 0; color: var(--text-muted, #888); }
+
+.nd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 0.9rem; }
+.nd-card { border: 1px solid var(--border); border-radius: 12px; padding: 0.9rem 1rem;
+background: var(--code-inline-bg); cursor: pointer; position: relative;
+transition: border-color .12s, transform .12s; }
+.nd-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.nd-card h3 { margin: 0 0 0.35rem; font-size: 1.02rem; display: flex; align-items: center; gap: 0.5rem; }
+.nd-card h3 .ttl { flex: 1 1 auto; }
+.nd-card h3 .arrow { flex: 0 0 auto; color: var(--text-muted, #888); font-size: 1.05em; opacity: 0.6; transition: transform .15s; }
+.nd-card:hover h3 .arrow { opacity: 1; color: var(--accent); }
+.nd-card p { margin: 0; font-size: 0.9em; color: var(--text-muted, #888); line-height: 1.45;
+display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+.nd-dot { width: 0.7em; height: 0.7em; border-radius: 50%; flex: 0 0 auto; }
+.nd-dot.proved { background: var(--green); } .nd-dot.partial { background: var(--accent); }
+.nd-dot.target { background: #e5534b; } .nd-dot.pending { background: var(--border); }
+.nd-dot.unknown { background: #d29922; }
+.nd-mini { display: flex; height: 0.45rem; border-radius: 999px; overflow: hidden;
+box-shadow: inset 0 0 0 1px var(--border); margin: 0.55rem 0 0.4rem; }
+.nd-mini span { display: block; }
+.nd-count { font-size: 0.8em; color: var(--text-muted, #888); font-weight: 600; }
+.nd-card.guarantee { border-left: 4px solid var(--accent); }
+
+.nd-card.open { grid-column: 1 / -1; cursor: default; border-color: var(--accent);
+box-shadow: 0 0 0 1px var(--accent); transform: none; }
+.nd-card.open:hover { transform: none; }
+.nd-card h3 .arrow { transition: transform .2s ease; }
+.nd-card.open h3 .arrow { transform: rotate(90deg); color: var(--accent); opacity: 1; }
+.nd-card .nd-detail { display: grid; grid-template-rows: 0fr; opacity: 0;
+transition: grid-template-rows .26s ease, opacity .22s ease, margin-top .26s ease;
+margin-top: 0; }
+.nd-card.open .nd-detail { grid-template-rows: 1fr; opacity: 1; margin-top: 0.9rem; }
+.nd-card .nd-detail > .nd-detail-inner { overflow: hidden; min-height: 0;
+border-top: 1px solid var(--border); padding-top: 0.9rem; font-size: 0.95em; }
+.nd-card .nd-detail-inner > p { -webkit-line-clamp: unset; display: block; overflow: visible;
+color: var(--fg, inherit); font-size: 1em; }
+.nd-card .nd-detail-inner h4 { margin: 0.8rem 0 0.3rem; }
+.nd-card .nd-detail .close { float: right; font-size: 0.85em; font-weight: 600; color: var(--accent);
+background: none; border: 1px solid var(--border); border-radius: 6px; padding: 0.15em 0.6em; cursor: pointer; }
+.nd-card .nd-detail .nd-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.2rem 0 0.6rem; }
+
+.nd-concepts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.8rem; }
+.nd-concept { border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; background: var(--code-inline-bg); }
+.nd-concept h4 { margin: 0 0 0.3rem; font-size: 1rem; }
+.nd-concept h4 small { font-weight: 400; color: var(--text-muted, #888); font-size: 0.8em; }
+.nd-concept p { margin: 0; font-size: 0.9em; line-height: 1.5; color: var(--text-muted, #888); }
+.nd-section-html { } 
+
+.nd-detail-inner a[href^="#"], .nd-section-html a[href^="#"] {
+display: inline-flex; align-items: baseline; gap: 0.25em;
+font-size: 0.92em; font-weight: 600; line-height: 1.3;
+padding: 0.02em 0.45em; border-radius: 6px; text-decoration: none;
+color: var(--accent); background: var(--code-inline-bg);
+box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap;
+transition: background .12s, box-shadow .12s, color .12s; }
+.nd-detail-inner a[href^="#"]::before, .nd-section-html a[href^="#"]::before {
+content: "↗"; font-size: 0.85em; opacity: 0.7; }
+.nd-detail-inner a[href^="#"]:hover, .nd-section-html a[href^="#"]:hover {
+color: var(--surface); background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.nd-backchip { margin: 0 0 0.9rem; }
+.nd-backchip a { display: inline-flex; align-items: center; gap: 0.3em; cursor: pointer;
+font-size: 0.88em; font-weight: 600; color: var(--accent);
+padding: 0.2em 0.7em; border-radius: 999px;
+border: 1px solid var(--border); background: var(--code-inline-bg); }
+.nd-backchip a:hover { border-color: var(--accent); }
+@media print { #nacdash { display: none; } }
 </style>
 <script>
-// --- Answer-first verdict strip: count the status badges (scoped to the
-// #status-summary table so legend examples and §4 sub-tables don't skew
-// it) and render headline % + chips + a stacked bar. Auto-computed so the
-// numbers can never drift from the rows. ---
 (function () {
-  var host = document.getElementById("verdict");
-  var table = document.getElementById("status-summary");
-  if (!host || !table) return;
-  function isClass(b, c) { return b.classList.contains(c); }
-  var badges = Array.prototype.slice.call(table.querySelectorAll(".badge"));
-  var n = { proved: 0, partial: 0, target: 0, pending: 0 };
-  badges.forEach(function (b) {
-    if (isClass(b, "partial")) n.partial++;
-    else if (isClass(b, "target")) n.target++;
-    else if (isClass(b, "pending")) n.pending++;
-    else n.proved++;
-  });
-  var total = n.proved + n.partial + n.target + n.pending;
-  if (!total) return;
-  var guaranteed = n.proved + n.partial;
-  var pct = Math.round((guaranteed / total) * 100);
-  function seg(cls, k) {
-    return k ? '<span class="seg-' + cls + '" style="width:' +
-      (k / total * 100) + '%"></span>' : "";
-  }
-  function chip(cls, k, label) {
-    var c = cls ? "badge " + cls : "badge";
-    var f = cls || "proved";
-    return '<span class="' + c + ' vchip" data-filter="' + f + '" role="button" tabindex="0">' +
-      k + " " + label + "</span>";
-  }
-  var warn = n.target
-    ? '<div class="verdict-warn">⚠ ' + n.target +
-      " propert" + (n.target === 1 ? "y holds" : "ies hold") +
-      " in the model but " + (n.target === 1 ? "is" : "are") +
-      " <strong>violated in production</strong> (battle-test findings).</div>"
-    : "";
-  host.innerHTML =
-    '<div class="verdict-row">' +
-      '<span class="verdict-pct">' + pct + '%<br><small>model-proved or partial<br>(not a production guarantee)</small></span>' +
-      '<span class="verdict-chips">' +
-        chip("", n.proved, "proved") +
-        chip("partial", n.partial, "partial") +
-        chip("target", n.target, "prod-violated") +
-        chip("pending", n.pending, "pending") +
-      '</span>' +
-    '</div>' +
-    '<div class="verdict-bar">' +
-      seg("proved", n.proved) + seg("partial", n.partial) +
-      seg("target", n.target) + seg("pending", n.pending) +
-    '</div>' + warn;
+  var STATUS_LABEL = { proved: "Proved", partial: "Partial", target: "Prod-violated", pending: "Pending", unknown: "Unknown" };
+  var STATUS_COLOR = { proved: "var(--green)", partial: "var(--accent)", target: "#e5534b", pending: "var(--border)", unknown: "#d29922" };
 
-  // Clickable chips: filter the status table to one state; click the active
-  // chip again (or "show all") to reset. State of a row = its Status-cell badge.
-  Array.prototype.forEach.call(table.querySelectorAll("tr"), function (r) {
-    var c = r.querySelector("td");
-    if (c && c.textContent.trim().indexOf("▸") === 0) r.classList.add("layer-row");
-  });
-  var rows = Array.prototype.slice.call(table.querySelectorAll("tr")).filter(function (r) {
-    return r.querySelector("td .badge");
-  });
-  function rowState(r) {
-    var b = r.querySelector("td .badge");
+  function badgeStatus(b) {
     if (!b) return null;
-    if (isClass(b, "partial")) return "partial";
-    if (isClass(b, "target")) return "target";
-    if (isClass(b, "pending")) return "pending";
+    if (b.classList.contains("partial")) return "partial";
+    if (b.classList.contains("target")) return "target";
+    if (b.classList.contains("pending")) return "pending";
     return "proved";
   }
-  var active = null;
-  function applyFilter(f) {
-    active = (active === f) ? null : f;
-    rows.forEach(function (r) {
-      r.style.display = (!active || rowState(r) === active) ? "" : "none";
-    });
-    host.querySelectorAll(".vchip").forEach(function (c) {
-      c.classList.toggle("vchip-active", active && c.dataset.filter === active);
-    });
-    var reset = host.querySelector(".vchip-reset");
-    if (reset) reset.style.display = active ? "" : "none";
+  // Only ####/H4+ headings are tree leaves (properties). H2/H3 are layers/
+  // sections — cited inside a theme but never navigation nodes.
+  function isProperty(id) {
+    var el = document.getElementById(id);
+    return !!el && (el.tagName === "H4" || el.tagName === "H5" || el.tagName === "H6");
   }
-  host.querySelectorAll(".vchip").forEach(function (c) {
-    c.addEventListener("click", function () { applyFilter(c.dataset.filter); });
-    c.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); applyFilter(c.dataset.filter); }
+
+  // --- 1. status map: property anchor -> status -----------------------------
+  var statusTable = document.getElementById("status-summary");
+  if (!statusTable) return; // structure changed -> keep the linear doc
+  var statusOf = {};
+  Array.prototype.forEach.call(statusTable.querySelectorAll("tr"), function (tr) {
+    var b = tr.querySelector("td .badge");
+    if (!b) return;
+    // a row may name several properties under one badge — key every anchor
+    Array.prototype.forEach.call(tr.querySelectorAll("td a[href^='#']"), function (a) {
+      statusOf[decodeURIComponent(a.getAttribute("href")).slice(1)] = badgeStatus(b);
     });
   });
-  var chips = host.querySelector(".verdict-chips");
-  if (chips) {
-    var reset = document.createElement("span");
-    reset.className = "vchip-reset";
-    reset.textContent = "show all ✕";
-    reset.style.display = "none";
-    reset.setAttribute("role", "button"); reset.tabIndex = 0;
-    reset.addEventListener("click", function () { if (active) applyFilter(active); });
-    chips.appendChild(reset);
-  }
-})();
 
-// --- Accessibility + hover meaning for the reason-code emoji (never let the
-// glyph be the only signal). ---
-(function () {
-  var MEAN = {
-    "🐛": "prod-violated", "🔗": "mediation gap", "⚓": "rests on an assumption",
-    "📐": "model fidelity (not the prod binary)", "🧗": "complexity / out of present reach",
-  };
-  var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  var nodes = [], node;
-  while ((node = tw.nextNode())) {
-    if (/[🐛🔗⚓📐🧗]/.test(node.nodeValue)) nodes.push(node);
+  // --- 2. themes: guarantee -> {title, claim, props[]} ----------------------
+  var guaranteesHost = document.getElementById("what-nac-guarantees");
+  if (!guaranteesHost) return;
+  var themes = [];
+  // Walk the siblings of the h2 up to the next h2. A theme is a <p> whose
+  // <strong> starts "N. Title —"; an <ol> immediately following a theme is
+  // that theme's list of numbered SUB-BRANCHES (each <li> -> one card).
+  var cur = null, gn = guaranteesHost.nextElementSibling;
+  while (gn && gn.tagName !== "H2") {
+    if (gn.tagName === "P") {
+      var st = gn.querySelector("strong");
+      var m = st && /^(\d)\.\s*(.+?)(?:\s+—|\s+-|:)/.exec(st.textContent.trim());
+      if (m) {
+        var title = (st.textContent.split("—")[0] || st.textContent).replace(/^\d\.\s*/, "").trim();
+        var props = [];
+        Array.prototype.forEach.call(gn.querySelectorAll("a[href^='#']"), function (a) {
+          var id = decodeURIComponent(a.getAttribute("href")).slice(1);
+          if (props.indexOf(id) === -1) props.push(id);
+        });
+        cur = { num: m[1], title: title, lead: st.textContent.replace(/\s+/g, " ").trim(),
+                claim: gn.textContent.replace(/\s+/g, " ").trim(), props: props, branches: null, el: gn };
+        themes.push(cur);
+      }
+    } else if (gn.tagName === "OL" && cur && !cur.branches) {
+      cur.branches = parseBranches(gn);
+    }
+    gn = gn.nextElementSibling;
   }
-  nodes.forEach(function (t) {
-    var frag = document.createDocumentFragment();
-    var parts = t.nodeValue.split(/([🐛🔗⚓📐🧗])/);
-    parts.forEach(function (p) {
-      if (MEAN[p]) {
-        var s = document.createElement("span");
-        s.textContent = p; s.title = MEAN[p];
-        s.setAttribute("aria-label", MEAN[p]);
-        frag.appendChild(s);
-      } else if (p) {
-        frag.appendChild(document.createTextNode(p));
+  if (!themes.length) return;
+
+  // Each <li> -> {title, summary, status, li}. Title = leading <strong>;
+  // status = worst badge inside; summary = first sentence after the dash.
+  function parseBranches(ol) {
+    var out = [];
+    Array.prototype.forEach.call(ol.children, function (li) {
+      if (li.tagName !== "LI") return;
+      var st = li.querySelector("strong");
+      var title = st ? st.textContent.replace(/\s+/g, " ").trim() : "";
+      // the branch's own properties = the property anchors it links to
+      var props = [];
+      Array.prototype.forEach.call(li.querySelectorAll("a[href^='#']"), function (a) {
+        var id = decodeURIComponent(a.getAttribute("href")).slice(1);
+        if (isProperty(id) && props.indexOf(id) === -1) props.push(id);
+      });
+      // text after the title's em-dash, first clause (stop before "Properties:")
+      var txt = li.textContent.replace(/\s+/g, " ").replace(/Propert(y|ies):.*/i, "").trim();
+      var dash = txt.indexOf("—");
+      var summary = firstSentence(dash >= 0 ? txt.slice(dash + 1).trim() : txt);
+      out.push({ title: title, summary: summary, props: props, li: li });
+    });
+    return out;
+  }
+  function worst(arr) {
+    if (!arr.length) return "proved";
+    if (arr.indexOf("target") >= 0) return "target";
+    if (arr.indexOf("unknown") >= 0) return "unknown";
+    if (arr.indexOf("pending") >= 0) return "pending";
+    if (arr.indexOf("partial") >= 0) return "partial";
+    return "proved";
+  }
+
+  // Canonical owner of every property anchor: the guarantee theme (and
+  // sub-branch) it belongs to. The spec guarantees "every property is
+  // reachable from exactly one theme", so this map is the ONE navigation
+  // tree. A cross-reference resolves through it to a property's home — the
+  // breadcrumb never leaves the guarantee tree, and "layers" never appear
+  // as a navigation level (they are proof-artifact provenance, not taxonomy).
+  var ownerOf = {};
+  themes.forEach(function (th, ti) {
+    if (th.branches) {
+      th.branches.forEach(function (br, k) {
+        br.props.forEach(function (id) {
+          if (!ownerOf[id]) ownerOf[id] = { ti: ti, expand: { branch: k, prop: id } };
+        });
+      });
+    } else {
+      th.props.forEach(function (id) {
+        if (!ownerOf[id] && isProperty(id)) ownerOf[id] = { ti: ti, expand: { prop: id } };
+      });
+    }
+  });
+
+  // --- 3. property sections: anchor -> {heading, guarantee, node} -----------
+  function sectionFor(id) {
+    var head = document.getElementById(id);
+    if (!head) return null;
+    var nodes = [head], n = head.nextElementSibling;
+    var stop = { H1: 1, H2: 1, H3: 1, H4: 1 };
+    while (n && !stop[n.tagName]) { nodes.push(n); n = n.nextElementSibling; }
+    // a property anchored at an h3 (alias layer) — include nested h4s by not stopping on them
+    if (head.tagName === "H3") {
+      nodes = [head]; n = head.nextElementSibling;
+      while (n && n.tagName !== "H2" && n.tagName !== "H3") { nodes.push(n); n = n.nextElementSibling; }
+    }
+    var g = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var gp2 = nodes[i].tagName === "P" ? nodes[i]
+              : (nodes[i].tagName === "BLOCKQUOTE" && nodes[i].querySelector) ? nodes[i].querySelector("p") : null;
+      if (gp2 && /^\s*Guarantee/.test(gp2.textContent)) {
+        g = gp2.textContent.replace(/^\s*Guarantee[^.]*\.\s*/, "").trim(); break;
+      }
+    }
+    return { head: head, nodes: nodes, guarantee: g };
+  }
+
+  function propName(id) {
+    var h = document.getElementById(id);
+    if (!h) return id.toUpperCase();
+    var t = h.textContent.split("—")[0].split("{")[0].trim();
+    return t || id.toUpperCase();
+  }
+  function propStatus(id) {
+    if (statusOf[id]) return statusOf[id];
+    var h = document.getElementById(id);
+    if (h) {
+      var sib = h.nextElementSibling, hops = 0;
+      while (sib && hops < 4) { var b = sib.querySelector && sib.querySelector(".badge"); if (b) return badgeStatus(b); sib = sib.nextElementSibling; hops++; }
+    }
+    // No status row and no inline badge — surface it, do not pretend "pending".
+    try { console.warn("nac-dashboard: no status found for property #" + id); } catch (e) {}
+    return "unknown";
+  }
+
+  // --- counts (overall) ------------------------------------------------------
+  // Count PER PROPERTY over the same universe the guarantee bars use (every
+  // property under a guarantee), so the hero reconciles with the sub-bars and
+  // the denominator is real properties, not status-table rows.
+  var N = { proved: 0, partial: 0, target: 0, pending: 0, unknown: 0 };
+  themes.forEach(function (th) {
+    if (th.branches) th.branches.forEach(function (br) {
+      (br.props || []).forEach(function (id) { var s = propStatus(id); if (N[s] != null) N[s]++; });
+    });
+    else th.props.forEach(function (id) { if (isProperty(id)) { var s = propStatus(id); if (N[s] != null) N[s]++; } });
+  });
+  var total = N.proved + N.partial + N.target + N.pending + N.unknown;
+  // Startup self-check (authoring contract §H): report status-table rows whose
+  // anchors belong to NO guarantee (orphans) instead of dropping them silently.
+  var inTree = {};
+  themes.forEach(function (th) {
+    if (th.branches) th.branches.forEach(function (br) { (br.props || []).forEach(function (id) { inTree[id] = 1; }); });
+    else th.props.forEach(function (id) { if (isProperty(id)) inTree[id] = 1; });
+  });
+  var orphans = Object.keys(statusOf).filter(function (id) { return !inTree[id] && isProperty(id); });
+  if (orphans.length) { try { console.warn("nac-dashboard: " + orphans.length + " status-table propert(ies) outside the guarantee tree: " + orphans.join(", ")); } catch (e) {} }
+
+  // --- vocabulary: what each level / tab MEANS ------------------------------
+  // Answers the user's "I don't understand the difference between Guarantee
+  // and Invariant; frame what an Assumption is", etc.
+  var VIEW_INTRO = {
+    board: {
+      lead: "Guarantees — the promises NAC makes, in plain language.",
+      body: "We prove NAC top-down. Each <strong>guarantee</strong> is an end a user cares about (“my cross-runtime call is all-or-nothing”). Open one to see the <strong>properties</strong> it refines into, and open a property to read the exact <strong>mathematical statement</strong> and the machine-checked Creusot proof.",
+      defs: [
+        ["Guarantee", "an external <em>end</em> — what a user/integrator is promised."],
+        ["Property", "a precise, named obligation (NAC-…) that a guarantee decomposes into."],
+        ["Proof", "the Pearlite contract Creusot machine-checks for that property."]
+      ]
+    },
+    concepts: {
+      lead: "Concepts — the vocabulary the specification is written in.",
+      body: "Every property below is phrased over this handful of objects. Read these once; the proofs assume them."
+    },
+    invariants: {
+      lead: "Invariants — the internal means, not the external ends.",
+      body: "An <strong>invariant</strong> is a property of the system’s <em>internal</em> state that always holds (e.g. “every checkpoint’s watermark ≤ the snapshot count”). Where a <em>guarantee</em> is what we promise the outside world, an invariant is the machinery that makes the guarantee true — discovered <em>because the proof did not go through without it</em>. <strong>Most are machine-checked</strong> — each entry below cites the predicate or theorem that enforces it. A few are deliberately <em>not</em> proof-gated and say so: I-11 (registry completeness) is a <em>precondition</em>, I-12 (the top DoS guarantee) is <em>review</em>-gated, and the injectivity idealization (A2) is <em>stated, not proven</em>. Each entry says what it asserts, where it is checked, what breaks without it, and where prod relies on it."
+    },
+    assumptions: {
+      lead: "Assumptions — the trust base we did not prove.",
+      body: "An <strong>assumption</strong> is an external fact the proofs <em>rely on</em> but do <em>not</em> establish: the host-storage trait behaves as its <code>extern_spec</code> says, the SMT solvers are sound, a recopied model matches prod. They are the edge of the verified region — listed explicitly and kept minimal so a reader knows exactly what must still be trusted."
+    },
+    confidence: {
+      lead: "Scope & confidence — who the adversary is, and what “proved” buys you.",
+      body: "The threat model (what the attacker controls), the boundary of the formalization, and the confidence rule: a status is grounded in <strong>master kernel code</strong> (cited file:line) and the <strong>Creusot proofs</strong> only — the battle-test is informal motivation, never a confidence source."
+    },
+    log: {
+      lead: "Log — dated findings recorded during the proof work.",
+      body: "Newest first, one line per event — open <em>details</em> for the full record. Impact tags: <strong>PROVED</strong> a theorem/sweep went green · <strong>AUDIT</strong> an independent review landed · <strong>FIX</strong> a claim or artifact was corrected · <strong>DECISION</strong> a team adjudication or parked question · <strong>PLAN</strong> design adopted, nothing proved. The status board stays the single source of truth."
+    }
+  };
+
+  // --- concepts glossary -----------------------------------------------------
+  var CONCEPTS = [
+    ["Runtime", "EVM / Michelson", "One of the two execution environments of Tezos X. NAC lets a call in one atomically invoke the other."],
+    ["NAC / CRAC", "the mechanism", "Native Atomic Composability (internal name CRAC): a cross-runtime call that either fully commits or fully reverts — no half-effects across the boundary."],
+    ["Gateway", "the crossing point", "The code path a call traverses when it crosses runtimes; it classifies the call, charges gas, and enforces the depth cap before dispatching."],
+    ["Frame", "one call’s scope", "The scope of a single cross-runtime call — opened when a call crosses, closed when it commits or reverts. Frames nest."],
+    ["Checkpoint / watermark", "the revert bookmark", "A checkpoint is the bookmark taken when a frame opens; the watermark records how much of each stack (snapshots, receipts, originations) existed then. Revert rewinds to it."],
+    ["Snapshot", "durable-store backup", "A saved copy of a durable-storage subtree, used to restore that subtree if the frame reverts."],
+    ["Journal", "the effect ledger", "The Michelson-side record of pending / failed / backtracked receipts, snapshots, checkpoints and slots. Its type invariant (INV-J) is preserved by every method."],
+    ["Receipt", "an applied-op record", "A sequenced record of one applied operation, carrying a per-node result status (Applied / Failed / Backtracked / Skipped)."],
+    ["Alias", "the cross-runtime identity", "The deterministic address a caller speaks as when it crosses a runtime — derived, injective, unforgeable, and composing across any number of hops."],
+    ["Withdrawal / outbox", "the L1 effect", "An effect queued for Tezos L1. The L1-theft-class property: a withdrawal queued inside a reverted frame must never reach L1."],
+    ["Caller-controlled atomicity", "4xx vs 5xx", "Whether a failed inner call aborts the whole frame or is caught by the caller — the caller chooses, mirroring HTTP 4xx (caught) vs 5xx (propagated)."]
+  ];
+
+  // --- inline glossary -------------------------------------------------------
+  // Defined terms get a dotted underline at their first use in a card/intro;
+  // clicking or focusing one opens its ≤2-sentence definition in place. The
+  // definitions also live in the linear doc (§3 model, §4.3 alias model), so a
+  // no-JS / print reader still has them — this is a reading aid, not the source.
+  // [term, definition, caseSensitive] — symbol terms (d_r, ensure_alias) are
+  // case-sensitive; prose terms are not.
+  var GLOSSARY_RAW = [
+    ["d_r", "The per-runtime alias derivation: a pure, total function from an address's byte-encoding to an address in runtime r (in prod, blake2b_160→KT1 or keccak256[..20]→0x).", true],
+    ["ensure_alias", "The writing path: materialises an account's alias in a target runtime, recording it in the registry.", true],
+    ["compute_alias", "The read-only path: computes an account's alias address without materialising it.", true],
+    ["resolve_routing", "Decides, for a cross-runtime call, whether to round-trip to the basis runtime or re-derive the alias.", true],
+    ["repr", "The canonical byte-encoding of an address, fed to the derivation d_r.", true],
+    ["dispatch slot", "The strict write-once cell a cross-runtime call's result is returned through.", false],
+    ["watermark", "How much of each stack (snapshots, receipts, originations) existed at a checkpoint; a revert rewinds to it.", false],
+    ["checkpoint", "The bookmark taken when a frame opens; a later revert rewinds the world to it.", false],
+    ["snapshot", "A saved copy of a durable-storage subtree, restored if the frame reverts.", false],
+    ["journal", "The Michelson-side ledger of pending / failed / backtracked receipts, snapshots, checkpoints and slots.", false],
+    ["receipt", "A sequenced record of one applied operation, carrying a per-node result status.", false],
+    ["gateway", "The code path a call traverses when it crosses runtimes; it classifies the call, charges gas and enforces the depth cap.", false],
+    ["withdrawal", "An L1 outbox message — the one effect that escapes the rollup to Tezos L1.", false],
+    ["alias", "The deterministic address an account has in another runtime, derived from its native address.", false],
+    ["frame", "One cross-runtime call's scope — opened when a call crosses, closed when it commits or reverts. Frames nest.", false]
+  ];
+  function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  var GLOSSARY = GLOSSARY_RAW.map(function (g) {
+    return { term: g[0], def: g[1], re: new RegExp("(^|[^\\w-])(" + reEsc(g[0]) + ")(?![\\w-])", g[2] ? "" : "i") };
+  });
+
+  // Underline the first use of each glossary term within `root` (prose +
+  // inline code; never headings, links, <pre>, badges, or already-marked terms).
+  function glossify(root) {
+    if (!root || root.getAttribute("data-gloss")) return;
+    root.setAttribute("data-gloss", "1");
+    var used = {};
+    var skip = { CODE: 0 }; // CODE allowed (inline); PRE etc. rejected below
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        var p = n.parentNode;
+        while (p && p !== root) {
+          var t = p.tagName;
+          if (t && /^(PRE|A|H1|H2|H3|H4|H5|H6|BUTTON|SUMMARY|STRONG)$/.test(t)) return NodeFilter.FILTER_REJECT;
+          if (p.classList && (p.classList.contains("badge") || p.classList.contains("nd-term"))) return NodeFilter.FILTER_REJECT;
+          p = p.parentNode;
+        }
+        return NodeFilter.FILTER_ACCEPT;
       }
     });
-    t.parentNode.replaceChild(frag, t);
-  });
-})();
+    var nodes = [], n; while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (tn) {
+      for (var i = 0; i < GLOSSARY.length; i++) {
+        var g = GLOSSARY[i];
+        if (used[g.term]) continue;
+        var m = g.re.exec(tn.nodeValue);
+        if (!m) continue;
+        var start = m.index + m[1].length, word = m[2];
+        var before = tn.nodeValue.slice(0, start);
+        var after = tn.nodeValue.slice(start + word.length);
+        var span = document.createElement("span");
+        span.className = "nd-term"; span.tabIndex = 0; span.setAttribute("role", "button");
+        span.appendChild(document.createTextNode(word));
+        var d = document.createElement("span"); d.className = "nd-termdef"; d.textContent = g.def;
+        span.appendChild(d);
+        var frag = document.createDocumentFragment();
+        if (before) frag.appendChild(document.createTextNode(before));
+        frag.appendChild(span);
+        if (after) frag.appendChild(document.createTextNode(after));
+        tn.parentNode.replaceChild(frag, tn);
+        used[g.term] = true;
+        break; // one wrap per text node keeps it simple
+      }
+    });
+  }
 
-(function () {
-  // Tab name -> the h2 ids it groups (document order preserved).
-  var TABS = [
-    ["Guarantees", ["what-nac-guarantees"]],
-    ["Specification", ["abstract-state-model", "the-specification", "gateway-behavioral-layer"]],
-    ["Invariants", ["design-invariants-discovered-by-proof"]],
-    ["Scope & method", ["adversary-model-and-scope", "scope-and-verification-target", "tiered-verification-strategy"]],
-    ["Battle-test", ["what-each-proof-buys-battle-test-cross-check"]],
-    ["Plan & log", ["spec-audit-2026-06-10", "verification-plan"]],
-    ["Trust & questions", ["assumptions-trust-base", "open-questions"]],
-  ];
-  var DEFAULT_TAB = "Guarantees";
+  // --- build the dashboard DOM ----------------------------------------------
+  var dash = document.createElement("div");
+  dash.id = "nacdash";
+  document.body.classList.add("nacdash");
+  document.body.insertBefore(dash, document.body.firstChild);
 
-  // Compute every h2 section's node range BEFORE any DOM mutation
-  // (wrapping changes siblinghood, so boundaries must be captured first),
-  // then wrap each range in a tab-owned div.
-  var ranges = {}; // h2 id -> [nodes]
-  Array.prototype.forEach.call(document.querySelectorAll("body > h2"), function (h2) {
-    var nodes = [h2];
-    var n = h2.nextSibling;
-    while (n && n.tagName !== "H2") {
-      nodes.push(n);
-      n = n.nextSibling;
+  function seg(cls, k) { return k ? '<span class="nd-seg-' + cls + '" style="width:' + (k / total * 100) + '%"></span>' : ""; }
+  function chip(s, k) {
+    return '<span class="nd-chip"><span class="dot" style="background:' + STATUS_COLOR[s] + '"></span>' + k + " " + STATUS_LABEL[s].toLowerCase() + "</span>";
+  }
+  var heroHTML =
+    '<div class="nd-hero">' +
+      '<p class="nd-goal">Goal: prove that <strong>NAC</strong> is atomic, value-safe and DoS-resistant. ' +
+        '<small>We refine the goal top-down — guarantees → properties → machine-checked proofs.</small></p>' +
+      '<div class="nd-verdict">' +
+        '<span class="nd-score"><b>' + N.proved + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
+          '<small>model properties fully proved<br>(model-level — not a production guarantee)' +
+          '<br>+ backlog items tracked outside the tree (status table § Backlog)</small></span>' +
+        '<div>' +
+          '<div class="nd-bar">' + seg("proved", N.proved) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + '</div>' +
+        '</div>' +
+      '</div>' +
+      (N.target
+        ? '<div class="nd-warn">⚠ ' + N.target + ' propert' + (N.target === 1 ? "y is" : "ies are") + ' violated in production (master-code confirmed).</div>'
+        : '<div class="nd-ok">✓ No production violation confirmed against master code.</div>') +
+    '</div>';
+
+  var nav = '<div class="nd-nav">' +
+    '<button data-view="board" class="active">Guarantees</button>' +
+    '<button data-view="concepts">Concepts</button>' +
+    '<button data-view="invariants">Invariants</button>' +
+    '<button data-view="assumptions">Assumptions</button>' +
+    '<button data-view="confidence">Scope &amp; confidence</button>' +
+    '<button data-view="log">Log</button>' +
+  '</div>';
+
+  dash.innerHTML = heroHTML + nav + '<div id="nd-crumb" class="nd-crumb"></div><div id="nd-main"></div>';
+
+  var crumbEl = document.getElementById("nd-crumb");
+  var mainEl = document.getElementById("nd-main");
+
+  // Persistent, unobtrusive "Proof repo" affordance pinned bottom-right — the
+  // linear doc's repo button is hidden in dashboard mode. Always reachable,
+  // out of the way of the tabs. Single source: read the URL from the existing
+  // markdown button so it lives in one place.
+  (function () {
+    var src = document.querySelector('a.btn[href*="gitlab"]') || document.querySelector("a.btn");
+    var fab = document.createElement("a");
+    fab.id = "nd-repofab";
+    fab.href = src ? src.getAttribute("href")
+                   : "https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv";
+    fab.target = "_blank"; fab.rel = "noopener";
+    fab.innerHTML = '<span aria-hidden="true">⚙</span> Proof repo <span aria-hidden="true">↗</span>';
+    fab.title = "Open the proof code & its README on GitLab — clone the branch and run cargo creusot per spike to re-check every proof.";
+    dash.appendChild(fab);
+  })();
+
+  // Glossify any prose container the views render — intros, property details,
+  // and cloned doc sections — across every render path, once each.
+  (function () {
+    var GSEL = ".nd-intro:not([data-gloss]), .nd-detail-inner:not([data-gloss]), .nd-section-html:not([data-gloss]), .nd-concept:not([data-gloss])";
+    var pending = false;
+    function run() { pending = false; Array.prototype.forEach.call(mainEl.querySelectorAll(GSEL), glossify); }
+    new MutationObserver(function () { if (pending) return; pending = true; requestAnimationFrame(run); })
+      .observe(mainEl, { childList: true, subtree: true });
+    // a glossary term: click or Enter/Space toggles its definition open (sticky
+    // on touch); hover/focus already shows it via CSS.
+    dash.addEventListener("click", function (e) {
+      var t = e.target.closest && e.target.closest(".nd-term");
+      if (!t || !mainEl.contains(t)) return;
+      e.stopPropagation();
+      var open = t.classList.contains("show");
+      Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-term.show"), function (x) { x.classList.remove("show"); });
+      if (!open) t.classList.add("show");
+    });
+    dash.addEventListener("keydown", function (e) {
+      var t = e.target.closest && e.target.closest(".nd-term");
+      if (!t) return;
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.classList.toggle("show"); }
+      else if (e.key === "Escape") { t.classList.remove("show"); t.blur(); }
+    });
+  })();
+
+  // breadcrumb: items = [{label, fn?}], last is current (no fn). The full
+  // array is remembered so a deeper jump (a reference) can append a level
+  // while keeping every ancestor clickable — a real tree path.
+  var lastCrumbItems = [];
+  function setCrumb(items) {
+    lastCrumbItems = items;
+    var h = "";
+    items.forEach(function (it, i) {
+      if (i) h += '<span class="sep">▸</span>';
+      h += it.fn ? '<a data-i="' + i + '">' + esc(it.label) + '</a>' : '<span class="cur">' + esc(it.label) + '</span>';
+    });
+    crumbEl.innerHTML = h;
+    items.forEach(function (it, i) {
+      if (!it.fn) return;
+      var a = crumbEl.querySelector('a[data-i="' + i + '"]');
+      if (a) a.addEventListener("click", it.fn);
+    });
+  }
+
+  function introBox(key) {
+    var v = VIEW_INTRO[key]; if (!v) return "";
+    var h = '<div class="nd-intro"><p class="lead">' + v.lead + '</p><p>' + v.body + '</p>';
+    if (v.defs) {
+      h += '<dl>';
+      v.defs.forEach(function (d) { h += '<dt>' + d[0] + '</dt><dd>' + d[1] + '</dd>'; });
+      h += '</dl>';
     }
-    ranges[h2.id] = nodes;
-  });
+    return h + '</div>';
+  }
 
-  var idToTab = {};   // section id -> tab name
-  var panels = {};    // tab name -> [wrapper]
-  var buttons = {};   // tab name -> button
-  var firstWrap = null;
-
-  TABS.forEach(function (t) {
-    var name = t[0];
-    panels[name] = [];
-    t[1].forEach(function (id) {
-      var nodes = ranges[id];
-      if (!nodes || !nodes.length) return;
-      var wrap = document.createElement("div");
-      nodes[0].parentNode.insertBefore(wrap, nodes[0]);
-      nodes.forEach(function (nd) { wrap.appendChild(nd); });
-      wrap.dataset.tab = name;
-      panels[name].push(wrap);
-      idToTab[id] = name;
-      if (!firstWrap) firstWrap = wrap;
+  // --- views -----------------------------------------------------------------
+  // The statuses a guarantee aggregates over: its sub-branches if it has them
+  // (they carry the real proved status), else its property anchors.
+  function themeStatuses(th) {
+    if (th.branches && th.branches.length) {
+      // aggregate over every sub-branch's own properties
+      return th.branches.reduce(function (acc, b) { return acc.concat((b.props || []).map(propStatus)); }, []);
+    }
+    return th.props.filter(isProperty).map(propStatus);
+  }
+  function aggBar(statuses) {
+    var c = { proved: 0, partial: 0, target: 0, pending: 0, unknown: 0 };
+    statuses.forEach(function (s) { if (c[s] != null) c[s]++; });
+    var t = statuses.length || 1;
+    var bar = '<div class="nd-mini">';
+    ["proved", "partial", "target", "pending", "unknown"].forEach(function (s) {
+      if (c[s]) bar += '<span class="nd-seg-' + s + '" style="width:' + (c[s] / t * 100) + '%"></span>';
     });
-  });
-  // Keep document order for panels of multi-section tabs and the bar anchor.
-  firstWrap = document.querySelector("[data-tab]");
-  if (!firstWrap) return; // ids changed: degrade to the linear page
+    bar += '</div>';
+    var parts = [];
+    ["proved", "partial", "target", "pending", "unknown"].forEach(function (s) { if (c[s]) parts.push(c[s] + " " + s); });
+    return bar + '<div class="nd-count">' + parts.join(" · ") + '</div>';
+  }
 
-  // The tab bar, inserted where the first tabbed section was.
-  var bar = document.createElement("div");
-  bar.className = "tab-bar";
-  bar.setAttribute("role", "tablist");
-  TABS.forEach(function (t) {
-    var name = t[0];
-    if (!panels[name].length) return;
-    var b = document.createElement("button");
-    b.type = "button";
-    b.textContent = name;
-    b.setAttribute("role", "tab");
-    b.addEventListener("click", function () { activate(name, true); });
-    buttons[name] = b;
-    bar.appendChild(b);
-  });
-  firstWrap.parentNode.insertBefore(bar, firstWrap);
+  // The current top-level view, so a "reference" jump can return to it.
+  var currentView = renderLevel1;
 
-  // Sidebar TOC: top-level entries follow the active tab.
-  var tocLis = [];
-  var toc = document.querySelector("nav#TOC > ul");
-  if (toc) {
-    Array.prototype.forEach.call(toc.children, function (li) {
-      var a = li.querySelector(":scope > a[href^='#']");
-      if (!a) return;
-      var tab = idToTab[decodeURIComponent(a.getAttribute("href")).slice(1)];
-      if (tab) tocLis.push([li, tab]);
+  function renderLevel1() {
+    currentView = renderLevel1;
+    setCrumb([{ label: "NAC", fn: renderLevel1 }, { label: "All guarantees" }]);
+    var html = introBox("board") + '<div class="nd-grid">';
+    themes.forEach(function (th, i) {
+      var leadTail = th.lead.indexOf("—") >= 0 ? th.lead.split("—").slice(1).join("—").trim() : th.claim;
+      var summary = firstSentence(leadTail);
+      html += '<div class="nd-card guarantee" data-theme="' + i + '">' +
+        '<h3><span class="ttl">' + th.num + '. ' + esc(th.title) + '</span><span class="arrow">→</span></h3>' +
+        aggBar(themeStatuses(th)) +
+        '<p>' + esc(summary) + '</p></div>';
+    });
+    html += '</div>';
+    mainEl.innerHTML = html;
+    Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card"), function (c) {
+      onClickNoDrag(c, function () { renderLevel2(+c.dataset.theme); });
     });
   }
 
-  function activate(name, store) {
-    Object.keys(panels).forEach(function (t) {
-      var on = t === name;
-      panels[t].forEach(function (w) {
-        w.classList.toggle("tab-panel-hidden", !on);
+  // status a sub-branch aggregates over = the worst of its own properties
+  function branchStatus(br) {
+    return worst((br.props || []).map(propStatus));
+  }
+  function propCard(id, numLabel) {
+    var sec = sectionFor(id);
+    var s = propStatus(id);
+    var g = sec && sec.guarantee ? firstSentence(sec.guarantee) : STATUS_LABEL[s];
+    return '<div class="nd-card" data-prop="' + id + '">' +
+      '<h3><span class="nd-dot ' + s + '"></span>' +
+      '<span class="ttl">' + esc(numLabel + " " + propName(id)) + '</span><span class="arrow">→</span></h3>' +
+      '<p>' + esc(g) + '</p></div>';
+  }
+
+  // LEVEL 2 — under a guarantee: sub-branch cards (drill to L3) for a
+  // branch theme, else the guarantee's property cards (inline unfold).
+  function renderLevel2(ti, expand) {
+    var th = themes[ti];
+    currentView = function () { renderLevel2(ti, expand); };
+    setCrumb([{ label: "NAC", fn: renderLevel1 }, { label: th.title }]);
+    var refined = th.claim.replace(/Refines into:.*/, "").trim()
+                          .replace(/^\d+\.\s*[^—-]+[—-]\s*/, "");
+    var deepHint = th.branches
+      ? "Each numbered sub-branch groups its own properties — open one to see them."
+      : "Open a property to read its exact mathematical statement and the Creusot proof.";
+    var html = '<div class="nd-intro"><p class="lead">' + esc(th.num + ". " + th.title) + '</p><p>' + esc(refined) +
+               '</p><p style="color:var(--text-muted,#888)">' + deepHint + '</p></div>' +
+               '<div class="nd-grid" id="nd-props">';
+    if (th.branches) {
+      th.branches.forEach(function (br, i) {
+        html += '<div class="nd-card" data-branch="' + i + '">' +
+          '<h3><span class="nd-dot ' + branchStatus(br) + '"></span>' +
+          '<span class="ttl">' + esc(th.num + "." + (i + 1) + " " + br.title) + '</span><span class="arrow">→</span></h3>' +
+          aggBar(br.props.map(propStatus)) +
+          '<p>' + esc(br.summary) + '</p></div>';
       });
-      if (buttons[t]) buttons[t].classList.toggle("active", on);
+    } else {
+      var n = 0;
+      th.props.forEach(function (id) {
+        if (!isProperty(id)) return;
+        html += propCard(id, th.num + "." + (++n));
+      });
+    }
+    html += '</div>';
+    mainEl.innerHTML = html;
+    var ancestors2 = [{ label: "NAC", fn: renderLevel1 }, { label: th.title, fn: function () { renderLevel2(ti); } }];
+    Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card"), function (c) {
+      if (c.dataset.branch != null) onClickNoDrag(c, function () { renderLevel3(ti, +c.dataset.branch); });
+      else onClickNoDrag(c, function () { toggleProp(c, ancestors2, function () { renderLevel2(ti, { prop: c.dataset.prop }); }); });
     });
-    tocLis.forEach(function (e) {
-      e[0].style.display = e[1] === name ? "" : "none";
-    });
-    if (store) { try { sessionStorage.setItem("nac-tab", name); } catch (e) {} }
+    if (expand && expand.branch != null) renderLevel3(ti, expand.branch, expand.prop);
+    else if (expand && expand.prop) {
+      var c = mainEl.querySelector('.nd-card[data-prop="' + expand.prop + '"]');
+      if (c) toggleProp(c, ancestors2, function () { renderLevel2(ti, { prop: expand.prop }); });
+    }
   }
 
-  // Anchor navigation activates the owning tab first (TOC links, in-page
-  // cross-references, and direct #hash loads all keep working).
-  function tabOf(el) {
-    var w = el && el.closest("[data-tab]");
-    return w ? w.dataset.tab : null;
+  // LEVEL 3 — under a sub-branch: its own property cards (inline unfold).
+  function renderLevel3(ti, k, expandProp) {
+    var th = themes[ti], br = th.branches[k];
+    currentView = function () { renderLevel3(ti, k, expandProp); };
+    var label = th.num + "." + (k + 1) + " " + br.title;
+    setCrumb([{ label: "NAC", fn: renderLevel1 },
+              { label: th.title, fn: function () { renderLevel2(ti); } },
+              { label: label }]);
+    var html = '<div class="nd-intro"><p class="lead">' + esc(label) + '</p><p>' + esc(br.summary) +
+               '</p><p style="color:var(--text-muted,#888)">The properties backing this sub-branch — open one for its exact statement and proof.</p></div>' +
+               '<div class="nd-grid" id="nd-props">';
+    var n = 0;
+    br.props.forEach(function (id) { html += propCard(id, th.num + "." + (k + 1) + "." + (++n)); });
+    html += '</div>';
+    mainEl.innerHTML = html;
+    var ancestors3 = [{ label: "NAC", fn: renderLevel1 },
+                      { label: th.title, fn: function () { renderLevel2(ti); } },
+                      { label: label, fn: function () { renderLevel3(ti, k); } }];
+    Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card"), function (c) {
+      onClickNoDrag(c, function () { toggleProp(c, ancestors3, function () { renderLevel3(ti, k, c.dataset.prop); }); });
+    });
+    if (expandProp) {
+      var ec = mainEl.querySelector('.nd-card[data-prop="' + expandProp + '"]');
+      if (ec) toggleProp(ec, ancestors3, function () { renderLevel3(ti, k, expandProp); });
+    }
   }
-  function goTo(id) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    var tab = tabOf(el);
-    if (tab) activate(tab, true);
-    el.scrollIntoView();
+
+  // INLINE UNFOLDING of a PROPERTY card. `ancestors` = clickable crumb items
+  // before the property leaf; `reopen` reproduces this view with the card open.
+  function collapseOpen() {
+    Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card.open"), function (c) {
+      var d = c.querySelector(".nd-detail");
+      var inner = d && d.querySelector(".nd-detail-inner");
+      if (inner) inner.style.overflow = "hidden"; // re-clip so the collapse animates cleanly
+      c.classList.remove("open");
+      if (d) {
+        d.addEventListener("transitionend", function te(e) {
+          if (e.propertyName === "grid-template-rows") { d.removeEventListener("transitionend", te); d.remove(); }
+        });
+        setTimeout(function () { if (d.parentNode) d.remove(); }, 320);
+      }
+    });
   }
-  document.addEventListener("click", function (ev) {
-    var a = ev.target.closest("a[href^='#']");
-    if (!a) return;
-    var id = decodeURIComponent(a.getAttribute("href")).slice(1);
-    if (!document.getElementById(id)) return;
-    ev.preventDefault();
-    history.pushState(null, "", "#" + id);
-    goTo(id);
-  });
-  window.addEventListener("hashchange", function () {
-    goTo(decodeURIComponent(location.hash.slice(1)));
+  function crumbCollapsed(ancestors) {
+    // last ancestor becomes the current (non-clickable) node
+    return ancestors.map(function (it, i) {
+      return i === ancestors.length - 1 ? { label: it.label } : it;
+    });
+  }
+  function toggleProp(card, ancestors, reopen) {
+    var already = card.classList.contains("open");
+    collapseOpen();
+    if (already) { setCrumb(crumbCollapsed(ancestors)); return; }
+
+    var inner = document.createElement("div"); inner.className = "nd-detail-inner";
+    var closeBtn = document.createElement("button");
+    closeBtn.className = "close"; closeBtn.textContent = "collapse ▲";
+    inner.appendChild(closeBtn);
+    var sec = sectionFor(card.dataset.prop);
+    if (!sec) return;
+    sec.nodes.forEach(function (nd) { if (nd !== sec.head) inner.appendChild(nd.cloneNode(true)); });
+    Array.prototype.forEach.call(inner.querySelectorAll("details"), function (d) { d.open = true; });
+
+    var detail = document.createElement("div"); detail.className = "nd-detail";
+    detail.appendChild(inner);
+    card.appendChild(detail);
+    // once the open animation finishes, let glossary popovers escape the box
+    detail.addEventListener("transitionend", function te(e) {
+      if (e.propertyName === "grid-template-rows" && card.classList.contains("open")) {
+        inner.style.overflow = "visible"; detail.removeEventListener("transitionend", te);
+      }
+    });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { card.classList.add("open"); }); });
+    closeBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      collapseOpen();
+      setCrumb(crumbCollapsed(ancestors));
+    });
+    if (reopen) currentView = reopen;
+    setCrumb(ancestors.concat([{ label: propName(card.dataset.prop) }]));
+  }
+
+  // A cross-reference link inside the dashboard points into the (hidden)
+  // linear document. Render the referenced section INSIDE the dashboard
+  // instead of letting the browser jump to a display:none anchor.
+  function collectSection(id) {
+    var head = document.getElementById(id);
+    if (!head) return null;
+    var rank = { H1: 1, H2: 2, H3: 3, H4: 4, H5: 5, H6: 6 };
+    var lvl = rank[head.tagName] || 7;
+    var nodes = [head], n = head.nextElementSibling;
+    while (n) { var r = rank[n.tagName]; if (r && r <= lvl) break; nodes.push(n); n = n.nextElementSibling; }
+    return nodes;
+  }
+  function headTitle(h) {
+    return h.textContent.replace(/\{.*/, "").split("—")[0]
+            .replace(/\s*\(Tier[^)]*\)\s*$/i, "")
+            .replace(/^\s*§?\s*\d+(\.\d+)*(bis)?\.?\s+/i, "") // strip leading §-section number
+            .trim();
+  }
+  // A "back to where you came from" provenance chip — kept OUT of the
+  // breadcrumb so the crumb always reads as pure location, never history.
+  function prependBackChip(origin) {
+    if (!origin) return;
+    var c = document.createElement("div"); c.className = "nd-backchip";
+    c.innerHTML = '<a>↩ back to ' + esc(origin.label) + '</a>';
+    c.querySelector("a").addEventListener("click", function () { origin.restore(); });
+    mainEl.insertBefore(c, mainEl.firstChild);
+  }
+  function crumbLeafLabel() {
+    var it = lastCrumbItems[lastCrumbItems.length - 1];
+    return it ? it.label : "previous view";
+  }
+  // Cross-reference resolution. The crumb invariant: every segment is the
+  // canonical parent of the next, in the single guarantee tree.
+  //  - target is a PROPERTY with a known owner -> navigate to its home in the
+  //    guarantee tree (its theme/sub-branch), siblings appear as the sibling
+  //    cards there; a back-chip restores the origin view.
+  //  - target is a LAYER/section/invariant (no owner) -> render it as a
+  //    context leaf UNDER the current path (role-labelled, numbers stripped),
+  //    with NO cross-tree sibling chips. The current leaf stays clickable.
+  function showRef(id) {
+    var owner = ownerOf[id];
+    var origin = { label: crumbLeafLabel(), restore: currentView };
+    if (owner) {
+      renderLevel2(owner.ti, owner.expand);
+      // only show a back-chip when we actually jumped elsewhere
+      if (origin.label !== crumbLeafLabel()) prependBackChip(origin);
+      crumbEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    // context leaf (a spec layer / model / invariant) under the current path
+    var nodes = collectSection(id);
+    if (!nodes) return;
+    var title = headTitle(nodes[0]);
+    var back = currentView;
+    var base = lastCrumbItems.map(function (it, i) {
+      if (i < lastCrumbItems.length - 1) return it;     // ancestors keep their fn
+      return { label: it.label, fn: function () { back(); } }; // current leaf -> restore
+    });
+    setCrumb(base.concat([{ label: title }]));
+    var wrap = document.createElement("div"); wrap.className = "nd-section-html";
+    nodes.forEach(function (nd) { wrap.appendChild(nd.cloneNode(true)); });
+    Array.prototype.forEach.call(wrap.querySelectorAll("details"), function (d) { d.open = true; });
+    mainEl.innerHTML = '<div class="nd-intro"><p class="lead">' + esc(title) +
+      '</p><p>Proof context for the current property — the specification section it cites. ' +
+      'This is shared formalization detail, not a separate guarantee.</p></div>';
+    mainEl.appendChild(wrap);
+    crumbEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  // Delegate clicks on in-doc anchor links (cloned section cross-references).
+  dash.addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || !dash.contains(a)) return;
+    var href = a.getAttribute("href") || "";
+    if (href.charAt(0) !== "#" || href.length < 2) return; // external / empty -> default
+    var id = decodeURIComponent(href.slice(1));
+    if (!document.getElementById(id)) return; // unknown target -> leave default
+    e.preventDefault();
+    showRef(id);
   });
 
-  // Initial state: deep link wins, then the remembered tab, then default.
-  var initial = null;
-  if (location.hash) {
-    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    initial = tabOf(el);
+  function renderConcepts() {
+    currentView = renderConcepts;
+    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: "Concepts" }]);
+    var html = introBox("concepts") + '<div class="nd-concepts">';
+    CONCEPTS.forEach(function (c) {
+      html += '<div class="nd-concept"><h4>' + esc(c[0]) + ' <small>' + esc(c[1]) + '</small></h4><p>' + c[2] + '</p></div>';
+    });
+    html += '</div>';
+    mainEl.innerHTML = html;
   }
-  if (!initial) { try { initial = sessionStorage.getItem("nac-tab"); } catch (e) {} }
-  if (!initial || !panels[initial] || !panels[initial].length) initial = DEFAULT_TAB;
-  activate(initial, false);
-  if (location.hash) {
-    var t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (t) t.scrollIntoView();
+
+  // secondary section views (reuse the doc's own section DOM, cloned)
+  var SECTIONS = {
+    invariants: "design-invariants-discovered-by-proof",
+    assumptions: "assumptions-trust-base",
+    confidence: "adversary-model-and-scope",
+  };
+  // The Log: dated findings recorded during the proof work, newest first.
+  // We extract the dated "Status — …" callouts from § 6 and drop the plan
+  // prose (no Plan tab — the roadmap stays in the linear document only).
+  function renderLog() {
+    currentView = renderLog;
+    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: "Log" }]);
+    var entries = [];
+    var head = document.getElementById("verification-plan");
+    if (head) {
+      var sib = head.nextElementSibling;
+      while (sib && sib.tagName !== "H2") {
+        if (sib.tagName === "BLOCKQUOTE" && /^\s*Status\s*[—-]/.test(sib.textContent)) entries.push(sib);
+        sib = sib.nextElementSibling;
+      }
+    }
+    entries.reverse(); // document order is oldest -> newest
+    mainEl.innerHTML = introBox("log");
+    if (!entries.length) { mainEl.insertAdjacentHTML("beforeend", "<p>No log entries yet.</p>"); return; }
+    // Compact cards: impact tag + date + one-line title; full prose folded.
+    function classify(title) {
+      var t = title.toLowerCase();
+      if (/green|proved|proven|theorem|sweep|✔|revalidated|complete/.test(t)) return ["proved", "PROVED"];
+      if (/audit/.test(t)) return ["audit", "AUDIT"];
+      if (/refut|rewor|overs|fix|correct|reclassif|wrong|bug|order/.test(t)) return ["fix", "FIX"];
+      if (/adjudicat|parked|team|awaiting|decision/.test(t)) return ["decision", "DECISION"];
+      if (/design|plan|sharpen|note adopted|assumption/.test(t)) return ["plan", "PLAN"];
+      return ["decision", "NOTE"];
+    }
+    var TAGS = { proved: "PROVED", audit: "AUDIT", fix: "FIX", decision: "DECISION", plan: "PLAN", note: "NOTE" };
+    var wrap = document.createElement("div"); wrap.className = "nd-log";
+    entries.forEach(function (bq) {
+      var st = bq.querySelector("strong");
+      var full = st ? st.textContent.replace(/\s+/g, " ").trim() : "";
+      var m = /^Status\s+—\s+(\d{4}-\d{2}-\d{2})(?:\s*\(later\))?\s*(?:\[(\w+)\])?\s*:\s*(.*?)\.?$/.exec(full);
+      var date = m ? m[1] : "", title = m ? m[3] : full;
+      // Explicit [tag] in the markdown wins; heuristic only for legacy entries.
+      var tag = (m && m[2] && TAGS[m[2].toLowerCase()])
+        ? [m[2].toLowerCase() === "note" ? "decision" : m[2].toLowerCase(), TAGS[m[2].toLowerCase()]]
+        : classify(title);
+      var card = document.createElement("div"); card.className = "nd-log-entry";
+      var head = document.createElement("div"); head.className = "nd-log-head";
+      head.innerHTML = '<span class="nd-log-tag ' + tag[0] + '">' + tag[1] + '</span>'
+        + '<span class="nd-log-date">' + esc(date) + '</span>'
+        + '<span class="nd-log-title">' + esc(title) + '</span>';
+      card.appendChild(head);
+      var det = document.createElement("details");
+      var sum = document.createElement("summary"); sum.textContent = "details";
+      det.appendChild(sum);
+      det.appendChild(bq.cloneNode(true));
+      card.appendChild(det);
+      wrap.appendChild(card);
+    });
+    mainEl.appendChild(wrap);
   }
+  function renderSection(key) {
+    currentView = function () { renderSection(key); };
+    var id = SECTIONS[key];
+    var head = document.getElementById(id);
+    var label = head ? head.textContent.replace(/\{.*/, "").trim() : key;
+    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: label }]);
+    if (!head) { mainEl.innerHTML = introBox(key) + "<p>Section not found.</p>"; return; }
+    var wrap = document.createElement("div"); wrap.className = "nd-section-html";
+    var n = head.cloneNode(true); wrap.appendChild(n);
+    var sib = head.nextElementSibling;
+    while (sib && sib.tagName !== "H2") { wrap.appendChild(sib.cloneNode(true)); sib = sib.nextElementSibling; }
+    mainEl.innerHTML = introBox(key);
+    mainEl.appendChild(wrap);
+  }
+
+  function setView(v) {
+    Array.prototype.forEach.call(dash.querySelectorAll(".nd-nav button"), function (b) {
+      b.classList.toggle("active", b.dataset.view === v);
+    });
+    if (v === "board") renderLevel1();
+    else if (v === "concepts") renderConcepts();
+    else if (v === "log") renderLog();
+    else renderSection(v);
+  }
+  Array.prototype.forEach.call(dash.querySelectorAll(".nd-nav button"), function (b) {
+    b.addEventListener("click", function () { setView(b.dataset.view); });
+  });
+
+  // helpers
+  // Navigate on a genuine click — not when the user drags to select text.
+  function onClickNoDrag(el, fn) {
+    var x0 = 0, y0 = 0, moved = false;
+    el.addEventListener("mousedown", function (e) { x0 = e.clientX; y0 = e.clientY; moved = false; });
+    el.addEventListener("mousemove", function (e) {
+      if (Math.abs(e.clientX - x0) > 5 || Math.abs(e.clientY - y0) > 5) moved = true;
+    });
+    el.addEventListener("click", function (e) {
+      if (moved) return;
+      // don't toggle when clicking interactive children (links, <summary>, the collapse btn)
+      if (e.target.closest && e.target.closest("a, summary, button.close, .nd-detail")) return;
+      try { if (window.getSelection && String(window.getSelection()).trim().length > 0) return; } catch (er) {}
+      fn(e);
+    });
+  }
+  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+  function firstSentence(t) {
+    t = t.replace(/\s+/g, " ").trim();
+    var semi = t.indexOf(";");
+    var m = /^(.+?[.!?])(\s|$)/.exec(t);
+    var sent = m ? m[1] : t;
+    if (semi > 0 && semi < sent.length) return t.slice(0, semi).trim();
+    return sent;
+  }
+
+  renderLevel1();
 })();
 </script>
 </body>
