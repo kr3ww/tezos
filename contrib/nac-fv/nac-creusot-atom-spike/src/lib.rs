@@ -22,6 +22,8 @@
 use creusot_std::logic::Seq;
 use creusot_std::prelude::*;
 
+pub mod twin;
+
 /// Contractual copy of a state vector (no derives — spike convention).
 #[check(terminates)]
 #[ensures(result@ == v@)]

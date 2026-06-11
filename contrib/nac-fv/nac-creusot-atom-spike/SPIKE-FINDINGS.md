@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (17 files) ✔ — no admits, no `#[trusted]`. M3 probe COMPLETE at the lite model: all four ATOM theorems green (S2-full twin import and (c) independence remain).**
+**Status: Proved (34 files) ✔ — no admits, no `#[trusted]`. M3 probe complete at the lite model (all four ATOM theorems) + S2-full step 1: the M2 journal twin transplanted and re-proving in this crate.**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -84,6 +84,22 @@ guarded (underfunded/overflow ⇒ catchable, zero mutation); `sum` +
 decomposition). PM-A3: single-unit ledger — the cross-precision dust leg
 is the separately-proven NAC-VAL-3 floor; fees/refunds out of scope (PM6).
 Solver note: `@` only parses inside `pearlite! {}` in #[logic] bodies.
+
+## S2-full step 1 — twin transplant (2026-06-11, later)
+
+`src/twin.rs`: the journal spike's model portion (ModelHost two-region
+store, MichelsonJournalModel, INV-J, push_external_checkpoint,
+checkpoint/checkpoint_commit/checkpoint_revert, commit_frame,
+revert_frame, receipt machinery) transplanted **verbatim** (lines 1-920,
+crate attrs stripped) and re-proving in this crate — 17 more proof files.
+Step 2 (next): drive the crossing block's Michelson half with the twin
+(push_external_checkpoint / commit_frame / revert_frame) instead of the
+EJ mirror, threading inv_j + linked through `serve`.
+
+Solver lesson: a transplanted module gets fresh Coma hashes; a stale
+partial session (recorded ✘) can block re-search — purge the function's
+verif proof.json and re-run (with adequate `time` in why3find.json; the
+hard revert_frame subgoals need ~10-30s).
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in
