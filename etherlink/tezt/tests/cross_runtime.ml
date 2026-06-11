@@ -9167,6 +9167,88 @@ let test_zk_view_probe_blake2s =
       ~error_msg:"zk view blake2s(\"abc\"): expected %R but got %L") ;
   unit
 
+(** Extends the zk-view probe to verify_snark: a REAL gnark Groth16 wrap proof
+ *  verified end to end through the gateway view in a running sandbox — the full
+ *  TzEL verification path (Michelson `VIEW "zk"` -> gateway -> zk runtime ->
+ *  commitment-aware BN254 verification). The ~15 KB body (vk | proof | 136
+ *  public scalars, the contract's exact wire framing) also exercises
+ *  large-payload handling through the delayed inbox. A valid proof stores 0x01.
+ *
+ *  The body fixture is generated from tezosx-zk-runtime/testdata; see
+ *  zk_verify_snark_body.hex. This is the sandbox counterpart of the Rust test
+ *  `zk_view_verifies_real_groth16_proof_end_to_end`. *)
+let test_zk_view_probe_verify_snark =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag with_runtimes
+    @ ["zk"; "view"; "snark"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"TzEL: real Groth16 proof verified via the zk gateway view"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let open TezContract in
+  let client = sequencer_setup.client in
+  let source = Constant.bootstrap5 in
+  let {Setup.sc_rollup_address; sc_rollup_node; l1_contracts; sequencer; _} =
+    sequencer_setup
+  in
+  let counter = ref 1 in
+  let next () =
+    let c = !counter in
+    incr counter ;
+    c
+  in
+  let body_hex =
+    String.trim
+      (Tezt.Base.read_file
+         Base.(project_root // "etherlink/tezt/tests/zk_verify_snark_body.hex"))
+  in
+  let* probe_hex, probe_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~script_name:["mini_scenarios"; "zk_view_probe"]
+      ~init_storage_data:"0x"
+      protocol
+  in
+  Log.info "zk_view_probe (verify_snark) originated at %s" probe_kt1 ;
+  let* () =
+    call_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~dest:probe_kt1
+      ~arg_data:(sf {|Pair "verify_snark" 0x%s|} body_hex)
+      ~gas_limit:1_000_000
+      ()
+  in
+  (* A valid proof => the runtime returns the single byte 0x01. *)
+  let* storage = get_storage ~sc_rollup_node probe_hex in
+  let result = JSON.(storage |-> "bytes" |> as_string) in
+  Check.(
+    (result = "01")
+      string
+      ~error_msg:"zk view verify_snark (valid proof): expected %R but got %L") ;
+  unit
+
 (** ABI encoding of uint256(42). *)
 let abi_encoded_uint256_42 =
   "000000000000000000000000000000000000000000000000000000000000002a"
