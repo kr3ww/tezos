@@ -259,6 +259,68 @@ pub fn compute_internal_op_storage_fees(
     }
 }
 
+fn add_storage_burn_balance_updates<M: OperationStorageFees>(
+    payer: &impl TezlinkAccount,
+    success: &mut M::Success,
+) -> Result<(), ApplyOperationError> {
+    let storage_fees = M::build_storage_fees(success, |bytes| {
+        let nb_consumed_bytes = BigUint::try_from(&bytes.0).map_err(
+            |e: num_bigint::TryFromBigIntError<()>| {
+                ApplyOperationError::Transfer(TransferError::StorageFeesConversion(
+                    e.to_string(),
+                ))
+            },
+        )?;
+        let to_burn = BigUint::from(COST_PER_BYTES) * nb_consumed_bytes;
+        Ok::<StorageFee, ApplyOperationError>(StorageFee(to_burn))
+    })?;
+    M::write_balance_updates(success, storage_fees, |fee| {
+        compute_storage_balance_updates(payer.contract(), fee.into()).map_err(|e| {
+            ApplyOperationError::Transfer(TransferError::FailedToComputeBalanceUpdate(
+                e.to_string(),
+            ))
+        })
+    })?;
+    Ok(())
+}
+
+fn add_content_storage_burn_balance_updates<M: OperationStorageFees>(
+    payer: &impl TezlinkAccount,
+    content: &mut ContentResult<M>,
+) -> Result<(), ApplyOperationError> {
+    if let ContentResult::Applied(success) = content {
+        add_storage_burn_balance_updates::<M>(payer, success)?;
+    }
+    Ok(())
+}
+
+fn add_internal_meta_storage_burn_balance_updates<M: OperationStorageFees>(
+    payer: &impl TezlinkAccount,
+    meta: &mut InternalContentWithMetadata<M>,
+) -> Result<(), ApplyOperationError> {
+    add_content_storage_burn_balance_updates(payer, &mut meta.result)
+}
+
+/// Write the storage-fee `balance_updates` to a single internal
+/// operation, dispatching on its [`InternalOperationSum`] variant.
+/// See [`add_content_storage_burn_balance_updates`].
+pub fn add_internal_op_storage_burn_balance_updates(
+    payer: &impl TezlinkAccount,
+    op: &mut InternalOperationSum,
+) -> Result<(), ApplyOperationError> {
+    match op {
+        InternalOperationSum::Transfer(meta) => {
+            add_internal_meta_storage_burn_balance_updates(payer, meta)
+        }
+        InternalOperationSum::Origination(meta) => {
+            add_internal_meta_storage_burn_balance_updates(payer, meta)
+        }
+        InternalOperationSum::Event(meta) => {
+            add_internal_meta_storage_burn_balance_updates(payer, meta)
+        }
+    }
+}
+
 /// Per-`OperationKind` storage-fee structure. Each implementation
 /// describes the storage-fee components of a successful operation of
 /// that kind: which components exist (and their byte counts), the
