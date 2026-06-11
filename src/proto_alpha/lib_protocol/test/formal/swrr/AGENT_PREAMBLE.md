@@ -5,8 +5,9 @@ work inside `src/proto_alpha/lib_protocol/test/formal/swrr/`.
 
 **Read `~/.claude/skills/formal-apparatus/SKILL.md` first** for the apparatus-
 level conventions: session workflow, sub-commands, context-management,
-coverage policy. This file then covers SWRR-specific constraints. The in-repo
-template scaffold lives at `../_apparatus/` (one level up).
+coverage policy. This file then covers SWRR-specific constraints. The template
+scaffold ships with the installed skill (`~/.claude/skills/formal-apparatus/
+project-template/`; source repo `gitlab.com/nomadic-labs/private/formal-apparatus`).
 
 ## Project in one paragraph
 
@@ -27,7 +28,8 @@ LOCKED 2026-05-14). Conformance target: `Swrr_sampler` in
 Markdown docs follow the staking project's organisation:
 
 - `policy/` — normative governance (CONFORMANCE / DIVERGENCE / BENCHMARK /
-  SESSION_POLICY, PBT_STACK; verbatim copies from `../_apparatus/policy/`)
+  SESSION_POLICY, PBT_STACK; copies from the formal-apparatus repo's
+  `policy/`, the single source)
 - `findings/` — audit outputs (DIVERGENCE_FINDINGS, UNCOVERED_EDGE_CASES)
 - `report/` — external narratives (REPORT, BENCHMARKS)
 - `history/` — session log (JOURNAL)

@@ -44,7 +44,7 @@ swrr/
 │   └── test_swrr_proto_conformance.ml   # Alcotest skeleton hitting Block.alpha_context
 ├── experiments/                    # (cont. 75) QUARANTINED — reimpl screens removed
 │   └── a2_sweep/                   # only QUARANTINE.md remains; triage moved to test/swrr_proto_probe.ml
-├── policy/                         # 5 verbatim copies from ../_apparatus/policy/
+├── policy/                         # 5 copies from the formal-apparatus repo's policy/ (single source)
 │   ├── BENCHMARK_POLICY.md
 │   ├── CONFORMANCE_POLICY.md
 │   ├── DIVERGENCE_POLICY.md

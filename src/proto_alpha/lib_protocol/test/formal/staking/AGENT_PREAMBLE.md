@@ -7,8 +7,9 @@ with work inside `src/proto_alpha/lib_protocol/test/formal/staking/`.
 cross-component apparatus: session workflow, sub-commands, context-
 management, coverage policy, new-project bootstrap (`/formal-init`),
 audit framework, feedback discipline. This file then covers
-staking-specific constraints. The in-repo template scaffold lives at
-`../_apparatus/` (one level up).
+staking-specific constraints. The template scaffold ships with the
+installed skill (`~/.claude/skills/formal-apparatus/project-template/`;
+source repo `gitlab.com/nomadic-labs/private/formal-apparatus`).
 
 ## Project in one paragraph
 

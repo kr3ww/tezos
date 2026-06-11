@@ -258,8 +258,10 @@ The `AGENT_WORKFLOW.md` / `.claude/README.md` artifacts referenced by
 this section were local session files (never committed); their role —
 cross-component framing, new-component bootstrap checklist, session
 workflow, feedback discipline — is now carried by the
-**formal-apparatus skill** (`~/.claude/skills/formal-apparatus/`,
-in-repo half at `../_apparatus/`).
+**formal-apparatus skill** (`~/.claude/skills/formal-apparatus/`;
+standalone source repo `gitlab.com/nomadic-labs/private/formal-apparatus`
+— the former in-repo `../_apparatus/` half was removed once the
+standalone repo became the single source, apparatus v1.1.1).
 
 ## 4.6. Key Properties — Rocq evidence map
 
