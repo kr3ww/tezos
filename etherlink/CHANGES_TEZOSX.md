@@ -244,6 +244,23 @@
   across an `EVM -> Michelson -> EVM` round-trip — it resolves back to
   the originating EOA — rather than collapsing every originator onto a
   single `alias(null)`. (!21981)
+- The `staticcall_evm` view now applies the same originator propagation
+  on its read-only path: when invoked from a Michelson view that is
+  itself servicing an inbound cross-runtime call, it forwards that
+  call's originator (the alias carried in `X-Tezos-Source`, i.e.
+  `crac_origin`) as the nested EVM call's `X-Tezos-Source` (→
+  `tx.origin`), while keeping the immediate Michelson caller's alias as
+  `X-Tezos-Sender` (→ `msg.sender`). Previously both collapsed onto the
+  caller alias, so an `EVM -> callMichelsonView -> VIEW staticcall_evm ->
+  EVM` round-trip lost the outer EVM originator that the state-mutating
+  path already preserved. A top-level Michelson view (no inbound
+  originator) still mirrors the sender. (L2-1455)
+- The read-only `staticcall_evm` view dispatch now charges one
+  alias-lookup gas cost per distinct durable origin read it performs —
+  the immediate caller, plus the carried `crac_origin` when it differs —
+  matching the state-mutating gateway's metering. Previously these
+  read-only origin lookups were unmetered, so the view under-priced its
+  durable storage reads. (L2-1455)
 - MIR's `PUSH timestamp "..."` value parser now matches L1's
   `Script_timestamp.of_string`: a decimal-string literal larger than
   `i64::MAX` falls back to arbitrary-precision parsing instead of being
