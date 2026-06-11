@@ -665,6 +665,7 @@ pub fn byte_vec(x: u64) -> Vec<u8> {
           ==> (^w).mj.failed@[i] == w.mj.failed@[i])]
 #[ensures((^w).mj.next_receipt_seq@ >= w.mj.next_receipt_seq@)]
 #[ensures(match result { Outcome::Aborted => false, _ => true })]
+#[ensures(emit_free(p, fuel@) ==> result == pure_outcome(p, fuel@))]
 pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable
@@ -862,4 +863,85 @@ pub fn theorem_atom1_twin_catch_restores(
             Outcome::Aborted
         }
     }
+}
+
+/// (c)-step-1 — outcome determinism. The outcome of `serve_t` on the
+/// EmitMich-free fragment is a pure function of (program, fuel) alone:
+/// no journal/store state influences control flow. (EmitMich excluded:
+/// its MAX guard reads `next_receipt_seq` — covered when the lockstep
+/// lemma lands, M3b.)
+#[logic]
+#[variant(fuel)]
+pub fn pure_outcome(p: &ProgT, fuel: Int) -> Outcome {
+    if fuel <= 0 {
+        Outcome::Reverted
+    } else {
+        match p {
+            ProgT::Done => Outcome::Applied,
+            ProgT::FailWith => Outcome::Reverted,
+            ProgT::WriteMich(_, k) => pure_outcome(k, fuel - 1),
+            ProgT::EmitMich(k) => pure_outcome(k, fuel - 1),
+            ProgT::Crac(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_outcome(k, fuel - 1),
+                Outcome::Reverted => {
+                    if *catch { pure_outcome(k, fuel - 1) } else { Outcome::Reverted }
+                }
+                Outcome::Aborted => Outcome::Aborted,
+            },
+            ProgT::CracProd(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_outcome(k, fuel - 1),
+                Outcome::Reverted => {
+                    if *catch { pure_outcome(k, fuel - 1) } else { Outcome::Reverted }
+                }
+                Outcome::Aborted => Outcome::Aborted,
+            },
+        }
+    }
+}
+
+/// No-emission fragment within `fuel` steps: the MAX guard never fires,
+/// so outcome equals the pure function. Fuel-indexed (ProgT trees have no
+/// structural well-founded order in Creusot), mirroring `serve_t`'s
+/// consumption exactly: body and continuation each get fuel-1.
+#[logic]
+#[variant(fuel)]
+pub fn emit_free(p: &ProgT, fuel: Int) -> bool {
+    if fuel <= 0 {
+        true
+    } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => true,
+            ProgT::WriteMich(_, k) => emit_free(k, fuel - 1),
+            ProgT::EmitMich(_) => false,
+            ProgT::Crac(body, _, k) => emit_free(body, fuel - 1) && emit_free(k, fuel - 1),
+            ProgT::CracProd(body, _, k) => emit_free(body, fuel - 1) && emit_free(k, fuel - 1),
+        }
+    }
+}
+
+/// **ATOM-5 — outcome independence (c, step 1).** On the emission-free
+/// fragment, `serve_t`'s OUTCOME is a pure function of (program, fuel)
+/// alone: control flow never reads journal or store state. Two arbitrary
+/// worlds — e.g. one where a caught CRAC failure just happened and one
+/// where it never ran — drive the same program to the same outcome.
+/// (EmitMich excluded: its u64::MAX guard reads `next_receipt_seq`;
+/// unreachable in practice, A4. State-effect independence = M3b.)
+#[check(terminates)]
+#[requires(inv_j(w1.mj) && linked(w1.mj, w1.host))]
+#[requires(root1@ < w1.host.user@.len() && w1.host.user@[root1@] != None)]
+#[requires(inv_j(w2.mj) && linked(w2.mj, w2.host))]
+#[requires(root2@ < w2.host.user@.len() && w2.host.user@[root2@] != None)]
+#[requires(emit_free(p, fuel@))]
+#[ensures(result.0 == result.1)]
+pub fn theorem_atom5_outcome_independent(
+    w1: &mut WorldT,
+    w2: &mut WorldT,
+    p: &ProgT,
+    root1: usize,
+    root2: usize,
+    fuel: u64,
+) -> (Outcome, Outcome) {
+    let r1 = serve_t(w1, p, root1, fuel);
+    let r2 = serve_t(w2, p, root2, fuel);
+    (r1, r2)
 }

@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (37 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE: `theorem_atom1_twin_catch_restores` is green on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + PJ1-PJ11.**
+**Status: Proved (40 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5 ((c) step 1: outcome independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -105,7 +105,8 @@ The journal MACHINERY is verbatim (audited); the CALL PROTOCOL in
    write in prod's window would NOT be restored (`michelson_journal.rs:
    433-434` early return). None exists on current master (verified) — but
    this is a code-discipline invariant the theorem ASSUMES by
-   construction, not verifies. Candidate lint/assumption.
+   construction, not verifies. **Named A14 in the spec § 7 (2026-06-12,
+   later)**, with the candidate lint recorded there.
 2. **Callee layer not composed — CLOSED 2026-06-12 (later):** the new
    `ProgT::CracProd` arm composes prod's two-layer discipline — callee
    `checkpoint(host, root)` paired with `checkpoint_commit`/
@@ -122,6 +123,36 @@ The journal MACHINERY is verbatim (audited); the CALL PROTOCOL in
    total contracts, not by the composition theorem.
 5. Conservation ("nothing deletes") is a within-frame-protocol invariant;
    prod has out-of-protocol consumers (`drain_reentrant_crac_ops`).
+
+## ATOM-5 — outcome independence, (c) step 1 (2026-06-12, later)
+
+`theorem_atom5_outcome_independent` (Proved, first-shot, 40 ✔): on the
+emission-free fragment, `serve_t`'s OUTCOME is a pure function of
+(program, fuel) — control flow never reads journal or store state. Two
+arbitrary worlds (one right after a caught CRAC failure, one where the
+crossing never ran) drive the same program to the same outcome.
+
+Shape: a `#[logic]` `pure_outcome(p, fuel)` mirroring `serve_t`'s
+branching, a determinism ensures on `serve_t` itself
+(`emit_free(p, fuel@) ==> result == pure_outcome(p, fuel@)`), and the
+two-run wrapper theorem. EmitMich is excluded (`emit_free`): its
+`u64::MAX` guard reads `next_receipt_seq` — the one state-dependent
+branch (unreachable in practice, A4).
+
+Solver lessons:
+- ADTs have NO structural `WellFounded` in Creusot — `#[variant(p)]` on a
+  `Box` cons-tree is rejected. Fuel-index the recursive logic predicate
+  instead, mirroring the loop's fuel consumption EXACTLY (body and
+  continuation each get fuel-1), so the induction hypotheses line up.
+- A determinism clause on the loop itself is the only place it can live:
+  a wrapper cannot derive result-equality from a frame-discipline
+  contract; the clause discharges by IH at every return point when the
+  pure function mirrors the branching one-to-one.
+
+Remaining for (c): state-effect independence (final stores + pending
+receipts equal up to receipt-seq offsets — `next_receipt_seq` is monotone
+across reverts by design, so seq tags DO differ after a caught failure;
+the lockstep two-run lemma is M3b).
 
 ## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
 
