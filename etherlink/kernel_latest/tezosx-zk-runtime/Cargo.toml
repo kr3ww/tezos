@@ -28,6 +28,8 @@ sha2.workspace = true
 blake2s_simd.workspace = true
 
 [dev-dependencies]
+# In-memory StorageV1 host for the A' accumulator tests.
+tezos-evm-runtime.workspace = true
 
 [features]
 testing = ["tezosx-interfaces/testing"]

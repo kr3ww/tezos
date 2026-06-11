@@ -43,13 +43,15 @@
 //! (multi-MB) exceeds the inbox cap, so it cannot be exercised until DAL
 //! transport exists.
 
+pub mod accumulator;
 pub mod groth16_bn254;
+pub mod merkle;
 
 use http::StatusCode;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
     AliasInfo, CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
-    X_TEZOS_GAS_CONSUMED,
+    X_TEZOS_GAS_CONSUMED, X_TEZOS_SENDER,
 };
 use tezosx_journal::TezosXJournal;
 
@@ -59,6 +61,9 @@ pub const ZK_RUNTIME_HOST: &str = "zk";
 pub const VERIFY_SNARK_PATH: &str = "/verify_snark";
 pub const VERIFY_STARK_PATH: &str = "/verify_stark";
 pub const BLAKE2S_PATH: &str = "/blake2s";
+/// A' accumulator: append leaves (state-mutating) / query a historical root.
+pub const TREE_APPEND_PATH: &str = "/tree_append";
+pub const TREE_KNOWN_ROOT_PATH: &str = "/tree_known_root";
 
 /// BLAKE2S personalization is at most 8 bytes (BLAKE2 spec).
 pub const BLAKE2S_PERSONAL_MAX: usize = 8;
@@ -68,6 +73,10 @@ pub const BLAKE2S_PERSONAL_MAX: usize = 8;
 pub const VERIFY_SNARK_MILLIGAS: u64 = 2_000_000;
 /// Placeholder gas for one personalized BLAKE2S-256.
 pub const BLAKE2S_MILLIGAS: u64 = 50_000;
+/// Placeholder gas for an A' append (≈ DEPTH·n_leaves hashes + storage).
+pub const TREE_APPEND_MILLIGAS: u64 = 500_000;
+/// Placeholder gas for an A' known-root query.
+pub const TREE_KNOWN_ROOT_MILLIGAS: u64 = 50_000;
 
 /// Stateless zero-knowledge / hashing runtime.
 #[derive(Default, Clone, Copy)]
@@ -175,6 +184,61 @@ fn handle_blake2s(body: &[u8]) -> Result<Vec<u8>, TezosXRuntimeError> {
     Ok(params.hash(data).as_bytes().to_vec())
 }
 
+/// The owning contract, from the gateway-injected `X-Tezos-Sender` header.
+fn caller_bytes(request: &http::Request<Vec<u8>>) -> Result<Vec<u8>, TezosXRuntimeError> {
+    request
+        .headers()
+        .get(X_TEZOS_SENDER)
+        .map(|v| v.as_bytes().to_vec())
+        .ok_or_else(|| TezosXRuntimeError::BadRequest("missing X-Tezos-Sender".into()))
+}
+
+/// `tree_append` (A'): `tag(lp) ‖ n:u32 ‖ leaf(32)*n` → `root(32) ‖ count(u64 BE)`.
+fn handle_tree_append<H: StorageV1>(
+    host: &mut H,
+    request: &http::Request<Vec<u8>>,
+) -> Result<Vec<u8>, TezosXRuntimeError> {
+    let caller = caller_bytes(request)?;
+    let mut cur = BodyCursor::new(request.body());
+    let tag = cur.take_lp()?.to_vec();
+    let n = cur.take_u32()?;
+    let mut leaves = Vec::with_capacity(n);
+    for _ in 0..n {
+        let mut leaf = [0u8; 32];
+        leaf.copy_from_slice(cur.take(32)?);
+        leaves.push(leaf);
+    }
+    if !cur.is_empty() {
+        return Err(TezosXRuntimeError::BadRequest(
+            "trailing bytes after tree_append".into(),
+        ));
+    }
+    let (root, count) = accumulator::append(host, &caller, &tag, &leaves)?;
+    let mut out = Vec::with_capacity(40);
+    out.extend_from_slice(&root);
+    out.extend_from_slice(&count.to_be_bytes());
+    Ok(out)
+}
+
+/// `tree_known_root` (A'): `tag(lp) ‖ root(32)` → `0x01` if known else `0x00`.
+fn handle_tree_known_root<H: StorageV1>(
+    host: &mut H,
+    request: &http::Request<Vec<u8>>,
+) -> Result<Vec<u8>, TezosXRuntimeError> {
+    let caller = caller_bytes(request)?;
+    let mut cur = BodyCursor::new(request.body());
+    let tag = cur.take_lp()?.to_vec();
+    let mut root = [0u8; 32];
+    root.copy_from_slice(cur.take(32)?);
+    if !cur.is_empty() {
+        return Err(TezosXRuntimeError::BadRequest(
+            "trailing bytes after tree_known_root".into(),
+        ));
+    }
+    let known = accumulator::is_known_root(host, &caller, &tag, &root)?;
+    Ok(vec![u8::from(known)])
+}
+
 /// Dispatch a request to its endpoint, producing the full HTTP response.
 fn handle(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     match request.uri().path() {
@@ -234,14 +298,23 @@ impl RuntimeInterface for ZkRuntime {
     fn serve<Host>(
         &self,
         _registry: &impl Registry,
-        _host: &mut Host,
+        host: &mut Host,
         _journal: &mut TezosXJournal,
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
         Host: StorageV1,
     {
-        handle(&request)
+        // The A' accumulator endpoints need durable storage; the rest are pure.
+        match request.uri().path() {
+            TREE_APPEND_PATH => {
+                build_response(handle_tree_append(host, &request), TREE_APPEND_MILLIGAS)
+            }
+            TREE_KNOWN_ROOT_PATH => {
+                build_response(handle_tree_known_root(host, &request), TREE_KNOWN_ROOT_MILLIGAS)
+            }
+            _ => handle(&request),
+        }
     }
 
     fn host(&self) -> &'static str {

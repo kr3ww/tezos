@@ -3762,6 +3762,7 @@ dependencies = [
  "hex",
  "http",
  "sha2 0.10.9",
+ "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezosx-interfaces",
  "tezosx-journal",
