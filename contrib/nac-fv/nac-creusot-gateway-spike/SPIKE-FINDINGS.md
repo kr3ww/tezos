@@ -93,3 +93,20 @@ fact a per-function proof cannot reach.
 - Quantifying a NAC-VIEW theorem over all `Scheme`/`Selector` (a
   `#[logic]` lemma with a `forall`) is cleaner than an executable witness
   and discharges instantly on the finite enum domain.
+
+## 2026-06-11 — fidelity-audit correction (ordering claim)
+
+**The "STATICCALL rejected before any charge" gloss was WRONG for the
+`call`(POST) arm**: at both the pin and current master (`0766a884b0`),
+`charge` + 2×`charge_payload` run BEFORE the `is_static` check (pin
+:724-728 vs :784; HEAD :1085 vs :1144). True for `transfer` and
+`callMichelson`. No proven theorem is falsified (they state the guard
+*decision*; NAC-VIEW-1's no-journal-write claim holds) — but the
+"zero footprint" gloss is wrong in the GAS dimension, and the proposed
+AV1 "guard-first" lint is already violated by that arm. Ledger row added;
+spec NAC-VIEW reworded.
+
+**Master drift (post-pin)**: `classify_and_charge_crac_response` gained an
+`X-Tezos-Storage-Cost` branch that turns a **2xx into a block Abort**
+(L2-1340 area; HEAD :221-271) — a NEW Abort producer the NAC-CLASS review
+never saw. Flagged to the spec (I-12 adjudication list).

@@ -78,3 +78,11 @@ leak/Target claim. Marked pending (Tezos side only).
 - This is a *separate* spike rather than an extension of
   `nac-creusot-journal-spike` to avoid re-touching every frame contract
   there; the two share the watermark-stack discipline.
+
+## 2026-06-11 — fidelity-audit ledger addition
+
+PW5: the spike requires `checkpoints.len() > 0` where prod uses
+`depths.pop().unwrap_or(0)` — the same silent-fallback family the journal
+spike modeled TOTALLY (H-0189 wipe). Inconsistent treatment, now
+documented; modeling it totally is queued. Master also added a
+`CreateAlias` entry + revert arm (consistent with the G8 section).

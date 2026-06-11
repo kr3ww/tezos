@@ -159,3 +159,9 @@ origination internals drain), NAC-GAS-2, NAC-ALIAS.
 - Multiple `impl` blocks for one type land in separate
   `impl_<Type>_<k>/` verif directories.
 - `Vec::is_empty` has no terminates contract — use `len() == 0`.
+
+## 2026-06-11 — fidelity-audit ledger addition
+
+PJ10: `checkpoint_revert` carries `requires checkpoint_index < snapshots.len()`;
+prod is total (out-of-range would still pop the TOP snapshot and store_move
+it). Unreachable at the single prod call site; narrowing now documented.

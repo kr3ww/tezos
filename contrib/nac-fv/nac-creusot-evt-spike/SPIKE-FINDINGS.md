@@ -30,3 +30,11 @@ What stays review-grounded (NOT proved here): the per-receipt discipline
 - Known traps re-hit: no derives (DeepModel/ambiguity), `len() > 0` not
   `is_empty()`, don't reference a moved value in `proof_assert!` (use the
   seq element).
+
+## 2026-06-11 — fidelity-audit ledger addition
+
+PE2 sharpened: two release-mode prod paths fall OUTSIDE the model:
+(i) if target's first op is not a Transfer (or batch empty), prod silently
+performs NO merge (debug_assert only); (ii) internals of non-Transfer
+receipts in `other` are dropped by the flat_map, not merged. The theorem
+covers the Transfer/Transfer path build_crac_receipt guarantees.

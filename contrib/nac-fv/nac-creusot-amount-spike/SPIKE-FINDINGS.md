@@ -92,3 +92,9 @@ divergence class (ii) of NAC-RCPT-VAL is now machine-checked as a
 corollary of the floor chain. Classes (i)/(iii)/(iv) still need one master
 read each. First-shot green; the Euclidean link needed only two one-hop
 `proof_assert!`s.
+
+## 2026-06-11 — fidelity-audit ledger addition
+
+P6: `pow10_exec` narrows `decimals` to {6,18} via `requires`; prod
+`U256::exp10` is total. Benign (matches all call sites), now documented.
+Line-cite refresh: headers.rs sites moved +17 on master (content unchanged).
