@@ -130,6 +130,14 @@ module type T = sig
        and type Dal.shard = Tezos_crypto_dal.Cryptobox.Verifier.shard
        and type Dal.shard_proof =
         Tezos_crypto_dal.Cryptobox.Verifier.shard_proof
+       and type Dal_zodal.parameters = Tezos_crypto_zodal.Cryptobox.parameters
+       and type Dal_zodal.commitment = Tezos_crypto_zodal.Cryptobox.commitment
+       and type Dal_zodal.col_root = Tezos_crypto_zodal.Cryptobox.col_root
+       and type Dal_zodal.proof_digest =
+        Tezos_crypto_zodal.Cryptobox.proof_digest
+       and type Dal_zodal.publication_commitment =
+        Tezos_crypto_zodal.Cryptobox.publication_commitment
+       and type Dal_zodal.page_proof = Tezos_crypto_zodal.Cryptobox.page_proof
        and type Bounded.Non_negative_int32.t =
         Tezos_base.Bounded.Non_negative_int32.t
        and type Wasm_2_0_0.version = Tezos_scoru_wasm.Wasm_pvm_state.version
@@ -1727,6 +1735,15 @@ struct
       with
       | Error _e -> Error `Decoding_error
       | Ok b -> Ok b
+  end
+
+  (* Post-quantum (ZODA) DAL verifier seam, additive alongside the KZG [Dal]
+     above (which is untouched). The protocol does not use this yet; it is wired
+     in so the DAL can be migrated onto ZODA in later milestones. The exposed
+     [dal_zodal.mli] surface restricts [Cryptobox] to its verifier-side API
+     (commitment split, publication-commitment structural check, page proofs). *)
+  module Dal_zodal = struct
+    include Tezos_crypto_zodal.Cryptobox
   end
 
   module Skip_list = Skip_list

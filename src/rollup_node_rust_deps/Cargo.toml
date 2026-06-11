@@ -24,6 +24,9 @@ path = "../rustzcash_deps"
 [dependencies.rust_igd_next]
 path = "../rust_deps/rust_igd_next"
 
+[dependencies.rust_starkdal]
+path = "../rust_deps/rust_starkdal"
+
 [dependencies.rust_tezos_context]
 path = "../rust_deps/rust_tezos_context"
 
