@@ -1,0 +1,808 @@
+{ parameter
+    (or (pair %unshield
+           (bytes %proof)
+           (pair (bytes %tree_roots)
+                 (pair (list %leaves (list bytes))
+                       (pair (list %output_preimage bytes) (list %enc_notes bytes)))))
+        (or (pair %transfer
+               (bytes %proof)
+               (pair (bytes %tree_roots)
+                     (pair (list %leaves (list bytes))
+                           (pair (list %output_preimage bytes) (list %enc_notes bytes)))))
+            (pair %shield
+               (bytes %proof)
+               (pair (bytes %tree_roots)
+                     (pair (list %leaves (list bytes))
+                           (pair (list %output_preimage bytes) (list %enc_notes bytes))))))) ;
+  storage
+    (pair (address %gateway)
+          (pair (bytes %vk)
+                (pair (bytes %circuit_root)
+                      (pair (bytes %program_hash)
+                            (pair (bytes %auth_domain)
+                                  (pair (list %leaf_circuit_root nat)
+                                        (pair (list %internal_roots (list nat)) (big_map %nullifiers bytes unit)))))))) ;
+  code { LAMBDA
+           (pair (or address (map bytes bytes)) bytes)
+           bytes
+           { UNPAIR ;
+             IF_LEFT
+               { SWAP ;
+                 PUSH bytes 0x00000000 ;
+                 CONCAT ;
+                 PUSH string "blake2s" ;
+                 PAIR ;
+                 VIEW "zk" bytes ;
+                 IF_NONE { PUSH string "TzEL: blake2s view unavailable" ; FAILWITH } {} }
+               { SWAP ;
+                 GET ;
+                 IF_NONE { PUSH string "BLAKE2S table: unknown preimage" ; FAILWITH } {} } } ;
+         LAMBDA
+           (pair nat bytes)
+           bytes
+           { UNPAIR ;
+             DUP 2 ;
+             SIZE ;
+             DUP 2 ;
+             DUP 2 ;
+             COMPARE ;
+             GE ;
+             IF { DROP 2 }
+                { SWAP ;
+                  SUB ;
+                  ABS ;
+                  SWAP ;
+                  PAIR ;
+                  LEFT bytes ;
+                  LOOP_LEFT
+                    { UNPAIR ;
+                      DUP 2 ;
+                      INT ;
+                      EQ ;
+                      IF { SWAP ; DROP ; RIGHT (pair bytes nat) }
+                         { PUSH int 1 ;
+                           DIG 2 ;
+                           SUB ;
+                           ABS ;
+                           SWAP ;
+                           PUSH bytes 0x00 ;
+                           CONCAT ;
+                           PAIR ;
+                           LEFT bytes } } } } ;
+         LAMBDA
+           bytes
+           bytes
+           { DUP ;
+             SIZE ;
+             PUSH bytes 0x ;
+             PAIR ;
+             LEFT bytes ;
+             LOOP_LEFT
+               { UNPAIR ;
+                 DUP 2 ;
+                 INT ;
+                 EQ ;
+                 IF { SWAP ; DROP ; RIGHT (pair bytes nat) }
+                    { PUSH int 1 ;
+                      DIG 2 ;
+                      SUB ;
+                      ABS ;
+                      DUP ;
+                      DUP 4 ;
+                      PUSH nat 1 ;
+                      DIG 3 ;
+                      SLICE ;
+                      IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                      DIG 2 ;
+                      CONCAT ;
+                      PAIR ;
+                      LEFT bytes } } ;
+             SWAP ;
+             DROP } ;
+         LAMBDA
+           (pair (lambda (pair nat bytes) bytes) (pair (lambda bytes bytes) (list nat)))
+           bytes
+           { UNPAIR 3 ;
+             PUSH bytes 0x ;
+             DIG 3 ;
+             ITER { BYTES ;
+                    PUSH nat 4 ;
+                    PAIR ;
+                    DUP 3 ;
+                    SWAP ;
+                    EXEC ;
+                    DUP 4 ;
+                    SWAP ;
+                    EXEC ;
+                    SWAP ;
+                    CONCAT } ;
+             DUG 2 ;
+             DROP 2 } ;
+         DUP 3 ;
+         APPLY ;
+         DUP 2 ;
+         APPLY ;
+         LAMBDA
+           (pair (lambda bytes bytes)
+                 (pair (lambda (pair (or address (map bytes bytes)) bytes) bytes)
+                       (pair (or address (map bytes bytes)) bytes)))
+           (list nat)
+           { UNPAIR 3 ;
+             DIG 2 ;
+             DUP 3 ;
+             SWAP ;
+             EXEC ;
+             PUSH int 7 ;
+             PUSH (list nat) {} ;
+             PAIR ;
+             LEFT (list nat) ;
+             LOOP_LEFT
+               { UNPAIR ;
+                 DUP 2 ;
+                 LT ;
+                 IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                    { PUSH nat 4 ;
+                      DUP 3 ;
+                      ABS ;
+                      MUL ;
+                      DUP 4 ;
+                      PUSH nat 4 ;
+                      DIG 2 ;
+                      SLICE ;
+                      IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                      DUP 5 ;
+                      SWAP ;
+                      EXEC ;
+                      NAT ;
+                      PUSH int 1 ;
+                      DIG 3 ;
+                      SUB ;
+                      DIG 2 ;
+                      PUSH nat 2147483647 ;
+                      DIG 3 ;
+                      EDIV ;
+                      IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                      CONS ;
+                      PAIR ;
+                      LEFT (list nat) } } ;
+             DUG 3 ;
+             DROP 3 } ;
+         DUP 3 ;
+         APPLY ;
+         DUP 5 ;
+         APPLY ;
+         PUSH bytes 0x ;
+         PUSH bytes 0x00000020 ;
+         PUSH bytes 0x01 ;
+         PUSH nat 4 ;
+         LAMBDA
+           (pair (lambda (pair (or address (map bytes bytes)) bytes) (list nat))
+                 (pair (lambda (list nat) bytes)
+                       (pair (lambda (pair nat bytes) bytes)
+                             (pair (lambda bytes bytes)
+                                   (pair (lambda (pair (or address (map bytes bytes)) bytes) bytes)
+                                         (pair bytes
+                                               (pair bytes
+                                                     (pair bytes
+                                                           (pair (pair address
+                                                                       (pair bytes
+                                                                             (pair bytes
+                                                                                   (pair bytes (pair bytes (pair (list nat) (pair (list (list nat)) (big_map bytes unit))))))))
+                                                                 (pair bytes (pair bytes (list (list bytes)))))))))))))
+           unit
+           { UNPAIR 9 ;
+             DIG 8 ;
+             UNPAIR 4 ;
+             DUP ;
+             CAR ;
+             LEFT (map bytes bytes) ;
+             DUP 4 ;
+             PUSH nat 32 ;
+             PUSH nat 0 ;
+             SLICE ;
+             IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+             DUP 3 ;
+             GET 5 ;
+             DUP 2 ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "TzEL: wrong circuit" ; FAILWITH } {} ;
+             DIG 5 ;
+             MAP { PUSH bytes 0x ;
+                   SWAP ;
+                   ITER { SWAP ;
+                          DUP 2 ;
+                          PUSH nat 24 ;
+                          PUSH nat 0 ;
+                          SLICE ;
+                          IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                          NAT ;
+                          DUP 3 ;
+                          PUSH nat 1 ;
+                          PUSH nat 24 ;
+                          SLICE ;
+                          IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                          NAT ;
+                          PUSH nat 128 ;
+                          COMPARE ;
+                          GT ;
+                          SWAP ;
+                          INT ;
+                          EQ ;
+                          AND ;
+                          IF { DUP 2 ;
+                               PUSH nat 4 ;
+                               PUSH nat 28 ;
+                               SLICE ;
+                               IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                               DUP 12 ;
+                               SWAP ;
+                               EXEC ;
+                               DIG 2 ;
+                               PUSH nat 4 ;
+                               PUSH nat 24 ;
+                               SLICE ;
+                               IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                               DUP 12 ;
+                               SWAP ;
+                               EXEC ;
+                               CONCAT }
+                             { PUSH nat 0 ;
+                               PUSH bytes 0x ;
+                               PAIR ;
+                               LEFT bytes ;
+                               LOOP_LEFT
+                                 { UNPAIR ;
+                                   PUSH nat 8 ;
+                                   DUP 3 ;
+                                   COMPARE ;
+                                   EQ ;
+                                   IF { SWAP ; DROP ; RIGHT (pair bytes nat) }
+                                      { DUP 4 ;
+                                        PUSH nat 4 ;
+                                        DUP ;
+                                        DUP 5 ;
+                                        MUL ;
+                                        SLICE ;
+                                        IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                                        NAT ;
+                                        DUP 3 ;
+                                        INT ;
+                                        EQ ;
+                                        IF { PUSH nat 2147483648 ; OR } {} ;
+                                        BYTES ;
+                                        PUSH nat 4 ;
+                                        PAIR ;
+                                        DUP 13 ;
+                                        SWAP ;
+                                        EXEC ;
+                                        DUP 14 ;
+                                        SWAP ;
+                                        EXEC ;
+                                        PUSH nat 1 ;
+                                        DIG 3 ;
+                                        ADD ;
+                                        SWAP ;
+                                        DIG 2 ;
+                                        CONCAT ;
+                                        PAIR ;
+                                        LEFT bytes } } ;
+                               DIG 2 ;
+                               DROP } ;
+                          SWAP ;
+                          CONCAT } ;
+                   DUP 3 ;
+                   PAIR ;
+                   DUP 11 ;
+                   SWAP ;
+                   EXEC ;
+                   DUP 10 ;
+                   SWAP ;
+                   EXEC ;
+                   NAT ;
+                   PUSH bytes 0x00000000000000000000000000000001 ;
+                   PUSH bytes 0x08000000000000110000000000000000 ;
+                   CONCAT ;
+                   NAT ;
+                   SWAP ;
+                   EDIV ;
+                   IF_NONE { PUSH string "MOD by 0" ; FAILWITH } { CDR } ;
+                   PUSH int 27 ;
+                   PUSH (list nat) {} ;
+                   PAIR ;
+                   LEFT (list nat) ;
+                   LOOP_LEFT
+                     { UNPAIR ;
+                       DUP 2 ;
+                       LT ;
+                       IF { SWAP ; DROP ; RIGHT (pair (list nat) int) }
+                          { DUP 2 ;
+                            ABS ;
+                            PUSH nat 511 ;
+                            PUSH nat 9 ;
+                            DIG 2 ;
+                            MUL ;
+                            DUP 5 ;
+                            LSR ;
+                            AND ;
+                            PUSH int 1 ;
+                            DIG 3 ;
+                            SUB ;
+                            DUG 2 ;
+                            CONS ;
+                            PAIR ;
+                            LEFT (list nat) } } ;
+                   SWAP ;
+                   DROP ;
+                   DUP 8 ;
+                   SWAP ;
+                   EXEC ;
+                   DUP 3 ;
+                   PAIR ;
+                   DUP 7 ;
+                   SWAP ;
+                   EXEC ;
+                   DUP 4 ;
+                   GET 11 ;
+                   PAIR } ;
+             DIG 9 ;
+             DROP ;
+             DIG 9 ;
+             DROP ;
+             DUP 4 ;
+             GET 13 ;
+             ITER { DUP 4 ;
+                    PAIR 3 ;
+                    LAMBDA_REC
+                      (pair (lambda (pair (or (address %gateway) (map %table bytes bytes)) bytes) (list nat))
+                            (pair (lambda (list nat) bytes)
+                                  (pair (or (address %gateway) (map %table bytes bytes))
+                                        (pair (list nat) (list (pair (list %root nat) (list %ov nat)))))))
+                      (list (pair (list %root nat) (list %ov nat)))
+                      { UNPAIR 3 ;
+                        DIG 3 ;
+                        DUP 2 ;
+                        APPLY ;
+                        DUP 3 ;
+                        APPLY ;
+                        DUG 3 ;
+                        DIG 2 ;
+                        UNPAIR 3 ;
+                        DIG 2 ;
+                        IF_CONS
+                          { SWAP ;
+                            IF_CONS
+                              { DUP ;
+                                CDR ;
+                                DUP 8 ;
+                                SWAP ;
+                                EXEC ;
+                                SWAP ;
+                                CAR ;
+                                DUP 8 ;
+                                SWAP ;
+                                EXEC ;
+                                CONCAT ;
+                                DUP 3 ;
+                                CDR ;
+                                DUP 8 ;
+                                SWAP ;
+                                EXEC ;
+                                DIG 3 ;
+                                CAR ;
+                                DIG 7 ;
+                                SWAP ;
+                                EXEC ;
+                                CONCAT ;
+                                CONCAT ;
+                                DUP 3 ;
+                                PAIR ;
+                                DIG 4 ;
+                                SWAP ;
+                                EXEC ;
+                                SWAP ;
+                                DUP 4 ;
+                                DIG 3 ;
+                                PAIR 3 ;
+                                DIG 3 ;
+                                SWAP ;
+                                EXEC ;
+                                SWAP ;
+                                DIG 2 ;
+                                PAIR ;
+                                CONS }
+                              { PUSH string "TzEL: mv level not a power of two" ; FAILWITH } }
+                          { DROP 5 ; NIL (pair (list nat) (list nat)) } } ;
+                    DUP 8 ;
+                    APPLY ;
+                    DUP 9 ;
+                    APPLY ;
+                    SWAP ;
+                    EXEC } ;
+             IF_CONS
+               { SWAP ;
+                 IF_CONS
+                   { PUSH string "TzEL: mv tree did not reduce to a single root" ; FAILWITH }
+                   { CDR } }
+               { PUSH string "TzEL: mv tree did not reduce to a single root" ; FAILWITH } ;
+             DIG 7 ;
+             SWAP ;
+             EXEC ;
+             SWAP ;
+             CONCAT ;
+             SWAP ;
+             PAIR ;
+             DIG 4 ;
+             SWAP ;
+             EXEC ;
+             DUP 6 ;
+             SWAP ;
+             ITER { BYTES ;
+                    PUSH nat 32 ;
+                    PAIR ;
+                    DUP 6 ;
+                    SWAP ;
+                    EXEC ;
+                    DUP 8 ;
+                    CONCAT ;
+                    SWAP ;
+                    CONCAT } ;
+             PUSH nat 0 ;
+             DUP 7 ;
+             PAIR ;
+             LEFT bytes ;
+             LOOP_LEFT
+               { UNPAIR ;
+                 PUSH nat 128 ;
+                 DUP 3 ;
+                 COMPARE ;
+                 EQ ;
+                 IF { SWAP ; DROP ; RIGHT (pair bytes nat) }
+                    { DUP 6 ;
+                      PUSH nat 1 ;
+                      DUP 4 ;
+                      SLICE ;
+                      IF_NONE { PUSH string "SLICE" ; FAILWITH } {} ;
+                      PUSH nat 32 ;
+                      PAIR ;
+                      DUP 8 ;
+                      SWAP ;
+                      EXEC ;
+                      PUSH nat 1 ;
+                      DIG 3 ;
+                      ADD ;
+                      SWAP ;
+                      DUP 10 ;
+                      CONCAT ;
+                      DIG 2 ;
+                      CONCAT ;
+                      PAIR ;
+                      LEFT bytes } } ;
+             DIG 4 ;
+             DROP ;
+             DIG 4 ;
+             DROP ;
+             DIG 4 ;
+             DROP ;
+             DIG 4 ;
+             DROP ;
+             PAIR ;
+             DUP 2 ;
+             CAR ;
+             SWAP ;
+             UNPAIR ;
+             CONCAT ;
+             PUSH bytes 0x00000088 ;
+             CONCAT ;
+             DIG 3 ;
+             PUSH bytes 0x00000184 ;
+             CONCAT ;
+             CONCAT ;
+             DIG 2 ;
+             GET 3 ;
+             PUSH bytes 0x000025d0 ;
+             CONCAT ;
+             CONCAT ;
+             PUSH string "verify_snark" ;
+             PAIR ;
+             VIEW "zk" bytes ;
+             IF_NONE
+               { PUSH string "TzEL: verify_snark view unavailable" ; FAILWITH }
+               { COMPARE ;
+                 EQ ;
+                 IF {} { PUSH string "TzEL: proof rejected" ; FAILWITH } } ;
+             UNIT } ;
+         DIG 5 ;
+         APPLY ;
+         DIG 5 ;
+         APPLY ;
+         DIG 6 ;
+         APPLY ;
+         DIG 5 ;
+         APPLY ;
+         DIG 5 ;
+         APPLY ;
+         DUP 5 ;
+         APPLY ;
+         DIG 3 ;
+         APPLY ;
+         DUP 3 ;
+         APPLY ;
+         LAMBDA
+           (pair (list bytes) nat)
+           bytes
+           { UNPAIR ;
+             NONE bytes ;
+             PUSH nat 0 ;
+             PAIR ;
+             SWAP ;
+             ITER { SWAP ;
+                    UNPAIR ;
+                    DUP 4 ;
+                    DUP 2 ;
+                    COMPARE ;
+                    EQ ;
+                    IF { SWAP ; DROP ; SWAP ; SOME ; PUSH nat 1 ; DIG 2 ; ADD }
+                       { DIG 2 ; DROP ; SWAP ; PUSH nat 1 ; DIG 2 ; ADD } ;
+                    PAIR } ;
+             SWAP ;
+             DROP ;
+             CDR ;
+             IF_NONE { PUSH string "TzEL: output_preimage too short" ; FAILWITH } {} } ;
+         LAMBDA
+           (pair (lambda (pair (list bytes) nat) bytes)
+                 (pair (pair address
+                             (pair bytes
+                                   (pair bytes
+                                         (pair bytes (pair bytes (pair (list nat) (pair (list (list nat)) (big_map bytes unit))))))))
+                       (list bytes)))
+           unit
+           { UNPAIR ;
+             SWAP ;
+             UNPAIR ;
+             DUP ;
+             GET 7 ;
+             PUSH nat 2 ;
+             DUP 4 ;
+             PAIR ;
+             DUP 5 ;
+             SWAP ;
+             EXEC ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "TzEL: wrong program_hash" ; FAILWITH } {} ;
+             GET 9 ;
+             PUSH nat 3 ;
+             DIG 2 ;
+             PAIR ;
+             DIG 2 ;
+             SWAP ;
+             EXEC ;
+             COMPARE ;
+             NEQ ;
+             IF { PUSH string "TzEL: wrong auth_domain" ; FAILWITH } {} ;
+             UNIT } ;
+         DUP 2 ;
+         APPLY ;
+         LAMBDA
+           (pair bytes
+                 (pair bytes
+                       (pair (pair address
+                                   (pair bytes
+                                         (pair bytes
+                                               (pair bytes (pair bytes (pair (list nat) (pair (list (list nat)) (big_map bytes unit))))))))
+                             bytes)))
+           unit
+           { UNPAIR 3 ;
+             DIG 2 ;
+             UNPAIR ;
+             CAR ;
+             SWAP ;
+             DIG 2 ;
+             CONCAT ;
+             PUSH string "tree_known_root" ;
+             PAIR ;
+             VIEW "zk" bytes ;
+             IF_NONE
+               { PUSH string "TzEL: tree_known_root view unavailable (A' not deployed)" ;
+                 FAILWITH }
+               { COMPARE ;
+                 EQ ;
+                 IF {} { PUSH string "TzEL: unknown membership root" ; FAILWITH } } ;
+             UNIT } ;
+         DIG 6 ;
+         APPLY ;
+         DIG 5 ;
+         APPLY ;
+         LAMBDA
+           (pair (pair address
+                       (pair bytes
+                             (pair bytes
+                                   (pair bytes (pair bytes (pair (list nat) (pair (list (list nat)) (big_map bytes unit))))))))
+                 (list bytes))
+           (pair address
+                 (pair bytes
+                       (pair bytes
+                             (pair bytes (pair bytes (pair (list nat) (pair (list (list nat)) (big_map bytes unit))))))))
+           { UNPAIR ;
+             PUSH nat 7 ;
+             DUP 3 ;
+             SIZE ;
+             SUB ;
+             ABS ;
+             SWAP ;
+             PUSH nat 0 ;
+             PAIR ;
+             DIG 2 ;
+             ITER { SWAP ;
+                    UNPAIR ;
+                    DUP 4 ;
+                    DUP 2 ;
+                    COMPARE ;
+                    LT ;
+                    PUSH nat 5 ;
+                    DUP 3 ;
+                    COMPARE ;
+                    GE ;
+                    AND ;
+                    IF { DUP 2 ;
+                         GET 14 ;
+                         DUP 4 ;
+                         MEM ;
+                         IF { PUSH string "TzEL: double spend" ; FAILWITH }
+                            { SWAP ; DUP ; GET 14 ; UNIT ; SOME ; DIG 4 ; UPDATE ; UPDATE 14 } ;
+                         PUSH nat 1 ;
+                         DIG 2 ;
+                         ADD }
+                       { DIG 2 ; DROP ; SWAP ; PUSH nat 1 ; DIG 2 ; ADD } ;
+                    PAIR } ;
+             SWAP ;
+             DROP ;
+             CDR } ;
+         LAMBDA
+           (pair (list bytes) (list bytes))
+           operation
+           { EMIT %tzel_notes (pair (list bytes) (list bytes)) } ;
+         DIG 7 ;
+         UNPAIR ;
+         IF_LEFT
+           { DUP ;
+             GET 5 ;
+             DUP 2 ;
+             GET 3 ;
+             DUP 3 ;
+             CAR ;
+             DUP 5 ;
+             PAIR 4 ;
+             DIG 8 ;
+             SWAP ;
+             EXEC ;
+             DROP ;
+             DUP ;
+             GET 7 ;
+             DUP 3 ;
+             PAIR ;
+             DIG 6 ;
+             SWAP ;
+             EXEC ;
+             DROP ;
+             DIG 6 ;
+             DUP 2 ;
+             GET 7 ;
+             PAIR ;
+             DIG 6 ;
+             SWAP ;
+             EXEC ;
+             DUP 3 ;
+             PAIR ;
+             DIG 5 ;
+             SWAP ;
+             EXEC ;
+             DROP ;
+             DUP ;
+             GET 7 ;
+             DIG 2 ;
+             PAIR ;
+             DIG 3 ;
+             SWAP ;
+             EXEC ;
+             NIL operation ;
+             DUP 3 ;
+             GET 8 ;
+             DIG 3 ;
+             GET 7 ;
+             PAIR ;
+             DIG 3 ;
+             SWAP ;
+             EXEC }
+           { IF_LEFT
+               { DUP ;
+                 GET 5 ;
+                 DUP 2 ;
+                 GET 3 ;
+                 DUP 3 ;
+                 CAR ;
+                 DUP 5 ;
+                 PAIR 4 ;
+                 DIG 8 ;
+                 SWAP ;
+                 EXEC ;
+                 DROP ;
+                 DUP ;
+                 GET 7 ;
+                 DUP 3 ;
+                 PAIR ;
+                 DIG 6 ;
+                 SWAP ;
+                 EXEC ;
+                 DROP ;
+                 DIG 6 ;
+                 DUP 2 ;
+                 GET 7 ;
+                 PAIR ;
+                 DIG 6 ;
+                 SWAP ;
+                 EXEC ;
+                 DUP 3 ;
+                 PAIR ;
+                 DIG 5 ;
+                 SWAP ;
+                 EXEC ;
+                 DROP ;
+                 DUP ;
+                 GET 7 ;
+                 DIG 2 ;
+                 PAIR ;
+                 DIG 3 ;
+                 SWAP ;
+                 EXEC ;
+                 NIL operation ;
+                 DUP 3 ;
+                 GET 8 ;
+                 DIG 3 ;
+                 GET 7 ;
+                 PAIR ;
+                 DIG 3 ;
+                 SWAP ;
+                 EXEC }
+               { DIG 3 ;
+                 DROP ;
+                 DIG 3 ;
+                 DROP ;
+                 DIG 4 ;
+                 DROP ;
+                 DIG 5 ;
+                 DROP ;
+                 DUP ;
+                 GET 5 ;
+                 DUP 2 ;
+                 GET 3 ;
+                 DUP 3 ;
+                 CAR ;
+                 DUP 5 ;
+                 PAIR 4 ;
+                 DIG 5 ;
+                 SWAP ;
+                 EXEC ;
+                 DROP ;
+                 DUP ;
+                 GET 7 ;
+                 DUP 3 ;
+                 PAIR ;
+                 DIG 4 ;
+                 SWAP ;
+                 EXEC ;
+                 DROP ;
+                 SWAP ;
+                 NIL operation ;
+                 DUP 3 ;
+                 GET 8 ;
+                 DIG 3 ;
+                 GET 7 ;
+                 PAIR ;
+                 DIG 3 ;
+                 SWAP ;
+                 EXEC } } ;
+         CONS ;
+         PAIR } }
+

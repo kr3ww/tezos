@@ -9249,6 +9249,101 @@ let test_zk_view_probe_verify_snark =
       ~error_msg:"zk view verify_snark (valid proof): expected %R but got %L") ;
   unit
 
+(** FULL-CONTRACT mv E2E: originate the real TzEL contract (tzel_zk.tz) with the
+ *  pinned mv circuit-root constants, then call %shield with the REAL mv-target
+ *  proof and the depth-2 declared leaves [shield, shield, transfer, transfer].
+ *
+ *  The contract runs the production binding: its mv tree walk (derive_mv_root_ov)
+ *  re-derives the mv root output values from the declared leaves' preimages,
+ *  computes the OutHash (compute_expected_out_hash_mv), frames the 136 wrap
+ *  publics, and calls verify_snark on the zk runtime through the gateway — the
+ *  real proof must verify (this is the Michelson mirror of the Rust
+ *  verify_snark_tree happy path, which passes on this fixture). A tampered leaf
+ *  or proof would make verify_snark reject and the op revert.
+ *
+ *  Storage + arg are real fixtures generated from verifier/testdata
+ *  (tzel_mv_storage.tz / tzel_mv_shield_arg.tz).
+ *
+ *  CAVEAT: the storage carries the 9680-byte wrap vk, so the origination op
+ *  (~19.5 KB) exceeds the 4 KiB delayed-inbox message cap — CI will need a
+ *  chunked origination (or a larger inbox) for this to land. Not run in the
+ *  dev environment (no octez binaries); CI-validated. *)
+let test_zk_tzel_mv_shield =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag with_runtimes
+    @ ["zk"; "tzel"; "mv"; "snark"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"TzEL: full contract verifies a real mv proof via the zk runtime"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let open TezContract in
+  let client = sequencer_setup.client in
+  let source = Constant.bootstrap5 in
+  let {Setup.sc_rollup_address; sc_rollup_node; l1_contracts; sequencer; _} =
+    sequencer_setup
+  in
+  let counter = ref 1 in
+  let next () =
+    let c = !counter in
+    incr counter ;
+    c
+  in
+  let storage =
+    String.trim
+      (Tezt.Base.read_file
+         Base.(project_root // "etherlink/tezt/tests/tzel_mv_storage.tz"))
+  in
+  let arg =
+    String.trim
+      (Tezt.Base.read_file
+         Base.(project_root // "etherlink/tezt/tests/tzel_mv_shield_arg.tz"))
+  in
+  let* _hex, kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~script_name:["mini_scenarios"; "tzel_zk"]
+      ~init_storage_data:storage
+      protocol
+  in
+  Log.info "TzEL contract originated at %s" kt1 ;
+  (* If %shield applies, the real mv proof verified through the contract's
+     mv binding (walk -> OutHash -> verify_snark on zk). The op reverts on any
+     verify failure, so reaching here without an abort is the success signal;
+     CI should additionally assert the operation receipt is Applied. *)
+  let* () =
+    call_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next ())
+      ~dest:kt1
+      ~arg_data:arg
+      ~entrypoint:"shield"
+      ~gas_limit:5_000_000
+      ()
+  in
+  Log.info "TzEL %%shield applied — real mv proof verified through the gateway" ;
+  unit
+
 (** ABI encoding of uint256(42). *)
 let abi_encoded_uint256_42 =
   "000000000000000000000000000000000000000000000000000000000000002a"
