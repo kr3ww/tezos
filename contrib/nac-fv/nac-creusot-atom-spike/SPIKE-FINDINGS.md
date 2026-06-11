@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (34 files) ✔ — no admits, no `#[trusted]`. M3 probe complete at the lite model (all four ATOM theorems) + S2-full step 1: the M2 journal twin transplanted and re-proving in this crate.**
+**Status: Proved (37 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE: the dispatch loop `serve_t` runs the REAL M2 journal twin and `theorem_atom1_twin_catch_restores` is green on it.**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -84,6 +84,34 @@ guarded (underfunded/overflow ⇒ catchable, zero mutation); `sum` +
 decomposition). PM-A3: single-unit ledger — the cross-precision dust leg
 is the separately-proven NAC-VAL-3 floor; fees/refunds out of scope (PM6).
 Solver note: `@` only parses inside `pearlite! {}` in #[logic] bodies.
+
+## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
+
+`serve_t` + `theorem_atom1_twin_catch_restores` (Proved): the crossing
+block is prod's frame protocol verbatim — `push_external_checkpoint` +
+`checkpoint(host, root)` (the A7 single-root snapshot) at open, matched
+`commit_frame`/`revert_frame` at close — over the **real recopied**
+`michelson_journal.rs` machinery. The theorem: for ANY callee program,
+journal/store state and fuel, a caught failing crossing restores the
+world subtree byte-for-byte, the caller's pending receipts exactly, and
+failed receipts are immune. Emission exhaustion is a catchable failure
+(prod's checked_add semantics).
+
+Solver lessons (hard-won):
+- ensures clauses are 0-INDEXED in Why3 goal names ("ensures #7" = the
+  8th attribute); `why3find prove -s` + the session XML locates failing
+  leaves exactly — stop guessing from proof.json positions.
+- Never put in an ensures what the callees' contracts don't expose: the
+  twin's `checkpoint` has no host.snaps length clause (it exists in
+  `snap_copy` but contracts are opaque at call sites) — a gratuitous
+  `snaps.len() >=` clause was undischargeable at every path through a
+  checkpoint. Clause-bisection (drop a block, re-run) isolates this in
+  two runs.
+- A first-hit-latch bound like `next_seq + fuel <= MAX` is FALSE when an
+  arm spends fuel twice (body + continuation); model exhaustion as a
+  guarded catchable failure instead (prod's checked_add).
+- The bundled why3find needs the creusot package symlinked into
+  `_opam/lib/why3find/packages` to run outside cargo.
 
 ## S2-full step 1 — twin transplant (2026-06-11, later)
 

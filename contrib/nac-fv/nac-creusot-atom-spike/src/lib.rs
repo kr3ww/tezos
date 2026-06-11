@@ -594,3 +594,198 @@ pub fn theorem_atom3_supply_conserved(w: &mut World, p: &Prog, fuel: u64) -> Out
 pub fn theorem_atom4_no_user_abort(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     serve(w, p, fuel)
 }
+
+// ===========================================================================
+// S2-full step 2 — the dispatch loop driven by the REAL M2 journal twin
+// (twin::MichelsonJournalModel + twin::ModelHost): push_external_checkpoint
+// / checkpoint(host, root) at the crossing open, commit_frame /
+// revert_frame at the close — prod's frame protocol, the recopied logic.
+// ===========================================================================
+use crate::twin::{inv_j, linked, opt_view, MichelsonJournalModel, ModelHost};
+
+/// Twin-driven world: the Michelson half is the real M2 journal twin.
+pub struct WorldT {
+    pub mj: MichelsonJournalModel,
+    pub host: ModelHost,
+}
+
+/// Twin-side op alphabet (Michelson half; the EVM/ledger halves are the
+/// lite model's, already covered — ledger note PM-S2F).
+pub enum ProgT {
+    Done,
+    WriteMich(u64, Box<ProgT>),
+    EmitMich(Box<ProgT>),
+    FailWith,
+    Crac(Box<ProgT>, bool, Box<ProgT>),
+}
+
+/// One-byte payload (audited stand-in; payload content is opaque).
+#[check(terminates)]
+#[ensures(result@.len() == 1)]
+pub fn byte_vec(x: u64) -> Vec<u8> {
+    let mut v: Vec<u8> = Vec::new();
+    v.push(x as u8);
+    v
+}
+
+/// The twin-driven dispatch loop. The crossing block is prod's frame
+/// protocol verbatim: `push_external_checkpoint` + `checkpoint(host,
+/// root)` (the A7 single-root snapshot) at open; matched
+/// `commit_frame`/`revert_frame` at close.
+#[check(terminates)]
+#[variant(fuel@)]
+#[requires(inv_j(w.mj) && linked(w.mj, w.host))]
+#[requires(root@ < w.host.user@.len())]
+#[requires(w.host.user@[root@] != None)]
+#[ensures(inv_j((^w).mj) && linked((^w).mj, (^w).host))]
+#[ensures((^w).mj.external_checkpoints@.len() == w.mj.external_checkpoints@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < w.mj.external_checkpoints@.len()
+          ==> (^w).mj.external_checkpoints@[i] == w.mj.external_checkpoints@[i])]
+#[ensures((^w).mj.snapshots@.len() >= w.mj.snapshots@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < w.mj.snapshots@.len()
+          ==> (^w).mj.snapshots@[i] == w.mj.snapshots@[i])]
+#[ensures((^w).host.user@.len() == w.host.user@.len())]
+#[ensures((^w).host.user@[root@] != None)]
+#[ensures(forall<i: Int> 0 <= i && i < w.mj.snapshots@.len()
+          ==> (^w).host.snaps@[i] == w.host.snaps@[i])]
+#[ensures((^w).mj.pending@.len() >= w.mj.pending@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < w.mj.pending@.len()
+          ==> (^w).mj.pending@[i] == w.mj.pending@[i])]
+#[ensures((^w).mj.failed@.len() >= w.mj.failed@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < w.mj.failed@.len()
+          ==> (^w).mj.failed@[i] == w.mj.failed@[i])]
+#[ensures((^w).mj.next_receipt_seq@ >= w.mj.next_receipt_seq@)]
+#[ensures(match result { Outcome::Aborted => false, _ => true })]
+pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
+    if fuel == 0 {
+        return Outcome::Reverted; // budget-refused: catchable
+    }
+    match p {
+        ProgT::Done => Outcome::Applied,
+        ProgT::FailWith => Outcome::Reverted,
+        ProgT::WriteMich(x, k) => {
+            let v = byte_vec(*x);
+            w.host.user_write(root, v);
+            serve_t(w, k, root, fuel - 1)
+        }
+        ProgT::EmitMich(k) => {
+            // checked-add semantics (prod claim_receipt_seq): exhaustion is
+            // a catchable failure, never a panic.
+            if w.mj.next_receipt_seq == u64::MAX {
+                return Outcome::Reverted;
+            }
+            w.mj.push_pending_crac_receipt();
+            serve_t(w, k, root, fuel - 1)
+        }
+        ProgT::Crac(body, catch, k) => {
+            let s0 = snapshot!(w.mj.snapshots@);
+            let h0 = snapshot!(w.host.snaps@);
+            let p0 = snapshot!(w.mj.pending@);
+            let f0 = snapshot!(w.mj.failed@);
+            // prod frame protocol (US-1/J-COMPOSE pattern):
+            w.mj.push_external_checkpoint();
+            let _slot = w.mj.checkpoint(&mut w.host, root);
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .snapshot_watermark@ == s0.len());
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .receipt_count@ == p0.len());
+            proof_assert!(w.mj.snapshots@[s0.len()].from == root);
+            proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                          ==> w.host.snaps@[i] == h0[i]);
+            let r = serve_t(w, body, root, fuel - 1);
+            proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                          ==> w.host.snaps@[i] == h0[i]);
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .snapshot_watermark@ == s0.len());
+            proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
+                          .receipt_count@ == p0.len());
+            match r {
+                Outcome::Applied => {
+                    w.mj.commit_frame(&mut w.host);
+                    proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                                  ==> w.host.snaps@[i] == h0[i]);
+                    proof_assert!(w.host.user@[root@] != None);
+                    proof_assert!(forall<i: Int> 0 <= i && i < p0.len()
+                                  ==> w.mj.pending@[i] == p0[i]);
+                    proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
+                                  ==> w.mj.failed@[i] == f0[i]);
+                    serve_t(w, k, root, fuel - 1)
+                }
+                Outcome::Reverted => {
+                    proof_assert!(w.mj.snapshots@[s0.len()].from == root);
+                    proof_assert!(w.mj.external_checkpoints@.len() > 0);
+                    proof_assert!(opt_view(w.host.snaps@[s0.len()]) != None);
+                    proof_assert!(w.mj.snapshots@.len() > s0.len());
+                    w.mj.revert_frame(&mut w.host);
+                    proof_assert!(forall<i: Int> 0 <= i && i < s0.len()
+                                  ==> w.host.snaps@[i] == h0[i]);
+                    proof_assert!(w.host.user@[root@] != None);
+                    proof_assert!(w.mj.pending@.len() == p0.len());
+                    proof_assert!(forall<i: Int> 0 <= i && i < p0.len()
+                                  ==> w.mj.pending@[i] == p0[i]);
+                    proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
+                                  ==> w.mj.failed@[i] == f0[i]);
+                    if *catch {
+                        serve_t(w, k, root, fuel - 1)
+                    } else {
+                        Outcome::Reverted
+                    }
+                }
+                Outcome::Aborted => {
+                    proof_assert!(false);
+                    Outcome::Aborted
+                }
+            }
+        }
+    }
+}
+
+/// **ATOM-1 on the REAL twin (S2-full)** — a caught failing crossing,
+/// driven by the recopied `michelson_journal.rs` frame machinery,
+/// restores the world subtree byte-for-byte and the caller's pending
+/// receipts exactly; failed receipts are immune. For ANY callee program,
+/// any journal/store state, any fuel.
+#[check(terminates)]
+#[requires(inv_j(w.mj) && linked(w.mj, w.host))]
+#[requires(root@ < w.host.user@.len())]
+#[requires(w.host.user@[root@] != None)]
+#[ensures(inv_j((^w).mj) && linked((^w).mj, (^w).host))]
+#[ensures(match result {
+    Outcome::Reverted =>
+        opt_view((^w).host.user@[root@]) == opt_view(w.host.user@[root@])
+        && (^w).mj.pending@ == w.mj.pending@
+        && (^w).mj.failed@.len() >= w.mj.failed@.len()
+        && (forall<i: Int> 0 <= i && i < w.mj.failed@.len()
+            ==> (^w).mj.failed@[i] == w.mj.failed@[i]),
+    Outcome::Applied => true,
+    Outcome::Aborted => false,
+})]
+#[ensures((^w).mj.external_checkpoints@.len() == w.mj.external_checkpoints@.len())]
+pub fn theorem_atom1_twin_catch_restores(
+    w: &mut WorldT,
+    body: &ProgT,
+    root: usize,
+    fuel: u64,
+) -> Outcome {
+    let sv = snapshot!(opt_view(w.host.user@[root@]));
+    let sp = snapshot!(w.mj.pending@);
+    w.mj.push_external_checkpoint();
+    let _slot = w.mj.checkpoint(&mut w.host, root);
+    let r = serve_t(w, body, root, fuel);
+    match r {
+        Outcome::Applied => {
+            w.mj.commit_frame(&mut w.host);
+            Outcome::Applied
+        }
+        Outcome::Reverted => {
+            w.mj.revert_frame(&mut w.host);
+            proof_assert!(opt_view(w.host.user@[root@]) == *sv);
+            proof_assert!(w.mj.pending@.ext_eq(*sp));
+            Outcome::Reverted
+        }
+        Outcome::Aborted => {
+            proof_assert!(false);
+            Outcome::Aborted
+        }
+    }
+}
