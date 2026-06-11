@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (9 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + ATOM-1(a)-lite done.**
+**Status: Proved (10 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + S0b + ATOM-1(a)+(b)-lite done.**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -21,6 +21,19 @@ pre-existing checkpoint of both journals live and untouched, depths
 restored — I-6 by construction), and **`theorem_atom1_catch_restores`**:
 for ANY callee program and any fuel, a caught failing crossing restores
 both runtimes' views exactly. GO at the go/no-go gate.
+
+## S0b — receipts (2026-06-11, later)
+
+`MichReceipts` (pending/backtracked/failed) + `migrate_pending` mirror the
+M2 twin's NAC-J3 receipt clauses (`pending' = pending[..rc]`,
+`backtracked' = backtracked ++ pending[rc..]` IN ORDER, `failed' = failed`).
+Every crossing block marks pending at entry and migrates on revert.
+`theorem_atom1_catch_restores` now also proves the **(b) clauses**: on a
+caught failing crossing, the caller's pending receipts are restored
+exactly, the failed subtree's receipts are migrated (never vanished),
+failed is immune. PM-S0b: receipts mirror the twin's *clauses* rather than
+importing the twin's types (full import = S2-full, with the multiset-
+exactness of the migrated tags).
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in

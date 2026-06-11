@@ -149,10 +149,20 @@ pub fn theorem_ej_commit_composes(ej: &mut EvmJournalModel, x: u64, y: u64) {
 // reference model; the M2 journal twin swap is step S0b.
 // ===========================================================================
 
-/// The model world: one journal per runtime.
+/// Michelson-side receipt buckets (S0b — mirrors the M2 twin's
+/// `MichelsonJournal` receipt clauses: NAC-J3's `pending' = pending[..rc]`,
+/// `backtracked' = backtracked ++ pending[rc..]`, `failed' = failed`).
+pub struct MichReceipts {
+    pub pending: Vec<u64>,
+    pub backtracked: Vec<u64>,
+    pub failed: Vec<u64>,
+}
+
+/// The model world: one journal per runtime + the receipt buckets.
 pub struct World {
     pub evm: EvmJournalModel,
     pub mich: EvmJournalModel,
+    pub rcpt: MichReceipts,
 }
 
 pub enum Outcome {
@@ -168,9 +178,58 @@ pub enum Prog {
     Done,
     WriteEvm(u64, Box<Prog>),
     WriteMich(u64, Box<Prog>),
+    /// Emit a Michelson receipt (a sub-operation record) — S0b.
+    EmitMich(u64, Box<Prog>),
     Fail,
     CracToMich(Box<Prog>, bool, Box<Prog>),
     CracToEvm(Box<Prog>, Box<Prog>),
+}
+
+/// Receipt migration on frame revert — the NAC-J3 receipt clauses at the
+/// lite model: pending truncated to the mark, the drained tail appended to
+/// backtracked IN ORDER (never vanished), failed untouched.
+#[check(terminates)]
+#[requires(mark@ <= (*r).pending@.len())]
+#[ensures((^r).pending@.len() == mark@)]
+#[ensures(forall<j: Int> 0 <= j && j < mark@
+          ==> (^r).pending@[j] == (*r).pending@[j])]
+#[ensures((^r).backtracked@.len()
+          == (*r).backtracked@.len() + ((*r).pending@.len() - mark@))]
+#[ensures(forall<j: Int> 0 <= j && j < (*r).backtracked@.len()
+          ==> (^r).backtracked@[j] == (*r).backtracked@[j])]
+#[ensures(forall<j: Int> 0 <= j && j < (*r).pending@.len() - mark@
+          ==> (^r).backtracked@[(*r).backtracked@.len() + j]
+              == (*r).pending@[mark@ + j])]
+#[ensures((^r).failed@ == (*r).failed@)]
+pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
+    let p0 = snapshot!(r.pending@);
+    let b0 = snapshot!(r.backtracked@);
+    let mut i: usize = mark;
+    #[invariant(mark@ <= i@ && i@ <= p0.len())]
+    #[invariant(r.pending@ == *p0)]
+    #[invariant(r.backtracked@.len() == b0.len() + (i@ - mark@))]
+    #[invariant(forall<j: Int> 0 <= j && j < b0.len()
+                ==> r.backtracked@[j] == b0[j])]
+    #[invariant(forall<j: Int> 0 <= j && j < i@ - mark@
+                ==> r.backtracked@[b0.len() + j] == p0[mark@ + j])]
+    #[variant(p0.len() - i@)]
+    while i < r.pending.len() {
+        let x = r.pending[i];
+        r.backtracked.push(x);
+        i += 1;
+    }
+    #[invariant(mark@ <= r.pending@.len())]
+    #[invariant(forall<j: Int> 0 <= j && j < r.pending@.len()
+                ==> r.pending@[j] == p0[j])]
+    #[invariant(r.backtracked@.len() == b0.len() + (p0.len() - mark@))]
+    #[invariant(forall<j: Int> 0 <= j && j < b0.len()
+                ==> r.backtracked@[j] == b0[j])]
+    #[invariant(forall<j: Int> 0 <= j && j < p0.len() - mark@
+                ==> r.backtracked@[b0.len() + j] == p0[mark@ + j])]
+    #[variant(r.pending@.len())]
+    while r.pending.len() > mark {
+        r.pending.pop();
+    }
 }
 
 /// The dispatch loop with the gateway crossing block (checkpoint pair;
@@ -186,6 +245,13 @@ pub enum Prog {
           ==> (^w).evm.stack@[c] == (*w).evm.stack@[c])]
 #[ensures(forall<c: Int> 0 <= c && c < (*w).mich.stack@.len()
           ==> (^w).mich.stack@[c] == (*w).mich.stack@[c])]
+#[ensures((^w).rcpt.pending@.len() >= (*w).rcpt.pending@.len())]
+#[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.pending@.len()
+          ==> (^w).rcpt.pending@[j] == (*w).rcpt.pending@[j])]
+#[ensures((^w).rcpt.backtracked@.len() >= (*w).rcpt.backtracked@.len())]
+#[ensures(forall<j: Int> 0 <= j && j < (*w).rcpt.backtracked@.len()
+          ==> (^w).rcpt.backtracked@[j] == (*w).rcpt.backtracked@[j])]
+#[ensures((^w).rcpt.failed@ == (*w).rcpt.failed@)]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -201,9 +267,14 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
             write(&mut w.mich, *x);
             serve(w, k, fuel - 1)
         }
+        Prog::EmitMich(x, k) => {
+            w.rcpt.pending.push(*x);
+            serve(w, k, fuel - 1)
+        }
         Prog::CracToMich(body, catch, k) => {
             let cp_e = checkpoint(&mut w.evm);
             let cp_m = checkpoint(&mut w.mich);
+            let mark = w.rcpt.pending.len();
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
@@ -214,6 +285,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                 Outcome::Reverted => {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
+                    migrate_pending(&mut w.rcpt, mark);
                     if *catch {
                         serve(w, k, fuel - 1) // caller keeps its own work
                     } else {
@@ -225,6 +297,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         Prog::CracToEvm(body, k) => {
             let cp_e = checkpoint(&mut w.evm);
             let cp_m = checkpoint(&mut w.mich);
+            let mark = w.rcpt.pending.len();
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
@@ -235,6 +308,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                 Outcome::Reverted => {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
+                    migrate_pending(&mut w.rcpt, mark);
                     Outcome::Reverted // Michelson group: no catch
                 }
             }
@@ -250,7 +324,11 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
 #[ensures(match result {
     Outcome::Reverted =>
         (^w).evm.state@ == (*w).evm.state@
-        && (^w).mich.state@ == (*w).mich.state@,
+        && (^w).mich.state@ == (*w).mich.state@
+        // ATOM-1(b)-lite — the receipt clauses of NAC-J3:
+        && (^w).rcpt.pending@ == (*w).rcpt.pending@          // own receipts drained
+        && (^w).rcpt.backtracked@.len() >= (*w).rcpt.backtracked@.len() // migrated, never vanished
+        && (^w).rcpt.failed@ == (*w).rcpt.failed@,           // failed immune to revert
     Outcome::Applied => true,
 })]
 #[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
@@ -258,8 +336,10 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
 pub fn theorem_atom1_catch_restores(w: &mut World, body: &Prog, fuel: u64) -> Outcome {
     let se = snapshot!(w.evm.state@);
     let sm = snapshot!(w.mich.state@);
+    let sp = snapshot!(w.rcpt.pending@);
     let cp_e = checkpoint(&mut w.evm);
     let cp_m = checkpoint(&mut w.mich);
+    let mark = w.rcpt.pending.len();
     let r = serve(w, body, fuel);
     match r {
         Outcome::Applied => {
@@ -270,7 +350,9 @@ pub fn theorem_atom1_catch_restores(w: &mut World, body: &Prog, fuel: u64) -> Ou
         Outcome::Reverted => {
             revert(&mut w.evm, cp_e);
             revert(&mut w.mich, cp_m);
+            migrate_pending(&mut w.rcpt, mark);
             proof_assert!(w.evm.state@ == *se && w.mich.state@ == *sm);
+            proof_assert!(w.rcpt.pending@.ext_eq(*sp));
             Outcome::Reverted
         }
     }
