@@ -778,6 +778,47 @@ where
     Host: StorageV1,
 {
     let target_host = request.uri().host().map(str::to_string);
+
+    // Stateless service runtimes (e.g. `zk`) have no accounts: skip alias
+    // resolution entirely and forward the caller's raw addresses. The service
+    // ignores the sender/source headers; gas stays in Tezos milligas
+    // (identity, no conversion). This keeps a pure-compute runtime reachable
+    // through the gateway without dragging it into the account/alias model.
+    if target_host.as_deref().is_some_and(is_stateless_service_host) {
+        let sender = ctx.sender();
+        let source = AddressHash::from(ctx.source());
+        let amount_mutez: u64 = ctx
+            .amount()
+            .try_into()
+            .map_err(|_| TransferError::GatewayError("Negative amount".into()))?;
+        let block_number_u32 = ctx
+            .level()
+            .to_u32()
+            .ok_or_else(|| TransferError::GatewayError("Block number out of range".into()))?;
+        let timestamp_u64 = ctx
+            .now()
+            .to_i64()
+            .ok_or_else(|| TransferError::GatewayError("Timestamp out of range".into()))
+            .and_then(|t| {
+                u64::try_from(t)
+                    .map_err(|_| TransferError::GatewayError("Negative timestamp".into()))
+            })?;
+        // Identity: the service reports and is budgeted in Tezos milligas.
+        let gas_limit = ctx.gas().milligas().ok_or(OutOfGas)? as u64;
+        let crac_id_str = ctx.journal().crac_id().to_string();
+        inject_context_headers_raw(
+            request.headers_mut(),
+            &sender.to_base58_check(),
+            &source.to_base58_check(),
+            amount_mutez,
+            gas_limit,
+            timestamp_u64,
+            block_number_u32,
+            &crac_id_str,
+        )?;
+        return Ok(request);
+    }
+
     let target_runtime = target_host
         .as_deref()
         .and_then(RuntimeId::from_host)
@@ -1368,18 +1409,23 @@ fn classify_and_charge_crac_response(
     }
 }
 
+/// Hosts of stateless "service" runtimes — pure compute/hashing runtimes that
+/// have no accounts, no aliases, and report gas directly in Tezos milligas
+/// (e.g. the `zk` verification runtime: verify_snark / blake2s). They are
+/// reached through the gateway by hostname like any runtime, but skip the
+/// alias-resolution and gas-conversion machinery that assumes the target owns
+/// accounts.
+fn is_stateless_service_host(host: &str) -> bool {
+    host == "zk"
+}
+
 /// Extract the gas consumed from an HTTP response's `X-Tezos-Gas-Consumed`
 /// header and convert it from the target runtime's units to Tezos milligas.
 fn extract_gas_consumed(
     response: &http::Response<Vec<u8>>,
     target_host: Option<&str>,
 ) -> Result<u64, TransferError> {
-    let target_runtime = target_host.and_then(RuntimeId::from_host).ok_or_else(|| {
-        TransferError::GatewayError(
-            "http_call: unknown or missing target runtime in URL host".into(),
-        )
-    })?;
-    let consumed_in_target_units = response
+    let consumed = response
         .headers()
         .get(X_TEZOS_GAS_CONSUMED)
         .and_then(|v| v.to_str().ok())
@@ -1390,13 +1436,18 @@ fn extract_gas_consumed(
                     .into(),
             )
         })?;
-    convert_gas(target_runtime, RuntimeId::Tezos, consumed_in_target_units).ok_or_else(
-        || {
-            TransferError::GatewayError(
-                "http_call: gas consumed overflows Tezos milligas".into(),
-            )
-        },
-    )
+    // Stateless service runtimes report gas already in Tezos milligas.
+    if target_host.is_some_and(is_stateless_service_host) {
+        return Ok(consumed);
+    }
+    let target_runtime = target_host.and_then(RuntimeId::from_host).ok_or_else(|| {
+        TransferError::GatewayError(
+            "http_call: unknown or missing target runtime in URL host".into(),
+        )
+    })?;
+    convert_gas(target_runtime, RuntimeId::Tezos, consumed).ok_or_else(|| {
+        TransferError::GatewayError("http_call: gas consumed overflows Tezos milligas".into())
+    })
 }
 
 pub(crate) fn get_enshrined_contract_entrypoint(
@@ -1589,6 +1640,56 @@ mod tests {
             serve_calls[0].headers().get(X_TEZOS_AMOUNT).unwrap(),
             "0.0005"
         );
+    }
+
+    /// A `%call` to the stateless `zk` runtime is dispatched through the
+    /// gateway WITHOUT alias resolution: the gateway routes by hostname,
+    /// forwards the caller's RAW address (not an alias), and treats the
+    /// reported gas as Tezos milligas (identity). This is the full
+    /// Michelson→gateway→zk path; the actual proof verification is covered by
+    /// the `tezosx-zk-runtime` tests and `RegistryImpl` routing.
+    #[test]
+    fn test_dispatch_crac_call_to_zk_skips_alias_resolution() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        // tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb as AddressHash.
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+
+        let body = b"verify_snark request body".to_vec();
+        let request = http::Request::builder()
+            .method(http::Method::POST)
+            .uri("http://zk/verify_snark")
+            .body(body.clone())
+            .unwrap();
+
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
+        let result = dispatch_crac_call(&mut ctx, request);
+        assert!(result.is_ok(), "zk dispatch failed: {result:?}");
+
+        // The stateless branch must NOT resolve any alias.
+        assert!(
+            registry.ensure_alias_calls.borrow().is_empty(),
+            "zk is stateless: no alias should be materialized"
+        );
+
+        let serve_calls = registry.serve_calls.borrow();
+        assert_eq!(serve_calls.len(), 1);
+        assert_eq!(serve_calls[0].uri().to_string(), "http://zk/verify_snark");
+        assert_eq!(serve_calls[0].body(), &body);
+        // Raw caller address forwarded (a tz1 implicit account), NOT the mock
+        // alias that ensure_alias would have returned.
+        let sender = serve_calls[0].headers().get(X_TEZOS_SENDER).unwrap();
+        assert!(
+            sender.to_str().unwrap().starts_with("tz1"),
+            "expected raw implicit address, got {sender:?}"
+        );
+        assert_ne!(sender, "KT1_mock_alias");
     }
 
     #[test]
