@@ -103,3 +103,7 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
    honest Merkle openings is rejected by the fold checks), page openings
    (verbatim data, tamper- and wrong-row-rejection across page sizes), and a
    **fuzz** test feeding malformed inputs to the verifiers (no panic).
+7. **cargo-fuzz harness** (`zoda/fuzz/`) — a coverage-guided (libFuzzer + ASan)
+   target over the verify boundary, for deeper exploration than the in-crate
+   fuzz test. Standalone crate (own `[workspace]`); not part of the consensus
+   build. See `zoda/fuzz/README.md`.
