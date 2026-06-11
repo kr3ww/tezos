@@ -109,7 +109,14 @@ let init_echo_rollup cloud ~data_dir ~simulate_network ~external_rpc ~network
           name_of (Echo_rollup_dal_observer {operator = index; slot_index})
         in
         let* agent = next_agent ~name in
-        let* dal_node = Dal_node.Agent.create ~name ~node cloud agent in
+        let* dal_node =
+          Dal_node.Agent.create
+            ~name
+            ~rpc_allow_rollup_dal:true
+            ~node
+            cloud
+            agent
+        in
         let* () =
           Dal_node.init_config
             ~expected_pow:(Network.expected_pow network)

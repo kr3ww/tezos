@@ -526,8 +526,8 @@ module Dal_node = struct
   module Agent = struct
     let create_from_endpoint ?(group = "DAL") ?net_port
         ?(path = Uses.path Constant.octez_dal_node) ~name ?rpc_port
-        ?disable_shard_validation ?disable_amplification ?ignore_pkhs
-        ?publish_slots_regularly ~l1_node_endpoint cloud agent =
+        ?disable_shard_validation ?disable_amplification ?rpc_allow_rollup_dal
+        ?ignore_pkhs ?publish_slots_regularly ~l1_node_endpoint cloud agent =
       let* path = Agent.copy agent ~source:path in
       let binary_name = Filename.basename path in
       let* () =
@@ -562,6 +562,7 @@ module Dal_node = struct
           ~listen_addr
           ?disable_shard_validation
           ?disable_amplification
+          ?rpc_allow_rollup_dal
           ?ignore_pkhs
           ?publish_slots_regularly
           ~l1_node_endpoint
@@ -661,8 +662,8 @@ module Dal_node = struct
       Lwt.return node
 
     let create ?net_port ?path ~name ?disable_shard_validation
-        ?disable_amplification ?ignore_pkhs ?publish_slots_regularly ~node cloud
-        agent =
+        ?disable_amplification ?rpc_allow_rollup_dal ?ignore_pkhs
+        ?publish_slots_regularly ~node cloud agent =
       let l1_node_endpoint =
         Node.as_rpc_endpoint ~local:(Node.runner node = Agent.runner agent) node
       in
@@ -672,6 +673,7 @@ module Dal_node = struct
         ~name
         ?disable_shard_validation
         ?disable_amplification
+        ?rpc_allow_rollup_dal
         ?ignore_pkhs
         ?publish_slots_regularly
         ~l1_node_endpoint
