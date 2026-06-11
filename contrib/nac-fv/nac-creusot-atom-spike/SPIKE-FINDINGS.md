@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (7 files) ✔ — no admits, no `#[trusted]`. M3 step S1 done.**
+**Status: Proved (9 files) ✔ — no admits, no `#[trusted]`. M3 steps S1 + S0 + ATOM-1(a)-lite done.**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -14,8 +14,21 @@ case). A8* therefore now has its reference-impl half: what remains assumed
 is only "prod's JournaledState + tezosx checkpoint_revert glue behave like
 this model" (review-grounded `revm/src/journal.rs:319/335`).
 
-Next steps: S0 (World + op alphabets + serve recursion, inv_w preservation),
-then S2 (`theorem_atom1_catch_restores` via frame_capital).
+## S0 + ATOM-1(a)-lite (2026-06-11, later)
+
+The dispatch loop `serve` is proven: frame discipline as ensures (every
+pre-existing checkpoint of both journals live and untouched, depths
+restored — I-6 by construction), and **`theorem_atom1_catch_restores`**:
+for ANY callee program and any fuel, a caught failing crossing restores
+both runtimes' views exactly. GO at the go/no-go gate.
+
+Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
+recursion under Vec); ONE self-recursive `serve` (no mutual recursion in
+Creusot) with the runtime side encoded in the op alphabet, not in types;
+fuel debited at every step (a gas-like budget subsuming the depth cap);
+BOTH sides on the EJ reference model. Next: S0b (swap the Michelson side
+for the M2 journal twin — receipts, watermarks), S2-full (receipts +
+independence clause).
 
 ## Notes
 - Loop invariants CANNOT reference `(*x)` for the function's pre-state

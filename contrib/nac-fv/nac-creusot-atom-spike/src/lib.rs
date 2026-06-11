@@ -139,3 +139,139 @@ pub fn theorem_ej_commit_composes(ej: &mut EvmJournalModel, x: u64, y: u64) {
     revert(ej, outer);
     proof_assert!(ej.state@ == *snap);
 }
+
+// ===========================================================================
+// S0 — the dispatch loop. Creusot constraints shaped this (ledger PM-S0):
+// no recursion under Vec (programs are Box cons-trees) and no mutual
+// recursion (ONE self-recursive `serve`; the runtime side is encoded in
+// the op alphabet, not in types); fuel is debited at every step (a gas-
+// like budget subsuming the depth cap). BOTH sides use the proven EJ
+// reference model; the M2 journal twin swap is step S0b.
+// ===========================================================================
+
+/// The model world: one journal per runtime.
+pub struct World {
+    pub evm: EvmJournalModel,
+    pub mich: EvmJournalModel,
+}
+
+pub enum Outcome {
+    Applied,
+    Reverted,
+}
+
+/// Unified program tree (side in the op): `CracToMich(body, catch, k)`
+/// is the EVM-side gateway call (catch = low-level call + check);
+/// `CracToEvm(body, k)` is the Michelson-side call (group semantics, no
+/// catch — a failed callee fails the group).
+pub enum Prog {
+    Done,
+    WriteEvm(u64, Box<Prog>),
+    WriteMich(u64, Box<Prog>),
+    Fail,
+    CracToMich(Box<Prog>, bool, Box<Prog>),
+    CracToEvm(Box<Prog>, Box<Prog>),
+}
+
+/// The dispatch loop with the gateway crossing block (checkpoint pair;
+/// recurse; matched commit-or-revert — lockstep EJ-4 by construction).
+/// Frame discipline as ensures: every pre-existing checkpoint of BOTH
+/// journals is live and untouched, stack depths restored (I-6 by
+/// construction).
+#[check(terminates)]
+#[variant(fuel@)]
+#[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
+#[ensures((^w).mich.stack@.len() == (*w).mich.stack@.len())]
+#[ensures(forall<c: Int> 0 <= c && c < (*w).evm.stack@.len()
+          ==> (^w).evm.stack@[c] == (*w).evm.stack@[c])]
+#[ensures(forall<c: Int> 0 <= c && c < (*w).mich.stack@.len()
+          ==> (^w).mich.stack@[c] == (*w).mich.stack@[c])]
+pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
+    if fuel == 0 {
+        return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
+    }
+    match p {
+        Prog::Done => Outcome::Applied,
+        Prog::Fail => Outcome::Reverted,
+        Prog::WriteEvm(x, k) => {
+            write(&mut w.evm, *x);
+            serve(w, k, fuel - 1)
+        }
+        Prog::WriteMich(x, k) => {
+            write(&mut w.mich, *x);
+            serve(w, k, fuel - 1)
+        }
+        Prog::CracToMich(body, catch, k) => {
+            let cp_e = checkpoint(&mut w.evm);
+            let cp_m = checkpoint(&mut w.mich);
+            let r = serve(w, body, fuel - 1);
+            match r {
+                Outcome::Applied => {
+                    commit(&mut w.evm, cp_e);
+                    commit(&mut w.mich, cp_m);
+                    serve(w, k, fuel - 1)
+                }
+                Outcome::Reverted => {
+                    revert(&mut w.evm, cp_e);
+                    revert(&mut w.mich, cp_m);
+                    if *catch {
+                        serve(w, k, fuel - 1) // caller keeps its own work
+                    } else {
+                        Outcome::Reverted // require(success): propagate
+                    }
+                }
+            }
+        }
+        Prog::CracToEvm(body, k) => {
+            let cp_e = checkpoint(&mut w.evm);
+            let cp_m = checkpoint(&mut w.mich);
+            let r = serve(w, body, fuel - 1);
+            match r {
+                Outcome::Applied => {
+                    commit(&mut w.evm, cp_e);
+                    commit(&mut w.mich, cp_m);
+                    serve(w, k, fuel - 1)
+                }
+                Outcome::Reverted => {
+                    revert(&mut w.evm, cp_e);
+                    revert(&mut w.mich, cp_m);
+                    Outcome::Reverted // Michelson group: no catch
+                }
+            }
+        }
+    }
+}
+
+/// **ATOM-1(a)-lite — a caught failing crossing restores the world
+/// exactly**: for ANY callee program `body` and any fuel, the gateway
+/// crossing block with a catching caller leaves both runtimes\u2019 views and
+/// stacks exactly as they were — the callee leaves no trace.
+#[check(terminates)]
+#[ensures(match result {
+    Outcome::Reverted =>
+        (^w).evm.state@ == (*w).evm.state@
+        && (^w).mich.state@ == (*w).mich.state@,
+    Outcome::Applied => true,
+})]
+#[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
+#[ensures((^w).mich.stack@.len() == (*w).mich.stack@.len())]
+pub fn theorem_atom1_catch_restores(w: &mut World, body: &Prog, fuel: u64) -> Outcome {
+    let se = snapshot!(w.evm.state@);
+    let sm = snapshot!(w.mich.state@);
+    let cp_e = checkpoint(&mut w.evm);
+    let cp_m = checkpoint(&mut w.mich);
+    let r = serve(w, body, fuel);
+    match r {
+        Outcome::Applied => {
+            commit(&mut w.evm, cp_e);
+            commit(&mut w.mich, cp_m);
+            Outcome::Applied
+        }
+        Outcome::Reverted => {
+            revert(&mut w.evm, cp_e);
+            revert(&mut w.mich, cp_m);
+            proof_assert!(w.evm.state@ == *se && w.mich.state@ == *sm);
+            Outcome::Reverted
+        }
+    }
+}
