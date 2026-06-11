@@ -10,6 +10,7 @@
   bls12-381
   octez-libs.plonk
   octez-libs.crypto-dal
+  octez-libs.crypto-zodal
   class_group_vdf
   aches
   aches-lwt

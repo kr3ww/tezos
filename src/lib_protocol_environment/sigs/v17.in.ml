@@ -141,6 +141,8 @@ module type T = sig
 
   module Dal : [%sig "v17/dal.mli"]
 
+  module Dal_zodal : [%sig "v17/dal_zodal.mli"]
+
   module Skip_list : [%sig "v17/skip_list.mli"]
 
   module Smart_rollup : [%sig "v17/smart_rollup.mli"]

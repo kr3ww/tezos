@@ -4009,6 +4009,8 @@ let lib_rollup_node_rust_deps =
                  [S "source_tree"; S "../rustzcash_deps"];
                  [S "source_tree"; S "../rust_deps/wasmer-3.3.0"];
                  [S "source_tree"; S "../rust_deps/rust_igd_next"];
+                 [S "source_tree"; S "../rust_deps/rust_starkdal"];
+                 [S "source_tree"; S "../rust_deps/starkdal"];
                  [S "source_tree"; S "../rust_deps/rust_tezos_context"];
                  [S "source_tree"; S "../kernel_sdk"];
                  [S "source_tree"; S "../../sdk/rust"];
@@ -4176,6 +4178,7 @@ let octez_protocol_environment =
         bls12_381;
         octez_plonk |> open_;
         octez_crypto_dal;
+        octez_crypto_zodal;
         vdf;
         aches;
         aches_lwt;
