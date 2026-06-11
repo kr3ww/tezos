@@ -150,6 +150,60 @@ pub fn theorem_ej_commit_composes(ej: &mut EvmJournalModel, x: u64, y: u64) {
 // reference model; the M2 journal twin swap is step S0b.
 // ===========================================================================
 
+/// Σ of a balance vector (wei/mutez-opaque single unit — delta PM-A3:
+/// the cross-precision leg composes via the proven NAC-VAL-3 floor).
+#[logic]
+#[variant(s.len())]
+pub fn sum(s: Seq<u64>) -> Int {
+    pearlite! {
+        if s.len() == 0 { 0 } else { s[0]@ + sum(s.subsequence(1, s.len())) }
+    }
+}
+
+/// Σ under a single index write: sum(s[i := v]) = sum(s) − s[i] + v.
+#[logic]
+#[variant(s.len())]
+#[requires(0 <= i && i < s.len())]
+#[ensures(sum(s.set(i, v)) == sum(s) - s[i]@ + v@)]
+pub fn lemma_sum_set(s: Seq<u64>, i: Int, v: u64) {
+    if i > 0 {
+        proof_assert!(s.set(i, v).subsequence(1, s.len())
+                      .ext_eq(s.subsequence(1, s.len()).set(i - 1, v)));
+        lemma_sum_set(s.subsequence(1, s.len()), i - 1, v);
+    } else {
+        proof_assert!(s.set(0, v).subsequence(1, s.len())
+                      .ext_eq(s.subsequence(1, s.len())));
+    }
+}
+
+/// A guarded balance transfer on the ledger journal's state: moves `amt`
+/// from `from` to `to` if funded and no overflow — else **no mutation**
+/// and `false` (the catchable-failure shape). Σ is conserved either way.
+#[check(terminates)]
+#[requires(from@ < (*led).state@.len())]
+#[requires(to@ < (*led).state@.len())]
+#[requires(from@ != to@)]
+#[ensures((^led).stack@ == (*led).stack@)]
+#[ensures((^led).state@.len() == (*led).state@.len())]
+#[ensures(sum((^led).state@) == sum((*led).state@))]
+#[ensures(result == false ==> (^led).state@ == (*led).state@)]
+pub fn ledger_transfer(led: &mut EvmJournalModel, from: usize, to: usize, amt: u64) -> bool {
+    let a = led.state[from];
+    let b = led.state[to];
+    if a < amt || b > u64::MAX - amt {
+        return false; // underfunded or cap: catchable, zero mutation
+    }
+    let s0 = snapshot!(led.state@);
+    led.state[from] = a - amt;
+    proof_assert!(led.state@.ext_eq(s0.set(from@, (a - amt))));
+    proof_assert!(lemma_sum_set(*s0, from@, a - amt); true);
+    let s1 = snapshot!(led.state@);
+    led.state[to] = b + amt;
+    proof_assert!(led.state@.ext_eq(s1.set(to@, (b + amt))));
+    proof_assert!(lemma_sum_set(*s1, to@, b + amt); true);
+    true
+}
+
 /// Michelson-side receipt buckets (S0b — mirrors the M2 twin's
 /// `MichelsonJournal` receipt clauses: NAC-J3's `pending' = pending[..rc]`,
 /// `backtracked' = backtracked ++ pending[rc..]`, `failed' = failed`).
@@ -169,6 +223,9 @@ pub struct World {
     pub evm: EvmJournalModel,
     pub mich: EvmJournalModel,
     pub rcpt: MichReceipts,
+    /// The tez ledger (account balances), revert-scoped like prod's
+    /// accounts subtree under the A7 snapshot root (cf. NAC-BURN read).
+    pub ledger: EvmJournalModel,
 }
 
 pub enum Outcome {
@@ -201,6 +258,9 @@ pub enum Prog {
     EmitMich(u64, Box<Prog>),
     /// Fail with a FAILED receipt recorded (the Failed-root clause) — S2.
     FailMich(u64),
+    /// Value transfer on the ledger (ATOM-3): from, to, amount. An
+    /// underfunded/overflowing transfer is a catchable failure.
+    Transfer(usize, usize, u64, Box<Prog>),
     Fail,
     CracToMich(Box<Prog>, bool, Box<Prog>),
     CracToEvm(Box<Prog>, Box<Prog>),
@@ -289,6 +349,12 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 // ATOM-4-lite: no user-reachable outcome is a block abort — every failure
 // expressible in the user alphabet is the catchable Reverted.
 #[ensures(match result { Outcome::Aborted => false, _ => true })]
+// ATOM-3-lite: ledger frame discipline + SUPPLY CONSERVATION — no path
+// through the dispatch loop mints or destroys value.
+#[ensures((^w).ledger.stack@.len() == (*w).ledger.stack@.len())]
+#[ensures(forall<c: Int> 0 <= c && c < (*w).ledger.stack@.len()
+          ==> (^w).ledger.stack@[c] == (*w).ledger.stack@[c])]
+#[ensures(sum((^w).ledger.state@) == sum((*w).ledger.state@))]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -299,6 +365,18 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         Prog::FailMich(t) => {
             w.rcpt.failed.push(*t);
             Outcome::Reverted
+        }
+        Prog::Transfer(from, to, amt, k) => {
+            if *from >= w.ledger.state.len()
+                || *to >= w.ledger.state.len()
+                || *from == *to
+            {
+                return Outcome::Reverted; // malformed: catchable
+            }
+            if !ledger_transfer(&mut w.ledger, *from, *to, *amt) {
+                return Outcome::Reverted; // underfunded/cap: catchable
+            }
+            serve(w, k, fuel - 1)
         }
         Prog::WriteEvm(x, k) => {
             write(&mut w.evm, *x);
@@ -316,17 +394,20 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         Prog::CracToMich(body, catch, k) => {
             let cp_e = checkpoint(&mut w.evm);
             let cp_m = checkpoint(&mut w.mich);
+            let cp_l = checkpoint(&mut w.ledger);
             let mark = w.rcpt.pending.len();
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
                     commit(&mut w.evm, cp_e);
                     commit(&mut w.mich, cp_m);
+                    commit(&mut w.ledger, cp_l);
                     serve(w, k, fuel - 1)
                 }
                 Outcome::Reverted => {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
+                    revert(&mut w.ledger, cp_l);
                     migrate_pending(&mut w.rcpt, mark);
                     if *catch {
                         serve(w, k, fuel - 1) // caller keeps its own work
@@ -344,17 +425,20 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
         Prog::CracToEvm(body, k) => {
             let cp_e = checkpoint(&mut w.evm);
             let cp_m = checkpoint(&mut w.mich);
+            let cp_l = checkpoint(&mut w.ledger);
             let mark = w.rcpt.pending.len();
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
                     commit(&mut w.evm, cp_e);
                     commit(&mut w.mich, cp_m);
+                    commit(&mut w.ledger, cp_l);
                     serve(w, k, fuel - 1)
                 }
                 Outcome::Reverted => {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
+                    revert(&mut w.ledger, cp_l);
                     migrate_pending(&mut w.rcpt, mark);
                     Outcome::Reverted // Michelson group: no catch
                 }
@@ -481,6 +565,18 @@ pub fn theorem_atom2_failwith_erases_group(
             Outcome::Aborted
         }
     }
+}
+
+/// **ATOM-3-lite — supply conservation**: for ANY program of the user
+/// alphabet, any world, any fuel — across transfers, crossings, catches
+/// and reverts — the total supply `Σ ledger` is **exactly conserved**:
+/// no path mints or destroys value. (Single-unit ledger — delta PM-A3:
+/// the cross-precision dust leg is the separately-proven NAC-VAL-3
+/// floor; fees/refund machinery out of scope, PM6.)
+#[check(terminates)]
+#[ensures(sum((^w).ledger.state@) == sum((*w).ledger.state@))]
+pub fn theorem_atom3_supply_conserved(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
+    serve(w, p, fuel)
 }
 
 /// **ATOM-4-lite — no user-reachable block abort**: for any program of

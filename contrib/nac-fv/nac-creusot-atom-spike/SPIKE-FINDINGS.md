@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (13 files) ✔ — no admits, no `#[trusted]`. M3: S1, S0, S0b, S2 inc.1-2, ATOM-2-lite, ATOM-4-lite done.**
+**Status: Proved (17 files) ✔ — no admits, no `#[trusted]`. M3 probe COMPLETE at the lite model: all four ATOM theorems green (S2-full twin import and (c) independence remain).**
 
 The IFACE-EJ **reference implementation** (M3 design, spec § 6 Log
 2026-06-11): a LIFO snapshot stack over a toy EVM state, with machine-checked
@@ -71,6 +71,19 @@ and is inhabited (kernel-internal), but `serve` over the user alphabet
 `Reverted`. Architecture statement only; adds NO production coverage
 (I-12 untouched). The crossing matches carry vacuous Aborted arms
 (`proof_assert!(false)` under the callee contract).
+
+## ATOM-3-lite — supply conservation (2026-06-11, later)
+
+`theorem_atom3_supply_conserved`: across transfers, crossings, catches and
+reverts, `Σ ledger` is **exactly conserved** — no user-alphabet path mints
+or destroys value. Machinery: a third journal (the ledger, reusing the
+proven EJ model) checkpointed in lockstep — faithful to prod's accounts
+subtree under the A7 snapshot root (the NAC-BURN read); `ledger_transfer`
+guarded (underfunded/overflow ⇒ catchable, zero mutation); `sum` +
+`lemma_sum_set` (Σ under an index write — recursive, ext_eq tail
+decomposition). PM-A3: single-unit ledger — the cross-precision dust leg
+is the separately-proven NAC-VAL-3 floor; fees/refunds out of scope (PM6).
+Solver note: `@` only parses inside `pearlite! {}` in #[logic] bodies.
 
 Ledger PM-S0 (Creusot-shaped deltas): programs are Box cons-trees (no
 recursion under Vec); ONE self-recursive `serve` (no mutual recursion in
