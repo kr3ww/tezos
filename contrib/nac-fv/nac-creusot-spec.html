@@ -4771,6 +4771,19 @@ rule-31ter discipline) — closed. ATOM-3 now reads “0 open · 4 closed · 1
 standing” on its card. Burn-down: 23 closed / 5 open / 6 standing.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: leaf-level burn-down boxes —
+the advancement is now visible ON the property pages.</strong> User
+feedback: beyond the Partial badge, a leaf showed no progress. Every
+Partial property’s detail page now opens with a <strong>burn-down
+box</strong>: a progress bar (closed / workable residues, e.g. ATOM-3
+reads 100%) and the property’s own NAMED residues — ✓ closed with dates,
+⏳ open in bold, ◦ standing in italics with the trust-base note —
+sourced live from the § 7 board (single source, no duplication). Three
+zoom levels now exist: hero counters (campaign), card lines
+(per-property at a glance), leaf boxes (the full named list).
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5486,6 +5499,24 @@ opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 60; pointer-e
 @media print { .nd-term { border-bottom: none; } .nd-termdef { display: none; } }
 .nd-resline { font-size: 0.78em; color: var(--text-muted, #888); margin: 0.4rem 0 0; }
 
+.nd-burndown { border: 1px solid var(--border); border-left: 4px solid var(--green);
+border-radius: 0 10px 10px 0; background: var(--code-inline-bg);
+padding: 0.65rem 0.95rem; margin: 0.4rem 0 1rem; }
+.nd-bd-head { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; font-size: 0.9em; }
+.nd-bd-bar { display: inline-flex; width: 140px; height: 0.55rem; border-radius: 999px;
+overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); background: var(--surface); }
+.nd-bd-bar > span { background: var(--green); }
+.nd-bd-head > small { color: var(--text-muted, #888); font-weight: 700; }
+.nd-burndown ul { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.85em; }
+.nd-burndown li { margin: 0.18rem 0; }
+.nd-burndown li .mark { display: inline-block; width: 1.2em; }
+.nd-burndown li.closed { color: var(--text-muted, #888); }
+.nd-burndown li.closed .mark { color: var(--green); }
+.nd-burndown li.open { font-weight: 600; }
+.nd-burndown li.standing { color: var(--text-muted, #888); font-style: italic; }
+.nd-burndown li small { color: var(--text-muted, #888); font-weight: 400; }
+.nd-bd-note { font-size: 0.75em; color: var(--text-muted, #888); margin: 0.5rem 0 0; }
+
 .nd-log { display: flex; flex-direction: column; gap: 0.45rem; }
 .nd-log-entry { border: 1px solid var(--border); border-radius: 10px;
 background: var(--code-inline-bg); padding: 0.55rem 0.85rem; }
@@ -5977,15 +6008,49 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
       var props = tr.cells[0].textContent;
       var txt = tr.cells[tr.cells.length - 1].textContent.trim();
       var kind = /^closed/i.test(txt) ? "closed" : (/^standing/i.test(txt) ? "standing" : "open");
+      var resid = tr.cells.length >= 2 ? tr.cells[1].textContent.trim() : "";
+      var stat = tr.cells[tr.cells.length - 1].textContent.trim();
       props.split("/").forEach(function (p) {
         p = p.trim();
         if (!p) return;
-        if (!map[p]) map[p] = { open: 0, closed: 0, standing: 0 };
+        if (!map[p]) map[p] = { open: 0, closed: 0, standing: 0, rows: [] };
         map[p][kind]++;
+        map[p].rows.push({ kind: kind, residue: resid, status: stat });
       });
     });
     return map;
   })();
+  // Leaf-level burn-down box: progress bar + the property's own named
+  // residues (✓ closed / ⏳ open / ◦ standing), from the §7 board.
+  function residueBox(id) {
+    var name = propName(id);
+    var r = RESIDUES[name];
+    if (!r) {
+      for (var k in RESIDUES) { if (name.indexOf(k.split("..")[0]) === 0 || k.indexOf(name) === 0) { r = RESIDUES[k]; break; } }
+    }
+    if (!r || !r.rows.length) return null;
+    var workable = r.open + r.closed;
+    var pct = workable ? Math.round(100 * r.closed / workable) : 100;
+    var box = document.createElement("div");
+    box.className = "nd-burndown";
+    var MARK = { closed: "✓", open: "⏳", standing: "◦" };
+    var items = r.rows.map(function (row) {
+      var date = (row.status.match(/closed (\d{4}-\d{2}-\d{2}(?:\/\d{2})?)/) || [])[1] || "";
+      return '<li class="' + row.kind + '"><span class="mark">' + MARK[row.kind] + '</span> ' +
+        esc(row.residue) + (date ? ' <small>' + esc(date) + '</small>' : '') +
+        (row.kind === "standing" ? ' <small>standing — trust base</small>' : '') + '</li>';
+    }).join("");
+    box.innerHTML =
+      '<div class="nd-bd-head"><strong>Burn-down</strong> — ' +
+        r.closed + ' closed · ' + r.open + ' open' +
+        (r.standing ? ' · ' + r.standing + ' standing' : '') +
+        '<span class="nd-bd-bar" title="' + pct + '% of the workable residues closed">' +
+          '<span style="width:' + pct + '%"></span></span>' +
+        '<small>' + pct + '%</small></div>' +
+      '<ul>' + items + '</ul>' +
+      '<p class="nd-bd-note">Named residues from the § 7 burn-down board — what separates this property\'s proofs from its full statement. Standing items are permanent trust (they never close).</p>';
+    return box;
+  }
   function residueLine(id) {
     // match by property display name (board uses the table's anchor text)
     var name = propName(id);
@@ -6267,6 +6332,8 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     var closeBtn = document.createElement("button");
     closeBtn.className = "close"; closeBtn.textContent = "collapse ▲";
     inner.appendChild(closeBtn);
+    var rb = residueBox(card.dataset.prop);
+    if (rb) inner.appendChild(rb);
     var sec = sectionFor(card.dataset.prop);
     if (!sec) return;
     sec.nodes.forEach(function (nd) { if (nd !== sec.head) inner.appendChild(nd.cloneNode(true)); });
