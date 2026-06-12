@@ -805,6 +805,7 @@ dependencies = [
  "ocaml-sys",
  "octez-rust-lean-multisig-encoding",
  "rand",
+ "rayon",
 ]
 
 [[package]]
