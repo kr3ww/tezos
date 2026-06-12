@@ -1,4 +1,14 @@
-# Proving session — prepared targets (refreshed 2026-06-12)
+# Proving session — prepared targets (refreshed 2026-06-12, post re-grounding)
+
+**Pin status**: re-grounded on master `92c762837e` (+180 commits,
+2026-06-12) — every machine-checked claim HOLDS; `michelson_journal.rs`
+unchanged. WATCH LIST from the drift (re-ground before relying on the
+old facts): **L2-1408** fake-tx rewrite (static-only ops emit NO fake
+tx; envelope fields dropped); **CRAC-tagged internals exempt from the
+Michelson storage-fee burn** (`burn_pass` — re-state any
+burn-completeness claim, H-0125-adjacent); `CracId::mock` deposit
+origin flip; delegated-storage-cost channel dormant (**L2-1519**);
+`upgrade_alias_implementation` unwired (**L2-1530**).
 
 Queued work for the next `cargo creusot` session, cheapest-first. Spec
 anchors refer to `tezos-x/docs/nac-creusot-spec.md` (dashboard = current
