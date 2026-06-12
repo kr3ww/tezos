@@ -1441,6 +1441,67 @@ block-abort DoS (battle-test F-0120/F-0200 class).</p>
 <code>BadRequest</code>); the general obligation (NAC-GAS-2, every
 user-influenced <code>serve</code> path) is pending M2-remainder.
 <em>Prod:</em> <code>headers.rs:98-107</code>.</p>
+<h4 id="inv-replay-capital">I-13 — The replay capital (EVM journal)</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
+<blockquote>
+<p>Inside an open EVM frame, <strong>reverse-replaying the journal
+suffix appended since the frame’s checkpoint restores the frame-entry
+state exactly</strong> — for any program of writes and nested frames run
+inside.</p>
+</blockquote>
+<p>The journal-replay analog of I-1 (the snapshot design’s frame
+capital). <em>Machine-checked:</em> <code>serve_e</code>’s
+replay-capital ensures
+(<code>undo_range(final, journal, n₀, n_f) == entry state</code>),
+carried through every arm; <code>theorem_a8_ej2_frame_revert</code> is
+its consequence (<code>nac-creusot-evmj-spike</code>). <em>Without
+it:</em> no statement of why “drain the suffix and undo each entry”
+equals “restore the frame-entry state”. <em>Prod:</em> revm-context
+15.0.0 <code>inner.rs:595-614</code> (<code>checkpoint_revert</code>’s
+<code>drain(..).rev().for_each(revert)</code>).</p>
+<h4 id="inv-commit-keeps-entries">I-14 — Commit keeps the entries:
+revert-through-committed-child is structural in the replay design</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
+<blockquote>
+<p><code>checkpoint_commit</code> touches <strong>only the
+depth</strong> — a committed child’s journal entries
+<strong>stay</strong>, so the parent’s later revert replays
+<em>through</em> them. In the replay design,
+revert-through-committed-child needs no extra rule; in the snapshot
+design the SAME guarantee is exactly I-2’s asymmetric drain rule.</p>
+</blockquote>
+<p>The two journal designs (revm replay vs Michelson snapshots) buy the
+same composition property by entirely different means — the proofs make
+the correspondence exact. <em>Machine-checked:</em>
+<code>checkpoint_commit</code>’s contract (state and journal unchanged)
++ <code>lemma_undo_split</code> (the fold composes across the child’s
+range) + <code>serve_e</code>’s Frame-commit case. <em>Without it:</em>
+a committed sub-call’s writes would survive the enclosing revert.
+<em>Prod:</em> <code>inner.rs:589-592</code> (depth-only commit — a
+design fact stated nowhere as load-bearing).</p>
+<h4 id="inv-seq-monotone">I-15 — Receipt seqs are monotone across
+reverts; caught failures shift, never reuse</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
+<blockquote>
+<p>A caught CRAC failure does <strong>not</strong> reset
+<code>next_receipt_seq</code>: the failed frame’s consumption stays
+burned, and every later receipt is shifted by <strong>exactly that
+constant</strong>. Seq values are therefore never reused across a revert
+— the load-bearing half of receipt uniqueness (I-5’s distinctness) — and
+the <em>only</em> trace a caught failure leaves on the caller’s
+subsequent receipts is this offset.</p>
+</blockquote>
+<p><em>Machine-checked:</em> the twin’s <code>revert_frame</code>
+contract preserves <code>next_receipt_seq</code>;
+<code>pure_emits</code> accounts a reverted body’s consumption (ATOM-7);
+<code>theorem_atom8_receipt_offset_independent</code> proves the shift
+is exactly constant (atom spike). <em>Without it:</em> seq reuse after a
+revert would collide receipt tags (breaking I-5’s deterministic drain) —
+or, if receipts were instead fully erased, indexers could not
+distinguish “never ran” from “ran and was caught”. <em>Prod:</em>
+<code>michelson_journal.rs</code> (<code>claim_receipt_seq</code>;
+<code>revert_frame</code> migrates receipts but never touches the
+counter).</p>
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
@@ -4125,6 +4186,24 @@ layered state ✔ + evm.inner ✔, order review-grounded). First-run score
 14/15; two hops fixed it (pointwise-vs-<code>set</code>-term ext bridge;
 popped-entry identity). Proof branch <code>42be201229</code>.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [fix]: invariants I-13/I-14/I-15
+captured — the (c)/A8* campaign’s discoveries were missing from the
+invariants section.</strong> User question: do the new theorems add
+dashboard content, or are they intermediate lemmas? Both: the theorems
+discharge CLAUSES of existing properties (no new property, the count
+stays honest), but what they force into writing belongs in §“Design
+invariants, discovered by proof” — and three entries were missing:
+<strong>I-13</strong> the replay capital (the EVM-journal analog of
+I-1), <strong>I-14</strong> commit-keeps-entries
+(revert-through-committed-child is structural in the replay design — the
+exact dual of I-2’s drain rule in the snapshot design),
+<strong>I-15</strong> receipt-seq monotonicity across reverts (the
+load-bearing half of receipt uniqueness, and the exact shape of ATOM-8’s
+offset). All three Machine-checked ✔. Lesson folded into the process:
+capture invariants AT proof time, not at question time. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
