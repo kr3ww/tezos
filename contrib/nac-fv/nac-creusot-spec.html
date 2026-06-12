@@ -4226,6 +4226,26 @@ every runtime mutation). A8*’s entry-alphabet residue shrinks to
 flag-only metadata entries; PEJ ledger updated. Proof branch
 <code>de1b2b7d58</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: the deferred frame-close
+error path traced end-to-end on master — sound by classification, named
+A15.</strong> During an EVM run, a Michelson
+<code>commit_frame</code>/<code>revert_frame</code> failure is
+<strong>deferred</strong> (<code>deferred_error.get_or_insert</code>,
+<code>journal.rs:331/347</code>) and execution continues with a desynced
+journal until the transaction ends — then the error surfaces, keeps its
+<code>Runtime</code> tag through every classification hop (four links,
+each cited in A15), and lands as HTTP 500 → whole-block abort. The
+desync window is therefore harmless: everything it can touch lives
+inside the block’s discard scope (withdrawals flush only at promotion —
+NAC-J6). Also checked: the take-before-credit-checkpoint ordering
+(<code>lib.rs:670</code> vs <code>:674-680</code>) is moot under abort.
+Only reachable from host/storage faults — not user input, so no
+NAC-CLASS DoS surface. This characterizes the error path of A8*’s glue
+residue; the remaining glue item is the happy-path composition order
+(candidate: a small glue spike over the three proven halves).
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4334,6 +4354,31 @@ CRAC pairs (I-3)</td>
 review-discharged</td>
 </tr>
 <tr>
+<td>A15</td>
+<td><strong>Deferred frame-close error discipline</strong>: a Michelson
+<code>commit_frame</code>/<code>revert_frame</code> failure during an
+EVM run is <strong>deferred</strong>, not propagated
+(<code>revm/src/journal.rs:331/347</code> —
+<code>deferred_error.get_or_insert</code>); execution continues with a
+desynced journal until the transaction ends, then the error surfaces
+(<code>revm/src/lib.rs:670-672/742-744</code>), keeps its
+<code>Runtime</code> tag through classification
+(<code>revm/src/error.rs:164-171</code>,
+<code>tezosx-ethereum-runtime/src/lib.rs:369</code>) and lands as HTTP
+<strong>500</strong> (<code>lib.rs:277-281</code>) → whole-block
+abort</td>
+<td><strong>Sound by classification</strong>: nothing from the desync
+window persists — the 5xx abort discards the whole block’s state, and
+the window’s possible effects all live inside the discard scope
+(withdrawals/receipts/logs are in-journal — NAC-J6’s flush-at-promotion
+argument). The take-before-credit-checkpoint ordering subtlety
+(<code>lib.rs:670</code> vs <code>:674-680</code>) is moot under abort.
+Review-grounded chain, every link cited on master 2026-06-12; only
+reachable from host/storage faults (infra class), not user input.
+Candidate model: a glue spike composing the three proven halves + this
+error path</td>
+</tr>
+<tr>
 <td>A8*</td>
 <td><strong>(M3, EVM half done)</strong> prod’s
 <code>JournaledState</code> + the tezosx <code>checkpoint_revert</code>
@@ -4352,9 +4397,9 @@ program; revert-through-committed-child is <strong>structural</strong>
 there (the parent’s drain replays through the committed child’s
 entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
 faithfulness, flag-only entries (metadata) and the three-half glue
-composition order (<code>revm-etherlink/src/journal.rs:319-349</code>;
-michelson ✔ atom spike, layered state ✔ withdrawal spike, evm.inner ✔
-this spike)</td>
+composition order (its deferred-error path is now characterized — A15)
+(<code>revm-etherlink/src/journal.rs:319-349</code>; michelson ✔ atom
+spike, layered state ✔ withdrawal spike, evm.inner ✔ this spike)</td>
 </tr>
 <tr>
 <td>A13</td>
