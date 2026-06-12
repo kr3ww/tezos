@@ -222,6 +222,7 @@ mod test {
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: 0,
                 safe_roots: vec![],
+                snapshot_roots: vec![],
             },
         };
 
