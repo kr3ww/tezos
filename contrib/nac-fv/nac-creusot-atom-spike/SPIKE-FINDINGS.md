@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (55 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7/8 — ATOM-1's independence clause (c) FULLY discharged at the model level: outcome, durable state, receipt counts and receipt seq-values-up-to-offset are pure functions of (program, fuel), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
+**Status: Proved (56 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7/8 — ATOM-1's independence clause (c) FULLY discharged at the model level: outcome, durable state, receipt counts and receipt seq-values-up-to-offset are pure functions of (program, fuel), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -104,8 +104,17 @@ minted (`ledger_burn` returns the burned amount; conservation is exact,
 and `result ≤ amt` is part of the contract — the missing bound was the
 one failing subgoal: the accumulator overflow check needs it).
 Cross-precision legs still compose via the proven NAC-VAL-3 floor
-(PM-A3 unchanged). Remaining for ATOM-3: wiring the fee/dust legs into
-the serve-driven crossing model (integration, not algebra).
+(PM-A3 unchanged).
+
+`theorem_atom3_crossing_wired` (2026-06-12, later; 56 ✔ first-shot):
+the CHECKPOINT-PROTOCOL wiring — value crossings (caller debited `amt`,
+callee credited `amt − dust` as credit-then-burn) inside ledger frames:
+dust is realized ONLY when the crossing commits; a reverted crossing
+restores the debit wholesale and burns nothing.
+`Σ final + burned == Σ initial` over any crossing sequence, and the
+checkpoint stack is restored exactly. Remaining for ATOM-3: the value/
+dust legs inside the RECURSIVE dispatch loop (`serve`'s crossing arms
+carry no value today) — nesting-grade integration.
 
 ## PM-S2F — protocol-fidelity ledger (audit 2026-06-12)
 

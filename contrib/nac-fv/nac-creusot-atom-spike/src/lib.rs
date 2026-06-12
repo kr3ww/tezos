@@ -329,6 +329,81 @@ pub fn theorem_atom3_multi_leg(led: &mut EvmJournalModel, ops: &Vec<LOp>) -> u64
     burned
 }
 
+/// A value-carrying crossing, protocol-shaped (the ATOM-3 wiring): the
+/// caller is debited `amt`, the callee credited `amt − dust` (the
+/// NAC-VAL-3 floor, modeled as credit-then-burn), inside a ledger
+/// checkpoint frame; `body_ok` abstracts the callee body's outcome.
+pub struct ValueCrossing {
+    pub from: usize,
+    pub to: usize,
+    pub amt: u64,
+    pub dust: u64,
+    pub body_ok: bool,
+}
+
+/// **ATOM-3 crossing wiring** — value crossings under the CHECKPOINT
+/// PROTOCOL: dust is realized (burned) **only when the crossing
+/// commits**; a reverted crossing restores the caller's debit wholesale
+/// and burns NOTHING. Over any sequence of crossings:
+/// `Σ balances(final) + total_burned == Σ balances(initial)`, and the
+/// ledger's checkpoint stack is restored exactly.
+#[check(terminates)]
+#[ensures((^led).state@.len() == (*led).state@.len())]
+#[ensures((^led).stack@.len() == (*led).stack@.len())]
+#[ensures(forall<c: Int> 0 <= c && c < (*led).stack@.len()
+          ==> (^led).stack@[c] == (*led).stack@[c])]
+#[ensures(sum((^led).state@) + result@ == sum((*led).state@))]
+pub fn theorem_atom3_crossing_wired(
+    led: &mut EvmJournalModel,
+    xs: &Vec<ValueCrossing>,
+) -> u64 {
+    let s0 = snapshot!(sum(led.state@));
+    let len0 = snapshot!(led.state@.len());
+    let st0 = snapshot!(led.stack@);
+    let mut burned: u64 = 0;
+    let mut i: usize = 0;
+    #[variant(xs@.len() - i@)]
+    #[invariant(i@ <= xs@.len())]
+    #[invariant(led.state@.len() == *len0)]
+    #[invariant(led.stack@.len() == st0.len())]
+    #[invariant(forall<c: Int> 0 <= c && c < st0.len()
+                ==> led.stack@[c] == st0[c])]
+    #[invariant(sum(led.state@) + burned@ == *s0)]
+    while i < xs.len() {
+        let c = &xs[i];
+        if c.from < led.state.len()
+            && c.to < led.state.len()
+            && c.from != c.to
+            && c.dust <= c.amt
+        {
+            let s_head = snapshot!(sum(led.state@));
+            // crossing open: the ledger frame (prod: the A7-rooted
+            // snapshot pair around `cross_runtime_transfer`).
+            let cp = checkpoint(led);
+            // caller debit + callee credit at the floor (credit-then-
+            // burn composes the two proven primitives; net effect:
+            // from −amt, to +(amt−dust), dust destroyed-on-commit).
+            let ok1 = ledger_transfer(led, c.from, c.to, c.amt);
+            let b = if ok1 { ledger_burn(led, c.to, c.dust) } else { 0 };
+            if ok1 && c.body_ok && u64::MAX - burned >= b {
+                // crossing commits: the dust is REALIZED.
+                commit(led, cp);
+                proof_assert!(sum(led.state@) + b@ == *s_head);
+                burned = burned + b;
+            } else {
+                // crossing reverts: the debit is restored WHOLESALE —
+                // nothing is burned (the dust "un-burns").
+                revert(led, cp);
+                // EJ-2 restored state == the snapshot captured at cp,
+                // whose sum is the loop-head sum (EJ-1's capture clause).
+                proof_assert!(sum(led.state@) == *s_head);
+            }
+        }
+        i += 1;
+    }
+    burned
+}
+
 /// Michelson-side receipt buckets (S0b — mirrors the M2 twin's
 /// `MichelsonJournal` receipt clauses: NAC-J3's `pending' = pending[..rc]`,
 /// `backtracked' = backtracked ++ pending[rc..]`, `failed' = failed`).
