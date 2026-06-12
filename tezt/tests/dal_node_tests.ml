@@ -2404,15 +2404,61 @@ let test_restart_dal_node ?(long_offline = false) protocol dal_parameters
   in
   Log.info "We then restart it at level %d." restart_level ;
   let* () = Dal_node.run dal_node in
-  let wait_for_dal_node =
-    wait_for_layer1_final_block dal_node last_finalized_level
-  in
   let* () =
-    bake_for ~count:(dal_parameters.Dal.Parameters.attestation_lag + 2) client
-  in
-  let* () = wait_for_dal_node in
+    if long_offline then
+      (* Bake one block at a time, waiting for the DAL node to process each new
+         finalized block before baking the next. This keeps the node at most ~2
+         levels behind the head while it processes the levels it resumes on.
 
-  if profile <> Dal_RPC.Bootstrap then
+         Otherwise the head races ahead while the node is still processing those
+         levels; in the sandbox, where a cycle is only [blocks_per_cycle] levels,
+         that lag quickly exceeds one cycle, and [get_committees] (which reads
+         the committee from the L1 head) then fails to find the now-cleared
+         random seed of the processed level's cycle. On mainnet a cycle is large
+         enough that this lag stays well within a cycle, so the issue does not
+         arise there. *)
+      let rec bake_paced head =
+        if head >= last_finalized_level + 2 then unit
+        else
+          let next = head + 1 in
+          let wait_for_dal_node =
+            wait_for_layer1_final_block dal_node (next - 2)
+          in
+          let* () = bake_for ~count:1 client in
+          let* () = wait_for_dal_node in
+          bake_paced next
+      in
+      let* head = Node.get_level node in
+      bake_paced head
+    else
+      let wait_for_dal_node =
+        wait_for_layer1_final_block dal_node last_finalized_level
+      in
+      let* () =
+        bake_for
+          ~count:(dal_parameters.Dal.Parameters.attestation_lag + 2)
+          client
+      in
+      wait_for_dal_node
+  in
+
+  if profile <> Dal_RPC.Bootstrap && long_offline then
+    (* After a long offline, the catch-up must not crash on pruned L1 context
+       and must still bring the store up to the tip. We require a contiguous
+       recent window of at least [blocks_per_cycle] levels ending at the tip
+       (the window the catch-up re-fetched, clamped to the L1 savepoint). The
+       highest published level stored is [last_finalized_level] from protocol
+       025 on, and [last_finalized_level - attestation_lag] before (same as in
+       the short-offline expectation below). *)
+    let max_level =
+      if Protocol.number protocol >= 025 then last_finalized_level
+      else last_finalized_level - dal_parameters.attestation_lag
+    in
+    check_skip_list_store_recent_window
+      dal_node
+      ~max_level
+      ~min_recent_window:blocks_per_cycle
+  else if profile <> Dal_RPC.Bootstrap then
     let expected_levels =
       if Protocol.number protocol >= 025 then
         (* first level with cells is level 2; not very clear why, but it should
@@ -3651,18 +3697,18 @@ let register ~__FILE__ ~protocols =
     ~attester_profiles:[Constant.bootstrap1.public_key_hash]
     (* Default_without_refutation makes the L1 node retain exactly the DAL
        storage period (shard_retention_period_in_levels, ~150 levels). Here the
-       attester stays offline for *longer* than that window. The L1 history
-       check at startup still passes (the L1 retains the required depth
-       relative to the new head), but the no-refutation catch-up
-       ([Store_cleanup.clean_up_store_and_catch_up_for_no_refutation_support])
-       cleans up and fetches skip-list cells *around the stop level* — i.e. for
-       levels now older than the L1 savepoint. [cells_of_level] reads the L1
-       block context for those levels, which the default-history L1 node has
-       pruned, so the fetch fails and the restart errors out.
+       attester stays offline for *longer* than that window. This exercises the
+       no-refutation catch-up
+       ([Store_cleanup.clean_up_store_and_catch_up_for_no_refutation_support]):
+       it must clean up and (re)fetch the recent skip-list window rather than
+       the stale levels around the stop level, whose L1 context the
+       default-history L1 node has pruned.
 
-       This test therefore currently FAILS by design: it documents the gap and
-       should pass once the catch-up no longer requires pruned L1 context (see
-       discussion). *)
+       The post-restart blocks are baked one at a time (see [bake_paced]) so the
+       DAL node never lags more than a cycle behind the head; otherwise, on
+       protocol 024 the seed-based committee computation ([get_committees] reads
+       at the L1 head) would fail to find the cleared random seed of the
+       processed levels' cycle. *)
     "restart DAL node after long offline (attester)"
     (test_restart_dal_node ~long_offline:true)
     protocols ;
