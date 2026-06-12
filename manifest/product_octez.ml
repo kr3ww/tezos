@@ -1019,6 +1019,7 @@ let _octez_crypto_tests =
       "test_merkle";
       "test_signature";
       "test_signature_encodings";
+      "test_xmss_aggregate";
       "test_timelock_legacy";
       "test_timelock";
       "test_context_hash";
