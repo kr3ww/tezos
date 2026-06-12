@@ -1131,8 +1131,16 @@ divergence classes settled 2026-06-11</strong>: (ii) machine-checked;
 (iii) obsolete on master; (i) <strong>reclassified
 not-a-divergence</strong> (EVM <code>tx.value</code> semantics —
 TechLead review); (iv) confirmed-and-documented
-(<code>file:line</code>). Durable state is the record; green needs
-∀-theorems on the receipt builders</td>
+(<code>file:line</code>). Durable state is the record; <strong>the
+builder ∀-theorems are proved 2026-06-13</strong>
+(<code>nac-creusot-rcptbuild-spike</code>, 13 ✔): layout pinned
+(<code>[event?] ++ pre ++ main_transfer ++ rest</code>), the value
+convention REFINED — the amount lives on the synthetic internal
+transfer, the top-level header amount is <strong>zero</strong>
+(<code>lib.rs:313-317/:467</code>), durable delta reads only Applied
+legs (header-independent), and the failed builder’s additions are
+durable-inert (RFC Ex. 4). Standing: the builders model is a
+recopy-faithful abstraction</td>
 </tr>
 <tr>
 <td><strong>▸ Backlog</strong></td>
@@ -4847,6 +4855,28 @@ the GET/view tier and the nested <code>start_milligas(remaining)</code>
 Burn-down: 25 closed / 4 open. Proof branch <code>7ac909fc60</code>.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: RCPT-VAL’s builder ∀-theorems
+(new rcptbuild spike, 13 ✔ — second agent-driven proof).</strong> Four
+theorems on a recopy-faithful model of <code>build_crac_receipt</code> /
+<code>build_failed_crac_receipt</code>
+(<code>lib.rs:197-340/:350-488</code>): the internal-op LAYOUT is pinned
+exactly; the durable delta reads ONLY the Applied legs (equal legs ⟹
+equal delta, whatever the headers); the failed builder’s own additions
+are durable-inert. <strong>Fidelity discovery</strong>: the value
+convention is sharper than documented — the TOP-LEVEL header amount is
+<strong>ZERO</strong> (<code>:313-317</code>, failed <code>:467</code>);
+the first-crossing amount lives on the SYNTHETIC INTERNAL transfer leg.
+Indexers reading the header amount read a constant 0 — one more reason
+the anti-promise stands (reconcile from legs/durable state). Cross-spike
+coherence confirmed: the failed builder does NOT re-mark caller
+internals — that is upstream <code>transform_result_backtrack</code>,
+exactly as the mirtrig spike models it. New solver lesson: lemma hops as
+<code>proof_assert!(lemma(args); &lt;explicit instance equality&gt;)</code>
+land ground hypotheses where bare <code>; true</code> hops fail.
+Burn-down: 26 closed / 3 open / 7 standing. Proof branch
+<code>19421a1ec2</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5091,7 +5121,16 @@ moves)</td>
 <tr>
 <td>NAC-RCPT-VAL</td>
 <td>∀-theorems on the receipt builders</td>
-<td>open</td>
+<td><strong>closed 2026-06-13</strong>
+(<code>nac-creusot-rcptbuild-spike</code> 13 ✔ — layout, amount
+convention refined: header amount is ZERO, durable independence,
+failed-builder inertness)</td>
+</tr>
+<tr>
+<td>NAC-RCPT-VAL</td>
+<td>the builders model is a recopy-faithful abstraction of
+<code>build_(failed_)crac_receipt</code></td>
+<td>standing</td>
 </tr>
 </tbody>
 </table>
