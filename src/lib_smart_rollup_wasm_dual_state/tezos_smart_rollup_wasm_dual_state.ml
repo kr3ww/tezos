@@ -20,6 +20,8 @@ module type NDS_BACKEND = sig
   val open_verify_session : Proof.t -> Octez_riscv_nds_common.Nds.t
 
   val make_empty_nds : unit -> Octez_riscv_nds_common.Nds.t
+
+  val persist_registry : Octez_riscv_nds_common.Nds.t -> bytes
 end
 
 module Make
@@ -161,16 +163,18 @@ struct
 
       (* Stamp the active registry's hash into the state via
          {!write_nds_hash_marker}, after the base encoder has written the
-         durable and PVM metadata.  Pre-activation states write no
-         marker, so their state hash stays Irmin-only. *)
+         durable and PVM metadata.  The marker bytes come from
+         {!NDS_BACKEND.persist_registry}, which also persists the
+         registry to the backend's store (a no-op for in-memory), so
+         the marker doubles as the handle a restart checks out from.
+         Pre-activation states write no marker, so their state hash
+         stays Irmin-only. *)
       let stamp_marker irmin_state = function
         | Inactive -> Lwt.return (irmin_state, Inactive)
         | Active nds ->
             let open Lwt.Syntax in
             let+ irmin_state =
-              write_nds_hash_marker
-                irmin_state
-                (Octez_riscv_nds_common.Nds.registry_hash nds)
+              write_nds_hash_marker irmin_state (Backend.persist_registry nds)
             in
             (irmin_state, Active nds)
 

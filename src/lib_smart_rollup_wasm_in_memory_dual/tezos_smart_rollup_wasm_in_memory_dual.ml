@@ -54,6 +54,11 @@ module In_memory_backend :
       verify_registry
 
   let make_empty_nds = Octez_riscv_nds_memory.make_empty_normal_nds
+
+  (** In-memory: no persistent store, so the marker is just the
+      registry's content hash — identical to what the encoder wrote
+      before {!persist_registry} existed. *)
+  let persist_registry = Octez_riscv_nds_common.Nds.registry_hash
 end
 
 module Irmin = struct
