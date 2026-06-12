@@ -165,7 +165,7 @@ let baker_reward_test =
       in
       unit)
 
-let baker_test protocol ~keys =
+let baker_test ?(signatory = false) protocol ~keys =
   let* parameter_file =
     Protocol.write_parameter_file
       ~overwrite_bootstrap_accounts:(Some (List.map (fun k -> (k, None)) keys))
@@ -180,6 +180,15 @@ let baker_test protocol ~keys =
       ~timestamp:Now
       ~parameter_file
       ()
+  in
+  (* When [signatory] is set, re-import the delegate keys into the wallet as
+     remote signatory keys so the baker signs through signatory instead of
+     locally. The baker itself is started unchanged. *)
+  let* _signatory =
+    if signatory then
+      let* s = Signatory.back_client client keys in
+      Lwt.return_some s
+    else Lwt.return_none
   in
   let level_2_promise = Node.wait_for_level node 2 in
   let level_3_promise = Node.wait_for_level node 3 in
@@ -201,6 +210,24 @@ let baker_simple_test =
   @@ fun protocol ->
   let* _ =
     baker_test protocol ~keys:(Account.Bootstrap.keys |> Array.to_list)
+  in
+  unit
+
+(* Same as [baker_simple_test], but the baker signs through the external
+   Signatory remote signer instead of local keys. Requires the [signatory]
+   binary (SIGNATORY_BIN); see [signatory_test.ml]. *)
+let baker_signatory_test =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"baker test with signatory"
+    ~tags:[team; "node"; "baker"; "signatory"; "signer"]
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  let* _ =
+    baker_test
+      ~signatory:true
+      protocol
+      ~keys:(Account.Bootstrap.keys |> Array.to_list)
   in
   unit
 
@@ -2255,6 +2282,7 @@ let register ~protocols =
   check_node_version_allowed_test protocols ;
   check_node_version_no_commit_allowed_test protocols ;
   baker_simple_test protocols ;
+  baker_signatory_test protocols ;
   baker_reward_test protocols ;
   baker_stresstest protocols ;
   baker_stresstest_apply protocols ;
