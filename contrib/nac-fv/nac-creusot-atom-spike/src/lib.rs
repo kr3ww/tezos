@@ -671,6 +671,16 @@ pub fn byte_vec(x: u64) -> Vec<u8> {
           ==> view_matches(pure_write(p, fuel@),
                            opt_view(w.host.user@[root@]),
                            opt_view((^w).host.user@[root@])))]
+// Under seq HEADROOM (the MAX guard provably never fires), the receipt
+// dimension is a pure function of (program, fuel) too:
+#[ensures(w.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@
+          ==> result == pure_outcome(p, fuel@))]
+#[ensures(w.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@
+          ==> (^w).mj.next_receipt_seq@
+              == w.mj.next_receipt_seq@ + pure_emits(p, fuel@))]
+#[ensures(w.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@
+          ==> (^w).mj.pending@.len()
+              == w.mj.pending@.len() + pure_pending(p, fuel@))]
 pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable
@@ -688,6 +698,7 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             // a catchable failure; prod's claim_receipt_seq panics
             // (checked_add().expect() = block abort). Unreachable in
             // practice (2^64 receipts/block, A4).
+            proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
             if w.mj.next_receipt_seq == u64::MAX {
                 return Outcome::Reverted;
             }
@@ -695,6 +706,8 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             serve_t(w, k, root, fuel - 1)
         }
         ProgT::CracProd(body, catch, k) => {
+            proof_assert!(lemma_emits_nonneg(body, fuel@ - 1); true);
+            proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
             let s0 = snapshot!(w.mj.snapshots@);
             let h0 = snapshot!(w.host.snaps@);
             let p0 = snapshot!(w.mj.pending@);
@@ -758,6 +771,8 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             }
         }
         ProgT::Crac(body, catch, k) => {
+            proof_assert!(lemma_emits_nonneg(body, fuel@ - 1); true);
+            proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
             let s0 = snapshot!(w.mj.snapshots@);
             let h0 = snapshot!(w.host.snaps@);
             let p0 = snapshot!(w.mj.pending@);
@@ -967,6 +982,86 @@ pub fn pure_write(p: &ProgT, fuel: Int) -> Option<Int> {
     }
 }
 
+/// Receipt seqs CONSUMED by a run (as if the MAX guard never fires) —
+/// a pure function of (program, fuel). A reverted body still counts:
+/// `next_receipt_seq` is monotone across reverts by design (receipt
+/// uniqueness), only `pending` is truncated.
+#[logic]
+#[variant(fuel)]
+pub fn pure_emits(p: &ProgT, fuel: Int) -> Int {
+    pearlite! {
+    if fuel <= 0 { 0 } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => 0,
+            ProgT::WriteMich(_, k) => pure_emits(k, fuel - 1),
+            ProgT::EmitMich(k) => 1 + pure_emits(k, fuel - 1),
+            ProgT::Crac(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_emits(body, fuel - 1) + pure_emits(k, fuel - 1),
+                Outcome::Reverted => pure_emits(body, fuel - 1)
+                    + if *catch { pure_emits(k, fuel - 1) } else { 0 },
+                Outcome::Aborted => pure_emits(body, fuel - 1),
+            },
+            ProgT::CracProd(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_emits(body, fuel - 1) + pure_emits(k, fuel - 1),
+                Outcome::Reverted => pure_emits(body, fuel - 1)
+                    + if *catch { pure_emits(k, fuel - 1) } else { 0 },
+                Outcome::Aborted => pure_emits(body, fuel - 1),
+            },
+        }
+    }
+    }
+}
+
+/// Receipts SURVIVING in `pending` — emissions inside a reverted frame
+/// are migrated out (`revert_frame` truncates to the checkpoint count).
+#[logic]
+#[variant(fuel)]
+pub fn pure_pending(p: &ProgT, fuel: Int) -> Int {
+    pearlite! {
+    if fuel <= 0 { 0 } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => 0,
+            ProgT::WriteMich(_, k) => pure_pending(k, fuel - 1),
+            ProgT::EmitMich(k) => 1 + pure_pending(k, fuel - 1),
+            ProgT::Crac(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_pending(body, fuel - 1) + pure_pending(k, fuel - 1),
+                Outcome::Reverted => if *catch { pure_pending(k, fuel - 1) } else { 0 },
+                Outcome::Aborted => 0,
+            },
+            ProgT::CracProd(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => pure_pending(body, fuel - 1) + pure_pending(k, fuel - 1),
+                Outcome::Reverted => if *catch { pure_pending(k, fuel - 1) } else { 0 },
+                Outcome::Aborted => 0,
+            },
+        }
+    }
+    }
+}
+
+/// Seq consumption is non-negative (SMT cannot induct).
+#[logic]
+#[variant(fuel)]
+#[ensures(pure_emits(p, fuel) >= 0)]
+pub fn lemma_emits_nonneg(p: &ProgT, fuel: Int) {
+    pearlite! {
+    if fuel <= 0 { } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => {},
+            ProgT::WriteMich(_, k) => lemma_emits_nonneg(k, fuel - 1),
+            ProgT::EmitMich(k) => lemma_emits_nonneg(k, fuel - 1),
+            ProgT::Crac(body, _, k) => {
+                lemma_emits_nonneg(body, fuel - 1);
+                lemma_emits_nonneg(k, fuel - 1)
+            },
+            ProgT::CracProd(body, _, k) => {
+                lemma_emits_nonneg(body, fuel - 1);
+                lemma_emits_nonneg(k, fuel - 1)
+            },
+        }
+    }
+    }
+}
+
 /// The final root view matches the pure effect spec.
 #[logic]
 pub fn view_matches(spec: Option<Int>, v0: Option<Seq<u8>>, vf: Option<Seq<u8>>) -> bool {
@@ -1043,5 +1138,40 @@ pub fn theorem_atom6_state_independent(
         (None, None) => true,
         _ => false,
     });
+    (r1, r2)
+}
+
+/// **ATOM-7 — receipt-count independence (c, step 3).** Under seq
+/// headroom (each world's `next_receipt_seq` plus the program's seq
+/// consumption fits in u64 — guaranteed in practice by A4), the receipt
+/// DIMENSION of a run is independent of the surrounding state too: two
+/// arbitrary worlds running the same program consume the SAME number of
+/// seqs and grow `pending` by the SAME count — for ALL programs,
+/// emissions included. What may still differ between the two runs is
+/// the absolute seq VALUES on the new pending receipts (offset by each
+/// world's starting `next_receipt_seq`) — the content half is M3b's
+/// remaining step.
+#[check(terminates)]
+#[requires(inv_j(w1.mj) && linked(w1.mj, w1.host))]
+#[requires(root1@ < w1.host.user@.len() && w1.host.user@[root1@] != None)]
+#[requires(inv_j(w2.mj) && linked(w2.mj, w2.host))]
+#[requires(root2@ < w2.host.user@.len() && w2.host.user@[root2@] != None)]
+#[requires(w1.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@)]
+#[requires(w2.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@)]
+#[ensures(result.0 == result.1)]
+#[ensures((^w1).mj.next_receipt_seq@ - w1.mj.next_receipt_seq@
+          == (^w2).mj.next_receipt_seq@ - w2.mj.next_receipt_seq@)]
+#[ensures((^w1).mj.pending@.len() - w1.mj.pending@.len()
+          == (^w2).mj.pending@.len() - w2.mj.pending@.len())]
+pub fn theorem_atom7_receipt_count_independent(
+    w1: &mut WorldT,
+    w2: &mut WorldT,
+    p: &ProgT,
+    root1: usize,
+    root2: usize,
+    fuel: u64,
+) -> (Outcome, Outcome) {
+    let r1 = serve_t(w1, p, root1, fuel);
+    let r2 = serve_t(w2, p, root2, fuel);
     (r1, r2)
 }

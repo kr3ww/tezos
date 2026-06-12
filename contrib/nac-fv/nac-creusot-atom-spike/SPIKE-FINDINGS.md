@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (42 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/ATOM-6 ((c): outcome independence + durable state-effect independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
+**Status: Proved (46 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7 ((c): outcome, durable state and receipt-count independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -189,6 +189,37 @@ failed) intentionally differ — they record the failure.
 Solver lesson: `@` in `#[logic]` bodies parses only inside
 `pearlite!{}` (hit again — third time; the lift: ALWAYS wrap logic fn
 bodies in `pearlite!{}` from the start).
+
+## ATOM-7 — receipt-count independence, (c) step 3 (2026-06-12, later)
+
+`theorem_atom7_receipt_count_independent` (Proved, first-shot, 46 ✔):
+under seq HEADROOM (`next_receipt_seq + pure_emits(p, fuel) ≤ u64::MAX`,
+per world — guaranteed in practice by A4), the receipt dimension is
+state-independent for ALL programs, emissions included: two arbitrary
+worlds running the same program consume the same number of seqs and grow
+`pending` by the same count.
+
+Shape — the functional lever generalized past the emission guard:
+- `pure_emits(p, fuel)`: seqs consumed, as if the guard never fires. A
+  REVERTED body still counts (`next_receipt_seq` is monotone across
+  reverts by design — receipt uniqueness); only `pending` is truncated.
+- `pure_pending(p, fuel)`: surviving pending growth (Crac-Reverted drops
+  the body's contribution — `revert_frame` truncates to the checkpoint
+  count).
+- Three HEADROOM-GUARDED ensures on `serve_t` (implication, NOT a
+  requires — existing theorems untouched): outcome == pure_outcome,
+  next_seq evolution, pending-length evolution. Headroom propagates
+  through the arms by `lemma_emits_nonneg` hops; in the EmitMich arm the
+  guard branch is refuted under headroom (next == MAX would force
+  pure_emits(k) ≤ −1).
+
+The (c) independence clause is now discharged on THREE dimensions:
+outcome (ATOM-5), durable store (ATOM-6), receipt counts (ATOM-7). The
+sole residue: the seq VALUES on new pending receipts differ between the
+two runs by each world's starting `next_receipt_seq` (a constant
+offset) — the content/offset statement needs a `Seq<Int>`-valued offsets
+spec with base threading (M3b final step). Audit-trail fields
+(backtracked/failed) intentionally differ — they record the failure.
 
 ## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
 
