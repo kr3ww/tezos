@@ -980,8 +980,10 @@ open-to-snapshot window is now the <strong>named</strong> assumption
 A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
-(program, fuel), under seq headroom A4); remaining: the EVM half (A8*),
-revm/MIR execution (PM1)</td>
+(program, fuel), under seq headroom A4); remaining: A8* residue
+(entry-alphabet completion + glue composition — the EVM half’s
+replay-undo mechanism is now machine-checked, evmj spike 11 ✔), revm/MIR
+execution (PM1)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -3148,9 +3150,12 @@ subsequent durable effects and receipts differ from the never-ran world
 only by the failed frame’s seq consumption
 (<code>theorem_atom8_receipt_ offset_independent</code>, the offset form
 being prod’s actual behavior — <code>next_receipt_seq</code> is monotone
-across reverts by design). <em>Pending for the property:</em> the EVM
-half (A8*), revm/MIR execution (PM1). Validated dynamically against
-kernel commit <code>c08c264f</code>.</p>
+across reverts by design). <em>Pending for the property:</em> A8*
+residue (the EVM replay-undo mechanism itself is now machine-checked on
+a recopy of revm-context 15.0.0 — evmj spike; remaining: entry-alphabet
+completion and the three-half glue composition), revm/MIR execution
+(PM1). Validated dynamically against kernel commit
+<code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
@@ -4095,6 +4100,32 @@ is the diagnosis loop. ATOM-1’s remaining residue: the EVM half (A8*)
 and revm/MIR execution (PM1). Proof branch <code>9d1be5dafb</code>.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: A8* EVM half — revm’s
+real replay-undo machine-checked (new evmj spike, 11 ✔).</strong> New
+spike <code>nac-creusot-evmj-spike</code>: statement-faithful recopy of
+revm-context 15.0.0’s journal mechanism — the version the kernel pins —
+which is genuinely DIFFERENT from the snapshot reference model:
+<code>checkpoint</code> records indices (no copy),
+<code>checkpoint_commit</code> decrements the depth ONLY (the committed
+frame’s entries STAY in the journal), <code>checkpoint_revert</code>
+drains the suffix in reverse and undoes entry by entry.
+<code>theorem_a8_ej2_frame_revert</code>: a failing frame restores the
+WHOLE state exactly, for any body program — and
+revert-through-committed-child holds <strong>structurally</strong> there
+(the parent’s drain replays through the committed child’s entries; in
+the snapshot model it needed the I-2 drain rule). The serve loop carries
+the <strong>replay capital</strong> — the journal-replay analog of I-1.
+A8* shrinks from “prod behaves like the snapshot model” to recopy
+faithfulness + two named residues: the had-value entry alphabet
+(BalanceTransfer’s inverse-arithmetic undo is the interesting next
+increment — prod’s “no overflow check needed” comment is a theorem about
+reverse replay order) and the three-half glue composition (michelson ✔ +
+layered state ✔ + evm.inner ✔, order review-grounded). First-run score
+14/15; two hops fixed it (pointwise-vs-<code>set</code>-term ext bridge;
+popped-entry identity). Proof branch <code>42be201229</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4204,15 +4235,23 @@ review-discharged</td>
 </tr>
 <tr>
 <td>A8*</td>
-<td><strong>(M3, S1 done)</strong> prod’s <code>JournaledState</code> +
-the tezosx <code>checkpoint_revert</code> glue satisfy the six IFACE-EJ
-clauses (capture/restore/compose, lockstep pairing, write confinement,
-revert-scoped side queues)</td>
-<td><strong>Reference impl proven 2026-06-11</strong>:
-<code>nac-creusot-atom-spike</code> (7 ✔) machine-checks EJ-1/2/3 +
-revert-through-committed-child; what remains assumed is only “prod
-behaves like the model”, review-grounded at
-<code>revm/src/journal.rs:319/335</code></td>
+<td><strong>(M3, EVM half done)</strong> prod’s
+<code>JournaledState</code> + the tezosx <code>checkpoint_revert</code>
+glue satisfy the six IFACE-EJ clauses (capture/restore/compose, lockstep
+pairing, write confinement, revert-scoped side queues)</td>
+<td><strong>EVM half machine-checked 2026-06-12</strong> on revm’s
+ACTUAL mechanism: <code>nac-creusot-evmj-spike</code> (11 ✔) recopies
+revm-context 15.0.0’s replay-undo (<code>checkpoint</code> = indices,
+<code>commit</code> = depth only — entries stay, <code>revert</code> =
+reverse drain undo, <code>inner.rs:577-614</code>) and proves full-state
+restoration for any program; revert-through-committed-child is
+<strong>structural</strong> there (the parent’s drain replays through
+the committed child’s entries). Plus the reference impl (atom spike, 7
+✔). Residue: the had-value entry alphabet (BalanceTransfer’s
+inverse-arith undo pending — ledger PEJ-1), recopy faithfulness, and the
+three-half glue composition order
+(<code>revm-etherlink/src/journal.rs:319-349</code>; michelson ✔ atom
+spike, layered state ✔ withdrawal spike, evm.inner ✔ this spike)</td>
 </tr>
 <tr>
 <td>A13</td>
