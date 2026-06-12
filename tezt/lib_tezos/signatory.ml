@@ -48,16 +48,13 @@ type generic =
   | `Zk_rollup_update ]
 
 type restriction =
-  [ `Block
-  | `Endorsement
-  | `Failing_noop
-  | `Preendorsement
-  | `Generic of generic list ]
+  [`Block | `Attestation | `Preattestation | `Generic of generic list]
 
 type key = {
   account : Account.key;
   active : bool;
   log_payloads : bool;
+  allow_proof_of_possession : bool;
   restrictions : restriction list;
 }
 
@@ -206,16 +203,16 @@ let json_of_generic = function
   | `Vdf_revelation -> `String "vdf_revelation"
   | `Zk_rollup_origination -> `String "zk_rollup_origination"
   | `Zk_rollup_publish -> `String "zk_rollup_publish"
-  | `Zk_rollup_update -> `String "zk_rollup_update "
+  | `Zk_rollup_update -> `String "zk_rollup_update"
 
 let json_of_restriction = function
   | `Block -> ("block", `A [])
-  | `Endorsement -> ("endorsement", `A [])
-  | `Failing_noop -> ("failing_noop", `A [])
-  | `Preendorsement -> ("preendorsement", `A [])
+  | `Attestation -> ("attestation", `A [])
+  | `Preattestation -> ("preattestation", `A [])
   | `Generic generics -> ("generic", `A (List.map json_of_generic generics))
 
-let json_of_key {account; active; log_payloads; restrictions} :
+let json_of_key
+    {account; active; log_payloads; allow_proof_of_possession; restrictions} :
     (string * Yaml.value) option =
   if not active then None
   else
@@ -223,6 +220,9 @@ let json_of_key {account; active; log_payloads; restrictions} :
       ( account.public_key_hash,
         `O
           ([("log_payloads", `Bool log_payloads)]
+          @ (if allow_proof_of_possession then
+               [("allow_proof_of_possession", `Bool true)]
+             else [])
           @
           if restrictions = [] then []
           else [("allow", `O (List.map json_of_restriction restrictions))]) )
@@ -261,7 +261,16 @@ let write_config signer =
   in
   Base.write_file signer.persistent_state.config_file ~contents
 
-let create ?name ?color ?base_dir ?port ?runner ?config_file ?vault_name keys =
+(* The signatory binary is not built as part of Octez; it is an external
+   release (https://github.com/ecadlabs/signatory). For local runs, point
+   [SIGNATORY_BIN] at the downloaded binary; otherwise we expect [signatory]
+   on [$PATH]. *)
+let default_path () =
+  match Sys.getenv_opt "SIGNATORY_BIN" with None -> "signatory" | Some p -> p
+
+let create ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
+    keys =
+  let path = match path with None -> default_path () | Some p -> p in
   let name = match name with None -> fresh_name () | Some name -> name in
   let color =
     match color with None -> get_next_color () | Some color -> color
@@ -282,7 +291,7 @@ let create ?name ?color ?base_dir ?port ?runner ?config_file ?vault_name keys =
     {
       name;
       color;
-      path = "signatory";
+      path;
       persistent_state =
         {
           runner;
@@ -339,3 +348,23 @@ let terminate ?(timeout = 30.) signer =
 let restart signer =
   terminate signer ;
   run signer
+
+let uri signer =
+  Uri.of_string (Format.sprintf "http://localhost:%d" (port signer))
+
+let init ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
+    keys =
+  let* signer =
+    create
+      ?name
+      ?color
+      ?path
+      ?base_dir
+      ?port
+      ?runner
+      ?config_file
+      ?vault_name
+      keys
+  in
+  let* () = run signer in
+  return signer

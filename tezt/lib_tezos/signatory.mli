@@ -55,17 +55,17 @@ type generic =
 (** The type of a restriction on the operations that can be signed by the
     signatory. *)
 type restriction =
-  [ `Block
-  | `Endorsement
-  | `Failing_noop
-  | `Generic of generic list
-  | `Preendorsement ]
+  [`Block | `Attestation | `Generic of generic list | `Preattestation]
 
 (** The type of a key that can be used by the signatory. *)
 type key = {
   account : Account.key;  (** The account associated with the key. *)
   active : bool;  (** Whether the key is active. *)
   log_payloads : bool;  (** Whether to log the payloads of the operations. *)
+  allow_proof_of_possession : bool;
+      (** Whether the key is allowed to answer BLS proof-of-possession
+          requests. Required for BLS (tz4) key reveals, consensus key updates
+          and companion key registration. *)
   restrictions : restriction list;
       (** The restrictions on the operations that can be signed by the key. *)
 }
@@ -77,11 +77,36 @@ type t
     listening. *)
 val port : t -> int
 
-(** [create ?name ?color ?base_dir ?port ?runner ?config_file ?vault_name keys]
-    creates a new signatory signer instance. *)
+(** [create ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
+    keys] creates a new signatory signer instance (without starting it).
+
+    [path] is the signatory binary to run. It defaults to the [SIGNATORY_BIN]
+    environment variable when set, and to ["signatory"] (looked up in [$PATH])
+    otherwise. The signatory binary is not built by Octez: it is an external
+    release from {{:https://github.com/ecadlabs/signatory}ecadlabs/signatory}. *)
 val create :
   ?name:string ->
   ?color:Log.Color.t ->
+  ?path:string ->
+  ?base_dir:string ->
+  ?port:int ->
+  ?runner:Runner.t ->
+  ?config_file:string ->
+  ?vault_name:string ->
+  key list ->
+  t Lwt.t
+
+(** [uri signatory] returns the base URI ([http://localhost:<port>]) at which
+    the signatory signer answers remote-signer requests. Pass it to
+    {!Client.import_signer_key} or as a client's [remote_signer]. *)
+val uri : t -> Uri.t
+
+(** [init ... keys] is [create ... keys] followed by [run], i.e. it creates the
+    signer, starts it and waits for it to be ready before returning. *)
+val init :
+  ?name:string ->
+  ?color:Log.Color.t ->
+  ?path:string ->
   ?base_dir:string ->
   ?port:int ->
   ?runner:Runner.t ->
