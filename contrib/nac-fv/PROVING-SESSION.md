@@ -1,86 +1,74 @@
-# Proving session — prepared targets (2026-06-11)
+# Proving session — prepared targets (refreshed 2026-06-12)
 
-Queued work for the next `cargo creusot` session, cheapest-first. Each item
-has the exact statement to attack; spec anchors refer to
-`tezos-x/docs/nac-creusot-spec.md` (dashboard = current truth). Rules:
-no admits, no `#[trusted]`; record every forced invariant in
-SPIKE-FINDINGS + the dashboard + the § 6 Log in the same session.
+Queued work for the next `cargo creusot` session, cheapest-first. Spec
+anchors refer to `tezos-x/docs/nac-creusot-spec.md` (dashboard = current
+truth). Rules: no admits, no `#[trusted]`; record every forced invariant
+in SPIKE-FINDINGS + the dashboard + the § 6 Log in the same session
+(invariants AT proof time — I-13/14/15 lesson).
 
-## 1. NAC-IDENT same-runtime round-trip (alias spike) — ~30 min
+Everything from the 2026-06-11 queue is DONE (alias round-trip, dust
+corollary, NAC-EVT, M3 S0–S2-full), plus since then: ATOM-5/6/7/8 (the
+(c) independence clause closed at model level), the evmj spike (A8\*
+EVM half, both undo shapes), the glue spike (three-half composition
+order), A14/A15 named.
 
-Composition of the proven `theorem_roundtrip` (G6a) with the sender
-injection. In `nac-creusot-alias-spike`:
+## 1. PM1 increment — the ITERATIVE frame stack (~1-2 days, research-grade)
 
-```rust
-// sender(hop_{r'→r}(hop_{r→r'}(a))) = a — never the double derivation.
-// Hypothesis: ensure-before-resolve discipline (I-11): the first hop's
-// alias is recorded before the return hop resolves.
-#[requires(/* a native in r; registry healthy (G5 precondition) */)]
-#[requires(/* C records alias(a, r') = Alias(a)  — I-11 */)]
-#[ensures(result == a /* the recorded native, exactly */)]
-pub fn theorem_ident_roundtrip(/* model types as in theorem_roundtrip */) -> Native;
-```
+Prod's handler runs an iterative loop with an EXPLICIT frame stack, not
+the spikes' recursion — the main remaining SHAPE gap of PM1. Target:
+`serve_iter` over the evmj journal — a loop with
+`stack: Vec<(Box<ProgE>, bool, Ckpt, Snapshot<Seq<Int>>)>` (ghost entry
+state per level), proving the SAME `theorem_a8_ej2_frame_revert`.
 
-Expected: a few lines on the existing structural model. On green: spec
-NAC-IDENT pending (b) → folded into Proved 📐 scope; update badge + Log.
+- Key invariant: the stack-indexed capital chain — for levels
+  `0..k` with checkpoints `c_0 ≤ … ≤ c_k ≤ len`:
+  `undo_i(ints(state), j, c_i, c_{i+1}) == entry_i` chained, plus the
+  matching `wf_i` chain.
+- Risks: `Vec<Snapshot<…>>` ghost payloads; quantified invariant over
+  stack levels (use index-natural quantifiers + per-iteration hops).
+- Fallback: bound the stack depth structurally (prod's 1024 cap) if the
+  unbounded chain fights.
 
-## 2. NAC-RCPT-VAL dust corollary (amount spike) — ~30 min
+## 2. evmj flag-only entries (~½ day)
 
-Class (ii) of the divergence bound, as a corollary of the proven floor
-chain (`lemma_trunc_is_div` → `theorem_no_mint_to_mutez_exact`):
+Extend `EntryK` with the metadata entries (AccountWarmed/Touched/
+Created flags, NonceBump's `saturating_sub`) — each has a trivial undo;
+the value-state theorems are untouched, the alphabet residue of A8\*
+closes. Mostly contract work; the spurious-dragon PRECOMPILE3 special
+case in AccountTouched's revert needs a ledger note (state-dependent
+skip).
 
-```rust
-// value_logged − durable_delta = w mod 10¹², hence 0 ≤ div < 10¹².
-#[requires(w@ / pow10(12) <= u64::MAX@)]
-#[ensures(/* w@ - parse_to_mutez(format_from_wei(w)).unwrap()@ * pow10(12)
-            == w@ % pow10(12) */)]
-pub fn theorem_rcptval_dust_bound(w: u128) -> ();
-```
+## 3. Disjointness review (A8\* final residue, review not proof)
 
-On green: the (ii) class of NAC-RCPT-VAL moves from battle-test-reported to
-machine-checked; classes (i)/(iii)/(iv) still need their one master read
-each (see spec § 6 Log 2026-06-11).
+One sitting with master: the michelson durable subtree (`/tez/…`),
+revm's `EvmState`, and the layered side queues never alias. Each write
+site listed with its path/keyspace; lands as a § 7 row update with
+file:line, NOT a spike.
 
-## 3. NAC-EVT merge invariant (new small spike or journal-spike ext) — ~½ day
+## 4. Self-transfer re-admission (evmj, ~1h)
 
-Recopy `merge_crac_internals` (+ `drain_reentrant_crac_ops`) over the
-INV-J2 receipt model extended with per-receipt events:
-
-```text
-THEOREM evt_merge_unique:
-  (∀ r ∈ receipts. count_crac_events(r) ≥ 1 ∧ same_crac_id(receipts))
-  ⟹ count_crac_events(merge(receipts)) = 1
-```
-
-Also re-pin the `apply.rs:283-299` ordering citation from `968266fcd8` to
-current master (flagged in the spec).
-
-## 4. M3 go/no-go probe: S0–S2 of the atom spike — ~2–5 days, research-grade
-
-Per the M3 design note (spec § 6 Log 2026-06-11):
-- S0: scaffold `nac-creusot-atom-spike` — recopy journal-spike types,
-  `World`, `EvmOp`/`MichOp`, fuel-recursive `serve_evm`/`serve_mich`,
-  prove `inv_w` preservation only.
-- S1: reference `EvmJournalModel`; prove EJ-1..EJ-3 (EJ-6 imported from
-  the withdrawal spike).
-- S2: **ATOM-1(a)+(b)** — carry `frame_capital` (I-1) through the serve
-  recursion; `theorem_atom1_catch_restores`.
-- Known risk: rich invariants × mutual recursion × `&mut World`. Fallbacks:
-  split borrows (slot-spike narrowing pattern) or drop to Why3 directly.
-- Stop rule: if S2 is not green after the fallback, report no-go before
-  committing the M3 calendar.
+Drop the `from != to` requires on `transfer` (the undo algebra already
+handles it — nested-set semantics); check prod's transfer call sites
+for whether self-transfer reaches `BalanceTransfer` entries at all.
 
 ## Toolchain reminders
 
 - `cargo creusot` per spike; success prints `Proved (N) ✔` with no `✘`.
-- creusot-std redirected via `[patch.crates-io]` in `~/.cargo/config.toml`;
-  provers via why3find (`why3find.json` per spike).
-- Solver lessons: index-natural quantifiers, one-hop `proof_assert!`
-  chains, bool-form lemma wrappers, `len ≤ old_len` for subsequence axioms,
-  Box cons-lists for recursion. Full list: README § Creusot-build notes.
+- Diagnosis loop: `why3find prove -X <file.coma>` prints the failing
+  TASK — needs `~/.local/share/creusot/bin` in PATH (cvc4/cvc5 live
+  there; without them, phantom failures). `-s` + why3session.xml for
+  leaf names; proof.json null-child for positions.
+- Encoding rules (hard-won): no Int → machine-int construction in
+  Pearlite — lift folds to `Seq<Int>` (`ints` view + get lemma);
+  index-assignment yields pointwise facts, bridge with `ext_eq` to the
+  literal `set` term; logic-lemma axioms import only into modules that
+  REFERENCE the lemma; materialize deep case-splits (match in lemma
+  bodies / match-formed `proof_assert!`); guard hops with the ensures'
+  premise; concat indexing in subtraction form.
 
 ## After the session (dashboard-first)
 
-For every green theorem: update the spike's SPIKE-FINDINGS.md, the spec's
-status table + property body, rebuild `nac-creusot-spec.html`, add a dated
-§ 6 Log entry, refresh the in-tree HTML copy here, commit both repos.
+For every green theorem: update the spike's SPIKE-FINDINGS.md, the spec
+status table + property body + § 7 rows, APPEND a § 6 Log entry with an
+explicit `[tag]`, rebuild `nac-creusot-spec.html`, refresh the in-tree
+HTML copy here, commit both repos, worktree PR (fetch origin FIRST).
