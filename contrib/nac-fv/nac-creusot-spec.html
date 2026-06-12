@@ -1015,8 +1015,11 @@ the interpreter half remains (A13 residue)</td>
 <code>theorem_atom3_multi_leg</code> (atom spike, 2026-06-12) — over any
 sequence of transfers, fee-carrying transfers and dust burns,
 <code>Σ final + burned == Σ initial</code> (fees redistribute, dust
-debited never minted; PM6 closed at ledger level). Remaining: wiring the
-fee/dust legs into the serve-driven crossing model</td>
+debited never minted; PM6 closed at ledger level) + <strong>the
+checkpoint-protocol wiring</strong>
+(<code>theorem_atom3_crossing_wired</code>: dust realized ONLY on commit
+— a reverted crossing restores the debit wholesale and burns nothing).
+Remaining: value/dust legs inside the recursive dispatch loop</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
@@ -3336,8 +3339,8 @@ does not by itself rule out a composition of crossings and refunds that
 nets positive; only the transaction-level sum closes the inflation
 argument.</p>
 <p><em>(Per-crossing dust bound proved; system-level sum proved
-multi-leg — fees and dust included; crossing-model wiring
-pending.)</em></p>
+multi-leg AND protocol-wired — dust realized only on commit;
+recursive-dispatch integration pending.)</em></p>
 <blockquote>
 <p>Over any transaction,
 <code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
@@ -3352,10 +3355,14 @@ model-proved on the ledger, single-unit
 dust (<code>theorem_atom3_multi_leg</code>, 2026-06-12:
 <code>Σ final + burned == Σ initial</code> over any op sequence — fees
 redistribute, dust is debited and never minted; PM-A3’s cross-precision
-composition via the NAC-VAL-3 floor unchanged). <em>Pending:</em> the
-crossing-model wiring of the fee/dust legs and the whole-transaction
-balance sum over a whole transaction (needs the multi-account model —
-Tier 3).</p>
+composition via the NAC-VAL-3 floor unchanged). The checkpoint-protocol
+wiring is proved too (<code>theorem_atom3_crossing_wired</code>,
+2026-06-12: dust is realized only when the crossing COMMITS — a reverted
+crossing restores the caller’s debit wholesale and burns nothing; the
+checkpoint stack restored exactly). <em>Pending:</em> the value/dust
+legs inside the recursive dispatch loop (<code>serve</code>’s crossing
+arms carry no value yet) and the whole-transaction balance sum over a
+whole transaction (needs the multi-account model — Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
 <p><span class="badge partial">Partial</span> 🔗</p>
 <p><strong>Q — Does the catchable-error guarantee hold on <em>every</em>
@@ -4647,6 +4654,24 @@ remaining open residue: wiring the fee/dust legs into the serve-driven
 crossing model (integration, not algebra). Burn-down: 19 closed / 7
 open. Proof branch <code>717dd67752</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-3 crossing wiring
+— dust is realized only on commit (atom spike 56 ✔,
+first-shot).</strong> <code>theorem_atom3_crossing_wired</code>: value
+crossings under the CHECKPOINT PROTOCOL — the caller is debited
+<code>amt</code>, the callee credited <code>amt − dust</code> (the
+NAC-VAL-3 floor as credit-then-burn), inside a ledger frame. The
+semantic point the theorem pins: <strong>a reverted crossing burns
+NOTHING</strong> — the debit is restored wholesale by EJ-2, the dust
+“un-burns”; only committed crossings realize their dust.
+<code>Σ final + burned == Σ initial</code> over any crossing sequence,
+stack restored exactly. Composes the proven primitives
+(<code>ledger_transfer</code>, <code>ledger_burn</code>, EJ
+checkpoint/commit/revert) — zero new lemmas. ATOM-3’s remaining open
+residue: value/dust legs inside the RECURSIVE dispatch loop. Burn-down:
+20 closed / 7 open. Proof branch <code>0f1a0426f2</code>. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4805,7 +4830,13 @@ master moves; candidate CI lint)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
-<td>wire the fee/dust legs into the serve-driven crossing model</td>
+<td>checkpoint-protocol wiring (dust realized only on commit)</td>
+<td><strong>closed 2026-06-12</strong>
+(<code>theorem_atom3_crossing_wired</code>, 56 ✔)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>value/dust legs inside the recursive dispatch loop</td>
 <td>open</td>
 </tr>
 <tr>
