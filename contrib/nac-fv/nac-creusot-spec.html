@@ -1017,9 +1017,13 @@ sequence of transfers, fee-carrying transfers and dust burns,
 <code>Σ final + burned == Σ initial</code> (fees redistribute, dust
 debited never minted; PM6 closed at ledger level) + <strong>the
 checkpoint-protocol wiring</strong>
-(<code>theorem_atom3_crossing_wired</code>: dust realized ONLY on commit
-— a reverted crossing restores the debit wholesale and burns nothing).
-Remaining: value/dust legs inside the recursive dispatch loop</td>
+(<code>theorem_atom3_crossing_wired</code>) + <strong>the recursive
+integration</strong> (<code>CracValToMich</code> in <code>serve</code>,
+2026-06-13: <code>Σ ledger + burned</code> invariant through arbitrary
+nesting; an outer revert un-realizes inner dust — I-17). Remaining: prod
+fee-flow grounding (which fee legs are durable on master — prod fees are
+receipt-metadata + burn per the NAC-BURN read, the model’s
+redistribution leg is generous)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
@@ -1572,6 +1576,30 @@ the RFC Example 4 receipt shape
 <code>failed</code> latch), <code>:1072-1074</code> (the inspection),
 <code>:1067-1071</code> (the comment stating the Ok-despite-FAILWITH
 subtlety).</p>
+<h4 id="inv-dust-scoped">I-17 — Realized dust is revert-scoped</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
+<blockquote>
+<p>An outer revert restores the caller’s debit
+<strong>wholesale</strong> — including the debits of inner,
+already-committed value crossings — so their dust is
+<strong>un-realized</strong> with it. In prod this is automatic: the
+dust is <em>implicit</em> in the balances (there is no counter).
+Consequently, <strong>any explicit dust/burn accounting ever added to
+the kernel must be checkpoint-scoped like the rest of the state</strong>
+— a plain monotone counter silently breaks tez conservation.</p>
+</blockquote>
+<p>Discovered BY the proof: the model’s first draft kept a plain
+<code>burned</code> counter and the conservation clause refused it (an
+outer revert left inner dust counted). <em>Machine-checked:</em>
+<code>serve</code>’s generalized conservation
+(<code>Σ ledger + burned</code> invariant, <code>burned</code> monotone
+at call boundaries) with the counter restored at every revert site,
+through arbitrary nesting (atom spike, <code>CracValToMich</code>).
+<em>Without it:</em> a kernel-side dust metric or burn ledger added
+outside the journal scope would diverge from balances on every caught
+failure. <em>Prod:</em> no counter exists today — this invariant
+CONSTRAINS future designs (e.g. any L2-1519 storage-cost
+accounting).</p>
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
@@ -3339,8 +3367,9 @@ does not by itself rule out a composition of crossings and refunds that
 nets positive; only the transaction-level sum closes the inflation
 argument.</p>
 <p><em>(Per-crossing dust bound proved; system-level sum proved
-multi-leg AND protocol-wired — dust realized only on commit;
-recursive-dispatch integration pending.)</em></p>
+multi-leg, protocol-wired AND recursively integrated — dust realized
+only on commit, un-realized by outer reverts; prod fee-flow grounding
+pending.)</em></p>
 <blockquote>
 <p>Over any transaction,
 <code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
@@ -3359,10 +3388,13 @@ composition via the NAC-VAL-3 floor unchanged). The checkpoint-protocol
 wiring is proved too (<code>theorem_atom3_crossing_wired</code>,
 2026-06-12: dust is realized only when the crossing COMMITS — a reverted
 crossing restores the caller’s debit wholesale and burns nothing; the
-checkpoint stack restored exactly). <em>Pending:</em> the value/dust
-legs inside the recursive dispatch loop (<code>serve</code>’s crossing
-arms carry no value yet) and the whole-transaction balance sum over a
-whole transaction (needs the multi-account model — Tier 3).</p>
+checkpoint stack restored exactly). The recursive integration is proved
+too (<code>CracValToMich</code>, 2026-06-13: the dispatch loop’s
+conservation clause is <code>Σ ledger + burned</code> invariant with
+<code>burned</code> monotone, through arbitrary nesting — and it CAUGHT
+a design bug, see I-17). <em>Pending:</em> grounding prod’s fee flow
+(which legs are durable on master) and the whole-transaction balance sum
+over a whole transaction (needs the multi-account model — Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
 <p><span class="badge partial">Partial</span> 🔗</p>
 <p><strong>Q — Does the catchable-error guarantee hold on <em>every</em>
@@ -4672,6 +4704,27 @@ residue: value/dust legs inside the RECURSIVE dispatch loop. Burn-down:
 20 closed / 7 open. Proof branch <code>0f1a0426f2</code>. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: ATOM-3 recursive integration —
+the dust enters the dispatch loop, and the proof catches a design bug
+(atom spike 57 ✔; I-17).</strong> <code>Prog::CracValToMich</code>:
+value-carrying crossings inside the RECURSIVE <code>serve</code>, with
+the loop’s conservation clause generalized to
+<code>Σ ledger + burned</code> invariant (+ <code>burned</code>
+monotone) — for any program, any nesting. The instructive part: the
+first draft kept <code>burned</code> as a plain monotone counter, and
+the conservation clause REFUSED it — an outer revert restores inner
+committed crossings’ debits wholesale, so their dust must un-realize
+with it. In prod this is automatic (dust is implicit in balances); the
+model fix — restore the counter at every revert site — yields the
+forward-looking invariant <strong>I-17</strong>: any explicit dust/burn
+accounting ever added to the kernel must be checkpoint-scoped (a
+constraint on e.g. future L2-1519 storage-cost accounting). ATOM-3’s
+remaining residue: grounding prod’s fee flow (review — prod fees are
+receipt-metadata + burn per the NAC-BURN read; the model’s
+redistribution leg is generous). Burn-down: 21 closed / 7 open. Proof
+branch <code>105138b49d</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4837,7 +4890,13 @@ master moves; candidate CI lint)</td>
 <tr>
 <td>NAC-ATOM-3</td>
 <td>value/dust legs inside the recursive dispatch loop</td>
-<td>open</td>
+<td><strong>closed 2026-06-13</strong> (<code>CracValToMich</code> in
+<code>serve</code>, atom spike 57 ✔; I-17 discovered)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>prod fee-flow grounding (durable legs on master)</td>
+<td>open — review</td>
 </tr>
 <tr>
 <td>NAC-BURN</td>
