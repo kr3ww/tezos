@@ -4004,7 +4004,7 @@ let octez_riscv_nds_disk =
    and re-implements no Irmin backend.  Kept separate so the rocksdb
    NDS FFI is linked only by binaries that exercise on-disk NDS
    activation. *)
-let _octez_smart_rollup_nds_on_disk =
+let octez_smart_rollup_nds_on_disk =
   octez_l2_lib
     "smart-rollup-nds-on-disk"
     ~internal_name:"tezos_smart_rollup_nds_on_disk"
@@ -8432,6 +8432,17 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             octez_smart_rollup_node_lib |> open_;
             octez_scoru_wasm;
             octez_scoru_wasm_fast;
+            (* Dual-storage WASM PVM: only proto_alpha's
+               [wasm_2_0_0_pvm.ml] defines the (unused) [Impl_two_state],
+               so only alpha needs these.  Gated by name, not number:
+               the latest snapshot (e.g. 025_PsUshuai) is also registered
+               with [Name.dev], so a numeric gate cannot exclude it.
+               When a snapshot inherits [Impl_two_state], extend the
+               gate to that protocol. *)
+            octez_smart_rollup_wasm_dual_state
+            |> if_ (String.equal short_hash "alpha");
+            octez_smart_rollup_nds_on_disk
+            |> if_ (String.equal short_hash "alpha");
             octez_riscv_pvm |> if_ N.(number >= 021);
             octez_crypto_dal |> if_ N.(number >= 016) |> open_;
             octez_version_value;
