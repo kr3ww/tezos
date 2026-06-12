@@ -627,9 +627,10 @@ pub enum ProgT {
 /// One-byte payload (audited stand-in; payload content is opaque).
 #[check(terminates)]
 #[ensures(result@.len() == 1)]
+#[ensures(result@[0]@ == x@ % 256)]
 pub fn byte_vec(x: u64) -> Vec<u8> {
     let mut v: Vec<u8> = Vec::new();
-    v.push(x as u8);
+    v.push((x % 256) as u8);
     v
 }
 
@@ -666,6 +667,10 @@ pub fn byte_vec(x: u64) -> Vec<u8> {
 #[ensures((^w).mj.next_receipt_seq@ >= w.mj.next_receipt_seq@)]
 #[ensures(match result { Outcome::Aborted => false, _ => true })]
 #[ensures(emit_free(p, fuel@) ==> result == pure_outcome(p, fuel@))]
+#[ensures(emit_free(p, fuel@)
+          ==> view_matches(pure_write(p, fuel@),
+                           opt_view(w.host.user@[root@]),
+                           opt_view((^w).host.user@[root@])))]
 pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable
@@ -919,6 +924,63 @@ pub fn emit_free(p: &ProgT, fuel: Int) -> bool {
     }
 }
 
+/// The durable effect on the root subtree as a PURE function of
+/// (program, fuel): `None` = the view is left as found, `Some(n)` = the
+/// view ends as the one-byte payload `n`. Mirrors `serve_t`'s branching
+/// (commit keeps the body's writes; a caught revert undoes them).
+#[logic]
+#[variant(fuel)]
+pub fn pure_write(p: &ProgT, fuel: Int) -> Option<Int> {
+    pearlite! {
+    if fuel <= 0 {
+        None
+    } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => None,
+            ProgT::WriteMich(x, k) => match pure_write(k, fuel - 1) {
+                None => Some(x@ % 256),
+                s => s,
+            },
+            ProgT::EmitMich(k) => pure_write(k, fuel - 1),
+            ProgT::Crac(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => match pure_write(k, fuel - 1) {
+                    None => pure_write(body, fuel - 1),
+                    s => s,
+                },
+                Outcome::Reverted => {
+                    if *catch { pure_write(k, fuel - 1) } else { None }
+                }
+                Outcome::Aborted => None,
+            },
+            ProgT::CracProd(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => match pure_write(k, fuel - 1) {
+                    None => pure_write(body, fuel - 1),
+                    s => s,
+                },
+                Outcome::Reverted => {
+                    if *catch { pure_write(k, fuel - 1) } else { None }
+                }
+                Outcome::Aborted => None,
+            },
+        }
+    }
+    }
+}
+
+/// The final root view matches the pure effect spec.
+#[logic]
+pub fn view_matches(spec: Option<Int>, v0: Option<Seq<u8>>, vf: Option<Seq<u8>>) -> bool {
+    pearlite! {
+    match spec {
+        None => vf == v0,
+        Some(n) => match vf {
+            Some(s) => s.len() == 1 && s[0]@ == n,
+            None => false,
+        },
+    }
+    }
+}
+
 /// **ATOM-5 — outcome independence (c, step 1).** On the emission-free
 /// fragment, `serve_t`'s OUTCOME is a pure function of (program, fuel)
 /// alone: control flow never reads journal or store state. Two arbitrary
@@ -943,5 +1005,43 @@ pub fn theorem_atom5_outcome_independent(
 ) -> (Outcome, Outcome) {
     let r1 = serve_t(w1, p, root1, fuel);
     let r2 = serve_t(w2, p, root2, fuel);
+    (r1, r2)
+}
+
+/// **ATOM-6 — state-effect independence (c, step 2, durable half).** On
+/// the emission-free fragment, two worlds whose root subtrees START
+/// equal — e.g. one right after a caught CRAC failure (ATOM-1: restored
+/// byte-for-byte) and one where the crossing never ran — END with EQUAL
+/// root subtrees and equal outcomes after the same program: the caller's
+/// durable effects are independent of the erased failure. With ATOM-5
+/// this discharges the durable-store half of ATOM-1's independence
+/// clause; the receipt half (seq-tag offsets) remains M3b.
+#[check(terminates)]
+#[requires(inv_j(w1.mj) && linked(w1.mj, w1.host))]
+#[requires(root1@ < w1.host.user@.len() && w1.host.user@[root1@] != None)]
+#[requires(inv_j(w2.mj) && linked(w2.mj, w2.host))]
+#[requires(root2@ < w2.host.user@.len() && w2.host.user@[root2@] != None)]
+#[requires(emit_free(p, fuel@))]
+#[requires(opt_view(w1.host.user@[root1@]) == opt_view(w2.host.user@[root2@]))]
+#[ensures(result.0 == result.1)]
+#[ensures(opt_view((^w1).host.user@[root1@]) == opt_view((^w2).host.user@[root2@]))]
+pub fn theorem_atom6_state_independent(
+    w1: &mut WorldT,
+    w2: &mut WorldT,
+    p: &ProgT,
+    root1: usize,
+    root2: usize,
+    fuel: u64,
+) -> (Outcome, Outcome) {
+    let v0 = snapshot!(opt_view(w1.host.user@[root1@]));
+    let r1 = serve_t(w1, p, root1, fuel);
+    let r2 = serve_t(w2, p, root2, fuel);
+    proof_assert!(view_matches(pure_write(p, fuel@), *v0, opt_view(w1.host.user@[root1@])));
+    proof_assert!(view_matches(pure_write(p, fuel@), *v0, opt_view(w2.host.user@[root2@])));
+    proof_assert!(match (opt_view(w1.host.user@[root1@]), opt_view(w2.host.user@[root2@])) {
+        (Some(a), Some(b)) => a.ext_eq(b),
+        (None, None) => true,
+        _ => false,
+    });
     (r1, r2)
 }

@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (40 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5 ((c) step 1: outcome independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
+**Status: Proved (42 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/ATOM-6 ((c): outcome independence + durable state-effect independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -153,6 +153,42 @@ Remaining for (c): state-effect independence (final stores + pending
 receipts equal up to receipt-seq offsets — `next_receipt_seq` is monotone
 across reverts by design, so seq tags DO differ after a caught failure;
 the lockstep two-run lemma is M3b).
+
+## ATOM-6 — state-effect independence, (c) step 2 durable half (2026-06-12, later)
+
+`theorem_atom6_state_independent` (Proved, first-shot, 42 ✔): on the
+emission-free fragment, two worlds whose root subtrees START with equal
+views — e.g. one right after a caught CRAC failure (ATOM-1: restored
+byte-for-byte) and one where the crossing never ran — END with equal
+views and equal outcomes after the same program. With ATOM-5 this
+discharges the DURABLE-STORE half of ATOM-1's independence clause
+("the caller's subsequent effects MUST be independent of f").
+
+Shape — same lever as ATOM-5, no lockstep product function needed:
+- `byte_vec` ensures strengthened to pin the written value
+  (`result@[0]@ == x@ % 256`; body masks before the cast so the
+  truncation is lossless).
+- `pure_write(p, fuel) -> Option<Int>`: the durable effect as a pure
+  function of the program — `None` = view left as found, `Some(n)` =
+  one-byte payload `n`. Composition: commit keeps the body's writes
+  (`k`'s effect over the body's), caught revert discards them.
+- `view_matches` ensures on `serve_t` (`emit_free ==> view_matches(
+  pure_write(p, fuel), entry_view, final_view)`), discharged with ZERO
+  additional arm asserts — the existing hop batteries (snapshot capture
+  content, prefix preservation, revert restoration) already carry it.
+- The two-run theorem then needs only the Seq extensionality bridge
+  (`ext_eq` on the two final views in the `Some`/`Some` case).
+
+The remaining (c) residue is now exactly the RECEIPT half: pending
+receipts pushed after the caught failure carry seq tags offset by the
+failed frame's consumption (`next_receipt_seq` monotone across reverts,
+by design — receipt-uniqueness). Statement for M3b: equal pending
+SUFFIXES up to a constant seq offset. Audit-trail fields (backtracked,
+failed) intentionally differ — they record the failure.
+
+Solver lesson: `@` in `#[logic]` bodies parses only inside
+`pearlite!{}` (hit again — third time; the lift: ALWAYS wrap logic fn
+bodies in `pearlite!{}` from the start).
 
 ## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
 
