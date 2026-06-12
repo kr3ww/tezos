@@ -977,12 +977,11 @@ caller-side specialization and prod’s two-layer shape (callee
 <code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
 frame-close early-return, <code>CracProd</code>, PM-S2F.2 closed); the
 open-to-snapshot window is now the <strong>named</strong> assumption
-A14; <strong>(c) proved, durable half</strong>: outcome + durable-effect
-independence (<code>theorem_atom5_outcome_independent</code>,
-<code>theorem_atom6_state_independent</code> — on the emission-free
-fragment both are pure functions of (program, fuel)); remaining: the EVM
-half (A8*), revm/MIR execution (PM1), the receipt half of (c) (seq
-offsets, M3b)</td>
+A14; <strong>(c) proved on outcome + durable store + receipt
+counts</strong> (<code>theorem_atom5/6/7…</code> — pure functions of
+(program, fuel); ATOM-7 covers ALL programs under seq headroom, A4);
+remaining: the EVM half (A8*), revm/MIR execution (PM1), seq-value
+offsets (M3b final step)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -3141,15 +3140,16 @@ twin</strong> of <code>michelson_journal.rs</code> under
 <code>CracProd</code> shape) and a caught failing crossing restores the
 world subtree byte-for-byte, pending receipts exactly, failed receipts
 immune — for any program, state, fuel; under A1 + A14 + PJ1-PJ11.
-<em>Independence (c) proved (durable half):</em>
+<em>Independence (c) proved on three dimensions:</em>
 <code>theorem_atom5_outcome_independent</code> +
-<code>theorem_atom6_state_independent</code> — on the emission-free
-fragment, outcome AND durable effects are pure functions of (program,
-fuel): two worlds with equal root-subtree views (one right after a
-caught failure, one where it never ran) end with equal views and equal
-outcomes. <em>Pending:</em> the EVM half (A8*), revm/MIR execution
-(PM1), the receipt half of (c) (pending suffixes equal up to a constant
-seq offset — M3b). Validated dynamically against kernel commit
+<code>theorem_atom6_state_independent</code> (emission-free fragment:
+outcome and durable effects are pure functions of (program, fuel)) +
+<code>theorem_atom7_receipt_count_independent</code> (ALL programs,
+emissions included, under seq headroom — A4: two worlds consume the same
+number of seqs and grow <code>pending</code> by the same count).
+<em>Pending:</em> the EVM half (A8*), revm/MIR execution (PM1), the seq
+VALUES on new pending receipts (constant per-world offset — M3b final
+step). Validated dynamically against kernel commit
 <code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
@@ -4051,6 +4051,26 @@ Assumed via A12; I-9 Partial; I-12 Proof gate + review), with a legend
 in the section intro. Invariant badges do <strong>not</strong> enter the
 headline property count (the metric reads the status table only).
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-7 receipt-count
+independence — (c) step 3 (atom spike 46 ✔).</strong>
+<code>theorem_atom7_receipt_count_independent</code>: under seq headroom
+(<code>next_receipt_seq + pure_emits ≤ u64::MAX</code> per world — A4 in
+practice), two arbitrary worlds running the same program consume the
+SAME number of receipt seqs and grow <code>pending</code> by the SAME
+count — for <strong>all</strong> programs, emissions included (ATOM-5/6
+covered only the emission-free fragment). The lever:
+<code>pure_emits</code>/<code>pure_pending</code> pure specs (a reverted
+body still consumes seqs — monotone by design; only <code>pending</code>
+is truncated) + three headroom-guarded ensures on <code>serve_t</code>
+as implications (no new <code>requires</code> — existing theorems
+untouched); the EmitMich guard branch is refuted under headroom via
+<code>lemma_emits_nonneg</code>. First-shot green. The (c) independence
+clause is now discharged on outcome, durable store and receipt counts;
+sole residue: the seq VALUES on new pending receipts (constant per-world
+offset — needs a <code>Seq</code>-valued offsets spec, M3b final step).
+Proof branch <code>3671dd6375</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
