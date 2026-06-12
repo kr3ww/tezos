@@ -12,7 +12,16 @@ corollary, NAC-EVT, M3 S0–S2-full), plus since then: ATOM-5/6/7/8 (the
 EVM half, both undo shapes), the glue spike (three-half composition
 order), A14/A15 named.
 
-## 1. PM1 increment — the ITERATIVE frame stack (~1-2 days, research-grade)
+## 1. PM1 increment — the ITERATIVE frame stack — DONE 2026-06-12 (19 ✔)
+
+Proven in one session (`serve_iter` + `theorem_a8_iter_frame_revert`);
+the design decisions below all held; ADDITIONAL lesson: proof_assert
+lemma hops only instantiate conclusion-bound spec variables — see the
+evmj SPIKE-FINDINGS. PM1's remaining gap: the interpreters' op
+semantics. Next-session candidates: items 2-4 below, or the MIR-side
+analog of the shape lift (the Michelson interpreter's loop).
+
+### (original design notes, validated)
 
 Prod's handler runs an iterative loop with an EXPLICIT frame stack, not
 the spikes' recursion — the main remaining SHAPE gap of PM1. Target:
