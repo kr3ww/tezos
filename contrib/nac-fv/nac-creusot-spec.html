@@ -4394,6 +4394,21 @@ A13’s residue: recopy faithfulness + the interpreter half. Residue
 board: 14 closed / 5 open. Hit the no-derives trap again — the rule
 stands. Proof branch <code>eca075a178</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [decision]: residue taxonomy
+refined — standing vs open, per-property counters.</strong> User
+feedback: even the new meter looked stuck (closing A13’s plumbing opened
+its interpreter-half row — net zero on “open”), and irreducible rows
+(recopy faithfulness) would freeze the counter forever. Fix: (1)
+three-state taxonomy — open (workable) / closed (append-only) /
+<strong>standing</strong> (irreducible trust: recopy faithfulness,
+permanent review duties — counted apart); (2) the board is
+<strong>backfilled for every Partial property</strong> (8 open · 14
+closed · 4 standing today); (3) every Partial property card now carries
+its own open/closed/standing line — ATOM-1 reads “1 open · 13 closed · 1
+standing”: the fine-grained estimate the property badge cannot express.
+KB rule 31bis updated. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
@@ -4412,10 +4427,13 @@ a residue ⟹ table row + Log entry, same session). <em>Current truth: the
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
 property carries named <strong>residues</strong> (what still stands
-between its proofs and its full normative statement). Closing one is a
-dated, Log-anchored event — closed rows are
-<strong>append-only</strong>, so this table IS the campaign’s burn-down.
-The headline metric counts properties; this counts distance.</p>
+between its proofs and its full normative statement). Three statuses:
+<strong>open</strong> — workable by a future session; <strong>closed
+YYYY-MM-DD</strong> — done, append-only (this IS the campaign’s
+burn-down); <strong>standing</strong> — irreducible (recopy
+faithfulness, permanent review duties): these live in the trust base and
+are counted apart, so they never make the open-counter look stuck. The
+headline metric counts properties; this counts distance.</p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -4500,7 +4518,7 @@ recopied)</td>
 <tr>
 <td>NAC-ATOM-1</td>
 <td>A8*: recopy faithfulness (twin + evmj)</td>
-<td>open — irreducible for model-level proofs; periodic re-audit vs
+<td>standing — irreducible for model-level proofs; periodic re-audit vs
 master</td>
 </tr>
 <tr>
@@ -4531,6 +4549,43 @@ failure signal)</td>
 <td>all-<code>serve</code>-paths coverage re-verified on master
 (I-12)</td>
 <td>open — review-gated</td>
+</tr>
+<tr>
+<td>NAC-ATOM-2</td>
+<td>recopy faithfulness (mirtrig control flow)</td>
+<td>standing</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>fees/refunds in the ledger model (PM6); multi-unit</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-GAS-2</td>
+<td>every early-parse path sets real consumed gas (master sweep)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-DEPTH</td>
+<td>all-crossings mediation is review-gated (re-check on master
+moves)</td>
+<td>standing</td>
+</tr>
+<tr>
+<td>NAC-VIEW-1..3</td>
+<td>AV1 (REVM commits only on <code>Ok</code>) + guard placement</td>
+<td>standing — REVM-structural</td>
+</tr>
+<tr>
+<td>NAC-EVT</td>
+<td>per-receipt discipline + before-effects ordering (apply.rs
+read)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-RCPT-VAL</td>
+<td>∀-theorems on the receipt builders</td>
+<td>open</td>
 </tr>
 </tbody>
 </table>
@@ -5009,6 +5064,7 @@ opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 60; pointer-e
 .nd-termdef::after { content: ""; position: absolute; top: 100%; left: 1.1em; border: 6px solid transparent; border-top-color: var(--border); }
 .nd-term:hover > .nd-termdef, .nd-term:focus > .nd-termdef, .nd-term.show > .nd-termdef { opacity: 1; visibility: visible; }
 @media print { .nd-term { border-bottom: none; } .nd-termdef { display: none; } }
+.nd-resline { font-size: 0.78em; color: var(--text-muted, #888); margin: 0.4rem 0 0; }
 
 .nd-log { display: flex; flex-direction: column; gap: 0.45rem; }
 .nd-log-entry { border: 1px solid var(--border); border-radius: 10px;
@@ -5455,15 +5511,52 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     var t = h.nextElementSibling;
     while (t && t.tagName !== "TABLE") t = t.nextElementSibling;
     if (!t) return "";
-    var open = 0, closed = 0;
+    var open = 0, closed = 0, standing = 0;
     Array.prototype.forEach.call(t.querySelectorAll("tbody tr"), function (tr) {
       var cell = tr.cells[tr.cells.length - 1];
       if (!cell) return;
-      if (/^closed/i.test(cell.textContent.trim())) closed++; else open++;
+      var txt = cell.textContent.trim();
+      if (/^closed/i.test(txt)) closed++;
+      else if (/^standing/i.test(txt)) standing++;
+      else open++;
     });
-    if (!open && !closed) return "";
-    return '<span class="nd-chip" title="Residues: what still stands between each Partial property and its full statement. Closing one is a dated, append-only event — see the board in the Assumptions tab.">⏳ ' +
-      open + ' residues open · ✓ ' + closed + ' closed</span>';
+    if (!open && !closed && !standing) return "";
+    return '<span class="nd-chip" title="Residues: what still stands between each Partial property and its full statement. open = workable; closed = done (append-only burn-down); standing = irreducible trust (recopy faithfulness, permanent review) — counted apart so the open meter never looks stuck. Board: Assumptions tab.">⏳ ' +
+      open + ' open · ✓ ' + closed + ' closed · ◦ ' + standing + ' standing</span>';
+  }
+  // Per-property residue counts (finer progress for Partial cards).
+  var RESIDUES = (function () {
+    var h = document.getElementById("residue-board");
+    var map = {};
+    if (!h) return map;
+    var t = h.nextElementSibling;
+    while (t && t.tagName !== "TABLE") t = t.nextElementSibling;
+    if (!t) return map;
+    Array.prototype.forEach.call(t.querySelectorAll("tbody tr"), function (tr) {
+      if (tr.cells.length < 2) return;
+      var props = tr.cells[0].textContent;
+      var txt = tr.cells[tr.cells.length - 1].textContent.trim();
+      var kind = /^closed/i.test(txt) ? "closed" : (/^standing/i.test(txt) ? "standing" : "open");
+      props.split("/").forEach(function (p) {
+        p = p.trim();
+        if (!p) return;
+        if (!map[p]) map[p] = { open: 0, closed: 0, standing: 0 };
+        map[p][kind]++;
+      });
+    });
+    return map;
+  })();
+  function residueLine(id) {
+    // match by property display name (board uses the table's anchor text)
+    var name = propName(id);
+    var r = RESIDUES[name];
+    if (!r) {
+      // try prefix match (e.g. "NAC-VIEW-1..3")
+      for (var k in RESIDUES) { if (name.indexOf(k.split("..")[0]) === 0 || k.indexOf(name) === 0) { r = RESIDUES[k]; break; } }
+    }
+    if (!r || (!r.open && !r.closed && !r.standing)) return "";
+    return '<p class="nd-resline" title="Residue burn-down for this property (open / closed / standing) — board in the Assumptions tab.">⏳ ' +
+      r.open + ' open · ✓ ' + r.closed + ' closed' + (r.standing ? ' · ◦ ' + r.standing + ' standing' : '') + '</p>';
   }
   var GOAL_HTML = CFG.goalHTML ||
     'Goal: prove that <strong>NAC</strong> is atomic, value-safe and DoS-resistant. ' +
@@ -5630,7 +5723,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     return '<div class="nd-card" data-prop="' + id + '">' +
       '<h3><span class="nd-dot ' + s + '"></span>' +
       '<span class="ttl">' + esc(numLabel + " " + propName(id)) + '</span><span class="arrow">→</span></h3>' +
-      '<p>' + esc(g) + '</p></div>';
+      '<p>' + esc(g) + '</p>' + (s === "partial" ? residueLine(id) : "") + '</div>';
   }
 
   // LEVEL 2 — under a guarantee: sub-branch cards (drill to L3) for a
