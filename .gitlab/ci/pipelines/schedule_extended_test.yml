@@ -447,6 +447,37 @@ oc.build_kernels:
     - riscv-echo.checksum
     when: on_success
 
+oc.download_signatory:
+  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  stage: build
+  tags:
+  - gcp
+  needs:
+  - oc.docker:ci:amd64
+  dependencies:
+  - oc.docker:ci:amd64
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - curl -fsSL -o signatory.tar.gz https://github.com/ecadlabs/signatory/releases/download/v1.4.0/signatory_1.4.0_linux_amd64.tar.gz
+  - echo '318a8878c8d42622c5aa3cd7ce5d2e543fef79b0e825d10510e0a4ff23e9a598  signatory.tar.gz'
+    | sha256sum -c -
+  - tar xzf signatory.tar.gz signatory
+  - chmod +x signatory
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    name: signatory-$CI_COMMIT_REF_SLUG
+    expire_in: 1 day
+    paths:
+    - signatory
+    when: on_success
+
 oc.build_x86_64-exp:
   image: ${ci_image_name}/build:${ci_image_tag}
   stage: build
@@ -2191,6 +2222,8 @@ tezt-static-binaries:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - mv octez-binaries/x86_64/octez-* .
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
@@ -2242,12 +2275,14 @@ tezt-flaky:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   allow_failure: true
   timeout: 40 minutes
   interruptible: false
@@ -2256,6 +2291,8 @@ tezt-flaky:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -2307,12 +2344,14 @@ tezt-extra:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -2320,6 +2359,8 @@ tezt-extra:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -2370,12 +2411,14 @@ tezt-slow:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -2383,6 +2426,8 @@ tezt-slow:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -2434,12 +2479,14 @@ tezt-riscv-slow-sequential:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -2447,6 +2494,8 @@ tezt-riscv-slow-sequential:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -2497,12 +2546,14 @@ tezt-time-sensitive:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -2510,6 +2561,8 @@ tezt-time-sensitive:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
@@ -2561,12 +2614,14 @@ tezt:
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   dependencies:
   - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
+  - oc.download_signatory
   timeout: 40 minutes
   interruptible: false
   before_script:
@@ -2574,6 +2629,8 @@ tezt:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - if [ -f signatory ]; then chmod +x signatory && export SIGNATORY_BIN="$(pwd)/signatory";
+    fi
   - . ./scripts/version.sh
   - echo "TESTS=\"${TESTS}\" JUNIT=\"${JUNIT}\" CI_NODE_INDEX=\"${CI_NODE_INDEX}\"
     CI_NODE_TOTAL=\"${CI_NODE_TOTAL}\" TEZT_PARALLEL=\"${TEZT_PARALLEL}\" TEZT_VARIANT=\"${TEZT_VARIANT}\""
