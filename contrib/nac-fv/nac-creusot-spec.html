@@ -981,9 +981,10 @@ A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
 (program, fuel), under seq headroom A4); remaining: A8* residue (recopy
-faithfulness + state-space disjointness — replay-undo AND glue order
-both machine-checked, evmj 15 ✔ + glue 11 ✔), revm/MIR execution
-(PM1)</td>
+faithfulness + state-space disjointness), PM1 — whose frame-stack SHAPE
+is now machine-checked (<code>serve_iter</code>, evmj 19 ✔: prod’s
+iterative explicit-stack loop with OOG unwind carries the same replay
+capital); what remains of PM1 is the interpreters’ op semantics</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -3212,11 +3213,11 @@ only by the failed frame’s seq consumption
 (<code>theorem_atom8_receipt_ offset_independent</code>, the offset form
 being prod’s actual behavior — <code>next_receipt_seq</code> is monotone
 across reverts by design). <em>Pending for the property:</em> A8*
-residue (the EVM replay-undo mechanism itself is now machine-checked on
-a recopy of revm-context 15.0.0 — evmj spike; remaining: entry-alphabet
-completion and the three-half glue composition), revm/MIR execution
-(PM1). Validated dynamically against kernel commit
-<code>c08c264f</code>.</p>
+residue (recopy faithfulness + state-space disjointness — the
+replay-undo mechanism, both undo shapes, the glue order AND the
+iterative frame-stack execution shape are all machine-checked: evmj 19 ✔
++ glue 11 ✔), and PM1’s remaining half (the interpreters’ op semantics).
+Validated dynamically against kernel commit <code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
@@ -4286,6 +4287,26 @@ Rule persisted: the Log is the SOURCE OF RECORD — any finding, risk,
 design fact or lesson surfaced in a conversation or report gets a tagged
 Log entry in the same session; a reader of the Log alone must never miss
 something that was said in conversation. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: PM1 shape lift — the
+iterative frame stack proven (evmj spike 19 ✔).</strong>
+<code>serve_iter</code> + <code>theorem_a8_iter_frame_revert</code>:
+prod’s EXECUTION SHAPE — an iterative interpreter loop over an explicit
+frame stack, with the fuel-exhaustion path unwinding every open frame by
+revert (the OOG cascade) — carries the same replay capital as the
+spikes’ recursion, for any program, any state, any fuel. The proof’s
+core is the <strong>stack-indexed capital chain</strong>: a recursive
+predicate where each level’s journal segment reverse-replays its ghost
+entry anchor into the level below. The main remaining gap of PM1 is now
+the interpreters’ op semantics (what revm/MIR DO between frame events),
+no longer the execution shape. Hard-won solver lesson (general, in
+SPIKE-FINDINGS): the <code>proof_assert!(lemma(..); true)</code> hop
+pattern only instantiates spec variables that appear in the lemma’s
+CONCLUSION — hypothesis-only parameters make the call leave no trace in
+the VC; eliminate them from signatures and assert the content as a fully
+instantiated implication. Proof branch <code>abcd94a1c1</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
