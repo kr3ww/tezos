@@ -710,8 +710,8 @@ background: var(--bg);
 <p class="subtitle">Deductive verification targets for the CRAC kernel
 code</p>
 <p class="author">François Thiré</p>
-<p class="date">Draft • 2026-06-11 — M0-M2 proven (model scope);
-audited; M3 designed</p>
+<p class="date">Draft • 2026-06-12 — M0-M3 proven (model scope);
+audited; re-grounded on master 92c762837e</p>
 </header>
 <nav id="TOC" role="doc-toc">
 <ul>
@@ -774,13 +774,14 @@ properties.</p>
 <div id="verdict">
 
 </div>
-<p>As of <strong>2026-06-10</strong>, M0, M1 and M2 (incl. J-COMPOSE)
-are machine-proven (Creusot → Why3 → Z3/CVC5/Alt-Ergo; <strong>no
-admits, no <code>#[trusted]</code></strong>; 140 proof files across 7
-spikes). <strong>No production binary is verified by these
-proofs</strong>: every check holds on recopied/model code, at the
-fidelity recorded per dashboard row and per spike ledger (twin /
-reference store / structural model).</p>
+<p>As of <strong>2026-06-12</strong>, M0-M3 (incl. J-COMPOSE, the ATOM
+series and the A8* spikes) are machine-proven (Creusot → Why3 →
+Z3/CVC5/Alt-Ergo; <strong>no admits, no
+<code>#[trusted]</code></strong>; ~270 proof files across 14 spikes).
+<strong>No production binary is verified by these proofs</strong>: every
+check holds on recopied/model code, at the fidelity recorded per
+dashboard row and per spike ledger (twin / reference store / structural
+model).</p>
 <p><strong>This page is self-contained</strong>: proof status (table
 below), the <a href="#design-invariants-discovered-by-proof">design
 invariants</a> the proofs surfaced, the full specification (§ 4) — the
@@ -1001,7 +1002,9 @@ is machine-checked)</td>
 <td><span class="badge partial">Partial</span> 🧗⚓ —
 <strong>consequence half model-proved</strong> (group erasure through
 committed EVM children, exact receipt accounting); the MIR
-<code>FAILWITH</code> <em>trigger</em> half stays assumption A13</td>
+<code>FAILWITH</code> <em>trigger</em> half: its PLUMBING is
+machine-checked (mirtrig spike, <code>theorem_a13_trigger</code>, I-16);
+the interpreter half remains (A13 residue)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-3">NAC-ATOM-3</a> tez conservation</td>
@@ -1252,8 +1255,9 @@ predicate, preserved by every journal operation; carries
 <code>theorem_jcompose_frame_revert</code> (bracketing at arbitrary
 nesting depth). <em>Without it:</em> no statement of why “restore the
 watermark snapshot” equals “restore the frame-entry state”.
-<em>Prod:</em> <code>michelson_journal.rs</code> (whole checkpoint
-machinery) — candidate for an upstream code comment.</p>
+<em>Prod:</em> <code>michelson_journal.rs:341-443</code> (the
+checkpoint/commit/revert machinery; unchanged through the 2026-06-12
+re-pin) — candidate for an upstream code comment.</p>
 <h4 id="inv-drain-rule">I-2 — Commit’s asymmetric drain rule funds the
 parent’s capital</h4>
 <p><span class="badge">Machine-checked ✔</span> 📐</p>
@@ -1388,10 +1392,13 @@ over <code>serve</code> paths. <em>Prod:</em>
 <code>tezosx-tezos-runtime/src/lib.rs:125-147</code>,
 <code>runtime_gateway.rs:170-186</code>; F-0120/F-0200/F-0130 are the
 <em>historical battle-test motivations</em> for the coverage question —
-whether any user-reachable 5xx survives on master is
-<strong>unverified</strong> (no master <code>file:line</code>; per the
-confidence rule they carry no weight). This is the spec audit’s
-“complete mediation” P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
+<strong>the surface sweep is done on master 2026-06-12</strong> (URL
+parsers → 4xx, body → the proven table, headers kernel-built A12, every
+<code>BlockAbort</code> producer infra-class — citations on the residue
+board): no user-reachable 5xx construction site found. The sweep is
+surface-grade; the all-paths claim stays review-gated by nature
+(standing residue + LINT-I12). This is the spec audit’s “complete
+mediation” P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
 <em>mapping</em> is proved (master code), but the <em>guarantee</em> is
 review-gated. Whether master actually has a user-reachable 5xx path is a
 separate question to settle by <strong>reading master</strong>, not by
@@ -1520,8 +1527,9 @@ is exactly constant (atom spike). <em>Without it:</em> seq reuse after a
 revert would collide receipt tags (breaking I-5’s deterministic drain) —
 or, if receipts were instead fully erased, indexers could not
 distinguish “never ran” from “ran and was caught”. <em>Prod:</em>
-<code>michelson_journal.rs</code> (<code>claim_receipt_seq</code>;
-<code>revert_frame</code> migrates receipts but never touches the
+<code>michelson_journal.rs:205-212</code>
+(<code>claim_receipt_seq</code>) and <code>:397-443</code>
+(<code>revert_frame</code> migrates receipts but never touches the
 counter).</p>
 <h4 id="inv-latch-trigger">I-16 — The internal-receipt latch is ATOM-2’s
 failure detector</h4>
@@ -1552,8 +1560,13 @@ target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
 kernel, <code>etherlink/kernel_latest</code>, on
 <strong><code>origin/master</code></strong> — pinned at
-<code>b88d8af30d</code> (2026-06-10). The spikes recopy from this
-code.</p>
+<code>b88d8af30d</code> (2026-06-10), <strong>re-grounded on
+<code>92c762837e</code> (2026-06-12, +180 commits)</strong>: every
+machine-checked claim re-verified by two independent audits (see the
+Log); <code>michelson_journal.rs</code>, <code>url.rs</code>,
+<code>error.rs</code>, <code>database.rs</code> and the revm-context
+15.0.0 pin are UNCHANGED; the relocated mechanisms carry new line
+numbers in their rows. The spikes recopy from this code.</p>
 <blockquote>
 <p><strong>Master re-grounding (2026-06-10).</strong> The proofs were
 first written against an earlier feature-branch commit
@@ -2564,12 +2577,19 @@ fix.</em></p>
 responder):</p>
 <pre class="text"><code>For every response the Tezos runtime returns to the EVM gateway:
     value(X-Tezos-Gas-Consumed) ≤ value(X-Tezos-Gas-Limit of the request)</code></pre>
-<p>This is precisely the property a <code>u64::MAX</code> sentinel on
-early-error paths violates: errors raised before the gas tracker starts
-ship <code>u64::MAX</code>, which the EVM gateway charges before
-classifying — turning a catchable 4xx into <code>OutOfGas</code>. The
-proof obligation on those residual early-error paths is still open
-today; the spec doubles as the fix’s acceptance criterion.</p>
+<p><strong>Re-adjudicated 2026-06-12 (master read)</strong>: the
+<code>u64::MAX</code> default on pre-gas-tracker paths is
+<strong>deliberate</strong>, not a hazard awaiting a clamp —
+<code>serve</code> initializes it with the comment “the caller sees full
+gas consumption rather than a free call”
+(<code>tezosx-tezos-runtime/src/ lib.rs:1235-1238</code> on
+<code>92c762837e</code>): no free probing of parse errors; over-charges,
+never under-charges; surfaces caller-side as a catchable OOG-class
+failure. The normative inequality above therefore holds on the operation
+tier (real gas ≤ limit, <code>:903/:960</code>) and is intentionally
+saturated on the early-parse tier. Remaining proof obligation: the
+acceptance-shape ∀-proof over user-influenced <code>serve</code> paths
+(M2-remainder, residue board).</p>
 <hr />
 <h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
 <p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
@@ -3040,9 +3060,10 @@ kernel-internal variants map to 5xx (block abort).</p>
 <p><strong>Why it matters.</strong> A single user-reachable 5xx path
 would let any account abort entire blocks on demand — the cheapest
 possible chain-halting DoS.</p>
-<p><strong>Where defined.</strong> <em>(mapping proved; guarantee
-review-gated.)</em> <strong>What is proved:</strong> the variant →
-status → classification mapping below (<code>build_response</code>,
+<p><strong>Where defined.</strong> <em>(mapping proved; coverage
+surface-swept on master 2026-06-12; guarantee review-gated by
+nature.)</em> <strong>What is proved:</strong> the variant → status →
+classification mapping below (<code>build_response</code>,
 <code>lib.rs:125-147</code>) and that every <em>user-triggerable</em>
 row is a catchable revert. <strong>What it rests on:</strong> that the
 “user-triggerable?” column is faithful to real reachability — a
@@ -3056,7 +3077,9 @@ itself is grounded in master code. <strong>Drift alert (audit
 <code>X-Tezos-Storage-Cost</code> branch that turns a <strong>2xx into a
 block Abort</strong> (<code>runtime_gateway.rs:221-271</code> @
 <code>0766a884b0</code>) — a new Abort producer the review at the pin
-never saw; it goes on the LINT-I12 adjudication list.</p>
+never saw — <strong>dispositioned 2026-06-12</strong>:
+kernel-built-header-gated (A12) and currently dormant (no runtime emits
+the header, TODO L2-1519); LINT-I12 watch item.</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -3257,11 +3280,13 @@ only by the failed frame’s seq consumption
 (<code>theorem_atom8_receipt_ offset_independent</code>, the offset form
 being prod’s actual behavior — <code>next_receipt_seq</code> is monotone
 across reverts by design). <em>Pending for the property:</em> A8*
-residue (recopy faithfulness + state-space disjointness — the
-replay-undo mechanism, both undo shapes, the glue order AND the
-iterative frame-stack execution shape are all machine-checked: evmj 19 ✔
-+ glue 11 ✔), and PM1’s remaining half (the interpreters’ op semantics).
-Validated dynamically against kernel commit <code>c08c264f</code>.</p>
+residue = recopy faithfulness only (the replay-undo mechanism, all four
+undo shapes, the glue order, the disjointness review AND the iterative
+frame-stack execution shape are all done: evmj 21 ✔ + glue 11 ✔ + the
+2026-06-12 review), and PM1’s remaining half (the interpreters’ op
+semantics). Early dynamic validation ran against <code>c08c264f</code>
+(an older build — historical corroboration only, per the confidence
+rule).</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
@@ -3296,8 +3321,8 @@ balances — no path through the crossing creates value.</p>
 does not by itself rule out a composition of crossings and refunds that
 nets positive; only the transaction-level sum closes the inflation
 argument.</p>
-<p><em>(Per-crossing dust bound proved; system-level sum
-pending.)</em></p>
+<p><em>(Per-crossing dust bound proved; system-level sum proved on the
+single-unit ledger — multi-unit/fees lift pending.)</em></p>
 <blockquote>
 <p>Over any transaction,
 <code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
@@ -3306,7 +3331,10 @@ crossing <code>0 ≤ dust &lt; 10¹²</code> wei and dust is
 </blockquote>
 <p><strong>Where defined.</strong> <em>Proved core:</em> the
 per-crossing no-mint floor (<code>theorem_no_mint_to_mutez_exact</code>,
-NAC-VAL-3) bounds and signs the dust. <em>Pending:</em> the system-level
+NAC-VAL-3) bounds and signs the dust; the system-level sum is
+model-proved on the single-unit ledger
+(<code>theorem_atom3_supply_conserved</code>, atom spike, PM-A3 —
+fees/refunds out of scope PM6). <em>Pending:</em> the multi-unit/fees
 balance sum over a whole transaction (needs the multi-account model —
 Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
@@ -3321,9 +3349,10 @@ abort) is reachable only from kernel-internal invariant violations.</p>
 NAC-CLASS proof rules out for the enumerated variants.</p>
 <p><strong>Where defined.</strong> <a href="#nac-class-tbl">NAC-CLASS</a> quantified over all
 <code>serve</code> paths. The classification mapping is proved; the
-all-paths coverage is <strong>not yet re-verified against
-master</strong> (user-reachable 5xx paths were reported on older builds
-— battle-test evidence, see § 5), and the all-paths obligation is
+all-paths coverage is <strong>surface-swept on master
+2026-06-12</strong> (see NAC-CLASS and the residue board; review-gated
+by nature) (user-reachable 5xx paths were reported on older builds —
+battle-test evidence, see § 5), and the all-paths obligation is
 mediation (<a href="#inv-class-review">I-12</a>). The normative
 statement is the target the fixes must reach.</p>
 <h4 id="nac-j6-withdrawals">NAC-J6 — No reverted-frame withdrawal
@@ -3368,10 +3397,17 @@ call graph could not be rebuilt.</p>
 <code>kernel/src/apply.rs:477-537</code> at <code>0766a884b0</code>) —
 if each side carries ≤ 1 synthetic CRAC-ID event, the merged receipt
 carries exactly one iff either side did, and user EMITs always pass
-through. What stays review-grounded: the per-receipt discipline (the ≤ 1
-hypothesis, <code>build_crac_receipt</code>) and emission-before-effects
-ordering (<code>apply.rs:283-299</code>, code research at
-<code>968266fcd8</code> — re-grounding queued).</p>
+through. The per-receipt discipline and the before-effects ordering are
+<strong>review-closed 2026-06-12 on master</strong>
+(<code>92c762837e</code>): the builders prepend exactly one synthetic
+event as internal op #0 by construction
+(<code>tezosx-tezos-runtime/src/lib.rs:196+</code>), re-entrant inners
+are stripped of theirs at splice (RFC principle 6,
+<code>enshrined_contracts.rs:548-551</code>/<code>:588</code>), forgery
+is excluded (NULL sender + <code>&quot;crac&quot;</code> tag,
+<code>enshrined_contracts.rs:494-520</code>), and the merge itself sits
+at <code>apply.rs:479-540</code> on the new pin (body unchanged since
+the recopy).</p>
 <h4 id="nac-rcpt-val">NAC-RCPT-VAL — Receipt value vs durable delta
 (fidelity bound)</h4>
 <p><span class="badge partial">Partial</span> 🔗</p>
@@ -3548,7 +3584,8 @@ response; a reverted frame’s payload is never observable later</td>
 <td>NAC-CREDIT-1</td>
 <td>the inbound pre-execution credit is checkpoint-scoped; nothing
 conditioned on it survives a failed frame; residual swept
-(<code>burn_gateway_residual</code>, + NAC-VAL-5 post-balance = 0)</td>
+(<code>burn_gateway_residual</code>, + the backlog item NAC-VAL-5:
+gateway post-balance = 0 after every crossing)</td>
 <td>KB invariant (H-1439)</td>
 </tr>
 <tr>
@@ -4045,7 +4082,9 @@ session (recorded ✘) or it blocks re-search; the hard
 journal twin (atom spike 37 ✔).</strong> The dispatch loop
 <code>serve_t</code> drives the transplanted
 <code>michelson_journal.rs</code> machinery with prod’s frame protocol
-verbatim (<code>push_external_checkpoint</code> +
+verbatim <em>[wording retracted by the fidelity audit two entries below:
+“a caller-side specialization”, later completed by
+<code>CracProd</code>]</em> (<code>push_external_checkpoint</code> +
 <code>checkpoint(host, root)</code> at open, matched
 <code>commit_frame</code>/<code>revert_frame</code> at close), and
 <strong><code>theorem_atom1_twin_catch_restores</code></strong> is
@@ -4486,7 +4525,6 @@ review-gated nature stays a standing residue with the CI-lint candidate.
 The old F-0120-class worry is retired on master. Burn-down: 17 closed /
 6 open. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
-<h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
 board adopted — progress is now visible between badge flips.</strong>
@@ -4501,6 +4539,59 @@ distance-travelled meter. KB rule 32 records the maintenance duty (close
 a residue ⟹ table row + Log entry, same session). <em>Current truth: the
 <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: master re-grounding —
+180 commits, every machine-checked claim HOLDS on
+<code>92c762837e</code>.</strong> Two independent auditors re-verified
+all proof-relevant mechanisms against new master. UNCHANGED files:
+<code>michelson_journal.rs</code> (the twin’s byte-identity claim
+survives!), <code>url.rs</code>, <code>error.rs</code>,
+<code>database.rs</code>, the revm-context 15.0.0 pin. HOLDS with
+relocated lines: the I-16 latch (now <code>lib.rs:552-816</code>), the
+A13 trigger (<code>:1320-1416</code>), the A7 snapshot site
+(<code>:1340-1344</code>), the gas flow, the glue order
+(<code>journal.rs:320-349</code>, identical), A15’s deferred chain, the
+credit checkpoint, the classification table, the NAC-EVT merge
+(<code>apply.rs:479-540</code>). I-12 inventory extended: three
+producers existed at the pin but were missing from the sweep list (two
+unexpected-gateway-status sites + <code>apply_batch</code> propagation)
+— all infra-class, verdict unchanged. Semantic drift to WATCH (none
+breaks a current proof): <strong>L2-1408</strong> fake-tx rewrite
+(static-only ops emit NO fake tx; envelope fields dropped — re-ground
+any “one fake tx per CRACing op” assumption); <strong>CRAC-tagged
+internals now EXEMPT from the Michelson storage-fee burn</strong>
+(<code>burn_pass</code>, <code>lib.rs:254-297</code> — re-state any
+burn-completeness invariant, H-0125-adjacent);
+<code>CracId::default()</code> abolished for deposits (origin = Ethereum
+via <code>mock</code> — a deliberate bug fix); delegated-storage-cost
+channel plumbed but DORMANT (L2-1519 watch);
+<code>upgrade_alias_implementation</code> not yet wired (L2-1530);
+<code>reset_original_source</code> on batch-revert;
+<code>TaggedInternalOp</code> wrapper. §1 pin updated to record the
+re-grounding. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [fix]: spec-coherence audit — six
+stale §4 bodies propagated, one sweep gap dispositioned, one Log entry
+rescued.</strong> An independent end-to-end re-read found the systematic
+failure of the day’s velocity: closures were applied to the status
+table, the residue board and the Log but NOT to the §4 property bodies —
+six places asserted the OPPOSITE of the table (NAC-CLASS/ATOM-4 “not yet
+re-verified”, GAS-2 “the clamp is the pending fix”, ATOM-3 “sum
+pending”, ATOM-1 “+ disjointness”, EVT “re-grounding queued”). All
+propagated. The real coverage gap: the I-12 sweep closure never
+dispositioned the <code>X-Tezos-Storage-Cost</code> 2xx→Abort branch
+flagged by the 2026-06-11 audit — now adjudicated (kernel-built header,
+A12 class; channel dormant, L2-1519 watch). Also: the board-adoption Log
+entry had landed INSIDE §7 (invisible to the Log tab) — moved back;
+headline counters and the A8* row counts refreshed; NAC-BURN and
+NAC-ALIAS-G1 backfilled on the board; I-1/I-15 prod refs got line
+numbers; the retracted “verbatim” wording in the S2-full entry now
+carries a visible cross-reference. Lesson appended to the process: a
+closure touches FOUR places (table, body, board, Log) — rule 31ter.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
 property carries named <strong>residues</strong> (what still stands
@@ -4631,7 +4722,13 @@ flows through the PROVEN classification table; headers kernel-built A12;
 every <code>BlockAbort</code> producer is infra/peer-propagation —
 <code>enshrined_contracts.rs:90-109</code>; the fee-sum guard
 <code>lib.rs:1428</code> is unreachable under balance validation +
-supply bound, batch-path fine print)</td>
+supply bound, batch-path fine print; the
+<code>X-Tezos-Storage-Cost</code> 2xx→Abort branch —
+<code>runtime_gateway.rs:221-271</code> — is dispositioned 2026-06-12:
+triggered only by a KERNEL-BUILT response header (A12 class), and
+currently unreachable — the delegated-storage-cost channel is dormant,
+both runtimes emit no such header, TODO L2-1519; LINT-I12 watch item for
+when it activates)</td>
 </tr>
 <tr>
 <td>NAC-CLASS / NAC-ATOM-4</td>
@@ -4646,7 +4743,17 @@ master moves; candidate CI lint)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
-<td>fees/refunds in the ledger model (PM6); multi-unit</td>
+<td>multi-unit/fees lift of the proved single-unit sum (PM6)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-BURN</td>
+<td>in-frame-timing review pass (+ optional machine lemma)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-ALIAS-G1</td>
+<td>remaining alias-layer residue (see its status row)</td>
 <td>open</td>
 </tr>
 <tr>
@@ -4832,7 +4939,7 @@ re-visit this row</td>
 glue satisfy the six IFACE-EJ clauses (capture/restore/compose, lockstep
 pairing, write confinement, revert-scoped side queues)</td>
 <td><strong>EVM half machine-checked 2026-06-12</strong> on revm’s
-ACTUAL mechanism: <code>nac-creusot-evmj-spike</code> (15 ✔) recopies
+ACTUAL mechanism: <code>nac-creusot-evmj-spike</code> (21 ✔) recopies
 revm-context 15.0.0’s replay-undo — <strong>both undo shapes</strong>:
 had-value restore AND BalanceTransfer’s inverse arithmetic, whose “no
 overflow check needed” prod comment is now a machine-checked invariant
@@ -4842,7 +4949,8 @@ entries stay, <code>revert</code> = reverse drain undo,
 <code>inner.rs:577-614</code>) and proves full-state restoration for any
 program; revert-through-committed-child is <strong>structural</strong>
 there (the parent’s drain replays through the committed child’s
-entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
+entries). Plus the IFACE-EJ reference impl (atom spike — historical
+count 7 ✔ at S1; the spike has since grown to 52 ✔). Residue: recopy
 faithfulness only — the entry alphabet is COMPLETE (four undo shapes)
 and the <strong>disjointness review is done</strong> (2026-06-12): the
 three halves operate on three different media at three different times —
@@ -5622,6 +5730,26 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     return '<span class="nd-chip" title="Residues: what still stands between each Partial property and its full statement. open = workable; closed = done (append-only burn-down); standing = irreducible trust (recopy faithfulness, permanent review) — counted apart so the open meter never looks stuck. Board: Assumptions tab.">⏳ ' +
       open + ' open · ✓ ' + closed + ' closed · ◦ ' + standing + ' standing</span>';
   }
+  // Invariants: count the design-invariant entries + their badges.
+  function invariantChip() {
+    var h = document.getElementById("design-invariants-discovered-by-proof");
+    if (!h) return "";
+    var total = 0, checked = 0, el = h.nextElementSibling;
+    while (el && el.tagName !== "H2") {
+      if (el.tagName === "H4") {
+        total++;
+        // the badge line is the first following paragraph with a .badge
+        var p = el.nextElementSibling;
+        while (p && p.tagName !== "P" && p.tagName !== "H4" && p.tagName !== "H2") p = p.nextElementSibling;
+        var b = p && p.querySelector && p.querySelector(".badge");
+        if (b && /machine-checked/i.test(b.textContent)) checked++;
+      }
+      el = el.nextElementSibling;
+    }
+    if (!total) return "";
+    return '<span class="nd-chip" title="Design invariants discovered by proof (Invariants tab) — properties of the kernel\'s internal machinery the proofs forced into writing. Machine-checked = the statement is a discharged proof obligation in the model.">🧩 ' +
+      total + ' invariants · ' + checked + ' machine-checked</span>';
+  }
   // Per-property residue counts (finer progress for Partial cards).
   var RESIDUES = (function () {
     var h = document.getElementById("residue-board");
@@ -5670,7 +5798,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
           '<small>' + SCORE_NOTE + '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
