@@ -1072,8 +1072,16 @@ effects)</td>
 <code>theorem_evt_merge_unique</code></td>
 <td><span class="badge partial">Partial</span> 🔗 — <strong>merge
 uniqueness proved</strong> (exactly one event survives a merge, user
-EMITs pass through); per-receipt discipline + before-effects ordering
-stay review-grounded</td>
+EMITs pass through); <strong>per-receipt discipline + before-effects
+ordering review-closed 2026-06-12 on master</strong>: the builders
+prepend exactly one synthetic event as internal op #0
+(<code>tezosx-tezos-runtime/src/lib.rs:196+</code>, “the CRAC event is
+always the first internal operation”), re-entrant inners are stripped of
+theirs at splice (RFC principle 6,
+<code>enshrined_contracts.rs:548-551</code>), and forgery is excluded
+(NULL-sender + <code>&quot;crac&quot;</code> tag,
+<code>enshrined_contracts.rs:494-520</code> — user EMITs always carry
+the KT1 sender)</td>
 </tr>
 <tr>
 <td><a href="#nac-rcpt-val">NAC-RCPT-VAL</a> (receipt value ≠ durable
@@ -4409,6 +4417,24 @@ its own open/closed/standing line — ATOM-1 reads “1 open · 13 closed · 1
 standing”: the fine-grained estimate the property badge cannot express.
 KB rule 31bis updated. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: NAC-EVT’s review residue
+closed — the event discipline is grounded on current master.</strong>
+The stale <code>968266fcd8</code> ordering citation is replaced: (1)
+before-effects ordering — <code>build_crac_receipt</code> prepends the
+synthetic CRAC-ID event as internal operation <strong>#0</strong> by
+construction (<code>tezosx-tezos-runtime/src/lib.rs:196+</code>, the RFC
+comment is explicit); (2) per-receipt uniqueness — both builders prepend
+exactly one, and <code>drain_reentrant_crac_ops</code> STRIPS synthetic
+events from spliced inner receipts (only the outermost carries one — RFC
+principle 6, <code>enshrined_contracts.rs:548-551</code>); (3) forgery
+excluded — the synthetic event requires the NULL implicit sender + the
+<code>&quot;crac&quot;</code> tag, and user EMITs always carry the executing
+contract’s KT1 sender (<code>enshrined_contracts.rs:494-520</code>).
+Kernel tests corroborate (<code>apply.rs:2099-2189</code>: interleaved
+order, duplicate dropped, nonces preserved). Residue board: 15 closed /
+7 open. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
@@ -4578,9 +4604,9 @@ moves)</td>
 </tr>
 <tr>
 <td>NAC-EVT</td>
-<td>per-receipt discipline + before-effects ordering (apply.rs
-read)</td>
-<td>open</td>
+<td>per-receipt discipline + before-effects ordering (master read)</td>
+<td><strong>closed 2026-06-12</strong> (review: builders prepend event
+#0; inners stripped; forgery excluded — file:line in the row)</td>
 </tr>
 <tr>
 <td>NAC-RCPT-VAL</td>
