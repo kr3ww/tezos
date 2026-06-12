@@ -1,0 +1,11 @@
+# TOOLCHAIN.lock — swrr
+# Pinned proof/extraction toolchain; checked by scripts/check-project.sh
+# (apparatus v1.2). Floor rationale: rocq >= 9.1.0 is the release that
+# FIXED guard-checker soundness bugs #20415/#20457/#20648/#21050
+# ("proved False" class, present in 9.0.x and earlier).
+
+rocq        = >= 9.1.0
+rocq_exact  = 9.1.0       # opam switch: rocq
+ocaml_rocq  = 4.14.2      # OCaml in the rocq switch
+ocaml_host  = 5.3.0       # OCaml in the tezos build switch
+zarith      = 1.13        # tezos build switch

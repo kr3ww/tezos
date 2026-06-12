@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "rocq_version": "9.1.0",
+  "anchors": [
+    {
+      "name": "SwrrSpec.SwrrSpec.P2_determinism",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "P2_determinism : forall (B : BinNums.Z) (order : delegate -> delegate -> bool) (st1 st2 : state), wf_state st1 -> wf_state st2 -> st1 = st2 -> selected_of B order st1 = selected_of B order st2"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.P4_conservation",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "P4_conservation : forall B : BinNums.Z, BinInt.Z.gt B BinNums.Z0 -> forall (order : delegate -> delegate -> bool) (st : state), wf_state st -> credit_bound_inv st -> List.fold_left (fun (acc : BinNums.Z) (d : delegate_state) => BinInt.Z.add acc (count_selected (selected_of B order st) (d_id d))) st BinNums.Z0 = B"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.nemkovych_structural_relation",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "nemkovych_structural_relation : forall (order : delegate -> delegate -> bool) (n : nat) (st_entry : state) (i : delegate), wf_state st_entry -> lookup_credit (state_at_step order n st_entry) i = BinInt.Z.sub (BinInt.Z.add (lookup_credit st_entry i) (BinInt.Z.mul (BinInt.Z.of_nat n) (lookup_stake st_entry i))) (BinInt.Z.mul (BinInt.Z.of_nat (List.count_occ PeanoNat.Nat.eq_dec (winners_at order n st_entry) i)) (total_stake st_entry))"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.credit_lower_bound",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "credit_lower_bound : forall (order : delegate -> delegate -> bool) (st : state), is_valid_cycle_entry order st -> ListDef.Forall (fun d : delegate_state => BinInt.Z.lt (BinInt.Z.opp (total_stake st)) (d_credit d)) st"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.same_stake_credit_diff_bound",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "same_stake_credit_diff_bound : forall (order : delegate -> delegate -> bool) (st : state), is_valid_cycle_entry order st -> same_stake_diff_inv st"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.credit_upper_bound_unconditional",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "credit_upper_bound_unconditional : forall (order : delegate -> delegate -> bool) (st : state), is_valid_cycle_entry order st -> ListDef.Forall (fun d : delegate_state => BinInt.Z.le (d_credit d) (BinInt.Z.mul (BinInt.Z.sub (BinInt.Z.of_nat (length st)) (BinNums.Zpos BinNums.xH)) (total_stake st))) st"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.credit_bound",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "credit_bound : forall (order : delegate -> delegate -> bool) (st_entry st : state), is_valid_cycle_entry order st_entry -> reachable_in_cycle order st_entry st -> credit_bound_inv st"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.P1_proportionality",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "P1_proportionality : forall B : BinNums.Z, BinInt.Z.gt B BinNums.Z0 -> forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> forall i : delegate, List.In i (ListDef.map d_id st_entry) -> BinInt.Z.le (BinInt.Z.abs (BinInt.Z.sub (BinInt.Z.mul (count_selected (selected_of B order st_entry) i) (total_stake st_entry)) (BinInt.Z.mul B (lookup_stake st_entry i)))) (BinInt.Z.mul (BinInt.Z.of_nat (length st_entry)) (total_stake st_entry))"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.orbit_periodic_at_total_stake",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "orbit_periodic_at_total_stake : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> forall i : delegate, List.In i (ListDef.map d_id st_entry) -> lookup_credit (state_at_step order (BinInt.Z.to_nat (total_stake st_entry)) st_entry) i = BinNums.Z0"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.orbit_periodic_at_reduced_period",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "orbit_periodic_at_reduced_period : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> forall i : delegate, List.In i (ListDef.map d_id st_entry) -> lookup_credit (state_at_step order (BinInt.Z.to_nat (reduced_period st_entry)) st_entry) i = BinNums.Z0"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.selected_count_exact_over_period",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "selected_count_exact_over_period : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> forall d : delegate_state, List.In d st_entry -> BinInt.Z.of_nat (List.count_occ PeanoNat.Nat.eq_dec (winners_at order (BinInt.Z.to_nat (reduced_period st_entry)) st_entry) (d_id d)) = BinInt.Z.div (d_stake d) (pgcd_stakes st_entry)"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.selection_discrepancy_bound",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "selection_discrepancy_bound : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> forall (n : nat) (i : delegate), List.In i (ListDef.map d_id st_entry) -> BinInt.Z.le (BinInt.Z.abs (BinInt.Z.sub (BinInt.Z.mul (BinInt.Z.of_nat (List.count_occ PeanoNat.Nat.eq_dec (winners_at order n st_entry) i)) (total_stake st_entry)) (BinInt.Z.mul (BinInt.Z.of_nat n) (lookup_stake st_entry i)))) (BinInt.Z.mul (BinInt.Z.of_nat (length st_entry)) (total_stake st_entry))"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.orbit_returns_to_entry",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "orbit_returns_to_entry : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> state_at_step order (BinInt.Z.to_nat (total_stake st_entry)) st_entry = st_entry"
+    },
+    {
+      "name": "SwrrSpec.SwrrSpec.orbit_returns_to_entry_reduced",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "orbit_returns_to_entry_reduced : forall (order : delegate -> delegate -> bool) (st_entry : state), is_valid_cycle_entry order st_entry -> (forall d : delegate_state, List.In d st_entry -> d_credit d = BinNums.Z0) -> state_at_step order (BinInt.Z.to_nat (reduced_period st_entry)) st_entry = st_entry"
+    }
+  ],
+  "counts": { "admitted": 0 }
+}

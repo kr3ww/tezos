@@ -1,0 +1,22 @@
+# Anchor theorems for the proof ledger (swrr).
+# One fully-qualified name per line: Root.Module.theorem
+# (Root = the -Q logical root in _CoqProject: SwrrSpec).
+#
+# Every top-level named result SwrrSpec.v exports (superset of the 10
+# headline theorems recorded at the 2026-06-09 v0.1 lock), plus the
+# load-bearing credit_bound lemma. check-project.sh runs
+# Print Assumptions + Check on each and diffs proof-ledger.json in CI.
+SwrrSpec.SwrrSpec.P2_determinism
+SwrrSpec.SwrrSpec.P4_conservation
+SwrrSpec.SwrrSpec.nemkovych_structural_relation
+SwrrSpec.SwrrSpec.credit_lower_bound
+SwrrSpec.SwrrSpec.same_stake_credit_diff_bound
+SwrrSpec.SwrrSpec.credit_upper_bound_unconditional
+SwrrSpec.SwrrSpec.credit_bound
+SwrrSpec.SwrrSpec.P1_proportionality
+SwrrSpec.SwrrSpec.orbit_periodic_at_total_stake
+SwrrSpec.SwrrSpec.orbit_periodic_at_reduced_period
+SwrrSpec.SwrrSpec.selected_count_exact_over_period
+SwrrSpec.SwrrSpec.selection_discrepancy_bound
+SwrrSpec.SwrrSpec.orbit_returns_to_entry
+SwrrSpec.SwrrSpec.orbit_returns_to_entry_reduced

@@ -32,6 +32,11 @@ and locked.  Lock evidence (all green at lock time):
   of `swrr_sampler.ml` CLEAN.
 - **Security review:** consensus-critical determinism CONFIRMED SAFE; no
   blocker (F-10 is proto-side INFO, outside spec scope).
+- **Proof ledger (post-lock maintenance, 2026-06-12, apparatus v1.2):**
+  `proof-ledger/` (14 anchors, 14/14 PROVEN, zero-axiom whitelist) +
+  `TOOLCHAIN.lock` (rocq 9.1.0, ≥ 9.1.0 soundness floor) +
+  `ASSUMPTIONS.md` (TCB enumeration); `check-project.sh` C1–C6 green,
+  ledger regeneration byte-identical.
 
 This satisfies apparatus v1.0 lock criterion #1 (SWRR validation); see
 `~/.claude/skills/formal-apparatus/VERSION.md`.  The apparatus itself stays

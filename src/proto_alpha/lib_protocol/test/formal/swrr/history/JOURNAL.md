@@ -9,6 +9,12 @@ Format: `YYYY-MM-DD — Duration: Xh — Topic: <one phrase> — Outcome:
 ## Sessions (newest-first)
 
 ```
+2026-06-12 (cont. 76) — Duration: ~0.5h — Topic: apparatus-v1.2 proof-ledger adoption — Outcome: GREEN (no .v change).
+
+Adopted the apparatus v1.2 deterministic proof ledger: proof-ledger/anchors.txt (14 anchors = all top-level Theorems/Corollaries + credit_bound; superset of the 10 lock headliners), empty axiom_whitelist (zero-axiom policy), TOOLCHAIN.lock (rocq 9.1.0 ≥ 9.1.0 soundness floor), ASSUMPTIONS.md (TCB enumeration, five-word verdicts; F-03 recorded FALSIFIED→reframed).  check-project.sh C1–C6 all green; proof-ledger.json 14/14 PROVEN, regeneration byte-identical.  No .v / test change.
+```
+
+```
 2026-05-30 (cont. 75) — Duration: ~1h — Topic: R-pillar on the proto probe; quarantine all reimpl screens; wire /formal-check SCREEN-FIDELITY — Outcome: GREEN (no .v change).
 
 Executed the cont. 74 directive's R-pillar.  Extended test/swrr_proto_probe.ml (real Swrr_sampler) with: per-tick win-count discrepancy |k_d(n)−n·w_d| + one-sided deficit/surplus; periodicity P=S0 (state(S0)=genesis); a descending-stake order variant; mainnet-shape distributions.  Built + ran: 7156 runs, 0 reconstruction mismatches.  Proto truth: discrepancy sup 1.2302 (= sup max|c|/S0, Nemkovych ✓; extreme on the deficit side, surplus caps 7/8); periodicity P=S0 holds 0 violations (F-06 confirmed on proto); ASC=DESC sups identical (order/tie-break robust — proto's real order is storage-iteration order, the cons-reversal of get_stakes at delegate_sampler.ml:382); mainnet-shape far tamer (ceiling 0.84, I2@S0 max 1, I2@2·S0 0).  Then git-rm'd all 31 remaining experiments/a2_sweep/*.ml reimpl screens + the dune + build artifacts; experiments/a2_sweep/QUARANTINE.md is the audit record (per-screen→probe-or-dead-route map, source in git at 69e4fd7ed2).  Wired the SCREEN-FIDELITY scan as /formal-check Check 10 (apparatus docs/activation.md) + SKILL.md enforcement item 9; project passes (experiments/ holds only QUARANTINE.md).  Live proof route unchanged: reachable-win-count / balanced-words (Tijdeman), notes/F02_explanation_fr.md §6.10/§6.12 — NOT a local invariant.  Working-tree changes: test/swrr_proto_probe.ml, experiments/a2_sweep/ (31 .ml + dune removed, QUARANTINE.md added), STATUS.md, FILES.md, notes/DYNAMICAL_ATTACK.md, this JOURNAL entry; apparatus: SKILL.md + docs/activation.md.
