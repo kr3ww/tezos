@@ -23,7 +23,10 @@
   uri
   (select ledger.ml from
    (ledgerwallet-tezos -> ledger.available.ml)
-   (-> ledger.none.ml)))
+   (-> ledger.none.ml))
+  (select trezor.ml from
+   (hidapi-lwt -> trezor.available.ml)
+   (-> trezor.none.ml)))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

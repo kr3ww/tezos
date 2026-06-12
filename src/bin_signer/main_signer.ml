@@ -144,6 +144,7 @@ let commands base_dir require_auth : Client_context.full Tezos_clic.command list
   let open Tezos_clic in
   let open Lwt_result_syntax in
   Tezos_signer_backends_unix.Ledger.commands ()
+  @ Tezos_signer_backends_unix.Trezor.commands ()
   @ Client_keys_commands.commands None
   @ [
       command

@@ -351,6 +351,8 @@ let zarith = external_lib "zarith" V.(at_least "1.13" && less_than "1.14")
 
 let ledgerwallet_tezos = external_lib "ledgerwallet-tezos" V.(at_least "0.4.1")
 
+let hidapi_lwt = external_lib "hidapi-lwt" V.True
+
 let crowbar = external_lib "crowbar" V.(at_least "0.2")
 
 let ppx_hash = external_lib "ppx_hash" V.True

@@ -5033,6 +5033,11 @@ let octez_signer_backends_unix =
           ~source_if_present:"ledger.available.ml"
           ~source_if_absent:"ledger.none.ml"
           ~target:"ledger.ml";
+        select
+          ~package:hidapi_lwt
+          ~source_if_present:"trezor.available.ml"
+          ~source_if_absent:"trezor.none.ml"
+          ~target:"trezor.ml";
       ]
 
 let _octez_signer_backends_unix_tests =
