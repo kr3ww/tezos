@@ -981,10 +981,9 @@ A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
 (program, fuel), under seq headroom A4); remaining: A8* residue (recopy
-faithfulness + state-space disjointness), PM1 — whose frame-stack SHAPE
-is now machine-checked (<code>serve_iter</code>, evmj 19 ✔: prod’s
-iterative explicit-stack loop with OOG unwind carries the same replay
-capital); what remains of PM1 is the interpreters’ op semantics</td>
+faithfulness + state-space disjointness; entry alphabet complete, evmj
+21 ✔), PM1’s remaining half (the interpreters’ op semantics — the
+frame-stack shape is machine-checked)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -4308,6 +4307,25 @@ the VC; eliminate them from signatures and assert the content as a fully
 instantiated implication. Proof branch <code>abcd94a1c1</code>.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: evmj flag entries — the
+entry alphabet is complete (21 ✔, first compile-clean run).</strong>
+<code>Warm</code> (AccountWarmed: undo = unconditional reset; the op IS
+the cold→warm transition — prod journals only then) and
+<code>Bump</code> (NonceBump: undo = SATURATING decrement, exact under
+replay order because post ≥ 1) join had-value and inverse arithmetic:
+<strong>four undo shapes proven on both dispatch loops</strong>, with
+the capital machinery untouched (all lemmas are
+<code>undo1</code>-generic — the design paid off). Queue item 4
+(self-transfer) adjudicated as a DOC fact: prod
+<strong>short-circuits</strong> self-transfers without journaling
+(<code>transfer_loaded</code>, <code>inner.rs:438-445</code>), so the
+model’s exclusion is faithful; also confirmed prod checks overflow on
+the FORWARD transfer (<code>checked_add</code>) — only the undo is
+unchecked, exactly <code>wf_i</code>’s obligation. A8*’s residue is now
+recopy faithfulness + state-space disjointness only. Proof branch
+<code>86bc3b8e03</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4462,8 +4480,11 @@ entries stay, <code>revert</code> = reverse drain undo,
 program; revert-through-committed-child is <strong>structural</strong>
 there (the parent’s drain replays through the committed child’s
 entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
-faithfulness, flag-only entries (metadata) and the halves’ state-space
-disjointness (review) — the glue composition ORDER is machine-checked
+faithfulness and the halves’ state-space disjointness (review) — the
+entry alphabet is COMPLETE (four undo shapes: had-value, inverse
+arithmetic, unconditional reset, saturating decrement;
+AccountTouched/Created/Destroyed remain as same-class trivial-undo
+bundles) — the glue composition ORDER is machine-checked
 (<code>nac-creusot-glue-spike</code>, 11 ✔: prod’s asymmetric open/close
 — michelson first/last — restores all three state spaces jointly; error
 path = A15) (<code>revm-etherlink/src/journal.rs:319-349</code>;
