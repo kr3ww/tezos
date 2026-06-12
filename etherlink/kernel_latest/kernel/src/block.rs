@@ -271,6 +271,7 @@ where
         next_bip_number,
         timestamp,
         chain_header,
+        chain_config.is_tezos_runtime_enabled(next_bip_number),
     )?;
     log!(Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
@@ -611,14 +612,17 @@ where
             }
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
-            if chain_config.is_tezos_runtime_enabled(processed_blueprint)
-                && crate::storage::read_michelson_runtime_sunrise_level(safe_host.host)
+            if chain_config.is_tezos_runtime_enabled(processed_blueprint) {
+                let mut tez_world_state =
+                    crate::storage::load_tez_world_state_keyspace(safe_host.host)?;
+                if crate::storage::read_michelson_runtime_sunrise_level(&tez_world_state)
                     .is_none()
-            {
-                crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_host.host,
-                    processed_blueprint,
-                )?;
+                {
+                    crate::storage::store_michelson_runtime_sunrise_level(
+                        &mut tez_world_state,
+                        processed_blueprint,
+                    )?;
+                }
             }
             upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
 
@@ -1263,7 +1267,9 @@ mod tests {
         assert_eq!(Manager::Revealed(pk), manager);
     }
 
-    fn dummy_evm_config_with_tezos_runtime(host: &mut impl StorageV1) -> EvmChainConfig {
+    fn dummy_evm_config_with_tezos_runtime(
+        host: &mut (impl StorageV1 + KeySpaceLoader),
+    ) -> EvmChainConfig {
         host.store_write(&crate::storage::ENABLE_TEZOS_RUNTIME, &[], 0)
             .expect("Should have written feature flag");
         init_safe_storage_roots(host);
@@ -2972,7 +2978,11 @@ mod tests {
             hash: H256(*TezBlock::genesis_block_hash()),
             next_protocol: previous_protocol,
         };
-        store_current_tez_block_header(&mut host, &header).unwrap();
+        store_current_tez_block_header(
+            &mut crate::storage::load_tez_world_state_keyspace(&mut host).unwrap(),
+            &header,
+        )
+        .unwrap();
 
         // First block: protocol = previous (from stored header),
         // next_protocol = current (TARGET_TEZOS_PROTOCOL)

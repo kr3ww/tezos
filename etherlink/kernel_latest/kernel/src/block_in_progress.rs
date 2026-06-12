@@ -542,7 +542,12 @@ impl BlockInProgress {
         );
 
         if enable_tezos_runtime {
-            let protocol = match read_current_tez_block_header(host) {
+            // Loaded once for the header read below and the write at the end
+            // of the block; `/tez/world_state` is live, so both bypass any
+            // `/tmp` redirection of `host`.
+            let mut tez_world_state =
+                crate::storage::load_tez_world_state_keyspace(host)?;
+            let protocol = match read_current_tez_block_header(&tez_world_state) {
                 Ok(previous_header) => previous_header.next_protocol,
                 Err(_) => TARGET_TEZOS_PROTOCOL,
             };
@@ -568,7 +573,7 @@ impl BlockInProgress {
             let tez_block = L2Block::Tezlink(tez_block);
             block_storage::store_current(host, &TEZ_BLOCKS_PATH, &tez_block)
                 .context("Failed to store the Tezos block")?;
-            store_current_tez_block_header(host, &new_header)
+            store_current_tez_block_header(&mut tez_world_state, &new_header)
                 .context("Failed to store the current TezBlockHeader")?;
         }
 

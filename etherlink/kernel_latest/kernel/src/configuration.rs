@@ -9,12 +9,12 @@ use crate::{
     delayed_inbox::DelayedInbox,
     retrieve_minimum_base_fee_per_gas,
     storage::{
-        dal_slots, enable_dal, is_enable_fa_bridge, max_blueprint_lookahead_in_seconds,
-        read_admin, read_chain_family, read_delayed_transaction_bridge,
-        read_kernel_governance, read_kernel_security_governance,
-        read_maximum_allowed_ticks, read_michelson_runtime_chain_id,
-        read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
-        store_michelson_runtime_chain_id,
+        dal_slots, enable_dal, is_enable_fa_bridge, load_tez_world_state_keyspace,
+        max_blueprint_lookahead_in_seconds, read_admin, read_chain_family,
+        read_delayed_transaction_bridge, read_kernel_governance,
+        read_kernel_security_governance, read_maximum_allowed_ticks,
+        read_michelson_runtime_chain_id, read_or_set_maximum_gas_per_transaction,
+        read_sequencer_governance, sequencer, store_michelson_runtime_chain_id,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
@@ -219,16 +219,18 @@ fn derive_michelson_chain_id(evm_chain_id: U256) -> ChainId {
 }
 
 fn fetch_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpaceLoader,
     evm_chain_id: U256,
 ) -> ChainId {
-    let chain_id_res = read_michelson_runtime_chain_id(host);
-    match chain_id_res {
+    let Ok(mut tez_world_state) = load_tez_world_state_keyspace(host) else {
+        return derive_michelson_chain_id(evm_chain_id);
+    };
+    match read_michelson_runtime_chain_id(&tez_world_state) {
         Ok(Some(chain_id)) => chain_id,
         Ok(None) | Err(_) => {
             // Chain id not in storage yet: derive from the EVM chain id and persist.
             let chain_id = derive_michelson_chain_id(evm_chain_id);
-            let _ = store_michelson_runtime_chain_id(host, &chain_id);
+            let _ = store_michelson_runtime_chain_id(&mut tez_world_state, &chain_id);
             chain_id
         }
     }

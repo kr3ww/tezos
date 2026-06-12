@@ -18,6 +18,7 @@ use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
 use revm_etherlink::inspectors::{TracerInput, CALL_TRACER_CONFIG_PREFIX};
 use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
+use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
@@ -33,10 +34,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_keyspace::{
     Key, KeySpace, KeySpaceLoader, KeySpaceLoaderError, Name,
 };
-use tezos_storage::{
-    read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le, store_bin,
-    store_read_slice, write_u256_le,
-};
+use tezos_storage::{read_b58_kt1, read_u64_le, store_read_slice};
 
 use crate::error::{Error, StorageError};
 use rlp::{Decodable, Encodable, Rlp};
@@ -144,9 +142,6 @@ pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
 pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
     RefPath::assert_from(b"/evm/world_state/transactions_objects");
 
-const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
-    RefPath::assert_from(b"/tez/world_state/chain_id");
-
 // Path to the Multichain feature flag. If there is nothing at this path,
 // a single chain is used.
 #[allow(dead_code)]
@@ -155,16 +150,6 @@ pub const ENABLE_MULTICHAIN: RefPath =
 
 pub const ENABLE_TEZOS_RUNTIME: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_tezos_runtime");
-
-// Target EVM block number for the Michelson runtime sunrise. Written by the
-// installer when scheduling a future activation.
-const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL: RefPath =
-    RefPath::assert_from(b"/tez/world_state/michelson_runtime/target_sunrise_level");
-
-// EVM block number where the Michelson runtime first started producing
-// Tezos blocks. Written once by the kernel at the sunrise block.
-const MICHELSON_RUNTIME_SUNRISE_LEVEL: RefPath =
-    RefPath::assert_from(b"/tez/world_state/michelson_runtime/sunrise_level");
 
 pub const ENABLE_MICHELSON_GAS_REFUND: RefPath =
     RefPath::assert_from(b"/base/feature_flags/enable_michelson_gas_refund");
@@ -262,6 +247,59 @@ fn ks_read_b58_kt1(ks: &impl KeySpace, key: &Key) -> Option<ContractKt1Hash> {
     let bytes = ks.get(key)?;
     let kt1_b58 = String::from_utf8(bytes).ok()?;
     ContractKt1Hash::from_b58check(&kt1_b58).ok()
+}
+
+/// Write a [`BinWriter`]-encodable value at `key` (byte-identical to
+/// `store_bin`).
+fn ks_store_bin(
+    ks: &mut impl KeySpace,
+    key: &Key,
+    value: &impl BinWriter,
+) -> Result<(), Error> {
+    let mut buffer = vec![];
+    value.bin_write(&mut buffer)?;
+    ks.set(key, &buffer).map_err(Error::from)
+}
+
+/// Read an optional [`NomReader`]-decodable value at `key` (a missing key is
+/// `None`, matching the legacy `read_optional_nom_value` behaviour).
+fn ks_read_optional_nom_value<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
+) -> Result<Option<T>, Error> {
+    match ks.get(key) {
+        Some(bytes) => T::nom_read_exact(&bytes)
+            .map(Some)
+            .map_err(|e| Error::NomReadError(format!("{e:?}"))),
+        None => Ok(None),
+    }
+}
+
+// === `/tez/world_state` KeySpace access ===
+//
+// Same scheme as the `/evm/world_state` section above: consumers address the
+// root through a transiently-loaded keyspace named `/tez/world_state`
+// ([`crate::chains::TEZ_WORLD_STATE_NAME`]) plus a relative `Key` reproducing
+// the legacy durable path byte-for-byte.
+
+/// Relative keys within the [`load_tez_world_state_keyspace`] keyspace, each
+/// the legacy `/tez/world_state/...` `RefPath` with the prefix stripped.
+const MICHELSON_RUNTIME_CHAIN_ID_KEY: &Key = &Key::from_static(b"/chain_id");
+/// Target EVM block number for the Michelson runtime sunrise. Written by the
+/// installer when scheduling a future activation.
+const MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL_KEY: &Key =
+    &Key::from_static(b"/michelson_runtime/target_sunrise_level");
+/// EVM block number where the Michelson runtime first started producing
+/// Tezos blocks. Written once by the kernel at the sunrise block.
+const MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY: &Key =
+    &Key::from_static(b"/michelson_runtime/sunrise_level");
+
+/// Load the `/tez/world_state` keyspace transiently (same transient-handle
+/// precondition as [`load_evm_world_state_keyspace`]).
+pub fn load_tez_world_state_keyspace<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, KeySpaceLoaderError> {
+    loader.load_or_create(crate::chains::TEZ_WORLD_STATE_NAME)
 }
 
 /// Path to the last info per level timestamp seen.
@@ -696,16 +734,16 @@ pub fn read_chain_id(host: &mut impl KeySpaceLoader) -> Result<U256, Error> {
 }
 
 pub fn store_michelson_runtime_chain_id(
-    host: &mut impl StorageV1,
+    tez_world_state: &mut impl KeySpace,
     chain_id: &ChainId,
 ) -> Result<(), Error> {
-    store_bin(chain_id, host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    ks_store_bin(tez_world_state, MICHELSON_RUNTIME_CHAIN_ID_KEY, chain_id)
 }
 
 pub fn read_michelson_runtime_chain_id(
-    host: &impl StorageV1,
+    tez_world_state: &impl KeySpace,
 ) -> Result<Option<ChainId>, Error> {
-    read_optional_nom_value(host, &MICHELSON_RUNTIME_CHAIN_ID).map_err(Error::from)
+    ks_read_optional_nom_value(tez_world_state, MICHELSON_RUNTIME_CHAIN_ID_KEY)
 }
 
 pub fn read_minimum_base_fee_per_gas(
@@ -1041,20 +1079,22 @@ pub fn enable_tezos_runtime(host: &impl StorageV1) -> bool {
 }
 
 pub fn read_michelson_runtime_target_sunrise_level(
-    host: &impl StorageV1,
+    tez_world_state: &impl KeySpace,
 ) -> Option<U256> {
-    read_u256_le(host, &MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL).ok()
+    ks_read_u256_le(tez_world_state, MICHELSON_RUNTIME_TARGET_SUNRISE_LEVEL_KEY).ok()
 }
 
 pub fn store_michelson_runtime_sunrise_level(
-    host: &mut impl StorageV1,
+    tez_world_state: &mut impl KeySpace,
     level: U256,
 ) -> Result<(), Error> {
-    write_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL, level).map_err(Error::from)
+    ks_write_u256_le(tez_world_state, MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY, level)
 }
 
-pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<U256> {
-    read_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL).ok()
+pub fn read_michelson_runtime_sunrise_level(
+    tez_world_state: &impl KeySpace,
+) -> Option<U256> {
+    ks_read_u256_le(tez_world_state, MICHELSON_RUNTIME_SUNRISE_LEVEL_KEY).ok()
 }
 
 pub fn enable_michelson_gas_refund(host: &impl StorageV1) -> bool {
@@ -1396,6 +1436,78 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(raw.as_slice(), b"bip-rlp-bytes");
+    }
+
+    /// The `/tez/world_state` KeySpace scalar accessors must land at the
+    /// exact legacy durable paths with the exact legacy encoding, mirroring
+    /// [`c3_scalars_byte_compatible_with_legacy_paths`] for the Michelson
+    /// world state.
+    #[test]
+    fn tez_scalars_byte_compatible_with_legacy_paths() {
+        use primitive_types::U256;
+        use tezos_crypto_rs::hash::{ChainId, HashTrait};
+        use tezos_data_encoding::enc::BinWriter;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        let mut host = MockKernelHost::default();
+
+        // michelson runtime chain_id — bin-encoded at /tez/world_state/chain_id
+        let chain_id = ChainId::try_from_bytes(&1u32.to_le_bytes()).unwrap();
+        let mut tez_world_state =
+            super::load_tez_world_state_keyspace(&mut host).unwrap();
+        super::store_michelson_runtime_chain_id(&mut tez_world_state, &chain_id).unwrap();
+        drop(tez_world_state);
+        let raw = host
+            .store_read_all(&RefPath::assert_from(b"/tez/world_state/chain_id"))
+            .unwrap();
+        let mut expected = vec![];
+        chain_id.bin_write(&mut expected).unwrap();
+        assert_eq!(raw, expected);
+        assert_eq!(
+            super::read_michelson_runtime_chain_id(
+                &super::load_tez_world_state_keyspace(&mut host).unwrap()
+            )
+            .unwrap(),
+            Some(chain_id)
+        );
+
+        // sunrise_level — u256 little-endian at
+        // /tez/world_state/michelson_runtime/sunrise_level
+        super::store_michelson_runtime_sunrise_level(
+            &mut super::load_tez_world_state_keyspace(&mut host).unwrap(),
+            U256::from(7u64),
+        )
+        .unwrap();
+        let raw = host
+            .store_read_all(&RefPath::assert_from(
+                b"/tez/world_state/michelson_runtime/sunrise_level",
+            ))
+            .unwrap();
+        assert_eq!(U256::from_little_endian(&raw), U256::from(7u64));
+        assert_eq!(
+            super::read_michelson_runtime_sunrise_level(
+                &super::load_tez_world_state_keyspace(&mut host).unwrap()
+            ),
+            Some(U256::from(7u64))
+        );
+
+        // target_sunrise_level — written raw by the installer (u256 LE), read
+        // through the keyspace accessor
+        let mut bytes = [0u8; 32];
+        U256::from(42u64).to_little_endian(&mut bytes);
+        host.store_write_all(
+            &RefPath::assert_from(
+                b"/tez/world_state/michelson_runtime/target_sunrise_level",
+            ),
+            &bytes,
+        )
+        .unwrap();
+        assert_eq!(
+            super::read_michelson_runtime_target_sunrise_level(
+                &super::load_tez_world_state_keyspace(&mut host).unwrap()
+            ),
+            Some(U256::from(42u64))
+        );
     }
 
     #[test]
