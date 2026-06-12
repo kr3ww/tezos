@@ -4756,6 +4756,21 @@ model-to-prod abstraction (the ledger is not a recopy of prod’s balance
 machinery). Burn-down: 22 closed / 6 open / 6 standing. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: deep links now work at load + a
+stale board row closed.</strong> User question “how do I see ATOM-3 on
+the dashboard?” exposed two gaps: (1) <code>#nac-atom-3</code>-style
+deep links only routed on CLICK, not at page load (despite the
+conventions claiming hash routing) — fixed: the dashboard now honors
+<code>location.hash</code> at load and on <code>hashchange</code>, so
+<code>nac-creusot-spec.html#nac-atom-3</code> opens the property’s home
+in the guarantee tree directly; (2) ATOM-3’s card showed a phantom “1
+open” — the board’s ORIGINAL “system-level balance sum (Tier 3)” row was
+never closed when the proof chain superseded it (it predates the
+rule-31ter discipline) — closed. ATOM-3 now reads “0 open · 4 closed · 1
+standing” on its card. Burn-down: 23 closed / 5 open / 6 standing.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4875,7 +4890,11 @@ failure signal)</td>
 <tr>
 <td>NAC-ATOM-3</td>
 <td>system-level balance sum (Tier 3 multi-account model)</td>
-<td>open</td>
+<td><strong>closed 2026-06-12/13</strong> (superseded by the proved
+chain: <code>theorem_atom3_supply_conserved</code> single-unit →
+<code>theorem_atom3_multi_leg</code> fees/dust →
+<code>CracValToMich</code> recursive — the multi-account ledger IS the
+model)</td>
 </tr>
 <tr>
 <td>NAC-CLASS / NAC-ATOM-4</td>
@@ -6478,6 +6497,16 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   }
 
   renderLevel1();
+  // Deep links: honor #<property-or-section-id> at load and on change —
+  // e.g. nac-creusot-spec.html#nac-atom-3 opens ATOM-3's home directly.
+  (function () {
+    var h = decodeURIComponent((location.hash || "").slice(1));
+    if (h && h !== "nacdash" && document.getElementById(h)) showRef(h);
+  })();
+  window.addEventListener("hashchange", function () {
+    var h = decodeURIComponent((location.hash || "").slice(1));
+    if (h && document.getElementById(h)) showRef(h);
+  });
 })();
 </script>
 </body>
