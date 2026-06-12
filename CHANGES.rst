@@ -113,5 +113,11 @@ DAL node
   import`` commands. When set, shards are neither exported nor imported,
   producing smaller snapshots for nodes that only need slot data.
 
+- Bounded the size of slot and shard data fetched from a backup URI over
+  HTTP(S). The response body is now read incrementally and discarded as soon as
+  it exceeds the maximum size expected for the requested slot or shards,
+  preventing an adversarial backup source from exhausting the node's memory.
+  (MR :gl:`!22174`)
+
 Miscellaneous
 -------------
