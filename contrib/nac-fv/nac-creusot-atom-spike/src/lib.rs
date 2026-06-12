@@ -426,6 +426,10 @@ pub struct World {
     /// The tez ledger (account balances), revert-scoped like prod's
     /// accounts subtree under the A7 snapshot root (cf. NAC-BURN read).
     pub ledger: EvmJournalModel,
+    /// Total dust REALIZED by committed value crossings (NAC-VAL-3's
+    /// floor remainder). Monotone: a reverted crossing restores the
+    /// caller's debit wholesale and never increments this.
+    pub burned: u64,
 }
 
 pub enum Outcome {
@@ -462,8 +466,21 @@ pub enum Prog {
     /// underfunded/overflowing transfer is a catchable failure.
     Transfer(usize, usize, u64, Box<Prog>),
     Fail,
+    /// Value-carrying crossing (the ATOM-3 recursive wiring): from, to,
+    /// amt, dust, body, catch, continuation. The caller is debited
+    /// `amt`, the callee credited `amt − dust` (NAC-VAL-3 floor as
+    /// credit-then-burn); the dust is REALIZED only if the crossing
+    /// commits.
+    CracValToMich(usize, usize, u64, u64, Box<Prog>, bool, Box<Prog>),
     CracToMich(Box<Prog>, bool, Box<Prog>),
     CracToEvm(Box<Prog>, Box<Prog>),
+}
+
+/// Length accessor for the guards (immutable borrow).
+#[check(terminates)]
+#[ensures(result@ == ej.state@.len())]
+pub fn state_len_lite(ej: &EvmJournalModel) -> usize {
+    ej.state.len()
 }
 
 /// Receipt migration on frame revert — the NAC-J3 receipt clauses at the
@@ -549,12 +566,16 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 // ATOM-4-lite: no user-reachable outcome is a block abort — every failure
 // expressible in the user alphabet is the catchable Reverted.
 #[ensures(match result { Outcome::Aborted => false, _ => true })]
-// ATOM-3-lite: ledger frame discipline + SUPPLY CONSERVATION — no path
-// through the dispatch loop mints or destroys value.
+// ATOM-3: ledger frame discipline + SUPPLY CONSERVATION MODULO REALIZED
+// DUST — no path through the dispatch loop mints value; destruction is
+// exactly the dust of COMMITTED value crossings, tracked in `burned`
+// (monotone; a caught revert un-burns by restoring the debit wholesale).
 #[ensures((^w).ledger.stack@.len() == (*w).ledger.stack@.len())]
 #[ensures(forall<c: Int> 0 <= c && c < (*w).ledger.stack@.len()
           ==> (^w).ledger.stack@[c] == (*w).ledger.stack@[c])]
-#[ensures(sum((^w).ledger.state@) == sum((*w).ledger.state@))]
+#[ensures((^w).burned@ >= (*w).burned@)]
+#[ensures(sum((^w).ledger.state@) + (^w).burned@
+          == sum((*w).ledger.state@) + (*w).burned@)]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
@@ -591,11 +612,96 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
             w.rcpt.emitted.push(*x);
             serve(w, k, fuel - 1)
         }
+        Prog::CracValToMich(from, to, amt, dust, body, catch, k) => {
+            if *from >= state_len_lite(&w.ledger)
+                || *to >= state_len_lite(&w.ledger)
+                || *from == *to
+                || *dust > *amt
+            {
+                return Outcome::Reverted; // refused pre-mutation: catchable
+            }
+            let cp_e = checkpoint(&mut w.evm);
+            let cp_m = checkpoint(&mut w.mich);
+            let cp_l = checkpoint(&mut w.ledger);
+            let mark = w.rcpt.pending.len();
+            let s_head = snapshot!(sum(w.ledger.state@));
+            // `burned` is revert-scoped like the rest of the state: an
+            // outer revert UN-REALIZES the dust of inner committed
+            // crossings (in prod the dust is implicit in the restored
+            // balances — there is no counter to roll back).
+            let b0 = w.burned;
+            // value legs, inside the frame: debit amt, credit the floor.
+            let ok1 = ledger_transfer(&mut w.ledger, *from, *to, *amt);
+            let b = if ok1 { ledger_burn(&mut w.ledger, *to, *dust) } else { 0 };
+            if !ok1 {
+                // underfunded/cap: the crossing fails before the body —
+                // catchable, the frame closes by revert (zero net effect).
+                revert(&mut w.evm, cp_e);
+                revert(&mut w.mich, cp_m);
+                revert(&mut w.ledger, cp_l);
+                w.burned = b0;
+                migrate_pending(&mut w.rcpt, mark);
+                proof_assert!(sum(w.ledger.state@) == *s_head);
+                return if *catch {
+                    serve(w, k, fuel - 1)
+                } else {
+                    Outcome::Reverted
+                };
+            }
+            let r = serve(w, body, fuel - 1);
+            match r {
+                Outcome::Applied => {
+                    if u64::MAX - w.burned >= b {
+                        // crossing commits: the dust is REALIZED.
+                        commit(&mut w.evm, cp_e);
+                        commit(&mut w.mich, cp_m);
+                        commit(&mut w.ledger, cp_l);
+                        w.burned = w.burned + b;
+                        serve(w, k, fuel - 1)
+                    } else {
+                        // burned-counter headroom exhausted (model
+                        // artifact): refuse by revert — un-burns.
+                        revert(&mut w.evm, cp_e);
+                        revert(&mut w.mich, cp_m);
+                        revert(&mut w.ledger, cp_l);
+                        w.burned = b0;
+                        migrate_pending(&mut w.rcpt, mark);
+                        proof_assert!(sum(w.ledger.state@) == *s_head);
+                        if *catch {
+                            serve(w, k, fuel - 1)
+                        } else {
+                            Outcome::Reverted
+                        }
+                    }
+                }
+                Outcome::Reverted => {
+                    // the callee failed: the WHOLE crossing reverts —
+                    // the debit is restored wholesale, NOTHING burns
+                    // (incl. the dust of INNER committed crossings).
+                    revert(&mut w.evm, cp_e);
+                    revert(&mut w.mich, cp_m);
+                    revert(&mut w.ledger, cp_l);
+                    w.burned = b0;
+                    migrate_pending(&mut w.rcpt, mark);
+                    proof_assert!(sum(w.ledger.state@) == *s_head);
+                    if *catch {
+                        serve(w, k, fuel - 1)
+                    } else {
+                        Outcome::Reverted
+                    }
+                }
+                Outcome::Aborted => {
+                    proof_assert!(false);
+                    Outcome::Aborted
+                }
+            }
+        }
         Prog::CracToMich(body, catch, k) => {
             let cp_e = checkpoint(&mut w.evm);
             let cp_m = checkpoint(&mut w.mich);
             let cp_l = checkpoint(&mut w.ledger);
             let mark = w.rcpt.pending.len();
+            let b0 = w.burned;
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
@@ -608,6 +714,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
                     revert(&mut w.ledger, cp_l);
+                    w.burned = b0;
                     migrate_pending(&mut w.rcpt, mark);
                     if *catch {
                         serve(w, k, fuel - 1) // caller keeps its own work
@@ -627,6 +734,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
             let cp_m = checkpoint(&mut w.mich);
             let cp_l = checkpoint(&mut w.ledger);
             let mark = w.rcpt.pending.len();
+            let b0 = w.burned;
             let r = serve(w, body, fuel - 1);
             match r {
                 Outcome::Applied => {
@@ -639,6 +747,7 @@ pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
                     revert(&mut w.evm, cp_e);
                     revert(&mut w.mich, cp_m);
                     revert(&mut w.ledger, cp_l);
+                    w.burned = b0;
                     migrate_pending(&mut w.rcpt, mark);
                     Outcome::Reverted // Michelson group: no catch
                 }
@@ -767,14 +876,21 @@ pub fn theorem_atom2_failwith_erases_group(
     }
 }
 
-/// **ATOM-3-lite — supply conservation**: for ANY program of the user
-/// alphabet, any world, any fuel — across transfers, crossings, catches
-/// and reverts — the total supply `Σ ledger` is **exactly conserved**:
-/// no path mints or destroys value. (Single-unit ledger — delta PM-A3:
-/// the cross-precision dust leg is the separately-proven NAC-VAL-3
-/// floor; fees/refund machinery out of scope, PM6.)
+/// **ATOM-3 — supply conservation modulo realized dust**: for ANY
+/// program of the user alphabet — across transfers, VALUE-CARRYING
+/// crossings, catches and reverts —
+/// `Σ ledger(final) + burned(final) == Σ ledger(initial) + burned(initial)`
+/// and `burned` is monotone: no path mints value; destruction is
+/// exactly the dust of COMMITTED crossings (a caught revert un-burns by
+/// restoring the caller's debit wholesale). Programs without value
+/// crossings get the old exact conservation as the `burned' == burned`
+/// special case. (PM-A3: cross-precision composes via the proven
+/// NAC-VAL-3 floor; fee redistribution proved separately in
+/// `theorem_atom3_multi_leg`.)
 #[check(terminates)]
-#[ensures(sum((^w).ledger.state@) == sum((*w).ledger.state@))]
+#[ensures((^w).burned@ >= (*w).burned@)]
+#[ensures(sum((^w).ledger.state@) + (^w).burned@
+          == sum((*w).ledger.state@) + (*w).burned@)]
 pub fn theorem_atom3_supply_conserved(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     serve(w, p, fuel)
 }

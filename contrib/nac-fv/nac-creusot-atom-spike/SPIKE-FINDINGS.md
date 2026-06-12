@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (56 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7/8 — ATOM-1's independence clause (c) FULLY discharged at the model level: outcome, durable state, receipt counts and receipt seq-values-up-to-offset are pure functions of (program, fuel), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
+**Status: Proved (57 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7/8 — ATOM-1's independence clause (c) FULLY discharged at the model level: outcome, durable state, receipt counts and receipt seq-values-up-to-offset are pure functions of (program, fuel), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -115,6 +115,32 @@ restores the debit wholesale and burns nothing.
 checkpoint stack is restored exactly. Remaining for ATOM-3: the value/
 dust legs inside the RECURSIVE dispatch loop (`serve`'s crossing arms
 carry no value today) — nesting-grade integration.
+
+## ATOM-3 recursive wiring (2026-06-13 — the dust enters serve)
+
+`Prog::CracValToMich` + the generalized conservation clauses on `serve`
+(Proved, 57 ✔, all existing theorems re-proved): value-carrying
+crossings inside the RECURSIVE dispatch loop —
+`Σ ledger + burned` is invariant and `burned` is monotone, for any
+program, nesting included.
+
+**Design bug caught BY the conservation clause** (worth its own
+invariant, I-17 in the spec): the first draft kept `burned` as a plain
+monotone counter — but an OUTER revert restores the ledger wholesale,
+including the debits of INNER committed crossings, while their dust
+stayed counted → conservation provably broken. The fix mirrors prod's
+semantics: in prod the dust is IMPLICIT in the balances (no counter),
+so an outer revert un-realizes it automatically; an explicit dust
+counter must therefore be REVERT-SCOPED like the rest of the state
+(`b0 = w.burned` at frame open, restored at every revert site — all
+three crossing arms). Forward-looking: any dust/burn accounting ever
+added to the kernel must be journal-scoped or it silently breaks
+conservation.
+
+Fidelity note (PM-A3 extended): the model's fee leg is REDISTRIBUTION
+(`theorem_atom3_multi_leg`); prod's operation fees are
+receipt-metadata + burn (NAC-BURN read) — which durable legs prod's
+fee flow actually has on master is the remaining review item.
 
 ## PM-S2F — protocol-fidelity ledger (audit 2026-06-12)
 
