@@ -9249,25 +9249,31 @@ let test_zk_view_probe_verify_snark =
       ~error_msg:"zk view verify_snark (valid proof): expected %R but got %L") ;
   unit
 
-(** FULL-CONTRACT mv E2E: originate the real TzEL contract (tzel_zk.tz) with the
- *  pinned mv circuit-root constants, then call %shield with the REAL mv-target
- *  proof and the depth-2 declared leaves [shield, shield, transfer, transfer].
+(** FULL-CONTRACT mv E2E (VERIFY PATH ONLY — read the status caveat below):
+ *  originate the real TzEL contract (tzel_zk.tz) with the pinned mv circuit-root
+ *  constants, then call %shield with a Groth16 wrap proof and the depth-2 declared
+ *  leaves [shield, shield, transfer, transfer].
  *
  *  The contract runs the production binding: its mv tree walk (derive_mv_root_ov)
  *  re-derives the mv root output values from the declared leaves' preimages,
  *  computes the OutHash (compute_expected_out_hash_mv), frames the 136 wrap
- *  publics, and calls verify_snark on the zk runtime through the gateway — the
- *  real proof must verify (this is the Michelson mirror of the Rust
- *  verify_snark_tree happy path, which passes on this fixture). A tampered leaf
- *  or proof would make verify_snark reject and the op revert.
+ *  publics, and calls verify_snark on the zk runtime through the gateway. This
+ *  validates the contract↔gateway↔kernel VERIFY path (and a tampered leaf/proof
+ *  makes verify_snark reject and the op revert).
  *
- *  Storage + arg are real fixtures generated from verifier/testdata
- *  (tzel_mv_storage.tz / tzel_mv_shield_arg.tz).
+ *  ⚠ STATUS — what this does NOT prove: the proof here is the committed
+ *  verifier/testdata fixture, produced by the dev witness-extractor from an
+ *  UPSTREAM PRIVACY STAND-IN circuit (an L1 with 11 cairo components) — NOT a real
+ *  tzel shield/transfer/unshield (which are 46-component L1s). The gnark wrap chip
+ *  HARDCODES the stand-in's L2 component_log_sizes ([15,21,18,19,21,16,20,8,14,18,16])
+ *  and Fiat-Shamir-binds them; a real tzel op's L2 shape is
+ *  [17,21,17,18,20,16,20,8,14,18,16] (4/11 differ) → it would be REJECTED here.
+ *  A true tzel proof-generation → on-chain E2E needs the chip rebuilt for the tzel
+ *  shape + a new trusted setup. See tezos-x docs/tezosx-zk-runtime-architecture.md §11.
  *
- *  CAVEAT: the storage carries the 9680-byte wrap vk, so the origination op
- *  (~19.5 KB) exceeds the 4 KiB delayed-inbox message cap — CI will need a
- *  chunked origination (or a larger inbox) for this to land. Not run in the
- *  dev environment (no octez binaries); CI-validated. *)
+ *  Storage + arg are fixtures generated from verifier/testdata
+ *  (tzel_mv_storage.tz / tzel_mv_shield_arg.tz). The 9680-byte wrap vk makes the
+ *  origination ~19.5 KB (chunked origination needed, or the docker-sandbox path). *)
 let test_zk_tzel_mv_shield =
   let with_runtimes = Tezosx_runtime.[Tezos] in
   let tags =
@@ -9278,7 +9284,7 @@ let test_zk_tzel_mv_shield =
   Setup.register_test
     ~__FILE__
     ~rpc_server:Evm_node.Resto
-    ~title:"TzEL: full contract verifies a real mv proof via the zk runtime"
+    ~title:"TzEL: contract verify-path against the stand-in wrap proof (NOT a real tzel op — see status note)"
     ~time_between_blocks:Nothing
     ~tags
     ~kernel:Latest
@@ -9322,7 +9328,7 @@ let test_zk_tzel_mv_shield =
       protocol
   in
   Log.info "TzEL contract originated at %s" kt1 ;
-  (* If %shield applies, the real mv proof verified through the contract's
+  (* If %shield applies, the stand-in wrap proof verified through the contract's
      mv binding (walk -> OutHash -> verify_snark on zk). The op reverts on any
      verify failure, so reaching here without an abort is the success signal;
      CI should additionally assert the operation receipt is Applied. *)
@@ -9341,7 +9347,7 @@ let test_zk_tzel_mv_shield =
       ~gas_limit:5_000_000
       ()
   in
-  Log.info "TzEL %%shield applied — real mv proof verified through the gateway" ;
+  Log.info "TzEL %%shield applied — stand-in wrap proof verified through the gateway (NOT a real tzel op — see header)" ;
   unit
 
 (** ABI encoding of uint256(42). *)
