@@ -1506,6 +1506,30 @@ distinguish “never ran” from “ran and was caught”. <em>Prod:</em>
 <code>michelson_journal.rs</code> (<code>claim_receipt_seq</code>;
 <code>revert_frame</code> migrates receipts but never touches the
 counter).</p>
+<h4 id="inv-latch-trigger">I-16 — The internal-receipt latch is ATOM-2’s
+failure detector</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
+<blockquote>
+<p>Once an internal operation fails, every subsequent operation in the
+group is pushed <strong><code>Skipped</code> without executing</strong>
+— so no <code>Applied</code> receipt can ever follow a failure, and
+“last receipt ≠ Applied” becomes a <strong>sound</strong> failure
+detector. <code>cross_runtime_transfer</code> commits or reverts the
+whole group on exactly that one inspection.</p>
+</blockquote>
+<p>The trigger half of NAC-ATOM-2, previously the unexamined core of
+A13. <em>Machine-checked:</em> <code>theorem_a13_trigger</code>
+(<code>nac-creusot-mirtrig-spike</code>) — revert ⟺ some op fails, plus
+the RFC Example 4 receipt shape
+(<code>BackTracked* · Failed · Skipped*</code>) on the revert path.
+<em>Without it:</em> any future operation kind whose loop arm pushes an
+<code>Applied</code> receipt after a failure (or forgets the
+<code>Skipped</code> push) makes the group COMMIT despite the
+<code>FAILWITH</code> — a silent atomicity break that no type checks.
+<em>Prod:</em> <code>tezos_execution/src/lib.rs:388-446</code> (the
+<code>failed</code> latch), <code>:1072-1074</code> (the inspection),
+<code>:1067-1071</code> (the comment stating the Ok-despite-FAILWITH
+subtlety).</p>
 <h2 id="scope-and-verification-target">1. Scope and verification
 target</h2>
 <p><strong>Target code</strong>: the CRAC implementation in the Tezos X
@@ -3242,7 +3266,8 @@ reverted transitively).</p>
 <p><strong>Where defined.</strong> Recurses through MIR
 <code>FAILWITH</code> semantics; model-level only. The journal half
 (transitive EVM-checkpoint revert) is the J-COMPOSE nested-frame-revert
-case; the MIR-trigger half is unmodeled.</p>
+case; the MIR-trigger half’s PLUMBING is now machine-checked (mirtrig
+spike, I-16); the interpreter half remains.</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
 <p><span class="badge partial">Partial</span> 🧗</p>
 <p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
@@ -4349,6 +4374,26 @@ remains of A8* is recopy faithfulness alone — the irreducible gap of any
 model-level proof, same trust class as the Michelson twin. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: A13 plumbing half — the
+FAILWITH trigger is sound (new mirtrig spike, 7 ✔).</strong> The recopy
+surfaced the real mechanism: <code>transfer()</code> returns
+<code>Ok</code> even when internal operations FAILWITH — failures live
+ONLY in receipts (<code>lib.rs:1067-1071</code>) — and
+<code>cross_runtime_transfer</code> picks commit-or-revert from ONE
+inspection: <code>last().is_none_or(is_applied)</code>
+(<code>:1072-1074</code>). <code>theorem_a13_trigger</code> proves this
+trigger sound: revert ⟺ some op in the group fails, and the revert-path
+receipts have exactly the RFC Example 4 shape
+(BackTracked<em>·Failed·Skipped</em>). Soundness rests on the
+<code>failed</code> LATCH (<code>:388-446</code>): once an op fails,
+every later one is pushed Skipped WITHOUT executing — no Applied can
+follow a failure. Captured as invariant <strong>I-16</strong> (a future
+op-kind violating the latch would silently break ATOM-2’s atomicity).
+A13’s residue: recopy faithfulness + the interpreter half. Residue
+board: 14 closed / 5 open. Hit the no-derives trap again — the rule
+stands. Proof branch <code>eca075a178</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
@@ -4465,9 +4510,16 @@ master</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
-<td>A13: MIR <code>FAILWITH</code> reaches the group frame’s revert
-pair</td>
-<td>open</td>
+<td>A13: failure-to-revert-pair plumbing (latch + last-receipt
+trigger)</td>
+<td><strong>closed 2026-06-12</strong> (mirtrig spike,
+<code>theorem_a13_trigger</code>, I-16)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-2</td>
+<td>A13: interpreter half (MIR <code>FAILWITH</code> surfaces as the
+failure signal)</td>
+<td>open — same class as PM1 op semantics</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
@@ -4660,12 +4712,18 @@ this spike)</td>
 </tr>
 <tr>
 <td>A13</td>
-<td><strong>(PLANNED, M3)</strong> MIR <code>FAILWITH</code> reaches
-exactly the group frame’s revert pair — the <em>trigger</em> half of
-NAC-ATOM-2</td>
-<td>M3 design; review-grounded at the paired call site
-(<code>tezos_execution/src/lib.rs:958-1023</code>, I-6); the model
-proves only trigger ⟹ erasure</td>
+<td>MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
+pair — the <em>trigger</em> half of NAC-ATOM-2</td>
+<td><strong>Plumbing half machine-checked 2026-06-12</strong>:
+<code>nac-creusot-mirtrig-spike</code> (7 ✔) recopies the control flow —
+<code>transfer()</code> returns <code>Ok</code> even on internal
+FAILWITH (failures live only in receipts,
+<code>lib.rs:1067-1071</code>); the last-receipt inspection
+(<code>:1072-1074</code>) is a SOUND trigger because of the
+<code>failed</code> latch (<code>:388-446</code>, I-16), and the
+revert-path receipts have exactly the RFC Example 4 shape. Residue:
+recopy faithfulness + the interpreter half (a MIR <code>FAILWITH</code>
+surfaces as the failure signal — same class as PM1 op semantics)</td>
 </tr>
 <tr>
 <td>A14</td>
