@@ -980,10 +980,10 @@ open-to-snapshot window is now the <strong>named</strong> assumption
 A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
-(program, fuel), under seq headroom A4); remaining: A8* residue (recopy
-faithfulness + state-space disjointness; entry alphabet complete, evmj
-21 ✔), PM1’s remaining half (the interpreters’ op semantics — the
-frame-stack shape is machine-checked)</td>
+(program, fuel), under seq headroom A4); remaining: A8* residue = recopy
+faithfulness only (alphabet complete + disjointness review done), PM1’s
+remaining half (the interpreters’ op semantics — the frame-stack shape
+is machine-checked)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -4326,6 +4326,25 @@ unchecked, exactly <code>wf_i</code>’s obligation. A8*’s residue is now
 recopy faithfulness + state-space disjointness only. Proof branch
 <code>86bc3b8e03</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: disjointness review done
+— A8* reduces to recopy faithfulness.</strong> The last reviewable
+residue of A8* is grounded on master: the three glue halves operate on
+three DIFFERENT MEDIA at three DIFFERENT TIMES. Michelson reverts
+durable subtrees (<code>/tez/…</code>; <code>journal.rs:339-345</code>
+explicitly names writing <code>/evm/world_state</code> from there as the
+hazard the design avoids — the snapshot carries its own revert path).
+The inner EVM journal reverts revm’s in-memory state map; durable
+<code>/evm/world_state</code> is written only by the commit-guarded
+<code>DatabaseCommit</code> at execution end
+(<code>database.rs:43-48</code>, called <code>lib.rs:693/755</code> —
+notably AFTER the deferred-error take, so a desynced run never flushes).
+The layered half is in-memory side queues flushed at block promotion
+(NAC-J6’s argument). No aliasing is possible while frames are open. What
+remains of A8* is recopy faithfulness alone — the irreducible gap of any
+model-level proof, same trust class as the Michelson twin. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4480,11 +4499,20 @@ entries stay, <code>revert</code> = reverse drain undo,
 program; revert-through-committed-child is <strong>structural</strong>
 there (the parent’s drain replays through the committed child’s
 entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
-faithfulness and the halves’ state-space disjointness (review) — the
-entry alphabet is COMPLETE (four undo shapes: had-value, inverse
-arithmetic, unconditional reset, saturating decrement;
-AccountTouched/Created/Destroyed remain as same-class trivial-undo
-bundles) — the glue composition ORDER is machine-checked
+faithfulness only — the entry alphabet is COMPLETE (four undo shapes)
+and the <strong>disjointness review is done</strong> (2026-06-12): the
+three halves operate on three different media at three different times —
+michelson reverts DURABLE subtrees (<code>/tez/…</code>; the
+<code>journal.rs:339-345</code> comment names writing
+<code>/evm/world_state</code> from there as the hazard the design
+avoids, and the snapshot carries its own revert path); the inner EVM
+journal reverts revm’s IN-MEMORY state map, with durable
+<code>/evm/world_state</code> written only by the commit-guarded
+<code>DatabaseCommit</code> at execution end
+(<code>database.rs:43-48</code>, <code>lib.rs:693/755</code> — after the
+deferred-error take); the layered half is in-memory side queues flushed
+at promotion (NAC-J6). No aliasing is possible during the frame
+protocol’s lifetime — the glue composition ORDER is machine-checked
 (<code>nac-creusot-glue-spike</code>, 11 ✔: prod’s asymmetric open/close
 — michelson first/last — restores all three state spaces jointly; error
 path = A15) (<code>revm-etherlink/src/journal.rs:319-349</code>;
