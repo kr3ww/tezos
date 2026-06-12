@@ -20,12 +20,26 @@ the spikes' recursion — the main remaining SHAPE gap of PM1. Target:
 `stack: Vec<(Box<ProgE>, bool, Ckpt, Snapshot<Seq<Int>>)>` (ghost entry
 state per level), proving the SAME `theorem_a8_ej2_frame_revert`.
 
-- Key invariant: the stack-indexed capital chain — for levels
-  `0..k` with checkpoints `c_0 ≤ … ≤ c_k ≤ len`:
-  `undo_i(ints(state), j, c_i, c_{i+1}) == entry_i` chained, plus the
-  matching `wf_i` chain.
-- Risks: `Vec<Snapshot<…>>` ghost payloads; quantified invariant over
-  stack levels (use index-natural quantifiers + per-iteration hops).
+- Key invariant: the stack-indexed capital chain. Design decisions
+  (settled by a draft exercise 2026-06-12):
+  - define `chain` RECURSIVELY over the stack seq (from the top), not
+    as a quantified predicate — push/pop become one definitional
+    unfold, and the congruence lemma (journal extended above the top
+    checkpoint) is a structural recursion calling `lemma_undo_congr`
+    per level, exactly the `undo_i`-lemma pattern that proves well.
+  - guards (slot bounds, balance check) must propagate as
+    `cur = Fail`, NOT early-return: a direct `return Rev` would skip
+    the stack unwind and leave the state unrestored.
+  - fuel: decrement once per iteration (variant = `steps`); depth
+    invariant `j.depth == d0 + stack.len()` + `depth + steps ≤ MAX`
+    feeds `checkpoint`'s precondition.
+  - fuel exhaustion breaks into an UNWIND loop (revert every open
+    frame — the OOG cascade), with the same chain invariant.
+  - two exit shapes: `Ok`/`Fail` with empty stack return the total
+    capital (journal may exceed entry length — same contract as
+    `serve_e`); unwind returns with journal truncated to entry.
+- Risks: `Vec<Level>` with a `Snapshot<Seq<Int>>` ghost field (deref
+  syntax `*stack@[i].entry` in pearlite to confirm).
 - Fallback: bound the stack depth structurally (prod's 1024 cap) if the
   unbounded chain fights.
 
