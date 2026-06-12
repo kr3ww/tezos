@@ -980,9 +980,9 @@ open-to-snapshot window is now the <strong>named</strong> assumption
 A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
-(program, fuel), under seq headroom A4); remaining: A8* residue
-(entry-alphabet completion + glue composition — the EVM half’s
-replay-undo mechanism is now machine-checked, evmj spike 11 ✔), revm/MIR
+(program, fuel), under seq headroom A4); remaining: A8* residue (recopy
+faithfulness + glue composition — the EVM half’s replay-undo is
+machine-checked on both undo shapes, evmj spike 15 ✔), revm/MIR
 execution (PM1)</td>
 </tr>
 <tr>
@@ -4205,6 +4205,27 @@ offset). All three Machine-checked ✔. Lesson folded into the process:
 capture invariants AT proof time, not at question time. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: evmj v2 —
+BalanceTransfer’s inverse-arithmetic undo proven; prod’s “no overflow
+check needed” comment is now a theorem (15 ✔).</strong> The spike’s
+entry alphabet now covers BOTH of prod’s undo shapes: had-value restore
+AND <code>BalanceTransfer</code>’s <code>from += amt; to -= amt</code>
+(<code>entry.rs:362-368</code>). The interesting content: prod undoes
+transfers with UNCHECKED arithmetic, and the comment claims no check is
+needed — the model makes that claim a <code>wf_i</code> invariant (every
+step of the reverse replay is in u64 bounds) threaded as a second replay
+capital through <code>serve_e</code> and REQUIRED by
+<code>checkpoint_revert</code>: it holds exactly because reverse replay
+order makes every undo step land on a historical state. First-shot
+green. Encoding lesson (third of its kind, now a rule): Pearlite cannot
+construct machine ints from <code>Int</code> — when a fold must compute
+values, lift the spec to <code>Seq&lt;Int&gt;</code> (recursive
+<code>ints</code> view + get lemma + <code>ext_eq</code> bridges after
+every runtime mutation). A8*’s entry-alphabet residue shrinks to
+flag-only metadata entries; PEJ ledger updated. Proof branch
+<code>de1b2b7d58</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4319,18 +4340,21 @@ review-discharged</td>
 glue satisfy the six IFACE-EJ clauses (capture/restore/compose, lockstep
 pairing, write confinement, revert-scoped side queues)</td>
 <td><strong>EVM half machine-checked 2026-06-12</strong> on revm’s
-ACTUAL mechanism: <code>nac-creusot-evmj-spike</code> (11 ✔) recopies
-revm-context 15.0.0’s replay-undo (<code>checkpoint</code> = indices,
-<code>commit</code> = depth only — entries stay, <code>revert</code> =
-reverse drain undo, <code>inner.rs:577-614</code>) and proves full-state
-restoration for any program; revert-through-committed-child is
-<strong>structural</strong> there (the parent’s drain replays through
-the committed child’s entries). Plus the reference impl (atom spike, 7
-✔). Residue: the had-value entry alphabet (BalanceTransfer’s
-inverse-arith undo pending — ledger PEJ-1), recopy faithfulness, and the
-three-half glue composition order
-(<code>revm-etherlink/src/journal.rs:319-349</code>; michelson ✔ atom
-spike, layered state ✔ withdrawal spike, evm.inner ✔ this spike)</td>
+ACTUAL mechanism: <code>nac-creusot-evmj-spike</code> (15 ✔) recopies
+revm-context 15.0.0’s replay-undo — <strong>both undo shapes</strong>:
+had-value restore AND BalanceTransfer’s inverse arithmetic, whose “no
+overflow check needed” prod comment is now a machine-checked invariant
+(<code>wf_i</code>, sound exactly because of the reverse replay order)
+(<code>checkpoint</code> = indices, <code>commit</code> = depth only —
+entries stay, <code>revert</code> = reverse drain undo,
+<code>inner.rs:577-614</code>) and proves full-state restoration for any
+program; revert-through-committed-child is <strong>structural</strong>
+there (the parent’s drain replays through the committed child’s
+entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
+faithfulness, flag-only entries (metadata) and the three-half glue
+composition order (<code>revm-etherlink/src/journal.rs:319-349</code>;
+michelson ✔ atom spike, layered state ✔ withdrawal spike, evm.inner ✔
+this spike)</td>
 </tr>
 <tr>
 <td>A13</td>
