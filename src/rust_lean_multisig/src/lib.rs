@@ -724,6 +724,40 @@ pub fn octez_lean_multisig_verify_aggregate_b(
     }
 }
 
+/// Sort and deduplicate `(pubkey, message)` pairs into the canonical order
+/// the aggregator commits to: lexicographic over the KoalaBear
+/// field-element representation of `(pubkey, message)`, with exact
+/// `(merkle_root, message)` duplicates collapsed. This mirrors the
+/// `sort` + `dedup` upstream `xmss_aggregate` applies when building the
+/// committed pair set, and is exactly the order
+/// [`octez_lean_multisig_verify_aggregate_b`] requires. The byte
+/// encodings exposed to OCaml do not preserve field-element order, so
+/// callers cannot reproduce this ordering from the bytes alone.
+///
+/// A pair whose message is not a valid `MESSAGE_BYTES_LEN`-byte encoding
+/// is dropped; the resulting pair set then no longer matches the proof,
+/// so the subsequent verification rejects it.
+#[ocaml::func]
+#[ocaml::sig("(public_key * bytes) list -> (public_key * bytes) array")]
+pub fn octez_lean_multisig_sort_pairs(
+    pairs: ocaml::List<(Pointer<PublicKey>, &[u8])>,
+) -> Vec<(Pointer<PublicKey>, [u8; MESSAGE_BYTES_LEN])> {
+    let mut decoded: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])> = pairs
+        .into_vec()
+        .iter()
+        .filter_map(|(pk, msg)| decode_pk_msg_pair_opt(pk, msg))
+        .collect();
+    // The derived `Ord`/`Eq` on `(XmssPublicKey, [F; MESSAGE_LEN_FE])`
+    // matches upstream: `XmssPublicKey` orders/compares by `merkle_root`,
+    // and the message array compares lexicographically over field elements.
+    decoded.sort();
+    decoded.dedup();
+    decoded
+        .into_iter()
+        .map(|(pk, msg)| (PublicKey(pk).into(), encode_message(&msg)))
+        .collect()
+}
+
 // ---------------------------------------------------------------------------
 // Byte (de)serialization for the aggregated transportable type.
 //

@@ -84,6 +84,8 @@ let verify_aggregate_b pairs aggregated_proof =
 let verify_aggregate pairs aggregated_proof =
   octez_lean_multisig_verify_aggregate pairs aggregated_proof
 
+let sort_pairs pairs = Array.to_list (octez_lean_multisig_sort_pairs pairs)
+
 let aggregated_proof_to_bytes agg =
   octez_lean_multisig_aggregated_proof_to_bytes agg
 

@@ -47,6 +47,10 @@ let tests =
         ( "Verify aggregate unsorted pairs",
           `Slow,
           Test_bindings.test_verify_aggregate_unsorted_pairs );
+        ( "Sort pairs matches aggregate",
+          `Slow,
+          Test_bindings.test_sort_pairs_matches_aggregate );
+        ("Sort pairs dedup", `Quick, Test_bindings.test_sort_pairs_dedup);
         ("Aggregate opt paths", `Slow, Test_bindings.test_aggregate_opt_paths);
         ( "Aggregate empty input",
           `Slow,
