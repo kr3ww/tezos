@@ -1011,8 +1011,12 @@ the interpreter half remains (A13 residue)</td>
 <td>NAC-VAL-3 (per-crossing) +
 <code>theorem_atom3_supply_conserved</code> (atom spike)</td>
 <td><span class="badge partial">Partial</span> 🧗 — dust bound proved;
-<strong>system-level sum model-proved</strong> (single-unit ledger
-PM-A3; fees/refunds out of scope PM6)</td>
+<strong>system-level sum model-proved, multi-leg</strong>:
+<code>theorem_atom3_multi_leg</code> (atom spike, 2026-06-12) — over any
+sequence of transfers, fee-carrying transfers and dust burns,
+<code>Σ final + burned == Σ initial</code> (fees redistribute, dust
+debited never minted; PM6 closed at ledger level). Remaining: wiring the
+fee/dust legs into the serve-driven crossing model</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
@@ -3331,8 +3335,9 @@ balances — no path through the crossing creates value.</p>
 does not by itself rule out a composition of crossings and refunds that
 nets positive; only the transaction-level sum closes the inflation
 argument.</p>
-<p><em>(Per-crossing dust bound proved; system-level sum proved on the
-single-unit ledger — multi-unit/fees lift pending.)</em></p>
+<p><em>(Per-crossing dust bound proved; system-level sum proved
+multi-leg — fees and dust included; crossing-model wiring
+pending.)</em></p>
 <blockquote>
 <p>Over any transaction,
 <code>Σ balances(D&#39;) + fees + dust = Σ balances(D)</code>, where per
@@ -3342,9 +3347,13 @@ crossing <code>0 ≤ dust &lt; 10¹²</code> wei and dust is
 <p><strong>Where defined.</strong> <em>Proved core:</em> the
 per-crossing no-mint floor (<code>theorem_no_mint_to_mutez_exact</code>,
 NAC-VAL-3) bounds and signs the dust; the system-level sum is
-model-proved on the single-unit ledger
-(<code>theorem_atom3_supply_conserved</code>, atom spike, PM-A3 —
-fees/refunds out of scope PM6). <em>Pending:</em> the multi-unit/fees
+model-proved on the ledger, single-unit
+(<code>theorem_atom3_supply_conserved</code>) AND multi-leg with fees +
+dust (<code>theorem_atom3_multi_leg</code>, 2026-06-12:
+<code>Σ final + burned == Σ initial</code> over any op sequence — fees
+redistribute, dust is debited and never minted; PM-A3’s cross-precision
+composition via the NAC-VAL-3 floor unchanged). <em>Pending:</em> the
+crossing-model wiring of the fee/dust legs and the whole-transaction
 balance sum over a whole transaction (needs the multi-account model —
 Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
@@ -4621,6 +4630,23 @@ snapshot-protected accounts root. The optional machine lemma remains
 available but is not a residue. Burn-down: 18 closed / 7 open.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-3 multi-leg lift —
+fees and dust enter the conservation theorem (atom spike 55 ✔).</strong>
+<code>theorem_atom3_multi_leg</code>: over ANY sequence of plain
+transfers, fee-carrying transfers and dust burns,
+<code>Σ balances(final) + total_burned == Σ balances(initial)</code> —
+fees are pure REDISTRIBUTION (from pays amt+fee; to and the collector
+receive exactly that), dust is DEBITED and never minted
+(<code>ledger_burn</code> returns the burned amount;
+<code>result ≤ amt</code> is part of the contract — the missing bound
+was the single failing subgoal: the burned- accumulator’s overflow check
+needs it). PM6 closes at the ledger level; PM-A3’s cross-precision
+composition via the proven NAC-VAL-3 floor is unchanged. ATOM-3’s
+remaining open residue: wiring the fee/dust legs into the serve-driven
+crossing model (integration, not algebra). Burn-down: 19 closed / 7
+open. Proof branch <code>717dd67752</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4773,7 +4799,13 @@ master moves; candidate CI lint)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
-<td>multi-unit/fees lift of the proved single-unit sum (PM6)</td>
+<td>multi-leg fees/dust conservation (PM6)</td>
+<td><strong>closed 2026-06-12</strong>
+(<code>theorem_atom3_multi_leg</code>, atom spike 55 ✔)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>wire the fee/dust legs into the serve-driven crossing model</td>
 <td>open</td>
 </tr>
 <tr>
