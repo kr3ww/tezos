@@ -913,9 +913,14 @@ bill); early-parse failures deliberately default to
 <code>u64::MAX</code> (<code>serve</code>, <code>:1217-1220</code>: “the
 caller sees full gas consumption rather than a free call” — no free
 probing of parse errors; over-charges, never under-charges; surfaces
-caller-side as a catchable OOG-class failure). Remaining: the
-acceptance-shape ∀-proof over user-influenced <code>serve</code> paths
-(M2-remainder, I-9)</td>
+caller-side as a catchable OOG-class failure). <strong>Acceptance shape
+∀-proved 2026-06-13</strong> (<code>nac-creusot-accept-spike</code>, 7
+✔: <code>consumed ≤ limit</code> by construction of the checked-sub
+latch, and every response is <code>≤ limit</code> OR exactly the
+<code>u64::MAX</code> sentinel — no third shape, the converse via
+<code>MAX_LIMIT &lt; u64::MAX</code>). Remaining: the GET/view tier +
+nested <code>start_milligas(remaining)</code> (<code>lib.rs:1143</code>)
+— same protocol shape, not yet modeled</td>
 </tr>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
@@ -2641,11 +2646,18 @@ gas consumption rather than a free call”
 (<code>tezosx-tezos-runtime/src/ lib.rs:1235-1238</code> on
 <code>92c762837e</code>): no free probing of parse errors; over-charges,
 never under-charges; surfaces caller-side as a catchable OOG-class
-failure. The normative inequality above therefore holds on the operation
-tier (real gas ≤ limit, <code>:903/:960</code>) and is intentionally
-saturated on the early-parse tier. Remaining proof obligation: the
-acceptance-shape ∀-proof over user-influenced <code>serve</code> paths
-(M2-remainder, residue board).</p>
+failure. The normative inequality is now <strong>∀-proved at model
+level</strong> (<code>nac-creusot-accept-spike</code>, 2026-06-13):
+<code>theorem_gas2_counter_invariant</code> —
+<code>total_milligas_consumed() ≤ limit</code> for ANY consume sequence,
+by construction of the checked-sub latch (recopy of
+<code>gas.rs:62-251</code> + <code>mir/src/gas.rs:94-101</code>);
+<code>theorem_gas2_acceptance_shape</code> — every response carries
+<code>g ≤ limit ∨ g == u64::MAX</code>, and
+<code>g == u64::MAX ⟺ the early tier</code> (no third shape — the
+sentinel can never be confused with a measurement since
+<code>MAX_LIMIT &lt; u64::MAX</code>). Remaining: the GET/view tier
+(same protocol shape, residue board).</p>
 <hr />
 <h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
 <p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
@@ -4812,6 +4824,29 @@ this discharges G1’s full statement — badge Partial → <strong>Proved ✔
 table/body badge skew the coherence audit flagged. Burn-down: 24 closed
 / 4 open / 6 standing. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: GAS-2’s acceptance shape
+∀-proved (new accept spike, 7 ✔ — first agent-driven proof of the
+campaign).</strong> <code>theorem_gas2_counter_invariant</code>: for any
+limit and ANY consume sequence,
+<code>total_milligas_consumed() ≤ limit</code> — by construction of the
+checked-sub latch (recopy of <code>TezlinkOperationGas</code> + MIR’s
+<code>Option&lt;u32&gt;</code> gas, <code>gas.rs:62-251</code>,
+<code>mir/src/gas.rs:94-101</code>).
+<code>theorem_gas2_acceptance_shape</code>: every response of the
+two-tier dispatcher carries <code>g ≤ limit</code> OR exactly
+<code>u64::MAX</code>, with the sentinel occurring IFF the early tier —
+no third shape; the converse direction rides on
+<code>MAX_LIMIT &lt; u64::MAX</code> (a measurement can never look like
+the sentinel). Solver lesson (agent’s): prod comments of the form
+“cannot overflow because X ≤ Y is maintained by Z” translate directly
+into a <code>#[logic]</code> invariant predicate threaded as
+requires/ensures — zero hop asserts needed. Honest residue kept open:
+the GET/view tier and the nested <code>start_milligas(remaining)</code>
+(<code>lib.rs:1143</code>) share the shape but are not yet modeled.
+Burn-down: 25 closed / 4 open. Proof branch <code>7ac909fc60</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5025,8 +5060,15 @@ over-charge never under-charge)</td>
 </tr>
 <tr>
 <td>NAC-GAS-2</td>
-<td>acceptance-shape ∀-proof over user-influenced <code>serve</code>
-paths (M2-remainder)</td>
+<td>acceptance-shape ∀-proof (POST/operation + early tiers)</td>
+<td><strong>closed 2026-06-13</strong>
+(<code>nac-creusot-accept-spike</code> 7 ✔: ≤ limit or exactly the
+sentinel, both directions)</td>
+</tr>
+<tr>
+<td>NAC-GAS-2</td>
+<td>GET/view tier + nested <code>start_milligas(remaining)</code> (same
+shape)</td>
 <td>open</td>
 </tr>
 <tr>
