@@ -16,6 +16,12 @@ let reboot_counter = "/readonly/kernel/env/reboot_counter"
 
 let world_state = "/world_state"
 
+(** [/tmp] — the kernel's SafeStorage scratch root. Working copies of the
+    world-state roots live here during a single block's execution and are
+    promoted (or reverted) away at the block boundary; the subtree is never
+    read at block start and never expected to survive across blocks. *)
+let tmp_root = "/tmp"
+
 module BASE = struct
   let root = "/base"
 

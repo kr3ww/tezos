@@ -97,6 +97,16 @@ type ('a, 'cap) path =
   | Block_index :
       _ L2_types.chain_family * Durable_storage_path.Block.number
       -> (unit, [`Delete]) path
+  | Etherlink_current_block_blob : (bytes, rw) path
+      (** Current-block blob under [Durable_storage_path.etherlink_root].
+          [slim] deletes it and [exists] probes it; block re-injection
+          writes the RLP-encoded block back. *)
+  | Etherlink_current_receipts_blob : (unit, [`Delete]) path
+      (** Per-block receipts blob (storage version >= 41) under
+          [etherlink_root]; delete-only. *)
+  | Etherlink_current_transactions_objects_blob : (unit, [`Delete]) path
+      (** Per-block transaction-objects blob (storage version >= 41) under
+          [etherlink_root]; delete-only. *)
   | Tezosx_tezos_current_block :
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
   | Current_receipts : (Transaction_receipt.t, ro) path
@@ -256,12 +266,19 @@ type dir =
   | Raw_dir of string
   | Delayed_inbox
   | Delayed_transactions
+  | Blueprints
+      (** Blueprints directory, version-resolved via
+          [Durable_storage_path.Blueprint.blueprints_root]. *)
   | Evm_events
   | Transaction_receipts
   | Transaction_objects
   | Michelson_runtime_contracts_index
   | Michelson_runtime_ledger
   | Evm_account_storage_dir of Durable_storage_path.Accounts.fixed_address
+  | Tmp
+      (** The kernel's [/tmp] SafeStorage scratch root. The kernel promotes
+          or reverts it away at every block boundary and never reads it at
+          block start, so [slim] clears it defensively before committing. *)
 
 (** [delete_dir d state] recursively removes the subtree rooted at [d]. *)
 val delete_dir : dir -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t

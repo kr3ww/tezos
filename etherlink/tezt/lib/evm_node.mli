@@ -474,6 +474,7 @@ val patch_config_with_experimental_feature :
   ?drop_duplicate_when_injection:bool ->
   ?blueprints_publisher_order_enabled:bool ->
   ?next_wasm_runtime:bool ->
+  ?enable_slim_context:bool ->
   ?rpc_server:rpc_server ->
   ?spawn_rpc:int ->
   ?periodic_snapshot_path:string ->

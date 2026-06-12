@@ -165,6 +165,11 @@
            that receipts remain readable by older node releases that predate the compact
            encoding, allowing operators to roll back the binary if needed. The decoder always
            accepts both formats, so this flag only affects writes. */,
+      "enable_slim_context"?:
+        boolean
+        /* When enabled, the node strips durable storage paths already persisted in SQLite
+           (blueprints, receipts, transaction objects, block blob) before committing to Irmin,
+           reducing storage growth. */,
       "sqlite_compression"?:
         /* Opt-in zstd compression of the EVM node's large BLOB columns
            (transactions.receipt_fields, transactions.object_fields, blocks.block,

@@ -32,6 +32,7 @@
     "periodic_snapshot_path": null,
     "preconfirmation_stream_enabled": true,
     "compact_receipt_encoding": false,
+    "enable_slim_context": true,
     "sqlite_compression": false
   },
   "gcp_kms": {
@@ -126,6 +127,7 @@
     "periodic_snapshot_path": null,
     "preconfirmation_stream_enabled": true,
     "compact_receipt_encoding": false,
+    "enable_slim_context": true,
     "sqlite_compression": false
   },
   "gcp_kms": {

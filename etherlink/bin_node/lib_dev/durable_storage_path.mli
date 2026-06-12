@@ -107,6 +107,9 @@ val block_root_of_chain_family : _ L2_types.chain_family -> path
 
 val reboot_counter : string
 
+(** [/tmp] — the kernel's SafeStorage scratch root, cleared by [slim]. *)
+val tmp_root : path
+
 module BASE : sig
   val make : string -> path
 end
@@ -245,6 +248,8 @@ module Code : sig
 end
 
 module Blueprint : sig
+  val blueprints_root : storage_version:int -> path
+
   val current_generation : storage_version:int -> path
 
   val chunk :

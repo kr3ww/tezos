@@ -159,6 +159,9 @@ type ('a, 'cap) path =
   | Block_index :
       _ L2_types.chain_family * Durable_storage_path.Block.number
       -> (unit, [`Delete]) path
+  | Etherlink_current_block_blob : (bytes, rw) path
+  | Etherlink_current_receipts_blob : (unit, [`Delete]) path
+  | Etherlink_current_transactions_objects_blob : (unit, [`Delete]) path
   | Tezosx_tezos_current_block :
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
   | Current_receipts : (Transaction_receipt.t, ro) path
@@ -513,6 +516,31 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
                   ~root
                   block_number;
             })
+  | Etherlink_current_block_blob ->
+      static_rw
+        {
+          path =
+            Durable_storage_path.Block.current_block
+              ~root:Durable_storage_path.etherlink_root;
+          decode = infallible_decode Fun.id;
+          encode = Bytes.to_string;
+        }
+  | Etherlink_current_receipts_blob ->
+      Static
+        (Delete_only
+           {
+             path =
+               Durable_storage_path.Block.current_receipts
+                 ~root:Durable_storage_path.etherlink_root;
+           })
+  | Etherlink_current_transactions_objects_blob ->
+      Static
+        (Delete_only
+           {
+             path =
+               Durable_storage_path.Block.current_transactions_objects
+                 ~root:Durable_storage_path.etherlink_root;
+           })
   | Tezosx_tezos_current_block ->
       static_ro
         (block_ro_codec
@@ -987,12 +1015,14 @@ type dir =
   | Raw_dir of string
   | Delayed_inbox
   | Delayed_transactions
+  | Blueprints
   | Evm_events
   | Transaction_receipts
   | Transaction_objects
   | Michelson_runtime_contracts_index
   | Michelson_runtime_ledger
   | Evm_account_storage_dir of Durable_storage_path.Accounts.fixed_address
+  | Tmp
 
 type resolved_dir =
   | Static_dir of string
@@ -1003,6 +1033,7 @@ let resolve_dir : dir -> resolved_dir = function
   | Delayed_inbox -> Versioned_dir Durable_storage_path.delayed_inbox
   | Delayed_transactions ->
       Versioned_dir Durable_storage_path.Delayed_transaction.hashes
+  | Blueprints -> Versioned_dir Durable_storage_path.Blueprint.blueprints_root
   | Evm_events -> Versioned_dir Durable_storage_path.Evm_events.events
   | Transaction_receipts ->
       Static_dir Durable_storage_path.Transaction_receipt.receipts
@@ -1014,6 +1045,7 @@ let resolve_dir : dir -> resolved_dir = function
       Static_dir Durable_storage_path.michelson_ledger_root
   | Evm_account_storage_dir addr ->
       Static_dir (Durable_storage_path.Accounts.storage_dir addr)
+  | Tmp -> Static_dir Durable_storage_path.tmp_root
 
 let resolve_dir_with_state (p : dir) (state : Pvm.State.t) :
     string tzresult Lwt.t =

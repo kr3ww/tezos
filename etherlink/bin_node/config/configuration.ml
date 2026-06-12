@@ -181,6 +181,7 @@ type experimental_features = {
   preconfirmation_stream_enabled : bool;
   compact_receipt_encoding : bool;
   sqlite_compression : sqlite_compression_config option;
+  enable_slim_context : bool;
 }
 
 type gcp_key = {
@@ -351,6 +352,7 @@ let default_experimental_features =
     preconfirmation_stream_enabled = false;
     compact_receipt_encoding = false;
     sqlite_compression = None;
+    enable_slim_context = false;
   }
 
 let default_rpc_addr = "127.0.0.1"
@@ -1121,6 +1123,7 @@ let experimental_features_encoding =
            preconfirmation_stream_enabled;
            compact_receipt_encoding;
            sqlite_compression;
+           enable_slim_context;
          }
        ->
       ( ( ( drop_duplicate_on_injection,
@@ -1134,7 +1137,8 @@ let experimental_features_encoding =
             l2_chains,
             periodic_snapshot_path,
             preconfirmation_stream_enabled,
-            compact_receipt_encoding ) ),
+            compact_receipt_encoding,
+            enable_slim_context ) ),
         sqlite_compression ))
     (fun ( ( ( drop_duplicate_on_injection,
                blueprints_publisher_order_enabled,
@@ -1147,7 +1151,8 @@ let experimental_features_encoding =
                l2_chains,
                periodic_snapshot_path,
                preconfirmation_stream_enabled,
-               compact_receipt_encoding ) ),
+               compact_receipt_encoding,
+               enable_slim_context ) ),
            sqlite_compression )
        ->
       {
@@ -1162,6 +1167,7 @@ let experimental_features_encoding =
         preconfirmation_stream_enabled;
         compact_receipt_encoding;
         sqlite_compression;
+        enable_slim_context;
       })
     (merge_objs
        (merge_objs
@@ -1214,7 +1220,7 @@ let experimental_features_encoding =
                    DEPRECATED: You should remove this option from your \
                    configuration file."
                 bool))
-          (obj6
+          (obj7
              (dft
                 "rpc_server"
                 ~description:
@@ -1261,7 +1267,16 @@ let experimental_features_encoding =
                    decoder always accepts both formats, so this flag only \
                    affects writes."
                 bool
-                default_experimental_features.compact_receipt_encoding)))
+                default_experimental_features.compact_receipt_encoding)
+             (dft
+                "enable_slim_context"
+                ~description:
+                  "When enabled, the node strips durable storage paths already \
+                   persisted in SQLite (blueprints, receipts, transaction \
+                   objects, block blob) before committing to Irmin, reducing \
+                   storage growth."
+                bool
+                default_experimental_features.enable_slim_context)))
        (obj1
           (dft
              ~description:
