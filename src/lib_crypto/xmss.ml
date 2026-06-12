@@ -320,20 +320,22 @@ let pp ppf t = Format.fprintf ppf "%s" (to_b58check t)
 
 let zero = Bytes.make size '\000'
 
+(* XMSS signs a fixed 32-byte input, so the message is Blake2B-hashed (with an
+   optional watermark prefix) before being handed to leanMultisig. The very
+   same hashing must be applied by aggregation and aggregate verification, or
+   proofs produced by [sign] would not verify. *)
+let hash_message ?watermark msg =
+  Blake2B.to_bytes @@ Blake2B.hash_bytes
+  @@ match watermark with None -> [msg] | Some prefix -> [prefix; msg]
+
 let sign ~slot ?watermark (sk, _pk) msg =
-  let msg =
-    Blake2B.to_bytes @@ Blake2B.hash_bytes
-    @@ match watermark with None -> [msg] | Some prefix -> [prefix; msg]
-  in
+  let msg = hash_message ?watermark msg in
   match Lean_multisig.sign ~slot sk msg with
   | Ok raw_sig -> Lean_multisig.signature_to_bytes raw_sig
   | Error err -> Stdlib.failwith err
 
 let check ?watermark pk sig_bytes msg =
-  let msg =
-    Blake2B.to_bytes @@ Blake2B.hash_bytes
-    @@ match watermark with None -> [msg] | Some prefix -> [prefix; msg]
-  in
+  let msg = hash_message ?watermark msg in
   if Bytes.length sig_bytes <> size then false
   else
     match Lean_multisig.signature_from_bytes_opt sig_bytes with
@@ -370,3 +372,103 @@ let deterministic_nonce_hash sk msg =
   Blake2B.to_bytes (Blake2B.hash_bytes [deterministic_nonce sk msg])
 
 include (Compare.Bytes : Compare.S with type t := t)
+
+(* === XMSS Aggregate Signature Scheme === *)
+
+(* WHIR rate of the recursive aggregation. Fixed at the env boundary: smaller
+   means a larger proof that verifies faster. *)
+let aggregate_log_inv_rate = 2
+
+module Aggregated_proof = struct
+  (* A recursive zkVM proof attesting that every signer produced a valid XMSS
+     signature on its own message at its own slot. Variable length, so —
+     unlike public keys and signatures — it carries no fixed-size base58
+     encoding, only a data-encoding for protocol use. *)
+  type t = Lean_multisig.aggregated_proof
+
+  let name = "XMSS.Aggregated_proof"
+
+  let title = "An XMSS aggregated proof"
+
+  let to_bytes = Lean_multisig.aggregated_proof_to_bytes
+
+  let of_bytes_opt = Lean_multisig.aggregated_proof_from_bytes_opt
+
+  let of_bytes_exn b =
+    match of_bytes_opt b with
+    | Some p -> p
+    | None -> Format.kasprintf Stdlib.invalid_arg "%s.of_bytes_exn" name
+
+  let encoding =
+    let open Data_encoding in
+    def name ~title @@ conv to_bytes of_bytes_exn Variable.bytes
+
+  include Compare.Make (struct
+    type nonrec t = t
+
+    let compare a b = Bytes.compare (to_bytes a) (to_bytes b)
+  end)
+
+  let pp ppf t = Format.fprintf ppf "%a" Hex.pp (Hex.of_bytes (to_bytes t))
+end
+
+(* Build the [(public_key, message, signature)] list leanMultisig expects.
+   Each per-signer message is Blake2B-hashed exactly as [sign] does — the
+   signer's slot is already embedded in its signature. Returns [None] if any
+   signature is malformed. *)
+let raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list =
+  List.map_e
+    (fun (pk, sig_bytes, msg) ->
+      match Lean_multisig.signature_from_bytes_opt sig_bytes with
+      | None -> Error ()
+      | Some s -> Ok (pk, hash_message ?watermark msg, s))
+    pk_sig_msg_list
+  |> Result.to_option
+
+let aggregate ?watermark pk_sig_msg_list =
+  (* An empty aggregate attests to no signer and is never a useful proof, so
+     reject it up front rather than handing leanMultisig a degenerate
+     zero-signer batch. *)
+  match pk_sig_msg_list with
+  | [] -> None
+  | _ :: _ -> (
+      match raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list with
+      | None -> None
+      | Some raw -> (
+          Lean_multisig.setup_prover () ;
+          match
+            Lean_multisig.aggregate_opt
+              ~children:[]
+              ~raw
+              ~log_inv_rate:aggregate_log_inv_rate
+          with
+          | None -> None
+          | Some (_pairs, proof) -> Some proof))
+
+let verify_aggregate ?watermark pubkeys_msgs proof =
+  (* An empty signer set is never a meaningful attestation: reject it at the
+     boundary rather than relying on the proof having been built over zero
+     signers. *)
+  match pubkeys_msgs with
+  | [] -> false
+  | _ :: _ ->
+      (* Hash each message as [sign] does, then re-derive the canonical, sorted,
+     deduplicated pair ordering the proof commits to. Callers may pass the
+     pairs in any order; the byte encodings do not preserve the field-element
+     order verification requires, so the ordering is recovered leanMultisig-
+     side via {!Lean_multisig.sort_pairs}. *)
+      let pairs =
+        List.map
+          (fun (pk, msg) -> (pk, hash_message ?watermark msg))
+          pubkeys_msgs
+        |> Lean_multisig.sort_pairs
+      in
+      (* [sort_pairs] only ever shrinks: it collapses exact duplicates and drops
+     malformed-message pairs. A length change therefore means [pubkeys_msgs]
+     was not the duplicate-free, valid signer set the proof commits to —
+     reject rather than verify against a subset, so callers cannot be misled
+     into counting phantom signers. *)
+      if Compare.List_lengths.(pairs <> pubkeys_msgs) then false
+      else (
+        Lean_multisig.setup_verifier () ;
+        Lean_multisig.verify_aggregate_b pairs proof)
