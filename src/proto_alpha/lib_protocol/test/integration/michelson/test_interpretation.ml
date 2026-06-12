@@ -119,6 +119,41 @@ let test_multiplication_close_to_overflow_passes () =
   | Error errs ->
       Alcotest.failf "Unexpected error: %a" Error_monad.pp_print_trace errs
 
+(** tz6 (XMSS) accounts are not spendable. [parse_key_hash] accepts a tz6
+    [key_hash], so [IMPLICIT_ACCOUNT] must reject it: otherwise a script could
+    build a [contract unit] for a tz6 account and lock funds in it with
+    [TRANSFER_TOKENS]. *)
+let test_implicit_account_rejects_tz6 () =
+  let open Lwt_result_syntax in
+  let* ctx = test_context () in
+  let tz6 : Signature.public_key_hash =
+    Xmss
+      (Signature.Xmss.Public_key_hash.of_string_exn
+         (String.make Signature.Xmss.Public_key_hash.size '\000'))
+  in
+  let*! result =
+    Contract_helpers.run_script
+      ctx
+      "{parameter key_hash; storage unit; code {CAR; IMPLICIT_ACCOUNT; DROP; \
+       UNIT; NIL operation; PAIR}}"
+      ~storage:"Unit"
+      ~parameter:("\"" ^ Signature.Public_key_hash.to_b58check tz6 ^ "\"")
+      ()
+  in
+  match result with
+  | Ok _ -> Alcotest.fail "expected IMPLICIT_ACCOUNT to reject a tz6 key hash"
+  | Error errs
+    when List.exists
+           (function
+             | Environment.Ecoproto_error
+                 (Script_tc_errors.Xmss_account_forbidden _) ->
+                 true
+             | _ -> false)
+           errs ->
+      return_unit
+  | Error errs ->
+      Alcotest.failf "Unexpected error: %a" Error_monad.pp_print_trace errs
+
 let dummy_loc = -1
 
 (** The purpose of these two tests is to check that the Michelson interpreter is
@@ -415,6 +450,10 @@ let tests =
       "multiplication no illegitimate overflow"
       `Quick
       test_multiplication_close_to_overflow_passes;
+    Tztest.tztest
+      "implicit_account rejects tz6"
+      `Quick
+      test_implicit_account_rejects_tz6;
     Tztest.tztest "stack overflow error" `Slow test_stack_overflow;
     Tztest.tztest_qcheck2
       ~name:"map instr against options"

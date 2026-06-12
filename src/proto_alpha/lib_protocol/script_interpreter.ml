@@ -1246,12 +1246,22 @@ module Raw = struct
                 transfer (ctxt, sc) gas amount loc typed_contract p
               in
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack
-          | IImplicit_account (_, k) ->
+          | IImplicit_account (loc, k) ->
               let key = accu in
+              (* tz6 XMSS accounts are not spendable (see
+                 [Validate.Manager.check_xmss_account_forbidden]).
+                 [parse_address] rejects tz6 addresses for that reason, but
+                 [parse_key_hash] accepts any public key hash, so without this
+                 check a script could mint a [contract] from a tz6 [key_hash]
+                 and credit it with TRANSFER_TOKENS, locking the funds
+                 forever. *)
               (* FIXME-PA tzx in Michelson *)
               let key = Implicit_account_repr.Forbidden.of_pkh key in
-              let res = Typed_implicit key in
-              (step [@ocaml.tailcall]) g gas k ks res stack
+              if Implicit_account_repr.is_xmss key then
+                tzfail (Script_tc_errors.Xmss_account_forbidden loc)
+              else
+                let res = Typed_implicit key in
+                (step [@ocaml.tailcall]) g gas k ks res stack
           | IIs_implicit_account (_, k) ->
               let (address : address) = accu in
               let res =

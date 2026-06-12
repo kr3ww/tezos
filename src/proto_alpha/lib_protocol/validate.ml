@@ -2727,6 +2727,11 @@ module Anonymous = struct
         Implicit_account_repr.(destination = delegate)
         (Invalid_drain_delegate_noop delegate)
     in
+    let* () =
+      fail_when
+        (Implicit_account_repr.is_xmss destination)
+        Validate_errors.Manager.Xmss_account_forbidden
+    in
     let*! is_destination_allocated =
       Contract.allocated info.ctxt (Contract.Implicit destination)
     in
@@ -2941,6 +2946,18 @@ module Manager = struct
         result_error Tz5_account_disabled
     | _ -> Ok ()
 
+  (* tz6 XMSS accounts are not spendable: XMSS keys are stateful keys with a
+     bounded number of signatures, reserved for consensus, so tz6 implicit
+     accounts are not supported. We forbid tz6 as the source of any manager
+     operation (so a tz6 account can never reveal its key either), and as the
+     destination of transfers ([Transaction], [Transfer_ticket]; see also the
+     [Drain_delegate] check), where any funds received would be locked. *)
+  let check_xmss_account_forbidden (contract : Contract.t) =
+    match contract with
+    | Implicit pkh when Implicit_account_repr.is_xmss pkh ->
+        result_error Xmss_account_forbidden
+    | _ -> Ok ()
+
   let check_source ~expected_source ~source =
     Option.iter_e
       (fun expected_source ->
@@ -3059,6 +3076,7 @@ module Manager = struct
           (source, counter)
     in
     let*? () = check_tz5_account_enabled vi.ctxt (Implicit source) in
+    let*? () = check_xmss_account_forbidden (Implicit source) in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
     let revealed_key =
@@ -3306,6 +3324,7 @@ module Manager = struct
         return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
+        let*? () = check_xmss_account_forbidden destination in
         let*? (_ : Gas.Arith.fp) =
           consume_decoding_gas remaining_gas parameters
         in
@@ -3329,6 +3348,7 @@ module Manager = struct
         return_unit
     | Transfer_ticket {contents; ty; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
+        let*? () = check_xmss_account_forbidden destination in
         let*? remaining_gas = consume_decoding_gas remaining_gas contents in
         let*? (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas ty in
         return_unit

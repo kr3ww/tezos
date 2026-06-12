@@ -1784,6 +1784,7 @@ module Manager = struct
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
     | Tz5_account_disabled
+    | Xmss_account_forbidden
     | Sc_rollup_refutation_game_start_too_early of {
         current_level : Raw_level.t;
         earliest_start_level : Raw_level.t;
@@ -2064,7 +2065,21 @@ module Manager = struct
         Format.fprintf ppf "%s" tz5_account_disabled_description)
       Data_encoding.unit
       (function Tz5_account_disabled -> Some () | _ -> None)
-      (fun () -> Tz5_account_disabled)
+      (fun () -> Tz5_account_disabled) ;
+    let xmss_account_forbidden_description =
+      "tz6 XMSS accounts cannot hold or spend funds; an XMSS key may only be \
+       used as a consensus key, not as an implicit account"
+    in
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.xmss_account_forbidden"
+      ~title:"tz6 XMSS accounts are forbidden"
+      ~description:xmss_account_forbidden_description
+      ~pp:(fun ppf () ->
+        Format.fprintf ppf "%s" xmss_account_forbidden_description)
+      Data_encoding.unit
+      (function Xmss_account_forbidden -> Some () | _ -> None)
+      (fun () -> Xmss_account_forbidden)
 
   let () =
     register_error_kind

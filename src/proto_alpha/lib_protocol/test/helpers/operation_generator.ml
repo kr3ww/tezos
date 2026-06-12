@@ -136,6 +136,17 @@ let random_payload_hash =
 
 let gen_algo = QCheck2.Gen.oneofl Signature.algos
 
+(* XMSS keys are excluded from actual key generation: they are not valid
+   manager keys (see [Validate.Manager.check_xmss_account_forbidden]), and
+   real XMSS key generation is prohibitively expensive in memory. The tz6
+   address and XMSS signature generators below still exercise the encoding
+   paths. *)
+let gen_key_algo =
+  QCheck2.Gen.oneofl
+    (List.filter
+       (function Signature.Xmss -> false | _ -> true)
+       Signature.algos)
+
 let random_seed =
   let open QCheck2.Gen in
   let+ str = string_size (pure Tezos_crypto.Hacl.Ed25519.sk_size) in
@@ -143,7 +154,7 @@ let random_seed =
 
 let random_keys =
   let open QCheck2.Gen in
-  let* algo = gen_algo in
+  let* algo = gen_key_algo in
   let+ seed = random_seed in
   Signature.generate_key ~algo ~seed ()
 
