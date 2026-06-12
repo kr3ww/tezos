@@ -206,6 +206,129 @@ pub fn ledger_transfer(led: &mut EvmJournalModel, from: usize, to: usize, amt: u
     true
 }
 
+/// Fee-carrying transfer (the ATOM-3 multi-leg lift, PM6): `from` pays
+/// `amt + fee`, `to` receives `amt`, `collector` receives `fee` — fees
+/// are REDISTRIBUTION, not destruction, so Σ is conserved exactly.
+#[check(terminates)]
+#[requires(from@ < (*led).state@.len())]
+#[requires(to@ < (*led).state@.len())]
+#[requires(collector@ < (*led).state@.len())]
+#[requires(from@ != to@ && from@ != collector@ && to@ != collector@)]
+#[ensures((^led).stack@ == (*led).stack@)]
+#[ensures((^led).state@.len() == (*led).state@.len())]
+#[ensures(sum((^led).state@) == sum((*led).state@))]
+#[ensures(result == false ==> (^led).state@ == (*led).state@)]
+pub fn ledger_transfer_with_fee(
+    led: &mut EvmJournalModel,
+    from: usize,
+    to: usize,
+    collector: usize,
+    amt: u64,
+    fee: u64,
+) -> bool {
+    let a = led.state[from];
+    let b = led.state[to];
+    let c = led.state[collector];
+    if u64::MAX - amt < fee {
+        return false; // amt + fee overflows: refused, zero mutation
+    }
+    let total = amt + fee;
+    if a < total || b > u64::MAX - amt || c > u64::MAX - fee {
+        return false; // underfunded or cap: catchable, zero mutation
+    }
+    let s0 = snapshot!(led.state@);
+    led.state[from] = a - total;
+    proof_assert!(led.state@.ext_eq(s0.set(from@, (a - total))));
+    proof_assert!(lemma_sum_set(*s0, from@, a - total); true);
+    let s1 = snapshot!(led.state@);
+    led.state[to] = b + amt;
+    proof_assert!(led.state@.ext_eq(s1.set(to@, (b + amt))));
+    proof_assert!(lemma_sum_set(*s1, to@, b + amt); true);
+    let s2 = snapshot!(led.state@);
+    led.state[collector] = c + fee;
+    proof_assert!(led.state@.ext_eq(s2.set(collector@, (c + fee))));
+    proof_assert!(lemma_sum_set(*s2, collector@, c + fee); true);
+    true
+}
+
+/// The dust leg (NAC-VAL-3's `< 10¹²` remainder): `amt` is DEBITED from
+/// `from` and destroyed — never minted to anyone. Returns the amount
+/// actually burned, so conservation is exact:
+/// `sum(state') + result == sum(state)`.
+#[check(terminates)]
+#[requires(from@ < (*led).state@.len())]
+#[ensures((^led).stack@ == (*led).stack@)]
+#[ensures((^led).state@.len() == (*led).state@.len())]
+#[ensures(sum((^led).state@) + result@ == sum((*led).state@))]
+#[ensures(result@ <= amt@)]
+#[ensures(result == 0u64 ==> (^led).state@ == (*led).state@)]
+pub fn ledger_burn(led: &mut EvmJournalModel, from: usize, amt: u64) -> u64 {
+    let a = led.state[from];
+    if amt == 0 || a < amt {
+        return 0; // nothing to burn / underfunded: zero mutation
+    }
+    let s0 = snapshot!(led.state@);
+    led.state[from] = a - amt;
+    proof_assert!(led.state@.ext_eq(s0.set(from@, (a - amt))));
+    proof_assert!(lemma_sum_set(*s0, from@, a - amt); true);
+    amt
+}
+
+/// Ledger op alphabet for the system-level composition (PM6 lift).
+pub enum LOp {
+    Xfer(usize, usize, u64),
+    XferFee(usize, usize, usize, u64, u64),
+    Burn(usize, u64),
+}
+
+/// **ATOM-3 system-level sum, multi-leg (PM6 lift)** — over ANY sequence
+/// of plain transfers, fee-carrying transfers and dust burns:
+/// `Σ balances(final) + total_burned == Σ balances(initial)` — fees
+/// redistribute, dust is debited and never minted, nothing creates
+/// value. (Cross-precision legs compose via the proven NAC-VAL-3 floor
+/// — PM-A3 unchanged.)
+#[check(terminates)]
+#[ensures((^led).state@.len() == (*led).state@.len())]
+#[ensures(sum((^led).state@) + result@ == sum((*led).state@))]
+pub fn theorem_atom3_multi_leg(led: &mut EvmJournalModel, ops: &Vec<LOp>) -> u64 {
+    let s0 = snapshot!(sum(led.state@));
+    let len0 = snapshot!(led.state@.len());
+    let mut burned: u64 = 0;
+    let mut i: usize = 0;
+    #[variant(ops@.len() - i@)]
+    #[invariant(i@ <= ops@.len())]
+    #[invariant(led.state@.len() == *len0)]
+    #[invariant(sum(led.state@) + burned@ == *s0)]
+    while i < ops.len() {
+        match &ops[i] {
+            LOp::Xfer(from, to, amt) => {
+                if *from < led.state.len() && *to < led.state.len() && *from != *to {
+                    let _ = ledger_transfer(led, *from, *to, *amt);
+                }
+            }
+            LOp::XferFee(from, to, coll, amt, fee) => {
+                if *from < led.state.len()
+                    && *to < led.state.len()
+                    && *coll < led.state.len()
+                    && *from != *to
+                    && *from != *coll
+                    && *to != *coll
+                {
+                    let _ = ledger_transfer_with_fee(led, *from, *to, *coll, *amt, *fee);
+                }
+            }
+            LOp::Burn(from, amt) => {
+                if *from < led.state.len() && u64::MAX - burned >= *amt {
+                    let b = ledger_burn(led, *from, *amt);
+                    burned = burned + b;
+                }
+            }
+        }
+        i += 1;
+    }
+    burned
+}
+
 /// Michelson-side receipt buckets (S0b — mirrors the M2 twin's
 /// `MichelsonJournal` receipt clauses: NAC-J3's `pending' = pending[..rc]`,
 /// `backtracked' = backtracked ++ pending[rc..]`, `failed' = failed`).
