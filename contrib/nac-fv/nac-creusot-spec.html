@@ -1015,7 +1015,8 @@ PM-A3; fees/refunds out of scope PM6)</td>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
 <td>= NAC-CLASS lifted</td>
 <td><span class="badge partial">Partial</span> 🔗 — mediation; coverage
-not yet master-verified</td>
+surface-swept on master 2026-06-12 (see NAC-CLASS row + residue
+board)</td>
 </tr>
 <tr>
 <td><strong>▸ Alias &amp; identity</strong></td>
@@ -1055,9 +1056,11 @@ classification)</td>
 <td><span class="badge partial">Partial</span> 🔗 — <strong>mapping
 proved</strong> (<code>lib.rs:125-147</code>,
 <code>runtime_gateway.rs:170-186</code>); the all-paths-are-4xx
-<em>guarantee</em> is review-gated (I-12). Whether a user-reachable 5xx
-path exists on master is <strong>not yet re-verified</strong> (the old
-F-0120 claim is battle-test, not a confidence source)</td>
+<em>guarantee</em> is review-gated (I-12). <strong>Re-verified on master
+2026-06-12</strong> (surface sweep, every claim file:line — residue
+board): no user-reachable 5xx construction site found on the CRAC serve
+paths; the guarantee stays exactly as strong as that review (I-12,
+standing)</td>
 </tr>
 <tr>
 <td><a href="#nac-view">NAC-VIEW-1..3</a> (dispatch guards)</td>
@@ -4461,6 +4464,28 @@ bill). The property’s remaining residue is the acceptance-shape ∀-proof
 (M2-remainder), now on the board. Burn-down: 16 closed / 7 open.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: the I-12 coverage sweep
+is done on master — no user-reachable 5xx construction site
+found.</strong> The surface sweep, every claim cited: (1) both URL
+parsers map every user-input failure to 4xx/404
+(<code>url.rs:36-81</code> — invalid address is <code>BadRequest</code>,
+NOT a 500-class <code>ConversionError</code>; same for the view parser);
+(2) the request body (Micheline parameters) flows through
+<code>CracError::Operation</code> into the PROVEN classification table;
+(3) headers are kernel-built (A12), so <code>HeaderError</code>→500 is
+kernel-bug class; (4) every <code>CracError::BlockAbort</code> PRODUCER
+is infra-class — the <code>FailedTo*</code> storage family (“genuine
+kernel-internal causes”, <code>enshrined_contracts.rs:90-101</code>),
+peer-runtime abort propagation (<code>:103-109</code>), the fee-refund
+write path — except the fee-sum guard (<code>lib.rs:1428</code>, native
+batch path), unreachable under balance validation + the supply bound
+(fine print). Honesty: this is a SURFACE sweep (entry parsers + table +
+abort producers), not a whole-crate reachability proof — I-12’s
+review-gated nature stays a standing residue with the CI-lint candidate.
+The old F-0120-class worry is retired on master. Burn-down: 17 closed /
+6 open. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
@@ -4600,7 +4625,19 @@ failure signal)</td>
 <td>NAC-CLASS / NAC-ATOM-4</td>
 <td>all-<code>serve</code>-paths coverage re-verified on master
 (I-12)</td>
-<td>open — review-gated</td>
+<td><strong>closed 2026-06-12</strong> (surface sweep: URL parsers map
+every user-input failure to 4xx — <code>url.rs:36-81/107+</code>; body
+flows through the PROVEN classification table; headers kernel-built A12;
+every <code>BlockAbort</code> producer is infra/peer-propagation —
+<code>enshrined_contracts.rs:90-109</code>; the fee-sum guard
+<code>lib.rs:1428</code> is unreachable under balance validation +
+supply bound, batch-path fine print)</td>
+</tr>
+<tr>
+<td>NAC-CLASS / NAC-ATOM-4</td>
+<td>the all-paths guarantee stays review-gated by nature (re-run on
+master moves; candidate CI lint)</td>
+<td>standing</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
