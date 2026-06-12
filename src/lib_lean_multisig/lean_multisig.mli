@@ -243,3 +243,16 @@ val verify_aggregate_b : (public_key * bytes) list -> aggregated_proof -> bool
     does not verify. *)
 val verify_aggregate :
   (public_key * bytes) list -> aggregated_proof -> (unit, string) result
+
+(** [sort_pairs pairs] returns [pairs] sorted and deduplicated into the
+    canonical order the aggregator commits to and that {!verify_aggregate}
+    and {!verify_aggregate_b} require: lexicographic over the KoalaBear
+    field-element representation of each [(public_key, message)] pair, with
+    exact duplicates collapsed. The byte encodings do not preserve
+    field-element order, so this ordering cannot be reproduced from the
+    bytes alone.
+
+    A pair whose [message] is not a valid [message_size]-byte encoding is
+    dropped, so the resulting set no longer matches the proof and
+    verification rejects it. *)
+val sort_pairs : (public_key * bytes) list -> (public_key * bytes) list
