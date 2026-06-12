@@ -733,6 +733,55 @@ let test_verify_aggregate_unsorted_pairs () =
   | Error _ -> ()) ;
   Lwt.return_unit
 
+(* `sort_pairs` reproduces the aggregator's canonical ordering: sorting the
+   (pubkey, message) pairs the aggregator returned — handed back in reverse —
+   yields exactly that same list, and the result then verifies even though
+   the verifier rejects the un-sorted form. This is the contract verifiers
+   rely on to reconstruct the order from bytes alone. *)
+let test_sort_pairs_matches_aggregate () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  let raw =
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:9l ~message:(generate_random_bytes message_size);
+    ]
+  in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
+  let pk_msg_eq (pk_a, msg_a) (pk_b, msg_b) =
+    Bytes.equal
+      (Bindings.octez_lean_multisig_public_key_to_bytes pk_a)
+      (Bindings.octez_lean_multisig_public_key_to_bytes pk_b)
+    && Bytes.equal msg_a msg_b
+  in
+  let sorted =
+    Array.to_list (Bindings.octez_lean_multisig_sort_pairs (List.rev pairs))
+  in
+  if not (List.equal pk_msg_eq sorted pairs) then
+    Alcotest.failf "sort_pairs did not reproduce the canonical aggregate order" ;
+  Alcotest.(check bool)
+    "sorted pairs verify"
+    true
+    (Bindings.octez_lean_multisig_verify_aggregate_b sorted agg) ;
+  Lwt.return_unit
+
+(* `sort_pairs` collapses exact (pubkey, message) duplicates, matching the
+   aggregator's `dedup`. *)
+let test_sort_pairs_dedup () =
+  let _sk, pk = make_signer ~slot:3l in
+  let message = generate_random_bytes message_size in
+  let deduped =
+    Array.to_list
+      (Bindings.octez_lean_multisig_sort_pairs
+         [(pk, message); (pk, message); (pk, message)])
+  in
+  Alcotest.(check int)
+    "duplicates collapsed to one pair"
+    1
+    (List.length deduped) ;
+  Lwt.return_unit
+
 (* `aggregate_opt` parallel surface: happy path returns Some and
    verifies; negative `log_inv_rate` and a bad message length each
    return None (mirroring the Result form's error paths). Catches drift
