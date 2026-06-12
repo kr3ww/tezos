@@ -1,0 +1,18 @@
+# Creusot spike — NAC GAS-2 (acceptance shape: consumed <= limit or the MAX sentinel).
+# Same harness as ../../michelson-fv spikes: creusot-std is redirected to the
+# local source by the global [patch.crates-io] in ~/.cargo/config.toml.
+[package]
+name = "nac_creusot_accept_spike"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[workspace]
+
+[dependencies]
+creusot-std = "0.12.0-dev"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
