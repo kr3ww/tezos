@@ -30,6 +30,12 @@ pub enum EntryK {
     Had { slot: usize, had: u64 },
     /// Undo a transfer by inverse arithmetic.
     Xfer { from: usize, to: usize, amt: u64 },
+    /// Undo a cold→warm transition: unconditional reset
+    /// (`AccountWarmed` revert = `mark_cold`, `entry.rs:317-319`).
+    Warm { slot: usize },
+    /// Undo a nonce bump: SATURATING decrement
+    /// (`NonceBump` revert, `entry.rs:375-378`).
+    Bump { slot: usize },
 }
 
 /// The journaled state: a flat account/slot space (`EvmState` collapsed
@@ -54,6 +60,8 @@ pub fn entry_ok(e: EntryK, n: Int) -> bool {
         match e {
             EntryK::Had { slot, had: _ } => slot@ < n,
             EntryK::Xfer { from, to, amt: _ } => from@ < n && to@ < n,
+            EntryK::Warm { slot } => slot@ < n,
+            EntryK::Bump { slot } => slot@ < n,
         }
     }
 }
@@ -107,6 +115,9 @@ pub fn undo1(t: Seq<Int>, e: EntryK) -> Seq<Int> {
                 let t1 = t.set(from@, t[from@] + amt@);
                 t1.set(to@, t1[to@] - amt@)
             }
+            EntryK::Warm { slot } => t.set(slot@, 0),
+            EntryK::Bump { slot } =>
+                t.set(slot@, if t[slot@] >= 1 { t[slot@] - 1 } else { 0 }),
         }
     }
 }
@@ -122,6 +133,8 @@ pub fn ok1(t: Seq<Int>, e: EntryK) -> bool {
                 let t1 = t.set(from@, t[from@] + amt@);
                 t[from@] + amt@ <= u64::MAX@ && t1[to@] - amt@ >= 0
             }
+            EntryK::Warm { slot: _ } => true,
+            EntryK::Bump { slot: _ } => true,
         }
     }
 }
@@ -251,6 +264,59 @@ impl EvmJournal {
         });
     }
 
+    /// The cold→warm transition (`load_account` pushes `AccountWarmed`
+    /// only when the account WAS cold — the op IS the transition).
+    #[check(terminates)]
+    #[requires(inv_e(*self))]
+    #[requires(slot@ < self.state@.len())]
+    #[requires(self.state@[slot@]@ == 0)]
+    #[ensures(inv_e(^self))]
+    #[ensures((^self).state@.len() == self.state@.len())]
+    #[ensures((^self).journal@.len() == self.journal@.len() + 1)]
+    #[ensures(forall<i: Int> 0 <= i && i < self.journal@.len()
+              ==> (^self).journal@[i] == self.journal@[i])]
+    #[ensures(ok1(ints((^self).state@), (^self).journal@[self.journal@.len()])
+              && undo1(ints((^self).state@), (^self).journal@[self.journal@.len()])
+                 == ints(self.state@))]
+    #[ensures((^self).depth == self.depth)]
+    pub fn warm(&mut self, slot: usize) {
+        let s0 = snapshot!(self.state@);
+        self.journal.push(EntryK::Warm { slot });
+        self.state[slot] = 1;
+        proof_assert!(lemma_ints_get(*s0); true);
+        proof_assert!(lemma_ints_get(self.state@); true);
+        proof_assert!(ints(self.state@).ext_eq(ints(*s0).set(slot@, 1)));
+        proof_assert!(ints(*s0).set(slot@, 1).set(slot@, 0).ext_eq(ints(*s0)));
+    }
+
+    /// The nonce bump (`nonce_bump_journal_entry` + increment; undo is
+    /// a SATURATING decrement — exact here because post ≥ 1).
+    #[check(terminates)]
+    #[requires(inv_e(*self))]
+    #[requires(slot@ < self.state@.len())]
+    #[requires(self.state@[slot@]@ < u64::MAX@)]
+    #[ensures(inv_e(^self))]
+    #[ensures((^self).state@.len() == self.state@.len())]
+    #[ensures((^self).journal@.len() == self.journal@.len() + 1)]
+    #[ensures(forall<i: Int> 0 <= i && i < self.journal@.len()
+              ==> (^self).journal@[i] == self.journal@[i])]
+    #[ensures(ok1(ints((^self).state@), (^self).journal@[self.journal@.len()])
+              && undo1(ints((^self).state@), (^self).journal@[self.journal@.len()])
+                 == ints(self.state@))]
+    #[ensures((^self).depth == self.depth)]
+    pub fn bump(&mut self, slot: usize) {
+        let s0 = snapshot!(self.state@);
+        let n = self.state[slot];
+        self.journal.push(EntryK::Bump { slot });
+        self.state[slot] = n + 1;
+        proof_assert!(lemma_ints_get(*s0); true);
+        proof_assert!(lemma_ints_get(self.state@); true);
+        proof_assert!(ints(self.state@).ext_eq(ints(*s0).set(slot@, s0[slot@]@ + 1)));
+        proof_assert!(ints(self.state@)[slot@] >= 1);
+        proof_assert!(ints(*s0).set(slot@, s0[slot@]@ + 1).set(slot@, s0[slot@]@)
+            .ext_eq(ints(*s0)));
+    }
+
     /// `checkpoint` (`inner.rs:577-586`): record the journal length,
     /// bump the depth — NO state copy. EJ-1 (capture mutates nothing)
     /// is this contract.
@@ -327,6 +393,26 @@ impl EvmJournal {
                     proof_assert!(ints(self.state@)
                         .ext_eq(ints(*st).set(slot@, had@)));
                 }
+                EntryK::Warm { slot } => {
+                    // `AccountWarmed` revert = unconditional mark_cold
+                    // (`entry.rs:317-319`).
+                    let st = snapshot!(self.state@);
+                    self.state[slot] = 0;
+                    proof_assert!(lemma_ints_get(self.state@); true);
+                    proof_assert!(ints(self.state@)
+                        .ext_eq(ints(*st).set(slot@, 0)));
+                }
+                EntryK::Bump { slot } => {
+                    // `NonceBump` revert = SATURATING decrement
+                    // (`entry.rs:375-378`).
+                    let st = snapshot!(self.state@);
+                    let n = self.state[slot];
+                    self.state[slot] = n.saturating_sub(1);
+                    proof_assert!(lemma_ints_get(self.state@); true);
+                    proof_assert!(ints(self.state@)
+                        .ext_eq(ints(*st).set(slot@,
+                            if st[slot@]@ >= 1 { st[slot@]@ - 1 } else { 0 })));
+                }
                 EntryK::Xfer { from, to, amt } => {
                     // prod (`entry.rs:362-368`): from += amt; to -= amt
                     // — no checked ops; `ok1` (from wf_i) bounds both.
@@ -358,6 +444,8 @@ pub enum ProgE {
     Fail,
     Write(usize, u64, Box<ProgE>),
     Transfer(usize, usize, u64, Box<ProgE>),
+    Warm(usize, Box<ProgE>),
+    Bump(usize, Box<ProgE>),
     Frame(Box<ProgE>, bool, Box<ProgE>),
 }
 
@@ -433,6 +521,38 @@ pub fn serve_e(j: &mut EvmJournal, p: &ProgE, fuel: u64) -> OutE {
             }
             let n0 = snapshot!(j.journal@.len());
             j.transfer(*from, *to, *amt);
+            let sw = snapshot!(ints(j.state@));
+            let e1 = snapshot!(j.journal@[*n0]);
+            let r = serve_e(j, k, fuel - 1);
+            proof_assert!(lemma_undo_split(
+                ints(j.state@), j.journal@, *n0, *n0 + 1, j.journal@.len()); true);
+            proof_assert!(j.journal@[*n0] == *e1);
+            proof_assert!(undo_i(ints(j.state@), j.journal@, *n0 + 1, j.journal@.len())
+                          == *sw);
+            r
+        }
+        ProgE::Warm(slot, k) => {
+            if *slot >= state_len(j) || state_get(j, *slot) != 0 {
+                return OutE::Rev; // op = the cold-to-warm transition only
+            }
+            let n0 = snapshot!(j.journal@.len());
+            j.warm(*slot);
+            let sw = snapshot!(ints(j.state@));
+            let e1 = snapshot!(j.journal@[*n0]);
+            let r = serve_e(j, k, fuel - 1);
+            proof_assert!(lemma_undo_split(
+                ints(j.state@), j.journal@, *n0, *n0 + 1, j.journal@.len()); true);
+            proof_assert!(j.journal@[*n0] == *e1);
+            proof_assert!(undo_i(ints(j.state@), j.journal@, *n0 + 1, j.journal@.len())
+                          == *sw);
+            r
+        }
+        ProgE::Bump(slot, k) => {
+            if *slot >= state_len(j) || state_get(j, *slot) == u64::MAX {
+                return OutE::Rev;
+            }
+            let n0 = snapshot!(j.journal@.len());
+            j.bump(*slot);
             let sw = snapshot!(ints(j.state@));
             let e1 = snapshot!(j.journal@[*n0]);
             let r = serve_e(j, k, fuel - 1);
@@ -777,6 +897,58 @@ pub fn serve_iter(j: &mut EvmJournal, p0: Box<ProgE>, fuel: u64) -> OutE {
                     let _h7 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *lpre,
                         j.journal@.len()));
                     let _h8 = snapshot!(lemma_undo_congr(*spre, *jpre, j.journal@,
+                                                   *pc, *lpre));
+                    proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    k
+                }
+            }
+            ProgE::Warm(slot, k) => {
+                if slot >= state_len(j) || state_get(j, slot) != 0 {
+                    Box::new(ProgE::Fail) // guard: propagate as failure
+                } else {
+                    let jpre = snapshot!(j.journal@);
+                    let spre = snapshot!(ints(j.state@));
+                    let lpre = snapshot!(j.journal@.len());
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    j.warm(slot);
+                    proof_assert!(undo_i(ints(j.state@), j.journal@, *lpre,
+                                         j.journal@.len()) == *spre);
+                    let _hx10 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *lpre,
+                        j.journal@.len()));
+                    let _hy10 = snapshot!(lemma_undo_congr(*spre, *jpre, j.journal@,
+                                                   *pc, *lpre));
+                    proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    k
+                }
+            }
+            ProgE::Bump(slot, k) => {
+                if slot >= state_len(j) || state_get(j, slot) == u64::MAX {
+                    Box::new(ProgE::Fail) // guard: propagate as failure
+                } else {
+                    let jpre = snapshot!(j.journal@);
+                    let spre = snapshot!(ints(j.state@));
+                    let lpre = snapshot!(j.journal@.len());
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    j.bump(slot);
+                    proof_assert!(undo_i(ints(j.state@), j.journal@, *lpre,
+                                         j.journal@.len()) == *spre);
+                    let _hx11 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *lpre,
+                        j.journal@.len()));
+                    let _hy11 = snapshot!(lemma_undo_congr(*spre, *jpre, j.journal@,
                                                    *pc, *lpre));
                     proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
                                   true);

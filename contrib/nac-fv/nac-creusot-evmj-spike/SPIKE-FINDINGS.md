@@ -1,6 +1,6 @@
 # nac-creusot-evmj-spike — findings
 
-**Status: Proved (19 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
+**Status: Proved (21 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
 half machine-checked on a statement-faithful recopy of revm's ACTUAL
 replay-undo mechanism (revm-context 15.0.0, the version pinned by the
 kernel's Cargo.lock), with BOTH undo shapes:
@@ -83,6 +83,27 @@ Solver lessons (hard-won, 5 iterations):
   every pop; the solver does not chain subsequence-get through `Level`
   structs alone.
 
+## Flag entries + self-transfer adjudication (2026-06-12, later)
+
+Entry alphabet COMPLETED (21 ✔, first compile-clean run): `Warm`
+(AccountWarmed — undo = unconditional reset, `entry.rs:317-319`; the op
+IS the cold→warm transition, prod journals only then) and `Bump`
+(NonceBump — undo = SATURATING decrement, `entry.rs:375-378`; exact
+under replay order because post ≥ 1). Four undo shapes now proven, on
+BOTH dispatch shapes (recursive `serve_e` and iterative `serve_iter`).
+The capital machinery needed zero changes — all lemmas are
+`undo1`-generic.
+
+Self-transfer (queue item 4) resolves as a DOC fact, not a model
+change: prod **short-circuits** self-transfers (`transfer_loaded`,
+`inner.rs:438-445` — balance check only, NO journal entry), so the
+model's `from != to` requires is faithful; a `BalanceTransfer` entry
+with `from == to` is unreachable in prod. (The model's `undo1` handles
+`from == to` anyway — robustness, not fidelity.) Also confirmed: prod
+DOES check overflow on the forward transfer (`checked_add`,
+`inner.rs:465`); only the UNDO is unchecked — consistent with `wf_i`
+being exactly the undo-side obligation.
+
 ## PEJ — protocol-fidelity ledger
 
 1. **Entry alphabet: both VALUE shapes modeled** (`EntryK::Had` =
@@ -90,11 +111,13 @@ Solver lessons (hard-won, 5 iterations):
    `EntryK::Xfer` = BalanceTransfer's inverse arithmetic,
    `entry.rs:362-368`, with the no-overflow obligation `wf_i` proved).
    Fine print: the model's transfer op excludes self-transfer
-   (`from != to` requires) — the UNDO algebra (`undo1`/`ok1`) handles
-   `from == to` (nested-set semantics mirror prod's sequential
-   `get_mut`), so re-admitting it is contract work only. Flag-only
-   entries (AccountWarmed/Touched/Created, NonceBump's saturating bump)
-   out of scope: metadata, not value state. Balances at u64 scale vs
+   (`from != to` requires) — PROD-FAITHFUL: `transfer_loaded`
+   short-circuits self-transfers without journaling
+   (`inner.rs:438-445`); the undo algebra handles `from == to` anyway. Flag entries NOW IN SCOPE
+   (Warm = AccountWarmed; Bump = NonceBump); still out: AccountTouched
+   (its spurious-dragon PRECOMPILE3 skip is state-dependent),
+   AccountCreated/Destroyed (multi-field flag bundles — same
+   trivial-undo class). Balances at u64 scale vs
    prod's U256 (the headroom requires mirrors the supply bound; same
    P1-class delta as the amount spike).
 2. **`drain(..).rev()` recopied as a pop loop** — same traversal order
