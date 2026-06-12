@@ -1049,7 +1049,12 @@ G2-G4, G6a-c</a> (generic, N runtimes)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-alias-spike"><code>nac-creusot-alias-spike</code></a>
 — incl. the N ≥ 3 transitive collapse</td>
 <td><span class="badge">Proved ✔</span> 📐 (structural model PA1/PA2);
-G1 🔗 by review; G5 ⚓ under registry-health</td>
+G1 ⚓ <strong>by construction</strong> (the <code>compute_alias</code>
+signatures take only the address bytes — no <code>Host</code> param,
+state reads impossible:
+<code>tezosx-tezos-runtime/src/lib.rs:1208-1211</code> blake2b→KT1,
+<code>tezosx-ethereum-runtime/src/lib.rs:708-714</code> keccak→0x, on
+<code>92c762837e</code>); G5 ⚓ under registry-health</td>
 </tr>
 <tr>
 <td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
@@ -2971,7 +2976,7 @@ NAC-ALIAS-1 ≡ G2, NAC-ALIAS-2 ≡ G4, NAC-ALIAS-3 ≡ G6a — which are no
 longer stated separately.</p>
 <h4 id="nac-alias-g1">NAC-ALIAS-G1 — Determinism / off-chain
 computability</h4>
-<p><span class="badge partial">Partial</span> 📐</p>
+<p><span class="badge">Proved ✔</span> 📐⚓</p>
 <p><strong>Q — Can anyone compute an account’s alias without asking the
 chain?</strong></p>
 <p><strong>Guarantee.</strong> An account’s alias in another runtime is
@@ -2981,8 +2986,15 @@ could fail, a wallet could compute a different address than the chain
 uses and send funds to an address nobody controls.</p>
 <p><strong>Where defined.</strong> <code>d_r</code> is the per-runtime
 derivation of the §4.3 alias model (in prod: blake2b_160→KT1,
-keccak256[..20]→0x). The model proof is structural; prod is a pure
-digest (Tier 1, by review).</p>
+keccak256[..20]→0x). The model proof is structural; prod’s purity is
+<strong>by construction (grounded 2026-06-13)</strong>: both
+<code>compute_alias</code> implementations take ONLY the address bytes —
+the signature has no <code>Host</code>/state parameter, so a state read
+is impossible, and both bodies are total digests
+(<code>tezosx-tezos-runtime/src/lib.rs:1208-1211</code>,
+<code>tezosx-ethereum-runtime/src/lib.rs:708-714</code>, at
+<code>92c762837e</code>). Same trust pattern as NAC-J6’s by-construction
+grounding.</p>
 <pre class="text"><code>alias_r(a) = d_r(repr(a))          d_r : Bytes → A_r  pure, total</code></pre>
 <h4 id="nac-alias-g2">NAC-ALIAS-G2 — Read/write agreement (no ghost
 address)</h4>
@@ -4784,6 +4796,22 @@ zoom levels now exist: hero counters (campaign), card lines
 (per-property at a glance), leaf boxes (the full named list).
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: NAC-ALIAS-G1 flips to Proved —
+prod’s derivation purity is by CONSTRUCTION.</strong> The Tier-1 review
+residue closes with structural force: both <code>compute_alias</code>
+implementations take only the native address bytes — the signature has
+<strong>no <code>Host</code>/state parameter</strong>, so a state read
+is impossible, and both bodies are total digests (blake2b_160→KT1,
+<code>tezosx-tezos-runtime/src/lib.rs:1208-1211</code>;
+keccak256[..20]→0x,
+<code>tezosx-ethereum-runtime/src/lib.rs:708-714</code>, at
+<code>92c762837e</code>). With the model’s structural proof (PA1/PA2)
+this discharges G1’s full statement — badge Partial → <strong>Proved ✔
+📐⚓</strong> (the NAC-J6 by-construction pattern), also resolving the
+table/body badge skew the coherence audit flagged. Burn-down: 24 closed
+/ 4 open / 6 standing. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4980,8 +5008,12 @@ the CRAC path — <code>burn_pass</code> CRAC exemption
 </tr>
 <tr>
 <td>NAC-ALIAS-G1</td>
-<td>remaining alias-layer residue (see its status row)</td>
-<td>open</td>
+<td>Tier-1 purity of the prod derivations</td>
+<td><strong>closed 2026-06-13</strong> (by construction: no
+<code>Host</code> in the <code>compute_alias</code> signatures —
+<code>lib.rs:1208-1211</code> / <code>:708-714</code>; badge Partial →
+Proved ✔ 📐⚓, resolving the table/body skew flagged by the coherence
+audit)</td>
 </tr>
 <tr>
 <td>NAC-GAS-2</td>
