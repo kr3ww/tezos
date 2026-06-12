@@ -981,9 +981,9 @@ A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
 (program, fuel), under seq headroom A4); remaining: A8* residue (recopy
-faithfulness + glue composition — the EVM half’s replay-undo is
-machine-checked on both undo shapes, evmj spike 15 ✔), revm/MIR
-execution (PM1)</td>
+faithfulness + state-space disjointness — replay-undo AND glue order
+both machine-checked, evmj 15 ✔ + glue 11 ✔), revm/MIR execution
+(PM1)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -4246,6 +4246,24 @@ residue; the remaining glue item is the happy-path composition order
 (candidate: a small glue spike over the three proven halves).
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: glue spike — the
+three-half frame composition machine-checked in prod’s exact order (11
+✔, first-shot).</strong> New <code>nac-creusot-glue-spike</code>:
+<code>theorem_a8_glue_joint_restore</code> — prod’s glue
+(<code>revm-etherlink/src/journal.rs:319-349</code>) opens the michelson
+half FIRST and closes it LAST, with layered and inner in between; the
+composed protocol restores <strong>all three state spaces
+jointly</strong> on a caught failure, for any program. Each half is
+abstracted to its proven contract shape (michelson = atom-spike twin,
+layered = withdrawal spike, inner = evmj spike — whose content is
+precisely that the replay implementation satisfies this snapshot-shaped
+contract). A8*‘s glue residue reduces to the halves’ state-space
+disjointness (review: <code>/tez/...</code> durable subtree vs revm
+<code>EvmState</code> vs layered side queues — no aliasing) — the order
+itself is no longer assumed. Campaign: 11 spikes, ~235 proof files, zero
+✘. Proof branch <code>03162c8ee7</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4396,10 +4414,13 @@ entries stay, <code>revert</code> = reverse drain undo,
 program; revert-through-committed-child is <strong>structural</strong>
 there (the parent’s drain replays through the committed child’s
 entries). Plus the reference impl (atom spike, 7 ✔). Residue: recopy
-faithfulness, flag-only entries (metadata) and the three-half glue
-composition order (its deferred-error path is now characterized — A15)
-(<code>revm-etherlink/src/journal.rs:319-349</code>; michelson ✔ atom
-spike, layered state ✔ withdrawal spike, evm.inner ✔ this spike)</td>
+faithfulness, flag-only entries (metadata) and the halves’ state-space
+disjointness (review) — the glue composition ORDER is machine-checked
+(<code>nac-creusot-glue-spike</code>, 11 ✔: prod’s asymmetric open/close
+— michelson first/last — restores all three state spaces jointly; error
+path = A15) (<code>revm-etherlink/src/journal.rs:319-349</code>;
+michelson ✔ atom spike, layered state ✔ withdrawal spike, evm.inner ✔
+this spike)</td>
 </tr>
 <tr>
 <td>A13</td>
