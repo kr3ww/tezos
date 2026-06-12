@@ -297,6 +297,7 @@ module Manager : sig
     | Sc_rollup_riscv_pvm_disabled
     | Zk_rollup_feature_disabled
     | Tz5_account_disabled
+    | Xmss_account_forbidden
     | Sc_rollup_refutation_game_start_too_early of {
         current_level : Raw_level.t;
         earliest_start_level : Raw_level.t;
