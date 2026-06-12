@@ -115,6 +115,41 @@ val init :
   key list ->
   t Lwt.t
 
+(** A signing policy permissive enough for a baker and its wallet (every
+    request kind and every generic operation). Used by {!back_client} so that
+    signatory's policy engine does not mask what a baker-backed test exercises. *)
+val permissive_restrictions : restriction list
+
+(** [signing_key ?allow_proof_of_possession ?restrictions account] builds a
+    {!key} for [account]. [allow_proof_of_possession] defaults to [true] and
+    [restrictions] to {!permissive_restrictions}. *)
+val signing_key :
+  ?allow_proof_of_possession:bool ->
+  ?restrictions:restriction list ->
+  Account.key ->
+  key
+
+(** [back_client ?name ?port ?allow_proof_of_possession ?restrictions client
+    keys] starts a signatory serving [keys] and re-imports each of them into
+    [client]'s wallet as a remote signatory key (with [~force:true]). After
+    this, any baker or client using [client]'s base directory signs through
+    signatory for those keys, without needing a [--remote-signer] flag.
+
+    This is the entry point to make an existing baker test signatory-backed:
+    call it after creating the client and before starting the baker. The keys
+    must carry their secret key (e.g. bootstrap accounts or keys obtained via
+    [Client.gen_and_show_keys]) so signatory's file vault can hold them.
+
+    Returns the running signatory (terminate it at the end of the test). *)
+val back_client :
+  ?name:string ->
+  ?port:int ->
+  ?allow_proof_of_possession:bool ->
+  ?restrictions:restriction list ->
+  Client.t ->
+  Account.key list ->
+  t Lwt.t
+
 (** [wait_for_ready signatory] waits for the signatory signer to be ready to
     accept requests. *)
 val wait_for_ready : t -> unit Lwt.t

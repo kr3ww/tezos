@@ -368,3 +368,82 @@ let init ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
   in
   let* () = run signer in
   return signer
+
+(* A policy permissive enough for a baker and its wallet: every request kind
+   and every generic operation. The goal of signatory-backed baker tests is to
+   test the baker against signatory, not signatory's policy engine, so we do
+   not want a too-narrow policy to mask anything. *)
+let permissive_restrictions : restriction list =
+  [
+    `Block;
+    `Attestation;
+    `Preattestation;
+    `Generic
+      [
+        (* Only operation kinds accepted by signatory v1.4.0's [generic] policy
+           (see [signatory-cli list-ops]). The consensus kinds (attestation,
+           preattestation, attestation_with_dal) are top-level requests, not
+           generic ops, and the double-* evidences were renamed, so they are
+           intentionally absent here. *)
+        `Activate_account;
+        `Ballot;
+        `Dal_publish_commitment;
+        `Delegation;
+        `Double_baking_evidence;
+        `Drain_delegate;
+        `Failing_noop;
+        `Finalize_unstake;
+        `Increase_paid_storage;
+        `Origination;
+        `Proposals;
+        `Register_global_constant;
+        `Reveal;
+        `Seed_nonce_revelation;
+        `Set_delegate_parameters;
+        `Set_deposits_limit;
+        `Signature_prefix;
+        `Smart_rollup_add_messages;
+        `Smart_rollup_cement;
+        `Smart_rollup_execute_outbox_message;
+        `Smart_rollup_originate;
+        `Smart_rollup_publish;
+        `Smart_rollup_recover_bond;
+        `Smart_rollup_refute;
+        `Smart_rollup_timeout;
+        `Stake;
+        `Transaction;
+        `Transfer_ticket;
+        `Unstake;
+        `Update_consensus_key;
+        `Vdf_revelation;
+        `Zk_rollup_origination;
+        `Zk_rollup_publish;
+        `Zk_rollup_update;
+      ];
+  ]
+
+let signing_key ?(allow_proof_of_possession = true)
+    ?(restrictions = permissive_restrictions) account =
+  {account; active = true; log_payloads = true; allow_proof_of_possession; restrictions}
+
+let back_client ?name ?port ?allow_proof_of_possession ?restrictions client keys
+    =
+  let* signatory =
+    init
+      ?name
+      ?port
+      (List.map (signing_key ?allow_proof_of_possession ?restrictions) keys)
+  in
+  let signer = uri signatory in
+  let* () =
+    Lwt_list.iter_s
+      (fun (account : Account.key) ->
+        Client.import_signer_key
+          client
+          ~force:true
+          ~alias:account.alias
+          ~public_key_hash:account.public_key_hash
+          ~signer)
+      keys
+  in
+  return signatory
