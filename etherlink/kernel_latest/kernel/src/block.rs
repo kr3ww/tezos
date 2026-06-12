@@ -16,7 +16,7 @@ use crate::blueprint_storage::{
 use crate::chains::{
     split_world_states_and_live_roots, ChainConfigTrait, ChainHeaderTrait, EvmLimits,
     TransactionTrait, ETHERLINK_WORLD_STATE_NAME, TEZ_SAFE_STORAGE_ROOT_PATH,
-    TEZ_WORLD_STATE_NAME,
+    TEZ_TEZ_ACCOUNTS_NAME, TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH, TEZ_WORLD_STATE_NAME,
 };
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -476,6 +476,9 @@ where
     let tez_world_state_live = live_roots
         .iter()
         .any(|root| root.as_bytes() == TEZ_SAFE_STORAGE_ROOT_PATH.as_bytes());
+    let tez_accounts_live = live_roots.iter().any(|root| {
+        root.as_bytes() == TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes()
+    });
     let mut safe_host = SafeStorage {
         host,
         world_states,
@@ -506,6 +509,13 @@ where
                     .transpose()
                     .context(
                         "/evm/world_state and /tez/world_state snapshot markers \
+                         are out of lockstep",
+                    )?;
+                tez_accounts_live
+                    .then(|| Snapshot::resume(&mut safe_host, &TEZ_TEZ_ACCOUNTS_NAME))
+                    .transpose()
+                    .context(
+                        "/evm/world_state and /tez/tez_accounts snapshot markers \
                          are out of lockstep",
                     )?;
                 // The marker is written by `Snapshot::start` and cleared by
@@ -561,6 +571,9 @@ where
                 tez_world_state_live
                     .then(|| Snapshot::start(&mut safe_host, &TEZ_WORLD_STATE_NAME))
                     .transpose()?;
+                tez_accounts_live
+                    .then(|| Snapshot::start(&mut safe_host, &TEZ_TEZ_ACCOUNTS_NAME))
+                    .transpose()?;
                 safe_host.start()?;
                 (
                     snapshot,
@@ -610,6 +623,9 @@ where
             if tez_world_state_live {
                 Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME)?.commit();
             }
+            if tez_accounts_live {
+                Snapshot::resume(&mut safe_host, &TEZ_TEZ_ACCOUNTS_NAME)?.commit();
+            }
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint) {
@@ -646,6 +662,10 @@ where
             snapshot.revert(&mut safe_host)?;
             if tez_world_state_live {
                 Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME)?
+                    .revert(&mut safe_host)?;
+            }
+            if tez_accounts_live {
+                Snapshot::resume(&mut safe_host, &TEZ_TEZ_ACCOUNTS_NAME)?
                     .revert(&mut safe_host)?;
             }
             revert_block(
@@ -2584,11 +2604,10 @@ mod tests {
 
     #[test]
     fn produce_clears_tez_snapshot_marker_after_commit() {
-        // With the Michelson runtime enabled, `/tez/world_state` is a live
-        // root snapshotted in lockstep with `/evm/world_state`: a committed
-        // block must clear BOTH in-progress markers so a later
-        // `Snapshot::resume` refuses instead of re-attaching to a discarded
-        // backup.
+        // With the Michelson runtime enabled, the `/tez` roots are live roots
+        // snapshotted in lockstep with `/evm/world_state`: a committed block
+        // must clear ALL in-progress markers so a later `Snapshot::resume`
+        // refuses instead of re-attaching to a discarded backup.
         let mut host = MockKernelHost::default();
         let chain_config = dummy_evm_config_with_tezos_runtime(&mut host);
         let mut configuration = dummy_configuration();
@@ -2617,6 +2636,7 @@ mod tests {
             live_roots: vec![
                 OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
                 OwnedPath::from(TEZ_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
             ],
         };
         assert!(
@@ -2632,6 +2652,13 @@ mod tests {
                 Err(SnapshotError::NothingToResume)
             ),
             "the committed block must have cleared the /tez/world_state marker"
+        );
+        assert!(
+            matches!(
+                Snapshot::resume(&mut safe_host, &TEZ_TEZ_ACCOUNTS_NAME),
+                Err(SnapshotError::NothingToResume)
+            ),
+            "the committed block must have cleared the /tez/tez_accounts marker"
         );
     }
 

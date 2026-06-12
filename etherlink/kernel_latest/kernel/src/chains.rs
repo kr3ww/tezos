@@ -105,6 +105,12 @@ pub const TEZ_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/tez/world_state/tez
 pub const TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/tez/tez_accounts");
 
+/// Keyspace-[`Name`] form of [`TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH`], for
+/// driving the `Snapshot` snapshotter. Same rationale as
+/// [`ETHERLINK_WORLD_STATE_NAME`]: co-located with the authoritative
+/// `RefPath`, const-validated.
+pub const TEZ_TEZ_ACCOUNTS_NAME: Name = Name::from_static("/tez/tez_accounts");
+
 /// SafeStorage root for all EVM account state (balances, nonces, code, storage)
 /// and deduplicated bytecode.
 pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
@@ -115,8 +121,11 @@ pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 /// working copy. A root is only actually live for a given block when
 /// [`ChainConfigTrait::storage_root_paths`] lists it for that block (the
 /// `/tez` roots only exist once the Michelson runtime sunrise is reached).
-pub const LIVE_STORAGE_ROOT_PATHS: [RefPath; 2] =
-    [ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH];
+pub const LIVE_STORAGE_ROOT_PATHS: [RefPath; 3] = [
+    ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+    TEZ_SAFE_STORAGE_ROOT_PATH,
+    TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+];
 
 /// Partition the roots returned by [`ChainConfigTrait::storage_root_paths`]
 /// into the `/tmp` working-copy roots and the live roots of a `SafeStorage`
