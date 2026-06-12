@@ -389,6 +389,16 @@ let init ?env ?runner ?(path = Uses.path Constant.octez_agnostic_baker) ?name
     ?node_version_allowed ?keep_alive ?allow_fixed_random_seed
     ?allow_signing_delay ?extra_arguments node client =
   let* () = Node.wait_for_ready node in
+  (* When [TEZT_BAKER_SIGNATORY] is set, transparently route the wallet's
+     signing through the external Signatory remote signer, so existing baker
+     tests can be run signatory-backed without modification. *)
+  let* () =
+    match Sys.getenv_opt "TEZT_BAKER_SIGNATORY" with
+    | Some ("1" | "true" | "yes" | "on") ->
+        let* (_ : Signatory.t option) = Signatory.back_client_wallet client in
+        unit
+    | _ -> unit
+  in
   let agnostic_baker =
     create
       ?runner

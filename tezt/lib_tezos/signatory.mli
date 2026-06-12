@@ -150,6 +150,20 @@ val back_client :
   Account.key list ->
   t Lwt.t
 
+(** [back_client_wallet ?name ?port ?allow_proof_of_possession ?restrictions
+    client] backs every unencrypted key found in [client]'s wallet with
+    signatory (via {!back_client}). Encrypted and already-remote keys are
+    skipped. Returns [None] if there is nothing to back (no wallet or no
+    unencrypted key). Used to make a whole baker/client test signatory-backed
+    transparently, without knowing the delegate list upfront. *)
+val back_client_wallet :
+  ?name:string ->
+  ?port:int ->
+  ?allow_proof_of_possession:bool ->
+  ?restrictions:restriction list ->
+  Client.t ->
+  t option Lwt.t
+
 (** [wait_for_ready signatory] waits for the signatory signer to be ready to
     accept requests. *)
 val wait_for_ready : t -> unit Lwt.t

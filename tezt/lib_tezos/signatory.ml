@@ -424,7 +424,13 @@ let permissive_restrictions : restriction list =
 
 let signing_key ?(allow_proof_of_possession = true)
     ?(restrictions = permissive_restrictions) account =
-  {account; active = true; log_payloads = true; allow_proof_of_possession; restrictions}
+  {
+    account;
+    active = true;
+    log_payloads = true;
+    allow_proof_of_possession;
+    restrictions;
+  }
 
 let back_client ?name ?port ?allow_proof_of_possession ?restrictions client keys
     =
@@ -447,3 +453,41 @@ let back_client ?name ?port ?allow_proof_of_possession ?restrictions client keys
       keys
   in
   return signatory
+
+let back_client_wallet ?name ?port ?allow_proof_of_possession ?restrictions
+    client =
+  (* Back every unencrypted key in [client]'s wallet with signatory. Encrypted
+     and already-remote keys are skipped (their secret cannot be served by the
+     file vault). Returns [None] if there is nothing to back. *)
+  let secret_keys_file =
+    Filename.concat (Client.base_dir client) "secret_keys"
+  in
+  if not (Sys.file_exists secret_keys_file) then return None
+  else
+    let aliases =
+      JSON.parse_file secret_keys_file
+      |> JSON.as_list
+      |> List.filter_map (fun entry ->
+             let value = JSON.(entry |-> "value" |> as_string) in
+             if String.starts_with ~prefix:"unencrypted:" value then
+               Some JSON.(entry |-> "name" |> as_string)
+             else None)
+    in
+    match aliases with
+    | [] -> return None
+    | _ ->
+        let* keys =
+          Lwt_list.map_s
+            (fun alias -> Client.show_address ~alias client)
+            aliases
+        in
+        let* signatory =
+          back_client
+            ?name
+            ?port
+            ?allow_proof_of_possession
+            ?restrictions
+            client
+            keys
+        in
+        return (Some signatory)
