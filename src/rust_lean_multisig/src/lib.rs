@@ -72,6 +72,55 @@ fn decode_message_opt(bytes: &[u8]) -> Option<[F; MESSAGE_LEN_FE]> {
 }
 
 // ---------------------------------------------------------------------------
+// Fork-safe parallelism.
+//
+// The upstream XMSS key generation parallelises the Merkle-tree build with
+// rayon's *global* thread pool. That pool does not survive `fork(2)`: a
+// forked child inherits the pool's bookkeeping but none of its worker
+// threads, so the first `par_iter` in the child blocks forever waiting on
+// workers that no longer exist. Octez's test runner (tezt) spawns its
+// workers with `fork` and no `exec`, which deadlocks key generation there.
+//
+// To stay fork-safe we route the parallel work through a pool that we
+// rebuild whenever the process id changes (i.e. after a fork), so every
+// process always operates on a live pool of its own.
+// ---------------------------------------------------------------------------
+
+use std::sync::{Arc, Mutex};
+
+fn fork_safe_pool() -> Arc<rayon::ThreadPool> {
+    static POOL: Mutex<Option<(u32, Arc<rayon::ThreadPool>)>> = Mutex::new(None);
+    let pid = std::process::id();
+    let mut guard = POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((built_pid, pool)) = guard.as_ref() {
+        if *built_pid == pid {
+            return Arc::clone(pool);
+        }
+        // We are in a forked child: the inherited pool's worker threads do
+        // not exist here. Dropping it would try to join those threads and
+        // hang, so leak it rather than run its destructor.
+        std::mem::forget(guard.take());
+    }
+    let pool = Arc::new(
+        rayon::ThreadPoolBuilder::new()
+            .build()
+            .expect("failed to build rayon thread pool"),
+    );
+    *guard = Some((pid, Arc::clone(&pool)));
+    pool
+}
+
+/// Run `op` on the [`fork_safe_pool`] so that the `par_iter` calls inside the
+/// upstream XMSS code use a pool that is valid in the current process.
+fn run_in_pool<OP, R>(op: OP) -> R
+where
+    OP: FnOnce() -> R + Send,
+    R: Send,
+{
+    fork_safe_pool().install(op)
+}
+
+// ---------------------------------------------------------------------------
 // Opaque types exposed to OCaml as custom blocks.
 // ---------------------------------------------------------------------------
 
@@ -143,7 +192,7 @@ pub fn octez_lean_multisig_key_gen(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = xmss_key_gen(seed, slot_start, slot_end)
+    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
         .map_err(|e| format!("Key generation failed: {e:?}"))?;
     Ok((
         SecretKey {
@@ -173,7 +222,7 @@ pub fn octez_lean_multisig_key_gen_opt(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = xmss_key_gen(seed, slot_start, slot_end).ok()?;
+    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
     Some((
         SecretKey {
             inner: sk,
@@ -293,7 +342,7 @@ pub fn octez_lean_multisig_secret_key_of_bytes(bytes: &[u8]) -> Result<Pointer<S
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = xmss_key_gen(seed, slot_start, slot_end)
+    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
         .map_err(|e| format!("Secret key reconstruction failed: {e:?}"))?;
     Ok(SecretKey {
         inner,
@@ -314,7 +363,7 @@ pub fn octez_lean_multisig_secret_key_of_bytes_opt(bytes: &[u8]) -> Option<Point
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = xmss_key_gen(seed, slot_start, slot_end).ok()?;
+    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
     Some(
         SecretKey {
             inner,
