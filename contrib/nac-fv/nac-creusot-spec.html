@@ -977,11 +977,11 @@ caller-side specialization and prod’s two-layer shape (callee
 <code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
 frame-close early-return, <code>CracProd</code>, PM-S2F.2 closed); the
 open-to-snapshot window is now the <strong>named</strong> assumption
-A14; <strong>(c) proved on outcome + durable store + receipt
-counts</strong> (<code>theorem_atom5/6/7…</code> — pure functions of
-(program, fuel); ATOM-7 covers ALL programs under seq headroom, A4);
-remaining: the EVM half (A8*), revm/MIR execution (PM1), seq-value
-offsets (M3b final step)</td>
+A14; <strong>(c) fully discharged at model level</strong>
+(<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
+counts and seq values up to per-world offset are pure functions of
+(program, fuel), under seq headroom A4); remaining: the EVM half (A8*),
+revm/MIR execution (PM1)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -3140,17 +3140,17 @@ twin</strong> of <code>michelson_journal.rs</code> under
 <code>CracProd</code> shape) and a caught failing crossing restores the
 world subtree byte-for-byte, pending receipts exactly, failed receipts
 immune — for any program, state, fuel; under A1 + A14 + PJ1-PJ11.
-<em>Independence (c) proved on three dimensions:</em>
-<code>theorem_atom5_outcome_independent</code> +
-<code>theorem_atom6_state_independent</code> (emission-free fragment:
-outcome and durable effects are pure functions of (program, fuel)) +
-<code>theorem_atom7_receipt_count_independent</code> (ALL programs,
-emissions included, under seq headroom — A4: two worlds consume the same
-number of seqs and grow <code>pending</code> by the same count).
-<em>Pending:</em> the EVM half (A8*), revm/MIR execution (PM1), the seq
-VALUES on new pending receipts (constant per-world offset — M3b final
-step). Validated dynamically against kernel commit
-<code>c08c264f</code>.</p>
+<em>Independence (c) FULLY discharged at the model level:</em>
+<code>theorem_atom5/6/7/8</code> — outcome, durable effects, receipt
+counts and receipt seq values up to a constant per-world offset are all
+pure functions of (program, fuel): after a caught failure, the caller’s
+subsequent durable effects and receipts differ from the never-ran world
+only by the failed frame’s seq consumption
+(<code>theorem_atom8_receipt_ offset_independent</code>, the offset form
+being prod’s actual behavior — <code>next_receipt_seq</code> is monotone
+across reverts by design). <em>Pending for the property:</em> the EVM
+half (A8*), revm/MIR execution (PM1). Validated dynamically against
+kernel commit <code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
@@ -4071,6 +4071,29 @@ clause is now discharged on outcome, durable store and receipt counts;
 sole residue: the seq VALUES on new pending receipts (constant per-world
 offset — needs a <code>Seq</code>-valued offsets spec, M3b final step).
 Proof branch <code>3671dd6375</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-8 — the
+independence clause (c) is closed at the model level (atom spike 52
+✔).</strong> <code>theorem_atom8_receipt_offset_independent</code>:
+under seq headroom, the i-th new pending receipt of two runs of the same
+program carries the same seq <strong>relative to each world’s starting
+<code>next_receipt_seq</code></strong> — the exact machine-checked form
+of “pending suffixes equal up to a constant per-world offset”, which is
+prod’s actual behavior (seqs are monotone across reverts by design).
+With ATOM-5/6/7 this closes ATOM-1’s clause (c): after a caught CRAC
+failure, the caller’s subsequent durable effects and receipts differ
+from the never-ran world only by the failed frame’s seq consumption. The
+proof needed a 5-iteration debugging session; the general lessons
+(recorded in SPIKE-FINDINGS): a logic lemma’s axioms are imported only
+into modules that REFERENCE it; deep case-splits on a recursive
+function’s result must be materialized (match in lemma bodies,
+match-formed <code>proof_assert!</code> in arms); hops true only under
+an ensures premise must carry the guard; concat indexing needs the
+subtraction form; <code>why3find prove -X</code> + the full prover PATH
+is the diagnosis loop. ATOM-1’s remaining residue: the EVM half (A8*)
+and revm/MIR execution (PM1). Proof branch <code>9d1be5dafb</code>.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
