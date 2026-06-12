@@ -2349,8 +2349,8 @@ let test_dal_node_crawler_reconnects_to_l1 _protocol _dal_parameters _cryptobox
    profile of the initial DAL node. It is expected to be either a bootstrap
    node, who stores data for [2*attestation_lag] blocks or a producer node who
    stores much more data. *)
-let test_restart_dal_node protocol dal_parameters _cryptobox node client
-    dal_node =
+let test_restart_dal_node ?(long_offline = false) protocol dal_parameters
+    _cryptobox node client dal_node =
   let* history_mode = Node.RPC.call node @@ RPC.get_config_history_mode in
   let* proto_params =
     Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
@@ -2369,7 +2369,13 @@ let test_restart_dal_node protocol dal_parameters _cryptobox node client
   in
   let* profile = Dal_RPC.(call dal_node @@ get_profiles ()) in
   let offline_period =
-    if profile = Dal_RPC.Bootstrap then l1_history_length + blocks_per_cycle
+    if profile = Dal_RPC.Bootstrap || long_offline then
+      (* Stay offline for longer than the L1 node's history window. For a
+         bootstrap node this is harmless. For a no-refutation profile
+         (attester/observer) with [long_offline], it forces the catch-up's
+         skip-list-cell fetch to read L1 context that has been pruned (see
+         the registration comment). *)
+      l1_history_length + blocks_per_cycle
     else
       (* Cap to 2 cycles while stopped (seed retention is 2). *)
       (2 * blocks_per_cycle) - 1
@@ -3638,6 +3644,27 @@ let register ~__FILE__ ~protocols =
     ~bootstrap_profile:true
     "restart DAL node (bootstrap)"
     test_restart_dal_node
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~__FILE__
+    ~tags:["restart"]
+    ~attester_profiles:[Constant.bootstrap1.public_key_hash]
+    (* Default_without_refutation makes the L1 node retain exactly the DAL
+       storage period (shard_retention_period_in_levels, ~150 levels). Here the
+       attester stays offline for *longer* than that window. The L1 history
+       check at startup still passes (the L1 retains the required depth
+       relative to the new head), but the no-refutation catch-up
+       ([Store_cleanup.clean_up_store_and_catch_up_for_no_refutation_support])
+       cleans up and fetches skip-list cells *around the stop level* — i.e. for
+       levels now older than the L1 savepoint. [cells_of_level] reads the L1
+       block context for those levels, which the default-history L1 node has
+       pruned, so the fetch fails and the restart errors out.
+
+       This test therefore currently FAILS by design: it documents the gap and
+       should pass once the catch-up no longer requires pruned L1 context (see
+       discussion). *)
+    "restart DAL node after long offline (attester)"
+    (test_restart_dal_node ~long_offline:true)
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__

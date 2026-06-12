@@ -835,9 +835,10 @@ let scenario_with_layer1_and_dal_nodes ~__FILE__ ?regression ?(tags = [])
     ?number_of_slots ?attestation_lag ?attestation_threshold ?traps_fraction
     ?commitment_period ?challenge_window ?(dal_enable = true) ?incentives_enable
     ?dal_rewards_weight ?activation_timestamp ?bootstrap_profile
-    ?event_sections_levels ?operator_profiles ?observer_profiles ?history_mode
-    ?prover ?l1_history_mode ?all_bakers_attest_activation_threshold ?wait_ready
-    ?env ?disable_shard_validation ?disable_amplification ?ignore_pkhs
+    ?event_sections_levels ?attester_profiles ?operator_profiles
+    ?observer_profiles ?history_mode ?prover ?l1_history_mode
+    ?all_bakers_attest_activation_threshold ?wait_ready ?env
+    ?disable_shard_validation ?disable_amplification ?ignore_pkhs
     ?batching_time_interval variant scenario =
   let description = "Testing DAL node" in
   let tags = if List.mem team tags then tags else team :: tags in
@@ -882,6 +883,7 @@ let scenario_with_layer1_and_dal_nodes ~__FILE__ ?regression ?(tags = [])
       @@ fun parameters cryptobox node client ->
       with_dal_node
         ?bootstrap_profile
+        ?attester_profiles
         ?operator_profiles
         ?observer_profiles
         ?history_mode
