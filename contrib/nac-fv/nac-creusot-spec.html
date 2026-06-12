@@ -1139,8 +1139,18 @@ snapshot-protected accounts root
 only</strong> (<code>success.balance_updates</code>,
 <code>storage_fees.rs:68-91,125,143,179,190</code>) — no durable fees
 pot outside the snapshot scope, so a frame revert restores the payer
-exactly. EVM side metered in gas (subsumed by NAC-ALIAS-G8). Remaining:
-the in-frame-timing review pass + an optional machine lemma</td>
+exactly. EVM side metered in gas (subsumed by NAC-ALIAS-G8).
+<strong>In-frame-timing review closed 2026-06-12 on
+<code>92c762837e</code> — the question dissolves</strong>: the CRAC path
+has NO Michelson-side burn at all (<code>burn_pass</code> exempts
+CRAC-tagged internals, <code>lib.rs:279-288</code>; the serve runtime
+never calls <code>finalize_and_burn</code>; future billing = the dormant
+gas-side channel, L2-1519), and the native batch path burns inside the
+SafeStorage transactional scope (<code>finalize_and_burn</code> at
+<code>:2016/:2096/:2127</code>, batch failure →
+<code>safe_host.revert()</code> <code>:1813</code>) with clean demotion
+on burn failure (<code>:328-334</code>). An optional machine lemma stays
+available, not required</td>
 </tr>
 <tr>
 <td>NAC-SLOT-2, liveness</td>
@@ -4591,6 +4601,26 @@ carries a visible cross-reference. Lesson appended to the process: a
 closure touches FOUR places (table, body, board, Log) — rule 31ter.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: NAC-BURN’s
+in-frame-timing review closed — the question dissolves on new
+master.</strong> The residue asked whether the storage-fee burn lands
+inside the snapshot scope. Answer on <code>92c762837e</code>: on the
+CRAC path there is <strong>no Michelson-side burn at all</strong> —
+<code>tezosx-tezos-runtime</code> has zero references to the burn
+machinery, and <code>burn_pass</code> explicitly EXEMPTS CRAC-tagged
+internals (“their storage cost belongs to a foreign-runtime caller”,
+<code>tezos_execution/src/lib.rs:279-288</code>; future billing = the
+dormant delegated-storage-cost gas channel, L2-1519). On the native
+batch path, <code>finalize_and_burn</code> runs inside the SafeStorage
+transactional scope (<code>:2016/:2096/:2127</code>; batch failure →
+<code>safe_host.revert()</code> <code>:1813</code>) and burn failure
+demotes cleanly (backtrack content + internals, <code>:328-334</code> —
+consistent with the I-16 discipline). The payer debit stays under the
+snapshot-protected accounts root. The optional machine lemma remains
+available but is not a residue. Burn-down: 18 closed / 7 open.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4748,8 +4778,11 @@ master moves; candidate CI lint)</td>
 </tr>
 <tr>
 <td>NAC-BURN</td>
-<td>in-frame-timing review pass (+ optional machine lemma)</td>
-<td>open</td>
+<td>in-frame-timing review pass</td>
+<td><strong>closed 2026-06-12</strong> (dissolved: no Michelson burn on
+the CRAC path — <code>burn_pass</code> CRAC exemption
+<code>lib.rs:279-288</code>; batch burn inside SafeStorage scope
+<code>:2016/:2096/:2127</code> + <code>:1813</code>)</td>
 </tr>
 <tr>
 <td>NAC-ALIAS-G1</td>
