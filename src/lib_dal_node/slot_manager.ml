@@ -271,6 +271,43 @@ let local_filename_from_kind backup_uri published_level slot_index slot_size
   | `Slots_archive ->
       Format.sprintf "%s/%ld_%d_%d" uri published_level slot_index slot_size
 
+(* Upper bound, in bytes, on the data we are willing to read from a backup URI
+   for the given [archive_kind]. A backup serves on-disk KVS files, which are
+   prefixed by a fixed-size bitset (see {!Key_value_store.file_prefix_bitset_size})
+   followed by fixed-size values:
+   - a slots archive file holds a single slot payload;
+   - a shards archive file holds at most [number_of_shards] shares.
+   This bound is what protects us against an adversarial (or man-in-the-middle)
+   backup source streaming an unbounded response and driving the node OOM. *)
+let max_backup_response_size ~slot_size cryptobox = function
+  | `Slots_archive -> slot_size + Key_value_store.file_prefix_bitset_size
+  | `Shards_archive ->
+      let {Cryptobox.number_of_shards; _} = Cryptobox.parameters cryptobox in
+      let share_size = Cryptobox.encoded_share_size cryptobox in
+      Key_value_store.file_prefix_bitset_size + (number_of_shards * share_size)
+
+(* Reads at most [max_size] bytes from the HTTP response [body], consuming it as
+   a stream so that an oversized response is never fully materialized in memory.
+   Returns [None] as soon as the accumulated size would exceed [max_size]; the
+   remaining chunks are then left unread and the underlying connection is closed
+   by cohttp. Returns [Some content] otherwise. *)
+let read_body_bounded ~max_size body =
+  let open Lwt_syntax in
+  let stream = Cohttp_lwt.Body.to_stream body in
+  let buf = Buffer.create 4096 in
+  let rec loop () =
+    let* chunk = Lwt_stream.get stream in
+    match chunk with
+    | None -> Lwt.return_some (Buffer.contents buf)
+    | Some chunk ->
+        if Buffer.length buf + String.length chunk > max_size then
+          Lwt.return_none
+        else (
+          Buffer.add_string buf chunk ;
+          loop ())
+  in
+  loop ()
+
 (* The function below fetches a slot payload (or its shards) from a local file
    or over HTTP(S), depending on the URI scheme, with the choice between slots
    and shards driven by the URI fragment:
@@ -301,7 +338,7 @@ let local_filename_from_kind backup_uri published_level slot_index slot_size
    and within that window shards are reachable on the DAL P2P network.
    Consider deprecating the [#shards] fragment in a follow-up.
 *)
-let fetch_slot_from_backup_uri ~slot_size ~published_level ~slot_index
+let fetch_slot_from_backup_uri cryptobox ~slot_size ~published_level ~slot_index
     backup_uri =
   let open Lwt_result_syntax in
   (* Extract the fragment of the URI. We expect nothing, #slots or #shards. *)
@@ -355,11 +392,29 @@ let fetch_slot_from_backup_uri ~slot_size ~published_level ~slot_index
       in
       let*! resp, body = Cohttp_lwt_unix.Client.get url in
       match resp.status with
-      | `OK ->
-          let*! body_str = Cohttp_lwt.Body.to_string body in
-          let res = Bytes.of_string body_str in
-          return_some
-            (if archive_kind = `Shards_archive then `Shards res else `Slot res)
+      | `OK -> (
+          let max_size =
+            max_backup_response_size ~slot_size cryptobox archive_kind
+          in
+          let*! body_opt = read_body_bounded ~max_size body in
+          match body_opt with
+          | None ->
+              (* The response exceeds the maximum expected size: it cannot be a
+                 legitimate slot/shards file, so we discard it instead of
+                 materializing it in memory. *)
+              let*! () =
+                Event.emit_slot_from_backup_too_large
+                  ~published_level
+                  ~slot_index
+                  ~backup_uri
+                  ~max_size
+              in
+              return_none
+          | Some body_str ->
+              let res = Bytes.of_string body_str in
+              return_some
+                (if archive_kind = `Shards_archive then `Shards res
+                 else `Slot res))
       | #Cohttp.Code.status_code as status ->
           (* Consume the body of the request in case of failure to avoid leaking stream!
              See https://github.com/mirage/ocaml-cohttp/issues/730 *)
@@ -383,9 +438,6 @@ let verify_commitment cryptobox expected slot =
   if Cryptobox.Commitment.equal expected obtained then return_unit
   else fail (`Other [Invalid_commitment {expected; obtained}])
 
-(*
-let try_fetch_slot_from_backup ~slot_size ~published_level ~slot_index cryptobox
-   *)
 let try_fetch_slot_from_backup ctxt cryptobox ~slot_size slot_id
     expected_commitment_hash backup_uri =
   let open Lwt_result_syntax in
@@ -393,6 +445,7 @@ let try_fetch_slot_from_backup ctxt cryptobox ~slot_size slot_id
   let fetch_and_sanitize_data () =
     let* data_opt =
       fetch_slot_from_backup_uri
+        cryptobox
         ~slot_size
         ~published_level
         ~slot_index
