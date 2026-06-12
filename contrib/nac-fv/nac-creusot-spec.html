@@ -1020,10 +1020,16 @@ checkpoint-protocol wiring</strong>
 (<code>theorem_atom3_crossing_wired</code>) + <strong>the recursive
 integration</strong> (<code>CracValToMich</code> in <code>serve</code>,
 2026-06-13: <code>Σ ledger + burned</code> invariant through arbitrary
-nesting; an outer revert un-realizes inner dust — I-17). Remaining: prod
-fee-flow grounding (which fee legs are durable on master — prod fees are
-receipt-metadata + burn per the NAC-BURN read, the model’s
-redistribution leg is generous)</td>
+nesting; an outer revert un-realizes inner dust — I-17). <strong>Prod
+fee-flow grounded 2026-06-13</strong>: durable legs = the source debit
+(<code>validate.rs:185-189</code>, persisted <code>:346</code>) and the
+refund credit (<code>apply_fee_refund</code> → <code>add_balance</code>,
+<code>lib.rs:1859</code>); <code>Balance::BlockFees</code> is receipt
+metadata only (<code>compute_fees_balance_updates</code>,
+<code>validate.rs:69-91</code>) ⟹ durably, fees are NET BURN (debit −
+refund) — exactly the model’s <code>ledger_burn</code> shape; the
+redistribution leg is the generous extension. Standing: the ledger model
+is an abstraction, not a recopy of prod’s balance machinery</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
@@ -3392,9 +3398,14 @@ checkpoint stack restored exactly). The recursive integration is proved
 too (<code>CracValToMich</code>, 2026-06-13: the dispatch loop’s
 conservation clause is <code>Σ ledger + burned</code> invariant with
 <code>burned</code> monotone, through arbitrary nesting — and it CAUGHT
-a design bug, see I-17). <em>Pending:</em> grounding prod’s fee flow
-(which legs are durable on master) and the whole-transaction balance sum
-over a whole transaction (needs the multi-account model — Tier 3).</p>
+a design bug, see I-17). Prod’s fee flow is grounded (2026-06-13):
+durably, fees are NET BURN — debit at validation
+(<code>validate.rs:185-189/:346</code>) minus the refund
+(<code>lib.rs:1859</code>); <code>BlockFees</code> is receipt metadata
+only — exactly the model’s burn shape. <em>Standing:</em> the
+model-to-prod abstraction (the ledger is not a recopy) and the
+whole-transaction balance sum over a whole transaction (needs the
+multi-account model — Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
 <p><span class="badge partial">Partial</span> 🔗</p>
 <p><strong>Q — Does the catchable-error guarantee hold on <em>every</em>
@@ -4725,6 +4736,26 @@ receipt-metadata + burn per the NAC-BURN read; the model’s
 redistribution leg is generous). Burn-down: 21 closed / 7 open. Proof
 branch <code>105138b49d</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: ATOM-3’s fee-flow review — prod
+fees are durably a NET BURN, matching the model’s burn shape.</strong>
+The grounding on <code>92c762837e</code>: the only durable fee legs are
+the source DEBIT at validation (<code>validate.rs:185-189</code>,
+persisted via <code>set_balance</code> <code>:346</code>) and the REFUND
+credit at batch end (<code>apply_fee_refund</code> →
+<code>add_balance</code>, <code>lib.rs:1859</code>);
+<code>Balance::BlockFees</code> — the apparent credit — is receipt
+METADATA only (<code>compute_fees_balance_updates</code>,
+<code>validate.rs:69-91</code>, corroborating the earlier NAC-BURN
+read). So durably, fees = debit − refund = net burn, credited nowhere —
+exactly the model’s <code>ledger_burn</code> semantics; the
+<code>theorem_atom3_multi_leg</code> redistribution leg is the GENEROUS
+direction (it would cover a future fee-pot design). ATOM-3’s open
+residues are now EMPTY; what keeps it Partial is the standing
+model-to-prod abstraction (the ledger is not a recopy of prod’s balance
+machinery). Burn-down: 22 closed / 6 open / 6 standing. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -4896,7 +4927,16 @@ master moves; candidate CI lint)</td>
 <tr>
 <td>NAC-ATOM-3</td>
 <td>prod fee-flow grounding (durable legs on master)</td>
-<td>open — review</td>
+<td><strong>closed 2026-06-13</strong> (review: fees are durably NET
+BURN — debit <code>validate.rs:185-189/:346</code> − refund
+<code>lib.rs:1859</code>; <code>BlockFees</code> metadata-only — the
+model’s burn shape matches)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>the ledger model is an abstraction of prod’s balance machinery (not
+a recopy)</td>
+<td>standing</td>
 </tr>
 <tr>
 <td>NAC-BURN</td>
