@@ -1,12 +1,25 @@
 # nac-creusot-evmj-spike — findings
 
-**Status: Proved (11 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
+**Status: Proved (15 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
 half machine-checked on a statement-faithful recopy of revm's ACTUAL
 replay-undo mechanism (revm-context 15.0.0, the version pinned by the
-kernel's Cargo.lock): `theorem_a8_ej2_frame_revert` — a failing frame,
-closed by `checkpoint_revert`'s reverse drain, restores the WHOLE state
-exactly and leaves the journal at its entry length, for ANY body
-program, any state, any fuel.**
+kernel's Cargo.lock), with BOTH undo shapes:
+`theorem_a8_ej2_frame_revert` — a failing frame, closed by
+`checkpoint_revert`'s reverse drain, restores the WHOLE state exactly
+and leaves the journal at its entry length, for ANY body program
+(writes AND transfers, nested committed/reverted frames), any state,
+any fuel. The `BalanceTransfer` inverse-arithmetic undo carries a
+machine-checked no-overflow invariant (`wf_i`): prod's "we don't need
+to check overflow and underflow" comment (`entry.rs:362-368`) is now a
+THEOREM — every undo step lands exactly on a historical state because
+of the reverse replay order.**
+
+v2 (2026-06-12, later): the spec lifted to `Seq<Int>` level (`ints`
+view) because Pearlite has no Int → u64 construction; `undo_i` is a
+total Int fold, `wf_i` the per-step bounds predicate, threaded as a
+SECOND replay-capital clause through `serve_e` and required by
+`checkpoint_revert` (prod's implicit claim made an explicit
+precondition, provided by the frame protocol). First-shot green.
 
 The mechanism is genuinely different from the snapshot reference model
 (IFACE-EJ's reference impl in the atom spike): `checkpoint` records
@@ -35,16 +48,18 @@ in the snapshot model it needed the drain-rule invariant (I-2).
 
 ## PEJ — protocol-fidelity ledger
 
-1. **Entry alphabet collapsed to the had-value shape** (`Entry { slot,
-   had }`) — covers prod's StorageChanged / BalanceChange / NonceChange
-   revert arms (`entry.rs:355-411`: all restore a recorded previous
-   value). NOT yet modeled: `BalanceTransfer`'s INVERSE-ARITHMETIC undo
-   (`from += balance; to -= balance`, `entry.rs:362-368`) whose prod
-   comment "we don't need to check overflow and underflow" relies
-   exactly on the reverse replay order — a worthwhile next increment
-   (the model would prove the no-overflow fact the comment asserts).
-   Flag-only entries (AccountWarmed/Touched/Created, NonceBump's
-   saturating bump) out of scope: metadata, not value state.
+1. **Entry alphabet: both VALUE shapes modeled** (`EntryK::Had` =
+   StorageChanged / BalanceChange / NonceChange, `entry.rs:355-411`;
+   `EntryK::Xfer` = BalanceTransfer's inverse arithmetic,
+   `entry.rs:362-368`, with the no-overflow obligation `wf_i` proved).
+   Fine print: the model's transfer op excludes self-transfer
+   (`from != to` requires) — the UNDO algebra (`undo1`/`ok1`) handles
+   `from == to` (nested-set semantics mirror prod's sequential
+   `get_mut`), so re-admitting it is contract work only. Flag-only
+   entries (AccountWarmed/Touched/Created, NonceBump's saturating bump)
+   out of scope: metadata, not value state. Balances at u64 scale vs
+   prod's U256 (the headroom requires mirrors the supply bound; same
+   P1-class delta as the amount spike).
 2. **`drain(..).rev()` recopied as a pop loop** — same traversal order
    (last entry first), audited; `Vec::pop`'s creusot-std contract gives
    the popped-entry identity.
@@ -79,3 +94,11 @@ in the snapshot model it needed the drain-rule invariant (I-2).
 - First-run score: 14/15 — the serve loop, all three lemmas and the
   theorem proved first-shot; the whole debugging was the two hops
   above, both in `checkpoint_revert`'s loop.
+- v2 (both undo shapes, `Seq<Int>` lift): first-shot green, 15 ✔ — the
+  v1 hop pattern (ext bridge after every index assignment, popped-entry
+  identity, capital split/congr at frame boundaries) transposed without
+  surprises. Pearlite has NO Int → u64 construction (`x as u64` on
+  `Int` is a non-primitive cast; no `of_int` in creusot-std): when a
+  fold must COMPUTE machine values, lift the spec to `Seq<Int>` with a
+  recursive `ints` view + a get lemma, and bridge every runtime
+  mutation with `ext_eq` hops.
