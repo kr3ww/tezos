@@ -977,11 +977,12 @@ caller-side specialization and prod’s two-layer shape (callee
 <code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
 frame-close early-return, <code>CracProd</code>, PM-S2F.2 closed); the
 open-to-snapshot window is now the <strong>named</strong> assumption
-A14; <strong>(c) step 1 proved</strong>: outcome independence
-(<code>theorem_atom5_outcome_independent</code> — on the emission-free
-fragment, control flow reads no journal/store state); remaining: the EVM
-half (A8*), revm/MIR execution (PM1), state-effect independence
-(M3b)</td>
+A14; <strong>(c) proved, durable half</strong>: outcome + durable-effect
+independence (<code>theorem_atom5_outcome_independent</code>,
+<code>theorem_atom6_state_independent</code> — on the emission-free
+fragment both are pure functions of (program, fuel)); remaining: the EVM
+half (A8*), revm/MIR execution (PM1), the receipt half of (c) (seq
+offsets, M3b)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -1203,7 +1204,18 @@ properties the kernel relies on that were stated nowhere. Each entry:
 what it says, where it is machine-checked, what breaks without it, where
 prod relies on it. (Capture rules:
 <code>contrib/nac-fv/METHODOLOGY.md</code> § 2.)</p>
+<p>Each invariant carries a status badge — the same honesty scale as the
+properties: <strong>Machine-checked ✔</strong> (the statement is a
+discharged proof obligation in the model),
+<strong>Counterfactual-checked</strong> (the invariant is itself an
+<em>assumption</em>; what is proved is the exact failure without it),
+<strong>Assumed</strong> (structural in the model; prod compliance
+review-grounded), <strong>Partial</strong> (one half proved),
+<strong>Proof gate + review</strong> (the obligation is machine-checked,
+its residual is a review claim). These badges do <strong>not</strong>
+enter the headline property count.</p>
 <h4 id="inv-frame-capital">I-1 — The frame capital</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p>Inside an open EVM frame (watermark <code>wm</code>, entry value
 <code>v</code> of the snapshot path): <strong>either nothing has been
@@ -1222,6 +1234,7 @@ watermark snapshot” equals “restore the frame-entry state”.
 machinery) — candidate for an upstream code comment.</p>
 <h4 id="inv-drain-rule">I-2 — Commit’s asymmetric drain rule funds the
 parent’s capital</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p><code>commit_frame</code> keeps the snapshot <strong>at</strong> the
 watermark (drains only above it) when a parent frame exists. This is
@@ -1239,6 +1252,7 @@ snapshot at watermark for the parent’s potential revert” — the comment
 says <em>what</em>; the proof shows it is exactly load-bearing).</p>
 <h4 id="inv-crac-only-writes">I-3 — Michelson state is written only
 inside CRAC pairs</h4>
+<p><span class="badge partial">Assumed — A12 ⚓</span></p>
 <blockquote>
 <p>The first CRAC of a frame era snapshots the frame-entry value
 <strong>only because</strong> nothing writes the Michelson world state
@@ -1254,6 +1268,7 @@ runtime split (<code>revm</code> journal vs
 <code>tezosx-journal</code>).</p>
 <h4 id="inv-path-constancy">I-4 — Snapshot-path constancy per frame era
 (assumption A7)</h4>
+<p><span class="badge partial">Counterfactual-checked 📐</span></p>
 <blockquote>
 <p>Every <code>journal.michelson.checkpoint</code> within one frame era
 targets the <strong>same</strong> subtree. Held today by construction —
@@ -1272,6 +1287,7 @@ root). Any future second snapshot root within a frame breaks EVM-revert
 atomicity exactly like this.</p>
 <h4 id="inv-receipt-tags">I-5 — Receipt-tag discipline: distinctness is
 the load-bearing half</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p><code>pending</code>/<code>failed</code> are push-ordered (sorted);
 <strong><code>backtracked</code> is not</strong> — nested reverts
@@ -1289,6 +1305,8 @@ distinctness:</em> nondeterministic receipt order in merged
 operations.</p>
 <h4 id="inv-discipline">I-6 — Frame-stack discipline: implicit in prod,
 proof-discharged in the model</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐 <em>(REVM half =
+A8)</em></p>
 <blockquote>
 <p><code>checkpoint_commit</code>/<code>checkpoint_revert</code>
 preserve the journal invariant only if the index does not undercut the
@@ -1307,6 +1325,8 @@ comment “Called by Michelson CRAC logic”
 single call site (<code>tezos_execution/src/lib.rs:958-1023</code>).</p>
 <h4 id="inv-registry-completeness">I-11 — The alias registry is a
 correctness precondition, not metadata</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐 <em>(prod compliance:
+review)</em></p>
 <blockquote>
 <p><code>resolve_routing</code>’s <code>Native</code> fallback applies
 to <strong>unrecorded</strong> sources too: translating an alias whose
@@ -1328,6 +1348,7 @@ resolves a never-ensured alias re-introduces the hazard silently.
 goal stated as a type.)</em></p>
 <h4 id="inv-class-review">I-12 — The top DoS guarantee is review-gated,
 not proof-gated</h4>
+<p><span class="badge partial">Proof gate + review ⚓</span></p>
 <blockquote>
 <p>NAC-CLASS (no user-triggerable block abort) is <em>conditional on
 which error variants are reachable from user input</em> — a
@@ -1355,6 +1376,7 @@ separate question to settle by <strong>reading master</strong>, not by
 citing a finding.</p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p>A reverted frame <strong>frees its <code>CREATE_CONTRACT</code>
 indices</strong>, and the next origination hands out the <strong>same
@@ -1376,6 +1398,7 @@ indices <em>because</em> state dies with them); battle-test
 collapse bug).</p>
 <h4 id="inv-trunc-div">I-7 — Value crossing: digit truncation
 <strong>is</strong> Euclidean division</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p>Parsing a TEZ decimal at 6 decimals that was formatted at 18 yields
 exactly <code>⌊w/10¹²⌋</code> — truncation of the digit string and
@@ -1389,6 +1412,7 @@ included). <em>Prod:</em> ADR L2-1004, <code>headers.rs:218-224</code>;
 battle-test H-0014.</p>
 <h4 id="inv-grammar">I-8 — The amount grammar is consensus-relevant and
 two-sided</h4>
+<p><span class="badge">Machine-checked ✔</span> 📐</p>
 <blockquote>
 <p><code>parse_tez_amount</code> accepts <strong>exactly</strong> the
 parseable strings and returns <strong>exactly</strong> the denotation —
@@ -1403,6 +1427,8 @@ was added by the 2026-06-10 fidelity audit — the first version was
 one-sided). <em>Prod:</em> <code>headers.rs:182-247</code>.</p>
 <h4 id="inv-classification">I-9 — Error classification reads the
 variant, never the message</h4>
+<p><span class="badge partial">Partial 🧗</span> <em>(NAC-DEPTH iff
+proved; general serve-path obligation pending)</em></p>
 <blockquote>
 <p>The gateways map errors to HTTP 4xx (catchable operation revert) vs
 5xx (whole-block abort) from the <strong>error variant alone</strong>. A
@@ -3115,13 +3141,15 @@ twin</strong> of <code>michelson_journal.rs</code> under
 <code>CracProd</code> shape) and a caught failing crossing restores the
 world subtree byte-for-byte, pending receipts exactly, failed receipts
 immune — for any program, state, fuel; under A1 + A14 + PJ1-PJ11.
-<em>Independence (c), step 1 proved:</em>
-<code>theorem_atom5_outcome_independent</code> — on the emission-free
-fragment the outcome is a pure function of (program, fuel): control flow
-never reads journal or store state, so a caught failure cannot steer the
-caller’s subsequent control path. <em>Pending:</em> the EVM half (A8*),
-revm/MIR execution (PM1), state-effect independence with receipt-seq
-offsets accounted (M3b). Validated dynamically against kernel commit
+<em>Independence (c) proved (durable half):</em>
+<code>theorem_atom5_outcome_independent</code> +
+<code>theorem_atom6_state_independent</code> — on the emission-free
+fragment, outcome AND durable effects are pure functions of (program,
+fuel): two worlds with equal root-subtree views (one right after a
+caught failure, one where it never ran) end with equal views and equal
+outcomes. <em>Pending:</em> the EVM half (A8*), revm/MIR execution
+(PM1), the receipt half of (c) (pending suffixes equal up to a constant
+seq offset — M3b). Validated dynamically against kernel commit
 <code>c08c264f</code>.</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
@@ -3989,6 +4017,41 @@ A14</strong> (§ 7) with its candidate lint. Remaining for (c):
 state-effect independence with receipt-seq offsets accounted (M3b).
 Proof branch <code>7275e6a9c9</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [proved]: ATOM-6 durable
+state-effect independence — (c) step 2 (atom spike 42 ✔).</strong>
+<code>theorem_atom6_state_independent</code>: on the emission-free
+fragment, two worlds with equal root-subtree views — one right after a
+caught CRAC failure (ATOM-1: restored byte-for-byte), one where the
+crossing never ran — end with <strong>equal views and equal
+outcomes</strong> after the same program. Same lever as ATOM-5, no
+lockstep product needed: <code>pure_write</code> (the durable effect as
+a pure function of the program) + a <code>view_matches</code> ensures on
+<code>serve_t</code>, discharged with <strong>zero additional arm
+asserts</strong> — the existing hop batteries already carry it; plus the
+<code>byte_vec</code> value pinned and a Seq-extensionality bridge in
+the two-run wrapper. With ATOM-5 this discharges the durable-store half
+of ATOM-1’s independence clause. Remaining for (c): the receipt half —
+pending suffixes equal up to a constant seq offset
+(<code>next_receipt_seq</code> is monotone across reverts by design;
+audit-trail fields intentionally differ). Solver lesson re-hit:
+<code>@</code> in <code>#[logic]</code> bodies parses only inside
+<code>pearlite!{}</code> — wrap every logic body from the start. Proof
+branch <code>ef6f833c8b</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [fix]: invariants now carry
+status badges.</strong> User question: the dashboard did not say whether
+the invariants are proven — an oversight, not a choice: the status lived
+in each entry’s <em>Machine-checked:</em> prose but was illegible at a
+glance. All 12 invariants now carry a badge on the properties’ honesty
+scale (8 Machine-checked ✔; I-4 Counterfactual-checked — the invariant
+IS assumption A7, what is proved is the exact failure without it; I-3
+Assumed via A12; I-9 Partial; I-12 Proof gate + review), with a legend
+in the section intro. Invariant badges do <strong>not</strong> enter the
+headline property count (the metric reads the status table only).
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4706,7 +4769,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     },
     invariants: {
       lead: "Invariants — the internal means, not the external ends.",
-      body: "An <strong>invariant</strong> is a property of the system’s <em>internal</em> state that always holds (e.g. “every checkpoint’s watermark ≤ the snapshot count”). Where a <em>guarantee</em> is what we promise the outside world, an invariant is the machinery that makes the guarantee true — discovered <em>because the proof did not go through without it</em>. <strong>Most are machine-checked</strong> — each entry below cites the predicate or theorem that enforces it. A few are deliberately <em>not</em> proof-gated and say so: I-11 (registry completeness) is a <em>precondition</em>, I-12 (the top DoS guarantee) is <em>review</em>-gated, and the injectivity idealization (A2) is <em>stated, not proven</em>. Each entry says what it asserts, where it is checked, what breaks without it, and where prod relies on it."
+      body: "An <strong>invariant</strong> is a property of the system’s <em>internal</em> state that always holds (e.g. “every checkpoint’s watermark ≤ the snapshot count”). Where a <em>guarantee</em> is what we promise the outside world, an invariant is the machinery that makes the guarantee true — discovered <em>because the proof did not go through without it</em>. <strong>Each entry carries its own status badge</strong> — Machine-checked ✔ (a discharged proof obligation in the model), Counterfactual-checked (the invariant is itself an assumption; what is proved is the exact failure without it), Assumed (model-structural, prod compliance review-grounded), Partial, Proof gate + review — and says what it asserts, where it is checked, what breaks without it, and where prod relies on it. These badges do not enter the headline property count."
     },
     assumptions: {
       lead: "Assumptions — the trust base we did not prove.",
