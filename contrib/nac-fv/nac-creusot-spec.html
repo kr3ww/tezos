@@ -903,12 +903,18 @@ pinned)</td>
 <tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td>fix-shape acceptance criterion proved (model)</td>
-<td><span class="badge partial">Partial</span> ⚓ — <strong>master fixes
-the main path</strong>: the CRAC failure path sets the real consumed gas
-“so the caller doesn’t see <code>u64::MAX</code>”
-(<code>tezosx-tezos-runtime/src/lib.rs:899-903</code>, master
-<code>b88d8af30d</code>). A full check that <em>every</em> early-parse
-path does the same is open; the proof is the acceptance shape</td>
+<td><span class="badge partial">Partial</span> ⚓ — <strong>the
+gas-reporting design is two-tier, by intent (review closed
+2026-06-12)</strong>: operation-level failures report the REAL consumed
+gas (<code>tezosx-tezos-runtime/src/lib.rs:903/:960</code> — “so the
+caller doesn’t see <code>u64::MAX</code>”, try/catch works with an exact
+bill); early-parse failures deliberately default to
+<code>u64::MAX</code> (<code>serve</code>, <code>:1217-1220</code>: “the
+caller sees full gas consumption rather than a free call” — no free
+probing of parse errors; over-charges, never under-charges; surfaces
+caller-side as a catchable OOG-class failure). Remaining: the
+acceptance-shape ∀-proof over user-influenced <code>serve</code> paths
+(M2-remainder, I-9)</td>
 </tr>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
@@ -4435,6 +4441,26 @@ Kernel tests corroborate (<code>apply.rs:2099-2189</code>: interleaved
 order, duplicate dropped, nonces preserved). Residue board: 15 closed /
 7 open. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: NAC-GAS-2’s sweep
+residue closed — the early-parse gas default is a deliberate two-tier
+design, not a gap.</strong> The sweep question was “does every
+early-parse path set real consumed gas?” — master’s answer is NO, by
+intent: <code>serve</code> initializes
+<code>consumed_milligas = u64::MAX</code> with the comment “if
+execute_request fails before writing the actual value, the caller sees
+full gas consumption rather than a free call”
+(<code>tezosx-tezos-runtime/src/lib.rs:1217-1220</code>). Two tiers:
+post-parse operation failures report the REAL gas
+(<code>:903/:960</code> — the fix that makes try/catch affordable);
+pre-parse failures charge MAX — no free probing of parse errors
+(anti-DoS), over-charging never under-charging, surfacing caller-side as
+a catchable OOG-class failure (headers are kernel-built per A12, so
+user-triggerable early failures are URL/format errors → 400 + full
+bill). The property’s remaining residue is the acceptance-shape ∀-proof
+(M2-remainder), now on the board. Burn-down: 16 closed / 7 open.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <blockquote>
 <p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
@@ -4588,7 +4614,16 @@ failure signal)</td>
 </tr>
 <tr>
 <td>NAC-GAS-2</td>
-<td>every early-parse path sets real consumed gas (master sweep)</td>
+<td>early-parse gas reporting (master sweep)</td>
+<td><strong>closed 2026-06-12</strong> (resolved BY DESIGN: two-tier —
+real gas post-parse <code>:903/:960</code>, deliberate
+<code>u64::MAX</code> default pre-parse <code>:1217-1220</code>;
+over-charge never under-charge)</td>
+</tr>
+<tr>
+<td>NAC-GAS-2</td>
+<td>acceptance-shape ∀-proof over user-influenced <code>serve</code>
+paths (M2-remainder)</td>
 <td>open</td>
 </tr>
 <tr>
