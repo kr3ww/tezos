@@ -219,10 +219,33 @@ let job_tezt_static_binaries =
     ~parallel_tests:3
     ~before_script:["mv octez-binaries/x86_64/octez-* ."]
 
+(* Exploratory job: run the baker Tezt tests with the external Signatory remote
+   signer as the signing backend (via TEZT_BAKER_SIGNATORY, handled in
+   Agnostic_baker.init). The goal is to surface signatory compatibility issues,
+   so it is allowed to fail and does not block the pipeline. *)
+let job_tezt_baker_signatory =
+  Cacio.parameterize @@ fun pipeline ->
+  tezt_job
+    "baker-signatory"
+    ~__POS__
+    ~pipeline
+    ~description:
+      "Run baker Tezt tests with the Signatory remote signer backend to \
+       surface compatibility issues."
+    ~allow_failure:Yes
+    ~test_selection:(tests_tag_selector [Has_tag "baker"; Not (Has_tag "flaky")])
+    ~before_script:["export TEZT_BAKER_SIGNATORY=1"]
+      (* Run the whole baker set regardless of the diff, so the exploration is
+         thorough rather than narrowed by manifezt. *)
+    ~select_tezts:false
+    ~parallel_jobs:4
+    ~retry_jobs:1
+
 let register () =
   Cacio.register_merge_request_jobs
     [
       (Auto, job_tezt `merge_request);
+      (Auto, job_tezt_baker_signatory `merge_request);
       (Auto, job_tezt_time_sensitive `merge_request);
       (Manual, job_tezt_riscv_slow_sequential `merge_request);
       (Manual, job_tezt_slow `merge_request);
