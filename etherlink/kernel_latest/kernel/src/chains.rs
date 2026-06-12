@@ -89,8 +89,13 @@ pub const ETHERLINK_WORLD_STATE_NAME: Name = Name::from_static("/evm/world_state
 
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
 
+/// Keyspace-[`Name`] form of [`TEZ_SAFE_STORAGE_ROOT_PATH`], for driving the
+/// `Snapshot` snapshotter. Same rationale as [`ETHERLINK_WORLD_STATE_NAME`]:
+/// co-located with the authoritative `RefPath`, const-validated.
+pub const TEZ_WORLD_STATE_NAME: Name = Name::from_static("/tez/world_state");
+
 /// Path for TezBlock storage. Sits under TEZ_SAFE_STORAGE_ROOT_PATH so it's
-/// included in SafeStorage transactions and snapshotted as part of the
+/// included in the `/tez/world_state` `Snapshot` transactions as part of the
 /// Michelson world state.
 pub const TEZ_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/tez/world_state/tez_blocks");
 
@@ -104,6 +109,33 @@ pub const TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 /// and deduplicated bytecode.
 pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/eth_accounts");
+
+/// Storage roots accessed **live** through `SafeStorage`, with block-level
+/// rollback provided by the `Snapshot` snapshotter instead of the `/tmp`
+/// working copy. A root is only actually live for a given block when
+/// [`ChainConfigTrait::storage_root_paths`] lists it for that block (the
+/// `/tez` roots only exist once the Michelson runtime sunrise is reached).
+pub const LIVE_STORAGE_ROOT_PATHS: [RefPath; 2] =
+    [ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH];
+
+/// Partition the roots returned by [`ChainConfigTrait::storage_root_paths`]
+/// into the `/tmp` working-copy roots and the live roots of a `SafeStorage`
+/// wrap, keeping the two sets disjoint as `SafeStorage` requires.
+pub fn split_world_states_and_live_roots(
+    roots: &[RefPath],
+) -> (Vec<OwnedPath>, Vec<OwnedPath>) {
+    let is_live = |root: &RefPath| {
+        LIVE_STORAGE_ROOT_PATHS
+            .iter()
+            .any(|live| live.as_bytes() == root.as_bytes())
+    };
+    let (live, tmp): (Vec<&RefPath>, Vec<&RefPath>) =
+        roots.iter().partition(|root| is_live(root));
+    (
+        tmp.into_iter().map(OwnedPath::from).collect(),
+        live.into_iter().map(OwnedPath::from).collect(),
+    )
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {

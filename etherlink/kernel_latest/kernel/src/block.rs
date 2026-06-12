@@ -14,8 +14,9 @@ use crate::blueprint_storage::{
     store_current_block_header, BlockHeader, ChainHeader,
 };
 use crate::chains::{
-    ChainConfigTrait, ChainHeaderTrait, EvmLimits, TransactionTrait,
-    ETHERLINK_WORLD_STATE_NAME,
+    split_world_states_and_live_roots, ChainConfigTrait, ChainHeaderTrait, EvmLimits,
+    TransactionTrait, ETHERLINK_WORLD_STATE_NAME, TEZ_SAFE_STORAGE_ROOT_PATH,
+    TEZ_WORLD_STATE_NAME,
 };
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -35,11 +36,11 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::safe_storage::{SafeStorage, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
+use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
-use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
@@ -465,15 +466,19 @@ where
     let (next_bip_number, timestamp, chain_header) =
         get_next_bip_info::<Host, ChainConfig>(host);
 
+    let (world_states, live_roots) = split_world_states_and_live_roots(
+        &chain_config.storage_root_paths(next_bip_number),
+    );
+    // The `/tez` roots are only storage roots once the Michelson runtime
+    // sunrise is reached, so their `Snapshot`s must be gated on their actual
+    // presence in the root list, unlike the always-present `/evm/world_state`.
+    let tez_world_state_live = live_roots
+        .iter()
+        .any(|root| root.as_bytes() == TEZ_SAFE_STORAGE_ROOT_PATH.as_bytes());
     let mut safe_host = SafeStorage {
         host,
-        world_states: chain_config
-            .storage_root_paths(next_bip_number)
-            .iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
-            .map(OwnedPath::from)
-            .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        world_states,
+        live_roots,
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
@@ -483,10 +488,25 @@ where
     // from a `/tmp` BIP probe: `resume` re-attaches to the existing
     // `/__snapshot/frame/0` backup of an interrupted block (the live root already
     // carries its partial work), while `NothingToResume` means a fresh block.
+    // The `/evm/world_state` marker is the only decision point; the `/tez`
+    // snapshots start, commit and revert in lockstep with it whenever their
+    // root is live for this block. Unlike the `/evm/world_state` instance,
+    // the `/tez` instances are dropped right away (their markers and backups
+    // are the transaction state, not the instances): keeping them alive
+    // across `compute_bip` would hold their keyspace handles and make the
+    // per-operation `Snapshot` savepoints of `tezos_execution` fail with
+    // `AlreadyLoaded`. They are re-attached with `resume` at commit/revert.
     let (snapshot, block_in_progress_provenance, block_in_progress) =
         match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
             Ok(snapshot) => {
                 log!(Debug, "Restoring BIP from storage.");
+                tez_world_state_live
+                    .then(|| Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME))
+                    .transpose()
+                    .context(
+                        "/evm/world_state and /tez/world_state snapshot markers \
+                         are out of lockstep",
+                    )?;
                 // The marker is written by `Snapshot::start` and cleared by
                 // commit/revert in lockstep with the BIP, so an in-progress
                 // marker always implies a live BIP.
@@ -530,13 +550,16 @@ where
                         }
                     };
 
-                // We are going to execute a new block. Snapshot the live
-                // `/evm/world_state` (taken *after* the pre-block writes above,
-                // so a revert restores to exactly this point, matching the old
+                // We are going to execute a new block. Snapshot the live roots
+                // (taken *after* the pre-block writes above, so a revert
+                // restores to exactly this point, matching the old
                 // `SafeStorage::start` boundary) and copy the remaining roots
                 // into `/tmp`.
                 let snapshot =
                     Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
+                tez_world_state_live
+                    .then(|| Snapshot::start(&mut safe_host, &TEZ_WORLD_STATE_NAME))
+                    .transpose()?;
                 safe_host.start()?;
                 (
                     snapshot,
@@ -576,12 +599,16 @@ where
                 config,
                 included_delayed_transactions,
             )?;
-            // Commit the `/evm/world_state` snapshot next to the `SafeStorage`
-            // promote done by `promote_block`: the live root already holds the
-            // block's writes, so this just discards the backup and clears the
-            // in-progress marker (kept adjacent to `promote_block`'s BIP
-            // deletion so "marker present" still implies "BIP present").
+            // Commit the live-root snapshots next to the `SafeStorage` promote
+            // done by `promote_block`: the live roots already hold the block's
+            // writes, so this just discards the backups and clears the
+            // in-progress markers (kept adjacent to `promote_block`'s BIP
+            // deletion so "marker present" still implies "BIP present", and
+            // back-to-back so the markers stay in lockstep).
             snapshot.commit();
+            if tez_world_state_live {
+                Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME)?.commit();
+            }
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
@@ -603,16 +630,20 @@ where
         }
         Ok(BlockComputationResult::RebootNeeded) => {
             // The computation will resume at next reboot, we leave the storage
-            // untouched: dropping `snapshot` keeps the `/__snapshot/frame/0`
-            // backup and the in-progress marker in place for the resume above.
+            // untouched: dropping the snapshots keeps the `/__snapshot/frame/0`
+            // backups and the in-progress markers in place for the resume above.
             drop(snapshot);
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
-            // Restore the live `/evm/world_state` from its `/__snapshot/frame/0`
-            // backup (and clear the marker) next to the `SafeStorage` `/tmp`
-            // revert done by `revert_block` for the remaining roots.
+            // Restore the live roots from their `/__snapshot/frame/0` backups
+            // (and clear the markers) next to the `SafeStorage` `/tmp` revert
+            // done by `revert_block` for the remaining roots.
             snapshot.revert(&mut safe_host)?;
+            if tez_world_state_live {
+                Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME)?
+                    .revert(&mut safe_host)?;
+            }
             revert_block(
                 &mut safe_host,
                 &block_in_progress_provenance,
@@ -689,7 +720,7 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::{concat, RefPath};
+    use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
     use tezos_tezlink::protocol::{Protocol, TARGET_TEZOS_PROTOCOL};
@@ -2542,6 +2573,59 @@ mod tests {
                 Err(SnapshotError::NothingToResume)
             ),
             "the committed block must have cleared the in-progress marker"
+        );
+    }
+
+    #[test]
+    fn produce_clears_tez_snapshot_marker_after_commit() {
+        // With the Michelson runtime enabled, `/tez/world_state` is a live
+        // root snapshotted in lockstep with `/evm/world_state`: a committed
+        // block must clear BOTH in-progress markers so a later
+        // `Snapshot::resume` refuses instead of re-attaching to a discarded
+        // backup.
+        let mut host = MockKernelHost::default();
+        let chain_config = dummy_evm_config_with_tezos_runtime(&mut host);
+        let mut configuration = dummy_configuration();
+
+        let sender = H160::from_str(TEST_ADDR).unwrap();
+        set_balance(&mut host, &sender, U256::from(10000000000000000000u64));
+
+        // A single self-transfer fits in one block (no reboot needed).
+        let tx = create_and_sign_transaction("", 0, 21_000, Some(sender), TEST_SK);
+        store_blueprints::<_, EvmChainConfig>(
+            &mut host,
+            vec![blueprint(vec![wrap_transaction(0, tx)])],
+        );
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(&mut host, &chain_config, &mut configuration, None, None)
+            .expect("Should have produced");
+        assert_eq!(
+            U256::zero(),
+            read_current_number(&host).expect("block 0 should be committed")
+        );
+
+        let mut safe_host = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![
+                OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(TEZ_SAFE_STORAGE_ROOT_PATH),
+            ],
+        };
+        assert!(
+            matches!(
+                Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME),
+                Err(SnapshotError::NothingToResume)
+            ),
+            "the committed block must have cleared the /evm/world_state marker"
+        );
+        assert!(
+            matches!(
+                Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME),
+                Err(SnapshotError::NothingToResume)
+            ),
+            "the committed block must have cleared the /tez/world_state marker"
         );
     }
 

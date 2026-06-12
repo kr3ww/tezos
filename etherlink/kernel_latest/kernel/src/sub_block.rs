@@ -14,9 +14,9 @@ use crate::{
     block_in_progress::BlockInProgress,
     block_storage,
     chains::{
-        ChainConfigTrait, EvmChainConfig, TezlinkBlockConstants, TezosXBlockConstants,
-        TezosXTransaction, TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-        TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+        split_world_states_and_live_roots, ChainConfigTrait, EvmChainConfig,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXTransaction, TransactionTrait,
+        ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
     },
     configuration::{fetch_configuration, fetch_pure_evm_config},
     error::{Error, StorageError},
@@ -43,7 +43,7 @@ use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_execution::context::Context;
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
-use tezos_smart_rollup_host::path::{OwnedPath, Path, RefPath};
+use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -241,23 +241,26 @@ where
     // [SafeStorage] — see [block::produce] for the rationale.
     let http_trace_enabled = crate::storage::is_http_trace_enabled(host);
 
+    // The live roots are accessed live in the instant-confirmation paths too
+    // (the BIP lives on `/evm/world_state` via the KeySpace API, and the
+    // receipts / current block / tez blocks reach the live roots through the
+    // redirect skip), so the live state accumulates directly across the
+    // multi-invocation `handle_run_transaction* -> assemble_block` flow. No
+    // `Snapshot` is needed here: these flows only accumulate and
+    // `assemble_block` promotes the remaining `/tmp` roots. If an invocation
+    // errors mid-way, partial live writes (e.g. the validation effects of an
+    // aborted operation, promoted per-op by `tezos_execution`) stay in the
+    // candidate state only: for receipt-bearing transactions the EVM node
+    // discards that state (its `Current_receipts` read fails), and the
+    // observer divergence fallback covers the remaining cases — the same
+    // failure envelope as the pre-existing live `/evm/world_state`.
+    let (world_states, live_roots) = split_world_states_and_live_roots(
+        &config.storage_root_paths(input_data.block_number),
+    );
     let mut safe_host = SafeStorage {
         host,
-        // `/evm/world_state` is accessed live in the instant-confirmation paths
-        // too (the BIP now lives there via the KeySpace API, and the receipts /
-        // current block reach it live through the redirect skip), so the live
-        // BIP/receipts accumulate directly across the multi-invocation
-        // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
-        // needed here: these paths never revert `/evm/world_state` (a single-tx
-        // execution either finishes or errors fatally) — they only accumulate
-        // and `assemble_block` promotes the remaining `/tmp` roots.
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
-            .map(OwnedPath::from)
-            .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        world_states,
+        live_roots,
     };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
@@ -373,23 +376,16 @@ where
         block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
 
     let mut configuration = fetch_configuration(host);
+    // Same live-root reasoning as in [handle_run_transaction]: live state was
+    // accumulated there, and this entrypoint only finalizes it and promotes
+    // the remaining `/tmp` roots — it never reverts a live root.
+    let (world_states, live_roots) = split_world_states_and_live_roots(
+        &config.storage_root_paths(input_data.block_number),
+    );
     let mut safe_host = SafeStorage {
         host,
-        // `/evm/world_state` is accessed live in the instant-confirmation paths
-        // too (the BIP now lives there via the KeySpace API, and the receipts /
-        // current block reach it live through the redirect skip), so the live
-        // BIP/receipts accumulate directly across the multi-invocation
-        // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
-        // needed here: these paths never revert `/evm/world_state` (a single-tx
-        // execution either finishes or errors fatally) — they only accumulate
-        // and `assemble_block` promotes the remaining `/tmp` roots.
-        world_states: config
-            .storage_root_paths(input_data.block_number)
-            .into_iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
-            .map(OwnedPath::from)
-            .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        world_states,
+        live_roots,
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(&mut safe_host)?
