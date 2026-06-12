@@ -527,3 +527,388 @@ pub fn theorem_a8_ej2_frame_revert(j: &mut EvmJournal, body: &ProgE, fuel: u64) 
         }
     }
 }
+
+
+// ===========================================================================
+// PM1 increment — the ITERATIVE frame stack. Prod's handler runs an
+// explicit frame-stack loop, not a recursion; this is the main remaining
+// SHAPE gap of PM1. `serve_iter` drives the SAME journal with prod's
+// loop shape and carries the same replay capital.
+// ===========================================================================
+
+/// One open frame on the interpreter stack: the continuation to run at
+/// close, the catch flag, the caller-held checkpoint, and the GHOST
+/// entry state (zero-sized at runtime — the proof's capital anchor).
+pub struct Level {
+    pub k: Box<ProgE>,
+    pub catch: bool,
+    pub c: Ckpt,
+    pub entry: Snapshot<Seq<Int>>,
+}
+
+/// Previous checkpoint of the top level (the base for a singleton).
+#[logic]
+pub fn prev_c(s: Seq<Level>, base: Int) -> Int {
+    pearlite! {
+        if s.len() <= 1 { base } else { s[s.len() - 2].c.journal_i@ }
+    }
+}
+
+/// Previous entry state of the top level (the run entry for a singleton).
+#[logic]
+pub fn prev_e(s: Seq<Level>, e0: Seq<Int>) -> Seq<Int> {
+    pearlite! {
+        if s.len() <= 1 { e0 } else { *s[s.len() - 2].entry }
+    }
+}
+
+/// The stack-indexed capital chain, RECURSIVE from the top: each level's
+/// journal segment reverse-replays its entry state into the level below
+/// (down to the run's entry state `e0` at `base`), every step in
+/// bounds. Push/pop are one definitional unfold each.
+#[logic]
+#[variant(s.len())]
+pub fn chain(s: Seq<Level>, j: Seq<EntryK>, base: Int, e0: Seq<Int>) -> bool {
+    pearlite! {
+        if s.len() == 0 {
+            true
+        } else {
+            chain(s.subsequence(0, s.len() - 1), j, base, e0)
+            && base <= prev_c(s, base)
+            && prev_c(s, base) <= s[s.len() - 1].c.journal_i@
+            && undo_i(*s[s.len() - 1].entry, j,
+                      prev_c(s, base), s[s.len() - 1].c.journal_i@)
+               == prev_e(s, e0)
+            && wf_i(*s[s.len() - 1].entry, j,
+                    prev_c(s, base), s[s.len() - 1].c.journal_i@)
+        }
+    }
+}
+
+/// Chain congruence: the chain reads the journal only below the top
+/// checkpoint — appends above it (and truncations down to it) preserve
+/// it. Structural recursion instantiating `lemma_undo_congr` per level.
+#[logic]
+#[variant(s.len())]
+#[requires(0 <= base)]
+#[requires(chain(s, j1, base, e0))]
+#[requires(forall<i: Int>
+           0 <= i && i < (if s.len() > 0 { s[s.len() - 1].c.journal_i@ } else { 0 })
+           ==> j1[i] == j2[i])]
+#[ensures(chain(s, j2, base, e0))]
+pub fn lemma_chain_congr(
+    s: Seq<Level>,
+    j1: Seq<EntryK>,
+    j2: Seq<EntryK>,
+    base: Int,
+    e0: Seq<Int>,
+) {
+    pearlite! {
+        if s.len() == 0 {
+        } else {
+            lemma_chain_congr(s.subsequence(0, s.len() - 1), j1, j2, base, e0);
+            lemma_undo_congr(*s[s.len() - 1].entry, j1, j2,
+                             prev_c(s, base), s[s.len() - 1].c.journal_i@)
+        }
+    }
+}
+
+/// **PM1 shape lift** — the replay capital carried by prod's EXECUTION
+/// SHAPE: an iterative interpreter loop over an explicit frame stack
+/// (push on `Frame`, pop on `Done`/`Fail`, fuel exhaustion unwinds
+/// every open frame by revert — the OOG cascade). Same contract as the
+/// recursive `serve_e`. Guards propagate as `Fail` (an early `Rev`
+/// return would skip the unwind and leave the state unrestored).
+#[check(terminates)]
+#[requires(inv_e(*j))]
+#[requires(j.depth@ + fuel@ <= u64::MAX@)]
+#[ensures(inv_e(^j))]
+#[ensures((^j).state@.len() == j.state@.len())]
+#[ensures((^j).depth == j.depth)]
+#[ensures((^j).journal@.len() >= j.journal@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < j.journal@.len()
+          ==> (^j).journal@[i] == j.journal@[i])]
+#[ensures(undo_i(ints((^j).state@), (^j).journal@, j.journal@.len(), (^j).journal@.len())
+          == ints(j.state@))]
+#[ensures(wf_i(ints((^j).state@), (^j).journal@, j.journal@.len(), (^j).journal@.len()))]
+pub fn serve_iter(j: &mut EvmJournal, p0: Box<ProgE>, fuel: u64) -> OutE {
+    let n0 = snapshot!(j.journal@.len());
+    let e0 = snapshot!(ints(j.state@));
+    let j0 = snapshot!(j.journal@);
+    let d0 = snapshot!(j.depth@);
+    proof_assert!(lemma_ints_get(j.state@); true);
+    let mut cur: Box<ProgE> = p0;
+    let mut stack: Vec<Level> = Vec::new();
+    let mut steps: u64 = fuel;
+    #[variant(steps@)]
+    #[invariant(inv_e(*j))]
+    #[invariant(j.state@.len() == e0.len())]
+    #[invariant(j.depth@ == *d0 + stack@.len())]
+    #[invariant(j.depth@ + steps@ <= u64::MAX@)]
+    #[invariant(j.journal@.len() >= *n0)]
+    #[invariant(forall<i: Int> 0 <= i && i < *n0 ==> j.journal@[i] == j0[i])]
+    #[invariant(chain(stack@, j.journal@, *n0, *e0))]
+    #[invariant(stack@.len() > 0
+                ==> *n0 <= stack@[stack@.len() - 1].c.journal_i@
+                    && stack@[stack@.len() - 1].c.journal_i@ <= j.journal@.len()
+                    && undo_i(ints(j.state@), j.journal@,
+                              stack@[stack@.len() - 1].c.journal_i@, j.journal@.len())
+                       == *stack@[stack@.len() - 1].entry
+                    && wf_i(ints(j.state@), j.journal@,
+                            stack@[stack@.len() - 1].c.journal_i@, j.journal@.len()))]
+    #[invariant(stack@.len() == 0
+                ==> undo_i(ints(j.state@), j.journal@, *n0, j.journal@.len()) == *e0
+                    && wf_i(ints(j.state@), j.journal@, *n0, j.journal@.len()))]
+    while steps > 0 {
+        steps = steps - 1;
+        let st_pre = snapshot!(stack@);
+        let next: Box<ProgE> = match *cur {
+            ProgE::Done => match stack.pop() {
+                None => return OutE::Ok,
+                Some(level) => {
+                    let Level { k, catch: _, c, entry } = level;
+                    let ci = snapshot!(c.journal_i@);
+                    let le = snapshot!(*entry);
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    let _ = c;
+                    proof_assert!(stack@.ext_eq(
+                        st_pre.subsequence(0, st_pre.len() - 1)));
+                    proof_assert!(prev_c(*st_pre, *n0) == *pc
+                                  && prev_e(*st_pre, *e0)
+                                     == (if stack@.len() > 0
+                                         { *stack@[stack@.len() - 1].entry }
+                                         else { *e0 })
+                                  && *pc <= *ci);
+                    // prod frame close, success: entries stay (I-14);
+                    // the closed segment composes into the one below.
+                    j.checkpoint_commit();
+                    proof_assert!(undo_i(ints(j.state@), j.journal@, *ci,
+                                         j.journal@.len()) == *le);
+                    let _h1 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *ci,
+                        j.journal@.len()));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    k
+                }
+            },
+            ProgE::Fail => match stack.pop() {
+                None => return OutE::Rev,
+                Some(level) => {
+                    let Level { k, catch, c, entry } = level;
+                    let ci = snapshot!(c.journal_i@);
+                    let le = snapshot!(*entry);
+                    let jpre = snapshot!(j.journal@);
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    // prod frame close, failure: drain-rev-undo; the
+                    // top segment's capital IS the restoration.
+                    proof_assert!(stack@.ext_eq(
+                        st_pre.subsequence(0, st_pre.len() - 1)));
+                    proof_assert!(prev_c(*st_pre, *n0) == *pc
+                                  && prev_e(*st_pre, *e0)
+                                     == (if stack@.len() > 0
+                                         { *stack@[stack@.len() - 1].entry }
+                                         else { *e0 })
+                                  && *pc <= *ci);
+                    j.checkpoint_revert(c);
+                    proof_assert!(ints(j.state@) == *le);
+                    proof_assert!(j.journal@.len() == *ci);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0));
+                    proof_assert!(undo_i(*le, *jpre, *pc, *ci)
+                                  == (if stack@.len() > 0
+                                      { *stack@[stack@.len() - 1].entry }
+                                      else { *e0 }));
+                    let _h2 = snapshot!(lemma_undo_congr(*le, *jpre, j.journal@,
+                                                   *pc, *ci));
+                    proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    if catch { k } else { Box::new(ProgE::Fail) }
+                }
+            },
+            ProgE::Write(slot, v, k) => {
+                if slot >= state_len(j) {
+                    Box::new(ProgE::Fail) // guard: propagate as failure
+                } else {
+                    let jpre = snapshot!(j.journal@);
+                    let spre = snapshot!(ints(j.state@));
+                    let lpre = snapshot!(j.journal@.len());
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    j.write(slot, v);
+                    proof_assert!(undo_i(ints(j.state@), j.journal@, *lpre,
+                                         j.journal@.len()) == *spre);
+                    let _h4 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *lpre,
+                        j.journal@.len()));
+                    let _h5 = snapshot!(lemma_undo_congr(*spre, *jpre, j.journal@,
+                                                   *pc, *lpre));
+                    proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    k
+                }
+            }
+            ProgE::Transfer(from, to, amt, k) => {
+                if from >= state_len(j) || to >= state_len(j) || from == to {
+                    Box::new(ProgE::Fail)
+                } else if state_get(j, from) < amt {
+                    Box::new(ProgE::Fail) // prod: balance check refuses
+                } else if u64::MAX - state_get(j, to) < amt {
+                    Box::new(ProgE::Fail) // supply-bound guard
+                } else {
+                    let jpre = snapshot!(j.journal@);
+                    let spre = snapshot!(ints(j.state@));
+                    let lpre = snapshot!(j.journal@.len());
+                    let pc = snapshot!(if stack@.len() > 0
+                        { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                    j.transfer(from, to, amt);
+                    proof_assert!(undo_i(ints(j.state@), j.journal@, *lpre,
+                                         j.journal@.len()) == *spre);
+                    let _h7 = snapshot!(lemma_undo_split(ints(j.state@), j.journal@, *pc, *lpre,
+                        j.journal@.len()));
+                    let _h8 = snapshot!(lemma_undo_congr(*spre, *jpre, j.journal@,
+                                                   *pc, *lpre));
+                    proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                    proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                                  ==> j.journal@[i] == j0[i]);
+                    k
+                }
+            }
+            ProgE::Frame(body, catch, k) => {
+                let st0 = snapshot!(stack@);
+                let entry = snapshot!(ints(j.state@));
+                let pc0 = snapshot!(if stack@.len() > 0
+                    { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                let pe0 = snapshot!(if stack@.len() > 0
+                    { *stack@[stack@.len() - 1].entry } else { *e0 });
+                // prod frame open (EVM half): indices + depth only.
+                let c = j.checkpoint();
+                stack.push(Level { k, catch, c, entry });
+                // the old top segment becomes the new top link.
+                proof_assert!(stack@.subsequence(0, stack@.len() - 1).ext_eq(*st0));
+                proof_assert!(stack@.subsequence(0, stack@.len() - 1) == *st0);
+                proof_assert!(stack@[stack@.len() - 1].c.journal_i@
+                              == j.journal@.len());
+                proof_assert!(*stack@[stack@.len() - 1].entry == ints(j.state@));
+                proof_assert!(prev_c(stack@, *n0) == *pc0);
+                proof_assert!(prev_e(stack@, *e0) == *pe0);
+                proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                              ==> j.journal@[i] == j0[i]);
+                body
+            }
+        };
+        cur = next;
+    }
+    // Fuel exhausted: unwind every open frame by revert — the OOG
+    // cascade (prod: the deepest error propagates as reverts).
+    #[variant(stack@.len())]
+    #[invariant(inv_e(*j))]
+    #[invariant(j.state@.len() == e0.len())]
+    #[invariant(j.depth@ == *d0 + stack@.len())]
+    #[invariant(j.journal@.len() >= *n0)]
+    #[invariant(forall<i: Int> 0 <= i && i < *n0 ==> j.journal@[i] == j0[i])]
+    #[invariant(chain(stack@, j.journal@, *n0, *e0))]
+    #[invariant(stack@.len() > 0
+                ==> *n0 <= stack@[stack@.len() - 1].c.journal_i@
+                    && stack@[stack@.len() - 1].c.journal_i@ <= j.journal@.len()
+                    && undo_i(ints(j.state@), j.journal@,
+                              stack@[stack@.len() - 1].c.journal_i@, j.journal@.len())
+                       == *stack@[stack@.len() - 1].entry
+                    && wf_i(ints(j.state@), j.journal@,
+                            stack@[stack@.len() - 1].c.journal_i@, j.journal@.len()))]
+    #[invariant(stack@.len() == 0
+                ==> undo_i(ints(j.state@), j.journal@, *n0, j.journal@.len()) == *e0
+                    && wf_i(ints(j.state@), j.journal@, *n0, j.journal@.len()))]
+    while stack.len() > 0 {
+        let st_pre = snapshot!(stack@);
+        match stack.pop() {
+            None => return OutE::Rev, // unreachable
+            Some(level) => {
+                let Level { k: _, catch: _, c, entry } = level;
+                let ci = snapshot!(c.journal_i@);
+                let le = snapshot!(*entry);
+                let jpre = snapshot!(j.journal@);
+                let pc = snapshot!(if stack@.len() > 0
+                    { stack@[stack@.len() - 1].c.journal_i@ } else { *n0 });
+                proof_assert!(stack@.ext_eq(
+                    st_pre.subsequence(0, st_pre.len() - 1)));
+                proof_assert!(prev_c(*st_pre, *n0) == *pc
+                              && prev_e(*st_pre, *e0)
+                                 == (if stack@.len() > 0
+                                     { *stack@[stack@.len() - 1].entry }
+                                     else { *e0 })
+                              && *pc <= *ci);
+                j.checkpoint_revert(c);
+                proof_assert!(ints(j.state@) == *le);
+                proof_assert!(j.journal@.len() == *ci);
+                proof_assert!(chain(stack@, *jpre, *n0, *e0));
+                proof_assert!(undo_i(*le, *jpre, *pc, *ci)
+                              == (if stack@.len() > 0
+                                  { *stack@[stack@.len() - 1].entry }
+                                  else { *e0 }));
+                let _h10 = snapshot!(lemma_undo_congr(*le, *jpre, j.journal@,
+                                               *pc, *ci));
+                proof_assert!(lemma_chain_congr(stack@, *jpre, j.journal@, *n0, *e0);
+                                  true);
+                    proof_assert!(chain(stack@, *jpre, *n0, *e0)
+                                  ==> chain(stack@, j.journal@, *n0, *e0));
+                proof_assert!(chain(stack@, j.journal@, *n0, *e0));
+                proof_assert!(forall<i: Int> 0 <= i && i < *n0
+                              ==> j.journal@[i] == j0[i]);
+            }
+        }
+    }
+    OutE::Rev
+}
+
+/// **A8*-EJ2 on prod's ITERATIVE shape** — same statement as
+/// `theorem_a8_ej2_frame_revert`, with the dispatch driven by the
+/// explicit frame-stack loop instead of recursion.
+#[check(terminates)]
+#[requires(inv_e(*j))]
+#[requires(j.depth@ + fuel@ + 1 <= u64::MAX@)]
+#[ensures(inv_e(^j))]
+#[ensures(match result {
+    OutE::Rev =>
+        (^j).state@ == j.state@
+        && (^j).journal@.len() == j.journal@.len()
+        && (forall<i: Int> 0 <= i && i < j.journal@.len()
+            ==> (^j).journal@[i] == j.journal@[i]),
+    OutE::Ok => true,
+})]
+#[ensures((^j).depth == j.depth)]
+pub fn theorem_a8_iter_frame_revert(j: &mut EvmJournal, body: Box<ProgE>, fuel: u64) -> OutE {
+    let s0 = snapshot!(j.state@);
+    let n0 = snapshot!(j.journal@.len());
+    let c = j.checkpoint();
+    let r = serve_iter(j, body, fuel);
+    match r {
+        OutE::Ok => {
+            j.checkpoint_commit();
+            OutE::Ok
+        }
+        OutE::Rev => {
+            j.checkpoint_revert(c);
+            proof_assert!(ints(j.state@) == ints(*s0));
+            proof_assert!(lemma_ints_get(j.state@); true);
+            proof_assert!(lemma_ints_get(*s0); true);
+            proof_assert!(j.state@.ext_eq(*s0));
+            OutE::Rev
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # nac-creusot-evmj-spike — findings
 
-**Status: Proved (15 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
+**Status: Proved (19 files) ✔ — no admits, no `#[trusted]`. A8\*'s EVM
 half machine-checked on a statement-faithful recopy of revm's ACTUAL
 replay-undo mechanism (revm-context 15.0.0, the version pinned by the
 kernel's Cargo.lock), with BOTH undo shapes:
@@ -45,6 +45,43 @@ in the snapshot model it needed the drain-rule invariant (I-2).
   commit-keeps-entries), `lemma_undo_congr` (`undo_range` reads only its
   range — a child's argument survives the parent's later appends),
   `lemma_unwrite` (write-then-restore is the identity).
+
+## PM1 shape lift — the iterative frame stack (2026-06-12, later)
+
+`serve_iter` + `theorem_a8_iter_frame_revert` (Proved, 19 ✔): the SAME
+restoration guarantee, carried by prod's EXECUTION SHAPE — an iterative
+interpreter loop over an explicit frame stack (push on `Frame`, pop on
+`Done`/`Fail`, fuel exhaustion unwinds every open frame by revert: the
+OOG cascade). The proof's core is the **stack-indexed capital chain**:
+a RECURSIVE predicate over the stack (each level's journal segment
+reverse-replays its ghost entry state into the level below, every step
+in bounds), with ghost `Snapshot<Seq<Int>>` anchors per level.
+
+Design rules that made it work (now validated):
+- chain recursive from the top — push/pop are one definitional unfold;
+- guards propagate as `cur = Fail`, never early-return (an early `Rev`
+  would skip the unwind and leave state unrestored);
+- depth invariant `depth == d0 + stack.len()` + `depth + steps ≤ MAX`
+  feeds `checkpoint`'s precondition.
+
+Solver lessons (hard-won, 5 iterations):
+- **The `proof_assert!(lemma(..); true)` hop pattern only works when
+  every spec variable appears in the lemma's CONCLUSION** (goal-driven
+  instantiation). A hypothesis-only parameter (the congruence `bound`)
+  makes the spec axiom uninstantiable — the call leaves NO trace in the
+  VC (and `let _ = snapshot!(lemma(..))` bindings are pruned as dead
+  ghost code). Fix: eliminate hypothesis-only parameters from lemma
+  signatures (express the bound from the structure, e.g. the stack's
+  top checkpoint), and assert the lemma's content as a FULLY
+  INSTANTIATED IMPLICATION (`chain(s, j1, ..) ==> chain(s, j2, ..)`)
+  right after the call.
+- Assert the EXACT invariant form as the last hop of every arm (in the
+  freshest borrow's terms) — invariant re-establishment across borrow
+  resolutions otherwise loses the facts.
+- snoc/pop bridges: assert `stack == st_pre.subsequence(0, len-1)` +
+  `prev_c/prev_e(st_pre) == <current-top expressions>` explicitly after
+  every pop; the solver does not chain subsequence-get through `Level`
+  structs alone.
 
 ## PEJ — protocol-fidelity ledger
 
