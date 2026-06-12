@@ -1,4 +1,17 @@
-# Proving session — prepared targets (refreshed 2026-06-12, post re-grounding)
+# Proving session — prepared targets (refreshed 2026-06-13)
+
+State: 16 spikes, ~310 proof files, zero ✘. Burn-down: 26 closed /
+3 open / 7 standing. The three remaining OPEN residues:
+1. **PM1 op semantics + A13 interpreter half** (converging) — model
+   what revm/MIR DO between frame events; the heavyweight chantier.
+   MIR-side shape lift (the Michelson interpreter's loop) is the
+   tractable first slice.
+2. **GAS-2 GET/view tier** — extend the accept spike to the view path
+   + nested `start_milligas(remaining)` (`lib.rs:1143`); same protocol
+   shape, half-day grade.
+Agent-driven spikes WORK (accept 7✔ + rcptbuild 13✔ both green with
+the encoding-rules prompt): use the same recipe (own crate, no
+commits, full lessons injected).
 
 **Pin status**: re-grounded on master `92c762837e` (+180 commits,
 2026-06-12) — every machine-checked claim HOLDS; `michelson_journal.rs`
