@@ -3995,6 +3995,28 @@ let octez_riscv_nds_disk =
         octez_riscv_durable_storage_on_disk_api;
       ]
 
+(* On-disk NDS backend for [octez_smart_rollup_wasm_dual_state].
+   Unlike the in-memory variant, this is *not* a full instantiation of
+   the dual-state functor: it only adapts the on-disk RISC-V NDS
+   ([octez_riscv_nds_disk]) to the [NDS_BACKEND] interface.  The Irmin
+   durable half is supplied by the consumer (the protocol's
+   [Wasm_2_0_0_proof_format]), so this library has no Irmin dependency
+   and re-implements no Irmin backend.  Kept separate so the rocksdb
+   NDS FFI is linked only by binaries that exercise on-disk NDS
+   activation. *)
+let _octez_smart_rollup_nds_on_disk =
+  octez_l2_lib
+    "smart-rollup-nds-on-disk"
+    ~internal_name:"tezos_smart_rollup_nds_on_disk"
+    ~path:"src/lib_smart_rollup_nds_on_disk"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_smart_rollup_wasm_dual_state;
+        octez_riscv_nds_common;
+        octez_riscv_nds_disk;
+      ]
+
 let _octez_riscv_nds_test =
   tezt
     ["test_nds_pbt"; "helpers"; "model"]
