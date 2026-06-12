@@ -53,6 +53,25 @@ module type NDS_BACKEND = sig
 
   (** Mints the empty NDS handle installed at the activation boundary. *)
   val make_empty_nds : unit -> Octez_riscv_nds_common.Nds.t
+
+  (** [persist_registry nds] persists the live [Normal]-mode registry
+      carried by [nds] to its backing store (if the backend has one)
+      and returns the bytes the encoder writes to the [/pvm/nds_hash]
+      marker.
+
+      The returned bytes must be a stable handle from which the
+      registry is recoverable, and must equal the registry's content
+      hash (so the [Dual] proof's [stop_state] and the
+      [empty_registry_hash] activation marker keep agreeing with what
+      the encoder stamps):
+
+      - in-memory backends have no persistent store, so this is just
+        the content hash ({!Octez_riscv_nds_common.Nds.registry_hash});
+      - on-disk backends commit the registry to their repository and
+        return the commit id — which, for the on-disk durable, equals
+        the content hash — so that the marker doubles as the checkout
+        key a restart needs to reconstruct the registry. *)
+  val persist_registry : Octez_riscv_nds_common.Nds.t -> bytes
 end
 
 (** [Make (Irmin) (Backend)] specialises the dual-state WASM PVM to a
