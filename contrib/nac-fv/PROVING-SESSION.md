@@ -52,7 +52,7 @@ state per level), proving the SAME `theorem_a8_ej2_frame_revert`.
 - Fallback: bound the stack depth structurally (prod's 1024 cap) if the
   unbounded chain fights.
 
-## 2. evmj flag-only entries (~½ day)
+## 2. evmj flag-only entries — DONE 2026-06-12 (21 ✔)
 
 Extend `EntryK` with the metadata entries (AccountWarmed/Touched/
 Created flags, NonceBump's `saturating_sub`) — each has a trivial undo;
@@ -61,14 +61,14 @@ closes. Mostly contract work; the spurious-dragon PRECOMPILE3 special
 case in AccountTouched's revert needs a ledger note (state-dependent
 skip).
 
-## 3. Disjointness review (A8\* final residue, review not proof)
+## 3. Disjointness review — DONE 2026-06-12 (§7 A8* row, every claim file:line)
 
 One sitting with master: the michelson durable subtree (`/tez/…`),
 revm's `EvmState`, and the layered side queues never alias. Each write
 site listed with its path/keyspace; lands as a § 7 row update with
 file:line, NOT a spike.
 
-## 4. Self-transfer re-admission (evmj, ~1h)
+## 4. Self-transfer — ADJUDICATED 2026-06-12: prod-faithful exclusion (transfer_loaded short-circuits, inner.rs:438-445)
 
 Drop the `from != to` requires on `transfer` (the undo algebra already
 handles it — nested-set semantics); check prod's transfer call sites
