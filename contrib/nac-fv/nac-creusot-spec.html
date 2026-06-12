@@ -755,7 +755,11 @@ audit (2026-06-10) — verdict and adopted backlog</a></li>
 <li><a href="#verification-plan" id="toc-verification-plan">6.
 Verification plan</a></li>
 <li><a href="#assumptions-trust-base" id="toc-assumptions-trust-base">7.
-Assumptions / trust base</a></li>
+Assumptions / trust base</a>
+<ul>
+<li><a href="#residue-board" id="toc-residue-board">Residue
+burn-down</a></li>
+</ul></li>
 <li><a href="#open-questions" id="toc-open-questions">8. Open
 questions</a></li>
 </ul>
@@ -4346,6 +4350,141 @@ model-level proof, same trust class as the Michelson twin. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [decision]: residue burn-down
+board adopted — progress is now visible between badge flips.</strong>
+User pain: 17 merged PRs in a day and the headline still reads 22/34 —
+the day’s advancement (ATOM-1’s residue list shrinking from 5+ items to
+2) was invisible. Fix: a <strong>residue burn-down table</strong> (§ 7,
+anchor <code>#residue-board</code>): each Partial property’s named
+residues, closing one is a dated append-only row, and the hero now shows
+<strong>open/closed residue counts</strong> next to the property score.
+The property count stays the honesty headline; the residue count is the
+distance-travelled meter. KB rule 32 records the maintenance duty (close
+a residue ⟹ table row + Log entry, same session). <em>Current truth: the
+<a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<h3 id="residue-board">Residue burn-down</h3>
+<p>The honest unit of progress between badge flips: each Partial
+property carries named <strong>residues</strong> (what still stands
+between its proofs and its full normative statement). Closing one is a
+dated, Log-anchored event — closed rows are
+<strong>append-only</strong>, so this table IS the campaign’s burn-down.
+The headline metric counts properties; this counts distance.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Property</th>
+<th>Residue</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>dispatch-loop lift on the real journal (S2-full twin)</td>
+<td><strong>closed 2026-06-12</strong>
+(<code>theorem_atom1_twin_catch_restores</code>)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>prod’s two-layer call discipline (PM-S2F.2)</td>
+<td><strong>closed 2026-06-12</strong> (<code>CracProd</code> arm)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>independence (c): outcome</td>
+<td><strong>closed 2026-06-12</strong> (ATOM-5)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>independence (c): durable effects</td>
+<td><strong>closed 2026-06-12</strong> (ATOM-6)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>independence (c): receipt counts</td>
+<td><strong>closed 2026-06-12</strong> (ATOM-7)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>independence (c): receipt seq values (up to offset)</td>
+<td><strong>closed 2026-06-12</strong> (ATOM-8 — clause closed)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: prod replay-undo vs the snapshot reference model</td>
+<td><strong>closed 2026-06-12</strong> (evmj spike, real mechanism
+recopied)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: BalanceTransfer inverse-arith undo (no-overflow)</td>
+<td><strong>closed 2026-06-12</strong> (evmj v2, <code>wf_i</code>)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: flag entries (Warm/NonceBump)</td>
+<td><strong>closed 2026-06-12</strong> (evmj, four undo shapes)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: three-half glue composition order</td>
+<td><strong>closed 2026-06-12</strong> (glue spike)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: glue deferred-error path</td>
+<td><strong>closed 2026-06-12</strong> (A15, audit)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: state-space disjointness</td>
+<td><strong>closed 2026-06-12</strong> (review, file:line)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>PM1: execution shape (iterative frame stack)</td>
+<td><strong>closed 2026-06-12</strong> (<code>serve_iter</code>)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A8*: recopy faithfulness (twin + evmj)</td>
+<td>open — irreducible for model-level proofs; periodic re-audit vs
+master</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>PM1: interpreters’ op semantics (revm/MIR)</td>
+<td>open — heavy; MIR-side shape lift is the next tractable slice</td>
+</tr>
+<tr>
+<td>NAC-ATOM-2</td>
+<td>A13: MIR <code>FAILWITH</code> reaches the group frame’s revert
+pair</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td>system-level balance sum (Tier 3 multi-account model)</td>
+<td>open</td>
+</tr>
+<tr>
+<td>NAC-CLASS / NAC-ATOM-4</td>
+<td>all-<code>serve</code>-paths coverage re-verified on master
+(I-12)</td>
+<td>open — review-gated</td>
+</tr>
+</tbody>
+</table>
+<p><em>(Backfill rule: rows for the remaining Partial properties are
+added as their residues get worked; ATOM-1’s history is
+complete.)</em></p>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -5250,6 +5389,24 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   function chip(s, k) {
     return '<span class="nd-chip"><span class="dot" style="background:' + STATUS_COLOR[s] + '"></span>' + k + " " + STATUS_LABEL[s].toLowerCase() + "</span>";
   }
+  // Residue burn-down: the progress meter BETWEEN badge flips. Counts the
+  // rows of the §7 residue board (anchor #residue-board, append-only).
+  function residueChip() {
+    var h = document.getElementById("residue-board");
+    if (!h) return "";
+    var t = h.nextElementSibling;
+    while (t && t.tagName !== "TABLE") t = t.nextElementSibling;
+    if (!t) return "";
+    var open = 0, closed = 0;
+    Array.prototype.forEach.call(t.querySelectorAll("tbody tr"), function (tr) {
+      var cell = tr.cells[tr.cells.length - 1];
+      if (!cell) return;
+      if (/^closed/i.test(cell.textContent.trim())) closed++; else open++;
+    });
+    if (!open && !closed) return "";
+    return '<span class="nd-chip" title="Residues: what still stands between each Partial property and its full statement. Closing one is a dated, append-only event — see the board in the Assumptions tab.">⏳ ' +
+      open + ' residues open · ✓ ' + closed + ' closed</span>';
+  }
   var GOAL_HTML = CFG.goalHTML ||
     'Goal: prove that <strong>NAC</strong> is atomic, value-safe and DoS-resistant. ' +
     '<small>We refine the goal top-down — guarantees → properties → machine-checked proofs.</small>';
@@ -5264,7 +5421,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
           '<small>' + SCORE_NOTE + '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
