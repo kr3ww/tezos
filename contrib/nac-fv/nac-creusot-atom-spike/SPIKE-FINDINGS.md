@@ -1,6 +1,6 @@
 # nac-creusot-atom-spike — findings
 
-**Status: Proved (46 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7 ((c): outcome, durable state and receipt-count independence), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
+**Status: Proved (52 files) ✔ — no admits, no `#[trusted]`. M3 probe complete (all four ATOM theorems, lite) + S2-full DONE (`theorem_atom1_twin_catch_restores`, both call disciplines) + ATOM-5/6/7/8 — ATOM-1's independence clause (c) FULLY discharged at the model level: outcome, durable state, receipt counts and receipt seq-values-up-to-offset are pure functions of (program, fuel), on a verbatim-transplanted, statement-faithful model recopy of `michelson_journal.rs` (current master), under A1 + A14 + PJ1-PJ11.**
 
 Audited 2026-06-12 (twin-chain fidelity audit): transplant byte-identical;
 recopy statement-faithful vs current master (drift zero since snapshot);
@@ -220,6 +220,46 @@ two runs by each world's starting `next_receipt_seq` (a constant
 offset) — the content/offset statement needs a `Seq<Int>`-valued offsets
 spec with base threading (M3b final step). Audit-trail fields
 (backtracked/failed) intentionally differ — they record the failure.
+
+## ATOM-8 — receipt-content independence up to offset, (c) closed (2026-06-12, later)
+
+`theorem_atom8_receipt_offset_independent` (Proved, 52 ✔): under seq
+headroom, the i-th NEW pending receipt of two runs of the same program
+carries the same seq RELATIVE to each world's starting
+`next_receipt_seq` — `seq − start` is a pure function of
+(program, fuel, i). Exact machine-checked form of "pending suffixes
+equal up to a constant per-world offset". With ATOM-5/6/7 this CLOSES
+ATOM-1's independence clause (c) at the model level: after a caught CRAC
+failure, the caller's subsequent durable effects and receipts differ
+from the never-ran world only by the failed frame's seq consumption.
+
+Spec shape: `aoff(p, fuel, start) -> Seq<Int>` — ABSOLUTE seq values
+(base threaded through the recursion by `pure_emits`), so `serve_t`'s
+content ensures needs no shift lemma in its own induction; the shift
+(`aoff(p,f,b)[i] == b + aoff(p,f,0)[i]`) only bridges the two runs in
+the final theorem.
+
+Solver lessons (a 5-iteration debugging session — each general):
+- A logic lemma's contract is exported as axioms ONLY into modules that
+  REFERENCE it: `lemma_singleton_ix` existed and proved, but the shift
+  lemma's task had no singleton axioms until the lemma was CALLED in its
+  body. Check the `-X` task dump for which axiom families are present.
+- Deep case-splits on a recursive function's RESULT (`pure_outcome
+  body`) do not happen spontaneously inside big contexts — materialize
+  them: match on the function result in lemma BODIES; match-formed
+  `proof_assert!` in program arms (the definitional unfolding per case
+  becomes a hypothesis).
+- A hop assert that is only true under an ensures' premise must CARRY
+  THE GUARD (`HR ==> …`): unguarded hops are unconditionally false and
+  undischargeable — the failure mode looks identical to a search
+  timeout.
+- Provide concat indexing in SUBTRACTION form too
+  (`s[i] == b[i − a.len()]` for `i ≥ a.len()`): solvers do not
+  synthesize the `i = a.len() + j` witness.
+- `why3find prove -X` prints the failing TASK (goal + hypotheses) — the
+  fastest diagnosis loop; the standalone run needs
+  `~/.local/share/creusot/bin` in PATH or cvc4/cvc5 silently drop out
+  and phantom failures appear (the cargo run is the ground truth).
 
 ## S2-full step 2 — twin-driven dispatch loop (2026-06-12)
 

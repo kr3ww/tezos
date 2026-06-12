@@ -681,6 +681,10 @@ pub fn byte_vec(x: u64) -> Vec<u8> {
 #[ensures(w.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@
           ==> (^w).mj.pending@.len()
               == w.mj.pending@.len() + pure_pending(p, fuel@))]
+#[ensures(w.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@
+          ==> forall<i: Int> 0 <= i && i < pure_pending(p, fuel@)
+              ==> (^w).mj.pending@[w.mj.pending@.len() + i].seq@
+                  == aoff(p, fuel@, w.mj.next_receipt_seq@)[i])]
 pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable
@@ -699,15 +703,27 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             // (checked_add().expect() = block abort). Unreachable in
             // practice (2^64 receipts/block, A4).
             proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
+            proof_assert!(lemma_aoff_len(k, fuel@ - 1, w.mj.next_receipt_seq@ + 1); true);
+            let n0 = snapshot!(w.mj.next_receipt_seq@);
+            let l0 = snapshot!(w.mj.pending@.len());
             if w.mj.next_receipt_seq == u64::MAX {
                 return Outcome::Reverted;
             }
             w.mj.push_pending_crac_receipt();
-            serve_t(w, k, root, fuel - 1)
+            let r = serve_t(w, k, root, fuel - 1);
+            proof_assert!(lemma_singleton_ix(*n0); true);
+            proof_assert!(lemma_concat_ix(Seq::singleton(*n0),
+                                          aoff(k, fuel@ - 1, *n0 + 1)); true);
+            r
         }
         ProgT::CracProd(body, catch, k) => {
+            let n0 = snapshot!(w.mj.next_receipt_seq@);
             proof_assert!(lemma_emits_nonneg(body, fuel@ - 1); true);
             proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
+            proof_assert!(lemma_aoff_len(body, fuel@ - 1, w.mj.next_receipt_seq@); true);
+            proof_assert!(lemma_aoff_len(
+                k, fuel@ - 1,
+                w.mj.next_receipt_seq@ + pure_emits(body, fuel@ - 1)); true);
             let s0 = snapshot!(w.mj.snapshots@);
             let h0 = snapshot!(w.host.snaps@);
             let p0 = snapshot!(w.mj.pending@);
@@ -716,6 +732,27 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             w.mj.push_external_checkpoint();
             // CALLEE layer: the A7 snapshot, callee-side
             let idx = w.mj.checkpoint(&mut w.host, root);
+            proof_assert!(match pure_outcome(body, fuel@ - 1) {
+                Outcome::Applied =>
+                    pure_emits(p, fuel@)
+                        == pure_emits(body, fuel@ - 1) + pure_emits(k, fuel@ - 1)
+                    && pure_pending(p, fuel@)
+                        == pure_pending(body, fuel@ - 1) + pure_pending(k, fuel@ - 1)
+                    && aoff(p, fuel@, *n0)
+                        == aoff(body, fuel@ - 1, *n0)
+                            .concat(aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))),
+                Outcome::Reverted =>
+                    pure_emits(p, fuel@)
+                        == pure_emits(body, fuel@ - 1)
+                            + if *catch { pure_emits(k, fuel@ - 1) } else { 0 }
+                    && pure_pending(p, fuel@)
+                        == if *catch { pure_pending(k, fuel@ - 1) } else { 0 }
+                    && aoff(p, fuel@, *n0)
+                        == if *catch {
+                            aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))
+                        } else { Seq::empty() },
+                Outcome::Aborted => true,
+            });
             proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
                           .snapshot_watermark@ == s0.len());
             proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
@@ -742,7 +779,41 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
                                   ==> w.mj.pending@[i] == p0[i]);
                     proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
                                   ==> w.mj.failed@[i] == f0[i]);
-                    serve_t(w, k, root, fuel - 1)
+                    // hop A (headroom-guarded): the body's suffix, in the
+                    // post-commit state — body content-IH + commit equality.
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(body, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(body, fuel@ - 1, *n0)[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> w.mj.pending@.len()
+                            == p0.len() + pure_pending(body, fuel@ - 1)
+                            && w.mj.next_receipt_seq@
+                                == *n0 + pure_emits(body, fuel@ - 1));
+                    let r2 = serve_t(w, k, root, fuel - 1);
+                    proof_assert!(lemma_concat_ix(
+                        aoff(body, fuel@ - 1, *n0),
+                        aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))); true);
+                    // hops A'/B/C (headroom-guarded): body suffix lifted
+                    // through k's prefix preservation; k suffix re-based;
+                    // combination through the concat instances.
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(body, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(body, fuel@ - 1, *n0)[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(k, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + pure_pending(body, fuel@ - 1) + i].seq@
+                                == aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(p, fuel@)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(p, fuel@, *n0)[i]);
+                    r2
                 }
                 Outcome::Reverted => {
                     proof_assert!(w.mj.snapshots@[s0.len()].from == root);
@@ -771,8 +842,13 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             }
         }
         ProgT::Crac(body, catch, k) => {
+            let n0 = snapshot!(w.mj.next_receipt_seq@);
             proof_assert!(lemma_emits_nonneg(body, fuel@ - 1); true);
             proof_assert!(lemma_emits_nonneg(k, fuel@ - 1); true);
+            proof_assert!(lemma_aoff_len(body, fuel@ - 1, w.mj.next_receipt_seq@); true);
+            proof_assert!(lemma_aoff_len(
+                k, fuel@ - 1,
+                w.mj.next_receipt_seq@ + pure_emits(body, fuel@ - 1)); true);
             let s0 = snapshot!(w.mj.snapshots@);
             let h0 = snapshot!(w.host.snaps@);
             let p0 = snapshot!(w.mj.pending@);
@@ -780,6 +856,27 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
             // prod frame protocol (US-1/J-COMPOSE pattern):
             w.mj.push_external_checkpoint();
             let _slot = w.mj.checkpoint(&mut w.host, root);
+            proof_assert!(match pure_outcome(body, fuel@ - 1) {
+                Outcome::Applied =>
+                    pure_emits(p, fuel@)
+                        == pure_emits(body, fuel@ - 1) + pure_emits(k, fuel@ - 1)
+                    && pure_pending(p, fuel@)
+                        == pure_pending(body, fuel@ - 1) + pure_pending(k, fuel@ - 1)
+                    && aoff(p, fuel@, *n0)
+                        == aoff(body, fuel@ - 1, *n0)
+                            .concat(aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))),
+                Outcome::Reverted =>
+                    pure_emits(p, fuel@)
+                        == pure_emits(body, fuel@ - 1)
+                            + if *catch { pure_emits(k, fuel@ - 1) } else { 0 }
+                    && pure_pending(p, fuel@)
+                        == if *catch { pure_pending(k, fuel@ - 1) } else { 0 }
+                    && aoff(p, fuel@, *n0)
+                        == if *catch {
+                            aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))
+                        } else { Seq::empty() },
+                Outcome::Aborted => true,
+            });
             proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
                           .snapshot_watermark@ == s0.len());
             proof_assert!(w.mj.external_checkpoints@[w.mj.external_checkpoints@.len() - 1]
@@ -804,7 +901,41 @@ pub fn serve_t(w: &mut WorldT, p: &ProgT, root: usize, fuel: u64) -> Outcome {
                                   ==> w.mj.pending@[i] == p0[i]);
                     proof_assert!(forall<i: Int> 0 <= i && i < f0.len()
                                   ==> w.mj.failed@[i] == f0[i]);
-                    serve_t(w, k, root, fuel - 1)
+                    // hop A (headroom-guarded): the body's suffix, in the
+                    // post-commit state — body content-IH + commit equality.
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(body, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(body, fuel@ - 1, *n0)[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> w.mj.pending@.len()
+                            == p0.len() + pure_pending(body, fuel@ - 1)
+                            && w.mj.next_receipt_seq@
+                                == *n0 + pure_emits(body, fuel@ - 1));
+                    let r2 = serve_t(w, k, root, fuel - 1);
+                    proof_assert!(lemma_concat_ix(
+                        aoff(body, fuel@ - 1, *n0),
+                        aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))); true);
+                    // hops A'/B/C (headroom-guarded): body suffix lifted
+                    // through k's prefix preservation; k suffix re-based;
+                    // combination through the concat instances.
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(body, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(body, fuel@ - 1, *n0)[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(k, fuel@ - 1)
+                            ==> w.mj.pending@[p0.len() + pure_pending(body, fuel@ - 1) + i].seq@
+                                == aoff(k, fuel@ - 1, *n0 + pure_emits(body, fuel@ - 1))[i]);
+                    proof_assert!(*n0 + pure_emits(p, fuel@) <= u64::MAX@
+                        ==> forall<i: Int>
+                            0 <= i && i < pure_pending(p, fuel@)
+                            ==> w.mj.pending@[p0.len() + i].seq@
+                                == aoff(p, fuel@, *n0)[i]);
+                    r2
                 }
                 Outcome::Reverted => {
                     proof_assert!(w.mj.snapshots@[s0.len()].from == root);
@@ -1062,6 +1193,146 @@ pub fn lemma_emits_nonneg(p: &ProgT, fuel: Int) {
     }
 }
 
+/// ABSOLUTE seq values of the surviving pending receipts, in push
+/// order, when the run starts at `next_receipt_seq = start`. Mirrors
+/// `pure_pending`'s recursion; bases thread by `pure_emits` (a reverted
+/// body's consumption shifts the continuation's seqs — the audit residue
+/// ATOM-8 quantifies).
+#[logic]
+#[variant(fuel)]
+pub fn aoff(p: &ProgT, fuel: Int, start: Int) -> Seq<Int> {
+    pearlite! {
+    if fuel <= 0 { Seq::empty() } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => Seq::empty(),
+            ProgT::WriteMich(_, k) => aoff(k, fuel - 1, start),
+            ProgT::EmitMich(k) => Seq::singleton(start).concat(aoff(k, fuel - 1, start + 1)),
+            ProgT::Crac(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => aoff(body, fuel - 1, start)
+                    .concat(aoff(k, fuel - 1, start + pure_emits(body, fuel - 1))),
+                Outcome::Reverted => {
+                    if *catch { aoff(k, fuel - 1, start + pure_emits(body, fuel - 1)) }
+                    else { Seq::empty() }
+                }
+                Outcome::Aborted => Seq::empty(),
+            },
+            ProgT::CracProd(body, catch, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => aoff(body, fuel - 1, start)
+                    .concat(aoff(k, fuel - 1, start + pure_emits(body, fuel - 1))),
+                Outcome::Reverted => {
+                    if *catch { aoff(k, fuel - 1, start + pure_emits(body, fuel - 1)) }
+                    else { Seq::empty() }
+                }
+                Outcome::Aborted => Seq::empty(),
+            },
+        }
+    }
+    }
+}
+
+/// Concat indexing instances (trigger helper — Seq axioms carry it).
+/// The subtraction form is the one goals match directly (the solver
+/// does not synthesize `i = a.len() + j` witnesses reliably).
+#[logic]
+#[ensures(a.concat(b).len() == a.len() + b.len())]
+#[ensures(forall<i: Int> 0 <= i && i < a.len() ==> a.concat(b)[i] == a[i])]
+#[ensures(forall<i: Int> 0 <= i && i < b.len() ==> a.concat(b)[a.len() + i] == b[i])]
+#[ensures(forall<i: Int> a.len() <= i && i < a.len() + b.len()
+          ==> a.concat(b)[i] == b[i - a.len()])]
+pub fn lemma_concat_ix(a: Seq<Int>, b: Seq<Int>) {
+    let _ = (a, b);
+}
+
+/// Singleton indexing (same trigger-helper role).
+#[logic]
+#[ensures(Seq::singleton(x).len() == 1)]
+#[ensures(Seq::singleton(x)[0] == x)]
+pub fn lemma_singleton_ix(x: Int) {
+    let _ = x;
+}
+
+/// `aoff` has exactly `pure_pending` entries.
+#[logic]
+#[variant(fuel)]
+#[ensures(aoff(p, fuel, start).len() == pure_pending(p, fuel))]
+pub fn lemma_aoff_len(p: &ProgT, fuel: Int, start: Int) {
+    pearlite! {
+    if fuel <= 0 { } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => {},
+            ProgT::WriteMich(_, k) => lemma_aoff_len(k, fuel - 1, start),
+            ProgT::EmitMich(k) => lemma_aoff_len(k, fuel - 1, start + 1),
+            ProgT::Crac(body, _, k) => {
+                lemma_aoff_len(body, fuel - 1, start);
+                lemma_aoff_len(k, fuel - 1, start + pure_emits(body, fuel - 1))
+            },
+            ProgT::CracProd(body, _, k) => {
+                lemma_aoff_len(body, fuel - 1, start);
+                lemma_aoff_len(k, fuel - 1, start + pure_emits(body, fuel - 1))
+            },
+        }
+    }
+    }
+}
+
+/// Base shift: the absolute seqs are the base-0 offsets translated by
+/// `start` — the bridge the two-run offset theorem rests on.
+#[logic]
+#[variant(fuel)]
+#[ensures(aoff(p, fuel, start).len() == aoff(p, fuel, 0).len())]
+#[ensures(forall<i: Int> 0 <= i && i < aoff(p, fuel, 0).len()
+          ==> aoff(p, fuel, start)[i] == start + aoff(p, fuel, 0)[i])]
+pub fn lemma_aoff_shift(p: &ProgT, fuel: Int, start: Int) {
+    pearlite! {
+    if fuel <= 0 { } else {
+        match p {
+            ProgT::Done | ProgT::FailWith => {},
+            ProgT::WriteMich(_, k) => lemma_aoff_shift(k, fuel - 1, start),
+            ProgT::EmitMich(k) => {
+                lemma_aoff_shift(k, fuel - 1, start + 1);
+                lemma_aoff_shift(k, fuel - 1, 1);
+                lemma_singleton_ix(start);
+                lemma_singleton_ix(0);
+                lemma_concat_ix(Seq::singleton(start), aoff(k, fuel - 1, start + 1));
+                lemma_concat_ix(Seq::singleton(0), aoff(k, fuel - 1, 1))
+            },
+            ProgT::Crac(body, _, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => {
+                    lemma_aoff_shift(body, fuel - 1, start);
+                    lemma_aoff_shift(k, fuel - 1, start + pure_emits(body, fuel - 1));
+                    lemma_aoff_shift(k, fuel - 1, pure_emits(body, fuel - 1));
+                    lemma_concat_ix(aoff(body, fuel - 1, start),
+                                    aoff(k, fuel - 1, start + pure_emits(body, fuel - 1)));
+                    lemma_concat_ix(aoff(body, fuel - 1, 0),
+                                    aoff(k, fuel - 1, pure_emits(body, fuel - 1)))
+                }
+                Outcome::Reverted => {
+                    lemma_aoff_shift(k, fuel - 1, start + pure_emits(body, fuel - 1));
+                    lemma_aoff_shift(k, fuel - 1, pure_emits(body, fuel - 1))
+                }
+                Outcome::Aborted => {}
+            },
+            ProgT::CracProd(body, _, k) => match pure_outcome(body, fuel - 1) {
+                Outcome::Applied => {
+                    lemma_aoff_shift(body, fuel - 1, start);
+                    lemma_aoff_shift(k, fuel - 1, start + pure_emits(body, fuel - 1));
+                    lemma_aoff_shift(k, fuel - 1, pure_emits(body, fuel - 1));
+                    lemma_concat_ix(aoff(body, fuel - 1, start),
+                                    aoff(k, fuel - 1, start + pure_emits(body, fuel - 1)));
+                    lemma_concat_ix(aoff(body, fuel - 1, 0),
+                                    aoff(k, fuel - 1, pure_emits(body, fuel - 1)))
+                }
+                Outcome::Reverted => {
+                    lemma_aoff_shift(k, fuel - 1, start + pure_emits(body, fuel - 1));
+                    lemma_aoff_shift(k, fuel - 1, pure_emits(body, fuel - 1))
+                }
+                Outcome::Aborted => {}
+            },
+        }
+    }
+    }
+}
+
 /// The final root view matches the pure effect spec.
 #[logic]
 pub fn view_matches(spec: Option<Int>, v0: Option<Seq<u8>>, vf: Option<Seq<u8>>) -> bool {
@@ -1173,5 +1444,48 @@ pub fn theorem_atom7_receipt_count_independent(
 ) -> (Outcome, Outcome) {
     let r1 = serve_t(w1, p, root1, fuel);
     let r2 = serve_t(w2, p, root2, fuel);
+    (r1, r2)
+}
+
+/// **ATOM-8 — receipt-content independence up to the seq offset (c,
+/// final step).** Under seq headroom, the i-th NEW pending receipt of
+/// two runs of the same program carries the same seq RELATIVE to each
+/// world's starting `next_receipt_seq`: `seq − start` is a pure
+/// function of (program, fuel, i). This is the exact, machine-checked
+/// form of "pending suffixes equal up to a constant per-world offset" —
+/// closing ATOM-1's independence clause (c) at the model level: after a
+/// caught CRAC failure, the caller's subsequent receipts differ from
+/// the never-ran world ONLY by the failed frame's seq consumption.
+#[check(terminates)]
+#[requires(inv_j(w1.mj) && linked(w1.mj, w1.host))]
+#[requires(root1@ < w1.host.user@.len() && w1.host.user@[root1@] != None)]
+#[requires(inv_j(w2.mj) && linked(w2.mj, w2.host))]
+#[requires(root2@ < w2.host.user@.len() && w2.host.user@[root2@] != None)]
+#[requires(w1.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@)]
+#[requires(w2.mj.next_receipt_seq@ + pure_emits(p, fuel@) <= u64::MAX@)]
+#[ensures(result.0 == result.1)]
+#[ensures((^w1).mj.pending@.len() - w1.mj.pending@.len()
+          == (^w2).mj.pending@.len() - w2.mj.pending@.len())]
+#[ensures(forall<i: Int> 0 <= i && i < pure_pending(p, fuel@)
+          ==> (^w1).mj.pending@[w1.mj.pending@.len() + i].seq@
+                  - w1.mj.next_receipt_seq@
+              == (^w2).mj.pending@[w2.mj.pending@.len() + i].seq@
+                  - w2.mj.next_receipt_seq@)]
+pub fn theorem_atom8_receipt_offset_independent(
+    w1: &mut WorldT,
+    w2: &mut WorldT,
+    p: &ProgT,
+    root1: usize,
+    root2: usize,
+    fuel: u64,
+) -> (Outcome, Outcome) {
+    let s1 = snapshot!(w1.mj.next_receipt_seq@);
+    let s2 = snapshot!(w2.mj.next_receipt_seq@);
+    let r1 = serve_t(w1, p, root1, fuel);
+    let r2 = serve_t(w2, p, root2, fuel);
+    proof_assert!(lemma_aoff_len(p, fuel@, *s1); true);
+    proof_assert!(lemma_aoff_len(p, fuel@, *s2); true);
+    proof_assert!(lemma_aoff_shift(p, fuel@, *s1); true);
+    proof_assert!(lemma_aoff_shift(p, fuel@, *s2); true);
     (r1, r2)
 }
