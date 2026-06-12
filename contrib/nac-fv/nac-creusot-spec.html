@@ -4264,6 +4264,29 @@ disjointness (review: <code>/tez/...</code> durable subtree vs revm
 itself is no longer assumed. Campaign: 11 spikes, ~235 proof files, zero
 ✘. Proof branch <code>03162c8ee7</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [audit]: A15 sharpened — the
+deferred- error soundness is COUPLED to the 5xx doctrine.</strong>
+What-breaks line added to the A15 row: reclassifying
+<code>TezosXRuntimeError::Runtime</code>/ <code>Storage</code> as
+catchable (4xx) would let a caller catch PAST the desync window and
+commit it — a silent atomicity break. Any future reclassification of
+those variants must re-visit A15. Related indexer-facing fact recorded
+with I-15/ATOM-8: receipt seqs may have GAPS in an operation’s final
+receipts (a gap = a reverted frame); tools must not assume dense seqs —
+input for the “receipts as today” ADR seed (Open question 5).
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-12 (later) [decision]: Log completeness rule
+adopted (KB rule 31).</strong> User check: everything reported in
+conversation must be findable in the Log without asking. Gap found and
+fixed (the A15 fragility line had landed in § 7 without a Log entry).
+Rule persisted: the Log is the SOURCE OF RECORD — any finding, risk,
+design fact or lesson surfaced in a conversation or report gets a tagged
+Log entry in the same session; a reader of the Log alone must never miss
+something that was said in conversation. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <table>
 <colgroup>
@@ -4393,8 +4416,12 @@ argument). The take-before-credit-checkpoint ordering subtlety
 (<code>lib.rs:670</code> vs <code>:674-680</code>) is moot under abort.
 Review-grounded chain, every link cited on master 2026-06-12; only
 reachable from host/storage faults (infra class), not user input.
-Candidate model: a glue spike composing the three proven halves + this
-error path</td>
+<strong>What breaks</strong>: the soundness is COUPLED to the 5xx
+doctrine — reclassifying <code>Runtime</code> errors as catchable (4xx)
+would let a caller catch past the desync window and commit it: a silent
+atomicity break. Any future reclassification of
+<code>TezosXRuntimeError::Runtime</code>/<code>Storage</code> must
+re-visit this row</td>
 </tr>
 <tr>
 <td>A8*</td>
@@ -4657,11 +4684,22 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 });
 </script>
-<!-- Doc-specific DASHBOARD for nac-creusot-spec. Progressive enhancement:
-     the markdown stays the single source; this script transforms the
-     rendered page into a top-down drill-down status board —
-     Goal (prove NAC) -> Guarantees -> Properties -> Proof. No-JS / print
-     readers get the full linear document. Include AFTER css/nav.html. -->
+<!-- Dashboard config for nac-creusot-spec (see css/nac-dashboard.html).
+     The engine's built-in defaults ARE the NAC values — nothing to override.
+     This file exists so every proof-spec dashboard follows the same
+     config + engine include pattern (kb/conventions/proof-spec-dashboard.md). -->
+<script>window.NDCONFIG = {};</script>
+<!-- Shared proof-spec DASHBOARD engine (kb/conventions/proof-spec-dashboard.md).
+     Progressive enhancement: the markdown stays the single source; this script
+     transforms the rendered page into a top-down drill-down status board —
+     Goal -> Guarantees -> Properties -> Proof. No-JS / print readers get the
+     full linear document. Include AFTER css/nav.html.
+
+     Per-doc configuration: include a css/<doc>-config.html BEFORE this file
+     setting window.NDCONFIG { root, goalHTML, scoreNote, guaranteesId, logId,
+     sections, repoFallback, concepts, glossary, viewIntro }. Defaults are the
+     NAC values (the reference dashboard, docs/nac-creusot-spec.md); the MIR
+     dashboard (docs/mir-creusot-spec.md) overrides via its config. -->
 <style>
 
 @media screen {
@@ -4826,6 +4864,9 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
 </style>
 <script>
 (function () {
+  // Per-doc config (see header comment). Every key falls back to the NAC value.
+  var CFG = window.NDCONFIG || {};
+  var ROOT = CFG.root || "NAC";
   var STATUS_LABEL = { proved: "Proved", partial: "Partial", target: "Prod-violated", pending: "Pending", unknown: "Unknown" };
   var STATUS_COLOR = { proved: "var(--green)", partial: "var(--accent)", target: "#e5534b", pending: "var(--border)", unknown: "#d29922" };
 
@@ -4857,7 +4898,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   });
 
   // --- 2. themes: guarantee -> {title, claim, props[]} ----------------------
-  var guaranteesHost = document.getElementById("what-nac-guarantees");
+  var guaranteesHost = document.getElementById(CFG.guaranteesId || "what-nac-guarantees");
   if (!guaranteesHost) return;
   var themes = [];
   // Walk the siblings of the h2 up to the next h2. A theme is a <p> whose
@@ -5036,8 +5077,11 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     }
   };
 
+  // Per-doc overrides for the tab intros (merged key by key).
+  if (CFG.viewIntro) { for (var vk in CFG.viewIntro) VIEW_INTRO[vk] = CFG.viewIntro[vk]; }
+
   // --- concepts glossary -----------------------------------------------------
-  var CONCEPTS = [
+  var CONCEPTS = CFG.concepts || [
     ["Runtime", "EVM / Michelson", "One of the two execution environments of Tezos X. NAC lets a call in one atomically invoke the other."],
     ["NAC / CRAC", "the mechanism", "Native Atomic Composability (internal name CRAC): a cross-runtime call that either fully commits or fully reverts — no half-effects across the boundary."],
     ["Gateway", "the crossing point", "The code path a call traverses when it crosses runtimes; it classifies the call, charges gas, and enforces the depth cap before dispatching."],
@@ -5058,7 +5102,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   // no-JS / print reader still has them — this is a reading aid, not the source.
   // [term, definition, caseSensitive] — symbol terms (d_r, ensure_alias) are
   // case-sensitive; prose terms are not.
-  var GLOSSARY_RAW = [
+  var GLOSSARY_RAW = CFG.glossary || [
     ["d_r", "The per-runtime alias derivation: a pure, total function from an address's byte-encoding to an address in runtime r (in prod, blake2b_160→KT1 or keccak256[..20]→0x).", true],
     ["ensure_alias", "The writing path: materialises an account's alias in a target runtime, recording it in the registry.", true],
     ["compute_alias", "The read-only path: computes an account's alias address without materialising it.", true],
@@ -5136,14 +5180,18 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   function chip(s, k) {
     return '<span class="nd-chip"><span class="dot" style="background:' + STATUS_COLOR[s] + '"></span>' + k + " " + STATUS_LABEL[s].toLowerCase() + "</span>";
   }
+  var GOAL_HTML = CFG.goalHTML ||
+    'Goal: prove that <strong>NAC</strong> is atomic, value-safe and DoS-resistant. ' +
+    '<small>We refine the goal top-down — guarantees → properties → machine-checked proofs.</small>';
+  var SCORE_NOTE = CFG.scoreNote ||
+    'model properties fully proved<br>(model-level — not a production guarantee)' +
+    '<br>+ backlog items tracked outside the tree (status table § Backlog)';
   var heroHTML =
     '<div class="nd-hero">' +
-      '<p class="nd-goal">Goal: prove that <strong>NAC</strong> is atomic, value-safe and DoS-resistant. ' +
-        '<small>We refine the goal top-down — guarantees → properties → machine-checked proofs.</small></p>' +
+      '<p class="nd-goal">' + GOAL_HTML + '</p>' +
       '<div class="nd-verdict">' +
         '<span class="nd-score"><b>' + N.proved + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
-          '<small>model properties fully proved<br>(model-level — not a production guarantee)' +
-          '<br>+ backlog items tracked outside the tree (status table § Backlog)</small></span>' +
+          '<small>' + SCORE_NOTE + '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
           '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + '</div>' +
@@ -5177,7 +5225,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     var fab = document.createElement("a");
     fab.id = "nd-repofab";
     fab.href = src ? src.getAttribute("href")
-                   : "https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv";
+                   : (CFG.repoFallback || "https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv");
     fab.target = "_blank"; fab.rel = "noopener";
     fab.innerHTML = '<span aria-hidden="true">⚙</span> Proof repo <span aria-hidden="true">↗</span>';
     fab.title = "Open the proof code & its README on GitLab — clone the branch and run cargo creusot per spike to re-check every proof.";
@@ -5269,7 +5317,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
 
   function renderLevel1() {
     currentView = renderLevel1;
-    setCrumb([{ label: "NAC", fn: renderLevel1 }, { label: "All guarantees" }]);
+    setCrumb([{ label: ROOT, fn: renderLevel1 }, { label: "All guarantees" }]);
     var html = introBox("board") + '<div class="nd-grid">';
     themes.forEach(function (th, i) {
       var leadTail = th.lead.indexOf("—") >= 0 ? th.lead.split("—").slice(1).join("—").trim() : th.claim;
@@ -5305,7 +5353,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   function renderLevel2(ti, expand) {
     var th = themes[ti];
     currentView = function () { renderLevel2(ti, expand); };
-    setCrumb([{ label: "NAC", fn: renderLevel1 }, { label: th.title }]);
+    setCrumb([{ label: ROOT, fn: renderLevel1 }, { label: th.title }]);
     var refined = th.claim.replace(/Refines into:.*/, "").trim()
                           .replace(/^\d+\.\s*[^—-]+[—-]\s*/, "");
     var deepHint = th.branches
@@ -5331,7 +5379,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     }
     html += '</div>';
     mainEl.innerHTML = html;
-    var ancestors2 = [{ label: "NAC", fn: renderLevel1 }, { label: th.title, fn: function () { renderLevel2(ti); } }];
+    var ancestors2 = [{ label: ROOT, fn: renderLevel1 }, { label: th.title, fn: function () { renderLevel2(ti); } }];
     Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card"), function (c) {
       if (c.dataset.branch != null) onClickNoDrag(c, function () { renderLevel3(ti, +c.dataset.branch); });
       else onClickNoDrag(c, function () { toggleProp(c, ancestors2, function () { renderLevel2(ti, { prop: c.dataset.prop }); }); });
@@ -5348,7 +5396,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     var th = themes[ti], br = th.branches[k];
     currentView = function () { renderLevel3(ti, k, expandProp); };
     var label = th.num + "." + (k + 1) + " " + br.title;
-    setCrumb([{ label: "NAC", fn: renderLevel1 },
+    setCrumb([{ label: ROOT, fn: renderLevel1 },
               { label: th.title, fn: function () { renderLevel2(ti); } },
               { label: label }]);
     var html = '<div class="nd-intro"><p class="lead">' + esc(label) + '</p><p>' + esc(br.summary) +
@@ -5358,7 +5406,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     br.props.forEach(function (id) { html += propCard(id, th.num + "." + (k + 1) + "." + (++n)); });
     html += '</div>';
     mainEl.innerHTML = html;
-    var ancestors3 = [{ label: "NAC", fn: renderLevel1 },
+    var ancestors3 = [{ label: ROOT, fn: renderLevel1 },
                       { label: th.title, fn: function () { renderLevel2(ti); } },
                       { label: label, fn: function () { renderLevel3(ti, k); } }];
     Array.prototype.forEach.call(mainEl.querySelectorAll(".nd-card"), function (c) {
@@ -5507,7 +5555,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
 
   function renderConcepts() {
     currentView = renderConcepts;
-    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: "Concepts" }]);
+    setCrumb([{ label: ROOT, fn: function () { setView("board"); } }, { label: "Concepts" }]);
     var html = introBox("concepts") + '<div class="nd-concepts">';
     CONCEPTS.forEach(function (c) {
       html += '<div class="nd-concept"><h4>' + esc(c[0]) + ' <small>' + esc(c[1]) + '</small></h4><p>' + c[2] + '</p></div>';
@@ -5527,7 +5575,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   // prose (no Plan tab — the roadmap stays in the linear document only).
   function renderLog() {
     currentView = renderLog;
-    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: "Log" }]);
+    setCrumb([{ label: ROOT, fn: function () { setView("board"); } }, { label: "Log" }]);
     var entries = [];
     var head = document.getElementById("verification-plan");
     if (head) {
@@ -5581,7 +5629,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     var id = SECTIONS[key];
     var head = document.getElementById(id);
     var label = head ? head.textContent.replace(/\{.*/, "").trim() : key;
-    setCrumb([{ label: "NAC", fn: function () { setView("board"); } }, { label: label }]);
+    setCrumb([{ label: ROOT, fn: function () { setView("board"); } }, { label: label }]);
     if (!head) { mainEl.innerHTML = introBox(key) + "<p>Section not found.</p>"; return; }
     var wrap = document.createElement("div"); wrap.className = "nd-section-html";
     var n = head.cloneNode(true); wrap.appendChild(n);
