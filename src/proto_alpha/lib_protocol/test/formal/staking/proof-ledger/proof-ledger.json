@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "rocq_version": "9.1.0",
+  "anchors": [
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.last_redeemer_exact",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "last_redeemer_exact : BinNums.Z -> BinNums.Z -> BinNums.Z -> forall sigma : staking_state, BinInt.Z.lt BinNums.Z0 (stk_total_shares sigma) -> do_redeem (stk_total_shares sigma) (stk_staked_frozen sigma) (stk_total_shares sigma) = stk_staked_frozen sigma"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.stake_voting_monotone",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "stake_voting_monotone : BinNums.Z -> forall K : BinNums.Z, BinNums.Z -> forall (cycle : BinNums.Z) (del cal : StakingTypes.address) (delta : BinNums.Z) (sigma sigma' : staking_state), wf_state cycle sigma -> do_stake K del cal delta sigma = Some sigma' -> BinInt.Z.le BinNums.Z0 delta -> BinInt.Z.le (do_voting_power sigma) (do_voting_power sigma')"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.request_unstake_voting_preserves",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "request_unstake_voting_preserves : BinNums.Z -> BinNums.Z -> BinNums.Z -> forall (cycle : BinNums.Z) (del cal : StakingTypes.address) (tau : BinNums.Z) (sigma sigma' : staking_state), do_request_unstake del cal tau cycle sigma = Some sigma' -> do_voting_power sigma' = do_voting_power sigma"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.reward_voting_monotone",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "reward_voting_monotone : forall G K E : BinNums.Z, BinNums.Z -> forall (snap : BinNums.Z * BinNums.Z) (rho : BinNums.Z) (sigma sigma' : staking_state), do_reward G K E snap rho sigma = Some sigma' -> do_voting_power sigma' = BinInt.Z.add (do_voting_power sigma) rho"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.apply_one_pending_voting_nonincr",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "apply_one_pending_voting_nonincr : forall G K : BinNums.Z, BinNums.Z -> forall (sigma : staking_state) (m p : BinNums.Z) (is_self : bool), BinInt.Z.le BinNums.Z0 (stk_self_stake sigma) -> BinInt.Z.le BinNums.Z0 (stk_staked_frozen sigma) -> BinInt.Z.le BinNums.Z0 (BinInt.Z.div (BinInt.Z.mul (do_eff_pct sigma m p) (cmap_get m (stk_initial_frz sigma))) (BinNums.Zpos (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xI (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xI (BinNums.xI (BinNums.xI (BinNums.xO (BinNums.xO BinNums.xH))))))))))))))) -> BinInt.Z.le BinNums.Z0 G -> BinInt.Z.le (do_voting_power (apply_one_pending G K sigma (m, (p, is_self)))) (do_voting_power sigma)"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.denounce_voting_preserves",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "denounce_voting_preserves : forall (R P p_db N cycle m level round : BinNums.Z) (mb : misbehaviour) (is_self : bool) (sigma sigma' : staking_state), do_denounce R P p_db N m level round mb is_self cycle sigma = Some sigma' -> do_voting_power sigma' = do_voting_power sigma"
+    },
+    {
+      "name": "StakingSpec.BakingRights.total_active_stake_eq_sum_weights",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "total_active_stake_eq_sum_weights : forall d : list (StakingTypes.address * BinNums.Z), total_active_stake d = List.fold_right BinInt.Z.add BinNums.Z0 (ListDef.map snd d)"
+    },
+    {
+      "name": "StakingSpec.BakingRights.reward_conservation_aggregate",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "reward_conservation_aggregate : forall (R : BinNums.Z) (d : list (StakingTypes.address * BinNums.Z)), BinInt.Z.le BinNums.Z0 R -> ListDef.Forall (fun aw : StakingTypes.address * BinNums.Z => BinInt.Z.le BinNums.Z0 (snd aw)) d -> BinInt.Z.le (sum_reward_shares R d (total_active_stake d)) R"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.denounce_dedup",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "denounce_dedup : forall (R P p_db N cycle m level round : BinNums.Z) (mb : misbehaviour) (is_self : bool) (sigma : staking_state), already_denounced m level round (mb_kind_of mb) (stk_already_denounced sigma) = true -> do_denounce R P p_db N m level round mb is_self cycle sigma = None"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.slashing_window_upper",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "slashing_window_upper : forall (cycle : BinNums.Z) (sigma : staking_state), wf_state cycle sigma -> ListDef.Forall (fun mp : BinNums.Z * (BinNums.Z * bool) => BinInt.Z.le (fst mp) cycle) (stk_pending sigma)"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.do_global_tick_bumps_cycle",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "do_global_tick_bumps_cycle : forall (RightsDelay TolerableInactivity G L W K E consensus_rights_delay rho : BinNums.Z) (n n' : network_state), do_global_tick RightsDelay TolerableInactivity G L W K E consensus_rights_delay rho n = Some n' -> current_cycle n' = BinInt.Z.add (current_cycle n) (BinNums.Zpos BinNums.xH)"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.slash_pct_monotone_da",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "slash_pct_monotone_da : BinNums.Z -> BinNums.Z -> forall P p_db N n1 n2 : BinNums.Z, BinInt.Z.le BinNums.Z0 n1 -> BinInt.Z.le n1 n2 -> BinInt.Z.le BinNums.Z0 P -> BinInt.Z.le (do_slash_pct P p_db N (Double_attestation n1)) (do_slash_pct P p_db N (Double_attestation n2))"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.self_denounce_refund",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "self_denounce_refund : forall G K : BinNums.Z, BinNums.Z -> forall (sigma : staking_state) (m p : BinNums.Z), BinInt.Z.lt BinNums.Z0 (BinInt.Z.add (stk_self_stake sigma) (allowed_ext G K sigma)) -> let e := do_eff_pct sigma m p in let bm := cmap_get m (stk_initial_frz sigma) in let gross := BinInt.Z.div (BinInt.Z.mul e bm) (BinNums.Zpos (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xI (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xI (BinNums.xI (BinNums.xI (BinNums.xO (BinNums.xO BinNums.xH)))))))))))))) in let net_self := BinInt.Z.div (BinInt.Z.mul gross (BinInt.Z.add G (BinNums.Zpos BinNums.xH))) (BinInt.Z.add G (BinNums.Zpos (BinNums.xO BinNums.xH))) in let bal := BinInt.Z.add (stk_self_stake sigma) (stk_staked_frozen sigma) in let s' := apply_one_pending G K sigma (m, (p, true)) in BinInt.Z.add (stk_self_stake s') (stk_staked_frozen s') = BinInt.Z.sub bal (BinInt.Z.min net_self bal)"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.do_denounce_batch_net_uniform_pct",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "do_denounce_batch_net_uniform_pct : forall (R P p_db N m level round : BinNums.Z) (entries : list (StakingTypes.address * BinNums.Z * StakingTypes.address)) (n n' : network_state), do_denounce_batch_net R P p_db N m level round entries n = Some n' -> forall b : StakingTypes.address, List.In b (ListDef.map (fun e : StakingTypes.address * BinNums.Z * StakingTypes.address => fst (fst e)) entries) -> exists (is_self : bool) (rest_pending : list (BinNums.Z * (BinNums.Z * bool))), ConsensusStakingSpec.stk_pending (net_lookup b n') = ((m, (ConsensusStakingSpec.do_slash_pct P p_db N (ConsensusStakingSpec.Double_attestation (sum_rights_entries entries)), is_self)) :: rest_pending)%list"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.reactivate_guard_active",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "reactivate_guard_active : forall (cycle : BinNums.Z) (sigma : staking_state), stk_deactivated sigma = false -> do_reactivate cycle sigma = None"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.register_consensus_writes_activation_entry",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "register_consensus_writes_activation_entry : forall (CKAD : BinNums.Z) (b new_pkh : StakingTypes.address) (n n' : network_state), do_register_consensus_update_net CKAD b new_pkh n = Some n' -> consensus_lookup_entries b (net_consensus n') = ((BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH), new_pkh) :: consensus_lookup_entries b (net_consensus n))%list"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.historical_consensus_pre_activation",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "historical_consensus_pre_activation : forall (CKAD : BinNums.Z) (b new_pkh : StakingTypes.address) (n n' : network_state) (c : BinNums.Z), do_register_consensus_update_net CKAD b new_pkh n = Some n' -> BinInt.Z.lt c (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH)) -> historical_consensus_pkh b c n' = historical_consensus_pkh b c n"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.historical_consensus_at_activation",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "historical_consensus_at_activation : forall (CKAD : BinNums.Z) (b new_pkh : StakingTypes.address) (n n' : network_state), do_register_consensus_update_net CKAD b new_pkh n = Some n' -> BinInt.Z.le BinNums.Z0 (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH)) -> historical_consensus_pkh b (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH)) n' = new_pkh"
+    },
+    {
+      "name": "StakingSpec.NetworkStakingSpec.historical_consensus_post_activation",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "historical_consensus_post_activation : forall (CKAD : BinNums.Z) (b new_pkh : StakingTypes.address) (n n' : network_state) (c : BinNums.Z), do_register_consensus_update_net CKAD b new_pkh n = Some n' -> BinInt.Z.le BinNums.Z0 (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH)) -> BinInt.Z.le (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH)) c -> ListDef.Forall (fun '(k, _) => BinInt.Z.le k (BinInt.Z.add (BinInt.Z.add (current_cycle n) CKAD) (BinNums.Zpos BinNums.xH))) (consensus_lookup_entries b (net_consensus n)) -> historical_consensus_pkh b c n' = new_pkh"
+    },
+    {
+      "name": "StakingSpec.BakingRights.rights_proportional",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "rights_proportional : forall (n : NetworkStakingSpec.network_state) (cycle min_frz min_stk : BinNums.Z) (a : StakingTypes.address) (w : BinNums.Z), List.In (a, w) (stake_distribution n cycle min_frz min_stk) -> w = snap_baker_weight (NetworkStakingSpec.net_selection n) a cycle"
+    },
+    {
+      "name": "StakingSpec.AdaptiveIssuance.ai_has_stationary_point",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "ai_has_stationary_point : forall (mx : QArith_base.Q) (spc : BinNums.Z) (brc pb mb gr cdz rdz : QArith_base.Q), QArith_base.Qle {| QArith_base.Qnum := BinNums.Z0; QArith_base.Qden := BinNums.xH |} rdz -> QArith_base.Qle {| QArith_base.Qnum := BinNums.Z0; QArith_base.Qden := BinNums.xH |} pb -> QArith_base.Qle pb (QArith_base.Qminus mx brc) -> QArith_base.Qle pb mb -> exists sr : QArith_base.Q, QArith_base.Qeq (compute_bonus mx spc sr brc pb mb gr cdz rdz) pb"
+    },
+    {
+      "name": "StakingSpec.AdaptiveIssuance.ai_dead_zone_stationary",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "ai_dead_zone_stationary : forall (mx : QArith_base.Q) (spc : BinNums.Z) (sr brc pb mb gr cdz rdz : QArith_base.Q), QArith_base.Qle {| QArith_base.Qnum := BinNums.Z0; QArith_base.Qden := BinNums.xH |} rdz -> QArith_base.Qle (QArith_base.Qminus cdz rdz) sr -> QArith_base.Qle sr (QArith_base.Qplus cdz rdz) -> QArith_base.Qle {| QArith_base.Qnum := BinNums.Z0; QArith_base.Qden := BinNums.xH |} pb -> QArith_base.Qle pb (QArith_base.Qminus mx brc) -> QArith_base.Qle pb mb -> QArith_base.Qeq (compute_bonus mx spc sr brc pb mb gr cdz rdz) pb"
+    },
+    {
+      "name": "StakingSpec.BakingRights.reward_conservation_network",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "reward_conservation_network : forall (R : BinNums.Z) (n : NetworkStakingSpec.network_state) (cycle min_frz min_stk : BinNums.Z), BinInt.Z.le BinNums.Z0 R -> NetworkStakingSpec.net_selection_wf (NetworkStakingSpec.net_selection n) -> BinInt.Z.le (sum_reward_shares R (stake_distribution n cycle min_frz min_stk) (total_active_stake (stake_distribution n cycle min_frz min_stk))) R"
+    },
+    {
+      "name": "StakingSpec.ConsensusStakingSpec.pending_implies_forbidden",
+      "status": "PROVEN",
+      "assumptions": [],
+      "type": "pending_implies_forbidden : forall (cycle : BinNums.Z) (sigma : staking_state), wf_state cycle sigma -> stk_pending sigma <> nil -> stk_forbidden sigma = true"
+    }
+  ],
+  "counts": { "admitted": 0 }
+}

@@ -1,0 +1,6 @@
+# Axiom whitelist for staking.
+# Empty (comments only) = zero-axiom policy: every anchor must report
+# "Closed under the global context" (COMPLETE state 2026-05-18,
+# re-verified at the 2026-06-09 retrofit audit).
+# Any entry added here MUST have a row in ASSUMPTIONS.md and a written
+# rationale in policy_overrides.md.

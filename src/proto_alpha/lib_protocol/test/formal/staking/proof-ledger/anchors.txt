@@ -1,0 +1,50 @@
+# Anchor theorems for the proof ledger (staking).
+# One fully-qualified name per line: Root.Module.theorem
+# (Root = the -R logical root in _CoqProject: StakingSpec).
+#
+# The principal named theorem(s) per row of the 16 LaTeX Key
+# Properties (STATUS.md §GP phase, all closed 2026-05-18; fresh
+# Print Assumptions re-verification 2026-06-09). Helper lemmas and
+# per-transition theorem families (e.g. the 11 do_*_net_preserves_cycle)
+# are covered transitively, not anchored individually.
+#
+# KP1
+StakingSpec.ConsensusStakingSpec.last_redeemer_exact
+# KP2 (T1-T5)
+StakingSpec.ConsensusStakingSpec.stake_voting_monotone
+StakingSpec.ConsensusStakingSpec.request_unstake_voting_preserves
+StakingSpec.ConsensusStakingSpec.reward_voting_monotone
+StakingSpec.ConsensusStakingSpec.apply_one_pending_voting_nonincr
+StakingSpec.ConsensusStakingSpec.denounce_voting_preserves
+# KP3
+StakingSpec.BakingRights.total_active_stake_eq_sum_weights
+# KP4
+StakingSpec.BakingRights.reward_conservation_aggregate
+# KP5
+StakingSpec.ConsensusStakingSpec.denounce_dedup
+# KP6
+StakingSpec.ConsensusStakingSpec.slashing_window_upper
+# KP7 (cycle bump; the 11 do_*_net_preserves_cycle family is transitive)
+StakingSpec.NetworkStakingSpec.do_global_tick_bumps_cycle
+# KP8
+StakingSpec.ConsensusStakingSpec.slash_pct_monotone_da
+# KP9
+StakingSpec.ConsensusStakingSpec.self_denounce_refund
+# KP10
+StakingSpec.NetworkStakingSpec.do_denounce_batch_net_uniform_pct
+# KP11
+StakingSpec.ConsensusStakingSpec.reactivate_guard_active
+# KP12
+StakingSpec.NetworkStakingSpec.register_consensus_writes_activation_entry
+StakingSpec.NetworkStakingSpec.historical_consensus_pre_activation
+StakingSpec.NetworkStakingSpec.historical_consensus_at_activation
+StakingSpec.NetworkStakingSpec.historical_consensus_post_activation
+# KP13
+StakingSpec.BakingRights.rights_proportional
+# KP14
+StakingSpec.AdaptiveIssuance.ai_has_stationary_point
+StakingSpec.AdaptiveIssuance.ai_dead_zone_stationary
+# KP15
+StakingSpec.BakingRights.reward_conservation_network
+# KP16
+StakingSpec.ConsensusStakingSpec.pending_implies_forbidden

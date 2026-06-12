@@ -4,6 +4,32 @@ Entries newest-first.
 
 ---
 
+## 2026-06-12 (session 63) — Apparatus-v1.2 proof-ledger adoption
+
+**Duration:** ~0.5h.
+
+**Commit:** this commit (`Proto/Formal/Staking: add apparatus-v1.2 proof ledger`).
+
+Adopted the apparatus v1.2 deterministic proof ledger:
+`proof-ledger/anchors.txt` (24 anchors = the principal named theorems
+of the 16 LaTeX Key Properties across ConsensusStakingSpec /
+NetworkStakingSpec / BakingRights / AdaptiveIssuance; helper lemmas
+and the 11-theorem `do_*_net_preserves_cycle` family covered
+transitively), empty `axiom_whitelist.txt` (zero-axiom policy),
+`TOOLCHAIN.lock` (rocq 9.1.0 ≥ 9.1.0 soundness floor), and
+`ASSUMPTIONS.md` (TCB enumeration with five-word verdicts; Finding 2
+slash-split recorded OPEN at the conformance tier; network-wrapper
+phases 4–6 recorded UNKNOWN at conformance tier).
+
+Required a clean `make` rebuild first: the committed-era `.vo` files
+were compiled with an OCaml-5.3.0-built Rocq, incompatible with the
+current rocq switch (9.1.0 / OCaml 4.14.2) — stale-timestamp trap:
+`make` alone reported nothing-to-do.  After rebuild,
+`check-project.sh` C1–C6 all green; `proof-ledger.json` 24/24 PROVEN,
+regeneration byte-identical.  No `.v` / test change.
+
+---
+
 ## 2026-05-12 (session 62) — Monolith-native extension overturns the matrix headline; monolith-native Pareto-optimal at every duration
 
 **Duration:** matrix extension wall-clock ~3h (06:38 → 09:38 local
