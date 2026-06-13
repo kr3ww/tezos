@@ -176,3 +176,114 @@ impl Stack {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// FAILURE PROPAGATION THROUGH A PROGRAM (the "trigger reaches the outcome").
+//
+// The denotation of a *whole program* with failure. `Seq<Int>`/`Int` can't be
+// runtime enum fields, so the outcome is modelled by three logic functions over
+// the SAME short-circuiting recursion:
+//   * `fails`       — does the program reach a `FAILWITH` on the Normal path?
+//   * `failval`     — the value it fails with (meaningful iff `fails`);
+//   * `final_stack` — the resulting stack (meaningful iff `!fails`).
+// `run` executes `exec_one` in a loop, returning early on the first `Err`. The
+// theorem: `run ≡ denote` on BOTH branches — `Ok ⟺ !fails` (stack = final_stack)
+// and `Err ⟺ fails` (carried value = failval). So a program containing a
+// reachable `FAILWITH` necessarily returns `Err` — the failure propagates.
+// ---------------------------------------------------------------------------
+
+/// Does the program reach a `FAILWITH` (short-circuiting on the first one)?
+#[logic]
+#[variant(prog.len())]
+pub fn fails(prog: Seq<Instr>, s: Seq<Int>) -> bool {
+    pearlite! {
+        if prog.len() == 0 { false }
+        else if is_failwith(prog[0]) { true }
+        else { fails(prog.subsequence(1, prog.len()), step(prog[0], s)) }
+    }
+}
+
+/// The value the program fails with (meaningful only when `fails` holds).
+#[logic]
+#[variant(prog.len())]
+pub fn failval(prog: Seq<Instr>, s: Seq<Int>) -> Int {
+    pearlite! {
+        if prog.len() == 0 { 0 }
+        else if is_failwith(prog[0]) { s[s.len() - 1] }
+        else { failval(prog.subsequence(1, prog.len()), step(prog[0], s)) }
+    }
+}
+
+/// The resulting stack when the program does **not** fail (the success fold).
+#[logic]
+#[variant(prog.len())]
+pub fn final_stack(prog: Seq<Instr>, s: Seq<Int>) -> Seq<Int> {
+    pearlite! {
+        if prog.len() == 0 { s }
+        else if is_failwith(prog[0]) { s }
+        else { final_stack(prog.subsequence(1, prog.len()), step(prog[0], s)) }
+    }
+}
+
+/// Well-formedness along the **executed** prefix (up to and including the first
+/// `FAILWITH`); nothing runs after a failure, so no `wf` is required past it.
+#[logic]
+#[variant(prog.len())]
+pub fn safe(prog: Seq<Instr>, s: Seq<Int>) -> bool {
+    pearlite! {
+        if prog.len() == 0 { true }
+        else {
+            wf(prog[0], s)
+            && (if is_failwith(prog[0]) { true }
+                else { safe(prog.subsequence(1, prog.len()), step(prog[0], s)) })
+        }
+    }
+}
+
+/// **Failure propagation.** Run the program; the outcome matches the denotation
+/// on both branches — a reachable `FAILWITH` propagates to `Err(FailedWith(v))`,
+/// a failure-free program to `Ok` with the success stack.
+#[requires(safe(prog@, Seq::empty()))]
+#[ensures(match result {
+    Ok(stack) => !fails(prog@, Seq::empty())
+                 && model(stack@) == final_stack(prog@, Seq::empty()),
+    Err(f)    => fails(prog@, Seq::empty())
+                 && (match f { Failure::FailedWith(n) =>
+                        n@ == failval(prog@, Seq::empty()) }),
+})]
+pub fn run(prog: &[Instr]) -> Result<Stack, Failure> {
+    let mut stack = Stack(Vec::new());
+    proof_assert!(model(stack@).ext_eq(Seq::empty()));
+    let mut i = 0;
+    #[invariant(i@ <= prog@.len())]
+    #[invariant(safe(prog@.subsequence(i@, prog@.len()), model(stack@)))]
+    #[invariant(fails(prog@, Seq::empty())
+                == fails(prog@.subsequence(i@, prog@.len()), model(stack@)))]
+    #[invariant(failval(prog@, Seq::empty())
+                == failval(prog@.subsequence(i@, prog@.len()), model(stack@)))]
+    #[invariant(final_stack(prog@, Seq::empty())
+                == final_stack(prog@.subsequence(i@, prog@.len()), model(stack@)))]
+    while i < prog.len() {
+        let old = snapshot!(stack@);
+        proof_assert!(prog@.subsequence(i@, prog@.len())[0] == prog@[i@]);
+        proof_assert!(
+            prog@.subsequence(i@, prog@.len()).subsequence(1, prog@.len() - i@)
+                == prog@.subsequence(i@ + 1, prog@.len()));
+        match stack.exec_one(&prog[i]) {
+            Ok(()) => {
+                // prog[i] is total: the three denotations unfold past it.
+                proof_assert!(!is_failwith(prog@[i@]));
+                i += 1;
+            }
+            Err(f) => {
+                // prog[i] IS failwith: the program fails here, with the top.
+                proof_assert!(is_failwith(prog@[i@]));
+                proof_assert!(fails(prog@.subsequence(i@, prog@.len()), model(*old)));
+                proof_assert!(match f { Failure::FailedWith(n) =>
+                    n@ == failval(prog@.subsequence(i@, prog@.len()), model(*old)) });
+                return Err(f);
+            }
+        }
+    }
+    Ok(stack)
+}

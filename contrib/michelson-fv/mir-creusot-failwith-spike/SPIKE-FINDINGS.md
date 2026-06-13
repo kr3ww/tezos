@@ -17,7 +17,8 @@ proved `step`/`denote`/`Op` alphabet. The real interpreter does the right thing 
 `I::Failwith(ty) => return Err(InterpretError::FailedWith(ty, x))`
 (`mir/src/interpreter.rs:2367`) — but carries no Creusot contract.
 
-**Verdict:** `Proved (3 files) ✔` (Creusot → Why3 → Z3/CVC5/Alt-Ergo/CVC4).
+**Verdict:** `Proved (8 files) ✔` (Creusot → Why3 → Z3/CVC5/Alt-Ergo/CVC4) —
+the per-opcode core **and** whole-program failure propagation.
 
 ## What is proved
 
@@ -46,19 +47,41 @@ Faithful stack shape `Vec<Rc<Value>>` (mirrors `mir-creusot-step-spike`). Total
 opcodes kept non-arithmetic so the failure theorem is isolated from overflow
 side-conditions.
 
-## Status — model-level core; what remains
+## Failure propagation through a program (2026-06-14)
 
-This proves the **shape** of MIR-FAILWITH-TRIGGERS on a reference model — exactly
-the role `mir-creusot-effectconfine-spike`'s capability core plays for
-MIR-EFFECT-CONFINE / A18. It reduces A13's interpreter half from a *wholesale
-posit* to:
+The per-opcode core composes to a whole-program theorem. The program
+denotation is given by three short-circuiting logic functions (no runtime
+outcome enum, since `Seq<Int>`/`Int` aren't runtime fields): `fails` (does a
+`FAILWITH` get reached on the Normal path?), `failval` (the value), and
+`final_stack` (the success result). `run(prog) -> Result<Stack, Failure>`
+executes `exec_one` in a loop, returning on the first `Err`. The theorem
+**positively relates both outcomes**:
 
-1. **Executable wiring (`MIR-UNIFY`)** — restate the theorem over the real
+```rust
+#[requires(safe(prog@, Seq::empty()))]
+#[ensures(match result {
+    Ok(stack) => !fails(prog@, Seq::empty())
+                 && model(stack@) == final_stack(prog@, Seq::empty()),
+    Err(f)    => fails(prog@, Seq::empty())
+                 && (match f { Failure::FailedWith(n) => n@ == failval(prog@, Seq::empty()) }),
+})]
+```
+
+So `run` returns `Err(FailedWith(v))` **exactly when** the program reaches a
+`FAILWITH` (carrying the right value), and `Ok` with the success stack
+otherwise. **A reachable `FAILWITH` necessarily propagates to failure** — the
+"trigger reaches the outcome" composition.
+
+## Status — model-level done; what remains
+
+This proves the **shape** of MIR-FAILWITH-TRIGGERS on a reference model — both
+the per-opcode trigger and the whole-program propagation — exactly the role
+`mir-creusot-effectconfine-spike`'s capability core plays for
+MIR-EFFECT-CONFINE / A18. The single remaining residual:
+
+1. **Executable wiring (`MIR-UNIFY`)** — restate over the real
    `Instruction::Failwith` / `InterpretError::FailedWith` (not this recopy enum),
    on the shipping `interpret`. Gated on the same consolidation as A18.b.
-2. **Failure propagation through a program** (a `run`/`denote` that short-circuits
-   on the first `Failwith` ⇒ `Err`) — the "trigger reaches the revert pair"
-   composition; a natural next increment on top of this per-opcode core.
 
 Bilateral interface: NAC assumption **A13** (the consumer,
 `nac-creusot-iface-spike`) ↔ this property (the owner). See the NAC dashboard's
