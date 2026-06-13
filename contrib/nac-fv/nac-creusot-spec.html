@@ -757,14 +757,14 @@ Verification plan</a></li>
 <li><a href="#assumptions-trust-base" id="toc-assumptions-trust-base">7.
 Assumptions / trust base</a>
 <ul>
-<li><a href="#trust-ceiling" id="toc-trust-ceiling">Trust ceiling — what
-is <em>not</em> (easily) provable, and why</a></li>
+<li><a href="#trust-ceiling" id="toc-trust-ceiling">The trust boundary —
+what the proofs rest on, and what awaits your sign-off</a></li>
 <li><a href="#residue-board" id="toc-residue-board">Residue
 burn-down</a></li>
 <li><a href="#admission-rule" id="toc-admission-rule">Admission rule —
 when may an assumption stay in the trust boundary?</a></li>
-<li><a href="#validation-ledger" id="toc-validation-ledger">Validation
-ledger — what awaits YOUR sign-off</a></li>
+<li><a href="#named-assumptions" id="toc-named-assumptions">Full named
+table — the complete catalogue</a></li>
 </ul></li>
 <li><a href="#open-questions" id="toc-open-questions">8. Open
 questions</a></li>
@@ -5298,114 +5298,186 @@ them and the Assumptions tab ended in noise; <strong>moved them back to
 the end of §6.</strong> Accessibility, not new proof. <em>Current truth:
 the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: merged the trust ceiling + the
+validation ledger into ONE “trust boundary” table — the Assumptions tab
+no longer opens on six near-identical tables.</strong> The reader landed
+on the Assumptions tab and saw the <em>trust ceiling</em>
+(why-not-provable + blocks), with the <em>énoncés</em> they were asked
+to sign off buried in a separate <em>validation ledger</em> lower down —
+two tables listing the same AV1/A19/A18.b/I-12/A13 with different
+columns. <strong>Fused</strong> into a single leading table — one row
+per gating assumption: the <strong>énoncé</strong> · why it isn’t
+NAC-provable · what it <strong>gates</strong> · how to
+<strong>validate</strong> · <strong>status</strong> (⏳/✓) — followed by
+the foundational idealisations, the residue board, the admission rule,
+and the full named catalogue (<code>#named-assumptions</code>). The
+hero’s two chips (⚠ trust ceiling + ⏳ to validate) collapse to one (“⏳
+N to validate →”) since both now open the same table;
+<code>#validation-ledger</code> links repoint to
+<code>#trust-ceiling</code>. Verified via headless Chrome. Pure IA, no
+proof change. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
-<h3 id="trust-ceiling">Trust ceiling — what is <em>not</em> (easily)
-provable, and why</h3>
-<p>The handful of assumptions that no NAC proof can discharge — the
-honest ceiling on full green. <strong>Tier 1</strong> each blocks a
-specific Partial property (the gap to 34/34); <strong>Tier 2</strong>
-are foundational idealisations every <em>green</em> property already
-rests on. Click an ID to jump to its row.</p>
-<p><strong>Tier 1 — blocks a specific property (the gap to
+<h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
+what awaits your sign-off</h3>
+<p>The honest edge of the verified region. The table below is the
+<strong>actionable</strong> one: each <em>gating</em> assumption that
+holds a property at amber (<code>Proved⊢ pending</code>), with its
+<strong>exact statement (the énoncé)</strong>, why it isn’t
+NAC-provable, what it gates, how to validate it, and its status.
+Admitting one is a <strong>human sign-off</strong> (the <a href="#admission-rule">admission rule</a>): record
+<code>validated-by · date · rationale / file:line</code> and the gated
+property turns green. <strong>Nothing here is validated
+yet.</strong></p>
+<p><strong>Gating assumptions — awaiting your sign-off (the gap to
 34/34):</strong></p>
 <table>
 <colgroup>
-<col style="width: 25%" />
-<col style="width: 25%" />
-<col style="width: 25%" />
-<col style="width: 25%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
 </colgroup>
 <thead>
 <tr>
-<th>Assumption</th>
-<th>Class</th>
-<th>Why not (easily) provable</th>
-<th>Blocks</th>
+<th>Assumption — <strong>the énoncé to admit</strong></th>
+<th>Why it isn’t (NAC-)provable</th>
+<th>Gates</th>
+<th>How to validate</th>
+<th>Status</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><a href="#assumptions-trust-base">AV1</a></td>
-<td>upstream (revm)</td>
+<td><a href="#row-av1"><strong>AV1</strong></a> — <em>REVM commits a
+custom precompile’s journal writes only on <code>Ok</code>, never on the
+<code>Err</code> reject path</em>
+(<code>revm-handler::frame::Frame::make_call_frame</code>).</td>
 <td>third-party crate; verifying revm internals is out of NAC scope</td>
 <td>NAC-VIEW-1..3</td>
+<td>version-pinned review of <code>revm-handler</code></td>
+<td>⏳ <strong>awaiting</strong></td>
 </tr>
 <tr>
-<td><a href="#assumptions-trust-base">A19</a></td>
-<td>upstream (revm)</td>
+<td><a href="#row-a19"><strong>A19</strong></a> — <em>Every
+state-mutating EVM operation records a had-value
+<code>JournalEntry</code>, and durable <code>/evm/world_state</code> is
+written <strong>only</strong> by the commit-guarded
+<code>DatabaseCommit</code> at execution end — no other
+channel.</em></td>
 <td>upstream <code>revm-context</code> journaling discipline —
 third-party</td>
 <td>NAC-ATOM-1 (EVM side)</td>
+<td>version-pinned review of <code>revm-context</code> 15.0.0
+<code>inner.rs:324-448</code></td>
+<td>⏳ <strong>awaiting</strong></td>
 </tr>
 <tr>
-<td><a href="#assumptions-trust-base">A18.b</a></td>
-<td>external (<code>michelson-fv</code>)</td>
-<td>needs <code>michelson-fv</code>’s MIR-UNIFY consolidation (the
-executable wiring); the structural core + classification are already
-done</td>
+<td><a href="#row-a18"><strong>A18.b</strong></a> — <em>The
+interpreter↔︎executable wiring</em>: the certified <code>CtxTrait</code>
+footprint lemma (capability core, <strong>proved</strong> in
+<code>michelson-fv</code>) is connected to the shipping interpreter via
+MIR-UNIFY.</td>
+<td>needs <code>michelson-fv</code>’s MIR-UNIFY consolidation; the
+structural core + classification are already done</td>
 <td>NAC-ATOM-1 (Michelson seam)</td>
+<td><strong>OPEN residue</strong> — discharge via
+<code>michelson-fv</code>, or accept as a standing external
+dependency</td>
+<td>⏳ <strong>open residue</strong></td>
 </tr>
 <tr>
-<td><a href="#inv-class-review">I-12</a></td>
-<td>review-gated <em>by nature</em></td>
-<td>whole-codebase reachability (“is any user-reachable serve path a
-5xx?”) — a per-function proof cannot establish it; surface-swept on
-master, candidate = a CI lint</td>
-<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
-</tr>
-<tr>
-<td><a href="#assumptions-trust-base">A13</a></td>
-<td>interpreter denotation</td>
-<td>the MIR <code>FAILWITH</code> denotation half (plumbing + shape are
-machine-checked; the per-opcode effect is PM1-DENOTE)</td>
+<td><a href="#row-a13"><strong>A13</strong></a> — <em>A MIR
+<code>FAILWITH</code> reaches exactly the group frame’s revert pair</em>
+— the trigger half of NAC-ATOM-2 (plumbing + receipt shape already
+machine-checked).</td>
+<td>the MIR <code>FAILWITH</code> denotation half (per-opcode effect,
+PM1-DENOTE)</td>
 <td>NAC-ATOM-2</td>
+<td>review the MIR interpreter denotation, or discharge via
+<code>michelson-fv</code></td>
+<td>⏳ <strong>awaiting</strong></td>
+</tr>
+<tr>
+<td><a href="#inv-class-review"><strong>I-12</strong></a> — <em>Every
+user-reachable <code>serve</code> path returns ≤ 4xx</em> — no user
+input drives the gateway to a 5xx.</td>
+<td>whole-codebase reachability — a per-function proof cannot establish
+it; surface-swept on master, candidate = a CI lint</td>
+<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
+<td>accept the master surface-sweep (2026-06-12), or land the CI
+lint</td>
+<td>⏳ <strong>awaiting</strong></td>
+</tr>
+<tr>
+<td><a href="#row-a1"><strong>A1</strong></a> —
+<em><code>store_copy</code> / <code>store_move</code> /
+<code>store_delete</code> of the rollup host behave as the ghost-map
+spec</em> (§ 3).</td>
+<td>the WASM/RISC-V host store — outside any Rust proof</td>
+<td>NAC-ATOM-1 (foundational)</td>
+<td>accept the host idealisation (partially testable)</td>
+<td>⏳ <strong>awaiting</strong></td>
+</tr>
+<tr>
+<td><a href="#row-a7"><strong>A7</strong></a> — <em>Every
+<code>journal.michelson.checkpoint</code> within one EVM frame targets
+the <strong>same</strong> subtree</em> (snapshot-path constancy per
+frame era).</td>
+<td>a code-discipline fact held by construction (single root), not
+forced by any type</td>
+<td>NAC-ATOM-1</td>
+<td>review: single <code>TEZ_TEZ_ACCOUNTS</code> root (companion of
+H-0122; <code>theorem_multi_path_revert_gap</code> shows what
+breaks)</td>
+<td>⏳ <strong>awaiting</strong></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Tier 2 — foundational idealisations (every green property
-rests on these too):</strong></p>
+<p><em>A18.b is the “1 open” on the <a href="#residue-board">residue
+board</a>: being provable by <code>michelson-fv</code>, the admission
+rule says it should be <strong>discharged, not assumed</strong> — unless
+you accept it as a standing external dependency. The other six are
+sign-off items.</em></p>
+<p><strong>Foundational idealisations — the universal base (every
+<em>green</em> property rests on these too):</strong></p>
 <table>
 <colgroup>
-<col style="width: 33%" />
-<col style="width: 33%" />
-<col style="width: 33%" />
+<col style="width: 50%" />
+<col style="width: 50%" />
 </colgroup>
 <thead>
 <tr>
 <th>Assumption</th>
-<th>Class</th>
-<th>Why not provable</th>
+<th>Why it isn’t provable</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><a href="#assumptions-trust-base">A6</a></td>
-<td>tool</td>
-<td>Creusot + Why3 + SMT soundness — universal tool trust</td>
+<td><a href="#named-assumptions">A6</a> — Creusot + Why3 + SMT
+soundness</td>
+<td>universal tool trust</td>
 </tr>
 <tr>
-<td><a href="#assumptions-trust-base">A1</a></td>
-<td>host</td>
-<td>the WASM/RISC-V host store behaves as the ghost-map spec — outside
-any Rust proof</td>
+<td><a href="#named-assumptions">A2</a> — blake2b / keccak
+injectivity</td>
+<td>standard cryptographic idealisation</td>
 </tr>
 <tr>
-<td><a href="#assumptions-trust-base">A2</a></td>
-<td>crypto</td>
-<td>blake2b/keccak injectivity — standard cryptographic
-idealisation</td>
-</tr>
-<tr>
-<td>model fidelity (📐)</td>
-<td>model</td>
+<td>📐 model fidelity (A5)</td>
 <td>every proof runs on a statement-faithful recopy, not the shipping
 binary — the campaign-wide Axis-2 gap</td>
 </tr>
 </tbody>
 </table>
-<p><em>The properties NOT held back by any Tier-1 item are the 27 green
-ones; the residue burn-down (below) tracks the discharged work that got
-them there.</em></p>
+<p>The boundary is <strong>extensible</strong>: a new assumption is
+admitted with its class + validation + the human sign-off, and the
+dashboard then shows which properties depend on it. The full catalogue
+of <em>every</em> named assumption — including the structural ones the
+proofs already discharged — is the <a href="#named-assumptions">complete
+table below</a>.</p>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
 property carries named <strong>residues</strong> (what still stands
@@ -5784,127 +5856,13 @@ master)</td>
 </tr>
 </tbody>
 </table>
-<h3 id="validation-ledger">Validation ledger — what awaits YOUR
-sign-off</h3>
-<p>The 6 <code>Proved⊢ pending</code> properties are <strong>amber, not
-green</strong>: their theorems are discharged, but the admission rule
-requires explicit human validation of each trust-set assumption before
-the property counts as green. <strong>Nothing here is validated
-yet.</strong> To validate one, record a sign-off line
-(<code>validated-by · date · rationale/file:line</code>) and flip its
-status; the dependent properties then turn green.</p>
-<p>Each row gives the <strong>exact statement (the énoncé)</strong> you
-are being asked to admit — the same wording as the full named table
-below, surfaced here so you can read what you sign off <em>without
-leaving this list</em>. The ID links to its full-provenance row (class ·
-file:line · what breaks without it).</p>
-<table>
-<colgroup>
-<col style="width: 25%" />
-<col style="width: 25%" />
-<col style="width: 25%" />
-<col style="width: 25%" />
-</colgroup>
-<thead>
-<tr>
-<th>Assumption — <strong>the énoncé to admit</strong></th>
-<th>How to validate (admissible)</th>
-<th>Status</th>
-<th>Unblocks</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="#row-av1"><strong>AV1</strong></a> — <em>REVM commits a
-custom precompile’s journal writes only on <code>Ok</code>, never on the
-<code>Err</code> reject path</em>
-(<code>revm-handler::frame::Frame::make_call_frame</code>).</td>
-<td>version-pinned review of <code>revm-handler</code> (third-party
-crate — out of NAC scope, so admitted, not proved)</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-VIEW-1..3</td>
-</tr>
-<tr>
-<td><a href="#row-a19"><strong>A19</strong></a> — <em>Every
-state-mutating EVM operation records a had-value
-<code>JournalEntry</code>, and durable <code>/evm/world_state</code> is
-written <strong>only</strong> by the commit-guarded
-<code>DatabaseCommit</code> at execution end — no other durable write
-channel.</em></td>
-<td>version-pinned review of <code>revm-context</code> 15.0.0
-<code>inner.rs:324-448</code> (upstream; same class as AV1/A8)</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-ATOM-1 (EVM side)</td>
-</tr>
-<tr>
-<td><a href="#row-a13"><strong>A13</strong></a> — <em>A MIR
-<code>FAILWITH</code> reaches exactly the group frame’s revert pair</em>
-— the <em>trigger</em> half of NAC-ATOM-2 (the plumbing + receipt shape
-are already machine-checked; this is the interpreter-denotation
-half).</td>
-<td>review of the MIR interpreter denotation, or discharge via
-<code>michelson-fv</code> (same op-semantics class as PM1)</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-ATOM-2</td>
-</tr>
-<tr>
-<td><a href="#inv-class-review"><strong>I-12</strong></a> — <em>Every
-user-reachable <code>serve</code> path returns ≤ 4xx</em> — no user
-input drives the gateway to a 5xx (a whole-codebase reachability fact a
-per-function proof cannot establish).</td>
-<td>accept the master surface-sweep (2026-06-12), or land the proposed
-CI lint</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
-</tr>
-<tr>
-<td><a href="#row-a1"><strong>A1</strong></a> —
-<em><code>store_copy</code> / <code>store_move</code> /
-<code>store_delete</code> of the rollup host behave as the ghost-map
-spec</em> (§ 3).</td>
-<td>accept the host idealisation (implemented by the WASM/RISC-V host,
-outside any Rust proof; partially testable)</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-ATOM-1 (foundational)</td>
-</tr>
-<tr>
-<td><a href="#row-a7"><strong>A7</strong></a> — <em>Every
-<code>journal.michelson.checkpoint</code> within one EVM frame targets
-the <strong>same</strong> subtree</em> (snapshot-path constancy per
-frame era).</td>
-<td>review: single <code>TEZ_TEZ_ACCOUNTS</code> root at the unique call
-site (companion of battle-test H-0122;
-<code>theorem_multi_path_revert_gap</code> proves what breaks without
-it)</td>
-<td>⏳ <strong>awaiting</strong></td>
-<td>NAC-ATOM-1</td>
-</tr>
-<tr>
-<td><a href="#row-a18"><strong>A18.b</strong></a> — <em>The
-interpreter↔︎executable wiring</em>: the certified <code>CtxTrait</code>
-footprint lemma (the capability core, <strong>proved</strong> in
-<code>michelson-fv</code>) is connected to the shipping interpreter via
-MIR-UNIFY.</td>
-<td><strong>NOT a sign-off item — an OPEN residue.</strong> Discharge
-via <code>michelson-fv</code>’s MIR-UNIFY consolidation, or explicitly
-accept it as a standing external dependency (recorded here).</td>
-<td>⏳ <strong>open residue</strong></td>
-<td>NAC-ATOM-1</td>
-</tr>
-</tbody>
-</table>
-<p><em>A18.b is the “1 open” on the residue board: it is provable (by
-michelson-fv) so the admission rule says it should be DISCHARGED, not
-merely assumed — unless you choose to accept it as a standing external
-dependency, recorded here. The other rows are sign-off items.</em></p>
-<p>The boundary is <strong>extensible</strong>: a new assumption may be
-added with its class + validation + the human sign-off, and the
-dashboard then shows which properties depend on it (the
-<code>Proved⊢</code> trust sets). A property is <code>Proved⊢</code>
-exactly when its own theorem is discharged and every assumption in its
-trust set is admitted by this rule. The statements themselves are below;
-the <a href="#trust-ceiling">trust ceiling</a> lists the handful that
-block a specific property.</p>
+<h3 id="named-assumptions">Full named table — the complete
+catalogue</h3>
+<p>Every named assumption in the campaign, with its class, statement and
+trust rationale — the structural ones the proofs already discharged as
+well as the gating ones surfaced in the <a href="#trust-ceiling">trust
+boundary</a> above. This is the provenance reference those rows link
+into.</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -6826,7 +6784,7 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
     },
     assumptions: {
       lead: "Assumptions — the trust base we did not prove.",
-      body: "An <strong>assumption</strong> is an external fact the proofs <em>rely on</em> but do <em>not</em> establish. This view <strong>leads with the Trust ceiling</strong> — the handful that no NAC proof can discharge (Tier&nbsp;1 blocks a specific property: upstream revm AV1/A19, the MIR-UNIFY wiring A18.b, the review-gated I-12, the A13 denotation; Tier&nbsp;2 are foundational idealisations every green property rests on too). Below it: the residue burn-down and the full named table — the edge of the verified region, listed explicitly."
+      body: "An <strong>assumption</strong> is an external fact the proofs <em>rely on</em> but do <em>not</em> establish. This view <strong>leads with the trust boundary</strong> — one table of the <em>gating</em> assumptions that hold a property at amber (AV1/A19 upstream revm, A18.b the MIR-UNIFY wiring, A13 the denotation half, I-12 the review-gated coverage, A1/A7 the host/frame facts), each with its <strong>full statement (énoncé)</strong>, why it isn't NAC-provable, what it gates, how to validate it, and its status — followed by the foundational idealisations, the residue burn-down, the admission rule, and the full named catalogue."
     },
     confidence: {
       lead: "Scope & confidence — who the adversary is, and what “proved” buys you.",
@@ -6955,9 +6913,9 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
   // Proved⊢ pending property's trust-set assumption is listed WITH its full
   // statement (énoncé) and awaits the human sign-off that turns it green.
   function validateChip(n) {
-    if (!n || !document.getElementById("validation-ledger")) return "";
-    return '<a class="nd-chip nd-chip-link nd-chip-amber" href="#validation-ledger" ' +
-      'title="The ' + n + ' Proved⊢ pending properties: read each assumption\'s full statement (énoncé) and sign it off here. Opens the validation ledger in the Assumptions tab.">' +
+    if (!n || !document.getElementById("trust-ceiling")) return "";
+    return '<a class="nd-chip nd-chip-link nd-chip-amber" href="#trust-ceiling" ' +
+      'title="The ' + n + ' Proved⊢ pending properties: read each gating assumption\'s full statement (énoncé) and sign it off. Opens the trust boundary in the Assumptions tab.">' +
       '⏳ ' + n + ' to validate →</a>';
   }
   function residueChip() {
@@ -7079,12 +7037,12 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
       '<div class="nd-verdict">' +
         '<span class="nd-score"><b>' + greenValidated + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
           '<small>validated green ' + (N.modulo ? '(' + N.proved + ' foundational \u00b7 ' + N.modulo + ' \u22a2 human-validated)' : '(foundational trust)') +
-          (N.awaiting ? '<br>\u23f3 ' + N.awaiting + ' Proved\u22a2 <a class="nd-score-link" href="#validation-ledger" title="Open the validation ledger \u2014 each assumption\'s full statement, awaiting your sign-off.">awaiting your validation</a> \u2014 theorem discharged, trust set not yet signed off (' + dischargedThms + '/' + total + ' theorems proved)' : '') +
+          (N.awaiting ? '<br>\u23f3 ' + N.awaiting + ' Proved\u22a2 <a class="nd-score-link" href="#trust-ceiling" title="Open the trust boundary \u2014 each gating assumption\'s full statement, awaiting your sign-off.">awaiting your validation</a> \u2014 theorem discharged, trust set not yet signed off (' + dischargedThms + '/' + total + ' theorems proved)' : '') +
           (total - dischargedThms ? '<br>' + (total - dischargedThms) + ' not yet discharged' : '') +
           '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("modulo", N.modulo) + seg("awaiting", N.awaiting) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + (N.awaiting ? chip("awaiting", N.awaiting) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + validateChip(N.awaiting) + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + (N.awaiting ? chip("awaiting", N.awaiting) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + validateChip(N.awaiting) + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
@@ -7469,7 +7427,7 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
     var STATUS_DESC = {
       proved:  "Theorem discharged and resting <em>only</em> on the foundational trust base (tool soundness, host, crypto). The strongest tier.",
       modulo:  "Theorem discharged <em>and</em> every assumption in its trust set has been <strong>explicitly validated by a human</strong> (sign-off on record). Green.",
-      awaiting: "Theorem discharged, but its trust set is <strong>still awaiting your validation</strong> — admissible assumptions, not yet signed off. Amber: <em>not</em> counted green. Validate them in the <a href=\"#validation-ledger\">validation ledger</a> and the property turns green.",
+      awaiting: "Theorem discharged, but its trust set is <strong>still awaiting your validation</strong> — admissible assumptions, not yet signed off. Amber: <em>not</em> counted green. Validate them in the <a href=\"#trust-ceiling\">trust boundary</a> and the property turns green.",
       partial: "The core is proved but a residue is still open (a sub-lemma, a coverage claim, a recopy-faithfulness gap).",
       target:  "Specified, and the fix is proved — <strong>and master code confirms production violates it</strong> (cited file:line). A proof acting as the fix's acceptance criterion.",
       pending: "Not started."
@@ -7505,7 +7463,7 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
         '<p>The campaign is verified <strong>top-down</strong>. The hero shows the score; the tabs below are the ways in.</p>' +
 
         '<h4>Navigation — from promise to proof</h4>' +
-        '<p><strong>Goal → Guarantee → Property → Proof.</strong> A <em>guarantee</em> is an end a user cares about (“my cross-runtime call is all-or-nothing”). Open one to see the <em>properties</em> (<code>NAC-…</code>) it refines into; open a property to read the exact mathematical statement and the Creusot proof. The other tabs: <strong>Concepts</strong> (the vocabulary), <strong>Invariants</strong> (internal machinery the proofs forced into writing), <strong>Assumptions</strong> (the trust base — leads with the trust ceiling + the validation ledger), <strong>Scope &amp; confidence</strong> (threat model + the confidence rule), <strong>Log</strong> (dated findings, newest first).</p>' +
+        '<p><strong>Goal → Guarantee → Property → Proof.</strong> A <em>guarantee</em> is an end a user cares about (“my cross-runtime call is all-or-nothing”). Open one to see the <em>properties</em> (<code>NAC-…</code>) it refines into; open a property to read the exact mathematical statement and the Creusot proof. The other tabs: <strong>Concepts</strong> (the vocabulary), <strong>Invariants</strong> (internal machinery the proofs forced into writing), <strong>Assumptions</strong> (the trust base — leads with the trust boundary: the gating assumptions, their statements, and what awaits your sign-off), <strong>Scope &amp; confidence</strong> (threat model + the confidence rule), <strong>Log</strong> (dated findings, newest first).</p>' +
 
         '<h4>Property status badges <small>(the hero count is built from these)</small></h4>' +
         '<dl class="nd-help-dl">' + statusRows + '</dl>' +
