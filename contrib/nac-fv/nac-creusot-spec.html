@@ -5024,6 +5024,26 @@ MIR-FV’s backlog (its MIR-UNIFY is the prerequisite); A18 stays NAC’s
 named consumed assumption pointing at it. The bridge/composition is
 cheap once both halves exist. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: the michelson-fv worktree
+brought in sync with the bilateral A18 seam.</strong> Per the request,
+the michelson-fv branch’s own in-tree dashboard
+(<code>contrib/michelson-fv/michelson-verification-report.html</code>, a
+standalone report distinct from <code>mir-creusot-spec.md</code>) was
+updated to match the extended scope: a <strong>next-step #6
+(MIR-EFFECT-CONFINE)</strong> — prove the interpreter writes durable
+state only through <code>CtxTrait::lazy_storage</code> + the returned
+<code>(storage&#39;, ops)</code>, a capability argument, depends on the
+unified-interpreter step #2 — and a Honest-scope card recording that
+effect confinement is a SHARED POSIT with NAC’s A18 (composing the
+campaigns does not remove it). Pushed to
+<code>francoisthire/michelson-fv</code> (<code>21d928e906</code>). The
+interface is now consistent across BOTH repos: NAC A18 (consumer,
+<code>nac-creusot-iface-spike</code> + this dashboard) ↔︎ michelson-fv
+MIR-EFFECT-CONFINE (owner, its report + <code>mir-creusot-spec.md</code>
+row M7 / plan #5). No NAC proof or burn-down change — a cross-repo
+documentation-consistency step. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
