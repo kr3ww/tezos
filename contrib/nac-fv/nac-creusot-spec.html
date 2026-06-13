@@ -918,9 +918,14 @@ caller-side as a catchable OOG-class failure). <strong>Acceptance shape
 ✔: <code>consumed ≤ limit</code> by construction of the checked-sub
 latch, and every response is <code>≤ limit</code> OR exactly the
 <code>u64::MAX</code> sentinel — no third shape, the converse via
-<code>MAX_LIMIT &lt; u64::MAX</code>). Remaining: the GET/view tier +
-nested <code>start_milligas(remaining)</code> (<code>lib.rs:1143</code>)
-— same protocol shape, not yet modeled</td>
+<code>MAX_LIMIT &lt; u64::MAX</code>). GET/view tier closed 2026-06-13
+(<code>theorem_gas2_nested_view</code>: the view path shares the
+two-tier shape — sentinel <code>view.rs:299-305</code> / real gas
+<code>:400</code> — and the nested
+<code>start_milligas(remaining)</code> counter,
+<code>lib.rs:1143</code>, started from <code>outer_rem ≤ limit</code>,
+reports <code>≤ limit</code> transitively). Standing: the acceptance
+shape is a model of the responder, not a recopy of every prod path</td>
 </tr>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
@@ -2664,8 +2669,11 @@ by construction of the checked-sub latch (recopy of
 <code>g ≤ limit ∨ g == u64::MAX</code>, and
 <code>g == u64::MAX ⟺ the early tier</code> (no third shape — the
 sentinel can never be confused with a measurement since
-<code>MAX_LIMIT &lt; u64::MAX</code>). Remaining: the GET/view tier
-(same protocol shape, residue board).</p>
+<code>MAX_LIMIT &lt; u64::MAX</code>); and
+<code>theorem_gas2_nested_view</code> lifts it to the GET/view path +
+the nested counter (a counter started from
+<code>outer_rem ≤ limit</code> reports <code>≤ limit</code>, so nesting
+cannot break the shape). All tiers covered at model level.</p>
 <hr />
 <h3 id="journal-layer-tier-2">4.2 Journal layer (Tier 2)</h3>
 <p>Binds to <code>michelson_journal.rs</code>. All methods must preserve
@@ -4877,6 +4885,24 @@ land ground hypotheses where bare <code>; true</code> hops fail.
 Burn-down: 26 closed / 3 open / 7 standing. Proof branch
 <code>19421a1ec2</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: GAS-2 GET/view tier closed —
+all tiers covered (accept spike 8 ✔).</strong>
+<code>theorem_gas2_nested_view</code>: the view path
+(<code>view.rs:161-401</code>) is structurally the operation tier — the
+IIFE leaves the <code>u64::MAX</code> sentinel on any pre-counter error
+(<code>:299-305</code>) and writes the real
+<code>total_milligas_consumed()</code> at <code>:400</code> — so the
+acceptance-shape theorem already covers it; the one genuinely new fact
+is the NESTED counter (<code>lib.rs:1143</code> opens
+<code>start_milligas(remaining)</code> inside an outer budget), and a
+counter started from any <code>outer_rem ≤ limit</code> provably reports
+<code>≤ limit</code>, so nesting cannot break the bound transitively.
+NAC-GAS-2’s open residues are now empty; what keeps it Partial is the
+standing model-of-the-responder abstraction. Burn-down: 27 closed / 2
+open / 8 standing. Proof branch <code>c98edf148d</code>. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5097,9 +5123,9 @@ sentinel, both directions)</td>
 </tr>
 <tr>
 <td>NAC-GAS-2</td>
-<td>GET/view tier + nested <code>start_milligas(remaining)</code> (same
-shape)</td>
-<td>open</td>
+<td>GET/view tier + nested <code>start_milligas(remaining)</code></td>
+<td><strong>closed 2026-06-13</strong>
+(<code>theorem_gas2_nested_view</code>, accept spike 8 ✔)</td>
 </tr>
 <tr>
 <td>NAC-DEPTH</td>
