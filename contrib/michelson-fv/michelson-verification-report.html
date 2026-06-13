@@ -582,6 +582,20 @@
     and computes exactly the recursive spec.</p>
   </div>
 
+  <div class="card warn">
+    <h4>The cross-runtime seam — a SHARED POSIT with the NAC campaign (audit 2026-06-13)</h4>
+    <p style="margin:0">The Tezos X cross-runtime (NAC) campaign proves the durable subtree under its A7 snapshot
+    root reverts atomically. That means "a Michelson contract reverts atomically" <em>only if</em> the contract's
+    entire durable footprint is exactly the snapshot-covered <code>(storage', operations)</code> — its assumption
+    <b>A18</b>. An independent audit found A18 is currently <strong>posited on both sides</strong>: this campaign
+    proves <code>interp ≡ denote</code> as a <em>stack</em> transformer and conservation over an <em>assumed</em>
+    operation queue, but never that the real interpreter's footprint <em>is</em> that triple — so composing the two
+    campaigns does <strong>not</strong> remove A18. Closing it is <b>MIR-EFFECT-CONFINE</b> (next-step #6), the
+    bilateral counterpart of the NAC contract artifact <code>nac-creusot-iface-spike</code>. Good news: the
+    capability shape (no raw <code>host</code> in <code>interpret</code>; only <code>lazy_storage</code> writes)
+    makes it lighter than a deep semantic proof.</p>
+  </div>
+
   <h3>Done this session</h3>
   <div class="card good">
     <p style="margin:0"><b>Next-step #2 (de-trust the serialiser) — executed.</b> The
@@ -600,6 +614,7 @@
     <tr><td>3</td><td><b>Differential L1 reference</b> for the over-strict cases (e.g. <code>UNPACK address</code> charset, where MIR rejects what L1 accepts).</td><td>the one decoder case (over-strict charset) round-trip cannot catch</td></tr>
     <tr><td>4</td><td><b>Wire the E2E meta-theorems</b> (typing/gas/conservation) into the executable interpreter; close the <code>denote</code> ≡ Mi-Cho-Coq spec link.</td><td>turns model-only exemplars into end-to-end guarantees</td></tr>
     <tr><td>5</td><td><b>Overload breadth</b> (mutez overflow, nat−nat→int widening, the remaining type variants).</td><td>full instruction coverage</td></tr>
+    <tr><td>6</td><td><b>Effect confinement (the Tezos X cross-runtime seam) — MIR-EFFECT-CONFINE.</b> Prove the interpreter writes durable state only through <code>CtxTrait::lazy_storage</code> (big_maps) plus the <code>(storage', operations)</code> it returns — no other write channel. Largely a capability argument: <code>interpret(ctx: &amp;mut impl CtxTrait)</code> gets no raw <code>host</code>, and storage'/ops leave on the stack for the runtime to persist. Depends on #2 (unified executable interpreter).</td><td>discharges the Tezos X cross-runtime (NAC) campaign's assumption <b>A18</b> — turns the NAC×Michelson seam from a shared posit into a one-sided, owned theorem</td></tr>
   </table>
 
   <h3>Phase model — where we are</h3>
