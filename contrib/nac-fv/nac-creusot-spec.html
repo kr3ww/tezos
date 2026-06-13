@@ -763,6 +763,8 @@ is <em>not</em> (easily) provable, and why</a></li>
 burn-down</a></li>
 <li><a href="#admission-rule" id="toc-admission-rule">Admission rule —
 when may an assumption stay in the trust boundary?</a></li>
+<li><a href="#validation-ledger" id="toc-validation-ledger">Validation
+ledger — what awaits YOUR sign-off</a></li>
 </ul></li>
 <li><a href="#open-questions" id="toc-open-questions">8. Open
 questions</a></li>
@@ -804,10 +806,11 @@ Validate — tezos/tezos @ francoisthire/nac-fv</a>
 was discharged at model fidelity</em>, not that <em>the production
 binary guarantees it</em>. Two green tiers under the <a href="#admission-rule">proofs-modulo-validated-assumptions strategy</a>:
 <span class="badge">Proved</span> the theorem rests only on the
-foundational trust base · <span class="badge modulo">Proved⊢</span> the
-theorem is discharged but rests additionally on a <strong>named,
-human-validated</strong> assumption (its <em>trust set</em> is shown on
-the property) · <span class="badge partial">Partial</span> core proved,
+foundational trust base · <span class="badge modulo">Proved⊢</span>
+discharged + every trust-set assumption <strong>human-validated</strong>
+(green) · <span class="badge awaiting">Proved⊢ pending</span> discharged
+but its trust set is <strong>awaiting your validation</strong> (amber —
+not yet green) · <span class="badge partial">Partial</span> core proved,
 residue still open · <span class="badge target">Target</span> specified
 + fix proved and <strong>master confirms prod violates it</strong>
 (file:line) · <span class="badge pending">pending</span> not started.
@@ -940,7 +943,7 @@ shape is a model of the responder, not a recopy of every prod path</td>
 <tr>
 <td><a href="#nac-depth">NAC-DEPTH</a></td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-depth-gas-spike"><code>nac-creusot-depth-gas-spike</code></a></td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
 I-12</strong> 🔗 — <strong>the cap leaf is proved</strong> iff-tight +
 only-<code>BadRequest</code>; the all-crossings-enforce
 <em>mediation</em> is by code review, <strong>confirmed satisfied at
@@ -998,14 +1001,14 @@ revert; holds by construction in prod)</td>
 atomicity</td>
 <td>J-COMPOSE + <code>theorem_atom1_twin_catch_restores</code> (atom
 spike, <strong>statement-faithful journal twin</strong>)</td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo A18.b, A19,
-A1, A7, A14</strong> 🧗📐 — core proved; the dispatch-loop lift is
-proved on a <strong>verbatim-transplanted, statement-faithful model
-recopy</strong> of <code>michelson_journal.rs</code> (current master,
-audit 2026-06-12: zero semantic divergence on reachable inputs) under A1
-+ PJ1-PJ11; the loop now composes <strong>both</strong> call disciplines
-— the caller-side specialization and prod’s two-layer shape (callee
-<code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
+A18.b, A19, A1, A7, A14</strong> 🧗📐 — core proved; the dispatch-loop
+lift is proved on a <strong>verbatim-transplanted, statement-faithful
+model recopy</strong> of <code>michelson_journal.rs</code> (current
+master, audit 2026-06-12: zero semantic divergence on reachable inputs)
+under A1 + PJ1-PJ11; the loop now composes <strong>both</strong> call
+disciplines — the caller-side specialization and prod’s two-layer shape
+(callee <code>checkpoint_commit</code>/<code>checkpoint_revert</code> +
 frame-close early-return, <code>CracProd</code>, PM-S2F.2 closed); the
 open-to-snapshot window is now the <strong>named</strong> assumption
 A14; <strong>(c) fully discharged at model level</strong>
@@ -1019,7 +1022,7 @@ is machine-checked on revm AND MIR)</td>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
 <td><code>theorem_atom2_failwith_erases_group</code> (atom spike)</td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
 A13</strong> 🧗⚓ — <strong>consequence half model-proved</strong>
 (group erasure through committed EVM children, exact receipt
 accounting); the MIR <code>FAILWITH</code> <em>trigger</em> half: its
@@ -1055,7 +1058,7 @@ is an abstraction, not a recopy of prod’s balance machinery</td>
 <tr>
 <td><a href="#nac-atom-4">NAC-ATOM-4</a> classification soundness</td>
 <td>= NAC-CLASS lifted</td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
 I-12</strong> 🔗 — mediation; coverage surface-swept on master
 2026-06-12 (see NAC-CLASS row + residue board)</td>
 </tr>
@@ -1102,7 +1105,7 @@ alias)</td>
 <td><a href="#nac-class-tbl">NAC-CLASS</a> (variant→4xx/5xx
 classification)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-gateway-spike"><code>nac-creusot-gateway-spike</code></a></td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
 I-12</strong> 🔗 — <strong>mapping proved</strong>
 (<code>lib.rs:125-147</code>, <code>runtime_gateway.rs:170-186</code>);
 the all-paths-are-4xx <em>guarantee</em> is review-gated (I-12).
@@ -1114,7 +1117,7 @@ strong as that review (I-12, standing)</td>
 <tr>
 <td><a href="#nac-view">NAC-VIEW-1..3</a> (dispatch guards)</td>
 <td><code>nac-creusot-gateway-spike</code></td>
-<td><span class="badge modulo">Proved⊢</span> <strong>modulo
+<td><span class="badge awaiting">Proved⊢ pending</span> <strong>modulo
 AV1</strong> ⚓ — <strong>guard logic proved</strong>; the
 no-write-under-static <em>consequence</em> rests on AV1 (REVM commits on
 <code>Ok</code>) + guard-placement</td>
@@ -2481,10 +2484,12 @@ spec violation instead of a silent consensus risk (the header travels
 between runtimes; both sides must agree byte-for-byte).</p>
 <h4 id="nac-depth">NAC-DEPTH — Depth cap is enforced <em>and</em>
 catchable</h4>
-<p><span class="badge modulo">Proved⊢</span> 🔗 <strong>Trust set
-(proved ⊢ modulo):</strong> I-12 — each a named, human-validated
-assumption in the <a href="#trust-ceiling">trust ceiling</a>; the
-property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> 🔗 <strong>Trust
+set (proved ⊢ modulo):</strong> I-12 — the property’s own theorem IS
+discharged, but each is a named assumption <strong>AWAITING your
+explicit validation</strong> (<a href="#admission-rule">admission
+rule</a>); until you sign off, this property is amber, not green. See
+the <a href="#trust-ceiling">trust ceiling</a>.</p>
 <p><strong>Q — Can a self-recursive cross-runtime cycle spin the kernel
 or abort a block?</strong></p>
 <p><strong>Guarantee.</strong> A cross-runtime call is admitted only
@@ -3171,10 +3176,12 @@ close three of the audit-backlog P1 gaps; each is
 where a model proof reaches — with the residual mediation facts flagged,
 not hidden.</p>
 <h4 id="nac-class-tbl">NAC-CLASS — error classification</h4>
-<p><span class="badge modulo">Proved⊢</span> 🔗 <strong>Trust set
-(proved ⊢ modulo):</strong> I-12 — each a named, human-validated
-assumption in the <a href="#trust-ceiling">trust ceiling</a>; the
-property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> 🔗 <strong>Trust
+set (proved ⊢ modulo):</strong> I-12 — the property’s own theorem IS
+discharged, but each is a named assumption <strong>AWAITING your
+explicit validation</strong> (<a href="#admission-rule">admission
+rule</a>); until you sign off, this property is amber, not green. See
+the <a href="#trust-ceiling">trust ceiling</a>.</p>
 <p><strong>Q — Can a user-reachable error abort a whole block instead of
 just reverting?</strong></p>
 <p><strong>Guarantee.</strong> Every user-triggerable error variant maps
@@ -3263,10 +3270,12 @@ the faithfulness of the “user-triggerable?” column to actual
 reachability is a whole-codebase claim, discharged by review + a
 proposed CI lint, not by proof.</p>
 <h4 id="nac-view">NAC-VIEW — dispatch guards</h4>
-<p><span class="badge modulo">Proved⊢</span> ⚓ <strong>Trust set
-(proved ⊢ modulo):</strong> AV1 — each a named, human-validated
-assumption in the <a href="#trust-ceiling">trust ceiling</a>; the
-property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> ⚓ <strong>Trust
+set (proved ⊢ modulo):</strong> AV1 — the property’s own theorem IS
+discharged, but each is a named assumption <strong>AWAITING your
+explicit validation</strong> (<a href="#admission-rule">admission
+rule</a>); until you sign off, this property is amber, not green. See
+the <a href="#trust-ceiling">trust ceiling</a>.</p>
 <p><strong>Q — Can a read-only cross-runtime call (a view / STATICCALL)
 write state?</strong></p>
 <p><strong>Guarantee.</strong> A view/<code>STATICCALL</code> that
@@ -3363,10 +3372,12 @@ Crucially, the <strong>journal kernel of ATOM-1 is already
 proved</strong> (J-COMPOSE), so several of these are Partial, not
 pending.</p>
 <h4 id="nac-atom-1">NAC-ATOM-1 — Caller-controlled atomicity</h4>
-<p><span class="badge modulo">Proved⊢</span> 🧗 <strong>Trust set
-(proved ⊢ modulo):</strong> A18.b, A19, A1, A7, A14 — each a named,
-human-validated assumption in the <a href="#trust-ceiling">trust
-ceiling</a>; the property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> 🧗 <strong>Trust
+set (proved ⊢ modulo):</strong> A18.b, A19, A1, A7, A14 — the property’s
+own theorem IS discharged, but each is a named assumption
+<strong>AWAITING your explicit validation</strong> (<a href="#admission-rule">admission rule</a>); until you sign off, this
+property is amber, not green. See the <a href="#trust-ceiling">trust
+ceiling</a>.</p>
 <p><strong>Q — When an EVM caller catches a failed cross-runtime call,
 does it keep its own work cleanly?</strong></p>
 <p><strong>Guarantee.</strong> An EVM caller that catches a failed
@@ -3419,10 +3430,12 @@ machine-checked on both interpreters: <code>serve_iter</code> revm +
 validation ran against <code>c08c264f</code> (an older build —
 historical corroboration only, per the confidence rule).</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
-<p><span class="badge modulo">Proved⊢</span> 🧗⚓ <strong>Trust set
-(proved ⊢ modulo):</strong> A13 — each a named, human-validated
-assumption in the <a href="#trust-ceiling">trust ceiling</a>; the
-property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> 🧗⚓
+<strong>Trust set (proved ⊢ modulo):</strong> A13 — the property’s own
+theorem IS discharged, but each is a named assumption <strong>AWAITING
+your explicit validation</strong> (<a href="#admission-rule">admission
+rule</a>); until you sign off, this property is amber, not green. See
+the <a href="#trust-ceiling">trust ceiling</a>.</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
 sub-effects already performed in the group?</strong></p>
 <p><strong>Guarantee.</strong> A <code>FAILWITH</code> anywhere in a
@@ -3500,10 +3513,12 @@ model-to-prod abstraction (the ledger is not a recopy) and the
 whole-transaction balance sum over a whole transaction (needs the
 multi-account model — Tier 3).</p>
 <h4 id="nac-atom-4">NAC-ATOM-4 — Classification soundness</h4>
-<p><span class="badge modulo">Proved⊢</span> 🔗 <strong>Trust set
-(proved ⊢ modulo):</strong> I-12 — each a named, human-validated
-assumption in the <a href="#trust-ceiling">trust ceiling</a>; the
-property’s own theorem is discharged.</p>
+<p><span class="badge awaiting">Proved⊢ pending</span> 🔗 <strong>Trust
+set (proved ⊢ modulo):</strong> I-12 — the property’s own theorem IS
+discharged, but each is a named assumption <strong>AWAITING your
+explicit validation</strong> (<a href="#admission-rule">admission
+rule</a>); until you sign off, this property is amber, not green. See
+the <a href="#trust-ceiling">trust ceiling</a>.</p>
 <p><strong>Q — Does the catchable-error guarantee hold on <em>every</em>
 serve path, not just the table?</strong></p>
 <p><strong>Guarantee.</strong> Every error reachable from user input
@@ -5673,6 +5688,84 @@ master)</td>
 </tr>
 </tbody>
 </table>
+<h3 id="validation-ledger">Validation ledger — what awaits YOUR
+sign-off</h3>
+<p>The 6 <code>Proved⊢ pending</code> properties are <strong>amber, not
+green</strong>: their theorems are discharged, but the admission rule
+requires explicit human validation of each trust-set assumption before
+the property counts as green. <strong>Nothing here is validated
+yet.</strong> To validate one, record a sign-off line
+(<code>validated-by · date · rationale/file:line</code>) and flip its
+status; the dependent properties then turn green.</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Assumption</th>
+<th>Validation method (admissible)</th>
+<th>Status</th>
+<th>Unblocks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AV1 — REVM commits journal writes only on <code>Ok</code></td>
+<td>version-pinned review of <code>revm-handler</code></td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-VIEW-1..3</td>
+</tr>
+<tr>
+<td>A19 — REVM journals every state mutation</td>
+<td>version-pinned review of <code>revm-context</code>
+<code>inner.rs:324-448</code></td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-ATOM-1 (EVM side)</td>
+</tr>
+<tr>
+<td>A13 — MIR <code>FAILWITH</code> denotation reaches the revert
+pair</td>
+<td>review of the MIR interpreter denotation (plumbing+shape already
+proved)</td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-ATOM-2</td>
+</tr>
+<tr>
+<td>I-12 — every user-reachable <code>serve</code> path ≤ 4xx</td>
+<td>accept the master surface-sweep, or land the CI lint</td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
+</tr>
+<tr>
+<td>A1 — host store = ghost-map spec</td>
+<td>accept the host idealisation</td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-ATOM-1 (foundational)</td>
+</tr>
+<tr>
+<td>A7 — snapshot-path constancy per frame era</td>
+<td>review (single-root construction, companion of H-0122)</td>
+<td>⏳ <strong>awaiting</strong></td>
+<td>NAC-ATOM-1</td>
+</tr>
+<tr>
+<td><strong>A18.b</strong> — interpreter↔︎executable wiring</td>
+<td><strong>NOT a sign-off item — an OPEN residue</strong>: discharge
+via <code>michelson-fv</code>’s MIR-UNIFY, or explicitly accept it as a
+standing external dependency</td>
+<td>⏳ <strong>open residue</strong></td>
+<td>NAC-ATOM-1</td>
+</tr>
+</tbody>
+</table>
+<p><em>A18.b is the “1 open” on the residue board: it is provable (by
+michelson-fv) so the admission rule says it should be DISCHARGED, not
+merely assumed — unless you choose to accept it as a standing external
+dependency, recorded here. The other rows are sign-off items.</em></p>
 <p>The boundary is <strong>extensible</strong>: a new assumption may be
 added with its class + validation + the human sign-off, and the
 dashboard then shows which properties depend on it (the
@@ -6020,6 +6113,28 @@ unproven became green — the 6 each have a discharged theorem + a
 validated trust set, and the distinction Proved vs Proved⊢ stays visible
 everywhere. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: corrected a self-validation
+overreach — the 6 are AMBER (awaiting your sign-off), not
+green.</strong> User caught three coupled incoherences: the hero claimed
+34/34 while the board showed 1 open, only 13/17 invariants
+machine-checked, and — the root cause — <strong>I had counted the 6
+Proved⊢ as if their trust-set assumptions were validated, but no human
+validation was on record.</strong> That violated the admission rule I
+had just written. Fix: the 6 move to <strong>Proved⊢ pending</strong>
+(amber, <code>.awaiting</code>) — theorem discharged, trust set NOT yet
+signed off; the hero now reads <strong>28/34 validated green · 6
+awaiting your validation</strong> (with ‘34/34 theorems proved’ stated
+only as a sub-fact). Added a <strong>validation ledger</strong>
+(#validation-ledger): each trust-set assumption is ⏳ awaiting, with its
+admissible validation method and what it unblocks; A18.b is flagged as
+the ‘1 open’ residue (a discharge target, not a sign-off). The invariant
+chip now shows ‘13 machine-checked · 4 assumed/counterfactual’ so it no
+longer reads as a gap. The counters are now coherent: 28 green, 6 amber,
+1 open residue (= A18.b, inside ATOM-1’s amber trust set). To turn an
+amber green: validate its assumptions in the ledger. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="open-questions">8. Open questions</h2>
 <ol type="1">
 <li><strong>Upstream appetite</strong> — M1/M2 only deliver direct (Axe
@@ -6264,7 +6379,7 @@ body.nacdash { max-width: none; margin: 0; }
 .nd-bar { display: flex; height: 0.7rem; width: 320px; max-width: 60vw;
 border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
 .nd-bar span { display: block; }
-.nd-seg-proved { background: var(--green); } .nd-seg-modulo { background: #3fb950; } .nd-seg-partial { background: var(--accent); }
+.nd-seg-proved { background: var(--green); } .nd-seg-modulo { background: #3fb950; } .nd-seg-awaiting { background: #d29922; } .nd-seg-partial { background: var(--accent); }
 .nd-seg-target { background: #e5534b; } .nd-seg-pending { background: var(--border); }
 .nd-seg-unknown { background: #d29922; }
 .nd-chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
@@ -6430,11 +6545,12 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   // Per-doc config (see header comment). Every key falls back to the NAC value.
   var CFG = window.NDCONFIG || {};
   var ROOT = CFG.root || "NAC";
-  var STATUS_LABEL = { proved: "Proved", modulo: "Proved\u22a2", partial: "Partial", target: "Prod-violated", pending: "Pending", unknown: "Unknown" };
-  var STATUS_COLOR = { proved: "var(--green)", modulo: "#3fb950", partial: "var(--accent)", target: "#e5534b", pending: "var(--border)", unknown: "#d29922" };
+  var STATUS_LABEL = { proved: "Proved", modulo: "Proved\u22a2", awaiting: "Proved\u22a2 pending", partial: "Partial", target: "Prod-violated", pending: "Pending", unknown: "Unknown" };
+  var STATUS_COLOR = { proved: "var(--green)", modulo: "#3fb950", awaiting: "#d29922", partial: "var(--accent)", target: "#e5534b", pending: "var(--border)", unknown: "#d29922" };
 
   function badgeStatus(b) {
     if (!b) return null;
+    if (b.classList.contains("awaiting")) return "awaiting";
     if (b.classList.contains("modulo")) return "modulo";
     if (b.classList.contains("partial")) return "partial";
     if (b.classList.contains("target")) return "target";
@@ -6588,15 +6704,16 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   // Count PER PROPERTY over the same universe the guarantee bars use (every
   // property under a guarantee), so the hero reconciles with the sub-bars and
   // the denominator is real properties, not status-table rows.
-  var N = { proved: 0, modulo: 0, partial: 0, target: 0, pending: 0, unknown: 0 };
+  var N = { proved: 0, modulo: 0, awaiting: 0, partial: 0, target: 0, pending: 0, unknown: 0 };
   themes.forEach(function (th) {
     if (th.branches) th.branches.forEach(function (br) {
       (br.props || []).forEach(function (id) { var s = propStatus(id); if (N[s] != null) N[s]++; });
     });
     else th.props.forEach(function (id) { if (isProperty(id)) { var s = propStatus(id); if (N[s] != null) N[s]++; } });
   });
-  var total = N.proved + N.modulo + N.partial + N.target + N.pending + N.unknown;
-  var discharged = N.proved + N.modulo;
+  var total = N.proved + N.modulo + N.awaiting + N.partial + N.target + N.pending + N.unknown;
+  var greenValidated = N.proved + N.modulo;
+  var dischargedThms = greenValidated + N.awaiting;
   // Startup self-check (authoring contract §H): report status-table rows whose
   // anchors belong to NO guarantee (orphans) instead of dropping them silently.
   var inTree = {};
@@ -6792,7 +6909,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     }
     if (!total) return "";
     return '<span class="nd-chip" title="Design invariants discovered by proof (Invariants tab) — properties of the kernel\'s internal machinery the proofs forced into writing. Machine-checked = the statement is a discharged proof obligation in the model.">🧩 ' +
-      total + ' invariants · ' + checked + ' machine-checked</span>';
+      total + ' invariants · ' + checked + ' machine-checked' + (total>checked ? ' · ' + (total-checked) + ' assumed/counterfactual' : '') + '</span>';
   }
   // Per-property residue counts (finer progress for Partial cards).
   var RESIDUES = (function () {
@@ -6872,14 +6989,14 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     '<div class="nd-hero">' +
       '<p class="nd-goal">' + GOAL_HTML + '</p>' +
       '<div class="nd-verdict">' +
-        '<span class="nd-score"><b>' + discharged + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
-          '<small>theorems discharged at model fidelity' +
-          (N.modulo ? '<br>' + N.proved + ' on foundational trust \u00b7 ' + N.modulo + ' \u22a2 modulo a named, validated assumption (trust set shown per property)' : '') +
-          (total - discharged ? '<br>' + (total - discharged) + ' not yet discharged' : '<br>0 unproven') +
+        '<span class="nd-score"><b>' + greenValidated + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
+          '<small>validated green ' + (N.modulo ? '(' + N.proved + ' foundational \u00b7 ' + N.modulo + ' \u22a2 human-validated)' : '(foundational trust)') +
+          (N.awaiting ? '<br>\u23f3 ' + N.awaiting + ' Proved\u22a2 <strong>awaiting your validation</strong> \u2014 theorem discharged, trust set not yet signed off (' + dischargedThms + '/' + total + ' theorems proved)' : '') +
+          (total - dischargedThms ? '<br>' + (total - dischargedThms) + ' not yet discharged' : '') +
           '</small></span>' +
         '<div>' +
-          '<div class="nd-bar">' + seg("proved", N.proved) + seg("modulo", N.modulo) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + '</div>' +
+          '<div class="nd-bar">' + seg("proved", N.proved) + seg("modulo", N.modulo) + seg("awaiting", N.awaiting) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + (N.awaiting ? chip("awaiting", N.awaiting) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
