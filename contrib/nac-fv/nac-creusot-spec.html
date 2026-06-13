@@ -4969,6 +4969,36 @@ move is an explicit NAC×MIR-FV composition layer meeting at
 accordingly; no burn-down count change (residue re-scoped, not closed).
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: the NAC × michelson-fv seam is a
+SHARED POSIT, not a discharge — an independent audit stopped a false
+composition claim.</strong> I proposed connecting the two Creusot
+campaigns via an interface contract (A18: the Michelson interpreter’s
+entire durable effect is the returned <code>(storage&#39;, ops)</code>), and
+— at the user’s insistence — had an independent auditor check whether
+<code>michelson-fv</code> actually DISCHARGES it before asserting the
+composition. Verdict: <strong>A18.1 (effect confinement) is POSITED on
+both sides.</strong> michelson-fv proves the interpreter is a correct
+STACK transformer (<code>interp ≡ denote</code> over
+<code>Seq&lt;Value&gt;</code> — every green ensures constrains the
+stack, none outputs <code>(storage&#39;, ops)</code>) and conservation over
+an ASSUMED op-queue (<code>conservation-spike:3</code> states the
+<code>(param,storage)-&gt;(ops, storage)</code> shape in a prose
+comment; <code>g8-spike:53-63</code> proves per-opcode op-push wiring
+but <code>ops: &amp;mut Vec</code> DEFINES the confinement rather than
+proving it). So composing the campaigns does NOT remove A18 — the posit
+is common to both, and “michelson-fv discharges A18” would be
+false/circular. A18 is now recorded as a <strong>shared
+assumption</strong> (§ 7), NOT a closed seam; the real discharge is a
+new obligation <strong>MIR-EFFECT-CONFINE</strong> (a footprint theorem
+on the unified executable interpreter), gated on michelson-fv’s pending
+MIR-UNIFY + MIR-E2E-WIRE. A18.2 (totality) is PARTIAL (real
+type-soundness, but per-opcode / model-only / stack-level). Lesson:
+“both Creusot ⇒ composes” is false without a shared, PROVEN interface —
+common posits don’t cancel. Burn-down unchanged (the seam was never a
+closed row); A18 added to the trust base. Proof branch
+<code>96b274a378</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5083,19 +5113,22 @@ loop)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>PM1-DENOTE (Michelson): the interpreter’s durable write
-(<code>set_storage</code>, <code>lib.rs:1006</code>) lands under the A7
-snapshot root</td>
-<td>open — a storage-LAYOUT fact = A7/I-4 (named); NOT had-value
-journalling (Michelson revert is snapshot-based, not replay)</td>
+<td>PM1-DENOTE (Michelson) = <strong>effect confinement (A18)</strong>:
+the interpreter writes durable state through no channel other than the
+persisted <code>(storage&#39;, ops)</code></td>
+<td>open — <strong>audited as a SHARED POSIT</strong> (A18, 2026-06-13):
+NOT dischargeable by reusing <code>michelson-fv</code> (it posits the
+same shape); needs MIR-EFFECT-CONFINE on the unified interpreter. The
+<code>set_storage</code>-under-A7 layout part is A7/I-4 (named)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>interpreter functional correctness (the committed storage = the
-code’s denotation)</td>
-<td><strong>out of NAC scope</strong> — proved by the sibling Creusot
-campaign <code>michelson-fv</code> (60 spikes: MIR-OP/CTL/E2E); NAC
-safety holds regardless of it</td>
+<td>interpreter functional correctness (committed storage = the code’s
+denotation)</td>
+<td><strong>out of NAC scope</strong> — <code>michelson-fv</code> proves
+<code>interp ≡ denote</code> as a STACK transformer (60 spikes); NAC
+safety holds regardless. NOTE: this is correctness, NOT effect
+confinement (A18) — a distinct, still-open property</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
@@ -5391,6 +5424,26 @@ would let a caller catch past the desync window and commit it: a silent
 atomicity break. Any future reclassification of
 <code>TezosXRuntimeError::Runtime</code>/<code>Storage</code> must
 re-visit this row</td>
+</tr>
+<tr>
+<td>A18</td>
+<td><strong>Michelson-interpreter effect confinement (SHARED POSIT,
+audited 2026-06-13)</strong>: a Michelson contract’s entire
+durable-relevant effect is the returned <code>(storage&#39;, ops)</code>
+(nothing, on FAILWITH); the interpreter writes durable state through no
+other channel</td>
+<td><strong>NOT discharged by composition</strong> — posited by BOTH NAC
+(<code>nac-creusot-iface-spike</code>, <code>#[trusted]</code>) AND
+<code>michelson-fv</code> (which proves <code>interp ≡ denote</code> as
+a STACK transformer + conservation over an ASSUMED op-queue, but never
+proves the real interpreter’s footprint is exactly
+<code>(storage&#39;, ops)</code> — the shape lives in a prose comment
+<code>conservation-spike:3</code> + the <code>ops: &amp;mut Vec</code>
+design <code>g8-spike:53-63</code>). Composing the two campaigns does
+NOT remove it. A real discharge needs a NEW theorem
+<strong>MIR-EFFECT-CONFINE</strong> (footprint/frame property on the
+unified executable interpreter), itself gated on
+<code>michelson-fv</code>’s pending MIR-UNIFY + MIR-E2E-WIRE</td>
 </tr>
 <tr>
 <td>A8*</td>
