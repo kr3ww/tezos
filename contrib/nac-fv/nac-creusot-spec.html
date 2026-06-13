@@ -3404,8 +3404,15 @@ reverted transitively).</p>
 case; the MIR-trigger half’s PLUMBING is machine-checked (mirtrig spike,
 I-16) AND its interpreter SHAPE is machine-checked (mirloop spike,
 2026-06-13: a FAILWITH in a frame’s instruction list drives the
-revert_frame close on prod’s stack-machine shape); the per-opcode
-denotation half remains (PM1-DENOTE).</p>
+revert_frame close on prod’s stack-machine shape). The remaining
+PM1-DENOTE is two interface facts, NOT a single “per-opcode had-value”
+obligation: revm-side (every state-mutating EVM opcode emits a
+<code>JournalEntry</code>) and Michelson-side (the interpreter’s lone
+durable write <code>set_storage</code> is under the A7 snapshot root —
+Michelson revert is snapshot-based, not had-value replay). Interpreter
+functional correctness is out of NAC scope: the sibling Creusot campaign
+<code>michelson-fv</code> proves it, and NAC’s safety holds regardless
+of what opcodes compute.</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
 <p><span class="badge partial">Partial</span> 🧗</p>
 <p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
@@ -4932,6 +4939,36 @@ had-value, the genuinely heavy denotation residue. Burn-down: 29 closed
 / 2 open / 8 standing. Proof branch <code>48071bbb34</code>. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: PM1-DENOTE re-stated — the
+residue was mislabeled, and a sibling Creusot campaign covers the
+denotation axis.</strong> Investigating “can we reuse an existing
+Michelson formalization?” corrected my own wording. (1) The “every
+opcode journals its had-value” framing was a revm calque: Michelson
+durable revert is SNAPSHOT-based (<code>cross_runtime_transfer</code>
+captures the <code>world_state</code> subtree at
+<code>lib.rs:1341</code>, <code>revert_frame</code> restores it by
+<code>store_move</code>), and the state-touching opcodes
+(TransferTokens/Emit/ CreateContract/SetDelegate) write NOTHING durable
+— they push <code>Operation</code>s onto the stack, applied by the
+already-proven CRAC layer; the interpreter’s ONLY durable write is one
+<code>set_storage</code> at <code>lib.rs:1006</code>, under the A7 root.
+So PM1-DENOTE is really two INTERFACE facts (revm
+opcode→<code>JournalEntry</code>; Michelson write-under-A7 = I-4) — not
+a per-opcode obligation. (2) Interpreter FUNCTIONAL CORRECTNESS (the
+committed storage = the code’s denotation) is OUT OF NAC SCOPE and
+already addressed by the sibling Creusot campaign
+<code>francoisthire/michelson-fv</code> (60 spikes: MIR-OP/CTL/DRV/E2E +
+the decoder) — same tool, so the two compose mechanically. Crucially
+NAC’s safety properties hold REGARDLESS of what opcodes compute (a buggy
+contract still reverts atomically) — Axe-1 doesn’t strengthen them.
+Recommendation logged: don’t pursue Axe-1 under NAC (it’s MIR-FV’s
+chartered work, incl. the pending Mi-Cho-Coq link); the high-leverage
+move is an explicit NAC×MIR-FV composition layer meeting at
+<code>set_storage</code> under the A7 root. Board rows re-stated
+accordingly; no burn-down count change (residue re-scoped, not closed).
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5040,9 +5077,25 @@ loop)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>PM1-DENOTE: every real opcode’s effect is journalled with its
-had-value</td>
-<td>open — the denotation half (heavy; the shape half is done)</td>
+<td>PM1-DENOTE (revm): every state-mutating EVM opcode emits a had-value
+<code>JournalEntry</code></td>
+<td>open — EVM opcode→entry discipline (unrelated to Michelson)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>PM1-DENOTE (Michelson): the interpreter’s durable write
+(<code>set_storage</code>, <code>lib.rs:1006</code>) lands under the A7
+snapshot root</td>
+<td>open — a storage-LAYOUT fact = A7/I-4 (named); NOT had-value
+journalling (Michelson revert is snapshot-based, not replay)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>interpreter functional correctness (the committed storage = the
+code’s denotation)</td>
+<td><strong>out of NAC scope</strong> — proved by the sibling Creusot
+campaign <code>michelson-fv</code> (60 spikes: MIR-OP/CTL/E2E); NAC
+safety holds regardless of it</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
