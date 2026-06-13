@@ -139,3 +139,31 @@ and induction lemmas `lemma_step_confined` → `lemma_confinement` over
 quantified corollary instantiates the pointwise theorem inside a
 `proof_assert!{ forall i. ...; run(..)[i] == d[i] }` — all spec vars of the
 instantiated lemma appear in the conclusion, so it goes through.
+
+## CtxTrait durable-write classification — CERTIFIED (closes A18 residual (a))
+
+The capability theorem assumes a method-by-method classification of
+`CtxTrait`'s durable surface. Certified by reading the concrete impl
+bodies (`contrib/mir/src/context.rs`, this branch) — not by signature:
+
+| Method | line | body | durable-write verdict |
+|---|---|---|---|
+| `origination_counter(&mut)` | 426 | `self.origination_counter += 1` | NO — in-memory sequence counter |
+| `operation_counter(&mut)` | 431 | `self.operation_counter += 1` | NO — in-memory sequence counter |
+| `lazy_storage(&mut)` | 436 | `Box::new(&mut self.big_map_storage)` | **YES — the sole durable writer (big-maps)** |
+| `lookup_view_storage_balance(&mut)` | 440 | reads views/storage/balances + `&mut self.gas` | NO — reads + gas only |
+| `set_view_context(&mut)` | 472 | sets self_address/sender/amount/balance | NO — transient context (frame-restored, MIR-DRV-VIEW) |
+| `gas(&mut)` | 355 | returns `&mut Gas` | NO — gas meter |
+| `lookup_entrypoints` / `big_map_get_type` | 75/82 | lookups | NO — reads |
+| `try_dispatch_enshrined_view` | `mir_ctx.rs:404` | originOf/resolveAddress immutable reads; staticcall_evm = HTTP GET | NO — read-only on Michelson durable state |
+| amount/balance/level/sender/source/… | 117-139 | `&self` | NO — reads |
+
+**Conclusion**: exactly ONE `CtxTrait` method mutates the Michelson
+durable state — `lazy_storage` (big-maps). This is the A12-class review
+that `lemma_confinement` is parameterized over; with it, A18 residual
+(a) (the classification) is discharged. The remaining A18 residual is
+(b): wiring the capability sequence to the executable `interpret`
+(MIR-UNIFY).
+
+**Drift**: on `mir-address-registry-no-ff`, `index_address` is a second
+durable writer — re-run this classification + add a second region there.
