@@ -1364,17 +1364,26 @@ runtime split (<code>revm</code> journal vs
 <p><span class="badge partial">Counterfactual-checked 📐</span></p>
 <blockquote>
 <p>Every <code>journal.michelson.checkpoint</code> within one frame era
-targets the <strong>same</strong> subtree. Held today by construction —
-the unique prod call site uses the single <code>TEZ_TEZ_ACCOUNTS</code>
-root.</p>
+targets the <strong>same</strong> subtree. Held today by
+<strong>single-call-site convention, not by construction</strong> (audit
+2026-06-13): <code>checkpoint(from_path)</code> takes the root as a free
+parameter, so the single root is a call-site fact, not a structural
+one.</p>
 </blockquote>
 <p><em>Machine-checked counterfactual:</em>
 <code>theorem_multi_path_revert_gap</code> — two committed CRACs on
 <strong>different</strong> subtrees in one frame ⟹ frame revert restores
 the first and <strong>silently keeps the second’s writes</strong> (its
-snapshot is deleted unrestored). <em>Prod:</em>
-<code>tezosx-tezos-runtime/src/ lib.rs:617,1007</code>,
-<code>view.rs:178</code>; companion of battle-test
+snapshot is deleted unrestored). <em>Prod (audit 2026-06-13,
+<code>92c762837e</code>):</em> the lone production checkpoint call site
+is <code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>), passing the single
+<code>TEZ_TEZ_ACCOUNTS</code> root (all 21 production
+<code>from_root</code> uses; the other root is
+<code>#[cfg(test)]</code>); <code>view.rs</code> is the RPC path and
+does <strong>not</strong> checkpoint. <strong>Discharge candidate: a
+lint</strong> recording the root on the open checkpoint and rejecting a
+divergent one (none today). Companion of battle-test
 <strong>H-0122</strong> (refuted: all account state lives under the one
 root). Any future second snapshot root within a frame breaks EVM-revert
 atomicity exactly like this.</p>
@@ -5372,19 +5381,144 @@ open); the closing note now names <strong>two</strong> open residues
 body + plan step #6 + a Log entry). No proof status changed — this
 corrects a false “discharged” claim. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [audit]: A7 &amp; I-12 re-graded GREEN →
+AMBER after a code audit; trust boundary split into “owned by
+michelson-fv” vs “awaiting your sign-off”.</strong> Two code-grounded
+audits on master <code>92c762837e</code>. <strong>A7</strong>
+(snapshot-path constancy): ownership confirmed NAC-runtime (not the
+interpreter), but “holds by construction” is <strong>refuted</strong> —
+<code>MichelsonJournal::checkpoint(from_path)</code> takes the root as a
+free parameter
+(<code>tezosx-journal/src/michelson_journal.rs:449</code>), constant
+only because the lone caller <code>ensure_alias</code>
+(<code>lib.rs:1062</code>) passes <code>TEZ_TEZ_ACCOUNTS</code>; it is a
+single-call-site <strong>review</strong> fact, so grounding → amber,
+discharge candidate = a root-divergence lint (none today).
+<strong>I-12</strong> (no user-reachable 5xx): no user-triggerable 5xx
+found (the <code>x-tezos-*</code> guard blocks header spoofing, URL
+parsers → 4xx, every <code>BlockAbort</code> producer is
+infra/peer-only, the 2xx→Abort branch dormant), but the whole-codebase
+<strong>coverage</strong> is a review claim, not a theorem (per-path
+classification <em>is</em> checkable / Creusot-provable) → grounding
+amber, discharge = <code>LINT-I12</code>. Neither is
+<code>michelson-fv</code>’s. Also split the trust-boundary cards into
+<strong>(a) owned by <code>michelson-fv</code></strong> {A18.b, A13 —
+you can’t sign these off} and <strong>(b) awaiting your
+sign-off</strong> {AV1, A19, I-12, A1, A7}. No proof status changed.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
-<p>The honest edge of the verified region. Each card below is a
-<em>gating</em> assumption that holds a property at amber
-(<code>Proved⊢ pending</code>). It gives you what you need to
-<strong>judge whether the assumption is sound</strong>: its exact
-statement, <strong>why it holds</strong> (the evidence), why NAC can’t
-prove it, what breaks if it’s false, and how to sign it off. Admitting
-one is a <strong>human sign-off</strong> (the <a href="#admission-rule">admission rule</a>): record
-<code>validated-by · date · rationale / file:line</code> and the gated
-property turns green. <strong>Nothing here is validated
-yet.</strong></p>
+<p>The honest edge of the verified region — <strong>split by who can
+close each item.</strong> The first group is <strong>owned by
+<code>michelson-fv</code></strong>: cross-campaign discharge targets you
+<em>cannot</em> sign off — only a proof there closes them. The second is
+<strong>awaiting your sign-off</strong> — review or accept. Each card
+gives the statement, <strong>why it holds</strong> (the evidence), why
+NAC can’t prove it, what breaks if it’s false, and the action. A green
+grounding dot = backed by a machine-checked theorem or
+directly-inspectable cited code; amber = a review claim or idealisation.
+<strong>Nothing here is validated yet.</strong></p>
+<p><strong>Owned by <code>michelson-fv</code> — cross-campaign discharge
+targets (not your sign-off):</strong></p>
+<div class="nd-asm-grid">
+<div id="asm-a18b" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A18.b</span><span class="nd-asm-pill open">⏳
+open residue</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: core machine-checked · wiring
+open</span><a class="nd-asm-prov" href="#row-a18">provenance ↗</a>
+</div>
+<p class="nd-asm-st">
+The interpreter↔︎executable wiring: the certified <code>CtxTrait</code>
+footprint lemma (the capability core, <strong>proved</strong> in
+<code>michelson-fv</code>) is connected to the shipping
+<code>interpret</code> via MIR-UNIFY.
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>The hard part is
+already a machine-checked theorem: <code>michelson-fv</code>’s
+effect-confinement spike proves the interpreter’s durable footprint ⊆
+the big-map region for <em>any</em> program over the
+<code>CtxTrait</code> alphabet, and the method classification is
+certified (sole Michelson durable writer = <code>lazy_storage</code>).
+Only the wiring of that lemma to the real <code>interpret</code>
+remains.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Why it’s here, not yours</span><span>it is
+provable — so the admission rule says <strong>discharge it, don’t assume
+it</strong>. Owner: <code>michelson-fv</code>’s MIR-UNIFY.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>the Michelson seam
+of cross-runtime atomicity would rest on an unproven footprint claim —
+NAC-ATOM-1 (Michelson side).</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1 (Michelson
+seam)</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Closed
+by</span><span><strong>michelson-fv</strong>: discharge via MIR-UNIFY,
+<em>or</em> you explicitly accept it as a standing external dependency
+(recorded here).</span>
+</div>
+</div>
+<div id="asm-a13" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A13</span><span class="nd-asm-pill open">⏳ open
+residue</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: shared posit · not yet proved
+(michelson-fv)</span><a class="nd-asm-prov" href="#row-a13">provenance
+↗</a>
+</div>
+<p class="nd-asm-st">
+A MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
+pair (NAC-ATOM-2). NAC owns + proved the <em>trigger</em>; the residual
+is the <strong>interpreter half</strong> — that a <code>FAILWITH</code>
+actually <em>produces</em> the failure signal.
+</p>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">Holds because</span><span><strong>Honest status —
+this half is NOT yet proved (audit 2026-06-13).</strong> NAC’s side
+<em>is</em> machine-checked (the trigger plumbing:
+<code>transfer()</code> returns <code>Ok</code> on an internal FAILWITH,
+the <code>failed</code> latch I-16 makes the last-receipt inspection a
+sound trigger). But the interpreter half is a <strong>posit</strong>:
+<code>michelson-fv</code>’s <code>interp ≡ denote</code> is
+success-gated (the <code>Err</code> branch — where <code>FAILWITH</code>
+lives — claims nothing), and <code>Failwith</code> is absent from every
+proved <code>step</code>/<code>denote</code>. The real interpreter does
+<code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>) but unproven.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Why it’s here, not yours</span><span>NAC has no
+interpreter in its model — it only <em>consumes</em> the failure signal.
+Whether <code>FAILWITH</code> produces it is interpreter semantics:
+<code>michelson-fv</code>’s, exactly like A18.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>a FAILWITH that
+didn’t signal failure would let a Michelson group commit partially —
+breaks NAC-ATOM-2.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-2</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Closed
+by</span><span><strong>michelson-fv</strong>: the new obligation
+<code>MIR-FAILWITH-TRIGGERS</code> (sibling to MIR-EFFECT-CONFINE, gated
+on MIR-UNIFY). Or you explicitly accept it as a standing external
+posit.</span>
+</div>
+</div>
+</div>
+<p><strong>Awaiting your sign-off — review or accept (these you can
+close):</strong></p>
 <div class="nd-asm-grid">
 <div id="asm-av1" class="nd-asm">
 <div class="nd-asm-top">
@@ -5463,104 +5597,11 @@ side.</span>
 the pin + file:line.</span>
 </div>
 </div>
-<div id="asm-a18b" class="nd-asm">
-<div class="nd-asm-top">
-<span class="nd-asm-id">A18.b</span><span class="nd-asm-pill open">⏳
-open residue</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: core machine-checked · wiring
-open</span><a class="nd-asm-prov" href="#row-a18">provenance ↗</a>
-</div>
-<p class="nd-asm-st">
-The interpreter↔︎executable wiring: the certified <code>CtxTrait</code>
-footprint lemma (the capability core, <strong>proved</strong> in
-<code>michelson-fv</code>) is connected to the shipping
-<code>interpret</code> via MIR-UNIFY.
-</p>
-<div class="nd-asm-row good">
-<span class="nd-asm-k">Holds because</span><span>The hard part is
-already a machine-checked theorem: <code>michelson-fv</code>’s
-effect-confinement spike proves the interpreter’s durable footprint ⊆
-the big-map region for <em>any</em> program over the
-<code>CtxTrait</code> alphabet, and the method classification is
-certified (sole Michelson durable writer = <code>lazy_storage</code>).
-Only the wiring of that lemma to the real <code>interpret</code>
-remains.</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>it is provable —
-so the admission rule says <strong>discharge it, don’t assume
-it</strong> (it is the 1 open residue, owned by
-<code>michelson-fv</code>’s MIR-UNIFY).</span>
-</div>
-<div class="nd-asm-row warn">
-<span class="nd-asm-k">If it were false</span><span>the Michelson seam
-of cross-runtime atomicity would rest on an unproven footprint claim —
-NAC-ATOM-1 (Michelson side).</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1 (Michelson
-seam)</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">Sign off
-by</span><span><strong>discharge</strong> via
-<code>michelson-fv</code>’s MIR-UNIFY, <em>or</em> explicitly accept it
-as a standing external dependency (recorded here).</span>
-</div>
-</div>
-<div id="asm-a13" class="nd-asm">
-<div class="nd-asm-top">
-<span class="nd-asm-id">A13</span><span class="nd-asm-pill open">⏳ open
-residue</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: shared posit · not yet proved
-(michelson-fv)</span><a class="nd-asm-prov" href="#row-a13">provenance
-↗</a>
-</div>
-<p class="nd-asm-st">
-A MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
-pair (NAC-ATOM-2). NAC owns + proved the <em>trigger</em>; the residual
-is the <strong>interpreter half</strong> — that a <code>FAILWITH</code>
-actually <em>produces</em> the failure signal.
-</p>
-<div class="nd-asm-row warn">
-<span class="nd-asm-k">Holds because</span><span><strong>Honest status —
-this half is NOT yet proved (audit 2026-06-13).</strong> NAC’s side
-<em>is</em> machine-checked (the trigger plumbing:
-<code>transfer()</code> returns <code>Ok</code> on an internal FAILWITH,
-the <code>failed</code> latch I-16 makes the last-receipt inspection a
-sound trigger). But the interpreter half is a <strong>posit</strong>:
-<code>michelson-fv</code>’s <code>interp ≡ denote</code> is
-success-gated (the <code>Err</code> branch — where <code>FAILWITH</code>
-lives — claims nothing), and <code>Failwith</code> is absent from every
-proved <code>step</code>/<code>denote</code>. The real interpreter does
-<code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>) but unproven.</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>NAC has no
-interpreter in its model — it only <em>consumes</em> the failure signal.
-Whether <code>FAILWITH</code> produces it is interpreter semantics:
-<code>michelson-fv</code>’s, exactly like A18.</span>
-</div>
-<div class="nd-asm-row warn">
-<span class="nd-asm-k">If it were false</span><span>a FAILWITH that
-didn’t signal failure would let a Michelson group commit partially —
-breaks NAC-ATOM-2.</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">Gates</span><span>NAC-ATOM-2</span>
-</div>
-<div class="nd-asm-row">
-<span class="nd-asm-k">Discharge by</span><span>not a sign-off — a
-<strong>discharge target owned by <code>michelson-fv</code></strong>:
-the new obligation <code>MIR-FAILWITH-TRIGGERS</code> (sibling to
-MIR-EFFECT-CONFINE, gated on MIR-UNIFY). Or explicitly accept it as a
-standing external posit.</span>
-</div>
-</div>
 <div id="asm-i12" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">I-12</span><span class="nd-asm-pill awaiting">⏳
-awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: master sweep ·
-cited</span><a class="nd-asm-prov" href="#inv-class-review">provenance
+awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: review sweep — coverage not a
+theorem</span><a class="nd-asm-prov" href="#inv-class-review">provenance
 ↗</a>
 </div>
 <p class="nd-asm-st">
@@ -5568,18 +5609,22 @@ Every user-reachable <code>serve</code> path returns ≤ 4xx — no user
 input drives the gateway to a 5xx.
 </p>
 <div class="nd-asm-row good">
-<span class="nd-asm-k">Holds because</span><span>Master surface-sweep
-(2026-06-12): the URL/body parsers map every user-input failure to 4xx;
-every <code>BlockAbort</code> producer is infra / peer-propagation, not
-user input (<code>enshrined_contracts.rs:90-109</code>); headers are
-kernel-built (A12). The one 2xx→Abort branch is dormant (kernel-built
-header, TODO L2-1519, on the LINT-I12 watch list).</span>
+<span class="nd-asm-k">Holds because</span><span><strong>Audit-confirmed
+2026-06-13 — no user-reachable 5xx found.</strong> The status
+<code>match</code> is exhaustive (no <code>_</code>), so per-path
+classification is even machine-enforceable; URL parsers map malformed
+input → 4xx; the <code>x-tezos-*</code> header guard
+(<code>runtime_gateway.rs</code>) blocks header spoofing; every
+<code>BlockAbort</code> producer is infra/peer-only; the
+<code>2xx→Abort</code> branch is dormant (no runtime emits the trigger
+header, TODO L2-1519). <strong>But the whole-codebase <em>coverage</em>
+is a review claim, not a theorem</strong> — hence amber.</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>whole-codebase
-reachability (“is <em>any</em> user-reachable path a 5xx?”) — a
-per-function proof can’t establish it; review-gated <em>by
-nature</em>.</span>
+<span class="nd-asm-k">NAC can’t prove it</span><span>per-path
+classification is Creusot-provable, but “no user request
+<em>reaches</em> a 5xx producer” is interprocedural whole-codebase
+reachability — review-gated <em>by nature</em>.</span>
 </div>
 <div class="nd-asm-row warn">
 <span class="nd-asm-k">If it were false</span><span>a user-triggerable
@@ -5590,36 +5635,44 @@ nature</em>.</span>
 NAC-DEPTH</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">Sign off by</span><span>accept the master
-surface-sweep (2026-06-12), or land the candidate CI lint
-(LINT-I12).</span>
+<span class="nd-asm-k">Sign off / discharge</span><span>accept the
+audit-confirmed sweep, or land <strong>LINT-I12</strong>: flag any
+<code>serve</code>-reachable catch-all 5xx variant on a user-fed path +
+keep the <code>x-tezos-*</code> guard present.</span>
 </div>
 </div>
 <div id="asm-a7" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">A7</span><span class="nd-asm-pill awaiting">⏳
-awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: by construction ·
-counterfactual-checked</span><a class="nd-asm-prov" href="#row-a7">provenance
-↗</a>
+awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: single-call-site convention (review) — not
+structural</span><a class="nd-asm-prov" href="#row-a7">provenance ↗</a>
 </div>
 <p class="nd-asm-st">
 Every <code>journal.michelson.checkpoint</code> within one EVM frame
 targets the <strong>same</strong> subtree (snapshot-path constancy per
 frame era).
 </p>
-<div class="nd-asm-row good">
-<span class="nd-asm-k">Holds because</span><span>Held by construction:
-the unique prod call site snapshots the single
-<code>TEZ_TEZ_ACCOUNTS</code> root (companion of battle-test H-0122).
-And it is not blind — <code>theorem_multi_path_revert_gap</code>
-machine-checks <em>exactly</em> what would break if a second root ever
-appeared (frame revert would silently keep the second subtree’s writes),
-so the risk is bounded and lint-able.</span>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Holds because</span><span><strong>By
+single-call-site convention, NOT by construction (audit
+2026-06-13).</strong> The journal’s <code>checkpoint(from_path)</code>
+takes the snapshot root as a <strong>free parameter</strong> and its own
+doc-comment allows different subtrees — so the single-root property is
+<em>not</em> structural. It holds today only because the lone production
+caller, <code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>), passes the single
+<code>TEZ_TEZ_ACCOUNTS</code> root (all 21 production
+<code>from_root</code> uses; the other root is
+<code>#[cfg(test)]</code>). <code>theorem_multi_path_revert_gap</code>
+proves what breaks if a 2nd root appeared — evidence it’s
+<em>load-bearing</em>, not that it holds. A new caller passing a
+different root would regress it silently.</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>a code-discipline
-fact held by construction, not forced by any type — outside a
-per-function proof.</span>
+<span class="nd-asm-k">NAC can’t prove it</span><span>“all checkpoints
+in a frame share one root” is whole-program (which call sites pass which
+root) — outside a per-function Creusot contract on
+<code>checkpoint</code>.</span>
 </div>
 <div class="nd-asm-row warn">
 <span class="nd-asm-k">If it were false</span><span>a second snapshot
@@ -5630,9 +5683,11 @@ theorem above).</span>
 <span class="nd-asm-k">Gates</span><span>NAC-ATOM-1</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">Sign off by</span><span>review: confirm the
-single <code>TEZ_TEZ_ACCOUNTS</code> root at the call site; optionally
-add the store-write lint.</span>
+<span class="nd-asm-k">Sign off / discharge</span><span>review the
+single call site, <strong>or — recommended — land the lint</strong>:
+record the root on the open checkpoint and error on a divergent one
+(converts it from assumption to enforced invariant; <em>no such guard
+exists today</em>).</span>
 </div>
 </div>
 <div id="asm-a1" class="nd-asm">
@@ -5644,7 +5699,7 @@ testable</span><a class="nd-asm-prov" href="#row-a1">provenance ↗</a>
 <p class="nd-asm-st">
 <code>store_copy</code> / <code>store_move</code> /
 <code>store_delete</code> of the rollup host behave as the ghost-map
-spec (§ 3).
+spec (§ 3).
 </p>
 <div class="nd-asm-row good">
 <span class="nd-asm-k">Holds because</span><span>It is the documented
@@ -6179,16 +6234,25 @@ layer runs at u128 scale meanwhile — delta P1)</td>
 </tr>
 <tr>
 <td><span id="row-a7">A7</span></td>
-<td>structural</td>
+<td>structural (review)</td>
 <td><strong>Snapshot-path constancy per frame era</strong>: every
 <code>journal.michelson.checkpoint</code> within one EVM frame targets
 the same subtree</td>
-<td>Holds in prod by construction (single <code>TEZ_TEZ_ACCOUNTS</code>
-root at the unique call site; companion of battle-test H-0122).
-<strong>Load-bearing and implicit</strong>:
-<code>theorem_multi_path_revert_gap</code> (journal spike) proves that a
+<td>Holds by <strong>single-call-site convention, not by
+construction</strong> (audit 2026-06-13, <code>92c762837e</code>):
+<code>MichelsonJournal::checkpoint(from_path)</code> takes the root as a
+free parameter
+(<code>tezosx-journal/src/michelson_journal.rs:449</code>), and the
+doc-comment explicitly allows different subtrees — it is constant only
+because the lone production caller <code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>) passes the single
+<code>TEZ_TEZ_ACCOUNTS</code> root. <strong>Grounding: review (amber),
+not structural.</strong> <strong>Load-bearing</strong>:
+<code>theorem_multi_path_revert_gap</code> (journal spike) proves a
 second snapshot root would make <code>revert_frame</code> silently keep
-the second subtree’s writes</td>
+the second subtree’s writes — evidence it matters, not that it holds.
+<strong>Discharge candidate: a lint</strong> (record the root on the
+open checkpoint, reject a divergent one — none today)</td>
 </tr>
 <tr>
 <td>A8</td>
