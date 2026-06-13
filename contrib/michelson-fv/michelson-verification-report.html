@@ -594,6 +594,14 @@
     bilateral counterpart of the NAC contract artifact <code>nac-creusot-iface-spike</code>. Good news: the
     capability shape (no raw <code>host</code> in <code>interpret</code>; only <code>lazy_storage</code> writes)
     makes it lighter than a deep semantic proof.</p>
+    <p style="margin:.6rem 0 0"><b>A second seam — A13 (follow-up audit 2026-06-13).</b> The same NAC property
+    NAC-ATOM-2 also assumes <b>A13</b>: that a <code>FAILWITH</code> actually <em>produces</em> the failure signal NAC
+    consumes. This is likewise <strong>not</strong> dischargeable by reusing existing work — <code>interp ≡ denote</code>
+    is success-gated (the <code>Err</code> branch claims nothing, and that is where <code>FAILWITH</code> lives),
+    <code>Failwith</code> is absent from every proved <code>step</code>/<code>denote</code>/<code>Op</code>, and the real
+    interpreter's <code>I::Failwith ⇒ Err(FailedWith)</code> (<code>mir/src/interpreter.rs:2367</code>) carries no Creusot
+    contract. So A13's interpreter half is a shared posit too — needing a new positive failure-branch theorem
+    <b>MIR-FAILWITH-TRIGGERS</b> (next-step #7), sibling to MIR-EFFECT-CONFINE and gated on MIR-UNIFY.</p>
   </div>
 
   <h3>Done this session</h3>
@@ -615,6 +623,7 @@
     <tr><td>4</td><td><b>Wire the E2E meta-theorems</b> (typing/gas/conservation) into the executable interpreter; close the <code>denote</code> ≡ Mi-Cho-Coq spec link.</td><td>turns model-only exemplars into end-to-end guarantees</td></tr>
     <tr><td>5</td><td><b>Overload breadth</b> (mutez overflow, nat−nat→int widening, the remaining type variants).</td><td>full instruction coverage</td></tr>
     <tr><td>6</td><td><b>Effect confinement (the Tezos X cross-runtime seam) — MIR-EFFECT-CONFINE.</b> <span class="tag t-good">CAPABILITY CORE PROVED</span> (<code>mir-creusot-effectconfine-spike</code>, <code>Proved (6)</code> ✔, 2026-06-13): for any program over the <code>CtxTrait</code> capability alphabet, the interpreter's durable footprint is contained in the big-map region — no other durable location is touched. <code>try_dispatch_enshrined_view</code> verified read-only (no hole). Residual: the per-method classification of <code>CtxTrait</code> is review-grade (A12-class), and wiring to the executable interpreter is #2 (MIR-UNIFY). The structural posit A18 leaned on is now a theorem.</td><td>reduces the Tezos X cross-runtime (NAC) campaign's assumption <b>A18</b> from a wholesale posit to a finite method-classification (review) + this proved bound + MIR-UNIFY wiring</td></tr>
+    <tr><td>7</td><td><b><code>FAILWITH</code> failure semantics (the cross-runtime seam, 2nd half) — MIR-FAILWITH-TRIGGERS.</b> <span class="tag t-warn">SCOPED 2026-06-13</span> New obligation: prove <code>Failwith(ty)</code> over the real <code>Instruction</code>/<code>TypedValue</code> yields <code>Err(FailedWith(ty, v))</code>, never a normal <code>(storage', ops)</code> return. The proved <code>interp ≡ denote</code> is success-gated and says nothing on the <code>Err</code> branch where <code>FAILWITH</code> lives; <code>Failwith</code> is absent from every proved <code>step</code>/<code>denote</code>. Gated on #2 (MIR-UNIFY); sibling to MIR-EFFECT-CONFINE.</td><td>discharges the NAC campaign's assumption <b>A13</b> (interpreter half), today a shared posit, not yet proved</td></tr>
   </table>
 
   <h3>Phase model — where we are</h3>
