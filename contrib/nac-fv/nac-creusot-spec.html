@@ -1069,11 +1069,14 @@ state reads impossible:
 <code>92c762837e</code>); G5 ⚓ under registry-health</td>
 </tr>
 <tr>
-<td><a href="#alias-layer-generic-n-runtime-specification-tier-12">NAC-ALIAS-G7</a>
-forwarder</td>
-<td>—</td>
-<td><span class="badge pending">pending</span> 🧗 (behavioral, RFC
-<em>Generalised alias code</em>)</td>
+<td><a href="#nac-alias-g7">NAC-ALIAS-G7</a> forwarder</td>
+<td><code>nac-creusot-forwarder-spike</code>,
+<code>Proved (5)</code></td>
+<td><span class="badge">Proved ✔</span> 📐 — the forwarder emits one
+<code>TransferTokens</code> of its full <code>BALANCE</code> to the
+gateway (or <code>FAILWITH</code>s, reverting) → an alias never
+custodies tez; value redirected, not minted (recopy of
+<code>alias_forwarder.rs</code>, value-level model fidelity)</td>
 </tr>
 <tr>
 <td><a href="#nac-ident">NAC-IDENT-1..2</a> (sender = caller’s
@@ -3123,7 +3126,7 @@ undo.</p>
 <p><strong>Where defined.</strong> The ensure-before-resolve discipline;
 machine-checked as <code>theorem_chain_canonical</code>.</p>
 <h4 id="nac-alias-g7">NAC-ALIAS-G7 — Forwarder redirects value</h4>
-<p><span class="badge pending">pending</span> 🧗</p>
+<p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can an alias end up holding tez it cannot
 spend?</strong></p>
 <p><strong>Guarantee.</strong> The runtime-agnostic forwarder redirects
@@ -3131,9 +3134,21 @@ value so an alias never custodies tez.</p>
 <p><strong>Why it matters.</strong> Tez parked on an alias would sit
 outside the registry’s accounting — unspendable by the native owner and
 a breach of every balance invariant above it.</p>
-<p><strong>Where defined.</strong> RFC <em>Generalised alias code</em>,
-Approach B (a uniform forwarder parameterised by a stored target-runtime
-identifier). Not yet formalised.</p>
+<p><strong>Where defined.</strong>
+<code>nac-creusot-forwarder-spike</code> (<code>Proved (5)</code>,
+2026-06-13): verbatim recopy of the Michelson forwarder
+(<code>tezosx-tezos-runtime/src/alias_forwarder.rs:13-28</code>, gateway
+<code>:18</code>, compiled hex <code>:46</code> @ origin/master).
+<code>theorem_g7_forwards_full_balance</code> — a successful run emits
+exactly one <code>TransferTokens</code> of
+<code>amount == BALANCE</code> to the gateway, so the alias’s retained
+balance is <code>b − b = 0</code>;
+<code>theorem_g7_failwith_no_custody</code> — on <code>CONTRACT</code>
+resolve failure it <code>FAILWITH</code>s and the op reverts (balance
+unchanged, nothing stuck); <code>theorem_g7_conservation</code> —
+outflow = inflow = <code>b</code> (redirected, not minted/destroyed).
+Scope: the forwarder CODE at value-level model fidelity (each opcode
+modelled); the MIR interpreter executing it is michelson-fv’s.</p>
 <hr />
 <h3 id="gateway-behavioral-layer">4.3bis Gateway behavioral layer (Tier
 2)</h3>
@@ -5852,6 +5867,22 @@ foundational idealisations every green property rests on too (A6 tool,
 A1 host, A2 crypto, model fidelity). A hero chip ‘⚠ trust ceiling →’
 jumps straight to it; the Assumptions tab leads with it. Accessibility,
 not new proof. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: NAC-ALIAS-G7 → Proved — 28/34
+(new forwarder spike, 5 ✔).</strong> The one in-scope pending property:
+the alias forwarder. Recopied verbatim from
+<code>alias_forwarder.rs</code> (the Michelson <code>code</code> emits
+one <code>TransferTokens</code> of its full <code>BALANCE</code> to the
+gateway, or <code>FAILWITH</code>s). Proved: a successful run forwards
+the entire balance (alias retains 0 — never custodies tez); a failed
+resolve reverts with nothing stuck; value is redirected, not minted.
+Rests only on the trust base (value-level model fidelity; the MIR
+interpreter is michelson-fv’s). <strong>28/34</strong> — the honest
+in-scope ceiling: the remaining 6 are the trust-ceiling items (upstream
+revm AV1/A19, MIR-UNIFY wiring A18.b, I-12 review-gating, A13
+denotation) — none NAC-dischargeable. Proof branch
+<code>29292c55e0</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="open-questions">8. Open questions</h2>
 <ol type="1">
