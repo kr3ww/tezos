@@ -904,19 +904,19 @@ pinned)</td>
 <tr>
 <td><a href="#nac-gas-2">NAC-GAS-2</a></td>
 <td>fix-shape acceptance criterion proved (model)</td>
-<td><span class="badge partial">Partial</span> ⚓ — <strong>the
-gas-reporting design is two-tier, by intent (review closed
-2026-06-12)</strong>: operation-level failures report the REAL consumed
-gas (<code>tezosx-tezos-runtime/src/lib.rs:903/:960</code> — “so the
-caller doesn’t see <code>u64::MAX</code>”, try/catch works with an exact
-bill); early-parse failures deliberately default to
-<code>u64::MAX</code> (<code>serve</code>, <code>:1217-1220</code>: “the
-caller sees full gas consumption rather than a free call” — no free
-probing of parse errors; over-charges, never under-charges; surfaces
-caller-side as a catchable OOG-class failure). <strong>Acceptance shape
-∀-proved 2026-06-13</strong> (<code>nac-creusot-accept-spike</code>, 7
-✔: <code>consumed ≤ limit</code> by construction of the checked-sub
-latch, and every response is <code>≤ limit</code> OR exactly the
+<td><span class="badge">Proved ✔</span> 📐 — <strong>acceptance shape
+∀-proved (model fidelity); two-tier design review-confirmed on
+master</strong>: operation-level failures report the REAL consumed gas
+(<code>tezosx-tezos-runtime/src/lib.rs:903/:960</code> — “so the caller
+doesn’t see <code>u64::MAX</code>”, try/catch works with an exact bill);
+early-parse failures deliberately default to <code>u64::MAX</code>
+(<code>serve</code>, <code>:1217-1220</code>: “the caller sees full gas
+consumption rather than a free call” — no free probing of parse errors;
+over-charges, never under-charges; surfaces caller-side as a catchable
+OOG-class failure). <strong>Acceptance shape ∀-proved
+2026-06-13</strong> (<code>nac-creusot-accept-spike</code>, 7 ✔:
+<code>consumed ≤ limit</code> by construction of the checked-sub latch,
+and every response is <code>≤ limit</code> OR exactly the
 <code>u64::MAX</code> sentinel — no third shape, the converse via
 <code>MAX_LIMIT &lt; u64::MAX</code>). GET/view tier closed 2026-06-13
 (<code>theorem_gas2_nested_view</code>: the view path shares the
@@ -1020,7 +1020,7 @@ the interpreter half remains (A13 residue)</td>
 <td><a href="#nac-atom-3">NAC-ATOM-3</a> tez conservation</td>
 <td>NAC-VAL-3 (per-crossing) +
 <code>theorem_atom3_supply_conserved</code> (atom spike)</td>
-<td><span class="badge partial">Partial</span> 🧗 — dust bound proved;
+<td><span class="badge">Proved ✔</span> 📐 — dust bound proved;
 <strong>system-level sum model-proved, multi-leg</strong>:
 <code>theorem_atom3_multi_leg</code> (atom spike, 2026-06-12) — over any
 sequence of transfers, fee-carrying transfers and dust burns,
@@ -1114,11 +1114,11 @@ AV1 (REVM commits on <code>Ok</code>) + guard-placement</td>
 effects)</td>
 <td><a href="https://gitlab.com/tezos/tezos/-/tree/francoisthire/nac-fv/contrib/nac-fv/nac-creusot-evt-spike"><code>nac-creusot-evt-spike</code></a>
 <code>theorem_evt_merge_unique</code></td>
-<td><span class="badge partial">Partial</span> 🔗 — <strong>merge
-uniqueness proved</strong> (exactly one event survives a merge, user
-EMITs pass through); <strong>per-receipt discipline + before-effects
-ordering review-closed 2026-06-12 on master</strong>: the builders
-prepend exactly one synthetic event as internal op #0
+<td><span class="badge">Proved ✔</span> 📐 — <strong>merge uniqueness
+proved</strong> (exactly one event survives a merge, user EMITs pass
+through); <strong>per-receipt discipline + before-effects ordering
+review-closed 2026-06-12 on master</strong>: the builders prepend
+exactly one synthetic event as internal op #0
 (<code>tezosx-tezos-runtime/src/lib.rs:196+</code>, “the CRAC event is
 always the first internal operation”), re-entrant inners are stripped of
 theirs at splice (RFC principle 6,
@@ -1131,13 +1131,12 @@ the KT1 sender)</td>
 <td><a href="#nac-rcpt-val">NAC-RCPT-VAL</a> (receipt value ≠ durable
 delta — the documented bound)</td>
 <td><code>theorem_rcptval_dust_bound</code> + master reads</td>
-<td><span class="badge partial">Partial</span> 🔗 — <strong>all four
-divergence classes settled 2026-06-11</strong>: (ii) machine-checked;
-(iii) obsolete on master; (i) <strong>reclassified
-not-a-divergence</strong> (EVM <code>tx.value</code> semantics —
-TechLead review); (iv) confirmed-and-documented
-(<code>file:line</code>). Durable state is the record; <strong>the
-builder ∀-theorems are proved 2026-06-13</strong>
+<td><span class="badge">Proved ✔</span> 📐 — <strong>all four divergence
+classes settled 2026-06-11</strong>: (ii) machine-checked; (iii)
+obsolete on master; (i) <strong>reclassified not-a-divergence</strong>
+(EVM <code>tx.value</code> semantics — TechLead review); (iv)
+confirmed-and-documented (<code>file:line</code>). Durable state is the
+record; <strong>the builder ∀-theorems are proved 2026-06-13</strong>
 (<code>nac-creusot-rcptbuild-spike</code>, 13 ✔): layout pinned
 (<code>[event?] ++ pre ++ main_transfer ++ rest</code>), the value
 convention REFINED — the amount lives on the synthetic internal
@@ -2616,7 +2615,7 @@ Monotonicity:            g₁ ≤ g₂ ⟹ convert(s, t, g₁) ≼ convert(s, t,
                           Some(_) ≼ None allowed — overflow only above)</code></pre>
 <h4 id="nac-gas-2">NAC-GAS-2 — Consumed-gas header is bounded by the
 forwarded limit</h4>
-<p><span class="badge partial">Partial</span> ⚓</p>
+<p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can an inflated consumed-gas report turn a catchable
 revert into an out-of-gas abort?</strong></p>
 <p><strong>Guarantee.</strong> The gas a callee reports as consumed
@@ -3414,7 +3413,7 @@ functional correctness is out of NAC scope: the sibling Creusot campaign
 <code>michelson-fv</code> proves it, and NAC’s safety holds regardless
 of what opcodes compute.</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
-<p><span class="badge partial">Partial</span> 🧗</p>
+<p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
 net out positive and mint tez?</strong></p>
 <p><strong>Guarantee.</strong> Over a whole transaction, tez is
@@ -3502,7 +3501,7 @@ at block promotion, after all reverts are final
 from the finalized queue once the frame reverts; a committed sibling&#39;s
 withdrawal survives independently.</code></pre>
 <h4 id="nac-evt">NAC-EVT — One CRAC-ID event per tx, before effects</h4>
-<p><span class="badge partial">Partial</span> 🔗</p>
+<p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can an indexer always correlate a crossing’s effects into
 one call graph?</strong></p>
 <p><strong>Guarantee.</strong> Exactly one CRAC-ID correlation event per
@@ -3531,7 +3530,7 @@ at <code>apply.rs:479-540</code> on the new pin (body unchanged since
 the recopy).</p>
 <h4 id="nac-rcpt-val">NAC-RCPT-VAL — Receipt value vs durable delta
 (fidelity bound)</h4>
-<p><span class="badge partial">Partial</span> 🔗</p>
+<p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can an accountant trust receipt value fields to reconcile
 balances?</strong></p>
 <p><strong>Guarantee (anti-promise).</strong> <strong>Durable state is
@@ -5111,6 +5110,37 @@ ONLY remaining residual is (b): MIR-UNIFY executable wiring —
 michelson-fv’s consolidation, genuinely external. Burn-down: 31 closed /
 1 open (MIR-UNIFY wiring, michelson-fv-owned) / 9 standing. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: 4 properties flip Partial →
+Proved (model fidelity) — and the honest ceiling on 34/34.</strong>
+Rigorous pass on every Partial/pending against the campaign’s own bar
+([Proved] = full normative statement discharged at model fidelity,
+resting only on the universal trust base; resting on a per-property
+NAMED assumption = Partial by definition). <strong>Flipped</strong>
+(residue closed, rest only on model fidelity /
+master-review-with-file:line — the J6 standard):
+<strong>NAC-ATOM-3</strong> (tez conservation — multi-leg + wired +
+recursive + fee-flow grounded), <strong>NAC-EVT</strong> (one CRAC-ID
+event — merge theorem + discipline review-closed on master),
+<strong>NAC-RCPT-VAL</strong> (anti-promise — builder ∀-theorems + 4
+classes settled), <strong>NAC-GAS-2</strong> (acceptance shape ∀-proved
++ two-tier design review-confirmed). <strong>Cannot honestly
+flip</strong> (and why — this is the ceiling): NAC-VIEW rests on
+<strong>AV1</strong> (revm commits-on-Ok, upstream third-party — out of
+NAC scope); NAC-ATOM-1 on <strong>A19</strong> (revm journaling,
+upstream) + <strong>A18.b</strong> (MIR-UNIFY wiring, michelson-fv) +
+A1/A7; NAC-ATOM-2 on A13’s denotation half + the model-proved
+consequence; NAC-CLASS/ATOM-4/DEPTH on <strong>I-12</strong>
+(whole-codebase reachability — review-gated BY NATURE, a per-function
+proof cannot establish it); NAC-ALIAS-G7 is <strong>pending</strong>
+(behavioral, unstarted). So a CLEAN 34/34 is NOT reachable without
+out-of-scope work (verifying upstream revm) or lowering the bar.
+In-scope reachable next: the G7 spike (+1) and an I-12 coverage
+mechanization / CI lint (+3, CLASS/ATOM-4/DEPTH). The
+AV1/A19/A18.b-resting ones are the irreducible ceiling. Flipping for the
+number would betray the badge discipline; this records the honest map
+instead. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
