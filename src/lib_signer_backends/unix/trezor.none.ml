@@ -32,8 +32,8 @@ module Signer_implementation : Client_keys.SIGNER = struct
   let title = "Fake signer when Trezor hardware wallet support is disabled"
 
   let description =
-    "In order to use a Trezor hardware wallet, recompile with the \
-     hidapi-lwt library installed"
+    "In order to use a Trezor hardware wallet, recompile with the hidapi-lwt \
+     library installed"
 
   let neuterize _sk = Lwt_result_syntax.tzfail NoTrezorSupport
 

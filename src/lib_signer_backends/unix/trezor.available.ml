@@ -17,7 +17,8 @@
 
     Example: [trezor://calculating-meerkat-straight-beetle/ed25519/0h]
 
-    Note: Transaction signing is not yet implemented. *)
+    Supports signing of reveal, plain tez transfer, and delegation operations.
+    Contract calls with parameters and baking operations are not yet supported. *)
 
 open Client_keys
 
@@ -49,6 +50,7 @@ type error +=
   | Trezor_error of string
   | Trezor_device_not_found of string
   | Trezor_signing_not_implemented
+  | Trezor_unsupported_operation of string
   | Trezor_unexpected_message of int
   | Trezor_pin_required
 
@@ -75,7 +77,10 @@ let () =
     (fun s -> Trezor_device_not_found s)
 
 let () =
-  let desc = "Trezor transaction signing is not yet implemented" in
+  let desc =
+    "Trezor does not support this signing type; baking operations and \
+     non-standard requests are not implemented"
+  in
   register_error_kind
     `Permanent
     ~id:"signer.trezor.signing_not_implemented"
@@ -89,19 +94,29 @@ let () =
 let () =
   register_error_kind
     `Permanent
+    ~id:"signer.trezor.unsupported_operation"
+    ~title:"Unsupported Trezor operation"
+    ~description:"This operation type is not supported for Trezor signing"
+    ~pp:(fun ppf s -> Format.fprintf ppf "Unsupported Trezor operation: %s" s)
+    Data_encoding.(obj1 (req "detail" string))
+    (function Trezor_unsupported_operation s -> Some s | _ -> None)
+    (fun s -> Trezor_unsupported_operation s)
+
+let () =
+  register_error_kind
+    `Permanent
     ~id:"signer.trezor.unexpected_message"
     ~title:"Unexpected Trezor message"
     ~description:"Received an unexpected message type from the Trezor device"
-    ~pp:(fun ppf t ->
-      Format.fprintf ppf "Unexpected Trezor message type: %d" t)
+    ~pp:(fun ppf t -> Format.fprintf ppf "Unexpected Trezor message type: %d" t)
     Data_encoding.(obj1 (req "message_type" int31))
     (function Trezor_unexpected_message t -> Some t | _ -> None)
     (fun t -> Trezor_unexpected_message t)
 
 let () =
   let desc =
-    "Trezor requires PIN entry but no interactive context is available. \
-     Use `octez-client import secret key` to set up the key first."
+    "Trezor requires PIN entry but no interactive context is available. Use \
+     `octez-client import secret key` to set up the key first."
   in
   register_error_kind
     `Permanent
@@ -123,7 +138,11 @@ let curve_of_string = function
   | "ed25519" -> Ok Ed25519
   | "secp256k1" -> Ok Secp256k1
   | "secp256r1" -> Ok Secp256r1
-  | s -> Error (Printf.sprintf "Unknown curve '%s' (expected ed25519, secp256k1, or secp256r1)" s)
+  | s ->
+      Error
+        (Printf.sprintf
+           "Unknown curve '%s' (expected ed25519, secp256k1, or secp256r1)"
+           s)
 
 let _curve_to_string = function
   | Ed25519 -> "ed25519"
@@ -134,17 +153,32 @@ let _curve_to_string = function
 
 module Msg_type = struct
   let initialize = 0
+
   let _success = 2
+
   let failure = 3
+
   let features = 17
+
   let pin_matrix_request = 18
+
   let pin_matrix_ack = 19
+
   let button_request = 26
+
   let button_ack = 27
+
   let passphrase_request = 41
+
   let passphrase_ack = 42
+
   let tezos_get_public_key = 150
+
   let tezos_public_key = 151
+
+  let tezos_sign_tx = 152
+
+  let tezos_signed_tx = 153
 end
 
 (* ---- USB HID device identification -------------------------------------- *)
@@ -153,8 +187,10 @@ let is_trezor (di : Hidapi_lwt.device_info) =
   (* Old Trezor One *)
   (di.vendor_id = 0x534c && di.product_id = 0x0001)
   (* New Trezor One, Model T, Safe 3, Safe 5 *)
-  || (di.vendor_id = 0x1209
-     && List.exists (fun p -> di.product_id = p) [0x53c0; 0x53c1; 0x53c3; 0x53c5])
+  || di.vendor_id = 0x1209
+     && List.exists
+          (fun p -> di.product_id = p)
+          [0x53c0; 0x53c1; 0x53c3; 0x53c5]
 
 (* ---- USB HID transport -------------------------------------------------- *)
 
@@ -282,8 +318,7 @@ type trezor_features = {
 let parse_features data =
   let fields = Trezor_proto.parse_fields data in
   {
-    device_id =
-      Trezor_proto.find_string fields 6 |> Option.value ~default:"";
+    device_id = Trezor_proto.find_string fields 6 |> Option.value ~default:"";
     label = Trezor_proto.find_string fields 10;
     model = Trezor_proto.find_string fields 22;
     vendor = Trezor_proto.find_string fields 1;
@@ -324,9 +359,7 @@ module Trezor_uri = struct
     else
       let last = s.[len - 1] in
       let hardened = last = 'h' || last = '\'' in
-      let num_str =
-        if hardened then String.sub s 0 (len - 1) else s
-      in
+      let num_str = if hardened then String.sub s 0 (len - 1) else s in
       match int_of_string_opt num_str with
       | None -> error_with "Invalid BIP-32 path component: %s" s
       | Some n ->
@@ -335,7 +368,7 @@ module Trezor_uri = struct
 
   let parse uri =
     match Uri.scheme uri with
-    | Some "trezor" ->
+    | Some "trezor" -> (
         let name = Uri.host uri |> Option.value ~default:"" in
         let path_str = Uri.path uri in
         if String.equal name "" then Ok Any_trezor
@@ -344,7 +377,7 @@ module Trezor_uri = struct
             String.split_on_char '/' path_str
             |> List.filter (fun s -> not (String.equal s ""))
           in
-          (match parts with
+          match parts with
           | [] -> Ok (Named_trezor name)
           | curve_str :: path_parts -> (
               match curve_of_string curve_str with
@@ -387,9 +420,7 @@ let with_trezor device_path f =
             let* mtype, data = Transport.read_msg hid in
             if mtype = Msg_type.features then
               let features = parse_features data in
-              let trezor_id =
-                Trezor_id.of_features device_path features
-              in
+              let trezor_id = Trezor_id.of_features device_path features in
               f hid trezor_id
             else wait_features ()
           in
@@ -410,17 +441,15 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
     let fields = Trezor_proto.parse_fields data in
     match Trezor_proto.find_bytes fields 1 with
     | None -> tzfail (Trezor_error "TezosPublicKey: missing field 1")
-    | Some pk_bytes ->
+    | Some pk_bytes -> (
         let pk_str = Bytes.to_string pk_bytes in
-        (match Signature.Public_key.of_b58check_opt pk_str with
+        match Signature.Public_key.of_b58check_opt pk_str with
         | None ->
             tzfail
               (Trezor_error
-                 (Printf.sprintf
-                    "TezosPublicKey: invalid base58 key %S"
-                    pk_str))
+                 (Printf.sprintf "TezosPublicKey: invalid base58 key %S" pk_str))
         | Some pk -> return pk)
-  else if mtype = Msg_type.button_request then (
+  else if mtype = Msg_type.button_request then
     let*! () =
       match cctxt_opt with
       | Some cctxt -> cctxt#message "Please confirm on your Trezor device"
@@ -429,27 +458,25 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
     let* () =
       Transport.write_msg hid ~msg_type:Msg_type.button_ack Bytes.empty
     in
-    exchange_for_pk hid ~cctxt_opt)
-  else if mtype = Msg_type.pin_matrix_request then (
+    exchange_for_pk hid ~cctxt_opt
+  else if mtype = Msg_type.pin_matrix_request then
     match cctxt_opt with
     | None -> tzfail Trezor_pin_required
     | Some cctxt ->
         let*! () =
           cctxt#message
-            "Your Trezor is requesting a PIN.@ Enter the digits \
-             corresponding to the positions shown on the device display \
-             (1=bottom-left ... 9=top-right)."
+            "Your Trezor is requesting a PIN.@ Enter the digits corresponding \
+             to the positions shown on the device display (1=bottom-left ... \
+             9=top-right)."
         in
-        let* pin_bytes =
-          cctxt#prompt_password "Trezor PIN: "
-        in
+        let* pin_bytes = cctxt#prompt_password "Trezor PIN: " in
         let pin = Bytes.to_string pin_bytes in
         let ack = Trezor_proto.encode_pin_matrix_ack ~pin in
         let* () =
           Transport.write_msg hid ~msg_type:Msg_type.pin_matrix_ack ack
         in
-        exchange_for_pk hid ~cctxt_opt)
-  else if mtype = Msg_type.passphrase_request then (
+        exchange_for_pk hid ~cctxt_opt
+  else if mtype = Msg_type.passphrase_request then
     (* If on_device = true the Trezor accepts the passphrase on its own
        screen; we just acknowledge with an empty body.  Otherwise we send
        an empty passphrase (no BIP-39 passphrase). *)
@@ -469,15 +496,12 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
             ""
     in
     let ack = Trezor_proto.encode_passphrase_ack ~passphrase in
-    let* () =
-      Transport.write_msg hid ~msg_type:Msg_type.passphrase_ack ack
-    in
-    exchange_for_pk hid ~cctxt_opt)
+    let* () = Transport.write_msg hid ~msg_type:Msg_type.passphrase_ack ack in
+    exchange_for_pk hid ~cctxt_opt
   else if mtype = Msg_type.failure then
     let fields = Trezor_proto.parse_fields data in
     let msg =
-      Trezor_proto.find_string fields 2
-      |> Option.value ~default:"unknown error"
+      Trezor_proto.find_string fields 2 |> Option.value ~default:"unknown error"
     in
     tzfail (Trezor_error msg)
   else tzfail (Trezor_unexpected_message mtype)
@@ -526,8 +550,7 @@ let use_trezor_or_fail ~(trezor_uri : Trezor_uri.t) f =
               (Trezor_device_not_found
                  (match required_name with
                  | None -> "No usable Trezor device found"
-                 | Some n ->
-                     Printf.sprintf "No Trezor with name '%s' found" n))
+                 | Some n -> Printf.sprintf "No Trezor with name '%s' found" n))
         | (dev : Hidapi_lwt.device_info) :: rest -> (
             let*! result =
               with_trezor dev.path (fun hid trezor_id ->
@@ -563,7 +586,8 @@ end
 
 let pkh_of_pk = Signature.Public_key.hash
 
-let get_pk_from_uri ~(cctxt_opt : Client_context.io_wallet option) (pk_uri : pk_uri) =
+let get_pk_from_uri ~(cctxt_opt : Client_context.io_wallet option)
+    (pk_uri : pk_uri) =
   let open Lwt_result_syntax in
   let* uri_t = Trezor_uri.parse (pk_uri :> Uri.t) |> Lwt.return in
   match uri_t with
@@ -574,8 +598,467 @@ let get_pk_from_uri ~(cctxt_opt : Client_context.io_wallet option) (pk_uri : pk_
   | _ ->
       tzfail
         (Trezor_error
-           "Trezor URI must include a curve and derivation path to \
-            retrieve the public key")
+           "Trezor URI must include a curve and derivation path to retrieve \
+            the public key")
+
+(* ---- Tezos operation binary parser ------------------------------------- *)
+
+(** Minimal parser for the Tezos binary operation format.
+
+    Each parser function operates on a mutable [reader] that tracks the
+    current position.  Functions return [tzresult] and use [error_with] for
+    parse errors, making them composable via [Result_syntax]. *)
+module Tezos_bin = struct
+  type reader = {data : bytes; mutable pos : int}
+
+  let make_reader data = {data; pos = 0}
+
+  let remaining r = Bytes.length r.data - r.pos
+
+  let read_byte r =
+    if r.pos >= Bytes.length r.data then
+      error_with "Unexpected end of operation data"
+    else
+      let b = Char.code (Bytes.get r.data r.pos) in
+      r.pos <- r.pos + 1 ;
+      Ok b
+
+  let read_bytes r n =
+    if r.pos + n > Bytes.length r.data then
+      error_with
+        "Unexpected end of operation data: need %d more bytes, have %d"
+        n
+        (remaining r)
+    else
+      let b = Bytes.sub r.data r.pos n in
+      r.pos <- r.pos + n ;
+      Ok b
+
+  (* Tezos zarith uses the same encoding as protobuf varint. *)
+  let read_zarith r =
+    if r.pos >= Bytes.length r.data then
+      error_with "Unexpected end of zarith data"
+    else
+      let v, p = Trezor_proto.decode_varint r.data r.pos in
+      r.pos <- p ;
+      Ok v
+
+  (* Parse contract_id (always 22 bytes on the wire).
+     Returns (trezor_contract_tag, trezor_hash) where
+     trezor_contract_tag is 0=Implicit, 1=Originated, and trezor_hash is:
+     - 21 bytes (curve_byte ++ 20-byte pkh) for Implicit
+     - 20 bytes for Originated *)
+  let read_contract_id r =
+    let open Result_syntax in
+    let* kind = read_byte r in
+    match kind with
+    | 0 ->
+        let* hash = read_bytes r 21 in
+        return (0, hash)
+    | 1 ->
+        let* hash = read_bytes r 20 in
+        let* _ = read_byte r in
+        return (1, hash)
+    | n -> error_with "Unknown contract_id kind byte %d" n
+
+  (* Parse tagged public_key bytes; returns the full tagged key. *)
+  let read_public_key r =
+    let open Result_syntax in
+    let* curve = read_byte r in
+    let* key_len =
+      match curve with
+      | 0 -> return 32
+      | 1 | 2 -> return 33
+      | 3 -> return 48
+      | n -> error_with "Unknown curve tag %d in public key" n
+    in
+    let* key_body = read_bytes r key_len in
+    let pk = Bytes.create (1 + key_len) in
+    Bytes.set pk 0 (Char.chr curve) ;
+    Bytes.blit key_body 0 pk 1 key_len ;
+    return pk
+
+  let read_manager_common r =
+    let open Result_syntax in
+    let* source_tag, source_hash = read_contract_id r in
+    let* fee = read_zarith r in
+    let* counter = read_zarith r in
+    let* gas_limit = read_zarith r in
+    let* storage_limit = read_zarith r in
+    return (source_tag, source_hash, fee, counter, gas_limit, storage_limit)
+
+  type manager_op =
+    | Reveal of {
+        source_tag : int;
+        source_hash : bytes;
+        fee : int;
+        counter : int;
+        gas_limit : int;
+        storage_limit : int;
+        public_key : bytes;
+      }
+    | Transaction of {
+        source_tag : int;
+        source_hash : bytes;
+        fee : int;
+        counter : int;
+        gas_limit : int;
+        storage_limit : int;
+        amount : int;
+        dest_tag : int;
+        dest_hash : bytes;
+      }
+    | Delegation of {
+        source_tag : int;
+        source_hash : bytes;
+        fee : int;
+        counter : int;
+        gas_limit : int;
+        storage_limit : int;
+        delegate : (int * bytes) option;
+      }
+
+  let read_reveal r =
+    let open Result_syntax in
+    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+      read_manager_common r
+    in
+    let* public_key = read_public_key r in
+    return
+      (Reveal
+         {
+           source_tag;
+           source_hash;
+           fee;
+           counter;
+           gas_limit;
+           storage_limit;
+           public_key;
+         })
+
+  let read_transaction r =
+    let open Result_syntax in
+    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+      read_manager_common r
+    in
+    let* amount = read_zarith r in
+    let* dest_tag, dest_hash = read_contract_id r in
+    let* has_params = read_byte r in
+    if has_params <> 0 then
+      error_with
+        "Contract calls with parameters are not yet supported by the Trezor \
+         signer; use the remote signer for contract interactions"
+    else
+      return
+        (Transaction
+           {
+             source_tag;
+             source_hash;
+             fee;
+             counter;
+             gas_limit;
+             storage_limit;
+             amount;
+             dest_tag;
+             dest_hash;
+           })
+
+  let read_delegation r =
+    let open Result_syntax in
+    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+      read_manager_common r
+    in
+    let* has_delegate = read_byte r in
+    let* delegate =
+      if has_delegate = 0 then return None
+      else
+        (* delegate is a public_key_hash: curve_byte (1) + pkh (20) = 21 bytes *)
+        let* hash = read_bytes r 21 in
+        return (Some (0, hash))
+    in
+    return
+      (Delegation
+         {
+           source_tag;
+           source_hash;
+           fee;
+           counter;
+           gas_limit;
+           storage_limit;
+           delegate;
+         })
+
+  let read_one_op r =
+    let open Result_syntax in
+    let* tag = read_byte r in
+    match tag with
+    | 107 -> read_reveal r
+    | 108 -> read_transaction r
+    | 110 -> read_delegation r
+    | t ->
+        error_with
+          "Unsupported manager operation tag %d; Trezor signing supports only \
+           reveal (107), transaction (108), and delegation (110)"
+          t
+
+  (** Parse a Tezos generic operation batch.
+      [msg] is the raw bytes WITHOUT the watermark prefix.
+      Returns [(branch, ops)] where [branch] is 32 bytes and [ops] holds
+      between one and two parsed manager operations. *)
+  let parse_batch msg =
+    let open Result_syntax in
+    if Bytes.length msg < 32 then
+      error_with "Operation too short (need at least 32 bytes for branch)"
+    else
+      let branch = Bytes.sub msg 0 32 in
+      let r = make_reader (Bytes.sub msg 32 (Bytes.length msg - 32)) in
+      let* op1 = read_one_op r in
+      if remaining r = 0 then return (branch, [op1])
+      else
+        let* op2 = read_one_op r in
+        if remaining r = 0 then return (branch, [op1; op2])
+        else
+          error_with
+            "Operation batches with more than 2 operations are not yet \
+             supported by the Trezor signer"
+end
+
+(* ---- Build TezosSignTx protobuf component bytes ------------------------- *)
+
+(** Convert a parsed operation list to the three optional component byte
+    strings expected by [Trezor_proto.encode_tezos_sign_tx].
+    Returns [(reveal_op, transaction_op, delegation_op)]. *)
+let build_sign_tx_bytes ops =
+  let open Result_syntax in
+  match ops with
+  | [
+   Tezos_bin.Reveal
+     {
+       source_tag;
+       source_hash;
+       fee;
+       counter;
+       gas_limit;
+       storage_limit;
+       public_key;
+     };
+  ] ->
+      let reveal =
+        Trezor_proto.encode_reveal_op
+          ~source_tag
+          ~source_hash
+          ~fee
+          ~counter
+          ~gas_limit
+          ~storage_limit
+          ~public_key
+      in
+      return (Some reveal, None, None)
+  | [
+   Tezos_bin.Transaction
+     {
+       source_tag;
+       source_hash;
+       fee;
+       counter;
+       gas_limit;
+       storage_limit;
+       amount;
+       dest_tag;
+       dest_hash;
+     };
+  ] ->
+      let tx =
+        Trezor_proto.encode_transaction_op
+          ~source_tag
+          ~source_hash
+          ~fee
+          ~counter
+          ~gas_limit
+          ~storage_limit
+          ~amount
+          ~dest_tag
+          ~dest_hash
+      in
+      return (None, Some tx, None)
+  | [
+   Tezos_bin.Delegation
+     {source_tag; source_hash; fee; counter; gas_limit; storage_limit; delegate};
+  ] ->
+      let del =
+        Trezor_proto.encode_delegation_op
+          ~source_tag
+          ~source_hash
+          ~fee
+          ~counter
+          ~gas_limit
+          ~storage_limit
+          ~delegate
+      in
+      return (None, None, Some del)
+  | [
+   Tezos_bin.Reveal
+     {
+       source_tag = rt;
+       source_hash = rh;
+       fee = rf;
+       counter = rc;
+       gas_limit = rg;
+       storage_limit = rs;
+       public_key;
+     };
+   Tezos_bin.Transaction
+     {
+       source_tag = tt;
+       source_hash = th;
+       fee = tf;
+       counter = tc;
+       gas_limit = tg;
+       storage_limit = ts;
+       amount;
+       dest_tag;
+       dest_hash;
+     };
+  ] ->
+      let reveal =
+        Trezor_proto.encode_reveal_op
+          ~source_tag:rt
+          ~source_hash:rh
+          ~fee:rf
+          ~counter:rc
+          ~gas_limit:rg
+          ~storage_limit:rs
+          ~public_key
+      in
+      let tx =
+        Trezor_proto.encode_transaction_op
+          ~source_tag:tt
+          ~source_hash:th
+          ~fee:tf
+          ~counter:tc
+          ~gas_limit:tg
+          ~storage_limit:ts
+          ~amount
+          ~dest_tag
+          ~dest_hash
+      in
+      return (Some reveal, Some tx, None)
+  | [
+   Tezos_bin.Reveal
+     {
+       source_tag = rt;
+       source_hash = rh;
+       fee = rf;
+       counter = rc;
+       gas_limit = rg;
+       storage_limit = rs;
+       public_key;
+     };
+   Tezos_bin.Delegation
+     {
+       source_tag = dt;
+       source_hash = dh;
+       fee = df;
+       counter = dc;
+       gas_limit = dg;
+       storage_limit = ds;
+       delegate;
+     };
+  ] ->
+      let reveal =
+        Trezor_proto.encode_reveal_op
+          ~source_tag:rt
+          ~source_hash:rh
+          ~fee:rf
+          ~counter:rc
+          ~gas_limit:rg
+          ~storage_limit:rs
+          ~public_key
+      in
+      let del =
+        Trezor_proto.encode_delegation_op
+          ~source_tag:dt
+          ~source_hash:dh
+          ~fee:df
+          ~counter:dc
+          ~gas_limit:dg
+          ~storage_limit:ds
+          ~delegate
+      in
+      return (Some reveal, None, Some del)
+  | _ ->
+      error_with
+        "Unsupported Trezor operation batch; supported combinations are: \
+         single reveal, single transaction, single delegation, \
+         reveal+transaction, or reveal+delegation"
+
+(* ---- Message exchange loop for signing ---------------------------------- *)
+
+(** [exchange_for_sign hid ~cctxt_opt] drives the Trezor message exchange
+    after a [TezosSignTx] request has been sent, handling button confirmations,
+    PIN entry, and passphrase entry.  Returns the raw 64-byte signature on
+    success. *)
+let rec exchange_for_sign hid ~(cctxt_opt : Client_context.io_wallet option) =
+  let open Lwt_result_syntax in
+  let* mtype, data = Transport.read_msg hid in
+  if mtype = Msg_type.tezos_signed_tx then
+    let fields = Trezor_proto.parse_fields data in
+    match Trezor_proto.find_bytes fields 1 with
+    | None ->
+        tzfail (Trezor_error "TezosSignedTx: missing signature field (field 1)")
+    | Some sig_bytes ->
+        if Bytes.length sig_bytes <> 64 then
+          tzfail
+            (Trezor_error
+               (Printf.sprintf
+                  "TezosSignedTx: unexpected signature length %d (expected 64)"
+                  (Bytes.length sig_bytes)))
+        else return sig_bytes
+  else if mtype = Msg_type.button_request then
+    let*! () =
+      match cctxt_opt with
+      | Some cctxt -> cctxt#message "Please confirm on your Trezor device"
+      | None -> Lwt_io.eprintf "Please confirm on your Trezor device\n"
+    in
+    let* () =
+      Transport.write_msg hid ~msg_type:Msg_type.button_ack Bytes.empty
+    in
+    exchange_for_sign hid ~cctxt_opt
+  else if mtype = Msg_type.pin_matrix_request then
+    match cctxt_opt with
+    | None -> tzfail Trezor_pin_required
+    | Some cctxt ->
+        let*! () =
+          cctxt#message
+            "Your Trezor is requesting a PIN.@ Enter the digits corresponding \
+             to the positions shown on the device display (1=bottom-left ... \
+             9=top-right)."
+        in
+        let* pin_bytes = cctxt#prompt_password "Trezor PIN: " in
+        let pin = Bytes.to_string pin_bytes in
+        let ack = Trezor_proto.encode_pin_matrix_ack ~pin in
+        let* () =
+          Transport.write_msg hid ~msg_type:Msg_type.pin_matrix_ack ack
+        in
+        exchange_for_sign hid ~cctxt_opt
+  else if mtype = Msg_type.passphrase_request then
+    let fields = Trezor_proto.parse_fields data in
+    let on_device =
+      Trezor_proto.find_varint fields 1
+      |> Option.map (fun v -> v <> 0)
+      |> Option.value ~default:false
+    in
+    let passphrase = if on_device then "" else "" in
+    let ack = Trezor_proto.encode_passphrase_ack ~passphrase in
+    let* () = Transport.write_msg hid ~msg_type:Msg_type.passphrase_ack ack in
+    exchange_for_sign hid ~cctxt_opt
+  else if mtype = Msg_type.failure then
+    let fields = Trezor_proto.parse_fields data in
+    let msg =
+      Trezor_proto.find_string fields 2 |> Option.value ~default:"unknown error"
+    in
+    tzfail (Trezor_error msg)
+  else tzfail (Trezor_unexpected_message mtype)
 
 (* ---- Signer implementation --------------------------------------------- *)
 
@@ -626,7 +1109,9 @@ module Signer_implementation : Client_keys.SIGNER = struct
 
   let import_secret_key ~io pk_uri =
     let open Lwt_result_syntax in
-    let*! r = get_pk_from_uri ~cctxt_opt:(Some (io :> Client_context.io_wallet)) pk_uri in
+    let*! r =
+      get_pk_from_uri ~cctxt_opt:(Some (io :> Client_context.io_wallet)) pk_uri
+    in
     match r with
     | Error err -> Lwt.return (Error err)
     | Ok pk ->
@@ -634,8 +1119,49 @@ module Signer_implementation : Client_keys.SIGNER = struct
         Global_cache.record pk_uri ~pkh ~pk ;
         return (pkh, Some pk)
 
-  let sign ?version:_ ?watermark:_ _sk_uri _msg =
-    Lwt_result_syntax.tzfail Trezor_signing_not_implemented
+  let sign ?version:_ ?watermark (sk_uri : sk_uri) msg =
+    let open Lwt_result_syntax in
+    match watermark with
+    | Some Signature.Generic_operation -> (
+        let* trezor_uri = Trezor_uri.parse (sk_uri :> Uri.t) |> Lwt.return in
+        match trezor_uri with
+        | Trezor_uri.Full_account {curve; path; _} ->
+            let* branch, ops = Tezos_bin.parse_batch msg |> Lwt.return in
+            let* reveal_op, transaction_op, delegation_op =
+              build_sign_tx_bytes ops |> Lwt.return
+            in
+            let full_path = Bip32_path.tezos_root @ path in
+            let req =
+              Trezor_proto.encode_tezos_sign_tx
+                ~address_n:full_path
+                ~branch
+                ~reveal_op
+                ~transaction_op
+                ~delegation_op
+            in
+            use_trezor_or_fail ~trezor_uri (fun hid _id ->
+                let* () =
+                  Transport.write_msg hid ~msg_type:Msg_type.tezos_sign_tx req
+                in
+                let* sig_bytes = exchange_for_sign hid ~cctxt_opt:None in
+                let signature =
+                  match curve with
+                  | Ed25519 ->
+                      Signature.of_ed25519
+                        (Signature.Ed25519.of_bytes_exn sig_bytes)
+                  | Secp256k1 ->
+                      Signature.of_secp256k1
+                        (Signature.Secp256k1.of_bytes_exn sig_bytes)
+                  | Secp256r1 ->
+                      Signature.of_p256 (Signature.P256.of_bytes_exn sig_bytes)
+                in
+                return_some signature)
+        | _ ->
+            tzfail
+              (Trezor_error
+                 "Trezor URI must include a curve and derivation path for \
+                  signing"))
+    | _ -> tzfail Trezor_signing_not_implemented
 
   let deterministic_nonce _sk_uri _msg =
     Lwt_result_syntax.tzfail Trezor_signing_not_implemented
@@ -670,15 +1196,11 @@ let commands () =
         let*! devs = Transport.enumerate () in
         match devs with
         | [] ->
-            let*! () =
-              cctxt#message "No Trezor devices found."
-            in
+            let*! () = cctxt#message "No Trezor devices found." in
             return_unit
         | _ ->
             let*! () =
-              cctxt#message
-                "Found %d Trezor device(s):"
-                (List.length devs)
+              cctxt#message "Found %d Trezor device(s):" (List.length devs)
             in
             List.iter_es
               (fun (dev : Hidapi_lwt.device_info) ->
@@ -696,8 +1218,7 @@ let commands () =
                           dev.path
                       in
                       let*! () =
-                        cctxt#message
-                          "    To use a key on this device, try:"
+                        cctxt#message "    To use a key on this device, try:"
                       in
                       let*! () =
                         cctxt#message

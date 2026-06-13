@@ -10,7 +10,7 @@
 let encode_varint buf n =
   let n = ref n in
   while !n >= 0x80 do
-    Buffer.add_char buf (Char.chr ((!n land 0x7f) lor 0x80)) ;
+    Buffer.add_char buf (Char.chr (!n land 0x7f lor 0x80)) ;
     n := !n lsr 7
   done ;
   Buffer.add_char buf (Char.chr !n)
@@ -20,7 +20,7 @@ let encode_varint buf n =
 let encode_uint32 buf (v : int32) =
   let n = ref (Int64.to_int (Int64.logand (Int64.of_int32 v) 0xFFFFFFFFL)) in
   while !n >= 0x80 do
-    Buffer.add_char buf (Char.chr ((!n land 0x7f) lor 0x80)) ;
+    Buffer.add_char buf (Char.chr (!n land 0x7f lor 0x80)) ;
     n := !n lsr 7
   done ;
   Buffer.add_char buf (Char.chr !n)
@@ -143,4 +143,95 @@ let encode_pin_matrix_ack ~pin =
 let encode_passphrase_ack ~passphrase =
   let buf = Buffer.create 16 in
   write_string_field buf 1 passphrase ;
+  Bytes.of_string (Buffer.contents buf)
+
+(* ---- Sign-tx message encoders ------------------------------------------- *)
+
+(** Write a length-delimited (wire type 2) protobuf field containing [data]. *)
+let write_nested_field buf field_num data =
+  write_tag buf field_num 2 ;
+  encode_varint buf (Bytes.length data) ;
+  Buffer.add_bytes buf data
+
+(** Encode a [TezosContractID] nested message.
+    [tag]: 0 = Implicit, 1 = Originated.
+    [hash]: 21 bytes for Implicit (curve_byte ++ 20-byte pkh);
+            20 bytes for Originated. *)
+let encode_contract_id ~tag ~hash =
+  let buf = Buffer.create 26 in
+  write_enum_field buf 1 tag ;
+  write_tag buf 2 2 ;
+  encode_varint buf (Bytes.length hash) ;
+  Buffer.add_bytes buf hash ;
+  Bytes.of_string (Buffer.contents buf)
+
+(** Encode a [TezosRevealOp] nested message body. *)
+let encode_reveal_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
+    ~storage_limit ~public_key =
+  let buf = Buffer.create 80 in
+  write_nested_field
+    buf
+    1
+    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
+  write_enum_field buf 2 fee ;
+  write_enum_field buf 3 counter ;
+  write_enum_field buf 4 gas_limit ;
+  write_enum_field buf 5 storage_limit ;
+  write_tag buf 6 2 ;
+  encode_varint buf (Bytes.length public_key) ;
+  Buffer.add_bytes buf public_key ;
+  Bytes.of_string (Buffer.contents buf)
+
+(** Encode a [TezosTransactionOp] nested message body (plain transfer only). *)
+let encode_transaction_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
+    ~storage_limit ~amount ~dest_tag ~dest_hash =
+  let buf = Buffer.create 80 in
+  write_nested_field
+    buf
+    1
+    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
+  write_enum_field buf 2 fee ;
+  write_enum_field buf 3 counter ;
+  write_enum_field buf 4 gas_limit ;
+  write_enum_field buf 5 storage_limit ;
+  write_enum_field buf 6 amount ;
+  write_nested_field buf 7 (encode_contract_id ~tag:dest_tag ~hash:dest_hash) ;
+  Bytes.of_string (Buffer.contents buf)
+
+(** Encode a [TezosDelegationOp] nested message body.
+    [delegate]: [None] removes the delegation; [Some (tag, hash)] sets it. *)
+let encode_delegation_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
+    ~storage_limit ~delegate =
+  let buf = Buffer.create 64 in
+  write_nested_field
+    buf
+    1
+    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
+  write_enum_field buf 2 fee ;
+  write_enum_field buf 3 counter ;
+  write_enum_field buf 4 gas_limit ;
+  write_enum_field buf 5 storage_limit ;
+  (match delegate with
+  | None -> ()
+  | Some (del_tag, del_hash) ->
+      write_nested_field buf 6 (encode_contract_id ~tag:del_tag ~hash:del_hash)) ;
+  Bytes.of_string (Buffer.contents buf)
+
+(** Encode the [TezosSignTx] message body (Trezor message type 152).
+    At most one of [transaction_op] or [delegation_op] should be [Some]. *)
+let encode_tezos_sign_tx ~address_n ~branch ~reveal_op ~transaction_op
+    ~delegation_op =
+  let buf = Buffer.create 128 in
+  write_repeated_uint32_field buf 1 address_n ;
+  write_tag buf 2 2 ;
+  encode_varint buf (Bytes.length branch) ;
+  Buffer.add_bytes buf branch ;
+  (match reveal_op with None -> () | Some op -> write_nested_field buf 3 op) ;
+  (match transaction_op with
+  | None -> ()
+  | Some op -> write_nested_field buf 4 op) ;
+  (* field 5 = origination op — not implemented *)
+  (match delegation_op with
+  | None -> ()
+  | Some op -> write_nested_field buf 6 op) ;
   Bytes.of_string (Buffer.contents buf)

@@ -39,3 +39,64 @@ val encode_pin_matrix_ack : pin:string -> bytes
 
 (** Encode a [PassphraseAck] message body. *)
 val encode_passphrase_ack : passphrase:string -> bytes
+
+(** [decode_varint data pos] decodes a protobuf/zarith varint from [data]
+    starting at [pos], returning [(value, next_pos)]. *)
+val decode_varint : bytes -> int -> int * int
+
+(** [write_nested_field buf field_num data] writes a length-delimited
+    (wire type 2) field embedding raw [data] bytes. *)
+val write_nested_field : Buffer.t -> int -> bytes -> unit
+
+(** Encode a [TezosContractID] nested message.
+    [tag]: 0 = Implicit, 1 = Originated.
+    [hash]: 21 bytes for Implicit (curve_byte ++ 20-byte pkh);
+            20 bytes for Originated. *)
+val encode_contract_id : tag:int -> hash:bytes -> bytes
+
+(** Encode a [TezosRevealOp] nested message body. *)
+val encode_reveal_op :
+  source_tag:int ->
+  source_hash:bytes ->
+  fee:int ->
+  counter:int ->
+  gas_limit:int ->
+  storage_limit:int ->
+  public_key:bytes ->
+  bytes
+
+(** Encode a [TezosTransactionOp] nested message body (plain tez transfer;
+    transactions with contract parameters are not supported). *)
+val encode_transaction_op :
+  source_tag:int ->
+  source_hash:bytes ->
+  fee:int ->
+  counter:int ->
+  gas_limit:int ->
+  storage_limit:int ->
+  amount:int ->
+  dest_tag:int ->
+  dest_hash:bytes ->
+  bytes
+
+(** Encode a [TezosDelegationOp] nested message body.
+    [delegate]: [None] removes the delegation; [Some (tag, hash)] sets it. *)
+val encode_delegation_op :
+  source_tag:int ->
+  source_hash:bytes ->
+  fee:int ->
+  counter:int ->
+  gas_limit:int ->
+  storage_limit:int ->
+  delegate:(int * bytes) option ->
+  bytes
+
+(** Encode the [TezosSignTx] message body (Trezor message type 152).
+    At most one of [transaction_op] or [delegation_op] should be [Some]. *)
+val encode_tezos_sign_tx :
+  address_n:int32 list ->
+  branch:bytes ->
+  reveal_op:bytes option ->
+  transaction_op:bytes option ->
+  delegation_op:bytes option ->
+  bytes
