@@ -5065,6 +5065,31 @@ side is closed. Burn-down: 29 closed / 1 open (externally owned,
 A18→michelson-fv) / 9 standing. Honest campaign-closure statement.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: A18’s structural core
+discharged on the michelson-fv side — the bilateral seam is no longer a
+wholesale posit (mir-creusot-effectconfine-spike, 6 ✔).</strong> Now
+that A18 is axiomatized on the NAC side (NAC sealed, actionable-open =
+0), the discharge ran in parallel on
+<code>francoisthire/michelson-fv</code>: a CAPABILITY proof that the
+interpreter, receiving only <code>ctx: &amp;mut impl CtxTrait</code>,
+has durable footprint contained in the big-map region — for ANY program
+over the trait alphabet, independent of the interpreter body (its sole
+durable-write method is <code>lazy_storage</code>; storage’/ops are
+returned). <code>try_dispatch_enshrined_ view</code> — the one
+re-entrancy point I flagged — verified READ-ONLY (no hole). This DOES
+NOT fully close A18: it proves the structural core and reduces the
+assumption to (a) the finite <code>CtxTrait</code> method classification
+(review-grade, A12-class) + (b) MIR-UNIFY executable wiring — both small
+and named, no longer a wholesale shared posit. Honest calibration: the
+capability theorem is the COMPOSITION mechanism the earlier audit said
+was missing, and it works. Drift watch (from the agent): the
+<code>mir-address-registry-no-ff</code> branch adds
+<code>index_address</code> (a 2nd durable writer) → would need a 2nd
+region (proof structure unchanged). Pushed <code>5daa1358aa</code>.
+Burn-down: 30 closed / 1 open (reduced residual, michelson-fv-owned) / 9
+standing. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5182,15 +5207,20 @@ NAC proves revert-given-entries (evmj spike); A19 is entries-exist</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>PM1-DENOTE (Michelson) = <strong>effect confinement (A18)</strong>:
-the interpreter writes durable state through no channel other than the
-persisted <code>(storage&#39;, ops)</code></td>
-<td>open — <strong>audited as a SHARED POSIT</strong> (A18, 2026-06-13):
-NOT dischargeable by reusing <code>michelson-fv</code> (it posits the
-same shape); needs MIR-EFFECT-CONFINE on the unified interpreter —
-<strong>owner: <code>michelson-fv</code></strong> (bilateral seam, not
-NAC-actionable). The <code>set_storage</code>-under-A7 layout part is
-A7/I-4 (named)</td>
+<td>A18 structural core (capability-bound effect confinement)</td>
+<td><strong>closed 2026-06-13</strong> (<code>michelson-fv</code>
+<code>mir-creusot-effectconfine-spike</code>, <code>Proved (6)</code> —
+footprint ⊆ big-map region for any program over the
+<code>CtxTrait</code> alphabet; <code>try_dispatch_enshrined_view</code>
+read-only)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A18 residual = <code>CtxTrait</code> method classification (review,
+A12-class) + MIR-UNIFY executable wiring</td>
+<td>open — <strong>owner: <code>michelson-fv</code></strong> (reduced
+from the wholesale posit; not NAC-actionable). The
+<code>set_storage</code>-under-A7 layout part is A7/I-4 (named)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
@@ -5363,15 +5393,17 @@ failed-builder inertness)</td>
 added as their residues get worked; ATOM-1’s history is
 complete.)</em></p>
 <blockquote>
-<p><strong>Ownership of the open rows.</strong> Both remaining
-<code>open</code> rows are <strong>externally owned</strong>, not
-NAC-actionable: PM1-DENOTE (Michelson) = A18, owned by
-<code>michelson-fv</code> (MIR-EFFECT-CONFINE); the EVM twin is
-<strong>A19</strong>, an upstream <code>revm-context</code> discipline
-reclassified <em>standing</em> (a trusted boundary, not a proof target).
-<strong>NAC’s own actionable-open count is therefore 0</strong> — every
-residue NAC can close on its side is closed; what remains is the two
-interpreter campaigns’ effect-confinement facts, named and assigned.</p>
+<p><strong>Ownership of the open rows.</strong> The single remaining
+<code>open</code> row is <strong>externally owned</strong>, not
+NAC-actionable: the A18 RESIDUAL (<code>michelson-fv</code>‘s
+MIR-EFFECT-CONFINE capability core is PROVED as of 2026-06-13; what is
+left is the <code>CtxTrait</code> method classification (review) +
+MIR-UNIFY wiring) — owned by <code>michelson-fv</code>. The EVM twin
+<strong>A19</strong> is an upstream <code>revm-context</code>
+discipline, <em>standing</em> (a trusted boundary). <strong>NAC’s own
+actionable-open count is therefore 0</strong> — every residue NAC can
+close on its side is closed; what remains is the two interpreter
+campaigns’ effect-confinement facts, named and assigned.</p>
 </blockquote>
 <table>
 <colgroup>
@@ -5532,7 +5564,15 @@ audited 2026-06-13)</strong>: a Michelson contract’s entire
 durable-relevant effect is the returned <code>(storage&#39;, ops)</code>
 (nothing, on FAILWITH); the interpreter writes durable state through no
 other channel</td>
-<td><strong>NOT discharged by composition</strong> — posited by BOTH NAC
+<td><strong>Structural core DISCHARGED 2026-06-13</strong> —
+<code>michelson-fv</code>‘s <code>mir-creusot-effectconfine-spike</code>
+(<code>Proved (6)</code>) proves the capability bound: for any program
+over the <code>CtxTrait</code> alphabet the interpreter’s durable
+footprint is contained in the big-map region
+(<code>try_dispatch_enshrined_view</code> verified read-only). A18 is
+<strong>no longer a wholesale posit</strong> — it reduces to the finite
+<code>CtxTrait</code> method classification (review, A12-class) +
+MIR-UNIFY executable wiring. Was posited by BOTH NAC
 (<code>nac-creusot-iface-spike</code>, <code>#[trusted]</code>) AND
 <code>michelson-fv</code> (which proves <code>interp ≡ denote</code> as
 a STACK transformer + conservation over an ASSUMED op-queue, but never
@@ -5550,7 +5590,7 @@ dashboard — <code>docs/mir-creusot-spec.md</code> § MIR-EFFECT-CONFINE +
 plan step #5 + assumption M7 — as the bilateral counterpart of this
 row). Good news (capability check, 2026-06-13): it is LIGHTER than
 feared — <code>interpret(ctx: &amp;mut impl CtxTrait)</code> receives no
-raw <code>host</code>; <code>CtxTrait</code>‘s only durable-write
+raw <code>host</code>; <code>CtxTrait</code>’s only durable-write
 surface is <code>lazy_storage()</code> (big_maps), and storage’/ops are
 RETURNED not written — so MIR-EFFECT-CONFINE is plausibly a
 CAPABILITY/footprint lemma (à la A12), not deep semantics; still gated
