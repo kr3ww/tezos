@@ -5202,6 +5202,102 @@ AV1/A19/A18.b-resting ones are the irreducible ceiling. Flipping for the
 number would betray the badge discipline; this records the honest map
 instead. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: trust-ceiling view added —
+the hard-to-discharge assumptions are now one click away.</strong> Per
+request, the assumptions that no NAC proof can close are surfaced as a
+dedicated <strong>Trust ceiling</strong> box at the top of § 7 (anchor
+<code>#trust-ceiling</code>), classified by WHY they’re hard: Tier 1
+blocks a specific Partial property (upstream revm AV1/A19, the MIR-UNIFY
+wiring A18.b, the review-gated I-12, the A13 denotation), Tier 2 are
+foundational idealisations every green property rests on too (A6 tool,
+A1 host, A2 crypto, model fidelity). A hero chip ‘⚠ trust ceiling →’
+jumps straight to it; the Assumptions tab leads with it. Accessibility,
+not new proof. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: NAC-ALIAS-G7 → Proved — 28/34
+(new forwarder spike, 5 ✔).</strong> The one in-scope pending property:
+the alias forwarder. Recopied verbatim from
+<code>alias_forwarder.rs</code> (the Michelson <code>code</code> emits
+one <code>TransferTokens</code> of its full <code>BALANCE</code> to the
+gateway, or <code>FAILWITH</code>s). Proved: a successful run forwards
+the entire balance (alias retains 0 — never custodies tez); a failed
+resolve reverts with nothing stuck; value is redirected, not minted.
+Rests only on the trust base (value-level model fidelity; the MIR
+interpreter is michelson-fv’s). <strong>28/34</strong> — the honest
+in-scope ceiling: the remaining 6 are the trust-ceiling items (upstream
+revm AV1/A19, MIR-UNIFY wiring A18.b, I-12 review-gating, A13
+denotation) — none NAC-dischargeable. Proof branch
+<code>29292c55e0</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: adopted the
+proofs-modulo-validated-assumptions strategy + a readable trust
+boundary.</strong> Per the verification-strategy call: (1) a second
+green tier <strong>Proved⊢</strong> — the property’s theorem IS
+discharged but rests on a named, human-validated assumption (its trust
+set shown on the property); the 6 former Partial (VIEW⊢AV1,
+ATOM-1⊢A18.b/A19/A1/A7, ATOM-2⊢A13, CLASS/ATOM-4/DEPTH⊢I-12) move to
+Proved⊢. Hero now reads <strong>34/34 theorems discharged · 28
+foundational · 6 ⊢ · 0 unproven</strong>. (2) An explicit
+<strong>admission rule</strong> (#admission-rule): an assumption enters
+the boundary ONLY by explicit human validation (named sign-off +
+file:line/rationale) AND only if it is an admissible class (idealisation
+/ upstream-revm / other-campaign / review-gated / structural); anything
+provable in scope MUST be discharged, not assumed — the boundary is
+reasonable AND extensible. (3) The assumptions table gained a
+<strong>Class</strong> column and the statements are surfaced; the trust
+ceiling is the quick index. This is NOT badge inflation: nothing
+unproven became green — the 6 each have a discharged theorem + a
+validated trust set, and the distinction Proved vs Proved⊢ stays visible
+everywhere. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: corrected a self-validation
+overreach — the 6 are AMBER (awaiting your sign-off), not
+green.</strong> User caught three coupled incoherences: the hero claimed
+34/34 while the board showed 1 open, only 13/17 invariants
+machine-checked, and — the root cause — <strong>I had counted the 6
+Proved⊢ as if their trust-set assumptions were validated, but no human
+validation was on record.</strong> That violated the admission rule I
+had just written. Fix: the 6 move to <strong>Proved⊢ pending</strong>
+(amber, <code>.awaiting</code>) — theorem discharged, trust set NOT yet
+signed off; the hero now reads <strong>28/34 validated green · 6
+awaiting your validation</strong> (with ‘34/34 theorems proved’ stated
+only as a sub-fact). Added a <strong>validation ledger</strong>
+(#validation-ledger): each trust-set assumption is ⏳ awaiting, with its
+admissible validation method and what it unblocks; A18.b is flagged as
+the ‘1 open’ residue (a discharge target, not a sign-off). The invariant
+chip now shows ‘13 machine-checked · 4 assumed/counterfactual’ so it no
+longer reads as a gap. The counters are now coherent: 28 green, 6 amber,
+1 open residue (= A18.b, inside ATOM-1’s amber trust set). To turn an
+amber green: validate its assumptions in the ledger. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: readability — a Help tab, énoncés
+in the validation ledger, and 4 mis-filed Log entries moved back to
+§6.</strong> Three usability gaps the reader hit: (1) the jargon
+(“Counterfactual- checked”, the 🐛🔗⚓📐🧗 glyphs, the
+Proved/Proved⊢/Proved⊢ pending tiers) had no single explainer —
+<strong>added a Help tab</strong> (“? Help”, self-contained: navigation
+model, status badges built off the live STATUS_LABEL/COLOR maps so they
+can’t drift, invariant badges with the precise
+<em>Counterfactual-checked</em> definition — the invariant is itself an
+assumption; what is proved is exactly what breaks if it’s false — the
+reason glyphs, and the confidence rule). (2) The <strong>validation
+ledger</strong> listed only one-line glosses, so the actual
+<em>énoncés</em> the human is asked to admit weren’t visible at the
+point of validation — <strong>rewrote each row to carry the full
+statement inline</strong>, with the ID linking to its full-provenance
+row (new <code>#row-*</code> anchors on the named table). (3) The 4
+newest Log entries had been appended <em>inside</em> §7 (after the
+assumptions table), so the Log tab — which reads §6 only — never showed
+them and the Assumptions tab ended in noise; <strong>moved them back to
+the end of §6.</strong> Accessibility, not new proof. <em>Current truth:
+the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">Trust ceiling — what is <em>not</em> (easily)
 provable, and why</h3>
@@ -5697,6 +5793,11 @@ the property counts as green. <strong>Nothing here is validated
 yet.</strong> To validate one, record a sign-off line
 (<code>validated-by · date · rationale/file:line</code>) and flip its
 status; the dependent properties then turn green.</p>
+<p>Each row gives the <strong>exact statement (the énoncé)</strong> you
+are being asked to admit — the same wording as the full named table
+below, surfaced here so you can read what you sign off <em>without
+leaving this list</em>. The ID links to its full-provenance row (class ·
+file:line · what breaks without it).</p>
 <table>
 <colgroup>
 <col style="width: 25%" />
@@ -5706,57 +5807,87 @@ status; the dependent properties then turn green.</p>
 </colgroup>
 <thead>
 <tr>
-<th>Assumption</th>
-<th>Validation method (admissible)</th>
+<th>Assumption — <strong>the énoncé to admit</strong></th>
+<th>How to validate (admissible)</th>
 <th>Status</th>
 <th>Unblocks</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>AV1 — REVM commits journal writes only on <code>Ok</code></td>
-<td>version-pinned review of <code>revm-handler</code></td>
+<td><a href="#row-av1"><strong>AV1</strong></a> — <em>REVM commits a
+custom precompile’s journal writes only on <code>Ok</code>, never on the
+<code>Err</code> reject path</em>
+(<code>revm-handler::frame::Frame::make_call_frame</code>).</td>
+<td>version-pinned review of <code>revm-handler</code> (third-party
+crate — out of NAC scope, so admitted, not proved)</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-VIEW-1..3</td>
 </tr>
 <tr>
-<td>A19 — REVM journals every state mutation</td>
-<td>version-pinned review of <code>revm-context</code>
-<code>inner.rs:324-448</code></td>
+<td><a href="#row-a19"><strong>A19</strong></a> — <em>Every
+state-mutating EVM operation records a had-value
+<code>JournalEntry</code>, and durable <code>/evm/world_state</code> is
+written <strong>only</strong> by the commit-guarded
+<code>DatabaseCommit</code> at execution end — no other durable write
+channel.</em></td>
+<td>version-pinned review of <code>revm-context</code> 15.0.0
+<code>inner.rs:324-448</code> (upstream; same class as AV1/A8)</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-ATOM-1 (EVM side)</td>
 </tr>
 <tr>
-<td>A13 — MIR <code>FAILWITH</code> denotation reaches the revert
-pair</td>
-<td>review of the MIR interpreter denotation (plumbing+shape already
-proved)</td>
+<td><a href="#row-a13"><strong>A13</strong></a> — <em>A MIR
+<code>FAILWITH</code> reaches exactly the group frame’s revert pair</em>
+— the <em>trigger</em> half of NAC-ATOM-2 (the plumbing + receipt shape
+are already machine-checked; this is the interpreter-denotation
+half).</td>
+<td>review of the MIR interpreter denotation, or discharge via
+<code>michelson-fv</code> (same op-semantics class as PM1)</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-ATOM-2</td>
 </tr>
 <tr>
-<td>I-12 — every user-reachable <code>serve</code> path ≤ 4xx</td>
-<td>accept the master surface-sweep, or land the CI lint</td>
+<td><a href="#inv-class-review"><strong>I-12</strong></a> — <em>Every
+user-reachable <code>serve</code> path returns ≤ 4xx</em> — no user
+input drives the gateway to a 5xx (a whole-codebase reachability fact a
+per-function proof cannot establish).</td>
+<td>accept the master surface-sweep (2026-06-12), or land the proposed
+CI lint</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
 </tr>
 <tr>
-<td>A1 — host store = ghost-map spec</td>
-<td>accept the host idealisation</td>
+<td><a href="#row-a1"><strong>A1</strong></a> —
+<em><code>store_copy</code> / <code>store_move</code> /
+<code>store_delete</code> of the rollup host behave as the ghost-map
+spec</em> (§ 3).</td>
+<td>accept the host idealisation (implemented by the WASM/RISC-V host,
+outside any Rust proof; partially testable)</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-ATOM-1 (foundational)</td>
 </tr>
 <tr>
-<td>A7 — snapshot-path constancy per frame era</td>
-<td>review (single-root construction, companion of H-0122)</td>
+<td><a href="#row-a7"><strong>A7</strong></a> — <em>Every
+<code>journal.michelson.checkpoint</code> within one EVM frame targets
+the <strong>same</strong> subtree</em> (snapshot-path constancy per
+frame era).</td>
+<td>review: single <code>TEZ_TEZ_ACCOUNTS</code> root at the unique call
+site (companion of battle-test H-0122;
+<code>theorem_multi_path_revert_gap</code> proves what breaks without
+it)</td>
 <td>⏳ <strong>awaiting</strong></td>
 <td>NAC-ATOM-1</td>
 </tr>
 <tr>
-<td><strong>A18.b</strong> — interpreter↔︎executable wiring</td>
-<td><strong>NOT a sign-off item — an OPEN residue</strong>: discharge
-via <code>michelson-fv</code>’s MIR-UNIFY, or explicitly accept it as a
-standing external dependency</td>
+<td><a href="#row-a18"><strong>A18.b</strong></a> — <em>The
+interpreter↔︎executable wiring</em>: the certified <code>CtxTrait</code>
+footprint lemma (the capability core, <strong>proved</strong> in
+<code>michelson-fv</code>) is connected to the shipping interpreter via
+MIR-UNIFY.</td>
+<td><strong>NOT a sign-off item — an OPEN residue.</strong> Discharge
+via <code>michelson-fv</code>’s MIR-UNIFY consolidation, or explicitly
+accept it as a standing external dependency (recorded here).</td>
 <td>⏳ <strong>open residue</strong></td>
 <td>NAC-ATOM-1</td>
 </tr>
@@ -5791,7 +5922,7 @@ block a specific property.</p>
 </thead>
 <tbody>
 <tr>
-<td>A1</td>
+<td><span id="row-a1">A1</span></td>
 <td>idealisation/host</td>
 <td><code>store_copy/move/delete</code> of the rollup host behave as the
 ghost-map spec (§ 3)</td>
@@ -5831,7 +5962,7 @@ layer runs at u128 scale meanwhile — delta P1)</td>
 <td>Tool trust, as usual</td>
 </tr>
 <tr>
-<td>A7</td>
+<td><span id="row-a7">A7</span></td>
 <td>structural</td>
 <td><strong>Snapshot-path constancy per frame era</strong>: every
 <code>journal.michelson.checkpoint</code> within one EVM frame targets
@@ -5877,7 +6008,7 @@ re-checked for every added runtime</td>
 the alias chain theorems (G5/G6c)</td>
 </tr>
 <tr>
-<td>AV1</td>
+<td><span id="row-av1">AV1</span></td>
 <td>upstream/revm</td>
 <td><strong>REVM commits a custom precompile’s journal writes only on
 <code>Ok</code></strong>, never on the <code>Err</code> reject path
@@ -5886,7 +6017,7 @@ the alias chain theorems (G5/G6c)</td>
 REVM-structural</td>
 </tr>
 <tr>
-<td>A19</td>
+<td><span id="row-a19">A19</span></td>
 <td>upstream/revm</td>
 <td><strong>REVM journaling discipline (EVM-side effect
 confinement)</strong>: every state-mutating EVM operation records a
@@ -5944,7 +6075,7 @@ atomicity break. Any future reclassification of
 re-visit this row</td>
 </tr>
 <tr>
-<td>A18</td>
+<td><span id="row-a18">A18</span></td>
 <td>external/michelson-fv</td>
 <td><strong>Michelson-interpreter effect confinement (SHARED POSIT,
 audited 2026-06-13)</strong>: a Michelson contract’s entire
@@ -6026,7 +6157,7 @@ michelson ✔ atom spike, layered state ✔ withdrawal spike, evm.inner ✔
 this spike)</td>
 </tr>
 <tr>
-<td>A13</td>
+<td><span id="row-a13">A13</span></td>
 <td>interpreter (michelson-fv)</td>
 <td>MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
 pair — the <em>trigger</em> half of NAC-ATOM-2</td>
@@ -6062,79 +6193,6 @@ audit)</td>
 </tr>
 </tbody>
 </table>
-<blockquote>
-<p><strong>Status — 2026-06-13 [decision]: trust-ceiling view added —
-the hard-to-discharge assumptions are now one click away.</strong> Per
-request, the assumptions that no NAC proof can close are surfaced as a
-dedicated <strong>Trust ceiling</strong> box at the top of § 7 (anchor
-<code>#trust-ceiling</code>), classified by WHY they’re hard: Tier 1
-blocks a specific Partial property (upstream revm AV1/A19, the MIR-UNIFY
-wiring A18.b, the review-gated I-12, the A13 denotation), Tier 2 are
-foundational idealisations every green property rests on too (A6 tool,
-A1 host, A2 crypto, model fidelity). A hero chip ‘⚠ trust ceiling →’
-jumps straight to it; the Assumptions tab leads with it. Accessibility,
-not new proof. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
-</blockquote>
-<blockquote>
-<p><strong>Status — 2026-06-13 [proved]: NAC-ALIAS-G7 → Proved — 28/34
-(new forwarder spike, 5 ✔).</strong> The one in-scope pending property:
-the alias forwarder. Recopied verbatim from
-<code>alias_forwarder.rs</code> (the Michelson <code>code</code> emits
-one <code>TransferTokens</code> of its full <code>BALANCE</code> to the
-gateway, or <code>FAILWITH</code>s). Proved: a successful run forwards
-the entire balance (alias retains 0 — never custodies tez); a failed
-resolve reverts with nothing stuck; value is redirected, not minted.
-Rests only on the trust base (value-level model fidelity; the MIR
-interpreter is michelson-fv’s). <strong>28/34</strong> — the honest
-in-scope ceiling: the remaining 6 are the trust-ceiling items (upstream
-revm AV1/A19, MIR-UNIFY wiring A18.b, I-12 review-gating, A13
-denotation) — none NAC-dischargeable. Proof branch
-<code>29292c55e0</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
-</blockquote>
-<blockquote>
-<p><strong>Status — 2026-06-13 [decision]: adopted the
-proofs-modulo-validated-assumptions strategy + a readable trust
-boundary.</strong> Per the verification-strategy call: (1) a second
-green tier <strong>Proved⊢</strong> — the property’s theorem IS
-discharged but rests on a named, human-validated assumption (its trust
-set shown on the property); the 6 former Partial (VIEW⊢AV1,
-ATOM-1⊢A18.b/A19/A1/A7, ATOM-2⊢A13, CLASS/ATOM-4/DEPTH⊢I-12) move to
-Proved⊢. Hero now reads <strong>34/34 theorems discharged · 28
-foundational · 6 ⊢ · 0 unproven</strong>. (2) An explicit
-<strong>admission rule</strong> (#admission-rule): an assumption enters
-the boundary ONLY by explicit human validation (named sign-off +
-file:line/rationale) AND only if it is an admissible class (idealisation
-/ upstream-revm / other-campaign / review-gated / structural); anything
-provable in scope MUST be discharged, not assumed — the boundary is
-reasonable AND extensible. (3) The assumptions table gained a
-<strong>Class</strong> column and the statements are surfaced; the trust
-ceiling is the quick index. This is NOT badge inflation: nothing
-unproven became green — the 6 each have a discharged theorem + a
-validated trust set, and the distinction Proved vs Proved⊢ stays visible
-everywhere. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
-</blockquote>
-<blockquote>
-<p><strong>Status — 2026-06-13 [fix]: corrected a self-validation
-overreach — the 6 are AMBER (awaiting your sign-off), not
-green.</strong> User caught three coupled incoherences: the hero claimed
-34/34 while the board showed 1 open, only 13/17 invariants
-machine-checked, and — the root cause — <strong>I had counted the 6
-Proved⊢ as if their trust-set assumptions were validated, but no human
-validation was on record.</strong> That violated the admission rule I
-had just written. Fix: the 6 move to <strong>Proved⊢ pending</strong>
-(amber, <code>.awaiting</code>) — theorem discharged, trust set NOT yet
-signed off; the hero now reads <strong>28/34 validated green · 6
-awaiting your validation</strong> (with ‘34/34 theorems proved’ stated
-only as a sub-fact). Added a <strong>validation ledger</strong>
-(#validation-ledger): each trust-set assumption is ⏳ awaiting, with its
-admissible validation method and what it unblocks; A18.b is flagged as
-the ‘1 open’ residue (a discharge target, not a sign-off). The invariant
-chip now shows ‘13 machine-checked · 4 assumed/counterfactual’ so it no
-longer reads as a gap. The counters are now coherent: 28 green, 6 amber,
-1 open residue (= A18.b, inside ATOM-1’s amber trust set). To turn an
-amber green: validate its assumptions in the ledger. <em>Current truth:
-the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
-</blockquote>
 <h2 id="open-questions">8. Open questions</h2>
 <ol type="1">
 <li><strong>Upstream appetite</strong> — M1/M2 only deliver direct (Axe
@@ -6538,6 +6596,23 @@ font-size: 0.88em; font-weight: 600; color: var(--accent);
 padding: 0.2em 0.7em; border-radius: 999px;
 border: 1px solid var(--border); background: var(--code-inline-bg); }
 .nd-backchip a:hover { border-color: var(--accent); }
+
+.nd-help h4 { margin: 1.3rem 0 0.4rem; font-size: 1.02rem; color: var(--accent);
+border-top: 1px solid var(--border); padding-top: 0.9rem; }
+.nd-help h4:first-of-type { border-top: none; padding-top: 0; }
+.nd-help h4 small { font-weight: 400; color: var(--text-muted, #888); font-size: 0.78em; }
+.nd-help-dl { margin: 0.3rem 0 0; display: grid; grid-template-columns: max-content 1fr;
+gap: 0.4rem 0.9rem; align-items: baseline; }
+.nd-help-dl dt { font-weight: 700; white-space: nowrap; display: flex; align-items: center; gap: 0.4em; }
+.nd-help-dl dd { margin: 0; color: var(--text-muted, #888); line-height: 1.5; }
+.nd-help-sw { width: 0.85em; height: 0.85em; border-radius: 50%; flex: 0 0 auto;
+box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+.nd-help-glyph { font-size: 1.1em; width: 1.3em; text-align: center; flex: 0 0 auto; }
+.nd-help-note { margin: 0.6rem 0 0; font-size: 0.9em; color: var(--text-muted, #888);
+border-left: 3px solid var(--accent); padding-left: 0.7rem; }
+.nd-help-btn { margin-left: auto; }
+@media (max-width: 560px) { .nd-help-dl { grid-template-columns: 1fr; gap: 0.15rem 0; }
+.nd-help-dl dd { margin-bottom: 0.5rem; } }
 @media print { #nacdash { display: none; } }
 </style>
 <script>
@@ -7011,6 +7086,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     '<button data-view="assumptions">Assumptions</button>' +
     '<button data-view="confidence">Scope &amp; confidence</button>' +
     '<button data-view="log">Log</button>' +
+    '<button data-view="help" class="nd-help-btn" title="How to read this dashboard — navigation, status badges, invariant badges, reason glyphs.">? Help</button>' +
   '</div>';
 
   dash.innerHTML = heroHTML + nav + '<div id="nd-crumb" class="nd-crumb"></div><div id="nd-main"></div>';
@@ -7368,6 +7444,71 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     mainEl.innerHTML = html;
   }
 
+  // --- Help: how to read this dashboard (self-contained legend) -------------
+  // One place that explains the navigation model, the status badges (the same
+  // STATUS_LABEL/STATUS_COLOR the board uses — no drift), the invariant badges
+  // (incl. the often-misread "Counterfactual-checked"), and the reason glyphs.
+  function renderHelp() {
+    currentView = renderHelp;
+    setCrumb([{ label: ROOT, fn: function () { setView("board"); } }, { label: "Help" }]);
+    function sw(color) { return '<span class="nd-help-sw" style="background:' + color + '"></span>'; }
+    // Property status badges — keyed off the live maps so they never drift.
+    var STATUS_DESC = {
+      proved:  "Theorem discharged and resting <em>only</em> on the foundational trust base (tool soundness, host, crypto). The strongest tier.",
+      modulo:  "Theorem discharged <em>and</em> every assumption in its trust set has been <strong>explicitly validated by a human</strong> (sign-off on record). Green.",
+      awaiting: "Theorem discharged, but its trust set is <strong>still awaiting your validation</strong> — admissible assumptions, not yet signed off. Amber: <em>not</em> counted green. Validate them in the <a href=\"#validation-ledger\">validation ledger</a> and the property turns green.",
+      partial: "The core is proved but a residue is still open (a sub-lemma, a coverage claim, a recopy-faithfulness gap).",
+      target:  "Specified, and the fix is proved — <strong>and master code confirms production violates it</strong> (cited file:line). A proof acting as the fix's acceptance criterion.",
+      pending: "Not started."
+    };
+    var order = ["proved", "modulo", "awaiting", "partial", "target", "pending"];
+    var statusRows = order.map(function (k) {
+      return '<dt>' + sw(STATUS_COLOR[k]) + ' ' + esc(STATUS_LABEL[k]) + '</dt><dd>' + STATUS_DESC[k] + '</dd>';
+    }).join("");
+
+    // Invariant badges (these never enter the headline property count).
+    var invRows = [
+      ["Machine-checked ✔", "The statement is a discharged proof obligation in the model."],
+      ["Counterfactual-checked", "The invariant is <strong>itself an assumption</strong> — we do <em>not</em> prove it true. What is machine-checked is <strong>exactly what breaks if it were false</strong> (e.g. <em>theorem_multi_path_revert_gap</em>: two checkpoints on different subtrees ⇒ revert silently keeps the second's writes). It establishes the assumption is load-bearing, not that it holds; truth rests on construction review."],
+      ["Assumed", "Structural in the model; production compliance is review-grounded (cited file:line)."],
+      ["Partial", "One half proved (e.g. the plumbing, not the denotation)."],
+      ["Proof gate + review", "The obligation is machine-checked; its residual is a review claim (e.g. whole-codebase reachability)."]
+    ].map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd>'; }).join("");
+
+    // Reason glyphs — the same legend as the linear doc's <details> key.
+    var glyphRows = [
+      ["🐛", "prod-violated", "a battle-test finding shows production breaks the property; the proof is the <em>fix's</em> acceptance criterion, not conformance."],
+      ["🔗", "mediation", "the leaf is proved, but “<em>every</em> entry point routes through it” is a whole-codebase reachability claim a per-function proof cannot reach."],
+      ["⚓", "assumption", "rests on a trusted external fact, named by its A-id (host store, REVM behaviour, U256 model, a crypto idealisation)."],
+      ["📐", "model-fidelity", "proved on a structural / u128 / reference-store recopy, not the shipping binary (the recopy-twin gap, A5)."],
+      ["🧗", "complexity / scope", "not attempted: recurses beyond Creusot's reach (through revm/MIR) or deliberately deferred."],
+      ["⏳", "residue / awaiting", "an open item on the residue board, or an assumption awaiting your sign-off."],
+      ["⚠", "trust ceiling", "an assumption no NAC proof can discharge — the honest ceiling on full green."]
+    ].map(function (r) { return '<dt><span class="nd-help-glyph">' + r[0] + '</span> ' + esc(r[1]) + '</dt><dd>' + r[2] + '</dd>'; }).join("");
+
+    mainEl.innerHTML =
+      '<div class="nd-intro nd-help">' +
+        '<p class="lead">How to read this dashboard.</p>' +
+        '<p>The campaign is verified <strong>top-down</strong>. The hero shows the score; the tabs below are the ways in.</p>' +
+
+        '<h4>Navigation — from promise to proof</h4>' +
+        '<p><strong>Goal → Guarantee → Property → Proof.</strong> A <em>guarantee</em> is an end a user cares about (“my cross-runtime call is all-or-nothing”). Open one to see the <em>properties</em> (<code>NAC-…</code>) it refines into; open a property to read the exact mathematical statement and the Creusot proof. The other tabs: <strong>Concepts</strong> (the vocabulary), <strong>Invariants</strong> (internal machinery the proofs forced into writing), <strong>Assumptions</strong> (the trust base — leads with the trust ceiling + the validation ledger), <strong>Scope &amp; confidence</strong> (threat model + the confidence rule), <strong>Log</strong> (dated findings, newest first).</p>' +
+
+        '<h4>Property status badges <small>(the hero count is built from these)</small></h4>' +
+        '<dl class="nd-help-dl">' + statusRows + '</dl>' +
+        '<p class="nd-help-note">Green = a human has signed off the trust set. Amber (<em>Proved⊢ pending</em>) = the theorem is proved but you have not yet validated its assumptions. The two greens stay visually distinct everywhere.</p>' +
+
+        '<h4>Invariant badges <small>(Invariants tab — these do <em>not</em> enter the property count)</small></h4>' +
+        '<dl class="nd-help-dl">' + invRows + '</dl>' +
+
+        '<h4>Reason glyphs <small>(why a row isn’t plain green)</small></h4>' +
+        '<dl class="nd-help-dl">' + glyphRows + '</dl>' +
+
+        '<h4>The confidence rule</h4>' +
+        '<p>A status is grounded in <strong>two sources only</strong>: (1) review of the <code>tezos/tezos</code> <strong>master</strong> kernel code (cited <code>file:line</code>), and (2) the <strong>Creusot proofs</strong> in this campaign. Battle-test <code>H-</code>/<code>F-</code> identifiers are <strong>informal motivation only — never a confidence source</strong>. Every <em>Prod-violated</em> claim must cite master code.</p>' +
+      '</div>';
+  }
+
   // secondary section views (reuse the doc's own section DOM, cloned)
   var SECTIONS = {
     invariants: "design-invariants-discovered-by-proof",
@@ -7450,6 +7591,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     if (v === "board") renderLevel1();
     else if (v === "concepts") renderConcepts();
     else if (v === "log") renderLog();
+    else if (v === "help") renderHelp();
     else renderSection(v);
   }
   Array.prototype.forEach.call(dash.querySelectorAll(".nd-nav button"), function (b) {
