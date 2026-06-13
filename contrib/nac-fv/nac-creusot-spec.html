@@ -5318,129 +5318,321 @@ N to validate →”) since both now open the same table;
 <code>#trust-ceiling</code>. Verified via headless Chrome. Pure IA, no
 proof change. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [fix]: gating assumptions are now
+validation <em>cards</em>, not a cramped 5-column table — and each
+carries the evidence to judge whether it’s sound.</strong> The merged
+table was hard to read and, worse, gave no basis to decide whether an
+assumption <em>makes sense</em>. Replaced it with one <strong>card per
+gating assumption</strong> (AV1, A19, A18.b, A13, I-12, A7, A1): the
+statement, a <strong>“Holds because”</strong> evidence line, a
+<strong>grounding signal</strong> (green = backed by a machine-checked
+theorem or directly-inspectable cited code on master / pinned upstream;
+amber = a standard idealisation accepted by policy), why NAC can’t prove
+it, <strong>what breaks if it’s false</strong>, what it gates, and how
+to sign off — plus a <code>provenance ↗</code> link to its
+full-catalogue row. The trust-boundary leaf now gets a tailored intro
+(not the generic “spec context” line). Accessibility + decidability, no
+proof change. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
-<p>The honest edge of the verified region. The table below is the
-<strong>actionable</strong> one: each <em>gating</em> assumption that
-holds a property at amber (<code>Proved⊢ pending</code>), with its
-<strong>exact statement (the énoncé)</strong>, why it isn’t
-NAC-provable, what it gates, how to validate it, and its status.
-Admitting one is a <strong>human sign-off</strong> (the <a href="#admission-rule">admission rule</a>): record
+<p>The honest edge of the verified region. Each card below is a
+<em>gating</em> assumption that holds a property at amber
+(<code>Proved⊢ pending</code>). It gives you what you need to
+<strong>judge whether the assumption is sound</strong>: its exact
+statement, <strong>why it holds</strong> (the evidence), why NAC can’t
+prove it, what breaks if it’s false, and how to sign it off. Admitting
+one is a <strong>human sign-off</strong> (the <a href="#admission-rule">admission rule</a>): record
 <code>validated-by · date · rationale / file:line</code> and the gated
 property turns green. <strong>Nothing here is validated
 yet.</strong></p>
-<p><strong>Gating assumptions — awaiting your sign-off (the gap to
-34/34):</strong></p>
-<table>
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 20%" />
-<col style="width: 20%" />
-<col style="width: 20%" />
-<col style="width: 20%" />
-</colgroup>
-<thead>
-<tr>
-<th>Assumption — <strong>the énoncé to admit</strong></th>
-<th>Why it isn’t (NAC-)provable</th>
-<th>Gates</th>
-<th>How to validate</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><a href="#row-av1"><strong>AV1</strong></a> — <em>REVM commits a
-custom precompile’s journal writes only on <code>Ok</code>, never on the
-<code>Err</code> reject path</em>
-(<code>revm-handler::frame::Frame::make_call_frame</code>).</td>
-<td>third-party crate; verifying revm internals is out of NAC scope</td>
-<td>NAC-VIEW-1..3</td>
-<td>version-pinned review of <code>revm-handler</code></td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-<tr>
-<td><a href="#row-a19"><strong>A19</strong></a> — <em>Every
-state-mutating EVM operation records a had-value
+<div class="nd-asm-grid">
+<div id="asm-av1" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">AV1</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: revm design ·
+version-pinned</span><a class="nd-asm-prov" href="#row-av1">provenance
+↗</a>
+</div>
+<p class="nd-asm-st">
+REVM commits a custom precompile’s journal writes only on
+<code>Ok</code>, never on the <code>Err</code> reject path
+(<code>revm-handler::frame::Frame::make_call_frame</code>).
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>Standard revm frame
+design — a precompile that returns <code>Err</code> makes revm discard
+that call frame’s journal; the commit happens only on <code>Ok</code>.
+The crate is <strong>version-pinned</strong>, so the behaviour can’t
+silently change under us. NAC’s own evmj spike proves <em>given the
+entries, revert restores</em>; AV1 is the upstream half of that.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>third-party crate;
+verifying revm internals is out of NAC scope.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>a reverted static
+view could leave a durable write behind — breaks NAC-VIEW.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-VIEW-1..3</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>version-pinned review of
+<code>revm-handler::frame</code>; record <code>validated-by · date ·
+file:line</code>.</span>
+</div>
+</div>
+<div id="asm-a19" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A19</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: cited upstream
+file:line</span><a class="nd-asm-prov" href="#row-a19">provenance ↗</a>
+</div>
+<p class="nd-asm-st">
+Every state-mutating EVM operation records a had-value
 <code>JournalEntry</code>, and durable <code>/evm/world_state</code> is
 written <strong>only</strong> by the commit-guarded
-<code>DatabaseCommit</code> at execution end — no other
-channel.</em></td>
-<td>upstream <code>revm-context</code> journaling discipline —
-third-party</td>
-<td>NAC-ATOM-1 (EVM side)</td>
-<td>version-pinned review of <code>revm-context</code> 15.0.0
-<code>inner.rs:324-448</code></td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-<tr>
-<td><a href="#row-a18"><strong>A18.b</strong></a> — <em>The
-interpreter↔︎executable wiring</em>: the certified <code>CtxTrait</code>
-footprint lemma (capability core, <strong>proved</strong> in
-<code>michelson-fv</code>) is connected to the shipping interpreter via
-MIR-UNIFY.</td>
-<td>needs <code>michelson-fv</code>’s MIR-UNIFY consolidation; the
-structural core + classification are already done</td>
-<td>NAC-ATOM-1 (Michelson seam)</td>
-<td><strong>OPEN residue</strong> — discharge via
-<code>michelson-fv</code>, or accept as a standing external
-dependency</td>
-<td>⏳ <strong>open residue</strong></td>
-</tr>
-<tr>
-<td><a href="#row-a13"><strong>A13</strong></a> — <em>A MIR
-<code>FAILWITH</code> reaches exactly the group frame’s revert pair</em>
-— the trigger half of NAC-ATOM-2 (plumbing + receipt shape already
-machine-checked).</td>
-<td>the MIR <code>FAILWITH</code> denotation half (per-opcode effect,
-PM1-DENOTE)</td>
-<td>NAC-ATOM-2</td>
-<td>review the MIR interpreter denotation, or discharge via
-<code>michelson-fv</code></td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-<tr>
-<td><a href="#inv-class-review"><strong>I-12</strong></a> — <em>Every
-user-reachable <code>serve</code> path returns ≤ 4xx</em> — no user
-input drives the gateway to a 5xx.</td>
-<td>whole-codebase reachability — a per-function proof cannot establish
-it; surface-swept on master, candidate = a CI lint</td>
-<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
-<td>accept the master surface-sweep (2026-06-12), or land the CI
-lint</td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-<tr>
-<td><a href="#row-a1"><strong>A1</strong></a> —
-<em><code>store_copy</code> / <code>store_move</code> /
+<code>DatabaseCommit</code> at execution end — no other channel.
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>Directly inspectable on
+the pinned upstream: each mutator in <code>revm-context</code> 15.0.0
+pushes a <code>JournalEntry</code> (<code>touch_account</code> /
+<code>balance_changed</code> / <code>nonce_bumped</code> /
+<code>code_changed</code> / sstore, <code>inner.rs:324-448</code>), and
+the sole durable write is the commit-guarded
+<code>DatabaseCommit</code>. Same class as A8/AV1.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>upstream
+<code>revm-context</code> journaling discipline — third-party code NAC
+doesn’t own.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>an un-journalled
+mutation would survive a revert — breaks NAC-ATOM-1 on the EVM
+side.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1 (EVM side)</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>version-pinned review of
+<code>revm-context</code> 15.0.0 <code>inner.rs:324-448</code>; record
+the pin + file:line.</span>
+</div>
+</div>
+<div id="asm-a18b" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A18.b</span><span class="nd-asm-pill open">⏳
+open residue</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: core machine-checked · wiring
+open</span><a class="nd-asm-prov" href="#row-a18">provenance ↗</a>
+</div>
+<p class="nd-asm-st">
+The interpreter↔︎executable wiring: the certified <code>CtxTrait</code>
+footprint lemma (the capability core, <strong>proved</strong> in
+<code>michelson-fv</code>) is connected to the shipping
+<code>interpret</code> via MIR-UNIFY.
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>The hard part is
+already a machine-checked theorem: <code>michelson-fv</code>’s
+effect-confinement spike proves the interpreter’s durable footprint ⊆
+the big-map region for <em>any</em> program over the
+<code>CtxTrait</code> alphabet, and the method classification is
+certified (sole Michelson durable writer = <code>lazy_storage</code>).
+Only the wiring of that lemma to the real <code>interpret</code>
+remains.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>it is provable —
+so the admission rule says <strong>discharge it, don’t assume
+it</strong> (it is the 1 open residue, owned by
+<code>michelson-fv</code>’s MIR-UNIFY).</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>the Michelson seam
+of cross-runtime atomicity would rest on an unproven footprint claim —
+NAC-ATOM-1 (Michelson side).</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1 (Michelson
+seam)</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off
+by</span><span><strong>discharge</strong> via
+<code>michelson-fv</code>’s MIR-UNIFY, <em>or</em> explicitly accept it
+as a standing external dependency (recorded here).</span>
+</div>
+</div>
+<div id="asm-a13" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A13</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: plumbing
+machine-checked</span><a class="nd-asm-prov" href="#row-a13">provenance
+↗</a>
+</div>
+<p class="nd-asm-st">
+A MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
+pair — the <em>trigger</em> half of NAC-ATOM-2.
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>The control-flow
+plumbing is machine-checked (mirtrig spike: <code>transfer()</code>
+returns <code>Ok</code> even on an internal FAILWITH; the last-receipt
+trigger is sound via the <code>failed</code> latch, I-16), and the
+stack-machine shape is checked (mirloop). What is assumed is only that a
+MIR <code>FAILWITH</code> surfaces as the failure signal — ordinary
+per-opcode semantics (the PM1 class).</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>the per-opcode
+<code>FAILWITH</code> denotation (PM1-DENOTE) is interpreter semantics
+NAC doesn’t model.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>a FAILWITH that
+didn’t signal failure would let a Michelson group commit partially —
+breaks NAC-ATOM-2.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-2</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>review the MIR
+interpreter denotation, or discharge via <code>michelson-fv</code> (same
+class as PM1).</span>
+</div>
+</div>
+<div id="asm-i12" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">I-12</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: master sweep ·
+cited</span><a class="nd-asm-prov" href="#inv-class-review">provenance
+↗</a>
+</div>
+<p class="nd-asm-st">
+Every user-reachable <code>serve</code> path returns ≤ 4xx — no user
+input drives the gateway to a 5xx.
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>Master surface-sweep
+(2026-06-12): the URL/body parsers map every user-input failure to 4xx;
+every <code>BlockAbort</code> producer is infra / peer-propagation, not
+user input (<code>enshrined_contracts.rs:90-109</code>); headers are
+kernel-built (A12). The one 2xx→Abort branch is dormant (kernel-built
+header, TODO L2-1519, on the LINT-I12 watch list).</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>whole-codebase
+reachability (“is <em>any</em> user-reachable path a 5xx?”) — a
+per-function proof can’t establish it; review-gated <em>by
+nature</em>.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>a user-triggerable
+5xx would abort the whole block — a DoS lever; breaks NAC-CLASS.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-CLASS, NAC-ATOM-4,
+NAC-DEPTH</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>accept the master
+surface-sweep (2026-06-12), or land the candidate CI lint
+(LINT-I12).</span>
+</div>
+</div>
+<div id="asm-a7" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A7</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: by construction ·
+counterfactual-checked</span><a class="nd-asm-prov" href="#row-a7">provenance
+↗</a>
+</div>
+<p class="nd-asm-st">
+Every <code>journal.michelson.checkpoint</code> within one EVM frame
+targets the <strong>same</strong> subtree (snapshot-path constancy per
+frame era).
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>Held by construction:
+the unique prod call site snapshots the single
+<code>TEZ_TEZ_ACCOUNTS</code> root (companion of battle-test H-0122).
+And it is not blind — <code>theorem_multi_path_revert_gap</code>
+machine-checks <em>exactly</em> what would break if a second root ever
+appeared (frame revert would silently keep the second subtree’s writes),
+so the risk is bounded and lint-able.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>a code-discipline
+fact held by construction, not forced by any type — outside a
+per-function proof.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>a second snapshot
+root in one frame → revert silently keeps its writes (the counterfactual
+theorem above).</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>review: confirm the
+single <code>TEZ_TEZ_ACCOUNTS</code> root at the call site; optionally
+add the store-write lint.</span>
+</div>
+</div>
+<div id="asm-a1" class="nd-asm">
+<div class="nd-asm-top">
+<span class="nd-asm-id">A1</span><span class="nd-asm-pill awaiting">⏳
+awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: host idealisation ·
+testable</span><a class="nd-asm-prov" href="#row-a1">provenance ↗</a>
+</div>
+<p class="nd-asm-st">
+<code>store_copy</code> / <code>store_move</code> /
 <code>store_delete</code> of the rollup host behave as the ghost-map
-spec</em> (§ 3).</td>
-<td>the WASM/RISC-V host store — outside any Rust proof</td>
-<td>NAC-ATOM-1 (foundational)</td>
-<td>accept the host idealisation (partially testable)</td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-<tr>
-<td><a href="#row-a7"><strong>A7</strong></a> — <em>Every
-<code>journal.michelson.checkpoint</code> within one EVM frame targets
-the <strong>same</strong> subtree</em> (snapshot-path constancy per
-frame era).</td>
-<td>a code-discipline fact held by construction (single root), not
-forced by any type</td>
-<td>NAC-ATOM-1</td>
-<td>review: single <code>TEZ_TEZ_ACCOUNTS</code> root (companion of
-H-0122; <code>theorem_multi_path_revert_gap</code> shows what
-breaks)</td>
-<td>⏳ <strong>awaiting</strong></td>
-</tr>
-</tbody>
-</table>
-<p><em>A18.b is the “1 open” on the <a href="#residue-board">residue
-board</a>: being provable by <code>michelson-fv</code>, the admission
-rule says it should be <strong>discharged, not assumed</strong> — unless
-you accept it as a standing external dependency. The other six are
-sign-off items.</em></p>
+spec (§ 3).
+</p>
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span>It is the documented
+contract of the WASM/RISC-V rollup host’s <code>store_*</code>
+primitives — the same store every Tezos rollup runs on — and it is
+<strong>partially testable</strong>. Outside any Rust proof only because
+the host sits below the Rust boundary.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">NAC can’t prove it</span><span>the host store is
+below the Rust boundary — no Rust proof can reach it.</span>
+</div>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">If it were false</span><span>if the host store
+mis-behaved, the whole ghost-map model would be unsound — the
+foundational floor under NAC-ATOM-1.</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Gates</span><span>NAC-ATOM-1
+(foundational)</span>
+</div>
+<div class="nd-asm-row">
+<span class="nd-asm-k">Sign off by</span><span>accept the host
+idealisation (standard trust base); optionally back it with host
+conformance tests.</span>
+</div>
+</div>
+</div>
+<p><em><strong>How to read the grounding signal:</strong> a <span class="nd-asm-pill ground ok"><span class="d"></span>green</span> tag
+means the assumption is backed by a machine-checked theorem or
+directly-inspectable cited code (master / pinned upstream) — you are
+checking evidence, not taking it on faith; an <span class="nd-asm-pill ground ideal"><span class="d"></span>amber</span> tag
+is a standard idealisation you accept by policy. A18.b is the one
+<strong>open residue</strong> (provable — to be discharged, not signed
+off).</em></p>
 <p><strong>Foundational idealisations — the universal base (every
 <em>green</em> property rests on these too):</strong></p>
 <table>
@@ -6575,6 +6767,30 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
 .nd-help-btn { margin-left: auto; }
 @media (max-width: 560px) { .nd-help-dl { grid-template-columns: 1fr; gap: 0.15rem 0; }
 .nd-help-dl dd { margin-bottom: 0.5rem; } }
+
+.nd-asm-grid { display: grid; gap: 0.9rem; margin: 0.7rem 0 1.1rem; }
+.nd-asm { border: 1px solid var(--border); border-radius: 12px; padding: 0.9rem 1.05rem;
+background: var(--code-inline-bg); }
+.nd-asm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.55rem; }
+.nd-asm-id { font-weight: 800; font-size: 1.08rem; letter-spacing: 0.01em; }
+.nd-asm-pill { font-size: 0.75em; font-weight: 700; padding: 0.12em 0.62em; border-radius: 999px;
+box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap; }
+.nd-asm-pill.awaiting { color: #d29922; box-shadow: inset 0 0 0 1px #d29922; }
+.nd-asm-pill.open { color: #e5534b; box-shadow: inset 0 0 0 1px #e5534b; }
+.nd-asm-pill.ground { display: inline-flex; align-items: center; gap: 0.42em;
+color: var(--text-muted,#888); font-weight: 600; }
+.nd-asm-pill.ground .d { width: 0.62em; height: 0.62em; border-radius: 50%; flex: 0 0 auto; }
+.nd-asm-pill.ground.ok .d { background: var(--green); }
+.nd-asm-pill.ground.ideal .d { background: #d29922; }
+.nd-asm-prov { margin-left: auto; font-size: 0.8em; font-weight: 600; white-space: nowrap; }
+.nd-asm-st { margin: 0 0 0.55rem; font-size: 1.0rem; line-height: 1.55; }
+.nd-asm-row { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.15rem 0.9rem;
+padding: 0.34rem 0; border-top: 1px solid var(--border); font-size: 0.92em; line-height: 1.5; }
+.nd-asm-row .nd-asm-k { font-weight: 700; color: var(--text-muted,#888); }
+.nd-asm-row.good .nd-asm-k { color: var(--green); }
+.nd-asm-row.warn .nd-asm-k { color: #e5534b; }
+@media (max-width: 620px) { .nd-asm-row { grid-template-columns: 1fr; gap: 0; }
+.nd-asm-row .nd-asm-k { margin-top: 0.25rem; } }
 @media print { #nacdash { display: none; } }
 </style>
 <script>
@@ -7386,9 +7602,11 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
     var wrap = document.createElement("div"); wrap.className = "nd-section-html";
     nodes.forEach(function (nd) { wrap.appendChild(nd.cloneNode(true)); });
     Array.prototype.forEach.call(wrap.querySelectorAll("details"), function (d) { d.open = true; });
+    var leafBody = (id === "trust-ceiling")
+      ? "Each card below is a <em>gating</em> assumption — one that holds a property at amber. Read <strong>why it holds</strong>, judge whether it’s sound, and sign it off (the admission rule) to turn the gated property green."
+      : "Proof context for the current property — the specification section it cites. This is shared formalization detail, not a separate guarantee.";
     mainEl.innerHTML = '<div class="nd-intro"><p class="lead">' + esc(title) +
-      '</p><p>Proof context for the current property — the specification section it cites. ' +
-      'This is shared formalization detail, not a separate guarantee.</p></div>';
+      '</p><p>' + leafBody + '</p></div>';
     mainEl.appendChild(wrap);
     crumbEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
