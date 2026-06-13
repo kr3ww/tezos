@@ -5044,6 +5044,27 @@ MIR-EFFECT-CONFINE (owner, its report + <code>mir-creusot-spec.md</code>
 row M7 / plan #5). No NAC proof or burn-down change — a cross-repo
 documentation-consistency step. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: NAC’s actionable-open residue
+count is 0 — the EVM-side effect confinement named A19 and reclassified
+standing.</strong> Symmetry pass on the two remaining <code>open</code>
+residues, which are the two faces of interpreter effect confinement. The
+Michelson face is A18 (owned by <code>michelson-fv</code>,
+MIR-EFFECT-CONFINE). The EVM face — “every state-mutating EVM opcode
+emits a had-value <code>JournalEntry</code>” — is an UPSTREAM
+<code>revm-context</code> discipline (<code>inner.rs:324-448</code>:
+<code>touch_account</code>/<code>balance_changed</code>/<code>nonce_bumped</code>/
+<code>code_changed</code>/sstore each push an entry), NOT Trilitech’s to
+prove (third-party crate). Named <strong>A19</strong> and reclassified
+<strong>standing</strong> — a trusted boundary, REVM-structural, same
+class as A8/AV1; NAC’s evmj spike proves revert-GIVEN-entries, A19 is
+entries-exist. Net: both open rows are EXTERNALLY OWNED
+(A18→michelson-fv, A19→upstream revm), so <strong>NAC’s own
+actionable-open count is 0</strong> — every residue NAC can close on its
+side is closed. Burn-down: 29 closed / 1 open (externally owned,
+A18→michelson-fv) / 9 standing. Honest campaign-closure statement.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5152,9 +5173,12 @@ loop)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>PM1-DENOTE (revm): every state-mutating EVM opcode emits a had-value
-<code>JournalEntry</code></td>
-<td>open — EVM opcode→entry discipline (unrelated to Michelson)</td>
+<td>PM1-DENOTE (revm) = <strong>A19</strong>: every state-mutating EVM
+opcode emits a had-value <code>JournalEntry</code></td>
+<td><strong>standing</strong> — upstream <code>revm-context</code>
+journaling discipline (<code>inner.rs:324-448</code>), REVM-structural
+like A8/AV1; <strong>not NAC’s to prove</strong> (third-party crate).
+NAC proves revert-given-entries (evmj spike); A19 is entries-exist</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
@@ -5163,17 +5187,20 @@ the interpreter writes durable state through no channel other than the
 persisted <code>(storage&#39;, ops)</code></td>
 <td>open — <strong>audited as a SHARED POSIT</strong> (A18, 2026-06-13):
 NOT dischargeable by reusing <code>michelson-fv</code> (it posits the
-same shape); needs MIR-EFFECT-CONFINE on the unified interpreter. The
-<code>set_storage</code>-under-A7 layout part is A7/I-4 (named)</td>
+same shape); needs MIR-EFFECT-CONFINE on the unified interpreter —
+<strong>owner: <code>michelson-fv</code></strong> (bilateral seam, not
+NAC-actionable). The <code>set_storage</code>-under-A7 layout part is
+A7/I-4 (named)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
 <td>interpreter functional correctness (committed storage = the code’s
 denotation)</td>
-<td><strong>out of NAC scope</strong> — <code>michelson-fv</code> proves
-<code>interp ≡ denote</code> as a STACK transformer (60 spikes); NAC
-safety holds regardless. NOTE: this is correctness, NOT effect
-confinement (A18) — a distinct, still-open property</td>
+<td><strong>standing (out of NAC scope)</strong> —
+<code>michelson-fv</code> proves <code>interp ≡ denote</code> as a STACK
+transformer (60 spikes); NAC safety holds regardless of it. This is
+interpreter CORRECTNESS (Axe-1), NOT effect confinement (A18) — never a
+NAC obligation</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
@@ -5335,6 +5362,17 @@ failed-builder inertness)</td>
 <p><em>(Backfill rule: rows for the remaining Partial properties are
 added as their residues get worked; ATOM-1’s history is
 complete.)</em></p>
+<blockquote>
+<p><strong>Ownership of the open rows.</strong> Both remaining
+<code>open</code> rows are <strong>externally owned</strong>, not
+NAC-actionable: PM1-DENOTE (Michelson) = A18, owned by
+<code>michelson-fv</code> (MIR-EFFECT-CONFINE); the EVM twin is
+<strong>A19</strong>, an upstream <code>revm-context</code> discipline
+reclassified <em>standing</em> (a trusted boundary, not a proof target).
+<strong>NAC’s own actionable-open count is therefore 0</strong> — every
+residue NAC can close on its side is closed; what remains is the two
+interpreter campaigns’ effect-confinement facts, named and assigned.</p>
+</blockquote>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -5431,6 +5469,23 @@ the alias chain theorems (G5/G6c)</td>
 (<code>revm-handler::frame::Frame::make_call_frame</code>)</td>
 <td>The fact behind NAC-VIEW-1’s no-write-under-static consequence;
 REVM-structural</td>
+</tr>
+<tr>
+<td>A19</td>
+<td><strong>REVM journaling discipline (EVM-side effect
+confinement)</strong>: every state-mutating EVM operation records a
+had-value <code>JournalEntry</code> (so the evmj reverse-replay covers
+it), and durable <code>/evm/world_state</code> is written only by the
+end-of-execution commit-guarded <code>DatabaseCommit</code> — no other
+durable write channel</td>
+<td><strong>Owner: upstream <code>revm-context</code> 15.0.0</strong>
+(<code>src/journal/inner.rs:324-448</code> —
+<code>touch_account</code>/<code>balance_changed</code>/<code>nonce_bumped</code>/<code>code_changed</code>/sstore
+each <code>journal.push(ENTRY::…)</code>). The EVM-side twin of A18, but
+<strong>NOT Trilitech’s to prove</strong> (third-party crate) — a
+trusted boundary, REVM-structural, same class as A8/AV1. NAC’s evmj
+spike proves “GIVEN the entries, revert restores”; A19 is “the entries
+exist for every mutation”</td>
 </tr>
 <tr>
 <td>A12</td>
