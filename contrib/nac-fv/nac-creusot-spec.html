@@ -6459,6 +6459,10 @@ opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 60; pointer-e
 @media print { .nd-term { border-bottom: none; } .nd-termdef { display: none; } }
 .nd-chip-link { text-decoration: none; cursor: pointer; }
 .nd-chip-link:hover { border-color: var(--accent); color: var(--accent); }
+
+.nd-chip-amber { color: #d29922; box-shadow: inset 0 0 0 1px #d29922; }
+.nd-chip-amber:hover { color: var(--surface); background: #d29922; border-color: #d29922; }
+.nd-hero a.nd-score-link { color: #d29922; text-decoration: underline; text-underline-offset: 2px; }
 .nd-resline { font-size: 0.78em; color: var(--text-muted, #888); margin: 0.4rem 0 0; }
 
 .nd-burndown { border: 1px solid var(--border); border-left: 4px solid var(--green);
@@ -6947,6 +6951,15 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
       'title="The assumptions no NAC proof can discharge — the honest ceiling on full green (upstream revm, the MIR-UNIFY wiring, the I-12 review-gating, and the foundational idealisations). Opens the Assumptions tab.">' +
       '⚠ trust ceiling →</a>';
   }
+  // The validation affordance: one click to the validation ledger, where each
+  // Proved⊢ pending property's trust-set assumption is listed WITH its full
+  // statement (énoncé) and awaits the human sign-off that turns it green.
+  function validateChip(n) {
+    if (!n || !document.getElementById("validation-ledger")) return "";
+    return '<a class="nd-chip nd-chip-link nd-chip-amber" href="#validation-ledger" ' +
+      'title="The ' + n + ' Proved⊢ pending properties: read each assumption\'s full statement (énoncé) and sign it off here. Opens the validation ledger in the Assumptions tab.">' +
+      '⏳ ' + n + ' to validate →</a>';
+  }
   function residueChip() {
     var h = document.getElementById("residue-board");
     if (!h) return "";
@@ -7066,12 +7079,12 @@ border-left: 3px solid var(--accent); padding-left: 0.7rem; }
       '<div class="nd-verdict">' +
         '<span class="nd-score"><b>' + greenValidated + '</b> <span class="nd-score-den">/ ' + total + '</span>' +
           '<small>validated green ' + (N.modulo ? '(' + N.proved + ' foundational \u00b7 ' + N.modulo + ' \u22a2 human-validated)' : '(foundational trust)') +
-          (N.awaiting ? '<br>\u23f3 ' + N.awaiting + ' Proved\u22a2 <strong>awaiting your validation</strong> \u2014 theorem discharged, trust set not yet signed off (' + dischargedThms + '/' + total + ' theorems proved)' : '') +
+          (N.awaiting ? '<br>\u23f3 ' + N.awaiting + ' Proved\u22a2 <a class="nd-score-link" href="#validation-ledger" title="Open the validation ledger \u2014 each assumption\'s full statement, awaiting your sign-off.">awaiting your validation</a> \u2014 theorem discharged, trust set not yet signed off (' + dischargedThms + '/' + total + ' theorems proved)' : '') +
           (total - dischargedThms ? '<br>' + (total - dischargedThms) + ' not yet discharged' : '') +
           '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("modulo", N.modulo) + seg("awaiting", N.awaiting) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + (N.awaiting ? chip("awaiting", N.awaiting) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + (N.modulo ? chip("modulo", N.modulo) : "") + (N.awaiting ? chip("awaiting", N.awaiting) : "") + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + validateChip(N.awaiting) + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
