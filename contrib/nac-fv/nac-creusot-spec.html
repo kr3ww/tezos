@@ -759,6 +759,8 @@ Assumptions / trust base</a>
 <ul>
 <li><a href="#trust-ceiling" id="toc-trust-ceiling">The trust boundary —
 what the proofs rest on, and what awaits your sign-off</a></li>
+<li><a href="#reduction-roadmap" id="toc-reduction-roadmap">Reduction
+roadmap — how the trust boundary shrinks</a></li>
 <li><a href="#residue-board" id="toc-residue-board">Residue
 burn-down</a></li>
 <li><a href="#admission-rule" id="toc-admission-rule">Admission rule —
@@ -1453,11 +1455,20 @@ not proof-gated</h4>
 <p><span class="badge partial">Proof gate + review ⚓</span></p>
 <blockquote>
 <p>NAC-CLASS (no user-triggerable block abort) is <em>conditional on
-which error variants are reachable from user input</em> — a
-whole-codebase reachability fact a per-function proof cannot establish.
-The variant → status → class table is machine-checked; the
-“user-triggerable?” column is a review claim. So the spec’s headline
-anti-DoS property is exactly as strong as that review.</p>
+which error variants are reachable from user input</em>. The variant →
+status → class table is machine-checked; the “user-triggerable?” column
+is, <strong>today</strong>, a review claim. So the spec’s headline
+anti-DoS property is currently as strong as that review.</p>
+<p><strong>Not unprovable “by nature” (audit 2026-06-14).</strong> The
+user-entry surface is <em>finite and definable</em> — the RPC
+<code>serve</code> dispatch
+(<code>tezosx-ethereum-runtime/src/lib.rs:716-727</code>). So the
+coverage fact is a deductive obligation over the <strong>transitive
+closure of a bounded entry set</strong>, provable in principle by
+error-set <code>#[ensures]</code> contracts down the execution stack
+(modulo A1 at the host-fault leaves). It is review/lint-gated by
+<strong>scope</strong> (the closure spans the whole engine), not by
+impossibility.</p>
 </blockquote>
 <p><em>Machine-checked:</em> <code>theorem_nac_class</code> (table is a
 gate — a user-flagged 5xx variant fails it) +
@@ -1472,13 +1483,16 @@ over <code>serve</code> paths. <em>Prod:</em>
 parsers → 4xx, body → the proven table, headers kernel-built A12, every
 <code>BlockAbort</code> producer infra-class — citations on the residue
 board): no user-reachable 5xx construction site found. The sweep is
-surface-grade; the all-paths claim stays review-gated by nature
-(standing residue + LINT-I12). This is the spec audit’s “complete
-mediation” P1, made concrete — the reason NAC-CLASS is <span class="badge partial">Partial</span>, not green: the classification
-<em>mapping</em> is proved (master code), but the <em>guarantee</em> is
-review-gated. Whether master actually has a user-reachable 5xx path is a
-separate question to settle by <strong>reading master</strong>, not by
-citing a finding.</p>
+surface-grade; the all-paths claim is review/lint-gated <strong>by
+scope, not by nature</strong> — the target is a proof over the bounded
+RPC entry surface (<a href="#reduction-roadmap">reduction roadmap</a>,
+step R2), with <code>LINT-I12</code> as the pragmatic interim. This is
+the spec audit’s “complete mediation” P1, made concrete — the reason
+NAC-CLASS is <span class="badge partial">Partial</span>, not green: the
+classification <em>mapping</em> is proved (master code), but the
+<em>guarantee</em> is review-gated. Whether master actually has a
+user-reachable 5xx path is a separate question to settle by
+<strong>reading master</strong>, not by citing a finding.</p>
 <h4 id="inv-orig-reuse">I-10 — Origination-address reuse is safe by
 pairing, not by avoidance</h4>
 <p><span class="badge">Machine-checked ✔</span> 📐</p>
@@ -5408,6 +5422,26 @@ you can’t sign these off} and <strong>(b) awaiting your
 sign-off</strong> {AV1, A19, I-12, A1, A7}. No proof status changed.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [decision]: I-12 re-framed (provable in
+principle, not “by nature”), and a trust-boundary reduction roadmap
+added.</strong> Challenged on “why is I-12 review and not a theorem?”:
+the user-entry surface is <em>finite</em> (the RPC <code>serve</code>
+dispatch, <code>tezosx-ethereum-runtime/src/lib.rs:716-727</code>), so
+the coverage fact is a deductive obligation over the transitive closure
+of a <strong>bounded</strong> entry set — provable in principle by
+error-set <code>#[ensures]</code> down the stack (modulo A1 leaves),
+review/lint-gated by <strong>scope, not nature</strong>. Corrected the
+I-12 card, the I-12 invariant, and the residue wording; added a
+<strong>proof</strong> discharge path alongside the lint. Added a
+<strong><a href="#reduction-roadmap">reduction roadmap</a></strong>
+(R1–R5): the concrete step that shrinks each gating assumption, its
+owner and effort — R1 A7 lint, R2 I-12 proof/lint, R3 A18.b MIR-UNIFY,
+R4 A13 MIR-FAILWITH-TRIGGERS, R5 AV1/A19 upstream pin+review; A1/A6/A2
+the irreducible floor. After R1–R4 the gating boundary shrinks 7 →
+upstream-revm + the foundational floor. No proof status changed.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5600,8 +5634,9 @@ the pin + file:line.</span>
 <div id="asm-i12" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">I-12</span><span class="nd-asm-pill awaiting">⏳
-awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: review sweep — coverage not a
-theorem</span><a class="nd-asm-prov" href="#inv-class-review">provenance
+awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: review/lint today · provable in principle
+(bounded RPC
+surface)</span><a class="nd-asm-prov" href="#inv-class-review">provenance
 ↗</a>
 </div>
 <p class="nd-asm-st">
@@ -5621,10 +5656,23 @@ header, TODO L2-1519). <strong>But the whole-codebase <em>coverage</em>
 is a review claim, not a theorem</strong> — hence amber.</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>per-path
-classification is Creusot-provable, but “no user request
-<em>reaches</em> a 5xx producer” is interprocedural whole-codebase
-reachability — review-gated <em>by nature</em>.</span>
+<span class="nd-asm-k">Why not a theorem (yet)</span><span><strong>Not
+“by nature” — by scope.</strong> The user-entry surface is <em>finite
+and definable</em>: the RPC <code>serve</code> dispatch
+(<code>tezosx-ethereum-runtime/src/lib.rs:716-727</code> →
+<code>execute_request</code>/<code>execute_call</code>/<code>execute_static_call</code>).
+So “no user input reaches a 5xx” is a deductive obligation over the
+<strong>transitive closure of a bounded entry set</strong> — provable in
+principle the way Creusot proves everything: error-set contracts on each
+function down the stack, composed to the entry handlers. What blocks a
+clean theorem today: (1) the cost of annotating the whole execution
+stack (EVM + Michelson runtime) with error-set/provenance contracts; (2)
+the leaves bottom out in host faults — admitted under
+<strong>A1</strong>; (3) completeness of the entry surface (“these RPCs
+are <em>all</em> the inputs”) — itself a structural lint, not a deep
+fact. Bounded ≠ small: the closure spans the whole engine, so the
+pragmatic enforcement is a lint, but the legitimate target is a
+proof.</span>
 </div>
 <div class="nd-asm-row warn">
 <span class="nd-asm-k">If it were false</span><span>a user-triggerable
@@ -5635,10 +5683,15 @@ reachability — review-gated <em>by nature</em>.</span>
 NAC-DEPTH</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">Sign off / discharge</span><span>accept the
-audit-confirmed sweep, or land <strong>LINT-I12</strong>: flag any
+<span class="nd-asm-k">Discharge path (shrinks
+it)</span><span><strong>Proof</strong> (target): error-set
+<code>#[ensures]</code> on the RPC handlers + their transitive callees →
+a real ≤4xx theorem, modulo A1 at the leaves. <strong>Lint</strong>
+(pragmatic, now): <code>LINT-I12</code> — flag any
 <code>serve</code>-reachable catch-all 5xx variant on a user-fed path +
-keep the <code>x-tezos-*</code> guard present.</span>
+keep the <code>x-tezos-*</code> guard. <strong>Accept</strong>
+(weakest): the audit-confirmed sweep. See the
+<a href="#reduction-roadmap">reduction roadmap</a>.</span>
 </div>
 </div>
 <div id="asm-a7" class="nd-asm">
@@ -5774,6 +5827,105 @@ dashboard then shows which properties depend on it. The full catalogue
 of <em>every</em> named assumption — including the structural ones the
 proofs already discharged — is the <a href="#named-assumptions">complete
 table below</a>.</p>
+<h3 id="reduction-roadmap">Reduction roadmap — how the trust boundary
+shrinks</h3>
+<p>The trust boundary is not fixed: each gating assumption has a
+concrete step that <strong>discharges or downgrades</strong> it. This is
+the plan to shrink the 7 gating items toward the irreducible floor.
+Ordered by leverage (cheap + high-impact first); “Owner” says who can do
+it — items owned by <code>michelson-fv</code> are not
+NAC-actionable.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr>
+<th>Step</th>
+<th>Assumption</th>
+<th>Action that shrinks it</th>
+<th>Owner</th>
+<th>Effort</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>R1</strong></td>
+<td><a href="#asm-a7">A7</a></td>
+<td>Land the <strong>root-divergence lint</strong>: record the snapshot
+root on the open checkpoint, error on a divergent one
+(<code>michelson_journal.rs</code>)</td>
+<td>NAC / kernel</td>
+<td>small</td>
+<td>assumption → <strong>enforced invariant</strong> (amber →
+green)</td>
+</tr>
+<tr>
+<td><strong>R2</strong></td>
+<td><a href="#asm-i12">I-12</a></td>
+<td>(a) error-set <code>#[ensures]</code> on the RPC handlers +
+transitive callees → a real ≤4xx <strong>proof</strong>; (b) bound the
+entry surface (dispatcher = sole entry, lint); (c) <code>LINT-I12</code>
+for interim coverage</td>
+<td>NAC / kernel</td>
+<td>(a) large · (b,c) small</td>
+<td>review → <strong>proof modulo A1</strong> (amber → green)</td>
+</tr>
+<tr>
+<td><strong>R3</strong></td>
+<td><a href="#asm-a18b">A18.b</a></td>
+<td><strong>MIR-UNIFY</strong>: wire the proved <code>CtxTrait</code>
+footprint lemma to the real <code>interpret</code></td>
+<td><code>michelson-fv</code></td>
+<td>large</td>
+<td>open residue → <strong>discharged</strong></td>
+</tr>
+<tr>
+<td><strong>R4</strong></td>
+<td><a href="#asm-a13">A13</a></td>
+<td>Prove <strong>MIR-FAILWITH-TRIGGERS</strong> (<code>FAILWITH</code>
+⇒ <code>Err</code>), then wire via MIR-UNIFY</td>
+<td><code>michelson-fv</code></td>
+<td>medium → large</td>
+<td>shared posit → <strong>discharged</strong></td>
+</tr>
+<tr>
+<td><strong>R5</strong></td>
+<td><a href="#asm-av1">AV1</a>, <a href="#asm-a19">A19</a></td>
+<td>Version-pin + cited review of <code>revm-handler</code> /
+<code>revm-context</code> (third-party — <em>cannot</em> be proved by
+us)</td>
+<td>NAC review</td>
+<td>small (review)</td>
+<td>stays a <strong>bounded</strong> upstream assumption</td>
+</tr>
+<tr>
+<td>—</td>
+<td><a href="#asm-a1">A1</a>, A6, A2</td>
+<td>Host / tool / crypto idealisations</td>
+<td>—</td>
+<td>—</td>
+<td><strong>irreducible</strong> floor — the permanent trust base</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What each step buys.</strong> R1 + R2 move the two NAC-side
+review items to machine-enforced (a lint, then ideally a proof) — that
+is the part fully in our hands. R3 + R4 are the
+<code>michelson-fv</code> seam (the interpreter-effect and FAILWITH
+theorems): discharging both removes A18.b and A13 from NAC’s boundary
+entirely. R5 is irreducibly an upstream-trust item (we don’t own revm) —
+the most we do is pin + review. After R1–R4 the gating boundary shrinks
+from <strong>7 → AV1/A19 (upstream) + the A1/A6/A2 floor</strong> — the
+honest minimum for an L2 that composes a third-party EVM with a host it
+doesn’t implement.</p>
+<p><em>Progress on these steps is tracked as it lands; see the <a href="#verification-plan">Log</a> and the residue board below.</em></p>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
 property carries named <strong>residues</strong> (what still stands
