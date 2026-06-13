@@ -1002,9 +1002,9 @@ A14; <strong>(c) fully discharged at model level</strong>
 (<code>theorem_atom5/6/7/8</code> — outcome, durable store, receipt
 counts and seq values up to per-world offset are pure functions of
 (program, fuel), under seq headroom A4); remaining: A8* residue = recopy
-faithfulness only (alphabet complete + disjointness review done), PM1’s
-remaining half (the interpreters’ op semantics — the frame-stack shape
-is machine-checked)</td>
+faithfulness only (alphabet complete + disjointness review done),
+PM1-DENOTE (per-opcode effect journalling — the interpreter SHAPE half
+is machine-checked on revm AND MIR)</td>
 </tr>
 <tr>
 <td><a href="#nac-atom-2">NAC-ATOM-2</a> Michelson group atomicity</td>
@@ -3374,10 +3374,12 @@ across reverts by design). <em>Pending for the property:</em> A8*
 residue = recopy faithfulness only (the replay-undo mechanism, all four
 undo shapes, the glue order, the disjointness review AND the iterative
 frame-stack execution shape are all done: evmj 21 ✔ + glue 11 ✔ + the
-2026-06-12 review), and PM1’s remaining half (the interpreters’ op
-semantics). Early dynamic validation ran against <code>c08c264f</code>
-(an older build — historical corroboration only, per the confidence
-rule).</p>
+2026-06-12 review), and PM1’s DENOTATION half (every real opcode’s
+effect is journalled with its had-value — the SHAPE half is
+machine-checked on both interpreters: <code>serve_iter</code> revm +
+<code>theorem_pm1_iter_frame_revert</code> MIR). Early dynamic
+validation ran against <code>c08c264f</code> (an older build —
+historical corroboration only, per the confidence rule).</p>
 <h4 id="nac-atom-2">NAC-ATOM-2 — Michelson group atomicity</h4>
 <p><span class="badge partial">Partial</span> 🧗⚓</p>
 <p><strong>Q — Does a Michelson <code>FAILWITH</code> undo EVM
@@ -3399,8 +3401,11 @@ reverted transitively).</p>
 <p><strong>Where defined.</strong> Recurses through MIR
 <code>FAILWITH</code> semantics; model-level only. The journal half
 (transitive EVM-checkpoint revert) is the J-COMPOSE nested-frame-revert
-case; the MIR-trigger half’s PLUMBING is now machine-checked (mirtrig
-spike, I-16); the interpreter half remains.</p>
+case; the MIR-trigger half’s PLUMBING is machine-checked (mirtrig spike,
+I-16) AND its interpreter SHAPE is machine-checked (mirloop spike,
+2026-06-13: a FAILWITH in a frame’s instruction list drives the
+revert_frame close on prod’s stack-machine shape); the per-opcode
+denotation half remains (PM1-DENOTE).</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
 <p><span class="badge partial">Partial</span> 🧗</p>
 <p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
@@ -4903,6 +4908,30 @@ standing model-of-the-responder abstraction. Burn-down: 27 closed / 2
 open / 8 standing. Proof branch <code>c98edf148d</code>. <em>Current
 truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [proved]: PM1 SHAPE half closed on BOTH
+interpreters — the MIR stack-machine lift (new mirloop spike, 15 ✔,
+third agent-driven proof).</strong>
+<code>theorem_pm1_iter_frame_revert</code>: a failing
+<code>Crossing</code> (a <code>Failwith</code> or bad slot anywhere in a
+frame’s instruction list, any nesting), closed by
+<code>revert_frame</code>, restores the durable state EXACTLY and leaves
+the journal at entry length — dispatch driven by prod’s EXPLICIT
+FRAME-STACK loop (<code>run_interp_driver</code> shape,
+<code>mir/src/interpreter.rs:827-895</code>), for any instruction
+list/state/fuel. The Michelson twin of <code>serve_iter</code>;
+recursive warm-up + iterative both green, first-shot. Encoding insight:
+the Write-only alphabet uses the had-value <code>set</code>-fold
+directly on <code>Vec&lt;u64&gt;</code> — no <code>ints</code> lift, no
+<code>wf_i</code> bounds layer (faithful: a Michelson durable restore is
+a snapshot write-back, not arithmetic). Closes the SHAPE half of PM1 on
+revm (<code>serve_iter</code>) AND MIR, and A13’s interpreter half (a
+FAILWITH reaches the revert pair on the real stack machine). Remaining:
+PM1-DENOTE — every real opcode’s effect is journalled with its
+had-value, the genuinely heavy denotation residue. Burn-down: 29 closed
+/ 2 open / 8 standing. Proof branch <code>48071bbb34</code>. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5003,8 +5032,17 @@ master</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>PM1: interpreters’ op semantics (revm/MIR)</td>
-<td>open — heavy; MIR-side shape lift is the next tractable slice</td>
+<td>PM1: interpreter execution SHAPE (revm + MIR)</td>
+<td><strong>closed 2026-06-13</strong> (revm: <code>serve_iter</code>
+evmj 21 ✔; MIR: <code>theorem_pm1_iter_frame_revert</code> mirloop 15 ✔
+— both carry the journal-revert guarantee on prod’s explicit frame-stack
+loop)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>PM1-DENOTE: every real opcode’s effect is journalled with its
+had-value</td>
+<td>open — the denotation half (heavy; the shape half is done)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
@@ -5017,7 +5055,10 @@ trigger)</td>
 <td>NAC-ATOM-2</td>
 <td>A13: interpreter half (MIR <code>FAILWITH</code> surfaces as the
 failure signal)</td>
-<td>open — same class as PM1 op semantics</td>
+<td><strong>closed 2026-06-13</strong> (mirloop spike: a
+<code>Failwith</code> anywhere in a frame’s instruction list drives the
+<code>revert_frame</code> close — the trigger reaches the pair on the
+real stack-machine shape)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
