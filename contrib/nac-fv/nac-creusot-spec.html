@@ -5470,14 +5470,16 @@ an interpreter-footprint property; NAC cannot state it — it has no
 interpreter in its model, it only CONSUMES it; NAC separately OWNS +
 proved the other half: the runtime persists <code>(storage&#39;, ops)</code>
 under the A7 root). A real discharge needs a NEW theorem
-<strong>MIR-EFFECT-CONFINE</strong> there. Good news (capability check,
-2026-06-13): it is LIGHTER than feared —
-<code>interpret(ctx: &amp;mut impl CtxTrait)</code> receives no raw
-<code>host</code>; <code>CtxTrait</code>‘s only durable-write surface is
-<code>lazy_storage()</code> (big_maps), and storage’/ops are RETURNED
-not written — so MIR-EFFECT-CONFINE is plausibly a CAPABILITY/footprint
-lemma (à la A12), not deep semantics; still gated on
-<code>michelson-fv</code>’s MIR-UNIFY</td>
+<strong>MIR-EFFECT-CONFINE</strong> there (now scoped in the MIR-FV
+dashboard — <code>docs/mir-creusot-spec.md</code> § MIR-EFFECT-CONFINE +
+plan step #5 + assumption M7 — as the bilateral counterpart of this
+row). Good news (capability check, 2026-06-13): it is LIGHTER than
+feared — <code>interpret(ctx: &amp;mut impl CtxTrait)</code> receives no
+raw <code>host</code>; <code>CtxTrait</code>‘s only durable-write
+surface is <code>lazy_storage()</code> (big_maps), and storage’/ops are
+RETURNED not written — so MIR-EFFECT-CONFINE is plausibly a
+CAPABILITY/footprint lemma (à la A12), not deep semantics; still gated
+on <code>michelson-fv</code>’s MIR-UNIFY</td>
 </tr>
 <tr>
 <td>A8*</td>

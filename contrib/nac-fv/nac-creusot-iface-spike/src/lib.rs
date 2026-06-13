@@ -20,7 +20,10 @@
 //! composing NAC and `michelson-fv` does NOT remove A18.1 — the posit is
 //! common to both. This is the honest negative result; the file is kept
 //! as the EXPLICIT, NAMED record of that shared axiom + the missing
-//! obligation that would actually discharge it (MIR-EFFECT-CONFINE).
+//! obligation that would actually discharge it (MIR-EFFECT-CONFINE,
+//! now scoped on the MIR-FV side: `tezos-x/docs/mir-creusot-spec.md`
+//! § MIR-EFFECT-CONFINE + plan step #5 + assumption M7 — this artifact
+//! and that property are the two sides of the bilateral interface).
 //!
 //! WHY NAC NEEDS THIS. The NAC safety proofs show "the durable subtree
 //! under the A7 snapshot root reverts atomically". For that to mean
