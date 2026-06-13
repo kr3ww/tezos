@@ -757,6 +757,8 @@ Verification plan</a></li>
 <li><a href="#assumptions-trust-base" id="toc-assumptions-trust-base">7.
 Assumptions / trust base</a>
 <ul>
+<li><a href="#trust-ceiling" id="toc-trust-ceiling">Trust ceiling — what
+is <em>not</em> (easily) provable, and why</a></li>
 <li><a href="#residue-board" id="toc-residue-board">Residue
 burn-down</a></li>
 </ul></li>
@@ -5143,6 +5145,113 @@ number would betray the badge discipline; this records the honest map
 instead. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
+<h3 id="trust-ceiling">Trust ceiling — what is <em>not</em> (easily)
+provable, and why</h3>
+<p>The handful of assumptions that no NAC proof can discharge — the
+honest ceiling on full green. <strong>Tier 1</strong> each blocks a
+specific Partial property (the gap to 34/34); <strong>Tier 2</strong>
+are foundational idealisations every <em>green</em> property already
+rests on. Click an ID to jump to its row.</p>
+<p><strong>Tier 1 — blocks a specific property (the gap to
+34/34):</strong></p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Assumption</th>
+<th>Class</th>
+<th>Why not (easily) provable</th>
+<th>Blocks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#assumptions-trust-base">AV1</a></td>
+<td>upstream (revm)</td>
+<td>third-party crate; verifying revm internals is out of NAC scope</td>
+<td>NAC-VIEW-1..3</td>
+</tr>
+<tr>
+<td><a href="#assumptions-trust-base">A19</a></td>
+<td>upstream (revm)</td>
+<td>upstream <code>revm-context</code> journaling discipline —
+third-party</td>
+<td>NAC-ATOM-1 (EVM side)</td>
+</tr>
+<tr>
+<td><a href="#assumptions-trust-base">A18.b</a></td>
+<td>external (<code>michelson-fv</code>)</td>
+<td>needs <code>michelson-fv</code>’s MIR-UNIFY consolidation (the
+executable wiring); the structural core + classification are already
+done</td>
+<td>NAC-ATOM-1 (Michelson seam)</td>
+</tr>
+<tr>
+<td><a href="#inv-class-review">I-12</a></td>
+<td>review-gated <em>by nature</em></td>
+<td>whole-codebase reachability (“is any user-reachable serve path a
+5xx?”) — a per-function proof cannot establish it; surface-swept on
+master, candidate = a CI lint</td>
+<td>NAC-CLASS, NAC-ATOM-4, NAC-DEPTH</td>
+</tr>
+<tr>
+<td><a href="#assumptions-trust-base">A13</a></td>
+<td>interpreter denotation</td>
+<td>the MIR <code>FAILWITH</code> denotation half (plumbing + shape are
+machine-checked; the per-opcode effect is PM1-DENOTE)</td>
+<td>NAC-ATOM-2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tier 2 — foundational idealisations (every green property
+rests on these too):</strong></p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Assumption</th>
+<th>Class</th>
+<th>Why not provable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#assumptions-trust-base">A6</a></td>
+<td>tool</td>
+<td>Creusot + Why3 + SMT soundness — universal tool trust</td>
+</tr>
+<tr>
+<td><a href="#assumptions-trust-base">A1</a></td>
+<td>host</td>
+<td>the WASM/RISC-V host store behaves as the ghost-map spec — outside
+any Rust proof</td>
+</tr>
+<tr>
+<td><a href="#assumptions-trust-base">A2</a></td>
+<td>crypto</td>
+<td>blake2b/keccak injectivity — standard cryptographic
+idealisation</td>
+</tr>
+<tr>
+<td>model fidelity (📐)</td>
+<td>model</td>
+<td>every proof runs on a statement-faithful recopy, not the shipping
+binary — the campaign-wide Axis-2 gap</td>
+</tr>
+</tbody>
+</table>
+<p><em>The properties NOT held back by any Tier-1 item are the 27 green
+ones; the residue burn-down (below) tracks the discharged work that got
+them there.</em></p>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
 property carries named <strong>residues</strong> (what still stands
@@ -5731,6 +5840,19 @@ audit)</td>
 </tr>
 </tbody>
 </table>
+<blockquote>
+<p><strong>Status — 2026-06-13 [decision]: trust-ceiling view added —
+the hard-to-discharge assumptions are now one click away.</strong> Per
+request, the assumptions that no NAC proof can close are surfaced as a
+dedicated <strong>Trust ceiling</strong> box at the top of § 7 (anchor
+<code>#trust-ceiling</code>), classified by WHY they’re hard: Tier 1
+blocks a specific Partial property (upstream revm AV1/A19, the MIR-UNIFY
+wiring A18.b, the review-gated I-12, the A13 denotation), Tier 2 are
+foundational idealisations every green property rests on too (A6 tool,
+A1 host, A2 crypto, model fidelity). A hero chip ‘⚠ trust ceiling →’
+jumps straight to it; the Assumptions tab leads with it. Accessibility,
+not new proof. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="open-questions">8. Open questions</h2>
 <ol type="1">
 <li><strong>Upstream appetite</strong> — M1/M2 only deliver direct (Axe
@@ -5995,6 +6117,8 @@ opacity: 0; visibility: hidden; transition: opacity .12s; z-index: 60; pointer-e
 .nd-termdef::after { content: ""; position: absolute; top: 100%; left: 1.1em; border: 6px solid transparent; border-top-color: var(--border); }
 .nd-term:hover > .nd-termdef, .nd-term:focus > .nd-termdef, .nd-term.show > .nd-termdef { opacity: 1; visibility: visible; }
 @media print { .nd-term { border-bottom: none; } .nd-termdef { display: none; } }
+.nd-chip-link { text-decoration: none; cursor: pointer; }
+.nd-chip-link:hover { border-color: var(--accent); color: var(--accent); }
 .nd-resline { font-size: 0.78em; color: var(--text-muted, #888); margin: 0.4rem 0 0; }
 
 .nd-burndown { border: 1px solid var(--border); border-left: 4px solid var(--green);
@@ -6337,7 +6461,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
     },
     assumptions: {
       lead: "Assumptions — the trust base we did not prove.",
-      body: "An <strong>assumption</strong> is an external fact the proofs <em>rely on</em> but do <em>not</em> establish: the host-storage trait behaves as its <code>extern_spec</code> says, the SMT solvers are sound, a recopied model matches prod. They are the edge of the verified region — listed explicitly and kept minimal so a reader knows exactly what must still be trusted."
+      body: "An <strong>assumption</strong> is an external fact the proofs <em>rely on</em> but do <em>not</em> establish. This view <strong>leads with the Trust ceiling</strong> — the handful that no NAC proof can discharge (Tier&nbsp;1 blocks a specific property: upstream revm AV1/A19, the MIR-UNIFY wiring A18.b, the review-gated I-12, the A13 denotation; Tier&nbsp;2 are foundational idealisations every green property rests on too). Below it: the residue burn-down and the full named table — the edge of the verified region, listed explicitly."
     },
     confidence: {
       lead: "Scope & confidence — who the adversary is, and what “proved” buys you.",
@@ -6454,6 +6578,14 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
   }
   // Residue burn-down: the progress meter BETWEEN badge flips. Counts the
   // rows of the §7 residue board (anchor #residue-board, append-only).
+  // Trust-ceiling affordance: one click to the assumptions that no NAC
+  // proof can discharge (the honest gap to full green).
+  function ceilingChip() {
+    if (!document.getElementById("trust-ceiling")) return "";
+    return '<a class="nd-chip nd-chip-link" href="#trust-ceiling" ' +
+      'title="The assumptions no NAC proof can discharge — the honest ceiling on full green (upstream revm, the MIR-UNIFY wiring, the I-12 review-gating, and the foundational idealisations). Opens the Assumptions tab.">' +
+      '⚠ trust ceiling →</a>';
+  }
   function residueChip() {
     var h = document.getElementById("residue-board");
     if (!h) return "";
@@ -6575,7 +6707,7 @@ border: 1px solid var(--border); background: var(--code-inline-bg); }
           '<small>' + SCORE_NOTE + '</small></span>' +
         '<div>' +
           '<div class="nd-bar">' + seg("proved", N.proved) + seg("partial", N.partial) + seg("target", N.target) + seg("pending", N.pending) + seg("unknown", N.unknown) + '</div>' +
-          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + '</div>' +
+          '<div class="nd-chips" style="margin-top:.5rem">' + chip("proved", N.proved) + chip("partial", N.partial) + chip("target", N.target) + chip("pending", N.pending) + (N.unknown ? chip("unknown", N.unknown) : "") + residueChip() + invariantChip() + ceilingChip() + '</div>' +
         '</div>' +
       '</div>' +
       (N.target
