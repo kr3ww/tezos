@@ -308,3 +308,37 @@ pub fn serve(req: &Request) -> Response {
 pub fn theorem_gas2_acceptance_shape(req: &Request) -> Response {
     serve(req)
 }
+
+/// THEOREM 3 (GET/view tier + nested counter): the view path
+/// (`view.rs:161-401`) shares the operation tier's two-tier shape —
+/// the IIFE leaves the `u64::MAX` sentinel on any pre-counter error
+/// (`view.rs:299-305`) and writes the real `total_milligas_consumed()`
+/// otherwise (`view.rs:400`). The one genuinely new fact is the NESTED
+/// counter (`lib.rs:1143` opens `start_milligas(remaining)` inside an
+/// outer budget): a counter started from any `outer_rem <= limit`
+/// reports `<= limit` for ANY consume sequence. So nesting cannot break
+/// the acceptance shape — the inner total is bounded by the outer
+/// limit, transitively.
+#[check(terminates)]
+#[requires(outer_rem@ <= limit@)]
+#[requires(limit@ <= max_limit())]
+#[ensures(result@ <= limit@)]
+pub fn theorem_gas2_nested_view(outer_rem: u64, limit: u64, costs: &Vec<u64>) -> u64 {
+    // The nested counter starts from the outer's remaining budget.
+    let mut gas = match OpGas::start_milligas(outer_rem) {
+        Ok(g) => g,
+        Err(_) => return 0, // outer_rem <= limit <= MAX_LIMIT: unreachable
+    };
+    let mut i: usize = 0;
+    #[invariant(og_inv(gas))]
+    #[invariant(gas.initial_limit == outer_rem)]
+    #[variant(costs@.len() - i@)]
+    while i < costs.len() {
+        let _ = gas.consume(costs[i]);
+        i += 1;
+    }
+    let consumed = gas.total_milligas_consumed();
+    // consumed <= initial_limit == outer_rem <= limit (transitivity).
+    proof_assert!(consumed@ <= outer_rem@);
+    consumed
+}

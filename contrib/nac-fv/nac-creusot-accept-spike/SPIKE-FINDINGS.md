@@ -1,6 +1,6 @@
 # NAC GAS-2 acceptance-shape spike — findings
 
-**Status: Proved (7 files) ✔ — no admits, no `#[trusted]`, no `#[allow]` hacks.**
+**Status: Proved (8 files) ✔ — no admits, no `#[trusted]`, no `#[allow]` hacks.**
 First `cargo creusot` run was green; re-run confirmed zero `✘`.
 
 ## What is proved
