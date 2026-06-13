@@ -3464,9 +3464,18 @@ obligation: revm-side (every state-mutating EVM opcode emits a
 <code>JournalEntry</code>) and Michelson-side (the interpreter’s lone
 durable write <code>set_storage</code> is under the A7 snapshot root —
 Michelson revert is snapshot-based, not had-value replay). Interpreter
-functional correctness is out of NAC scope: the sibling Creusot campaign
-<code>michelson-fv</code> proves it, and NAC’s safety holds regardless
-of what opcodes compute.</p>
+functional correctness (what opcodes <em>compute</em>) is out of NAC
+scope: the sibling Creusot campaign <code>michelson-fv</code> proves it
+(<code>interp ≡ denote</code>), and NAC’s safety holds regardless of
+what opcodes compute. <strong>One effect-relevant fact does remain owned
+by <code>michelson-fv</code> and is NOT yet proved</strong> (audit
+2026-06-13): that a <code>FAILWITH</code> actually <em>produces</em> the
+failure signal — its <code>interp ≡ denote</code> is success-gated and
+says nothing on the <code>Err</code> branch where FAILWITH lives. That
+is the new obligation <code>MIR-FAILWITH-TRIGGERS</code> (A13’s
+interpreter half; gated on MIR-UNIFY) — a shared posit until discharged.
+NAC’s mirloop result is only the <em>trigger-on-shape</em>, not the
+denotation.</p>
 <h4 id="nac-atom-3">NAC-ATOM-3 — Tez conservation</h4>
 <p><span class="badge">Proved ✔</span> 📐</p>
 <p><strong>Q — Can a <em>composition</em> of crossings, fees and refunds
@@ -5335,6 +5344,34 @@ full-catalogue row. The trust-boundary leaf now gets a tailored intro
 (not the generic “spec context” line). Accessibility + decidability, no
 proof change. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: A13’s interpreter half is a
+SHARED POSIT owned by <code>michelson-fv</code>, not yet proved —
+corrected from an over-optimistic “discharge via michelson-fv”.</strong>
+Asked whether A13 (a <code>FAILWITH</code> produces the failure signal)
+is <code>michelson-fv</code>’s like A18.b, an independent audit of the
+actual proof code returned <strong>NEEDS-NEW-OBLIGATION</strong>:
+<code>michelson-fv</code>’s <code>interp ≡ denote</code> is
+success-gated (<code>Err(_) =&gt; true</code>, or safe-gated
+<code>Err(_) =&gt; false</code>) so it claims nothing on the failure
+branch where <code>FAILWITH</code> lives; <code>Failwith</code> is
+absent from every proved
+<code>step</code>/<code>denote</code>/<code>Op</code>; the real
+interpreter does <code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>) but unproven, and the lone
+<code>g9::failwith()</code> is a disconnected toy. So A13’s interpreter
+half is a shared posit (like A18 before its capability core was proved),
+owned by <code>michelson-fv</code>, needing a NEW theorem
+<strong>MIR-FAILWITH-TRIGGERS</strong> (sibling to MIR-EFFECT-CONFINE,
+gated on MIR-UNIFY). Encoded: the A13 card → open residue / amber
+grounding / honest “Holds because”; the residue board split (mirloop
+closed only the trigger-on-shape, the real-interpreter denotation is
+open); the closing note now names <strong>two</strong> open residues
+(A18.b + A13). Scoped on the <code>michelson-fv</code> dashboard too
+(<code>mir-creusot-spec.md</code>: MIR-FAILWITH-TRIGGERS row + § 4.3
+body + plan step #6 + a Log entry). No proof status changed — this
+corrects a false “discharged” claim. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5472,28 +5509,36 @@ as a standing external dependency (recorded here).</span>
 </div>
 <div id="asm-a13" class="nd-asm">
 <div class="nd-asm-top">
-<span class="nd-asm-id">A13</span><span class="nd-asm-pill awaiting">⏳
-awaiting</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: plumbing
-machine-checked</span><a class="nd-asm-prov" href="#row-a13">provenance
+<span class="nd-asm-id">A13</span><span class="nd-asm-pill open">⏳ open
+residue</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: shared posit · not yet proved
+(michelson-fv)</span><a class="nd-asm-prov" href="#row-a13">provenance
 ↗</a>
 </div>
 <p class="nd-asm-st">
 A MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
-pair — the <em>trigger</em> half of NAC-ATOM-2.
+pair (NAC-ATOM-2). NAC owns + proved the <em>trigger</em>; the residual
+is the <strong>interpreter half</strong> — that a <code>FAILWITH</code>
+actually <em>produces</em> the failure signal.
 </p>
-<div class="nd-asm-row good">
-<span class="nd-asm-k">Holds because</span><span>The control-flow
-plumbing is machine-checked (mirtrig spike: <code>transfer()</code>
-returns <code>Ok</code> even on an internal FAILWITH; the last-receipt
-trigger is sound via the <code>failed</code> latch, I-16), and the
-stack-machine shape is checked (mirloop). What is assumed is only that a
-MIR <code>FAILWITH</code> surfaces as the failure signal — ordinary
-per-opcode semantics (the PM1 class).</span>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">Holds because</span><span><strong>Honest status —
+this half is NOT yet proved (audit 2026-06-13).</strong> NAC’s side
+<em>is</em> machine-checked (the trigger plumbing:
+<code>transfer()</code> returns <code>Ok</code> on an internal FAILWITH,
+the <code>failed</code> latch I-16 makes the last-receipt inspection a
+sound trigger). But the interpreter half is a <strong>posit</strong>:
+<code>michelson-fv</code>’s <code>interp ≡ denote</code> is
+success-gated (the <code>Err</code> branch — where <code>FAILWITH</code>
+lives — claims nothing), and <code>Failwith</code> is absent from every
+proved <code>step</code>/<code>denote</code>. The real interpreter does
+<code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>) but unproven.</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">NAC can’t prove it</span><span>the per-opcode
-<code>FAILWITH</code> denotation (PM1-DENOTE) is interpreter semantics
-NAC doesn’t model.</span>
+<span class="nd-asm-k">NAC can’t prove it</span><span>NAC has no
+interpreter in its model — it only <em>consumes</em> the failure signal.
+Whether <code>FAILWITH</code> produces it is interpreter semantics:
+<code>michelson-fv</code>’s, exactly like A18.</span>
 </div>
 <div class="nd-asm-row warn">
 <span class="nd-asm-k">If it were false</span><span>a FAILWITH that
@@ -5504,9 +5549,11 @@ breaks NAC-ATOM-2.</span>
 <span class="nd-asm-k">Gates</span><span>NAC-ATOM-2</span>
 </div>
 <div class="nd-asm-row">
-<span class="nd-asm-k">Sign off by</span><span>review the MIR
-interpreter denotation, or discharge via <code>michelson-fv</code> (same
-class as PM1).</span>
+<span class="nd-asm-k">Discharge by</span><span>not a sign-off — a
+<strong>discharge target owned by <code>michelson-fv</code></strong>:
+the new obligation <code>MIR-FAILWITH-TRIGGERS</code> (sibling to
+MIR-EFFECT-CONFINE, gated on MIR-UNIFY). Or explicitly accept it as a
+standing external posit.</span>
 </div>
 </div>
 <div id="asm-i12" class="nd-asm">
@@ -5630,9 +5677,11 @@ conformance tests.</span>
 means the assumption is backed by a machine-checked theorem or
 directly-inspectable cited code (master / pinned upstream) — you are
 checking evidence, not taking it on faith; an <span class="nd-asm-pill ground ideal"><span class="d"></span>amber</span> tag
-is a standard idealisation you accept by policy. A18.b is the one
-<strong>open residue</strong> (provable — to be discharged, not signed
-off).</em></p>
+is a standard idealisation you accept by policy. <strong>A18.b and
+A13</strong> are the two <strong>open residues</strong> (both provable —
+to be discharged by <code>michelson-fv</code>, not signed off): A18.b’s
+capability core is already proved (wiring left); A13’s interpreter half
+is a shared posit, not yet proved.</em></p>
 <p><strong>Foundational idealisations — the universal base (every
 <em>green</em> property rests on these too):</strong></p>
 <table>
@@ -5827,12 +5876,29 @@ trigger)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-2</td>
-<td>A13: interpreter half (MIR <code>FAILWITH</code> surfaces as the
-failure signal)</td>
+<td>A13: trigger reaches the revert pair <em>given</em> a FAILWITH node,
+on the stack-machine <strong>shape</strong></td>
 <td><strong>closed 2026-06-13</strong> (mirloop spike: a
-<code>Failwith</code> anywhere in a frame’s instruction list drives the
-<code>revert_frame</code> close — the trigger reaches the pair on the
-real stack-machine shape)</td>
+<code>Failwith</code> in a frame’s instruction list drives the
+<code>revert_frame</code> close on prod’s stack-machine shape — this is
+the trigger/shape, a NAC-side model result)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-2</td>
+<td>A13: <strong>interpreter half</strong> — a <code>FAILWITH</code>
+actually <em>produces</em> the failure signal (real-interpreter
+denotation)</td>
+<td><strong>open</strong> — <strong>owner:
+<code>michelson-fv</code></strong> (the new obligation
+<code>MIR-FAILWITH-TRIGGERS</code>, sibling to MIR-EFFECT-CONFINE, gated
+on MIR-UNIFY). Audit 2026-06-13: NOT covered by
+<code>interp ≡ denote</code> (success-gated; the <code>Err</code> branch
+claims nothing), <code>Failwith</code> absent from every proved
+<code>step</code>/<code>denote</code>; the real interpreter does
+<code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>) but unproven. A
+<strong>shared posit</strong>, like A18 before its core — to be
+discharged, not assumed</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
@@ -6318,9 +6384,22 @@ FAILWITH (failures live only in receipts,
 <code>lib.rs:1067-1071</code>); the last-receipt inspection
 (<code>:1072-1074</code>) is a SOUND trigger because of the
 <code>failed</code> latch (<code>:388-446</code>, I-16), and the
-revert-path receipts have exactly the RFC Example 4 shape. Residue:
-recopy faithfulness + the interpreter half (a MIR <code>FAILWITH</code>
-surfaces as the failure signal — same class as PM1 op semantics)</td>
+revert-path receipts have exactly the RFC Example 4 shape.
+<strong>Residue (open, audit 2026-06-13): the interpreter half is a
+SHARED POSIT, not yet proved</strong> — that a MIR <code>FAILWITH</code>
+actually <em>produces</em> the failure signal is interpreter semantics
+NAC can’t state; it is <strong><code>michelson-fv</code>’s to
+discharge</strong> via the new obligation
+<code>MIR-FAILWITH-TRIGGERS</code> (sibling to MIR-EFFECT-CONFINE, gated
+on MIR-UNIFY). <code>michelson-fv</code>’s <code>interp ≡ denote</code>
+is success-gated (the <code>Err</code> branch claims nothing) and
+<code>Failwith</code> is absent from every proved
+<code>step</code>/<code>denote</code>; the real interpreter does
+<code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>) but unproven. NAC’s own
+mirloop spike closed only the <em>trigger-on-stack-shape</em> (given a
+FAILWITH node, the revert fires), not the real-interpreter denotation.
+Plus recopy faithfulness</td>
 </tr>
 <tr>
 <td>A14</td>
