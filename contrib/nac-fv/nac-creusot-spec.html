@@ -4999,6 +4999,31 @@ common posits don’t cancel. Burn-down unchanged (the seam was never a
 closed row); A18 added to the trust base. Proof branch
 <code>96b274a378</code>. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p>**Status — 2026-06-13 [decision]: A18 ownership settled — it is
+<code>michelson-fv</code>‘s to prove, and lighter than the audit
+feared.** Asked “between the two projects, who proves A18?”: by subject
+matter it is <strong>MIR-FV’s</strong> — A18 is a property of the
+INTERPRETER’s effect footprint, and NAC literally cannot state it (its
+model has no real interpreter, only the <code>Prog</code> abstraction);
+NAC is the CONSUMER and separately owns the already-proved other half
+(the runtime persists <code>(storage&#39;, ops)</code> under the A7 root).
+Neither campaign can prove A18 as scoped TODAY (MIR-FV has the
+interpreter but no durable-write model; NAC has the durable model but no
+interpreter) — so it is MIR-FV’s to close by EXTENDING, as the new
+obligation MIR-EFFECT-CONFINE. Capability check this session lowers the
+cost estimate: the interpreter gets
+<code>ctx: &amp;mut impl CtxTrait</code>, NOT raw <code>host</code>;
+<code>CtxTrait</code>’s sole durable-write method is
+<code>lazy_storage()</code> (big_maps), and storage’/operations are
+RETURNED on the stack for the runtime to persist — so confinement is
+largely STRUCTURAL (a capability argument over <code>CtxTrait</code>, à
+la A12), not a deep semantic proof. Same author on both branches ⇒ this
+is a scoping decision, not an org one: file MIR-EFFECT-CONFINE in
+MIR-FV’s backlog (its MIR-UNIFY is the prerequisite); A18 stays NAC’s
+named consumed assumption pointing at it. The bridge/composition is
+cheap once both halves exist. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5440,10 +5465,19 @@ proves the real interpreter’s footprint is exactly
 <code>(storage&#39;, ops)</code> — the shape lives in a prose comment
 <code>conservation-spike:3</code> + the <code>ops: &amp;mut Vec</code>
 design <code>g8-spike:53-63</code>). Composing the two campaigns does
-NOT remove it. A real discharge needs a NEW theorem
-<strong>MIR-EFFECT-CONFINE</strong> (footprint/frame property on the
-unified executable interpreter), itself gated on
-<code>michelson-fv</code>’s pending MIR-UNIFY + MIR-E2E-WIRE</td>
+NOT remove it. <strong>Owner: <code>michelson-fv</code></strong> (A18 is
+an interpreter-footprint property; NAC cannot state it — it has no
+interpreter in its model, it only CONSUMES it; NAC separately OWNS +
+proved the other half: the runtime persists <code>(storage&#39;, ops)</code>
+under the A7 root). A real discharge needs a NEW theorem
+<strong>MIR-EFFECT-CONFINE</strong> there. Good news (capability check,
+2026-06-13): it is LIGHTER than feared —
+<code>interpret(ctx: &amp;mut impl CtxTrait)</code> receives no raw
+<code>host</code>; <code>CtxTrait</code>‘s only durable-write surface is
+<code>lazy_storage()</code> (big_maps), and storage’/ops are RETURNED
+not written — so MIR-EFFECT-CONFINE is plausibly a CAPABILITY/footprint
+lemma (à la A12), not deep semantics; still gated on
+<code>michelson-fv</code>’s MIR-UNIFY</td>
 </tr>
 <tr>
 <td>A8*</td>
