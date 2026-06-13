@@ -5090,6 +5090,28 @@ region (proof structure unchanged). Pushed <code>5daa1358aa</code>.
 Burn-down: 30 closed / 1 open (reduced residual, michelson-fv-owned) / 9
 standing. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-13 [audit]: A18 residual (a) certified — the
+<code>CtxTrait</code> durable-write classification, method by
+method.</strong> Closing the cheaper of A18’s two reduced residuals: a
+certified review (not a hand-wave) of every <code>CtxTrait</code> method
+against the concrete impl bodies (<code>context.rs</code>, michelson-fv
+branch) — <code>origination_counter</code>/
+<code>operation_counter</code> are in-memory sequence counters
+(<code>:426/:431</code>), <code>set_view_context</code> is transient
+(<code>:472</code>, frame-restored by MIR-DRV-VIEW), <code>gas</code> is
+the meter (<code>:355</code>), the lookups + reads are
+<code>&amp;self</code>, and <code>try_dispatch_enshrined_view</code> is
+read-only — so the SOLE Michelson durable writer is
+<code>lazy_storage</code> (<code>:436</code>, big-maps). This is the
+A12-class review <code>lemma_confinement</code> is parameterized over;
+it is now an auditable artifact (effectconfine-spike SPIKE-FINDINGS,
+pushed <code>0aba370a64</code>), not ‘human-checked, trust me’. A18’s
+ONLY remaining residual is (b): MIR-UNIFY executable wiring —
+michelson-fv’s consolidation, genuinely external. Burn-down: 31 closed /
+1 open (MIR-UNIFY wiring, michelson-fv-owned) / 9 standing. <em>Current
+truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="residue-board">Residue burn-down</h3>
 <p>The honest unit of progress between badge flips: each Partial
@@ -5216,10 +5238,17 @@ read-only)</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
-<td>A18 residual = <code>CtxTrait</code> method classification (review,
-A12-class) + MIR-UNIFY executable wiring</td>
-<td>open — <strong>owner: <code>michelson-fv</code></strong> (reduced
-from the wholesale posit; not NAC-actionable). The
+<td>A18 residual (a): <code>CtxTrait</code> method classification</td>
+<td><strong>closed 2026-06-13</strong> (certified review, file:line per
+method — sole Michelson durable writer = <code>lazy_storage</code>;
+<code>mir-creusot-effectconfine-spike</code> SPIKE-FINDINGS)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td>A18 residual (b): MIR-UNIFY executable wiring (capability sequence ⟷
+real <code>interpret</code>)</td>
+<td>open — <strong>owner: <code>michelson-fv</code></strong> (folds into
+its MIR-UNIFY consolidation; not NAC-actionable). The
 <code>set_storage</code>-under-A7 layout part is A7/I-4 (named)</td>
 </tr>
 <tr>
@@ -5569,10 +5598,12 @@ other channel</td>
 (<code>Proved (6)</code>) proves the capability bound: for any program
 over the <code>CtxTrait</code> alphabet the interpreter’s durable
 footprint is contained in the big-map region
-(<code>try_dispatch_enshrined_view</code> verified read-only). A18 is
-<strong>no longer a wholesale posit</strong> — it reduces to the finite
-<code>CtxTrait</code> method classification (review, A12-class) +
-MIR-UNIFY executable wiring. Was posited by BOTH NAC
+(<code>try_dispatch_enshrined_view</code> verified read-only).
+<strong>Residual (a) — the <code>CtxTrait</code> method classification —
+now CERTIFIED</strong> (review, file:line per method: sole Michelson
+durable writer = <code>lazy_storage</code>). A18 is <strong>no longer a
+wholesale posit</strong>; its only remaining residual is (b) MIR-UNIFY
+executable wiring. Was posited by BOTH NAC
 (<code>nac-creusot-iface-spike</code>, <code>#[trusted]</code>) AND
 <code>michelson-fv</code> (which proves <code>interp ≡ denote</code> as
 a STACK transformer + conservation over an ASSUMED op-queue, but never
