@@ -5442,6 +5442,27 @@ the irreducible floor. After R1–R4 the gating boundary shrinks 7 →
 upstream-revm + the foundational floor. No proof status changed.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [proved]: A13 de-risked — its
+interpreter-half model core is now machine-checked on
+<code>michelson-fv</code> (R4).</strong> Per the plan to advance the
+seam, <code>michelson-fv</code> gained
+<code>mir-creusot-failwith-spike</code> (<code>Proved (3)</code> ✔): a
+dispatch whose post-condition <strong>positively constrains the failure
+branch</strong> — <code>FAILWITH</code> ⇒
+<code>Err(FailedWith(top))</code>, never <code>Ok</code>, and no total
+opcode fails — the load-bearing claim the success-gated
+<code>interp ≡ denote</code> spikes dodge. This closes the
+<strong>model-level core</strong> of MIR-FAILWITH-TRIGGERS (A13’s
+interpreter half), reducing it — exactly like MIR-EFFECT-CONFINE did for
+A18 — to the MIR-UNIFY executable wiring + failure propagation. A13’s
+card grounding moves amber → <strong>model core proved · wiring
+open</strong> (still an open residue at the executable level, owner
+<code>michelson-fv</code>); residue board, named table and roadmap R4
+updated to match; the MIR dashboard records the proof
+(<code>mir-creusot-spec.md</code>). No NAC proof status changed.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5504,9 +5525,8 @@ by</span><span><strong>michelson-fv</strong>: discharge via MIR-UNIFY,
 <div id="asm-a13" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">A13</span><span class="nd-asm-pill open">⏳ open
-residue</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: shared posit · not yet proved
-(michelson-fv)</span><a class="nd-asm-prov" href="#row-a13">provenance
-↗</a>
+residue</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: model core proved (michelson-fv) · wiring
+open</span><a class="nd-asm-prov" href="#row-a13">provenance ↗</a>
 </div>
 <p class="nd-asm-st">
 A MIR <code>FAILWITH</code> reaches exactly the group frame’s revert
@@ -5514,19 +5534,23 @@ pair (NAC-ATOM-2). NAC owns + proved the <em>trigger</em>; the residual
 is the <strong>interpreter half</strong> — that a <code>FAILWITH</code>
 actually <em>produces</em> the failure signal.
 </p>
-<div class="nd-asm-row warn">
-<span class="nd-asm-k">Holds because</span><span><strong>Honest status —
-this half is NOT yet proved (audit 2026-06-13).</strong> NAC’s side
-<em>is</em> machine-checked (the trigger plumbing:
+<div class="nd-asm-row good">
+<span class="nd-asm-k">Holds because</span><span><strong>Model-level
+core now PROVED (2026-06-14)</strong> — was a posit (audit 2026-06-13).
+NAC’s side was always machine-checked (the trigger plumbing:
 <code>transfer()</code> returns <code>Ok</code> on an internal FAILWITH,
 the <code>failed</code> latch I-16 makes the last-receipt inspection a
-sound trigger). But the interpreter half is a <strong>posit</strong>:
-<code>michelson-fv</code>’s <code>interp ≡ denote</code> is
-success-gated (the <code>Err</code> branch — where <code>FAILWITH</code>
-lives — claims nothing), and <code>Failwith</code> is absent from every
-proved <code>step</code>/<code>denote</code>. The real interpreter does
-<code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>) but unproven.</span>
+sound trigger). And now the interpreter half has a machine-checked
+<strong>model core</strong>: <code>michelson-fv</code>’s
+<code>mir-creusot-failwith-spike</code> (<code>Proved (3)</code> ✔)
+proves a dispatch whose post-condition <em>positively constrains the
+failure branch</em> — <code>FAILWITH</code> ⇒
+<code>Err(FailedWith(top))</code>, never <code>Ok</code> (unlike the
+success-gated <code>interp ≡ denote</code> spikes, <code>Err(_) =&gt;
+true</code>). Mirrors the real <code>Failwith → Err(FailedWith)</code>
+(<code>mir/src/interpreter.rs:2367</code>). <strong>Remaining</strong>:
+the executable wiring over the real types — same MIR-UNIFY gate as A18.b
+— plus failure propagation through a program.</span>
 </div>
 <div class="nd-asm-row">
 <span class="nd-asm-k">Why it’s here, not yours</span><span>NAC has no
@@ -5889,11 +5913,14 @@ footprint lemma to the real <code>interpret</code></td>
 <tr>
 <td><strong>R4</strong></td>
 <td><a href="#asm-a13">A13</a></td>
-<td>Prove <strong>MIR-FAILWITH-TRIGGERS</strong> (<code>FAILWITH</code>
-⇒ <code>Err</code>), then wire via MIR-UNIFY</td>
+<td><strong>MIR-FAILWITH-TRIGGERS</strong> model core <strong>DONE
+2026-06-14</strong> (<code>failwith-spike</code>,
+<code>Proved (3)</code>: <code>FAILWITH</code> ⇒ <code>Err</code>, never
+<code>Ok</code>); remaining = restate over real types (folds into R3
+MIR-UNIFY) + failure propagation</td>
 <td><code>michelson-fv</code></td>
-<td>medium → large</td>
-<td>shared posit → <strong>discharged</strong></td>
+<td>medium (core done)</td>
+<td>shared posit → <strong>model core proved</strong>, wiring left</td>
 </tr>
 <tr>
 <td><strong>R5</strong></td>
@@ -6095,17 +6122,17 @@ the trigger/shape, a NAC-side model result)</td>
 <td>A13: <strong>interpreter half</strong> — a <code>FAILWITH</code>
 actually <em>produces</em> the failure signal (real-interpreter
 denotation)</td>
-<td><strong>open</strong> — <strong>owner:
-<code>michelson-fv</code></strong> (the new obligation
-<code>MIR-FAILWITH-TRIGGERS</code>, sibling to MIR-EFFECT-CONFINE, gated
-on MIR-UNIFY). Audit 2026-06-13: NOT covered by
-<code>interp ≡ denote</code> (success-gated; the <code>Err</code> branch
-claims nothing), <code>Failwith</code> absent from every proved
-<code>step</code>/<code>denote</code>; the real interpreter does
-<code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>) but unproven. A
-<strong>shared posit</strong>, like A18 before its core — to be
-discharged, not assumed</td>
+<td><strong>model core closed 2026-06-14</strong>
+(<code>michelson-fv</code> <code>mir-creusot-failwith-spike</code>,
+<code>Proved (3)</code> — the dispatch’s post-condition positively
+constrains the failure branch: <code>FAILWITH</code> ⇒
+<code>Err(FailedWith(top))</code>, never <code>Ok</code>);
+<strong>executable level still open</strong> — owner
+<code>michelson-fv</code>: restate over the real
+<code>Instruction</code>/<code>InterpretError</code>
+(<code>MIR-UNIFY</code> wiring) + failure propagation. Was a shared
+posit (audit 2026-06-13); now reduced like A18 to the MIR-UNIFY
+wiring</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
@@ -6601,21 +6628,25 @@ FAILWITH (failures live only in receipts,
 (<code>:1072-1074</code>) is a SOUND trigger because of the
 <code>failed</code> latch (<code>:388-446</code>, I-16), and the
 revert-path receipts have exactly the RFC Example 4 shape.
-<strong>Residue (open, audit 2026-06-13): the interpreter half is a
-SHARED POSIT, not yet proved</strong> — that a MIR <code>FAILWITH</code>
+<strong>Residue: the interpreter half — model core PROVED 2026-06-14,
+executable wiring open.</strong> That a MIR <code>FAILWITH</code>
 actually <em>produces</em> the failure signal is interpreter semantics
-NAC can’t state; it is <strong><code>michelson-fv</code>’s to
-discharge</strong> via the new obligation
-<code>MIR-FAILWITH-TRIGGERS</code> (sibling to MIR-EFFECT-CONFINE, gated
-on MIR-UNIFY). <code>michelson-fv</code>’s <code>interp ≡ denote</code>
-is success-gated (the <code>Err</code> branch claims nothing) and
-<code>Failwith</code> is absent from every proved
-<code>step</code>/<code>denote</code>; the real interpreter does
+NAC can’t state; it is <strong><code>michelson-fv</code>’s</strong> (the
+obligation <code>MIR-FAILWITH-TRIGGERS</code>). Its <strong>model core
+is now machine-checked</strong>: <code>mir-creusot-failwith-spike</code>
+(<code>Proved (3)</code>) proves a dispatch whose post-condition
+positively constrains the failure branch — <code>FAILWITH</code> ⇒
+<code>Err(FailedWith(top))</code>, never <code>Ok</code> (unlike the
+success-gated <code>interp ≡ denote</code> spikes,
+<code>Err(_) =&gt; true</code>), mirroring the real
 <code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>) but unproven. NAC’s own
-mirloop spike closed only the <em>trigger-on-stack-shape</em> (given a
-FAILWITH node, the revert fires), not the real-interpreter denotation.
-Plus recopy faithfulness</td>
+(<code>mir/src/interpreter.rs:2367</code>). <strong>Remaining</strong>:
+restate over the real
+<code>Instruction</code>/<code>InterpretError</code> (MIR-UNIFY wiring,
+like A18.b) + failure propagation through a program. NAC’s own mirloop
+spike had closed only the <em>trigger-on-stack-shape</em>. Was a shared
+posit (audit 2026-06-13); now reduced to the MIR-UNIFY wiring. Plus
+recopy faithfulness</td>
 </tr>
 <tr>
 <td>A14</td>
