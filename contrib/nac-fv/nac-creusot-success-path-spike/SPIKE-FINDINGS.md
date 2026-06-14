@@ -9,7 +9,8 @@ primitive proves `result == false ==> no mutation` — but **nothing** says an
 succeeded" carried no positive meaning: a `serve` that returned `Applied` while
 doing nothing (or the wrong move) would still satisfy the spec as long as `Σ` held.
 
-**Verdict:** `Proved (3 files) ✔` — no `#[trusted]`.
+**Verdict:** `Proved (5 files) ✔` — no `#[trusted]`. (Extended 2026-06-14 with
+fee-transfer functional correctness + a two-step cumulative composition.)
 
 ## What is proved
 
@@ -26,6 +27,17 @@ doing nothing (or the wrong move) would still satisfy the spec as long as `Σ` h
   `state'[from] + state'[to] == state[from] + state[to]` (the debit/credit are
   equal and opposite) — the functional-correctness route to the local
   conservation the global `Σ` theorem asserts.
+- **`transfer_with_fee` (multi-leg) positive functional spec**: on success,
+  `from` debited by `amt + fee`, `to` credited `amt`, `collector` credited `fee`,
+  every other cell unchanged (the atom-spike's `ledger_transfer_with_fee` proved
+  only `Σ` + no-op-on-fail).
+- **`serve_two` — cumulative success-path content**: a two-step CRAC program
+  (`a→b` then `c→d`, pairwise-distinct accounts) commits only if *both* legs'
+  guards hold (checked upfront, so atomic with no rollback). On `Applied` the
+  final state reflects **both** transitions (composition); on `Reverted` the
+  state is unchanged (atomicity). The first multi-step lift of the
+  `Applied`-carries-the-transition shape. Relies on `transfer`'s new
+  result-iff-guard ensures (`result == funded ∧ no-overflow`).
 
 ## Verify
 
