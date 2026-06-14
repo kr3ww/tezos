@@ -863,6 +863,20 @@ master”</em> and carries no confidence weight. (This rule was adopted
 a stale finding instead of reading the code — the re-read showed master
 is not affected.)</p>
 </blockquote>
+<blockquote>
+<p><strong>What NAC proves — and what it does NOT (audit
+2026-06-14).</strong> NAC proves <strong>safety-under-failure</strong>:
+when a crossing reverts, the journal / value / alias state is restored
+cleanly (the core theorems’ load-bearing postcondition is the
+<em>revert</em> path; the success path is left unconstrained —
+<code>Outcome::Applied =&gt; true</code> at ~11 sites). NAC does
+<strong>not</strong> prove <strong>functional correctness under
+success</strong> — that a <em>successful</em> crossing computes the
+right committed state. That is the Michelson interpreter’s job
+(<code>michelson-fv</code>’s <code>interp ≡ denote</code>), a separate
+campaign. Read a green NAC badge as “fails cleanly / can’t be made to
+half-commit”, not “computes the right answer”.</p>
+</blockquote>
 <div id="status-summary">
 <table>
 <colgroup>
@@ -3567,6 +3581,15 @@ by nature) (user-reachable 5xx paths were reported on older builds —
 battle-test evidence, see § 5), and the all-paths obligation is
 mediation (<a href="#inv-class-review">I-12</a>). The normative
 statement is the target the fixes must reach.</p>
+<p><strong>Honest caveat (audit 2026-06-14):</strong> the spike
+<em>theorem</em> <code>theorem_atom4_no_user_abort</code>
+(<code>Aborted =&gt; false</code>) is <strong>near-vacuous
+in-model</strong> — the model’s <code>kernel_fault</code> path is never
+reachable from <code>serve</code>, so the theorem proves nothing
+<em>positive</em>. The real content of this property is entirely the
+<strong>I-12 review</strong> (no user input reaches a 5xx producer).
+Read “no user-triggerable abort” as <em>exactly as strong as that
+review</em>, not as a machine-checked guarantee.</p>
 <h4 id="nac-j6-withdrawals">NAC-J6 — No reverted-frame withdrawal
 reaches L1</h4>
 <p><span class="badge">Proved ✔</span> 📐</p>
@@ -5550,24 +5573,29 @@ targets (not your sign-off):</strong></p>
 <div id="asm-a18b" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">A18.b</span><span class="nd-asm-pill open">⏳
-open residue</span><span class="nd-asm-pill ground ok"><span class="d"></span>grounding: core machine-checked · wiring
-open</span><a class="nd-asm-prov" href="#row-a18">provenance ↗</a>
+open residue</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: only the EASY half proved · hard half
+(cap-extraction)
+unproved</span><a class="nd-asm-prov" href="#row-a18">provenance ↗</a>
 </div>
 <p class="nd-asm-st">
-The interpreter↔︎executable wiring: the certified <code>CtxTrait</code>
-footprint lemma (the capability core, <strong>proved</strong> in
-<code>michelson-fv</code>) is connected to the shipping
-<code>interpret</code> via MIR-UNIFY.
+Interpreter effect confinement: the contract’s entire durable effect is
+the returned <code>(storage’, ops)</code>. <code>michelson-fv</code> has
+the model core; the real-<code>interpret</code> binding is open
+(MIR-UNIFY).
 </p>
-<div class="nd-asm-row good">
-<span class="nd-asm-k">Holds because</span><span>The hard part is
-already a machine-checked theorem: <code>michelson-fv</code>’s
-effect-confinement spike proves the interpreter’s durable footprint ⊆
-the big-map region for <em>any</em> program over the
-<code>CtxTrait</code> alphabet, and the method classification is
-certified (sole Michelson durable writer = <code>lazy_storage</code>).
-Only the wiring of that lemma to the real <code>interpret</code>
-remains.</span>
+<div class="nd-asm-row warn">
+<span class="nd-asm-k">Holds because</span><span><strong>Audit-corrected
+2026-06-14 — thinner than previously stated.</strong> What
+<code>michelson-fv</code>’s effect-confine spike proves is the
+<strong>easy half</strong>: <em>given</em> a program is a sequence over
+the capability alphabet <code>{Read, LazyWrite{loc&lt;bm}}</code>, its
+footprint stays in the big-map region — <em>near-tautological</em>,
+independent of the interpreter. The <strong>hard, load-bearing half is
+UNPROVED</strong>: that the real <code>interpret</code> actually emits
+only those caps (cap-extraction), plus the <code>CtxTrait</code> method
+classification — both currently <strong>human review</strong>, gated on
+MIR-UNIFY. So this is not “the hard part is done”; it is a footprint
+skeleton + a review.</span>
 </div>
 <div class="nd-asm-row">
 <span class="nd-asm-k">Why it’s here, not yours</span><span>it is
