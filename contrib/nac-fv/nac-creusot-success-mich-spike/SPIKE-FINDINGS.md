@@ -6,7 +6,8 @@ value crossing) proves conservation (`Σ`) + safety (revert restores) but never 
 **positive** effect — that on `Applied` the Michelson destination actually
 received the value. So `Applied` was vacuous on the Michelson side too.
 
-**Verdict:** `Proved (2 files) ✔` — no `#[trusted]`.
+**Verdict:** `Proved (4 files) ✔` — no `#[trusted]`. (Extended 2026-06-14 with the
+reverse crossing `crac_to_evm` and a `round_trip` chain-abstraction theorem.)
 
 ## What is proved
 
@@ -22,6 +23,14 @@ by `amt − dust`, burn `dust`; guarded: funded, no overflow, `dust ≤ amt`):
   touched Michelson cell + `burned` is invariant (value leaving EVM = received by
   Michelson + burned). The local, machinery-free route to ATOM-3's global
   `Σ + burned` conservation.
+- **`crac_to_evm`** — the reverse crossing (Michelson → EVM), mirror of the
+  above: `Applied` carries the exact transfer, `Reverted` atomic. Both crossings
+  carry a **result-iff-guard** ensures (`Applied ⟺ funded ∧ no-overflow`).
+- **`round_trip`** — **chain abstraction**: EVM `acc` → Michelson `m` → EVM `acc`.
+  Under funding preconditions, both legs commit and the EVM account nets to
+  `initial − 2·dust` (two crossing costs), the Michelson account is restored, and
+  `2·dust` is conserved into `burned`. So the realistic round-trip cost is proved
+  to be exactly the two crossings' realized dust — value is not lost.
 
 ## Verify
 
