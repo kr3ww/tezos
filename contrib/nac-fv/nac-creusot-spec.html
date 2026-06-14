@@ -5604,6 +5604,24 @@ witness balance &gt; u64::MAX + a two-leg route, all conservative.
 Tier-A residuals). Next: H3 (the effectful opcodes —
 <code>michelson-fv</code> side). <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [proved]: H3 first opcode + a
+down-payment on A18’s hard half.</strong> <code>michelson-fv</code>’s
+<code>mir-creusot-transfer-effect-spike</code> (<code>Proved (2)</code>)
+proves the canonical effectful opcode <code>TRANSFER_TOKENS</code>
+faithful to the real arm: its effect is on the stack (the produced
+<code>Operation</code> value) + an in-memory counter, and it
+<strong>writes no durable cell</strong> — i.e. <strong>no
+<code>LazyWrite</code></strong>, footprint empty. This is the first
+machine-checked <strong>cap-extraction</strong> (A18’s unproved hard
+half) for a real effectful opcode, and the first of the H3 opcodes.
+Remaining: the durable writer <strong>big_map UPDATE</strong> (the one
+to prove confined to the big-map region) and
+<code>CREATE_CONTRACT</code>; then wiring to the real
+<code>interpret</code> (MIR-UNIFY, Tier A — blocked on the Creusot ICE).
+A18.b stays an open residue, but its hard half now has a first proved
+opcode. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
