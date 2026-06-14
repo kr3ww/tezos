@@ -133,6 +133,12 @@
 //! You can find more examples in
 //! <https://gitlab.com/tezos/tezos/-/tree/master/contrib/mir/examples>
 
+// Link the Creusot logic prelude so this crate is a Creusot verification
+// target (MIR-UNIFY). A no-op without the Creusot toolchain: `creusot-std`'s
+// attributes compile to nothing under plain `rustc`.
+#[cfg(creusot)]
+extern crate creusot_std;
+
 pub mod ast;
 #[cfg(feature = "bls")]
 pub mod bls;

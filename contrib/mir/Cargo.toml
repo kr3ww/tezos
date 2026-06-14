@@ -7,6 +7,7 @@ edition = "2021"
 lalrpop = "0.22.0"
 
 [dependencies]
+creusot-std = "0.12.0-dev"
 lalrpop-util = "0.22.0"
 checked = "0.5"
 thiserror = "1.0"
