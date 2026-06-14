@@ -5585,6 +5585,25 @@ whole block delta, not per-frame). This is <strong>Tier B</strong>
 ICE). Audit holes H2 (U256 ledger) and H3 (effectful opcodes) are the
 next faithful targets. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [proved]: H2 closed — conservation at the
+real wei range (<code>nac-creusot-conservation-wei-spike</code>,
+<code>Proved (4)</code>).</strong> Second faithful target done.
+NAC-ATOM-3 was proved on a <code>u64</code> ledger (cap 1.84×10¹⁹),
+below real <code>U256</code> wei balances — the audit’s witness was a 19
+TEZ = 1.9×10¹⁹ wei account, not even representable in the
+<code>u64</code> slot (proved <em>out of domain</em>). Re-stated
+conservation over <strong><code>u128</code></strong>, which holds the
+entire reachable wei supply (≈1.1×10²⁷ wei) with a &gt;3×10¹¹ margin,
+with the conservation <em>equation</em> over <code>Int</code> (exact, no
+ceiling): <code>transfer</code> + <code>burn</code> + an explicit
+witness balance &gt; u64::MAX + a two-leg route, all conservative.
+<strong>No real ledger state is out of domain now.</strong> Tier B
+(<code>u128</code> carrier covering the domain; literal
+<code>U256</code> via extern_spec + the general ∀-account fold are
+Tier-A residuals). Next: H3 (the effectful opcodes —
+<code>michelson-fv</code> side). <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -6301,6 +6320,22 @@ chain: <code>theorem_atom3_supply_conserved</code> single-unit →
 <code>theorem_atom3_multi_leg</code> fees/dust →
 <code>CracValToMich</code> recursive — the multi-account ledger IS the
 model)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-3</td>
+<td><strong>H2: conservation at the real wei range, not a
+<code>u64</code> ceiling</strong> (the ledger was <code>u64</code> (cap
+1.84×10¹⁹); real balances are <code>U256</code> wei — witness 19 TEZ =
+1.9×10¹⁹ &gt; u64::MAX)</td>
+<td><strong>closed 2026-06-14</strong>
+(<code>nac-creusot-conservation-wei-spike</code>,
+<code>Proved (4)</code>): conservation re-stated over
+<strong><code>u128</code></strong> (holds the entire reachable wei
+supply ≈1.1×10²⁷ with &gt;3×10¹¹ margin), equation over <code>Int</code>
+(exact, no ceiling) — transfer + burn + a witness balance &gt; u64::MAX
++ two-leg. No real ledger state out of domain now. Tier-B
+(<code>u128</code> carrier; literal <code>U256</code> + ∀-account fold =
+Tier-A residual). Audit hole H2</td>
 </tr>
 <tr>
 <td>NAC-CLASS / NAC-ATOM-4</td>
