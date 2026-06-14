@@ -602,12 +602,16 @@
     interpreter's <code>I::Failwith ⇒ Err(FailedWith)</code> (<code>mir/src/interpreter.rs:2367</code>) carries no Creusot
     contract. So A13's interpreter half is a shared posit too — needing a new positive failure-branch theorem
     <b>MIR-FAILWITH-TRIGGERS</b> (next-step #7), sibling to MIR-EFFECT-CONFINE and gated on MIR-UNIFY.
-    <b>Update 2026-06-14 — model core + propagation PROVED</b> (<code>mir-creusot-failwith-spike</code>,
-    <code>Proved (8)</code> ✔): a dispatch whose post-condition positively constrains the failure branch —
-    <code>FAILWITH</code> ⇒ <code>Err(FailedWith(top))</code>, never <code>Ok</code>, and no total opcode fails —
-    <b>plus whole-program propagation</b>: <code>run ≡ denote</code> on both branches, so a reachable
-    <code>FAILWITH</code> necessarily returns <code>Err(FailedWith(v))</code>. Like MIR-EFFECT-CONFINE's capability
-    core, this reduces A13 to a single residual: the MIR-UNIFY executable wiring (restate over the real types).</p>
+    <b>Update 2026-06-14 — model core + propagation + faithful types PROVED</b>
+    (<code>mir-creusot-failwith-spike</code>, <code>Proved (9)</code> ✔): a dispatch whose post-condition positively
+    constrains the failure branch — <code>FAILWITH(ty)</code> ⇒ <code>Err(FailedWith(ty, top))</code>, never
+    <code>Ok</code>, and no total opcode fails — <b>plus whole-program propagation</b> (<code>run ≡ denote</code>
+    on both branches, so a reachable <code>FAILWITH</code> necessarily returns <code>Err(FailedWith(ty, v))</code>).
+    The failure now carries <code>(Ty, value)</code>, <b>faithful to the real
+    <code>InterpretError::FailedWith(Type, TypedValue)</code></b> (<code>interpreter.rs:52</code>) /
+    <code>Instruction::Failwith(Type)</code> (<code>ast.rs:1677</code>) — closing the audit's bespoke-error gap.
+    Honest scope: this is statement fidelity (the failure signature), not dispatch fidelity. A13's single
+    residual is now the executable dispatch over the real crate (MIR-UNIFY).</p>
   </div>
 
   <h3>Done this session</h3>
@@ -629,7 +633,7 @@
     <tr><td>4</td><td><b>Wire the E2E meta-theorems</b> (typing/gas/conservation) into the executable interpreter; close the <code>denote</code> ≡ Mi-Cho-Coq spec link.</td><td>turns model-only exemplars into end-to-end guarantees</td></tr>
     <tr><td>5</td><td><b>Overload breadth</b> (mutez overflow, nat−nat→int widening, the remaining type variants).</td><td>full instruction coverage</td></tr>
     <tr><td>6</td><td><b>Effect confinement (the Tezos X cross-runtime seam) — MIR-EFFECT-CONFINE.</b> <span class="tag t-good">CAPABILITY CORE PROVED</span> (<code>mir-creusot-effectconfine-spike</code>, <code>Proved (6)</code> ✔, 2026-06-13): for any program over the <code>CtxTrait</code> capability alphabet, the interpreter's durable footprint is contained in the big-map region — no other durable location is touched. <code>try_dispatch_enshrined_view</code> verified read-only (no hole). Residual: the per-method classification of <code>CtxTrait</code> is review-grade (A12-class), and wiring to the executable interpreter is #2 (MIR-UNIFY). The structural posit A18 leaned on is now a theorem.</td><td>reduces the Tezos X cross-runtime (NAC) campaign's assumption <b>A18</b> from a wholesale posit to a finite method-classification (review) + this proved bound + MIR-UNIFY wiring</td></tr>
-    <tr><td>7</td><td><b><code>FAILWITH</code> failure semantics (the cross-runtime seam, 2nd half) — MIR-FAILWITH-TRIGGERS.</b> <span class="tag t-good">MODEL CORE + PROPAGATION PROVED</span> (<code>mir-creusot-failwith-spike</code>, <code>Proved (8)</code> ✔, 2026-06-14): a dispatch <code>exec_one(instr) -&gt; Result&lt;(), Failure&gt;</code> whose post-condition <b>positively constrains the failure branch</b> — <code>FAILWITH</code> ⇒ <code>Err(FailedWith(top))</code>, never <code>Ok</code>, and no total opcode fails (the claim the success-gated <code>interp ≡ denote</code> spikes dodge with <code>Err(_) =&gt; true</code>) — <b>plus whole-program propagation</b> (<code>run ≡ denote</code> on both branches: a reachable <code>FAILWITH</code> necessarily returns <code>Err(FailedWith(v))</code>). Mirrors the real <code>I::Failwith ⇒ Err(InterpretError::FailedWith)</code> (<code>interpreter.rs:2367</code>). Single residual: restate over the real types (folds into #2 MIR-UNIFY). Sibling to MIR-EFFECT-CONFINE.</td><td>discharges the NAC campaign's assumption <b>A13</b> (interpreter half) — reduced from a wholesale posit to the MIR-UNIFY wiring</td></tr>
+    <tr><td>7</td><td><b><code>FAILWITH</code> failure semantics (the cross-runtime seam, 2nd half) — MIR-FAILWITH-TRIGGERS.</b> <span class="tag t-good">CORE + PROPAGATION + FAITHFUL TYPES PROVED</span> (<code>mir-creusot-failwith-spike</code>, <code>Proved (9)</code> ✔, 2026-06-14): a dispatch <code>exec_one(instr) -&gt; Result&lt;(), Failure&gt;</code> whose post-condition <b>positively constrains the failure branch</b> — <code>FAILWITH(ty)</code> ⇒ <code>Err(FailedWith(ty, top))</code>, never <code>Ok</code>, and no total opcode fails (the claim the success-gated <code>interp ≡ denote</code> spikes dodge with <code>Err(_) =&gt; true</code>) — <b>plus whole-program propagation</b> (<code>run ≡ denote</code> on both branches: a reachable <code>FAILWITH</code> necessarily returns <code>Err(FailedWith(ty, v))</code>). The failure carries <code>(Ty, value)</code>, <b>faithful to the real <code>InterpretError::FailedWith(Type, TypedValue)</code></b> (<code>interpreter.rs:52</code>) / <code>Instruction::Failwith(Type)</code> (<code>ast.rs:1677</code>) — closes the bespoke-error gap. Single residual: the executable dispatch over the real crate (folds into #2 MIR-UNIFY). Sibling to MIR-EFFECT-CONFINE.</td><td>discharges the NAC campaign's assumption <b>A13</b> (interpreter half) — reduced from a wholesale posit to the MIR-UNIFY wiring</td></tr>
   </table>
 
   <h3>Phase model — where we are</h3>
