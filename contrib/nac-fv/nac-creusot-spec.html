@@ -5562,6 +5562,29 @@ gated on an <strong>upstream Creusot fix</strong>, not Tezos-side work;
 R3 owner updated to <code>michelson-fv</code> + upstream Creusot. No NAC
 proof status changed. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 [proved]: H1 closed — atomicity survives
+a FALLIBLE host (<code>nac-creusot-journal-fallible-spike</code>,
+<code>Proved (2)</code>).</strong> Per the shift to <em>faithful code
+over approximate models</em>, the first Axis-2 audit hole (H1) is
+closed. The prior journal twin modelled host store ops as
+<strong>infallible</strong>; the real <code>revert_frame</code> returns
+<code>Result</code> and propagates
+<code>store_delete</code>/<code>store_move</code> errors, which the revm
+seam <strong>defers and continues</strong> past, aborting the whole
+block at tx end. The new spike recopies that discipline faithfully —
+fallible <code>host_set</code>, deferred-and-continue,
+promote-only-on-success — and proves: <strong>any host failure during
+the block ⟹ the observable durable state equals the pre-block state
+exactly</strong>, no matter how the failed revert and the frames that
+ran after it corrupted the working copy (the block abort discards the
+whole block delta, not per-frame). This is <strong>Tier B</strong>
+(non-erasing recopy of the fallible discipline; cells abstract, the full
+<code>revert_frame</code> body still a one-step write) —
+<strong>not</strong> Tier A (the real binary, blocked by the Creusot
+ICE). Audit holes H2 (U256 ledger) and H3 (effectful opcodes) are the
+next faithful targets. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -6104,6 +6127,21 @@ headline metric counts properties; this counts distance.</p>
 <td>dispatch-loop lift on the real journal (S2-full twin)</td>
 <td><strong>closed 2026-06-12</strong>
 (<code>theorem_atom1_twin_catch_restores</code>)</td>
+</tr>
+<tr>
+<td>NAC-ATOM-1</td>
+<td><strong>H1: atomicity under a FALLIBLE host</strong> (the twin
+modelled host ops infallible; real <code>revert_frame</code> returns
+<code>Result</code> and defers errors)</td>
+<td><strong>closed 2026-06-14</strong>
+(<code>nac-creusot-journal-fallible-spike</code>,
+<code>Proved (2)</code>): with fallible <code>store_*</code>,
+deferred-and-continue, and promote-only-on-success, <strong>any host
+failure ⟹ observable durable state == pre-block exactly</strong> —
+partial-revert + post-error frames discarded by the block abort. Tier-B
+faithful recopy of the fallible/deferred/abort discipline; cells
+abstract, full <code>revert_frame</code> body still one-step. Audit hole
+H1</td>
 </tr>
 <tr>
 <td>NAC-ATOM-1</td>
