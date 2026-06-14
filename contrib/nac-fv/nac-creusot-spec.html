@@ -5503,6 +5503,19 @@ proper)</strong>. A13 card, residue, named table and roadmap R4 (effort:
 small — only dispatch left) updated. No NAC proof status changed.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 (later) [note]: MIR-UNIFY (R3)
+feasibility probed — the shared gate for A18.b + A13 is a toolchain
+blocker.</strong> Both interpreter seams now reduce to the same
+residual: discharge over the real <code>interpret</code> (MIR-UNIFY). A
+probe on <code>michelson-fv</code> found that making the real
+<code>mir</code> crate (11.9k LOC) a Creusot target is gated first on a
+<strong><code>syn</code> version conflict</strong>
+(<code>creusot-std-proc</code> vs <code>mir</code>’s deps), before any
+annotation — so MIR-UNIFY is team-scale infra, not a spike. Roadmap R3
+updated to name the blocker; details on the MIR dashboard (<a href="mir-creusot-spec.html">MIR-UNIFY</a>). No NAC proof status
+changed. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5948,12 +5961,17 @@ for interim coverage</td>
 </tr>
 <tr>
 <td><strong>R3</strong></td>
-<td><a href="#asm-a18b">A18.b</a></td>
-<td><strong>MIR-UNIFY</strong>: wire the proved <code>CtxTrait</code>
-footprint lemma to the real <code>interpret</code></td>
+<td><a href="#asm-a18b">A18.b</a> + <a href="#asm-a13">A13</a></td>
+<td><strong>MIR-UNIFY</strong>: make <code>mir</code> a Creusot target,
+then wire the proved footprint + failwith lemmas to the real
+<code>interpret</code>. <em>Feasibility probe 2026-06-14: gated first on
+a <code>syn</code>/toolchain conflict (<code>creusot-std-proc</code> vs
+<code>mir</code>’s deps), then logic models for the real types, then
+annotating the 9.4k-line <code>interpret</code>.</em></td>
 <td><code>michelson-fv</code></td>
-<td>large</td>
-<td>open residue → <strong>discharged</strong></td>
+<td>large (infra)</td>
+<td>open residues → <strong>discharged</strong> (both seams, one
+gate)</td>
 </tr>
 <tr>
 <td><strong>R4</strong></td>
