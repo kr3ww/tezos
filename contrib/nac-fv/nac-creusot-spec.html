@@ -5480,6 +5480,29 @@ A18.b. Card, residue board, named table and roadmap R4 updated; the MIR
 dashboard records <code>Proved (8)</code>. No NAC proof status changed.
 <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 (later) [proved]: A13 — faithful failure
+types (a MIR-UNIFY down-payment),
+<code>mir-creusot-failwith-spike</code> now
+<code>Proved (9)</code>.</strong> <code>michelson-fv</code> upgraded the
+spike’s failure types to match the real signatures:
+<code>Instruction::Failwith(Ty)</code> /
+<code>Failure::FailedWith(Ty, value)</code>, faithful to
+<code>Instruction::Failwith(Type)</code> (<code>ast.rs:1677</code>) and
+<code>InterpretError::FailedWith(Type, TypedValue)</code>
+(<code>interpreter.rs:52</code>), produced by <code>ty.clone(), x</code>
+(<code>interpreter.rs:2365</code>). The theorem (trigger + propagation)
+now shows the produced failure <strong>preserves both the instruction’s
+type and the popped value</strong> — closing the audit’s “bespoke
+<code>Error::Failed</code>” gap. <strong>Honest scope</strong>: this is
+<em>statement</em> fidelity (the failure signature), not
+<em>dispatch</em> fidelity (still spike-local, not the real
+<code>interpret</code> match) — so A13’s single residual is now
+precisely the <strong>executable dispatch over the real crate (MIR-UNIFY
+proper)</strong>. A13 card, residue, named table and roadmap R4 (effort:
+small — only dispatch left) updated. No NAC proof status changed.
+<em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5559,18 +5582,20 @@ NAC’s side was always machine-checked (the trigger plumbing:
 the <code>failed</code> latch I-16 makes the last-receipt inspection a
 sound trigger). And now the interpreter half has a machine-checked
 <strong>model core</strong>: <code>michelson-fv</code>’s
-<code>mir-creusot-failwith-spike</code> (<code>Proved (8)</code> ✔)
+<code>mir-creusot-failwith-spike</code> (<code>Proved (9)</code> ✔)
 proves a dispatch whose post-condition <em>positively constrains the
-failure branch</em> — <code>FAILWITH</code> ⇒
-<code>Err(FailedWith(top))</code>, never <code>Ok</code> (unlike the
+failure branch</em> — <code>FAILWITH(ty)</code> ⇒
+<code>Err(FailedWith(ty, top))</code>, never <code>Ok</code> (unlike the
 success-gated <code>interp ≡ denote</code> spikes, <code>Err(_) =&gt;
-true</code>) — <strong>and whole-program propagation</strong> (<code>run
-≡ denote</code> on both branches: a reachable <code>FAILWITH</code>
-necessarily returns <code>Err(FailedWith(v))</code>). Mirrors the real
-<code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>). <strong>Single
-remaining</strong>: the executable wiring over the real types — same
-MIR-UNIFY gate as A18.b.</span>
+true</code>) — <strong>plus whole-program propagation</strong>
+(<code>run ≡ denote</code>: a reachable <code>FAILWITH</code>
+necessarily returns <code>Err(FailedWith(ty, v))</code>) — with the
+failure carrying <code>(Ty, value)</code> <strong>faithful to the real
+<code>FailedWith(Type, TypedValue)</code></strong>
+(<code>interpreter.rs:52</code>) / <code>Failwith(Type)</code>
+(<code>ast.rs:1677</code>). <strong>Single remaining</strong>: the
+executable dispatch over the real crate — same MIR-UNIFY gate as A18.b
+(statement fidelity closed; dispatch fidelity is MIR-UNIFY).</span>
 </div>
 <div class="nd-asm-row">
 <span class="nd-asm-k">Why it’s here, not yours</span><span>NAC has no
@@ -5933,15 +5958,16 @@ footprint lemma to the real <code>interpret</code></td>
 <tr>
 <td><strong>R4</strong></td>
 <td><a href="#asm-a13">A13</a></td>
-<td><strong>MIR-FAILWITH-TRIGGERS</strong> model core <strong>+
-propagation DONE 2026-06-14</strong> (<code>failwith-spike</code>,
-<code>Proved (8)</code>: <code>FAILWITH</code> ⇒ <code>Err</code> never
-<code>Ok</code>, and <code>run ≡ denote</code> so a reachable
-<code>FAILWITH</code> propagates); single remaining = restate over real
-types (folds into R3 MIR-UNIFY)</td>
+<td><strong>MIR-FAILWITH-TRIGGERS</strong> core <strong>+ propagation +
+faithful types DONE 2026-06-14</strong> (<code>failwith-spike</code>,
+<code>Proved (9)</code>: <code>FAILWITH(ty)</code> ⇒
+<code>Err(FailedWith(ty, top))</code> never <code>Ok</code>,
+<code>run ≡ denote</code> propagation, failure faithful to the real
+<code>FailedWith(Type, value)</code>); single remaining = dispatch over
+the real crate (folds into R3 MIR-UNIFY)</td>
 <td><code>michelson-fv</code></td>
-<td>small (only wiring left)</td>
-<td>shared posit → <strong>model proved</strong>, wiring left</td>
+<td>small (only dispatch wiring left)</td>
+<td>shared posit → <strong>model proved</strong>, dispatch left</td>
 </tr>
 <tr>
 <td><strong>R5</strong></td>
@@ -6143,17 +6169,16 @@ the trigger/shape, a NAC-side model result)</td>
 <td>A13: <strong>interpreter half</strong> — a <code>FAILWITH</code>
 actually <em>produces</em> the failure signal (real-interpreter
 denotation)</td>
-<td><strong>model core + propagation closed 2026-06-14</strong>
-(<code>michelson-fv</code> <code>mir-creusot-failwith-spike</code>,
-<code>Proved (8)</code> — the dispatch positively constrains the failure
-branch: <code>FAILWITH</code> ⇒ <code>Err(FailedWith(top))</code>, never
-<code>Ok</code>; and <code>run ≡ denote</code> so a reachable
-<code>FAILWITH</code> propagates to <code>Err</code>);
-<strong>executable level still open</strong> — owner
-<code>michelson-fv</code>: restate over the real
-<code>Instruction</code>/<code>InterpretError</code>
-(<code>MIR-UNIFY</code> wiring). Was a shared posit (audit 2026-06-13);
-now reduced like A18 to the MIR-UNIFY wiring only</td>
+<td><strong>core + propagation + faithful types closed
+2026-06-14</strong> (<code>michelson-fv</code>
+<code>mir-creusot-failwith-spike</code>, <code>Proved (9)</code> —
+<code>FAILWITH(ty)</code> ⇒ <code>Err(FailedWith(ty, top))</code>, never
+<code>Ok</code>; <code>run ≡ denote</code> propagation; failure carries
+<code>(Ty, value)</code> faithful to the real
+<code>FailedWith(Type, TypedValue)</code>); <strong>executable dispatch
+still open</strong> — owner <code>michelson-fv</code>: restate over the
+real crate (<code>MIR-UNIFY</code>). Was a shared posit (audit
+2026-06-13); now reduced like A18 to the MIR-UNIFY dispatch only</td>
 </tr>
 <tr>
 <td>NAC-ATOM-3</td>
@@ -6653,23 +6678,25 @@ revert-path receipts have exactly the RFC Example 4 shape.
 executable wiring open.</strong> That a MIR <code>FAILWITH</code>
 actually <em>produces</em> the failure signal is interpreter semantics
 NAC can’t state; it is <strong><code>michelson-fv</code>’s</strong> (the
-obligation <code>MIR-FAILWITH-TRIGGERS</code>). Its <strong>model core +
-propagation are now machine-checked</strong>:
-<code>mir-creusot-failwith-spike</code> (<code>Proved (8)</code>) proves
+obligation <code>MIR-FAILWITH-TRIGGERS</code>). Its <strong>core +
+propagation + faithful types are now machine-checked</strong>:
+<code>mir-creusot-failwith-spike</code> (<code>Proved (9)</code>) proves
 a dispatch whose post-condition positively constrains the failure branch
-— <code>FAILWITH</code> ⇒ <code>Err(FailedWith(top))</code>, never
-<code>Ok</code> (unlike the success-gated <code>interp ≡ denote</code>
-spikes, <code>Err(_) =&gt; true</code>) — and whole-program propagation
-(<code>run ≡ denote</code> on both branches: a reachable
+— <code>FAILWITH(ty)</code> ⇒ <code>Err(FailedWith(ty, top))</code>,
+never <code>Ok</code> (unlike the success-gated
+<code>interp ≡ denote</code> spikes, <code>Err(_) =&gt; true</code>) —
+whole-program propagation (<code>run ≡ denote</code>: a reachable
 <code>FAILWITH</code> necessarily returns
-<code>Err(FailedWith(v))</code>), mirroring the real
-<code>Failwith → Err(FailedWith)</code>
-(<code>mir/src/interpreter.rs:2367</code>). <strong>Single
-remaining</strong>: restate over the real
-<code>Instruction</code>/<code>InterpretError</code> (MIR-UNIFY wiring,
-like A18.b). NAC’s own mirloop spike had closed only the
-<em>trigger-on-stack-shape</em>. Was a shared posit (audit 2026-06-13);
-now reduced to the MIR-UNIFY wiring only. Plus recopy faithfulness</td>
+<code>Err(FailedWith(ty, v))</code>), and the failure now carries
+<code>(Ty, value)</code> <strong>faithful to the real
+<code>FailedWith(Type, TypedValue)</code></strong>
+(<code>interpreter.rs:52</code>) / <code>Failwith(Type)</code>
+(<code>ast.rs:1677</code>). <strong>Single remaining</strong>: the
+executable dispatch over the real crate (MIR-UNIFY, like A18.b) —
+statement fidelity closed, dispatch fidelity remaining. NAC’s own
+mirloop spike had closed only the <em>trigger-on-stack-shape</em>. Was a
+shared posit (audit 2026-06-13); now reduced to the MIR-UNIFY dispatch
+only. Plus recopy faithfulness</td>
 </tr>
 <tr>
 <td>A14</td>
