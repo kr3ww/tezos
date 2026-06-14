@@ -279,6 +279,11 @@ pub fn ledger_transfer_with_fee(
 #[ensures(sum((^led).state@) + result@ == sum((*led).state@))]
 #[ensures(result@ <= amt@)]
 #[ensures(result == 0u64 ==> (^led).state@ == (*led).state@)]
+// Functional effect on burn (the body already establishes the set-structure):
+// the `from` cell is debited by exactly the burned amount, all else unchanged.
+#[ensures(result@ > 0 ==> (^led).state@[from@]@ == (*led).state@[from@]@ - result@)]
+#[ensures(result@ > 0 ==> forall<i: Int> 0 <= i && i < (*led).state@.len()
+          && i != from@ ==> (^led).state@[i] == (*led).state@[i])]
 pub fn ledger_burn(led: &mut EvmJournalModel, from: usize, amt: u64) -> u64 {
     let a = led.state[from];
     if amt == 0 || a < amt {
