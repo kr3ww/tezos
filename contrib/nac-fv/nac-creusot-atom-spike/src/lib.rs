@@ -279,6 +279,8 @@ pub fn ledger_transfer_with_fee(
 #[ensures(sum((^led).state@) + result@ == sum((*led).state@))]
 #[ensures(result@ <= amt@)]
 #[ensures(result == 0u64 ==> (^led).state@ == (*led).state@)]
+// result is fully determined by the funding guard (burns `amt` iff funded):
+#[ensures(result@ == (if amt@ > 0 && (*led).state@[from@]@ >= amt@ { amt@ } else { 0 }))]
 // Functional effect on burn (the body already establishes the set-structure):
 // the `from` cell is debited by exactly the burned amount, all else unchanged.
 #[ensures(result@ > 0 ==> (^led).state@[from@]@ == (*led).state@[from@]@ - result@)]
@@ -558,6 +560,13 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 /// Frame discipline as ensures: every pre-existing checkpoint of BOTH
 /// journals is live and untouched, stack depths restored (I-6 by
 /// construction).
+///
+/// Path A functional clauses (`Done`, single journaled crossing) use this:
+#[logic(open)]
+pub fn pdone(p: Prog) -> bool {
+    pearlite! { match p { Prog::Done => true, _ => false } }
+}
+
 #[check(terminates)]
 #[variant(fuel@)]
 #[ensures((^w).evm.stack@.len() == (*w).evm.stack@.len())]
@@ -598,6 +607,34 @@ pub fn migrate_pending(r: &mut MichReceipts, mark: usize) {
 #[ensures((^w).burned@ >= (*w).burned@)]
 #[ensures(sum((^w).ledger.state@) + (^w).burned@
           == sum((*w).ledger.state@) + (*w).burned@)]
+// Path A — functional-success on the LITERAL serve (start: the trivial program).
+// `Done` commits with no ledger effect (the identity fold).
+#[ensures(match p {
+    Prog::Done => (^w).ledger.state@ == (*w).ledger.state@
+        && (^w).burned == (*w).burned
+        && (fuel@ > 0 ==> (match result { Outcome::Applied => true, _ => false })),
+    _ => true,
+})]
+// Path A — functional-success on the LITERAL serve, for a single JOURNALED
+// crossing with a ledger-neutral (`Done`) body + continuation and no `catch`
+// (so `Applied ⟺ the crossing committed). On `Applied` the crossing is realized
+// exactly: source `−amt`, dest `+(amt−dust)`, all else unchanged, `burned += dust`.
+// (`catch == false` excludes the catch-after-revert path, where `Applied` could
+// hold with the ledger reverted.)
+#[ensures(match p {
+    Prog::CracValToMich(from, to, amt, dust, body, catch, k) =>
+        (pdone(**body) && pdone(**k) && *catch == false
+         && from@ < (*w).ledger.state@.len() && to@ < (*w).ledger.state@.len()
+         && from@ != to@ && dust@ <= amt@ && fuel@ > 1
+         && (match result { Outcome::Applied => true, _ => false }))
+        ==> ((^w).ledger.state@[from@]@ == (*w).ledger.state@[from@]@ - amt@
+             && (^w).ledger.state@[to@]@ == (*w).ledger.state@[to@]@ + amt@ - dust@
+             && (^w).burned@ == (*w).burned@ + dust@
+             && (forall<i: Int> 0 <= i && i < (*w).ledger.state@.len()
+                 && i != from@ && i != to@
+                 ==> (^w).ledger.state@[i] == (*w).ledger.state@[i])),
+    _ => true,
+})]
 pub fn serve(w: &mut World, p: &Prog, fuel: u64) -> Outcome {
     if fuel == 0 {
         return Outcome::Reverted; // budget-refused: catchable (NAC-DEPTH-like)
