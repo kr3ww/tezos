@@ -30,13 +30,27 @@ pub enum Outcome {
     Reverted,
 }
 
-/// The value fragment of `serve`'s `Prog`.
+/// `serve`'s `Prog` — now the **full** constructor set (the non-value ones write
+/// to evm/mich/receipt state, projected out here, so they are identity on
+/// `(ledger, burned)`).
 pub enum Prog {
     Done,
     Fail,
     Transfer(usize, usize, u64, Box<Prog>),
-    /// `CracValToMich(from, to, amt, dust, body, catch, k)`.
+    /// `CracValToMich(from, to, amt, dust, body, catch, k)` — value crossing.
     Crossing(usize, usize, u64, u64, Box<Prog>, bool, Box<Prog>),
+    // --- constructors that don't touch (ledger, burned): identity arms ---
+    /// `WriteEvm(x, k)` — writes EVM state (projected out): ledger-identity.
+    WriteEvm(u64, Box<Prog>),
+    /// `WriteMich(x, k)` — writes Michelson state (projected out): ledger-identity.
+    WriteMich(u64, Box<Prog>),
+    /// `EmitMich(x, k)` — emits a receipt (projected out): ledger-identity.
+    EmitMich(u64, Box<Prog>),
+    /// `FailMich(t)` — records a FAILED receipt and reverts: ledger-identity + Reverted.
+    FailMich(u64),
+    /// `CracToMich(body, catch, k)` — a journaled body-frame with **no value legs**
+    /// (commit keeps the body's ledger effect; revert restores).
+    CracToMich(Box<Prog>, bool, Box<Prog>),
 }
 
 #[logic(open)]
@@ -114,6 +128,20 @@ pub fn denote(s: Seq<Int>, b: Int, p: Prog, fuel: Int) -> (Seq<Int>, Int, bool) 
                             if catch { denote(s, b, *k, fuel - 1) } else { (s, b, false) }
                         }
                     },
+                // ledger-identity constructors: recurse, (ledger, burned) unchanged
+                Prog::WriteEvm(_, k) => denote(s, b, *k, fuel - 1),
+                Prog::WriteMich(_, k) => denote(s, b, *k, fuel - 1),
+                Prog::EmitMich(_, k) => denote(s, b, *k, fuel - 1),
+                Prog::FailMich(_) => (s, b, false),
+                Prog::CracToMich(body, catch, k) => {
+                    // journaled body-frame, no value legs: commit keeps body state, revert restores
+                    let (s2, b2, ba) = denote(s, b, *body, fuel - 1);
+                    if ba {
+                        denote(s2, b2, *k, fuel - 1)
+                    } else {
+                        if catch { denote(s, b, *k, fuel - 1) } else { (s, b, false) }
+                    }
+                },
             }
         }
     }
@@ -240,6 +268,26 @@ pub fn serve(w: &mut W, p: &Prog, fuel: u64) -> Outcome {
                 }
                 Outcome::Reverted => {
                     w.ledger = copy(&snap); // body failed: whole frame reverts
+                    w.burned = b0;
+                    proof_assert! { int_view(w.ledger@).ext_eq(*pre_iv) };
+                    if *catch { serve(w, k, fuel - 1) } else { Outcome::Reverted }
+                }
+            }
+        }
+        // ledger-identity constructors (the write payloads affect projected-out state)
+        Prog::WriteEvm(_, k) => serve(w, k, fuel - 1),
+        Prog::WriteMich(_, k) => serve(w, k, fuel - 1),
+        Prog::EmitMich(_, k) => serve(w, k, fuel - 1),
+        Prog::FailMich(_) => Outcome::Reverted,
+        Prog::CracToMich(body, catch, k) => {
+            let pre_iv = snapshot! { int_view(w.ledger@) };
+            let snap = copy(&w.ledger); // checkpoint
+            let b0 = w.burned;
+            let r = serve(w, body, fuel - 1);
+            match r {
+                Outcome::Applied => serve(w, k, fuel - 1), // commit: keep body's ledger effect
+                Outcome::Reverted => {
+                    w.ledger = copy(&snap);
                     w.burned = b0;
                     proof_assert! { int_view(w.ledger@).ext_eq(*pre_iv) };
                     if *catch { serve(w, k, fuel - 1) } else { Outcome::Reverted }
