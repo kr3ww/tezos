@@ -189,6 +189,15 @@ pub fn lemma_sum_set(s: Seq<u64>, i: Int, v: u64) {
 #[ensures((^led).state@.len() == (*led).state@.len())]
 #[ensures(sum((^led).state@) == sum((*led).state@))]
 #[ensures(result == false ==> (^led).state@ == (*led).state@)]
+// Success-path FUNCTIONAL correctness, on the SAME journaled model as the safety
+// + conservation theorems (the body already establishes the set-structure via the
+// `ext_eq` asserts; this just exposes it in the contract): on success the transfer
+// moves EXACTLY the intended balance — `from` debited, `to` credited, all else
+// unchanged. So `Outcome::Applied` is no longer merely Σ-conserving here.
+#[ensures(result ==> (^led).state@[from@]@ == (*led).state@[from@]@ - amt@)]
+#[ensures(result ==> (^led).state@[to@]@ == (*led).state@[to@]@ + amt@)]
+#[ensures(result ==> forall<i: Int> 0 <= i && i < (*led).state@.len()
+          && i != from@ && i != to@ ==> (^led).state@[i] == (*led).state@[i])]
 pub fn ledger_transfer(led: &mut EvmJournalModel, from: usize, to: usize, amt: u64) -> bool {
     let a = led.state[from];
     let b = led.state[to];
@@ -218,6 +227,14 @@ pub fn ledger_transfer(led: &mut EvmJournalModel, from: usize, to: usize, amt: u
 #[ensures((^led).state@.len() == (*led).state@.len())]
 #[ensures(sum((^led).state@) == sum((*led).state@))]
 #[ensures(result == false ==> (^led).state@ == (*led).state@)]
+// Success-path FUNCTIONAL correctness (same model as Σ/safety): on success the
+// 3-way redistribution is EXACT — `from` pays `amt + fee`, `to` gets `amt`,
+// `collector` gets `fee`, every other cell unchanged.
+#[ensures(result ==> (^led).state@[from@]@ == (*led).state@[from@]@ - amt@ - fee@)]
+#[ensures(result ==> (^led).state@[to@]@ == (*led).state@[to@]@ + amt@)]
+#[ensures(result ==> (^led).state@[collector@]@ == (*led).state@[collector@]@ + fee@)]
+#[ensures(result ==> forall<i: Int> 0 <= i && i < (*led).state@.len()
+          && i != from@ && i != to@ && i != collector@ ==> (^led).state@[i] == (*led).state@[i])]
 pub fn ledger_transfer_with_fee(
     led: &mut EvmJournalModel,
     from: usize,
