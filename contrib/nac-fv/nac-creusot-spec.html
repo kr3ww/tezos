@@ -5516,6 +5516,21 @@ annotation — so MIR-UNIFY is team-scale infra, not a spike. Roadmap R3
 updated to name the blocker; details on the MIR dashboard (<a href="mir-creusot-spec.html">MIR-UNIFY</a>). No NAC proof status
 changed. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
 </blockquote>
+<blockquote>
+<p><strong>Status — 2026-06-14 (later) [note]: MIR-UNIFY (R3) —
+<code>syn</code> blocker cleared; the real wall is an upstream Creusot
+ICE.</strong> Pushed the probe further (authorised dep changes on the
+<code>michelson-fv</code> branch, WIP <code>CREUSOT-ENABLEMENT</code> —
+<strong>no kernel behaviour changed</strong>, all inert without the
+Creusot toolchain): <code>syn</code> bumped + <code>creusot_std</code>
+linked, so <code>cargo creusot</code> now reaches <code>mir</code> and
+panics <em>inside Creusot</em> (<code>resolution.rs:159</code>,
+<code>Clone</code> for <code>(Type, Type)</code>) — a Creusot tooling
+limitation, <strong>not a <code>mir</code> bug</strong>. So R3 is now
+gated on an <strong>upstream Creusot fix</strong>, not Tezos-side work;
+R3 owner updated to <code>michelson-fv</code> + upstream Creusot. No NAC
+proof status changed. <em>Current truth: the <a href="#proof-status-at-a-glance">dashboard</a>.</em></p>
+</blockquote>
 <h2 id="assumptions-trust-base">7. Assumptions / trust base</h2>
 <h3 id="trust-ceiling">The trust boundary — what the proofs rest on, and
 what awaits your sign-off</h3>
@@ -5964,11 +5979,14 @@ for interim coverage</td>
 <td><a href="#asm-a18b">A18.b</a> + <a href="#asm-a13">A13</a></td>
 <td><strong>MIR-UNIFY</strong>: make <code>mir</code> a Creusot target,
 then wire the proved footprint + failwith lemmas to the real
-<code>interpret</code>. <em>Feasibility probe 2026-06-14: gated first on
-a <code>syn</code>/toolchain conflict (<code>creusot-std-proc</code> vs
-<code>mir</code>’s deps), then logic models for the real types, then
-annotating the 9.4k-line <code>interpret</code>.</em></td>
-<td><code>michelson-fv</code></td>
+<code>interpret</code>. <em>Probe 2026-06-14: the
+<code>syn</code>/linkage blockers are <strong>fixed</strong> (branch
+<code>CREUSOT-ENABLEMENT</code>, inert groundwork); the next wall is an
+<strong>upstream Creusot ICE</strong> (<code>resolution.rs</code> can’t
+handle <code>Clone</code> for <code>(Type, Type)</code>) — needs a
+Creusot tooling fix, then logic models, then annotating the 9.4k-line
+<code>interpret</code>.</em></td>
+<td><code>michelson-fv</code> + <strong>upstream Creusot</strong></td>
 <td>large (infra)</td>
 <td>open residues → <strong>discharged</strong> (both seams, one
 gate)</td>
