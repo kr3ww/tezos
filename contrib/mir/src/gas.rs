@@ -343,6 +343,7 @@ pub mod interpret_cost {
     use tezos_crypto_rs::public_key::PublicKey;
     use tezos_crypto_rs::CryptoError;
     use thiserror::Error;
+    use crate::gas::unparsing_cost::NODE;
 
     use super::{AsGasCost, BigIntByteSize, CompareError, CostOverflow, OutOfGas};
     use crate::ast::{Micheline, Or, Ticket, TypedValue};
@@ -469,7 +470,7 @@ pub mod interpret_cost {
     pub const TICKET: u32 = 3580;
     pub const READ_TICKET: u32 = 3935;
     pub const BALANCE: u32 = 60;
-    pub const CONTRACT: u32 = 115;
+    pub const CONTRACT: u32 = 20230;
     pub const LEVEL: u32 = 85;
     pub const MIN_BLOCK_TIME: u32 = 60;
     pub const SELF_ADDRESS: u32 = 70;
@@ -623,9 +624,9 @@ pub mod interpret_cost {
     }
 
     pub fn dig(n: u16) -> Result<u32, CostOverflow> {
-        // `cost_N_IDig`, re-benchmarked on the MIR interpreter: 10 + ~0.227*n.
+        // `cost_N_IDig`, re-benchmarked on the MIR interpreter: 30 + ~0.1875*n.
         let n = Checked::from(n as u32);
-        ((n >> 3) + (n >> 4) + (n >> 5) + (n >> 7) + 10).as_gas_cost()
+        ((n >> 3) + (n >> 4) + 30).as_gas_cost()
     }
 
     pub fn dug(n: u16) -> Result<u32, CostOverflow> {
@@ -701,7 +702,7 @@ pub mod interpret_cost {
     // corresponds to cost_N_IXor_bytes in the Tezos protocol
     pub fn xor_bytes(b1: &[u8], b2: &[u8]) -> Result<u32, CostOverflow> {
         let w = Checked::from(Ord::max(b1.len(), b2.len()));
-        (w + (w >> 1) + (w >> 3) + 60).as_gas_cost()
+        (w + (w >> 4) + (w >> 6) + 10).as_gas_cost()
     }
 
     // corresponds to cost_N_INot_int in the Tezos protocol
@@ -785,7 +786,7 @@ pub mod interpret_cost {
             + (size_1 >> 2)
             + (size_1 >> 3)
             + (size_1 >> 7)
-            + 70)
+            + 140)
             .as_gas_cost()
     }
 
@@ -808,7 +809,7 @@ pub mod interpret_cost {
             + (size_1 >> 4)
             + (size_1 >> 5)
             + (size_1 >> 7)
-            + 70)
+            + 140)
             .as_gas_cost()
     }
 
@@ -1095,9 +1096,8 @@ pub mod interpret_cost {
 
     fn micheline_encoding_by_size(size: MichelineSize) -> Result<u32, CostOverflow> {
         // The per-node cost corresponds to the benchmarked
-        // N_IPack_micheline_nodes parameter; the per-byte components are not
-        // in the re-benchmarked set.
-        (size.nodes_num * 125 + size.zariths * 25 + size.str_byte * 10).as_gas_cost()
+        // N_IPack_micheline_nodes parameter.
+        (size.nodes_num * NODE as u64 + size.zariths * 65 + size.str_byte * 10).as_gas_cost()
     }
 
     /// Iterative tree fold over `Micheline` so the size accounting (and
@@ -1150,12 +1150,12 @@ pub mod interpret_cost {
     pub fn check_signature(k: &PublicKey, msg: &[u8]) -> Result<u32, CryptoError> {
         let len = msg.len().min(u32::MAX as usize) as u32;
         let cost = match k {
-            PublicKey::Ed25519(..) => 48_395_u32
+            PublicKey::Ed25519(..) => 110_000_u32
                 .saturating_add(len >> 4)
                 .saturating_add(len >> 5)
                 .saturating_add(len),
             PublicKey::Secp256k1(..) => 183_265_u32.saturating_add(len >> 3).saturating_add(len),
-            PublicKey::P256(..) => 487_855_u32.saturating_add(len >> 3).saturating_add(len),
+            PublicKey::P256(..) => 1_640_000_u32.saturating_add(len >> 3).saturating_add(len),
             #[cfg(feature = "bls")]
             PublicKey::Bls(..) => 1_570_000_u32.saturating_add(len.saturating_mul(35)),
             #[cfg(not(feature = "bls"))]
@@ -1187,10 +1187,12 @@ pub mod interpret_cost {
         ((size >> 4) + (size >> 5) + size + 245).as_gas_cost()
     }
 
-    // corresponds to cost_N_IKeccak in the Tezos protocol
+    // Like SHA3, KECCAK-256 absorbs the message in 136-byte blocks (Keccak rate)
+    // , so the runtime is a step function of the number of absorb blocks rather
+    // than affine in bytes. See `sha3` for the full rationale.
     pub fn keccak(msg: &[u8]) -> Result<u32, CostOverflow> {
-        let size = Checked::from(msg.len());
-        ((size >> 1) + (size >> 2) + (size >> 3) + (size >> 4) + (size * 2) + 550).as_gas_cost()
+        let blocks = Checked::from(msg.len() / 136 + 1);
+        (45 + blocks * 1165).as_gas_cost()
     }
 
     // corresponds to cost_N_ISha256 in the Tezos protocol
@@ -1199,10 +1201,13 @@ pub mod interpret_cost {
         ((size >> 1) + (size >> 2) + (size >> 4) + (size * 3) + 350).as_gas_cost()
     }
 
-    // corresponds to cost_N_ISha3 in the Tezos protocol
+    // SHA3-256 absorbs the message in fixed-size blocks (Keccak rate = 136
+    // bytes), so the runtime is a step function of the number of absorb blocks,
+    // not affine in the byte length: a 16-byte and a 128-byte input both take
+    // one block (same time), while a 512-byte input takes four.
     pub fn sha3(msg: &[u8]) -> Result<u32, CostOverflow> {
-        let size = Checked::from(msg.len());
-        ((size >> 1) + (size >> 2) + (size >> 3) + (size >> 4) + (size * 2) + 545).as_gas_cost()
+        let blocks = Checked::from(msg.len() / 136 + 1);
+        (45 + blocks * 1165).as_gas_cost()
     }
 
     // corresponds to cost_N_ISha512 in the Tezos protocol
@@ -1235,10 +1240,10 @@ pub mod interpret_cost {
         (50 + (size >> 4) + (size >> 6) + (size >> 8) + (size >> 9)).as_gas_cost()
     }
 
-    // corresponds to cost_N_IInt_bytes in the Tezos protocol
+    // Re-benchmarked on the MIR interpreter.
     pub fn int_bytes(size: usize) -> Result<u32, CostOverflow> {
         let size = Checked::from(size);
-        ((size >> 1) + (size >> 2) + (size >> 5) + (size >> 6) + 50).as_gas_cost()
+        (size + (size >> 2) + (size >> 3) + (size >> 5) + 40).as_gas_cost()
     }
 
     // corresponds to cost_N_INat_bytes in the Tezos protocol
@@ -1259,11 +1264,13 @@ pub mod interpret_cost {
         ((size >> 2) + (size >> 3) + (size >> 4) + size + 90).as_gas_cost()
     }
 
-    // corresponds to cost_N_IUnpack in the Tezos protocol. The model is
-    // flat: the per-byte work is carried by the carbonated Micheline decode
-    // and typecheck that UNPACK also charges.
-    pub fn unpack(_bytes: &[u8]) -> Result<u32, CostOverflow> {
-        Ok(140)
+    // corresponds to cost_N_IUnpack in the Tezos protocol. Affine in the
+    // packed byte size: the carbonated Micheline decode and typecheck that
+    // UNPACK also charges undercount the actual decode+typecheck runtime on
+    // the Tezos X kernel, so gas parameters are adjusted accordingly.
+    pub fn unpack(bytes: &[u8]) -> Result<u32, CostOverflow> {
+        let size = Checked::from(bytes.len());
+        (1740 + size * 248).as_gas_cost()
     }
 
     pub fn pair_n(size: usize) -> Result<u32, CostOverflow> {
@@ -1301,26 +1308,26 @@ pub mod unparsing_cost {
     use crate::ast::annotations::Annotation;
     use checked::Checked;
 
-    /// Cost for allocating a Micheline node: 125 mg (the benchmarked
-    /// N_IPack_micheline_nodes parameter).
-    pub const NODE: u32 = 125;
+    /// Cost for allocating a Micheline node: the benchmarked
+    /// N_IPack_micheline_nodes parameter. Re-benchmarked on the MIR interpreter.
+    pub const NODE: u32 = 325;
 
-    /// Cost for allocating a Micheline Int node: 125 mg + 25 mg/byte.
+    /// Cost for allocating a Micheline Int node: 325 mg + 65 mg/byte
     pub fn int(i: &BigInt) -> Result<u32, CostOverflow> {
         let size = Checked::from(i.byte_size());
-        (125 + size * 25).as_gas_cost()
+        (size * 65 + NODE as u64).as_gas_cost()
     }
 
-    /// Cost for allocating a Micheline String node: 125 mg + 10 mg/byte
+    /// Cost for allocating a Micheline String node: 325 mg + 10 mg/byte
     pub fn string(string: &str) -> Result<u32, CostOverflow> {
-        let size = Checked::from(string.len());
-        (125 + size * 10).as_gas_cost()
+        let size = Checked::from(string.len() as u64);
+        (size * 10 + NODE as u64).as_gas_cost()
     }
 
-    /// Cost for allocating a Micheline Bytes node: 125 mg + 10 mg/byte
+    /// Cost for allocating a Micheline Bytes node: 325 mg + 10 mg/byte
     pub fn bytes(bytes: &[u8]) -> Result<u32, CostOverflow> {
-        let size = Checked::from(bytes.len());
-        (125 + size * 10).as_gas_cost()
+        let size = Checked::from(bytes.len() as u64);
+        (size * 10 + NODE as u64).as_gas_cost()
     }
 
     /// Cost for allocating a Micheline annotation: 10 mg/byte. No
