@@ -392,7 +392,6 @@ impl Stack {
     fn pop(&mut self) -> Value { self.0.pop().unwrap() }
 }
 
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c {
@@ -400,7 +399,6 @@ fn clone_code(c: &Code) -> Code {
         Code::Op(i, k) => Code::Op(clone_instr(i), Box::new(clone_code(k))),
     }
 }
-#[trusted]
 #[ensures(result == *i)]
 fn clone_instr(i: &Instr) -> Instr {
     match i {
@@ -408,7 +406,6 @@ fn clone_instr(i: &Instr) -> Instr {
         Instr::Map(b) => Instr::Map(Box::new(clone_code(b))),
     }
 }
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {
@@ -417,7 +414,6 @@ fn clone_value(v: &Value) -> Value {
         Value::LstV(l) => Value::LstV(clone_lst(l)),
     }
 }
-#[trusted]
 #[ensures(result == *l)]
 fn clone_lst(l: &Lst) -> Lst {
     match l { Lst::Nil => Lst::Nil, Lst::Cons(h, t) => Lst::Cons(*h, Box::new(clone_lst(t))) }

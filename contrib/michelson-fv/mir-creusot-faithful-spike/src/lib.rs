@@ -159,7 +159,6 @@ impl Stack {
 }
 
 /// Model-preserving deep clone (real `.clone()` is cheap on `Rc`; here a `Box` copy).
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &TypedValue) -> TypedValue {
     match v {

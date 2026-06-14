@@ -281,7 +281,6 @@ pub fn interpret(fuel: usize, code: &Code, stack: &mut Stack) -> Result<(), Erro
     run(fuel, &mut frames, stack)
 }
 
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c {
@@ -289,7 +288,6 @@ fn clone_code(c: &Code) -> Code {
         Code::Op(i, k) => Code::Op(clone_instr(i), Box::new(clone_code(k))),
     }
 }
-#[trusted]
 #[ensures(result == *i)]
 fn clone_instr(i: &Instr) -> Instr {
     match i {

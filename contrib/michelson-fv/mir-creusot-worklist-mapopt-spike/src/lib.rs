@@ -277,17 +277,14 @@ impl Stack {
     fn pop(&mut self) -> Value { self.0.pop().unwrap() }
 }
 
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c { Code::Halt => Code::Halt, Code::Op(i, k) => Code::Op(clone_instr(i), Box::new(clone_code(k))) }
 }
-#[trusted]
 #[ensures(result == *i)]
 fn clone_instr(i: &Instr) -> Instr {
     match i { Instr::Push(v) => Instr::Push(clone_value(v)), Instr::MapOpt(b) => Instr::MapOpt(Box::new(clone_code(b))) }
 }
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {

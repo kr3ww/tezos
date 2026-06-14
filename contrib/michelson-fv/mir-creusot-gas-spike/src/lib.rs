@@ -108,7 +108,6 @@ impl Stack {
     fn len(&self) -> usize { self.0.len() }
 }
 
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v { Value::Int(n) => Value::Int(*n), Value::Bool(b) => Value::Bool(*b) }

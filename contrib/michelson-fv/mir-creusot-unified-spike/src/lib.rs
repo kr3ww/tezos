@@ -296,7 +296,6 @@ impl Stack {
     }
 }
 
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {

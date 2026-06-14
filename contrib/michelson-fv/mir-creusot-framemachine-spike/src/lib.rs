@@ -108,7 +108,6 @@ impl Stack {
     fn len(&self) -> usize { self.0.len() }
 }
 
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c {
@@ -116,7 +115,6 @@ fn clone_code(c: &Code) -> Code {
         Code::Op(i, k) => Code::Op(clone_instr(i), Box::new(clone_code(k))),
     }
 }
-#[trusted]
 #[ensures(result == *i)]
 fn clone_instr(i: &Instr) -> Instr {
     match i {
@@ -197,7 +195,6 @@ pub fn interp_loop(fuel: usize, body: &Code, stack: &mut Stack) -> Result<(), Er
     }
 }
 
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v { Value::Int(n) => Value::Int(*n), Value::Bool(b) => Value::Bool(*b) }

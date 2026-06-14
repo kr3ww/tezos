@@ -202,7 +202,6 @@ impl Stack {
 }
 
 /// Model-preserving deep clone (real `.clone()` shares via `Rc`).
-#[trusted]
 #[ensures(model(result) == model(*v))]
 fn clone_value(v: &TypedValue) -> TypedValue {
     match v {

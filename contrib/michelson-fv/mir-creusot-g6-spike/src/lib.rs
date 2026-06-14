@@ -30,7 +30,6 @@ pub enum Instr {
 
 /// Model-preserving deep clone (`#[trusted]` only to skip the structural-termination
 /// check; body faithful).
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c {
@@ -38,7 +37,6 @@ fn clone_code(c: &Code) -> Code {
         Code::Push(v, k) => Code::Push(Box::new(clone_value(v)), Box::new(clone_code(k))),
     }
 }
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {

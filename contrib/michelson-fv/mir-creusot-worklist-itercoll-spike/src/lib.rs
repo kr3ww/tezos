@@ -309,12 +309,10 @@ impl Stack {
     fn pop(&mut self) -> Value { self.0.pop().unwrap() }
 }
 
-#[trusted]
 #[ensures(result == *c)]
 fn clone_code(c: &Code) -> Code {
     match c { Code::Halt => Code::Halt, Code::Op(i, k) => Code::Op(clone_instr(i), Box::new(clone_code(k))) }
 }
-#[trusted]
 #[ensures(result == *i)]
 fn clone_instr(i: &Instr) -> Instr {
     match i {
@@ -324,7 +322,6 @@ fn clone_instr(i: &Instr) -> Instr {
         Instr::IterM(b) => Instr::IterM(Box::new(clone_code(b))),
     }
 }
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {
@@ -332,7 +329,6 @@ fn clone_value(v: &Value) -> Value {
         Value::LstV(l) => Value::LstV(clone_vlst(l)), Value::SetV(l) => Value::SetV(clone_vlst(l)), Value::MapV(l) => Value::MapV(clone_vlst(l)),
     }
 }
-#[trusted]
 #[ensures(result == *l)]
 fn clone_vlst(l: &VLst) -> VLst {
     match l { VLst::Nil => VLst::Nil, VLst::Cons(h, t) => VLst::Cons(Box::new(clone_value(h)), Box::new(clone_vlst(t))) }

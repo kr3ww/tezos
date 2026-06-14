@@ -289,7 +289,6 @@ pub fn interp(fuel: usize, code: &Code, stack: &mut Stack) -> Result<(), Error> 
 }
 
 /// Deep clone of a pushed constant (the real interp shares via `Rc`).
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {

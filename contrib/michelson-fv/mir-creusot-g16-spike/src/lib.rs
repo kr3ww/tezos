@@ -108,7 +108,6 @@ impl Stack {
     fn pop(&mut self) -> Value { self.0.pop().unwrap() }
 }
 
-#[trusted]
 #[ensures(result == *v)]
 fn clone_value(v: &Value) -> Value {
     match v {
