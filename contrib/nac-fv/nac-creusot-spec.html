@@ -1381,28 +1381,36 @@ runtime split (<code>revm</code> journal vs
 <blockquote>
 <p>Every <code>journal.michelson.checkpoint</code> within one frame era
 targets the <strong>same</strong> subtree. Held today by
-<strong>single-call-site convention, not by construction</strong> (audit
-2026-06-13): <code>checkpoint(from_path)</code> takes the root as a free
-parameter, so the single root is a call-site fact, not a structural
+<strong>multi-call-site convention, not by construction</strong>
+(re-audited 2026-06-14): <code>checkpoint(from_path)</code> takes the
+root as a free parameter, and <strong>≥2 production callers</strong>
+pass <code>context.path()</code> (a free value) — so the single-root
+property is an unverified cross-call-site fact, not a structural
 one.</p>
 </blockquote>
 <p><em>Machine-checked counterfactual:</em>
 <code>theorem_multi_path_revert_gap</code> — two committed CRACs on
 <strong>different</strong> subtrees in one frame ⟹ frame revert restores
 the first and <strong>silently keeps the second’s writes</strong> (its
-snapshot is deleted unrestored). <em>Prod (audit 2026-06-13,
-<code>92c762837e</code>):</em> the lone production checkpoint call site
-is <code>ensure_alias</code>
-(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>), passing the single
-<code>TEZ_TEZ_ACCOUNTS</code> root (all 21 production
-<code>from_root</code> uses; the other root is
-<code>#[cfg(test)]</code>); <code>view.rs</code> is the RPC path and
-does <strong>not</strong> checkpoint. <strong>Discharge candidate: a
-lint</strong> recording the root on the open checkpoint and rejecting a
-divergent one (none today). Companion of battle-test
-<strong>H-0122</strong> (refuted: all account state lives under the one
-root). Any future second snapshot root within a frame breaks EVM-revert
-atomicity exactly like this.</p>
+snapshot is deleted unrestored). <em>Prod (re-audited 2026-06-14,
+<code>92c762837e</code> — corrects an earlier mistake):</em> there are
+<strong>at least TWO</strong> production
+<code>michelson.checkpoint</code> callers, <strong>and neither
+hard-codes the root</strong> —
+<strong><code>cross_runtime_transfer</code></strong>
+(<code>tezos_execution/src/lib.rs:1343</code>) and
+<strong><code>ensure_alias</code></strong>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>), both passing
+<strong><code>context.path()</code>, a free runtime value</strong>. So
+A7 holds <strong>only if every <code>context.path()</code> in scope
+resolves to the same root</strong> — an <em>unverified cross-call-site
+invariant</em>, not “a single hard-coded call site” (the prior claim was
+wrong on both counts). <strong>Discharge candidate: a lint</strong>
+recording the root on the open checkpoint and rejecting a divergent one
+(none today) — now clearly necessary, since there is more than one
+caller. Companion of battle-test <strong>H-0122</strong> (refuted: all
+account state lives under the one root). Any future second snapshot root
+within a frame breaks EVM-revert atomicity exactly like this.</p>
 <h4 id="inv-receipt-tags">I-5 — Receipt-tag discipline: distinctness is
 the load-bearing half</h4>
 <p><span class="badge">Machine-checked ✔</span> 📐</p>
@@ -5822,7 +5830,8 @@ keep the <code>x-tezos-*</code> guard. <strong>Accept</strong>
 <div id="asm-a7" class="nd-asm">
 <div class="nd-asm-top">
 <span class="nd-asm-id">A7</span><span class="nd-asm-pill awaiting">⏳
-awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: single-call-site convention (review) — not
+awaiting</span><span class="nd-asm-pill ground ideal"><span class="d"></span>grounding: multi-call-site convention (review) — ≥2
+callers, not
 structural</span><a class="nd-asm-prov" href="#row-a7">provenance ↗</a>
 </div>
 <p class="nd-asm-st">
@@ -5830,21 +5839,23 @@ Every <code>journal.michelson.checkpoint</code> within one EVM frame
 targets the <strong>same</strong> subtree (snapshot-path constancy per
 frame era).
 </p>
-<div class="nd-asm-row">
+<div class="nd-asm-row warn">
 <span class="nd-asm-k">Holds because</span><span><strong>By
-single-call-site convention, NOT by construction (audit
-2026-06-13).</strong> The journal’s <code>checkpoint(from_path)</code>
-takes the snapshot root as a <strong>free parameter</strong> and its own
-doc-comment allows different subtrees — so the single-root property is
-<em>not</em> structural. It holds today only because the lone production
-caller, <code>ensure_alias</code>
-(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>), passes the single
-<code>TEZ_TEZ_ACCOUNTS</code> root (all 21 production
-<code>from_root</code> uses; the other root is
-<code>#[cfg(test)]</code>). <code>theorem_multi_path_revert_gap</code>
-proves what breaks if a 2nd root appeared — evidence it’s
-<em>load-bearing</em>, not that it holds. A new caller passing a
-different root would regress it silently.</span>
+multi-call-site convention, NOT by construction (re-audited 2026-06-14 —
+corrects an earlier mistake).</strong> The journal’s
+<code>checkpoint(from_path)</code> takes the snapshot root as a
+<strong>free parameter</strong>. There are <strong>≥2 production
+callers</strong> — <code>cross_runtime_transfer</code>
+(<code>tezos_execution/src/lib.rs:1343</code>) and
+<code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>) — and <strong>both
+pass <code>context.path()</code>, a free value</strong>, not a
+hard-coded root. So A7 holds only if <em>every</em>
+<code>context.path()</code> in scope resolves to the same root — an
+<strong>unverified cross-call-site invariant</strong>.
+<code>theorem_multi_path_revert_gap</code> proves what breaks if two
+roots ever coexist in a frame — evidence it’s <em>load-bearing</em>, not
+that it holds.</span>
 </div>
 <div class="nd-asm-row">
 <span class="nd-asm-k">NAC can’t prove it</span><span>“all checkpoints
@@ -6527,21 +6538,28 @@ layer runs at u128 scale meanwhile — delta P1)</td>
 <td><strong>Snapshot-path constancy per frame era</strong>: every
 <code>journal.michelson.checkpoint</code> within one EVM frame targets
 the same subtree</td>
-<td>Holds by <strong>single-call-site convention, not by
-construction</strong> (audit 2026-06-13, <code>92c762837e</code>):
+<td>Holds by <strong>multi-call-site convention, not by
+construction</strong> (re-audited 2026-06-14, <code>92c762837e</code> —
+corrects an earlier mistake):
 <code>MichelsonJournal::checkpoint(from_path)</code> takes the root as a
 free parameter
-(<code>tezosx-journal/src/michelson_journal.rs:449</code>), and the
-doc-comment explicitly allows different subtrees — it is constant only
-because the lone production caller <code>ensure_alias</code>
-(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>) passes the single
-<code>TEZ_TEZ_ACCOUNTS</code> root. <strong>Grounding: review (amber),
-not structural.</strong> <strong>Load-bearing</strong>:
-<code>theorem_multi_path_revert_gap</code> (journal spike) proves a
-second snapshot root would make <code>revert_frame</code> silently keep
-the second subtree’s writes — evidence it matters, not that it holds.
+(<code>tezosx-journal/src/michelson_journal.rs:449</code>). There are
+<strong>≥2 production callers</strong> —
+<code>cross_runtime_transfer</code>
+(<code>tezos_execution/src/lib.rs:1343</code>) and
+<code>ensure_alias</code>
+(<code>tezosx-tezos-runtime/src/lib.rs:1062</code>) — <strong>both
+passing <code>context.path()</code>, a free value</strong>, not a
+hard-coded root. So A7 holds only if every <code>context.path()</code>
+resolves to the same root — an <strong>unverified cross-call-site
+invariant</strong> (the earlier “lone hard-coded site” claim was wrong).
+<strong>Grounding: review (amber), not structural.</strong>
+<strong>Load-bearing</strong>:
+<code>theorem_multi_path_revert_gap</code> proves two roots in a frame
+make <code>revert_frame</code> silently keep the second’s writes.
 <strong>Discharge candidate: a lint</strong> (record the root on the
-open checkpoint, reject a divergent one — none today)</td>
+open checkpoint, reject a divergent one — none today; now clearly
+necessary given ≥2 callers)</td>
 </tr>
 <tr>
 <td>A8</td>
