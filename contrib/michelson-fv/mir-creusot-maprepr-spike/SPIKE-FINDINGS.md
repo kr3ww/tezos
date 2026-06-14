@@ -3,7 +3,8 @@
 **Date:** 2026-06-14
 **Assumption:** M5 (mir dashboard `#row-m5`) — "the abstract `FMap`/cons-list
 container laws match `MichelsonList`/`BTreeMap`". In `mir-creusot-coll-spike` the
-runtime container (`BTreeMap`) has no creusot-std model, so the connection
+runtime map container (prod is `BTreeMap`-backed; `coll-spike`'s executable
+stand-in is a `HashMap<i64,i64>`) has no creusot-std model, so the connection
 real-container ↔ `FMap` is a **trusted boundary**: `Map::model()` is
 `#[logic(opaque)]` (`dead`) and each of `empty`/`get`/`mem`/`update`/`size` is
 `#[trusted]` with an `#[ensures]` *asserting* its effect on `model()`.
@@ -39,7 +40,7 @@ cd contrib/michelson-fv/mir-creusot-maprepr-spike
 eval $(opam env --switch=/home/saroupille/.local/share/creusot --set-switch)
 export PATH=$PATH:$HOME/.cargo/bin:$HOME/.local/share/creusot/bin
 timeout 1800 cargo creusot 2>&1 | tail -6
-# → Proved (10 files) ✔
+# → Proved (13 files) ✔
 ```
 
 ## What this de-trusts, and what remains
@@ -52,7 +53,8 @@ modulo only creusot-std's `FMap`/`Mapping` laws (its verified core, not M5).
 to `BTreeMap` on `GET`/`MEM`/`UPDATE` — both denote a finite partial function;
 `BTreeMap`'s ordering/balancing is unobservable through this interface. The log
 is moreover the *more* faithful model of Michelson's **persistent** map values
-(BTreeMap is the runtime's mutable carrier of the same semantics).
+(the runtime's mutable carrier — `BTreeMap` in prod — denotes the same finite
+map; ordering is unobservable through these order-insensitive laws).
 
 **`SIZE` — now PROVED (2026-06-14).** It counts live bindings (dedup mirrors
 `BTreeMap::len`: a binding grows the count only if the key was not already live).

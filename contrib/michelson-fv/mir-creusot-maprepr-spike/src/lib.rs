@@ -4,7 +4,8 @@
 //!
 //! `mir-creusot-coll-spike` models Michelson `map`/`set` against the `FMap` logic
 //! model, but the connection real-container ↔ `FMap` is a **trusted boundary**:
-//! the runtime `BTreeMap` has no creusot-std model, so `Map::model()` is
+//! the runtime map container (prod `BTreeMap`; `coll-spike` uses a `HashMap`
+//! stand-in) has no creusot-std model, so `Map::model()` is
 //! `#[logic(opaque)]` (`dead`) and each op (`empty`/`get`/`mem`/`update`) is
 //! `#[trusted]` with an `#[ensures]` *asserting* its effect on `model()`. That is
 //! assumption **M5** (dashboard `#row-m5`): "the abstract `FMap`/cons-list
