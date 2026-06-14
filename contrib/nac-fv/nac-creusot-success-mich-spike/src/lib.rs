@@ -1,168 +1,152 @@
-//! Creusot spike — **success-path functional correctness, Michelson side: a
-//! cross-runtime value crossing credits the Michelson destination exactly**
-//! (audit 2026-06-14).
+//! Creusot spike — **success-path, cross-runtime crossing: FAITHFUL wei↔mutez
+//! model (truncation + residue destruction)** (audit-corrected 2026-06-14).
 //!
-//! The atom-spike's `CracValToMich(from, to, amt, dust, …)` is the EVM→Michelson
-//! value crossing: the EVM source is debited, the Michelson destination credited
-//! (minus the cross-runtime conversion `dust`, which is burned). Its `Applied`
-//! path proves conservation (`Σ`) and safety (revert restores), but — like the
-//! EVM-side transfer — it never states the **positive** effect: *that on success
-//! the Michelson destination actually received the value.* So `Applied` was
-//! vacuous on the Michelson side too.
+//! An earlier version of this spike modelled the EVM→Michelson crossing as
+//! `mich += amt − dust` with `dust` *conserved* into a `burned` sink. A fidelity
+//! audit found that **invented**: production debits the **full wei** amount,
+//! credits `floor(wei / 10¹²)` **mutez**, and **destroys** the sub-mutez residue
+//! (it zeroes the gateway precompile's balance — `burn_gateway_residual` →
+//! `set_balance(U256::ZERO)`, `revm/src/precompiles/runtime_gateway.rs:550`). The
+//! residue is **not** conserved anywhere, and the two runtimes use **different
+//! units** (EVM = `U256` wei, Michelson = `u64` mutez, ratio `10¹²`) — which is
+//! exactly where the loss arises (`parse_tez_to_mutez` truncates, `headers.rs:165`).
 //!
-//! This spike adds it: a two-ledger world (EVM + Michelson + a `burned` sink) and
-//! a `crac_to_mich` crossing whose `Outcome::Applied` **carries the exact
-//! cross-runtime transfer** — EVM source `−amt`, Michelson dest `+(amt − dust)`,
-//! `burned += dust`, every other cell unchanged — while `Reverted` leaves both
-//! ledgers and `burned` untouched (atomicity). Plus a **value-conservation
-//! corollary** across the crossing (no `Σ`-machinery needed): the touched EVM
-//! cell + touched Michelson cell + `burned` is invariant.
+//! This rewrite is faithful to that mechanism:
+//!   - **EVM ledger in wei** (`u128` — covers the reachable wei supply, cf. the
+//!     H2 wei-range spike), **Michelson ledger in mutez** (`u64`).
+//!   - **EVM → Michelson** (`crac_to_mich`, lossy): debit full `amt` wei, credit
+//!     `floor(amt / 10¹²)` mutez, **destroy** the residue (no sink). The
+//!     destroyed value is proved to be exactly `amt mod 10¹²` (sub-mutez, `< 10¹²`).
+//!   - **Michelson → EVM** (`crac_to_evm`, lossless): debit `amt` mutez, credit
+//!     `amt · 10¹²` wei — exact, no dust (the up-conversion multiplies).
+//!   - **round-trip** (`round_trip`): EVM→Michelson→EVM nets a loss of **exactly
+//!     the first leg's truncation residue** (`< 10¹²` wei) — value is NOT
+//!     conserved; the honest cross-runtime cost.
 //!
-//! (Tier B: each ledger a `Vec<u64>` of balances — the atom-spike's `evm.state` /
-//! `mich.state` shape; `dust` the realized cross-runtime loss tracked in `burned`,
-//! cf. ATOM-3. The functional-correctness counterpart to the conservation/safety
-//! theorems, on the Michelson destination.)
+//! `Outcome::Applied` still carries the **exact** intended transition — now with
+//! the real truncation/destruction semantics, not an invented conserved dust.
 
 use creusot_std::prelude::*;
 
-/// A two-runtime world: EVM balances, Michelson balances, and the burned sink
-/// (realized cross-runtime dust). Mirrors the atom-spike's `World` fields.
+/// Wei per mutez: `10¹²` (1 ETH = `10¹⁸` wei, 1 TEZ = `10⁶` mutez).
+pub const MUTEZ_WEI: u128 = 1_000_000_000_000;
+
+/// A two-runtime world. EVM balances are **wei** (`u128`); Michelson balances are
+/// **mutez** (`u64`). There is **no** dust sink — destroyed residue simply leaves
+/// the system (faithful to `burn_gateway_residual`).
 pub struct World {
-    pub evm: Vec<u64>,
+    pub evm: Vec<u128>,
     pub mich: Vec<u64>,
-    pub burned: u64,
 }
 
 pub enum Outcome {
-    /// The crossing committed — and now **carries** the exact transfer.
     Applied,
-    /// The crossing was caught and reverted — no durable change (safety).
     Reverted,
 }
 
-/// A cross-runtime value crossing **EVM → Michelson**: debit the EVM source by
-/// `amt`, credit the Michelson destination by `amt − dust`, and burn `dust`
-/// (the realized conversion loss). Guarded: source funded, no overflow, and
-/// `dust ≤ amt`.
-///
-/// **Success-path functional correctness — `Applied` is no longer vacuous:**
-///   - `Applied` ⟹ EVM source `−amt`, Michelson dest `+(amt − dust)`,
-///     `burned += dust`, **every other cell of both ledgers unchanged**;
-///   - `Reverted` ⟹ both ledgers and `burned` unchanged (atomicity).
+/// **EVM → Michelson crossing (lossy).** Debit the full `amt` wei from the EVM
+/// source; credit `floor(amt / 10¹²)` mutez to the Michelson destination; the
+/// sub-mutez residue `amt mod 10¹²` is **destroyed** (no sink). `Applied` carries
+/// the exact transition; `Reverted` leaves both ledgers unchanged.
 #[requires(from@ < w.evm@.len())]
 #[requires(to@ < w.mich@.len())]
-#[requires(dust@ <= amt@)]
 #[ensures((^w).evm@.len() == w.evm@.len())]
 #[ensures((^w).mich@.len() == w.mich@.len())]
-// result is fully determined by the pre-state guard (funded + no overflow):
 #[ensures((match result { Outcome::Applied => true, _ => false }) == (w.evm@[from@]@ >= amt@
-          && w.mich@[to@]@ <= u64::MAX@ - (amt@ - dust@)
-          && w.burned@ <= u64::MAX@ - dust@))]
+          && amt@ / MUTEZ_WEI@ <= u64::MAX@
+          && w.mich@[to@]@ <= u64::MAX@ - amt@ / MUTEZ_WEI@))]
 #[ensures(match result {
     Outcome::Applied => {
-        (^w).evm@[from@]@ == w.evm@[from@]@ - amt@
-        && (^w).mich@[to@]@ == w.mich@[to@]@ + (amt@ - dust@)
-        && (^w).burned@ == w.burned@ + dust@
+        (^w).evm@[from@]@ == w.evm@[from@]@ - amt@                  // full wei debited
+        && (^w).mich@[to@]@ == w.mich@[to@]@ + (amt@ / MUTEZ_WEI@)  // floor mutez credited
         && (forall<i: Int> 0 <= i && i < w.evm@.len() && i != from@
             ==> (^w).evm@[i] == w.evm@[i])
         && (forall<i: Int> 0 <= i && i < w.mich@.len() && i != to@
             ==> (^w).mich@[i] == w.mich@[i])
     }
-    Outcome::Reverted =>
-        (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@ && (^w).burned@ == w.burned@,
+    Outcome::Reverted => (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@,
 })]
-pub fn crac_to_mich(w: &mut World, from: usize, to: usize, amt: u64, dust: u64) -> Outcome {
+pub fn crac_to_mich(w: &mut World, from: usize, to: usize, amt: u128) -> Outcome {
     let src = w.evm[from];
     let dst = w.mich[to];
-    let credit = amt - dust; // dust <= amt ⟹ no underflow
-    // guard: source funded, destination won't overflow, burned won't overflow
-    if src < amt || dst > u64::MAX - credit || w.burned > u64::MAX - dust {
-        return Outcome::Reverted; // catchable, zero mutation
+    let credit128 = amt / MUTEZ_WEI; // floor division (truncates sub-mutez)
+    let max_mutez: u128 = u64::MAX as u128;
+    if src < amt || credit128 > max_mutez || (dst as u128) > max_mutez - credit128 {
+        return Outcome::Reverted; // underfunded / mutez overflow: catchable, zero mutation
     }
-    w.evm[from] = src - amt; // debit EVM source
-    w.mich[to] = dst + credit; // credit Michelson destination (amt - dust)
-    w.burned = w.burned + dust; // realize the dust
+    let credit = credit128 as u64; // fits u64 (guarded)
+    w.evm[from] = src - amt; // debit the FULL wei amount
+    w.mich[to] = dst + credit; // credit the floor mutez; residue is simply not credited (destroyed)
     Outcome::Applied
 }
 
-/// **Corollary: value is conserved across the crossing.** On `Applied`, the
-/// touched EVM cell + touched Michelson cell + `burned` is invariant — the value
-/// leaving EVM equals what Michelson receives plus what is burned. This is the
-/// local, machinery-free route to the global `Σ + burned` conservation the
-/// ATOM-3 theorem asserts.
+/// **The destroyed residue is exactly `amt mod 10¹²`, and it is sub-mutez
+/// (`< 10¹²` wei).** Value is *not* conserved across the lossy crossing — this
+/// quantifies the (bounded) loss the truncation destroys.
 #[requires(from@ < w.evm@.len())]
 #[requires(to@ < w.mich@.len())]
-#[requires(dust@ <= amt@)]
-#[ensures(match result {
-    Outcome::Applied =>
-        (^w).evm@[from@]@ + (^w).mich@[to@]@ + (^w).burned@
-        == w.evm@[from@]@ + w.mich@[to@]@ + w.burned@,
-    Outcome::Reverted =>
-        (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@ && (^w).burned@ == w.burned@,
-})]
-pub fn crac_to_mich_conserves(w: &mut World, from: usize, to: usize, amt: u64, dust: u64) -> Outcome {
-    crac_to_mich(w, from, to, amt, dust)
-}
-
-/// The reverse crossing **Michelson → EVM**: debit the Michelson source by `amt`,
-/// credit the EVM destination by `amt − dust`, burn `dust`. Mirror of
-/// `crac_to_mich`; `Applied` carries the exact transfer, `Reverted` is atomic.
-#[requires(from@ < w.mich@.len())]
-#[requires(to@ < w.evm@.len())]
-#[requires(dust@ <= amt@)]
-#[ensures((^w).evm@.len() == w.evm@.len())]
-#[ensures((^w).mich@.len() == w.mich@.len())]
-// result is fully determined by the pre-state guard (funded + no overflow):
-#[ensures((match result { Outcome::Applied => true, _ => false }) == (w.mich@[from@]@ >= amt@
-          && w.evm@[to@]@ <= u64::MAX@ - (amt@ - dust@)
-          && w.burned@ <= u64::MAX@ - dust@))]
 #[ensures(match result {
     Outcome::Applied => {
-        (^w).mich@[from@]@ == w.mich@[from@]@ - amt@
-        && (^w).evm@[to@]@ == w.evm@[to@]@ + (amt@ - dust@)
-        && (^w).burned@ == w.burned@ + dust@
+        // wei out of EVM = amt;  mutez credited = amt/10¹²;  destroyed = amt mod 10¹².
+        let destroyed = amt@ - (amt@ / MUTEZ_WEI@) * MUTEZ_WEI@;
+        0 <= destroyed && destroyed < MUTEZ_WEI@
+    }
+    Outcome::Reverted => (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@,
+})]
+pub fn crac_to_mich_residue_bound(w: &mut World, from: usize, to: usize, amt: u128) -> Outcome {
+    crac_to_mich(w, from, to, amt)
+}
+
+/// **Michelson → EVM crossing (lossless).** Debit `amt` mutez from the Michelson
+/// source; credit `amt · 10¹²` wei to the EVM destination — exact, no dust (the
+/// up-conversion multiplies). `Applied` carries the exact transition.
+#[requires(from@ < w.mich@.len())]
+#[requires(to@ < w.evm@.len())]
+#[ensures((^w).evm@.len() == w.evm@.len())]
+#[ensures((^w).mich@.len() == w.mich@.len())]
+#[ensures((match result { Outcome::Applied => true, _ => false }) == (w.mich@[from@]@ >= amt@
+          && w.evm@[to@]@ <= u128::MAX@ - amt@ * MUTEZ_WEI@))]
+#[ensures(match result {
+    Outcome::Applied => {
+        (^w).mich@[from@]@ == w.mich@[from@]@ - amt@                // mutez debited
+        && (^w).evm@[to@]@ == w.evm@[to@]@ + amt@ * MUTEZ_WEI@      // exact wei credited
         && (forall<i: Int> 0 <= i && i < w.mich@.len() && i != from@
             ==> (^w).mich@[i] == w.mich@[i])
         && (forall<i: Int> 0 <= i && i < w.evm@.len() && i != to@
             ==> (^w).evm@[i] == w.evm@[i])
     }
-    Outcome::Reverted =>
-        (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@ && (^w).burned@ == w.burned@,
+    Outcome::Reverted => (^w).evm@ == w.evm@ && (^w).mich@ == w.mich@,
 })]
-pub fn crac_to_evm(w: &mut World, from: usize, to: usize, amt: u64, dust: u64) -> Outcome {
+pub fn crac_to_evm(w: &mut World, from: usize, to: usize, amt: u64) -> Outcome {
     let src = w.mich[from];
     let dst = w.evm[to];
-    let credit = amt - dust;
-    if src < amt || dst > u64::MAX - credit || w.burned > u64::MAX - dust {
+    let credit: u128 = (amt as u128) * MUTEZ_WEI; // exact up-conversion (no truncation)
+    if src < amt || dst > u128::MAX - credit {
         return Outcome::Reverted;
     }
-    w.mich[from] = src - amt;
-    w.evm[to] = dst + credit;
-    w.burned = w.burned + dust;
+    w.mich[from] = src - amt; // debit mutez source
+    w.evm[to] = dst + credit; // credit exact wei
     Outcome::Applied
 }
 
-/// **Round-trip (chain abstraction), success path: EVM `acc` → Michelson `m` →
-/// EVM `acc`.** Under preconditions that fund both legs, the value leaves an EVM
-/// account to a Michelson account and returns: the EVM account nets to
-/// `initial − 2·dust` (two crossing costs), the Michelson account is restored,
-/// and the `2·dust` is conserved into `burned`. This is the realistic
-/// cross-runtime round-trip cost — the value isn't lost, it is the two crossings'
-/// realized dust. (`acc`/`m` are independent ledgers, so the legs don't alias.)
+/// **Round-trip (chain abstraction), FAITHFUL: EVM `acc` → Michelson `m` → EVM
+/// `acc`.** A value crosses down (lossy floor truncation) then back up (exact
+/// ×10¹²). The EVM account nets a loss of **exactly the first leg's truncation
+/// residue** (`amt mod 10¹²` wei, sub-mutez) — value is **NOT conserved** (the
+/// residue was destroyed on the way down); the Michelson account is restored.
+/// This is the honest cross-runtime round-trip cost (the earlier
+/// conserved-`burned` round-trip was an audit-flagged fiction).
 #[requires(acc@ < w.evm@.len())]
 #[requires(m@ < w.mich@.len())]
-#[requires(2 * dust@ <= amt@)]
 #[requires(w.evm@[acc@]@ >= amt@)] // leg 1 funded
-#[requires(w.mich@[m@]@ <= u64::MAX@ - (amt@ - dust@))] // leg 1: m won't overflow
-#[requires(w.burned@ + 2 * dust@ <= u64::MAX@)] // both burns fit
-#[ensures((^w).evm@[acc@]@ == w.evm@[acc@]@ - 2 * dust@)] // paid exactly two crossing costs
+#[requires(amt@ / MUTEZ_WEI@ <= u64::MAX@)] // mutez credit fits u64
+#[requires(w.mich@[m@]@ <= u64::MAX@ - amt@ / MUTEZ_WEI@)] // leg 1: no mutez overflow
+#[ensures((^w).evm@[acc@]@ == w.evm@[acc@]@ - (amt@ - (amt@ / MUTEZ_WEI@) * MUTEZ_WEI@))] // net loss = residue
 #[ensures((^w).mich@[m@] == w.mich@[m@])] // Michelson account restored
-#[ensures((^w).burned@ == w.burned@ + 2 * dust@)] // value conserved into burned
-pub fn round_trip(w: &mut World, acc: usize, m: usize, amt: u64, dust: u64) {
-    // leg 1: EVM acc -> Michelson m  (m receives amt - dust)
-    let r1 = crac_to_mich(w, acc, m, amt, dust);
-    proof_assert!((match r1 { Outcome::Applied => true, _ => false })); // guards hold by precondition
-    // leg 2: Michelson m -> EVM acc  (acc receives (amt-dust) - dust = amt - 2*dust)
-    let r2 = crac_to_evm(w, m, acc, amt - dust, dust);
-    proof_assert!((match r2 { Outcome::Applied => true, _ => false })); // m now funded, acc/ burned fit
+pub fn round_trip(w: &mut World, acc: usize, m: usize, amt: u128) {
+    let credit = (amt / MUTEZ_WEI) as u64; // floor mutez (fits u64 by precondition)
+    let r1 = crac_to_mich(w, acc, m, amt); // down: lossy
+    proof_assert!(match r1 { Outcome::Applied => true, _ => false });
+    let r2 = crac_to_evm(w, m, acc, credit); // up: exact ×10¹²
+    proof_assert!(match r2 { Outcome::Applied => true, _ => false });
 }
