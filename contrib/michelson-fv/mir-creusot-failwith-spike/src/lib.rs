@@ -10,18 +10,23 @@
 //! `Err(_) => false` (failure can't happen). `Failwith` is absent from every
 //! proved `step`/`denote`.
 //!
-//! This spike closes the **model-level core**: a dispatch `exec_one` whose
+//! This spike proves, at model level: (1) a dispatch `exec_one` whose
 //! post-condition **positively constrains the failure branch** — executing
-//! `Failwith` lands on `Err(FailedWith(top))` (never `Ok`), and no total opcode
-//! fails. Mirrors the real interpreter's
-//! `I::Failwith(ty) => return Err(InterpretError::FailedWith(ty, x))`
-//! (`mir/src/interpreter.rs:2367`). Reducing it to the shipping interpreter is
-//! the executable wiring (`MIR-UNIFY`), exactly like MIR-EFFECT-CONFINE.
+//! `Failwith(ty)` lands on `Err(FailedWith(ty, top))` (never `Ok`), and no total
+//! opcode fails; (2) whole-program **propagation** — a reachable `FAILWITH`
+//! makes `run` return `Err(FailedWith(ty, v))`.
 //!
-//! Stack shape mirrors ../mir-creusot-step-spike: `Vec<Rc<Value>>`, `Value`
-//! `Int`-only (orthogonal variants are an extension). Total opcodes are kept
-//! non-arithmetic (Push/Dup/Drop/Swap) so the failure theorem is isolated from
-//! overflow side-conditions.
+//! **Fidelity to the real types (MIR-UNIFY down-payment, 2026-06-14).** The
+//! failure now carries `(Ty, value)`, faithful to the real
+//! `InterpretError::FailedWith(Type, TypedValue<'a>)` (`mir/src/interpreter.rs:52`)
+//! and `Instruction::Failwith(Type)` (`mir/src/ast.rs:1677`) — the real arm is
+//! `I::Failwith(ty) => { let x = pop!(); return Err(InterpretError::FailedWith(ty.clone(), x)) }`
+//! (`interpreter.rs:2365`). `Ty` is a fieldless stand-in for the real recursive
+//! `Type`: the theorem carries the type **unchanged**, so its structure is
+//! irrelevant — only that the produced failure preserves the instruction's type
+//! and the popped value. This closes the "bespoke `Error::Failed`" fidelity gap
+//! the audit flagged; the remaining gap is the executable dispatch over the real
+//! crate (`MIR-UNIFY`).
 
 use creusot_std::prelude::*;
 use std::rc::Rc;
@@ -35,23 +40,51 @@ pub fn ival(v: Value) -> Int {
     pearlite! { match v { Value::Int(n) => n@ } }
 }
 
+/// Fieldless stand-in for the real recursive `Type` (`mir/src/ast.rs`). The
+/// FAILWITH theorem carries the type unchanged, so only its identity matters.
+/// No `#[derive]` (the Creusot prelude shadows the std derives); structural
+/// equality is the logic function `ty_eq`.
+pub enum Ty {
+    Unit,
+    Int,
+}
+
+/// Structural equality on `Ty` at the logic level (avoids requiring `DeepModel`
+/// for `==` in specs).
+#[logic]
+pub fn ty_eq(a: Ty, b: Ty) -> bool {
+    pearlite! {
+        match a {
+            Ty::Unit => match b { Ty::Unit => true,  Ty::Int => false },
+            Ty::Int  => match b { Ty::Unit => false, Ty::Int => true  },
+        }
+    }
+}
+
 pub enum Instr {
     Push(i64),
     Dup,
     Drop,
     Swap,
-    Failwith,
+    /// `Instruction::Failwith(Type)` — carries the static type, as on master.
+    Failwith(Ty),
 }
 
-/// The failure value produced by `FAILWITH` — carries the popped top, exactly
-/// as the real `InterpretError::FailedWith(ty, v)` carries the failing value.
+/// Faithful to `InterpretError::FailedWith(Type, TypedValue)` — the static type
+/// and the popped value.
 pub enum Failure {
-    FailedWith(i64),
+    FailedWith(Ty, i64),
 }
 
 #[logic]
 pub fn is_failwith(i: Instr) -> bool {
-    pearlite! { match i { Instr::Failwith => true, _ => false } }
+    pearlite! { match i { Instr::Failwith(_) => true, _ => false } }
+}
+
+/// The type carried by a `Failwith` (default `Unit` for non-failwith — unused).
+#[logic]
+pub fn failwith_ty(i: Instr) -> Ty {
+    pearlite! { match i { Instr::Failwith(t) => t, _ => Ty::Unit } }
 }
 
 pub struct Stack(Vec<Rc<Value>>);
@@ -88,7 +121,7 @@ pub fn step(i: Instr, s: Seq<Int>) -> Seq<Int> {
                      .push_back(s[s.len() - 1])
                      .push_back(s[s.len() - 2])
                 } else { s },
-            Instr::Failwith => s,
+            Instr::Failwith(_) => s,
         }
     }
 }
@@ -98,11 +131,11 @@ pub fn step(i: Instr, s: Seq<Int>) -> Seq<Int> {
 pub fn wf(i: Instr, s: Seq<Int>) -> bool {
     pearlite! {
         match i {
-            Instr::Push(_)  => true,
-            Instr::Dup      => s.len() >= 1,
-            Instr::Drop     => s.len() >= 1,
-            Instr::Swap     => s.len() >= 2,
-            Instr::Failwith => s.len() >= 1,
+            Instr::Push(_)     => true,
+            Instr::Dup         => s.len() >= 1,
+            Instr::Drop        => s.len() >= 1,
+            Instr::Swap        => s.len() >= 2,
+            Instr::Failwith(_) => s.len() >= 1,
         }
     }
 }
@@ -124,19 +157,19 @@ impl Stack {
     /// failure. The post-condition **positively constrains both branches**:
     ///
     /// * `Ok(())`  ⟹ the opcode is **not** `Failwith` and the model stack
-    ///   advanced by `step` — the success-correctness half;
-    /// * `Err(f)`  ⟹ the opcode **is** `Failwith` and `f` carries exactly the
-    ///   top operand: `FailedWith(top)`.
+    ///   advanced by `step`;
+    /// * `Err(f)`  ⟹ the opcode **is** `Failwith(ty)` and `f` is
+    ///   `FailedWith(ty, top)` — the instruction's type, and the popped top.
     ///
     /// Contrast the existing `interp ≡ denote` spikes whose failure arm is
-    /// `Err(_) => true`. Here the failure branch is the load-bearing claim:
-    /// `FAILWITH` ⇒ failure, never a normal return.
+    /// `Err(_) => true`. Here the failure branch is the load-bearing claim.
     #[requires(wf(*instr, model(self@)))]
     #[ensures(match result {
         Ok(_)  => !is_failwith(*instr) && model((^self)@) == step(*instr, model(self@)),
         Err(f) => is_failwith(*instr)
-                  && (match f { Failure::FailedWith(n) =>
-                        n@ == model(self@)[model(self@).len() - 1] }),
+                  && (match f { Failure::FailedWith(t, n) =>
+                        ty_eq(t, failwith_ty(*instr))
+                        && n@ == model(self@)[model(self@).len() - 1] }),
     })]
     pub fn exec_one(&mut self, instr: &Instr) -> Result<(), Failure> {
         let old = snapshot!(self@);
@@ -167,11 +200,14 @@ impl Stack {
                 proof_assert!(model(self@).ext_eq(step(*instr, model(*old))));
                 Ok(())
             }
-            Instr::Failwith => {
+            Instr::Failwith(ty) => {
                 let v = self.pop();
                 let Value::Int(x) = &*v;
                 proof_assert!((*x)@ == model(*old)[model(*old).len() - 1]);
-                Err(Failure::FailedWith(*x))
+                // rebuild the type by match (Ty derives nothing — no Clone/Copy)
+                let t = match ty { Ty::Unit => Ty::Unit, Ty::Int => Ty::Int };
+                proof_assert!(ty_eq(t, failwith_ty(*instr)));
+                Err(Failure::FailedWith(t, *x))
             }
         }
     }
@@ -180,19 +216,17 @@ impl Stack {
 // ---------------------------------------------------------------------------
 // FAILURE PROPAGATION THROUGH A PROGRAM (the "trigger reaches the outcome").
 //
-// The denotation of a *whole program* with failure. `Seq<Int>`/`Int` can't be
-// runtime enum fields, so the outcome is modelled by three logic functions over
-// the SAME short-circuiting recursion:
+// `Seq<Int>`/`Int`/`Ty` aren't runtime enum fields, so the outcome is modelled
+// by four logic functions over the SAME short-circuiting recursion:
 //   * `fails`       — does the program reach a `FAILWITH` on the Normal path?
+//   * `failty`      — the type it fails with (meaningful iff `fails`);
 //   * `failval`     — the value it fails with (meaningful iff `fails`);
 //   * `final_stack` — the resulting stack (meaningful iff `!fails`).
-// `run` executes `exec_one` in a loop, returning early on the first `Err`. The
-// theorem: `run ≡ denote` on BOTH branches — `Ok ⟺ !fails` (stack = final_stack)
-// and `Err ⟺ fails` (carried value = failval). So a program containing a
-// reachable `FAILWITH` necessarily returns `Err` — the failure propagates.
+// `run` executes `exec_one` in a loop, returning on the first `Err`. The
+// theorem: `run ≡ denote` on BOTH branches — a reachable `FAILWITH` propagates
+// to `Err(FailedWith(failty, failval))`.
 // ---------------------------------------------------------------------------
 
-/// Does the program reach a `FAILWITH` (short-circuiting on the first one)?
 #[logic]
 #[variant(prog.len())]
 pub fn fails(prog: Seq<Instr>, s: Seq<Int>) -> bool {
@@ -203,7 +237,16 @@ pub fn fails(prog: Seq<Instr>, s: Seq<Int>) -> bool {
     }
 }
 
-/// The value the program fails with (meaningful only when `fails` holds).
+#[logic]
+#[variant(prog.len())]
+pub fn failty(prog: Seq<Instr>, s: Seq<Int>) -> Ty {
+    pearlite! {
+        if prog.len() == 0 { Ty::Unit }
+        else if is_failwith(prog[0]) { failwith_ty(prog[0]) }
+        else { failty(prog.subsequence(1, prog.len()), step(prog[0], s)) }
+    }
+}
+
 #[logic]
 #[variant(prog.len())]
 pub fn failval(prog: Seq<Instr>, s: Seq<Int>) -> Int {
@@ -214,7 +257,6 @@ pub fn failval(prog: Seq<Instr>, s: Seq<Int>) -> Int {
     }
 }
 
-/// The resulting stack when the program does **not** fail (the success fold).
 #[logic]
 #[variant(prog.len())]
 pub fn final_stack(prog: Seq<Instr>, s: Seq<Int>) -> Seq<Int> {
@@ -241,15 +283,17 @@ pub fn safe(prog: Seq<Instr>, s: Seq<Int>) -> bool {
 }
 
 /// **Failure propagation.** Run the program; the outcome matches the denotation
-/// on both branches — a reachable `FAILWITH` propagates to `Err(FailedWith(v))`,
-/// a failure-free program to `Ok` with the success stack.
+/// on both branches — a reachable `FAILWITH` propagates to
+/// `Err(FailedWith(failty, failval))`, a failure-free program to `Ok` with the
+/// success stack.
 #[requires(safe(prog@, Seq::empty()))]
 #[ensures(match result {
     Ok(stack) => !fails(prog@, Seq::empty())
                  && model(stack@) == final_stack(prog@, Seq::empty()),
     Err(f)    => fails(prog@, Seq::empty())
-                 && (match f { Failure::FailedWith(n) =>
-                        n@ == failval(prog@, Seq::empty()) }),
+                 && (match f { Failure::FailedWith(t, n) =>
+                        ty_eq(t, failty(prog@, Seq::empty()))
+                        && n@ == failval(prog@, Seq::empty()) }),
 })]
 pub fn run(prog: &[Instr]) -> Result<Stack, Failure> {
     let mut stack = Stack(Vec::new());
@@ -259,6 +303,8 @@ pub fn run(prog: &[Instr]) -> Result<Stack, Failure> {
     #[invariant(safe(prog@.subsequence(i@, prog@.len()), model(stack@)))]
     #[invariant(fails(prog@, Seq::empty())
                 == fails(prog@.subsequence(i@, prog@.len()), model(stack@)))]
+    #[invariant(ty_eq(failty(prog@, Seq::empty()),
+                failty(prog@.subsequence(i@, prog@.len()), model(stack@))))]
     #[invariant(failval(prog@, Seq::empty())
                 == failval(prog@.subsequence(i@, prog@.len()), model(stack@)))]
     #[invariant(final_stack(prog@, Seq::empty())
@@ -271,16 +317,22 @@ pub fn run(prog: &[Instr]) -> Result<Stack, Failure> {
                 == prog@.subsequence(i@ + 1, prog@.len()));
         match stack.exec_one(&prog[i]) {
             Ok(()) => {
-                // prog[i] is total: the three denotations unfold past it.
                 proof_assert!(!is_failwith(prog@[i@]));
                 i += 1;
             }
             Err(f) => {
-                // prog[i] IS failwith: the program fails here, with the top.
                 proof_assert!(is_failwith(prog@[i@]));
                 proof_assert!(fails(prog@.subsequence(i@, prog@.len()), model(*old)));
-                proof_assert!(match f { Failure::FailedWith(n) =>
-                    n@ == failval(prog@.subsequence(i@, prog@.len()), model(*old)) });
+                // failty/failval of a failwith-headed program unfold to the head's
+                // type / the popped top:
+                proof_assert!(ty_eq(
+                    failty(prog@.subsequence(i@, prog@.len()), model(*old)),
+                    failwith_ty(prog@[i@])));
+                proof_assert!(failval(prog@.subsequence(i@, prog@.len()), model(*old))
+                    == model(*old)[model(*old).len() - 1]);
+                proof_assert!(match f { Failure::FailedWith(t, n) =>
+                    ty_eq(t, failty(prog@, Seq::empty()))
+                    && n@ == failval(prog@, Seq::empty()) });
                 return Err(f);
             }
         }

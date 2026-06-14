@@ -17,8 +17,9 @@ proved `step`/`denote`/`Op` alphabet. The real interpreter does the right thing 
 `I::Failwith(ty) => return Err(InterpretError::FailedWith(ty, x))`
 (`mir/src/interpreter.rs:2367`) — but carries no Creusot contract.
 
-**Verdict:** `Proved (8 files) ✔` (Creusot → Why3 → Z3/CVC5/Alt-Ergo/CVC4) —
-the per-opcode core **and** whole-program failure propagation.
+**Verdict:** `Proved (9 files) ✔` (Creusot → Why3 → Z3/CVC5/Alt-Ergo/CVC4) —
+the per-opcode core, whole-program failure propagation, **and faithful failure
+types** `Failwith(Ty)` / `FailedWith(Ty, value)` matching the real signatures.
 
 ## What is proved
 
@@ -72,16 +73,33 @@ So `run` returns `Err(FailedWith(v))` **exactly when** the program reaches a
 otherwise. **A reachable `FAILWITH` necessarily propagates to failure** — the
 "trigger reaches the outcome" composition.
 
-## Status — model-level done; what remains
+## Fidelity to the real types (MIR-UNIFY down-payment, 2026-06-14)
 
-This proves the **shape** of MIR-FAILWITH-TRIGGERS on a reference model — both
-the per-opcode trigger and the whole-program propagation — exactly the role
-`mir-creusot-effectconfine-spike`'s capability core plays for
-MIR-EFFECT-CONFINE / A18. The single remaining residual:
+The failure now carries `(Ty, value)`, faithful to the real
+`InterpretError::FailedWith(Type, TypedValue<'a>)` (`mir/src/interpreter.rs:52`)
+produced by `I::Failwith(ty) => Err(FailedWith(ty.clone(), x))`
+(`interpreter.rs:2365`), with `Instruction::Failwith(Type)` (`ast.rs:1677`). The
+theorem (per-opcode **and** propagation) shows the produced failure **preserves
+the instruction's type and the popped value**. `Ty` is a fieldless stand-in for
+the real recursive `Type`: the theorem carries the type unchanged, so its
+structure is irrelevant — only identity, captured by the logic `ty_eq`. This
+**closes the audit's "bespoke `Error::Failed`" gap** (the spike's failure value
+is now the real `FailedWith(Type, value)` shape, not a disjoint single-field
+error).
 
-1. **Executable wiring (`MIR-UNIFY`)** — restate over the real
-   `Instruction::Failwith` / `InterpretError::FailedWith` (not this recopy enum),
-   on the shipping `interpret`. Gated on the same consolidation as A18.b.
+Honest scope (Axis 1 vs Axis 2): this upgrades the **statement fidelity** (the
+failure signature), not the **dispatch fidelity**. The dispatch is still a
+spike-local `exec_one`/`run`, not the real `interpret` match over the ~150-variant
+real `Instruction` enum.
+
+## Status — what remains
+
+The single remaining residual is the **executable dispatch over the real crate**:
+
+1. **`MIR-UNIFY`** — restate the theorem over the real `interpret`/`step` on the
+   real `Instruction`/`InterpretError` (annotating the shipping `mir` crate, with
+   logic models for its types). Gated on the same consolidation as A18.b. This
+   spike's faithful types + theorem shape are the down-payment on it.
 
 Bilateral interface: NAC assumption **A13** (the consumer,
 `nac-creusot-iface-spike`) ↔ this property (the owner). See the NAC dashboard's
