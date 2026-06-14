@@ -8,8 +8,9 @@ real-container ↔ `FMap` is a **trusted boundary**: `Map::model()` is
 `#[logic(opaque)]` (`dead`) and each of `empty`/`get`/`mem`/`update`/`size` is
 `#[trusted]` with an `#[ensures]` *asserting* its effect on `model()`.
 
-**Verdict:** `Proved (10 files) ✔` — **no `#[trusted]` attribute** in
-`src/lib.rs` (the 8 textual matches are doc comments). The map laws are now
+**Verdict:** `Proved (13 files) ✔` — **no `#[trusted]` attribute** in
+`src/lib.rs`. **`SIZE` added 2026-06-14**, so **all five** `coll-spike` trusted
+ops (`empty`/`get`/`mem`/`update`/`size`) are now de-trusted. The map laws are now
 theorems about a faithful representation, not axioms.
 
 ## What is proved
@@ -53,8 +54,17 @@ to `BTreeMap` on `GET`/`MEM`/`UPDATE` — both denote a finite partial function;
 is moreover the *more* faithful model of Michelson's **persistent** map values
 (BTreeMap is the runtime's mutable carrier of the same semantics).
 
-**Remaining (scoped out):** `SIZE` over a log needs distinct-live-key counting
-(the log can carry shadowed/tombstoned entries); and the `set` variant
-(`map` with `Unit` values) follows immediately. The `cons-list ↔ MichelsonList`
-half of M5 (sequences) is the analogous, simpler de-trust. So M5 shrinks from "the
-whole container boundary is trusted" to "SIZE counting + the list half remain".
+**`SIZE` — now PROVED (2026-06-14).** It counts live bindings (dedup mirrors
+`BTreeMap::len`: a binding grows the count only if the key was not already live).
+The `usize`-result wall — the live count's `usize` bound doesn't propagate through
+an `Unbind` (whose tail can hold one more live key than the node) — is crossed by
+bounding the **entry count** instead: `entries` (the number of `Bind`/`Unbind`
+nodes) **strictly decreases** through the recursion, and `lemma_len_le_entries`
+gives `model().len() ≤ entries`, so a memory-fits precondition `entries ≤
+u64::MAX` carries over to the live count cleanly. So `s + 1` cannot overflow and
+`s − 1` is guarded by `contains ⟹ len ≥ 1`.
+
+**Remaining:** the `set` variant (`map` with `Unit` values) follows immediately;
+the `cons-list ↔ MichelsonList` (list) half of M5 is **already non-trusted**
+(`mir-creusot-adt-spike`). So M5's map container boundary is now **fully
+de-trusted** (all five ops), and the list half was never a trust gap.

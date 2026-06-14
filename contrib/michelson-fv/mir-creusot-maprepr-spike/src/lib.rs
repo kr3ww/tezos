@@ -42,7 +42,7 @@ pub enum PMap {
 impl PMap {
     /// Concrete logic semantics: the value the map binds `key` to (front-scan,
     /// last-write-wins). This replaces the `coll-spike`'s opaque `model()`.
-    #[logic]
+    #[logic(open)]
     pub fn lookup(self, key: Int) -> Option<i64> {
         pearlite! {
             match self {
@@ -55,7 +55,7 @@ impl PMap {
 
     /// The `FMap` model, **defined** (not opaque) by folding the log: each entry
     /// is applied on top of the rest, so the head (newest) wins.
-    #[logic]
+    #[logic(open)]
     pub fn model(self) -> FMap<Int, i64> {
         pearlite! {
             match self {
@@ -79,6 +79,38 @@ impl PMap {
             }
             PMap::Unbind(_, rest) => {
                 rest.lemma_lookup_eq_model(key);
+            }
+        }
+    }
+
+    /// Number of `Bind`/`Unbind` entries in the log (structural size). Used only
+    /// as a memory-fits bound for `SIZE`: it strictly decreases through the
+    /// recursion, so a bound on it propagates cleanly (unlike the live count,
+    /// which an `Unbind` can grow by one in the tail).
+    #[logic(open)]
+    #[ensures(result >= 0)]
+    pub fn entries(self) -> Int {
+        pearlite! {
+            match self {
+                PMap::Nil => 0,
+                PMap::Bind(_, _, rest) => 1 + rest.entries(),
+                PMap::Unbind(_, rest) => 1 + rest.entries(),
+            }
+        }
+    }
+
+    /// **Live key count never exceeds the entry count** (induction). Lets a
+    /// memory-fits bound on `entries` carry over to `model().len()`.
+    #[logic]
+    #[ensures(self.model().len() <= self.entries())]
+    pub fn lemma_len_le_entries(self) {
+        match self {
+            PMap::Nil => {}
+            PMap::Bind(_, _, rest) => {
+                rest.lemma_len_le_entries();
+            }
+            PMap::Unbind(_, rest) => {
+                rest.lemma_len_le_entries();
             }
         }
     }
@@ -136,6 +168,48 @@ pub fn get(m: &PMap, key: i64) -> Option<i64> {
 pub fn mem(m: &PMap, key: i64) -> bool {
     let r = get(m, key);
     r.is_some()
+}
+
+/// `SIZE`: number of live bindings — the **last** `coll-spike` `#[trusted]` op,
+/// here proved against `model().len()` (no trust). The dedup mirrors
+/// `BTreeMap::len`'s cached count: a binding grows the count only if the key was
+/// not already live. The `usize` result fits because the live count is bounded by
+/// the entry count (`lemma_len_le_entries`), and the entry count fits memory
+/// (precondition) — the bound the live count alone could not provide (an `Unbind`
+/// tail can hold one more live key than the node).
+#[requires(m.entries() <= u64::MAX@)]
+#[ensures(result@ == m.model().len())]
+pub fn size(m: &PMap) -> usize {
+    match m {
+        PMap::Nil => 0,
+        PMap::Bind(k, v, rest) => {
+            proof_assert!(m.model() == rest.model().insert((*k)@, *v));
+            proof_assert!(rest.lemma_len_le_entries(); true); // rest.len <= rest.entries <= MAX-1
+            let s = size(rest);
+            if get(rest, *k).is_some() {
+                proof_assert!(rest.model().contains((*k)@));
+                s
+            } else {
+                proof_assert!(!rest.model().contains((*k)@));
+                s + 1 // no overflow: s == rest.len <= rest.entries < u64::MAX
+            }
+        }
+        PMap::Unbind(k, rest) => {
+            proof_assert!(m.model() == rest.model().remove((*k)@));
+            let s = size(rest);
+            if get(rest, *k).is_some() {
+                // contains ⟹ remove len == len-1, and len() >= 0 ⟹ len >= 1, so s-1 sound
+                proof_assert!(rest.model().contains((*k)@));
+                proof_assert!(rest.model().remove((*k)@).len() >= 0);
+                proof_assert!(rest.model().remove((*k)@).len() == rest.model().len() - 1);
+                proof_assert!(rest.model().len() >= 1);
+                s - 1
+            } else {
+                proof_assert!(!rest.model().contains((*k)@));
+                s
+            }
+        }
+    }
 }
 
 // --- instruction laws, now resting on a PROVEN boundary (no #[trusted]) --------
