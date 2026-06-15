@@ -79,6 +79,24 @@ module type T = sig
   (** Create a table of workers. *)
   val create_table : 'kind buffer_kind -> 'kind table
 
+  (** Alias for the most common worker type: an infinite queue worker. *)
+  type worker = infinite queue t
+
+  (** Alias for a table of infinite queue workers. *)
+  type bounded_worker = bounded queue t
+
+  (** Alias for the most common table type: an infinite queue table. *)
+  type worker_table = infinite queue table
+
+  (** Alias for a table of bounded queue workers. *)
+  type bounded_worker_table = bounded queue table
+
+  (** Create a table of workers with an infinite queue. *)
+  val make_queue_table : unit -> worker_table
+
+  (** Create a table of workers with a bounded queue. *)
+  val make_bounded_table : int -> bounded_worker_table
+
   (** The callback handlers specific to each worker instance. *)
   module type HANDLERS = sig
     (** Placeholder replaced with [t] with the right parameters
