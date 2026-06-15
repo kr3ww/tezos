@@ -4,9 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::blueprint::Blueprint;
-use crate::chains::{
-    ChainConfigTrait, ChainHeaderTrait, ExperimentalFeatures, TezosXTransaction,
-};
+use crate::chains::{ChainConfigTrait, ChainHeaderTrait, TezosXTransaction};
 use crate::configuration::{Configuration, ConfigurationMode};
 use crate::error::{Error, StorageError};
 use crate::l2block::L2Block;
@@ -25,7 +23,7 @@ use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u256_le, decode_field, decode_field_u256_le,
-    decode_timestamp,
+    decode_timestamp, FromRlpBytes,
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::types::Timestamp;
@@ -33,6 +31,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -51,8 +50,11 @@ const EVM_BLUEPRINT_GENERATION: RefPath = RefPath::assert_from(b"/generation");
 const EVM_CURRENT_BLOCK_HEADER: RefPath =
     RefPath::assert_from(b"/base/current_block_header");
 
-const TEZ_CURRENT_BLOCK_HEADER: RefPath =
-    RefPath::assert_from(b"/tez/world_state/tez_blocks/current_chain_header");
+/// Relative key of the current Tezos chain header within the
+/// [`crate::storage::load_tez_world_state_keyspace`] keyspace, byte-identical
+/// to the legacy `/tez/world_state/tez_blocks/current_chain_header` path.
+const TEZ_CURRENT_BLOCK_HEADER_KEY: &Key =
+    &Key::from_static(b"/tez_blocks/current_chain_header");
 
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
@@ -522,21 +524,24 @@ where
     Ok(block_header.blueprint_header)
 }
 
-pub fn store_current_tez_block_header<Host>(
-    host: &mut Host,
+pub fn store_current_tez_block_header(
+    tez_world_state: &mut impl KeySpace,
     header: &TezBlockHeader,
-) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    store_rlp(header, host, &TEZ_CURRENT_BLOCK_HEADER).map_err(Error::from)
+) -> Result<(), Error> {
+    tez_world_state
+        .set(TEZ_CURRENT_BLOCK_HEADER_KEY, header.rlp_bytes())
+        .map_err(Error::from)
 }
 
-pub fn read_current_tez_block_header<Host>(host: &Host) -> Result<TezBlockHeader, Error>
-where
-    Host: StorageV1,
-{
-    Ok(read_rlp(host, &TEZ_CURRENT_BLOCK_HEADER)?)
+/// Read the current Tezos chain header (byte-identical to the legacy
+/// `read_rlp`: a missing key maps to `PathNotFound`).
+pub fn read_current_tez_block_header(
+    tez_world_state: &impl KeySpace,
+) -> Result<TezBlockHeader, Error> {
+    match tez_world_state.get(TEZ_CURRENT_BLOCK_HEADER_KEY) {
+        Some(bytes) => Ok(TezBlockHeader::from_rlp_bytes(&bytes)?),
+        None => Err(Error::from(RuntimeError::PathNotFound)),
+    }
 }
 
 /// For the tick model we only accept blueprints where cumulative size of chunks
@@ -580,20 +585,21 @@ pub fn fetch_hashes_from_delayed_inbox<Host>(
     delayed_hashes: Vec<delayed_inbox::Hash>,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-    block_number: U256,
+    // Whether the Michelson runtime is enabled for this block, read once at
+    // configuration-fetch time instead of re-read from storage here.
+    tezos_runtime_enabled: bool,
 ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
 where
     Host: StorageV1,
 {
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
-    let experimental_features = ExperimentalFeatures::read_from_storage(host);
     for tx_hash in delayed_hashes {
         let tx = delayed_inbox.find_transaction(host, tx_hash)?;
         match tx {
             Some(tx) => {
                 if let TransactionContent::TezosDelayed(_) = &tx.0.content {
-                    if !experimental_features.is_tezos_runtime_enabled(block_number) {
+                    if !tezos_runtime_enabled {
                         log!(Error,
                             "TezosDelayed transaction found in delayed inbox while Tezos runtime is disabled. Skipping."
                         );
@@ -649,7 +655,7 @@ pub fn fetch_delayed_txs<Host, ChainConfig: ChainConfigTrait>(
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-    block_number: U256,
+    tezos_runtime_enabled: bool,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
     Host: StorageV1,
@@ -660,7 +666,7 @@ where
             blueprint_with_hashes.delayed_hashes,
             delayed_inbox,
             current_blueprint_size,
-            block_number,
+            tezos_runtime_enabled,
         )? {
             (DelayedTransactionFetchingResult::Ok(delayed_txs), total_size) => {
                 (delayed_txs, total_size)
@@ -705,7 +711,7 @@ fn parse_and_validate_blueprint<Host, ChainConfig: ChainConfigTrait>(
     max_blueprint_lookahead_in_seconds: i64,
     parent_chain_header: &ChainConfig::ChainHeader,
     head_timestamp: Timestamp,
-    block_number: U256,
+    tezos_runtime_enabled: bool,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
     Host: StorageV1,
@@ -782,7 +788,7 @@ where
                 blueprint_with_hashes,
                 delayed_inbox,
                 current_blueprint_size,
-                block_number,
+                tezos_runtime_enabled,
             )
         }
     }
@@ -813,7 +819,7 @@ fn read_all_chunks_and_validate<Host, ChainConfig: ChainConfigTrait>(
     config: &mut Configuration,
     previous_chain_header: &ChainConfig::ChainHeader,
     previous_timestamp: Timestamp,
-    block_number: U256,
+    tezos_runtime_enabled: bool,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
     Host: StorageV1,
@@ -867,7 +873,7 @@ where
                     *max_blueprint_lookahead_in_seconds,
                     previous_chain_header,
                     previous_timestamp,
-                    block_number,
+                    tezos_runtime_enabled,
                 )?;
             if let (BlueprintValidity::Valid(blueprint), size_with_delayed_transactions) =
                 validity
@@ -892,6 +898,9 @@ pub fn read_blueprint<Host, ChainConfig: ChainConfigTrait>(
     number: U256,
     previous_timestamp: Timestamp,
     previous_chain_header: &ChainConfig::ChainHeader,
+    // Whether the Michelson runtime is enabled for block `number`, read once
+    // by the caller from its chain configuration.
+    tezos_runtime_enabled: bool,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
     Host: StorageV1,
@@ -921,7 +930,7 @@ where
             config,
             previous_chain_header,
             previous_timestamp,
-            number,
+            tezos_runtime_enabled,
         )?;
         Ok((blueprint, size))
     } else {
@@ -937,7 +946,7 @@ pub fn read_next_blueprint<Host>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader,
 {
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<_, EVMBlockHeader>(host) {
@@ -955,12 +964,16 @@ where
                 EVMBlockHeader::genesis_header(),
             ),
         };
+    let tezos_runtime_enabled =
+        crate::chains::ExperimentalFeatures::read_from_storage(host)
+            .is_tezos_runtime_enabled(number);
     read_blueprint::<_, crate::chains::EvmChainConfig>(
         host,
         config,
         number,
         previous_timestamp,
         &block_header,
+        tezos_runtime_enabled,
     )
 }
 
@@ -1110,7 +1123,7 @@ mod tests {
                 transactions_root: vec![0; 32],
             },
             Timestamp::from(0),
-            U256::zero(),
+            false,
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(
@@ -1178,7 +1191,7 @@ mod tests {
                 transactions_root: vec![0; 32],
             },
             Timestamp::from(0),
-            U256::zero(),
+            false,
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
@@ -1266,6 +1279,37 @@ mod tests {
                 blueprint_header,
                 chain_header: ChainHeader::Tez(chain_header),
             },
+        );
+    }
+
+    /// The current-chain-header KeySpace accessor lands at the exact legacy
+    /// durable path `/tez/world_state/tez_blocks/current_chain_header` with
+    /// the exact legacy RLP encoding.
+    #[test]
+    fn tez_current_chain_header_byte_compatible_with_legacy_path() {
+        let mut host = MockKernelHost::default();
+        let header = TezBlockHeader {
+            hash: H256(*TezBlock::genesis_block_hash()),
+            next_protocol: TARGET_TEZOS_PROTOCOL,
+        };
+
+        let mut tez_world_state =
+            crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+        store_current_tez_block_header(&mut tez_world_state, &header).unwrap();
+        drop(tez_world_state);
+
+        let raw = host
+            .store_read_all(&RefPath::assert_from(
+                b"/tez/world_state/tez_blocks/current_chain_header",
+            ))
+            .unwrap();
+        assert_eq!(raw, header.rlp_bytes().to_vec());
+        assert_eq!(
+            read_current_tez_block_header(
+                &crate::storage::load_tez_world_state_keyspace(&mut host).unwrap()
+            )
+            .unwrap(),
+            header
         );
     }
 }

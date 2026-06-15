@@ -578,6 +578,7 @@ mod tests {
             U256::from(10),
             Timestamp::from(0),
             &EVMBlockHeader::genesis_header(),
+            false,
         )
         .expect("Blueprint reading shouldn't fail")
         .0
