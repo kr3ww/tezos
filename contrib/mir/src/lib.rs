@@ -175,6 +175,13 @@ pub mod gas;
 pub mod interpreter;
 #[cfg(test)]
 mod irrefutable_match;
+// MIR-UNIFY (Phase A): the `lexer` is the tokenizer (front-end parsing surface,
+// consumed by the trusted `parser`/`syntax`); it is not part of the verified
+// `interpret` core. Its `Macro` `Display` uses `write!`/`str::repeat` format
+// constants creusot cannot translate (`Unsupported constant value`). Trust the
+// whole module (same class as `parser`/`serializer`/`syntax`); `#[trusted]`
+// propagates to every item inside. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod lexer;
 // MIR-UNIFY: parser / serializer / lalrpop-generated grammar / test harness are
 // not part of the verified core (they construct/consume the opaque raw
@@ -189,6 +196,21 @@ pub mod serializer;
 pub mod stack;
 #[cfg_attr(creusot, creusot_std::macros::trusted)]
 mod syntax;
+// MIR-UNIFY (Phase A): the `typechecker` is a SEPARATE verification concern from
+// A18 (effect confinement) / A13 (FAILWITH), which target the runtime
+// `interpret`. The effect-confinement spike classifies the typecheck-side
+// `CtxTrait` methods as out of the durable-write surface; A18/A13 consume
+// typechecking faithfully (typed values/stacks), not proved. The module also
+// uses constructs creusot's front-end cannot translate at all — a
+// `thread_local!` recursion-depth guard (`LAMBDA_TYPECHECK_DEPTH`,
+// `typechecker.rs:289`, an unsupported static-with-closure) and pervasive
+// `Display`/format error machinery. Trust the whole module (same class as
+// parser/lexer/serializer/gas); `#[trusted]` propagates to every item inside.
+// `interpret`/the driver stay translatable and merely *call* the trusted
+// typechecker for PUSH/CONTRACT value checks. Inert under plain rustc.
+// NOTE (TCB): this trusts typechecking *correctness* — a deliberate, large
+// separate-concern boundary, to be discharged by its own campaign, not A18/A13.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod typechecker;
 #[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod tzt;

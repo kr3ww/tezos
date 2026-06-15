@@ -24,12 +24,44 @@ pub type IStack<'a> = Stack<Rc<TypedValue<'a>>>;
 /// Possibly failed type stack. Stacks are considered failed after
 /// always-failing instructions. A failed stack can be unified (in terms of
 /// typechecking) with any other stack.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub enum FailingTypeStack {
     /// The stack isn't failed.
     Ok(TypeStack),
     /// The stack is failed.
     Failed,
+}
+
+// MIR-UNIFY (Phase A): `FailingTypeStack`'s derived `Eq`/`PartialEq` (reached
+// now) would demand `DeepModel` on `Stack<Type>`. This is a typechecker
+// stack-state outcome, not a Michelson-comparable value; equality is a
+// typechecker/test artifact. Opaque model + `#[trusted]` faithful `eq` leaf
+// (same recipe as the value-comparison containers). Production keeps the real
+// derive (byte-identical).
+#[cfg(creusot)]
+mod failing_type_stack_model {
+    use super::FailingTypeStack;
+    use creusot_std::prelude::*;
+
+    #[opaque]
+    pub struct MFailingTypeStack(u8);
+    impl DeepModel for FailingTypeStack {
+        type DeepModelTy = MFailingTypeStack;
+        #[logic(opaque)]
+        fn deep_model(self) -> MFailingTypeStack {
+            dead
+        }
+    }
+    impl PartialEq for FailingTypeStack {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!()
+        }
+    }
+    impl Eq for FailingTypeStack {}
 }
 
 impl FailingTypeStack {
@@ -64,8 +96,39 @@ macro_rules! tc_stk {
 pub use {stk, tc_stk};
 
 /// A stack abstraction based on `Vec`.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct Stack<T>(Vec<T>);
+
+// MIR-UNIFY (Phase A): the generic `Stack<T>`'s derived `Eq`/`PartialEq` (reached
+// now) would demand `DeepModel` on every element `T`. `Stack` stays a matchable
+// positive newtype (used throughout `interpret`/typechecker); model it as a
+// `Seq<T::DeepModelTy>` (same recipe as `MichelsonList<T>`) with a `#[trusted]`
+// faithful structural `eq` leaf — stack equality is a typechecker/test artifact,
+// not a Michelson-comparable value. Production keeps the real derive
+// (byte-identical).
+#[cfg(creusot)]
+mod stack_model {
+    use super::Stack;
+    use creusot_std::prelude::*;
+
+    impl<T: DeepModel> DeepModel for Stack<T> {
+        type DeepModelTy = Seq<T::DeepModelTy>;
+        #[logic(opaque)]
+        fn deep_model(self) -> Seq<T::DeepModelTy> {
+            dead
+        }
+    }
+    impl<T: PartialEq + DeepModel> PartialEq for Stack<T> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!()
+        }
+    }
+    impl<T: Eq + DeepModel> Eq for Stack<T> {}
+}
 
 impl<T> Stack<T> {
     /// Allocate a new empty stack.
@@ -169,6 +232,12 @@ impl<T> Stack<T> {
     /// Returns `Err(StackOob)` if `size` is larger than the stack length.
     ///
     /// If you do not need the items, use `drop_top` instead.
+    // MIR-UNIFY (Phase A): returns `Rev<vec::Drain>`; `vec::Drain` has no
+    // creusot-std `DoubleEndedIteratorSpec`. The sole caller (`pair_n_build`) is
+    // itself a trusted value-construction leaf; trust this thin drain accessor
+    // too (stack manipulation, off the A18/A13 effect/failure path). Inert under
+    // plain rustc.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     pub fn drain_top(
         &mut self,
         size: usize,
@@ -189,6 +258,10 @@ impl<T> Stack<T> {
 
     /// Borrow the stack content as immutable references. Note that stack top is
     /// the _rightmost_ element.
+    // MIR-UNIFY (Phase A): `iter().collect()` into a `Vec` needs an iterator
+    // `produces` instance creusot cannot resolve here; thin view accessor,
+    // trusted. Inert under plain rustc.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     pub fn as_slice(&self) -> Vec<&T> {
         self.0.iter().collect()
     }
@@ -246,7 +319,11 @@ pub struct TopIsFirst<T>(pub Stack<T>);
 /// cloned. See also [TopIsFirst].
 pub struct TopIsLast<T>(pub Stack<T>);
 
+// MIR-UNIFY (Phase A): stack <-> Vec construction plumbing; the `.map().collect()`
+// chains hit creusot's iterator-spec resolution limit. Trusted per-method
+// (`From`/`FromIterator` are foreign untrusted traits). Inert under plain rustc.
 impl<T> From<Vec<T>> for TopIsFirst<T> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from(mut data: Vec<T>) -> Self {
         data.reverse();
         Self(Stack::stack_from_elems(data))
@@ -254,6 +331,7 @@ impl<T> From<Vec<T>> for TopIsFirst<T> {
 }
 
 impl<T> From<Vec<T>> for TopIsFirst<Rc<T>> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from(mut data: Vec<T>) -> Self {
         data.reverse();
         Self(Stack::stack_from_vec(
@@ -291,6 +369,7 @@ macro_rules! boilerplate {
         }
 
         impl<T> FromIterator<T> for $nm<T> {
+            #[cfg_attr(creusot, creusot_std::macros::trusted)]
             fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
                 Self::from(Vec::from_iter(iter))
             }
@@ -319,6 +398,77 @@ impl<T> Iterator for IntoIter<T> {
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.size_hint()
+    }
+}
+
+// MIR-UNIFY (Phase A): delegating `IteratorSpec` for `Stack::IntoIter`, a
+// 1-field newtype over `Rev<vec::IntoIter>` (which carries a creusot-std spec).
+// Same recipe as `MichelsonList::IntoIter` (forward `produces`/`completed`/laws
+// to the inner `Rev`). `#[cfg(creusot)]`, inert under plain rustc.
+#[cfg(creusot)]
+mod stack_into_iter_spec {
+    use super::IntoIter;
+    use creusot_std::prelude::*;
+    use creusot_std::resolve::structural_resolve;
+    use std::iter::Rev;
+    use std::vec::IntoIter as VecIntoIter;
+
+    pub trait StackIntoIterExt<T> {
+        #[logic]
+        fn inner(self) -> Rev<VecIntoIter<T>>;
+        #[logic]
+        fn inner_mut(&mut self) -> &mut Rev<VecIntoIter<T>>;
+    }
+
+    impl<T> StackIntoIterExt<T> for IntoIter<T> {
+        #[logic(opaque)]
+        fn inner(self) -> Rev<VecIntoIter<T>> {
+            dead
+        }
+        #[trusted]
+        #[logic(opaque)]
+        #[ensures((*self).inner() == *result && (^self).inner() == ^result)]
+        fn inner_mut(&mut self) -> &mut Rev<VecIntoIter<T>> {
+            dead
+        }
+    }
+
+    impl<T> Resolve for IntoIter<T> {
+        #[logic(open, prophetic, inline)]
+        fn resolve(self) -> bool {
+            resolve(self.inner())
+        }
+        #[trusted]
+        #[logic(prophetic)]
+        #[requires(structural_resolve(self))]
+        #[ensures(self.resolve())]
+        fn resolve_coherence(self) {}
+    }
+
+    impl<T> Invariant for IntoIter<T> {
+        #[logic(prophetic, open, inline)]
+        fn invariant(self) -> bool {
+            inv(self.inner())
+        }
+    }
+
+    impl<T> IteratorSpec for IntoIter<T> {
+        #[logic(open, prophetic)]
+        fn completed(&mut self) -> bool {
+            pearlite! { self.inner_mut().completed() }
+        }
+        #[logic(open, prophetic)]
+        fn produces(self, visited: Seq<Self::Item>, o: Self) -> bool {
+            pearlite! { self.inner().produces(visited, o.inner()) }
+        }
+        #[logic(law)]
+        #[ensures(self.produces(Seq::empty(), self))]
+        fn produces_refl(self) {}
+        #[logic(law)]
+        #[requires(a.produces(ab, b))]
+        #[requires(b.produces(bc, c))]
+        #[ensures(a.produces(ab.concat(bc), c))]
+        fn produces_trans(a: Self, ab: Seq<Self::Item>, b: Self, bc: Seq<Self::Item>, c: Self) {}
     }
 }
 

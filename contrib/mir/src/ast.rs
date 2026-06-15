@@ -153,6 +153,7 @@ impl<T> Clone for PairBox<T> {
 // representational artifact. Trusted leaf. Inert under plain rustc.
 impl<T: PartialEq> PartialEq for PairBox<T> {
     #[cfg_attr(creusot, creusot_std::macros::trusted)]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result == (creusot_std::model::DeepModel::deep_model(self) == creusot_std::model::DeepModel::deep_model(other))))]
     fn eq(&self, other: &Self) -> bool {
         self.as_ref() == other.as_ref()
     }
@@ -223,6 +224,7 @@ impl<T> Clone for SingleBox<T> {
 
 impl<T: PartialEq> PartialEq for SingleBox<T> {
     #[cfg_attr(creusot, creusot_std::macros::trusted)]
+    #[cfg_attr(creusot, creusot_std::macros::ensures(result == (creusot_std::model::DeepModel::deep_model(self) == creusot_std::model::DeepModel::deep_model(other))))]
     fn eq(&self, other: &Self) -> bool {
         self.as_ref() == other.as_ref()
     }
@@ -351,6 +353,7 @@ impl<'x, T> IntoIterator for &'x VecWrap<T> {
 #[cfg(creusot)]
 impl<T: PartialEq> PartialEq for VecWrap<T> {
     #[creusot_std::macros::trusted]
+    #[creusot_std::macros::ensures(result == (creusot_std::model::DeepModel::deep_model(self) == creusot_std::model::DeepModel::deep_model(other)))]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -435,11 +438,23 @@ impl<T: Ord> FromIterator<T> for SetWrap<T> {
     }
 }
 #[cfg(creusot)]
+// MIR-UNIFY (Phase A, de-btree): under creusot the `SetWrap`/`MapWrap`
+// iterators yield `vec::IntoIter` (which carries a creusot-std `IteratorSpec`)
+// instead of `btree_set::IntoIter`/`btree_map::IntoIter` (which have none — no
+// btree module in creusot-std). The BTree's sorted iteration order is preserved
+// by collecting into a `Vec` first. These impls are `#[cfg(creusot)]`-only
+// (`SetWrap`/`MapWrap` exist only under creusot); the production build uses the
+// raw `BTreeSet`/`BTreeMap` `ValueSet`/`ValueMap` aliases and is byte-identical.
 impl<T> IntoIterator for SetWrap<T> {
     type Item = T;
-    type IntoIter = std::collections::btree_set::IntoIter<T>;
+    type IntoIter = std::vec::IntoIter<T>;
+    // `#[trusted]`: the `collect::<Vec>()` itself iterates the unspecced
+    // `btree_set::IntoIter`; trusting this thin conversion skips translating that
+    // iteration. The yielded `vec::IntoIter` carries the creusot-std spec the
+    // driver loops need. (Faithful: a sorted-order BTree drain into a Vec.)
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
+        self.0.into_iter().collect::<Vec<_>>().into_iter()
     }
 }
 #[cfg(creusot)]
@@ -453,6 +468,7 @@ impl<'x, T> IntoIterator for &'x SetWrap<T> {
 #[cfg(creusot)]
 impl<T: PartialEq> PartialEq for SetWrap<T> {
     #[creusot_std::macros::trusted]
+    #[creusot_std::macros::ensures(result == (creusot_std::model::DeepModel::deep_model(self) == creusot_std::model::DeepModel::deep_model(other)))]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -509,9 +525,12 @@ impl<K: Ord, V> FromIterator<(K, V)> for MapWrap<K, V> {
 #[cfg(creusot)]
 impl<K, V> IntoIterator for MapWrap<K, V> {
     type Item = (K, V);
-    type IntoIter = std::collections::btree_map::IntoIter<K, V>;
+    type IntoIter = std::vec::IntoIter<(K, V)>;
+    // `#[trusted]`: see `SetWrap::into_iter` — thin sorted-order BTree-to-Vec
+    // conversion; skips translating the unspecced `btree_map::IntoIter`.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
+        self.0.into_iter().collect::<Vec<_>>().into_iter()
     }
 }
 #[cfg(creusot)]
@@ -525,6 +544,7 @@ impl<'x, K, V> IntoIterator for &'x MapWrap<K, V> {
 #[cfg(creusot)]
 impl<K: PartialEq, V: PartialEq> PartialEq for MapWrap<K, V> {
     #[creusot_std::macros::trusted]
+    #[creusot_std::macros::ensures(result == (creusot_std::model::DeepModel::deep_model(self) == creusot_std::model::DeepModel::deep_model(other)))]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -1223,6 +1243,65 @@ mod compare_model {
 }
 #[cfg(creusot)]
 pub use compare_model::MVal;
+
+// MIR-UNIFY (Phase A): the recursion-enablement wrappers (`PairBox`/`SingleBox`/
+// `VecWrap`/`SetWrap`/`MapWrap`) carry a `#[trusted]` forwarding `PartialEq`
+// (added with the COMPARE wall fix). Reached now via `TypedValue`/`Type`
+// structural compares, those impls need a `Self: DeepModel` and a matching
+// `#[ensures]`. Give each wrapper an opaque `DeepModel` (the elements' model is
+// irrelevant — equality is the trusted forwarding leaf). `Eq` already impl'd at
+// the wrapper definitions.
+#[cfg(creusot)]
+mod wrapper_models {
+    use super::{MapWrap, PairBox, SetWrap, SingleBox, VecWrap};
+    use creusot_std::prelude::*;
+
+    #[opaque]
+    pub struct MPairBox(u8);
+    impl<T> DeepModel for PairBox<T> {
+        type DeepModelTy = MPairBox;
+        #[logic(opaque)]
+        fn deep_model(self) -> MPairBox {
+            dead
+        }
+    }
+    #[opaque]
+    pub struct MSingleBox(u8);
+    impl<T> DeepModel for SingleBox<T> {
+        type DeepModelTy = MSingleBox;
+        #[logic(opaque)]
+        fn deep_model(self) -> MSingleBox {
+            dead
+        }
+    }
+    #[opaque]
+    pub struct MVecWrap(u8);
+    impl<T> DeepModel for VecWrap<T> {
+        type DeepModelTy = MVecWrap;
+        #[logic(opaque)]
+        fn deep_model(self) -> MVecWrap {
+            dead
+        }
+    }
+    #[opaque]
+    pub struct MSetWrap(u8);
+    impl<T> DeepModel for SetWrap<T> {
+        type DeepModelTy = MSetWrap;
+        #[logic(opaque)]
+        fn deep_model(self) -> MSetWrap {
+            dead
+        }
+    }
+    #[opaque]
+    pub struct MMapWrap(u8);
+    impl<K, V> DeepModel for MapWrap<K, V> {
+        type DeepModelTy = MMapWrap;
+        #[logic(opaque)]
+        fn deep_model(self) -> MMapWrap {
+            dead
+        }
+    }
+}
 
 /// Iterative `Debug` so deeply nested values do not blow the WASM call
 /// stack when formatted for error output. `InterpretError::FailedWith`

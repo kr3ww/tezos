@@ -3,6 +3,13 @@
 //
 // SPDX-License-Identifier: MIT
 
+// MIR-UNIFY (Phase A): the `typecheck_script` CLI is a tooling binary
+// (`std::env::Args`, file I/O); not the verification target (the `mir` lib is).
+// Empty `main` under creusot; gate the real `main`/helper out. Prod unchanged.
+#![cfg_attr(creusot, allow(unused_imports, unused))]
+#[cfg(creusot)]
+fn main() {}
+
 use std::env;
 use std::fs::read_to_string;
 use std::path::Path;
@@ -12,6 +19,7 @@ use mir::ast::ContractScript;
 use mir::gas::Gas;
 use mir::parser::Parser;
 
+#[cfg(not(creusot))]
 fn typecheck_script(file: &str) -> Result<(), String> {
     let contents = read_to_string(file).map_err(|e| e.to_string())?;
     let parser = Parser::new();
@@ -28,6 +36,7 @@ fn typecheck_script(file: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(creusot))]
 fn main() {
     // Collect command-line arguments, skipping the first one (the executable name)
     let args: Vec<String> = env::args().collect();

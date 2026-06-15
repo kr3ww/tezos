@@ -3,6 +3,17 @@
 //
 // SPDX-License-Identifier: MIT
 
+// MIR-UNIFY (Phase A): the `tzt_runner` CLI is a test-tooling binary (file I/O,
+// `std::env`, `Box<dyn Error>`, and `Parser::parse_tzt_test` which is gated out
+// of the verification build). It is not the verification target (the `mir` lib
+// is). Compile it as an empty `main` under creusot so `cargo creusot` does not
+// try to translate the CLI; gate the real `main` and its `use`s out. The
+// production binary is unchanged.
+#![cfg_attr(creusot, allow(unused_imports, unused))]
+#[cfg(creusot)]
+fn main() {}
+
+#[cfg(not(creusot))]
 use serde_json::to_writer_pretty;
 use std::collections::BTreeMap;
 use std::env;
@@ -15,6 +26,7 @@ use mir::parser::Parser;
 use mir::tzt::*;
 use typed_arena::Arena;
 
+#[cfg(not(creusot))]
 fn run_test(file: &str) -> Result<(), String> {
     let contents = read_to_string(file).map_err(|e| e.to_string())?;
     let parser = Parser::new();
@@ -25,6 +37,7 @@ fn run_test(file: &str) -> Result<(), String> {
     run_tzt_test(tzt_test, &arena).map_err(|e| format!("{e}"))
 }
 
+#[cfg(not(creusot))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Collect command-line arguments, skipping the first one (the executable name)
     let args: Vec<String> = env::args().collect();

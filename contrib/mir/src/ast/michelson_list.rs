@@ -102,6 +102,82 @@ impl<T> Iterator for IntoIter<T> {
 
 impl<T> ExactSizeIterator for IntoIter<T> {}
 
+// MIR-UNIFY (Phase A): `IntoIter`/`Iter` are 1-field newtypes over
+// `Rev<vec::IntoIter>` / `Rev<slice::Iter>`, both of which already carry a
+// creusot-std `IteratorSpec` (via `DoubleEndedIteratorSpec` on the underlying
+// `vec::IntoIter` / `slice::Iter`). The driver's `for` loops over a
+// `MichelsonList` therefore only need a *delegating* `IteratorSpec` that
+// forwards `produces`/`completed`/laws to the inner `Rev`. Modeled on
+// creusot-std's `Rev`/`Skip` newtype-delegation pattern (`std/iter/rev.rs`,
+// `std/iter/skip.rs`). `#[cfg(creusot)]`, inert under plain rustc.
+#[cfg(creusot)]
+mod into_iter_spec {
+    use super::IntoIter;
+    use creusot_std::prelude::*;
+    use creusot_std::resolve::structural_resolve;
+    use std::iter::Rev;
+    use std::vec::IntoIter as VecIntoIter;
+
+    /// Opaque-logic accessor to the wrapped `Rev<vec::IntoIter>`.
+    pub trait IntoIterExt<T> {
+        #[logic]
+        fn inner(self) -> Rev<VecIntoIter<T>>;
+        #[logic]
+        fn inner_mut(&mut self) -> &mut Rev<VecIntoIter<T>>;
+    }
+
+    impl<T> IntoIterExt<T> for IntoIter<T> {
+        #[logic(opaque)]
+        fn inner(self) -> Rev<VecIntoIter<T>> {
+            dead
+        }
+        #[trusted]
+        #[logic(opaque)]
+        #[ensures((*self).inner() == *result && (^self).inner() == ^result)]
+        fn inner_mut(&mut self) -> &mut Rev<VecIntoIter<T>> {
+            dead
+        }
+    }
+
+    impl<T> Resolve for IntoIter<T> {
+        #[logic(open, prophetic, inline)]
+        fn resolve(self) -> bool {
+            resolve(self.inner())
+        }
+        #[trusted]
+        #[logic(prophetic)]
+        #[requires(structural_resolve(self))]
+        #[ensures(self.resolve())]
+        fn resolve_coherence(self) {}
+    }
+
+    impl<T> Invariant for IntoIter<T> {
+        #[logic(prophetic, open, inline)]
+        fn invariant(self) -> bool {
+            inv(self.inner())
+        }
+    }
+
+    impl<T> IteratorSpec for IntoIter<T> {
+        #[logic(open, prophetic)]
+        fn completed(&mut self) -> bool {
+            pearlite! { self.inner_mut().completed() }
+        }
+        #[logic(open, prophetic)]
+        fn produces(self, visited: Seq<Self::Item>, o: Self) -> bool {
+            pearlite! { self.inner().produces(visited, o.inner()) }
+        }
+        #[logic(law)]
+        #[ensures(self.produces(Seq::empty(), self))]
+        fn produces_refl(self) {}
+        #[logic(law)]
+        #[requires(a.produces(ab, b))]
+        #[requires(b.produces(bc, c))]
+        #[ensures(a.produces(ab.concat(bc), c))]
+        fn produces_trans(a: Self, ab: Seq<Self::Item>, b: Self, bc: Seq<Self::Item>, c: Self) {}
+    }
+}
+
 /// Non-owning iterator for [MichelsonList].
 pub struct Iter<'a, T>(std::iter::Rev<core::slice::Iter<'a, T>>);
 
@@ -118,6 +194,75 @@ impl<'a, T> Iterator for Iter<'a, T> {
 }
 
 impl<T> ExactSizeIterator for Iter<'_, T> {}
+
+// MIR-UNIFY (Phase A): delegating `IteratorSpec` for the borrowing `Iter`
+// newtype over `Rev<slice::Iter>` (see `IntoIter` above for rationale).
+#[cfg(creusot)]
+mod iter_spec {
+    use super::Iter;
+    use creusot_std::prelude::*;
+    use creusot_std::resolve::structural_resolve;
+    use core::slice::Iter as SliceIter;
+    use std::iter::Rev;
+
+    pub trait IterExt<'a, T> {
+        #[logic]
+        fn inner(self) -> Rev<SliceIter<'a, T>>;
+        #[logic]
+        fn inner_mut(&mut self) -> &mut Rev<SliceIter<'a, T>>;
+    }
+
+    impl<'a, T> IterExt<'a, T> for Iter<'a, T> {
+        #[logic(opaque)]
+        fn inner(self) -> Rev<SliceIter<'a, T>> {
+            dead
+        }
+        #[trusted]
+        #[logic(opaque)]
+        #[ensures((*self).inner() == *result && (^self).inner() == ^result)]
+        fn inner_mut(&mut self) -> &mut Rev<SliceIter<'a, T>> {
+            dead
+        }
+    }
+
+    impl<'a, T> Resolve for Iter<'a, T> {
+        #[logic(open, prophetic, inline)]
+        fn resolve(self) -> bool {
+            resolve(self.inner())
+        }
+        #[trusted]
+        #[logic(prophetic)]
+        #[requires(structural_resolve(self))]
+        #[ensures(self.resolve())]
+        fn resolve_coherence(self) {}
+    }
+
+    impl<'a, T> Invariant for Iter<'a, T> {
+        #[logic(prophetic, open, inline)]
+        fn invariant(self) -> bool {
+            inv(self.inner())
+        }
+    }
+
+    impl<'a, T> IteratorSpec for Iter<'a, T> {
+        #[logic(open, prophetic)]
+        fn completed(&mut self) -> bool {
+            pearlite! { self.inner_mut().completed() }
+        }
+        #[logic(open, prophetic)]
+        fn produces(self, visited: Seq<Self::Item>, o: Self) -> bool {
+            pearlite! { self.inner().produces(visited, o.inner()) }
+        }
+        #[logic(law)]
+        #[ensures(self.produces(Seq::empty(), self))]
+        fn produces_refl(self) {}
+        #[logic(law)]
+        #[requires(a.produces(ab, b))]
+        #[requires(b.produces(bc, c))]
+        #[ensures(a.produces(ab.concat(bc), c))]
+        fn produces_trans(a: Self, ab: Seq<Self::Item>, b: Self, bc: Seq<Self::Item>, c: Self) {}
+    }
+}
 
 impl<T> IntoIterator for MichelsonList<T> {
     type IntoIter = IntoIter<T>;

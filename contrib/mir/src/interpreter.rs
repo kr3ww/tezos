@@ -33,6 +33,146 @@ use crate::serializer::DecodeError;
 use crate::stack::*;
 use crate::typechecker::{typecheck_contract_address, typecheck_value, TcError};
 
+// MIR-UNIFY (Phase A, de-btree): the `ITER`/`MAP` frames carry the remaining
+// SET/MAP elements as an owning iterator. Under production this is the
+// `BTreeSet`/`BTreeMap` `IntoIter` directly (zero-copy, byte-identical). Under
+// creusot it is a `vec::IntoIter` (which has a creusot-std `IteratorSpec`;
+// `btree_*::IntoIter` has none). The `ValueSet`/`ValueMap` `into_iter()` (see
+// `ast.rs`) collects the BTree into a `Vec` first under creusot, preserving the
+// sorted iteration order. These aliases keep the two builds' frame field types
+// in sync with what `ValueSet`/`ValueMap::into_iter()` actually yields.
+#[cfg(not(creusot))]
+type SetIntoIter<'a> = std::collections::btree_set::IntoIter<Rc<TypedValue<'a>>>;
+#[cfg(creusot)]
+type SetIntoIter<'a> = std::vec::IntoIter<Rc<TypedValue<'a>>>;
+#[cfg(not(creusot))]
+type MapIntoIter<'a> =
+    std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>;
+#[cfg(creusot)]
+type MapIntoIter<'a> = std::vec::IntoIter<(Rc<TypedValue<'a>>, Rc<TypedValue<'a>>)>;
+
+// MIR-UNIFY (Phase A): thin trusted predicates over the foreign overflow/bignum
+// types. The inline `x == BigUint::zero()` / `r > BigUint::zero()` comparisons
+// in the arithmetic opcode arms (`EDIV`, ...) go through the `PartialEq`/
+// `PartialOrd` extern_spec (`where Self: DeepModel`), which would demand a
+// `DeepModel` for the foreign `BigInt`/`BigUint`. Arithmetic *value* correctness
+// is a separate concern (assumption M2 — the bignum ops are faithful to
+// `num_bigint`), like gas (M6); it is NOT what A18/A13 reason about. Routing the
+// foreign comparisons through these `#[trusted]` leaves keeps the surrounding
+// `interpret_step` arm (incl. the A13 FAILWITH arm) translatable while isolating
+// the M2 trust to a one-line numeric predicate. Inert/inlined under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn nat_is_zero(n: &BigUint) -> bool {
+    n == &BigUint::zero()
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn int_is_zero(n: &BigInt) -> bool {
+    n == &BigInt::zero()
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn nat_gt_zero(n: &BigUint) -> bool {
+    n > &BigUint::zero()
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn nat_eq(a: &BigUint, b: &BigUint) -> bool {
+    a == b
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn int_sign_is_plus(n: &BigInt) -> bool {
+    n.sign() == Sign::Plus
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn int_sign_is_minus(n: &BigInt) -> bool {
+    n.sign() == Sign::Minus
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn int_sign_is_nosign(n: &BigInt) -> bool {
+    n.sign() == Sign::NoSign
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn nat_gt_u16(n: &BigUint, bound: u16) -> bool {
+    n > &BigUint::from(bound)
+}
+
+// MIR-UNIFY (Phase A): bytewise bitwise/shift computations (`AND`/`OR`/`XOR`/
+// `LSL`/`LSR` over `bytes`). These are pure value-arithmetic (assumption M2 —
+// faithful to the L1 byte semantics), a separate concern from A18/A13. The
+// original inline loops use iterator adaptors creusot does not spec for
+// double-ended use (`Enumerate`/`zip` of `Rev`); factoring the byte loop into a
+// `#[trusted]` leaf keeps the surrounding opcode arm translatable while isolating
+// the M2 trust. Bodies are verbatim copies of the original inline loops, so the
+// production build is behavior-identical. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn bytes_and_in_place(o1: Vec<u8>, o2: &mut Vec<u8>) {
+    for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
+        *b2 &= b1;
+    }
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn bytes_or_in_place(o1: Vec<u8>, o2: &mut Vec<u8>) {
+    for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
+        *b2 |= b1;
+    }
+}
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn bytes_xor_in_place(o1: Vec<u8>, o2: &mut Vec<u8>) {
+    for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
+        *b2 ^= b1;
+    }
+}
+/// `LSL bytes` core: shift `o1` left by `bit_shifts` (< 8), writing into
+/// `result` (pre-sized) with the byte-offset `left_pad`. Verbatim from the inline
+/// loop. Trusted (M2). Returns the trailing carry written to `result[0]` iff
+/// `left_pad`.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn bytes_lsl_fill(o1: &[u8], result: &mut [u8], bit_shifts: usize, left_pad: bool) {
+    let mut carry = 0u8;
+    for (i, &byte) in o1.iter().enumerate().rev() {
+        result[i + if left_pad { 1 } else { 0 }] = (byte << bit_shifts) | carry;
+        if left_pad {
+            carry = byte >> (8 - bit_shifts);
+        }
+    }
+    if left_pad {
+        result[0] = carry;
+    }
+}
+/// `LSR bytes` core: shift `o1` right by `bit_shifts` (< 8), writing the first
+/// `result.len()` output bytes. Verbatim from the inline loop. Trusted (M2).
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn bytes_lsr_fill(o1: &[u8], result: &mut [u8], bit_shifts: usize, need_carry: bool) {
+    let keep = result.len();
+    let mut carry = 0u8;
+    for (i, byte) in o1.iter().enumerate() {
+        if i >= keep {
+            break;
+        }
+        result[i] = (byte >> bit_shifts) | carry;
+        if need_carry {
+            carry = byte << (8 - bit_shifts);
+        }
+    }
+}
+
+/// `PAIR n` core: drain the top `n` stack values and right-fold them into a
+/// right-comb of `Pair` cells. Verbatim from the inline `drain_top().rev()
+/// .reduce(...)`. Trusted (the `drain_top` iterator `Rev<vec::Drain>` and
+/// `reduce` adaptor are not specced by creusot-std); value-construction only,
+/// off the A18/A13 effect/failure path. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
+fn pair_n_build<'a>(
+    stack: &mut IStack<'a>,
+    n: usize,
+) -> Result<Rc<TypedValue<'a>>, InterpretError<'a>> {
+    stack
+        .drain_top(n)?
+        .rev()
+        .reduce(|acc, e| TypedValue::new_pair_rc(e, acc).into())
+        .ok_or(InterpretError::InternalError(
+            InterpretInvariant::UnreachableState,
+        ))
+}
+
 /// Errors possible during interpretation.
 #[derive(Debug, Clone)]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
@@ -440,11 +580,11 @@ enum InterpFrame<'a, 'b> {
     },
     IterSet {
         body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_set::IntoIter<Rc<TypedValue<'a>>>,
+        remaining: SetIntoIter<'a>,
     },
     IterMap {
         body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+        remaining: MapIntoIter<'a>,
     },
     MapListAccum {
         body: CodeRef<'a, 'b>,
@@ -454,7 +594,7 @@ enum InterpFrame<'a, 'b> {
     MapOptionAfter,
     MapMapAccum {
         body: CodeRef<'a, 'b>,
-        remaining: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+        remaining: MapIntoIter<'a>,
         acc: BTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
         current_key: Option<Rc<TypedValue<'a>>>,
     },
@@ -491,11 +631,11 @@ enum StepResult<'a, 'b> {
     },
     OpenIterSet {
         body: CodeRef<'a, 'b>,
-        iter: std::collections::btree_set::IntoIter<Rc<TypedValue<'a>>>,
+        iter: SetIntoIter<'a>,
     },
     OpenIterMap {
         body: CodeRef<'a, 'b>,
-        iter: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+        iter: MapIntoIter<'a>,
     },
     OpenMapList {
         body: CodeRef<'a, 'b>,
@@ -504,7 +644,7 @@ enum StepResult<'a, 'b> {
     OpenMapOption(CodeRef<'a, 'b>),
     OpenMapMap {
         body: CodeRef<'a, 'b>,
-        iter: std::collections::btree_map::IntoIter<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+        iter: MapIntoIter<'a>,
         first_key: Rc<TypedValue<'a>>,
     },
     /// EXEC: enter a lambda body on a fresh sub stack containing args.
@@ -709,6 +849,16 @@ fn drain_value_stack_in_place(stack: &mut IStack<'_>) {
 /// overflow the kernel's ~1 MiB Rust stack. Control-only frames (`NextInstr`,
 /// `LoopBody`, `AfterExec`, `AfterView`, ...) hold no values and are skipped.
 /// L2-1446.
+// MIR-UNIFY (Phase A): error-path teardown only (runs when the driver returns
+// `Err`, draining deep values from pending frames so the recursive
+// `Rc<TypedValue>` destructor cannot overflow the kernel stack). It iterates the
+// `MapMapAccum.acc: BTreeMap` via `for (k, v) in acc`, whose `btree_map::IntoIter`
+// has no creusot-std `IteratorSpec`; `acc` is genuinely a `BTreeMap` (Michelson
+// MAP dedup/sort semantics), so it cannot be de-btree'd without changing
+// behavior. This helper is off the verified A18/A13 success path (pure
+// stack-safety draining, no durable effect), so it is a trusted leaf. Inert
+// under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 fn drain_value_frames(frames: Vec<InterpFrame<'_, '_>>) {
     let mut pending: Vec<Rc<TypedValue<'_>>> = Vec::new();
     for frame in frames {
@@ -1843,7 +1993,7 @@ fn interpret_one<'a>(
                 let x1 = pop!(V::Nat);
                 let x2 = pop!(V::Nat);
                 ctx.gas().consume(interpret_cost::ediv_nat(&x1, &x2)?)?;
-                if x2 == BigUint::zero() {
+                if nat_is_zero(&x2) {
                     stack.push(V::Option(None));
                 } else {
                     let (quotient, remainder) = BigUint::div_rem(&x1, &x2);
@@ -1857,11 +2007,11 @@ fn interpret_one<'a>(
                 let x1 = pop!(V::Nat);
                 let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::ediv_int(&x1, &x2)?)?;
-                if x2 == BigInt::zero() {
+                if int_is_zero(&x2) {
                     stack.push(V::Option(None));
                 } else {
                     let (quotient, remainder) = BigUint::div_rem(&x1, x2.magnitude());
-                    if x2.sign() == Sign::Plus {
+                    if int_sign_is_plus(&x2) {
                         stack.push(V::new_option(Some(V::new_pair(
                             V::Int(BigInt::from_biguint(Sign::Plus, quotient)),
                             V::Nat(remainder),
@@ -1878,17 +2028,17 @@ fn interpret_one<'a>(
                 let x1 = pop!(V::Int);
                 let x2 = pop!(V::Nat);
                 ctx.gas().consume(interpret_cost::ediv_int(&x1, &x2)?)?;
-                if x2 == BigUint::zero() {
+                if nat_is_zero(&x2) {
                     stack.push(V::Option(None));
                 } else {
                     let (quotient, remainder) = BigUint::div_rem(x1.magnitude(), &x2);
-                    if x1.sign() != Sign::Minus {
+                    if !int_sign_is_minus(&x1) {
                         stack.push(V::new_option(Some(V::new_pair(
                             V::Int(BigInt::from_biguint(Sign::Plus, quotient)),
                             V::Nat(remainder),
                         ))));
                     } else {
-                        stack.push(V::new_option(Some(if remainder > BigUint::zero() {
+                        stack.push(V::new_option(Some(if nat_gt_zero(&remainder) {
                             V::new_pair(
                                 V::Int(BigInt::from_biguint(Sign::Minus, quotient) - 1),
                                 V::Nat(x2 - remainder),
@@ -1906,13 +2056,13 @@ fn interpret_one<'a>(
                 let x1 = pop!(V::Int);
                 let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::ediv_int(&x1, &x2)?)?;
-                if x2.sign() == Sign::NoSign {
+                if int_sign_is_nosign(&x2) {
                     stack.push(V::Option(None));
                 } else {
                     let (quotient, remainder) = BigUint::div_rem(x1.magnitude(), x2.magnitude());
                     match (x1.sign(), x2.sign()) {
                         (Sign::Minus, Sign::Minus) => {
-                            stack.push(V::new_option(Some(if remainder > BigUint::zero() {
+                            stack.push(V::new_option(Some(if nat_gt_zero(&remainder) {
                                 V::new_pair(
                                     V::Int(BigInt::from_biguint(Sign::Plus, quotient) + 1),
                                     V::Nat(x2.magnitude() - remainder),
@@ -1925,7 +2075,7 @@ fn interpret_one<'a>(
                             })));
                         }
                         (Sign::Minus, Sign::Plus) => {
-                            stack.push(V::new_option(Some(if remainder > BigUint::zero() {
+                            stack.push(V::new_option(Some(if nat_gt_zero(&remainder) {
                                 V::new_pair(
                                     V::Int(BigInt::from_biguint(Sign::Minus, quotient) - 1),
                                     V::Nat(x2.magnitude() - remainder),
@@ -1957,7 +2107,7 @@ fn interpret_one<'a>(
                 let x1 = pop!(V::Mutez);
                 let x2 = pop!(V::Nat);
                 ctx.gas().consume(interpret_cost::EDIV_TEZ_NAT)?;
-                if x2 == BigUint::zero() {
+                if nat_is_zero(&x2) {
                     stack.push(V::Option(None));
                 } else {
                     let x2_i64 = x2.to_i64();
@@ -2025,7 +2175,7 @@ fn interpret_one<'a>(
                 let o1 = pop!(V::Nat);
                 let o2 = pop!(V::Nat);
 
-                if o2 > BigUint::from(256u16) {
+                if nat_gt_u16(&o2, 256) {
                     return Err(InterpretError::Overflow);
                 }
 
@@ -2037,7 +2187,7 @@ fn interpret_one<'a>(
                 let o1 = pop!(V::Bytes);
                 let o2 = pop!(V::Nat);
 
-                if o2 > BigUint::from(64000u16) {
+                if nat_gt_u16(&o2, 64000) {
                     return Err(InterpretError::Overflow);
                 }
 
@@ -2051,18 +2201,7 @@ fn interpret_one<'a>(
                 let left_pad = bit_shifts > 0;
                 let mut result: Vec<u8> =
                     vec![0; o1.len() + byte_shifts + if left_pad { 1 } else { 0 }];
-                let mut carry = 0u8;
-
-                for (i, &byte) in o1.iter().enumerate().rev() {
-                    result[i + if left_pad { 1 } else { 0 }] = (byte << bit_shifts) | carry;
-                    if left_pad {
-                        carry = byte >> (8 - bit_shifts);
-                    }
-                }
-
-                if left_pad {
-                    result[0] = carry;
-                }
+                bytes_lsl_fill(&o1, &mut result, bit_shifts, left_pad);
 
                 stack.push(V::Bytes(result));
             }
@@ -2072,7 +2211,7 @@ fn interpret_one<'a>(
                 let o1 = pop!(V::Nat);
                 let o2 = pop!(V::Nat);
 
-                if o2 > BigUint::from(256u16) {
+                if nat_gt_u16(&o2, 256) {
                     return Err(InterpretError::Overflow);
                 }
 
@@ -2102,17 +2241,8 @@ fn interpret_one<'a>(
 
                 let need_carry = bit_shifts > 0;
                 let mut result: Vec<u8> = vec![0; o1.len() - byte_shifts];
-                let mut carry = 0u8;
 
-                for (i, byte) in o1.iter().enumerate() {
-                    if i >= o1.len() - byte_shifts {
-                        break;
-                    }
-                    result[i] = (byte >> bit_shifts) | carry;
-                    if need_carry {
-                        carry = byte << (8 - bit_shifts);
-                    }
-                }
+                bytes_lsr_fill(&o1, &mut result, bit_shifts, need_carry);
 
                 stack.push(V::Bytes(result));
             }
@@ -2160,9 +2290,7 @@ fn interpret_one<'a>(
                 if o1.len() < o2.len() {
                     std::mem::swap(&mut o1, o2)
                 }
-                for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
-                    *b2 &= b1;
-                }
+                bytes_and_in_place(o1, o2);
             }
         },
         I::Or(overload) => match overload {
@@ -2189,9 +2317,7 @@ fn interpret_one<'a>(
                 if o1.len() > o2.len() {
                     std::mem::swap(&mut o1, o2)
                 }
-                for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
-                    *b2 |= b1;
-                }
+                bytes_or_in_place(o1, o2);
             }
         },
         I::Xor(overloads) => match overloads {
@@ -2217,9 +2343,7 @@ fn interpret_one<'a>(
                 if o1.len() > o2.len() {
                     std::mem::swap(&mut o1, o2)
                 }
-                for (b1, b2) in std::iter::zip(o1.into_iter().rev(), o2.iter_mut().rev()) {
-                    *b2 ^= b1;
-                }
+                bytes_xor_in_place(o1, o2);
             }
         },
         I::Not(overload) => match overload {
@@ -2401,13 +2525,7 @@ fn interpret_one<'a>(
         }
         I::PairN(n) => {
             ctx.gas().consume(interpret_cost::pair_n(*n as usize)?)?;
-            let res = stack
-                .drain_top(*n as usize)?
-                .rev()
-                .reduce(|acc, e| V::new_pair_rc(e, acc).into())
-                .ok_or(InterpretError::InternalError(
-                    InterpretInvariant::UnreachableState,
-                ))?;
+            let res = pair_n_build(stack, *n as usize)?;
             stack.push(res);
         }
         I::Unpair => {
@@ -2933,9 +3051,9 @@ fn interpret_one<'a>(
 
             ctx.gas()
                 .consume(interpret_cost::split_ticket(&amount_left, &amount_right)?)?;
-            if amount_left.clone() + amount_right.clone() == ticket.amount
-                && amount_left.gt(&BigUint::zero())
-                && amount_right.gt(&BigUint::zero())
+            if nat_eq(&(amount_left.clone() + amount_right.clone()), &ticket.amount)
+                && nat_gt_zero(&amount_left)
+                && nat_gt_zero(&amount_right)
             {
                 stack.push(V::new_option(Some(V::new_pair(
                     V::new_ticket(Ticket {
@@ -3019,7 +3137,12 @@ fn interpret_one<'a>(
             stack.push(TypedValue::new_option(
                 typecheck_contract_address(ctx, address, ep.clone(), typ)
                     .ok()
-                    .map(TypedValue::Contract),
+                    // MIR-UNIFY (Phase A): use a closure rather than the
+                    // tuple-variant constructor `TypedValue::Contract` as a fn
+                    // value — the latter triggers a creusot front-end ICE
+                    // (`fn_arg_idents` on an enum-variant constructor). Behavior-
+                    // identical under plain rustc.
+                    .map(|a| TypedValue::Contract(a)),
             ));
         }
         I::Level => {

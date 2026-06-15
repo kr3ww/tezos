@@ -87,17 +87,33 @@ impl<T> From<Box<[T]>> for RcSlice<T> {
 // MIR-UNIFY: forwarding `PartialEq` for the creusot-only `RcSlice` shim. The
 // body's `==` on `Rc<[T]>` would demand `T: DeepModel`; this comparison is a
 // representational forwarding artifact of the newtype (lambdas are not Michelson-
-// comparable values, so this is never on a verified COMPARE path). Trusted leaf.
+// comparable values, so this is never on a verified COMPARE path). Reached now
+// via `Instruction`'s derived `PartialEq` (a lambda body is `CodeBlock =
+// RcSlice<Instruction>`), so it needs an opaque `DeepModel` + matching `#[ensures]`
+// (the trusted body is faithful to the suppressed structural compare).
 #[cfg(creusot)]
-impl<T: PartialEq> PartialEq for RcSlice<T> {
-    #[creusot_std::macros::trusted]
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
+mod rc_slice_model {
+    use super::RcSlice;
+    use creusot_std::prelude::*;
 
-#[cfg(creusot)]
-impl<T: Eq> Eq for RcSlice<T> {}
+    #[opaque]
+    pub struct MRcSlice(u8);
+    impl<T> DeepModel for RcSlice<T> {
+        type DeepModelTy = MRcSlice;
+        #[logic(opaque)]
+        fn deep_model(self) -> MRcSlice {
+            dead
+        }
+    }
+    impl<T: PartialEq> PartialEq for RcSlice<T> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            self.0 == other.0
+        }
+    }
+    impl<T: Eq> Eq for RcSlice<T> {}
+}
 
 #[cfg(creusot)]
 impl<T: std::fmt::Debug> std::fmt::Debug for RcSlice<T> {

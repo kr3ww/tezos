@@ -25,6 +25,9 @@ pub enum TypeProperty {
 }
 
 impl std::fmt::Display for TypeProperty {
+    // MIR-UNIFY (Phase A): error-message formatting; `write!` string constants
+    // creusot cannot translate. Trusted leaf (off the verified path). Inert rustc.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
             TypeProperty::Comparable => "comparable",
