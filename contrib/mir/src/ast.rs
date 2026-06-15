@@ -74,6 +74,10 @@ pub struct Ticket<'a> {
 /// the inner Rc held in an [`Option`] so the iterative [`Type::drop`]
 /// can extract it via [`Option::take`] without by move destructuring.
 /// Outside of that drop the option is always `Some`.
+// MIR-UNIFY: `PairBox<T>` is strictly positive in `T` (an owned `Rc<(T,T)>`),
+// so `Type::Pair(PairBox<Type>)` is a legal recursion — but Creusot can't infer
+// positivity through the custom struct, so we declare it. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
 #[derive(Debug)]
 pub struct PairBox<T> {
     inner: Option<Rc<(T, T)>>,
@@ -135,6 +139,8 @@ impl<T> std::ops::Deref for PairBox<T> {
 
 /// Indirection that owns a shared single value via `Rc<T>`. Same role
 /// as [`PairBox`] but for single child variants.
+// MIR-UNIFY: strictly positive in `T` (owned `Rc<T>`); see `PairBox`.
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
 #[derive(Debug)]
 pub struct SingleBox<T> {
     inner: Option<Rc<T>>,
