@@ -5,6 +5,16 @@
 //! AST definitions for raw ([Micheline]) and typed representations of
 //! Michelson.
 
+// MIR-UNIFY: `annotations` is Micheline-syntactic metadata (`%field`, `:type`,
+// `@var`) carried on the (opaque) `Micheline` front-end representation. The
+// `Cow`-bearing `Annotation` enum is NOT part of the typed `Instruction`/
+// `TypedValue` AST that the verified `interpret` (A18/A13) walks, so its
+// `DeepModel`/eq specs are out of scope. A sound reusable `DeepModel for
+// Cow<str>` is blocked by the orphan rule (neither `DeepModel` nor `Cow` is
+// local to `mir`, and `extern_spec!` cannot create a foreign trait impl), so we
+// trust the module — consistent with the already-trusted `micheline`/`big_map`.
+// Module-level `#[trusted]` propagates to all items inside. Inert under rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod annotations;
 // MIR-UNIFY: `big_map` is runtime lazy-storage state (its `BigMapContent` is
 // opaque to Creusot) and `micheline` is the raw untyped representation (also
@@ -13,6 +23,12 @@ pub mod annotations;
 // discharging their opaque-constructor obligations. Inert under plain rustc.
 #[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod big_map;
+// MIR-UNIFY: `byte_repr_trait` is the base58/raw-byte (de)serialization trait
+// for addresses/keys — front-end representation, not the verified typed-AST
+// core. Its `ByteReprError` `thiserror::Error`-derived `Display` embeds a string
+// constant Creusot can't translate (`Unsupported constant value`). Trust the
+// module (consistent with the other front-end modules). Inert under rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod byte_repr_trait;
 mod comparable;
 #[cfg_attr(creusot, creusot_std::macros::trusted)]
