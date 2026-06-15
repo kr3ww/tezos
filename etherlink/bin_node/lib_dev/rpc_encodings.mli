@@ -510,7 +510,7 @@ module Tezosx : sig
 
       TODO: https://linear.app/tezos/issue/L2-1243
       The [input] is currently restricted to an [Ethereum_types.hash] so
-      Tezos-originated CRACs submitted through Tezlink are not reachable
+      Tezos-originated NACs submitted through Tezlink are not reachable
       by this RPC (their traces are indexed under the Tezos operation
       hash, not the fake Ethereum hash that surfaces in the EVM block).
       Once the Tezos operation hash → block-level mapping is indexed in

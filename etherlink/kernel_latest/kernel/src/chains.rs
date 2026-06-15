@@ -445,7 +445,7 @@ pub trait ChainConfigTrait: Debug {
         // operations with no fees, it has no effect in the EVM case.
         skip_fees_check: bool,
         // Per-replay flag (from `block::produce` / `handle_run_transaction`)
-        // asking the apply sites to persist HTTP CRAC traces. Plumbed as a
+        // asking the apply sites to persist HTTP NAC traces. Plumbed as a
         // bool so the apply path never needs to probe durable storage for
         // the flag on its own.
         http_trace_enabled: bool,
@@ -764,14 +764,14 @@ impl ChainConfigTrait for EvmChainConfig {
                         (0, block_in_progress.michelson_index)
                     } // Tezos
                 };
-                let crac_id = tezosx_journal::CracId::new(origin_runtime, id);
+                let nac_id = tezosx_journal::NacId::new(origin_runtime, id);
                 crate::apply::apply_transaction(
                     host,
                     registry,
                     outbox_queue,
                     &block_constants.evm_runtime_block_constants,
                     *transaction,
-                    crac_id,
+                    nac_id,
                     index,
                     sequencer_pool_address,
                     tracer_input,
@@ -783,26 +783,26 @@ impl ChainConfigTrait for EvmChainConfig {
             }
             TezosXTransaction::Tezos(operation) => {
                 let tx_hash = operation.tx_hash;
-                let crac_id =
-                    tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
+                let nac_id =
+                    tezosx_journal::NacId::new(0, block_in_progress.michelson_index);
                 // The seed must NOT be the operation's real hash: the
                 // normal Michelson path inside `apply_tezos_operation`
                 // builds its own `OriginationNonce::initial(real_hash)`
-                // starting at index 0, and if the journal's CRAC nonce
+                // starting at index 0, and if the journal's NAC nonce
                 // shared the same seed both nonces would derive
                 // colliding KT1s at index 1.  Use a synthetic seed so
                 // the two nonce universes stay disjoint.
                 let operation_hash = TezosXJournal::synthetic_operation_hash(
-                    &crac_id,
+                    &nac_id,
                     self.chain_id.low_u64(),
                     block_in_progress.number.low_u64(),
                 );
                 // Seed the journal with this block's EVM environment so any
-                // inbound CRAC the Michelson operation dispatches to the EVM
+                // inbound NAC the Michelson operation dispatches to the EVM
                 // runtime exposes the live block observables (BASEFEE,
                 // GASLIMIT, ...) rather than zero.
                 let mut journal = TezosXJournal::new(
-                    crac_id,
+                    nac_id,
                     operation_hash,
                     block_constants.evm_runtime_block_constants.clone(),
                 );
@@ -829,7 +829,7 @@ impl ChainConfigTrait for EvmChainConfig {
                 // TODO: https://linear.app/tezos/issue/L2-1243
                 // The Tezlink-submitted path stores traces under the Tezos
                 // operation hash only, so [http_traceTransaction] queries
-                // that pass the fake Ethereum hash of a Tezos→EVM CRAC
+                // that pass the fake Ethereum hash of a Tezos→EVM NAC
                 // (the hash users see in [eth_getBlockByNumber]) return
                 // the empty list. Extend this site to dual-index the
                 // traces under each generated Ethereum fake hash once the
@@ -1202,7 +1202,7 @@ where
                     return Err(err.into());
                 }
                 Err(OperationError::BlockAbort(msg)) => {
-                    return Err(anyhow::anyhow!("CRAC block abort: {msg}"));
+                    return Err(anyhow::anyhow!("NAC block abort: {msg}"));
                 }
             };
 
@@ -1225,7 +1225,7 @@ where
             credit_da_fees.apply(host)?;
 
             // Extract cross-runtime side effects accumulated
-            // during the Michelson execution (e.g. CRAC into EVM)
+            // during the Michelson execution (e.g. NAC into EVM)
             // BEFORE the commit: `commit_evm_journal_from_external`
             // runs `JournalInner::finalize()` which clears
             // `inner.logs` as part of revm's standard cleanup, so
@@ -1456,22 +1456,22 @@ impl ChainConfigTrait for MichelsonChainConfig {
             }
             TezosXTransaction::Tezos(operation) => {
                 let tx_hash = operation.tx_hash;
-                let crac_id =
-                    tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
+                let nac_id =
+                    tezosx_journal::NacId::new(0, block_in_progress.michelson_index);
                 // The seed must NOT be the operation's real hash: the
                 // normal Michelson path inside `apply_tezos_operation`
                 // builds its own `OriginationNonce::initial(real_hash)`
-                // starting at index 0, and if the journal's CRAC nonce
+                // starting at index 0, and if the journal's NAC nonce
                 // shared the same seed both nonces would derive
                 // colliding KT1s at index 1.  Use a synthetic seed so
                 // the two nonce universes stay disjoint.
                 let operation_hash = TezosXJournal::synthetic_operation_hash(
-                    &crac_id,
+                    &nac_id,
                     self.get_chain_id().low_u64(),
                     block_in_progress.number.low_u64(),
                 );
                 let mut journal = TezosXJournal::new(
-                    crac_id,
+                    nac_id,
                     operation_hash,
                     tezos_ethereum::block::BlockConstants::dummy(),
                 );
@@ -1643,10 +1643,10 @@ impl ChainConfigTrait for MichelsonChainConfig {
         // because it doesn't know the fees yet (that's what simulation computes).
         // The OCaml node-side prevalidation also skips fees during simulation.
         //
-        // Build the journal with an explicit Tezos-origin CracId, mirroring the
-        // applied Michelson path (`CracId::new(0, michelson_index)` above). A
+        // Build the journal with an explicit Tezos-origin NacId, mirroring the
+        // applied Michelson path (`NacId::new(0, michelson_index)` above). A
         // simulated Tezos operation that crosses into the EVM must resolve its
-        // originator back to the Tezos PKH and emit `X-Tezos-CRAC-ID` as
+        // originator back to the Tezos PKH and emit `X-Tezos-NAC-ID` as
         // `0-<index>`; tagging it Ethereum (as a universal default would) keeps
         // the EVM-form source address and diverges from on-chain execution.
         // There is no `BlockInProgress` in simulation, so the tx index is a

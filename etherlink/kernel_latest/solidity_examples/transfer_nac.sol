@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity >=0.8.2 <0.9.0;
 
-contract CracCaller {
+contract NacCaller {
     struct Header {
         string name;
         string value;
     }
 
-    function crac(string calldata tz_address) external payable {
+    function nac(string calldata tz_address) external payable {
         // Forward the value to the Tezos address through the gateway's
         // generic `call` entrypoint: a POST to http://tezos/<address>
         // with an empty body.

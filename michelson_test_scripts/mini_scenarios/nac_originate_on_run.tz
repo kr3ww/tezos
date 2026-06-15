@@ -1,6 +1,6 @@
-# Inbound-CRAC origination-nonce regression fixture (L2-1366).
+# Inbound-NAC origination-nonce regression fixture (L2-1366).
 # A Michelson contract exposing a parameterless `%run` entrypoint that
-# performs exactly one CREATE_CONTRACT. Used as the CRAC callee reached
+# performs exactly one CREATE_CONTRACT. Used as the NAC callee reached
 # from an EVM bridge that calls %run with Unit.
 #
 # storage `nat %count` is bumped so we can confirm the entrypoint ran.

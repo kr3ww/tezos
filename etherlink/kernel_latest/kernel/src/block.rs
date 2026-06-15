@@ -112,7 +112,7 @@ pub fn compute<Host, ChainConfig: ChainConfigTrait>(
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
     // Per-replay flag threaded down from [produce] / [handle_run_transaction]:
-    // when [true], each transaction's HTTP CRAC traces are persisted under
+    // when [true], each transaction's HTTP NAC traces are persisted under
     // [HTTP_TRACES_ROOT] via [maybe_store_http_traces_for_tx]. Plumbed as a
     // parameter (rather than read from durable storage inside apply_*) so the
     // flag doesn't need to live inside the [SafeStorage]-mirrored world state

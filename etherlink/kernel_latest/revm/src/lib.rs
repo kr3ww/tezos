@@ -258,7 +258,7 @@ const ORIGIN_OPCODE: u8 = 0x32;
 /// uses for the stock handler — see `revm-interpreter` `instructions::ORIGIN`).
 const ORIGIN_STATIC_GAS: u64 = 2;
 
-/// Custom `ORIGIN` opcode handler: when an inbound CRAC carries an
+/// Custom `ORIGIN` opcode handler: when an inbound NAC carries an
 /// originator (`X-Tezos-Source`, exposed via
 /// [`crate::journal::CrossRuntimeCall::cross_runtime_originator`]), push
 /// that address as `tx.origin`; otherwise fall back to `TxEnv.caller`
@@ -323,13 +323,13 @@ const GASPRICE_OPCODE: u8 = 0x3A;
 const GASPRICE_STATIC_GAS: u64 = 2;
 
 /// Custom `GASPRICE` opcode handler, installed only when servicing a
-/// cross-runtime call. An inbound CRAC carries `gas_price = 0` on its
+/// cross-runtime call. An inbound NAC carries `gas_price = 0` on its
 /// `TxEnv` (Michelson has no fee market and the originating runtime
 /// settles payment at the topmost frame), so the stock opcode would
 /// surface `0` to bytecode — diverging from the native EVM path. Push
 /// the live block basefee instead: Etherlink ignores priority fees
 /// (see `kernel::fees`), so the effective gas price of *every*
-/// transaction — including the one that originated this CRAC — is
+/// transaction — including the one that originated this NAC — is
 /// exactly `base_fee_per_gas`. Only the *observed* value is overridden:
 /// `TxEnv.gas_price` stays `0`, so the caller debit and basefee burn
 /// (role: accounting) are untouched. Mirrors the `ORIGIN` override,
@@ -401,10 +401,10 @@ where
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
     // Cross-runtime calls carry `gas_price = 0` and now run against a
     // live block environment, so the EIP-1559 basefee preflight (which
-    // validates a fee-paying user transaction) would reject every CRAC.
-    // Disable it for cross-runtime origins; CRAC payment is settled at
+    // validates a fee-paying user transaction) would reject every NAC.
+    // Disable it for cross-runtime origins; NAC payment is settled at
     // the topmost frame. Native user transactions are unaffected. The
-    // block-gas-limit check needs no such opt-out: a CRAC forwards at
+    // block-gas-limit check needs no such opt-out: a NAC forwards at
     // most the caller's remaining gas (bounded by the per-transaction
     // cap), which the live block gas limit always exceeds.
     cfg.disable_base_fee = is_cross_runtime;
@@ -847,7 +847,7 @@ mod test {
 
         use crate::test::GAS_LIMIT;
 
-        /// Milligas consumed by the mock Tezos runtime for every CRAC call.
+        /// Milligas consumed by the mock Tezos runtime for every NAC call.
         /// 10_000 milligas = 1_000 EVM gas (Tezos milligas / 10).
         pub(crate) const MOCK_TEZOS_GAS_CONSUMED: u64 = 10_000;
 
@@ -996,14 +996,14 @@ mod test {
 
         // Paths where the mock Tezos runtime records the last inbound
         // `X-Tezos-Source` / `X-Tezos-Sender` header values, so a test
-        // can assert what an outgoing CRAC actually forwarded.
+        // can assert what an outgoing NAC actually forwarded.
         const MOCK_TEZOS_LAST_SOURCE_PATH: RefPath =
             RefPath::assert_from(b"/mock_tezos/last_source");
         const MOCK_TEZOS_LAST_SENDER_PATH: RefPath =
             RefPath::assert_from(b"/mock_tezos/last_sender");
 
         /// Read back the `X-Tezos-Source` header recorded by the last
-        /// CRAC the mock Tezos runtime served.
+        /// NAC the mock Tezos runtime served.
         pub(crate) fn last_recorded_source(host: &impl StorageV1) -> Option<String> {
             host.store_read_all(&MOCK_TEZOS_LAST_SOURCE_PATH)
                 .ok()
@@ -1011,7 +1011,7 @@ mod test {
         }
 
         /// Read back the `X-Tezos-Sender` header recorded by the last
-        /// CRAC the mock Tezos runtime served.
+        /// NAC the mock Tezos runtime served.
         pub(crate) fn last_recorded_sender(host: &impl StorageV1) -> Option<String> {
             host.store_read_all(&MOCK_TEZOS_LAST_SENDER_PATH)
                 .ok()
@@ -1075,7 +1075,7 @@ mod test {
             {
                 // Read-only GET requests (Michelson view / EVM
                 // STATICCALL shape) echo their request body back as the
-                // CRAC response body. This lets gas tests exercise the
+                // NAC response body. This lets gas tests exercise the
                 // returned-body payload surcharge; state-mutating POSTs
                 // keep returning an empty body.
                 let response_body = if request.method() == http::Method::GET {
@@ -1117,7 +1117,7 @@ mod test {
                 host.store_write_all(&full_path, &balance_bytes).unwrap();
 
                 // Record the trusted identity headers so a test can
-                // assert what the outgoing CRAC actually forwarded.
+                // assert what the outgoing NAC actually forwarded.
                 for (header, path) in [
                     (
                         tezosx_interfaces::X_TEZOS_SOURCE,
@@ -1445,7 +1445,7 @@ mod test {
             "Transfer to implicit address should have succeeded"
         );
 
-        // Verify the CRAC gas was actually charged (mock returns 10_000
+        // Verify the NAC gas was actually charged (mock returns 10_000
         // milligas = 1_000 EVM gas, plus the precompile base cost).
         let gas_used = execution_result.result.gas_used();
         let mock_evm_gas = tezosx_interfaces::gas::convert(
@@ -1457,7 +1457,7 @@ mod test {
         assert!(
             gas_used >= mock_evm_gas,
             "Transaction should have consumed at least {mock_evm_gas} EVM gas \
-             from the CRAC call, but only used {gas_used}"
+             from the NAC call, but only used {gas_used}"
         );
         let balance = registry
             .get_balance(
@@ -1567,7 +1567,7 @@ mod test {
     }
 
     /// REVM call-depth tracking via `EvmJournal::revm_call_depth`:
-    /// when an outgoing precompile-gateway CRAC stashes a non-zero
+    /// when an outgoing precompile-gateway NAC stashes a non-zero
     /// depth on the journal, the next `run_transaction` reads it,
     /// seeds REVM's `FrameInit { depth }`, and `CALL_STACK_LIMIT`
     /// (1024) caps the chain. Pre-set the journal slot to 1024 and
@@ -1643,7 +1643,7 @@ mod test {
 
             let registry = Registry::new();
             let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
-            // Simulate the state an outgoing precompile-gateway CRAC
+            // Simulate the state an outgoing precompile-gateway NAC
             // left on the journal before re-entering EVM through a
             // nested `run_transaction`.
             journal.evm.set_revm_call_depth(seed_depth);
@@ -1676,7 +1676,7 @@ mod test {
             }
         };
 
-        // No outgoing-CRAC depth recorded → handler seeds 0 → first
+        // No outgoing-NAC depth recorded → handler seeds 0 → first
         // CALL fires at REVM depth 1, well below the cap → returns 1.
         assert_eq!(
             run_with_journal_depth(None),
@@ -3434,7 +3434,7 @@ mod test {
             precompiles::{
                 constants::RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
                 runtime_gateway::{
-                    CracSent,
+                    NacSent,
                     RuntimeGateway::{
                         callCall, callMichelsonCall, callMichelsonViewCall,
                         RuntimeGatewayCalls,
@@ -3641,7 +3641,7 @@ mod test {
         // --- STATICCALL on state-mutating selectors --------------------------
 
         /// STATICCALL on `callMichelson` must revert: the precompile
-        /// would otherwise persist alias entries, emit a `CracSent`
+        /// would otherwise persist alias entries, emit a `NacSent`
         /// log, and potentially burn precompile residual balance — all
         /// state-mutating effects forbidden under STATICCALL.
         #[test]
@@ -3670,7 +3670,7 @@ mod test {
         }
 
         /// `call(POST)` is the mutating branch of the `call` entry —
-        /// it persists alias state, emits `CracSent`, and runs
+        /// it persists alias state, emits `NacSent`, and runs
         /// `burn_gateway_residual`. STATICCALL must revert.
         #[test]
         fn runtime_gateway_rejects_static_call_on_call_post() {
@@ -3754,7 +3754,7 @@ mod test {
 
         /// Drive a transaction straight into the gateway with a
         /// pre-seeded `cross_runtime_originator`, mirroring an inbound
-        /// Michelson → EVM CRAC frame.
+        /// Michelson → EVM NAC frame.
         fn call_gateway_with_originator(
             host: &mut MockKernelHost,
             caller: Address,
@@ -3796,7 +3796,7 @@ mod test {
         }
 
         /// Regression test for L2-1462. In an inbound Michelson → EVM
-        /// CRAC frame the custom `ORIGIN` opcode reports the transitive
+        /// NAC frame the custom `ORIGIN` opcode reports the transitive
         /// source (`cross_runtime_originator`), while `TxEnv.caller`
         /// stays on the immediate sender. The first read-only gateway
         /// call must forward that same transitive source as
@@ -3890,7 +3890,7 @@ mod test {
         /// calldata, outgoing input body, and the returned response body.
         ///
         /// The mock Tezos runtime echoes a GET request body back as the
-        /// CRAC response body, so growing the payload by one 32-byte word
+        /// NAC response body, so growing the payload by one 32-byte word
         /// grows every metered component by one word. We measure the gas
         /// slope (33-byte payload minus 32-byte payload) for each selector
         /// and assert they match. Before the fix `callMichelsonView`
@@ -3967,23 +3967,23 @@ mod test {
             );
         }
 
-        // --- CracSent.targetAddress normalization (L2-1456) ------------------
+        // --- NacSent.targetAddress normalization (L2-1456) ------------------
 
-        /// Decode the single `CracSent` event emitted by the gateway
+        /// Decode the single `NacSent` event emitted by the gateway
         /// precompile in `outcome` and return its `targetAddress`.
-        fn cracsent_target_address(outcome: &ExecutionOutcome) -> String {
+        fn nacsent_target_address(outcome: &ExecutionOutcome) -> String {
             let log = outcome
                 .result
                 .logs()
                 .iter()
                 .find(|l| l.address == RUNTIME_GATEWAY_PRECOMPILE_ADDRESS)
-                .expect("expected a CracSent log from the gateway precompile");
-            CracSent::decode_log_data(&log.data)
-                .expect("gateway log must decode as CracSent")
+                .expect("expected a NacSent log from the gateway precompile");
+            NacSent::decode_log_data(&log.data)
+                .expect("gateway log must decode as NacSent")
                 .targetAddress
         }
 
-        /// `CracSent.targetAddress` must identify the *contract*, not the
+        /// `NacSent.targetAddress` must identify the *contract*, not the
         /// contract+entrypoint, and must be identical across the typed
         /// `callMichelson` and the generic `call(POST)` surfaces for the
         /// same target. Before the L2-1456 fix the generic POST reported
@@ -3991,7 +3991,7 @@ mod test {
         /// the bare `KT1abc`, splitting one contract into two indexer
         /// identities depending on the ABI surface.
         #[test]
-        fn cracsent_target_address_is_contract_only_across_surfaces() {
+        fn nacsent_target_address_is_contract_only_across_surfaces() {
             const DESTINATION: &str = "KT1abc";
             const ENTRYPOINT: &str = "foo";
 
@@ -4016,7 +4016,7 @@ mod test {
                 "typed callMichelson failed: {:?}",
                 typed.result
             );
-            let typed_target = cracsent_target_address(&typed);
+            let typed_target = nacsent_target_address(&typed);
 
             // Generic surface: call(POST) to the same contract+entrypoint.
             let mut host = MockKernelHost::default();
@@ -4039,7 +4039,7 @@ mod test {
                 "generic call(POST) failed: {:?}",
                 generic.result
             );
-            let generic_target = cracsent_target_address(&generic);
+            let generic_target = nacsent_target_address(&generic);
 
             assert_eq!(
                 typed_target, DESTINATION,
@@ -4554,18 +4554,18 @@ mod test {
     /// `external_checkpoint` (nor a `layered_state` checkpoint), yet revm's
     /// `return_create` still closes the frame with `checkpoint_commit` /
     /// `checkpoint_revert`, both of which pop one. So a durable Michelson
-    /// write performed inside a nested-and-committed CRAC sub-call is
+    /// write performed inside a nested-and-committed NAC sub-call is
     /// dropped from the snapshot stack at the sub-call's commit (it looks
     /// "outermost") and is therefore NOT restored when the enclosing CREATE
     /// frame reverts — exactly the alias-forwarder leak the Michelson-alias
     /// journaling work is meant to prevent.
     ///
     /// Sequence modeled — a top-level contract-creation tx whose constructor
-    /// triggers an EVM->TEZ CRAC and then reverts:
+    /// triggers an EVM->TEZ NAC and then reverts:
     ///   CREATE open            (create_account_checkpoint — no external push)
     ///     gateway CALL open    (checkpoint — pushes external)
     ///       ensure_alias       (michelson snapshot of world state, write fwd)
-    ///     gateway CALL commit  (checkpoint_commit — CRAC succeeds)
+    ///     gateway CALL commit  (checkpoint_commit — NAC succeeds)
     ///   CREATE revert          (checkpoint_revert — constructor reverts)
     ///
     /// The forwarder write must be rolled back. This test asserts that and
@@ -4625,7 +4625,7 @@ mod test {
             .store_write_all(&world, b"v1")
             .unwrap();
 
-        // 4) The CRAC and the gateway CALL frame commit successfully.
+        // 4) The NAC and the gateway CALL frame commit successfully.
         journal.checkpoint_commit();
         assert!(
             journal.take_deferred_error().is_none(),
@@ -4646,7 +4646,7 @@ mod test {
             after, b"v0",
             "BLOCKER: alias forwarder write survived the enclosing CREATE-frame \
              revert — create_account_checkpoint omits push_external_checkpoint, \
-             so the nested CRAC commit prematurely drops the snapshot"
+             so the nested NAC commit prematurely drops the snapshot"
         );
     }
 

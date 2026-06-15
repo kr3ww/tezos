@@ -190,11 +190,11 @@ mod tests {
         assert_ne!(a.to_bytes(), b.to_bytes());
     }
 
-    /// Build an `AppliedOperation` that mimics a CRAC receipt (handler → alias,
+    /// Build an `AppliedOperation` that mimics a NAC receipt (handler → alias,
     /// with an Event internal op).  Then round-trip through BinWriter/NomReader
     /// to ensure the receipt survives storage in the BlockInProgress.
     #[test]
-    fn crac_receipt_round_trip() {
+    fn nac_receipt_round_trip() {
         let null_pkh =
             PublicKeyHash::from_b58check("tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU").unwrap();
         let alias_source =
@@ -204,13 +204,13 @@ mod tests {
         let target =
             Contract::from_b58check("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton").unwrap();
 
-        // CRAC event payload
-        let crac_id_str = "1-0";
+        // NAC event payload
+        let nac_id_str = "1-0";
         let ty = Micheline::App(Prim::string, &[], NO_ANNS)
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
-        let payload = Micheline::from(crac_id_str.to_string())
+        let payload = Micheline::from(nac_id_str.to_string())
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
@@ -231,7 +231,7 @@ mod tests {
 
         let event_internal = InternalOperationSum::Event(InternalContentWithMetadata {
             content: EventContent {
-                tag: Some(Entrypoint::from_string_unchecked("crac".into())),
+                tag: Some(Entrypoint::from_string_unchecked("nac".into())),
                 payload: Some(payload.into()),
                 ty: ty.into(),
             },
@@ -374,25 +374,25 @@ mod tests {
         );
     }
 
-    /// Parse a real CRAC receipt captured from a live kernel execution.
+    /// Parse a real NAC receipt captured from a live kernel execution.
     #[test]
-    fn parse_real_crac_receipt_bytes() {
+    fn parse_real_nac_receipt_bytes() {
         let hex_str = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012900000000e46c000000000000000000000000000000000000000000000000000001dce4a60cb714ccae99f6af1cf74331c56dc594da000000000000000000000000000000000000000000000000000000000000000000920101dce4a60cb714ccae99f6af1cf74331c56dc594da00000000015f2bcf8eb453099df505d0f52f260fd22382e41b00000000ff0a0000001601dce4a60cb714ccae99f6af1cf74331c56dc594da00000000000000000000000000e71800000000000000000401dce4a60cb714ccae99f6af1cf74331c56dc594da0000010368ffff0463726163ff0100000003312d30000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
         let bytes = hex::decode(hex_str).unwrap();
         let result = AppliedOperation::nom_read_exact(&bytes);
         assert!(
             result.is_ok(),
-            "Failed to parse real CRAC receipt: {:?}",
+            "Failed to parse real NAC receipt: {:?}",
             result.err()
         );
     }
 
-    /// Round-trip a CRAC receipt where every field carries non-trivial data:
+    /// Round-trip a NAC receipt where every field carries non-trivial data:
     /// balance updates, storage, originated contracts, lazy storage diffs
     /// (BigMap alloc with updates), address registry entries, ticket
     /// receipts, non-default parameters, and realistic fee/counter/gas values.
     #[test]
-    fn crac_receipt_elaborate_round_trip() {
+    fn nac_receipt_elaborate_round_trip() {
         // -- addresses ---------------------------------------------------
         let null_pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
@@ -463,13 +463,13 @@ mod tests {
             },
         ];
 
-        // -- CRAC event payload -------------------------------------------
-        let crac_id_str = "42-3";
+        // -- NAC event payload -------------------------------------------
+        let nac_id_str = "42-3";
         let ty = Micheline::App(Prim::string, &[], NO_ANNS)
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
-        let payload = Micheline::from(crac_id_str.to_string())
+        let payload = Micheline::from(nac_id_str.to_string())
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
@@ -520,7 +520,7 @@ mod tests {
 
         let event_internal = InternalOperationSum::Event(InternalContentWithMetadata {
             content: EventContent {
-                tag: Some(Entrypoint::from_string_unchecked("crac".into())),
+                tag: Some(Entrypoint::from_string_unchecked("nac".into())),
                 payload: Some(payload.into()),
                 ty: ty.into(),
             },

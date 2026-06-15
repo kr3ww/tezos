@@ -7,7 +7,7 @@
 //! Each runtime re-uses these low-level extractors when building its own
 //! typed `parse_request_headers` function.
 
-use crate::{TezosXRuntimeError, MAX_CRAC_DEPTH};
+use crate::{TezosXRuntimeError, MAX_NAC_DEPTH};
 use primitive_types::U256;
 
 /// Returns `None` if the header is absent, `Some(str)` if present and valid
@@ -112,8 +112,8 @@ pub fn parse_u64_opt(
     }
 }
 
-/// Reject an inbound cross-runtime call whose CRAC chain depth exceeds
-/// [`MAX_CRAC_DEPTH`].
+/// Reject an inbound cross-runtime call whose NAC chain depth exceeds
+/// [`MAX_NAC_DEPTH`].
 ///
 /// The depth is attacker-controllable — a self-recursive Michelson↔EVM
 /// gateway cycle drives it up one hop at a time — so the
@@ -122,10 +122,10 @@ pub fn parse_u64_opt(
 /// producers classify a 4xx as an operation-level revert and a 5xx as a
 /// whole-block abort; a user-triggerable limit must only revert the
 /// offending operation.
-pub fn check_crac_depth(depth: u32) -> Result<(), TezosXRuntimeError> {
-    if depth > MAX_CRAC_DEPTH {
+pub fn check_nac_depth(depth: u32) -> Result<(), TezosXRuntimeError> {
+    if depth > MAX_NAC_DEPTH {
         return Err(TezosXRuntimeError::BadRequest(format!(
-            "CRAC chain depth {depth} exceeds maximum {MAX_CRAC_DEPTH}"
+            "NAC chain depth {depth} exceeds maximum {MAX_NAC_DEPTH}"
         )));
     }
     Ok(())
@@ -317,19 +317,19 @@ mod tests {
         assert!(require_u32(&hdrs, X_TEZOS_BLOCK_NUMBER).is_err());
     }
 
-    // --- CRAC depth cap ---
+    // --- NAC depth cap ---
 
     #[test]
-    fn check_crac_depth_accepts_below_and_at_cap() {
-        assert!(check_crac_depth(0).is_ok());
-        assert!(check_crac_depth(MAX_CRAC_DEPTH - 1).is_ok());
+    fn check_nac_depth_accepts_below_and_at_cap() {
+        assert!(check_nac_depth(0).is_ok());
+        assert!(check_nac_depth(MAX_NAC_DEPTH - 1).is_ok());
         // The cap itself is allowed; only strictly deeper chains are rejected.
-        assert!(check_crac_depth(MAX_CRAC_DEPTH).is_ok());
+        assert!(check_nac_depth(MAX_NAC_DEPTH).is_ok());
     }
 
     #[test]
-    fn check_crac_depth_rejects_above_cap_as_catchable_bad_request() {
-        let err = check_crac_depth(MAX_CRAC_DEPTH + 1).unwrap_err();
+    fn check_nac_depth_rejects_above_cap_as_catchable_bad_request() {
+        let err = check_nac_depth(MAX_NAC_DEPTH + 1).unwrap_err();
         // Must be BadRequest (→ 400 → catchable operation-level revert),
         // never HeaderError/Custom (→ 500 → whole-block abort): the depth
         // is user-triggerable.

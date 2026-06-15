@@ -72,7 +72,7 @@ pub fn mutez_to_evm_gas(cost_mutez: u64, base_fee_per_gas: U256) -> Option<u64> 
 /// withdrawal precompile and deliberately diverges from ADR
 /// L2-1004 (round-down at runtime boundaries). Use
 /// [`tezosx_interfaces::headers::parse_tez_to_mutez`] for
-/// CRAC paths instead.
+/// NAC paths instead.
 pub fn mutez_from_wei(wei: Wei) -> Result<u64, ErrorMutezFromWei> {
     // Wei is 10^18, Mutez is 10^6
     let amount: U256 = wei / U256::exp10(12);

@@ -29,43 +29,43 @@ use tezosx_interfaces::{
     headers::{format_tez_from_mutez, parse_u64_opt},
     resolve_routing, translate_original_source, AliasInfo, Classification,
     CrossRuntimeContext, Registry, RoutingDecision, RuntimeId, ALIAS_LOOKUP_MILLIGAS,
-    ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID,
-    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE,
-    X_TEZOS_SOURCE_RUNTIME, X_TEZOS_STORAGE_COST, X_TEZOS_TIMESTAMP,
+    ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_NAC_ID, X_TEZOS_SENDER,
+    X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME, X_TEZOS_STORAGE_COST, X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezlinkAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasHost, HasOperationGas,
+    HasContractAccount, HasCrossRuntime, HasHost, HasNacChainDepth, HasOperationGas,
     HasOriginLookup, HasSourcePublicKey,
 };
 
-/// Errors from CRAC-capable operations. The two variants have fundamentally
+/// Errors from NAC-capable operations. The two variants have fundamentally
 /// different semantics and must be handled at different levels.
 #[derive(Debug)]
-pub enum CracError {
+pub enum NacError {
     /// Operation-level failure (4xx, bad input, etc.), revert this operation only.
     Operation(TransferError),
     /// The target runtime is broken (5xx), abort the entire block.
     BlockAbort(String),
 }
 
-impl std::fmt::Display for CracError {
+impl std::fmt::Display for NacError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CracError::Operation(e) => write!(f, "{e}"),
-            CracError::BlockAbort(msg) => write!(f, "block abort: {msg}"),
+            NacError::Operation(e) => write!(f, "{e}"),
+            NacError::BlockAbort(msg) => write!(f, "block abort: {msg}"),
         }
     }
 }
 
-impl From<TransferError> for CracError {
+impl From<TransferError> for NacError {
     fn from(e: TransferError) -> Self {
         match e {
             // Kernel-internal failures (storage corruption / host I/O /
             // encoding bugs in the storage layer) bypass the
-            // CracError::Operation channel and signal a block revert
+            // NacError::Operation channel and signal a block revert
             // directly, matching the Boundary-2 (gateway HTTP) classifier.
             //
             // The same construction sites are reached from both the
@@ -98,17 +98,17 @@ impl From<TransferError> for CracError {
             | TransferError::FailedToUpdateContractStorage
             | TransferError::FailedToUpdateDestinationBalance
             | TransferError::FailedToComputeBalanceUpdate(_) => {
-                CracError::BlockAbort(format!("internal error during transfer: {e}"))
+                NacError::BlockAbort(format!("internal error during transfer: {e}"))
             }
             // Peer-runtime brokenness surfaced via MIR `VIEW
             // staticcall_evm` (5xx, gas-budget translation overflow,
             // dispatch-request build) — same EVM-runtime breakage
-            // would surface as `CracError::BlockAbort` on the
+            // would surface as `NacError::BlockAbort` on the
             // gateway-HTTP entrypoint path; the view path must agree.
             TransferError::EnshrinedViewDispatchAbort(_) => {
-                CracError::BlockAbort(format!("enshrined view dispatch: {e}"))
+                NacError::BlockAbort(format!("enshrined view dispatch: {e}"))
             }
-            _ => CracError::Operation(e),
+            _ => NacError::Operation(e),
         }
     }
 }
@@ -207,8 +207,8 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>
-              + HasCracChainDepth),
-) -> Result<Vec<OperationInfo<'a>>, CracError>
+              + HasNacChainDepth),
+) -> Result<Vec<OperationInfo<'a>>, NacError>
 where
     Host: StorageV1,
 {
@@ -230,7 +230,7 @@ where
                 calldata.extend_from_slice(&selector);
                 calldata.extend_from_slice(&abi_params);
                 let request = build_ethereum_request(&dest, &calldata)?;
-                let response_body = dispatch_crac_call(ctx, request)?;
+                let response_body = dispatch_nac_call(ctx, request)?;
                 charge_gateway_payload(ctx, response_body.len())?;
                 dispatch_callback(ctx, callback, response_body).map_err(Into::into)
             } else if entrypoint.as_str() == Some("call") {
@@ -245,7 +245,7 @@ where
                             .saturating_mul(HEADER_VALIDATION_PER_HEADER_MILLIGAS),
                     )
                     .map_err(TransferError::OutOfGas)?;
-                let body = dispatch_crac_call(ctx, request)?;
+                let body = dispatch_nac_call(ctx, request)?;
                 charge_gateway_payload(ctx, body.len())?;
                 dispatch_callback(ctx, callback, body).map_err(Into::into)
             } else if entrypoint.as_str() == Some("collect_result") {
@@ -258,11 +258,11 @@ where
                 // `charge_gateway_base_cost` does not apply.
                 //
                 // Reject any non-zero amount. %collect_result is not a
-                // CRAC and has no recipient: allowing tez through it
+                // NAC and has no recipient: allowing tez through it
                 // would create a hidden fund side-channel and break EVM
                 // sub-call semantics, where the return path carries
                 // only bytes. Adapters that need to refund tez must do
-                // so via an explicit CRAC (%call / %call_evm).
+                // so via an explicit NAC (%call / %call_evm).
                 if ctx.amount() != 0 {
                     return Err(TransferError::GatewayError(
                         "collect_result: amount must be 0".into(),
@@ -313,7 +313,7 @@ where
             let calldata = abi_encode_address_uint256(method_sig, &addr_bytes, &amount)?;
             charge_gateway_payload(ctx, calldata.len())?;
             let request = build_ethereum_request(&evm_contract, &calldata)?;
-            dispatch_crac_call(ctx, request)?;
+            dispatch_nac_call(ctx, request)?;
             Ok(vec![])
         }
     }
@@ -328,7 +328,7 @@ const TEZOSX_GATEWAY_BASE_COST_MILLIGAS: u64 = 100_000;
 
 /// Per-byte surcharge on the flat base cost, charged at Tezos-as-caller
 /// gateway entrypoints (`%call`, `%call_evm`, ...) for the
-/// boundary work performed when bytes cross the CRAC: outgoing-body
+/// boundary work performed when bytes cross the NAC: outgoing-body
 /// marshalling and incoming-response ingest (`Vec::to_vec`, header-map
 /// allocation, callback/selector assembly, ...).
 ///
@@ -410,7 +410,7 @@ pub(crate) fn charge_gateway_payload(
 
 /// [`charge_gateway_payload`] against a raw [`TezlinkOperationGas`], for
 /// call sites that hold the gas accumulator directly rather than through a
-/// [`HasOperationGas`] context (e.g. [`classify_and_charge_crac_response`]).
+/// [`HasOperationGas`] context (e.g. [`classify_and_charge_nac_response`]).
 fn charge_gateway_payload_gas(
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     bytes: usize,
@@ -474,22 +474,22 @@ fn extract_callback(
     }
 }
 
-/// Tag used by the synthetic CRAC-ID event built in
-/// `tezosx-tezos-runtime/src/lib.rs::build_(failed_)crac_receipt`.
+/// Tag used by the synthetic NAC-ID event built in
+/// `tezosx-tezos-runtime/src/lib.rs::build_(failed_)nac_receipt`.
 /// Imported by the receipt builder so both producer and consumer
 /// agree on the tag.
-pub const SYNTHETIC_CRAC_EVENT_TAG: &str = "crac";
+pub const SYNTHETIC_NAC_EVENT_TAG: &str = "nac";
 
-/// Returns `true` if `iop` is the synthetic CRAC-ID event prepended to a
-/// CRAC receipt by `build_crac_receipt` / `build_failed_crac_receipt`.
+/// Returns `true` if `iop` is the synthetic NAC-ID event prepended to a
+/// NAC receipt by `build_nac_receipt` / `build_failed_nac_receipt`.
 /// User-issued Michelson `EMIT` ops also reify as
 /// `InternalOperationSum::Event` but the kernel stamps the synthetic
 /// event with the null implicit sender (`crate::NULL_PKH`, set by
-/// `build_crac_receipt`) on top of the canonical `"crac"` tag — both
+/// `build_nac_receipt`) on top of the canonical `"nac"` tag — both
 /// must match.  A Michelson contract cannot impersonate the null
 /// implicit sender, since user EMITs always carry the executing
 /// contract's originated (KT1) sender via `sender_account.contract()`.
-pub fn is_synthetic_crac_event(iop: &InternalOperationSum) -> bool {
+pub fn is_synthetic_nac_event(iop: &InternalOperationSum) -> bool {
     use tezos_protocol::contract::Contract;
     match iop {
         InternalOperationSum::Event(e) => {
@@ -501,42 +501,42 @@ pub fn is_synthetic_crac_event(iop: &InternalOperationSum) -> bool {
                 && e.content
                     .tag
                     .as_ref()
-                    .is_some_and(|t| t.as_str() == Some(SYNTHETIC_CRAC_EVENT_TAG))
+                    .is_some_and(|t| t.as_str() == Some(SYNTHETIC_NAC_EVENT_TAG))
         }
         _ => false,
     }
 }
 
-/// Drain re-entrant CRAC receipts that accumulated since the per-list
+/// Drain re-entrant NAC receipts that accumulated since the per-list
 /// watermarks.
 ///
 /// After each internal operation that may have triggered a cross-runtime
 /// call (e.g. a gateway call that re-entered Michelson), this function
-/// drains the CRAC receipts that were pushed since the watermarks —
+/// drains the NAC receipts that were pushed since the watermarks —
 /// across all three lists (pending, failed, backtracked) — and splices
 /// their internal operation results into the parent op's flat list,
 /// preserving DFS execution order (RFC Example 8).
 ///
-/// Draining all three lists matters because a re-entrant inner CRAC
+/// Draining all three lists matters because a re-entrant inner NAC
 /// can land in any of them depending on its outcome and the EVM frame
 /// catch behavior:
-///   - Applied inner: pushed to `pending_crac_receipts`.
+///   - Applied inner: pushed to `pending_nac_receipts`.
 ///   - Failed inner caught by an upstream EVM frame: pushed to
-///     `failed_crac_receipts`, must still nest under its outer parent
+///     `failed_nac_receipts`, must still nest under its outer parent
 ///     in the receipt rather than reach the top-level merge with a
 ///     smaller seq than the outer (would invert DFS order — L2-1300).
 ///   - Applied inner whose enclosing EVM frame later reverted but was
-///     caught above: migrated to `backtracked_crac_receipts` by
+///     caught above: migrated to `backtracked_nac_receipts` by
 ///     `revert_frame` (L2-1304); same nesting requirement.
 ///
 /// Receipts are sorted by their shared sequence number before splicing
-/// so cross-list interleavings of inner CRACs at the same depth come
+/// so cross-list interleavings of inner NACs at the same depth come
 /// out in execution order.
 ///
-/// Synthetic CRAC-ID events are dropped from each spliced receipt
-/// (only the outermost CRAC carries one per RFC principle 6); user-
+/// Synthetic NAC-ID events are dropped from each spliced receipt
+/// (only the outermost NAC carries one per RFC principle 6); user-
 /// issued `EMIT` ops are preserved.
-pub(crate) fn drain_reentrant_crac_ops(
+pub(crate) fn drain_reentrant_nac_ops(
     journal: &mut TezosXJournal,
     pending_watermark: usize,
     failed_watermark: usize,
@@ -547,19 +547,19 @@ pub(crate) fn drain_reentrant_crac_ops(
     receipts.extend(
         journal
             .michelson
-            .pending_crac_receipts
+            .pending_nac_receipts
             .drain(pending_watermark..),
     );
     receipts.extend(
         journal
             .michelson
-            .failed_crac_receipts
+            .failed_nac_receipts
             .drain(failed_watermark..),
     );
     receipts.extend(
         journal
             .michelson
-            .backtracked_crac_receipts
+            .backtracked_nac_receipts
             .drain(backtracked_watermark..),
     );
     receipts.sort_by_key(|(seq, _)| *seq);
@@ -574,7 +574,7 @@ pub(crate) fn drain_reentrant_crac_ops(
                     result
                         .internal_operation_results
                         .into_iter()
-                        .filter(|iop| !is_synthetic_crac_event(iop)),
+                        .filter(|iop| !is_synthetic_nac_event(iop)),
                 );
             }
         }
@@ -745,8 +745,8 @@ fn inject_context_headers_raw(
     gas_limit: u64,
     timestamp: u64,
     block_number: u32,
-    crac_id: &str,
-    crac_depth: u32,
+    nac_id: &str,
+    nac_depth: u32,
 ) -> Result<(), TransferError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, TransferError> {
         v.parse().map_err(|e| {
@@ -771,10 +771,10 @@ fn inject_context_headers_raw(
         X_TEZOS_BLOCK_NUMBER,
         parse_value(&format!("{block_number}"))?,
     );
-    headers.insert(X_TEZOS_CRAC_ID, parse_value(crac_id)?);
+    headers.insert(X_TEZOS_NAC_ID, parse_value(nac_id)?);
     headers.insert(
-        tezosx_interfaces::X_TEZOS_CRAC_DEPTH,
-        parse_value(&format!("{crac_depth}"))?,
+        tezosx_interfaces::X_TEZOS_NAC_DEPTH,
+        parse_value(&format!("{nac_depth}"))?,
     );
     Ok(())
 }
@@ -792,7 +792,7 @@ fn inject_context_headers<'a, Host>(
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>
-              + HasCracChainDepth),
+              + HasNacChainDepth),
 ) -> Result<http::Request<Vec<u8>>, TransferError>
 where
     Host: StorageV1,
@@ -809,7 +809,7 @@ where
     let source_public_key = ctx.source_public_key().to_vec();
     let sender = ctx.sender();
     // Propagate the originator end-to-end so `tx.origin` stays invariant
-    // across runtime hops. When this execution services an inbound CRAC,
+    // across runtime hops. When this execution services an inbound NAC,
     // forward the carried originator alias (`alias(E_0)`); otherwise (a
     // top-level Michelson tx) fall back to the operation source. The
     // originator alias resolves back through `RoutingDecision::RoundTrip`
@@ -817,7 +817,7 @@ where
     // `EVM -> Michelson -> EVM` round-trip preserves the EOA origin
     // instead of collapsing onto this runtime's null source (L2-1363).
     // Mirrors the EVM side's `origin = hdrs.source.unwrap_or(hdrs.sender)`.
-    let source = match ctx.crac_origin() {
+    let source = match ctx.nac_origin() {
         Some(Contract::Originated(kt1)) => AddressHash::Kt1(kt1),
         Some(Contract::Implicit(pkh)) => AddressHash::Implicit(pkh),
         None => AddressHash::from(ctx.source()),
@@ -985,8 +985,8 @@ where
                     "http_call: Tezos gas limit overflows target runtime units".into(),
                 )
             })?;
-    let crac_depth = ctx.crac_chain_depth().saturating_add(1);
-    let crac_id_str = ctx.journal().crac_id().to_string();
+    let nac_depth = ctx.nac_chain_depth().saturating_add(1);
+    let nac_id_str = ctx.journal().nac_id().to_string();
     inject_context_headers_raw(
         request.headers_mut(),
         &sender_alias,
@@ -996,8 +996,8 @@ where
         gas_limit,
         timestamp_u64,
         block_number_u32,
-        &crac_id_str,
-        crac_depth,
+        &nac_id_str,
+        nac_depth,
     )?;
     Ok(request)
 }
@@ -1178,15 +1178,15 @@ fn build_ethereum_request(
         })
 }
 
-/// Dispatch a CRAC call: inject context headers, serve the request,
+/// Dispatch a NAC call: inject context headers, serve the request,
 /// classify the response, and debit the gateway balance.
 ///
 /// `serve` is invoked synchronously from inside the gateway entrypoint,
-/// which is what makes a CRAC sub-tree execute depth-first within the
+/// which is what makes a NAC sub-tree execute depth-first within the
 /// caller's frame — equivalent to a same-runtime synchronous call (EVM
 /// `CALL`) or a same-runtime DFS-expanded `TRANSFER_TOKENS` (Michelson
 /// since Florence).
-fn dispatch_crac_call<'a, Host>(
+fn dispatch_nac_call<'a, Host>(
     ctx: &mut (impl CtxTrait<'a>
               + HasHost<Host>
               + HasContractAccount
@@ -1194,9 +1194,9 @@ fn dispatch_crac_call<'a, Host>(
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>
-              + HasCracChainDepth),
+              + HasNacChainDepth),
     request: http::Request<Vec<u8>>,
-) -> Result<Vec<u8>, CracError>
+) -> Result<Vec<u8>, NacError>
 where
     Host: StorageV1,
 {
@@ -1211,7 +1211,7 @@ where
         let (host, journal, registry) = ctx.cross_runtime_split();
         registry.serve(host, journal, request)
     };
-    let response_body = classify_and_charge_crac_response(
+    let response_body = classify_and_charge_nac_response(
         response,
         target_host.as_deref(),
         ctx.operation_gas(),
@@ -1593,7 +1593,7 @@ fn encode_origin_of<'a>(
 /// to `429` *specifically* so the dispatching Michelson side can tell
 /// gas exhaustion apart from the other 4xx outcomes it would otherwise
 /// fold into a generic operation failure or `Ok(None)` (L2-1457). Both
-/// the state-mutating call path ([`classify_and_charge_crac_response`])
+/// the state-mutating call path ([`classify_and_charge_nac_response`])
 /// and the read-only view path ([`dispatch_staticcall_evm_get`]) must
 /// surface it as an out-of-gas failure so a forwarded-gas exhaustion is
 /// never confused with an absent view or a plain contract rejection.
@@ -1601,10 +1601,10 @@ fn is_cross_runtime_oog(status: http::StatusCode) -> bool {
     status == http::StatusCode::TOO_MANY_REQUESTS
 }
 
-/// Read-only counterpart to [`dispatch_crac_call`], shaped for the
+/// Read-only counterpart to [`dispatch_nac_call`], shaped for the
 /// view-side bridge that backs the gateway's `staticcall_evm`
 /// synthetic view: build a `GET http://ethereum/<destination>`,
-/// inject the same `X-Tezos-*` context headers `dispatch_crac_call`
+/// inject the same `X-Tezos-*` context headers `dispatch_nac_call`
 /// would, fire `registry.serve`, charge `X-Tezos-Gas-Consumed` back
 /// to `operation_gas`, and classify the response.
 ///
@@ -1664,10 +1664,10 @@ pub fn dispatch_staticcall_evm_get<'a, Host, R, C>(
     context: &C,
     calling_kt1: &ContractKt1Hash,
     source: &PublicKeyHash,
-    crac_id: &str,
+    nac_id: &str,
     timestamp: &str,
     block_number: &str,
-    crac_chain_depth: u32,
+    nac_chain_depth: u32,
     destination: &str,
     calldata: &[u8],
 ) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
@@ -1784,7 +1784,7 @@ where
             destination: destination.to_string(),
         }
     })?;
-    let crac_depth = crac_chain_depth.saturating_add(1);
+    let nac_depth = nac_chain_depth.saturating_add(1);
     let request = http::Request::builder()
         .method(http::Method::GET)
         .uri(uri)
@@ -1810,11 +1810,8 @@ where
         )
         .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, timestamp)
         .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, block_number)
-        .header(tezosx_interfaces::X_TEZOS_CRAC_ID, crac_id)
-        .header(
-            tezosx_interfaces::X_TEZOS_CRAC_DEPTH,
-            crac_depth.to_string(),
-        )
+        .header(tezosx_interfaces::X_TEZOS_NAC_ID, nac_id)
+        .header(tezosx_interfaces::X_TEZOS_NAC_DEPTH, nac_depth.to_string())
         .body(calldata.to_vec())
         .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::DispatchSetup)?;
 
@@ -1823,7 +1820,7 @@ where
 
     // Charge the inner EVM execution cost back to the operation gas —
     // `X-Tezos-Gas-Consumed` is mandatory on 2xx and best-effort on
-    // 4xx; mirrors `classify_and_charge_crac_response`.
+    // 4xx; mirrors `classify_and_charge_nac_response`.
     if let Ok(consumed_milligas) = extract_gas_consumed(&response, Some("ethereum")) {
         operation_gas
             .cast_and_consume_milligas(consumed_milligas)
@@ -1866,7 +1863,7 @@ fn biguint_to_u256(value: num_bigint::BigUint) -> Result<U256, TransferError> {
     Ok(U256::from_little_endian(&bytes))
 }
 
-/// Classify a CRAC HTTP response and charge gas.
+/// Classify a NAC HTTP response and charge gas.
 ///
 /// Gas is charged on a best-effort basis for all statuses, on block
 /// aborts the block is reverted anyway, so a missing header is harmless.
@@ -1874,15 +1871,15 @@ fn biguint_to_u256(value: num_bigint::BigUint) -> Result<U256, TransferError> {
 ///
 /// `429` is the cross-runtime out-of-gas sentinel (see
 /// [`is_cross_runtime_oog`]) and maps to a catchable
-/// `CracError::Operation(TransferError::OutOfGas)` rather than the
+/// `NacError::Operation(TransferError::OutOfGas)` rather than the
 /// generic client-error envelope, so a forwarded-gas exhaustion stays
 /// a typed out-of-gas failure (L2-1457). Every other 4xx is a generic
 /// operation-level failure; 5xx aborts the block.
-fn classify_and_charge_crac_response(
+fn classify_and_charge_nac_response(
     response: http::Response<Vec<u8>>,
     target_host: Option<&str>,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
-) -> Result<Vec<u8>, CracError> {
+) -> Result<Vec<u8>, NacError> {
     let callee_gas = extract_gas_consumed(&response, target_host).ok();
 
     if let Some(milligas) = callee_gas {
@@ -1902,30 +1899,30 @@ fn classify_and_charge_crac_response(
         // TODO(L2-1519): handle the storage cost delegated by the callee.
         let storage_cost = parse_u64_opt(response.headers(), X_TEZOS_STORAGE_COST)
             .map_err(|e| {
-                CracError::Operation(TransferError::GatewayError(e.to_string()))
+                NacError::Operation(TransferError::GatewayError(e.to_string()))
             })?;
         if let Some(v) = storage_cost {
-            return Err(CracError::BlockAbort(format!(
+            return Err(NacError::BlockAbort(format!(
                 "{X_TEZOS_STORAGE_COST} not yet supported on the Michelson caller (got {v})"
             )));
         }
         Ok(response.into_body())
     } else if is_cross_runtime_oog(response.status()) {
-        Err(CracError::Operation(TransferError::OutOfGas(OutOfGas)))
+        Err(NacError::Operation(TransferError::OutOfGas(OutOfGas)))
     } else if response.status().is_client_error() {
         // Charge for the attacker-controlled 4xx body the way it is
-        // persisted in the failed CRAC receipt: `from_utf8_lossy` can
+        // persisted in the failed NAC receipt: `from_utf8_lossy` can
         // expand invalid bytes, so charge for the decoded length, not the
         // raw body length. Gas then bounds the persisted metadata just
         // like any FAILWITH payload.
         let status = response.status();
         let body = String::from_utf8_lossy(response.body()).into_owned();
         charge_gateway_payload_gas(operation_gas, body.len())?;
-        Err(CracError::Operation(TransferError::GatewayError(format!(
+        Err(NacError::Operation(TransferError::GatewayError(format!(
             "Cross-runtime call failed with status {status}: {body}"
         ))))
     } else {
-        Err(CracError::BlockAbort(format!(
+        Err(NacError::BlockAbort(format!(
             "Cross-runtime call returned status {}: {}",
             response.status(),
             String::from_utf8_lossy(response.body())
@@ -2049,12 +2046,12 @@ pub(crate) mod tests {
     const GATEWAY_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
     const ERC20_WRAPPER_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVKvCChb";
 
-    use tezosx_journal::CracId;
+    use tezosx_journal::NacId;
 
-    /// Build a CRAC event internal operation (test helper).
-    fn make_crac_event(
+    /// Build a NAC event internal operation (test helper).
+    fn make_nac_event(
         gateway_kt1: &ContractKt1Hash,
-        crac_id: &CracId,
+        nac_id: &NacId,
     ) -> InternalOperationSum {
         use mir::ast::annotations::NO_ANNS;
         use mir::lexer;
@@ -2067,14 +2064,14 @@ pub(crate) mod tests {
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
-        let payload = Micheline::from(crac_id.to_string())
+        let payload = Micheline::from(nac_id.to_string())
             .encode(&mut Gas::default())
             .unwrap()
             .unwrap();
 
         InternalOperationSum::Event(InternalContentWithMetadata {
             content: EventContent {
-                tag: Some(mir::ast::Entrypoint::from_string_unchecked("crac".into())),
+                tag: Some(mir::ast::Entrypoint::from_string_unchecked("nac".into())),
                 payload: Some(payload.into()),
                 ty: ty.into(),
             },
@@ -2110,7 +2107,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_dispatch_crac_call_passes_calldata() {
+    fn test_dispatch_nac_call_passes_calldata() {
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -2130,15 +2127,13 @@ pub(crate) mod tests {
         calldata.extend_from_slice(&abi_params);
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
-        let result = dispatch_crac_call(
-            &mut ctx,
-            build_ethereum_request(dest, &calldata).unwrap(),
-        );
+        let result =
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &calldata).unwrap());
         assert!(result.is_ok());
 
         let serve_calls = registry.serve_calls.borrow();
@@ -2162,8 +2157,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// L2-1363: when servicing an inbound CRAC, the gateway forwards the
-    /// carried originator alias (`crac_origin`) as the outbound source —
+    /// L2-1363: when servicing an inbound NAC, the gateway forwards the
+    /// carried originator alias (`nac_origin`) as the outbound source —
     /// not this runtime's null operation source — so `tx.origin` stays
     /// invariant across an `EVM -> Michelson -> EVM` round-trip. Here the
     /// mock has no classification record, so the originator resolves
@@ -2176,29 +2171,29 @@ pub(crate) mod tests {
     /// TezosX-context classification tests). Reverting the fix forwards
     /// the null operation source, failing the assertion.
     #[test]
-    fn test_dispatch_crac_call_forwards_crac_origin_as_source() {
+    fn test_dispatch_nac_call_forwards_nac_origin_as_source() {
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
         // Immediate caller (sender), distinct from the originator.
         let sender = AddressHash::Kt1(ContractKt1Hash::from([0xAA; 20]));
-        // Originator alias carried on the inbound CRAC (`alias(E_0)`): a KT1.
-        let crac_origin_kt1 = ContractKt1Hash::from([0x42; 20]);
+        // Originator alias carried on the inbound NAC (`alias(E_0)`): a KT1.
+        let nac_origin_kt1 = ContractKt1Hash::from([0x42; 20]);
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, sender, 0);
-        ctx.crac_origin = Some(tezos_protocol::contract::Contract::Originated(
-            crac_origin_kt1.clone(),
+        ctx.nac_origin = Some(tezos_protocol::contract::Contract::Originated(
+            nac_origin_kt1.clone(),
         ));
 
         let dest = "0x1234567890123456789012345678901234567890";
-        dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap()).unwrap();
+        dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap()).unwrap();
 
-        let expected_source = AddressHash::Kt1(crac_origin_kt1.clone()).to_base58_check();
+        let expected_source = AddressHash::Kt1(nac_origin_kt1.clone()).to_base58_check();
         let native_addrs: Vec<String> = registry
             .ensure_alias_calls
             .borrow()
@@ -2207,11 +2202,11 @@ pub(crate) mod tests {
             .collect();
         assert!(
             native_addrs.contains(&expected_source),
-            "source alias must be derived from crac_origin {expected_source}, got {native_addrs:?}"
+            "source alias must be derived from nac_origin {expected_source}, got {native_addrs:?}"
         );
         assert!(
             !native_addrs.iter().any(|a| a.starts_with("tz1KqTp")),
-            "the null operation source must not be forwarded when crac_origin is set: {native_addrs:?}"
+            "the null operation source must not be forwarded when nac_origin is set: {native_addrs:?}"
         );
     }
 
@@ -2230,14 +2225,14 @@ pub(crate) mod tests {
         let amount = 1000u64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx =
             MockCtx::new(&mut host, &mut journal, &registry, source, amount as i64);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_ok());
 
         // Verify ensure_alias was called for both sender and source
@@ -2270,7 +2265,7 @@ pub(crate) mod tests {
         let amount = 1000i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2278,7 +2273,7 @@ pub(crate) mod tests {
 
         // First transfer creates aliases (sender + source)
         let result1 =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result1.is_ok());
 
         // Second transfer calls ensure_alias again. Dedup is the
@@ -2286,7 +2281,7 @@ pub(crate) mod tests {
         // early when the alias account is already classified) — it
         // is no longer the resolver's concern.
         let result2 =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result2.is_ok());
 
         let alias_calls = registry.ensure_alias_calls.borrow();
@@ -2314,7 +2309,7 @@ pub(crate) mod tests {
 
         let gas_before = ctx.operation_gas().remaining.milligas().unwrap();
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_ok());
         let gas_after = ctx.operation_gas().remaining.milligas().unwrap();
 
@@ -2348,7 +2343,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
 
         let result1 =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result1.is_ok());
         let gas_after_first = ctx.operation_gas().remaining.milligas().unwrap();
 
@@ -2356,7 +2351,7 @@ pub(crate) mod tests {
         // Branch 1 returns gas_remaining unchanged. The fixed cost
         // bounds the per-transfer overhead.
         let result2 =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result2.is_ok());
         let gas_after_second = ctx.operation_gas().remaining.milligas().unwrap();
 
@@ -2438,7 +2433,7 @@ pub(crate) mod tests {
     ) -> Result<TypedValue<'a>, TransferError> {
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2527,7 +2522,7 @@ pub(crate) mod tests {
     #[test]
     fn test_inject_context_headers_raw_sets_values() {
         let mut headers = http::HeaderMap::new();
-        let crac_id = CracId::new(0, 5).to_string();
+        let nac_id = NacId::new(0, 5).to_string();
         inject_context_headers_raw(
             &mut headers,
             "sender_alias",
@@ -2537,7 +2532,7 @@ pub(crate) mod tests {
             1000,
             1700000000u64,
             5,
-            &crac_id,
+            &nac_id,
             0,
         )
         .unwrap();
@@ -2551,18 +2546,18 @@ pub(crate) mod tests {
         assert_eq!(headers.get("X-Tezos-Gas-Limit").unwrap(), "1000");
         assert_eq!(headers.get("X-Tezos-Timestamp").unwrap(), "1700000000");
         assert_eq!(headers.get("X-Tezos-Block-Number").unwrap(), "5");
-        assert_eq!(headers.get("X-Tezos-Crac-Id").unwrap(), "0-5");
+        assert_eq!(headers.get("X-Tezos-Nac-Id").unwrap(), "0-5");
     }
 
-    /// Non-zero `crac_depth` materialises on the outgoing header.
+    /// Non-zero `nac_depth` materialises on the outgoing header.
     /// Receiving runtimes parse it into `TransactionOrigin::call_depth`
-    /// (EVM) or `OperationCtx::crac_chain_depth` (Michelson); seeing
+    /// (EVM) or `OperationCtx::nac_chain_depth` (Michelson); seeing
     /// the value round-trip through the header is the wire-level
     /// guarantee.
     #[test]
-    fn test_inject_context_headers_raw_writes_nonzero_crac_depth() {
+    fn test_inject_context_headers_raw_writes_nonzero_nac_depth() {
         let mut headers = http::HeaderMap::new();
-        let crac_id = CracId::new(0, 0).to_string();
+        let nac_id = NacId::new(0, 0).to_string();
         inject_context_headers_raw(
             &mut headers,
             "sender_alias",
@@ -2572,11 +2567,11 @@ pub(crate) mod tests {
             0,
             0,
             0,
-            &crac_id,
+            &nac_id,
             7,
         )
         .unwrap();
-        assert_eq!(headers.get("X-Tezos-Crac-Depth").unwrap(), "7");
+        assert_eq!(headers.get("X-Tezos-Nac-Depth").unwrap(), "7");
     }
 
     #[test]
@@ -2586,7 +2581,7 @@ pub(crate) mod tests {
             http::header::HeaderName::from_static("x-tezos-sender"),
             "old-value".parse().unwrap(),
         );
-        let crac_id = CracId::new(0, 0).to_string();
+        let nac_id = NacId::new(0, 0).to_string();
         inject_context_headers_raw(
             &mut headers,
             "new_alias",
@@ -2596,7 +2591,7 @@ pub(crate) mod tests {
             0,
             0u64,
             0,
-            &crac_id,
+            &nac_id,
             0,
         )
         .unwrap();
@@ -2656,13 +2651,13 @@ pub(crate) mod tests {
         let amount = 0i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_ok());
 
         let serve_calls = registry.serve_calls.borrow();
@@ -2684,13 +2679,13 @@ pub(crate) mod tests {
         let amount = -1i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(
@@ -2699,13 +2694,13 @@ pub(crate) mod tests {
         );
     }
 
-    // ── CRAC ID and event tests ─────────────────────────────────────────
+    // ── NAC ID and event tests ─────────────────────────────────────────
 
-    /// Outgoing CRAC via the generic %call entrypoint: the gateway
-    /// dispatches the call to the EVM runtime.  CRAC events are emitted
+    /// Outgoing NAC via the generic %call entrypoint: the gateway
+    /// dispatches the call to the EVM runtime.  NAC events are emitted
     /// by the incoming receipt builder, not by the gateway itself.
     #[test]
-    fn test_outgoing_crac_via_call_entrypoint() {
+    fn test_outgoing_nac_via_call_entrypoint() {
         let mut host = MockKernelHost::default();
         let generated_alias = "KT1_mock_alias".to_string();
         let registry = MockRegistry::new(generated_alias);
@@ -2719,7 +2714,7 @@ pub(crate) mod tests {
         let amount = 100_000_000i64; // 100 tez in mutez
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2746,7 +2741,7 @@ pub(crate) mod tests {
             "execute_enshrined_contract failed: {result:?}"
         );
 
-        // Gateway does not emit CRAC events itself; they are produced
+        // Gateway does not emit NAC events itself; they are produced
         // by the incoming receipt builder on the receiving runtime.
         let internal_ops = result.unwrap();
         assert!(
@@ -2769,7 +2764,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2790,10 +2785,10 @@ pub(crate) mod tests {
         );
     }
 
-    /// Outgoing CRAC via "call_evm" entrypoint: same behavior — the
+    /// Outgoing NAC via "call_evm" entrypoint: same behavior — the
     /// gateway dispatches the call without emitting events.
     #[test]
-    fn test_outgoing_crac_via_call_evm_entrypoint() {
+    fn test_outgoing_nac_via_call_evm_entrypoint() {
         let mut host = MockKernelHost::default();
         let generated_alias = "KT1_mock_alias".to_string();
         let registry = MockRegistry::new(generated_alias);
@@ -2806,7 +2801,7 @@ pub(crate) mod tests {
         let amount = 50_000_000i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2871,13 +2866,13 @@ pub(crate) mod tests {
         let dest = "0x1234567890123456789012345678901234567890";
         let amount = 100i64;
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(
@@ -2900,13 +2895,13 @@ pub(crate) mod tests {
         let dest = "0x1234567890123456789012345678901234567890";
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(
@@ -2923,21 +2918,21 @@ pub(crate) mod tests {
             .unwrap();
         let mut operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(1_000_000).unwrap();
-        let err = classify_and_charge_crac_response(
+        let err = classify_and_charge_nac_response(
             response,
             Some("ethereum"),
             &mut operation_gas,
         )
         .unwrap_err();
         assert!(
-            matches!(err, CracError::Operation(TransferError::OutOfGas(OutOfGas))),
+            matches!(err, NacError::Operation(TransferError::OutOfGas(OutOfGas))),
             "429 must map to a typed OutOfGas, got {err:?}"
         );
     }
 
     // The 4xx path charges the per-byte payload surcharge for the
     // response body, symmetrically with the success path, so the
-    // attacker-controlled body that lands in the failed CRAC receipt is
+    // attacker-controlled body that lands in the failed NAC receipt is
     // metered (and thus gas-bounded) rather than copied in for free.
     #[test]
     fn test_cross_runtime_4xx_body_is_charged() {
@@ -2951,7 +2946,7 @@ pub(crate) mod tests {
         let start = 10_000_000;
         let mut operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(start).unwrap();
-        let _ = classify_and_charge_crac_response(
+        let _ = classify_and_charge_nac_response(
             response,
             Some("ethereum"),
             &mut operation_gas,
@@ -2980,13 +2975,13 @@ pub(crate) mod tests {
         let start = 10_000_000;
         let mut operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(start).unwrap();
-        let err = classify_and_charge_crac_response(
+        let err = classify_and_charge_nac_response(
             response,
             Some("ethereum"),
             &mut operation_gas,
         )
         .unwrap_err();
-        let CracError::Operation(TransferError::GatewayError(msg)) = err else {
+        let NacError::Operation(TransferError::GatewayError(msg)) = err else {
             panic!("4xx must map to a GatewayError, got {err:?}");
         };
         let decoded_len = String::from_utf8_lossy(&body).len();
@@ -3016,14 +3011,14 @@ pub(crate) mod tests {
             .unwrap();
         let mut operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(1_000).unwrap();
-        let err = classify_and_charge_crac_response(
+        let err = classify_and_charge_nac_response(
             response,
             Some("ethereum"),
             &mut operation_gas,
         )
         .unwrap_err();
         assert!(
-            matches!(err, CracError::Operation(TransferError::OutOfGas(OutOfGas))),
+            matches!(err, NacError::Operation(TransferError::OutOfGas(OutOfGas))),
             "4xx body charge exhaustion must map to a catchable OutOfGas, got {err:?}"
         );
     }
@@ -3039,7 +3034,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string())
             .with_serve_response(status, b"body".to_vec());
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3109,7 +3104,7 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("unused").with_injective_aliases();
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3159,7 +3154,7 @@ pub(crate) mod tests {
         )
     }
 
-    /// When the `staticcall_evm` view services an inbound CRAC, the nested
+    /// When the `staticcall_evm` view services an inbound NAC, the nested
     /// EVM GET carries the *captured top-level originator* — read verbatim
     /// from the shared journal, where the entering EVM gateway stored its
     /// complete native `(runtime, address)` identity — as `X-Tezos-Source`
@@ -3338,7 +3333,7 @@ pub(crate) mod tests {
     #[test]
     fn test_inject_context_headers_raw_zero_amount() {
         let mut headers = http::HeaderMap::new();
-        let crac_id = CracId::new(0, 0).to_string();
+        let nac_id = NacId::new(0, 0).to_string();
         inject_context_headers_raw(
             &mut headers,
             "sender",
@@ -3348,7 +3343,7 @@ pub(crate) mod tests {
             0,
             0u64,
             0,
-            &crac_id,
+            &nac_id,
             0,
         )
         .unwrap();
@@ -3361,7 +3356,7 @@ pub(crate) mod tests {
     #[test]
     fn test_inject_context_headers_raw_max_values() {
         let mut headers = http::HeaderMap::new();
-        let crac_id = CracId::new(0, 0).to_string();
+        let nac_id = NacId::new(0, 0).to_string();
         inject_context_headers_raw(
             &mut headers,
             "sender",
@@ -3371,7 +3366,7 @@ pub(crate) mod tests {
             u64::MAX,
             u64::MAX,
             u32::MAX,
-            &crac_id,
+            &nac_id,
             0,
         )
         .unwrap();
@@ -3557,13 +3552,13 @@ pub(crate) mod tests {
         let amount = 1_000_000i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_ok());
 
         let serve_calls = registry.serve_calls.borrow();
@@ -3585,13 +3580,13 @@ pub(crate) mod tests {
         let amount = 1i64;
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, amount);
         let result =
-            dispatch_crac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
+            dispatch_nac_call(&mut ctx, build_ethereum_request(dest, &[]).unwrap());
         assert!(result.is_ok());
 
         let serve_calls = registry.serve_calls.borrow();
@@ -3608,7 +3603,7 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3634,7 +3629,7 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3673,7 +3668,7 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3694,7 +3689,7 @@ pub(crate) mod tests {
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3722,7 +3717,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3759,7 +3754,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3793,7 +3788,7 @@ pub(crate) mod tests {
         // a `serve` invocation must surface the journal invariant as a
         // gateway error so the operation reverts cleanly.
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3826,7 +3821,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3878,7 +3873,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3886,7 +3881,7 @@ pub(crate) mod tests {
         // a slot exists, so it isn't masked by the no-slot check.
         journal.michelson.push_dispatch_slot();
         // Non-zero amount: %collect_result has no recipient and is not
-        // a CRAC, so any positive amount must fail.
+        // a NAC, so any positive amount must fail.
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 1);
         let value = Micheline::Bytes(vec![0xCA, 0xFE]);
         let result = execute_enshrined_contract(
@@ -3923,7 +3918,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3949,7 +3944,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3978,7 +3973,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -3999,7 +3994,7 @@ pub(crate) mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            CracError::Operation(TransferError::OutOfGas(OutOfGas))
+            NacError::Operation(TransferError::OutOfGas(OutOfGas))
         ));
         assert_eq!(journal.michelson.take_dispatch_result(), Ok(None));
     }
@@ -4032,7 +4027,7 @@ pub(crate) mod tests {
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         // No `push_dispatch_slot` — `set_dispatch_result` fails.
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4063,7 +4058,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4122,7 +4117,7 @@ pub(crate) mod tests {
         ])
         .unwrap();
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4157,7 +4152,7 @@ pub(crate) mod tests {
         ])
         .unwrap();
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4182,7 +4177,7 @@ pub(crate) mod tests {
         ])
         .unwrap();
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4221,10 +4216,10 @@ pub(crate) mod tests {
         assert!(result.is_err());
     }
 
-    /// Multiple gateway calls within the same tx share the same CRAC ID
-    /// because the CRAC-ID is determined by the top-level transaction.
+    /// Multiple gateway calls within the same tx share the same NAC ID
+    /// because the NAC-ID is determined by the top-level transaction.
     #[test]
-    fn test_same_tx_gateway_calls_share_crac_id() {
+    fn test_same_tx_gateway_calls_share_nac_id() {
         let mut host = MockKernelHost::default();
         let generated_alias = "KT1_mock_alias".to_string();
         let registry = MockRegistry::new(generated_alias);
@@ -4235,9 +4230,9 @@ pub(crate) mod tests {
         ])
         .unwrap();
 
-        let crac_id = CracId::new(1, 0);
+        let nac_id = NacId::new(1, 0);
         let mut journal = TezosXJournal::new(
-            crac_id,
+            nac_id,
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -4284,33 +4279,33 @@ pub(crate) mod tests {
         )
         .unwrap();
 
-        // Both calls share the same journal CRAC-ID
+        // Both calls share the same journal NAC-ID
         assert_eq!(
-            *journal.crac_id(),
-            crac_id,
-            "journal CRAC-ID must remain unchanged across gateway calls"
+            *journal.nac_id(),
+            nac_id,
+            "journal NAC-ID must remain unchanged across gateway calls"
         );
     }
 
-    /// Verify that the journal carries the CRAC ID set at construction.
+    /// Verify that the journal carries the NAC ID set at construction.
     #[test]
-    fn test_journal_carries_crac_id() {
-        let id = CracId::new(1, 5);
+    fn test_journal_carries_nac_id() {
+        let id = NacId::new(1, 5);
         let journal = TezosXJournal::new(
             id,
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        assert_eq!(*journal.crac_id(), id);
+        assert_eq!(*journal.nac_id(), id);
     }
 
     /// RFC Example 4: Backtracking.
-    /// When a CRAC fails, applied events should be transformed to backtracked.
+    /// When a NAC fails, applied events should be transformed to backtracked.
     #[test]
-    fn test_crac_event_backtracking() {
+    fn test_nac_event_backtracking() {
         let gateway_kt1 = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
-        let crac_id = CracId::new(0, 10);
-        let mut event = make_crac_event(&gateway_kt1, &crac_id);
+        let nac_id = NacId::new(0, 10);
+        let mut event = make_nac_event(&gateway_kt1, &nac_id);
 
         // Initially applied
         assert!(event.is_applied());
@@ -4322,12 +4317,12 @@ pub(crate) mod tests {
         assert!(!event.is_applied());
     }
 
-    /// Verify CRAC event payload encodes the CRAC ID as "runtime_id-tx_index".
+    /// Verify NAC event payload encodes the NAC ID as "runtime_id-tx_index".
     #[test]
-    fn test_crac_event_payload_format() {
+    fn test_nac_event_payload_format() {
         let gateway_kt1 = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
-        let crac_id = CracId::new(0, 3);
-        let event = make_crac_event(&gateway_kt1, &crac_id);
+        let nac_id = NacId::new(0, 3);
+        let event = make_nac_event(&gateway_kt1, &nac_id);
 
         let InternalOperationSum::Event(ref e) = event else {
             panic!("expected Event");
@@ -4345,14 +4340,14 @@ pub(crate) mod tests {
             Micheline::String(s) => {
                 assert_eq!(
                     s, "0-3",
-                    "payload should be CRAC ID in runtime_id-tx_index format"
+                    "payload should be NAC ID in runtime_id-tx_index format"
                 );
             }
             other => panic!("expected Micheline::String, got {other:?}"),
         }
     }
 
-    // --- From<TransferError> for CracError routing ---
+    // --- From<TransferError> for NacError routing ---
     //
     // These tests pin the routing decision that unifies the regular Tezos
     // pipeline and the gateway HTTP path: kernel-internal failures must
@@ -4377,9 +4372,9 @@ pub(crate) mod tests {
         ];
         for variant in infra {
             let label = format!("{variant:?}");
-            match CracError::from(variant) {
-                CracError::BlockAbort(_) => {}
-                CracError::Operation(_) => {
+            match NacError::from(variant) {
+                NacError::BlockAbort(_) => {}
+                NacError::Operation(_) => {
                     panic!("{label} must route to BlockAbort, not Operation")
                 }
             }
@@ -4404,9 +4399,9 @@ pub(crate) mod tests {
         ];
         for variant in user_facing {
             let label = format!("{variant:?}");
-            match CracError::from(variant) {
-                CracError::Operation(_) => {}
-                CracError::BlockAbort(_) => {
+            match NacError::from(variant) {
+                NacError::Operation(_) => {}
+                NacError::BlockAbort(_) => {
                     panic!("{label} must route to Operation, not BlockAbort")
                 }
             }
@@ -4506,7 +4501,7 @@ pub(crate) mod tests {
         ])
         .unwrap();
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -5119,7 +5114,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_rejects_storage_cost_header() {
+    fn test_classify_and_charge_nac_response_rejects_storage_cost_header() {
         let response = http::Response::builder()
             .status(http::status::StatusCode::OK)
             .header(X_TEZOS_GAS_CONSUMED, "1000")
@@ -5127,11 +5122,11 @@ pub(crate) mod tests {
             .body(vec![])
             .unwrap();
         let mut gas = crate::gas::TezlinkOperationGas::default();
-        let result = classify_and_charge_crac_response(response, Some("tezos"), &mut gas);
+        let result = classify_and_charge_nac_response(response, Some("tezos"), &mut gas);
         assert!(
             matches!(
                 result,
-                Err(CracError::BlockAbort(ref msg))
+                Err(NacError::BlockAbort(ref msg))
                  if msg.contains("X-Tezos-Storage-Cost")
                     && msg.contains("not yet supported")
                     && msg.contains("42")

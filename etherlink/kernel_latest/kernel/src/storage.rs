@@ -362,7 +362,7 @@ pub fn store_http_traces_for_tx(
 /// — the EVM node side treats a missing key as the empty list, so there
 /// is no observable difference and we avoid filling the trace subtree
 /// with empty-list entries on blocks where only a minority of
-/// transactions perform CRACs. Failures are logged but never
+/// transactions perform NACs. Failures are logged but never
 /// propagated, so instrumentation cannot break the replay itself.
 pub fn maybe_store_http_traces_for_tx(
     host: &mut impl StorageV1,
@@ -1196,7 +1196,7 @@ pub fn read_delayed_transaction_bridge(host: &impl StorageV1) -> Option<Contract
 mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::storage::StorageV1;
-    use tezosx_journal::{CracId, TezosXJournal};
+    use tezosx_journal::{NacId, TezosXJournal};
 
     #[test]
     fn update_burned_fees() {
@@ -1237,7 +1237,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let tx_hash = [7u8; 32];
         let journal = TezosXJournal::new(
-            CracId::new(0, 0),
+            NacId::new(0, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -1251,11 +1251,11 @@ mod tests {
         // When the flag is on but the journal captured no HTTP exchange,
         // we write nothing — a missing key is equivalent to the empty list
         // on the reader side, and skipping avoids writing one RLP-encoded
-        // empty list per non-CRAC transaction on every replayed block.
+        // empty list per non-NAC transaction on every replayed block.
         let mut host = MockKernelHost::default();
         let tx_hash = [42u8; 32];
         let journal = TezosXJournal::new(
-            CracId::new(0, 0),
+            NacId::new(0, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -1273,7 +1273,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(0, 0),
+            NacId::new(0, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -1317,7 +1317,7 @@ mod tests {
 
     #[test]
     fn maybe_store_http_traces_preserves_order_on_multi_trace_journal() {
-        // A realistic CRAC-heavy transaction performs several sequential
+        // A realistic NAC-heavy transaction performs several sequential
         // HTTP calls in the same journal. Exercise the
         // [RlpStream::new_list(traces.len())] path with two top-level
         // exchanges and confirm the persisted list round-trips through RLP
@@ -1326,7 +1326,7 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         let mut journal = TezosXJournal::new(
-            CracId::new(0, 0),
+            NacId::new(0, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );

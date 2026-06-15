@@ -40,7 +40,7 @@ Best practices to follow when writing or modifying code under `etherlink/`. Thes
 > Tests that actually exercise the change, fail when the fix is reverted, and don't flake.
 
 - **Assert exact values** (not `is_some`/length), make tests fail when the fix is reverted, and read state from the chain rather than mirrored test variables.
-- **Add a failure / negative-case test** for every successful-path test (revert, OOG, invalid signature, NACK, backtracked CRAC).
+- **Add a failure / negative-case test** for every successful-path test (revert, OOG, invalid signature, NACK, backtracked NAC).
 - **Place tests in the right file** (`tezlink.ml`, `cross_runtime.ml`, `tezosx.ml`) with the matching registration helper.
 - **Avoid flakiness**: set up watchers before triggering events, fix root causes (not sleeps), and remember that `Rpc.produce_block` returns the operation count — use `produce_block_and_wait_for` for levels.
 - **Add roundtrip / property tests** for new encoders/decoders, especially across Rust↔OCaml.

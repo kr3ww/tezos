@@ -242,8 +242,8 @@ mod tests {
         );
     }
 
-    /// Regression for the kernel-DoS path surfaced by the CRAC tezt
-    /// `CRAC: deep EVM recursion then Michelson diverging lambda returns
+    /// Regression for the kernel-DoS path surfaced by the NAC tezt
+    /// `NAC: deep EVM recursion then Michelson diverging lambda returns
     /// OOG` (`etherlink/tezt/tests/cross_runtime.ml`). A diverging
     /// `LAMBDA_REC int int { EXEC }` applied to itself never returns;
     /// without per-push gas charges the iterative driver pushes an
@@ -263,7 +263,7 @@ mod tests {
     fn diverging_recursive_lambda_oogs_cleanly() {
         // `LAMBDA_REC int int { EXEC }; PUSH int 1; EXEC` — the body
         // is exactly the divergent fragment used by the
-        // `diverging_lambda` Michelson contract in the CRAC tezt.
+        // `diverging_lambda` Michelson contract in the NAC tezt.
         let src = "{ LAMBDA_REC int int { EXEC } ; PUSH int 1 ; EXEC }";
         let ast = parse(src).unwrap();
         let ast = ast

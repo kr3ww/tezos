@@ -53,7 +53,7 @@ impl EthereumRuntime {
         Self { chain_id }
     }
 
-    /// Build the `BlockConstants` an inbound CRAC executes against. The
+    /// Build the `BlockConstants` an inbound NAC executes against. The
     /// block-level observables (`BASEFEE`, `GASLIMIT` — the block gas
     /// limit, *not* the forwarded call gas — `BLOBBASEFEE`, `PREVRANDAO`,
     /// coinbase, number, timestamp) are inherited from the originating
@@ -215,7 +215,7 @@ fn build_response(
                     // Every `HaltReason` variant is a deterministic property
                     // of EVM execution (bytecode + tx inputs), so it MUST be
                     // surfaced as a catchable op-level failure (4xx). Any
-                    // 5xx here would be classified as `CracError::BlockAbort`
+                    // 5xx here would be classified as `NacError::BlockAbort`
                     // by the gateway and abort the whole block — a
                     // user-triggerable channel that lost adjacent
                     // delayed-bridge deposits in the forced inbox path
@@ -290,8 +290,8 @@ fn build_response(
 }
 
 sol! {
-    event CracReceived(
-        string cracId,
+    event NacReceived(
+        string nacId,
         string sourceRuntime,
         string senderAddress,
         string sourceAddress,
@@ -341,9 +341,9 @@ where
 /// *Every* `InvalidTransaction` variant is a deterministic property of
 /// those inputs — never an infrastructure fault — so the whole
 /// `Transaction(_)` arm maps to `BadRequest` → `400` →
-/// `CracError::Operation`, a catchable op-level failure, exactly like a
+/// `NacError::Operation`, a catchable op-level failure, exactly like a
 /// `HaltReason` (see `build_response` and L2-1341). A `500` here would be
-/// reclassified by the gateway as `CracError::BlockAbort` — a
+/// reclassified by the gateway as `NacError::BlockAbort` — a
 /// user-triggerable block-production DoS (L2-1380).
 ///
 /// Every other `EvmRunError` is infrastructure the user cannot shape and
@@ -375,10 +375,10 @@ fn classify_evm_run_error(context: &str, e: EvmRunError) -> TezosXRuntimeError {
 
 /// Execute a state-mutating cross-runtime entrypoint call (POST).
 ///
-/// Unchanged behavior from pre-L2-1259: emits `CracReceived`, credits the
+/// Unchanged behavior from pre-L2-1259: emits `NacReceived`, credits the
 /// sender, and runs the EVM transaction with state changes preserved
 /// (the journal is not committed here — the outer block builder handles
-/// that for the whole CRAC).
+/// that for the whole NAC).
 fn execute_call<Host>(
     runtime: &EthereumRuntime,
     registry: &impl Registry,
@@ -393,29 +393,29 @@ where
     let hdrs = headers::parse_request_headers(request.headers())?;
     let call_data = Bytes::from(request.into_body());
 
-    // Verify CRAC-ID from incoming header (debug/consistency check).
-    if let Some(crac_id) = hdrs.crac_id {
+    // Verify NAC-ID from incoming header (debug/consistency check).
+    if let Some(nac_id) = hdrs.nac_id {
         journal
-            .verify_crac_id(&crac_id)
+            .verify_nac_id(&nac_id)
             .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
     }
     // Record this mutating crossing so a fake EVM transaction is built
     // to mirror the op in the EVM block. Only the invariant originator
     // is kept; this crossing's own sender / target / amount are recorded
-    // in the `CracReceived` log emitted below, not aggregated into the
-    // fake tx (see `CracTransactionInfo` and L2-1408).
+    // in the `NacReceived` log emitted below, not aggregated into the
+    // fake tx (see `NacTransactionInfo` and L2-1408).
     journal
         .evm
-        .record_crac_crossing(hdrs.source.unwrap_or_default(), true);
-    // `crac_chain_depth` is per-call: save the outer frame's value, set
+        .record_nac_crossing(hdrs.source.unwrap_or_default(), true);
+    // `nac_chain_depth` is per-call: save the outer frame's value, set
     // this call's inbound depth for the duration of the inner EVM
     // execution, and restore it on return (below). Otherwise a
     // re-entrant outer frame (EVM → TEZ → EVM → …) would keep observing
-    // the inner depth and stamp an inflated `X-Tezos-CRAC-Depth` on its
-    // next outgoing CRAC. Mirrors the `revm_call_depth` save/restore in
+    // the inner depth and stamp an inflated `X-Tezos-NAC-Depth` on its
+    // next outgoing NAC. Mirrors the `revm_call_depth` save/restore in
     // `Journal::tezosx_call_http` (revm/src/journal.rs).
-    let saved_crac_chain_depth = journal.evm.crac_chain_depth();
-    journal.evm.set_crac_chain_depth(hdrs.crac_depth);
+    let saved_nac_chain_depth = journal.evm.nac_chain_depth();
+    journal.evm.set_nac_chain_depth(hdrs.nac_depth);
 
     let context = CrossRuntimeContext {
         gas_limit: hdrs.gas_limit,
@@ -426,13 +426,13 @@ where
     let evm_version = read_evm_version(host);
     let block_constants = runtime.create_block_constants(host, journal, &context);
     let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
-    let crac_log = Log {
+    let nac_log = Log {
         address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-        data: CracReceived {
-            cracId: journal.crac_id().to_string(),
+        data: NacReceived {
+            nacId: journal.nac_id().to_string(),
             // The native runtime of `sourceAddress` (forwarded as
             // `X-Tezos-Source-Runtime`), not the immediate sender's. On a
-            // nested `EVM -> Michelson -> EVM` CRAC the source is the
+            // nested `EVM -> Michelson -> EVM` NAC the source is the
             // transitive EVM origin, so this is `ethereum`; pairing it with
             // a hardcoded `tezos` produced an incoherent identity tuple for
             // event consumers.
@@ -444,9 +444,9 @@ where
         }
         .into_log_data(),
     };
-    journal.evm.inner.log(crac_log);
+    journal.evm.inner.log(nac_log);
 
-    // `tx.origin` returns the inbound CRAC originator
+    // `tx.origin` returns the inbound NAC originator
     // (`X-Tezos-Source`) instead of `TxEnv.caller`, via a custom
     // `ORIGIN` opcode handler (see `etherlink_origin` in
     // `revm/src/lib.rs`). `TxEnv.caller` — and therefore `msg.sender`,
@@ -459,7 +459,7 @@ where
     // L2-1363 / L2-1441.
     //
     // The originator is per-call: save the outer frame's value and
-    // restore it on return (same shape as `crac_chain_depth` above).
+    // restore it on return (same shape as `nac_chain_depth` above).
     // Otherwise, in a nested EVM → Michelson → EVM scenario, the
     // inner serve would reset the outer frame's originator and the
     // outer EVM's post-bounce `ORIGIN` would fall back to
@@ -480,13 +480,13 @@ where
         hdrs.amount,
         None,
         None,
-        // Disable EIP-3607 (via `is_simulation = true`): an inbound CRAC
+        // Disable EIP-3607 (via `is_simulation = true`): an inbound NAC
         // caller is not a user-signed EVM transaction but a trusted,
         // gateway-supplied address. A same-runtime EVM-to-EVM round-trip
         // forwards the real calling contract as `msg.sender`, whose
         // bytecode is neither empty nor an EIP-7702 delegation; EIP-3607
         // would otherwise reject it (RejectCallerWithCode), turning a
-        // catchable revert into a 500 that aborts the whole CRAC block.
+        // catchable revert into a 500 that aborts the whole NAC block.
         // The static GET path disables it for the same reason.
         true,
         TransactionOrigin::CrossRuntime {
@@ -495,7 +495,7 @@ where
     );
     // Restore the outer frame's per-call depth and originator now that
     // the inner execution is done (see the saves above).
-    journal.evm.set_crac_chain_depth(saved_crac_chain_depth);
+    journal.evm.set_nac_chain_depth(saved_nac_chain_depth);
     journal
         .evm
         .set_cross_runtime_originator(saved_cross_runtime_originator);
@@ -511,7 +511,7 @@ where
 ///
 /// Differences from [`execute_call`]:
 /// - rejects `X-Tezos-Amount != 0` (catchable `400`);
-/// - no `CracReceived` log emission;
+/// - no `NacReceived` log emission;
 /// - runs the EVM transaction under [`TransactionOrigin::CrossRuntimeStatic`],
 ///   so the top-level frame has `is_static = true` and any state
 ///   mutation halts with `StateChangeDuringStaticCall` (surfaced as
@@ -536,10 +536,10 @@ where
         ));
     }
 
-    // Verify CRAC-ID from incoming header (debug/consistency check).
-    if let Some(crac_id) = hdrs.crac_id {
+    // Verify NAC-ID from incoming header (debug/consistency check).
+    if let Some(nac_id) = hdrs.nac_id {
         journal
-            .verify_crac_id(&crac_id)
+            .verify_nac_id(&nac_id)
             .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
     }
 
@@ -549,11 +549,11 @@ where
     // later value-bearing `%call_evm` (L2-1408).
     journal
         .evm
-        .record_crac_crossing(hdrs.source.unwrap_or_default(), false);
-    // Per-call `crac_chain_depth`: save / set / restore around the inner
+        .record_nac_crossing(hdrs.source.unwrap_or_default(), false);
+    // Per-call `nac_chain_depth`: save / set / restore around the inner
     // execution, same as the POST path. See `execute_call`.
-    let saved_crac_chain_depth = journal.evm.crac_chain_depth();
-    journal.evm.set_crac_chain_depth(hdrs.crac_depth);
+    let saved_nac_chain_depth = journal.evm.nac_chain_depth();
+    journal.evm.set_nac_chain_depth(hdrs.nac_depth);
 
     let context = CrossRuntimeContext {
         gas_limit: hdrs.gas_limit,
@@ -565,7 +565,7 @@ where
     let block_constants = runtime.create_block_constants(host, journal, &context);
     let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
 
-    // Intentionally no `CracReceived` log on the static path.
+    // Intentionally no `NacReceived` log on the static path.
 
     // Same custom-`ORIGIN` mechanism as the state-mutating path: the
     // inbound originator drives the `ORIGIN` opcode (see
@@ -599,7 +599,7 @@ where
     );
     // Restore the outer frame's per-call depth and originator (see
     // [`execute_call`] for the symmetric handling).
-    journal.evm.set_crac_chain_depth(saved_crac_chain_depth);
+    journal.evm.set_nac_chain_depth(saved_nac_chain_depth);
     journal
         .evm
         .set_cross_runtime_originator(saved_cross_runtime_originator);
@@ -833,7 +833,7 @@ mod tests {
     use crate::EthereumRuntime;
 
     /// Build an HTTP request for the Ethereum runtime's `serve()` method.
-    /// `block` is the block the CRAC is served against — its gas limit is
+    /// `block` is the block the NAC is served against — its gas limit is
     /// forwarded as `X-Tezos-Gas-Limit`, so the synthetic transaction
     /// never claims more gas than the served block grants (mirroring
     /// production, where the forwarded gas is bounded by the caller's
@@ -1053,14 +1053,14 @@ mod tests {
     }
 
     /// Build a minimal cross-runtime `serve()` request carrying an
-    /// inbound `X-Tezos-CRAC-Depth`. Empty body + amount 0 so the call
+    /// inbound `X-Tezos-NAC-Depth`. Empty body + amount 0 so the call
     /// is a no-op transfer to a codeless account on both the POST and
     /// GET (static) paths.
     fn serve_request_with_depth(
         method: http::Method,
         sender: &Address,
         destination: &Address,
-        crac_depth: u32,
+        nac_depth: u32,
     ) -> http::Request<Vec<u8>> {
         let url = format!(
             "http://ethereum/{}",
@@ -1077,15 +1077,12 @@ mod tests {
             .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
             .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "1")
             .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "1")
-            .header(
-                tezosx_interfaces::X_TEZOS_CRAC_DEPTH,
-                crac_depth.to_string(),
-            )
+            .header(tezosx_interfaces::X_TEZOS_NAC_DEPTH, nac_depth.to_string())
             .body(vec![])
             .unwrap()
     }
 
-    // Outer EVM frame already inside a CRAC at this depth; the inbound
+    // Outer EVM frame already inside a NAC at this depth; the inbound
     // serve carries a shallower depth. After the inbound execution
     // returns, the outer frame's per-call depth must be the outer value
     // again, not the inner one.
@@ -1093,7 +1090,7 @@ mod tests {
     const INBOUND_DEPTH: u32 = 2;
 
     #[test]
-    fn test_serve_post_restores_crac_chain_depth() {
+    fn test_serve_post_restores_nac_chain_depth() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let registry = UnimplementedRegistry;
@@ -1101,7 +1098,7 @@ mod tests {
         let destination = Address::from_slice(&[0x22; 20]);
 
         let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
-        journal.evm.set_crac_chain_depth(OUTER_DEPTH);
+        journal.evm.set_nac_chain_depth(OUTER_DEPTH);
 
         let request = serve_request_with_depth(
             http::Method::POST,
@@ -1113,16 +1110,16 @@ mod tests {
         assert_eq!(resp.status(), http::StatusCode::OK);
 
         // Without the save/restore the outer frame would keep the inner
-        // INBOUND_DEPTH and stamp an inflated header on its next CRAC.
+        // INBOUND_DEPTH and stamp an inflated header on its next NAC.
         assert_eq!(
-            journal.evm.crac_chain_depth(),
+            journal.evm.nac_chain_depth(),
             OUTER_DEPTH,
-            "POST serve() must restore the outer frame's crac_chain_depth on return"
+            "POST serve() must restore the outer frame's nac_chain_depth on return"
         );
     }
 
     #[test]
-    fn test_serve_get_restores_crac_chain_depth() {
+    fn test_serve_get_restores_nac_chain_depth() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let registry = UnimplementedRegistry;
@@ -1130,7 +1127,7 @@ mod tests {
         let destination = Address::from_slice(&[0x22; 20]);
 
         let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
-        journal.evm.set_crac_chain_depth(OUTER_DEPTH);
+        journal.evm.set_nac_chain_depth(OUTER_DEPTH);
 
         let request = serve_request_with_depth(
             http::Method::GET,
@@ -1142,13 +1139,13 @@ mod tests {
         assert_eq!(resp.status(), http::StatusCode::OK);
 
         assert_eq!(
-            journal.evm.crac_chain_depth(),
+            journal.evm.nac_chain_depth(),
             OUTER_DEPTH,
-            "GET serve() must restore the outer frame's crac_chain_depth on return"
+            "GET serve() must restore the outer frame's nac_chain_depth on return"
         );
     }
 
-    /// Sibling of [`test_serve_post_restores_crac_chain_depth`] for
+    /// Sibling of [`test_serve_post_restores_nac_chain_depth`] for
     /// the originator. Without the save/restore, a nested
     /// `EVM → Michelson → EVM` would clear the outer frame's
     /// originator on the inner serve's return and the outer EVM's
@@ -1219,9 +1216,9 @@ mod tests {
         // Control / sibling: `revm_call_depth` is written only by the
         // OUTBOUND `tezosx_call_http` (revm/src/journal.rs), never by an
         // inbound serve, so it is naturally preserved across an inbound
-        // CRAC. This is the bracketed counter `crac_chain_depth` is now
+        // NAC. This is the bracketed counter `nac_chain_depth` is now
         // aligned with; the assertion holds regardless of the
-        // crac_chain_depth fix.
+        // nac_chain_depth fix.
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let registry = UnimplementedRegistry;
@@ -1349,7 +1346,7 @@ mod tests {
         }
 
         /// Every non-OOG halt must surface as a catchable 400 (L2-1341).
-        /// A 5xx here would be reclassified as `CracError::BlockAbort` by
+        /// A 5xx here would be reclassified as `NacError::BlockAbort` by
         /// the gateway, aborting the whole block and (in the forced
         /// delayed-inbox path) dropping adjacent bridge deposits.
         #[test]
@@ -1481,7 +1478,7 @@ mod tests {
         /// (`EVMError::Transaction`) is a deterministic property of the
         /// attacker-shaped tx inputs — here a forwarded gas limit below the
         /// intrinsic cost. It must classify as a catchable 400, not a 500
-        /// that the gateway reclassifies as `CracError::BlockAbort` (a
+        /// that the gateway reclassifies as `NacError::BlockAbort` (a
         /// user-triggerable block-production DoS).
         #[test]
         fn evm_transaction_validation_error_maps_to_400() {
@@ -1686,11 +1683,11 @@ mod tests {
         assert_eq!(resp.status(), http::StatusCode::OK);
     }
 
-    // ── L2-1363: inbound-CRAC tx.origin / msg.sender split ───────────
+    // ── L2-1363: inbound-NAC tx.origin / msg.sender split ───────────
 
     /// Build a POST `serve()` request that carries an explicit
     /// `X-Tezos-Source` (the originator) distinct from `X-Tezos-Sender`
-    /// (the immediate caller) — the inbound-CRAC shape that triggers the
+    /// (the immediate caller) — the inbound-NAC shape that triggers the
     /// L2-1363 origin/sender split.
     fn build_serve_request_with_source(
         sender: &Address,
@@ -1727,7 +1724,7 @@ mod tests {
     ///   ORIGIN PUSH1 0x00 SSTORE  CALLER PUSH1 0x01 SSTORE
     const ORIGIN_CALLER_RECORDER: &str = "3260005533600155";
 
-    /// On an inbound CRAC where the originator (`X-Tezos-Source`) is not
+    /// On an inbound NAC where the originator (`X-Tezos-Source`) is not
     /// the immediate caller (`X-Tezos-Sender`), `tx.origin` is the
     /// originator and `msg.sender` is the immediate caller — they
     /// differ, as on native Ethereum when an EOA calls through a
@@ -1735,7 +1732,7 @@ mod tests {
     /// (L2-1363). Reverting the fix makes both equal `sender` and fails
     /// the slot-0 assertion.
     #[test]
-    fn inbound_crac_origin_is_source_sender_is_caller() {
+    fn inbound_nac_origin_is_source_sender_is_caller() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
@@ -1778,15 +1775,15 @@ mod tests {
         );
     }
 
-    /// `CracReceived.sourceRuntime` reflects the native runtime of
+    /// `NacReceived.sourceRuntime` reflects the native runtime of
     /// `X-Tezos-Source` (forwarded as `X-Tezos-Source-Runtime`), not a
-    /// hardcoded `"tezos"`. On a nested `EVM -> Michelson -> EVM` CRAC the
+    /// hardcoded `"tezos"`. On a nested `EVM -> Michelson -> EVM` NAC the
     /// forwarded source is the transitive EVM origin, so the pair
     /// `(sourceRuntime, sourceAddress)` must be self-consistent — Ethereum
     /// here. Reverting the fix re-hardcodes `"tezos"` and fails the
     /// assertion.
     #[test]
-    fn cracreceived_source_runtime_follows_header() {
+    fn nacreceived_source_runtime_follows_header() {
         use alloy_sol_types::SolEvent;
 
         let mut host = MockKernelHost::default();
@@ -1831,15 +1828,15 @@ mod tests {
         assert_eq!(resp.status(), http::StatusCode::OK);
 
         // A plain transfer to a code-less account emits no contract logs,
-        // so the only log is the kernel's `CracReceived`.
-        let crac_log = journal
+        // so the only log is the kernel's `NacReceived`.
+        let nac_log = journal
             .evm
             .inner
             .logs
             .first()
-            .expect("CracReceived log emitted");
-        let decoded = crate::CracReceived::decode_log_data(&crac_log.data)
-            .expect("log decodes as CracReceived");
+            .expect("NacReceived log emitted");
+        let decoded = crate::NacReceived::decode_log_data(&nac_log.data)
+            .expect("log decodes as NacReceived");
         assert_eq!(
             decoded.sourceRuntime, "ethereum",
             "sourceRuntime must follow X-Tezos-Source-Runtime, not be hardcoded tezos"
@@ -1848,11 +1845,11 @@ mod tests {
         assert_eq!(decoded.senderAddress, sender.to_string());
     }
 
-    /// Backwards compatibility: a CRAC with no `X-Tezos-Source-Runtime`
+    /// Backwards compatibility: a NAC with no `X-Tezos-Source-Runtime`
     /// header (the historical Tezos-originated shape) still reports
     /// `sourceRuntime = "tezos"`.
     #[test]
-    fn cracreceived_source_runtime_defaults_to_tezos_when_absent() {
+    fn nacreceived_source_runtime_defaults_to_tezos_when_absent() {
         use alloy_sol_types::SolEvent;
 
         let mut host = MockKernelHost::default();
@@ -1870,14 +1867,14 @@ mod tests {
         let resp = runtime.serve(&registry, &mut host, &mut journal, request);
         assert_eq!(resp.status(), http::StatusCode::OK);
 
-        let crac_log = journal
+        let nac_log = journal
             .evm
             .inner
             .logs
             .first()
-            .expect("CracReceived log emitted");
-        let decoded = crate::CracReceived::decode_log_data(&crac_log.data)
-            .expect("log decodes as CracReceived");
+            .expect("NacReceived log emitted");
+        let decoded = crate::NacReceived::decode_log_data(&nac_log.data)
+            .expect("log decodes as NacReceived");
         assert_eq!(decoded.sourceRuntime, "tezos");
     }
 
@@ -1886,7 +1883,7 @@ mod tests {
     /// X-Tezos-Sender`), `tx.origin == msg.sender` — the pre-L2-1363
     /// behavior is preserved.
     #[test]
-    fn inbound_crac_origin_equals_caller_when_source_is_sender() {
+    fn inbound_nac_origin_equals_caller_when_source_is_sender() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
@@ -1927,11 +1924,11 @@ mod tests {
     const EOA_ONLY_GUARD: &str = "323314600b5760006000fd5b00";
 
     /// The EOA-only guard now holds across the runtime boundary: an
-    /// inbound CRAC whose immediate caller is a contract (`source !=
+    /// inbound NAC whose immediate caller is a contract (`source !=
     /// sender`) is rejected (the guard reverts → catchable 400). This is
     /// the H-0094 bypass: before L2-1363 it returned 200 (`passed=1`).
     #[test]
-    fn inbound_crac_eoa_only_guard_blocks_contract_caller() {
+    fn inbound_nac_eoa_only_guard_blocks_contract_caller() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let registry = UnimplementedRegistry;
@@ -1955,7 +1952,7 @@ mod tests {
     /// Control: the same guard lets a genuine direct-EOA call through
     /// (`source == sender` → `tx.origin == msg.sender`).
     #[test]
-    fn inbound_crac_eoa_only_guard_allows_eoa() {
+    fn inbound_nac_eoa_only_guard_allows_eoa() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let registry = UnimplementedRegistry;
@@ -1970,17 +1967,17 @@ mod tests {
         assert_eq!(resp.status(), http::StatusCode::OK);
     }
 
-    /// Sanity check: the inbound-CRAC originator (`X-Tezos-Source`)
+    /// Sanity check: the inbound-NAC originator (`X-Tezos-Source`)
     /// drives the `ORIGIN` opcode via the kernel's custom handler, not
     /// `TxEnv.caller`, so REVM's pre-execution nonce bump stays on the
     /// immediate caller (the sender alias) and never touches the
     /// originator's on-chain nonce — even when the originator is the
     /// outer-tx signing EOA on an `EVM -> Michelson -> EVM` round-trip.
     /// Asserts the persisted nonce of `source` stays at `0` after the
-    /// inbound CRAC; a future regression that re-overloads
+    /// inbound NAC; a future regression that re-overloads
     /// `TxEnv.caller` would make this test read `1` instead.
     #[test]
-    fn inbound_crac_does_not_leak_origin_nonce_bump() {
+    fn inbound_nac_does_not_leak_origin_nonce_bump() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
         let block_constants = BlockConstants::test_block_with_no_fees();
@@ -2010,12 +2007,12 @@ mod tests {
         let info = source_account.info(&mut host).unwrap();
         assert_eq!(
             info.nonce, 0,
-            "inbound CRAC must not leak its pre-execution nonce bump onto the originator"
+            "inbound NAC must not leak its pre-execution nonce bump onto the originator"
         );
     }
 
     #[test]
-    fn outgoing_state_mutating_crac_forwards_originator_not_caller() {
+    fn outgoing_state_mutating_nac_forwards_originator_not_caller() {
         use alloy_sol_types::SolCall;
         use revm_etherlink::precompiles::runtime_gateway::RuntimeGateway;
         use tezosx_interfaces::testing::MockRegistry;
@@ -2060,22 +2057,22 @@ mod tests {
         // which address bytes were forwarded as the source alias.
         let registry = MockRegistry::new("tz1_mock_alias");
 
-        // Ethereum-origin CRAC chain: the transitive originator A is an
-        // EVM-native account, so `crac_origin_runtime` is Ethereum and the
+        // Ethereum-origin NAC chain: the transitive originator A is an
+        // EVM-native account, so `nac_origin_runtime` is Ethereum and the
         // gateway captures A's own EVM address as the source basis. A
         // default (Tezos-origin) journal would instead route A through the
         // foreign-runtime readonly-alias path, yielding the mock's fixed
         // "tz1_mock_alias" — which fails to parse as an EVM address and
         // reverts the precompile before `resolve_aliases` runs.
         let mut journal = TezosXJournal::new(
-            tezosx_journal::CracId::new(
+            tezosx_journal::NacId::new(
                 u8::from(tezosx_interfaces::RuntimeId::Ethereum),
                 0,
             ),
             tezos_crypto_rs::hash::OperationHash::default(),
             BlockConstants::dummy(),
         );
-        // Inbound CRAC: source = A (originator), sender = B (caller).
+        // Inbound NAC: source = A (originator), sender = B (caller).
         // Use a finite gas limit: gas::convert(Ethereum, Tezos, gas) =
         // gas * EVM_GAS_TO_MILLIGAS (100), so u64::MAX overflows and the
         // alias generation returns an error before ensure_alias is called.
@@ -2202,14 +2199,14 @@ mod tests {
         account.get_storage(host, &slot).unwrap_or_default()
     }
 
-    /// Regression (L2-1370): an inbound CRAC whose caller is a real
+    /// Regression (L2-1370): an inbound NAC whose caller is a real
     /// code-bearing contract must not be rejected by EIP-3607. Since the
     /// same-runtime EVM-to-EVM round-trip forwards the calling contract
     /// verbatim as `msg.sender` (rather than a re-aliased,
     /// EIP-3607-exempt address), the `execute_call` path must disable
     /// EIP-3607; otherwise the caller's bytecode triggers
     /// `RejectCallerWithCode`, surfaced as a 500 that aborts the whole
-    /// CRAC block. Reverting the fix (`is_simulation = false`) turns the
+    /// NAC block. Reverting the fix (`is_simulation = false`) turns the
     /// asserted 200 into a 500.
     #[test]
     fn test_serve_accepts_code_bearing_caller() {
@@ -2241,7 +2238,7 @@ mod tests {
         assert_eq!(
             resp.status(),
             http::StatusCode::OK,
-            "a code-bearing CRAC caller must not be rejected by EIP-3607"
+            "a code-bearing NAC caller must not be rejected by EIP-3607"
         );
         commit_evm_journal_from_external(
             &mut host,
@@ -2778,7 +2775,7 @@ mod tests {
         }
     }
 
-    // ── CRAC block-observable opcodes (L2-1417) ─────────────────────────
+    // ── NAC block-observable opcodes (L2-1417) ─────────────────────────
 
     /// Deploy a probe that runs four block-observable opcodes and stores
     /// each result: `BASEFEE`→slot 0, `GASLIMIT`→slot 1, `GASPRICE`→slot
@@ -2790,7 +2787,7 @@ mod tests {
         deploy_at(host, address, bytecode_raw);
     }
 
-    /// An inbound CRAC must expose the originating block's observables to
+    /// An inbound NAC must expose the originating block's observables to
     /// EVM bytecode — `BASEFEE`, `GASLIMIT` (the block gas limit),
     /// `PREVRANDAO`, and `GASPRICE` — rather than the zeroed placeholders
     /// of the synthesized block. The block is carried on the journal and
@@ -2825,7 +2822,7 @@ mod tests {
         deploy_observables_probe(&mut host, &contract);
 
         let mut journal = TezosXJournal::new(
-            tezosx_journal::CracId::new(0, 0),
+            tezosx_journal::NacId::new(0, 0),
             Default::default(),
             outer,
         );
@@ -2841,12 +2838,12 @@ mod tests {
         );
         let resp = runtime.serve(&registry, &mut host, &mut journal, request);
         // A successful serve also proves the basefee preflight gate is
-        // opened: the CRAC runs at `gas_price = 0`, which stock EIP-1559
+        // opened: the NAC runs at `gas_price = 0`, which stock EIP-1559
         // validation would reject against the live basefee.
         assert_eq!(
             resp.status(),
             http::StatusCode::OK,
-            "CRAC serve() must succeed: {:?}",
+            "NAC serve() must succeed: {:?}",
             String::from_utf8_lossy(resp.body())
         );
 

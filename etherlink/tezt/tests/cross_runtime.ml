@@ -16,7 +16,7 @@
 
 open Rpc.Syntax
 
-(** Base-fee floor for the CRAC test setups.  The delayed-inbox transport
+(** Base-fee floor for the NAC test setups.  The delayed-inbox transport
     bypassed the fee market entirely; direct tezlink injection enforces
     minimal fees (base_fee_per_gas * michelson_to_evm_gas_multiplier *
     gas_limit), which the historical [~fee:1000] of the forged
@@ -24,7 +24,7 @@ open Rpc.Syntax
     stay byte-for-byte identical, so instead lower the base-fee floor
     to 1 wei — non-zero so BASEFEE-observable assertions stay
     meaningful. *)
-let crac_minimum_base_fee_per_gas = Wei.of_string "1"
+let nac_minimum_base_fee_per_gas = Wei.of_string "1"
 
 (** Foreign endpoint of the tezlink RPC served by [evm_node]. *)
 let tezlink_foreign_endpoint_from_evm_node evm_node =
@@ -332,7 +332,7 @@ module EvmRunner = struct
 end
 
 (** EVM contract that forwards [run()] to a Tezos target via the
- *  CRAC gateway.  Increments [counter] before and after the
+ *  NAC gateway.  Increments [counter] before and after the
  *  cross-runtime call. *)
 module EvmCrossRuntimeRunnerTez = struct
   open EvmContract
@@ -377,12 +377,12 @@ end
 (** EVM contract that exercises the generic [call(url, headers, body, method)]
  *  precompile to reach a Tezos target.  Increments [count] before and after
  *  the cross-runtime call.  [runCatch()] wraps the call in try/catch. *)
-module EvmCracHttpCall = struct
+module EvmNacHttpCall = struct
   open EvmContract
   include EvmRunner
 
   let deploy =
-    deploy_solidity_contract ~contract:Solidity_contracts.crac_http_call
+    deploy_solidity_contract ~contract:Solidity_contracts.nac_http_call
 
   let init ~sequencer ~sender ~nonce ~value ~tez_contract_target_address
       contract =
@@ -440,7 +440,7 @@ module EvmCracHttpCall = struct
     Check.(
       (int_of_string evm_count = expected_counter)
         int
-        ~error_msg:"Expected EvmCracHttpCall `count` %R but got %L") ;
+        ~error_msg:"Expected EvmNacHttpCall `count` %R but got %L") ;
     let catches_storage_pos = "0x01" in
     let*@ evm_catches =
       Rpc.get_storage_at ~address:contract ~pos:catches_storage_pos sequencer
@@ -448,20 +448,20 @@ module EvmCracHttpCall = struct
     Check.(
       (int_of_string evm_catches = expected_catches)
         int
-        ~error_msg:"Expected EvmCracHttpCall `catches` %R but got %L") ;
+        ~error_msg:"Expected EvmNacHttpCall `catches` %R but got %L") ;
     unit
 end
 
 (** EVM contract that calls another EVM contract via the generic [call]
  *  precompile, with URL [http://ethereum/<destination>].  Exercises the
- *  same-runtime CRAC path: the call leaves the EVM runtime via the
+ *  same-runtime NAC path: the call leaves the EVM runtime via the
  *  gateway and is dispatched back to the EVM runtime. *)
-module EvmCracHttpCallEvm = struct
+module EvmNacHttpCallEvm = struct
   open EvmContract
   include EvmRunner
 
   let deploy =
-    deploy_solidity_contract ~contract:Solidity_contracts.crac_http_call_evm
+    deploy_solidity_contract ~contract:Solidity_contracts.nac_http_call_evm
 
   let init ~sequencer ~sender ~nonce ~value ~evm_contract_target_address
       contract =
@@ -503,7 +503,7 @@ module EvmCracHttpCallEvm = struct
     Check.(
       (int_of_string evm_count = expected_counter)
         int
-        ~error_msg:"Expected EvmCracHttpCallEvm `count` %R but got %L") ;
+        ~error_msg:"Expected EvmNacHttpCallEvm `count` %R but got %L") ;
     let catches_storage_pos = "0x01" in
     let*@ evm_catches =
       Rpc.get_storage_at ~address:contract ~pos:catches_storage_pos sequencer
@@ -511,7 +511,7 @@ module EvmCracHttpCallEvm = struct
     Check.(
       (int_of_string evm_catches = expected_catches)
         int
-        ~error_msg:"Expected EvmCracHttpCallEvm `catches` %R but got %L") ;
+        ~error_msg:"Expected EvmNacHttpCallEvm `catches` %R but got %L") ;
     unit
 end
 
@@ -520,12 +520,11 @@ end
  *  [EvmCollectResult] but routes through [http://ethereum/<destination>],
  *  invoking [store(uint256)] on the target so the EVM serve produces a
  *  non-empty [Output::Call] body. *)
-module EvmCracCollectResultEvm = struct
+module EvmNacCollectResultEvm = struct
   open EvmContract
 
   let deploy =
-    deploy_solidity_contract
-      ~contract:Solidity_contracts.crac_collect_result_evm
+    deploy_solidity_contract ~contract:Solidity_contracts.nac_collect_result_evm
 
   let init ~sequencer ~sender ~nonce ~value ~evm_contract_target_address
       ~stored_value contract =
@@ -565,7 +564,7 @@ module EvmCracCollectResultEvm = struct
       (String.lowercase_ascii (strip_0x raw)
       = String.lowercase_ascii expected_hex)
         string
-        ~error_msg:"Expected EvmCracCollectResultEvm result %R but got %L") ;
+        ~error_msg:"Expected EvmNacCollectResultEvm result %R but got %L") ;
     unit
 end
 
@@ -577,7 +576,7 @@ module EvmCollectResult = struct
   open EvmContract
 
   let deploy =
-    deploy_solidity_contract ~contract:Solidity_contracts.crac_collect_result
+    deploy_solidity_contract ~contract:Solidity_contracts.nac_collect_result
 
   (** Initialises the contract.  [tez_contract_target_address] is the
    *  KT1 address that will be called on [run()]. *)
@@ -612,7 +611,7 @@ module EvmCollectResult = struct
     return receipt.gasUsed
 
   (** Call [runCatch()] which wraps the precompile call in try/catch so
-   *  the outer tx commits even when the CRAC call reverts. *)
+   *  the outer tx commits even when the NAC call reverts. *)
   let call_run_catch ?expected_status ?gas ~sequencer ~sender ~nonce ~value
       contract =
     let* receipt =
@@ -760,7 +759,7 @@ module TezRunner = struct
 end
 
 (** Tezos contract that forwards [%run] to an EVM target via the
- *  CRAC gateway.  Increments [counter] before and after the
+ *  NAC gateway.  Increments [counter] before and after the
  *  cross-runtime call. *)
 module TezCrossRuntimeRunnerEvm = struct
   open TezContract
@@ -810,7 +809,7 @@ let multi_run_caller_init_storage ~revert ~callees =
     callees
 
 (** Tezos contract that forwards [%run] to an EVM target via the
- *  CRAC gateway's [%call] (HTTP) entrypoint.  Functionally identical
+ *  NAC gateway's [%call] (HTTP) entrypoint.  Functionally identical
  *  to {!TezCrossRuntimeRunnerEvm} but exercises the [%call] code path
  *  which has a separate gas accounting path (extract_gas_consumed +
  *  cast_and_consume_milligas on master). *)
@@ -913,7 +912,7 @@ end
 
 (** Michelson contract that calls another Michelson contract via the
  *  gateway's [%call] (HTTP) entrypoint, pointing at
- *  [http://tezos/<destination>/run].  Exercises the same-runtime CRAC
+ *  [http://tezos/<destination>/run].  Exercises the same-runtime NAC
  *  path: the gateway dispatches the request back to the Michelson
  *  runtime instead of crossing to the EVM runtime. *)
 module TezCrossRuntimeHttpCallTez = struct
@@ -986,7 +985,7 @@ module TezMultiRunCaller = struct
 end
 
 (** Tezos contract that burns all available gas by looping forever.
- *  Exposes [%run] for compatibility with the CRAC runner framework. *)
+ *  Exposes [%run] for compatibility with the NAC runner framework. *)
 module TezGasBurner = struct
   open TezContract
 
@@ -1095,7 +1094,7 @@ module EvmIdentityRecorder = struct
   include EvmRunner
 
   let deploy =
-    deploy_solidity_contract ~contract:Solidity_contracts.crac_identity_recorder
+    deploy_solidity_contract ~contract:Solidity_contracts.nac_identity_recorder
 
   let parse_address_slot raw =
     let strip_0x = Test_helpers.remove_0x in
@@ -1121,7 +1120,7 @@ module EvmIdentityRecorder = struct
 
   (** Asserts that [lastOrigin] (slot 1, [tx.origin]) equals
    *  [expected_origin] (lowercase hex, no [0x] prefix on either side).
-   *  On a two-hop CRAC round-trip the kernel forwards the CRAC originator
+   *  On a two-hop NAC round-trip the kernel forwards the NAC originator
    *  as [tx.origin], so this slot holds the ORIGINAL EVM caller that
    *  initiated the chain. *)
   let check_last_origin ~sequencer ~expected_origin contract =
@@ -1140,7 +1139,7 @@ end
 (** EVM contract that emits two indexed events ([EventA], [EventB]) on
  *  every [emitBoth(uint256)] call.  Used to verify that LOG opcodes
  *  emitted by an EVM contract reached through a Michelson-initiated
- *  cross-VM CRAC ([%call_evm]) are surfaced on the synthetic CRAC
+ *  cross-VM NAC ([%call_evm]) are surfaced on the synthetic NAC
  *  transaction receipt. *)
 module EvmEvents = struct
   open EvmContract
@@ -1148,7 +1147,7 @@ module EvmEvents = struct
   let deploy = deploy_solidity_contract ~contract:Solidity_contracts.events
 end
 
-(** Michelson-to-EVM bridge with callback for CRAC test scenarios.
+(** Michelson-to-EVM bridge with callback for NAC test scenarios.
  *  On [%run], calls the gateway's [%call_evm] with
  *  [Some(SELF %on_result)] as callback.  [%on_result] stores the
  *  received bytes and increments the counter.
@@ -1256,7 +1255,7 @@ module TezMichelsonGasBurner = struct
 end
 
 (** Enshrined Michelson gateway contract — called by Michelson contracts
-    to initiate outgoing CRACs to EVM. *)
+    to initiate outgoing NACs to EVM. *)
 let gateway_address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
 
 (** Direct gateway calls (fire-and-forget with None callback). *)
@@ -1288,7 +1287,7 @@ module Gateway = struct
 end
 
 (** Tezos contract whose [%default] entrypoint deposits a fixed bytes
- *  payload into the current CRAC frame by calling the gateway's
+ *  payload into the current NAC frame by calling the gateway's
  *  [%collect_result] entrypoint.  Used to verify that the payload is
  *  surfaced as the Michelson server's HTTP response body. *)
 module TezCollectResult = struct
@@ -1314,7 +1313,7 @@ module TezCollectResult = struct
 end
 
 (** Tezos contract whose [%default] entrypoint deposits a fixed bytes
- *  payload into the current CRAC frame by calling the gateway's
+ *  payload into the current NAC frame by calling the gateway's
  *  [%collect_result] entrypoint with a hardcoded non-zero amount
  *  (1 mutez).  Used to verify that the kernel rejects any value transfer
  *  on [%collect_result]. *)
@@ -1368,10 +1367,10 @@ end
     self-calls a [%_revert] entrypoint that [FAILWITH]s.  The runtime
     applies the EMIT then fails on the self-revert, so the resulting
     internals appear as [emit BackTracked, revert Failed].  Used as
-    the deepest target in a re-entrant CRAC chain to exercise the
-    has_event check in [merge_crac_internals]: the failed inner CRAC
-    carries a user EMIT (Event variant) but no synthetic CRAC-ID
-    event, so without the fix the outer applied CRAC's synthetic event
+    the deepest target in a re-entrant NAC chain to exercise the
+    has_event check in [merge_nac_internals]: the failed inner NAC
+    carries a user EMIT (Event variant) but no synthetic NAC-ID
+    event, so without the fix the outer applied NAC's synthetic event
     is dropped from the merged receipt. *)
 module TezEmitFailer = struct
   open TezContract
@@ -1417,7 +1416,7 @@ module TezCollectResultThenFail = struct
 end
 
 (** Tezos contract that accepts unit and succeeds immediately without
- *  emitting any internal operations.  Used to verify that a CRAC
+ *  emitting any internal operations.  Used to verify that a NAC
  *  which never calls [%collect_result] returns empty bytes to the EVM
  *  caller (backward-compatibility / fire-and-forget test). *)
 module TezAlwaysSucceedsUnit = struct
@@ -1438,14 +1437,14 @@ module TezAlwaysSucceedsUnit = struct
 end
 
 (** Michelson contract that records the [SENDER] of each incoming call
- *  into its single [address] storage slot.  Used in the CRAC
+ *  into its single [address] storage slot.  Used in the NAC
  *  address-identity tests to observe the Michelson-side immediate
  *  caller — e.g. the KT1 alias under which an EVM contract calls into
  *  Michelson. *)
-module TezCracSenderRecorder = struct
+module TezNacSenderRecorder = struct
   open TezContract
 
-  (** Originates [crac_sender_recorder.tz] with initial storage set to
+  (** Originates [nac_sender_recorder.tz] with initial storage set to
    *  [init_addr] (any placeholder address, e.g. the gateway address). *)
   let originate ~client ~client_tezlink ~sequencer ~source ~counter ~protocol
       ?init_balance ~init_addr () =
@@ -1455,12 +1454,12 @@ module TezCracSenderRecorder = struct
       ~sequencer
       ~source
       ~counter
-      ~script_name:["mini_scenarios"; "crac_sender_recorder"]
+      ~script_name:["mini_scenarios"; "nac_sender_recorder"]
       ~init_storage_data:(sf {|"%s"|} init_addr)
       ?init_balance
       protocol
 
-  (** Reads the stored address from [crac_sender_recorder.tz] and asserts
+  (** Reads the stored address from [nac_sender_recorder.tz] and asserts
    *  it equals [expected_sender].  The storage is a single Micheline
    *  [address] node in optimized binary form, serialized as
    *  [{bytes: "<hex>"}] in JSON, where the hex is a [Contract_repr.t] in
@@ -1478,16 +1477,16 @@ module TezCracSenderRecorder = struct
     Check.(
       (actual = expected_sender)
         string
-        ~error_msg:"CRAC round-trip: expected Michelson SENDER %R but got %L") ;
+        ~error_msg:"NAC round-trip: expected Michelson SENDER %R but got %L") ;
     unit
 end
 
 (** Michelson contract that emits a single user [EMIT] op on [%run]
     with tag [hello_l2_1301] and payload string ["hello-l2-1301"], then
-    succeeds.  Used as the deepest target in a re-entrant CRAC chain to
-    exercise [drain_reentrant_crac_ops]: the user EMIT must survive the
+    succeeds.  Used as the deepest target in a re-entrant NAC chain to
+    exercise [drain_reentrant_nac_ops]: the user EMIT must survive the
     splice into the parent op's flat list instead of being stripped as
-    if it were a duplicate synthetic CRAC-ID event. *)
+    if it were a duplicate synthetic NAC-ID event. *)
 module TezEmitter = struct
   open TezContract
 
@@ -1529,8 +1528,8 @@ module TezCollectResultTwice = struct
 end
 
 (** Tezos contract that deposits a payload via [%collect_result] on the
- *  current CRAC frame, then calls an EVM contract via [%call_evm].
- *  Used to verify that nested CRAC frames have independent result
+ *  current NAC frame, then calls an EVM contract via [%call_evm].
+ *  Used to verify that nested NAC frames have independent result
  *  slots: the outer caller receives the bytes deposited here while
  *  the inner EVM call can independently receive different bytes from
  *  its own nested frame. *)
@@ -1582,17 +1581,17 @@ module TezGenerate4MibResult = struct
       protocol
 end
 
-(** Wraps the CRAC runner contract modules into a first-class module
+(** Wraps the NAC runner contract modules into a first-class module
  *  that manages the shared test state (nonces, counters, sequencer
  *  setup) so that tests only provide scenario-specific parameters.
  *  Contracts are represented as {!evm_runner} and {!tez_runner}
  *  values to distinguish EVM and Tezos contracts at the type level. *)
-module CracRunnerWrapper = struct
+module NacRunnerWrapper = struct
   type evm_runner = [`Evm_runner of string]
 
   type tez_runner = [`Tez_runner of string * string]
 
-  (** Simplified interface over the CRAC runner contracts.  Each
+  (** Simplified interface over the NAC runner contracts.  Each
    *  sub-module mirrors its namesake but with nonces, counters and
    *  sequencer setup already applied. *)
   module type S = sig
@@ -1630,7 +1629,7 @@ module CracRunnerWrapper = struct
       val check_storage : expected_counter:int -> evm_runner -> unit Lwt.t
     end
 
-    module EvmCracHttpCall : sig
+    module EvmNacHttpCall : sig
       val deploy_and_init : ?value:Wei.t -> tez_runner -> evm_runner Lwt.t
 
       val call_run_catch :
@@ -1650,7 +1649,7 @@ module CracRunnerWrapper = struct
         unit Lwt.t
     end
 
-    module EvmCracHttpCallEvm : sig
+    module EvmNacHttpCallEvm : sig
       val deploy_and_init : ?value:Wei.t -> evm_runner -> evm_runner Lwt.t
 
       val call_run_catch :
@@ -1663,7 +1662,7 @@ module CracRunnerWrapper = struct
         unit Lwt.t
     end
 
-    module EvmCracCollectResultEvm : sig
+    module EvmNacCollectResultEvm : sig
       val deploy_and_init :
         ?value:Wei.t -> stored_value:int -> evm_runner -> evm_runner Lwt.t
 
@@ -1784,7 +1783,7 @@ module CracRunnerWrapper = struct
       val originate : ?init_balance:int -> unit -> tez_runner Lwt.t
     end
 
-    module TezCracSenderRecorder : sig
+    module TezNacSenderRecorder : sig
       val originate :
         ?init_balance:int -> init_addr:string -> unit -> tez_runner Lwt.t
 
@@ -1823,11 +1822,11 @@ module CracRunnerWrapper = struct
     end
 
     (** Deploy EVM runner + TEZ bridge + TEZ runner in one call. *)
-    val setup_crac_pipeline : unit -> (evm_runner * tez_runner) Lwt.t
+    val setup_nac_pipeline : unit -> (evm_runner * tez_runner) Lwt.t
 
-    (** Inject a TEZ→EVM CRAC via the Tezlink RPC without producing a
-        block.  The CRAC calls the [run] entrypoint on [tez_runner]. *)
-    val inject_crac_no_block : tez_runner -> unit Lwt.t
+    (** Inject a TEZ→EVM NAC via the Tezlink RPC without producing a
+        block.  The NAC calls the [run] entrypoint on [tez_runner]. *)
+    val inject_nac_no_block : tez_runner -> unit Lwt.t
 
     (** Send a simple EVM transfer via [send_raw_transaction] without
         producing a block.  Returns the tx hash. *)
@@ -1959,10 +1958,10 @@ module CracRunnerWrapper = struct
             runner
       end
 
-      module EvmCracHttpCall = struct
+      module EvmNacHttpCall = struct
         let deploy_and_init ?(value = Wei.zero) (`Tez_runner (_, address)) =
           let* addr =
-            EvmCracHttpCall.deploy
+            EvmNacHttpCall.deploy
               ~evm_version
               ~sequencer
               ~sender
@@ -1970,7 +1969,7 @@ module CracRunnerWrapper = struct
               ()
           in
           let* () =
-            EvmCracHttpCall.init
+            EvmNacHttpCall.init
               ~sequencer
               ~sender
               ~nonce:(evm_nonce ())
@@ -1983,7 +1982,7 @@ module CracRunnerWrapper = struct
         let call_run_catch ?expected_status ?(value = Wei.zero)
             (`Evm_runner runner) =
           let* gas_used =
-            EvmCracHttpCall.call_run_catch
+            EvmNacHttpCall.call_run_catch
               ?expected_status
               ~sequencer
               ~sender
@@ -1996,7 +1995,7 @@ module CracRunnerWrapper = struct
         let call_run_catch_with_gas_limit ?expected_status ?(value = Wei.zero)
             ~gas_limit (`Evm_runner runner) =
           let* gas_used =
-            EvmCracHttpCall.call_run_catch_with_gas_limit
+            EvmNacHttpCall.call_run_catch_with_gas_limit
               ?expected_status
               ~sequencer
               ~sender
@@ -2009,17 +2008,17 @@ module CracRunnerWrapper = struct
 
         let check_storage ?expected_catches ~expected_counter
             (`Evm_runner runner) =
-          EvmCracHttpCall.check_storage
+          EvmNacHttpCall.check_storage
             ~sequencer
             ?expected_catches
             ~expected_counter
             runner
       end
 
-      module EvmCracHttpCallEvm = struct
+      module EvmNacHttpCallEvm = struct
         let deploy_and_init ?(value = Wei.zero) (`Evm_runner address) =
           let* addr =
-            EvmCracHttpCallEvm.deploy
+            EvmNacHttpCallEvm.deploy
               ~evm_version
               ~sequencer
               ~sender
@@ -2027,7 +2026,7 @@ module CracRunnerWrapper = struct
               ()
           in
           let* () =
-            EvmCracHttpCallEvm.init
+            EvmNacHttpCallEvm.init
               ~sequencer
               ~sender
               ~nonce:(evm_nonce ())
@@ -2040,7 +2039,7 @@ module CracRunnerWrapper = struct
         let call_run_catch ?expected_status ?(value = Wei.zero)
             (`Evm_runner runner) =
           let* gas_used =
-            EvmCracHttpCallEvm.call_run_catch
+            EvmNacHttpCallEvm.call_run_catch
               ?expected_status
               ~sequencer
               ~sender
@@ -2052,18 +2051,18 @@ module CracRunnerWrapper = struct
 
         let check_storage ?expected_catches ~expected_counter
             (`Evm_runner runner) =
-          EvmCracHttpCallEvm.check_storage
+          EvmNacHttpCallEvm.check_storage
             ~sequencer
             ?expected_catches
             ~expected_counter
             runner
       end
 
-      module EvmCracCollectResultEvm = struct
+      module EvmNacCollectResultEvm = struct
         let deploy_and_init ?(value = Wei.zero) ~stored_value
             (`Evm_runner address) =
           let* addr =
-            EvmCracCollectResultEvm.deploy
+            EvmNacCollectResultEvm.deploy
               ~evm_version
               ~sequencer
               ~sender
@@ -2071,7 +2070,7 @@ module CracRunnerWrapper = struct
               ()
           in
           let* () =
-            EvmCracCollectResultEvm.init
+            EvmNacCollectResultEvm.init
               ~sequencer
               ~sender
               ~nonce:(evm_nonce ())
@@ -2084,7 +2083,7 @@ module CracRunnerWrapper = struct
 
         let call_run ?expected_status ?(value = Wei.zero) (`Evm_runner runner) =
           let* gas_used =
-            EvmCracCollectResultEvm.call_run
+            EvmNacCollectResultEvm.call_run
               ?expected_status
               ~sequencer
               ~sender
@@ -2095,7 +2094,7 @@ module CracRunnerWrapper = struct
           return gas_used
 
         let check_result ~expected_hex (`Evm_runner runner) =
-          EvmCracCollectResultEvm.check_result ~sequencer ~expected_hex runner
+          EvmNacCollectResultEvm.check_result ~sequencer ~expected_hex runner
       end
 
       module EvmCollectResult = struct
@@ -2437,10 +2436,10 @@ module CracRunnerWrapper = struct
           return (`Tez_runner (runner_hex, runner))
       end
 
-      module TezCracSenderRecorder = struct
+      module TezNacSenderRecorder = struct
         let originate ?init_balance ~init_addr () =
           let* runner_hex, runner =
-            TezCracSenderRecorder.originate
+            TezNacSenderRecorder.originate
               ~client
               ~client_tezlink
               ~sequencer
@@ -2455,7 +2454,7 @@ module CracRunnerWrapper = struct
 
         let check_stored_sender ~expected_sender
             (`Tez_runner (_, runner_address)) =
-          TezCracSenderRecorder.check_stored_sender
+          TezNacSenderRecorder.check_stored_sender
             ~sequencer
             ~expected_sender
             runner_address
@@ -2561,7 +2560,7 @@ module CracRunnerWrapper = struct
           return (`Tez_runner (runner_hex, runner))
       end
 
-      let setup_crac_pipeline () =
+      let setup_nac_pipeline () =
         let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
         let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
         let* tez_runner =
@@ -2569,9 +2568,9 @@ module CracRunnerWrapper = struct
         in
         return (evm_runner, tez_runner)
 
-      let inject_crac_no_block (`Tez_runner (_, dest)) =
+      let inject_nac_no_block (`Tez_runner (_, dest)) =
         let* arg = Client.convert_data_to_json ~data:"Unit" client in
-        let* crac_op =
+        let* nac_op =
           Operation.Manager.(
             operation
               [
@@ -2585,8 +2584,8 @@ module CracRunnerWrapper = struct
               ])
             client
         in
-        let* _crac_hash =
-          Operation.inject ~dont_wait:true crac_op client_tezlink
+        let* _nac_hash =
+          Operation.inject ~dont_wait:true nac_op client_tezlink
         in
         unit
 
@@ -2728,14 +2727,14 @@ module CracRunnerWrapper = struct
     (module Helper)
 end
 
-(** Registers a sequencer-only CRAC runner test on the sandbox.  Builds
- *  a {!CracRunnerWrapper.S} and passes it to [body]. *)
-let register_crac_runner_test ~title ?(tags = []) body =
+(** Registers a sequencer-only NAC runner test on the sandbox.  Builds
+ *  a {!NacRunnerWrapper.S} and passes it to [body]. *)
+let register_nac_runner_test ~title ?(tags = []) body =
   let with_runtimes = Tezosx_runtime.[Tezos] in
   let tags =
     ["tezosx"]
     @ List.map Tezosx_runtime.tag with_runtimes
-    @ ["crac"; "runner"] @ tags
+    @ ["nac"; "runner"] @ tags
   in
   Test_helpers.register_sandbox
     ~__FILE__
@@ -2744,7 +2743,7 @@ let register_crac_runner_test ~title ?(tags = []) body =
     ~title
     ~tags
     ~with_runtimes
-    ~minimum_base_fee_per_gas:crac_minimum_base_fee_per_gas
+    ~minimum_base_fee_per_gas:nac_minimum_base_fee_per_gas
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
   @@ fun sequencer ->
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -2756,7 +2755,7 @@ let register_crac_runner_test ~title ?(tags = []) body =
   in
   let* client_tezlink = tezlink_client_from_evm_node sequencer in
   let (module Wrapper) =
-    CracRunnerWrapper.build
+    NacRunnerWrapper.build
       ~counter:1
       ~sequencer
       ~client
@@ -2766,19 +2765,19 @@ let register_crac_runner_test ~title ?(tags = []) body =
       ~source
       Michelson_contracts.tezlink_protocol
   in
-  body (module Wrapper : CracRunnerWrapper.S)
+  body (module Wrapper : NacRunnerWrapper.S)
 
 (** Simple EVM-to-TEZ cross-runtime call.
  *
  *    EVM[evm_runner]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_runner]
  *
  *)
-let test_crac_evm_to_tez () =
-  register_crac_runner_test ~title:"CRAC: EVM runner calls TEZ runner"
+let test_nac_evm_to_tez () =
+  register_nac_runner_test ~title:"NAC: EVM runner calls TEZ runner"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runner" ;
   let* tez_runner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
@@ -2797,18 +2796,18 @@ let test_crac_evm_to_tez () =
   in
   unit
 
-(** Multiple independent CRAC crossings.
+(** Multiple independent NAC crossings.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1]
- *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_runner_1]
+ *     |-> EVM[evm_bridge_2] ~NAC~> TEZ[tez_runner_2]
  *
  *)
-let test_crac_evm_multiple_independent_crossings () =
-  register_crac_runner_test ~title:"CRAC: multiple independent crossings"
+let test_nac_evm_multiple_independent_crossings () =
+  register_nac_runner_test ~title:"NAC: multiple independent crossings"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runners" ;
   let* tez_runner_1 = TezMultiRunCaller.originate () in
   let* tez_runner_2 = TezMultiRunCaller.originate () in
@@ -2835,21 +2834,20 @@ let test_crac_evm_multiple_independent_crossings () =
   in
   unit
 
-(** Double CRAC crossing: EVM calls EVM inner both directly and through
+(** Double NAC crossing: EVM calls EVM inner both directly and through
  *  an EVM->TEZ->EVM round-trip bridge chain.
  *
  *    EVM[evm_main]
  *     |-> EVM[evm_inner]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
  *     |-> EVM[evm_inner]
  *
  *)
-let test_crac_evm_double_crossing () =
-  register_crac_runner_test
-    ~title:"CRAC: double crossing EVM via TEZ back to EVM"
+let test_nac_evm_double_crossing () =
+  register_nac_runner_test ~title:"NAC: double crossing EVM via TEZ back to EVM"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM inner runner" ;
   let* evm_inner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM inner" ;
@@ -2876,20 +2874,20 @@ let test_crac_evm_double_crossing () =
   unit
 
 (** Shared TEZ leaf called three times: twice directly via the same EVM
- *  bridge, and once through a 3-CRAC chain that also ends at the same leaf.
+ *  bridge, and once through a 3-NAC chain that also ends at the same leaf.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_direct] ~CRAC~> TEZ[tez_leaf]
- *     |-> EVM[evm_bridge_chain] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_bridge_inner] ~CRAC~> TEZ[tez_leaf]
- *     |-> EVM[evm_bridge_direct] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_direct] ~NAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_chain] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_bridge_inner] ~NAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_direct] ~NAC~> TEZ[tez_leaf]
  *
  *)
-let test_crac_evm_shared_leaf_via_direct_and_chain () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM shared TEZ leaf via direct bridge and 3-CRAC chain"
+let test_nac_evm_shared_leaf_via_direct_and_chain () =
+  register_nac_runner_test
+    ~title:"NAC: EVM shared TEZ leaf via direct bridge and 3-NAC chain"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge_direct to TEZ leaf" ;
@@ -2932,15 +2930,15 @@ let test_crac_evm_shared_leaf_via_direct_and_chain () =
 
 (** EVM 5-crossing chain.
  *
- *    EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d] ~CRAC~> EVM[evm_e] ~CRAC~> TEZ[tez_leaf]
+ *    EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~> TEZ[tez_d] ~NAC~> EVM[evm_e] ~NAC~> TEZ[tez_leaf]
  *
  *)
-let test_crac_evm_5_crossing_chain () =
-  register_crac_runner_test ~title:"CRAC: EVM 5-crossing chain"
+let test_nac_evm_5_crossing_chain () =
+  register_nac_runner_test ~title:"NAC: EVM 5-crossing chain"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 5-crossing CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 5-crossing NAC chain (inside-out)" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
   let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
@@ -2961,14 +2959,14 @@ let test_crac_evm_5_crossing_chain () =
 (** Simple TEZ-to-EVM cross-runtime call.
  *
  *     TEZ[tez_runner]
- *      |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
+ *      |-> TEZ[tez_bridge] ~NAC~> EVM[evm_runner]
  *
  *)
-let test_crac_tez_to_evm () =
-  register_crac_runner_test ~title:"CRAC: TEZ runner calls EVM runner"
+let test_nac_tez_to_evm () =
+  register_nac_runner_test ~title:"NAC: TEZ runner calls EVM runner"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM runner" ;
   let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
@@ -2988,16 +2986,16 @@ let test_crac_tez_to_evm () =
 (** Multiple independent TEZ-to-EVM crossings from a single TEZ caller.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_runner_1]
- *     |-> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_runner_2]
+ *     |-> TEZ[tez_bridge_1] ~NAC~> EVM[evm_runner_1]
+ *     |-> TEZ[tez_bridge_2] ~NAC~> EVM[evm_runner_2]
  *
  *)
-let test_crac_tez_multiple_independent_crossings () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ multiple independent crossings to EVM"
+let test_nac_tez_multiple_independent_crossings () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ multiple independent crossings to EVM"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM runners" ;
   let* evm_runner_1 = EvmMultiRunCaller.deploy_and_init () in
   let* evm_runner_2 = EvmMultiRunCaller.deploy_and_init () in
@@ -3026,15 +3024,15 @@ let test_crac_tez_multiple_independent_crossings () =
  *
  *    TEZ[tez_main]
  *     |-> TEZ[tez_inner]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_bridge] ~CRAC~> TEZ[tez_inner]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_bridge] ~NAC~> TEZ[tez_inner]
  *     |-> TEZ[tez_inner]
  *
  *)
-let test_crac_tez_double_crossing () =
-  register_crac_runner_test ~title:"CRAC: TEZ-to-EVM-to-TEZ double crossing"
+let test_nac_tez_double_crossing () =
+  register_nac_runner_test ~title:"NAC: TEZ-to-EVM-to-TEZ double crossing"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ inner runner" ;
   let* tez_inner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ inner" ;
@@ -3059,20 +3057,20 @@ let test_crac_tez_double_crossing () =
   unit
 
 (** Shared EVM leaf called three times: twice directly via the same TEZ
- *  bridge, and once through a 3-CRAC chain that also ends at the same leaf.
+ *  bridge, and once through a 3-NAC chain that also ends at the same leaf.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_direct] ~CRAC~> EVM[evm_leaf]
- *     |-> TEZ[tez_bridge_chain] ~CRAC~> EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge_inner] ~CRAC~> EVM[evm_leaf]
- *     |-> TEZ[tez_bridge_direct] ~CRAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_direct] ~NAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_chain] ~NAC~> EVM[evm_bridge] ~NAC~> TEZ[tez_bridge_inner] ~NAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_direct] ~NAC~> EVM[evm_leaf]
  *
  *)
-let test_crac_tez_shared_leaf_via_direct_and_chain () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ shared EVM leaf via direct bridge and 3-CRAC chain"
+let test_nac_tez_shared_leaf_via_direct_and_chain () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ shared EVM leaf via direct bridge and 3-NAC chain"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge_direct to EVM leaf" ;
@@ -3110,15 +3108,15 @@ let test_crac_tez_shared_leaf_via_direct_and_chain () =
 
 (** TEZ 5-crossing chain.
  *
- *    TEZ[tez_a] ~CRAC~> EVM[evm_b] ~CRAC~> TEZ[tez_c] ~CRAC~> EVM[evm_d] ~CRAC~> TEZ[tez_e] ~CRAC~> EVM[evm_leaf]
+ *    TEZ[tez_a] ~NAC~> EVM[evm_b] ~NAC~> TEZ[tez_c] ~NAC~> EVM[evm_d] ~NAC~> TEZ[tez_e] ~NAC~> EVM[evm_leaf]
  *
  *)
-let test_crac_tez_5_crossing_chain () =
-  register_crac_runner_test ~title:"CRAC: TEZ 5-crossing chain"
+let test_nac_tez_5_crossing_chain () =
+  register_nac_runner_test ~title:"NAC: TEZ 5-crossing chain"
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 5-crossing CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 5-crossing NAC chain (inside-out)" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   let* tez_e = TezCrossRuntimeRunnerEvm.originate evm_leaf in
   let* evm_d = EvmCrossRuntimeRunnerTez.deploy_and_init tez_e in
@@ -3140,23 +3138,23 @@ let test_crac_tez_5_crossing_chain () =
   let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_e in
   unit
 
-(** Access list preserved across EVM->TEZ->EVM CRAC.
+(** Access list preserved across EVM->TEZ->EVM NAC.
  *
  *  Deploys one double-crossing chain:
  *
- *    EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *    EVM[evm_bridge] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
  *
  *  Calls [run()] twice on the same chain: first without an access list,
  *  then with one pre-warming [evm_inner]'s counter storage slot.
  *  The second call should use strictly less gas.
  *)
-let test_crac_access_list_preserved () =
-  register_crac_runner_test
-    ~title:"CRAC: access list preserved across EVM->TEZ->EVM"
+let test_nac_access_list_preserved () =
+  register_nac_runner_test
+    ~title:"NAC: access list preserved across EVM->TEZ->EVM"
     ~tags:["access_list"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-AL" in
+  let prefix = "NAC-AL" in
   Log.debug ~prefix "Deploy chain" ;
   let* evm_inner = EvmMultiRunCaller.deploy_and_init () in
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_inner in
@@ -3196,18 +3194,18 @@ let test_crac_access_list_preserved () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_inner in
   unit
 
-(** TEZ CRAC target reverts.
+(** TEZ NAC target reverts.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_reverter]
  *                                 |-> REVERT
  *
  *)
-let test_crac_evm_to_tez_reverts () =
-  register_crac_runner_test ~title:"CRAC: EVM to TEZ reverts" ~tags:["revert"]
+let test_nac_evm_to_tez_reverts () =
+  register_nac_runner_test ~title:"NAC: EVM to TEZ reverts" ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ reverter" ;
   let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ reverter" ;
@@ -3228,9 +3226,9 @@ let test_crac_evm_to_tez_reverts () =
 
 (** A first-interaction EVM to TEZ call materializes the forwarder KT1
  *  of the EVM sender and source in durable storage. *)
-let test_crac_evm_to_tez_materializes_alias () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM to TEZ materializes alias forwarders"
+let test_nac_evm_to_tez_materializes_alias () =
+  register_nac_runner_test
+    ~title:"NAC: EVM to TEZ materializes alias forwarders"
     ~tags:["alias"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
@@ -3252,16 +3250,16 @@ let test_crac_evm_to_tez_materializes_alias () =
   (match created with
   | [] ->
       Test.fail
-        "Expected the successful CRAC to materialize alias forwarders, but \
-         none were created"
+        "Expected the successful NAC to materialize alias forwarders, but none \
+         were created"
   | _ -> ()) ;
   unit
 
 (** Regression: a reverted first-interaction EVM to TEZ call must leave
  *  no new forwarder KT1 on durable storage. *)
-let test_crac_evm_to_tez_revert_drops_alias () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM to TEZ revert drops alias forwarders"
+let test_nac_evm_to_tez_revert_drops_alias () =
+  register_nac_runner_test
+    ~title:"NAC: EVM to TEZ revert drops alias forwarders"
     ~tags:["revert"; "alias"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
@@ -3284,23 +3282,23 @@ let test_crac_evm_to_tez_revert_drops_alias () =
   | [] -> ()
   | _ ->
       Test.fail
-        "Expected the reverted CRAC to leave no new forwarder KT1, but %d were \
+        "Expected the reverted NAC to leave no new forwarder KT1, but %d were \
          persisted"
         (List.length created)) ;
   unit
 
-(** EVM CRAC target reverts.
+(** EVM NAC target reverts.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_reverter]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_reverter]
  *                                 |-> REVERT
  *
  *)
-let test_crac_tez_to_evm_reverts () =
-  register_crac_runner_test ~title:"CRAC: TEZ to EVM reverts" ~tags:["revert"]
+let test_nac_tez_to_evm_reverts () =
+  register_nac_runner_test ~title:"NAC: TEZ to EVM reverts" ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM reverter" ;
   let* evm_reverter = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   Log.debug ~prefix "Originate TEZ bridge to EVM reverter" ;
@@ -3317,30 +3315,30 @@ let test_crac_tez_to_evm_reverts () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:0 evm_reverter in
   unit
 
-(** CRAC: when a Michelson transaction makes a single CRAC into EVM,
+(** NAC: when a Michelson transaction makes a single NAC into EVM,
  *  the EVM block must contain a fake transaction carrying the logs
  *  emitted during the cross-runtime EVM execution.
  *
  *     TEZ[tez_runner]
- *      |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
+ *      |-> TEZ[tez_bridge] ~NAC~> EVM[evm_runner]
  *
  *  After the Michelson transaction, we fetch the latest EVM block and
- *  assert it contains at least one transaction (the CRAC envelope).
+ *  assert it contains at least one transaction (the NAC envelope).
  *)
-let test_crac_tez_to_evm_fake_tx_in_block () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM produces fake EVM transaction in block"
-    ~tags:["crac_tx"]
+let test_nac_tez_to_evm_fake_tx_in_block () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM produces fake EVM transaction in block"
+    ~tags:["nac_tx"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-TX" in
+  let prefix = "NAC-TX" in
   Log.debug ~prefix "Deploy EVM runner" ;
   let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
   Log.debug ~prefix "Originate TEZ runner calling the bridge" ;
   let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
-  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM)" ;
+  Log.debug ~prefix "Call TEZ runner (triggers NAC into EVM)" ;
   let* () = TezRunner.call_run tez_runner in
   Log.debug ~prefix "Verify counters" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:2 tez_runner in
@@ -3358,64 +3356,64 @@ let test_crac_tez_to_evm_fake_tx_in_block () =
     (tx_count >= 1)
       int
       ~error_msg:
-        "Expected at least 1 transaction in the EVM block (the CRAC envelope), \
+        "Expected at least 1 transaction in the EVM block (the NAC envelope), \
          but found %L") ;
   unit
 
-(** Two separate TEZ->EVM CRAC calls in separate blocks must produce fake
+(** Two separate TEZ->EVM NAC calls in separate blocks must produce fake
  *  transactions with distinct hashes.  Regression test for a bug where the
- *  CRAC transaction hash was computed from the block-local transaction index
+ *  NAC transaction hash was computed from the block-local transaction index
  *  only (without the block number), causing a UNIQUE constraint violation in
  *  the EVM node's transactions table on the second insertion.
  *)
-let test_crac_tez_to_evm_fake_tx_unique_hash_across_blocks () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM fake transactions have unique hashes across blocks"
-    ~tags:["crac_tx"; "regression"]
+let test_nac_tez_to_evm_fake_tx_unique_hash_across_blocks () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM fake transactions have unique hashes across blocks"
+    ~tags:["nac_tx"; "regression"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HASH" in
+  let prefix = "NAC-HASH" in
   Log.debug ~prefix "Deploy EVM runner" ;
   let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
   Log.debug ~prefix "Originate TEZ runner calling the bridge" ;
   let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
-  Log.debug ~prefix "First CRAC call (TEZ->EVM)" ;
+  Log.debug ~prefix "First NAC call (TEZ->EVM)" ;
   let* () = TezRunner.call_run ~gas_limit:200_000 tez_runner in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
-  Log.debug ~prefix "Second CRAC call (TEZ->EVM) — must not crash the node" ;
+  Log.debug ~prefix "Second NAC call (TEZ->EVM) — must not crash the node" ;
   let* () = TezRunner.call_run ~gas_limit:200_000 tez_runner in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_runner in
-  Log.debug ~prefix "Both CRAC fake transactions stored successfully" ;
+  Log.debug ~prefix "Both NAC fake transactions stored successfully" ;
   unit
 
 (** Regression test: EVM logs emitted during a Michelson-initiated
- *  cross-VM call ([%call_evm]) must surface on the synthetic CRAC
+ *  cross-VM call ([%call_evm]) must surface on the synthetic NAC
  *  transaction receipt.
  *
- *  Pre-fix, the kernel built the synthetic CRAC tx receipt by reading
+ *  Pre-fix, the kernel built the synthetic NAC tx receipt by reading
  *  [journal.evm.inner.logs] AFTER [JournalInner::finalize] (called by
  *  [commit_evm_journal_from_external]) had cleared it.  Both the
- *  precompile's [CracReceived] log and any LOG0..LOG4 from the inner
- *  EVM call were lost; only the [CracIdEvent] survived because it is
+ *  precompile's [NacReceived] log and any LOG0..LOG4 from the inner
+ *  EVM call were lost; only the [NacIdEvent] survived because it is
  *  constructed by the receipt builder itself.
  *
  *  This test deploys [events.sol], invokes [emitBoth(uint256)] via the
  *  gateway's [%call_evm], and asserts that:
- *    - the synthetic CRAC tx receipt carries the contract's two events
+ *    - the synthetic NAC tx receipt carries the contract's two events
  *      ([EventA] + [EventB]) plus precompile bookkeeping events
- *      ([CracIdEvent] + [CracReceived]);
+ *      ([NacIdEvent] + [NacReceived]);
  *    - [eth_getLogs] filtered by the contract address returns those
  *      events, restoring parity with a regular EVM-EOA call.
  *)
-let test_crac_tez_to_evm_inner_logs_in_receipt () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM inner LOG opcodes surface on synthetic tx receipt"
-    ~tags:["crac_tx"; "regression"; "logs"]
+let test_nac_tez_to_evm_inner_logs_in_receipt () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM inner LOG opcodes surface on synthetic tx receipt"
+    ~tags:["nac_tx"; "regression"; "logs"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-LOGS" in
+  let prefix = "NAC-LOGS" in
   (* TezosX runtime gateway precompile address. *)
   let evm_gateway_address = "0xff00000000000000000000000000000000000007" in
   Log.debug ~prefix "Deploy EVM events emitter" ;
@@ -3429,24 +3427,24 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
   let* () =
     Gateway.call_evm ~evm_target ~method_sig:"emitBoth(uint256)" ~abi_params ()
   in
-  Log.debug ~prefix "Fetch latest EVM block to get the synthetic CRAC tx hash" ;
+  Log.debug ~prefix "Fetch latest EVM block to get the synthetic NAC tx hash" ;
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
-  let crac_tx_hash =
+  let nac_tx_hash =
     match block.transactions with
     | Block.Hash (h :: _) -> h
     | _ -> Test.fail "Expected at least one tx hash in EVM block"
   in
-  Log.info "Synthetic CRAC tx hash: %s" crac_tx_hash ;
+  Log.info "Synthetic NAC tx hash: %s" nac_tx_hash ;
   let*@ receipt_opt =
-    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+    Rpc.get_transaction_receipt ~tx_hash:nac_tx_hash sequencer
   in
   let receipt =
     match receipt_opt with
     | Some r -> r
-    | None -> Test.fail "No receipt for synthetic CRAC tx %s" crac_tx_hash
+    | None -> Test.fail "No receipt for synthetic NAC tx %s" nac_tx_hash
   in
   let logs = receipt.Transaction.logs in
-  Log.info "Synthetic CRAC tx receipt has %d log(s)" (List.length logs) ;
+  Log.info "Synthetic NAC tx receipt has %d log(s)" (List.length logs) ;
   List.iter
     (fun (log : Transaction.tx_log) ->
       Log.info
@@ -3480,10 +3478,10 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
     (List.length contract_logs = 2)
       int
       ~error_msg:
-        "Expected 2 logs from the EVM contract on the synthetic CRAC tx \
-         receipt (EventA + EventB), got %L. Without the fix, contract logs \
-         from a Michelson-initiated %%call_evm are dropped before the receipt \
-         is built.") ;
+        "Expected 2 logs from the EVM contract on the synthetic NAC tx receipt \
+         (EventA + EventB), got %L. Without the fix, contract logs from a \
+         Michelson-initiated %%call_evm are dropped before the receipt is \
+         built.") ;
   (* Pin the actual events so the test fails not only when logs are
      missing but also when they are swapped, reordered, or have their
      [data] field corrupted.  [topic[0]] is [keccak256(<canonical
@@ -3508,13 +3506,13 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
     (count_with_topic0 contract_logs event_a_topic = 1)
       int
       ~error_msg:
-        "Expected exactly 1 EventA log on the CRAC receipt (topic[0] = \
+        "Expected exactly 1 EventA log on the NAC receipt (topic[0] = \
          keccak256 \"EventA(address,address,uint256)\"), got %L") ;
   Check.(
     (count_with_topic0 contract_logs event_b_topic = 1)
       int
       ~error_msg:
-        "Expected exactly 1 EventB log on the CRAC receipt (topic[0] = \
+        "Expected exactly 1 EventB log on the NAC receipt (topic[0] = \
          keccak256 \"EventB(address,address,uint256)\"), got %L") ;
   List.iter
     (fun (log : Transaction.tx_log) ->
@@ -3533,24 +3531,22 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
     (List.length precompile_logs = 2)
       int
       ~error_msg:
-        "Expected 2 precompile logs (CracIdEvent + CracReceived) on the \
-         synthetic CRAC tx receipt, got %L") ;
-  let crac_id_event_topic =
+        "Expected 2 precompile logs (NacIdEvent + NacReceived) on the \
+         synthetic NAC tx receipt, got %L") ;
+  let nac_id_event_topic =
     "0x7c61c77057c7568c0d0f2350fa7ab90f164008888ba00c9105b5ef6988d0255d"
   in
-  let crac_received_topic =
+  let nac_received_topic =
     "0x6242e34f6b48040ca8499afa39bbd1ed3fb356241249ba0be45fcb08eda0b2c9"
   in
   Check.(
-    (count_with_topic0 precompile_logs crac_id_event_topic = 1)
+    (count_with_topic0 precompile_logs nac_id_event_topic = 1)
       int
-      ~error_msg:
-        "Expected exactly 1 CracIdEvent log on the CRAC receipt, got %L") ;
+      ~error_msg:"Expected exactly 1 NacIdEvent log on the NAC receipt, got %L") ;
   Check.(
-    (count_with_topic0 precompile_logs crac_received_topic = 1)
+    (count_with_topic0 precompile_logs nac_received_topic = 1)
       int
-      ~error_msg:
-        "Expected exactly 1 CracReceived log on the CRAC receipt, got %L") ;
+      ~error_msg:"Expected exactly 1 NacReceived log on the NAC receipt, got %L") ;
   Log.debug
     ~prefix
     "Verify eth_getLogs returns the contract events when filtered by address" ;
@@ -3579,9 +3575,9 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
       ~error_msg:"Expected eth_getLogs to surface exactly 1 EventB, got %L") ;
   unit
 
-(** Block-observable opcodes inside a CRAC frame see the live block.
+(** Block-observable opcodes inside a NAC frame see the live block.
  *
- *  Regression test for L2-1417.  An inbound Michelson→EVM CRAC used to run
+ *  Regression test for L2-1417.  An inbound Michelson→EVM NAC used to run
  *  EVM bytecode against a synthesized [BlockConstants] whose block-level
  *  observables were zeroed, so a contract reached through the gateway saw
  *  [BASEFEE], [GASLIMIT] (the block gas limit), [GASPRICE] and [PREVRANDAO]
@@ -3594,7 +3590,7 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
  *  the same probe as the [tezosx-ethereum-runtime] unit test
  *  [test_serve_block_observables_reflect_outer_block]).  First sends a
  *  native EVM tx to capture the live values a normal EVM execution sees,
- *  then fires a TEZ→EVM CRAC into the same probe and checks the CRAC-frame
+ *  then fires a TEZ→EVM NAC into the same probe and checks the NAC-frame
  *  values against the producing block's header.  [GASPRICE] resolves to the
  *  block basefee, since Etherlink ignores priority fees (see
  *  [kernel::fees]).
@@ -3603,9 +3599,9 @@ let test_crac_tez_to_evm_inner_logs_in_receipt () =
  *  [apply.rs]; the unit test mocks the journal directly and does not reach
  *  those paths.
  *)
-let test_crac_tez_to_evm_block_observables_visible () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM block-observable opcodes see the live block"
+let test_nac_tez_to_evm_block_observables_visible () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM block-observable opcodes see the live block"
     ~tags:
       [
         "basefee";
@@ -3617,7 +3613,7 @@ let test_crac_tez_to_evm_block_observables_visible () =
       ]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-OBS" in
+  let prefix = "NAC-OBS" in
   (* Init code that deploys a 16-byte runtime running four observable
      opcodes, each [<OPCODE> PUSH1 <slot> SSTORE]:
        48 60 00 55   BASEFEE    -> slot 0
@@ -3689,7 +3685,7 @@ let test_crac_tez_to_evm_block_observables_visible () =
     native_block.Block.prevRandao ;
   (* Sanity: the native EVM path observes the live, non-zero block values.
      A zero here would mean the sandbox itself is misconfigured (e.g.
-     [minimum_base_fee] unset), making the CRAC comparison meaningless. *)
+     [minimum_base_fee] unset), making the NAC comparison meaningless. *)
   Check.(
     (native_basefee = native_block.Block.baseFeePerGas)
       int64
@@ -3709,102 +3705,98 @@ let test_crac_tez_to_evm_block_observables_visible () =
          gasLimit (%R)") ;
   Check.(
     (native_gaslimit <> 0L) int64 ~error_msg:"Sanity: native EVM GASLIMIT is 0") ;
-  Log.debug ~prefix "Fire CRAC into probe (TEZ->EVM)" ;
+  Log.debug ~prefix "Fire NAC into probe (TEZ->EVM)" ;
   let evm_target = `Evm_runner probe_addr in
   let* () = Gateway.call_evm ~evm_target ~method_sig:"" ~abi_params:"" () in
-  Log.debug ~prefix "Read CRAC observables from slots 0-3 and block header" ;
-  let*@ crac_basefee_hex = read_slot "0x0" in
-  let*@ crac_gaslimit_hex = read_slot "0x1" in
-  let*@ crac_gasprice_hex = read_slot "0x2" in
-  let*@ crac_prevrandao_hex = read_slot "0x3" in
-  let*@ crac_block = Rpc.get_block_by_number ~block:"latest" sequencer in
-  let crac_basefee = Int64.of_string crac_basefee_hex in
-  let crac_gaslimit = Int64.of_string crac_gaslimit_hex in
-  let crac_gasprice = Int64.of_string crac_gasprice_hex in
+  Log.debug ~prefix "Read NAC observables from slots 0-3 and block header" ;
+  let*@ nac_basefee_hex = read_slot "0x0" in
+  let*@ nac_gaslimit_hex = read_slot "0x1" in
+  let*@ nac_gasprice_hex = read_slot "0x2" in
+  let*@ nac_prevrandao_hex = read_slot "0x3" in
+  let*@ nac_block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let nac_basefee = Int64.of_string nac_basefee_hex in
+  let nac_gaslimit = Int64.of_string nac_gaslimit_hex in
+  let nac_gasprice = Int64.of_string nac_gasprice_hex in
   Log.info
-    "CRAC: BASEFEE=%s GASLIMIT=%s GASPRICE=%s PREVRANDAO=%s | \
+    "NAC: BASEFEE=%s GASLIMIT=%s GASPRICE=%s PREVRANDAO=%s | \
      block.baseFeePerGas=%Ld block.gasLimit=%Ld block.prevRandao=%s"
-    crac_basefee_hex
-    crac_gaslimit_hex
-    crac_gasprice_hex
-    crac_prevrandao_hex
-    crac_block.Block.baseFeePerGas
-    crac_block.Block.gasLimit
-    crac_block.Block.prevRandao ;
+    nac_basefee_hex
+    nac_gaslimit_hex
+    nac_gasprice_hex
+    nac_prevrandao_hex
+    nac_block.Block.baseFeePerGas
+    nac_block.Block.gasLimit
+    nac_block.Block.prevRandao ;
   (* BASEFEE: live block basefee, not 0. *)
+  Check.((nac_basefee <> 0L) int64 ~error_msg:"NAC BASEFEE is 0 — see L2-1417") ;
   Check.(
-    (crac_basefee <> 0L) int64 ~error_msg:"CRAC BASEFEE is 0 — see L2-1417") ;
-  Check.(
-    (crac_basefee = crac_block.Block.baseFeePerGas)
+    (nac_basefee = nac_block.Block.baseFeePerGas)
       int64
       ~error_msg:
-        "CRAC BASEFEE (%L) differs from the producing block's baseFeePerGas \
-         (%R)") ;
+        "NAC BASEFEE (%L) differs from the producing block's baseFeePerGas (%R)") ;
   (* GASLIMIT: the block gas limit, not the forwarded call gas nor 0. *)
   Check.(
-    (crac_gaslimit <> 0L) int64 ~error_msg:"CRAC GASLIMIT is 0 — see L2-1417") ;
+    (nac_gaslimit <> 0L) int64 ~error_msg:"NAC GASLIMIT is 0 — see L2-1417") ;
   Check.(
-    (crac_gaslimit = crac_block.Block.gasLimit)
+    (nac_gaslimit = nac_block.Block.gasLimit)
       int64
       ~error_msg:
-        "CRAC GASLIMIT (%L) differs from the producing block's gasLimit (%R)") ;
+        "NAC GASLIMIT (%L) differs from the producing block's gasLimit (%R)") ;
   (* GASPRICE: resolves to the block basefee (Etherlink ignores priority
      fees), not the cross-runtime TxEnv's 0. *)
   Check.(
-    (crac_gasprice <> 0L) int64 ~error_msg:"CRAC GASPRICE is 0 — see L2-1417") ;
+    (nac_gasprice <> 0L) int64 ~error_msg:"NAC GASPRICE is 0 — see L2-1417") ;
   Check.(
-    (crac_gasprice = crac_block.Block.baseFeePerGas)
+    (nac_gasprice = nac_block.Block.baseFeePerGas)
       int64
       ~error_msg:
-        "CRAC GASPRICE (%L) differs from the producing block's baseFeePerGas \
+        "NAC GASPRICE (%L) differs from the producing block's baseFeePerGas \
          (%R)") ;
-  (* PREVRANDAO: the CRAC frame must observe the same value as the producing
+  (* PREVRANDAO: the NAC frame must observe the same value as the producing
      block, inherited from the originating block rather than the synthesized
      block's default.  Note this sandbox always produces a zeroed prevRandao,
      so this guards forwarding consistency rather than acting as a non-zero
      regression; the [tezosx-ethereum-runtime] unit test exercises PREVRANDAO
      with a non-zero value. *)
   Check.(
-    (normalize_hex crac_prevrandao_hex
-    = normalize_hex crac_block.Block.prevRandao)
+    (normalize_hex nac_prevrandao_hex = normalize_hex nac_block.Block.prevRandao)
       string
       ~error_msg:
-        "CRAC PREVRANDAO (%L) differs from the producing block's prevRandao \
-         (%R)") ;
+        "NAC PREVRANDAO (%L) differs from the producing block's prevRandao (%R)") ;
   unit
 
-(** debug_traceTransaction on a CRAC fake transaction (TEZ→EVM).
+(** debug_traceTransaction on a NAC fake transaction (TEZ→EVM).
  *
- *  Sets up a TEZ→EVM CRAC, fetches the fake tx hash from the EVM block,
+ *  Sets up a TEZ→EVM NAC, fetches the fake tx hash from the EVM block,
  *  and calls debug_traceTransaction with both callTracer and structLogger.
  *  Verifies that the kernel produces a valid trace during Blueprint replay.
  *)
-let test_crac_debug_trace_transaction () =
-  register_crac_runner_test
-    ~title:"CRAC: debug_traceTransaction on TEZ->EVM fake tx"
-    ~tags:["crac_tx"; "trace"; "crac_trace"]
+let test_nac_debug_trace_transaction () =
+  register_nac_runner_test
+    ~title:"NAC: debug_traceTransaction on TEZ->EVM fake tx"
+    ~tags:["nac_tx"; "trace"; "nac_trace"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "TRACE-CRAC" in
-  Log.debug ~prefix "Setup CRAC pipeline" ;
-  let* evm_runner, tez_runner = setup_crac_pipeline () in
-  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM)" ;
+  let prefix = "TRACE-NAC" in
+  Log.debug ~prefix "Setup NAC pipeline" ;
+  let* evm_runner, tez_runner = setup_nac_pipeline () in
+  Log.debug ~prefix "Call TEZ runner (triggers NAC into EVM)" ;
   let* () = TezRunner.call_run tez_runner in
-  Log.debug ~prefix "Verify CRAC completed" ;
+  Log.debug ~prefix "Verify NAC completed" ;
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
-  Log.debug ~prefix "Fetch latest EVM block to get the CRAC fake tx hash" ;
+  Log.debug ~prefix "Fetch latest EVM block to get the NAC fake tx hash" ;
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
-  let crac_tx_hash =
+  let nac_tx_hash =
     match block.transactions with
     | Block.Hash (h :: _) -> h
     | _ -> Test.fail "Expected at least one tx hash in EVM block"
   in
-  Log.info "CRAC fake tx hash: %s" crac_tx_hash ;
+  Log.info "NAC fake tx hash: %s" nac_tx_hash ;
   (* Test 1: callTracer *)
   Log.debug ~prefix "debug_traceTransaction with callTracer" ;
   let* trace_result =
     Rpc.trace_transaction
-      ~transaction_hash:crac_tx_hash
+      ~transaction_hash:nac_tx_hash
       ~tracer:"callTracer"
       sequencer
   in
@@ -3815,16 +3807,16 @@ let test_crac_debug_trace_transaction () =
       Check.(
         (type_ = "CALL")
           string
-          ~error_msg:"Expected CALL type for CRAC trace, got %L")
+          ~error_msg:"Expected CALL type for NAC trace, got %L")
   | Error err ->
       Test.fail
-        "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+        "debug_traceTransaction (callTracer) failed on NAC fake tx: %s"
         err.Rpc.message) ;
   (* Test 2: structLogger (default tracer) *)
   Log.debug ~prefix "debug_traceTransaction with structLogger" ;
   let* trace_result =
     Rpc.trace_transaction
-      ~transaction_hash:crac_tx_hash
+      ~transaction_hash:nac_tx_hash
       ~tracer:"structLogger"
       sequencer
   in
@@ -3833,53 +3825,53 @@ let test_crac_debug_trace_transaction () =
       (* structLogger output should have a structLogs array *)
       let struct_logs = JSON.(t |-> "structLogs" |> as_list) in
       Log.info "structLogger produced %d opcode logs" (List.length struct_logs) ;
-      (* Verify structLogger fields for CRAC fake tx *)
+      (* Verify structLogger fields for NAC fake tx *)
       let failed = JSON.(t |-> "failed" |> as_bool) in
       Check.(
         (failed = false)
           bool
-          ~error_msg:"Expected failed=false for successful CRAC tx, got %L") ;
+          ~error_msg:"Expected failed=false for successful NAC tx, got %L") ;
       let gas = JSON.(t |-> "gas" |> as_int) in
       Check.((gas > 0) int ~error_msg:"Expected positive gas value, got %L") ;
       let return_value = JSON.(t |-> "returnValue" |> as_string) in
       Check.(
         (return_value = "0x")
           string
-          ~error_msg:"Expected empty returnValue (0x) for CRAC fake tx, got %L")
+          ~error_msg:"Expected empty returnValue (0x) for NAC fake tx, got %L")
   | Error err ->
       Test.fail
-        "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+        "debug_traceTransaction (structLogger) failed on NAC fake tx: %s"
         err.Rpc.message) ;
   unit
 
 (** debug_traceBlockByNumber on a mixed block containing BOTH a normal
- *  EVM transaction AND a CRAC fake tx.
+ *  EVM transaction AND a NAC fake tx.
  *
- *  Sends a dummy EVM self-transfer and a TEZ→EVM CRAC into the same
+ *  Sends a dummy EVM self-transfer and a TEZ→EVM NAC into the same
  *  block via the Tezlink RPC, then calls debug_traceBlockByNumber and
  *  verifies that traces are returned for both transactions.
  *)
-let test_crac_debug_trace_block () =
-  register_crac_runner_test
-    ~title:"CRAC: debug_traceBlockByNumber on mixed block"
-    ~tags:["crac_tx"; "trace"; "crac_trace"; "block"]
+let test_nac_debug_trace_block () =
+  register_nac_runner_test
+    ~title:"NAC: debug_traceBlockByNumber on mixed block"
+    ~tags:["nac_tx"; "trace"; "nac_trace"; "block"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "TRACE-BLK" in
-  Log.debug ~prefix "Setup CRAC pipeline" ;
-  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Setup NAC pipeline" ;
+  let* evm_runner, tez_runner = setup_nac_pipeline () in
   (* Step 1: Send a dummy EVM self-transfer to the mempool (no block). *)
   Log.debug ~prefix "Send dummy EVM tx to mempool" ;
   let* _dummy_hash =
     send_evm_transfer_no_block ~address:sender.Eth_account.address ()
   in
-  (* Step 2: Inject TEZ→EVM CRAC via Tezlink RPC (no block). *)
-  Log.debug ~prefix "Inject CRAC via Tezlink RPC" ;
-  let* () = inject_crac_no_block tez_runner in
+  (* Step 2: Inject TEZ→EVM NAC via Tezlink RPC (no block). *)
+  Log.debug ~prefix "Inject NAC via Tezlink RPC" ;
+  let* () = inject_nac_no_block tez_runner in
   (* Step 3: Produce one block containing both transactions. *)
   Log.debug ~prefix "Produce mixed block" ;
   let*@ _block_number = Rpc.produce_block sequencer in
-  Log.debug ~prefix "Verify CRAC completed" ;
+  Log.debug ~prefix "Verify NAC completed" ;
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
   Log.debug ~prefix "Fetch latest EVM block" ;
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
@@ -3893,7 +3885,7 @@ let test_crac_debug_trace_block () =
   Check.(
     (tx_count = 2)
       int
-      ~error_msg:"Expected 2 transactions (1 normal + 1 CRAC) but got %L") ;
+      ~error_msg:"Expected 2 transactions (1 normal + 1 NAC) but got %L") ;
   Log.debug ~prefix "debug_traceBlockByNumber with callTracer" ;
   let*@ trace_results =
     Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
@@ -3923,25 +3915,25 @@ let test_crac_debug_trace_block () =
   unit
 
 (** debug_traceTransaction on a normal EVM tx in a block that also
- *  contains a CRAC fake tx.  Ensures that CRAC presence does not break
+ *  contains a NAC fake tx.  Ensures that NAC presence does not break
  *  tracing of regular transactions in the same block.
  *)
-let test_crac_debug_trace_normal_tx_in_crac_block () =
-  register_crac_runner_test
-    ~title:"CRAC: debug_traceTransaction on normal tx in CRAC block"
-    ~tags:["crac_tx"; "trace"; "crac_trace"; "regression"]
+let test_nac_debug_trace_normal_tx_in_nac_block () =
+  register_nac_runner_test
+    ~title:"NAC: debug_traceTransaction on normal tx in NAC block"
+    ~tags:["nac_tx"; "trace"; "nac_trace"; "regression"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "TRACE-REG" in
-  Log.debug ~prefix "Setup CRAC pipeline" ;
-  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Setup NAC pipeline" ;
+  let* evm_runner, tez_runner = setup_nac_pipeline () in
   (* Step 1: Send a normal EVM transfer to the mempool (no block). *)
   Log.debug ~prefix "Send normal EVM transfer to mempool" ;
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* normal_tx_hash = send_evm_transfer_no_block ~value:Wei.one ~address () in
-  (* Step 2: Inject TEZ→EVM CRAC via Tezlink RPC (no block). *)
-  Log.debug ~prefix "Inject CRAC via Tezlink RPC" ;
-  let* () = inject_crac_no_block tez_runner in
+  (* Step 2: Inject TEZ→EVM NAC via Tezlink RPC (no block). *)
+  Log.debug ~prefix "Inject NAC via Tezlink RPC" ;
+  let* () = inject_nac_no_block tez_runner in
   (* Step 3: Produce one block containing both transactions. *)
   Log.debug ~prefix "Produce mixed block" ;
   let*@ _block_number = Rpc.produce_block sequencer in
@@ -3960,14 +3952,14 @@ let test_crac_debug_trace_normal_tx_in_crac_block () =
         (type_ = "CALL")
           string
           ~error_msg:"Expected CALL type for normal tx trace, got %L") ;
-      Log.info "Normal tx trace OK in mixed CRAC block"
+      Log.info "Normal tx trace OK in mixed NAC block"
   | Error err ->
       Test.fail
-        "debug_traceTransaction failed on normal tx in CRAC block: %s"
+        "debug_traceTransaction failed on normal tx in NAC block: %s"
         err.Rpc.message) ;
   unit
 
-(** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
+(** Helper for the [http_trace*] tests: NAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
     of those shapes and a 2xx response. *)
@@ -3982,30 +3974,28 @@ let check_http_trace_shape trace =
   Check.(
     (meth = "POST")
       string
-      ~error_msg:"Expected CRAC HTTP trace method %R, got %L") ;
+      ~error_msg:"Expected NAC HTTP trace method %R, got %L") ;
   if not (starts_with "http://tezos/" || starts_with "http://ethereum/") then
     Test.fail
-      "Expected CRAC HTTP trace URL to start with http://tezos/ or \
+      "Expected NAC HTTP trace URL to start with http://tezos/ or \
        http://ethereum/, got %s"
       url ;
   Check.(
     (status >= 200)
       int
-      ~error_msg:"Expected CRAC HTTP trace status >= 200, got %L") ;
+      ~error_msg:"Expected NAC HTTP trace status >= 200, got %L") ;
   Check.(
-    (status < 300)
-      int
-      ~error_msg:"Expected CRAC HTTP trace status < 300, got %L")
+    (status < 300) int ~error_msg:"Expected NAC HTTP trace status < 300, got %L")
 
-(** [http_traceTransaction] on a nested CRAC (EVM → TEZ → EVM → TEZ): the
-    outer HTTP trace must itself carry the inner CRAC in its [innerTraces]
+(** [http_traceTransaction] on a nested NAC (EVM → TEZ → EVM → TEZ): the
+    outer HTTP trace must itself carry the inner NAC in its [innerTraces]
     field, so a single tx exposes the full call tree. This exercises the
     nested-trace path of the kernel journal as well as the RLP round-trip
     for `inner_traces`. *)
-let test_http_trace_nested_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: http_traceTransaction on nested EVM->TEZ->EVM->TEZ"
-    ~tags:["http_trace"; "crac_trace"; "nested"]
+let test_http_trace_nested_nac () =
+  register_nac_runner_test
+    ~title:"NAC: http_traceTransaction on nested EVM->TEZ->EVM->TEZ"
+    ~tags:["http_trace"; "nac_trace"; "nested"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "HTTP-TRACE-NESTED" in
@@ -4017,7 +4007,7 @@ let test_http_trace_nested_crac () =
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_bridge_inner in
   Log.debug ~prefix "Deploy outer EVM bridge to TEZ bridge" ;
   let* evm_outer = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
-  Log.debug ~prefix "Call outer EVM (triggers nested EVM->TEZ->EVM->TEZ CRAC)" ;
+  Log.debug ~prefix "Call outer EVM (triggers nested EVM->TEZ->EVM->TEZ NAC)" ;
   let* _ = EvmRunner.call_run evm_outer in
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   let tx_hash =
@@ -4040,7 +4030,7 @@ let test_http_trace_nested_crac () =
   (* Outer trace: EVM outer bridge -> TEZ bridge. *)
   let outer = List.hd traces in
   check_http_trace_shape outer ;
-  (* Nested CRAC: inside the outer TEZ execution there is a second
+  (* Nested NAC: inside the outer TEZ execution there is a second
      EVM -> TEZ hop, which must appear as an entry in [innerTraces]. *)
   let inner_traces = JSON.(outer |-> "innerTraces" |> as_list) in
   Check.(
@@ -4057,13 +4047,13 @@ let test_http_trace_nested_crac () =
   unit
 
 (** [http_traceTransaction] on a single EVM tx that triggers several
-    independent CRACs — the kernel journal records them as sibling
+    independent NACs — the kernel journal records them as sibling
     top-level traces and [maybe_store_http_traces_for_tx] must preserve
     order through RLP. *)
-let test_http_trace_multiple_independent_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: http_traceTransaction with multiple independent CRACs"
-    ~tags:["http_trace"; "crac_trace"; "multi"]
+let test_http_trace_multiple_independent_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: http_traceTransaction with multiple independent NACs"
+    ~tags:["http_trace"; "nac_trace"; "multi"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "HTTP-TRACE-MULTI" in
@@ -4094,7 +4084,7 @@ let test_http_trace_multiple_independent_cracs () =
     (List.length traces >= 2)
       int
       ~error_msg:
-        "Expected at least 2 top-level HTTP traces (one per independent CRAC), \
+        "Expected at least 2 top-level HTTP traces (one per independent NAC), \
          got %L") ;
   List.iter check_http_trace_shape traces ;
   (* Both top-level traces should target the gateway precompile (same URL
@@ -4106,24 +4096,24 @@ let test_http_trace_multiple_independent_cracs () =
     (distinct_urls >= 2)
       int
       ~error_msg:
-        "Expected at least 2 distinct CRAC target URLs across traces, got %L \
+        "Expected at least 2 distinct NAC target URLs across traces, got %L \
          (urls collapsed)") ;
   Log.info
-    "Multi-CRAC http_traceTransaction: %d top-level traces, %d distinct URLs"
+    "Multi-NAC http_traceTransaction: %d top-level traces, %d distinct URLs"
     (List.length traces)
     distinct_urls ;
   unit
 
-(** [http_traceBlockByNumber] on a block containing one non-CRAC EVM
-    transfer and one EVM->TEZ CRAC: the RPC must return one entry per
-    transaction, with non-empty traces on the CRAC tx and an empty
+(** [http_traceBlockByNumber] on a block containing one non-NAC EVM
+    transfer and one EVM->TEZ NAC: the RPC must return one entry per
+    transaction, with non-empty traces on the NAC tx and an empty
     [traces] list on the plain transfer. Exercises the "multiple
-    transactions with mixed CRAC content in the same block" axis that
+    transactions with mixed NAC content in the same block" axis that
     single-tx tests don't cover. *)
 let test_http_trace_mixed_block () =
-  register_crac_runner_test
-    ~title:"CRAC: http_traceBlockByNumber on mixed CRAC + non-CRAC block"
-    ~tags:["http_trace"; "crac_trace"; "block"; "mixed"]
+  register_nac_runner_test
+    ~title:"NAC: http_traceBlockByNumber on mixed NAC + non-NAC block"
+    ~tags:["http_trace"; "nac_trace"; "block"; "mixed"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "HTTP-TRACE-MIXED" in
@@ -4137,10 +4127,10 @@ let test_http_trace_mixed_block () =
   let* transfer_tx_hash =
     send_evm_transfer_no_block ~address:sender.Eth_account.address ()
   in
-  (* Queue an EVM->TEZ CRAC invocation in the same mempool (no block
+  (* Queue an EVM->TEZ NAC invocation in the same mempool (no block
      produced yet). *)
-  Log.debug ~prefix "Queue an EVM->TEZ CRAC invocation" ;
-  let* crac_raw_tx =
+  Log.debug ~prefix "Queue an EVM->TEZ NAC invocation" ;
+  let* nac_raw_tx =
     Cast.craft_tx
       ~source_private_key:sender.Eth_account.private_key
       ~chain_id:1337
@@ -4153,7 +4143,7 @@ let test_http_trace_mixed_block () =
       ~arguments:[]
       ()
   in
-  let*@ crac_tx_hash = Rpc.send_raw_transaction ~raw_tx:crac_raw_tx sequencer in
+  let*@ nac_tx_hash = Rpc.send_raw_transaction ~raw_tx:nac_raw_tx sequencer in
   Log.debug ~prefix "Produce the block containing both txs" ;
   let*@ _block_number = Rpc.produce_block sequencer in
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
@@ -4166,7 +4156,7 @@ let test_http_trace_mixed_block () =
     (List.length tx_hashes = 2)
       int
       ~error_msg:
-        "Expected 2 transactions in the mixed block (1 transfer + 1 CRAC), got \
+        "Expected 2 transactions in the mixed block (1 transfer + 1 NAC), got \
          %L") ;
   let block_number_hex = Printf.sprintf "0x%lx" block.number in
   Log.debug ~prefix "http_traceBlockByNumber %s" block_number_hex ;
@@ -4187,53 +4177,53 @@ let test_http_trace_mixed_block () =
     | None -> Test.fail "http_traceBlockByNumber missing expected entry %s" hash
   in
   let transfer_entry = find_entry transfer_tx_hash in
-  let crac_entry = find_entry crac_tx_hash in
+  let nac_entry = find_entry nac_tx_hash in
   Check.(
     (JSON.(transfer_entry |-> "traces" |> as_list) = [])
       (list json)
       ~error_msg:"Expected empty traces on the plain transfer tx, got %L") ;
-  let crac_traces = JSON.(crac_entry |-> "traces" |> as_list) in
+  let nac_traces = JSON.(nac_entry |-> "traces" |> as_list) in
   Check.(
-    (crac_traces <> [])
+    (nac_traces <> [])
       (list json)
-      ~error_msg:"Expected non-empty traces on the CRAC tx, got %L") ;
-  List.iter check_http_trace_shape crac_traces ;
+      ~error_msg:"Expected non-empty traces on the NAC tx, got %L") ;
+  List.iter check_http_trace_shape nac_traces ;
   Log.info
-    "Mixed-block http_traceBlockByNumber: %d entries, transfer empty, CRAC \
-     with %d traces"
+    "Mixed-block http_traceBlockByNumber: %d entries, transfer empty, NAC with \
+     %d traces"
     (List.length entries_list)
-    (List.length crac_traces) ;
+    (List.length nac_traces) ;
   unit
 
-(** Extract the [X-Tezos-CRAC-Depth] request header value from an
-    [http_trace] JSON entry. Fails the test if absent — every CRAC
+(** Extract the [X-Tezos-NAC-Depth] request header value from an
+    [http_trace] JSON entry. Fails the test if absent — every NAC
     must carry the depth header on its outgoing request. *)
-let read_crac_depth_header trace =
+let read_nac_depth_header trace =
   let headers = JSON.(trace |-> "requestHeaders" |> as_list) in
   let pair =
     List.find_opt
       (fun pair ->
         let key = JSON.(pair |=> 0 |> as_string) in
-        String.equal (String.lowercase_ascii key) "x-tezos-crac-depth")
+        String.equal (String.lowercase_ascii key) "x-tezos-nac-depth")
       headers
   in
   match pair with
   | Some pair -> JSON.(pair |=> 1 |> as_string) |> int_of_string
   | None ->
       Test.fail
-        "X-Tezos-CRAC-Depth header missing on CRAC trace: %s"
+        "X-Tezos-NAC-Depth header missing on NAC trace: %s"
         (JSON.encode trace)
 
-(** [http_traceTransaction] surfaces [X-Tezos-CRAC-Depth] on every
-    outgoing CRAC request: outer hop reads [1], the inner hop
+(** [http_traceTransaction] surfaces [X-Tezos-NAC-Depth] on every
+    outgoing NAC request: outer hop reads [1], the inner hop
     (TEZ -> EVM nested inside the outer EVM -> TEZ) reads [2], and
     a further nested EVM -> TEZ reads [3]. Validates that both the
-    EVM precompile gateway and the Michelson [dispatch_crac_call]
+    EVM precompile gateway and the Michelson [dispatch_nac_call]
     producer agree on the [inbound + 1] semantics end-to-end. *)
-let test_http_trace_crac_depth_propagation () =
-  register_crac_runner_test
-    ~title:"CRAC: X-Tezos-CRAC-Depth increments across nested hops"
-    ~tags:["http_trace"; "crac_trace"; "crac_depth"]
+let test_http_trace_nac_depth_propagation () =
+  register_nac_runner_test
+    ~title:"NAC: X-Tezos-NAC-Depth increments across nested hops"
+    ~tags:["http_trace"; "nac_trace"; "nac_depth"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "HTTP-TRACE-DEPTH" in
@@ -4245,7 +4235,7 @@ let test_http_trace_crac_depth_propagation () =
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_bridge_inner in
   Log.debug ~prefix "Deploy outer EVM bridge to TEZ bridge" ;
   let* evm_outer = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
-  Log.debug ~prefix "Call outer EVM (triggers nested EVM->TEZ->EVM->TEZ CRAC)" ;
+  Log.debug ~prefix "Call outer EVM (triggers nested EVM->TEZ->EVM->TEZ NAC)" ;
   let* _ = EvmRunner.call_run evm_outer in
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   let tx_hash =
@@ -4261,9 +4251,9 @@ let test_http_trace_crac_depth_propagation () =
     | [] -> Test.fail "Expected at least one top-level HTTP trace, got none"
   in
   check_http_trace_shape outer ;
-  let outer_depth = read_crac_depth_header outer in
+  let outer_depth = read_nac_depth_header outer in
   Check.(
-    (outer_depth = 1) int ~error_msg:"Expected outer CRAC depth = %R, got %L") ;
+    (outer_depth = 1) int ~error_msg:"Expected outer NAC depth = %R, got %L") ;
   let inner_traces = JSON.(outer |-> "innerTraces" |> as_list) in
   let inner =
     match inner_traces with
@@ -4271,43 +4261,43 @@ let test_http_trace_crac_depth_propagation () =
     | [] -> Test.fail "Expected at least one nested HTTP trace at depth 1"
   in
   check_http_trace_shape inner ;
-  let inner_depth = read_crac_depth_header inner in
+  let inner_depth = read_nac_depth_header inner in
   Check.(
-    (inner_depth = 2) int ~error_msg:"Expected inner CRAC depth = %R, got %L") ;
+    (inner_depth = 2) int ~error_msg:"Expected inner NAC depth = %R, got %L") ;
   let deeper_traces = JSON.(inner |-> "innerTraces" |> as_list) in
   (match deeper_traces with
   | t :: _ ->
-      let deeper_depth = read_crac_depth_header t in
+      let deeper_depth = read_nac_depth_header t in
       Check.(
         (deeper_depth = 3)
           int
-          ~error_msg:"Expected deeper CRAC depth = %R, got %L")
+          ~error_msg:"Expected deeper NAC depth = %R, got %L")
   | [] -> ()) ;
   Log.info
-    "CRAC-Depth propagation: outer=%d, inner=%d (chain length captured by \
-     trace headers)"
+    "NAC-Depth propagation: outer=%d, inner=%d (chain length captured by trace \
+     headers)"
     outer_depth
     inner_depth ;
   unit
 
 (** EVM journal is preserved across CrossRuntime boundaries: TEZ revert must
- *  roll back inner EVM storage changes made via a TEZ->EVM CRAC.
+ *  roll back inner EVM storage changes made via a TEZ->EVM NAC.
  *
- *    EVM[evm_outer] ~CRAC~> TEZ[tez_runner]
- *                             |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *    EVM[evm_outer] ~NAC~> TEZ[tez_runner]
+ *                             |-> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
  *                             |-> REVERT
  *
- *  evm_inner gets called from within the TEZ execution (TEZ->EVM inner CRAC).
+ *  evm_inner gets called from within the TEZ execution (TEZ->EVM inner NAC).
  *  When tez_runner reverts, both the TEZ state and evm_inner's EVM storage
  *  must be rolled back to zero.
  *)
-let test_crac_tez_revert_rolls_back_inner_evm_storage () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ revert rolls back inner EVM storage"
+let test_nac_tez_revert_rolls_back_inner_evm_storage () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ revert rolls back inner EVM storage"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy inner EVM contract" ;
   let* evm_inner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to inner EVM" ;
@@ -4330,17 +4320,17 @@ let test_crac_tez_revert_rolls_back_inner_evm_storage () =
 (** TEZ caller reverts after a successful cross-runtime call to EVM.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_leaf]
  *     |-> REVERT
  *
  *)
-let test_crac_tez_revert_propagates_to_evm () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ revert propagates to EVM"
+let test_nac_tez_revert_propagates_to_evm () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ revert propagates to EVM"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM leaf" ;
@@ -4359,24 +4349,24 @@ let test_crac_tez_revert_propagates_to_evm () =
   in
   unit
 
-(** EVM journal state preserved across CRAC sub-calls.
+(** EVM journal state preserved across NAC sub-calls.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_ok] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_leaf]
+ *     |-> EVM[evm_bridge_ok] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_leaf]
  *     |-> (Catch) EVM[evm_reverter] (pure EVM revert)
  *
- *  The first double-CRAC modifies journal state (logs, checkpoints),
+ *  The first double-NAC modifies journal state (logs, checkpoints),
  *  making the outer checkpoint log_i > 0. The caught EVM revert
  *  triggers REVM's logs[checkpoint.log_i..] slice operation which
- *  panics if the prior CRAC drained or reset journal state.
+ *  panics if the prior NAC drained or reset journal state.
  *)
-let test_crac_evm_journal_state_preserved () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM journal state preserved"
+let test_nac_evm_journal_state_preserved () =
+  register_nac_runner_test
+    ~title:"NAC: EVM journal state preserved"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_leaf in
   let* evm_bridge_ok = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
@@ -4404,20 +4394,20 @@ let test_crac_evm_journal_state_preserved () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:0 evm_reverter in
   unit
 
-(** Simplest catch scenario: a TEZ revert behind one CRAC is caught by the
+(** Simplest catch scenario: a TEZ revert behind one NAC is caught by the
  *  EVM caller. Verifies that Solidity try/catch works across a single
  *  cross-runtime boundary: the caught callee is rolled back while the
  *  outer caller continues execution.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter]
+ *     |-> (Catch) EVM[evm_bridge] ~NAC~> TEZ[tez_reverter]
  *                                         |-> REVERT
  *)
-let test_crac_catch_tez_revert () =
-  register_crac_runner_test ~title:"CRAC: catch TEZ revert" ~tags:["revert"]
+let test_nac_catch_tez_revert () =
+  register_nac_runner_test ~title:"NAC: catch TEZ revert" ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
   let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_reverter in
   let* evm_main =
@@ -4442,17 +4432,17 @@ let test_crac_catch_tez_revert () =
  *  Tests whether the TEZ-side effects are rolled back.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *     |-> REVERT
  *
  *)
-let test_crac_evm_revert_propagates_to_tez () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM revert propagates to TEZ"
+let test_nac_evm_revert_propagates_to_tez () =
+  register_nac_runner_test
+    ~title:"NAC: EVM revert propagates to TEZ"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf runner" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ leaf" ;
@@ -4474,21 +4464,21 @@ let test_crac_evm_revert_propagates_to_tez () =
   in
   unit
 
-(** Second CRAC target TEZ reverts, rolling back the first.
+(** Second NAC target TEZ reverts, rolling back the first.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1]
- *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_runner_1]
+ *     |-> EVM[evm_bridge_2] ~NAC~> TEZ[tez_runner_2]
  *                                   |-> REVERT
  *
  *)
-let test_crac_second_crac_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: second CRAC target TEZ reverts"
+let test_nac_second_nac_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: second NAC target TEZ reverts"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runners" ;
   let* tez_runner_1 = TezMultiRunCaller.originate () in
   let* tez_runner_2 = TezMultiRunCaller.originate ~revert:true () in
@@ -4515,21 +4505,21 @@ let test_crac_second_crac_tez_revert () =
   in
   unit
 
-(** EVM revert rolls back two successful CRACs.
+(** EVM revert rolls back two successful NACs.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1]
- *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_runner_1]
+ *     |-> EVM[evm_bridge_2] ~NAC~> TEZ[tez_runner_2]
  *     |-> REVERT
  *
  *)
-let test_crac_evm_revert_rolls_back_two_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM revert rolls back two CRACs"
+let test_nac_evm_revert_rolls_back_two_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: EVM revert rolls back two NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runners" ;
   let* tez_runner_1 = TezMultiRunCaller.originate () in
   let* tez_runner_2 = TezMultiRunCaller.originate () in
@@ -4560,18 +4550,18 @@ let test_crac_evm_revert_rolls_back_two_cracs () =
 (** Deep first branch with TEZ revert in second branch.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1] ~CRAC~> EVM[evm_bridge_inner] ~CRAC~> TEZ[tez_leaf]
- *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_runner_1] ~NAC~> EVM[evm_bridge_inner] ~NAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_2] ~NAC~> TEZ[tez_runner_2]
  *                                   |-> REVERT
  *
  *)
-let test_crac_deep_branch_with_second_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: deep first branch with TEZ revert in second"
+let test_nac_deep_branch_with_second_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: deep first branch with TEZ revert in second"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build first branch (deep chain)" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   let* evm_bridge_inner = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
@@ -4606,21 +4596,21 @@ let test_crac_deep_branch_with_second_tez_revert () =
   in
   unit
 
-(** Nested CRAC revert cascade without catch.
+(** Nested NAC revert cascade without catch.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
- *                                 |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_runner]
+ *                                 |-> TEZ[tez_bridge] ~NAC~> EVM[evm_runner]
  *                                 |-> REVERT
  *
  *)
-let test_crac_nested_revert_cascade_without_catch () =
-  register_crac_runner_test
-    ~title:"CRAC: nested revert cascade without catch"
+let test_nac_nested_revert_cascade_without_catch () =
+  register_nac_runner_test
+    ~title:"NAC: nested revert cascade without catch"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM runner" ;
   let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
@@ -4649,21 +4639,21 @@ let test_crac_nested_revert_cascade_without_catch () =
   in
   unit
 
-(** Double-nested CRAC with intermediate EVM revert.
+(** Double-nested NAC with intermediate EVM revert.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_outer] ~CRAC~> TEZ[tez_runner_outer] ~CRAC~> EVM[evm_runner]
- *                                                                     |-> EVM[evm_bridge_inner] ~CRAC~> TEZ[tez_runner_inner] ~CRAC~> EVM[evm_leaf]
+ *     |-> EVM[evm_bridge_outer] ~NAC~> TEZ[tez_runner_outer] ~NAC~> EVM[evm_runner]
+ *                                                                     |-> EVM[evm_bridge_inner] ~NAC~> TEZ[tez_runner_inner] ~NAC~> EVM[evm_leaf]
  *                                                                     |-> REVERT
  *
  *)
-let test_crac_double_nested_evm_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: double-nested CRAC with intermediate EVM revert"
+let test_nac_double_nested_evm_revert () =
+  register_nac_runner_test
+    ~title:"NAC: double-nested NAC with intermediate EVM revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build inner chain" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   let* tez_runner_inner = TezCrossRuntimeRunnerEvm.originate evm_leaf in
@@ -4706,20 +4696,20 @@ let test_crac_double_nested_evm_revert () =
   in
   unit
 
-(** Deep nesting across 6 CRAC levels.
+(** Deep nesting across 6 NAC levels.
  *
- *    EVM[a] ~CRAC~> TEZ[b] ~CRAC~> EVM[c] ~CRAC~> TEZ[d] ~CRAC~> EVM[e] ~CRAC~> TEZ[f]
+ *    EVM[a] ~NAC~> TEZ[b] ~NAC~> EVM[c] ~NAC~> TEZ[d] ~NAC~> EVM[e] ~NAC~> TEZ[f]
  *                                                                               |-> REVERT
  *
  *)
-let test_crac_deep_nesting_6_levels () =
-  register_crac_runner_test
-    ~title:"CRAC: deep nesting across 6 CRAC levels"
+let test_nac_deep_nesting_6_levels () =
+  register_nac_runner_test
+    ~title:"NAC: deep nesting across 6 NAC levels"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 6-level CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 6-level NAC chain (inside-out)" ;
   let* tez_f = TezMultiRunCaller.originate ~revert:true () in
   let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_f in
   let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
@@ -4737,21 +4727,21 @@ let test_crac_deep_nesting_6_levels () =
   let* () = EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:0 evm_e in
   unit
 
-(** EVM revert after nested CRACs.
+(** EVM revert after nested NACs.
  *
  *    EVM[evm_main]
- *     |-> EVM[a] ~CRAC~> TEZ[b] ~CRAC~> EVM[c] ~CRAC~> TEZ[d] ~CRAC~> EVM[e] ~CRAC~> TEZ[f]
+ *     |-> EVM[a] ~NAC~> TEZ[b] ~NAC~> EVM[c] ~NAC~> TEZ[d] ~NAC~> EVM[e] ~NAC~> TEZ[f]
  *     |-> REVERT
  *
  *)
-let test_crac_evm_revert_after_nested_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM revert after nested CRACs"
+let test_nac_evm_revert_after_nested_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: EVM revert after nested NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 5-crossing CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 5-crossing NAC chain (inside-out)" ;
   let* tez_f = TezMultiRunCaller.originate () in
   let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_f in
   let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
@@ -4774,20 +4764,18 @@ let test_crac_evm_revert_after_nested_cracs () =
   let* () = EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:0 evm_e in
   unit
 
-(** EVM CRAC target reverts.
+(** EVM NAC target reverts.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_reverter]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_reverter]
  *                                 |-> REVERT
  *
  *)
-let test_crac_evm_target_reverts () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM CRAC target reverts"
-    ~tags:["revert"]
+let test_nac_evm_target_reverts () =
+  register_nac_runner_test ~title:"NAC: EVM NAC target reverts" ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM reverter" ;
   let* evm_reverter = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   Log.debug ~prefix "Originate TEZ bridge to EVM reverter" ;
@@ -4804,21 +4792,21 @@ let test_crac_evm_target_reverts () =
   in
   unit
 
-(** Second CRAC target EVM reverts, rolling back the first.
+(** Second NAC target EVM reverts, rolling back the first.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_runner_1]
- *     |-> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_runner_2]
+ *     |-> TEZ[tez_bridge_1] ~NAC~> EVM[evm_runner_1]
+ *     |-> TEZ[tez_bridge_2] ~NAC~> EVM[evm_runner_2]
  *                                   |-> REVERT
  *
  *)
-let test_crac_second_crac_evm_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: second CRAC target EVM reverts"
+let test_nac_second_nac_evm_revert () =
+  register_nac_runner_test
+    ~title:"NAC: second NAC target EVM reverts"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM runners" ;
   let* evm_runner_1 = EvmMultiRunCaller.deploy_and_init () in
   let* evm_runner_2 = EvmMultiRunCaller.deploy_and_init ~revert:true () in
@@ -4843,21 +4831,21 @@ let test_crac_second_crac_evm_revert () =
   in
   unit
 
-(** TEZ revert rolls back two successful CRACs.
+(** TEZ revert rolls back two successful NACs.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_runner_1]
- *     |-> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_runner_2]
+ *     |-> TEZ[tez_bridge_1] ~NAC~> EVM[evm_runner_1]
+ *     |-> TEZ[tez_bridge_2] ~NAC~> EVM[evm_runner_2]
  *     |-> REVERT
  *
  *)
-let test_crac_tez_revert_rolls_back_two_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ revert rolls back two CRACs"
+let test_nac_tez_revert_rolls_back_two_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ revert rolls back two NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM runners" ;
   let* evm_runner_1 = EvmMultiRunCaller.deploy_and_init () in
   let* evm_runner_2 = EvmMultiRunCaller.deploy_and_init () in
@@ -4888,18 +4876,18 @@ let test_crac_tez_revert_rolls_back_two_cracs () =
 (** Deep first branch with EVM revert in second branch.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_runner_1] ~CRAC~> TEZ[tez_bridge_inner] ~CRAC~> EVM[evm_leaf]
- *     |-> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_runner_2]
+ *     |-> TEZ[tez_bridge_1] ~NAC~> EVM[evm_runner_1] ~NAC~> TEZ[tez_bridge_inner] ~NAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_2] ~NAC~> EVM[evm_runner_2]
  *                                   |-> REVERT
  *
  *)
-let test_crac_deep_branch_with_second_evm_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: deep first branch with EVM revert in second"
+let test_nac_deep_branch_with_second_evm_revert () =
+  register_nac_runner_test
+    ~title:"NAC: deep first branch with EVM revert in second"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build first branch (deep chain)" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   let* tez_bridge_inner = TezCrossRuntimeRunnerEvm.originate evm_leaf in
@@ -4937,18 +4925,18 @@ let test_crac_deep_branch_with_second_evm_revert () =
 (** TEZ nested revert cascade without catch.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
- *                                 |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_runner]
+ *                                 |-> EVM[evm_bridge] ~NAC~> TEZ[tez_runner]
  *                                 |-> REVERT
  *
  *)
-let test_crac_tez_nested_revert_cascade_without_catch () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ nested revert cascade without catch"
+let test_nac_tez_nested_revert_cascade_without_catch () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ nested revert cascade without catch"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runner" ;
   let* tez_runner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
@@ -4978,21 +4966,21 @@ let test_crac_tez_nested_revert_cascade_without_catch () =
   in
   unit
 
-(** Double-nested CRAC with intermediate TEZ revert.
+(** Double-nested NAC with intermediate TEZ revert.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_outer] ~CRAC~> EVM[evm_runner_outer] ~CRAC~> TEZ[tez_runner]
- *                                                                     |-> TEZ[tez_bridge_inner] ~CRAC~> EVM[evm_runner_inner] ~CRAC~> TEZ[tez_leaf]
+ *     |-> TEZ[tez_bridge_outer] ~NAC~> EVM[evm_runner_outer] ~NAC~> TEZ[tez_runner]
+ *                                                                     |-> TEZ[tez_bridge_inner] ~NAC~> EVM[evm_runner_inner] ~NAC~> TEZ[tez_leaf]
  *                                                                     |-> REVERT
  *
  *)
-let test_crac_double_nested_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: double-nested CRAC with intermediate TEZ revert"
+let test_nac_double_nested_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: double-nested NAC with intermediate TEZ revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build inner chain" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   let* evm_runner_inner = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
@@ -5026,20 +5014,20 @@ let test_crac_double_nested_tez_revert () =
   in
   unit
 
-(** TEZ deep nesting across 6 CRAC levels.
+(** TEZ deep nesting across 6 NAC levels.
  *
- *    TEZ[a] ~CRAC~> EVM[b] ~CRAC~> TEZ[c] ~CRAC~> EVM[d] ~CRAC~> TEZ[e] ~CRAC~> EVM[f]
+ *    TEZ[a] ~NAC~> EVM[b] ~NAC~> TEZ[c] ~NAC~> EVM[d] ~NAC~> TEZ[e] ~NAC~> EVM[f]
  *                                                                               |-> REVERT
  *
  *)
-let test_crac_tez_deep_nesting_6_levels () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ deep nesting across 6 CRAC levels"
+let test_nac_tez_deep_nesting_6_levels () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ deep nesting across 6 NAC levels"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 6-level CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 6-level NAC chain (inside-out)" ;
   let* evm_f = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   let* tez_e = TezCrossRuntimeRunnerEvm.originate evm_f in
   let* evm_d = EvmCrossRuntimeRunnerTez.deploy_and_init tez_e in
@@ -5057,21 +5045,21 @@ let test_crac_tez_deep_nesting_6_levels () =
   let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:0 tez_e in
   unit
 
-(** TEZ revert after nested CRACs.
+(** TEZ revert after nested NACs.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[a] ~CRAC~> EVM[b] ~CRAC~> TEZ[c] ~CRAC~> EVM[d] ~CRAC~> TEZ[e] ~CRAC~> EVM[f]
+ *     |-> TEZ[a] ~NAC~> EVM[b] ~NAC~> TEZ[c] ~NAC~> EVM[d] ~NAC~> TEZ[e] ~NAC~> EVM[f]
  *     |-> REVERT
  *
  *)
-let test_crac_tez_revert_after_nested_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ revert after nested CRACs"
+let test_nac_tez_revert_after_nested_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ revert after nested NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
-  Log.debug ~prefix "Build 5-crossing CRAC chain (inside-out)" ;
+  let prefix = "NAC" in
+  Log.debug ~prefix "Build 5-crossing NAC chain (inside-out)" ;
   let* evm_f = EvmMultiRunCaller.deploy_and_init () in
   let* tez_e = TezCrossRuntimeRunnerEvm.originate evm_f in
   let* evm_d = EvmCrossRuntimeRunnerTez.deploy_and_init tez_e in
@@ -5097,20 +5085,20 @@ let test_crac_tez_revert_after_nested_cracs () =
 (** Caught EVM revert between successful cross-runtime calls.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *     |-> (Catch) EVM[evm_reverter]
- *     |           |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |           |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *     |           |-> REVERT
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *
  *)
-let test_crac_catch_evm_revert_between_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: catch EVM revert between CRACs"
+let test_nac_catch_evm_revert_between_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: catch EVM revert between NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ leaf" ;
@@ -5144,23 +5132,23 @@ let test_crac_catch_evm_revert_between_cracs () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:0 evm_reverter in
   unit
 
-(** Caught cross-runtime TEZ revert between successful CRACs.
+(** Caught cross-runtime TEZ revert between successful NACs.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
- *     |-> (Catch) EVM[evm_bridge_rev] ~CRAC~> TEZ[tez_reverter]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
+ *     |-> (Catch) EVM[evm_bridge_rev] ~NAC~> TEZ[tez_reverter]
  *     |                                       |-> TEZ[tez_leaf]
  *     |                                       |-> REVERT
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *
  *)
-let test_crac_catch_tez_revert_between_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: catch cross-runtime TEZ revert between CRACs"
+let test_nac_catch_tez_revert_between_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: catch cross-runtime TEZ revert between NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ leaf" ;
@@ -5197,28 +5185,28 @@ let test_crac_catch_tez_revert_between_cracs () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:0 tez_reverter in
   unit
 
-(** Caught TEZ revert with nested CRAC to EVM inside caught block.
+(** Caught TEZ revert with nested NAC to EVM inside caught block.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_leaf]
- *     |-> (Catch) EVM[evm_bridge_2] ~CRAC~> TEZ[tez_reverter]
- *     |                                     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_leaf]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_leaf]
+ *     |-> (Catch) EVM[evm_bridge_2] ~NAC~> TEZ[tez_reverter]
+ *     |                                     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_leaf]
  *     |                                     |-> REVERT
  *     |-> EVM[evm_leaf]
  *
  *)
-let test_crac_catch_tez_revert_with_nested_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: catch TEZ revert with nested CRAC"
+let test_nac_catch_tez_revert_with_nested_nac () =
+  register_nac_runner_test
+    ~title:"NAC: catch TEZ revert with nested NAC"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM leaf" ;
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_leaf in
-  Log.debug ~prefix "Deploy EVM bridge_1 to TEZ bridge (double CRAC)" ;
+  Log.debug ~prefix "Deploy EVM bridge_1 to TEZ bridge (double NAC)" ;
   let* evm_bridge_1 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
   Log.debug ~prefix "Originate TEZ reverter calling bridge" ;
   let* tez_reverter =
@@ -5254,26 +5242,26 @@ let test_crac_catch_tez_revert_with_nested_crac () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:0 tez_reverter in
   unit
 
-(** Caught deep EVM revert propagated through double CRAC.
+(** Caught deep EVM revert propagated through double NAC.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_leaf]
- *     |-> (Catch) EVM[evm_bridge_2] ~CRAC~> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_reverter]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_bridge_1] ~NAC~> EVM[evm_leaf]
+ *     |-> (Catch) EVM[evm_bridge_2] ~NAC~> TEZ[tez_bridge_2] ~NAC~> EVM[evm_reverter]
  *     |                                                                |-> EVM[evm_leaf]
  *     |                                                                |-> REVERT
  *     |-> EVM[evm_leaf]
  *
  *)
-let test_crac_catch_deep_evm_revert_through_double_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: catch deep EVM revert through double CRAC"
+let test_nac_catch_deep_evm_revert_through_double_nac () =
+  register_nac_runner_test
+    ~title:"NAC: catch deep EVM revert through double NAC"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
-  Log.debug ~prefix "Build first double CRAC chain to evm_leaf" ;
+  Log.debug ~prefix "Build first double NAC chain to evm_leaf" ;
   let* tez_bridge_1 = TezCrossRuntimeRunnerEvm.originate evm_leaf in
   let* evm_bridge_1 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge_1 in
   Log.debug ~prefix "Deploy EVM reverter calling evm_leaf" ;
@@ -5283,7 +5271,7 @@ let test_crac_catch_deep_evm_revert_through_double_crac () =
       ~callees:[(evm_leaf, false)]
       ()
   in
-  Log.debug ~prefix "Build second double CRAC chain to evm_reverter" ;
+  Log.debug ~prefix "Build second double NAC chain to evm_reverter" ;
   let* tez_bridge_2 = TezCrossRuntimeRunnerEvm.originate evm_reverter in
   let* evm_bridge_2 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge_2 in
   Log.debug ~prefix "Deploy EVM main" ;
@@ -5317,24 +5305,24 @@ let test_crac_catch_deep_evm_revert_through_double_crac () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:0 evm_reverter in
   unit
 
-(** TEZ-initiated: caught EVM revert between CRACs.
+(** TEZ-initiated: caught EVM revert between NACs.
  *
  *    TEZ[tez_main]
  *     |-> TEZ[tez_leaf]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_catcher]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_catcher]
  *     |                           |-> (Catch) EVM[evm_reverter]
- *     |                           |           |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |                           |           |-> EVM[evm_bridge] ~NAC~> TEZ[tez_leaf]
  *     |                           |           |-> REVERT
  *     |-> TEZ[tez_leaf]
  *
  *)
-let test_crac_tez_catch_evm_revert_between_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ-initiated catch EVM revert between CRACs"
+let test_nac_tez_catch_evm_revert_between_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ-initiated catch EVM revert between NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ leaf" ;
@@ -5379,24 +5367,24 @@ let test_crac_tez_catch_evm_revert_between_cracs () =
   in
   unit
 
-(** TEZ-initiated: caught cross-runtime TEZ revert between CRACs.
+(** TEZ-initiated: caught cross-runtime TEZ revert between NACs.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_leaf] ~CRAC~> EVM[evm_leaf]
- *     |-> TEZ[tez_bridge_catcher] ~CRAC~> EVM[evm_catcher]
- *     |                                   |-> (Catch) EVM[evm_bridge_inner] ~CRAC~> TEZ[tez_reverter]
- *     |                                                                             |-> TEZ[tez_bridge_leaf] ~CRAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_leaf] ~NAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_catcher] ~NAC~> EVM[evm_catcher]
+ *     |                                   |-> (Catch) EVM[evm_bridge_inner] ~NAC~> TEZ[tez_reverter]
+ *     |                                                                             |-> TEZ[tez_bridge_leaf] ~NAC~> EVM[evm_leaf]
  *     |                                                                             |-> REVERT
- *     |-> TEZ[tez_bridge_leaf] ~CRAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_leaf] ~NAC~> EVM[evm_leaf]
  *
  *)
-let test_crac_tez_catch_tez_revert_between_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ-initiated catch TEZ revert between CRACs"
+let test_nac_tez_catch_tez_revert_between_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ-initiated catch TEZ revert between NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM leaf" ;
@@ -5446,24 +5434,24 @@ let test_crac_tez_catch_tez_revert_between_cracs () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:0 tez_reverter in
   unit
 
-(** TEZ-initiated: caught deep EVM revert through double CRAC.
+(** TEZ-initiated: caught deep EVM revert through double NAC.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge_leaf] ~CRAC~> EVM[evm_leaf]
- *     |-> TEZ[tez_bridge_catcher] ~CRAC~> EVM[evm_catcher]
- *     |                                   |-> (Catch) EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge_inner] ~CRAC~> EVM[evm_reverter]
+ *     |-> TEZ[tez_bridge_leaf] ~NAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_catcher] ~NAC~> EVM[evm_catcher]
+ *     |                                   |-> (Catch) EVM[evm_bridge] ~NAC~> TEZ[tez_bridge_inner] ~NAC~> EVM[evm_reverter]
  *     |                                                                                                     |-> EVM[evm_leaf]
  *     |                                                                                                     |-> REVERT
- *     |-> TEZ[tez_bridge_leaf] ~CRAC~> EVM[evm_leaf]
+ *     |-> TEZ[tez_bridge_leaf] ~NAC~> EVM[evm_leaf]
  *
  *)
-let test_crac_tez_catch_deep_revert_through_double_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ-initiated catch deep revert through double CRAC"
+let test_nac_tez_catch_deep_revert_through_double_nac () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ-initiated catch deep revert through double NAC"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy EVM leaf" ;
   let* evm_leaf = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Originate TEZ bridge to EVM leaf" ;
@@ -5475,7 +5463,7 @@ let test_crac_tez_catch_deep_revert_through_double_crac () =
       ~callees:[(evm_leaf, false)]
       ()
   in
-  Log.debug ~prefix "Build double CRAC chain to EVM reverter" ;
+  Log.debug ~prefix "Build double NAC chain to EVM reverter" ;
   let* tez_bridge_inner = TezCrossRuntimeRunnerEvm.originate evm_reverter in
   let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge_inner in
   Log.debug ~prefix "Deploy EVM catcher" ;
@@ -5518,23 +5506,23 @@ let test_crac_tez_catch_deep_revert_through_double_crac () =
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:0 evm_reverter in
   unit
 
-(** Caught EVM revert after 3 sequential CRACs.
+(** Caught EVM revert after 3 sequential NACs.
  *
  *    EVM[evm_main]
  *     |-> (Catch) EVM[evm_reverter]
- *                 |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_leaf_1]
- *                 |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_leaf_2]
- *                 |-> EVM[evm_bridge_3] ~CRAC~> TEZ[tez_leaf_3]
+ *                 |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_leaf_1]
+ *                 |-> EVM[evm_bridge_2] ~NAC~> TEZ[tez_leaf_2]
+ *                 |-> EVM[evm_bridge_3] ~NAC~> TEZ[tez_leaf_3]
  *                 |-> REVERT
  *
  *)
-let test_crac_catch_revert_after_multiple_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: catch revert after multiple sequential CRACs"
+let test_nac_catch_revert_after_multiple_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: catch revert after multiple sequential NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate 3 TEZ leaves" ;
   let* tez_leaf_1 = TezMultiRunCaller.originate () in
   let* tez_leaf_2 = TezMultiRunCaller.originate () in
@@ -5579,23 +5567,23 @@ let test_crac_catch_revert_after_multiple_cracs () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:0 tez_leaf_3 in
   unit
 
-(** Caught TEZ revert after 3 return CRACs to EVM.
+(** Caught TEZ revert after 3 return NACs to EVM.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter]
- *                                         |-> TEZ[tez_bridge_1] ~CRAC~> EVM[evm_leaf_1]
- *                                         |-> TEZ[tez_bridge_2] ~CRAC~> EVM[evm_leaf_2]
- *                                         |-> TEZ[tez_bridge_3] ~CRAC~> EVM[evm_leaf_3]
+ *     |-> (Catch) EVM[evm_bridge] ~NAC~> TEZ[tez_reverter]
+ *                                         |-> TEZ[tez_bridge_1] ~NAC~> EVM[evm_leaf_1]
+ *                                         |-> TEZ[tez_bridge_2] ~NAC~> EVM[evm_leaf_2]
+ *                                         |-> TEZ[tez_bridge_3] ~NAC~> EVM[evm_leaf_3]
  *                                         |-> REVERT
  *
  *)
-let test_crac_catch_tez_revert_after_multiple_return_cracs () =
-  register_crac_runner_test
-    ~title:"CRAC: catch TEZ revert after multiple return CRACs"
+let test_nac_catch_tez_revert_after_multiple_return_nacs () =
+  register_nac_runner_test
+    ~title:"NAC: catch TEZ revert after multiple return NACs"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy 3 EVM leaves" ;
   let* evm_leaf_1 = EvmMultiRunCaller.deploy_and_init () in
   let* evm_leaf_2 = EvmMultiRunCaller.deploy_and_init () in
@@ -5647,17 +5635,17 @@ let test_crac_catch_tez_revert_after_multiple_return_cracs () =
 (** Caught EVM revert at end of 4-crossing chain.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d] ~CRAC~> EVM[evm_e]
+ *     |-> (Catch) EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~> TEZ[tez_d] ~NAC~> EVM[evm_e]
  *                                                                                               |-> REVERT
  *
  *)
-let test_crac_catch_4_crossing_chain_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: catch 4-crossing chain revert"
+let test_nac_catch_4_crossing_chain_revert () =
+  register_nac_runner_test
+    ~title:"NAC: catch 4-crossing chain revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build 4-crossing chain (inside-out)" ;
   let* evm_e = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
@@ -5686,18 +5674,18 @@ let test_crac_catch_4_crossing_chain_revert () =
 
 (** TEZ-initiated: caught 4-crossing chain revert.
  *
- *    TEZ[tez_x] ~CRAC~> EVM[evm_catcher]
- *                       |-> (Catch) EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d] ~CRAC~> EVM[evm_e]
+ *    TEZ[tez_x] ~NAC~> EVM[evm_catcher]
+ *                       |-> (Catch) EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~> TEZ[tez_d] ~NAC~> EVM[evm_e]
  *                                                                                                                 |-> REVERT
  *
  *)
-let test_crac_tez_catch_4_crossing_chain_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ-initiated catch 4-crossing chain revert"
+let test_nac_tez_catch_4_crossing_chain_revert () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ-initiated catch 4-crossing chain revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build 4-crossing chain (inside-out)" ;
   let* evm_e = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
@@ -5730,17 +5718,17 @@ let test_crac_tez_catch_4_crossing_chain_revert () =
 (** Caught TEZ revert at end of 5-crossing chain.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d] ~CRAC~> EVM[evm_e] ~CRAC~> TEZ[tez_f]
+ *     |-> (Catch) EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~> TEZ[tez_d] ~NAC~> EVM[evm_e] ~NAC~> TEZ[tez_f]
  *                                                                                                                   |-> REVERT
  *
  *)
-let test_crac_catch_5_crossing_chain_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: catch 5-crossing chain revert"
+let test_nac_catch_5_crossing_chain_revert () =
+  register_nac_runner_test
+    ~title:"NAC: catch 5-crossing chain revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build 5-crossing chain (inside-out)" ;
   let* tez_f = TezMultiRunCaller.originate ~revert:true () in
   let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_f in
@@ -5771,18 +5759,18 @@ let test_crac_catch_5_crossing_chain_revert () =
 
 (** TEZ-initiated: caught 5-crossing chain revert.
  *
- *    TEZ[tez_x] ~CRAC~> EVM[evm_catcher]
- *                       |-> (Catch) EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d] ~CRAC~> EVM[evm_e] ~CRAC~> TEZ[tez_f]
+ *    TEZ[tez_x] ~NAC~> EVM[evm_catcher]
+ *                       |-> (Catch) EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~> TEZ[tez_d] ~NAC~> EVM[evm_e] ~NAC~> TEZ[tez_f]
  *                                                                                                                                     |-> REVERT
  *
  *)
-let test_crac_tez_catch_5_crossing_chain_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ-initiated catch 5-crossing chain revert"
+let test_nac_tez_catch_5_crossing_chain_revert () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ-initiated catch 5-crossing chain revert"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Build 5-crossing chain (inside-out)" ;
   let* tez_f = TezMultiRunCaller.originate ~revert:true () in
   let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_f in
@@ -5814,22 +5802,22 @@ let test_crac_tez_catch_5_crossing_chain_revert () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:0 tez_f in
   unit
 
-(** Caught chained TEZ revert behind CRAC.
+(** Caught chained TEZ revert behind NAC.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_bridge] ~CRAC~> TEZ[tez_runner_1]
+ *     |-> (Catch) EVM[evm_bridge] ~NAC~> TEZ[tez_runner_1]
  *                                         |-> TEZ[tez_runner_2]
  *                                             |-> TEZ[tez_reverter]
  *                                                 |-> REVERT
  *
  *)
-let test_crac_chained_tez_calls_behind_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: chained TEZ calls behind CRAC"
+let test_nac_chained_tez_calls_behind_nac () =
+  register_nac_runner_test
+    ~title:"NAC: chained TEZ calls behind NAC"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ reverter and chain" ;
   let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
   let* tez_runner_2 = TezMultiRunCaller.originate ~callees:[tez_reverter] () in
@@ -5860,23 +5848,23 @@ let test_crac_chained_tez_calls_behind_crac () =
 (** Nested catches with multiple reverts at two depths.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_bridge_1] ~CRAC~> TEZ[tez_reverter_1]
+ *     |-> (Catch) EVM[evm_bridge_1] ~NAC~> TEZ[tez_reverter_1]
  *     |                                     |-> REVERT
  *     |-> (Catch) EVM[evm_reverter]
- *     |           |-> (Catch) EVM[evm_bridge_2] ~CRAC~> TEZ[tez_reverter_2]
+ *     |           |-> (Catch) EVM[evm_bridge_2] ~NAC~> TEZ[tez_reverter_2]
  *     |           |                                     |-> REVERT
- *     |           |-> EVM[evm_bridge_3] ~CRAC~> TEZ[tez_leaf]
+ *     |           |-> EVM[evm_bridge_3] ~NAC~> TEZ[tez_leaf]
  *     |           |-> REVERT
- *     |-> EVM[evm_bridge_4] ~CRAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_4] ~NAC~> TEZ[tez_leaf]
  *
  *)
-let test_crac_nested_catches_with_multiple_reverts () =
-  register_crac_runner_test
-    ~title:"CRAC: nested catches with multiple reverts"
+let test_nac_nested_catches_with_multiple_reverts () =
+  register_nac_runner_test
+    ~title:"NAC: nested catches with multiple reverts"
     ~tags:["revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ leaf and reverters" ;
   let* tez_leaf = TezMultiRunCaller.originate () in
   let* tez_reverter_1 = TezMultiRunCaller.originate ~revert:true () in
@@ -5931,13 +5919,13 @@ let test_crac_nested_catches_with_multiple_reverts () =
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
   unit
 
-let test_crac_gas_model_alias_caching () =
-  register_crac_runner_test
-    ~title:"CRAC: gas model charges less on alias cache hit"
+let test_nac_gas_model_alias_caching () =
+  register_nac_runner_test
+    ~title:"NAC: gas model charges less on alias cache hit"
     ~tags:["gas"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas" in
+  let prefix = "NAC-gas" in
   Log.debug ~prefix "Originate TEZ runner" ;
   let* tez_runner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
@@ -5954,12 +5942,12 @@ let test_crac_gas_model_alias_caching () =
   Check.(
     (gas_first > gas_second)
       int64
-      ~error_msg:"First CRAC (%L gas) should cost more than second (%R gas)") ;
+      ~error_msg:"First NAC (%L gas) should cost more than second (%R gas)") ;
   let diff = Int64.sub gas_first gas_second in
   (* On cache miss, each alias incurs the Tezos origination gas
      (~105,137 milligas = ~1,051 EVM gas) on top of the lookup cost.
      On cache hit, only ALIAS_CACHE_HIT_COST (2,100) is paid.
-     Two aliases are resolved per CRAC, so the minimum difference
+     Two aliases are resolved per NAC, so the minimum difference
      attributable to alias generation alone is 2 * ~1,051. We use a
      conservative lower bound of 1,000 per alias. *)
   let tezos_alias_generation_evm_gas = 1_000 in
@@ -5999,8 +5987,8 @@ let michelson_head_level sequencer =
   return JSON.(head |-> "level" |> as_int)
 
 (** Fetch manager operations from the most recent non-empty Tezlink block.
-    Blocks produced after the CRAC may advance the head past the block
-    containing the CRAC receipt, so we scan backwards from [head]. *)
+    Blocks produced after the NAC may advance the head past the block
+    containing the NAC receipt, so we scan backwards from [head]. *)
 let fetch_recent_michelson_manager_ops sequencer =
   let* head = michelson_head_level sequencer in
   let rec find_ops level =
@@ -6015,7 +6003,7 @@ let fetch_recent_michelson_manager_ops sequencer =
   find_ops head
 
 (** Null implicit address — source of all synthetic Michelson operations
-    (both CRAC and non-CRAC). *)
+    (both NAC and non-NAC). *)
 let handler_address = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU"
 
 (** Fetch the latest EVM block, verify it has [expected_tx_count] transactions,
@@ -6035,10 +6023,10 @@ let check_evm_block_tx_count ~prefix ~expected_tx_count sequencer =
       ~error_msg:"Expected %R EVM transaction(s), got %L") ;
   return block
 
-(** Compute the expected fake CRAC transaction hash for a given [crac_id]
+(** Compute the expected fake NAC transaction hash for a given [nac_id]
     and [block_number], then verify it is present in the block's tx hashes.
-    The kernel computes: hash = keccak256("CRAC-TX" || block_number_be256 || crac_id). *)
-let check_fake_crac_tx_hash ~prefix ~expected_crac_id (block : Block.t) =
+    The kernel computes: hash = keccak256("NAC-TX" || block_number_be256 || nac_id). *)
+let check_fake_nac_tx_hash ~prefix ~expected_nac_id (block : Block.t) =
   let block_number_be256 =
     let buf = Bytes.make 32 '\000' in
     Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
@@ -6047,14 +6035,14 @@ let check_fake_crac_tx_hash ~prefix ~expected_crac_id (block : Block.t) =
   let expected_hash_bytes =
     Tezos_crypto.Hacl.Hash.Keccak_256.digest
       (Bytes.cat
-         (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
-         (Bytes.of_string expected_crac_id))
+         (Bytes.cat (Bytes.of_string "NAC-TX") block_number_be256)
+         (Bytes.of_string expected_nac_id))
   in
   let expected_hash = "0x" ^ (Hex.of_bytes expected_hash_bytes |> Hex.show) in
   Log.info
-    "%s: expected fake tx hash for CRAC-ID %s = %s"
+    "%s: expected fake tx hash for NAC-ID %s = %s"
     prefix
-    expected_crac_id
+    expected_nac_id
     expected_hash ;
   let tx_hashes =
     match block.transactions with
@@ -6070,15 +6058,15 @@ let check_fake_crac_tx_hash ~prefix ~expected_crac_id (block : Block.t) =
     (List.mem expected_hash tx_hashes)
     ~error_msg:
       (sf
-         "%s: Expected fake CRAC tx hash (CRAC-ID %s) in EVM block tx hashes"
+         "%s: Expected fake NAC tx hash (NAC-ID %s) in EVM block tx hashes"
          prefix
-         expected_crac_id)
+         expected_nac_id)
 
-(** Verify that [top] is a valid CRAC top-level content item per the RFC.
+(** Verify that [top] is a valid NAC top-level content item per the RFC.
     Checks source = handler, destination = [expected_destination],
     status = [expected_status], and all synthetic fields = 0.
     Returns the list of internal_operation_results from metadata. *)
-let check_crac_top_level ~prefix ~expected_destination ~expected_status top =
+let check_nac_top_level ~prefix ~expected_destination ~expected_status top =
   let kind = JSON.(top |-> "kind" |> as_string) in
   Log.info ~prefix "top-level kind = %s" kind ;
   Check.(
@@ -6128,12 +6116,12 @@ let check_crac_top_level ~prefix ~expected_destination ~expected_status top =
       ~error_msg:"Expected top-level status %R, got %L") ;
   JSON.(metadata |-> "internal_operation_results" |> as_list)
 
-(** Verify that [iop] is a valid CRAC event with the given [expected_crac_id].
-    Checks kind = "event", source = handler, tag = "crac",
-    payload = expected_crac_id.  When [expected_status] is provided,
-    also checks the event result status (omit for failed CRACs where
+(** Verify that [iop] is a valid NAC event with the given [expected_nac_id].
+    Checks kind = "event", source = handler, tag = "nac",
+    payload = expected_nac_id.  When [expected_status] is provided,
+    also checks the event result status (omit for failed NACs where
     the event may be backtracked). *)
-let check_crac_event ~prefix ~expected_crac_id ?expected_status iop =
+let check_nac_event ~prefix ~expected_nac_id ?expected_status iop =
   Check.(
     (JSON.(iop |-> "kind" |> as_string) = "event")
       string
@@ -6144,15 +6132,15 @@ let check_crac_event ~prefix ~expected_crac_id ?expected_status iop =
       ~error_msg:
         (sf "%s: Expected event source = handler (%%R), got %%L" prefix)) ;
   Check.(
-    (JSON.(iop |-> "tag" |> as_string) = "crac")
+    (JSON.(iop |-> "tag" |> as_string) = "nac")
       string
       ~error_msg:(sf "%s: Expected event tag %%R, got %%L" prefix)) ;
   let payload = JSON.(iop |-> "payload" |-> "string" |> as_string) in
-  Log.info "%s: CRAC-ID = %s" prefix payload ;
+  Log.info "%s: NAC-ID = %s" prefix payload ;
   Check.(
-    (payload = expected_crac_id)
+    (payload = expected_nac_id)
       string
-      ~error_msg:(sf "%s: Expected CRAC-ID %%R, got %%L" prefix)) ;
+      ~error_msg:(sf "%s: Expected NAC-ID %%R, got %%L" prefix)) ;
   match expected_status with
   | Some s ->
       Check.(
@@ -6164,10 +6152,10 @@ let check_crac_event ~prefix ~expected_crac_id ?expected_status iop =
 (** Verify that [iop] is a valid alias-forwarder origination internal:
     kind = "origination", source = handler (NULL_PKH), and the
     receipt's [originated_contracts] singleton matches
-    [expected_alias_kt1]. Used to assert the per-CRAC alias
+    [expected_alias_kt1]. Used to assert the per-NAC alias
     materializations the kernel splices in just before the synthetic
     transfer (one per fresh sender/source alias). *)
-let check_crac_internal_alias_origination ~prefix ~expected_nonce
+let check_nac_internal_alias_origination ~prefix ~expected_nonce
     ~expected_alias_kt1 ~expected_status iop =
   Check.(
     (JSON.(iop |-> "kind" |> as_string) = "origination")
@@ -6196,7 +6184,7 @@ let check_crac_internal_alias_origination ~prefix ~expected_nonce
       ~error_msg:(sf "%s: Expected status %%R, got %%L" prefix))
 
 (** Verify that [iop] is a valid internal transaction with the given fields. *)
-let check_crac_internal_transaction ~prefix ~expected_nonce ~expected_source
+let check_nac_internal_transaction ~prefix ~expected_nonce ~expected_source
     ~expected_destination ~expected_entrypoint ~expected_status iop =
   Check.(
     (JSON.(iop |-> "kind" |> as_string) = "transaction")
@@ -6226,20 +6214,20 @@ let check_crac_internal_transaction ~prefix ~expected_nonce ~expected_source
 
 (* ── Receipt tests ────────────────────────────────────────────── *)
 
-(* CRAC receipt structure test — single EVM→TEZ crossing.
+(* NAC receipt structure test — single EVM→TEZ crossing.
  *
  *  Per the RFC the Michelson runtime block contains a manager operation with:
  *   - Top-level: handler → alias(E_0), synthetic fields = 0, applied
- *   - Internal #0 (event): gateway emits "crac" tag with CRAC-ID payload
+ *   - Internal #0 (event): gateway emits "nac" tag with NAC-ID payload
  *   - Internal #1 (transaction): alias(E_1) → tez_runner, applied
  *   - Further internal ops from Michelson contract execution
  *
- *     EVM[evm_runner] |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
+ *     EVM[evm_runner] |-> EVM[evm_bridge] ~NAC~> TEZ[tez_runner]
  *)
-let test_crac_evm_to_tez_receipt () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM->TEZ receipt matches RFC structure"
-    ~tags:["crac_receipt"]
+let test_nac_evm_to_tez_receipt () =
+  register_nac_runner_test
+    ~title:"NAC: EVM->TEZ receipt matches RFC structure"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-E2T" in
@@ -6270,7 +6258,7 @@ let test_crac_evm_to_tez_receipt () =
   Check.((List.length contents = 1) int ~error_msg:"Expected 1 content, got %L") ;
   let top = JSON.(first_op |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
@@ -6287,28 +6275,28 @@ let test_crac_evm_to_tez_receipt () =
     (List.length internals = 5)
       int
       ~error_msg:"Expected 5 internal operations, got %L") ;
-  (* ── Internal #0: CRAC event ────────────────────────────────── *)
-  check_crac_event
+  (* ── Internal #0: NAC event ────────────────────────────────── *)
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"applied"
     (List.nth internals 0) ;
   (* ── Internal #1: origination of alias(E_1) = evm_bridge_alias ── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
   (* ── Internal #2: origination of alias(E_0) = sender_alias ───── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
   (* ── Internal #3: alias(E_1) → tez_runner (%run) ───────────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:evm_bridge_alias
@@ -6317,7 +6305,7 @@ let test_crac_evm_to_tez_receipt () =
     ~expected_status:"applied"
     (List.nth internals 3) ;
   (* ── Internal #4: tez_runner → tez_runner (%_incrementWitness) ─ *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_runner_kt1
@@ -6328,29 +6316,29 @@ let test_crac_evm_to_tez_receipt () =
   unit
 
 (** Regression test: a user [EMIT] op executed by a Michelson contract
-    reached via a re-entrant inner CRAC (i.e. EVM → Mich → EVM → Mich
+    reached via a re-entrant inner NAC (i.e. EVM → Mich → EVM → Mich
     within one EVM transaction) must surface on the synthetic Michelson
     manager-op receipt.
 
-    Pre-fix, [drain_reentrant_crac_ops] in
+    Pre-fix, [drain_reentrant_nac_ops] in
     [etherlink/kernel_latest/tezos_execution/src/enshrined_contracts.rs]
     filtered every [InternalOperationSum::Event] from a re-entrant
-    CRAC's [internal_operation_results] before splicing them into the
+    NAC's [internal_operation_results] before splicing them into the
     parent op's flat list.  The intent was to drop the duplicate
-    synthetic CRAC-ID event from the inner CRAC; the filter now uses
-    [is_synthetic_crac_event] (tag [crac] AND null implicit sender) so
+    synthetic NAC-ID event from the inner NAC; the filter now uses
+    [is_synthetic_nac_event] (tag [nac] AND null implicit sender) so
     user [EMIT] ops produced by [execute_internal_operations] — which
     carry the executing contract's KT1 sender — are preserved.
 
     Call tree:
       EOA → EVM_main(MultiRunCaller, callees=[(EVM_bridge_to_C1, false)])
               → EVM_bridge_to_C1(CrossRuntimeRunTez, dest=C1)
-                 ~CRAC #1~> Mich C1(MultiRunCaller, callees=[Tez_bridge])
+                 ~NAC #1~> Mich C1(MultiRunCaller, callees=[Tez_bridge])
                               → Tez_bridge(CrossRuntimeRunEvm, dest=EVM_inner)
                                   ~Mich→EVM~> EVM_inner(MultiRunCaller,
                                                 callees=[(EVM_bridge_to_Emitter, false)])
                                                 → EVM_bridge_to_Emitter
-                                                  ~CRAC #2~> Mich Emitter
+                                                  ~NAC #2~> Mich Emitter
                                                     emits %hello_l2_1301 string
                                                     "hello-l2-1301", succeeds
 
@@ -6359,11 +6347,11 @@ let test_crac_evm_to_tez_receipt () =
     [hello_l2_1301] and payload string ["hello-l2-1301"].
 
     L2-1301. *)
-let test_crac_user_emit_in_reentrant_inner_crac () =
-  register_crac_runner_test
+let test_nac_user_emit_in_reentrant_inner_nac () =
+  register_nac_runner_test
     ~title:
-      "CRAC: user EMIT from re-entrant inner CRAC surfaces on synthetic receipt"
-    ~tags:["crac_receipt"; "regression"; "emit"]
+      "NAC: user EMIT from re-entrant inner NAC surfaces on synthetic receipt"
+    ~tags:["nac_receipt"; "regression"; "emit"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-EMIT" in
@@ -6395,7 +6383,7 @@ let test_crac_user_emit_in_reentrant_inner_crac () =
   let metadata = JSON.(top |-> "metadata") in
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
   Log.info
-    "%s: %d internal op(s) on the synthetic CRAC tx receipt"
+    "%s: %d internal op(s) on the synthetic NAC tx receipt"
     prefix
     (List.length internals) ;
   List.iteri
@@ -6427,10 +6415,10 @@ let test_crac_user_emit_in_reentrant_inner_crac () =
       int
       ~error_msg:
         "Expected exactly 1 user EMIT (tag = \"hello_l2_1301\") on the \
-         synthetic CRAC tx receipt, got %L. Without the fix, \
-         drain_reentrant_crac_ops strips ALL Event variants from the \
-         re-entrant inner CRAC's internal_operation_results, dropping the user \
-         EMIT before it reaches the merged receipt.") ;
+         synthetic NAC tx receipt, got %L. Without the fix, \
+         drain_reentrant_nac_ops strips ALL Event variants from the re-entrant \
+         inner NAC's internal_operation_results, dropping the user EMIT before \
+         it reaches the merged receipt.") ;
   let user_emit = List.hd user_emits in
   let payload = JSON.(user_emit |-> "payload" |-> "string" |> as_string) in
   Check.(
@@ -6443,7 +6431,7 @@ let test_crac_user_emit_in_reentrant_inner_crac () =
     (status = "applied")
       string
       ~error_msg:
-        "Expected user EMIT status %R (the inner CRAC succeeded so its EMIT is \
+        "Expected user EMIT status %R (the inner NAC succeeded so its EMIT is \
          Applied), got %L") ;
   (* Sanity: the alias→Emitter transfer that triggered the EMIT must
      also be present and applied — proves the EVM_inner→Emitter call
@@ -6462,7 +6450,7 @@ let test_crac_user_emit_in_reentrant_inner_crac () =
       int
       ~error_msg:
         "Expected at least one applied transfer to Mich Emitter (proving the \
-         inner CRAC reached the Emitter contract), got %L. If this fails, the \
+         inner NAC reached the Emitter contract), got %L. If this fails, the \
          test scenario is broken — investigate before reading too much into \
          the EMIT assertion.") ;
   ignore evm_inner_addr ;
@@ -6470,71 +6458,71 @@ let test_crac_user_emit_in_reentrant_inner_crac () =
 
 (** Regression test covering L2-1299 (synthetic event survival on
     merge) and L2-1300 (DFS ordering of failed re-entrant inner
-    CRACs).  Both bugs manifest in the same call tree: a successful
-    outer CRAC #1 nesting a failed inner re-entrant CRAC #2 caught
+    NACs).  Both bugs manifest in the same call tree: a successful
+    outer NAC #1 nesting a failed inner re-entrant NAC #2 caught
     by an EVM frame in between.
 
     L2-1299 (pre-fix in !21808):
-      [merge_crac_internals] in [etherlink/kernel_latest/kernel/src/apply.rs]
+      [merge_nac_internals] in [etherlink/kernel_latest/kernel/src/apply.rs]
       computed [has_event] over the merge target's internals as
       [matches!(iop, InternalOperationSum::Event(_))] — i.e. ANY event
       set the flag.  When the failed inner is sorted first by seq and
       its internals contain the user EMIT (Backtracked) but no
-      synthetic CRAC-ID event, that flag flipped true and the prepend
-      branch was skipped, dropping the outer applied CRAC's synthetic
+      synthetic NAC-ID event, that flag flipped true and the prepend
+      branch was skipped, dropping the outer applied NAC's synthetic
       event from the merged receipt.
 
     L2-1300 (pre-fix in this MR):
-      [drain_reentrant_crac_ops] in
+      [drain_reentrant_nac_ops] in
       [etherlink/kernel_latest/tezos_execution/src/enshrined_contracts.rs]
-      only drained [pending_crac_receipts], so a failed re-entrant
-      inner CRAC accumulated to the journal-level
-      [failed_crac_receipts] and survived to the top-level merge.
+      only drained [pending_nac_receipts], so a failed re-entrant
+      inner NAC accumulated to the journal-level
+      [failed_nac_receipts] and survived to the top-level merge.
       Because seq is claimed at push time, the inner pushed before
       the outer (nested execution completes inside-out) and ended up
-      at the head of the merged receipt — placing CRAC #2's failed
-      transfers BEFORE CRAC #1's own transfer, contradicting DFS
+      at the head of the merged receipt — placing NAC #2's failed
+      transfers BEFORE NAC #1's own transfer, contradicting DFS
       execution order.  The fix drains all three lists (pending,
       failed, backtracked) at the per-list watermarks captured around
-      each internal op so re-entrant inner CRACs are spliced into
+      each internal op so re-entrant inner NACs are spliced into
       their parent's body regardless of outcome.
 
     Call tree:
       EOA → EVM_main(MultiRunCaller, callees=[(EVM_bridge_to_C1, false)])
               → EVM_bridge_to_C1(CrossRuntimeRunTez, dest=C1)
-                 ~CRAC #1~> Mich C1(MultiRunCaller, callees=[Tez_bridge])
+                 ~NAC #1~> Mich C1(MultiRunCaller, callees=[Tez_bridge])
                               → Tez_bridge(CrossRuntimeRunEvm, dest=EVM_inner)
                                   ~Mich→EVM~> EVM_inner(MultiRunCaller,
                                                 callees=[(EVM_bridge_to_EmitFailer, doCatch=true)])
                                                 → try { EVM_bridge_to_EmitFailer.run() }
-                                                  ~CRAC #2~> Mich EmitFailer
+                                                  ~NAC #2~> Mich EmitFailer
                                                     emits %hello_l2_1299, then FAILWITH
                                                   catches → continues
 
     Asserts that the synthetic Michelson manager-op's
     [internal_operation_results]:
-      - contains exactly one synthetic CRAC-ID event (L2-1299 fix);
+      - contains exactly one synthetic NAC-ID event (L2-1299 fix);
       - the user EMIT from the failed inner is present and
-        [Backtracked] (sanity that CRAC #2 reached the EMIT op
+        [Backtracked] (sanity that NAC #2 reached the EMIT op
         before the FAILWITH);
-      - the failed transfer to EmitFailer (CRAC #2's body) appears
-        AFTER the alias→C1 transfer (CRAC #1's body begins) — the
+      - the failed transfer to EmitFailer (NAC #2's body) appears
+        AFTER the alias→C1 transfer (NAC #1's body begins) — the
         L2-1300 DFS-order assertion. *)
-let test_crac_synthetic_event_survives_failed_inner_with_emit () =
-  register_crac_runner_test
+let test_nac_synthetic_event_survives_failed_inner_with_emit () =
+  register_nac_runner_test
     ~title:
-      "CRAC: synthetic crac event survives merge with failed inner that \
-       EMITted, and failed inner nests inside outer (DFS)"
-    ~tags:["crac_receipt"; "regression"; "emit"]
+      "NAC: synthetic nac event survives merge with failed inner that EMITted, \
+       and failed inner nests inside outer (DFS)"
+    ~tags:["nac_receipt"; "regression"; "emit"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "RCPT-CRAC-EVT" in
+  let prefix = "RCPT-NAC-EVT" in
   let* emit_failer = TezEmitFailer.originate () in
   let (`Tez_runner (_, emit_failer_kt1)) = emit_failer in
   let* evm_bridge_to_emit_failer =
     EvmCrossRuntimeRunnerTez.deploy_and_init emit_failer
   in
-  (* EVM_inner catches CRAC #2's failure so the OUTER CRAC #1 still
+  (* EVM_inner catches NAC #2's failure so the OUTER NAC #1 still
      succeeds — that's how we end up with a merge of (failed inner,
      applied outer). *)
   let* evm_inner =
@@ -6561,7 +6549,7 @@ let test_crac_synthetic_event_survives_failed_inner_with_emit () =
   let metadata = JSON.(top |-> "metadata") in
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
   Log.info
-    "%s: %d internal op(s) on the synthetic CRAC tx receipt"
+    "%s: %d internal op(s) on the synthetic NAC tx receipt"
     prefix
     (List.length internals) ;
   List.iteri
@@ -6579,31 +6567,31 @@ let test_crac_synthetic_event_survives_failed_inner_with_emit () =
           iop |-> "result" |-> "status" |> as_opt
           |> Option.fold ~none:"-" ~some:as_string))
     internals ;
-  (* Primary L2-1299 assertion: the synthetic CRAC-ID event must be
+  (* Primary L2-1299 assertion: the synthetic NAC-ID event must be
      present. *)
-  let crac_events =
+  let nac_events =
     List.filter
       (fun iop ->
         JSON.(iop |-> "kind" |> as_string) = "event"
         &&
         match JSON.(iop |-> "tag" |> as_opt) with
-        | Some t -> JSON.as_string t = "crac"
+        | Some t -> JSON.as_string t = "nac"
         | None -> false)
       internals
   in
   Check.(
-    (List.length crac_events = 1)
+    (List.length nac_events = 1)
       int
       ~error_msg:
-        "Expected exactly 1 synthetic CRAC-ID event (tag = \"crac\") on the \
+        "Expected exactly 1 synthetic NAC-ID event (tag = \"nac\") on the \
          merged synthetic Michelson receipt, got %L. Without the L2-1299 fix, \
-         merge_crac_internals' has_event check is satisfied by the failed \
-         inner's user EMIT (a non-synthetic Event), so the outer applied \
-         CRAC's synthetic event is silently dropped from the merged receipt — \
-         RFC principle 6 is broken and indexers lose the CRAC-ID for the \
-         entire transaction.") ;
+         merge_nac_internals' has_event check is satisfied by the failed \
+         inner's user EMIT (a non-synthetic Event), so the outer applied NAC's \
+         synthetic event is silently dropped from the merged receipt — RFC \
+         principle 6 is broken and indexers lose the NAC-ID for the entire \
+         transaction.") ;
   (* Sanity assertion: the user EMIT is still in the receipt as
-     Backtracked, proving the failed inner CRAC's body reached the
+     Backtracked, proving the failed inner NAC's body reached the
      EMIT op before the FAILWITH. *)
   let user_emits =
     List.filter
@@ -6620,7 +6608,7 @@ let test_crac_synthetic_event_survives_failed_inner_with_emit () =
       int
       ~error_msg:
         "Sanity check: expected exactly 1 user EMIT (tag = \"hello_l2_1299\") \
-         in the merged receipt — proves the failed inner CRAC's body reached \
+         in the merged receipt — proves the failed inner NAC's body reached \
          the EMIT op before the FAILWITH. If this fails, the test scenario \
          didn't fire as designed.") ;
   let user_emit_status =
@@ -6630,21 +6618,21 @@ let test_crac_synthetic_event_survives_failed_inner_with_emit () =
     (user_emit_status = "backtracked")
       string
       ~error_msg:
-        "Expected the user EMIT in the failed inner CRAC to have status %R \
-         (the FAILWITH backtracks it), got %L") ;
+        "Expected the user EMIT in the failed inner NAC to have status %R (the \
+         FAILWITH backtracks it), got %L") ;
   (* L2-1300 DFS-ordering assertion.  The first transaction destined
-     for C1 (the outer CRAC #1's alias→C1 entry) must appear BEFORE
+     for C1 (the outer NAC #1's alias→C1 entry) must appear BEFORE
      the first failed transaction destined for the inner EmitFailer
-     (CRAC #2's body).  Pre-L2-1300, drain_reentrant_crac_ops only
-     drained pending_crac_receipts, so the failed inner re-entrant
-     CRAC reached the top-level merge with a smaller seq than the
+     (NAC #2's body).  Pre-L2-1300, drain_reentrant_nac_ops only
+     drained pending_nac_receipts, so the failed inner re-entrant
+     NAC reached the top-level merge with a smaller seq than the
      outer (claim at push time + nested execution = inner pushed
      first), inverting DFS order and placing the failed C2 entries
-     ahead of CRAC #1's own transfer.
+     ahead of NAC #1's own transfer.
 
      Implementation note: an entry's [destination] field is the
      inner-most transfer target — we use the first occurrence of
-     each KT1 because both CRACs may produce multiple entries with
+     each KT1 because both NACs may produce multiple entries with
      the same destination (self-calls etc.). *)
   let first_index_with_destination kt1 =
     let rec aux i = function
@@ -6705,74 +6693,74 @@ let test_crac_synthetic_event_survives_failed_inner_with_emit () =
     (c1_first_idx < emit_failer_failed_idx)
       int
       ~error_msg:
-        "L2-1300 DFS order: expected outer CRAC #1's alias→C1 transfer (index \
+        "L2-1300 DFS order: expected outer NAC #1's alias→C1 transfer (index \
          %L) to appear BEFORE the first failed transfer to inner EmitFailer \
          (index %R), got C1=%L and EmitFailer-failed=%R. The inverted order \
-         means drain_reentrant_crac_ops did not pick up the failed re-entrant \
-         inner CRAC at the parent op site — it survived to the top-level merge \
-         with a smaller seq than CRAC #1 and ended up at the head of the \
-         merged receipt, contradicting DFS execution order.") ;
+         means drain_reentrant_nac_ops did not pick up the failed re-entrant \
+         inner NAC at the parent op site — it survived to the top-level merge \
+         with a smaller seq than NAC #1 and ended up at the head of the merged \
+         receipt, contradicting DFS execution order.") ;
   unit
 
 (** Regression test: when an EVM transaction performs more than one
-    top-level CRAC, the synthetic Michelson manager-op must always
-    carry exactly one [crac] event — even when the applied CRAC that
+    top-level NAC, the synthetic Michelson manager-op must always
+    carry exactly one [nac] event — even when the applied NAC that
     "owned" the event is wiped by an EVM revert and only a failed
-    CRAC survives in [failed_crac_receipts].
+    NAC survives in [failed_nac_receipts].
 
-    Pre-fix, [build_crac_receipt] in
+    Pre-fix, [build_nac_receipt] in
     [etherlink/kernel_latest/tezosx-tezos-runtime/src/lib.rs] gated
     synthetic-event emission on the journal flag
-    [should_emit_crac_id], suppressing it after the first CRAC of a
-    transaction.  When the first CRAC was applied (consumes the flag,
-    receipt with event pushed to [pending_crac_receipts]) and a later
-    CRAC failed (flag already false → receipt without event pushed
-    to [failed_crac_receipts]), an EVM revert that wiped pending
+    [should_emit_nac_id], suppressing it after the first NAC of a
+    transaction.  When the first NAC was applied (consumes the flag,
+    receipt with event pushed to [pending_nac_receipts]) and a later
+    NAC failed (flag already false → receipt without event pushed
+    to [failed_nac_receipts]), an EVM revert that wiped pending
     receipts left only the event-less failed receipt.  The merged
-    synthetic Michelson manager-op then carried zero [crac] events.
+    synthetic Michelson manager-op then carried zero [nac] events.
 
-    Fix: every CRAC receipt always carries the synthetic event;
-    [merge_crac_internals] / [drain_reentrant_crac_ops] already
+    Fix: every NAC receipt always carries the synthetic event;
+    [merge_nac_internals] / [drain_reentrant_nac_ops] already
     deduplicate so the final merged receipt carries exactly one.
 
     Call tree (mirrors L2-1302 reproducer):
       EOA → EVM_main(MultiRunCaller, willRevert=false,
                      callees=[(EVM_caller_ok, doCatch=false),
                               (EVM_caller_fail, doCatch=false)]).run()
-              → EVM_caller_ok ~CRAC #1~> Mich C_ok    (Applied)
-              → EVM_caller_fail ~CRAC #2~> Mich C_fail (FAILWITH)
+              → EVM_caller_ok ~NAC #1~> Mich C_ok    (Applied)
+              → EVM_caller_fail ~NAC #2~> Mich C_fail (FAILWITH)
                                            reverts up to EVM_main;
                                            no catch → tx-level revert
 
     Asserts the merged synthetic Mich manager-op carries the
-    synthetic CRAC-ID event (kind=event, tag=[crac]).  Sanity:
-    top-level status is [failed] (only the failed CRAC survives
+    synthetic NAC-ID event (kind=event, tag=[nac]).  Sanity:
+    top-level status is [failed] (only the failed NAC survives
     the EVM revert) and at least one transaction targets C_fail.
 
     L2-1302. *)
-let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
-  register_crac_runner_test
+let test_nac_synthetic_event_present_when_applied_nac_reverted_out () =
+  register_nac_runner_test
     ~title:
-      "CRAC: synthetic crac event survives when applied CRAC is reverted out \
-       by EVM tx revert"
-    ~tags:["crac_receipt"; "regression"; "emit"]
+      "NAC: synthetic nac event survives when applied NAC is reverted out by \
+       EVM tx revert"
+    ~tags:["nac_receipt"; "regression"; "emit"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "RCPT-CRAC-EVT-3" in
+  let prefix = "RCPT-NAC-EVT-3" in
   (* Mich C_ok: TezMultiRunCaller defaults (revert=false, callees=[])
      — body is just an internal counter increment, no callees. *)
   let* c_ok = TezMultiRunCaller.originate () in
   let (`Tez_runner (_, c_ok_kt1)) = c_ok in
   (* Mich C_fail: TezMultiRunCaller with revert=true, no callees —
-     FAILWITHs after running zero callees.  The CRAC into it fails. *)
+     FAILWITHs after running zero callees.  The NAC into it fails. *)
   let* c_fail = TezMultiRunCaller.originate ~revert:true () in
   let (`Tez_runner (_, c_fail_kt1)) = c_fail in
   let* evm_caller_ok = EvmCrossRuntimeRunnerTez.deploy_and_init c_ok in
   let* evm_caller_fail = EvmCrossRuntimeRunnerTez.deploy_and_init c_fail in
-  (* doCatch=false on both callees → CRAC #2's failure propagates up
+  (* doCatch=false on both callees → NAC #2's failure propagates up
      through EVM_caller_fail and EVM_main, reverting the entire EVM
-     tx.  CRAC #1's pending receipt is then truncated by revert_frame;
-     only CRAC #2's failed receipt survives the merge. *)
+     tx.  NAC #1's pending receipt is then truncated by revert_frame;
+     only NAC #2's failed receipt survives the merge. *)
   let* evm_main =
     EvmMultiRunCaller.deploy_and_init
       ~callees:[(evm_caller_ok, false); (evm_caller_fail, false)]
@@ -6791,7 +6779,7 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
     JSON.(top |-> "metadata" |-> "operation_result" |-> "status" |> as_string)
   in
   Log.info "%s: top-level status=%s" prefix top_status ;
-  (* Sanity: only the failed CRAC #2 survives the merge, so the
+  (* Sanity: only the failed NAC #2 survives the merge, so the
      merged top-level status is `failed` (no applied receipt to
      trigger force_top_level_applied). *)
   Check.(
@@ -6799,12 +6787,12 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
       string
       ~error_msg:
         "Expected merged synthetic Mich manager-op top-level status %R (only \
-         the failed CRAC survives the EVM revert), got %L") ;
+         the failed NAC survives the EVM revert), got %L") ;
   let internals =
     JSON.(top |-> "metadata" |-> "internal_operation_results" |> as_list)
   in
   Log.info
-    "%s: %d internal op(s) on the synthetic CRAC tx receipt"
+    "%s: %d internal op(s) on the synthetic NAC tx receipt"
     prefix
     (List.length internals) ;
   List.iteri
@@ -6824,33 +6812,33 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
           iop |-> "result" |-> "status" |> as_opt
           |> Option.fold ~none:"-" ~some:as_string))
     internals ;
-  (* Primary assertion: the synthetic CRAC-ID event must be present
-     even though the applied CRAC #1 (which historically owned the
+  (* Primary assertion: the synthetic NAC-ID event must be present
+     even though the applied NAC #1 (which historically owned the
      event) was reverted out of the merge by the EVM tx revert. *)
-  let crac_events =
+  let nac_events =
     List.filter
       (fun iop ->
         JSON.(iop |-> "kind" |> as_string) = "event"
         &&
         match JSON.(iop |-> "tag" |> as_opt) with
-        | Some t -> JSON.as_string t = "crac"
+        | Some t -> JSON.as_string t = "nac"
         | None -> false)
       internals
   in
   Check.(
-    (List.length crac_events = 1)
+    (List.length nac_events = 1)
       int
       ~error_msg:
-        "Expected exactly 1 synthetic CRAC-ID event (tag = \"crac\") on the \
+        "Expected exactly 1 synthetic NAC-ID event (tag = \"nac\") on the \
          merged synthetic Michelson receipt, got %L. Without the fix, \
-         build_(failed_)crac_receipt gates synthetic-event emission on the \
-         journal flag should_emit_crac_id which is consumed by CRAC #1 and not \
-         restored on revert; the surviving failed CRAC #2's receipt has no \
-         event, breaking RFC principle 6 (CRAC-ID per top-level transaction) — \
-         indexers correlating Mich activity by CRAC-ID lose entire \
+         build_(failed_)nac_receipt gates synthetic-event emission on the \
+         journal flag should_emit_nac_id which is consumed by NAC #1 and not \
+         restored on revert; the surviving failed NAC #2's receipt has no \
+         event, breaking RFC principle 6 (NAC-ID per top-level transaction) — \
+         indexers correlating Mich activity by NAC-ID lose entire \
          transactions.") ;
   (* Sanity: a transaction targeting C_fail must be present in the
-     merged receipt — proves the failed CRAC reached its target. *)
+     merged receipt — proves the failed NAC reached its target. *)
   let to_c_fail =
     List.filter
       (fun iop ->
@@ -6863,12 +6851,11 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
       int
       ~error_msg:
         "Sanity check: expected at least one transaction targeting C_fail in \
-         the merged receipt — proves CRAC #2 reached its destination before \
-         the FAILWITH. If this fails, the test scenario didn't fire as \
-         designed.") ;
+         the merged receipt — proves NAC #2 reached its destination before the \
+         FAILWITH. If this fails, the test scenario didn't fire as designed.") ;
   (* Sanity: a transaction targeting C_ok must be present with status
-     [backtracked].  The applied CRAC #1 is preserved across EVM revert
-     (revert_frame migrates pending receipts to backtracked_crac_receipts
+     [backtracked].  The applied NAC #1 is preserved across EVM revert
+     (revert_frame migrates pending receipts to backtracked_nac_receipts
      instead of truncating, per L2-1304) — its state effects roll back
      but the receipt entries survive as a `backtracked` record. *)
   let to_c_ok =
@@ -6882,7 +6869,7 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
     (List.length to_c_ok >= 1)
       int
       ~error_msg:
-        "Sanity check: expected at least one transaction targeting C_ok (CRAC \
+        "Sanity check: expected at least one transaction targeting C_ok (NAC \
          #1's body, preserved across EVM revert as backtracked per L2-1304), \
          got %L. If this fails, the test scenario didn't fire as designed.") ;
   let c_ok_status =
@@ -6892,12 +6879,12 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
     (c_ok_status = "backtracked")
       string
       ~error_msg:
-        "Expected CRAC #1's body to C_ok to have status %R (applied CRAC \
+        "Expected NAC #1's body to C_ok to have status %R (applied NAC \
          reverted by enclosing EVM tx revert is backtracked, not failed), got \
          %L") ;
   unit
 
-(** Regression test (L2-1304): when an applied CRAC is reverted out
+(** Regression test (L2-1304): when an applied NAC is reverted out
     of the same EVM transaction by an uncaught EVM revert, its
     receipt body — top-level transfer plus internal ops — must
     survive on the merged synthetic Michelson manager-op as
@@ -6905,9 +6892,9 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
 
     Pre-fix, [MichelsonJournal::revert_frame] in
     [etherlink/kernel_latest/tezosx-journal/src/michelson_journal.rs]
-    called [pending_crac_receipts.truncate(...)] on the watermark,
-    deleting every applied CRAC pushed during the reverting frame.
-    [failed_crac_receipts] survived by design but [pending_crac_receipts]
+    called [pending_nac_receipts.truncate(...)] on the watermark,
+    deleting every applied NAC pushed during the reverting frame.
+    [failed_nac_receipts] survived by design but [pending_nac_receipts]
     didn't — asymmetric and at odds with L1 semantics where applied
     internals reverted by a later failure appear as [backtracked]
     rather than disappear.
@@ -6915,36 +6902,35 @@ let test_crac_synthetic_event_present_when_applied_crac_reverted_out () =
     Fix: drain pending receipts pushed since the watermark, walk each
     one and transform every result (top-level + internal ops) to
     [BackTracked] via the existing [transform_result_backtrack]
-    helpers, and migrate to [backtracked_crac_receipts] (a new list
+    helpers, and migrate to [backtracked_nac_receipts] (a new list
     with the same NOT-subject-to-revert invariant as the failed list).
-    [drain_pending_crac_receipts] in [kernel/src/apply.rs] was
+    [drain_pending_nac_receipts] in [kernel/src/apply.rs] was
     extended to merge the new list and to force the merged top-level
-    to [Failed] when no currently-Applied CRAC contributed but a
+    to [Failed] when no currently-Applied NAC contributed but a
     Failed sibling did (tri-state reconciliation).
 
-    Same call tree as the L2-1302 test: the sibling failed CRAC
-    triggers an uncaught EVM revert that wipes the applied CRAC's
+    Same call tree as the L2-1302 test: the sibling failed NAC
+    triggers an uncaught EVM revert that wipes the applied NAC's
     pending receipt.  Asserts that:
-      - The synthetic Mich manager-op carries CRAC #1's body to
+      - The synthetic Mich manager-op carries NAC #1's body to
         C_ok with status [backtracked] (the L2-1304 fix).
-      - CRAC #1 includes a self-call to [_incrementWitness] (proves
+      - NAC #1 includes a self-call to [_incrementWitness] (proves
         the body is the full receipt, not a stub) — also backtracked.
-      - The synthetic [crac] event is itself backtracked (cohérent
+      - The synthetic [nac] event is itself backtracked (cohérent
         with the merged top-level [failed] under L1 semantics: no
         Applied internals under a Failed parent).
-      - CRAC #2's body to C_fail is still present with status
+      - NAC #2's body to C_fail is still present with status
         [failed] (already covered by L2-1302 but kept here for
         scenario completeness).
 
     L2-1304. *)
-let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
-  register_crac_runner_test
-    ~title:
-      "CRAC: applied CRAC's body survives as backtracked when EVM tx reverts"
-    ~tags:["crac_receipt"; "regression"; "backtracked"]
+let test_nac_applied_body_preserved_as_backtracked_on_evm_revert () =
+  register_nac_runner_test
+    ~title:"NAC: applied NAC's body survives as backtracked when EVM tx reverts"
+    ~tags:["nac_receipt"; "regression"; "backtracked"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "RCPT-CRAC-BT" in
+  let prefix = "RCPT-NAC-BT" in
   (* C_ok = TezMultiRunCaller (revert=false, no callees): the body
      contains the alias→C_ok top-level transfer plus C_ok's
      internal _incrementWitness self-call. *)
@@ -6976,13 +6962,13 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
       string
       ~error_msg:
         "Expected merged synthetic Mich manager-op top-level status %R (a \
-         Failed sibling participated, no currently-Applied CRAC remains so the \
+         Failed sibling participated, no currently-Applied NAC remains so the \
          new tri-state reconciliation forces Failed), got %L") ;
   let internals =
     JSON.(top |-> "metadata" |-> "internal_operation_results" |> as_list)
   in
   Log.info
-    "%s: %d internal op(s) on the synthetic CRAC tx receipt"
+    "%s: %d internal op(s) on the synthetic NAC tx receipt"
     prefix
     (List.length internals) ;
   List.iteri
@@ -7005,9 +6991,9 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
           iop |-> "result" |-> "status" |> as_opt
           |> Option.fold ~none:"-" ~some:as_string))
     internals ;
-  (* Primary assertion: CRAC #1's body to C_ok must be present with
+  (* Primary assertion: NAC #1's body to C_ok must be present with
      status [backtracked].  Without the L2-1304 fix the entry is
-     absent entirely (revert_frame truncates pending_crac_receipts). *)
+     absent entirely (revert_frame truncates pending_nac_receipts). *)
   let to_c_ok =
     List.filter
       (fun iop ->
@@ -7021,8 +7007,8 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
       ~error_msg:
         "Expected at least one transaction targeting C_ok in the merged \
          synthetic receipt, got %L. Without the L2-1304 fix, revert_frame \
-         truncates pending_crac_receipts on EVM revert and the entire \
-         applied-CRAC body — top-level transfer to C_ok plus C_ok's internal \
+         truncates pending_nac_receipts on EVM revert and the entire \
+         applied-NAC body — top-level transfer to C_ok plus C_ok's internal \
          _incrementWitness — vanishes.  L1 semantics require these to appear \
          as `backtracked` instead.") ;
   List.iter
@@ -7032,12 +7018,12 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
         (status = "backtracked")
           string
           ~error_msg:
-            "Expected CRAC #1 body entry to C_ok with status %R (applied CRAC \
+            "Expected NAC #1 body entry to C_ok with status %R (applied NAC \
              reverted by enclosing EVM tx is backtracked, not failed), got %L"))
     to_c_ok ;
   (* Sanity: among the to-C_ok entries there must be a self-call
      entrypoint (_incrementWitness) — proves we recovered the full
-     CRAC #1 body, not just the synthetic top-level transfer. *)
+     NAC #1 body, not just the synthetic top-level transfer. *)
   let c_ok_witness =
     List.filter
       (fun iop ->
@@ -7057,36 +7043,36 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
          %L. If this is missing while the alias→C_ok entry is present, the fix \
          is recovering only the top-level and not the full body — investigate \
          backtrack_receipt's walk over internal_operation_results.") ;
-  (* Synthetic crac event must be present and backtracked: its parent
-     CRAC #1 was reverted, so under L1 semantics (no Applied internals
+  (* Synthetic nac event must be present and backtracked: its parent
+     NAC #1 was reverted, so under L1 semantics (no Applied internals
      under a Failed top-level) it cannot stay Applied. *)
-  let crac_events =
+  let nac_events =
     List.filter
       (fun iop ->
         JSON.(iop |-> "kind" |> as_string) = "event"
         &&
         match JSON.(iop |-> "tag" |> as_opt) with
-        | Some t -> JSON.as_string t = "crac"
+        | Some t -> JSON.as_string t = "nac"
         | None -> false)
       internals
   in
   Check.(
-    (List.length crac_events = 1)
+    (List.length nac_events = 1)
       int
       ~error_msg:
-        "Expected exactly 1 synthetic crac event in the merged receipt, got %L \
+        "Expected exactly 1 synthetic nac event in the merged receipt, got %L \
          (covered by L2-1302 already; check stack interaction)") ;
-  let crac_event_status =
-    JSON.(List.hd crac_events |-> "result" |-> "status" |> as_string)
+  let nac_event_status =
+    JSON.(List.hd nac_events |-> "result" |-> "status" |> as_string)
   in
   Check.(
-    (crac_event_status = "backtracked")
+    (nac_event_status = "backtracked")
       string
       ~error_msg:
-        "Expected the synthetic crac event to have status %R after \
-         backtracking the applied CRAC #1's body (L1: no Applied internals \
-         under a Failed top-level), got %L") ;
-  (* Sanity: CRAC #2's body to C_fail still present with status failed
+        "Expected the synthetic nac event to have status %R after backtracking \
+         the applied NAC #1's body (L1: no Applied internals under a Failed \
+         top-level), got %L") ;
+  (* Sanity: NAC #2's body to C_fail still present with status failed
      (covered by L2-1302; kept for scenario completeness). *)
   let to_c_fail =
     List.filter
@@ -7100,23 +7086,23 @@ let test_crac_applied_body_preserved_as_backtracked_on_evm_revert () =
       int
       ~error_msg:
         "Sanity check: expected at least one transaction targeting C_fail (the \
-         surviving failed CRAC), got %L") ;
+         surviving failed NAC), got %L") ;
   unit
 
-(* Two EVM→TEZ CRACs from the SAME EVM transaction (RFC Example 5).
+(* Two EVM→TEZ NACs from the SAME EVM transaction (RFC Example 5).
  *
  *  Per the RFC, the Michelson runtime block should have ONE manager operation
  *  with at least TWO internal transactions (one per gateway call, plus
- *  additional ops from Michelson execution) and ONE CRAC event (first).
+ *  additional ops from Michelson execution) and ONE NAC event (first).
  *
  *    EVM[evm_main]
- *     |-> EVM[bridge_1] ~CRAC~> TEZ[tez_1]
- *     |-> EVM[bridge_2] ~CRAC~> TEZ[tez_2]
+ *     |-> EVM[bridge_1] ~NAC~> TEZ[tez_1]
+ *     |-> EVM[bridge_2] ~NAC~> TEZ[tez_2]
  *)
-let test_crac_receipt_two_independent () =
-  register_crac_runner_test
-    ~title:"CRAC: two EVM->TEZ from same tx produce one Michelson op"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_two_independent () =
+  register_nac_runner_test
+    ~title:"NAC: two EVM->TEZ from same tx produce one Michelson op"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-2IND" in
@@ -7152,45 +7138,45 @@ let test_crac_receipt_two_independent () =
     (List.length op_list = 1) int ~error_msg:"Expected 1 operation, got %L") ;
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
       top
   in
   (* RFC Example 5, with alias materializations inserted:
-     8 internal ops — event, then for CRAC #1 the bridge_1 and
+     8 internal ops — event, then for NAC #1 the bridge_1 and
      sender (EOA) alias originations + transfer + self-call, then
-     for CRAC #2 ONLY the bridge_2 alias origination + transfer +
-     self-call (the EOA alias was materialized for CRAC #1 and is
-     cached on CRAC #2). Execution order: tez_1 before tez_2. *)
+     for NAC #2 ONLY the bridge_2 alias origination + transfer +
+     self-call (the EOA alias was materialized for NAC #1 and is
+     cached on NAC #2). Execution order: tez_1 before tez_2. *)
   Log.info "%s: %d internal op(s)" prefix (List.length internals) ;
   Check.(
     (List.length internals = 8)
       int
       ~error_msg:"Expected 8 internal operations, got %L") ;
-  (* ── Internal #0: CRAC event ────────────────────────────────── *)
-  check_crac_event
+  (* ── Internal #0: NAC event ────────────────────────────────── *)
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"applied"
     (List.nth internals 0) ;
   (* ── Internal #1: origination of alias(bridge_1) ───────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:bridge_1_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
   (* ── Internal #2: origination of alias(EOA = sender) ───────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
   (* ── Internal #3: alias(bridge_1) → tez_1 (%run) ──────────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:bridge_1_alias
@@ -7199,7 +7185,7 @@ let test_crac_receipt_two_independent () =
     ~expected_status:"applied"
     (List.nth internals 3) ;
   (* ── Internal #4: tez_1 → tez_1 (%_incrementWitness) ──────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_1_kt1
@@ -7208,15 +7194,15 @@ let test_crac_receipt_two_independent () =
     ~expected_status:"applied"
     (List.nth internals 4) ;
   (* ── Internal #5: origination of alias(bridge_2). The EOA
-        alias is cached from CRAC #1 so it does not re-originate. ── *)
-  check_crac_internal_alias_origination
+        alias is cached from NAC #1 so it does not re-originate. ── *)
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:5
     ~expected_alias_kt1:bridge_2_alias
     ~expected_status:"applied"
     (List.nth internals 5) ;
   (* ── Internal #6: alias(bridge_2) → tez_2 (%run) ──────────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:6
     ~expected_source:bridge_2_alias
@@ -7225,7 +7211,7 @@ let test_crac_receipt_two_independent () =
     ~expected_status:"applied"
     (List.nth internals 6) ;
   (* ── Internal #7: tez_2 → tez_2 (%_incrementWitness) ──────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:7
     ~expected_source:tez_2_kt1
@@ -7235,22 +7221,22 @@ let test_crac_receipt_two_independent () =
     (List.nth internals 7) ;
   unit
 
-(* Two truly independent EVM→TEZ CRACs from SEPARATE EVM transactions
+(* Two truly independent EVM→TEZ NACs from SEPARATE EVM transactions
  * in the same block (RFC Example 6).
  *
- *  Each EVM transaction gets a different tx_index → different CRAC-ID.
+ *  Each EVM transaction gets a different tx_index → different NAC-ID.
  *  The Michelson runtime block should have TWO manager operations, each with its
- *  own CRAC event and a different CRAC-ID.
+ *  own NAC event and a different NAC-ID.
  *
- *   EVM tx 0: EVM[runner_1] → EVM[bridge_1] ~CRAC~> TEZ[tez_1]  (CRAC-ID "1-0")
- *   EVM tx 1: EVM[runner_2] → EVM[bridge_2] ~CRAC~> TEZ[tez_2]  (CRAC-ID "1-1")
+ *   EVM tx 0: EVM[runner_1] → EVM[bridge_1] ~NAC~> TEZ[tez_1]  (NAC-ID "1-0")
+ *   EVM tx 1: EVM[runner_2] → EVM[bridge_2] ~NAC~> TEZ[tez_2]  (NAC-ID "1-1")
  *)
-let test_crac_receipt_separate_tx_two_cracs () =
-  register_crac_runner_test
+let test_nac_receipt_separate_tx_two_nacs () =
+  register_nac_runner_test
     ~title:
-      "CRAC: two separate EVM txs produce two Michelson ops with different \
-       CRAC-IDs"
-    ~tags:["crac_receipt"; "crac_id"]
+      "NAC: two separate EVM txs produce two Michelson ops with different \
+       NAC-IDs"
+    ~tags:["nac_receipt"; "nac_id"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-SEP" in
@@ -7320,7 +7306,7 @@ let test_crac_receipt_separate_tx_two_cracs () =
   Log.info "%s: %d manager operation(s)" prefix (List.length op_list) ;
   Check.(
     (List.length op_list = 2) int ~error_msg:"Expected 2 operations, got %L") ;
-  (* Verify each operation has correct CRAC structure:
+  (* Verify each operation has correct NAC structure:
      event + <alias originations…> + bridge_alias → tez (%run) +
      tez → tez (%_incrementWitness). `aliases` lists the alias
      KT1s materialized by THIS op's gateway precompile invocation
@@ -7329,10 +7315,10 @@ let test_crac_receipt_separate_tx_two_cracs () =
      materializes both sender alias and source (EOA) alias; tx 2
      only materializes its sender (the EOA alias is now cached). *)
   let check_op ~prefix ~expected_destination ~expected_bridge_alias
-      ~expected_dest ~expected_crac_id ~aliases ~nonce_offset op =
+      ~expected_dest ~expected_nac_id ~aliases ~nonce_offset op =
     let top = JSON.(op |-> "contents" |=> 0) in
     let internals =
-      check_crac_top_level
+      check_nac_top_level
         ~prefix
         ~expected_destination
         ~expected_status:"applied"
@@ -7351,21 +7337,21 @@ let test_crac_receipt_separate_tx_two_cracs () =
     (* Internal operation nonces are block-global (L1 semantics):
        event gets nonce_offset, aliases get nonce_offset+1..+k,
        transfer gets nonce_offset+1+k, post-self-call gets +2+k. *)
-    check_crac_event
+    check_nac_event
       ~prefix
-      ~expected_crac_id
+      ~expected_nac_id
       ~expected_status:"applied"
       (List.nth internals 0) ;
     List.iteri
       (fun i alias_kt1 ->
-        check_crac_internal_alias_origination
+        check_nac_internal_alias_origination
           ~prefix:(sf "%s/alias#%d" prefix i)
           ~expected_nonce:(nonce_offset + 1 + i)
           ~expected_alias_kt1:alias_kt1
           ~expected_status:"applied"
           (List.nth internals (1 + i)))
       aliases ;
-    check_crac_internal_transaction
+    check_nac_internal_transaction
       ~prefix
       ~expected_nonce:(nonce_offset + 1 + n_aliases)
       ~expected_source:expected_bridge_alias
@@ -7373,7 +7359,7 @@ let test_crac_receipt_separate_tx_two_cracs () =
       ~expected_entrypoint:"run"
       ~expected_status:"applied"
       (List.nth internals (1 + n_aliases)) ;
-    check_crac_internal_transaction
+    check_nac_internal_transaction
       ~prefix
       ~expected_nonce:(nonce_offset + 2 + n_aliases)
       ~expected_source:expected_dest
@@ -7389,7 +7375,7 @@ let test_crac_receipt_separate_tx_two_cracs () =
     ~expected_destination:sender_alias
     ~expected_bridge_alias:bridge_1_alias
     ~expected_dest:tez_1_kt1
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~aliases:[bridge_1_alias; sender_alias]
     ~nonce_offset:0
     JSON.(ops |=> 0) ;
@@ -7401,7 +7387,7 @@ let test_crac_receipt_separate_tx_two_cracs () =
     ~expected_destination:sender_alias
     ~expected_bridge_alias:bridge_2_alias
     ~expected_dest:tez_2_kt1
-    ~expected_crac_id:"1-1"
+    ~expected_nac_id:"1-1"
     ~aliases:[bridge_2_alias]
     ~nonce_offset:5
     JSON.(ops |=> 1) ;
@@ -7409,18 +7395,18 @@ let test_crac_receipt_separate_tx_two_cracs () =
 
 (* EVM→TEZ→EVM double crossing — verify receipts on BOTH sides.
  *
- *  The EVM transaction triggers a CRAC into Michelson, which then CRACs
+ *  The EVM transaction triggers a NAC into Michelson, which then NACs
  *  back into EVM.  We verify:
  *   - Tezlink block: one manager op with handler source, event, internals
  *   - EVM block: at least one additional fake transaction (from TEZ→EVM)
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
  *)
-let test_crac_receipt_evm_tez_evm () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM->TEZ->EVM double crossing receipts"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_evm_tez_evm () =
+  register_nac_runner_test
+    ~title:"NAC: EVM->TEZ->EVM double crossing receipts"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-ETE" in
@@ -7456,7 +7442,7 @@ let test_crac_receipt_evm_tez_evm () =
     (List.length op_list = 1) int ~error_msg:"Expected = 1 Michelson op, got %L") ;
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
@@ -7476,28 +7462,28 @@ let test_crac_receipt_evm_tez_evm () =
     (List.length internals = 7)
       int
       ~error_msg:"Expected 7 internal operations, got %L") ;
-  (* ── Internal #0: CRAC event ────────────────────────────────── *)
-  check_crac_event
+  (* ── Internal #0: NAC event ────────────────────────────────── *)
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"applied"
     (List.nth internals 0) ;
   (* ── Internal #1: origination of alias(evm_bridge) ─────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
   (* ── Internal #2: origination of alias(EOA = sender) ───────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
   (* ── Internal #3: alias(evm_bridge) → tez_bridge (%run) ────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:evm_bridge_alias
@@ -7506,7 +7492,7 @@ let test_crac_receipt_evm_tez_evm () =
     ~expected_status:"applied"
     (List.nth internals 3) ;
   (* ── Internal #4: tez_bridge → tez_bridge (%_incrementWitness) (pre) *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_bridge_kt1
@@ -7515,7 +7501,7 @@ let test_crac_receipt_evm_tez_evm () =
     ~expected_status:"applied"
     (List.nth internals 4) ;
   (* ── Internal #5: tez_bridge → GW_M (%call_evm) ─────────────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:5
     ~expected_source:tez_bridge_kt1
@@ -7524,7 +7510,7 @@ let test_crac_receipt_evm_tez_evm () =
     ~expected_status:"applied"
     (List.nth internals 5) ;
   (* ── Internal #6: tez_bridge → tez_bridge (%_incrementWitness) (post) *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:6
     ~expected_source:tez_bridge_kt1
@@ -7535,7 +7521,7 @@ let test_crac_receipt_evm_tez_evm () =
   (* ── EVM side: re-entrant TEZ→EVM leg ─────────────────────── *)
   (* Per RFC principle 6, the re-entrant EVM execution appears as
      internal transactions under the ORIGINAL EVM transaction, not as
-     a separate top-level fake CRAC tx. *)
+     a separate top-level fake NAC tx. *)
   let* _block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
@@ -7545,16 +7531,16 @@ let test_crac_receipt_evm_tez_evm () =
  * This covers RFC Example 7 (Michelson → EVM → Michelson multi-hop).
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_outer_bridge] ~CRAC~> EVM[evm_bridge] ~CRAC~> TEZ[tez_inner]
+ *     |-> TEZ[tez_outer_bridge] ~NAC~> EVM[evm_bridge] ~NAC~> TEZ[tez_inner]
  *
  *  We verify:
- *   - EVM block: fake CRAC transaction whose hash matches CRAC-ID "0-0"
+ *   - EVM block: fake NAC transaction whose hash matches NAC-ID "0-0"
  *   - Tezlink block: manager operation from the second EVM→TEZ leg
  *)
-let test_crac_receipt_tez_evm_tez () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM->TEZ double crossing receipts"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_tez_evm_tez () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM->TEZ double crossing receipts"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-TET" in
@@ -7576,13 +7562,13 @@ let test_crac_receipt_tez_evm_tez () =
   let* block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
-  check_fake_crac_tx_hash ~prefix ~expected_crac_id:"0-0" block ;
+  check_fake_nac_tx_hash ~prefix ~expected_nac_id:"0-0" block ;
   (* ── Michelson runtime side: EVM→TEZ return leg ────────────────────── *)
   (* Origin is TEZ (runtime_id=0), so re-entering TEZ should NOT
-     produce a CRAC event — the event was already emitted on the
+     produce a NAC event — the event was already emitted on the
      first crossing out of the origin runtime. *)
   (* ── Michelson runtime side: TEZ→EVM→TEZ ────────────────────────────── *)
-  (* Per RFC principle 6 (one top-level per runtime per CRAC-ID),
+  (* Per RFC principle 6 (one top-level per runtime per NAC-ID),
      the re-entrant TEZ execution (EVM→TEZ return leg) appears as
      internal operations within the ORIGINAL TEZ transaction, not
      as a separate manager operation.  Verify the Michelson runtime block has
@@ -7595,10 +7581,10 @@ let test_crac_receipt_tez_evm_tez () =
     (List.length op_list) ;
   Check.(
     (List.length op_list = 1) int ~error_msg:"Expected 1 Michelson op, got %L") ;
-  (* The original TEZ transaction is an outgoing CRAC (TEZ→EVM), so the
+  (* The original TEZ transaction is an outgoing NAC (TEZ→EVM), so the
      top-level source is the injected sender, not the handler.  Re-entrant
      EVM→TEZ effects are merged as internal ops per RFC principle 6.
-     No CRAC event is emitted (origin runtime = TEZ). *)
+     No NAC event is emitted (origin runtime = TEZ). *)
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
   let metadata = JSON.(top |-> "metadata") in
   let top_status =
@@ -7610,7 +7596,7 @@ let test_crac_receipt_tez_evm_tez () =
       ~error_msg:"Expected top-level status %R, got %L") ;
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
   Log.info "%s: %d internal op(s)" prefix (List.length internals) ;
-  (* Expected internal ops (no synthetic CRAC event because origin is
+  (* Expected internal ops (no synthetic NAC event because origin is
      TEZ; alias materialization for evm_bridge happens on the
      re-entrant EVM→TEZ leg and is spliced before the re-entrant
      transfer):
@@ -7627,7 +7613,7 @@ let test_crac_receipt_tez_evm_tez () =
     (List.length internals = 9)
       int
       ~error_msg:"Expected 9 internal operations, got %L") ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_source:tez_main_kt1
@@ -7635,7 +7621,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:tez_main_kt1
@@ -7643,7 +7629,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_outer_bridge_kt1
@@ -7651,7 +7637,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:tez_outer_bridge_kt1
@@ -7659,13 +7645,13 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:evm_bridge_alias
@@ -7673,7 +7659,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#6")
     ~expected_nonce:6
     ~expected_source:tez_inner_kt1
@@ -7681,7 +7667,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 6) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#7")
     ~expected_nonce:7
     ~expected_source:tez_outer_bridge_kt1
@@ -7689,7 +7675,7 @@ let test_crac_receipt_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 7) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#8")
     ~expected_nonce:8
     ~expected_source:tez_main_kt1
@@ -7699,26 +7685,26 @@ let test_crac_receipt_tez_evm_tez () =
     (List.nth internals 8) ;
   unit
 
-(* CRAC receipt — direct top-level gateway %call_evm that re-enters Michelson.
+(* NAC receipt — direct top-level gateway %call_evm that re-enters Michelson.
  *
- *  Unlike test_crac_receipt_tez_evm_tez, the top-level manager operation
+ *  Unlike test_nac_receipt_tez_evm_tez, the top-level manager operation
  *  targets the enshrined gateway's %call_evm entrypoint DIRECTLY, with no
  *  intermediate Michelson contract.  The EVM contract it dispatches into
- *  performs a nested EVM->Michelson CRAC back into [tez_inner]:
+ *  performs a nested EVM->Michelson NAC back into [tez_inner]:
  *
- *    manager op --%call_evm--> EVM[evm_bridge] ~CRAC~> TEZ[tez_inner]
+ *    manager op --%call_evm--> EVM[evm_bridge] ~NAC~> TEZ[tez_inner]
  *
  *  The nested EVM->Michelson leg is folded into the gateway op's
- *  internal_operation_results (one top-level op per runtime per CRAC), and
+ *  internal_operation_results (one top-level op per runtime per NAC), and
  *  tez_inner's witness counter is bumped.
  *
  *  This is the shape no other receipt test exercises (all others reach the
  *  gateway through an intermediate Michelson contract, i.e. as an internal
  *  op).  L2-1450. *)
-let test_crac_receipt_tez_gateway_direct_evm_tez () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ direct gateway %call_evm -> EVM -> TEZ receipts"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_tez_gateway_direct_evm_tez () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ direct gateway %call_evm -> EVM -> TEZ receipts"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-GWDIRECT" in
@@ -7730,7 +7716,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
     Rpc.Tezosx.tez_getEthereumTezosAddress evm_bridge_addr sequencer
   in
   (* Top-level manager op = the gateway's %call_evm, targeting
-     evm_bridge.run() which CRACs back into tez_inner. *)
+     evm_bridge.run() which NACs back into tez_inner. *)
   let* () =
     Gateway.call_evm
       ~evm_target:evm_bridge
@@ -7741,7 +7727,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
   (* Durable execution is correct regardless of the receipt bug: the nested
      EVM->Michelson leg bumps tez_inner's witness counter. *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_inner in
-  (* ── EVM side: the TEZ->EVM leg surfaces as one synthetic CRAC tx ── *)
+  (* ── EVM side: the TEZ->EVM leg surfaces as one synthetic NAC tx ── *)
   let* _block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
@@ -7772,7 +7758,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
   Log.info "%s: %d internal op(s)" prefix (List.length internals) ;
   (* The nested EVM->Michelson leg is folded into the gateway op's internals.
-     Origin runtime is TEZ, so no synthetic CRAC event is emitted; the leg
+     Origin runtime is TEZ, so no synthetic NAC event is emitted; the leg
      surfaces as the re-entrant EVM->TEZ sub-sequence:
        #0: origination alias(evm_bridge)            (re-entrant materialization)
        #1: alias(evm_bridge) -> tez_inner (%run)
@@ -7782,13 +7768,13 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
       int
       ~error_msg:
         "Expected 3 internal ops (the nested EVM->Michelson leg), got %L") ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:evm_bridge_alias
@@ -7796,7 +7782,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_inner_kt1
@@ -7806,18 +7792,18 @@ let test_crac_receipt_tez_gateway_direct_evm_tez () =
     (List.nth internals 2) ;
   unit
 
-(* CRAC receipt — direct top-level gateway %call_evm whose nested Michelson
+(* NAC receipt — direct top-level gateway %call_evm whose nested Michelson
  *  leg REVERTS.  Negative-path counterpart of
- *  test_crac_receipt_tez_gateway_direct_evm_tez.
+ *  test_nac_receipt_tez_gateway_direct_evm_tez.
  *
- *    manager op --%call_evm--> EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter] (revert)
+ *    manager op --%call_evm--> EVM[evm_bridge] ~NAC~> TEZ[tez_reverter] (revert)
  *
  *  The failed nested leg is folded into the gateway op's internals with
  *  failed / backtracked statuses, and the top-level op fails.  L2-1450. *)
-let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ direct gateway %call_evm -> EVM -> TEZ revert receipts"
-    ~tags:["crac_receipt"; "revert"]
+let test_nac_receipt_tez_gateway_direct_evm_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ direct gateway %call_evm -> EVM -> TEZ revert receipts"
+    ~tags:["nac_receipt"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-GWDIRECT-REV" in
@@ -7829,7 +7815,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
     Rpc.Tezosx.tez_getEthereumTezosAddress evm_bridge_addr sequencer
   in
   (* Top-level manager op = the gateway's %call_evm targeting
-     evm_bridge.run(), whose nested CRAC into tez_reverter reverts. *)
+     evm_bridge.run(), whose nested NAC into tez_reverter reverts. *)
   let* () =
     Gateway.call_evm
       ~evm_target:evm_bridge
@@ -7856,7 +7842,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
   Log.info "%s: %d internal op(s)" prefix (List.length internals) ;
   (* The failed nested EVM->Michelson leg is folded into the gateway op's
-     internals.  Origin runtime is TEZ, so no synthetic CRAC event is
+     internals.  Origin runtime is TEZ, so no synthetic NAC event is
      emitted; the leg surfaces as the re-entrant EVM->TEZ sub-sequence:
        #0: origination alias(evm_bridge)            -- backtracked
        #1: alias(evm_bridge) -> tez_reverter (%run) -- failed
@@ -7871,13 +7857,13 @@ let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
     (List.length internals = 3)
       int
       ~error_msg:"Expected 3 internal ops for the failed nested leg, got %L") ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"backtracked"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:evm_bridge_alias
@@ -7885,7 +7871,7 @@ let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
     ~expected_entrypoint:"run"
     ~expected_status:"failed"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_reverter_kt1
@@ -7895,26 +7881,26 @@ let test_crac_receipt_tez_gateway_direct_evm_tez_revert () =
     (List.nth internals 2) ;
   unit
 
-(* EVM→TEZ→EVM→TEZ triple crossing — nested CRAC that re-enters TEZ.
- * Mirrors test_crac_receipt_tez_evm_tez but starts from EVM, exercising
- * a nested CRAC within the same runtime (TEZ appears twice).
+(* EVM→TEZ→EVM→TEZ triple crossing — nested NAC that re-enters TEZ.
+ * Mirrors test_nac_receipt_tez_evm_tez but starts from EVM, exercising
+ * a nested NAC within the same runtime (TEZ appears twice).
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_bridge] ~CRAC~>
- *         EVM[evm_bridge_2] ~CRAC~> TEZ[tez_inner]
+ *     |-> EVM[evm_bridge_1] ~NAC~> TEZ[tez_bridge] ~NAC~>
+ *         EVM[evm_bridge_2] ~NAC~> TEZ[tez_inner]
  *
  *  We verify:
  *   - Michelson runtime block: 1 manager op with 1 content item,
  *     handler source, KT1 alias destination, synthetic fields = 0,
- *     internal transaction(s) all "applied", CRAC event with
- *     tag "crac" and CRAC-ID "1-0", event status "applied"
+ *     internal transaction(s) all "applied", NAC event with
+ *     tag "nac" and NAC-ID "1-0", event status "applied"
  *   - EVM block: 1 transaction (original tx; re-entrant TEZ→EVM leg
  *     is internal per RFC principle 6)
  *)
-let test_crac_receipt_evm_tez_evm_tez () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM->TEZ->EVM->TEZ triple crossing receipts"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_evm_tez_evm_tez () =
+  register_nac_runner_test
+    ~title:"NAC: EVM->TEZ->EVM->TEZ triple crossing receipts"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-ETET" in
@@ -7958,7 +7944,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
   Check.((List.length contents = 1) int ~error_msg:"Expected 1 content, got %L") ;
   let top = JSON.(first_op |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
@@ -7969,7 +7955,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
      re-entrant inner EVM→TEZ (inside the %call_evm leg) adds one
      more alias (evm_bridge_2; EOA is cached). All three appear in
      execution order:
-     #0: event (CRAC-ID "1-0")
+     #0: event (NAC-ID "1-0")
      #1: origination alias(evm_bridge_1)
      #2: origination alias(EOA = sender)
      #3: alias(evm_bridge_1) → tez_bridge (%run)
@@ -7984,24 +7970,24 @@ let test_crac_receipt_evm_tez_evm_tez () =
     (List.length internals = 10)
       int
       ~error_msg:"Expected 10 internal operations, got %L") ;
-  check_crac_event
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_alias_kt1:evm_bridge_1_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:evm_bridge_1_alias
@@ -8009,7 +7995,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_source:tez_bridge_kt1
@@ -8017,7 +8003,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:tez_bridge_kt1
@@ -8025,13 +8011,13 @@ let test_crac_receipt_evm_tez_evm_tez () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#6")
     ~expected_nonce:6
     ~expected_alias_kt1:evm_bridge_2_alias
     ~expected_status:"applied"
     (List.nth internals 6) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#7")
     ~expected_nonce:7
     ~expected_source:evm_bridge_2_alias
@@ -8039,7 +8025,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 7) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#8")
     ~expected_nonce:8
     ~expected_source:tez_inner_kt1
@@ -8047,7 +8033,7 @@ let test_crac_receipt_evm_tez_evm_tez () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 8) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#9")
     ~expected_nonce:9
     ~expected_source:tez_bridge_kt1
@@ -8062,19 +8048,19 @@ let test_crac_receipt_evm_tez_evm_tez () =
   in
   unit
 
-(* CRAC revert receipt — RFC Example 4.
+(* NAC revert receipt — RFC Example 4.
  *
  *  When the TEZ callee reverts, the Michelson block should still contain
  *  a manager operation with status "failed" and internal operations
- *  (including the CRAC event as first internal op).
+ *  (including the NAC event as first internal op).
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter] → REVERT
+ *     |-> EVM[evm_bridge] ~NAC~> TEZ[tez_reverter] → REVERT
  *)
-let test_crac_receipt_evm_to_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM->TEZ revert produces failed receipt"
-    ~tags:["crac_receipt"; "revert"]
+let test_nac_receipt_evm_to_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: EVM->TEZ revert produces failed receipt"
+    ~tags:["nac_receipt"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-REV" in
@@ -8104,17 +8090,17 @@ let test_crac_receipt_evm_to_tez_revert () =
   let contents = JSON.(first_op |-> "contents" |> as_list) in
   Check.((List.length contents = 1) int ~error_msg:"Expected 1 content, got %L") ;
   let top = JSON.(first_op |-> "contents" |=> 0) in
-  (* RFC §"Incoming CRAC with backtracking": failed CRAC should carry
+  (* RFC §"Incoming NAC with backtracking": failed NAC should carry
      internal operations with backtracked / failed / skipped statuses
      so indexers can see what was attempted before the failure. *)
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"failed"
       top
   in
-  (* 5 internal ops: CRAC event + alias materializations
+  (* 5 internal ops: NAC event + alias materializations
      (sender + source) + alias→reverter call + reverter's
      internal _revert call. The aliases were materialized
      successfully in storage BEFORE the body failed; their receipt
@@ -8124,30 +8110,30 @@ let test_crac_receipt_evm_to_tez_revert () =
     (List.length internals = 5)
       int
       ~error_msg:"Expected 5 internal operations, got %L") ;
-  (* ── Internal #0: CRAC event (always emitted, even on failure;
+  (* ── Internal #0: NAC event (always emitted, even on failure;
      status is "backtracked" because the downstream transfer
      failed — matching real Tezos protocol backtracking semantics) ── *)
-  check_crac_event
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"backtracked"
     (List.nth internals 0) ;
   (* ── Internal #1: origination of alias(evm_bridge) ─────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
   (* ── Internal #2: origination of alias(EOA = sender) ───────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
   (* ── Internal #3: alias(E_bridge) → tez_reverter (%run) — failed *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:evm_bridge_alias
@@ -8157,7 +8143,7 @@ let test_crac_receipt_evm_to_tez_revert () =
     (List.nth internals 3) ;
   (* ── Internal #4: tez_reverter → tez_reverter (%_revert) — failed
      The reverter contract's internal call that triggers the failure. *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_reverter_kt1
@@ -8167,19 +8153,19 @@ let test_crac_receipt_evm_to_tez_revert () =
     (List.nth internals 4) ;
   unit
 
-(* Two failing EVM->TEZ CRACs from the SAME EVM transaction, each caught
+(* Two failing EVM->TEZ NACs from the SAME EVM transaction, each caught
  * by the EVM caller's try/catch.  Per RFC principle 6 (one top-level per
- * runtime per CRAC-ID), the Michelson runtime block must merge both
+ * runtime per NAC-ID), the Michelson runtime block must merge both
  * failures into a SINGLE manager operation.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[bridge_1] ~CRAC~> TEZ[tez_reverter_1] -> REVERT
- *     |-> (Catch) EVM[bridge_2] ~CRAC~> TEZ[tez_reverter_2] -> REVERT
+ *     |-> (Catch) EVM[bridge_1] ~NAC~> TEZ[tez_reverter_1] -> REVERT
+ *     |-> (Catch) EVM[bridge_2] ~NAC~> TEZ[tez_reverter_2] -> REVERT
  *)
-let test_crac_receipt_two_failed_independent () =
-  register_crac_runner_test
-    ~title:"CRAC: two EVM->TEZ failures from same tx produce one Michelson op"
-    ~tags:["crac_receipt"; "revert"]
+let test_nac_receipt_two_failed_independent () =
+  register_nac_runner_test
+    ~title:"NAC: two EVM->TEZ failures from same tx produce one Michelson op"
+    ~tags:["nac_receipt"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-2FAIL" in
@@ -8223,16 +8209,16 @@ let test_crac_receipt_two_failed_independent () =
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
   Log.info "%s: %d manager operation(s)" prefix (List.length op_list) ;
-  (* RFC principle 6: a single CRAC-ID per top-level EVM tx → a single
+  (* RFC principle 6: a single NAC-ID per top-level EVM tx → a single
      top-level Michelson operation, even when sub-calls fail. *)
   Check.(
     (List.length op_list = 1)
       int
       ~error_msg:
-        "Expected 1 Michelson operation (RFC merging of failed CRACs), got %L") ;
+        "Expected 1 Michelson operation (RFC merging of failed NACs), got %L") ;
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"failed"
@@ -8240,36 +8226,36 @@ let test_crac_receipt_two_failed_independent () =
   in
   Log.info "%s: %d internal op(s)" prefix (List.length internals) ;
   (* 9 internal ops: event + (alias materializations + run failed +
-     _revert failed) for each bridge. Both CRACs fail and revert, so the
-     alias(EOA = sender) materialized inside CRAC #1 is rolled back along
-     with the rest of CRAC #1's world-state changes; CRAC #2 therefore
+     _revert failed) for each bridge. Both NACs fail and revert, so the
+     alias(EOA = sender) materialized inside NAC #1 is rolled back along
+     with the rest of NAC #1's world-state changes; NAC #2 therefore
      re-materializes alias(bridge_2) AND alias(EOA = sender). *)
   Check.(
     (List.length internals = 9)
       int
       ~error_msg:"Expected 9 internal operations, got %L") ;
-  (* ── Internal #0: CRAC event — single event for the merged top-level. *)
-  check_crac_event
+  (* ── Internal #0: NAC event — single event for the merged top-level. *)
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"backtracked"
     (List.nth internals 0) ;
   (* ── Internal #1: origination alias(bridge_1) ────────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:bridge_1_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
   (* ── Internal #2: origination alias(EOA = sender) ────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
   (* ── Internal #3: alias(bridge_1) → tez_reverter_1 (%run) — failed *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:bridge_1_alias
@@ -8278,7 +8264,7 @@ let test_crac_receipt_two_failed_independent () =
     ~expected_status:"failed"
     (List.nth internals 3) ;
   (* ── Internal #4: tez_reverter_1 → tez_reverter_1 (%_revert) — failed *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_reverter_1_kt1
@@ -8287,23 +8273,23 @@ let test_crac_receipt_two_failed_independent () =
     ~expected_status:"failed"
     (List.nth internals 4) ;
   (* ── Internal #5: origination alias(bridge_2) ────────────── *)
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:5
     ~expected_alias_kt1:bridge_2_alias
     ~expected_status:"applied"
     (List.nth internals 5) ;
   (* ── Internal #6: origination alias(EOA = sender), re-materialized ──
-     CRAC #1 reverted, dropping its alias(sender) materialization, so
-     CRAC #2 creates it again. *)
-  check_crac_internal_alias_origination
+     NAC #1 reverted, dropping its alias(sender) materialization, so
+     NAC #2 creates it again. *)
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:6
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 6) ;
   (* ── Internal #7: alias(bridge_2) → tez_reverter_2 (%run) — failed *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:7
     ~expected_source:bridge_2_alias
@@ -8312,7 +8298,7 @@ let test_crac_receipt_two_failed_independent () =
     ~expected_status:"failed"
     (List.nth internals 7) ;
   (* ── Internal #8: tez_reverter_2 → tez_reverter_2 (%_revert) — failed *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:8
     ~expected_source:tez_reverter_2_kt1
@@ -8322,44 +8308,44 @@ let test_crac_receipt_two_failed_independent () =
     (List.nth internals 8) ;
   unit
 
-(* Interleaved successful + failed CRACs from the SAME EVM tx, with the
+(* Interleaved successful + failed NACs from the SAME EVM tx, with the
  * pattern S, F, S, F, S, F, S, F (4 successes and 4 failures alternating).
  *
- * Without the execution-order fix, `drain_pending_crac_receipts`
+ * Without the execution-order fix, `drain_pending_nac_receipts`
  * concatenated `failed ++ pending`, so merged internals came out in
  * bucket order (all failures first, then successes) rather than the
  * order they actually ran in — and `renumber_nonces` then assigned
  * block-global nonces to those internals in that wrong order.  Also,
- * when the first-executed receipt was a failed CRAC the top-level
- * `ContentResult` inherited `Failed` even though later CRACs succeeded,
+ * when the first-executed receipt was a failed NAC the top-level
+ * `ContentResult` inherited `Failed` even though later NACs succeeded,
  * producing the L1-invalid "Applied internals under Failed parent"
  * combination.
  *
  *    EVM[evm_main]
- *     |->         EVM[bridge_ok]   ~CRAC~> TEZ[tez_ok]        -> OK
- *     |-> (Catch) EVM[bridge_fail] ~CRAC~> TEZ[tez_reverter]  -> REVERT
- *     |->         EVM[bridge_ok]   ~CRAC~> TEZ[tez_ok]        -> OK
- *     |-> (Catch) EVM[bridge_fail] ~CRAC~> TEZ[tez_reverter]  -> REVERT
+ *     |->         EVM[bridge_ok]   ~NAC~> TEZ[tez_ok]        -> OK
+ *     |-> (Catch) EVM[bridge_fail] ~NAC~> TEZ[tez_reverter]  -> REVERT
+ *     |->         EVM[bridge_ok]   ~NAC~> TEZ[tez_ok]        -> OK
+ *     |-> (Catch) EVM[bridge_fail] ~NAC~> TEZ[tez_reverter]  -> REVERT
  *     ... (4 repetitions of the OK / FAIL pair)
  *
  * Expected merged receipt:
  *  - Single top-level Michelson op (RFC principle 6), destination =
  *    alias(sender).
- *  - Top-level status = `applied` (forced because at least one CRAC
+ *  - Top-level status = `applied` (forced because at least one NAC
  *    succeeded; without the fix it would be `failed` whenever the first
- *    CRAC was the failing one).
- *  - 17 internals: 1 CRAC event + 4×(ok run, _incrementWitness)
+ *    NAC was the failing one).
+ *  - 17 internals: 1 NAC event + 4×(ok run, _incrementWitness)
  *    + 4×(fail run, _revert), in execution order.  The event is
  *    `applied` because the first-executed receipt in the sort is a
  *    success.  Applied/failed statuses alternate in pairs of two,
- *    matching the per-CRAC outcome.
+ *    matching the per-NAC outcome.
  *)
-let test_crac_receipt_interleaved_failed_pending () =
-  register_crac_runner_test
+let test_nac_receipt_interleaved_failed_pending () =
+  register_nac_runner_test
     ~title:
-      "CRAC: SFSFSFSF interleaved CRACs merge in execution order with applied \
+      "NAC: SFSFSFSF interleaved NACs merge in execution order with applied \
        top-level"
-    ~tags:["crac_receipt"; "revert"]
+    ~tags:["nac_receipt"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-SFSF" in
@@ -8388,7 +8374,7 @@ let test_crac_receipt_interleaved_failed_pending () =
     Rpc.Tezosx.tez_getEthereumTezosAddress bridge_fail_addr sequencer
   in
   let* _ = EvmRunner.call_run evm_main in
-  (* 4 catches absorbed the failing CRACs; the 4 successful CRACs went
+  (* 4 catches absorbed the failing NACs; the 4 successful NACs went
      through.  The EVM counter increments once per callee + once after
      the loop = 2*n_pairs + 1 = 9. *)
   let* () =
@@ -8402,18 +8388,18 @@ let test_crac_receipt_interleaved_failed_pending () =
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
   Log.info "%s: %d manager operation(s)" prefix (List.length op_list) ;
-  (* RFC principle 6: a single CRAC-ID per top-level EVM tx → a single
-     top-level Michelson operation, regardless of per-CRAC outcomes. *)
+  (* RFC principle 6: a single NAC-ID per top-level EVM tx → a single
+     top-level Michelson operation, regardless of per-NAC outcomes. *)
   Check.(
     (List.length op_list = 1)
       int
       ~error_msg:"Expected 1 merged Michelson operation, got %L") ;
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
-  (* Post-fix: any successful CRAC in the merge forces the top-level to
+  (* Post-fix: any successful NAC in the merge forces the top-level to
      `applied` (otherwise we'd have `applied` internals under a `failed`
      parent, which L1 forbids). *)
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
@@ -8423,7 +8409,7 @@ let test_crac_receipt_interleaved_failed_pending () =
   (* 1 event + alias originations + 4*n_pairs transactional internals.
      Alias originations: bridge_ok + sender are materialized once in the
      first S and persist (S succeeds). bridge_fail is re-materialized in
-     every F: each failing CRAC reverts its world-state changes, dropping
+     every F: each failing NAC reverts its world-state changes, dropping
      the bridge_fail alias it just created, so the next F creates it
      again. Hence 2 + n_pairs alias originations. *)
   let n_alias_internals = 2 + n_pairs in
@@ -8434,7 +8420,7 @@ let test_crac_receipt_interleaved_failed_pending () =
       ~error_msg:
         (sf "Expected %d internal operations, got %%L" expected_internals)) ;
   (* Order matters here: this test exists to catch the
-     `drain_pending_crac_receipts` bug where failed CRACs were
+     `drain_pending_nac_receipts` bug where failed NACs were
      emitted before pending ones rather than in execution order.
      The key includes [originated_contracts] (for originations) and
      [destination] (for transactions) so positions are
@@ -8514,17 +8500,17 @@ let test_crac_receipt_interleaved_failed_pending () =
            prefix)) ;
   unit
 
-(* CRAC at tx_index > 0: inject a dummy ETH transfer into the mempool
- * before the CRAC tx, so both land in the same block and the CRAC tx
- * gets tx_index = 1 → CRAC-ID = "1-1".
+(* NAC at tx_index > 0: inject a dummy ETH transfer into the mempool
+ * before the NAC tx, so both land in the same block and the NAC tx
+ * gets tx_index = 1 → NAC-ID = "1-1".
  *
  *   [dummy ETH transfer]  (tx_index 0)
- *   EVM[evm_runner] |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]  (tx_index 1)
+ *   EVM[evm_runner] |-> EVM[evm_bridge] ~NAC~> TEZ[tez_runner]  (tx_index 1)
  *)
-let test_crac_receipt_evm_not_first_tx () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM->TEZ CRAC-ID reflects tx_index > 0"
-    ~tags:["crac_receipt"; "crac_id"]
+let test_nac_receipt_evm_not_first_tx () =
+  register_nac_runner_test
+    ~title:"NAC: EVM->TEZ NAC-ID reflects tx_index > 0"
+    ~tags:["nac_receipt"; "nac_id"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-IDX" in
@@ -8557,18 +8543,18 @@ let test_crac_receipt_evm_not_first_tx () =
       ()
   in
   let*@ _dummy_hash = Rpc.send_raw_transaction ~raw_tx:raw_dummy sequencer in
-  (* Now call_run which sends the CRAC tx and produces a block.
-     Both the dummy and CRAC tx land in the same block. *)
+  (* Now call_run which sends the NAC tx and produces a block.
+     Both the dummy and NAC tx land in the same block. *)
   let* _ = EvmRunner.call_run evm_runner in
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_runner in
-  (* Verify the CRAC-ID has tx_index > 0 *)
+  (* Verify the NAC-ID has tx_index > 0 *)
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
   Check.(
     (List.length op_list = 1) int ~error_msg:"Expected 1 Michelson op, got %L") ;
   let top = JSON.(ops |=> 0 |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
@@ -8581,24 +8567,24 @@ let test_crac_receipt_evm_not_first_tx () =
     (List.length internals = 5)
       int
       ~error_msg:"Expected 5 internal operations, got %L") ;
-  check_crac_event
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-1"
+    ~expected_nac_id:"1-1"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:1
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:3
     ~expected_source:evm_bridge_alias
@@ -8606,7 +8592,7 @@ let test_crac_receipt_evm_not_first_tx () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix
     ~expected_nonce:4
     ~expected_source:tez_runner_kt1
@@ -8616,24 +8602,24 @@ let test_crac_receipt_evm_not_first_tx () =
     (List.nth internals 4) ;
   unit
 
-(* TEZ→EVM CRAC at tx_index > 0: inject a dummy Michelson transfer and
- * the CRAC call into the same block via the Tezlink RPC, so the
- * dummy occupies Michelson tx_index 0 and the CRAC gets tx_index 1 →
- * CRAC-ID = "0-1".
+(* TEZ→EVM NAC at tx_index > 0: inject a dummy Michelson transfer and
+ * the NAC call into the same block via the Tezlink RPC, so the
+ * dummy occupies Michelson tx_index 0 and the NAC gets tx_index 1 →
+ * NAC-ID = "0-1".
  *
  * The kernel computes the fake EVM transaction hash as:
- *   keccak256("CRAC-TX" || block_number_be256 || crac_id_string)
- * Since there is no "crac" event on the Michelson runtime side for TEZ-originated
- * CRACs (origin_runtime = 0), we verify the CRAC-ID by matching the
+ *   keccak256("NAC-TX" || block_number_be256 || nac_id_string)
+ * Since there is no "nac" event on the Michelson runtime side for TEZ-originated
+ * NACs (origin_runtime = 0), we verify the NAC-ID by matching the
  * fake transaction hash in the EVM block.
  *
  *   TEZ[dummy transfer]   (Michelson tx_index 0)
- *   TEZ[tez_runner] |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]  (Michelson tx_index 1)
+ *   TEZ[tez_runner] |-> TEZ[tez_bridge] ~NAC~> EVM[evm_runner]  (Michelson tx_index 1)
  *)
-let test_crac_receipt_tez_not_first_tx () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM CRAC-ID reflects tx_index > 0"
-    ~tags:["crac_receipt"; "crac_id"]
+let test_nac_receipt_tez_not_first_tx () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM NAC-ID reflects tx_index > 0"
+    ~tags:["nac_receipt"; "nac_id"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-TIDX" in
@@ -8649,7 +8635,7 @@ let test_crac_receipt_tez_not_first_tx () =
   in
   let* client_tezlink = Client.init ~endpoint:tezlink_endpoint () in
   (* Inject a dummy Michelson transfer into the mempool (no block produced).
-     Per the RFC, CRAC-ID tx_index is per-runtime, so this dummy
+     Per the RFC, NAC-ID tx_index is per-runtime, so this dummy
      Michelson tx occupies tx_index 0 in the Michelson block. *)
   let* dummy_op =
     Operation.Manager.(
@@ -8666,10 +8652,10 @@ let test_crac_receipt_tez_not_first_tx () =
       client
   in
   let* _dummy_hash = Operation.inject ~dont_wait:true dummy_op client_tezlink in
-  (* Inject the CRAC call into the mempool (no block produced yet). *)
+  (* Inject the NAC call into the mempool (no block produced yet). *)
   let (`Tez_runner (_, dest)) = tez_runner in
   let* arg = Client.convert_data_to_json ~data:"Unit" client in
-  let* crac_op =
+  let* nac_op =
     Operation.Manager.(
       operation
         [
@@ -8683,35 +8669,34 @@ let test_crac_receipt_tez_not_first_tx () =
         ])
       client
   in
-  let* _crac_hash = Operation.inject ~dont_wait:true crac_op client_tezlink in
+  let* _nac_hash = Operation.inject ~dont_wait:true nac_op client_tezlink in
   (* Produce one block containing both Michelson transactions. *)
   let*@ _block_number = Rpc.produce_block sequencer in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
-  (* Verify the fake CRAC tx hash matches CRAC-ID "0-1". *)
+  (* Verify the fake NAC tx hash matches NAC-ID "0-1". *)
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
-  check_fake_crac_tx_hash ~prefix ~expected_crac_id:"0-1" block ;
+  check_fake_nac_tx_hash ~prefix ~expected_nac_id:"0-1" block ;
   unit
 
 (* Mixed block: one EVM tx (tx_index 0) followed by one TezosDelayed
- * that CRACs into EVM (tx_index 1 globally, but michelson_index 0).
+ * that NACs into EVM (tx_index 1 globally, but michelson_index 0).
  *
- * Verifies that the CRAC-ID for the Tezos-originated CRAC uses the
+ * Verifies that the NAC-ID for the Tezos-originated NAC uses the
  * per-runtime Michelson index (0), not the global EVM index (1).
  *
  *   EVM[dummy self-transfer]   (EVM tx_index 0)
- *   TEZ[tez_runner] |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
- *       (Michelson tx_index 0 → CRAC-ID "0-0")
+ *   TEZ[tez_runner] |-> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
+ *       (Michelson tx_index 0 → NAC-ID "0-0")
  *)
-let test_crac_receipt_evm_then_tez_same_block () =
-  register_crac_runner_test
+let test_nac_receipt_evm_then_tez_same_block () =
+  register_nac_runner_test
     ~title:
-      "CRAC: EVM tx before TEZ->EVM in same block — CRAC-ID uses \
-       michelson_index"
-    ~tags:["crac_receipt"; "crac_id"]
+      "NAC: EVM tx before TEZ->EVM in same block — NAC-ID uses michelson_index"
+    ~tags:["nac_receipt"; "nac_id"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-MIX" in
-  (* Deploy TEZ→EVM CRAC chain *)
+  (* Deploy TEZ→EVM NAC chain *)
   let* evm_inner = EvmMultiRunCaller.deploy_and_init () in
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_inner in
   let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
@@ -8731,7 +8716,7 @@ let test_crac_receipt_evm_then_tez_same_block () =
       ()
   in
   let*@ _dummy_hash = Rpc.send_raw_transaction ~raw_tx:raw_dummy sequencer in
-  (* Step 2: Inject the TEZ→EVM CRAC call via the Tezlink RPC
+  (* Step 2: Inject the TEZ→EVM NAC call via the Tezlink RPC
      (no block produced yet). *)
   let tezlink_endpoint =
     Client.(
@@ -8742,7 +8727,7 @@ let test_crac_receipt_evm_then_tez_same_block () =
   let* client_tezlink = Client.init ~endpoint:tezlink_endpoint () in
   let (`Tez_runner (_, tez_runner_dest)) = tez_runner in
   let* arg = Client.convert_data_to_json ~data:"Unit" client in
-  let* crac_op =
+  let* nac_op =
     Operation.Manager.(
       operation
         [
@@ -8756,35 +8741,35 @@ let test_crac_receipt_evm_then_tez_same_block () =
         ])
       client
   in
-  let* _crac_hash = Operation.inject ~dont_wait:true crac_op client_tezlink in
+  let* _nac_hash = Operation.inject ~dont_wait:true nac_op client_tezlink in
   (* Step 3: Produce one block containing both transactions. *)
   let*@ _block_number = Rpc.produce_block sequencer in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_inner in
-  (* Step 4: Verify the fake CRAC tx hash matches CRAC-ID "0-0".
+  (* Step 4: Verify the fake NAC tx hash matches NAC-ID "0-0".
      The Tezos operation is the FIRST (and only) Michelson operation
-     in the block, so michelson_index = 0 → CRAC-ID "0-0".
+     in the block, so michelson_index = 0 → NAC-ID "0-0".
      The global EVM index of this transaction is 1 (after the dummy
-     EVM tx at index 0), but the CRAC-ID must use the per-runtime index.
-     The block contains 2 transactions: the dummy EVM tx and the fake CRAC tx. *)
+     EVM tx at index 0), but the NAC-ID must use the per-runtime index.
+     The block contains 2 transactions: the dummy EVM tx and the fake NAC tx. *)
   let* block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:2 sequencer
   in
-  check_fake_crac_tx_hash ~prefix ~expected_crac_id:"0-0" block ;
+  check_fake_nac_tx_hash ~prefix ~expected_nac_id:"0-0" block ;
   unit
 
 (* RFC Example 1: Michelson → EVM (simple success).
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_inner]
  *
- *  Michelson block: standard transaction from M_0 to the gateway. No CRAC event
+ *  Michelson block: standard transaction from M_0 to the gateway. No NAC event
  *  (Michelson is the originating runtime).
- *  EVM block: fake CRAC transaction from Handler_E with CRAC event log "0-0".
+ *  EVM block: fake NAC transaction from Handler_E with NAC event log "0-0".
  *)
-let test_crac_receipt_tez_to_evm () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM receipt matches RFC structure"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_tez_to_evm () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM receipt matches RFC structure"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-T2E" in
@@ -8796,7 +8781,7 @@ let test_crac_receipt_tez_to_evm () =
   let* () = TezRunner.call_run tez_main in
   let* () = TezMultiRunCaller.check_storage ~expected_counter:2 tez_main in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_inner in
-  (* ── Michelson runtime side: no CRAC event (originating) ──────── *)
+  (* ── Michelson runtime side: no NAC event (originating) ──────── *)
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
   Log.info
@@ -8815,7 +8800,7 @@ let test_crac_receipt_tez_to_evm () =
       string
       ~error_msg:"Expected top-level status %R, got %L") ;
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
-  (* Outgoing CRAC from TEZ: no CRAC event in the originating runtime.
+  (* Outgoing NAC from TEZ: no NAC event in the originating runtime.
      Expected internal ops (all transactions):
      #0: tez_main → tez_main (%_incrementWitness)
      #1: tez_main → tez_bridge (%run)
@@ -8828,7 +8813,7 @@ let test_crac_receipt_tez_to_evm () =
     (List.length internals = 6)
       int
       ~error_msg:"Expected 6 internal operations, got %L") ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_source:tez_main_kt1
@@ -8836,7 +8821,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:tez_main_kt1
@@ -8844,7 +8829,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_bridge_kt1
@@ -8852,7 +8837,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:tez_bridge_kt1
@@ -8860,7 +8845,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_source:tez_bridge_kt1
@@ -8868,7 +8853,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:tez_main_kt1
@@ -8876,7 +8861,7 @@ let test_crac_receipt_tez_to_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  (* ── EVM side: fake CRAC transaction with event ─────────────── *)
+  (* ── EVM side: fake NAC transaction with event ─────────────── *)
   let* _block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
@@ -8885,17 +8870,17 @@ let test_crac_receipt_tez_to_evm () =
 (* RFC Example 9: M→E→M→E triple crossing.
  *
  *    TEZ[tez_main]
- *     |-> TEZ[tez_outer_bridge] ~CRAC~> EVM[evm_bridge] ~CRAC~>
- *         TEZ[tez_inner_bridge] ~CRAC~> EVM[evm_inner]
+ *     |-> TEZ[tez_outer_bridge] ~NAC~> EVM[evm_bridge] ~NAC~>
+ *         TEZ[tez_inner_bridge] ~NAC~> EVM[evm_inner]
  *
- *  Michelson block: no CRAC event (originating runtime). Internal ops include
+ *  Michelson block: no NAC event (originating runtime). Internal ops include
  *  re-entrant alias(E_1) → tez_inner_bridge and tez_inner_bridge → GW_M.
- *  EVM block: 1 fake CRAC tx with CRAC-ID "0-0".
+ *  EVM block: 1 fake NAC tx with NAC-ID "0-0".
  *)
-let test_crac_receipt_tez_evm_tez_evm () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ->EVM->TEZ->EVM triple crossing receipts"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_tez_evm_tez_evm () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ->EVM->TEZ->EVM triple crossing receipts"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-TETE" in
@@ -8921,7 +8906,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
   (* Verify execution reached both ends *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:2 tez_main in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_inner in
-  (* ── Michelson runtime side: no CRAC event (originating) ──── *)
+  (* ── Michelson runtime side: no NAC event (originating) ──── *)
   Log.debug ~prefix "Verify Michelson runtime receipt" ;
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
@@ -8941,7 +8926,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
       string
       ~error_msg:"Expected top-level status %R, got %L") ;
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
-  (* No CRAC event in the originating runtime. 11 internal
+  (* No NAC event in the originating runtime. 11 internal
      transactions (the re-entrant EVM→TEZ leg materializes
      alias(evm_bridge) on the Tezos side; the trailing EVM→TEZ
      leg's source/sender resolution does not need a new alias):
@@ -8961,7 +8946,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     (List.length internals = 11)
       int
       ~error_msg:"Expected 11 internal operations, got %L") ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_source:tez_main_kt1
@@ -8969,7 +8954,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:tez_main_kt1
@@ -8977,7 +8962,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_outer_bridge_kt1
@@ -8985,7 +8970,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:tez_outer_bridge_kt1
@@ -8993,13 +8978,13 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:evm_bridge_alias
@@ -9007,7 +8992,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#6")
     ~expected_nonce:6
     ~expected_source:tez_inner_bridge_kt1
@@ -9015,7 +9000,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 6) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#7")
     ~expected_nonce:7
     ~expected_source:tez_inner_bridge_kt1
@@ -9023,7 +9008,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 7) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#8")
     ~expected_nonce:8
     ~expected_source:tez_inner_bridge_kt1
@@ -9031,7 +9016,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 8) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#9")
     ~expected_nonce:9
     ~expected_source:tez_outer_bridge_kt1
@@ -9039,7 +9024,7 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 9) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#10")
     ~expected_nonce:10
     ~expected_source:tez_main_kt1
@@ -9047,29 +9032,29 @@ let test_crac_receipt_tez_evm_tez_evm () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 10) ;
-  (* ── EVM side: fake CRAC transaction ───────────────────────── *)
-  (* 1 fake CRAC tx; re-entrant legs are internal per RFC principle 6 *)
+  (* ── EVM side: fake NAC transaction ───────────────────────── *)
+  (* 1 fake NAC tx; re-entrant legs are internal per RFC principle 6 *)
   let* block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
-  check_fake_crac_tx_hash ~prefix ~expected_crac_id:"0-0" block ;
+  check_fake_nac_tx_hash ~prefix ~expected_nac_id:"0-0" block ;
   unit
 
-(* 5-crossing chain receipt — EVM-originated CRAC chain with 5 hops.
+(* 5-crossing chain receipt — EVM-originated NAC chain with 5 hops.
  *
- *    EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~>
- *    TEZ[tez_d] ~CRAC~> EVM[evm_e] ~CRAC~> TEZ[tez_leaf]
+ *    EVM[evm_a] ~NAC~> TEZ[tez_b] ~NAC~> EVM[evm_c] ~NAC~>
+ *    TEZ[tez_d] ~NAC~> EVM[evm_e] ~NAC~> TEZ[tez_leaf]
  *
  *  Per the RFC, Michelson block: 1 manager op with handler source,
- *  destination = alias(sender), CRAC event with CRAC-ID "1-0", and
+ *  destination = alias(sender), NAC event with NAC-ID "1-0", and
  *  all TEZ execution flattened as internal ops (re-entrant legs included).
  *  EVM block: 1 transaction (all re-entrant EVM legs are internal
  *  per RFC principle 6).
  *)
-let test_crac_receipt_evm_5_crossing_chain () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM 5-crossing chain receipt"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_evm_5_crossing_chain () =
+  register_nac_runner_test
+    ~title:"NAC: EVM 5-crossing chain receipt"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-5CHAIN" in
@@ -9118,30 +9103,30 @@ let test_crac_receipt_evm_5_crossing_chain () =
   Check.((List.length contents = 1) int ~error_msg:"Expected 1 content, got %L") ;
   let top = JSON.(first_op |-> "contents" |=> 0) in
   let internals =
-    check_crac_top_level
+    check_nac_top_level
       ~prefix
       ~expected_destination:sender_alias
       ~expected_status:"applied"
       top
   in
   (* 15 internal ops: event + 4 alias originations + 10 transactions.
-     Aliases for evm_a + EOA are materialized by the outermost CRAC.
-     Each re-entrant CRAC materializes only its own EVM-sender alias
+     Aliases for evm_a + EOA are materialized by the outermost NAC.
+     Each re-entrant NAC materializes only its own EVM-sender alias
      (the EOA / source is cached after the outermost). The aliases
-     are spliced just before each CRAC's synthetic transfer at its
+     are spliced just before each NAC's synthetic transfer at its
      entry point in the flat list.
-     #0:  event (CRAC-ID "1-0")
+     #0:  event (NAC-ID "1-0")
      #1:  origination alias(evm_a)
      #2:  origination alias(EOA = sender)
-     #3:  alias(evm_a) → tez_b (%run)              [outermost CRAC]
+     #3:  alias(evm_a) → tez_b (%run)              [outermost NAC]
      #4:  tez_b → tez_b (%_incrementWitness) [pre]
      #5:  tez_b → GW_M (%call_evm)                  [outgoing → evm_c]
-     #6:  origination alias(evm_c)                  [middle CRAC]
-     #7:  alias(evm_c) → tez_d (%run)              [middle CRAC]
+     #6:  origination alias(evm_c)                  [middle NAC]
+     #7:  alias(evm_c) → tez_d (%run)              [middle NAC]
      #8:  tez_d → tez_d (%_incrementWitness) [pre]
      #9:  tez_d → GW_M (%call_evm)                  [outgoing → evm_e]
-     #10: origination alias(evm_e)                  [deepest CRAC]
-     #11: alias(evm_e) → tez_leaf (%run)           [deepest CRAC]
+     #10: origination alias(evm_e)                  [deepest NAC]
+     #11: alias(evm_e) → tez_leaf (%run)           [deepest NAC]
      #12: tez_leaf → tez_leaf (%_incrementWitness)
      #13: tez_d → tez_d (%_incrementWitness) [post]
      #14: tez_b → tez_b (%_incrementWitness) [post] *)
@@ -9150,25 +9135,25 @@ let test_crac_receipt_evm_5_crossing_chain () =
     (List.length internals = 15)
       int
       ~error_msg:"Expected 15 internal operations, got %L") ;
-  check_crac_event
+  check_nac_event
     ~prefix
-    ~expected_crac_id:"1-0"
+    ~expected_nac_id:"1-0"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_alias_kt1:evm_a_alias
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_alias_kt1:sender_alias
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  (* ── Outermost CRAC: evm_a → tez_b ────────────────────────── *)
-  check_crac_internal_transaction
+  (* ── Outermost NAC: evm_a → tez_b ────────────────────────── *)
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:evm_a_alias
@@ -9176,7 +9161,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_source:tez_b_kt1
@@ -9184,7 +9169,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:tez_b_kt1
@@ -9192,14 +9177,14 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  (* ── Middle CRAC: evm_c → tez_d (interleaved at GW call site) *)
-  check_crac_internal_alias_origination
+  (* ── Middle NAC: evm_c → tez_d (interleaved at GW call site) *)
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#6")
     ~expected_nonce:6
     ~expected_alias_kt1:evm_c_alias
     ~expected_status:"applied"
     (List.nth internals 6) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#7")
     ~expected_nonce:7
     ~expected_source:evm_c_alias
@@ -9207,7 +9192,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 7) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#8")
     ~expected_nonce:8
     ~expected_source:tez_d_kt1
@@ -9215,7 +9200,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 8) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#9")
     ~expected_nonce:9
     ~expected_source:tez_d_kt1
@@ -9223,14 +9208,14 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 9) ;
-  (* ── Deepest CRAC: evm_e → tez_leaf (interleaved at GW call site) *)
-  check_crac_internal_alias_origination
+  (* ── Deepest NAC: evm_e → tez_leaf (interleaved at GW call site) *)
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#10")
     ~expected_nonce:10
     ~expected_alias_kt1:evm_e_alias
     ~expected_status:"applied"
     (List.nth internals 10) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#11")
     ~expected_nonce:11
     ~expected_source:evm_e_alias
@@ -9238,7 +9223,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 11) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#12")
     ~expected_nonce:12
     ~expected_source:tez_leaf_kt1
@@ -9247,7 +9232,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_status:"applied"
     (List.nth internals 12) ;
   (* ── Post-gateway continuations (stack unwinding order) ─────── *)
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#13")
     ~expected_nonce:13
     ~expected_source:tez_d_kt1
@@ -9255,7 +9240,7 @@ let test_crac_receipt_evm_5_crossing_chain () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 13) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#14")
     ~expected_nonce:14
     ~expected_source:tez_b_kt1
@@ -9270,24 +9255,24 @@ let test_crac_receipt_evm_5_crossing_chain () =
   in
   unit
 
-(* TEZ-originated mixed calls with interleaved CRAC and direct calls
+(* TEZ-originated mixed calls with interleaved NAC and direct calls
  * to the same contract.
  *
  *    TEZ[tez_main]
  *     |-> TEZ[tez_inner]
- *     |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_bridge] ~CRAC~> TEZ[tez_inner]
+ *     |-> TEZ[tez_bridge] ~NAC~> EVM[evm_bridge] ~NAC~> TEZ[tez_inner]
  *     |-> TEZ[tez_inner]
  *
- *  Michelson block: 1 manager op (TEZ-originated, no CRAC event).
- *  All execution, including the re-entrant EVM→TEZ CRAC back into
+ *  Michelson block: 1 manager op (TEZ-originated, no NAC event).
+ *  All execution, including the re-entrant EVM→TEZ NAC back into
  *  tez_inner, should appear as internal operations within the
  *  original TEZ transaction.
- *  EVM block: 1 fake CRAC tx with CRAC-ID "0-0".
+ *  EVM block: 1 fake NAC tx with NAC-ID "0-0".
  *)
-let test_crac_receipt_tez_mixed_calls_with_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ mixed calls with interleaved CRAC receipt"
-    ~tags:["crac_receipt"]
+let test_nac_receipt_tez_mixed_calls_with_nac () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ mixed calls with interleaved NAC receipt"
+    ~tags:["nac_receipt"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "RCPT-TMIX" in
@@ -9307,7 +9292,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
   let* () = TezRunner.call_run tez_main in
   (* Counter checks:
      tez_main: 4 increments (one before each of 3 callees + final)
-     tez_inner: 3 increments (called twice directly + once via re-entrant CRAC)
+     tez_inner: 3 increments (called twice directly + once via re-entrant NAC)
      tez_bridge: 2 increments (pre + post gateway call) *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
   let* () = TezMultiRunCaller.check_storage ~expected_counter:3 tez_inner in
@@ -9317,7 +9302,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
   let* () =
     EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_bridge
   in
-  (* ── Michelson runtime side: no CRAC event (originating) ──── *)
+  (* ── Michelson runtime side: no NAC event (originating) ──── *)
   let* ops = fetch_recent_michelson_manager_ops sequencer in
   let op_list = JSON.(ops |> as_list) in
   Log.info
@@ -9336,7 +9321,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
       string
       ~error_msg:"Expected top-level status %R, got %L") ;
   let internals = JSON.(metadata |-> "internal_operation_results" |> as_list) in
-  (* No CRAC event in the originating runtime.  15 internal transactions.
+  (* No NAC event in the originating runtime.  15 internal transactions.
      Operations appear in call order (parent call first, then sub-ops),
      matching the RFC examples.  The re-entrant EVM→TEZ leg
      materializes alias(evm_bridge) on the Tezos side just before
@@ -9347,9 +9332,9 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
      #3: tez_main → tez_main (%_incrementWitness) [before 2nd callee]
      #4: tez_main → tez_bridge (%run) [2nd callee call]
      #5: tez_bridge → tez_bridge (%_incrementWitness) [sub-op: pre]
-     #6: tez_bridge → GW_M (%call_evm) [sub-op: outgoing CRAC]
+     #6: tez_bridge → GW_M (%call_evm) [sub-op: outgoing NAC]
      #7: origination alias(evm_bridge) [re-entrant alias materialization]
-     #8: alias(evm_bridge) → tez_inner (%run) [re-entrant CRAC]
+     #8: alias(evm_bridge) → tez_inner (%run) [re-entrant NAC]
      #9: tez_inner → tez_inner (%_incrementWitness) [re-entrant sub-op]
      #10: tez_bridge → tez_bridge (%_incrementWitness) [sub-op: post]
      #11: tez_main → tez_main (%_incrementWitness) [before 3rd callee]
@@ -9361,7 +9346,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     (List.length internals = 15)
       int
       ~error_msg:"Expected 15 internal operations, got %L") ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#0")
     ~expected_nonce:0
     ~expected_source:tez_main_kt1
@@ -9369,7 +9354,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 0) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#1")
     ~expected_nonce:1
     ~expected_source:tez_main_kt1
@@ -9377,7 +9362,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 1) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#2")
     ~expected_nonce:2
     ~expected_source:tez_inner_kt1
@@ -9385,7 +9370,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 2) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#3")
     ~expected_nonce:3
     ~expected_source:tez_main_kt1
@@ -9393,7 +9378,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 3) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#4")
     ~expected_nonce:4
     ~expected_source:tez_main_kt1
@@ -9401,7 +9386,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 4) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#5")
     ~expected_nonce:5
     ~expected_source:tez_bridge_kt1
@@ -9409,7 +9394,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 5) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#6")
     ~expected_nonce:6
     ~expected_source:tez_bridge_kt1
@@ -9417,13 +9402,13 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"call_evm"
     ~expected_status:"applied"
     (List.nth internals 6) ;
-  check_crac_internal_alias_origination
+  check_nac_internal_alias_origination
     ~prefix:(prefix ^ "#7")
     ~expected_nonce:7
     ~expected_alias_kt1:evm_bridge_alias
     ~expected_status:"applied"
     (List.nth internals 7) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#8")
     ~expected_nonce:8
     ~expected_source:evm_bridge_alias
@@ -9431,7 +9416,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 8) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#9")
     ~expected_nonce:9
     ~expected_source:tez_inner_kt1
@@ -9439,7 +9424,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 9) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#10")
     ~expected_nonce:10
     ~expected_source:tez_bridge_kt1
@@ -9447,7 +9432,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 10) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#11")
     ~expected_nonce:11
     ~expected_source:tez_main_kt1
@@ -9455,7 +9440,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 11) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#12")
     ~expected_nonce:12
     ~expected_source:tez_main_kt1
@@ -9463,7 +9448,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"run"
     ~expected_status:"applied"
     (List.nth internals 12) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#13")
     ~expected_nonce:13
     ~expected_source:tez_inner_kt1
@@ -9471,7 +9456,7 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 13) ;
-  check_crac_internal_transaction
+  check_nac_internal_transaction
     ~prefix:(prefix ^ "#14")
     ~expected_nonce:14
     ~expected_source:tez_main_kt1
@@ -9479,11 +9464,11 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
     ~expected_entrypoint:"_incrementWitness"
     ~expected_status:"applied"
     (List.nth internals 14) ;
-  (* ── EVM side: fake CRAC transaction ───────────────────────── *)
+  (* ── EVM side: fake NAC transaction ───────────────────────── *)
   let* block =
     check_evm_block_tx_count ~prefix ~expected_tx_count:1 sequencer
   in
-  check_fake_crac_tx_hash ~prefix ~expected_crac_id:"0-0" block ;
+  check_fake_nac_tx_hash ~prefix ~expected_nac_id:"0-0" block ;
   unit
 
 (** Generic call() precompile: EVM calls TEZ via HTTP, succeeds.
@@ -9491,21 +9476,21 @@ let test_crac_receipt_tez_mixed_calls_with_crac () =
  *    EVM[evm_caller] --call()--> TEZ[tez_runner]
  *
  *)
-let test_crac_http_call_success () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() EVM to TEZ success"
+let test_nac_http_call_success () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() EVM to TEZ success"
     ~tags:["http_call"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP" in
+  let prefix = "NAC-HTTP" in
   Log.debug ~prefix "Originate TEZ runner" ;
   let* tez_runner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM caller using generic call()" ;
-  let* evm_caller = EvmCracHttpCall.deploy_and_init tez_runner in
+  let* evm_caller = EvmNacHttpCall.deploy_and_init tez_runner in
   Log.debug ~prefix "Call run() on EVM caller" ;
   let* _ = EvmRunner.call_run evm_caller in
   Log.debug ~prefix "Verify counters" ;
-  let* () = EvmCracHttpCall.check_storage ~expected_counter:2 evm_caller in
+  let* () = EvmNacHttpCall.check_storage ~expected_counter:2 evm_caller in
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_runner in
   unit
 
@@ -9516,22 +9501,22 @@ let test_crac_http_call_success () =
  *    runCatch() catches the revert, execution continues.
  *
  *)
-let test_crac_http_call_catch_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() 4xx is catchable"
+let test_nac_http_call_catch_revert () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() 4xx is catchable"
     ~tags:["http_call"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP" in
+  let prefix = "NAC-HTTP" in
   Log.debug ~prefix "Originate TEZ reverter" ;
   let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
   Log.debug ~prefix "Deploy EVM caller using generic call()" ;
-  let* evm_caller = EvmCracHttpCall.deploy_and_init tez_reverter in
+  let* evm_caller = EvmNacHttpCall.deploy_and_init tez_reverter in
   Log.debug ~prefix "Call runCatch() on EVM caller" ;
-  let* _ = EvmCracHttpCall.call_run_catch evm_caller in
+  let* _ = EvmNacHttpCall.call_run_catch evm_caller in
   Log.debug ~prefix "Verify counters: catches=1, count=2 (pre + post catch)" ;
   let* () =
-    EvmCracHttpCall.check_storage
+    EvmNacHttpCall.check_storage
       ~expected_catches:1
       ~expected_counter:2
       evm_caller
@@ -9548,57 +9533,57 @@ let test_crac_http_call_catch_revert () =
  *    continues with its remaining gas.
  *
  *)
-let test_crac_http_call_catch_oog () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() subcall OOG is catchable"
+let test_nac_http_call_catch_oog () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() subcall OOG is catchable"
     ~tags:["http_call"; "oog"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP" in
+  let prefix = "NAC-HTTP" in
   Log.debug ~prefix "Originate TEZ gas burner" ;
   let* tez_burner = TezGasBurner.originate () in
   Log.debug ~prefix "Deploy EVM caller using generic call()" ;
-  let* evm_caller = EvmCracHttpCall.deploy_and_init tez_burner in
+  let* evm_caller = EvmNacHttpCall.deploy_and_init tez_burner in
   Log.debug ~prefix "Call runCatchWithGasLimit() on EVM caller" ;
   let* _ =
-    EvmCracHttpCall.call_run_catch_with_gas_limit ~gas_limit:50000 evm_caller
+    EvmNacHttpCall.call_run_catch_with_gas_limit ~gas_limit:50000 evm_caller
   in
   Log.debug ~prefix "Verify counters: catches=1, count=2 (pre + post catch)" ;
   let* () =
-    EvmCracHttpCall.check_storage
+    EvmNacHttpCall.check_storage
       ~expected_catches:1
       ~expected_counter:2
       evm_caller
   in
   unit
 
-(** Generic call() precompile: EVM calls EVM via HTTP (same-runtime CRAC).
+(** Generic call() precompile: EVM calls EVM via HTTP (same-runtime NAC).
  *
  *    EVM[evm_caller] --call(http://ethereum/...)--> EVM[evm_target]
  *
  *  Probes whether the gateway honours a same-runtime target URL.  The
- *  destination is just a [MultiRunCaller] with no callees; if the CRAC
+ *  destination is just a [MultiRunCaller] with no callees; if the NAC
  *  delivers, its [count] reaches 1.  If the gateway path is broken for
- *  same-runtime targets, the CRAC fails and [catches] is incremented.
- *  This test asserts the CRAC succeeds end-to-end. *)
-let test_crac_http_call_evm_to_evm () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() EVM to EVM (same-runtime)"
+ *  same-runtime targets, the NAC fails and [catches] is incremented.
+ *  This test asserts the NAC succeeds end-to-end. *)
+let test_nac_http_call_evm_to_evm () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() EVM to EVM (same-runtime)"
     ~tags:["http_call"; "same_runtime"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-EVM2EVM" in
+  let prefix = "NAC-HTTP-EVM2EVM" in
   Log.debug ~prefix "Deploy EVM target (MultiRunCaller, no callees)" ;
   let* evm_target = EvmMultiRunCaller.deploy_and_init () in
   Log.debug ~prefix "Deploy EVM caller using generic call() to EVM target" ;
-  let* evm_caller = EvmCracHttpCallEvm.deploy_and_init evm_target in
+  let* evm_caller = EvmNacHttpCallEvm.deploy_and_init evm_target in
   Log.debug ~prefix "Call runCatch() on EVM caller (catch on failure)" ;
-  let* _ = EvmCracHttpCallEvm.call_run_catch evm_caller in
+  let* _ = EvmNacHttpCallEvm.call_run_catch evm_caller in
   Log.debug
     ~prefix
     "Verify caller counters: catches=0, count=3 (pre + ok + post)" ;
   let* () =
-    EvmCracHttpCallEvm.check_storage
+    EvmNacHttpCallEvm.check_storage
       ~expected_catches:0
       ~expected_counter:3
       evm_caller
@@ -9612,29 +9597,29 @@ let test_crac_http_call_evm_to_evm () =
  *  ([keccak256("0x" ++ lowercase_hex(addr))[..20]]) for any native EVM
  *  caller targeting the EVM runtime, silently rewriting [msg.sender] to
  *  a deterministic-but-unrelated address.  This test deploys an
- *  IdentityRecorder, calls it via the gateway from [CracHttpCallEvm],
+ *  IdentityRecorder, calls it via the gateway from [NacHttpCallEvm],
  *  and asserts that the recorder observed the calling contract's real
  *  address rather than the laundered alias. *)
-let test_crac_http_call_evm_to_evm_preserves_msg_sender () =
-  register_crac_runner_test
-    ~title:"CRAC: same-runtime EVM→EVM round-trip preserves msg.sender"
+let test_nac_http_call_evm_to_evm_preserves_msg_sender () =
+  register_nac_runner_test
+    ~title:"NAC: same-runtime EVM→EVM round-trip preserves msg.sender"
     ~tags:["http_call"; "same_runtime"; "msg_sender"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-EVM2EVM-SENDER" in
+  let prefix = "NAC-HTTP-EVM2EVM-SENDER" in
   Log.debug ~prefix "Deploy EVM target (IdentityRecorder)" ;
   let* evm_target = EvmIdentityRecorder.deploy () in
   let (`Evm_runner target_address) = evm_target in
   Log.debug ~prefix "Deploy EVM caller pointing at IdentityRecorder" ;
-  let* evm_caller = EvmCracHttpCallEvm.deploy_and_init evm_target in
+  let* evm_caller = EvmNacHttpCallEvm.deploy_and_init evm_target in
   let (`Evm_runner caller_address) = evm_caller in
   Log.debug ~prefix "Trigger EVM→gateway→EVM round-trip" ;
-  let* _ = EvmCracHttpCallEvm.call_run_catch evm_caller in
+  let* _ = EvmNacHttpCallEvm.call_run_catch evm_caller in
   Log.debug
     ~prefix
     "Verify caller counters: catches=0, count=3 (pre + ok + post)" ;
   let* () =
-    EvmCracHttpCallEvm.check_storage
+    EvmNacHttpCallEvm.check_storage
       ~expected_catches:0
       ~expected_counter:3
       evm_caller
@@ -9659,22 +9644,22 @@ let test_crac_http_call_evm_to_evm_preserves_msg_sender () =
          degenerate") ;
   unit
 
-(** Generic call() precompile: TEZ calls TEZ via HTTP (same-runtime CRAC).
+(** Generic call() precompile: TEZ calls TEZ via HTTP (same-runtime NAC).
  *
  *    TEZ[tez_caller] --%call(http://tezos/.../run)--> TEZ[tez_target]
  *
- *  Probes the same-runtime CRAC path on the Michelson side: the gateway
+ *  Probes the same-runtime NAC path on the Michelson side: the gateway
  *  sees a [http://tezos/...] URL and dispatches the request back to the
  *  Michelson runtime.  The target is a plain [multi_run_caller] with no
- *  callees; if the CRAC delivers, its [count] reaches 1.  The caller's
+ *  callees; if the NAC delivers, its [count] reaches 1.  The caller's
  *  [count] reaches 2 (pre + post). *)
-let test_crac_http_call_tez_to_tez () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() TEZ to TEZ (same-runtime)"
+let test_nac_http_call_tez_to_tez () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() TEZ to TEZ (same-runtime)"
     ~tags:["http_call"; "same_runtime"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-TEZ2TEZ" in
+  let prefix = "NAC-HTTP-TEZ2TEZ" in
   Log.debug ~prefix "Originate TEZ target (multi_run_caller, no callees)" ;
   let* tez_target = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Originate TEZ caller using gateway %%call() to TEZ target" ;
@@ -9688,27 +9673,27 @@ let test_crac_http_call_tez_to_tez () =
   Log.debug ~prefix "Verify TEZ target was reached (counter=1)" ;
   TezMultiRunCaller.check_storage ~expected_counter:1 tez_target
 
-(** Same-runtime EVM->EVM CRAC, target reverts.
+(** Same-runtime EVM->EVM NAC, target reverts.
  *
  *    EVM[evm_caller] --call(http://ethereum/...)--> EVM[evm_reverter]
  *                                                   |-> revert()
  *  EVM caller wraps the gateway call in try/catch: catches=1, count=2. *)
-let test_crac_http_call_evm_to_evm_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() EVM to EVM (same-runtime) revert is catchable"
+let test_nac_http_call_evm_to_evm_revert () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() EVM to EVM (same-runtime) revert is catchable"
     ~tags:["http_call"; "same_runtime"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-EVM2EVM" in
+  let prefix = "NAC-HTTP-EVM2EVM" in
   Log.debug ~prefix "Deploy EVM target with revert=true" ;
   let* evm_target = EvmMultiRunCaller.deploy_and_init ~revert:true () in
   Log.debug ~prefix "Deploy EVM caller using generic call() to EVM target" ;
-  let* evm_caller = EvmCracHttpCallEvm.deploy_and_init evm_target in
+  let* evm_caller = EvmNacHttpCallEvm.deploy_and_init evm_target in
   Log.debug ~prefix "Call runCatch() on EVM caller" ;
-  let* _ = EvmCracHttpCallEvm.call_run_catch evm_caller in
+  let* _ = EvmNacHttpCallEvm.call_run_catch evm_caller in
   Log.debug ~prefix "Verify caller catches=1, count=2 (pre + post catch)" ;
   let* () =
-    EvmCracHttpCallEvm.check_storage
+    EvmNacHttpCallEvm.check_storage
       ~expected_catches:1
       ~expected_counter:2
       evm_caller
@@ -9716,21 +9701,21 @@ let test_crac_http_call_evm_to_evm_revert () =
   Log.debug ~prefix "Verify EVM target rolled back (counter=0)" ;
   EvmMultiRunCaller.check_storage ~expected_counter:0 evm_target
 
-(** Same-runtime TEZ->TEZ CRAC, target reverts.
+(** Same-runtime TEZ->TEZ NAC, target reverts.
  *
  *    TEZ[tez_caller] --%call(http://tezos/.../run)--> TEZ[tez_reverter]
  *                                                     |-> FAILWITH
- *  Michelson semantics: the failure inside the inner CRAC propagates to
+ *  Michelson semantics: the failure inside the inner NAC propagates to
  *  the outer operation group, which reverts wholesale.  All three of
  *  tez_caller's internal operations (pre, gateway, post) are rolled
  *  back, so [count] stays at 0. *)
-let test_crac_http_call_tez_to_tez_revert () =
-  register_crac_runner_test
-    ~title:"CRAC: generic call() TEZ to TEZ (same-runtime) revert propagates"
+let test_nac_http_call_tez_to_tez_revert () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() TEZ to TEZ (same-runtime) revert propagates"
     ~tags:["http_call"; "same_runtime"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-TEZ2TEZ" in
+  let prefix = "NAC-HTTP-TEZ2TEZ" in
   Log.debug ~prefix "Originate TEZ target with revert=true" ;
   let* tez_target = TezMultiRunCaller.originate ~revert:true () in
   Log.debug ~prefix "Originate TEZ caller using gateway %%call() to TEZ target" ;
@@ -9744,7 +9729,7 @@ let test_crac_http_call_tez_to_tez_revert () =
   Log.debug ~prefix "Verify TEZ target counter=0 (rolled back)" ;
   TezMultiRunCaller.check_storage ~expected_counter:0 tez_target
 
-(** Same-runtime EVM->EVM CRAC, capturing the target's return value.
+(** Same-runtime EVM->EVM NAC, capturing the target's return value.
  *
  *    EVM[evm_caller] --call(http://ethereum/...,store(42))-->
  *      EVM[StoreAndReturn]
@@ -9754,23 +9739,22 @@ let test_crac_http_call_tez_to_tez_revert () =
  *  response body.  The precompile ABI-encodes them as [bytes] and
  *  returns them to the caller.  Caller decodes [bytes] and stores it
  *  in [result]. *)
-let test_crac_http_call_evm_to_evm_return_value () =
-  register_crac_runner_test
-    ~title:
-      "CRAC: generic call() EVM to EVM (same-runtime) returns target output"
+let test_nac_http_call_evm_to_evm_return_value () =
+  register_nac_runner_test
+    ~title:"NAC: generic call() EVM to EVM (same-runtime) returns target output"
     ~tags:["http_call"; "same_runtime"; "return_value"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-EVM2EVM-RET" in
+  let prefix = "NAC-HTTP-EVM2EVM-RET" in
   let stored_value = 42 in
   Log.debug ~prefix "Deploy EVM target (StoreAndReturn)" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
-  Log.debug ~prefix "Deploy EVM caller (CracCollectResultEvm)" ;
+  Log.debug ~prefix "Deploy EVM caller (NacCollectResultEvm)" ;
   let* evm_caller =
-    EvmCracCollectResultEvm.deploy_and_init ~stored_value evm_target
+    EvmNacCollectResultEvm.deploy_and_init ~stored_value evm_target
   in
   Log.debug ~prefix "Call run() on EVM caller" ;
-  let* _ = EvmCracCollectResultEvm.call_run evm_caller in
+  let* _ = EvmNacCollectResultEvm.call_run evm_caller in
   Log.debug ~prefix "Verify side effect: target.value = %d" stored_value ;
   let* () =
     EvmStoreAndReturn.check_storage ~expected_value:stored_value evm_target
@@ -9780,9 +9764,9 @@ let test_crac_http_call_evm_to_evm_return_value () =
     "Verify return: caller.result = abi.encode(uint256(%d))"
     stored_value ;
   let expected_hex = Printf.sprintf "%064x" stored_value in
-  EvmCracCollectResultEvm.check_result ~expected_hex evm_caller
+  EvmNacCollectResultEvm.check_result ~expected_hex evm_caller
 
-(** Same-runtime TEZ->TEZ CRAC, capturing the target's response body
+(** Same-runtime TEZ->TEZ NAC, capturing the target's response body
  *  via the gateway's [%call] callback parameter.
  *
  *    TEZ[tez_caller] --%call(http://tezos/.../default,
@@ -9791,15 +9775,15 @@ let test_crac_http_call_evm_to_evm_return_value () =
  *
  *  After the gateway returns, the deposited bytes are forwarded to
  *  [tez_caller %on_result] which stores them in [%result]. *)
-let test_crac_http_call_tez_to_tez_collect_result () =
-  register_crac_runner_test
+let test_nac_http_call_tez_to_tez_collect_result () =
+  register_nac_runner_test
     ~title:
-      "CRAC: generic call() TEZ to TEZ (same-runtime) callback receives \
+      "NAC: generic call() TEZ to TEZ (same-runtime) callback receives \
        collect_result bytes"
     ~tags:["http_call"; "same_runtime"; "return_value"; "collect_result"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-HTTP-TEZ2TEZ-RET" in
+  let prefix = "NAC-HTTP-TEZ2TEZ-RET" in
   let payload_hex = "deadbeef" in
   Log.debug ~prefix "Originate TEZ target (gateway_collect_result)" ;
   let* tez_target = TezCollectResult.originate ~payload_hex () in
@@ -9905,7 +9889,7 @@ let test_l1_vs_tezosx_nested_failwith_receipt =
   let tags =
     ["tezosx"]
     @ List.map Tezosx_runtime.tag with_runtimes
-    @ ["crac"; "receipt"; "l1_comparison"]
+    @ ["nac"; "receipt"; "l1_comparison"]
   in
   Setup.register_test
     ~__FILE__
@@ -10004,13 +9988,13 @@ let abi_encoded_uint256_99 =
  *    Gateway.call_evm ~> EVM[store_and_return]
  *
  *)
-let test_crac_callback_fire_and_forget () =
-  register_crac_runner_test
-    ~title:"CRAC: callback fire-and-forget (None)"
+let test_nac_callback_fire_and_forget () =
+  register_nac_runner_test
+    ~title:"NAC: callback fire-and-forget (None)"
     ~tags:["callback"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Call gateway with None callback" ;
@@ -10031,13 +10015,13 @@ let test_crac_callback_fire_and_forget () =
  *        Gateway --> TEZ[callback_runner %on_result]
  *
  *)
-let test_crac_callback_receives_result_bytes () =
-  register_crac_runner_test
-    ~title:"CRAC: callback receives EVM result bytes"
+let test_nac_callback_receives_result_bytes () =
+  register_nac_runner_test
+    ~title:"NAC: callback receives EVM result bytes"
     ~tags:["callback"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Originate callback runner" ;
@@ -10064,13 +10048,13 @@ let test_crac_callback_receives_result_bytes () =
  *        Gateway --> TEZ[failing_callback_runner %on_result] --> FAILWITH
  *
  *)
-let test_crac_callback_failure_reverts_all () =
-  register_crac_runner_test
-    ~title:"CRAC: failing callback reverts entire operation group"
+let test_nac_callback_failure_reverts_all () =
+  register_nac_runner_test
+    ~title:"NAC: failing callback reverts entire operation group"
     ~tags:["callback"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Pre-store value 99 via fire-and-forget" ;
@@ -10100,22 +10084,22 @@ let test_crac_callback_failure_reverts_all () =
   in
   TezCallbackRunnerEvm.check_result ~expected_bytes:None failing_caller
 
-(** Callback behind a CRAC crossing: EVM bridge invokes the callback
- *  runner's [%run] via CRAC.  The callback runner then does its own
+(** Callback behind a NAC crossing: EVM bridge invokes the callback
+ *  runner's [%run] via NAC.  The callback runner then does its own
  *  gateway call with [Some callback] to the EVM target.
  *
- *    EVM[evm_bridge] ~CRAC~> TEZ[callback_runner] --%run-->
+ *    EVM[evm_bridge] ~NAC~> TEZ[callback_runner] --%run-->
  *        Gateway.call_evm(Some callback) ~> EVM[store_and_return]
  *        Gateway --> TEZ[callback_runner %on_result]
  *
  *)
-let test_crac_callback_behind_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: callback behind a CRAC crossing"
+let test_nac_callback_behind_nac () =
+  register_nac_runner_test
+    ~title:"NAC: callback behind a NAC crossing"
     ~tags:["callback"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Originate callback runner" ;
@@ -10151,13 +10135,13 @@ let test_crac_callback_behind_crac () =
  *     |-> REVERT
  *
  *)
-let test_crac_callback_tez_revert_rolls_back_callback () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZ revert rolls back callback result"
+let test_nac_callback_tez_revert_rolls_back_callback () =
+  register_nac_runner_test
+    ~title:"NAC: TEZ revert rolls back callback result"
     ~tags:["callback"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Pre-store value 99" ;
@@ -10194,23 +10178,23 @@ let test_crac_callback_tez_revert_rolls_back_callback () =
   Log.debug ~prefix "Verify TEZ main reverted" ;
   TezMultiRunCaller.check_storage ~expected_counter:0 tez_main
 
-(** EVM caller catches a failing callback runner behind a CRAC crossing.
- *  The failing callback reverts the CRAC, but the EVM caller catches it
+(** EVM caller catches a failing callback runner behind a NAC crossing.
+ *  The failing callback reverts the NAC, but the EVM caller catches it
  *  and continues execution.
  *
  *    EVM[evm_main]
- *     |-> (Catch) EVM[evm_bridge] ~CRAC~> TEZ[failing_callback_runner]
+ *     |-> (Catch) EVM[evm_bridge] ~NAC~> TEZ[failing_callback_runner]
  *                                              |-> Gateway ~> EVM[store_and_return]
  *                                              |-> %on_result --> FAILWITH
  *
  *)
-let test_crac_callback_evm_catches_failing_callback_behind_crac () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM catches failing callback behind CRAC"
+let test_nac_callback_evm_catches_failing_callback_behind_nac () =
+  register_nac_runner_test
+    ~title:"NAC: EVM catches failing callback behind NAC"
     ~tags:["callback"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Pre-store value 99" ;
@@ -10256,24 +10240,24 @@ let test_crac_callback_evm_catches_failing_callback_behind_crac () =
   in
   EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:0 evm_bridge
 
-(** Callback runner alongside a normal CRAC runner in a mixed topology.
+(** Callback runner alongside a normal NAC runner in a mixed topology.
  *  An EVM multi-caller invokes both a normal EVM-to-TEZ bridge and an
  *  EVM bridge to a callback runner.  Both should succeed.
  *
  *    EVM[evm_main]
- *     |-> EVM[evm_bridge_normal] ~CRAC~> TEZ[tez_leaf]
- *     |-> EVM[evm_bridge_cb]     ~CRAC~> TEZ[callback_runner]
+ *     |-> EVM[evm_bridge_normal] ~NAC~> TEZ[tez_leaf]
+ *     |-> EVM[evm_bridge_cb]     ~NAC~> TEZ[callback_runner]
  *                                             |-> Gateway ~> EVM[store_and_return]
  *                                             |-> %on_result stores bytes
  *
  *)
-let test_crac_callback_mixed_with_normal_runners () =
-  register_crac_runner_test
-    ~title:"CRAC: callback runner alongside normal CRAC runner"
+let test_nac_callback_mixed_with_normal_runners () =
+  register_nac_runner_test
+    ~title:"NAC: callback runner alongside normal NAC runner"
     ~tags:["callback"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-CB" in
+  let prefix = "NAC-CB" in
   Log.debug ~prefix "Deploy EVM store-and-return" ;
   let* evm_target = EvmStoreAndReturn.deploy () in
   Log.debug ~prefix "Originate TEZ leaf (normal runner)" ;
@@ -10322,8 +10306,8 @@ let test_crac_callback_mixed_with_normal_runners () =
  *
  *  == Scenario ==
  *
- *  Baseline:  EVM[wrapper] -> CRAC -> TEZ[simple counter]
- *  Burner:    EVM[wrapper] -> CRAC -> TEZ[michelson gas burner]
+ *  Baseline:  EVM[wrapper] -> NAC -> TEZ[simple counter]
+ *  Burner:    EVM[wrapper] -> NAC -> TEZ[michelson gas burner]
  *
  *  The Michelson gas burner runs 20000 KECCAK iterations (~32M milligas)
  *  then emits a self-call to [%%_noop].  The self-call is an internal
@@ -10333,7 +10317,7 @@ let test_crac_callback_mixed_with_normal_runners () =
  *  == Assertions ==
  *
  *  Sanity: [G_burner > 5 * G_baseline] ensures the KECCAK gas
- *  dominates CRAC overhead, making the regression check robust.
+ *  dominates NAC overhead, making the regression check robust.
  *
  *  Regression: [G_burner > threshold] proves the header carries the
  *  Michelson gas.  If the header reported only the delta since the
@@ -10341,13 +10325,13 @@ let test_crac_callback_mixed_with_normal_runners () =
  *  Instead the ~32M milligas flow through the header to the EVM
  *  receipt, pushing G_burner well above the threshold.
  *)
-let test_crac_gas_header_michelson_burner () =
-  register_crac_runner_test
-    ~title:"CRAC: X-Tezos-Gas-Consumed reports Michelson gas"
+let test_nac_gas_header_michelson_burner () =
+  register_nac_runner_test
+    ~title:"NAC: X-Tezos-Gas-Consumed reports Michelson gas"
     ~tags:["gas"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-header" in
+  let prefix = "NAC-gas-header" in
 
   (* Baseline: EVM->TEZ with simple counter (minimal Michelson gas) *)
   Log.debug ~prefix "[baseline] Originate simple TEZ counter" ;
@@ -10374,7 +10358,7 @@ let test_crac_gas_header_michelson_burner () =
   in
 
   (* Baseline: direct TEZ call to the gas burner to measure its
-     true Michelson gas cost independently of CRAC. *)
+     true Michelson gas cost independently of NAC. *)
   Log.debug ~prefix "Direct TEZ call to gas burner (measure milligas)" ;
   let* () = TezRunner.call_run ~gas_limit:200_000 tez_burner in
   let* mg_direct = TezRunner.get_consumed_milligas () in
@@ -10401,13 +10385,13 @@ let test_crac_gas_header_michelson_burner () =
     delta ;
 
   (* delta = G_burner - G_baseline isolates the Michelson gas
-     contribution by subtracting the CRAC overhead.  g_expected
+     contribution by subtracting the NAC overhead.  g_expected
      = mg_direct / 100 is the true Michelson gas cost measured
      independently via a direct TEZ call.
 
      The 4/5 lower bound allows for the small discrepancy between
      the direct TEZ call's consumed_milligas (which includes base
-     operation overhead) and the CRAC header's gas report. *)
+     operation overhead) and the NAC header's gas report. *)
 
   (* Lower bound: the delta must include the Michelson gas. *)
   Check.(
@@ -10432,23 +10416,23 @@ let test_crac_gas_header_michelson_burner () =
 (** Verify that the outer EVM receipt's gasUsed in an EVM->TEZ->EVM
  *  chain includes the inner callee gas.
  *
- *    EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~(%%call_evm)~> EVM[gas_burner]
+ *    EVM[evm_bridge] ~NAC~> TEZ[tez_bridge] ~(%%call_evm)~> EVM[gas_burner]
  *
  *  The GasBurner contract writes 120 storage slots, consuming
  *  significant EVM gas.  The total gasUsed must exceed a baseline
  *  that only makes sense if the inner callee gas is accounted for.
  *)
-let test_crac_gas_model_callee_gas_in_evm_receipt () =
-  register_crac_runner_test
-    ~title:"CRAC: EVM receipt includes callee gas for %%call_evm"
+let test_nac_gas_model_callee_gas_in_evm_receipt () =
+  register_nac_runner_test
+    ~title:"NAC: EVM receipt includes callee gas for %%call_evm"
     ~tags:["gas"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-evm" in
+  let prefix = "NAC-gas-evm" in
   Log.debug ~prefix "Deploy GasBurner (heavy EVM leaf)" ;
   let* gas_burner = EvmGasBurner.deploy () in
 
-  (* Overhead: EVM->TEZ with no EVM callback (CRAC overhead only). *)
+  (* Overhead: EVM->TEZ with no EVM callback (NAC overhead only). *)
   Log.debug ~prefix "[overhead] Originate simple TEZ counter" ;
   let* tez_simple = TezMultiRunCaller.originate () in
   Log.debug ~prefix "[overhead] Deploy EVM bridge to TEZ counter" ;
@@ -10498,7 +10482,7 @@ let test_crac_gas_model_callee_gas_in_evm_receipt () =
     delta ;
 
   (* delta = gas_with_callee - G_overhead isolates the inner EVM gas
-     by subtracting the CRAC overhead. *)
+     by subtracting the NAC overhead. *)
 
   (* Lower bound: the delta must include the inner EVM gas. *)
   Check.(
@@ -10531,13 +10515,13 @@ let test_crac_gas_model_callee_gas_in_evm_receipt () =
  *  (~13M milligas), not just the alias resolution cost (~520K).
  *  Threshold: 2M milligas.
  *)
-let test_crac_gas_model_callee_gas_in_receipt () =
-  register_crac_runner_test
-    ~title:"CRAC: Michelson receipt includes callee gas for %%call_evm"
+let test_nac_gas_model_callee_gas_in_receipt () =
+  register_nac_runner_test
+    ~title:"NAC: Michelson receipt includes callee gas for %%call_evm"
     ~tags:["gas"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-receipt" in
+  let prefix = "NAC-gas-receipt" in
   Log.debug ~prefix "Deploy GasBurner (heavy EVM leaf)" ;
   let* gas_burner = EvmGasBurner.deploy () in
 
@@ -10607,7 +10591,7 @@ let test_crac_gas_model_callee_gas_in_receipt () =
          double-counting of callee gas in the Michelson receipt") ;
   unit
 
-(** Gas accounting regression test for CRAC cross-runtime calls.
+(** Gas accounting regression test for NAC cross-runtime calls.
  *
  *  Verifies that inner EVM gas is correctly reported in the outer EVM
  *  receipt and in the TEZ milligas, without double-counting.
@@ -10621,19 +10605,19 @@ let test_crac_gas_model_callee_gas_in_receipt () =
  *
  *  == Scenarios ==
  *
- *  A. Direct EVM call to GasBurner (no CRAC)
+ *  A. Direct EVM call to GasBurner (no NAC)
  *     => G_direct: the true cost of the inner EVM work.
  *
  *  B. EVM->TEZ with no EVM callback
- *     EVM ~CRAC~> TEZ[counter]
- *     => G_overhead: pure CRAC overhead (precompile + aliases + TEZ).
+ *     EVM ~NAC~> TEZ[counter]
+ *     => G_overhead: pure NAC overhead (precompile + aliases + TEZ).
  *
  *  C. EVM->TEZ->EVM via %%call_evm
- *     EVM ~CRAC~> TEZ ~(%%call_evm)~> EVM[gas_burner]
+ *     EVM ~NAC~> TEZ ~(%%call_evm)~> EVM[gas_burner]
  *     => G_call_evm: overhead + inner EVM gas (if correctly charged).
  *
  *  D. EVM->TEZ->EVM via %%call (HTTP entrypoint)
- *     EVM ~CRAC~> TEZ ~(%%call)~> EVM[gas_burner]
+ *     EVM ~NAC~> TEZ ~(%%call)~> EVM[gas_burner]
  *     => G_call: same chain through the %%call entrypoint.
  *
  *  E/F. TEZ->EVM via %%call_evm / %%call
@@ -10647,7 +10631,7 @@ let test_crac_gas_model_callee_gas_in_receipt () =
  *  EVM cost, no more, no less.
  *
  *  To make upper bounds robust, we need the inner EVM cost to dominate
- *  the CRAC overhead.  Otherwise, overhead fluctuations could push the
+ *  the NAC overhead.  Otherwise, overhead fluctuations could push the
  *  ratio [delta / G_direct] too close to the bound.  The sanity check
  *  [G_direct > 10 * G_overhead] guarantees that overhead is at most
  *  ~10%% of G_direct, leaving a wide gap between the normal ratio
@@ -10659,24 +10643,24 @@ let test_crac_gas_model_callee_gas_in_receipt () =
  *  upper bound — the whole point is to catch double-counting.
  *
  *)
-let test_crac_gas_accounting_investigation () =
-  register_crac_runner_test
-    ~title:"CRAC: gas accounting investigation (A/B/C/D scenarios)"
+let test_nac_gas_accounting_investigation () =
+  register_nac_runner_test
+    ~title:"NAC: gas accounting investigation (A/B/C/D scenarios)"
     ~tags:["gas"; "investigation"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-inv" in
+  let prefix = "NAC-gas-inv" in
 
   (* --- Deploy contracts ------------------------------------------------- *)
   Log.debug ~prefix "Deploy GasBurner" ;
   let* gas_burner = EvmGasBurner.deploy () in
 
-  (* Scenario A: direct EVM call to GasBurner (no CRAC) *)
+  (* Scenario A: direct EVM call to GasBurner (no NAC) *)
 
   (* Scenario B: EVM->TEZ, no callback
      Note: EvmMultiRunCaller wraps each bridge because calling the
      bridge directly (as the top-level contract) produces flat gasUsed
-     that does not reflect the CRAC precompile's gas charges.  The
+     that does not reflect the NAC precompile's gas charges.  The
      wrapper's nested CALL ensures correct gas propagation. *)
   Log.debug ~prefix "[B] Originate simple TEZ counter (no EVM callback)" ;
   let* tez_simple = TezMultiRunCaller.originate () in
@@ -10737,7 +10721,7 @@ let test_crac_gas_accounting_investigation () =
 
   (* -- Sanity check: G_direct >> G_overhead --
      The upper-bound assertions below use a 3/2 multiplier to catch
-     double-counting.  This only works if the CRAC overhead (aliases,
+     double-counting.  This only works if the NAC overhead (aliases,
      precompile, TEZ execution) is small relative to the inner EVM
      cost.  We require a 10x ratio so that even if overhead doubles in
      a future refactor, it stays well below the 3/2 bound.
@@ -10754,7 +10738,7 @@ let test_crac_gas_accounting_investigation () =
 
   (* -- Lower bound: inner EVM gas appears in the outer receipt --
      delta(C-B) isolates the gas contribution of the inner EVM call
-     by subtracting the CRAC overhead (B) from the full chain (C).
+     by subtracting the NAC overhead (B) from the full chain (C).
      It must be at least G_direct: the outer receipt must account for
      the inner EVM work. *)
   Check.(
@@ -10814,7 +10798,7 @@ let test_crac_gas_accounting_investigation () =
      The gateway's consumed_milligas must include the inner EVM gas
      converted to milligas (1 EVM gas = 100 milligas).  We use 80x
      instead of 100x as the lower bound to allow for differences
-     between the direct EVM call (G_direct) and the CRAC inner call
+     between the direct EVM call (G_direct) and the NAC inner call
      (which may have slightly different intrinsic gas treatment). *)
   let mg_ref = Int64.to_int g_direct in
   Check.(
@@ -10865,9 +10849,9 @@ let test_crac_gas_accounting_investigation () =
  *
  *  == Scenario ==
  *
- *    EVM[evm_main] -(catch)-> EVM[evm_bridge] ~CRAC~> TEZ[tez_caller]
+ *    EVM[evm_main] -(catch)-> EVM[evm_bridge] ~NAC~> TEZ[tez_caller]
  *      TEZ[tez_caller]:
- *        |-> TEZ[tez_bridge] ~CRAC~> EVM[gas_burner]  (succeeds)
+ *        |-> TEZ[tez_bridge] ~NAC~> EVM[gas_burner]  (succeeds)
  *        |-> TEZ[tez_reverter]                         (FAILWITHs)
  *
  *  The TEZ caller invokes [bridge] first (which calls GasBurner via
@@ -10878,13 +10862,13 @@ let test_crac_gas_accounting_investigation () =
  *  If the error path reports accurate gas, the outer gasUsed must
  *  include the GasBurner gas (> G_direct).  If buggy (~0), it cannot.
  *)
-let test_crac_gas_error_path_reporting () =
-  register_crac_runner_test
-    ~title:"CRAC: error path reports accurate gas in X-Tezos-Gas-Consumed"
+let test_nac_gas_error_path_reporting () =
+  register_nac_runner_test
+    ~title:"NAC: error path reports accurate gas in X-Tezos-Gas-Consumed"
     ~tags:["gas"; "error"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-err" in
+  let prefix = "NAC-gas-err" in
 
   (* --- Deploy contracts ------------------------------------------------- *)
   Log.debug ~prefix "Deploy GasBurner (heavy EVM leaf)" ;
@@ -10905,7 +10889,7 @@ let test_crac_gas_error_path_reporting () =
   let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
 
   (* Overhead chain: [simple counter; reverter] — same structure as
-     the error chain but without the inner CRAC to GasBurner. *)
+     the error chain but without the inner NAC to GasBurner. *)
   Log.debug ~prefix "[overhead] Originate simple TEZ counter" ;
   let* tez_simple = TezMultiRunCaller.originate () in
   Log.debug ~prefix "[overhead] Originate TEZ caller with [simple; reverter]" ;
@@ -10970,8 +10954,8 @@ let test_crac_gas_error_path_reporting () =
 
   (* --- Assertions ------------------------------------------------------- *)
   (* delta = G_error - G_overhead isolates the GasBurner contribution
-     by subtracting the CRAC + caller + reverter overhead.  Same
-     approach as {!test_crac_gas_accounting_investigation}. *)
+     by subtracting the NAC + caller + reverter overhead.  Same
+     approach as {!test_nac_gas_accounting_investigation}. *)
 
   (* Lower bound: the delta must include the inner EVM gas. *)
   Check.(
@@ -10995,15 +10979,15 @@ let test_crac_gas_error_path_reporting () =
 (** Verify that the OOG error path of [execute_request] reports the
  *  full gas budget as consumed via [X-Tezos-Gas-Consumed].
  *
- *  Complements {!test_crac_gas_error_path_reporting} (which tests
+ *  Complements {!test_nac_gas_error_path_reporting} (which tests
  *  FAILWITH) by exercising the OOG-specific branch where
  *  [total_milligas_consumed()] returns [initial_limit] (gas
  *  exhausted, [remaining] is [None]).
  *
  *  == Scenario ==
  *
- *  Baseline:  EVM[wrapper] -> CRAC -> TEZ[simple counter]     (succeeds)
- *  OOG:       EVM[wrapper(catch)] -> CRAC -> TEZ[gas burner]  (OOGs, caught)
+ *  Baseline:  EVM[wrapper] -> NAC -> TEZ[simple counter]     (succeeds)
+ *  OOG:       EVM[wrapper(catch)] -> NAC -> TEZ[gas burner]  (OOGs, caught)
  *
  *  == Assertion ==
  *
@@ -11012,13 +10996,13 @@ let test_crac_gas_error_path_reporting () =
  *  to the EVM receipt.  If the header reported ~0 on OOG, G_oog
  *  would be close to G_baseline.
  *)
-let test_crac_gas_oog_path_reporting () =
-  register_crac_runner_test
-    ~title:"CRAC: OOG error path reports consumed gas in X-Tezos-Gas-Consumed"
+let test_nac_gas_oog_path_reporting () =
+  register_nac_runner_test
+    ~title:"NAC: OOG error path reports consumed gas in X-Tezos-Gas-Consumed"
     ~tags:["gas"; "oog"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-oog" in
+  let prefix = "NAC-gas-oog" in
 
   (* Baseline: EVM->TEZ with simple counter (succeeds, low gas) *)
   Log.debug ~prefix "[baseline] Originate simple TEZ counter" ;
@@ -11083,14 +11067,14 @@ let test_crac_gas_oog_path_reporting () =
 (** End-to-end happy-path check: the Michelson contract deposits bytes
     via [%collect_result]; the server surfaces them as the HTTP response
     body; the EVM caller recovers them via the [call] precompile. *)
-let test_crac_collect_result_surfaces_in_response_body () =
-  register_crac_runner_test
-    ~title:"CRAC: %collect_result bytes surface in HTTP response body"
+let test_nac_collect_result_surfaces_in_response_body () =
+  register_nac_runner_test
+    ~title:"NAC: %collect_result bytes surface in HTTP response body"
     ~tags:["collect_result"; "http_call"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let payload_hex = "cafebabe" in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate Michelson contract that calls %%collect_result" ;
   let* tez_collector = TezCollectResult.originate ~payload_hex () in
   Log.debug ~prefix "Deploy EVM reader contract" ;
@@ -11103,19 +11087,19 @@ let test_crac_collect_result_surfaces_in_response_body () =
 (** End-to-end check that the kernel rejects any value transfer to
     [%collect_result].  The Michelson contract calls [%collect_result]
     with a hardcoded 1 mutez amount; the gateway must reject the
-    transaction (with no recipient and no CRAC behind it, value has
+    transaction (with no recipient and no NAC behind it, value has
     nowhere to go), the Michelson server must return 4xx with no bytes
     leaking, and the EVM precompile call must revert.  The outer tx
     catches the revert via [runCatch()] so we can inspect post-revert
     state and confirm [result] stays empty. *)
-let test_crac_collect_result_rejects_nonzero_amount () =
-  register_crac_runner_test
-    ~title:"CRAC: %collect_result rejects non-zero amount"
+let test_nac_collect_result_rejects_nonzero_amount () =
+  register_nac_runner_test
+    ~title:"NAC: %collect_result rejects non-zero amount"
     ~tags:["collect_result"; "http_call"; "amount"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let payload_hex = "cafebabe" in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug
     ~prefix
     "Originate Michelson contract that calls %%collect_result with 1 mutez" ;
@@ -11126,7 +11110,7 @@ let test_crac_collect_result_rejects_nonzero_amount () =
   in
   Log.debug ~prefix "Deploy EVM reader contract" ;
   let* evm_reader = EvmCollectResult.deploy_and_init tez_contract in
-  Log.debug ~prefix "Run (catching): CRAC should revert, no bytes leaked" ;
+  Log.debug ~prefix "Run (catching): NAC should revert, no bytes leaked" ;
   let* _ = EvmCollectResult.call_run_catch evm_reader in
   Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
   let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
@@ -11147,14 +11131,14 @@ let test_crac_collect_result_rejects_nonzero_amount () =
     op.  The server must return 4xx with no bytes leaking, so the EVM
     precompile call reverts and [result] stays empty even after the
     outer tx completes via [runCatch()]. *)
-let test_crac_collect_result_revert_discards_bytes () =
-  register_crac_runner_test
-    ~title:"CRAC: revert discards %collect_result bytes"
+let test_nac_collect_result_revert_discards_bytes () =
+  register_nac_runner_test
+    ~title:"NAC: revert discards %collect_result bytes"
     ~tags:["collect_result"; "http_call"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let payload_hex = "cafebabe" in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate always_fails_unit.tz" ;
   let* failing = TezAlwaysFailsUnit.originate () in
   Log.debug
@@ -11165,7 +11149,7 @@ let test_crac_collect_result_revert_discards_bytes () =
   in
   Log.debug ~prefix "Deploy EVM reader contract" ;
   let* evm_reader = EvmCollectResult.deploy_and_init tez_contract in
-  Log.debug ~prefix "Run (catching): CRAC should revert, no bytes leaked" ;
+  Log.debug ~prefix "Run (catching): NAC should revert, no bytes leaked" ;
   let* _ = EvmCollectResult.call_run_catch evm_reader in
   Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
   let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
@@ -11175,7 +11159,7 @@ let test_crac_collect_result_revert_discards_bytes () =
 (** Size sweep for [%collect_result] gas carbonation: the
     handler pre-charges [460 + 1.5 * size] milligas for the store +
     result surfacing + response-body forward triptych. Run three
-    adapters with 256, 1024, and 4096-byte payloads through the CRAC
+    adapters with 256, 1024, and 4096-byte payloads through the NAC
     path and check that the measured handler cost matches the model
     exactly, via the synthetic tezlink receipt's [collect_result]
     internal op.
@@ -11186,13 +11170,13 @@ let test_crac_collect_result_revert_discards_bytes () =
     Micheline; then 125 mgas + 10 mgas/byte for serialization; 1_400_192
     mgas for IO work on the storage, finally the handler adds the
     size-dependent term [460 + 1.5 * size]. *)
-let test_crac_collect_result_size_sweep_matches_model () =
-  register_crac_runner_test
-    ~title:"CRAC: %collect_result size sweep matches model"
+let test_nac_collect_result_size_sweep_matches_model () =
+  register_nac_runner_test
+    ~title:"NAC: %collect_result size sweep matches model"
     ~tags:["collect_result"; "gas"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC-gas-size" in
+  let prefix = "NAC-gas-size" in
   let hex_of_bytes n = String.make (2 * n) '0' in
   let sizes = [256; 1024; 4096] in
   Log.debug ~prefix "Originate adapters for sizes 256/1024/4096" ;
@@ -11241,7 +11225,7 @@ let test_crac_collect_result_size_sweep_matches_model () =
   in
   unit
 
-(** Backward-compatibility / fire-and-forget check: a CRAC that never
+(** Backward-compatibility / fire-and-forget check: a NAC that never
     calls [%collect_result] must return empty bytes to the EVM caller.
     The HTTP response body is empty → the precompile ABI-encodes it as
     an empty [bytes] value → [result()] returns [""].
@@ -11249,13 +11233,13 @@ let test_crac_collect_result_size_sweep_matches_model () =
     Use [runCatch()] + [check_caught ~expected:false] to disambiguate:
     a silent precompile failure would also leave [result] empty, so
     asserting [caught = false] proves the call actually succeeded. *)
-let test_crac_collect_result_fire_and_forget_empty_body () =
-  register_crac_runner_test
-    ~title:"CRAC: no %collect_result call returns empty bytes to EVM caller"
+let test_nac_collect_result_fire_and_forget_empty_body () =
+  register_nac_runner_test
+    ~title:"NAC: no %collect_result call returns empty bytes to EVM caller"
     ~tags:["collect_result"; "http_call"; "fire_and_forget"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug
     ~prefix
     "Originate Michelson contract that succeeds without calling \
@@ -11273,14 +11257,14 @@ let test_crac_collect_result_fire_and_forget_empty_body () =
 (** Once-per-frame invariant: a second [%collect_result] call in the
     same frame reverts the entire Michelson operation group.  The EVM
     caller must see a revert and [result] must stay empty. *)
-let test_crac_collect_result_once_per_frame () =
-  register_crac_runner_test
-    ~title:"CRAC: second %collect_result in same frame reverts Michelson"
+let test_nac_collect_result_once_per_frame () =
+  register_nac_runner_test
+    ~title:"NAC: second %collect_result in same frame reverts Michelson"
     ~tags:["collect_result"; "http_call"; "revert"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let payload_hex = "cafebabe" in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug
     ~prefix
     "Originate contract that calls %%collect_result twice (violates \
@@ -11290,28 +11274,28 @@ let test_crac_collect_result_once_per_frame () =
   let* evm_reader = EvmCollectResult.deploy_and_init tez_contract in
   Log.debug
     ~prefix
-    "Run (catching): second %%collect_result should revert the CRAC" ;
+    "Run (catching): second %%collect_result should revert the NAC" ;
   let* _ = EvmCollectResult.call_run_catch evm_reader in
   Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
   let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
   Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
   EvmCollectResult.check_result ~expected_hex:"" evm_reader
 
-(** Nested-frame independence: each CRAC frame has its own independent
+(** Nested-frame independence: each NAC frame has its own independent
     [%collect_result] slot.  Outer Michelson deposits [outer_bytes];
-    the nested EVM sub-call triggers its own Michelson CRAC which
+    the nested EVM sub-call triggers its own Michelson NAC which
     deposits [inner_bytes] into a separate frame.  After unwinding:
       - the outer EVM caller receives [outer_bytes], not [inner_bytes]
       - the inner EVM contract holds [inner_bytes] in its [result()] *)
-let test_crac_collect_result_nested_independent_slots () =
-  register_crac_runner_test
-    ~title:"CRAC: nested frames have independent %collect_result slots"
+let test_nac_collect_result_nested_independent_slots () =
+  register_nac_runner_test
+    ~title:"NAC: nested frames have independent %collect_result slots"
     ~tags:["collect_result"; "http_call"; "nested"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let outer_hex = "aabb" in
   let inner_hex = "0102" in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Deploy inner Michelson contract (deposits inner_bytes)" ;
   let* tez_inner = TezCollectResult.originate ~payload_hex:inner_hex () in
   Log.debug
@@ -11357,13 +11341,13 @@ let test_crac_collect_result_nested_independent_slots () =
     graceful [revert] returns unused gas (so [gasUsed] would be
     small), whereas an OOG burns the entire forwarded sub-call
     budget (~63/64 of the limit) before [catch] runs. *)
-let test_crac_collect_result_large_payload_oog () =
-  register_crac_runner_test
-    ~title:"CRAC: 4 MiB %collect_result payload causes EVM OOG"
+let test_nac_collect_result_large_payload_oog () =
+  register_nac_runner_test
+    ~title:"NAC: 4 MiB %collect_result payload causes EVM OOG"
     ~tags:["collect_result"; "http_call"; "oog"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   let gas_limit = 3_000_000 in
   Log.debug
     ~prefix
@@ -11406,15 +11390,15 @@ let test_crac_collect_result_large_payload_oog () =
 
     The funding has been removed (gas_price=0 and value=0 mean REVM's
     pre-flight balance check requires nothing); this test exercises a TEZ →
-    EVM CRAC (which forces alias generation through the EVM runtime) and
+    EVM NAC (which forces alias generation through the EVM runtime) and
     asserts [eth_getBalance] returns 0 for [TEZOSX_CALLER_ADDRESS]. *)
-let test_crac_tezosx_caller_balance_stays_zero () =
-  register_crac_runner_test
-    ~title:"CRAC: TEZOSX_CALLER_ADDRESS balance stays zero (L2-1296)"
+let test_nac_tezosx_caller_balance_stays_zero () =
+  register_nac_runner_test
+    ~title:"NAC: TEZOSX_CALLER_ADDRESS balance stays zero (L2-1296)"
     ~tags:["caller_balance"; "l2_1296"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   let tezosx_caller_address = "0x7e20580000000000000000000000000000000001" in
   Log.debug ~prefix "Deploy EVM runner" ;
   let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
@@ -11460,13 +11444,13 @@ let test_crac_tezosx_caller_balance_stays_zero () =
     per-tx cap — since any such regression would once again break the
     high-end probes of the binary search and surface as an
     [eth_estimateGas] failure. *)
-let test_crac_evm_to_tez_high_gas () =
-  register_crac_runner_test
-    ~title:"CRAC: eth_estimateGas works on EVM->TEZ bridge call (L2-1295)"
+let test_nac_evm_to_tez_high_gas () =
+  register_nac_runner_test
+    ~title:"NAC: eth_estimateGas works on EVM->TEZ bridge call (L2-1295)"
     ~tags:["gas"; "estimate_gas"; "l2_1295"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate TEZ runner" ;
   let* tez_runner = TezMultiRunCaller.originate () in
   Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
@@ -11486,40 +11470,40 @@ let test_crac_evm_to_tez_high_gas () =
   let*@ estimated_gas = Rpc.estimate_gas estimate_call sequencer in
   Log.info "eth_estimateGas returned %Ld" estimated_gas ;
   (* Send the transaction with the estimated gas (mirrors what tools like
-     foundry / metamask do) and verify the CRAC reached the Michelson
+     foundry / metamask do) and verify the NAC reached the Michelson
      side. *)
   Log.debug ~prefix "Send EVM tx with gas = eth_estimateGas's value" ;
   let* _ = EvmRunner.call_run ~gas:(Int64.to_int estimated_gas) evm_bridge in
-  Log.debug ~prefix "Verify TEZ runner counter (CRAC reached Michelson side)" ;
+  Log.debug ~prefix "Verify TEZ runner counter (NAC reached Michelson side)" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_runner in
-  Log.debug ~prefix "Verify EVM bridge counter (incremented before+after CRAC)" ;
+  Log.debug ~prefix "Verify EVM bridge counter (incremented before+after NAC)" ;
   EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_bridge
 
 (* ======================================================================
- * L2-1366 regression: inbound-CRAC origination-nonce isolation.
+ * L2-1366 regression: inbound-NAC origination-nonce isolation.
  *
- * Before the fix, every inbound CRAC handler invocation built its own
+ * Before the fix, every inbound NAC handler invocation built its own
  * local `OriginationNonce::initial(OperationHash::default())` from a
  * constant 32-byte seed.  The KT1 of a child originated through MIR
  * `CREATE_CONTRACT` is `digest_160(operation_hash[32] || index[4])`,
- * so without any block / operation / CRAC entropy in the seed every
- * inbound-CRAC `CREATE_CONTRACT` collapsed onto the same KT1 and
+ * so without any block / operation / NAC entropy in the seed every
+ * inbound-NAC `CREATE_CONTRACT` collapsed onto the same KT1 and
  * silently overwrote any previously-deployed child.
  *
  * The fix derives the operation hash from
- * `blake2b(crac:<block_number>:<crac_id>)` AND persists the
- * origination index in the Michelson journal across the inbound-CRAC
+ * `blake2b(nac:<block_number>:<nac_id>)` AND persists the
+ * origination index in the Michelson journal across the inbound-NAC
  * handler invocations of a single synthetic Michelson manager
  * operation.  This guarantees three properties end-to-end:
  *
  *   1. cross-operation isolation (two top-level EVM txs in the same
  *      block);
- *   2. cross-block isolation (two CRACs in different blocks);
- *   3. intra-operation isolation (two inbound CRACs triggered by the
+ *   2. cross-block isolation (two NACs in different blocks);
+ *   3. intra-operation isolation (two inbound NACs triggered by the
  *      same top-level EVM transaction, e.g. one EVM contract calling
  *      two distinct Michelson callees in turn — the case the
- *      block-number/crac-id seed alone could not catch because both
- *      CRACs share the same seed).
+ *      block-number/nac-id seed alone could not catch because both
+ *      NACs share the same seed).
  *
  * The three tests below pin each property; a fourth pre-fix
  * verification asserts the children never collapse onto the legacy
@@ -11529,14 +11513,14 @@ let test_crac_evm_to_tez_high_gas () =
 (* Pre-fix collision target: `digest_160([0;32] || 0x00000001)`.  Any
    child KT1 equal to this constant is the signature of the original
    constant-seed bug. *)
-let crac_orig_buggy_constant_kt1 = "KT1Mjjcb6tmSsLm7Cb3DSQszePjfchPM4Uxm"
+let nac_orig_buggy_constant_kt1 = "KT1Mjjcb6tmSsLm7Cb3DSQszePjfchPM4Uxm"
 
 (* Find the CREATE_CONTRACT child KT1 sourced by [callee_kt1] (the
    originated child performed inside that callee's %run).  The
-   CREATE_CONTRACT child is distinguished from the per-CRAC alias
+   CREATE_CONTRACT child is distinguished from the per-NAC alias
    originations (sourced by the NULL_PKH handler) by its source being
    the callee itself. *)
-let crac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1 =
+let nac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1 =
   let children =
     List.concat_map
       (fun op ->
@@ -11579,8 +11563,8 @@ let crac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1 =
 (* Find every CREATE_CONTRACT child KT1 originated through any of the
    given [callee_kt1s] across the supplied manager ops.  Used by the
    intra-tx test, where a single Michelson op merges the originations
-   from two sequential inbound CRACs under one synthetic receipt. *)
-let crac_orig_child_kt1s_for_callees ~prefix ~op_list ~callee_kt1s =
+   from two sequential inbound NACs under one synthetic receipt. *)
+let nac_orig_child_kt1s_for_callees ~prefix ~op_list ~callee_kt1s =
   let callees = List.sort_uniq String.compare callee_kt1s in
   let children =
     List.concat_map
@@ -11609,16 +11593,16 @@ let crac_orig_child_kt1s_for_callees ~prefix ~op_list ~callee_kt1s =
 
 (* Register a fullstack test exposing the raw setup components.  Only
    used by tests that genuinely need the rollup node (e.g. the PVM
-   replay in [test_crac_evm_deep_recurse_then_michelson_oog]); every
-   other CRAC test runs on the sequencer-only sandbox.
+   replay in [test_nac_evm_deep_recurse_then_michelson_oog]); every
+   other NAC test runs on the sequencer-only sandbox.
 
    Tag-neutral base. The [tags] argument is appended verbatim to the
-   default [tezosx; <runtime>; crac] tags so callers control the
+   default [tezosx; <runtime>; nac] tags so callers control the
    per-test classification (e.g., stack_overflow, oog). *)
-let crac_register ~title ~tags body =
+let nac_register ~title ~tags body =
   let with_runtimes = Tezosx_runtime.[Tezos] in
   let tags =
-    ["tezosx"] @ List.map Tezosx_runtime.tag with_runtimes @ ["crac"] @ tags
+    ["tezosx"] @ List.map Tezosx_runtime.tag with_runtimes @ ["nac"] @ tags
   in
   Setup.register_test
     ~__FILE__
@@ -11664,14 +11648,14 @@ let crac_register ~title ~tags body =
 (* Origination-flavoured sandbox register used by tests tracking the
    L2-1366 origination-collision ticket.  Exposes the raw components
    (we need direct access to [client] / [client_tezlink] to originate
-   Michelson contracts via direct tezlink injection, which the CRAC
+   Michelson contracts via direct tezlink injection, which the NAC
    runner wrapper hides). *)
-let crac_orig_register ~title ~tags body =
+let nac_orig_register ~title ~tags body =
   let with_runtimes = Tezosx_runtime.[Tezos] in
   let tags =
     ["tezosx"]
     @ List.map Tezosx_runtime.tag with_runtimes
-    @ ["crac"; "origination"; "l2_1366"]
+    @ ["nac"; "origination"; "l2_1366"]
     @ tags
   in
   Test_helpers.register_sandbox
@@ -11681,7 +11665,7 @@ let crac_orig_register ~title ~tags body =
     ~title
     ~tags
     ~with_runtimes
-    ~minimum_base_fee_per_gas:crac_minimum_base_fee_per_gas
+    ~minimum_base_fee_per_gas:nac_minimum_base_fee_per_gas
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
   @@ fun sequencer ->
   let* client =
@@ -11715,7 +11699,7 @@ let crac_orig_register ~title ~tags body =
 
 (* Originate the Michelson callee fixture: a parameterless %run that
    performs exactly one CREATE_CONTRACT. *)
-let crac_orig_originate_create_on_run ~client ~client_tezlink ~sequencer ~source
+let nac_orig_originate_create_on_run ~client ~client_tezlink ~sequencer ~source
     ~counter protocol =
   TezContract.originate_contract_via_tezlink
     ~client
@@ -11723,13 +11707,13 @@ let crac_orig_originate_create_on_run ~client ~client_tezlink ~sequencer ~source
     ~sequencer
     ~source
     ~counter
-    ~script_name:["mini_scenarios"; "crac_originate_on_run"]
+    ~script_name:["mini_scenarios"; "nac_originate_on_run"]
     ~init_storage_data:"0"
     protocol
 
 (* Deploy + initialise an EVM bridge whose run() NACs into the given
    Michelson %run target. *)
-let crac_orig_deploy_bridge ~evm_version ~sequencer ~sender ~nonce ~kt1 =
+let nac_orig_deploy_bridge ~evm_version ~sequencer ~sender ~nonce ~kt1 =
   let* addr =
     EvmCrossRuntimeRunnerTez.deploy ~evm_version ~sequencer ~sender ~nonce ()
   in
@@ -11745,8 +11729,8 @@ let crac_orig_deploy_bridge ~evm_version ~sequencer ~sender ~nonce ~kt1 =
   return addr
 
 (* Craft + send a raw EVM run() tx to the mempool without producing a
-   block.  Used to land two distinct top-level CRACs in the same block. *)
-let crac_orig_send_run_no_block ~sequencer ~sender ~nonce ~address =
+   block.  Used to land two distinct top-level NACs in the same block. *)
+let nac_orig_send_run_no_block ~sequencer ~sender ~nonce ~address =
   let* raw_tx =
     Cast.craft_tx
       ~source_private_key:sender.Eth_account.private_key
@@ -11765,10 +11749,10 @@ let crac_orig_send_run_no_block ~sequencer ~sender ~nonce ~address =
 (* PRIMARY: two distinct top-level EVM txs in ONE block, each NACing
    into a Michelson callee that performs CREATE_CONTRACT.  With the
    fix, the two children must derive DISTINCT KT1s. *)
-let test_crac_orig_two_txs_one_block () =
-  crac_orig_register
+let test_nac_orig_two_txs_one_block () =
+  nac_orig_register
     ~title:
-      "CRAC: two inbound-CRAC CREATE_CONTRACT in two txs / one block produce \
+      "NAC: two inbound-NAC CREATE_CONTRACT in two txs / one block produce \
        distinct KT1s"
     ~tags:["collision"]
   @@
@@ -11782,10 +11766,10 @@ let test_crac_orig_two_txs_one_block () =
       ~tez_counter
       protocol
     ->
-  let prefix = "CRAC-ORIG" in
+  let prefix = "NAC-ORIG" in
   Log.debug ~prefix "Originate Michelson CREATE_CONTRACT callee #1" ;
   let* _, kt1_callee_1 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -11795,7 +11779,7 @@ let test_crac_orig_two_txs_one_block () =
   in
   Log.debug ~prefix "Originate Michelson CREATE_CONTRACT callee #2" ;
   let* _, kt1_callee_2 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -11806,7 +11790,7 @@ let test_crac_orig_two_txs_one_block () =
   Log.debug ~prefix "Deploy EVM bridge #1 -> callee #1" ;
   let n1 = evm_nonce () in
   let* bridge_1 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -11820,7 +11804,7 @@ let test_crac_orig_two_txs_one_block () =
   Log.debug ~prefix "Deploy EVM bridge #2 -> callee #2" ;
   let n2 = evm_nonce () in
   let* bridge_2 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -11832,14 +11816,14 @@ let test_crac_orig_two_txs_one_block () =
      land as two distinct top-level operations in the same block. *)
   Log.debug ~prefix "Send both run() txs to mempool (no block yet)" ;
   let*@ _h1 =
-    crac_orig_send_run_no_block
+    nac_orig_send_run_no_block
       ~sequencer
       ~sender
       ~nonce:(evm_nonce ())
       ~address:bridge_1
   in
   let*@ _h2 =
-    crac_orig_send_run_no_block
+    nac_orig_send_run_no_block
       ~sequencer
       ~sender
       ~nonce:(evm_nonce ())
@@ -11870,10 +11854,10 @@ let test_crac_orig_two_txs_one_block () =
       int
       ~error_msg:"expected 2 top-level Michelson ops (one per EVM tx), got %L") ;
   let child_1 =
-    crac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1:kt1_callee_1
+    nac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1:kt1_callee_1
   in
   let child_2 =
-    crac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1:kt1_callee_2
+    nac_orig_child_kt1_for_callee ~prefix ~op_list ~callee_kt1:kt1_callee_2
   in
   Log.info
     "%s OBSERVABLE: child_op1=%s child_op2=%s (must be DISTINCT)"
@@ -11884,31 +11868,31 @@ let test_crac_orig_two_txs_one_block () =
     (child_1 <> child_2)
       string
       ~error_msg:
-        "regression: two inbound-CRAC CREATE_CONTRACTs in one block collided \
+        "regression: two inbound-NAC CREATE_CONTRACTs in one block collided \
          onto the same KT1 (%L). The origination-nonce seed has lost its \
          per-operation entropy.") ;
   Check.(
-    (child_1 <> crac_orig_buggy_constant_kt1)
+    (child_1 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: child_1 equals the pre-fix constant collision KT1 (%L) — \
          the constant-seed bug is back.") ;
   Check.(
-    (child_2 <> crac_orig_buggy_constant_kt1)
+    (child_2 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: child_2 equals the pre-fix constant collision KT1 (%L) — \
          the constant-seed bug is back.") ;
   unit
 
-(* SCOPE: two CRACs landing in DIFFERENT blocks must also produce
+(* SCOPE: two NACs landing in DIFFERENT blocks must also produce
    distinct KT1s.  Pre-fix, they collided on the same constant address
    regardless of block; post-fix the block_number is mixed into the
    seed so cross-block isolation also holds. *)
-let test_crac_orig_two_txs_two_blocks () =
-  crac_orig_register
+let test_nac_orig_two_txs_two_blocks () =
+  nac_orig_register
     ~title:
-      "CRAC: two inbound-CRAC CREATE_CONTRACT in two txs / two blocks produce \
+      "NAC: two inbound-NAC CREATE_CONTRACT in two txs / two blocks produce \
        distinct KT1s"
     ~tags:["cross_block"]
   @@
@@ -11922,9 +11906,9 @@ let test_crac_orig_two_txs_two_blocks () =
       ~tez_counter
       protocol
     ->
-  let prefix = "CRAC-ORIG-BLK" in
+  let prefix = "NAC-ORIG-BLK" in
   let* _, kt1_callee_1 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -11933,7 +11917,7 @@ let test_crac_orig_two_txs_two_blocks () =
       protocol
   in
   let* _, kt1_callee_2 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -11952,7 +11936,7 @@ let test_crac_orig_two_txs_two_blocks () =
          native-path origination nonce seeding regressed.") ;
   let n1 = evm_nonce () in
   let* bridge_1 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -11962,7 +11946,7 @@ let test_crac_orig_two_txs_two_blocks () =
   let _ = evm_nonce () in
   let n2 = evm_nonce () in
   let* bridge_2 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -11972,7 +11956,7 @@ let test_crac_orig_two_txs_two_blocks () =
   let _ = evm_nonce () in
   (* Block 1: only bridge_1 fires. *)
   let*@ _h1 =
-    crac_orig_send_run_no_block
+    nac_orig_send_run_no_block
       ~sequencer
       ~sender
       ~nonce:(evm_nonce ())
@@ -11981,14 +11965,14 @@ let test_crac_orig_two_txs_two_blocks () =
   let*@ _b1 = Rpc.produce_block sequencer in
   let* ops1 = fetch_recent_michelson_manager_ops sequencer in
   let child_1 =
-    crac_orig_child_kt1_for_callee
+    nac_orig_child_kt1_for_callee
       ~prefix
       ~op_list:JSON.(ops1 |> as_list)
       ~callee_kt1:kt1_callee_1
   in
   (* Block 2: only bridge_2 fires. *)
   let*@ _h2 =
-    crac_orig_send_run_no_block
+    nac_orig_send_run_no_block
       ~sequencer
       ~sender
       ~nonce:(evm_nonce ())
@@ -11997,7 +11981,7 @@ let test_crac_orig_two_txs_two_blocks () =
   let*@ _b2 = Rpc.produce_block sequencer in
   let* ops2 = fetch_recent_michelson_manager_ops sequencer in
   let child_2 =
-    crac_orig_child_kt1_for_callee
+    nac_orig_child_kt1_for_callee
       ~prefix
       ~op_list:JSON.(ops2 |> as_list)
       ~callee_kt1:kt1_callee_2
@@ -12012,17 +11996,17 @@ let test_crac_orig_two_txs_two_blocks () =
     (child_1 <> child_2)
       string
       ~error_msg:
-        "regression: two inbound-CRAC CREATE_CONTRACTs in separate blocks \
-         still collided on %L. The block-number entropy in the \
-         origination-nonce seed is missing.") ;
+        "regression: two inbound-NAC CREATE_CONTRACTs in separate blocks still \
+         collided on %L. The block-number entropy in the origination-nonce \
+         seed is missing.") ;
   Check.(
-    (child_1 <> crac_orig_buggy_constant_kt1)
+    (child_1 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: cross-block child_1 equals the pre-fix constant collision \
          KT1 (%L).") ;
   Check.(
-    (child_2 <> crac_orig_buggy_constant_kt1)
+    (child_2 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: cross-block child_2 equals the pre-fix constant collision \
@@ -12030,18 +12014,18 @@ let test_crac_orig_two_txs_two_blocks () =
   unit
 
 (* INTRA-TX: a SINGLE top-level EVM transaction triggering TWO
-   sequential inbound CRACs, each performing CREATE_CONTRACT on a
-   distinct Michelson callee.  Both CRACs share the same `block_number`
-   and `crac_id`, so a seed-only fix would leave them colliding —
+   sequential inbound NACs, each performing CREATE_CONTRACT on a
+   distinct Michelson callee.  Both NACs share the same `block_number`
+   and `nac_id`, so a seed-only fix would leave them colliding —
    this test fails until the origination-nonce index is also
    persisted across handler invocations.  An EVM "main" contract is
    wired to call two bridges; one EVM call produces one synthetic
    Michelson manager op carrying both CREATE_CONTRACTs, and we
    assert the two children are distinct KT1s. *)
-let test_crac_orig_two_cracs_one_tx () =
-  crac_orig_register
+let test_nac_orig_two_nacs_one_tx () =
+  nac_orig_register
     ~title:
-      "CRAC: two inbound-CRAC CREATE_CONTRACT in a single EVM tx produce \
+      "NAC: two inbound-NAC CREATE_CONTRACT in a single EVM tx produce \
        distinct KT1s"
     ~tags:["intra_tx"]
   @@
@@ -12055,10 +12039,10 @@ let test_crac_orig_two_cracs_one_tx () =
       ~tez_counter
       protocol
     ->
-  let prefix = "CRAC-ORIG-INTRA" in
+  let prefix = "NAC-ORIG-INTRA" in
   Log.debug ~prefix "Originate Michelson CREATE_CONTRACT callee #1" ;
   let* _, kt1_callee_1 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -12068,7 +12052,7 @@ let test_crac_orig_two_cracs_one_tx () =
   in
   Log.debug ~prefix "Originate Michelson CREATE_CONTRACT callee #2" ;
   let* _, kt1_callee_2 =
-    crac_orig_originate_create_on_run
+    nac_orig_originate_create_on_run
       ~client
       ~client_tezlink
       ~sequencer
@@ -12078,7 +12062,7 @@ let test_crac_orig_two_cracs_one_tx () =
   in
   let n1 = evm_nonce () in
   let* bridge_1 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -12088,7 +12072,7 @@ let test_crac_orig_two_cracs_one_tx () =
   let _ = evm_nonce () in
   let n2 = evm_nonce () in
   let* bridge_2 =
-    crac_orig_deploy_bridge
+    nac_orig_deploy_bridge
       ~evm_version
       ~sequencer
       ~sender
@@ -12117,9 +12101,9 @@ let test_crac_orig_two_cracs_one_tx () =
       ~callees:[(bridge_1, false); (bridge_2, false)]
       main_addr
   in
-  Log.debug ~prefix "Send single run() tx triggering both CRACs in sequence" ;
+  Log.debug ~prefix "Send single run() tx triggering both NACs in sequence" ;
   let*@ _h =
-    crac_orig_send_run_no_block
+    nac_orig_send_run_no_block
       ~sequencer
       ~sender
       ~nonce:(evm_nonce ())
@@ -12132,8 +12116,8 @@ let test_crac_orig_two_cracs_one_tx () =
     "%s: %d Michelson manager operation(s) in block"
     prefix
     (List.length op_list) ;
-  (* Re-entrant inner CRACs of the same EVM tx are folded into ONE
-     synthetic Michelson manager op (`merge_crac_internals`).  Both
+  (* Re-entrant inner NACs of the same EVM tx are folded into ONE
+     synthetic Michelson manager op (`merge_nac_internals`).  Both
      CREATE_CONTRACTs must therefore appear as internal originations
      of that single op. *)
   Check.(
@@ -12141,9 +12125,9 @@ let test_crac_orig_two_cracs_one_tx () =
       int
       ~error_msg:
         "expected 1 synthetic Michelson manager op for the merged intra-tx \
-         CRACs, got %L") ;
+         NACs, got %L") ;
   let children =
-    crac_orig_child_kt1s_for_callees
+    nac_orig_child_kt1s_for_callees
       ~prefix
       ~op_list
       ~callee_kt1s:[kt1_callee_1; kt1_callee_2]
@@ -12152,7 +12136,7 @@ let test_crac_orig_two_cracs_one_tx () =
     (List.length children = 2)
       int
       ~error_msg:
-        "expected exactly 2 CREATE_CONTRACT children (one per inbound CRAC), \
+        "expected exactly 2 CREATE_CONTRACT children (one per inbound NAC), \
          got %L") ;
   let child_1 = List.nth children 0 in
   let child_2 = List.nth children 1 in
@@ -12165,17 +12149,17 @@ let test_crac_orig_two_cracs_one_tx () =
     (child_1 <> child_2)
       string
       ~error_msg:
-        "regression: two inbound CRACs triggered by a SINGLE EVM tx collided \
-         on the same KT1 (%L). The origination-nonce index is not being \
-         persisted across handler invocations within one synthetic op.") ;
+        "regression: two inbound NACs triggered by a SINGLE EVM tx collided on \
+         the same KT1 (%L). The origination-nonce index is not being persisted \
+         across handler invocations within one synthetic op.") ;
   Check.(
-    (child_1 <> crac_orig_buggy_constant_kt1)
+    (child_1 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: intra-tx child_a equals the pre-fix constant collision \
          KT1 (%L).") ;
   Check.(
-    (child_2 <> crac_orig_buggy_constant_kt1)
+    (child_2 <> nac_orig_buggy_constant_kt1)
       string
       ~error_msg:
         "regression: intra-tx child_b equals the pre-fix constant collision \
@@ -12194,12 +12178,11 @@ let test_crac_orig_two_cracs_one_tx () =
    kernel: a kernel trap produces no receipt, which [craft_and_send_transaction]
    turns into [Test.fail], so [~expected_status:false] only passes on a clean
    OOG. *)
-let crac_evm_recurse_depth = 50
+let nac_evm_recurse_depth = 50
 
-let test_crac_evm_deep_recurse_then_michelson_oog =
-  crac_register
-    ~title:
-      "CRAC: deep EVM recursion then Michelson diverging lambda returns OOG"
+let test_nac_evm_deep_recurse_then_michelson_oog =
+  nac_register
+    ~title:"NAC: deep EVM recursion then Michelson diverging lambda returns OOG"
     ~tags:["stack_overflow"; "oog"]
   @@
   fun ~sc_rollup_node
@@ -12213,7 +12196,7 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
       ~tez_counter
       protocol
     ->
-  let prefix = "CRAC" in
+  let prefix = "NAC" in
   Log.debug ~prefix "Originate diverging_lambda Michelson contract" ;
   let* _lambda_hex, lambda_kt1 =
     TezContract.originate_contract_via_tezlink
@@ -12251,7 +12234,7 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
   Log.debug
     ~prefix
     "Call recurse(%d) with block gas limit, expect tx failure"
-    crac_evm_recurse_depth ;
+    nac_evm_recurse_depth ;
   let recurse_gas_limit = 30_000_000 in
   let* recurse_receipt =
     EvmContract.craft_and_send_transaction
@@ -12261,7 +12244,7 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
       ~value:Wei.zero
       ~address:contract_addr
       ~abi_signature:"recurse(uint256)"
-      ~arguments:[string_of_int crac_evm_recurse_depth]
+      ~arguments:[string_of_int nac_evm_recurse_depth]
       ~gas:recurse_gas_limit
       ~expected_status:false
       ()
@@ -12302,7 +12285,7 @@ let test_crac_evm_deep_recurse_then_michelson_oog =
             recursion that survived to MIR and OOGed cleanly should burn ~13M \
             of the 30M limit; cheap EVM-side failures consume <1M), got %%L — \
             the divergent Michelson lambda is not being exercised"
-           crac_evm_recurse_depth
+           nac_evm_recurse_depth
            min_gas_used)) ;
   (* `expected_status:false` also cannot tell a graceful OOG from a
      kernel trap or reboot. Prove the kernel is still alive by
@@ -12393,7 +12376,7 @@ let check_evm_origin_records_alias ~sequencer ~native_address evm_address =
           native_hex ;
       unit
 
-(** Four-hop TEZ→EVM→TEZ→EVM CRAC: the original tz1's EVM alias appears as
+(** Four-hop TEZ→EVM→TEZ→EVM NAC: the original tz1's EVM alias appears as
  *  [tx.origin] at the final EVM recorder (originator axis), while [msg.sender]
  *  is the TEZ bridge's EVM alias (immediate-caller axis).
  *
@@ -12413,11 +12396,11 @@ let check_evm_origin_records_alias ~sequencer ~native_address evm_address =
  *  Negative: a fresh EVM recorder that was never targeted holds the initial zero
  *    address for both slots.
  *)
-let test_crac_roundtrip_tz1_via_evm_back_to_tezos () =
-  register_crac_runner_test
+let test_nac_roundtrip_tz1_via_evm_back_to_tezos () =
+  register_nac_runner_test
     ~title:
-      "CRAC address-identity: TEZ→EVM→TEZ→EVM round-trip tx.origin recovers \
-       tz1 EVM alias"
+      "NAC address-identity: TEZ→EVM→TEZ→EVM round-trip tx.origin recovers tz1 \
+       EVM alias"
     ~tags:["address_identity"; "round_trip"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
@@ -12448,9 +12431,7 @@ let test_crac_roundtrip_tz1_via_evm_back_to_tezos () =
   let (`Evm_runner evm_bridge_addr) = evm_bridge in
   Log.info "%s: evm_bridge address (evm_A) = %s" prefix evm_bridge_addr ;
   (* Fire: tz1 → gateway → evm_A → tez_B → evm_C *)
-  Log.debug
-    ~prefix
-    "Fire tz1→gateway CRAC into evm_A (→ tez_B → evm_C recorder)" ;
+  Log.debug ~prefix "Fire tz1→gateway NAC into evm_A (→ tez_B → evm_C recorder)" ;
   let* () =
     Gateway.call_evm
       ~evm_target:evm_bridge
@@ -12491,7 +12472,7 @@ let test_crac_roundtrip_tz1_via_evm_back_to_tezos () =
   in
   unit
 
-(** Two-hop EVM→TEZ→EVM CRAC: the original EVM transaction signer is
+(** Two-hop EVM→TEZ→EVM NAC: the original EVM transaction signer is
  *  recovered as [tx.origin] at the return hop (originator axis), while
  *  [msg.sender] is the TEZ bridge's EVM alias (immediate-caller axis).
  *
@@ -12511,10 +12492,10 @@ let test_crac_roundtrip_tz1_via_evm_back_to_tezos () =
  *  Negative: a fresh EVM recorder that was never targeted holds the initial
  *  zero address for both slots.
  *)
-let test_crac_roundtrip_evm_via_michelson_back_to_evm () =
-  register_crac_runner_test
+let test_nac_roundtrip_evm_via_michelson_back_to_evm () =
+  register_nac_runner_test
     ~title:
-      "CRAC address-identity: EVM→TEZ→EVM round-trip tx.origin recovers EVM tx \
+      "NAC address-identity: EVM→TEZ→EVM round-trip tx.origin recovers EVM tx \
        signer"
     ~tags:["address_identity"; "round_trip"]
   @@ fun (module Wrapper) ->
@@ -12544,7 +12525,7 @@ let test_crac_roundtrip_evm_via_michelson_back_to_evm () =
   Log.info "%s: expected tx.origin at recorder = %s" prefix expected_origin ;
   Log.debug
     ~prefix
-    "Fire EVM bridge: EVM→TEZ CRAC into tez_bridge, then tez_bridge→EVM CRAC \
+    "Fire EVM bridge: EVM→TEZ NAC into tez_bridge, then tez_bridge→EVM NAC \
      into recorder" ;
   (* Use the default gas limit: the round-trip materialises a fresh alias
      on the return hop, which needs substantially more gas than a plain
@@ -12569,7 +12550,7 @@ let test_crac_roundtrip_evm_via_michelson_back_to_evm () =
   let* other_recorder = EvmIdentityRecorder.deploy () in
   Log.debug
     ~prefix
-    "Negative: fresh recorder holds zero address (never targeted by a CRAC)" ;
+    "Negative: fresh recorder holds zero address (never targeted by a NAC)" ;
   let zero_address = String.make 40 '0' in
   let* () =
     EvmIdentityRecorder.check_last_origin
@@ -12588,49 +12569,49 @@ let test_crac_roundtrip_evm_via_michelson_back_to_evm () =
  *  used to invoke the contract.
  *
  *  Path A (direct):
- *    EVM[evm_bridge] ~CRAC~> TEZ[recorder]
+ *    EVM[evm_bridge] ~NAC~> TEZ[recorder]
  *    recorder.storage := KT1_bridge
  *
  *  Path B (via outer caller — same bridge, EVM-level indirection):
- *    EVM[evm_outer] calls EVM[evm_bridge] ~CRAC~> TEZ[recorder]
+ *    EVM[evm_outer] calls EVM[evm_bridge] ~NAC~> TEZ[recorder]
  *    recorder.storage := KT1_bridge  (must equal Path A)
  *
  *  Between the two paths the recorder is overwritten by a direct tz1
  *  call, so Path B's assertion can only pass through Path B's own write.
  *
- *  [evm_bridge] is the contract whose [callMichelson] fires the CRAC; the
- *  EVM-level caller ([evm_outer]) is irrelevant to the CRAC identity.
- *  The alias is recorded on the first CRAC and re-read thereafter; the
- *  same alias is produced on every subsequent CRAC.
+ *  [evm_bridge] is the contract whose [callMichelson] fires the NAC; the
+ *  EVM-level caller ([evm_outer]) is irrelevant to the NAC identity.
+ *  The alias is recorded on the first NAC and re-read thereafter; the
+ *  same alias is produced on every subsequent NAC.
  *
- *  Negative: a different EVM bridge (different deployed address) CRACs into
+ *  Negative: a different EVM bridge (different deployed address) NACs into
  *  a separate recorder and produces a DIFFERENT KT1 alias, proving that the
  *  equality above is non-trivial (alias function is injective).
  *)
-let test_crac_address_identity_path_independence () =
-  register_crac_runner_test
-    ~title:"CRAC address-identity: EVM caller alias is path-independent"
+let test_nac_address_identity_path_independence () =
+  register_nac_runner_test
+    ~title:"NAC address-identity: EVM caller alias is path-independent"
     ~tags:["address_identity"; "path_independence"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "ADDR-ID-PATH" in
   Log.debug ~prefix "Originate TEZ sender recorder" ;
   let* recorder =
-    TezCracSenderRecorder.originate ~init_addr:gateway_address ()
+    TezNacSenderRecorder.originate ~init_addr:gateway_address ()
   in
   Log.debug ~prefix "Deploy EVM bridge → recorder" ;
   let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init recorder in
   let (`Evm_runner bridge_addr) = evm_bridge in
   Log.info "%s: evm_bridge address = %s" prefix bridge_addr ;
-  (* ── Path A: direct call → CRAC into recorder. ─────────────────────── *)
-  Log.debug ~prefix "Path A: fire CRAC from evm_bridge directly" ;
+  (* ── Path A: direct call → NAC into recorder. ─────────────────────── *)
+  Log.debug ~prefix "Path A: fire NAC from evm_bridge directly" ;
   let* _ = EvmRunner.call_run evm_bridge in
   let*@ kt1_bridge =
     Rpc.Tezosx.tez_getEthereumTezosAddress bridge_addr sequencer
   in
   Log.info "%s: KT1 alias of evm_bridge = %s" prefix kt1_bridge ;
   let* () =
-    TezCracSenderRecorder.check_stored_sender
+    TezNacSenderRecorder.check_stored_sender
       ~expected_sender:kt1_bridge
       recorder
   in
@@ -12639,37 +12620,37 @@ let test_crac_address_identity_path_independence () =
   Log.debug ~prefix "Scramble recorder with a direct tz1 call" ;
   let* () = TezRunner.call_run recorder in
   let* () =
-    TezCracSenderRecorder.check_stored_sender
+    TezNacSenderRecorder.check_stored_sender
       ~expected_sender:source.public_key_hash
       recorder
   in
-  (* ── Path B: same bridge via outer EVM caller → CRAC into recorder. ── *)
+  (* ── Path B: same bridge via outer EVM caller → NAC into recorder. ── *)
   Log.debug ~prefix "Deploy EVM outer caller → evm_bridge" ;
   let* evm_outer =
     EvmMultiRunCaller.deploy_and_init ~callees:[(evm_bridge, false)] ()
   in
-  Log.debug ~prefix "Path B: fire CRAC from evm_bridge via outer caller" ;
+  Log.debug ~prefix "Path B: fire NAC from evm_bridge via outer caller" ;
   let* _ = EvmRunner.call_run evm_outer in
   Log.debug ~prefix "Verify recorder holds kt1_bridge again (path-independent)" ;
   let* () =
-    TezCracSenderRecorder.check_stored_sender
+    TezNacSenderRecorder.check_stored_sender
       ~expected_sender:kt1_bridge
       recorder
   in
   (* ── Negative: a different EVM bridge produces a different KT1 alias. ─ *)
   Log.debug ~prefix "Negative: originate recorder_b and deploy bridge_b" ;
   let* recorder_b =
-    TezCracSenderRecorder.originate ~init_addr:gateway_address ()
+    TezNacSenderRecorder.originate ~init_addr:gateway_address ()
   in
   let* evm_bridge_b = EvmCrossRuntimeRunnerTez.deploy_and_init recorder_b in
   let (`Evm_runner bridge_b_addr) = evm_bridge_b in
-  Log.debug ~prefix "Negative: fire CRAC from bridge_b to recorder_b" ;
+  Log.debug ~prefix "Negative: fire NAC from bridge_b to recorder_b" ;
   let* _ = EvmRunner.call_run evm_bridge_b in
   let*@ kt1_bridge_b =
     Rpc.Tezosx.tez_getEthereumTezosAddress bridge_b_addr sequencer
   in
   let* () =
-    TezCracSenderRecorder.check_stored_sender
+    TezNacSenderRecorder.check_stored_sender
       ~expected_sender:kt1_bridge_b
       recorder_b
   in
@@ -12687,7 +12668,7 @@ let test_crac_address_identity_path_independence () =
   unit
 
 (** Legacy fallback (blind derivation): a Tezos address with no recorded
- *  [origin] triggers the deterministic derivation when it makes a CRAC
+ *  [origin] triggers the deterministic derivation when it makes a NAC
  *  into EVM.  The [msg.sender] seen by the EVM target ON CHAIN must
  *  equal [keccak256(UTF-8 bytes of the b58check string)[0..20]].
  *
@@ -12704,13 +12685,13 @@ let test_crac_address_identity_path_independence () =
  *  return values, which would be a pure-computation tautology.
  *
  *  Negative: a different Tezos address (a freshly originated KT1, with
- *  its own distinct alias) CRACs into a separate EVM recorder and
+ *  its own distinct alias) NACs into a separate EVM recorder and
  *  records its own golden alias ON CHAIN — distinct from the first.  The
  *  original recorder is unaffected.
  *)
-let test_crac_legacy_fallback_blind_derivation () =
-  register_crac_runner_test
-    ~title:"CRAC address-identity: tz1 with no origin uses blind EVM derivation"
+let test_nac_legacy_fallback_blind_derivation () =
+  register_nac_runner_test
+    ~title:"NAC address-identity: tz1 with no origin uses blind EVM derivation"
     ~tags:["address_identity"; "legacy_fallback"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
@@ -12727,7 +12708,7 @@ let test_crac_legacy_fallback_blind_derivation () =
     golden_evm_alias ;
   Log.debug ~prefix "Deploy EVM IdentityRecorder" ;
   let* evm_target = EvmIdentityRecorder.deploy () in
-  Log.debug ~prefix "Send direct tz1→gateway CRAC (blind derivation path)" ;
+  Log.debug ~prefix "Send direct tz1→gateway NAC (blind derivation path)" ;
   let* () =
     Gateway.call_evm ~evm_target ~method_sig:"run()" ~abi_params:"" ()
   in
@@ -12782,17 +12763,17 @@ let test_crac_legacy_fallback_blind_derivation () =
   in
   unit
 
-(** Repair: the first CRAC from a TEZ account whose EVM alias [E] has no
+(** Repair: the first NAC from a TEZ account whose EVM alias [E] has no
  *  [/origin] record materialises the alias and records
  *  [origin(E) = Alias{Tezos, tz1}], enabling the round-trip property
- *  from that CRAC onward.  The second CRAC reads the persisted record.
+ *  from that NAC onward.  The second NAC reads the persisted record.
  *
  *  Four-hop chain (TEZ→EVM→TEZ→EVM):
  *    TEZ[source/tz1] --tez_bridge.%%run--> EVM[evm_relay]
  *      ~callMichelson~> TEZ[tez_bridge_2] --%%call_evm--> EVM[evm_recorder]
  *
  *  Step 1 (record): [E]'s [/origin] is absent from durable storage before
- *    the CRAC and present after it — asserted directly via the rollup
+ *    the NAC and present after it — asserted directly via the rollup
  *    node, observing the [None → Alias] transition.  The middle hop must
  *    already resolve [E] back to [tz1] against the in-flight record.
  *  Step 2 (recorded branch): the same chain re-runs against the
@@ -12807,9 +12788,9 @@ let test_crac_legacy_fallback_blind_derivation () =
  *    records a different [lastSender] but the same [lastOrigin], proving
  *    the SECONDARY is non-trivial (sender alias is injective in the KT1).
  *)
-let test_crac_origin_repair_none_to_alias () =
-  register_crac_runner_test
-    ~title:"CRAC address-identity: origin None→Alias after CRAC (repair)"
+let test_nac_origin_repair_none_to_alias () =
+  register_nac_runner_test
+    ~title:"NAC address-identity: origin None→Alias after NAC (repair)"
     ~tags:["address_identity"; "repair"]
   @@ fun (module Wrapper) ->
   let open Wrapper in
@@ -12844,7 +12825,7 @@ let test_crac_origin_repair_none_to_alias () =
   let (`Evm_runner evm_relay_addr) = evm_relay in
   Log.info "%s: evm_relay address = %s" prefix evm_relay_addr ;
   (* tez_bridge: TEZ→EVM bridge at hop 1, targeting evm_relay.
-     Before the first CRAC, [origin(evm_alias(source.pkh))] is None in
+     Before the first NAC, [origin(evm_alias(source.pkh))] is None in
      durable storage (fresh sandbox). *)
   Log.debug ~prefix "Originate tez_bridge → evm_relay (None branch initially)" ;
   let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_relay in
@@ -12863,7 +12844,7 @@ let test_crac_origin_repair_none_to_alias () =
      evm_relay → tez_bridge_2 → evm_recorder" ;
   let* () = TezRunner.call_run tez_bridge in
   (* PRIMARY step 1: tx.origin at recorder = evm_alias(source.pkh).
-     The first CRAC records the classification; the round-trip already
+     The first NAC records the classification; the round-trip already
      resolves correctly on the return hop. *)
   Log.debug
     ~prefix
@@ -12904,7 +12885,7 @@ let test_crac_origin_repair_none_to_alias () =
   in
   (* ── Negative: a different tez_bridge_2' → evm_recorder'. ─────────────── *)
   (* A freshly originated TEZ bridge has its own KT1 address and therefore its
-     own EVM alias (blind-derived).  A CRAC through it produces a different
+     own EVM alias (blind-derived).  A NAC through it produces a different
      [lastSender] at a fresh recorder, proving the SECONDARY is non-trivial.
      The [lastOrigin] should still be [evm_alias(tz1)] (same L1 signer). *)
   Log.debug ~prefix "Negative: deploy fresh evm_recorder_2 and tez_bridge_2b" ;
@@ -12953,30 +12934,30 @@ let test_crac_origin_repair_none_to_alias () =
  *  EVM journal is discarded — both the recorder's EVM storage write
  *  ([lastSender]) and the [/origin] classification staged for the
  *  originator's EVM alias [E = evm_alias(source.pkh)].  The next
- *  successful CRAC re-records both.
+ *  successful NAC re-records both.
  *
  *  Scenario:
  *    1. TEZ[reverter ~callees:[tez_bridge]] calls tez_bridge.%run:
- *         the TEZ→EVM CRAC runs, then a sibling internal op FAILWITHs,
+ *         the TEZ→EVM NAC runs, then a sibling internal op FAILWITHs,
  *         backtracking the whole operation group.
  *    2. Verify [lastSender] = zero address (initial state) and that [E]
  *         has NO [/origin] record — the classification write was unwound
  *         with the journal.
- *    3. TEZ[tez_bridge_ok] fires a successful TEZ→EVM CRAC into the same
+ *    3. TEZ[tez_bridge_ok] fires a successful TEZ→EVM NAC into the same
  *         recorder.
  *    4. Verify [lastSender] = golden alias of [tez_bridge_ok_kt1] and
  *         that [E]'s [/origin] record is now present and names the tz1.
  *
  *  The revert in step 1 is caused by a SIBLING internal operation
  *  ([reverter] emits the call to [tez_bridge] followed by a failing call
- *  to itself), NOT by a failure inside the CRAC frame: the EVM journal
+ *  to itself), NOT by a failure inside the NAC frame: the EVM journal
  *  is discarded when the enclosing Michelson operation group backtracks,
- *  regardless of whether the CRAC itself succeeded.
+ *  regardless of whether the NAC itself succeeded.
  *)
-let test_crac_journal_revert_drops_origin () =
-  register_crac_runner_test
+let test_nac_journal_revert_drops_origin () =
+  register_nac_runner_test
     ~title:
-      "CRAC address-identity: journal revert rolls back classification and \
+      "NAC address-identity: journal revert rolls back classification and \
        recorder writes"
     ~tags:["address_identity"; "revert"; "journal"]
   @@ fun (module Wrapper) ->
@@ -12992,15 +12973,15 @@ let test_crac_journal_revert_drops_origin () =
   let* tez_reverter =
     TezMultiRunCaller.originate ~revert:true ~callees:[tez_bridge] ()
   in
-  Log.debug ~prefix "Originate TEZ bridge_ok for the successful CRAC" ;
+  Log.debug ~prefix "Originate TEZ bridge_ok for the successful NAC" ;
   let* tez_bridge_ok = TezCrossRuntimeRunnerEvm.originate evm_recorder in
   let (`Tez_runner (_, tez_bridge_ok_kt1)) = tez_bridge_ok in
   let golden_evm_alias = evm_alias_of_tezos_address tez_bridge_ok_kt1 in
   Log.info "%s: golden EVM alias of tez_bridge_ok = %s" prefix golden_evm_alias ;
   (* E: the originator's EVM alias, whose /origin classification is staged
-     during each TEZ→EVM CRAC of this test (the L1 signer is [source]). *)
+     during each TEZ→EVM NAC of this test (the L1 signer is [source]). *)
   let tz1_evm_alias = evm_alias_of_tezos_address source.public_key_hash in
-  (* Baseline: no alias classification before any CRAC. *)
+  (* Baseline: no alias classification before any NAC. *)
   Log.debug ~prefix "Baseline: classification of evm_alias(tz1) is absent" ;
   let* () =
     check_evm_origin_absent
@@ -13008,12 +12989,12 @@ let test_crac_journal_revert_drops_origin () =
       ~native_address:source.public_key_hash
       tz1_evm_alias
   in
-  (* Step 1: failing CRAC — reverter calls tez_bridge which CRACs to EVM.
+  (* Step 1: failing NAC — reverter calls tez_bridge which NACs to EVM.
      The EVM records msg.sender, but the outer TEZ FAILWITHs, rolling
      back the EVM journal.  The EVM tx never commits. *)
-  Log.debug ~prefix "Step 1: TEZ reverter fires TEZ→EVM CRAC (TEZ reverts)" ;
+  Log.debug ~prefix "Step 1: TEZ reverter fires TEZ→EVM NAC (TEZ reverts)" ;
   let* () = TezRunner.call_run ~gas_limit:500_000 tez_reverter in
-  (* Step 2: verify identity_recorder was NOT updated by the reverted CRAC.
+  (* Step 2: verify identity_recorder was NOT updated by the reverted NAC.
      EvmIdentityRecorder initialises lastSender to the zero address (0x0).
      If the revert rolled back the EVM journal, lastSender stays at zero. *)
   Log.debug
@@ -13027,7 +13008,7 @@ let test_crac_journal_revert_drops_origin () =
       evm_recorder
   in
   (* The staged classification was unwound with the journal: E still has
-     no alias classification after the backtracked CRAC. *)
+     no alias classification after the backtracked NAC. *)
   Log.debug
     ~prefix
     "Step 2: verify classification of evm_alias(tz1) is still absent (unwound)" ;
@@ -13037,9 +13018,9 @@ let test_crac_journal_revert_drops_origin () =
       ~native_address:source.public_key_hash
       tz1_evm_alias
   in
-  (* Step 3: succeeding CRAC — tez_bridge_ok calls gateway %%call_evm.
-     This time the CRAC succeeds and msg.sender is persisted. *)
-  Log.debug ~prefix "Step 3: succeeding TEZ→EVM CRAC (tez_bridge_ok)" ;
+  (* Step 3: succeeding NAC — tez_bridge_ok calls gateway %%call_evm.
+     This time the NAC succeeds and msg.sender is persisted. *)
+  Log.debug ~prefix "Step 3: succeeding TEZ→EVM NAC (tez_bridge_ok)" ;
   let* () = TezRunner.call_run tez_bridge_ok in
   (* Step 4: identity_recorder.lastSender must now equal golden_evm_alias. *)
   Log.debug
@@ -13050,7 +13031,7 @@ let test_crac_journal_revert_drops_origin () =
       ~expected_sender:golden_evm_alias
       evm_recorder
   in
-  (* The successful CRAC re-recorded the classification durably. *)
+  (* The successful NAC re-recorded the classification durably. *)
   Log.debug ~prefix "Step 4: verify /origin of evm_alias(tz1) records the tz1" ;
   let* () =
     check_evm_origin_records_alias
@@ -13058,8 +13039,8 @@ let test_crac_journal_revert_drops_origin () =
       ~native_address:source.public_key_hash
       tz1_evm_alias
   in
-  (* Negative: a third TEZ bridge that was never involved in any CRAC.
-     Its first CRAC (to a fresh recorder) would record its own alias, NOT
+  (* Negative: a third TEZ bridge that was never involved in any NAC.
+     Its first NAC (to a fresh recorder) would record its own alias, NOT
      golden_evm_alias.  We verify the original recorder is untouched
      (still holds golden_evm_alias) and that the new bridge would produce
      a different alias — ensuring the step 4 assertion above is
@@ -13074,7 +13055,7 @@ let test_crac_journal_revert_drops_origin () =
       ~error_msg:
         "Sanity: a different TEZ bridge must produce a different golden EVM \
          alias (otherwise the step-4 assertion is degenerate)") ;
-  (* The recorder still holds golden_evm_alias — other_bridge has not CRACed. *)
+  (* The recorder still holds golden_evm_alias — other_bridge has not NACed. *)
   let* () =
     EvmIdentityRecorder.check_last_sender
       ~expected_sender:golden_evm_alias
@@ -13083,131 +13064,131 @@ let test_crac_journal_revert_drops_origin () =
   unit
 
 let () =
-  test_crac_evm_to_tez () ;
-  test_crac_evm_multiple_independent_crossings () ;
-  test_crac_evm_double_crossing () ;
-  test_crac_evm_shared_leaf_via_direct_and_chain () ;
-  test_crac_evm_5_crossing_chain () ;
-  test_crac_tez_to_evm () ;
-  test_crac_tez_multiple_independent_crossings () ;
-  test_crac_tez_double_crossing () ;
-  test_crac_tez_shared_leaf_via_direct_and_chain () ;
-  test_crac_tez_5_crossing_chain () ;
-  test_crac_access_list_preserved () ;
-  test_crac_evm_to_tez_reverts () ;
-  test_crac_evm_to_tez_materializes_alias () ;
-  test_crac_evm_to_tez_revert_drops_alias () ;
-  test_crac_tez_to_evm_reverts () ;
-  test_crac_tez_to_evm_fake_tx_in_block () ;
-  test_crac_tez_to_evm_fake_tx_unique_hash_across_blocks () ;
-  test_crac_tez_to_evm_inner_logs_in_receipt () ;
-  test_crac_tez_to_evm_block_observables_visible () ;
-  test_crac_tez_revert_rolls_back_inner_evm_storage () ;
-  test_crac_tez_revert_propagates_to_evm () ;
-  test_crac_evm_journal_state_preserved () ;
-  test_crac_catch_tez_revert () ;
-  test_crac_evm_revert_propagates_to_tez () ;
-  test_crac_second_crac_tez_revert () ;
-  test_crac_evm_revert_rolls_back_two_cracs () ;
-  test_crac_deep_branch_with_second_tez_revert () ;
-  test_crac_nested_revert_cascade_without_catch () ;
-  test_crac_double_nested_evm_revert () ;
-  test_crac_deep_nesting_6_levels () ;
-  test_crac_evm_revert_after_nested_cracs () ;
-  test_crac_evm_target_reverts () ;
-  test_crac_second_crac_evm_revert () ;
-  test_crac_tez_revert_rolls_back_two_cracs () ;
-  test_crac_deep_branch_with_second_evm_revert () ;
-  test_crac_tez_nested_revert_cascade_without_catch () ;
-  test_crac_double_nested_tez_revert () ;
-  test_crac_tez_deep_nesting_6_levels () ;
-  test_crac_tez_revert_after_nested_cracs () ;
-  test_crac_catch_evm_revert_between_cracs () ;
-  test_crac_catch_tez_revert_between_cracs () ;
-  test_crac_catch_tez_revert_with_nested_crac () ;
-  test_crac_catch_deep_evm_revert_through_double_crac () ;
-  test_crac_tez_catch_evm_revert_between_cracs () ;
-  test_crac_tez_catch_tez_revert_between_cracs () ;
-  test_crac_tez_catch_deep_revert_through_double_crac () ;
-  test_crac_catch_revert_after_multiple_cracs () ;
-  test_crac_catch_tez_revert_after_multiple_return_cracs () ;
-  test_crac_catch_4_crossing_chain_revert () ;
-  test_crac_tez_catch_4_crossing_chain_revert () ;
-  test_crac_catch_5_crossing_chain_revert () ;
-  test_crac_tez_catch_5_crossing_chain_revert () ;
-  test_crac_chained_tez_calls_behind_crac () ;
-  test_crac_nested_catches_with_multiple_reverts () ;
-  test_crac_gas_model_alias_caching () ;
-  test_crac_evm_to_tez_receipt () ;
-  test_crac_user_emit_in_reentrant_inner_crac () ;
-  test_crac_synthetic_event_survives_failed_inner_with_emit () ;
-  test_crac_synthetic_event_present_when_applied_crac_reverted_out () ;
-  test_crac_applied_body_preserved_as_backtracked_on_evm_revert () ;
-  test_crac_receipt_two_independent () ;
-  test_crac_receipt_separate_tx_two_cracs () ;
-  test_crac_receipt_evm_tez_evm () ;
-  test_crac_receipt_tez_evm_tez () ;
-  test_crac_receipt_tez_gateway_direct_evm_tez () ;
-  test_crac_receipt_tez_gateway_direct_evm_tez_revert () ;
-  test_crac_receipt_evm_tez_evm_tez () ;
-  test_crac_receipt_evm_to_tez_revert () ;
-  test_crac_receipt_two_failed_independent () ;
-  test_crac_receipt_interleaved_failed_pending () ;
-  test_crac_receipt_evm_not_first_tx () ;
-  test_crac_receipt_tez_not_first_tx () ;
-  test_crac_receipt_evm_then_tez_same_block () ;
-  test_crac_receipt_tez_to_evm () ;
-  test_crac_receipt_tez_evm_tez_evm () ;
-  test_crac_receipt_evm_5_crossing_chain () ;
-  test_crac_receipt_tez_mixed_calls_with_crac () ;
-  test_crac_http_call_success () ;
-  test_crac_http_call_catch_revert () ;
-  test_crac_http_call_catch_oog () ;
-  test_crac_http_call_evm_to_evm () ;
-  test_crac_http_call_evm_to_evm_preserves_msg_sender () ;
-  test_crac_http_call_tez_to_tez () ;
-  test_crac_http_call_evm_to_evm_revert () ;
-  test_crac_http_call_tez_to_tez_revert () ;
-  test_crac_http_call_evm_to_evm_return_value () ;
-  test_crac_http_call_tez_to_tez_collect_result () ;
-  test_crac_debug_trace_transaction () ;
-  test_crac_debug_trace_block () ;
-  test_crac_debug_trace_normal_tx_in_crac_block () ;
-  test_http_trace_nested_crac () ;
-  test_http_trace_multiple_independent_cracs () ;
+  test_nac_evm_to_tez () ;
+  test_nac_evm_multiple_independent_crossings () ;
+  test_nac_evm_double_crossing () ;
+  test_nac_evm_shared_leaf_via_direct_and_chain () ;
+  test_nac_evm_5_crossing_chain () ;
+  test_nac_tez_to_evm () ;
+  test_nac_tez_multiple_independent_crossings () ;
+  test_nac_tez_double_crossing () ;
+  test_nac_tez_shared_leaf_via_direct_and_chain () ;
+  test_nac_tez_5_crossing_chain () ;
+  test_nac_access_list_preserved () ;
+  test_nac_evm_to_tez_reverts () ;
+  test_nac_evm_to_tez_materializes_alias () ;
+  test_nac_evm_to_tez_revert_drops_alias () ;
+  test_nac_tez_to_evm_reverts () ;
+  test_nac_tez_to_evm_fake_tx_in_block () ;
+  test_nac_tez_to_evm_fake_tx_unique_hash_across_blocks () ;
+  test_nac_tez_to_evm_inner_logs_in_receipt () ;
+  test_nac_tez_to_evm_block_observables_visible () ;
+  test_nac_tez_revert_rolls_back_inner_evm_storage () ;
+  test_nac_tez_revert_propagates_to_evm () ;
+  test_nac_evm_journal_state_preserved () ;
+  test_nac_catch_tez_revert () ;
+  test_nac_evm_revert_propagates_to_tez () ;
+  test_nac_second_nac_tez_revert () ;
+  test_nac_evm_revert_rolls_back_two_nacs () ;
+  test_nac_deep_branch_with_second_tez_revert () ;
+  test_nac_nested_revert_cascade_without_catch () ;
+  test_nac_double_nested_evm_revert () ;
+  test_nac_deep_nesting_6_levels () ;
+  test_nac_evm_revert_after_nested_nacs () ;
+  test_nac_evm_target_reverts () ;
+  test_nac_second_nac_evm_revert () ;
+  test_nac_tez_revert_rolls_back_two_nacs () ;
+  test_nac_deep_branch_with_second_evm_revert () ;
+  test_nac_tez_nested_revert_cascade_without_catch () ;
+  test_nac_double_nested_tez_revert () ;
+  test_nac_tez_deep_nesting_6_levels () ;
+  test_nac_tez_revert_after_nested_nacs () ;
+  test_nac_catch_evm_revert_between_nacs () ;
+  test_nac_catch_tez_revert_between_nacs () ;
+  test_nac_catch_tez_revert_with_nested_nac () ;
+  test_nac_catch_deep_evm_revert_through_double_nac () ;
+  test_nac_tez_catch_evm_revert_between_nacs () ;
+  test_nac_tez_catch_tez_revert_between_nacs () ;
+  test_nac_tez_catch_deep_revert_through_double_nac () ;
+  test_nac_catch_revert_after_multiple_nacs () ;
+  test_nac_catch_tez_revert_after_multiple_return_nacs () ;
+  test_nac_catch_4_crossing_chain_revert () ;
+  test_nac_tez_catch_4_crossing_chain_revert () ;
+  test_nac_catch_5_crossing_chain_revert () ;
+  test_nac_tez_catch_5_crossing_chain_revert () ;
+  test_nac_chained_tez_calls_behind_nac () ;
+  test_nac_nested_catches_with_multiple_reverts () ;
+  test_nac_gas_model_alias_caching () ;
+  test_nac_evm_to_tez_receipt () ;
+  test_nac_user_emit_in_reentrant_inner_nac () ;
+  test_nac_synthetic_event_survives_failed_inner_with_emit () ;
+  test_nac_synthetic_event_present_when_applied_nac_reverted_out () ;
+  test_nac_applied_body_preserved_as_backtracked_on_evm_revert () ;
+  test_nac_receipt_two_independent () ;
+  test_nac_receipt_separate_tx_two_nacs () ;
+  test_nac_receipt_evm_tez_evm () ;
+  test_nac_receipt_tez_evm_tez () ;
+  test_nac_receipt_tez_gateway_direct_evm_tez () ;
+  test_nac_receipt_tez_gateway_direct_evm_tez_revert () ;
+  test_nac_receipt_evm_tez_evm_tez () ;
+  test_nac_receipt_evm_to_tez_revert () ;
+  test_nac_receipt_two_failed_independent () ;
+  test_nac_receipt_interleaved_failed_pending () ;
+  test_nac_receipt_evm_not_first_tx () ;
+  test_nac_receipt_tez_not_first_tx () ;
+  test_nac_receipt_evm_then_tez_same_block () ;
+  test_nac_receipt_tez_to_evm () ;
+  test_nac_receipt_tez_evm_tez_evm () ;
+  test_nac_receipt_evm_5_crossing_chain () ;
+  test_nac_receipt_tez_mixed_calls_with_nac () ;
+  test_nac_http_call_success () ;
+  test_nac_http_call_catch_revert () ;
+  test_nac_http_call_catch_oog () ;
+  test_nac_http_call_evm_to_evm () ;
+  test_nac_http_call_evm_to_evm_preserves_msg_sender () ;
+  test_nac_http_call_tez_to_tez () ;
+  test_nac_http_call_evm_to_evm_revert () ;
+  test_nac_http_call_tez_to_tez_revert () ;
+  test_nac_http_call_evm_to_evm_return_value () ;
+  test_nac_http_call_tez_to_tez_collect_result () ;
+  test_nac_debug_trace_transaction () ;
+  test_nac_debug_trace_block () ;
+  test_nac_debug_trace_normal_tx_in_nac_block () ;
+  test_http_trace_nested_nac () ;
+  test_http_trace_multiple_independent_nacs () ;
   test_http_trace_mixed_block () ;
-  test_http_trace_crac_depth_propagation () ;
+  test_http_trace_nac_depth_propagation () ;
   test_l1_vs_tezosx_nested_failwith_receipt [Alpha] ;
-  test_crac_callback_fire_and_forget () ;
-  test_crac_callback_receives_result_bytes () ;
-  test_crac_callback_failure_reverts_all () ;
-  test_crac_callback_behind_crac () ;
-  test_crac_callback_tez_revert_rolls_back_callback () ;
-  test_crac_callback_evm_catches_failing_callback_behind_crac () ;
-  test_crac_callback_mixed_with_normal_runners () ;
-  test_crac_gas_header_michelson_burner () ;
-  test_crac_gas_model_callee_gas_in_evm_receipt () ;
-  test_crac_gas_model_callee_gas_in_receipt () ;
-  test_crac_gas_accounting_investigation () ;
-  test_crac_gas_error_path_reporting () ;
-  test_crac_gas_oog_path_reporting () ;
-  test_crac_collect_result_surfaces_in_response_body () ;
-  test_crac_collect_result_rejects_nonzero_amount () ;
-  test_crac_collect_result_revert_discards_bytes () ;
-  test_crac_collect_result_size_sweep_matches_model () ;
-  test_crac_collect_result_fire_and_forget_empty_body () ;
-  test_crac_collect_result_once_per_frame () ;
-  test_crac_collect_result_nested_independent_slots () ;
-  test_crac_collect_result_large_payload_oog () ;
-  test_crac_tezosx_caller_balance_stays_zero () ;
-  test_crac_evm_to_tez_high_gas () ;
-  test_crac_orig_two_txs_one_block () ;
-  test_crac_orig_two_txs_two_blocks () ;
-  test_crac_orig_two_cracs_one_tx () ;
-  test_crac_evm_deep_recurse_then_michelson_oog [Alpha] ;
-  test_crac_roundtrip_tz1_via_evm_back_to_tezos () ;
-  test_crac_roundtrip_evm_via_michelson_back_to_evm () ;
-  test_crac_address_identity_path_independence () ;
-  test_crac_legacy_fallback_blind_derivation () ;
-  test_crac_origin_repair_none_to_alias () ;
-  test_crac_journal_revert_drops_origin ()
+  test_nac_callback_fire_and_forget () ;
+  test_nac_callback_receives_result_bytes () ;
+  test_nac_callback_failure_reverts_all () ;
+  test_nac_callback_behind_nac () ;
+  test_nac_callback_tez_revert_rolls_back_callback () ;
+  test_nac_callback_evm_catches_failing_callback_behind_nac () ;
+  test_nac_callback_mixed_with_normal_runners () ;
+  test_nac_gas_header_michelson_burner () ;
+  test_nac_gas_model_callee_gas_in_evm_receipt () ;
+  test_nac_gas_model_callee_gas_in_receipt () ;
+  test_nac_gas_accounting_investigation () ;
+  test_nac_gas_error_path_reporting () ;
+  test_nac_gas_oog_path_reporting () ;
+  test_nac_collect_result_surfaces_in_response_body () ;
+  test_nac_collect_result_rejects_nonzero_amount () ;
+  test_nac_collect_result_revert_discards_bytes () ;
+  test_nac_collect_result_size_sweep_matches_model () ;
+  test_nac_collect_result_fire_and_forget_empty_body () ;
+  test_nac_collect_result_once_per_frame () ;
+  test_nac_collect_result_nested_independent_slots () ;
+  test_nac_collect_result_large_payload_oog () ;
+  test_nac_tezosx_caller_balance_stays_zero () ;
+  test_nac_evm_to_tez_high_gas () ;
+  test_nac_orig_two_txs_one_block () ;
+  test_nac_orig_two_txs_two_blocks () ;
+  test_nac_orig_two_nacs_one_tx () ;
+  test_nac_evm_deep_recurse_then_michelson_oog [Alpha] ;
+  test_nac_roundtrip_tz1_via_evm_back_to_tezos () ;
+  test_nac_roundtrip_evm_via_michelson_back_to_evm () ;
+  test_nac_address_identity_path_independence () ;
+  test_nac_legacy_fallback_blind_derivation () ;
+  test_nac_origin_repair_none_to_alias () ;
+  test_nac_journal_revert_drops_origin ()

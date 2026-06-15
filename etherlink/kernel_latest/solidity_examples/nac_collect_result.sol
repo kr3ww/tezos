@@ -2,14 +2,14 @@
 pragma solidity ^0.8.20;
 
 // Thin EVM wrapper around the generic call() precompile used to verify
-// that %collect_result bytes deposited during a Michelson CRAC surface
+// that %collect_result bytes deposited during a Michelson NAC surface
 // as the HTTP response body observable by the EVM caller.
 //
 // run()      - calls the Michelson destination and stores the returned
-//              bytes.  Reverts if the CRAC call itself reverts.
+//              bytes.  Reverts if the NAC call itself reverts.
 // runCatch() - same call wrapped in try/catch so the outer tx can
 //              inspect post-revert state (to check no bytes leaked).
-contract CracCollectResult {
+contract NacCollectResult {
     address constant GATEWAY = 0xfF00000000000000000000000000000000000007;
     bytes public result;
     string public destination;

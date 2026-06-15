@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-// EVM-to-Michelson bridge for CRAC test scenarios.
+// EVM-to-Michelson bridge for NAC test scenarios.
 //
-// `run()` calls the CRAC gateway to invoke the Michelson entrypoint
+// `run()` calls the NAC gateway to invoke the Michelson entrypoint
 // `%run` on `destination` with argument Unit (Micheline-encoded as
 // 0x030b). The destination contract must expose a parameterless
 // `%run` entrypoint.

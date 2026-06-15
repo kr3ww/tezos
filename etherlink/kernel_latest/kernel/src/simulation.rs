@@ -41,7 +41,7 @@ use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CracId, TezosXJournal};
+use tezosx_journal::{NacId, TezosXJournal};
 
 // SIMULATION/SIMPLE/RLP_ENCODED_SIMULATION
 pub const SIMULATION_SIMPLE_TAG: u8 = 1;
@@ -502,17 +502,17 @@ impl Evaluation {
         // authoritative.
         //
         // Seed the journal with the simulation block (`constants`) — same
-        // as the applied path seeds the real block — so a CRAC dispatched
+        // as the applied path seeds the real block — so a NAC dispatched
         // during the simulated call observes the live block environment
         // (`BASEFEE`, `GASLIMIT`, ...) instead of the placeholder
         // `BlockConstants::dummy()` a placeholder journal would carry,
         // keeping `eth_call`/`estimateGas` consistent with execution. The
-        // CracId records `Ethereum` as the origin runtime, matching the
+        // NacId records `Ethereum` as the origin runtime, matching the
         // EVM-entered applied path so a gateway crossing captures the EVM
         // caller as Ethereum-native. The operation-hash seed is left zero
         // (simulated KT1s are non-authoritative, see above).
         let mut journal = TezosXJournal::new(
-            CracId::mock(RuntimeId::Ethereum),
+            NacId::mock(RuntimeId::Ethereum),
             Default::default(),
             constants.clone(),
         );

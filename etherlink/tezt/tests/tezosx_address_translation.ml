@@ -276,14 +276,14 @@ let deploy_minimal_contract ~sequencer ~sender ~nonce () =
       Test.fail "Minimal contract deployment transaction failed"
   | _ -> Test.fail "No receipt or no contract address for minimal deployment tx"
 
-(* ── CRAC helper ──────────────────────────────────────────────────────── *)
+(* ── NAC helper ──────────────────────────────────────────────────────── *)
 
-(** [send_crac_to_michelson ~sequencer ~target ()] sends a CRAC from
+(** [send_nac_to_michelson ~sequencer ~target ()] sends a NAC from
     [Eth_account.bootstrap_accounts.(0)] to the Michelson contract [target]
     through the gateway's [callMichelson] entrypoint, produces a block, and
     checks the transaction succeeded.  This writes the sender's Tezos alias
     into [/origin] on both sides.  Returns the sender account. *)
-let send_crac_to_michelson ~sequencer ~target () =
+let send_nac_to_michelson ~sequencer ~target () =
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* raw_tx =
     Cast.craft_tx
@@ -303,9 +303,8 @@ let send_crac_to_michelson ~sequencer ~target () =
   let*@ receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
   (match receipt with
   | Some r ->
-      Check.(
-        (r.status = true) bool ~error_msg:"CRAC transaction should succeed")
-  | None -> Test.fail "No receipt for CRAC transaction") ;
+      Check.((r.status = true) bool ~error_msg:"NAC transaction should succeed")
+  | None -> Test.fail "No receipt for NAC transaction") ;
   return sender
 
 (* ── EVM precompile tests — classification paths ──────────────────────── *)
@@ -695,7 +694,7 @@ let test_evm_resolve_address_roundtrip_derive_then_unknown () =
        materialized)" ;
   unit
 
-(** Round-trip happy path: after a CRAC transfer, the EVM sender's
+(** Round-trip happy path: after a NAC transfer, the EVM sender's
     Tezos alias is materialized in durable storage.  Both directions of
     [resolveAddress] should then return [Recorded]. *)
 let test_evm_resolve_address_roundtrip_recorded () =
@@ -706,16 +705,16 @@ let test_evm_resolve_address_roundtrip_recorded () =
     ~with_runtimes:[Tezos]
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
     ~title:
-      "resolveAddress round-trip: both directions Recorded after CRAC transfer"
+      "resolveAddress round-trip: both directions Recorded after NAC transfer"
     ~tags:
       (["tezosx"; "address_translation"]
       @ runtime_tags [Tezos]
-      @ ["resolve_address"; "round_trip"; "recorded"; "crac"])
+      @ ["resolve_address"; "round_trip"; "recorded"; "nac"])
   @@ fun sequencer ->
   let* tez_client = tezlink_client sequencer in
-  (* Step 1: Originate a dummy sender.tz as the CRAC target.  Its [unit]
+  (* Step 1: Originate a dummy sender.tz as the NAC target.  Its [unit]
      parameter accepts the gateway's empty payload; a [string]-parameter
-     contract would reject the empty call and revert the CRAC. *)
+     contract would reject the empty call and revert the NAC. *)
   let* kt1_target =
     originate_contract
       ~tez_client
@@ -726,9 +725,9 @@ let test_evm_resolve_address_roundtrip_recorded () =
       ~init_storage_data:(sf {|"%s"|} Constant.bootstrap1.public_key_hash)
       ()
   in
-  (* Step 2: Send a CRAC from EVM to the Michelson contract.  This writes
+  (* Step 2: Send a NAC from EVM to the Michelson contract.  This writes
      the sender's Tezos alias into /origin on both sides. *)
-  let* sender = send_crac_to_michelson ~sequencer ~target:kt1_target () in
+  let* sender = send_nac_to_michelson ~sequencer ~target:kt1_target () in
 
   (* Step 3: Resolve the sender's Tezos alias via the RPC. *)
   let* alias_result =
@@ -738,7 +737,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
   Log.info "Sender %s → Tezos alias %s" sender.address kt1_alias ;
 
   (* Step 4: resolveAddress(evm_addr, Ethereum, Tezos) should return
-     Recorded (the alias was written by the CRAC). *)
+     Recorded (the alias was written by the NAC). *)
   let* calldata_fwd =
     Cast.calldata
       ~args:[sender.address; runtime_id_ethereum; runtime_id_tezos]
@@ -755,7 +754,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
   Check.(
     (res_fwd = 0)
       int
-      ~error_msg:"Expected res=0 (Recorded) forward after CRAC, got %L") ;
+      ~error_msg:"Expected res=0 (Recorded) forward after NAC, got %L") ;
   Check.(
     (translated_fwd = kt1_alias)
       string
@@ -763,7 +762,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
         "Expected forward translated address to match RPC alias, got %L") ;
 
   (* Step 5: originOf(kt1_alias, Tezos) should return kind=2 (Alias),
-     homeRuntime=1 (Ethereum), nativeAddress=evm_sender.  The CRAC wrote the
+     homeRuntime=1 (Ethereum), nativeAddress=evm_sender.  The NAC wrote the
      inverse /origin entry so the KT1 is classified as an Alias of the EVM
      sender in the Tezos runtime. *)
   let* calldata_origin =
@@ -777,7 +776,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
     (kind = 2)
       int
       ~error_msg:
-        "Expected kind=2 (Alias) for CRAC-classified KT1 from cross-source EVM \
+        "Expected kind=2 (Alias) for NAC-classified KT1 from cross-source EVM \
          originOf, got %L") ;
   Check.(
     (home_runtime = 1)
@@ -792,7 +791,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
         "Expected nativeAddress = EVM sender for KT1 alias originOf, got %L") ;
 
   (* Step 6: resolveAddress(kt1_alias, Tezos, Ethereum) should also return
-     Recorded (the inverse /origin was written by the same CRAC). *)
+     Recorded (the inverse /origin was written by the same NAC). *)
   let* calldata_rev =
     Cast.calldata
       ~args:[kt1_alias; runtime_id_tezos; runtime_id_ethereum]
@@ -809,7 +808,7 @@ let test_evm_resolve_address_roundtrip_recorded () =
   Check.(
     (res_rev = 0)
       int
-      ~error_msg:"Expected res=0 (Recorded) reverse after CRAC, got %L") ;
+      ~error_msg:"Expected res=0 (Recorded) reverse after NAC, got %L") ;
   Check.(
     (String.lowercase_ascii translated_rev
     = String.lowercase_ascii sender.address)
@@ -1464,12 +1463,12 @@ let test_michelson_resolve_address_cross_source_ethereum () =
   Log.info "EVM contract %s → Derived KT1 %s" evm_contract_addr kt1_str ;
   unit
 
-(* ── Michelson VIEW tests — post-CRAC Recorded/Alias ──────────────────── *)
+(* ── Michelson VIEW tests — post-NAC Recorded/Alias ──────────────────── *)
 
-(** [originOf] via Michelson VIEW after a CRAC transfer materialises the
-    alias.  The CRAC-classified KT1 is expected to be an Alias of the EVM
+(** [originOf] via Michelson VIEW after a NAC transfer materialises the
+    alias.  The NAC-classified KT1 is expected to be an Alias of the EVM
     sender: storage = Right (Right (Pair 1 <evm_sender_lowercase>)). *)
-let test_michelson_origin_of_alias_after_crac () =
+let test_michelson_origin_of_alias_after_nac () =
   Test_helpers.register_sandbox
     ~__FILE__
     ~kernel:Latest
@@ -1477,31 +1476,31 @@ let test_michelson_origin_of_alias_after_crac () =
     ~with_runtimes:[Tezos]
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
     ~title:
-      "Michelson VIEW originOf: CRAC-classified KT1 → Right (Right (Pair 1 \
+      "Michelson VIEW originOf: NAC-classified KT1 → Right (Right (Pair 1 \
        evm_sender))"
     ~tags:
       (["tezosx"; "address_translation"]
       @ runtime_tags [Tezos]
-      @ ["origin_of"; "alias"; "crac"; "michelson"; "view"])
+      @ ["origin_of"; "alias"; "nac"; "michelson"; "view"])
   @@ fun sequencer ->
   let* tez_client = tezlink_client sequencer in
   let source = Constant.bootstrap1 in
-  (* Step 1: Originate a dummy sender.tz as the CRAC target.  Its [unit]
+  (* Step 1: Originate a dummy sender.tz as the NAC target.  Its [unit]
      parameter accepts the gateway's empty payload; a [string]-parameter
-     contract would reject the empty call and revert the CRAC. *)
+     contract would reject the empty call and revert the NAC. *)
   let* kt1_target =
     originate_contract
       ~tez_client
       ~sequencer
       ~src:source
-      ~alias:"crac_target"
+      ~alias:"nac_target"
       ~script_name:["opcodes"; "sender"]
       ~init_storage_data:(sf {|"%s"|} Constant.bootstrap1.public_key_hash)
       ()
   in
-  (* Step 2: Send a CRAC from EVM to the Michelson contract.  This writes
+  (* Step 2: Send a NAC from EVM to the Michelson contract.  This writes
      the sender's Tezos alias into /origin on both sides. *)
-  let* sender = send_crac_to_michelson ~sequencer ~target:kt1_target () in
+  let* sender = send_nac_to_michelson ~sequencer ~target:kt1_target () in
   (* Step 3: Resolve the sender's Tezos alias via the RPC. *)
   let* alias_result =
     Rpc.Tezosx.tez_getEthereumTezosAddress sender.address sequencer
@@ -1530,7 +1529,7 @@ let test_michelson_origin_of_alias_after_crac () =
       ()
   in
   (* Step 6: Storage must be Right (Right (Pair 1 <evm_sender_lowercase>)).
-     The CRAC wrote an Alias record: homeRuntime=1 (Ethereum),
+     The NAC wrote an Alias record: homeRuntime=1 (Ethereum),
      nativeAddress = the EVM sender address (lowercased by the kernel). *)
   let* storage =
     Client.RPC.call ~endpoint:(tezlink_endpoint sequencer) tez_client
@@ -1557,9 +1556,9 @@ let test_michelson_origin_of_alias_after_crac () =
       ~error_msg:"Expected nativeAddress = EVM sender in Alias storage, got %L") ;
   unit
 
-(** [resolveAddress] via Michelson VIEW after a CRAC transfer returns
+(** [resolveAddress] via Michelson VIEW after a NAC transfer returns
     Some (Pair 0 kt1_alias) — Recorded, not Derived. *)
-let test_michelson_resolve_address_recorded_after_crac () =
+let test_michelson_resolve_address_recorded_after_nac () =
   Test_helpers.register_sandbox
     ~__FILE__
     ~kernel:Latest
@@ -1567,30 +1566,30 @@ let test_michelson_resolve_address_recorded_after_crac () =
     ~with_runtimes:[Tezos]
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
     ~title:
-      "Michelson VIEW resolveAddress: post-CRAC EVM sender → Some (Recorded, \
+      "Michelson VIEW resolveAddress: post-NAC EVM sender → Some (Recorded, \
        kt1_alias)"
     ~tags:
       (["tezosx"; "address_translation"]
       @ runtime_tags [Tezos]
-      @ ["resolve_address"; "recorded"; "crac"; "michelson"; "view"])
+      @ ["resolve_address"; "recorded"; "nac"; "michelson"; "view"])
   @@ fun sequencer ->
   let* tez_client = tezlink_client sequencer in
   let source = Constant.bootstrap1 in
-  (* Step 1: Originate a dummy sender.tz as the CRAC target.  Its [unit]
+  (* Step 1: Originate a dummy sender.tz as the NAC target.  Its [unit]
      parameter accepts the gateway's empty payload; a [string]-parameter
-     contract would reject the empty call and revert the CRAC. *)
+     contract would reject the empty call and revert the NAC. *)
   let* kt1_target =
     originate_contract
       ~tez_client
       ~sequencer
       ~src:source
-      ~alias:"crac_target"
+      ~alias:"nac_target"
       ~script_name:["opcodes"; "sender"]
       ~init_storage_data:(sf {|"%s"|} Constant.bootstrap1.public_key_hash)
       ()
   in
-  (* Step 2: Send a CRAC from EVM to the Michelson contract. *)
-  let* sender = send_crac_to_michelson ~sequencer ~target:kt1_target () in
+  (* Step 2: Send a NAC from EVM to the Michelson contract. *)
+  let* sender = send_nac_to_michelson ~sequencer ~target:kt1_target () in
   (* Step 3: Resolve the sender's Tezos alias via the RPC. *)
   let* alias_result =
     Rpc.Tezosx.tez_getEthereumTezosAddress sender.address sequencer
@@ -1624,7 +1623,7 @@ let test_michelson_resolve_address_recorded_after_crac () =
       ()
   in
   (* Step 6: Storage must be Some (Pair 0 kt1_alias) — res=0 (Recorded).
-     The CRAC wrote the /origin entry so the translation is Recorded rather
+     The NAC wrote the /origin entry so the translation is Recorded rather
      than Derived.  The kt1_alias string must match the RPC result. *)
   check_contract_storage
     ~sequencer
@@ -1910,9 +1909,9 @@ let () =
   test_michelson_resolve_address_same_source () ;
   test_michelson_resolve_address_same_source_ethereum () ;
   test_michelson_resolve_address_cross_source_ethereum () ;
-  (* Michelson post-CRAC Recorded/Alias *)
-  test_michelson_origin_of_alias_after_crac () ;
-  test_michelson_resolve_address_recorded_after_crac () ;
+  (* Michelson post-NAC Recorded/Alias *)
+  test_michelson_origin_of_alias_after_nac () ;
+  test_michelson_resolve_address_recorded_after_nac () ;
   (* Michelson error paths *)
   test_michelson_origin_of_invalid_runtime_id () ;
   test_michelson_resolve_address_invalid_runtime_id () ;

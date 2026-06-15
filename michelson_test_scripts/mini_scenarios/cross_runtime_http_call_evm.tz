@@ -23,7 +23,7 @@ storage (pair (nat %count) (string %destination)) ;
 #                          (option (contract bytes)))))
 #
 # The gateway address (KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw) is the
-# enshrined CRAC contract with a deterministic address.
+# enshrined NAC contract with a deterministic address.
 code
   { UNPAIR ;
     IF_LEFT

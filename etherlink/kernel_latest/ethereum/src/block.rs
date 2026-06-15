@@ -134,7 +134,7 @@ impl BlockConstants {
     /// [`BlockConstants`] (e.g. a cross-runtime journal) outside of block
     /// production — traces and unit tests. Production block-producing
     /// paths always pass the live block instead. The gas limit is
-    /// `u64::MAX` so a CRAC serviced against this placeholder is never
+    /// `u64::MAX` so a NAC serviced against this placeholder is never
     /// rejected by the block-gas-limit preflight (the real block always
     /// keeps its limit above the per-transaction cap).
     pub fn dummy() -> Self {

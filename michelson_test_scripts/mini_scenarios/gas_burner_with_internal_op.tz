@@ -18,7 +18,7 @@ storage unit ;
 # Uses KECCAK (1614 milligas per 32-byte call in MIR) in a LOOP
 # with 20000 iterations to burn ~32M milligas (~320K EVM gas).
 #
-# Exposes %run for compatibility with the CRAC runner framework.
+# Exposes %run for compatibility with the NAC runner framework.
 code
   { UNPAIR ;
     IF_LEFT

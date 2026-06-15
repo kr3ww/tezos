@@ -33,7 +33,7 @@
   and shadow a later value-bearing `%call_evm`, and that misattributed
   the summed value to the originator rather than the calling contracts
   that actually held it. The per-crossing sender, target, and amount are
-  carried by the `CracReceived` logs instead. A Michelson operation that
+  carried by the `NacReceived` logs instead. A Michelson operation that
   only ever reads EVM state (no mutating crossing) no longer produces a
   synthetic transaction at all. (!22097)
 - The runtime gateway's typed `callMichelsonView` selector now charges
@@ -44,7 +44,7 @@
   typed selector instead of `call(GET)` to avoid the gateway-internal
   payload surcharge. The per-word gas-charging logic is now shared
   across every gateway entrypoint. (!22044)
-- A cross-runtime call (CRAC) made inside a contract constructor is now
+- A cross-runtime call (NAC) made inside a contract constructor is now
   rolled back when the constructor reverts. Previously the durable state
   it produced — for example an alias forwarder — survived the revert.
   (!22062)
@@ -55,7 +55,7 @@
   alias. Previously these selectors recaptured the source from the
   immediate sender, so a Michelson -> EVM frame forwarded the wrong
   identity to the read-only call. (!22033)
-- Inbound Michelson-to-EVM calls (CRAC) now expose the live block
+- Inbound Michelson-to-EVM calls (NAC) now expose the live block
   observables to EVM bytecode instead of zero/placeholder values:
   `BASEFEE`, `GASLIMIT` (the block gas limit), `BLOBBASEFEE`,
   `PREVRANDAO`, and `GASPRICE`. The originating runtime's block
@@ -63,7 +63,7 @@
   and inherited when servicing the call; `GASPRICE` is exposed through a
   custom opcode that returns the block basefee (Etherlink ignores
   priority fees, so every transaction's effective price is exactly the
-  basefee). EVM-side fee accounting is unchanged: CRAC transactions
+  basefee). EVM-side fee accounting is unchanged: NAC transactions
   still carry `gas_price = 0` for the caller debit and basefee burn, and
   the EIP-1559 basefee preflight is disabled for cross-runtime origins so
   the live basefee doesn't reject the `gas_price = 0` call. (!22022)
@@ -71,15 +71,15 @@
   (`Ok`-with-revert), not only on the `Err` arm — previously the deposit
   value could be stranded on `FEED_DEPOSIT_ADDR` while the receiver was
   uncredited. (!22017)
-- The `CracSent` event now reports the same `targetAddress` regardless
+- The `NacSent` event now reports the same `targetAddress` regardless
   of the gateway surface used. The generic `call(POST)` entry previously
   emitted the full URL path including a trailing entrypoint
   (`<KT1>/<entrypoint>`), while the typed `callMichelson` entry emitted
   the bare contract address (`<KT1>`); both now report the contract
-  address, so indexers correlating CRACs by `(targetRuntime,
+  address, so indexers correlating NACs by `(targetRuntime,
   targetAddress)` no longer split one contract into two identities.
   (!22032)
-- The `CracReceived` event now reports `sourceRuntime` as the native
+- The `NacReceived` event now reports `sourceRuntime` as the native
   runtime of `sourceAddress` (carried in a new `X-Tezos-Source-Runtime`
   context header) instead of a hardcoded `"tezos"`. On a nested
   `EVM -> Michelson -> EVM` call the forwarded source is the transitive
@@ -158,7 +158,7 @@
 - A failed cross-runtime call (4xx) now charges the gateway per-byte
   payload surcharge on the response body before folding it into the
   persisted `GatewayError`. Previously the attacker-controlled EVM revert
-  body was copied unmetered into the failed CRAC receipt — twice, in both
+  body was copied unmetered into the failed NAC receipt — twice, in both
   the top-level failed result and the failed internal transfer — letting
   an EVM callee bloat Michelson operation/block metadata. The charge
   tracks the decoded length actually stored, so the body is now gas-
@@ -251,10 +251,10 @@
   call is now reverted with the parent operation. Previously it was
   written to durable storage during gateway resolution and survived a
   failed parent unburned, allowing storage growth at no cost. (!22056)
-- Cross-runtime calls re-entering from an inbound CRAC now attribute the
+- Cross-runtime calls re-entering from an inbound NAC now attribute the
   transitive originator (not the immediate caller) as the call source,
-  fixing the source reported in EVM→Michelson CRAC receipts. (!22065)
-- Nested EVM→Michelson CRAC legs are now recorded and folded into the
+  fixing the source reported in EVM→Michelson NAC receipts. (!22065)
+- Nested EVM→Michelson NAC legs are now recorded and folded into the
   originating Michelson operation's internal operations when the call chain
   originates in the Michelson runtime — including a top-level manager
   operation that calls the gateway `%call_evm` directly — instead of being
@@ -267,25 +267,25 @@
 ### Internals
 
 - The Michelson burn pass no longer charges operations surfaced in
-  the manager-op receipt tree by the CRAC drain mechanism. Each
+  the manager-op receipt tree by the NAC drain mechanism. Each
   frame is now responsible for the storage fees of its own
-  allocations; operations from a CRAC sub-execution are skipped at
+  allocations; operations from a NAC sub-execution are skipped at
   this burn pass — their cost is not billed against the parent's
   `storage_limit`. A standalone Michelson manager-op that does not
-  cross a CRAC boundary observes no change. (!22095)
-- EVM caller absorbs the storage cost a CRAC callee delegates back
+  cross a NAC boundary observes no change. (!22095)
+- EVM caller absorbs the storage cost a NAC callee delegates back
   through `X-Tezos-Storage-Cost`: `g2 = V / base_fee_per_gas` is
   deducted from the gas remaining at the return site, reverting
   with `OutOfGas` if insufficient. (!22094)
 - EVM caller absorbs the storage cost the target runtime delegates
   back through the alias-resolution interface when an alias is
-  materialized on outgoing CRAC: `g2_alias = cost / base_fee_per_gas`
+  materialized on outgoing NAC: `g2_alias = cost / base_fee_per_gas`
   is deducted from the gas remaining at the resolution site, before
   HTTP dispatch. (!22094)
-- Reserve the `X-Tezos-Storage-Cost` CRAC response header in the
+- Reserve the `X-Tezos-Storage-Cost` NAC response header in the
   `X-Tezos-*` namespace. The header lets a callee convey, in mutez,
   the storage cost it asks the caller to bill back for bytes
-  allocated during a CRAC sub-execution. (!22093)
+  allocated during a NAC sub-execution. (!22093)
 - The sequencer block producer now budgets transactions against the
   *serialized* blueprint size (the per-transaction runtime tag and RLP
   framing of the V1 format), instead of the raw transaction size, and
@@ -355,7 +355,7 @@
 - The read-only `staticcall_evm` view dispatch charges one alias-lookup
   gas cost for the immediate caller's durable origin read. The captured
   originator is read from the journal at no durable-read cost, so an
-  inbound-CRAC view pays only that single lookup, while a top-level view
+  inbound-NAC view pays only that single lookup, while a top-level view
   (which resolves the operation source itself) pays a second one.
   Previously these read-only origin lookups were unmetered, so the view
   under-priced its durable storage reads. (L2-1455)
@@ -441,20 +441,20 @@
 ### Native Atomic Composability
 
 - Cross-runtime calls now enforce a maximum chain depth
-  (`X-Tezos-CRAC-Depth` ≤ 128): a self-recursive Michelson↔EVM gateway
+  (`X-Tezos-NAC-Depth` ≤ 128): a self-recursive Michelson↔EVM gateway
   cycle that previously wedged sequencer block production now fails
   cleanly at the operation level (catchable revert) once the cap is
   reached, leaving the block intact. (!21972)
 - Error that can be user triggered now maps now doesn't block abort. (!21918)
-- A failed inbound cross-runtime call now always records its failed CRAC
+- A failed inbound cross-runtime call now always records its failed NAC
   receipt in the Michelson block, even when the caller's leftover gas is
-  too low to encode the synthetic CRAC-ID event. The kernel now sponsors
+  too low to encode the synthetic NAC-ID event. The kernel now sponsors
   that event's encoding against a dedicated gas counter instead of
-  charging it to the caller, so a gas-tight failed CRAC can no longer be
+  charging it to the caller, so a gas-tight failed NAC can no longer be
   returned as a catchable failure to the EVM caller while silently
   dropping its receipt (which left indexers and call-graph
   reconstruction blind to the attempted call); by the same token, a
-  successful CRAC can no longer be downgraded to an out-of-gas error by
+  successful NAC can no longer be downgraded to an out-of-gas error by
   this receipt bookkeeping. (!22028)
 - EVM pre-execution validation failures (revm `validate()` errors such as a
   forwarded gas limit below the intrinsic cost) on the cross-runtime call
@@ -502,7 +502,7 @@
   applied to same-runtime calls in !21963. The previous strict KT1
   requirement rejected a legitimate `tz1` round-tripped from the EVM
   gateway's stored alias `native_address`, which the gateway
-  reclassified as `CracError::BlockAbort` — a latent block-abort
+  reclassified as `NacError::BlockAbort` — a latent block-abort
   trigger gated only by the per-hop gas geometry. (!22004)
 
 ### Storage versions
@@ -541,7 +541,7 @@
 - The EVM runtime's cross-runtime HTTP server now dispatches on the
   request method: `POST` keeps the existing state-mutating entry;
   `GET` is routed to a read-only entry that rejects `X-Tezos-Amount != 0`,
-  suppresses the sender balance credit and the `CracReceived` log emission.
+  suppresses the sender balance credit and the `NacReceived` log emission.
   REVM enforces the standard `STATICCALL` contract end-to-end:
   any state-mutating opcode (`SSTORE`, `LOG*`, `CREATE*`, `SELFDESTRUCT`,
   value-bearing `CALL`) halts the call with `StateChangeDuringStaticCall`,
@@ -661,7 +661,7 @@
   `TransferError::MichelineSerializationError`,
   `ApplyOperationError::EmitMichelineSerializationError`,
   `LazyStorageError::BinWriteError`, and `TezosXRuntimeError::Custom`
-  for the CRAC-receipt paths) so the originating operation surfaces a
+  for the NAC-receipt paths) so the originating operation surfaces a
   typed failure rather than aborting on panic. (!21474)
 - Internal-operation encode failures still collapse onto their parent
   transfer's error path; per-op `ContentResult::Failed` routing
@@ -678,7 +678,7 @@
   `OutOfGas` through the application error chain. Wired against the
   real operation gas at transfer, origination, `mir_ctx` (big_map,
   view lookup, hash), view handler, and MIR interpreter PACK / UNPACK
-  / VIEW sites; kernel-synthesised paths (CRAC receipts, canonical
+  / VIEW sites; kernel-synthesised paths (NAC receipts, canonical
   Unit body) use `Gas::default()` as an OOG safety cap. (L2-437,
   !21889)
 
@@ -696,39 +696,39 @@
   pre-flight balance is required), and storage version 55 cleans up the
   residue on TezosX networks. (L2-1296)
 - Fix EVM logs from cross-VM `%call_evm` calls being dropped from the
-  synthetic CRAC transaction receipt. Previously
+  synthetic NAC transaction receipt. Previously
   `commit_evm_journal_from_external` ran before
   `extract_cross_runtime_effects`; the former calls
   `JournalInner::finalize` which clears `inner.logs`, leaving the receipt
-  builder with an empty buffer. Only the `CracIdEvent` (constructed by
+  builder with an empty buffer. Only the `NacIdEvent` (constructed by
   the receipt builder itself) survived; both the precompile's
-  `CracReceived` log and any `LOG0..LOG4` from the inner EVM call were
+  `NacReceived` log and any `LOG0..LOG4` from the inner EVM call were
   lost. The order is now reversed so the receipt builder reads
   `inner.logs` while revm's standard accumulation is still intact,
   restoring parity between the two ways into the EVM for indexers
   (subgraphs, on-chain analytics, ERC-1155 wallet trackers).
-- Surface user Michelson `EMIT` events from re-entrant inner CRACs on
-  the synthetic CRAC transaction receipt. Previously, events emitted by
+- Surface user Michelson `EMIT` events from re-entrant inner NACs on
+  the synthetic NAC transaction receipt. Previously, events emitted by
   a Michelson contract reached through a nested cross-runtime call (EVM
   → Mich → EVM → Mich within one EVM transaction) were silently
   discarded, breaking parity for Michelson-side event indexers.
   (!21807)
-- Preserve the CRAC-ID correlation event on the synthetic CRAC
+- Preserve the NAC-ID correlation event on the synthetic NAC
   transaction receipt when the same EVM transaction also contains a
-  failed CRAC whose Michelson contract emitted a user `EMIT`.
-  Previously, the user EMIT could shadow the kernel's CRAC-ID event
+  failed NAC whose Michelson contract emitted a user `EMIT`.
+  Previously, the user EMIT could shadow the kernel's NAC-ID event
   during receipt merging, leaving indexers without the correlation key
   for the whole transaction. (!21808)
-- Fix the synthetic CRAC-ID event being absent from the synthetic
+- Fix the synthetic NAC-ID event being absent from the synthetic
   Michelson manager-op when an EVM transaction performs more than
-  one CRAC and the applied one is rolled back by an EVM revert,
+  one NAC and the applied one is rolled back by an EVM revert,
   leaving only failed siblings on the receipt. Indexers correlating
-  Michelson activity to the originating EVM transaction by CRAC-ID
+  Michelson activity to the originating EVM transaction by NAC-ID
   would otherwise lose entire transactions. (!21811)
-- Preserve applied CRAC receipts on the synthetic Michelson manager-op
+- Preserve applied NAC receipts on the synthetic Michelson manager-op
   when the enclosing EVM transaction reverts. Previously, an applied
-  CRAC's entire body — top-level transfer plus internal operations —
-  vanished from the receipt when a sibling CRAC failed and the EVM tx
+  NAC's entire body — top-level transfer plus internal operations —
+  vanished from the receipt when a sibling NAC failed and the EVM tx
   reverted, breaking parity with L1 manager-op semantics where
   applied internals reverted by a later failure appear as
   `backtracked` rather than disappear. Receipts pushed during a
@@ -737,21 +737,21 @@
   the failed list — is not subject to further revert; their state
   effects still roll back via the snapshot mechanism. The merged
   top-level status reconciles to `failed` when at least one Failed
-  sibling participated, `applied` when any currently-applied CRAC
+  sibling participated, `applied` when any currently-applied NAC
   remains, and `backtracked` otherwise. (!21812)
 - Fix the synthetic Michelson manager-op listing failed re-entrant
-  inner CRACs before their outer parent's own transfer when an EVM
-  transaction nests CRACs (EVM → Mich → EVM) and an intermediate EVM
-  frame catches an inner CRAC failure. Indexers walking the receipt
+  inner NACs before their outer parent's own transfer when an EVM
+  transaction nests NACs (EVM → Mich → EVM) and an intermediate EVM
+  frame catches an inner NAC failure. Indexers walking the receipt
   would otherwise see entries in a non-execution order and
   mis-attribute the call tree. (!21814)
-- Fix the originating EOA being lost on every CRAC issued from a
+- Fix the originating EOA being lost on every NAC issued from a
   re-entrant EVM frame (Michelson `call_evm` back into the EVM
   runtime). Each fresh EVM execution started without remembering the
-  outer transaction's `tx.origin`, causing the inner CRAC's source
+  outer transaction's `tx.origin`, causing the inner NAC's source
   attribution to fall back to the alias of the Michelson contract
   that triggered the re-entry instead of the EOA. Indexers and any
-  downstream code resolving per-CRAC source identity could no longer
+  downstream code resolving per-NAC source identity could no longer
   recover which EOA originated the transaction. (!21817)
 
 ### Michelson Runtime
@@ -774,7 +774,7 @@
   gateway HTTP path. Storage/encoding/host-I/O failures
   (`FailedToFetch*` / `FailedToUpdate*` /
   `FailedToApplyBalanceChanges` / `FailedToComputeBalanceUpdate` /
-  `FailedToAllocateDestination`) now route to `CracError::BlockAbort`
+  `FailedToAllocateDestination`) now route to `NacError::BlockAbort`
   in `From<TransferError>`, so both paths discard the block instead of
   the regular pipeline silently downgrading to an op-level revert.
   Reject transfers to a never-originated KT1 with a typed user-level
@@ -824,13 +824,13 @@
   (!21715)
 - Charge gas for `%collect_result` (!21710)
 - Forbid tez transfers to `%collect_result` (!21738)
-- Fix CRAC receipt merging when an EVM transaction interleaves failed and
-  successful CRACs. Receipts pushed to the Michelson journal are now tagged
+- Fix NAC receipt merging when an EVM transaction interleaves failed and
+  successful NACs. Receipts pushed to the Michelson journal are now tagged
   with a monotonic sequence number shared across the pending and failed
-  lists, and `drain_pending_crac_receipts` sorts the concatenated receipts
+  lists, and `drain_pending_nac_receipts` sorts the concatenated receipts
   by that sequence so internal operations are emitted in execution order
   rather than bucketed by outcome. The merged top-level `ContentResult`
-  is reconciled against the internals: if at least one successful CRAC
+  is reconciled against the internals: if at least one successful NAC
   contributed to the merge it is forced to `Applied` (so that `Applied`
   internals never sit under a `Failed` parent, an L1-invalid combination);
   if all internals are `Failed`/`Skipped`/`Backtracked` the top-level is

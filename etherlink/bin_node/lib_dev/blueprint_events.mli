@@ -28,7 +28,7 @@ val publisher_shutdown : unit -> unit Lwt.t
     to attribute to the block: the manager-operation contents of [block]
     itself when it is a ([Tez]) block, or those of the companion
     Michelson block produced alongside an EVM block in TezosX
-    cross-runtime mode. Synthetic CRAC contents (internal sub-operations
+    cross-runtime mode. Synthetic NAC contents (internal sub-operations
     of an EVM transaction) are not counted — symmetrically with internal
     EVM calls. For an EVM block it is added to the block's own (EVM)
     transaction count. *)

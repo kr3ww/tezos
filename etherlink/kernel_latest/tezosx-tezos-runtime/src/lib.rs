@@ -22,9 +22,9 @@ use tezos_execution::{
     account_storage::{TezlinkAccount, TezosOriginatedAccount},
     context::Context,
     cross_runtime_transfer,
-    enshrined_contracts::CracError,
+    enshrined_contracts::NacError,
     mir_ctx::{clear_temporary_big_maps, InterpretContext, OperationCtx, TcCtx},
-    originate_contract, typecheck_code_and_storage, CracTransferError, OriginationNonce,
+    originate_contract, typecheck_code_and_storage, NacTransferError, OriginationNonce,
     TezlinkOperationGas,
 };
 use tezos_protocol::contract::Contract;
@@ -68,7 +68,7 @@ pub(crate) const TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 
 /// Re-export the canonical null PKH from `tezos_execution` so the rest
 /// of this crate can keep its short name.  Both the synthetic
-/// CRAC-ID event built here and the `is_synthetic_crac_event`
+/// NAC-ID event built here and the `is_synthetic_nac_event`
 /// predicate in `tezos_execution::enshrined_contracts` match against
 /// the same constant.
 pub(crate) use tezos_execution::NULL_PKH;
@@ -91,10 +91,10 @@ pub mod url;
 pub mod view;
 
 /// Synthetic "applied" top-level result used by both the success-path
-/// CRAC receipt builder and the post-merge reconciliation in the kernel.
+/// NAC receipt builder and the post-merge reconciliation in the kernel.
 /// Exposed so the two sites cannot drift: the top-level is a wrapper —
 /// real gas / storage-size / balance-updates live on the internal ops.
-pub fn crac_top_level_applied_result() -> ContentResult<TransferContent> {
+pub fn nac_top_level_applied_result() -> ContentResult<TransferContent> {
     ContentResult::Applied(TransferTarget::from(TransferSuccess::default()))
 }
 
@@ -176,12 +176,12 @@ fn finalize_response(
     build_response(result, consumed_milligas, frame_result)
 }
 
-/// Build a serialized two-step receipt for an incoming CRAC (EVM → Michelson).
+/// Build a serialized two-step receipt for an incoming NAC (EVM → Michelson).
 ///
-/// The RFC (CRAC Derived Block Contents) specifies the receipt structure:
+/// The RFC (NAC Derived Block Contents) specifies the receipt structure:
 ///
 /// **Top-level**: handler (tz1) → source_alias (alias(E_0)), Applied
-///   - **Internal op #0** (if CRAC event): CRAC event with CRAC-ID
+///   - **Internal op #0** (if NAC event): NAC event with NAC-ID
 ///   - **Internal op #1**: sender_alias (alias(E_1)) → target, Applied(transfer result)
 ///   - **Internal ops 2..N**: further ops from Michelson execution
 ///
@@ -194,7 +194,7 @@ fn finalize_response(
 /// Returns the `AppliedOperation` that the block builder will store
 /// in the Michelson runtime block.
 #[allow(clippy::too_many_arguments)]
-fn build_crac_receipt(
+fn build_nac_receipt(
     null_pkh: &PublicKeyHash,
     source_contract: &Contract,
     sender_contract: &Contract,
@@ -204,12 +204,12 @@ fn build_crac_receipt(
     target: TransferTarget,
     pre_transfer_internals: Vec<InternalOperationSum>,
     internal_receipts: Vec<InternalOperationSum>,
-    crac_id: Option<&str>,
+    nac_id: Option<&str>,
     base_nonce: u16,
 ) -> Result<AppliedOperation, TezosXRuntimeError> {
     // Combine, in execution order:
-    //   [CRAC event, ...pre_transfer_internals, alias(E_1)→target, ...further internal ops]
-    // Per RFC, the CRAC event is always the first internal operation (#0).
+    //   [NAC event, ...pre_transfer_internals, alias(E_1)→target, ...further internal ops]
+    // Per RFC, the NAC event is always the first internal operation (#0).
     // `pre_transfer_internals` carries the alias-forwarder origination
     // internal ops materialized during alias resolution — they must
     // appear BEFORE the synthetic transfer because the EVM precompile
@@ -222,11 +222,11 @@ fn build_crac_receipt(
     let mut all_internal = Vec::new();
     let mut next_nonce = base_nonce;
 
-    if let Some(id) = crac_id {
+    if let Some(id) = nac_id {
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
-        // Synthetic kernel-emitted CRAC event. The event is
+        // Synthetic kernel-emitted NAC event. The event is
         // *sponsored*: it is Micheline-encoded against a dedicated
         // kernel-owned gas counter (`Gas::default()` — the standard L1
         // per-operation cap, the idiom for non-user-billed kernel
@@ -243,7 +243,7 @@ fn build_crac_receipt(
             .map_err(|OutOfGas| TezosXRuntimeError::OutOfGas)?
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
-                    "Failed to encode CRAC event type: {e}"
+                    "Failed to encode NAC event type: {e}"
                 ))
             })?;
         let payload = Micheline::from(id.to_string())
@@ -251,7 +251,7 @@ fn build_crac_receipt(
             .map_err(|OutOfGas| TezosXRuntimeError::OutOfGas)?
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
-                    "Failed to encode CRAC event payload: {e}"
+                    "Failed to encode NAC event payload: {e}"
                 ))
             })?;
         let event_nonce = next_nonce;
@@ -259,7 +259,7 @@ fn build_crac_receipt(
         all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
             content: EventContent {
                 tag: Some(Entrypoint::from_string_unchecked(
-                    tezos_execution::enshrined_contracts::SYNTHETIC_CRAC_EVENT_TAG.into(),
+                    tezos_execution::enshrined_contracts::SYNTHETIC_NAC_EVENT_TAG.into(),
                 )),
                 payload: Some(payload.into()),
                 ty: ty.into(),
@@ -292,7 +292,7 @@ fn build_crac_receipt(
     // actual consumed_milligas, storage_size, etc. are in the internal ops.
     let top_level_result = OperationResult {
         balance_updates: vec![],
-        result: crac_top_level_applied_result(),
+        result: nac_top_level_applied_result(),
         internal_operation_results: all_internal,
     };
 
@@ -339,15 +339,15 @@ fn build_crac_receipt(
     })
 }
 
-/// Build a failed CRAC receipt (RFC Example 4).
+/// Build a failed NAC receipt (RFC Example 4).
 ///
 /// When `cross_runtime_transfer` fails, we still need a receipt in the
-/// Michelson block so indexers see the failed CRAC.  The top-level
+/// Michelson block so indexers see the failed NAC.  The top-level
 /// operation has `status: failed` and carries any partial internal
 /// operations (with backtracked / failed / skipped statuses) so
 /// indexers can see what was attempted.
 #[allow(clippy::too_many_arguments)]
-fn build_failed_crac_receipt(
+fn build_failed_nac_receipt(
     null_pkh: &PublicKeyHash,
     source_contract: &Contract,
     sender_contract: &Contract,
@@ -357,27 +357,27 @@ fn build_failed_crac_receipt(
     error: TransferError,
     pre_transfer_internals: Vec<InternalOperationSum>,
     internal_receipts: Vec<InternalOperationSum>,
-    crac_id: Option<&str>,
+    nac_id: Option<&str>,
     base_nonce: u16,
 ) -> Result<AppliedOperation, TezosXRuntimeError> {
-    // Per RFC, the CRAC event is always first, even on failure.
+    // Per RFC, the NAC event is always first, even on failure.
     // Since the downstream transfer failed, the event is backtracked
     // (matching Tezos protocol semantics where all applied internal ops
     // preceding a failure are backtracked).
     // `pre_transfer_internals` (alias-forwarder originations) keep
     // their applied status — those materializations happened before
-    // the CRAC body ran and their storage effects are persistent.
+    // the NAC body ran and their storage effects are persistent.
     let mut all_internal = Vec::new();
     let mut next_nonce = base_nonce;
-    if let Some(id) = crac_id {
+    if let Some(id) = nac_id {
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
-        // Synthetic kernel-emitted CRAC event (backtracked variant for
-        // failed CRAC receipt). Like the success-path builder, the event
+        // Synthetic kernel-emitted NAC event (backtracked variant for
+        // failed NAC receipt). Like the success-path builder, the event
         // is *sponsored*: encoded against a dedicated kernel-owned gas
         // counter (`Gas::default()`) rather than the caller's remaining
-        // budget. This is the crux of L2-1464: a gas-tight failed CRAC
+        // budget. This is the crux of L2-1464: a gas-tight failed NAC
         // must still record its failed receipt for indexers, so crafting
         // the event must never depend on (and never exhaust) the caller's
         // leftover gas. The internal-op `EventSuccess`'s `consumed_milligas`
@@ -388,7 +388,7 @@ fn build_failed_crac_receipt(
             .map_err(|OutOfGas| TezosXRuntimeError::OutOfGas)?
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
-                    "Failed to encode CRAC event type: {e}"
+                    "Failed to encode NAC event type: {e}"
                 ))
             })?;
         let payload = Micheline::from(id.to_string())
@@ -396,7 +396,7 @@ fn build_failed_crac_receipt(
             .map_err(|OutOfGas| TezosXRuntimeError::OutOfGas)?
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
-                    "Failed to encode CRAC event payload: {e}"
+                    "Failed to encode NAC event payload: {e}"
                 ))
             })?;
         let event_nonce = next_nonce;
@@ -404,7 +404,7 @@ fn build_failed_crac_receipt(
         all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
             content: EventContent {
                 tag: Some(Entrypoint::from_string_unchecked(
-                    tezos_execution::enshrined_contracts::SYNTHETIC_CRAC_EVENT_TAG.into(),
+                    tezos_execution::enshrined_contracts::SYNTHETIC_NAC_EVENT_TAG.into(),
                 )),
                 payload: Some(payload.into()),
                 ty: ty.into(),
@@ -490,7 +490,7 @@ fn build_failed_crac_receipt(
 /// Build an [`InternalOperationSum::Origination`] surfacing an
 /// alias-forwarder materialization (`ensure_alias` branch 3). The
 /// `nonce` is a 0 placeholder; the receiving runtime stamps the real
-/// nonce when assembling the CRAC receipt. The result carries the
+/// nonce when assembling the NAC receipt. The result carries the
 /// [`OriginationSuccess`] returned by [`originate_contract`] —
 /// script, balance updates, consumed gas, `originated_contracts`.
 fn build_alias_origination_internal(
@@ -546,7 +546,7 @@ where
             .map(|_| ())
         }
         http::Method::GET => {
-            // The view path doesn't mutate storage or push a CRAC
+            // The view path doesn't mutate storage or push a NAC
             // receipt, but it still deposits its Micheline result into
             // the dispatch slot opened by `serve` (same slot the
             // entrypoint path fills via `%collect_result`), so the
@@ -626,42 +626,42 @@ where
     let context =
         TezosRuntimeContext::from_root(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)?;
 
-    // Verify the incoming CRAC ID matches the journal's (set by the
+    // Verify the incoming NAC ID matches the journal's (set by the
     // block builder).  This ensures consistency across runtime boundaries.
-    if let Some(ref crac_id) = hdrs.crac_id {
+    if let Some(ref nac_id) = hdrs.nac_id {
         journal
-            .verify_crac_id(crac_id)
-            .map_err(|e| TezosXRuntimeError::Custom(format!("CRAC-ID mismatch: {e}")))?;
+            .verify_nac_id(nac_id)
+            .map_err(|e| TezosXRuntimeError::Custom(format!("NAC-ID mismatch: {e}")))?;
     }
 
     // SOURCE is always the null implicit account.  Michelson requires
     // SOURCE to be tz1/tz2/tz3; the null PKH fills that role for both
-    // CRAC and non-CRAC requests.
-    let is_crac = hdrs.crac_origin_contract.is_some();
-    // Every CRAC receipt carries the synthetic CRAC-ID event.  The
-    // merge stage (`merge_crac_internals` for top-level CRACs and
-    // `drain_reentrant_crac_ops` for re-entrant inner CRACs) dedupes
-    // events tagged `"crac"` with the null implicit sender so the
+    // NAC and non-NAC requests.
+    let is_nac = hdrs.nac_origin_contract.is_some();
+    // Every NAC receipt carries the synthetic NAC-ID event.  The
+    // merge stage (`merge_nac_internals` for top-level NACs and
+    // `drain_reentrant_nac_ops` for re-entrant inner NACs) dedupes
+    // events tagged `"nac"` with the null implicit sender so the
     // final synthetic Michelson manager-op carries exactly one.
     // Always-emitting keeps each receipt self-contained: when an EVM
     // revert wipes pending receipts but failed ones survive (see
     // `MichelsonJournal::revert_frame`), the surviving failed
-    // receipt brings its own CRAC-ID event with it.
+    // receipt brings its own NAC-ID event with it.
     //
     // The synthetic event is only useful when the originating
-    // runtime is *not* Tezos: Tezos-originated CRACs already surface
+    // runtime is *not* Tezos: Tezos-originated NACs already surface
     // naturally on the Michelson side and don't need the
     // cross-runtime correlation key.  Phrasing the predicate as
     // "not Tezos" rather than "is Ethereum" keeps the semantics
     // forward-compatible with hypothetical additional non-Tezos
     // runtimes.
     //
-    // `CracId::origin_runtime` is stored as a raw `u8`, but
+    // `NacId::origin_runtime` is stored as a raw `u8`, but
     // `u8::from(RuntimeId::Tezos)` resolves to the same canonical
     // discriminant so the comparison stays typed-by-construction.
-    let crac_id_for_event =
-        if is_crac && journal.crac_id().origin_runtime != u8::from(RuntimeId::Tezos) {
-            Some(journal.crac_id().to_string())
+    let nac_id_for_event =
+        if is_nac && journal.nac_id().origin_runtime != u8::from(RuntimeId::Tezos) {
+            Some(journal.nac_id().to_string())
         } else {
             None
         };
@@ -695,20 +695,20 @@ where
         interpret_context: InterpretContext::new(),
         next_temporary_id: &mut next_temp_id,
     };
-    // Resume the inbound-CRAC origination nonce from the Michelson
-    // journal so two sequential inbound CRACs in the same synthetic
+    // Resume the inbound-NAC origination nonce from the Michelson
+    // journal so two sequential inbound NACs in the same synthetic
     // op (e.g. an EVM transaction calling two distinct Michelson
     // callees in turn) keep monotonically increasing indices and
     // therefore derive distinct child KT1s — child KT1 is
     // `digest_160(operation_hash[32] || index[4])`, so without this
     // each handler invocation would restart from index 0 and the
-    // two CRACs' `CREATE_CONTRACT`s would land on the same KT1
+    // two NACs' `CREATE_CONTRACT`s would land on the same KT1
     // (L2-1366).
     //
     // The operation hash is set on the journal at construction time
     // by the caller (`TezosXJournal::new`) and is stable for the
     // rest of the journal's lifetime; the canonical derivation
-    // (`crac:<block_number>:<crac_id>`) makes two different
+    // (`nac:<block_number>:<nac_id>`) makes two different
     // synthetic Michelson manager operations see distinct seeds
     // (cross-operation and cross-block isolation), mirroring the
     // per-op-hash entropy the native L1 path obtains from the real
@@ -726,13 +726,13 @@ where
         now: &hdrs.timestamp,
         chain_id,
         source_public_key: &[],
-        crac_chain_depth: hdrs.crac_depth,
-        // Retain the inbound CRAC originator so the gateway can forward
+        nac_chain_depth: hdrs.nac_depth,
+        // Retain the inbound NAC originator so the gateway can forward
         // it (translated) as the outbound source, keeping `tx.origin`
         // invariant across runtime hops (L2-1363). May be `Originated(KT1)`
         // (EVM alias) or `Implicit(pkh)` (native Michelson origin). `None`
         // only for a top-level Michelson tx (absent `X-Tezos-Source`).
-        crac_origin: hdrs.crac_origin_contract.clone(),
+        nac_origin: hdrs.nac_origin_contract.clone(),
     };
     let parser = mir::parser::Parser::new();
 
@@ -740,9 +740,9 @@ where
     // assigned at block finalization by renumber_nonces().
     let base_nonce: u16 = 0;
     // Pre-allocate nonce slots for the event and transfer wrapper that
-    // build_crac_receipt will prepend, so MIR ops start after them.
-    let mut nonce_counter: u16 = if is_crac {
-        if crac_id_for_event.is_some() {
+    // build_nac_receipt will prepend, so MIR ops start after them.
+    let mut nonce_counter: u16 = if is_nac {
+        if nac_id_for_event.is_some() {
             2
         } else {
             1
@@ -754,8 +754,8 @@ where
     // from the journal at function entry) with placeholder nonces
     // taken from `nonce_counter` BEFORE running `cross_runtime_transfer`,
     // so MIR ops receive higher local nonces than the alias ops. The
-    // alias ops are passed to `build_crac_receipt` separately and get
-    // placed between the synthetic CRAC event and the synthetic
+    // alias ops are passed to `build_nac_receipt` separately and get
+    // placed between the synthetic NAC event and the synthetic
     // transfer in the final receipt — the cross-runtime call enters
     // Michelson AFTER its aliases have been materialized. The flat-
     // list order is what matters: `renumber_nonces` reassigns
@@ -828,8 +828,8 @@ where
     // journal on every path (success, failure, OOG): MIR has had
     // its mutable borrow of `nonce` released by `cross_runtime_transfer`
     // returning, so `nonce.index` now reflects all `CREATE_CONTRACT`s
-    // performed during this inbound CRAC.  Writing it back here lets
-    // the next inbound CRAC in the same synthetic op (e.g. a second
+    // performed during this inbound NAC.  Writing it back here lets
+    // the next inbound NAC in the same synthetic op (e.g. a second
     // EVM→Michelson call in the same transaction) resume from a
     // distinct index rather than re-using an already-consumed slot.
     // A subsequent `revert_frame` on the enclosing EVM frame will
@@ -837,45 +837,45 @@ where
     journal.michelson.set_origination_index(nonce.index);
     let result = match transfer_result {
         Ok(r) => r,
-        Err(CracTransferError {
+        Err(NacTransferError {
             error,
             internal_receipts,
         }) => {
-            // Map CracError to its TezosXRuntimeError HTTP-status equivalent.
+            // Map NacError to its TezosXRuntimeError HTTP-status equivalent.
             // OutOfGas → 429 (catchable revert); user-facing TransferError
             // variants → 400 (catchable revert); BlockAbort → 500 (abort
             // the EVM caller's frame, then the block).
             //
             // The infra-class TransferError variants (FailedTo*) are routed
-            // to BlockAbort upstream by `From<TransferError> for CracError`
+            // to BlockAbort upstream by `From<TransferError> for NacError`
             // — see `enshrined_contracts.rs:56-`. They never appear here as
-            // CracError::Operation, so this match doesn't enumerate them.
+            // NacError::Operation, so this match doesn't enumerate them.
             let rt_err = match &error {
-                CracError::Operation(TransferError::OutOfGas(OutOfGas)) => {
+                NacError::Operation(TransferError::OutOfGas(OutOfGas)) => {
                     TezosXRuntimeError::OutOfGas
                 }
-                CracError::Operation(e) => TezosXRuntimeError::BadRequest(e.to_string()),
-                CracError::BlockAbort(msg) => {
+                NacError::Operation(e) => TezosXRuntimeError::BadRequest(e.to_string()),
+                NacError::BlockAbort(msg) => {
                     TezosXRuntimeError::Custom(format!("block abort: {msg}"))
                 }
             };
-            if is_crac {
+            if is_nac {
                 // Build a failed receipt so the Michelson block records the
-                // failed CRAC (RFC Example 4), including any partial
+                // failed NAC (RFC Example 4), including any partial
                 // internal operations with backtracked/failed/skipped statuses.
                 // Only emitted for operation-level failures; BlockAbort aborts
                 // the whole block, so no per-operation receipt is produced.
                 //
                 // The builder sponsors its own synthetic-event encoding
-                // (see `build_failed_crac_receipt`), so it does NOT draw on
+                // (see `build_failed_nac_receipt`), so it does NOT draw on
                 // the caller's leftover gas and cannot fail with OutOfGas —
-                // a gas-tight failed CRAC still records its receipt here
+                // a gas-tight failed NAC still records its receipt here
                 // (L2-1464). The `Err` arm below therefore only covers the
                 // (practically unreachable) serialization/signature paths.
-                if let (Some(source_contract), CracError::Operation(te)) =
-                    (hdrs.crac_origin_contract.as_ref(), error)
+                if let (Some(source_contract), NacError::Operation(te)) =
+                    (hdrs.nac_origin_contract.as_ref(), error)
                 {
-                    match build_failed_crac_receipt(
+                    match build_failed_nac_receipt(
                         &source_pkh,
                         source_contract,
                         &hdrs.sender,
@@ -885,14 +885,14 @@ where
                         te,
                         alias_origination_internals,
                         internal_receipts,
-                        crac_id_for_event.as_deref(),
+                        nac_id_for_event.as_deref(),
                         base_nonce,
                     ) {
                         Ok(receipt) => {
-                            journal.michelson.push_failed_crac_receipt(receipt);
+                            journal.michelson.push_failed_nac_receipt(receipt);
                         }
                         Err(e) => {
-                            log!(Error, "Failed to build failed CRAC receipt: {e:?}");
+                            log!(Error, "Failed to build failed NAC receipt: {e:?}");
                         }
                     }
                 }
@@ -905,7 +905,7 @@ where
         }
     };
 
-    // Clear the temporary big-maps allocated during this CRAC's
+    // Clear the temporary big-maps allocated during this NAC's
     // Michelson execution, mirroring the native batch path
     // (`tezos_execution::apply_operations`). Without this, the
     // transient big-maps persist in durable storage after the
@@ -914,11 +914,11 @@ where
     // which already removes any temp big-maps written during the
     // reverted execution.
     if let Err(e) = clear_temporary_big_maps(host, &context, &mut next_temp_id) {
-        log!(Error, "Failed to clear temporary big-maps after CRAC: {e}");
+        log!(Error, "Failed to clear temporary big-maps after NAC: {e}");
     }
 
-    // For cross-runtime calls (CRAC), build the two-step receipt
-    // structure per RFC: CRAC Derived Block Contents and store it
+    // For cross-runtime calls (NAC), build the two-step receipt
+    // structure per RFC: NAC Derived Block Contents and store it
     // in the journal for the block builder.
     //
     // source_contract = alias(E_0) from X-Tezos-Source (top-level destination)
@@ -927,19 +927,19 @@ where
     // The builder sponsors its own synthetic-event encoding (against a
     // dedicated kernel-owned gas counter), so it neither charges the
     // caller for the kernel bookkeeping nor can it downgrade a
-    // successful CRAC to an OutOfGas error when the caller's leftover
+    // successful NAC to an OutOfGas error when the caller's leftover
     // budget is tight (L2-1464).
-    let transfer = if is_crac {
-        let source_contract = hdrs.crac_origin_contract.as_ref().ok_or_else(|| {
+    let transfer = if is_nac {
+        let source_contract = hdrs.nac_origin_contract.as_ref().ok_or_else(|| {
             TezosXRuntimeError::Custom(
-                "is_crac set but crac_origin_contract is None".into(),
+                "is_nac set but nac_origin_contract is None".into(),
             )
         })?;
         // Pass the alias-forwarder origination internals separately so
-        // `build_crac_receipt` can insert them BETWEEN the CRAC event
+        // `build_nac_receipt` can insert them BETWEEN the NAC event
         // and the synthetic transfer — the materializations happen
         // before the cross-runtime transfer they participate in.
-        let receipt = build_crac_receipt(
+        let receipt = build_nac_receipt(
             &source_pkh,
             source_contract,
             &hdrs.sender,
@@ -949,10 +949,10 @@ where
             result.target,
             alias_origination_internals,
             result.internal_receipts,
-            crac_id_for_event.as_deref(),
+            nac_id_for_event.as_deref(),
             base_nonce,
         )?;
-        journal.michelson.push_pending_crac_receipt(receipt);
+        journal.michelson.push_pending_nac_receipt(receipt);
         TransferSuccess::default()
     } else {
         result.target.into()
@@ -963,7 +963,7 @@ where
 
 // --- Alias generation gas constants (milligas) ---
 //
-// Alias generation runs inside an existing CRAC frame whose outer
+// Alias generation runs inside an existing NAC frame whose outer
 // transaction already paid the manager-operation envelope. Branch 3
 // (full materialization) is metered end-to-end through
 // `originate_contract`'s receipt (`consumed_milligas`), including the
@@ -1032,7 +1032,7 @@ impl RuntimeInterface for TezosRuntime {
         // Derive the deterministic alias address. The BLAKE2b digest
         // and the base58 encoding are computational steps absorbed by
         // the surrounding gas budget — alias generation runs inside an
-        // existing CRAC frame whose envelope already covers the
+        // existing NAC frame whose envelope already covers the
         // computation. Only durable-store writes are metered below.
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(&alias_info.native_address));
         let kt1_str = kt1.to_base58_check();
@@ -1192,9 +1192,9 @@ impl RuntimeInterface for TezosRuntime {
         // Park the internal `Origination` on the Michelson journal.
         // `execute_entrypoint_call` drains the journal at entry of
         // every cross-runtime call it serves and folds the entries
-        // into THAT call's CRAC receipt. The kernel never sees a
+        // into THAT call's NAC receipt. The kernel never sees a
         // separate AppliedOperation for the alias materialization;
-        // it surfaces only as an internal op of the enclosing CRAC.
+        // it surfaces only as an internal op of the enclosing NAC.
         let internal_op = build_alias_origination_internal(&null_pkh, script, receipt);
         journal
             .michelson
@@ -1225,10 +1225,10 @@ impl RuntimeInterface for TezosRuntime {
     where
         Host: StorageV1,
     {
-        // Open a dispatch slot for this CRAC entry so that any inner
+        // Open a dispatch slot for this NAC entry so that any inner
         // %collect_result deposits land here. The slot is owned by
         // `serve` and is disjoint from REVM's external_checkpoints
-        // stack — durable-state isolation across CRAC boundaries is
+        // stack — durable-state isolation across NAC boundaries is
         // handled separately by `cross_runtime_transfer`'s own
         // snapshot mechanism.
         journal.michelson.push_dispatch_slot();
@@ -1975,9 +1975,9 @@ mod tests {
         assert!(res.is_err());
     }
 
-    // ── RFC Example 2: EVM → Michelson (incoming CRAC receipt) ──────────
+    // ── RFC Example 2: EVM → Michelson (incoming NAC receipt) ──────────
     //
-    // When a CRAC enters Michelson, the Michelson block shows:
+    // When a NAC enters Michelson, the Michelson block shows:
     //
     //   Top-level:
     //     source: tz1<Handler_M>
@@ -1988,11 +1988,11 @@ mod tests {
     //       amount: 50 tez
     //       entrypoint: swap
     //
-    // `build_crac_receipt` constructs this structure and serialises it.
+    // `build_nac_receipt` constructs this structure and serialises it.
     // This test verifies the round-trip and the key structural properties.
 
     #[test]
-    fn build_crac_receipt_top_level_source_is_handler() {
+    fn build_nac_receipt_top_level_source_is_handler() {
         let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
         // alias(E_0) — container destination of the top-level op
         let source_contract = Contract::Originated(
@@ -2019,8 +2019,8 @@ mod tests {
         };
         let target = TransferTarget::from(TransferSuccess::default());
 
-        let crac_id = "1-0";
-        let applied = build_crac_receipt(
+        let nac_id = "1-0";
+        let applied = build_nac_receipt(
             &null_pkh,
             &source_contract,
             &sender_contract,
@@ -2030,10 +2030,10 @@ mod tests {
             target,
             vec![],
             vec![],
-            Some(crac_id),
+            Some(nac_id),
             0,
         )
-        .expect("build_crac_receipt should succeed");
+        .expect("build_nac_receipt should succeed");
 
         let OperationDataAndMetadata::OperationWithMetadata(batch) =
             &applied.op_and_receipt;
@@ -2060,14 +2060,14 @@ mod tests {
         let OperationResultSum::Transfer(ref result) = op.receipt else {
             panic!("expected Transfer receipt");
         };
-        // Internal op #0 = CRAC event, internal op #1 = transfer
+        // Internal op #0 = NAC event, internal op #1 = transfer
         assert_eq!(
             result.internal_operation_results.len(),
             2,
-            "two internal operations (CRAC event + transfer)"
+            "two internal operations (NAC event + transfer)"
         );
 
-        // Internal op #0: CRAC event
+        // Internal op #0: NAC event
         let InternalOperationSum::Event(ref event) = result.internal_operation_results[0]
         else {
             panic!(
@@ -2077,8 +2077,8 @@ mod tests {
         };
         assert_eq!(
             event.content.tag.as_ref().and_then(|e| e.as_str()),
-            Some("crac"),
-            "event tag must be 'crac'"
+            Some("nac"),
+            "event tag must be 'nac'"
         );
         assert_eq!(
             event.sender,
@@ -2120,7 +2120,7 @@ mod tests {
     /// RFC Example 2 variant: when alias(E_0) == alias(E_1) (direct call,
     /// no intermediary), the container and caller are the same alias.
     #[test]
-    fn build_crac_receipt_direct_caller_alias_equals_source() {
+    fn build_nac_receipt_direct_caller_alias_equals_source() {
         let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
         // E_0 calls gateway directly: alias(E_0) == alias(E_1)
         let alias = Contract::Originated(
@@ -2141,7 +2141,7 @@ mod tests {
         };
         let target = TransferTarget::from(TransferSuccess::default());
 
-        let applied = build_crac_receipt(
+        let applied = build_nac_receipt(
             &null_pkh,
             &alias, // source_contract = alias(E_0)
             &alias, // sender_contract = alias(E_1) = alias(E_0) when direct call
@@ -2151,10 +2151,10 @@ mod tests {
             target,
             vec![],
             vec![],
-            None, // no CRAC-ID in this variant test
+            None, // no NAC-ID in this variant test
             0,
         )
-        .expect("build_crac_receipt should succeed");
+        .expect("build_nac_receipt should succeed");
 
         let OperationDataAndMetadata::OperationWithMetadata(batch) =
             &applied.op_and_receipt;
@@ -2176,11 +2176,11 @@ mod tests {
         let OperationResultSum::Transfer(ref result) = op.receipt else {
             panic!("expected Transfer receipt");
         };
-        // Only the synthetic transfer (no CRAC event since crac_id=None).
+        // Only the synthetic transfer (no NAC event since nac_id=None).
         assert_eq!(
             result.internal_operation_results.len(),
             1,
-            "one internal operation (transfer only, no CRAC event)"
+            "one internal operation (transfer only, no NAC event)"
         );
 
         let InternalOperationSum::Transfer(ref internal) =
@@ -2212,7 +2212,7 @@ mod tests {
     }
 
     #[test]
-    fn build_failed_crac_receipt_backtracks_event() {
+    fn build_failed_nac_receipt_backtracks_event() {
         let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
         let source_contract = Contract::Originated(
             ContractKt1Hash::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
@@ -2237,7 +2237,7 @@ mod tests {
         let error =
             TransferError::FailedToExecuteInternalOperation("test failure".into());
 
-        let applied = build_failed_crac_receipt(
+        let applied = build_failed_nac_receipt(
             &null_pkh,
             &source_contract,
             &sender_contract,
@@ -2250,7 +2250,7 @@ mod tests {
             Some("1-0"),
             0,
         )
-        .expect("build_failed_crac_receipt should succeed");
+        .expect("build_failed_nac_receipt should succeed");
 
         let OperationDataAndMetadata::OperationWithMetadata(batch) =
             &applied.op_and_receipt;
@@ -2265,17 +2265,17 @@ mod tests {
         assert_eq!(
             result.internal_operation_results.len(),
             2,
-            "two internal operations (CRAC event + failed transfer)"
+            "two internal operations (NAC event + failed transfer)"
         );
 
-        // Internal op #0: CRAC event must be backtracked
+        // Internal op #0: NAC event must be backtracked
         let InternalOperationSum::Event(ref event) = result.internal_operation_results[0]
         else {
             panic!("expected Event");
         };
         assert!(
             matches!(event.result, ContentResult::BackTracked(_)),
-            "CRAC event must be backtracked when downstream transfer fails"
+            "NAC event must be backtracked when downstream transfer fails"
         );
 
         // Internal op #1: transfer must be failed
@@ -2332,36 +2332,36 @@ mod tests {
         );
     }
 
-    /// Regression test for L2-1464: a gas-tight failed CRAC must still
+    /// Regression test for L2-1464: a gas-tight failed NAC must still
     /// record its failed receipt for indexers / call-graph
     /// reconstruction.
     ///
-    /// Drives a real inbound EVM→Michelson CRAC (origin runtime =
-    /// Ethereum, so the kernel emits the synthetic CRAC-ID event — the
+    /// Drives a real inbound EVM→Michelson NAC (origin runtime =
+    /// Ethereum, so the kernel emits the synthetic NAC-ID event — the
     /// gas-charged step the bug hinged on) whose transfer targets a
     /// never-originated KT1. The transfer fails with the catchable
     /// operation-level error `ContractDoesNotExist`, and the gas limit
-    /// is set below what encoding the synthetic CRAC event would cost.
+    /// is set below what encoding the synthetic NAC event would cost.
     ///
-    /// Before the fix, `build_failed_crac_receipt` encoded that event
+    /// Before the fix, `build_failed_nac_receipt` encoded that event
     /// against the caller's (now near-empty) gas counter, hit
     /// `OutOfGas`, and the receipt was logged-and-dropped — leaving
-    /// `failed_crac_receipts` empty while still returning a catchable
+    /// `failed_nac_receipts` empty while still returning a catchable
     /// `BadRequest` to the EVM caller. With the event encoding now
     /// sponsored against a dedicated kernel-owned counter, the receipt
     /// is built regardless of the caller's leftover gas, so it survives.
     /// Reverting the sponsoring fix makes this test fail (receipt count
     /// drops to 0).
     #[test]
-    fn gas_tight_failed_crac_still_records_failed_receipt() {
+    fn gas_tight_failed_nac_still_records_failed_receipt() {
         use crate::headers::{
-            X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_LIMIT,
+            X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_NAC_ID,
             X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
         };
         use tezos_crypto_rs::hash::OperationHash;
-        use tezosx_journal::CracId;
+        use tezosx_journal::NacId;
 
-        // alias(E_0): EVM tx originator alias — top-level CRAC source.
+        // alias(E_0): EVM tx originator alias — top-level NAC source.
         const SOURCE_KT1: &str = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";
         // alias(E_1): immediate EVM caller alias — internal-op sender.
         const SENDER_KT1: &str = "KT1GRAN26ni19mgd6xpL6tsH52LNnhKSQzP2";
@@ -2372,16 +2372,13 @@ mod tests {
         let runtime = test_runtime();
         let registry = NotWiredRegistry;
 
-        // Ethereum-origin CRAC (origin_runtime != Tezos) so the kernel
-        // emits the synthetic CRAC-ID event. The CRAC-Id header must
-        // match the journal's id for `verify_crac_id` to pass.
-        let crac_id = CracId::new(u8::from(RuntimeId::Ethereum), 0);
-        let crac_id_str = crac_id.to_string();
-        let mut journal = TezosXJournal::new(
-            crac_id,
-            OperationHash::default(),
-            BlockConstants::dummy(),
-        );
+        // Ethereum-origin NAC (origin_runtime != Tezos) so the kernel
+        // emits the synthetic NAC-ID event. The NAC-Id header must
+        // match the journal's id for `verify_nac_id` to pass.
+        let nac_id = NacId::new(u8::from(RuntimeId::Ethereum), 0);
+        let nac_id_str = nac_id.to_string();
+        let mut journal =
+            TezosXJournal::new(nac_id, OperationHash::default(), BlockConstants::dummy());
 
         // Non-empty body holding an encoded Unit: skips the empty-body
         // Unit fallback (which would itself draw on the tight gas) and
@@ -2395,7 +2392,7 @@ mod tests {
 
         // Enough milligas to decode the Unit body and reach the
         // (storage-read-only, uncharged) destination-existence guard,
-        // but below the cost of Micheline-encoding the synthetic CRAC
+        // but below the cost of Micheline-encoding the synthetic NAC
         // event — the window in which the unfixed builder ran out of gas
         // and dropped the receipt (the L2-1464 repro found the boundary
         // around 230 milligas).
@@ -2408,7 +2405,7 @@ mod tests {
             .header(X_TEZOS_BLOCK_NUMBER, "1")
             .header(X_TEZOS_SENDER, SENDER_KT1)
             .header(X_TEZOS_SOURCE, SOURCE_KT1)
-            .header(X_TEZOS_CRAC_ID, crac_id_str.as_str())
+            .header(X_TEZOS_NAC_ID, nac_id_str.as_str())
             .body(body)
             .unwrap();
 
@@ -2418,23 +2415,23 @@ mod tests {
         assert_eq!(
             resp.status(),
             StatusCode::BAD_REQUEST,
-            "operation-level CRAC failure must stay a catchable 4xx, got {:?} ({})",
+            "operation-level NAC failure must stay a catchable 4xx, got {:?} ({})",
             resp.status(),
             String::from_utf8_lossy(resp.body())
         );
 
-        // ... and crucially the failed CRAC receipt is preserved despite
+        // ... and crucially the failed NAC receipt is preserved despite
         // the gas-tight builder (the property L2-1464 fixes).
         assert_eq!(
-            journal.michelson.failed_crac_receipts.len(),
+            journal.michelson.failed_nac_receipts.len(),
             1,
-            "gas-tight failed CRAC must still record its failed receipt"
+            "gas-tight failed NAC must still record its failed receipt"
         );
 
         // The receipt is a Failed top-level whose first internal op is
-        // the synthetic CRAC-ID event — i.e. the very thing whose
+        // the synthetic NAC-ID event — i.e. the very thing whose
         // encoding was previously dropping the whole receipt.
-        let (_seq, receipt) = &journal.michelson.failed_crac_receipts[0];
+        let (_seq, receipt) = &journal.michelson.failed_nac_receipts[0];
         let OperationDataAndMetadata::OperationWithMetadata(batch) =
             &receipt.op_and_receipt;
         let op = &batch.operations[0];
@@ -2447,12 +2444,12 @@ mod tests {
         );
         let InternalOperationSum::Event(ref event) = result.internal_operation_results[0]
         else {
-            panic!("expected synthetic CRAC event as first internal op");
+            panic!("expected synthetic NAC event as first internal op");
         };
         assert_eq!(
             event.content.tag.as_ref().and_then(|e| e.as_str()),
-            Some("crac"),
-            "first internal op must be the synthetic CRAC-ID event"
+            Some("nac"),
+            "first internal op must be the synthetic NAC-ID event"
         );
     }
 

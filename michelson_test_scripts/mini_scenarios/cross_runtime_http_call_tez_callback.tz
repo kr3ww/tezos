@@ -1,7 +1,7 @@
 parameter (or (unit %run) (or (bytes %on_result) (unit %_incrementWitness))) ;
 storage (pair (nat %count) (pair (string %destination) (option %result bytes))) ;
 # Michelson-to-Michelson bridge with callback for capturing the
-# response body of a same-runtime CRAC.  The target is expected to
+# response body of a same-runtime NAC.  The target is expected to
 # deposit bytes via the gateway's %collect_result entrypoint; those
 # bytes surface as the HTTP response body, which the gateway forwards
 # to this contract's %on_result entrypoint via the callback parameter.
@@ -18,7 +18,7 @@ storage (pair (nat %count) (pair (string %destination) (option %result bytes))) 
 # %_incrementWitness: count++
 #
 # The gateway address (KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw) is the
-# enshrined CRAC contract with a deterministic address.
+# enshrined NAC contract with a deterministic address.
 code
   { UNPAIR ;
     IF_LEFT

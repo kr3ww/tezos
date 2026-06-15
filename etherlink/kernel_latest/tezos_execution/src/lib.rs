@@ -5,7 +5,7 @@ use account_storage::Code;
 use account_storage::Manager;
 use account_storage::TezlinkAccount;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
-use enshrined_contracts::CracError;
+use enshrined_contracts::NacError;
 use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
@@ -144,8 +144,8 @@ extern crate alloc;
 ///
 /// Used as the kernel-stamped `SOURCE` field for cross-runtime requests
 /// (entrypoint calls and view calls) and as the `sender` of the
-/// synthetic CRAC-ID event prepended to CRAC receipts.  Michelson
-/// requires `SOURCE` to be an implicit account (tz1/tz2/tz3); CRACs
+/// synthetic NAC-ID event prepended to NAC receipts.  Michelson
+/// requires `SOURCE` to be an implicit account (tz1/tz2/tz3); NACs
 /// have no natural implicit source, so this placeholder fills the
 /// role.  User-issued Michelson `EMIT` ops cannot carry this sender
 /// because `execute_internal_operations` stamps them with the
@@ -165,8 +165,8 @@ mod validate;
 enum InternalOpOrigin {
     /// Operation directly emitted by the current frame.
     Own,
-    /// Operation surfaced by the CRAC drain mechanism.
-    Crac,
+    /// Operation surfaced by the NAC drain mechanism.
+    Nac,
 }
 
 /// An internal operation accumulated during the execution of a manager
@@ -185,10 +185,10 @@ impl TaggedInternalOp {
         }
     }
 
-    fn from_crac(op: InternalOperationSum) -> Self {
+    fn from_nac(op: InternalOperationSum) -> Self {
         Self {
             op,
-            origin: InternalOpOrigin::Crac,
+            origin: InternalOpOrigin::Nac,
         }
     }
 }
@@ -243,7 +243,7 @@ fn finalize_statuses<M: OperationKind>(
 /// Charge the payer for the storage that `content` and each Own
 /// internal allocated.
 ///
-/// Entries tagged [`InternalOpOrigin::Crac`] pass through unchanged
+/// Entries tagged [`InternalOpOrigin::Nac`] pass through unchanged
 /// — their storage cost belongs to a foreign-runtime caller.
 ///
 /// On a per-entry burn failure, the receipt entries
@@ -504,7 +504,7 @@ fn credit_destination_without_debiting_sender(
     Ok(TransferSuccess {
         storage: None,
         lazy_storage_diff: None,
-        // TODO: L2-882 design CRAC receipts
+        // TODO: L2-882 design NAC receipts
         balance_updates: vec![BalanceUpdate {
             balance: Balance::Account(receiver_account.contract()),
             changes: receiver_delta.try_into().map_err(
@@ -580,16 +580,16 @@ where
         let nonce = *nonce_counter;
         *nonce_counter = nonce_counter.saturating_add(1);
         let receipts_before = all_internal_receipts.len();
-        // Watermarks for `drain_reentrant_crac_ops`: any CRAC receipt
+        // Watermarks for `drain_reentrant_nac_ops`: any NAC receipt
         // pushed during this internal operation's execution — to any
-        // of the three lists — is a re-entrant inner CRAC and must
+        // of the three lists — is a re-entrant inner NAC and must
         // be spliced into the parent op's flat list at this point
         // rather than reach the top-level merge with a smaller seq
         // than its outer parent (would invert DFS order — L2-1300).
-        let pending_crac_receipts_before = journal.michelson.pending_crac_receipts.len();
-        let failed_crac_receipts_before = journal.michelson.failed_crac_receipts.len();
-        let backtracked_crac_receipts_before =
-            journal.michelson.backtracked_crac_receipts.len();
+        let pending_nac_receipts_before = journal.michelson.pending_nac_receipts.len();
+        let failed_nac_receipts_before = journal.michelson.failed_nac_receipts.len();
+        let backtracked_nac_receipts_before =
+            journal.michelson.backtracked_nac_receipts.len();
         let internal_receipt = match operation {
             mir::ast::Operation::TransferTokens(TransferTokens {
                 param,
@@ -658,10 +658,10 @@ where
                                     })
                                 }
                             }
-                            Err(CracError::BlockAbort(msg)) => {
+                            Err(NacError::BlockAbort(msg)) => {
                                 return Err(ApplyOperationError::BlockAbort(msg));
                             }
-                            Err(CracError::Operation(err)) => {
+                            Err(NacError::Operation(err)) => {
                                 failed = Some(index);
                                 log!(Error, "Internal transfer failed: {err:?}");
                                 ContentResult::Failed(
@@ -799,18 +799,18 @@ where
         // receipt in the correct position.
         all_internal_receipts
             .insert(receipts_before, TaggedInternalOp::own(internal_receipt));
-        // Drain any re-entrant CRAC ops that accumulated during this
+        // Drain any re-entrant NAC ops that accumulated during this
         // operation's execution (e.g. a gateway call that re-entered
         // Michelson).  Placing the drain here — right after the gateway
         // receipt — preserves execution order (RFC Example 8).
-        let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
+        let reentrant_ops = crate::enshrined_contracts::drain_reentrant_nac_ops(
             journal,
-            pending_crac_receipts_before,
-            failed_crac_receipts_before,
-            backtracked_crac_receipts_before,
+            pending_nac_receipts_before,
+            failed_nac_receipts_before,
+            backtracked_nac_receipts_before,
         );
         all_internal_receipts
-            .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_crac));
+            .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_nac));
     }
     Ok(())
 }
@@ -835,7 +835,7 @@ fn transfer<'a, Host, C: Context>(
     all_internal_receipts: &mut Vec<TaggedInternalOp>,
     skip_sender_debit: bool,
     nonce_counter: &mut u16,
-) -> Result<TransferSuccess, CracError>
+) -> Result<TransferSuccess, NacError>
 where
     Host: StorageV1,
 {
@@ -888,7 +888,7 @@ where
             // write. Without this check, `transfer_tez` would create a
             // balance entry under the bogus contract path and the failure
             // would only surface at `code()` as RuntimeError::PathNotFound,
-            // wrapped as FailedToFetchContractCode → CracError::BlockAbort
+            // wrapped as FailedToFetchContractCode → NacError::BlockAbort
             // — a user-controllable block-abort handle. Mirrors Tezos's
             // `Contract.Non_existing_contract`.
             if !dest_account
@@ -1023,10 +1023,10 @@ where
             ) {
                 Ok(()) => {}
                 Err(ApplyOperationError::BlockAbort(msg)) => {
-                    return Err(CracError::BlockAbort(msg))
+                    return Err(NacError::BlockAbort(msg))
                 }
                 Err(other) => {
-                    return Err(CracError::Operation(
+                    return Err(NacError::Operation(
                         TransferError::FailedToExecuteInternalOperation(
                             other.to_string(),
                         ),
@@ -1242,7 +1242,7 @@ fn transfer_external<'a, Host, C: Context>(
     all_internal_receipts: &mut Vec<TaggedInternalOp>,
     parser: &'a Parser<'a>,
     nonce_counter: &mut u16,
-) -> Result<TransferTarget, CracError>
+) -> Result<TransferTarget, NacError>
 where
     Host: StorageV1,
 {
@@ -1252,8 +1252,8 @@ where
     );
     let entrypoint = &parameters.entrypoint;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value, tc_ctx.gas())
-        .map_err(|oog: OutOfGas| CracError::Operation(oog.into()))?
-        .map_err(|e| CracError::Operation(TransferError::from(e)))?;
+        .map_err(|oog: OutOfGas| NacError::Operation(oog.into()))?
+        .map_err(|e| NacError::Operation(TransferError::from(e)))?;
 
     transfer(
         tc_ctx,
@@ -1289,13 +1289,13 @@ pub struct CrossRuntimeTransferResult {
 /// error and any partial internal operation receipts that were
 /// collected before the failure (RFC Example 4: backtracked / failed /
 /// skipped statuses).
-pub struct CracTransferError {
-    pub error: CracError,
+pub struct NacTransferError {
+    pub error: NacError,
     pub internal_receipts: Vec<InternalOperationSum>,
 }
 
-impl From<CracError> for CracTransferError {
-    fn from(error: CracError) -> Self {
+impl From<NacError> for NacTransferError {
+    fn from(error: NacError) -> Self {
         Self {
             error,
             internal_receipts: vec![],
@@ -1303,9 +1303,9 @@ impl From<CracError> for CracTransferError {
     }
 }
 
-impl From<TransferError> for CracTransferError {
+impl From<TransferError> for NacTransferError {
     fn from(error: TransferError) -> Self {
-        Self::from(CracError::Operation(error))
+        Self::from(NacError::Operation(error))
     }
 }
 
@@ -1328,20 +1328,20 @@ pub fn cross_runtime_transfer<'a, Host, C: Context>(
     parameters: &Parameters,
     parser: &'a Parser<'a>,
     nonce_counter: &mut u16,
-) -> Result<CrossRuntimeTransferResult, CracTransferError>
+) -> Result<CrossRuntimeTransferResult, NacTransferError>
 where
     Host: StorageV1,
 {
     let entrypoint = &parameters.entrypoint;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value, tc_ctx.gas())
-        .map_err(|oog: OutOfGas| CracTransferError::from(TransferError::from(oog)))?
-        .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
+        .map_err(|oog: OutOfGas| NacTransferError::from(TransferError::from(oog)))?
+        .map_err(|e| NacTransferError::from(TransferError::from(e)))?;
 
     let world_state = tc_ctx.context.path();
     let checkpoint_index = journal
         .michelson
         .checkpoint(tc_ctx.host, &world_state)
-        .map_err(|e| CracTransferError::from(gw(e)))?;
+        .map_err(|e| NacTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
     match transfer(
@@ -1372,7 +1372,7 @@ where
                 journal
                     .michelson
                     .checkpoint_commit(tc_ctx.host, checkpoint_index)
-                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                    .map_err(|e| NacTransferError::from(gw(e)))?;
                 Ok(CrossRuntimeTransferResult {
                     target: success.into(),
                     internal_receipts: untag_internals(internal_receipts),
@@ -1382,15 +1382,15 @@ where
                 journal
                     .michelson
                     .checkpoint_revert(tc_ctx.host, checkpoint_index)
-                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                    .map_err(|e| NacTransferError::from(gw(e)))?;
                 internal_receipts
                     .iter_mut()
                     .for_each(|t| t.op.transform_result_backtrack());
-                // Return the internal receipts so the failed CRAC
+                // Return the internal receipts so the failed NAC
                 // receipt can include backtracked/failed/skipped ops
                 // (RFC Example 4).
-                Err(CracTransferError {
-                    error: CracError::Operation(
+                Err(NacTransferError {
+                    error: NacError::Operation(
                         TransferError::FailedToExecuteInternalOperation(
                             "internal operation failed during cross-runtime call".into(),
                         ),
@@ -1403,11 +1403,11 @@ where
             journal
                 .michelson
                 .checkpoint_revert(tc_ctx.host, checkpoint_index)
-                .map_err(|e| CracTransferError::from(gw(e)))?;
+                .map_err(|e| NacTransferError::from(gw(e)))?;
             internal_receipts
                 .iter_mut()
                 .for_each(|t| t.op.transform_result_backtrack());
-            Err(CracTransferError {
+            Err(NacTransferError {
                 error: e,
                 internal_receipts: untag_internals(internal_receipts),
             })
@@ -2039,24 +2039,23 @@ where
                 now: block_ctx.now,
                 chain_id: block_ctx.chain_id,
                 source_public_key,
-                crac_chain_depth: 0,
-                crac_origin: None,
+                nac_chain_depth: 0,
+                nac_origin: None,
             };
-            // Watermarks for `drain_reentrant_crac_ops`: a top-level
+            // Watermarks for `drain_reentrant_nac_ops`: a top-level
             // manager op whose destination is the gateway enters EVM
             // directly (no intermediate Michelson contract), so
             // `execute_internal_operations` never runs and its drain
             // never fires.  Capture watermarks here so that any nested
-            // EVM→Michelson CRAC receipts are folded into
+            // EVM→Michelson NAC receipts are folded into
             // `internal_operations_receipts` after the call returns,
             // mirroring what `execute_internal_operations` does per
             // internal operation.
-            let pending_crac_receipts_before =
-                journal.michelson.pending_crac_receipts.len();
-            let failed_crac_receipts_before =
-                journal.michelson.failed_crac_receipts.len();
-            let backtracked_crac_receipts_before =
-                journal.michelson.backtracked_crac_receipts.len();
+            let pending_nac_receipts_before =
+                journal.michelson.pending_nac_receipts.len();
+            let failed_nac_receipts_before = journal.michelson.failed_nac_receipts.len();
+            let backtracked_nac_receipts_before =
+                journal.michelson.backtracked_nac_receipts.len();
             let transfer_result = transfer_external(
                 &mut tc_ctx,
                 &mut operation_ctx,
@@ -2069,26 +2068,26 @@ where
                 &parser,
                 nonce_counter,
             );
-            // Drain any re-entrant CRAC ops that accumulated during the
+            // Drain any re-entrant NAC ops that accumulated during the
             // top-level gateway call, mirroring `execute_internal_operations`.
-            let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
+            let reentrant_ops = crate::enshrined_contracts::drain_reentrant_nac_ops(
                 journal,
-                pending_crac_receipts_before,
-                failed_crac_receipts_before,
-                backtracked_crac_receipts_before,
+                pending_nac_receipts_before,
+                failed_nac_receipts_before,
+                backtracked_nac_receipts_before,
             );
             internal_operations_receipts
-                .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_crac));
+                .extend(reentrant_ops.into_iter().map(TaggedInternalOp::from_nac));
             let transfer_result = match transfer_result {
                 Ok(v) => Ok(v),
-                Err(CracError::BlockAbort(msg)) => {
+                Err(NacError::BlockAbort(msg)) => {
                     log!(
                         Error,
                         "Block abort was triggered by a Michelson transfer: {msg}"
                     );
                     return Err(msg);
                 }
-                Err(CracError::Operation(e)) => {
+                Err(NacError::Operation(e)) => {
                     log!(Error, "Transfer failed because of: {e:?}");
                     Err(e)
                 }
@@ -7836,7 +7835,7 @@ mod tests {
 
         let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
         let mut journal = TezosXJournal::new(
-            tezosx_journal::CracId::new(1, 0),
+            tezosx_journal::NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -8144,7 +8143,7 @@ mod tests {
 
         let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
         let mut journal = TezosXJournal::new(
-            tezosx_journal::CracId::new(1, 0),
+            tezosx_journal::NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -8235,7 +8234,7 @@ mod tests {
 
         let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
         let mut journal = TezosXJournal::new(
-            tezosx_journal::CracId::new(1, 0),
+            tezosx_journal::NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -9380,13 +9379,13 @@ mod tests {
         }
     }
 
-    /// [`burn_pass`]: an internal op tagged `Crac` is left untouched —
+    /// [`burn_pass`]: an internal op tagged `Nac` is left untouched —
     /// no `balance_updates` are appended on it, and its
     /// `paid_storage_size_diff` does not consume the shared
     /// `storage_limit`. An `Own` entry sitting next to it is burned
     /// as usual. The vec order is preserved.
     #[test]
-    fn burn_pass_skips_crac_tagged_entries() {
+    fn burn_pass_skips_nac_tagged_entries() {
         let mut host = MockKernelHost::default();
         let pkh = PublicKeyHash::from_b58check(PAYER_PKH).unwrap();
         let payer = init_account(&mut host, &pkh, 100_000);
@@ -9404,7 +9403,7 @@ mod tests {
                 ..Default::default()
             })),
         });
-        let crac_op = InternalOperationSum::Transfer(InternalContentWithMetadata {
+        let nac_op = InternalOperationSum::Transfer(InternalContentWithMetadata {
             sender: payer.contract(),
             nonce: 1,
             content: TransferContent {
@@ -9421,14 +9420,14 @@ mod tests {
         });
         let tagged = vec![
             TaggedInternalOp::own(own_op),
-            TaggedInternalOp::from_crac(crac_op),
+            TaggedInternalOp::from_nac(nac_op),
         ];
         let mut content: ContentResult<TransferContent> =
             ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess::default()));
 
         // Storage limit deliberately tight: 4 bytes is just enough for
         // the Own internal alone. A buggy burn that also charged the
-        // Crac internal (7 bytes) would overshoot and return an error.
+        // Nac internal (7 bytes) would overshoot and return an error.
         let mut storage_limit_remaining = num_bigint::BigUint::from(4_u64);
         let (internals, outcome) = burn_pass::<_, TransferContent, _>(
             &mut host,
@@ -9437,7 +9436,7 @@ mod tests {
             &mut content,
             tagged,
         );
-        outcome.expect("Own internal must be burned, Crac internal must be skipped");
+        outcome.expect("Own internal must be burned, Nac internal must be skipped");
 
         // (a) The Own internal got its `Debited / Credited(StorageFees)`
         // pair, charging 4 × COST_PER_BYTES against the payer's balance.
@@ -9457,22 +9456,22 @@ mod tests {
         };
         assert_eq!(own_success.balance_updates.len(), 2);
 
-        // (c) The Crac internal is intact: empty balance_updates.
-        let InternalOperationSum::Transfer(crac_after) = &internals[1] else {
-            panic!("expected Crac internal at index 1");
+        // (c) The Nac internal is intact: empty balance_updates.
+        let InternalOperationSum::Transfer(nac_after) = &internals[1] else {
+            panic!("expected Nac internal at index 1");
         };
-        let ContentResult::Applied(TransferTarget::ToContrat(crac_success)) =
-            &crac_after.result
+        let ContentResult::Applied(TransferTarget::ToContrat(nac_success)) =
+            &nac_after.result
         else {
-            panic!("expected Applied Crac");
+            panic!("expected Applied Nac");
         };
         assert!(
-            crac_success.balance_updates.is_empty(),
-            "Crac internal must not have storage-fee balance_updates"
+            nac_success.balance_updates.is_empty(),
+            "Nac internal must not have storage-fee balance_updates"
         );
 
-        // (d) The vec order is preserved (Own first, Crac second).
+        // (d) The vec order is preserved (Own first, Nac second).
         assert_eq!(own_after.nonce, 0);
-        assert_eq!(crac_after.nonce, 1);
+        assert_eq!(nac_after.nonce, 1);
     }
 }

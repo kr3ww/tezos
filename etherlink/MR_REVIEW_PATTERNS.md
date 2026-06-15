@@ -166,7 +166,7 @@ A mutable global counter or reset-on-error sentinel is suspicious. Prefer passin
 
 Three sub-points separate a real test from one that "passes" without exercising the change:
 
-1. **Assert actual values, not presence/length.** `is_some`, `> 0`, length checks miss regressions. Assert balances, hashes, nonces, sources, destinations, log contents, error variants, runtime IDs, crac-id values, and receipt-nonce ordering.
+1. **Assert actual values, not presence/length.** `is_some`, `> 0`, length checks miss regressions. Assert balances, hashes, nonces, sources, destinations, log contents, error variants, runtime IDs, nac-id values, and receipt-nonce ordering.
 2. **Tests must fail if the fix is reverted.** A regression test should fail if the fix is reverted; if the test is green with the patch reverted, it's not exercising the right thing.
 3. **Specific assertion patterns:**
    - OOG must consume `≥ 0.95 * gas_limit` (distinguishes OOG from cheap-error paths).
@@ -176,7 +176,7 @@ Three sub-points separate a real test from one that "passes" without exercising 
 ### 3.2 Add tests for the failure / negative case
 **Severity:** important | **Kind:** testing + domain | **Frequency:** ~20
 
-Every successful-path test should have a corresponding failure test: revert, out-of-gas, invalid signature, missing input, NACK. CRACs in particular need backtracked-receipt tests.
+Every successful-path test should have a corresponding failure test: revert, out-of-gas, invalid signature, missing input, NACK. NACs in particular need backtracked-receipt tests.
 
 ### 3.3 Place tests in the right file; use the right registration helper
 **Severity:** important | **Kind:** testing + convention | **Frequency:** ~22
@@ -184,7 +184,7 @@ Every successful-path test should have a corresponding failure test: revert, out
 | Test concern | File | Registration helper |
 |---|---|---|
 | Tezlink-only (standalone Michelson chain) | `etherlink/tezt/tests/tezlink.ml` | `register_tezlink_test` |
-| Cross-runtime CRAC | `etherlink/tezt/tests/cross_runtime.ml` | `register_tezosx_test` |
+| Cross-runtime NAC | `etherlink/tezt/tests/cross_runtime.ml` | `register_tezosx_test` |
 | Tezos X (multi-runtime) | `etherlink/tezt/tests/tezosx.ml` | `register_tezosx_test` |
 
 Don't tag a test "Tezlink" if it only exercises the Michelson runtime of Tezos X — register as Tezos X. Unify on a single helper exposing `kernels` (plural).
@@ -288,7 +288,7 @@ A single MR should focus on one concern. Migration code goes in its own commit. 
 When a known limitation is left, file a Linear issue (`L2-XXXX`) and reference it in a TODO comment:
 
 ```
-// TODO: L2-882 design CRAC receipts
+// TODO: L2-882 design NAC receipts
 ```
 
 Don't leave bare TODOs. Reviewers will file the issue themselves and ask the author to reference it.
@@ -307,7 +307,7 @@ After a rebase, **recheck where your changelog lines landed.** Releases are cut 
 ### 5.4 Update the RFC / spec when behavior diverges
 **Severity:** important | **Kind:** process + domain | **Frequency:** ~15
 
-When code diverges from the RFC (different event source, different runtime ID convention, callback handling), update the RFC alongside; or — if the RFC is correct — fix the code. Common RFCs: `RFC-Gateway-Protocol`, `RFC-CRAC-Derived-Block-Contents`.
+When code diverges from the RFC (different event source, different runtime ID convention, callback handling), update the RFC alongside; or — if the RFC is correct — fix the code. Common RFCs: `RFC-Gateway-Protocol`, `RFC-NAC-Derived-Block-Contents`.
 
 ### 5.5 Formatting must pass before submitting
 **Severity:** important | **Kind:** process

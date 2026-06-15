@@ -9,8 +9,8 @@
 //! caller; absent or malformed headers produce a `HeaderError`.
 
 pub use tezosx_interfaces::{
-    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_DEPTH, X_TEZOS_CRAC_ID,
-    X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
+    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_NAC_DEPTH,
+    X_TEZOS_NAC_ID, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 
 use tezos_data_encoding::types::Narith;
@@ -18,7 +18,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezosx_interfaces::headers::{
-    check_crac_depth, parse_str, parse_tez_to_mutez, parse_u32_default, require_i64,
+    check_nac_depth, parse_str, parse_tez_to_mutez, parse_u32_default, require_i64,
     require_str, require_u32, require_u64,
 };
 use tezosx_interfaces::TezosXRuntimeError;
@@ -40,43 +40,43 @@ pub struct MichelsonHeaders {
     /// is reachable when an implicit account calls the gateway directly
     /// and through the EVM gateway's same-runtime round-trip (cf. !21963).
     pub sender: Contract,
-    /// CRAC origin contract address parsed from `X-Tezos-Source`.
+    /// NAC origin contract address parsed from `X-Tezos-Source`.
     /// May be an implicit `tz1`/`tz2`/`tz3` (native Michelson origin) or an
-    /// originated `KT1` (EVM alias origin). Used for CRAC receipt construction.
-    /// `None` only when the header is absent or unparseable (non-CRAC request).
-    pub crac_origin_contract: Option<Contract>,
-    /// Propagated CRAC-ID string from an incoming cross-runtime call.
-    /// Kept as a raw string; verified by `journal.verify_crac_id()`.
-    /// `None` if the header is absent (non-CRAC request).
-    pub crac_id: Option<String>,
-    pub crac_depth: u32,
+    /// originated `KT1` (EVM alias origin). Used for NAC receipt construction.
+    /// `None` only when the header is absent or unparseable (non-NAC request).
+    pub nac_origin_contract: Option<Contract>,
+    /// Propagated NAC-ID string from an incoming cross-runtime call.
+    /// Kept as a raw string; verified by `journal.verify_nac_id()`.
+    /// `None` if the header is absent (non-NAC request).
+    pub nac_id: Option<String>,
+    pub nac_depth: u32,
 }
 
 /// Parse `X-Tezos-*` headers from `headers`.
 ///
 /// Returns `HeaderError` if a required header is absent or any header value
 /// cannot be parsed as its expected type. A well-formed but over-deep
-/// `X-Tezos-CRAC-Depth` (above [`tezosx_interfaces::MAX_CRAC_DEPTH`]) is
+/// `X-Tezos-NAC-Depth` (above [`tezosx_interfaces::MAX_NAC_DEPTH`]) is
 /// rejected as a catchable `BadRequest` — this is the cross-runtime
 /// chain-depth cap that stops a self-recursive gateway cycle.
 pub fn parse_request_headers(
     headers: &http::HeaderMap,
 ) -> Result<MichelsonHeaders, TezosXRuntimeError> {
-    // Parse X-Tezos-Source as a general Tezos Contract if present (for CRAC
+    // Parse X-Tezos-Source as a general Tezos Contract if present (for NAC
     // receipt construction). The value is a base58check-encoded address: a
     // `KT1` (EVM alias origin) or a `tz1`/`tz2`/`tz3` (native implicit
     // origin, e.g. a Michelson-originated chain re-entering Michelson via
-    // EVM). Both forms participate in CRAC receipt folding. The header is
-    // absent for genuine non-CRAC (direct Tezos L1) requests; absent or
-    // unparseable → `None` → `is_crac = false`.
+    // EVM). Both forms participate in NAC receipt folding. The header is
+    // absent for genuine non-NAC (direct Tezos L1) requests; absent or
+    // unparseable → `None` → `is_nac = false`.
     let source_str = parse_str(headers, X_TEZOS_SOURCE)?;
-    let crac_origin_contract = source_str
+    let nac_origin_contract = source_str
         .as_deref()
         .and_then(|s| Contract::from_b58check(s).ok());
 
-    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?;
-    let crac_depth = parse_u32_default(headers, X_TEZOS_CRAC_DEPTH, 0)?;
-    check_crac_depth(crac_depth)?;
+    let nac_id = parse_str(headers, X_TEZOS_NAC_ID)?;
+    let nac_depth = parse_u32_default(headers, X_TEZOS_NAC_DEPTH, 0)?;
+    check_nac_depth(nac_depth)?;
 
     Ok(MichelsonHeaders {
         amount: Narith(
@@ -86,9 +86,9 @@ pub fn parse_request_headers(
         timestamp: Timestamp::from(require_i64(headers, X_TEZOS_TIMESTAMP)?),
         block_number: BlockNumber::from(require_u32(headers, X_TEZOS_BLOCK_NUMBER)?),
         sender: require_contract(headers, X_TEZOS_SENDER)?,
-        crac_origin_contract,
-        crac_id,
-        crac_depth,
+        nac_origin_contract,
+        nac_id,
+        nac_depth,
     })
 }
 
@@ -113,7 +113,7 @@ fn require_contract(
 mod tests {
     use super::*;
     use tezosx_interfaces::headers::headers_from;
-    use tezosx_interfaces::MAX_CRAC_DEPTH;
+    use tezosx_interfaces::MAX_NAC_DEPTH;
 
     const KT1: &str = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";
     const TZ1: &str = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU";
@@ -139,41 +139,41 @@ mod tests {
         assert_eq!(parsed.block_number, BlockNumber::from(1u32));
         assert_eq!(parsed.sender, Contract::from_b58check(KT1).unwrap());
         assert!(
-            parsed.crac_origin_contract.is_none(),
-            "no source → no CRAC origin contract"
+            parsed.nac_origin_contract.is_none(),
+            "no source → no NAC origin contract"
         );
-        assert!(parsed.crac_id.is_none(), "no source → no CRAC-ID");
+        assert!(parsed.nac_id.is_none(), "no source → no NAC-ID");
     }
 
     #[test]
-    fn source_tz1_sets_crac_origin() {
+    fn source_tz1_sets_nac_origin() {
         // tz1 source (native implicit origin, e.g. re-entrant Michelson leg):
-        // crac_origin_contract is now Some(Implicit(…)) so `is_crac` will be
+        // nac_origin_contract is now Some(Implicit(…)) so `is_nac` will be
         // true and the re-entrant receipt can be recorded.
         let mut hdrs = required_headers();
         hdrs.push((X_TEZOS_SOURCE, TZ1));
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(
-            parsed.crac_origin_contract,
+            parsed.nac_origin_contract,
             Some(Contract::from_b58check(TZ1).unwrap()),
-            "tz1 source must set crac_origin_contract to Some(Implicit(…))"
+            "tz1 source must set nac_origin_contract to Some(Implicit(…))"
         );
-        assert!(parsed.crac_id.is_none());
+        assert!(parsed.nac_id.is_none());
     }
 
     #[test]
-    fn source_kt1_with_crac_id() {
-        // KT1 source (EVM alias origin, CRAC): crac_origin_contract and crac_id
+    fn source_kt1_with_nac_id() {
+        // KT1 source (EVM alias origin, NAC): nac_origin_contract and nac_id
         // should be set. Behavior is unchanged from before the fix.
         let mut hdrs: Vec<(&str, &str)> = required_headers();
         hdrs.push((X_TEZOS_SOURCE, KT1));
-        hdrs.push((X_TEZOS_CRAC_ID, "0-5"));
+        hdrs.push((X_TEZOS_NAC_ID, "0-5"));
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(
-            parsed.crac_origin_contract,
+            parsed.nac_origin_contract,
             Some(Contract::from_b58check(KT1).unwrap())
         );
-        assert_eq!(parsed.crac_id, Some("0-5".to_string()));
+        assert_eq!(parsed.nac_id, Some("0-5".to_string()));
     }
 
     #[test]
@@ -184,8 +184,8 @@ mod tests {
             (X_TEZOS_AMOUNT, "1");
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(parsed.amount, Narith(1_000_000u64.into()));
-        assert!(parsed.crac_origin_contract.is_none());
-        assert!(parsed.crac_id.is_none());
+        assert!(parsed.nac_origin_contract.is_none());
+        assert!(parsed.nac_id.is_none());
     }
 
     #[test]
@@ -196,8 +196,8 @@ mod tests {
             (X_TEZOS_AMOUNT, "1.5");
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(parsed.amount, Narith(1_500_000u64.into()));
-        assert!(parsed.crac_origin_contract.is_none());
-        assert!(parsed.crac_id.is_none());
+        assert!(parsed.nac_origin_contract.is_none());
+        assert!(parsed.nac_id.is_none());
     }
 
     #[test]
@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(parsed.sender, Contract::from_b58check(TZ1).unwrap());
     }
 
-    fn parse_with_crac_depth(depth: u32) -> Result<MichelsonHeaders, TezosXRuntimeError> {
+    fn parse_with_nac_depth(depth: u32) -> Result<MichelsonHeaders, TezosXRuntimeError> {
         let depth_str = depth.to_string();
         let pairs: Vec<(&str, &str)> = vec![
             (X_TEZOS_AMOUNT, "0"),
@@ -427,28 +427,28 @@ mod tests {
             (X_TEZOS_TIMESTAMP, "1000000"),
             (X_TEZOS_BLOCK_NUMBER, "1"),
             (X_TEZOS_SENDER, KT1),
-            (X_TEZOS_CRAC_DEPTH, depth_str.as_str()),
+            (X_TEZOS_NAC_DEPTH, depth_str.as_str()),
         ];
         parse_request_headers(&headers_from(&pairs))
     }
 
     #[test]
-    fn crac_depth_absent_defaults_to_zero() {
+    fn nac_depth_absent_defaults_to_zero() {
         let parsed = parse_request_headers(&headers_from(&required_headers())).unwrap();
-        assert_eq!(parsed.crac_depth, 0);
+        assert_eq!(parsed.nac_depth, 0);
     }
 
     #[test]
-    fn crac_depth_at_cap_accepted() {
-        let parsed = parse_with_crac_depth(MAX_CRAC_DEPTH).unwrap();
-        assert_eq!(parsed.crac_depth, MAX_CRAC_DEPTH);
+    fn nac_depth_at_cap_accepted() {
+        let parsed = parse_with_nac_depth(MAX_NAC_DEPTH).unwrap();
+        assert_eq!(parsed.nac_depth, MAX_NAC_DEPTH);
     }
 
     #[test]
-    fn crac_depth_above_cap_rejected_as_bad_request() {
+    fn nac_depth_above_cap_rejected_as_bad_request() {
         // Over-deep chain must be a catchable 400, not a 500 — the depth
         // is user-triggerable and may only revert the operation.
-        let err = parse_with_crac_depth(MAX_CRAC_DEPTH + 1).unwrap_err();
+        let err = parse_with_nac_depth(MAX_NAC_DEPTH + 1).unwrap_err();
         assert!(
             matches!(err, TezosXRuntimeError::BadRequest(_)),
             "expected BadRequest, got {err:?}"

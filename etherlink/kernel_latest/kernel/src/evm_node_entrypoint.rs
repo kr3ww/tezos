@@ -304,28 +304,28 @@ where
     // For Tezos transactions, call apply_tezos_operation directly with an
     // external journal so we can capture HTTP traces.  For Ethereum
     // transactions, go through the normal apply_transaction path.
-    let trace_crac_id = tezosx_journal::CracId::new(0, 0);
+    let trace_nac_id = tezosx_journal::NacId::new(0, 0);
     // Both arms seed the journal via `synthetic_operation_hash`.  The
     // normal Michelson path that runs inside `apply_tezos_operation`
     // builds its own `OriginationNonce::initial(real_hash)` starting
-    // at index 0, so reusing the real hash here would let CRACs and
+    // at index 0, so reusing the real hash here would let NACs and
     // normal originations collide on a child KT1.  A synthetic seed
     // keeps the two nonce universes disjoint.
     let trace_operation_hash = tezosx_journal::TezosXJournal::synthetic_operation_hash(
-        &trace_crac_id,
+        &trace_nac_id,
         eth_chain_id.low_u64(),
         block_in_progress.number.low_u64(),
     );
     // Seed the journal with the live simulation block (built above from
     // `block_in_progress`), exactly as the applied path seeds the real
-    // block, so a CRAC dispatched during a simulated/pre-applied Michelson
+    // block, so a NAC dispatched during a simulated/pre-applied Michelson
     // operation observes the live block environment (`BASEFEE`, `GASLIMIT`,
     // `GASPRICE`, `PREVRANDAO`) instead of the placeholder
     // `BlockConstants::dummy()`. This keeps simulation and pre-application
     // consistent with execution; mirrors `Evaluation::run` for the
     // `eth_call`/`estimateGas` path.
     let mut trace_journal = tezosx_journal::TezosXJournal::new(
-        trace_crac_id,
+        trace_nac_id,
         trace_operation_hash,
         block_constants.evm_runtime_block_constants.clone(),
     );

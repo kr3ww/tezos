@@ -2,8 +2,8 @@ parameter (unit %run);
 storage address;
 # Records the SENDER of the current call into storage.
 #
-# Used in CRAC address-identity tests to observe the Michelson-side SENDER
-# after a cross-runtime hop (EVM→TEZ CRAC) and in journal-revert tests.
+# Used in NAC address-identity tests to observe the Michelson-side SENDER
+# after a cross-runtime hop (EVM→TEZ NAC) and in journal-revert tests.
 #
 # The %run entrypoint is required for compatibility with:
 #   - EvmCrossRuntimeRunnerTez (calls gateway callMichelson(dest, "run", ...))

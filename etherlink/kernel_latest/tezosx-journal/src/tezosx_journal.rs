@@ -16,15 +16,15 @@ use tezosx_types::{OriginalSource, RuntimeId};
 /// Composed of the origin runtime and the transaction index within
 /// the block. Known at journal creation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CracId {
+pub struct NacId {
     /// Runtime that originated the transaction (0 = Tezos, 1 = Ethereum).
     pub origin_runtime: u8,
     /// Transaction index within the block.
     pub tx_index: u32,
 }
 
-impl CracId {
-    /// Create a CracId for a given runtime and transaction index.
+impl NacId {
+    /// Create a NacId for a given runtime and transaction index.
     pub fn new(origin_runtime: u8, tx_index: u32) -> Self {
         Self {
             origin_runtime,
@@ -32,16 +32,16 @@ impl CracId {
         }
     }
 
-    /// Build a CracId for `runtime` with a placeholder (zero) transaction
+    /// Build a NacId for `runtime` with a placeholder (zero) transaction
     /// index.
     ///
-    /// There is deliberately **no** `Default` impl. A CracId is only
+    /// There is deliberately **no** `Default` impl. A NacId is only
     /// meaningful relative to an origin runtime, and a universal default
     /// silently stamped one runtime onto contexts belonging to the other:
     /// e.g. a simulated Tezos operation built from `Default` acquired an
     /// Ethereum origin, so a gateway crossing kept the EVM-form source
     /// address instead of resolving it back to the Tezos PKH and emitted the
-    /// wrong `X-Tezos-CRAC-ID`. Call sites that lack a real per-block tx index
+    /// wrong `X-Tezos-NAC-ID`. Call sites that lack a real per-block tx index
     /// — kernel-synthesized deposits, `eth_call`/`estimateGas` simulation, and
     /// tests — must still name the runtime they enter from.
     pub fn mock(runtime: RuntimeId) -> Self {
@@ -49,7 +49,7 @@ impl CracId {
     }
 }
 
-impl fmt::Display for CracId {
+impl fmt::Display for NacId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}-{}", self.origin_runtime, self.tx_index)
     }
@@ -196,9 +196,9 @@ pub struct TezosXJournal {
     finalized_http_traces: Vec<HttpTrace>,
     /// Stack of in-progress traces (pending response).
     pending_http_traces: Vec<HttpTrace>,
-    /// CRAC-ID for the current transaction context.
+    /// NAC-ID for the current transaction context.
     /// Known at creation time from the origin runtime and tx index.
-    crac_id: CracId,
+    nac_id: NacId,
     /// Top-level transaction originator (`tx.origin`), captured on the
     /// first outgoing gateway call and shared by both runtimes. See
     /// [`OriginalSource`].
@@ -208,8 +208,8 @@ pub struct TezosXJournal {
 impl TezosXJournal {
     /// Construct a fresh journal for one synthetic Michelson manager
     /// operation.  [`operation_hash`] is propagated to the Michelson
-    /// journal where it seeds the inbound-CRAC origination nonce; it
-    /// MUST be derived deterministically from `crac_id` and the
+    /// journal where it seeds the inbound-NAC origination nonce; it
+    /// MUST be derived deterministically from `nac_id` and the
     /// originating block so two synthetic ops in the same block see
     /// distinct seeds — see
     /// [`Self::synthetic_operation_hash`] for the canonical
@@ -219,12 +219,12 @@ impl TezosXJournal {
     /// [`BlockConstants::dummy`]. The cross-runtime journal is the single
     /// place that distributes block context to each runtime's sub-journal
     /// — it forwards the block to the EVM journal at *its* creation, so an
-    /// inbound CRAC serviced under this journal exposes the live block
+    /// inbound NAC serviced under this journal exposes the live block
     /// observables (`BASEFEE`, `GASLIMIT`, ...) instead of zero. New
     /// runtimes plug in by receiving the same block here, rather than the
     /// kernel reaching into a specific runtime's journal after the fact.
     pub fn new(
-        crac_id: CracId,
+        nac_id: NacId,
         operation_hash: tezos_crypto_rs::hash::OperationHash,
         outer_block: BlockConstants,
     ) -> Self {
@@ -233,7 +233,7 @@ impl TezosXJournal {
             michelson: MichelsonJournal::new(operation_hash),
             finalized_http_traces: Vec::new(),
             pending_http_traces: Vec::new(),
-            crac_id,
+            nac_id,
             original_source: None,
         }
     }
@@ -243,11 +243,11 @@ impl TezosXJournal {
     /// [`Self::new`]) and [`BlockConstants::dummy`]. This reproduces what the
     /// removed `Default` impl yielded, but forces the caller to name the
     /// origin runtime so a journal can no longer be silently stamped with the
-    /// wrong one (see [`CracId::mock`]). Intended for tests and the kernel
+    /// wrong one (see [`NacId::mock`]). Intended for tests and the kernel
     /// contexts that genuinely lack a real tx index and block environment.
     pub fn mock(runtime: RuntimeId) -> Self {
         Self::new(
-            CracId::mock(runtime),
+            NacId::mock(runtime),
             tezos_crypto_rs::hash::OperationHash::default(),
             BlockConstants::dummy(),
         )
@@ -297,8 +297,8 @@ impl TezosXJournal {
     }
 
     /// Canonical derivation for the synthetic operation hash that
-    /// seeds an inbound-CRAC origination nonce.  Hashing
-    /// `crac:<chain_id>:<block_number>:<crac_id>` gives every synthetic
+    /// seeds an inbound-NAC origination nonce.  Hashing
+    /// `nac:<chain_id>:<block_number>:<nac_id>` gives every synthetic
     /// Michelson manager operation a distinct seed across operations,
     /// blocks AND chains.  This mirrors L1, where the operation hash is
     /// the hash of the signed bytes whose signature is bound to the
@@ -312,17 +312,17 @@ impl TezosXJournal {
     //
     // TODO: https://linear.app/tezos/issue/L2-1440
     // Tezos-originated paths also use this synthetic seed today to
-    // keep the CRAC and native-Michelson origination-nonce universes
+    // keep the NAC and native-Michelson origination-nonce universes
     // disjoint.  Once a single `OriginationNonce` is shared between
     // both paths inside one synthetic op, those sites can drop the
     // synthetic seed and pass the real `op.hash()` to
     // [`Self::new`], matching L1's per-operation nonce semantics.
     pub fn synthetic_operation_hash(
-        crac_id: &CracId,
+        nac_id: &NacId,
         chain_id: u64,
         block_number: u64,
     ) -> tezos_crypto_rs::hash::OperationHash {
-        let seed = format!("crac:{chain_id}:{block_number}:{crac_id}");
+        let seed = format!("nac:{chain_id}:{block_number}:{nac_id}");
         tezos_crypto_rs::hash::OperationHash::from(tezos_crypto_rs::blake2b::digest_256(
             seed.as_bytes(),
         ))
@@ -359,9 +359,9 @@ impl TezosXJournal {
         self.finalized_http_traces
     }
 
-    /// Get the CRAC-ID for this transaction context.
-    pub fn crac_id(&self) -> &CracId {
-        &self.crac_id
+    /// Get the NAC-ID for this transaction context.
+    pub fn nac_id(&self) -> &NacId {
+        &self.nac_id
     }
 
     /// The captured top-level originator, or `None` before the first
@@ -385,16 +385,16 @@ impl TezosXJournal {
         self.original_source = None;
     }
 
-    /// Verify that a received CRAC-ID (from `X-Tezos-CRAC-ID` header)
+    /// Verify that a received NAC-ID (from `X-Tezos-NAC-ID` header)
     /// matches the expected one. Used for debug/consistency checks on
-    /// incoming CRACs.
-    pub fn verify_crac_id(&self, received: &str) -> Result<(), anyhow::Error> {
-        let expected = self.crac_id.to_string();
+    /// incoming NACs.
+    pub fn verify_nac_id(&self, received: &str) -> Result<(), anyhow::Error> {
+        let expected = self.nac_id.to_string();
         if received == expected {
             Ok(())
         } else {
             Err(anyhow::anyhow!(
-                "CRAC-ID mismatch: expected '{}', received '{}'",
+                "NAC-ID mismatch: expected '{}', received '{}'",
                 expected,
                 received
             ))
@@ -407,8 +407,8 @@ mod tests {
     use super::*;
     use tezosx_types::RuntimeId;
 
-    fn test_crac_id() -> CracId {
-        CracId {
+    fn test_nac_id() -> NacId {
+        NacId {
             origin_runtime: 1,
             tx_index: 42,
         }
@@ -416,7 +416,7 @@ mod tests {
 
     fn fresh_journal() -> TezosXJournal {
         TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             BlockConstants::dummy(),
         )
@@ -474,19 +474,19 @@ mod tests {
 
     // Golden vector for `synthetic_operation_hash`.
     //
-    // Pins the digest of the seed `crac:1:2:3-4` so any drift in the
-    // format template, `CracId::Display`, or the digest function
+    // Pins the digest of the seed `nac:1:2:3-4` so any drift in the
+    // format template, `NacId::Display`, or the digest function
     // surfaces here rather than only via Tezt regressions watching
     // KT1 churn.  Regenerate by running this test and copying the
     // bytes printed in the failure message.
     #[test]
     fn test_synthetic_operation_hash_golden() {
         let hash = TezosXJournal::synthetic_operation_hash(
-            &CracId::new(3, 4),
+            &NacId::new(3, 4),
             /* chain_id = */ 1,
             /* block_number = */ 2,
         );
-        // blake2b-256(b"crac:1:2:3-4")
+        // blake2b-256(b"nac:1:2:3-4")
         let expected = tezos_crypto_rs::hash::OperationHash::from([
             0xbe, 0x50, 0x3b, 0x8c, 0x52, 0x5d, 0x46, 0x29, 0x82, 0x75, 0x82, 0x6d, 0x4c,
             0x53, 0x1f, 0xcb, 0x21, 0x7d, 0x3e, 0xf3, 0xc3, 0xc0, 0xd3, 0x94, 0xb8, 0x5a,
@@ -501,40 +501,40 @@ mod tests {
     }
 
     #[test]
-    fn test_crac_id_available_from_creation() {
+    fn test_nac_id_available_from_creation() {
         let journal = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        assert_eq!(journal.crac_id().origin_runtime, 1);
-        assert_eq!(journal.crac_id().tx_index, 42);
-        assert_eq!(journal.crac_id().to_string(), "1-42");
+        assert_eq!(journal.nac_id().origin_runtime, 1);
+        assert_eq!(journal.nac_id().tx_index, 42);
+        assert_eq!(journal.nac_id().to_string(), "1-42");
     }
 
     #[test]
-    fn test_verify_crac_id_matching() {
+    fn test_verify_nac_id_matching() {
         let journal = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        assert!(journal.verify_crac_id("1-42").is_ok());
+        assert!(journal.verify_nac_id("1-42").is_ok());
     }
 
     #[test]
-    fn test_verify_crac_id_mismatch() {
+    fn test_verify_nac_id_mismatch() {
         let journal = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        assert!(journal.verify_crac_id("0-99").is_err());
+        assert!(journal.verify_nac_id("0-99").is_err());
     }
 
     #[test]
-    fn test_crac_id_display() {
-        let id = CracId {
+    fn test_nac_id_display() {
+        let id = NacId {
             origin_runtime: 0,
             tx_index: 7,
         };
@@ -542,24 +542,24 @@ mod tests {
     }
 
     #[test]
-    fn test_crac_id_is_stable() {
+    fn test_nac_id_is_stable() {
         let j1 = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         let j2 = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        assert_eq!(j1.crac_id(), j2.crac_id());
+        assert_eq!(j1.nac_id(), j2.nac_id());
     }
 
     #[test]
     fn test_record_request_and_response() {
         let mut journal = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn test_nested_traces() {
         let mut journal = TezosXJournal::new(
-            test_crac_id(),
+            test_nac_id(),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );

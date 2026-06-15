@@ -2,13 +2,13 @@
 pragma solidity ^0.8.20;
 
 // EVM-to-EVM bridge that captures the response body of a same-runtime
-// CRAC.  Mirrors crac_collect_result.sol but routes through
+// NAC.  Mirrors nac_collect_result.sol but routes through
 // http://ethereum/<destination> and invokes store(uint256) on the
 // target so the EVM serve produces a non-empty Output::Call body.
 //
 // run() decodes the precompile's return value (ABI-encoded bytes)
 // and stores it in [result].
-contract CracCollectResultEvm {
+contract NacCollectResultEvm {
     address constant GATEWAY = 0xfF00000000000000000000000000000000000007;
     bytes public result;
     string public destination;
