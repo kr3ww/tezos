@@ -15,7 +15,8 @@ use super::{ByteReprError, ByteReprTrait};
 
 /// Tezos address with an entrypoint, e.g.
 /// `KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%foo`.
-#[derive(Debug, Clone, Eq, PartialOrd, Ord, PartialEq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialOrd, Ord, PartialEq))]
 pub struct Address {
     /// The hash part of the address, i.e. the part before `%`.
     pub hash: AddressHash,
@@ -32,7 +33,13 @@ impl Address {
     }
 }
 
+// MIR-UNIFY: base58/byte serialization for `Address`, out of the verified
+// `interpret` core (same class as the trusted `byte_repr_trait` module). The
+// methods are trusted per-method under creusot (an impl of the untrusted
+// `ByteReprTrait` cannot be trusted wholesale) because they use `str` slicing /
+// `format!` constants the front-end does not translate. Inert under plain rustc.
 impl ByteReprTrait for Address {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_base58_check(data: &str) -> Result<Self, ByteReprError> {
         let (hash, ep) = if let Some(ep_sep_pos) = data.find('%') {
             (&data[..ep_sep_pos], &data[ep_sep_pos + 1..])
@@ -51,6 +58,7 @@ impl ByteReprTrait for Address {
         })
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_bytes(bytes: &[u8]) -> Result<Self, ByteReprError> {
         check_size(bytes, AddressHash::BYTE_SIZE, "bytes")?;
 
@@ -66,6 +74,7 @@ impl ByteReprTrait for Address {
         })
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn to_bytes(&self, out: &mut Vec<u8>) {
         self.hash.to_bytes(out);
         if !self.is_default_ep() {
@@ -73,6 +82,7 @@ impl ByteReprTrait for Address {
         }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn to_base58_check(&self) -> String {
         if self.is_default_ep() {
             self.hash.to_base58_check()
@@ -94,6 +104,7 @@ impl ByteReprTrait for Address {
 
 impl TryFrom<&[u8]> for Address {
     type Error = ByteReprError;
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
         Self::from_bytes(value)
     }
@@ -101,8 +112,77 @@ impl TryFrom<&[u8]> for Address {
 
 impl TryFrom<&str> for Address {
     type Error = ByteReprError;
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         Self::from_base58_check(value)
+    }
+}
+
+// MIR-UNIFY (COMPARE wall): see `address_hash.rs` -- single opaque `DeepModel`
+// + trusted faithful comparison leaves, so the foreign `Entrypoint`/crypto
+// payloads need no `DeepModel`. Trusted-faithful-by-assumption (NOT proved).
+// Inert under plain rustc.
+#[cfg(creusot)]
+mod address_compare_model {
+    use super::Address;
+    use creusot_std::logic::ord::{ord_laws_impl, OrdLogic};
+    use creusot_std::prelude::*;
+    use std::cmp::Ordering;
+
+    #[opaque]
+    pub struct MAddress(u8);
+
+    impl View for MAddress {
+        type ViewTy = Int;
+        #[logic(opaque)]
+        fn view(self) -> Int {
+            dead
+        }
+    }
+    impl MAddress {
+        #[trusted]
+        #[logic]
+        #[ensures(self@ == other@ ==> self == other)]
+        fn view_inj(self, other: Self) {}
+    }
+    impl OrdLogic for MAddress {
+        #[logic(open)]
+        fn cmp_log(self, other: Self) -> Ordering {
+            pearlite! { self@.cmp_log(other@) }
+        }
+        ord_laws_impl! { let _ = MAddress::view_inj; }
+    }
+    impl DeepModel for Address {
+        type DeepModelTy = MAddress;
+        #[logic(opaque)]
+        fn deep_model(self) -> MAddress {
+            dead
+        }
+    }
+
+    impl PartialEq for Address {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other) == Ordering::Equal
+        }
+    }
+    impl Eq for Address {}
+    impl PartialOrd for Address {
+        #[trusted]
+        #[ensures(result == Some((*self).deep_model().cmp_log((*other).deep_model())))]
+        fn partial_cmp(&self, other: &Self) -> core::option::Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for Address {
+        #[trusted]
+        #[ensures(result == (*self).deep_model().cmp_log((*other).deep_model()))]
+        fn cmp(&self, other: &Self) -> Ordering {
+            self.hash
+                .cmp(&other.hash)
+                .then_with(|| self.entrypoint.cmp(&other.entrypoint))
+        }
     }
 }
 

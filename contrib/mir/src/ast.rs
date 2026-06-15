@@ -76,7 +76,8 @@ pub use or::Or;
 pub use tezos_crypto_rs::signature::Signature;
 
 /// Representation for values of the Michelson `ticket` type.
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialEq))]
 pub struct Ticket<'a> {
     /// Ticketer, the address of the contract that issued the ticket.
     pub ticketer: AddressHash,
@@ -145,7 +146,13 @@ impl<T> Clone for PairBox<T> {
     }
 }
 
+// MIR-UNIFY (COMPARE wall): forwarding `PartialEq` for the recursion-enablement
+// wrapper. The body's `==` on the inner `T` would demand `T: DeepModel`; on the
+// verified path these wrappers carry `Rc<TypedValue>` and value equality goes
+// through the trusted `TypedValue`/`Type` `eq`, so this forwarding `eq` is a
+// representational artifact. Trusted leaf. Inert under plain rustc.
 impl<T: PartialEq> PartialEq for PairBox<T> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn eq(&self, other: &Self) -> bool {
         self.as_ref() == other.as_ref()
     }
@@ -215,6 +222,7 @@ impl<T> Clone for SingleBox<T> {
 }
 
 impl<T: PartialEq> PartialEq for SingleBox<T> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn eq(&self, other: &Self) -> bool {
         self.as_ref() == other.as_ref()
     }
@@ -313,6 +321,10 @@ impl<T> From<Vec<T>> for VecWrap<T> {
 
 #[cfg(creusot)]
 impl<T> FromIterator<T> for VecWrap<T> {
+    // MIR-UNIFY: `Vec::from_iter` hits creusot's iterator-spec limit
+    // (`IteratorSpec::produces` unresolved) -- representational collect plumbing,
+    // out of the verified value-effect core. Trusted leaf. Inert under rustc.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         VecWrap(Vec::from_iter(iter))
     }
@@ -338,6 +350,7 @@ impl<'x, T> IntoIterator for &'x VecWrap<T> {
 
 #[cfg(creusot)]
 impl<T: PartialEq> PartialEq for VecWrap<T> {
+    #[creusot_std::macros::trusted]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -416,6 +429,7 @@ impl<T> From<BTreeSet<T>> for SetWrap<T> {
 }
 #[cfg(creusot)]
 impl<T: Ord> FromIterator<T> for SetWrap<T> {
+    #[creusot_std::macros::trusted]
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         SetWrap(BTreeSet::from_iter(iter))
     }
@@ -438,6 +452,7 @@ impl<'x, T> IntoIterator for &'x SetWrap<T> {
 }
 #[cfg(creusot)]
 impl<T: PartialEq> PartialEq for SetWrap<T> {
+    #[creusot_std::macros::trusted]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -486,6 +501,7 @@ impl<K, V> From<BTreeMap<K, V>> for MapWrap<K, V> {
 }
 #[cfg(creusot)]
 impl<K: Ord, V> FromIterator<(K, V)> for MapWrap<K, V> {
+    #[creusot_std::macros::trusted]
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
         MapWrap(BTreeMap::from_iter(iter))
     }
@@ -508,6 +524,7 @@ impl<'x, K, V> IntoIterator for &'x MapWrap<K, V> {
 }
 #[cfg(creusot)]
 impl<K: PartialEq, V: PartialEq> PartialEq for MapWrap<K, V> {
+    #[creusot_std::macros::trusted]
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
@@ -651,7 +668,21 @@ impl Type {
 /// deep pair type) does not blow the WASM call stack. Semantics match
 /// what `#[derive(PartialEq)]` would produce: structural equality, with
 /// `PairBox` and `SingleBox` compared by their inner values.
+// MIR-UNIFY (COMPARE wall): `Type`'s manual iterative `eq` recurses through
+// `==`, which under creusot would demand `Type: DeepModel`. `Type` equality is a
+// typechecker concern, not part of the verified `interpret` value-effect core;
+// give `Type` a single opaque `DeepModel` (see `type_compare_model` below) and
+// trust this `eq` as a faithful leaf with the creusot-std-matching `#[ensures]`.
+// Inert under plain rustc.
 impl PartialEq for Type {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
+    #[cfg_attr(
+        creusot,
+        creusot_std::macros::ensures(
+            result == (creusot_std::model::DeepModel::deep_model(self)
+                == creusot_std::model::DeepModel::deep_model(other))
+        )
+    )]
     fn eq(&self, other: &Self) -> bool {
         use Type::*;
         // SmallVec to avoid a per-call heap allocation on shallow types —
@@ -854,6 +885,12 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
     /// child variants (`Option`, `List`, `Set`, `Contract`, `Ticket`) flow
     /// through a `frames: Vec<TyImFrame>` worklist so deeply nested input
     /// does not blow the WASM call stack.
+    // MIR-UNIFY: `Type -> Micheline` lowering (front-end raw-representation
+    // production, like the trusted `micheline` module). Uses a custom iterator
+    // (`LinearizePairIter`) whose `.collect()` needs `IteratorSpec`, which the
+    // front-end does not synthesize. Out of the verified value-effect core;
+    // trusted leaf. Inert under plain rustc.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn into_micheline_optimized_legacy(
         self,
         arena: &'a Arena<Micheline<'a>>,
@@ -1034,7 +1071,8 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
 ///    error message. `InterpretError::FailedWith` carries a `TypedValue`
 ///    via `{1:?}`, and the kernel formats those errors via
 ///    `err.to_string()` outside MIR's gas accounting.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialEq))]
 #[allow(missing_docs)]
 pub enum TypedValue<'a> {
     Int(BigInt),
@@ -1069,6 +1107,122 @@ pub enum TypedValue<'a> {
     #[cfg(feature = "bls")]
     Bls12381G2(Box<bls::G2>),
 }
+
+// MIR-UNIFY (COMPARE wall): `TypedValue` is given a SINGLE opaque `DeepModel`
+// (`MVal`, a rank-view to `Int`) so the consensus-critical `Ord`/`PartialOrd`/`Eq`
+// impls in `comparable.rs` can be expressed as `#[trusted]` faithful leaves with
+// creusot-std-matching `#[ensures]`. No value payload (`BigInt`/`BigUint`/crypto)
+// needs its own `DeepModel`, and no payload field type changes -- the foreign
+// `BigInt: DeepModel` obligation that `.partial_cmp` triggered is discharged at
+// the `TypedValue` boundary instead of per leaf. The Michelson COMPARE ordering
+// is trusted-faithful-by-assumption (matches the existing michelson-fv `Mint`
+// leaf), NOT proved. Inert under plain rustc.
+#[cfg(creusot)]
+mod compare_model {
+    use super::TypedValue;
+    use creusot_std::logic::ord::{ord_laws_impl, OrdLogic};
+    use creusot_std::prelude::*;
+    use std::cmp::Ordering;
+
+    #[opaque]
+    pub struct MVal(u8);
+
+    impl View for MVal {
+        type ViewTy = Int;
+        #[logic(opaque)]
+        fn view(self) -> Int {
+            dead
+        }
+    }
+
+    impl MVal {
+        #[trusted]
+        #[logic]
+        #[ensures(self@ == other@ ==> self == other)]
+        fn view_inj(self, other: Self) {}
+    }
+
+    impl OrdLogic for MVal {
+        #[logic(open)]
+        fn cmp_log(self, other: Self) -> Ordering {
+            pearlite! { self@.cmp_log(other@) }
+        }
+        ord_laws_impl! { let _ = MVal::view_inj; }
+    }
+
+    impl<'a> DeepModel for TypedValue<'a> {
+        type DeepModelTy = MVal;
+        #[logic(opaque)]
+        fn deep_model(self) -> MVal {
+            dead
+        }
+    }
+
+    // `Type` opaque model (equality only -- types are not ordered values).
+    #[opaque]
+    pub struct MType(u8);
+
+    impl DeepModel for super::Type {
+        type DeepModelTy = MType;
+        #[logic(opaque)]
+        fn deep_model(self) -> MType {
+            dead
+        }
+    }
+
+    // Other `mir`-owned typed-AST containers that derive `Eq`/`PartialEq` and
+    // embed modeled/foreign payloads. None are Michelson-comparable values, so
+    // their equality is a Rust-level artifact (typechecker / tests), not a
+    // verified-core obligation. Opaque model + trusted faithful `eq` leaf.
+    macro_rules! opaque_eq_lt {
+        ($ty:ident, $model:ident) => {
+            #[opaque]
+            pub struct $model(u8);
+            impl<'a> DeepModel for super::$ty<'a> {
+                type DeepModelTy = $model;
+                #[logic(opaque)]
+                fn deep_model(self) -> $model {
+                    dead
+                }
+            }
+            impl<'a> PartialEq for super::$ty<'a> {
+                #[trusted]
+                #[ensures(result == (self.deep_model() == other.deep_model()))]
+                fn eq(&self, other: &Self) -> bool {
+                    let _ = other;
+                    unreachable!(concat!(stringify!($ty), " equality is not on a verified path"))
+                }
+            }
+            impl<'a> Eq for super::$ty<'a> {}
+        };
+    }
+
+    opaque_eq_lt!(Ticket, MTicket);
+    opaque_eq_lt!(Instruction, MInstruction);
+    opaque_eq_lt!(View, MView);
+    opaque_eq_lt!(ContractScript, MContractScript);
+
+    #[opaque]
+    pub struct MDirection(u8);
+    impl DeepModel for super::Direction {
+        type DeepModelTy = MDirection;
+        #[logic(opaque)]
+        fn deep_model(self) -> MDirection {
+            dead
+        }
+    }
+    impl PartialEq for super::Direction {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!("Direction equality is not on a verified path")
+        }
+    }
+    impl Eq for super::Direction {}
+}
+#[cfg(creusot)]
+pub use compare_model::MVal;
 
 /// Iterative `Debug` so deeply nested values do not blow the WASM call
 /// stack when formatted for error output. `InterpretError::FailedWith`
@@ -1120,6 +1274,11 @@ pub(crate) enum DebugFrame<'b, 'a: 'b> {
     ListEntries(crate::ast::michelson_list::Iter<'b, Rc<TypedValue<'a>>>, bool),
 }
 
+// MIR-UNIFY: iterative `Debug` formatter for `TypedValue`/`Closure`. Pure error-
+// message formatting (runs outside MIR gas accounting), out of the verified
+// value-effect core. Uses `write!` format-string constants the front-end does
+// not translate (`Unsupported constant value`). Trusted leaf. Inert under rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub(crate) fn debug_fmt_walk<'a, 'b>(
     seed: DebugFrame<'b, 'a>,
     f: &mut std::fmt::Formatter<'_>,
@@ -1962,7 +2121,8 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<TypedValue
 ///
 /// The name of the variant corresponds to the name of the instruction, but with
 /// UPPER_SNAKE_CASE converted to PascalCase.
-#[derive(Debug, Eq, PartialEq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialEq))]
 #[allow(missing_docs)]
 pub enum Instruction<'a> {
     Add(overloads::Add),
@@ -2154,7 +2314,8 @@ fn extract_instr_children<'a>(
 }
 
 /// An untyped view, as it appears in a script
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct View<'a> {
     /// Input type of the view
     pub input_type: Type,
@@ -2165,7 +2326,8 @@ pub struct View<'a> {
 }
 
 /// A full typechecked contract script.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub struct ContractScript<'a> {
     /// Parameter type. Corresponds to the script's `parameter` field.
     pub parameter: Type,
@@ -2180,7 +2342,8 @@ pub struct ContractScript<'a> {
 }
 
 /// Enum representing each layer to achieve a given entrypoint
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialEq))]
 pub enum Direction {
     /// Left
     Left,

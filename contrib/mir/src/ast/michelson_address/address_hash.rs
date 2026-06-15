@@ -24,7 +24,8 @@ macro_rules! address_hash_type_and_impls {
         /// A enum representing address hashes, like
         /// `tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw` or
         /// `KT1BRd2ka5q2cPRdXALtXD1QZ38CPam2j1ye`.
-        #[derive(Debug, Clone, Eq, PartialOrd, Ord, PartialEq, Hash)]
+        #[derive(Debug, Clone, Hash)]
+        #[cfg_attr(not(creusot), derive(Eq, PartialOrd, Ord, PartialEq))]
         pub enum AddressHash {
             $($(#[$meta])* $con($ty)),*
         }
@@ -80,6 +81,7 @@ impl From<ContractTz4Hash> for AddressHash {
 
 impl TryFrom<&[u8]> for AddressHash {
     type Error = ByteReprError;
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
         Self::from_bytes(value)
     }
@@ -87,11 +89,18 @@ impl TryFrom<&[u8]> for AddressHash {
 
 impl TryFrom<&str> for AddressHash {
     type Error = ByteReprError;
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         Self::from_base58_check(value)
     }
 }
 
+// MIR-UNIFY: byte-repr / base58 serialization helper, out of the verified
+// `interpret` core (same class as the already-trusted `micheline` / `big_map` /
+// `byte_repr_trait` modules). Trusted under creusot: its body uses `format!`
+// constants and `str` slicing that the front-end does not translate. Inert
+// under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub(super) fn check_size(data: &[u8], min_size: usize, name: &str) -> Result<(), ByteReprError> {
     let size = data.len();
     if size < min_size {
@@ -120,7 +129,13 @@ impl AddressHash {
     pub const BASE58_SIZE: usize = 36;
 }
 
+// MIR-UNIFY: base58/byte serialization for `AddressHash`, out of the verified
+// `interpret` core (same class as the trusted `byte_repr_trait` module). The
+// methods are trusted per-method under creusot (an impl of the untrusted
+// `ByteReprTrait` cannot be trusted wholesale) because they use `str` slicing /
+// `format!` constants the front-end does not translate. Inert under plain rustc.
 impl ByteReprTrait for AddressHash {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_base58_check(data: &str) -> Result<Self, ByteReprError> {
         use AddressHash::*;
 
@@ -134,6 +149,7 @@ impl ByteReprTrait for AddressHash {
         })
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn to_base58_check(&self) -> String {
         use AddressHash::*;
         match self {
@@ -143,6 +159,7 @@ impl ByteReprTrait for AddressHash {
         }
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_bytes(bytes: &[u8]) -> Result<Self, ByteReprError> {
         use AddressHash::*;
 
@@ -185,6 +202,7 @@ impl ByteReprTrait for AddressHash {
         })
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn to_bytes(&self, out: &mut Vec<u8>) {
         use AddressHash::*;
         fn originated_account(out: &mut Vec<u8>, tag: u8, hash: impl AsRef<[u8]>) {
@@ -200,6 +218,77 @@ impl ByteReprTrait for AddressHash {
             }
             Kt1(hash) => originated_account(out, TAG_KT1, hash),
             Sr1(hash) => originated_account(out, TAG_SR1, hash),
+        }
+    }
+}
+
+// MIR-UNIFY (COMPARE wall): the derived `Ord`/`PartialOrd`/`PartialEq` above
+// would demand `DeepModel` on the foreign crypto-hash payloads. Instead give
+// `AddressHash` a single opaque `DeepModel` (rank-view to `Int`) and express the
+// comparison/equality as `#[trusted]` faithful leaves with creusot-std-matching
+// `#[ensures]`. Crypto payloads keep their foreign types -- no per-type wrapper.
+// Trusted-faithful-by-assumption (NOT proved). Inert under plain rustc.
+#[cfg(creusot)]
+mod address_hash_compare_model {
+    use super::AddressHash;
+    use creusot_std::logic::ord::{ord_laws_impl, OrdLogic};
+    use creusot_std::prelude::*;
+    use std::cmp::Ordering;
+
+    #[opaque]
+    pub struct MAddressHash(u8);
+
+    impl View for MAddressHash {
+        type ViewTy = Int;
+        #[logic(opaque)]
+        fn view(self) -> Int {
+            dead
+        }
+    }
+    impl MAddressHash {
+        #[trusted]
+        #[logic]
+        #[ensures(self@ == other@ ==> self == other)]
+        fn view_inj(self, other: Self) {}
+    }
+    impl OrdLogic for MAddressHash {
+        #[logic(open)]
+        fn cmp_log(self, other: Self) -> Ordering {
+            pearlite! { self@.cmp_log(other@) }
+        }
+        ord_laws_impl! { let _ = MAddressHash::view_inj; }
+    }
+    impl DeepModel for AddressHash {
+        type DeepModelTy = MAddressHash;
+        #[logic(opaque)]
+        fn deep_model(self) -> MAddressHash {
+            dead
+        }
+    }
+
+    impl PartialEq for AddressHash {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other) == Ordering::Equal
+        }
+    }
+    impl Eq for AddressHash {}
+    impl PartialOrd for AddressHash {
+        #[trusted]
+        #[ensures(result == Some((*self).deep_model().cmp_log((*other).deep_model())))]
+        fn partial_cmp(&self, other: &Self) -> core::option::Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for AddressHash {
+        #[trusted]
+        #[ensures(result == (*self).deep_model().cmp_log((*other).deep_model()))]
+        fn cmp(&self, other: &Self) -> Ordering {
+            // Faithful to the prod derived lexicographic order; trusted leaf.
+            let a: Vec<u8> = self.clone().into();
+            let b: Vec<u8> = other.clone().into();
+            a.cmp(&b)
         }
     }
 }

@@ -11,8 +11,39 @@
 // iterates lists, so this stays a positive newtype (NOT opaque). Inert under
 // plain rustc.
 #[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(Eq, PartialEq))]
 pub struct MichelsonList<T>(Vec<T>);
+
+// MIR-UNIFY (COMPARE wall): the derived `Eq`/`PartialEq` would demand
+// `T: DeepModel` unconditionally. `list` is not a Michelson-comparable type
+// (no COMPARE/SET/MAP key path on lists), so list equality is a Rust-level
+// artifact, not a verified-core obligation. Under creusot, model the list as a
+// `Seq` of the element model and provide a `#[trusted]` faithful `eq` leaf.
+// Production keeps the real derive (byte-identical). Stays matchable (positive).
+#[cfg(creusot)]
+mod michelson_list_compare_model {
+    use super::MichelsonList;
+    use creusot_std::prelude::*;
+
+    impl<T: DeepModel> DeepModel for MichelsonList<T> {
+        type DeepModelTy = Seq<T::DeepModelTy>;
+        #[logic(opaque)]
+        fn deep_model(self) -> Seq<T::DeepModelTy> {
+            dead
+        }
+    }
+
+    impl<T: PartialEq + DeepModel> PartialEq for MichelsonList<T> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!("MichelsonList equality is not on a verified path")
+        }
+    }
+    impl<T: Eq + DeepModel> Eq for MichelsonList<T> {}
+}
 
 impl<T> MichelsonList<T> {
     /// Construct a new empty list.
@@ -112,8 +143,15 @@ impl<T> From<Vec<T>> for MichelsonList<T> {
     }
 }
 
+// MIR-UNIFY: list <-> Vec construction/extraction plumbing. The `.map().collect()`
+// / `reverse()` iterator chains hit creusot iterator-spec limits (`IteratorSpec::
+// produces` unresolved) -- a representational conversion wall, out of the verified
+// interpret-value core. Trusted per-method (the `From`/`FromIterator` traits are
+// foreign/untrusted, so the impl cannot be trusted wholesale). Inert under rustc.
+
 /// Construct a `MichelsonList<Rc<T>>` from `Vec<T>`. O(n).
 impl<T> From<Vec<T>> for MichelsonList<std::rc::Rc<T>> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from(mut value: Vec<T>) -> Self {
         value.reverse();
         MichelsonList(value.into_iter().map(std::rc::Rc::new).collect())
@@ -122,6 +160,7 @@ impl<T> From<Vec<T>> for MichelsonList<std::rc::Rc<T>> {
 
 /// Extract a `Vec<T>` from `MichelsonList<T>`. O(n).
 impl<T> From<MichelsonList<T>> for Vec<T> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from(MichelsonList(mut vec): MichelsonList<T>) -> Self {
         vec.reverse();
         vec
@@ -130,6 +169,7 @@ impl<T> From<MichelsonList<T>> for Vec<T> {
 
 /// Construct a `MichelsonList<T>` from an iterator. O(n).
 impl<T> FromIterator<T> for MichelsonList<T> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         MichelsonList::from(Vec::from_iter(iter))
     }
@@ -137,6 +177,7 @@ impl<T> FromIterator<T> for MichelsonList<T> {
 
 /// Construct a `MichelsonList<Rc<T>>` from an iterator. O(n).
 impl<T> FromIterator<T> for MichelsonList<std::rc::Rc<T>> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         MichelsonList::from(Vec::from_iter(iter))
     }

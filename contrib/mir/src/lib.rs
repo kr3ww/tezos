@@ -150,7 +150,13 @@
 extern crate creusot_std;
 
 pub mod ast;
+// MIR-UNIFY: the `bls` module is BLS12-381 curve arithmetic over foreign `blst`
+// types (`blst_fr`/`blst_p1`/`blst_p2`); its `PartialEq`/`Eq` derives and field
+// ops would demand `DeepModel` on the foreign payloads. Curve arithmetic is a
+// trusted crypto leaf (like the other crypto oracles), out of the verified
+// value-effect core. Trust the module (propagates to all items). Inert under rustc.
 #[cfg(feature = "bls")]
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod bls;
 pub mod context;
 pub mod gas;

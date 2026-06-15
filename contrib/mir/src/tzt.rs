@@ -154,6 +154,12 @@ fn typecheck_stack<'a>(
         .collect()
 }
 
+// MIR-UNIFY: the TZT-test entry points return `Box<dyn Error>`, a type creusot's
+// front-end forbids (`forbidden dyn type`). `tzt` is the TZT test runner (not the
+// verified `interpret` core); the parser grammar uses only its data types, not
+// these entry points. Gate the `dyn Error`-using items out of the verification
+// build (the whole module is trusted anyway). Present unchanged under plain rustc.
+#[cfg(not(creusot))]
 impl<'a> Parser<'a> {
     /// Parse top-level definition of a TZT test.
     pub fn parse_tzt_test(&'a self, src: &'a str) -> Result<TztTest<'a>, Box<dyn Error + 'a>> {
@@ -176,6 +182,7 @@ fn set_tzt_field<T>(field_name: &str, t: &mut Option<T>, v: T) -> Result<(), Str
 }
 
 use std::error::Error;
+#[cfg(not(creusot))]
 impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
     type Error = Box<dyn Error>;
     fn try_from(tzt: Vec<TztEntity<'a>>) -> Result<Self, Self::Error> {

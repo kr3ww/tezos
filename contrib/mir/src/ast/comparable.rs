@@ -4,6 +4,11 @@
 
 use super::TypedValue;
 
+#[cfg(creusot)]
+use creusot_std::logic::ord::OrdLogic;
+#[cfg(creusot)]
+use creusot_std::model::DeepModel;
+
 // `TypedValue` is partially ordered: two `TypedValue`s are only
 // comparable when they have the same type and this common type is
 // comparable. Unfortunately, we need `TypedValue` to implement `Ord`
@@ -12,9 +17,32 @@ use super::TypedValue;
 // non-canonical (in the sense that it can return `None`, despite
 // `Ord` being implemented) implementation of `PartialOrd`.
 
+// MIR-UNIFY (COMPARE wall): hand-written `Eq`/`PartialEq` (the derive is
+// suppressed under creusot in `ast.rs`), trusted-faithful against the single
+// opaque `MVal` model. Under plain rustc the derived `Eq`/`PartialEq` is kept
+// (prod is byte-identical); under creusot it is a trusted leaf matching
+// creusot-std's `PartialEq` contract.
+#[cfg(creusot)]
+impl PartialEq for TypedValue<'_> {
+    #[creusot_std::macros::trusted]
+    #[creusot_std::macros::ensures(result == (self.deep_model() == other.deep_model()))]
+    fn eq(&self, other: &Self) -> bool {
+        self.partial_cmp(other) == Some(std::cmp::Ordering::Equal)
+    }
+}
+#[cfg(creusot)]
+impl Eq for TypedValue<'_> {}
+
 #[allow(clippy::non_canonical_partial_ord_impl)]
 impl PartialOrd for TypedValue<'_> {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
+    #[cfg_attr(
+        creusot,
+        creusot_std::macros::ensures(
+            result == Some((*self).deep_model().cmp_log((*other).deep_model()))
+        )
+    )]
+    fn partial_cmp(&self, other: &Self) -> core::option::Option<std::cmp::Ordering> {
         use super::Or as OrEnum;
         use std::cmp::Ordering::Equal;
         use TypedValue::*;
@@ -102,6 +130,13 @@ impl PartialOrd for TypedValue<'_> {
 }
 
 impl Ord for TypedValue<'_> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
+    #[cfg_attr(
+        creusot,
+        creusot_std::macros::ensures(
+            result == (*self).deep_model().cmp_log((*other).deep_model())
+        )
+    )]
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.partial_cmp(other)
             .expect("Comparing incomparable values in TypedValue")

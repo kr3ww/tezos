@@ -26,7 +26,8 @@ use typed_arena::Arena;
 /// fulfilled (corruption, I/O failure, serialization failure, balance
 /// overflow), and the caller should surface it as a hard runtime
 /// failure rather than collapsing it back to `V::Option(None)`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub enum LookupViewError {
     /// Encoding the view's storage bytes failed. **Test-only in
     /// practice**: only reachable from the in-memory [`Ctx`] (which
@@ -481,4 +482,35 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         self.amount = amount;
         self.balance = balance;
     }
+}
+
+// MIR-UNIFY (COMPARE wall): `LookupViewError` derives `Eq`/`PartialEq` and embeds
+// foreign error types (`BinError`, etc.) that have no `DeepModel`. Error values
+// are not Michelson-comparable and their equality is test-only (see the variant
+// docs), not a verified-core obligation. Opaque model + trusted faithful `eq`
+// leaf. Production keeps the real derive (byte-identical). Inert under rustc.
+#[cfg(creusot)]
+mod lookup_view_error_compare_model {
+    use super::LookupViewError;
+    use creusot_std::prelude::*;
+
+    #[opaque]
+    pub struct MLookupViewError(u8);
+
+    impl DeepModel for LookupViewError {
+        type DeepModelTy = MLookupViewError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MLookupViewError {
+            dead
+        }
+    }
+    impl PartialEq for LookupViewError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!("LookupViewError equality is not on a verified path")
+        }
+    }
+    impl Eq for LookupViewError {}
 }
