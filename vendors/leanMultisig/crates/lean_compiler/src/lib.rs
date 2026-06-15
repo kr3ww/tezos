@@ -118,6 +118,13 @@ impl ProgramSource {
 pub struct CompilationFlags {
     /// useful for placeholder replacements in source code
     pub replacements: BTreeMap<String, String>,
+    /// In-memory module sources, keyed by their import path (e.g.
+    /// `"recursion.py"`). When an `import` resolves to a key present here, the
+    /// embedded source is used instead of reading from the filesystem. This
+    /// lets callers compile a program whose `.py` sources are baked into the
+    /// binary (via `include_str!`), so the files need not exist on disk at
+    /// runtime. Filesystem resolution is used for any import not in this map.
+    pub embedded_modules: BTreeMap<String, String>,
 }
 
 pub fn try_compile_program_with_flags(

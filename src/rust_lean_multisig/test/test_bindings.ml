@@ -782,6 +782,62 @@ let test_sort_pairs_dedup () =
     (List.length deduped) ;
   Lwt.return_unit
 
+(* Lowercase hex of a byte string, used to log/compare the bytecode hash
+   without pulling in a `hex` dependency for this test target. *)
+let to_hex b =
+  String.concat
+    ""
+    (Stdlib.List.init (Bytes.length b) (fun i ->
+         Printf.sprintf "%02x" (Char.code (Bytes.get b i))))
+
+(* The verifier folds the compiled bytecode's hash into its Fiat–Shamir
+   transcript, so the hash is part of what makes a proof verify. It must be a
+   fixed value: stable across repeated calls, and identical whether the prover
+   or only the verifier was set up. The cross-process and cross-architecture
+   dimensions this test cannot prove alone are covered by running the binary
+   repeatedly / on arm64 — Rust reseeds its `HashMap` per process, so any
+   dependence of bytecode compilation on hash-map iteration order surfaces as
+   a mismatch between separate process invocations. *)
+let test_bytecode_hash_stable () =
+  Bindings.octez_lean_multisig_setup_verifier () ;
+  let h1 = Bindings.octez_lean_multisig_bytecode_hash () in
+  let h2 = Bindings.octez_lean_multisig_bytecode_hash () in
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let h3 = Bindings.octez_lean_multisig_bytecode_hash () in
+  Alcotest.(check int) "hash is 32 bytes" 32 (Bytes.length h1) ;
+  Alcotest.(check bool)
+    "hash is not degenerate (all-zero)"
+    false
+    (Bytes.equal h1 (Bytes.make 32 '\000')) ;
+  Alcotest.(check bool) "hash stable across calls" true (Bytes.equal h1 h2) ;
+  Alcotest.(check bool)
+    "hash stable after prover setup"
+    true
+    (Bytes.equal h1 h3) ;
+  (* Logged so the cross-arch golden can be captured from a reference run:
+     `dune exec src/rust_lean_multisig/test/main.exe 2>&1 | grep bytecode-hash`. *)
+  Format.eprintf "bytecode-hash = %s@." (to_hex h1) ;
+  Lwt.return_unit
+
+(* Pin the bytecode hash to a value captured on a reference architecture. Any
+   drift — a vendored-crate bump, a compiler change, an arch difference —
+   flips this and forces a conscious re-pin. Run on arm64 as well as x86_64
+   and confirm both match this constant. *)
+let expected_bytecode_hash =
+  (* Captured on x86_64; confirmed identical across separate process
+     invocations. Re-pin (and confirm on arm64) if the vendored leanMultisig
+     crate or the bytecode compiler changes. *)
+  "664b792241a2ef40a395386106d4fa08d5c4d760cd1ad35f977810404568ee2d"
+
+let test_bytecode_hash_matches_golden () =
+  Bindings.octez_lean_multisig_setup_verifier () ;
+  let actual = to_hex (Bindings.octez_lean_multisig_bytecode_hash ()) in
+  Alcotest.(check string)
+    "bytecode hash matches committed golden"
+    expected_bytecode_hash
+    actual ;
+  Lwt.return_unit
+
 (* `aggregate_opt` parallel surface: happy path returns Some and
    verifies; negative `log_inv_rate` and a bad message length each
    return None (mirroring the Result form's error paths). Catches drift

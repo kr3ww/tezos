@@ -155,6 +155,52 @@ let test_verify_rejects_duplicate_pairs () =
     false
     (Xmss.verify_aggregate with_duplicate proof)
 
+(* [verify_aggregate] is consensus-critical: every node must return the same
+   bool for the same (pairs, proof). It draws no OS randomness (challenges are
+   Fiat–Shamir draws from the proof transcript) and does only exact field
+   arithmetic, so the result must be a pure function of its inputs. This pins
+   that purity: the accept verdict and the reject verdict are each stable
+   across many repeated calls and across a proof serialisation round trip (the
+   form a node receives off the wire). Cross-architecture and thread-count
+   invariance are covered by running this under arm64 and under differing
+   RAYON_NUM_THREADS. *)
+let test_verify_aggregate_deterministic () =
+  let pk_sig_msgs =
+    [
+      signer ~i:0 ~slot:1l ~slot_start:0l ~slot_end:15l (Bytes.make 16 'a');
+      signer ~i:1 ~slot:7l ~slot_start:0l ~slot_end:15l (Bytes.make 16 'b');
+      signer ~i:2 ~slot:4l ~slot_start:0l ~slot_end:15l (Bytes.make 24 'c');
+    ]
+  in
+  let proof =
+    match Xmss.aggregate pk_sig_msgs with
+    | Some p -> p
+    | None -> Alcotest.failf "aggregate failed on valid signatures"
+  in
+  let pairs = List.map (fun (pk, _sig, msg) -> (pk, msg)) pk_sig_msgs in
+  let tampered = List.map (fun (pk, _msg) -> (pk, Bytes.make 16 'x')) pairs in
+  (* Round-trip through bytes so determinism is checked on a decoded proof,
+     not only the freshly built one. *)
+  let proof' =
+    Data_encoding.Binary.of_bytes_exn
+      Xmss.Aggregated_proof.encoding
+      (Data_encoding.Binary.to_bytes_exn Xmss.Aggregated_proof.encoding proof)
+  in
+  for _ = 1 to 64 do
+    Alcotest.(check bool)
+      "accept verdict is stable"
+      true
+      (Xmss.verify_aggregate pairs proof) ;
+    Alcotest.(check bool)
+      "accept verdict stable on decoded proof"
+      true
+      (Xmss.verify_aggregate pairs proof') ;
+    Alcotest.(check bool)
+      "reject verdict is stable"
+      false
+      (Xmss.verify_aggregate tampered proof)
+  done
+
 let tests =
   [
     ( "xmss_aggregate",
@@ -167,5 +213,8 @@ let tests =
         ( "verify_rejects_duplicate_pairs",
           `Slow,
           test_verify_rejects_duplicate_pairs );
+        ( "verify_aggregate_deterministic",
+          `Slow,
+          test_verify_aggregate_deterministic );
       ] );
   ]

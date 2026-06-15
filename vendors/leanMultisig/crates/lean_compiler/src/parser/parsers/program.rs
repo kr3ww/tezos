@@ -44,6 +44,54 @@ impl Parse<Program> for ProgramParser {
                     let relative_path = ImportStatementParser.parse(item, ctx)?;
                     let is_parent_import = relative_path.starts_with("..");
 
+                    // Embedded modules (sources baked into the binary) take
+                    // priority over the filesystem, so a program can be
+                    // compiled without its `.py` files present on disk.
+                    if let Some(source) = ctx.flags.embedded_modules.get(&relative_path).cloned() {
+                        // Synthetic key, used both for dedup and circular-import
+                        // detection. Embedded modules live in a flat namespace.
+                        let module_key = format!("<embedded>/{relative_path}");
+
+                        if ctx.import_stack.contains(&module_key) {
+                            let cycle: Vec<_> = ctx
+                                .import_stack
+                                .iter()
+                                .skip_while(|p| *p != &module_key)
+                                .cloned()
+                                .collect();
+                            return Err(SemanticError::new(format!(
+                                "Circular import detected: {} -> {}",
+                                cycle.join(" -> "),
+                                module_key
+                            ))
+                            .into());
+                        }
+
+                        if !ctx.imported_filepaths.contains(&module_key) {
+                            let saved_filepath = ctx.current_filepath.clone();
+                            let saved_file_id = ctx.current_file_id;
+                            let saved_source_code = ctx.current_source_code.clone();
+                            ctx.current_filepath = module_key.clone();
+                            ctx.imported_filepaths.insert(module_key.clone());
+                            ctx.import_stack.push(module_key.clone());
+                            let mut content = source;
+                            for (key, value) in ctx.flags.replacements.iter() {
+                                content = content.replace(key, value);
+                            }
+                            ctx.current_source_code = content;
+                            let subprogram = parse_program_helper(ctx)?;
+                            ctx.import_stack.pop();
+                            functions.extend(subprogram.functions);
+                            function_locations.extend(subprogram.function_locations);
+                            source_code.extend(subprogram.source_code);
+                            filepaths.extend(subprogram.filepaths);
+                            ctx.current_source_code = saved_source_code;
+                            ctx.current_filepath = saved_filepath;
+                            ctx.current_file_id = saved_file_id;
+                        }
+                        continue;
+                    }
+
                     // Parent imports (..module) resolve relative to the current file's directory.
                     // Normal imports resolve from the import root (entry file's directory).
                     let base_dir = if is_parent_import {

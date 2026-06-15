@@ -481,6 +481,18 @@ pub fn octez_lean_multisig_setup_verifier() {
     lean_multisig::setup_verifier();
 }
 
+/// Canonical bytes of the aggregation bytecode's hash — the value the
+/// verifier binds into its Fiat–Shamir transcript. Exposed for determinism
+/// tests: it must be identical across processes, builds, and architectures,
+/// or nodes would disagree on valid aggregates. Sets up the verifier on
+/// first use.
+#[ocaml::func]
+#[ocaml::sig("unit -> bytes")]
+pub fn octez_lean_multisig_bytecode_hash() -> [u8; 32] {
+    lean_multisig::setup_verifier();
+    lean_multisig::aggregation_bytecode_hash_bytes()
+}
+
 // ---------------------------------------------------------------------------
 // Aggregation. `children` carries previously-aggregated proofs together with
 // their public-key sets; `raw` carries fresh single XMSS signatures to merge

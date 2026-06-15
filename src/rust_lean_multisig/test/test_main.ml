@@ -51,6 +51,10 @@ let tests =
           `Slow,
           Test_bindings.test_sort_pairs_matches_aggregate );
         ("Sort pairs dedup", `Quick, Test_bindings.test_sort_pairs_dedup);
+        ("Bytecode hash stable", `Quick, Test_bindings.test_bytecode_hash_stable);
+        ( "Bytecode hash matches golden",
+          `Quick,
+          Test_bindings.test_bytecode_hash_matches_golden );
         ("Aggregate opt paths", `Slow, Test_bindings.test_aggregate_opt_paths);
         ( "Aggregate empty input",
           `Slow,

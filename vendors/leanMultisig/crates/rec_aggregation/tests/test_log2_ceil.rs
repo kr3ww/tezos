@@ -15,7 +15,13 @@ fn test_log2_ceil() {
             NUM_REPEATED_ONES.to_string(),
         ),
     ]);
-    let bytecode = compile_program_with_flags(&ProgramSource::Filepath(path), CompilationFlags { replacements });
+    let bytecode = compile_program_with_flags(
+        &ProgramSource::Filepath(path),
+        CompilationFlags {
+            replacements,
+            ..Default::default()
+        },
+    );
     let witness = ExecutionWitness {
         preamble_memory_len: PREAMBLE_MEMORY_LEN,
         hints: Default::default(),
