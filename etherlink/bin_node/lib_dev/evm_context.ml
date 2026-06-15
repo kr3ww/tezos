@@ -804,7 +804,7 @@ module State = struct
 
       Direction: this record lives on the {b EVM side}.
       - [top_level_gas]: gas consumed by real EVM transactions.
-      - [crac_from_michelson_gas]: gas from synthetic receipts originating
+      - [nac_from_michelson_gas]: gas from synthetic receipts originating
         from a Michelson caller (Michelson{->}EVM direction).  This gas
         re-expresses Michelson milligas in EVM units and is already billed
         on the initiating Michelson op, so it must not be added to the EVM
@@ -814,13 +814,13 @@ module State = struct
       Michelson-side record. *)
   type evm_execution_gas_breakdown = {
     top_level_gas : Z.t;
-    crac_from_michelson_gas : Z.t;
+    nac_from_michelson_gas : Z.t;
   }
 
   let empty_evm_execution_gas_breakdown =
-    {top_level_gas = Z.zero; crac_from_michelson_gas = Z.zero}
+    {top_level_gas = Z.zero; nac_from_michelson_gas = Z.zero}
 
-  (* Sentinel [from] for synthetic Michelson->EVM CRAC receipts;
+  (* Sentinel [from] for synthetic Michelson->EVM NAC receipts;
      mirrors [TEZOSX_CALLER_H160] in [revm/precompiles/constants.rs]. *)
   let tezosx_caller_h160 =
     Ethereum_types.Address (Hex "7e20580000000000000000000000000000000001")
@@ -833,7 +833,7 @@ module State = struct
     then
       {
         breakdown with
-        crac_from_michelson_gas = Z.add breakdown.crac_from_michelson_gas gas;
+        nac_from_michelson_gas = Z.add breakdown.nac_from_michelson_gas gas;
       }
     else {breakdown with top_level_gas = Z.add breakdown.top_level_gas gas}
 
@@ -1287,8 +1287,8 @@ module State = struct
     in
 
     (* Walk the Tez (sub-)block's operation receipts and split the total
-       milligas into [top_level] (real Michelson work) and [crac_from_evm]
-       (synthetic CRAC sub-operations already billed to the initiating
+       milligas into [top_level] (real Michelson work) and [nac_from_evm]
+       (synthetic NAC sub-operations already billed to the initiating
        EVM tx). See [Tezos_services.consumed_milligas_breakdown]. *)
     let michelson_milligas_breakdown_of_tez_block tez_block =
       let open Tezos_services in
@@ -1305,7 +1305,7 @@ module State = struct
     in
     (* floor(milligas / 1000), mirroring the kernel's milligas->gas
        conversion ([michelson_milligas_to_evm_gas] in [kernel/src/chains.rs]
-       and the CRAC charge-back in [revm/precompiles/runtime_gateway.rs]). *)
+       and the NAC charge-back in [revm/precompiles/runtime_gateway.rs]). *)
     let michelson_gas_of_milligas m = Z.div m (Z.of_int 1000) in
     let empty_breakdown = Tezos_services.empty_consumed_milligas_breakdown in
     (* Store block and share receipts *)
@@ -1358,20 +1358,20 @@ module State = struct
         Etherlink_durable_storage.michelson_to_evm_gas_multiplier evm_state
       in
       let multiplier = Z.of_int64 multiplier_i64 in
-      (* Discard [crac_from_michelson_gas]: it duplicates work already
+      (* Discard [nac_from_michelson_gas]: it duplicates work already
          counted on the Michelson side via [michelson_execution_gas]. *)
       let raw_evm_gas = evm_breakdown.top_level_gas in
-      (* Strip the EVM->Michelson CRAC charge from [raw_evm_gas]: the
+      (* Strip the EVM->Michelson NAC charge from [raw_evm_gas]: the
          Michelson sub-execution's gas is already converted into EVM
          units and included by the runtime gateway precompile. *)
-      let crac_michelson_evm_gas =
+      let nac_michelson_evm_gas =
         Z.div
-          (Z.mul michelson_breakdown.crac_from_evm multiplier)
+          (Z.mul michelson_breakdown.nac_from_evm multiplier)
           (Z.of_int 1000)
       in
-      let evm_execution_gas = Z.sub raw_evm_gas crac_michelson_evm_gas in
+      let evm_execution_gas = Z.sub raw_evm_gas nac_michelson_evm_gas in
       let michelson_milligas =
-        Z.add michelson_breakdown.top_level michelson_breakdown.crac_from_evm
+        Z.add michelson_breakdown.top_level michelson_breakdown.nac_from_evm
       in
       let michelson_execution_gas =
         michelson_gas_of_milligas michelson_milligas

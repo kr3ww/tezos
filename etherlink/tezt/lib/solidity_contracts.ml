@@ -267,7 +267,7 @@ let recursive =
 
 (** The info for the "deep_recurse_then_michelson.sol" contract.
     Recurses to a configurable EVM depth then invokes a Michelson
-    contract via the CRAC gateway precompile. *)
+    contract via the NAC gateway precompile. *)
 let deep_recurse_then_michelson =
   compile_contract
     ~source:(solidity_contracts_path ^ "/deep_recurse_then_michelson.sol")
@@ -500,11 +500,11 @@ let nested_delegatecalls_D =
     ~label:"nested_delegatecalls_D"
     ~contract:"D"
 
-let transfer_crac =
+let transfer_nac =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/transfer_crac.sol")
-    ~label:"crac_caller"
-    ~contract:"CracCaller"
+    ~source:(solidity_contracts_path ^ "/transfer_nac.sol")
+    ~label:"nac_caller"
+    ~contract:"NacCaller"
 
 let drain_balance =
   compile_contract
@@ -524,29 +524,29 @@ let cross_runtime_run_tez =
     ~label:"cross_runtime_run_tez"
     ~contract:"CrossRuntimeRunTez"
 
-let crac_http_call =
+let nac_http_call =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/crac_http_call.sol")
-    ~label:"crac_http_call"
-    ~contract:"CracHttpCall"
+    ~source:(solidity_contracts_path ^ "/nac_http_call.sol")
+    ~label:"nac_http_call"
+    ~contract:"NacHttpCall"
 
-let crac_http_call_evm =
+let nac_http_call_evm =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/crac_http_call_evm.sol")
-    ~label:"crac_http_call_evm"
-    ~contract:"CracHttpCallEvm"
+    ~source:(solidity_contracts_path ^ "/nac_http_call_evm.sol")
+    ~label:"nac_http_call_evm"
+    ~contract:"NacHttpCallEvm"
 
-let crac_collect_result =
+let nac_collect_result =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/crac_collect_result.sol")
-    ~label:"crac_collect_result"
-    ~contract:"CracCollectResult"
+    ~source:(solidity_contracts_path ^ "/nac_collect_result.sol")
+    ~label:"nac_collect_result"
+    ~contract:"NacCollectResult"
 
-let crac_collect_result_evm =
+let nac_collect_result_evm =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/crac_collect_result_evm.sol")
-    ~label:"crac_collect_result_evm"
-    ~contract:"CracCollectResultEvm"
+    ~source:(solidity_contracts_path ^ "/nac_collect_result_evm.sol")
+    ~label:"nac_collect_result_evm"
+    ~contract:"NacCollectResultEvm"
 
 let store_and_return =
   compile_contract
@@ -554,10 +554,10 @@ let store_and_return =
     ~label:"store_and_return"
     ~contract:"StoreAndReturn"
 
-let crac_identity_recorder =
+let nac_identity_recorder =
   compile_contract
-    ~source:(solidity_contracts_path ^ "/crac_identity_recorder.sol")
-    ~label:"crac_identity_recorder"
+    ~source:(solidity_contracts_path ^ "/nac_identity_recorder.sol")
+    ~label:"nac_identity_recorder"
     ~contract:"IdentityRecorder"
 
 let gas_burner =

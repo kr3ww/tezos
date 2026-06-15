@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::apply::{
-    CrossRuntimeEffect, EthereumExecutionInfo, EvmCracEffect, RuntimeExecutionInfo,
+    CrossRuntimeEffect, EthereumExecutionInfo, EvmNacEffect, RuntimeExecutionInfo,
     TransactionReceiptInfo,
 };
 use crate::block_storage;
@@ -62,7 +62,7 @@ pub struct BlockInProgress {
     pub cumulative_gas: U256,
     /// index for next transaction
     pub index: u32,
-    /// Per-runtime index for Michelson operations (used in CRAC-IDs)
+    /// Per-runtime index for Michelson operations (used in NAC-IDs)
     pub michelson_index: u32,
     /// hash of the parent ethereum block
     pub ethereum_parent_hash: H256,
@@ -410,7 +410,7 @@ impl BlockInProgress {
             RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
                 receipt_info,
                 tx_object,
-                pending_crac_receipts,
+                pending_nac_receipts,
             }) => {
                 let execution_gas_used = receipt_info.execution_outcome.result.gas_used();
                 // account for gas
@@ -434,10 +434,10 @@ impl BlockInProgress {
                 self.cumulative_receipts.push(receipt);
                 self.cumulative_tx_objects.push(tx_object);
 
-                // Append CRAC receipts (EVM→Michelson) to the Michelson runtime block.
+                // Append NAC receipts (EVM→Michelson) to the Michelson runtime block.
                 self.cumulative_tezos_operation_receipts
                     .list
-                    .extend(pending_crac_receipts);
+                    .extend(pending_nac_receipts);
             }
             RuntimeExecutionInfo::Tezos {
                 op: operation_and_receipt,
@@ -459,7 +459,7 @@ impl BlockInProgress {
                 for effect in cross_runtime_effects {
                     match effect {
                         CrossRuntimeEffect::Evm(evm_effect) => {
-                            self.register_crac_evm_transaction(
+                            self.register_nac_evm_transaction(
                                 host,
                                 evm_effect,
                                 tracer_input,
@@ -647,14 +647,14 @@ impl BlockInProgress {
         }
     }
 
-    /// Build and register a fake EVM transaction from accumulated CRAC
+    /// Build and register a fake EVM transaction from accumulated NAC
     /// execution data. This transaction appears in the EVM block as if
     /// it were a regular transaction, carrying all logs emitted during
     /// cross-runtime calls from a foreign runtime.
-    fn register_crac_evm_transaction<Host>(
+    fn register_nac_evm_transaction<Host>(
         &mut self,
         host: &mut Host,
-        effect: EvmCracEffect,
+        effect: EvmNacEffect,
         tracer_input: Option<TracerInput>,
     ) -> Result<(), anyhow::Error>
     where
@@ -663,16 +663,16 @@ impl BlockInProgress {
         use revm::primitives::B256;
         use sha3::{Digest, Keccak256};
 
-        // Compute deterministic tx hash from block number and CRAC-ID.
+        // Compute deterministic tx hash from block number and NAC-ID.
         // The block number is included to ensure uniqueness across blocks,
-        // since the CRAC-ID only contains the transaction index within a
+        // since the NAC-ID only contains the transaction index within a
         // block.
         let mut hasher = Keccak256::new();
-        hasher.update(b"CRAC-TX");
+        hasher.update(b"NAC-TX");
         let mut block_number_bytes = [0u8; 32];
         self.number.to_big_endian(&mut block_number_bytes);
         hasher.update(block_number_bytes);
-        hasher.update(effect.crac_id.as_bytes());
+        hasher.update(effect.nac_id.as_bytes());
         let hash_bytes: [u8; 32] = hasher.finalize().into();
 
         // Neutral envelope: `from == to == originator alias`, carrying no
@@ -680,7 +680,7 @@ impl BlockInProgress {
         // top-level-meaningful identity across the op's crossings. The
         // per-crossing sender/target/amount — which vary and are held by
         // the senders, not the originator — are NOT collapsed into these
-        // fields; they live in the `CracReceived` logs. A self-addressed,
+        // fields; they live in the `NacReceived` logs. A self-addressed,
         // zero-value tx asserts no spurious transfer edge (L2-1408).
         let from = effect.source;
         let to = Some(effect.source);
@@ -688,7 +688,7 @@ impl BlockInProgress {
         let block_number = self.number;
         let gas_used = effect.gas_used;
 
-        // Build indexed logs from the accumulated CRAC logs.
+        // Build indexed logs from the accumulated NAC logs.
         let logs: Vec<IndexedLog> = effect
             .logs
             .iter()
@@ -703,7 +703,7 @@ impl BlockInProgress {
         let logs_bloom = TransactionReceipt::logs_to_bloom(&logs);
         self.logs_bloom.accrue_bloom(&logs_bloom);
 
-        // If a tracer is active and targets this CRAC fake tx hash
+        // If a tracer is active and targets this NAC fake tx hash
         // (or traces all txs in the block), write a synthetic trace to
         // durable storage.
         //
@@ -736,7 +736,7 @@ impl BlockInProgress {
                         b"CALL".to_vec(),
                         alloy_from,
                         alloy_value,
-                        Vec::new(), // CRAC fake txs have empty input
+                        Vec::new(), // NAC fake txs have empty input
                         0,          // depth 0 = top-level call
                     );
                     trace.add_to(alloy_to);
@@ -747,17 +747,17 @@ impl BlockInProgress {
                         trace.add_logs(Some(effect.logs.clone()));
                     }
                     if let Err(e) = flush_call_traces(host, &[trace], &trace_hash) {
-                        log!(Debug, "Failed to flush call traces for CRAC tx: {:?}", e);
+                        log!(Debug, "Failed to flush call traces for NAC tx: {:?}", e);
                     }
                 }
                 Some(TracerInput::StructLogger(_)) => {
                     // Write minimal StructLogger output (gas, failed,
-                    // return_value) with no opcode logs -- CRAC fake
+                    // return_value) with no opcode logs -- NAC fake
                     // txs have no EVM opcodes to trace.
                     macro_rules! log_store_err {
                         ($op:expr, $result:expr) => {
                             if let Err(e) = $result {
-                                log!(Debug, "Failed to {} for CRAC tx: {:?}", $op, e);
+                                log!(Debug, "Failed to {} for NAC tx: {:?}", $op, e);
                             }
                         };
                     }
@@ -765,7 +765,7 @@ impl BlockInProgress {
                         "store trace gas",
                         store_trace_gas(host, gas_used_u64, &trace_hash)
                     );
-                    // CRAC txs that reach this point are always
+                    // NAC txs that reach this point are always
                     // successful (failures are not registered).
                     // Note: the parameter is `is_success`, not `failed`.
                     log_store_err!(
@@ -781,12 +781,12 @@ impl BlockInProgress {
             }
             log!(
                 Debug,
-                "Wrote synthetic trace for CRAC fake tx {}",
+                "Wrote synthetic trace for NAC fake tx {}",
                 hex::encode(hash_bytes)
             );
         }
 
-        // Account for the CRAC's gas *before* building the receipt so that
+        // Account for the NAC's gas *before* building the receipt so that
         // `cumulative_gas_used` reflects the post-transaction block total, as
         // required by EIP-658 / the Yellow Paper. This matches the ordering in
         // `register_valid_transaction`.
@@ -820,7 +820,7 @@ impl BlockInProgress {
             to,
             index,
             // Neutral envelope: see `from`/`to` above. Per-crossing
-            // values are in the `CracReceived` logs, not here (L2-1408).
+            // values are in the `NacReceived` logs, not here (L2-1408).
             value: U256::zero(),
             signature: None,
         };
@@ -1007,22 +1007,22 @@ mod tests {
         assert_eq!(decoded, bip);
     }
 
-    fn dummy_crac_effect(gas_used: u64) -> crate::apply::EvmCracEffect {
-        crate::apply::EvmCracEffect {
-            crac_id: "0".to_string(),
+    fn dummy_nac_effect(gas_used: u64) -> crate::apply::EvmNacEffect {
+        crate::apply::EvmNacEffect {
+            nac_id: "0".to_string(),
             logs: Vec::new(),
             source: H160::zero(),
             gas_used: U256::from(gas_used),
         }
     }
 
-    /// A CRAC synthetic receipt must report the *post-transaction* block gas
+    /// A NAC synthetic receipt must report the *post-transaction* block gas
     /// accumulator in `cumulative_gas_used`, as required by EIP-658 / the
     /// Yellow Paper. This is a regression test for the bug where the
-    /// accumulator was stamped into the receipt *before* the CRAC's own gas
+    /// accumulator was stamped into the receipt *before* the NAC's own gas
     /// was added (L2-1478).
     #[test]
-    fn test_crac_fake_receipt_cumulative_gas_includes_own_gas() {
+    fn test_nac_fake_receipt_cumulative_gas_includes_own_gas() {
         use tezos_evm_runtime::runtime::MockKernelHost;
 
         let mut host = MockKernelHost::default();
@@ -1032,23 +1032,23 @@ mod tests {
         // Pre-existing block gas (as if a prior transaction had run).
         bip.cumulative_gas = U256::from(100u64);
 
-        bip.register_crac_evm_transaction(&mut host, dummy_crac_effect(7), None)
-            .expect("CRAC registration should succeed");
+        bip.register_nac_evm_transaction(&mut host, dummy_nac_effect(7), None)
+            .expect("NAC registration should succeed");
 
         assert_eq!(
             bip.cumulative_receipts[0].cumulative_gas_used,
             U256::from(107u64),
-            "CRAC receipt must include its own gas in cumulative_gas_used"
+            "NAC receipt must include its own gas in cumulative_gas_used"
         );
 
-        // A second CRAC must keep the staircase monotonic.
-        bip.register_crac_evm_transaction(&mut host, dummy_crac_effect(13), None)
-            .expect("CRAC registration should succeed");
+        // A second NAC must keep the staircase monotonic.
+        bip.register_nac_evm_transaction(&mut host, dummy_nac_effect(13), None)
+            .expect("NAC registration should succeed");
 
         assert_eq!(
             bip.cumulative_receipts[1].cumulative_gas_used,
             U256::from(120u64),
-            "consecutive CRAC receipts must accumulate gas monotonically"
+            "consecutive NAC receipts must accumulate gas monotonically"
         );
 
         assert_eq!(bip.cumulative_gas, U256::from(120u64));

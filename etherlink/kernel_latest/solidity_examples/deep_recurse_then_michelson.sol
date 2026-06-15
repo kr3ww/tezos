@@ -2,7 +2,7 @@
 pragma solidity ^0.8.20;
 
 // Recurses to the given EVM call depth and at the deepest frame
-// invokes a Michelson contract via the CRAC gateway. Asserts the
+// invokes a Michelson contract via the NAC gateway. Asserts the
 // kernel returns OOG rather than trapping when most of the compute
 // budget is already spent on EVM frames.
 

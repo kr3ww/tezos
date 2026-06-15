@@ -101,13 +101,13 @@ end
 
     Direction: this record lives on the {b Michelson side}.
     - [top_level]: milligas consumed by real Michelson operations.
-    - [crac_from_evm]: milligas consumed by synthetic CRAC sub-operations
+    - [nac_from_evm]: milligas consumed by synthetic NAC sub-operations
       initiated from an EVM caller (EVM{->}Michelson direction).  This gas
       is already billed to the initiating EVM transaction, so it must be
       subtracted from the EVM-side total to keep the per-runtime breakdown
       additive.
     - [nb_operations]: number of manager-operation contents carried by the
-      block, excluding the synthetic CRAC contents (those are internal
+      block, excluding the synthetic NAC contents (those are internal
       sub-operations of an EVM transaction, already counted on the EVM
       side — exactly like internal EVM calls, which are not counted
       either). A batch operation contributes one per content, so this
@@ -118,12 +118,12 @@ end
     symmetric EVM-side record. *)
 type consumed_milligas_breakdown = {
   top_level : Z.t;
-  crac_from_evm : Z.t;
+  nac_from_evm : Z.t;
   nb_operations : int;
 }
 
 let empty_consumed_milligas_breakdown =
-  {top_level = Z.zero; crac_from_evm = Z.zero; nb_operations = 0}
+  {top_level = Z.zero; nac_from_evm = Z.zero; nb_operations = 0}
 
 module type Tezlink_block_service = sig
   module Tezlink_proto : Tezlink_protocol
@@ -150,7 +150,7 @@ module type Tezlink_block_service = sig
   (** [consumed_milligas_breakdown bytes] walks the operation receipts in
       [bytes] once, summing the [consumed_milligas] leaves into the two
       milligas buckets of [consumed_milligas_breakdown] and counting the
-      non-CRAC manager-operation contents into its [nb_operations]
+      non-NAC manager-operation contents into its [nb_operations]
       field. *)
   val consumed_milligas_breakdown :
     bytes -> consumed_milligas_breakdown tzresult
@@ -471,15 +471,15 @@ module Make_block_service
             : operation))
       operations
 
-  (* Synthetic [source] used for EVM->Michelson CRAC receipts; mirrors
+  (* Synthetic [source] used for EVM->Michelson NAC receipts; mirrors
      [NULL_PKH] in [tezos_execution/src/lib.rs]. *)
-  let crac_source_marker = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU"
+  let nac_source_marker = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU"
 
   let add_top_level breakdown g =
     {breakdown with top_level = Z.add breakdown.top_level g}
 
-  let add_crac_from_evm breakdown g =
-    {breakdown with crac_from_evm = Z.add breakdown.crac_from_evm g}
+  let add_nac_from_evm breakdown g =
+    {breakdown with nac_from_evm = Z.add breakdown.nac_from_evm g}
 
   (* Sum every [consumed_milligas] leaf inside [json]; branches without
      the field contribute zero. *)
@@ -518,20 +518,20 @@ module Make_block_service
         | _ -> None)
     | _ -> None
 
-  (* Attribute a content's [consumed_milligas] to [crac_from_evm] if its
-     [source] is the synthetic CRAC marker, [top_level] otherwise.
+  (* Attribute a content's [consumed_milligas] to [nac_from_evm] if its
+     [source] is the synthetic NAC marker, [top_level] otherwise.
      The merged [operation_data_and_receipt_encoding] JSON carries
      both [source] and (recursively) [consumed_milligas] inside the
      same content object.
 
-     Only non-CRAC contents bump [nb_operations]: a CRAC content is an
+     Only non-NAC contents bump [nb_operations]: a NAC content is an
      internal sub-operation of an EVM transaction already counted on the
      EVM side. *)
   let attribute_content breakdown content =
     let g = sum_consumed_milligas content in
     match source_of_content content with
-    | Some s when String.equal s crac_source_marker ->
-        add_crac_from_evm breakdown g
+    | Some s when String.equal s nac_source_marker ->
+        add_nac_from_evm breakdown g
     | _ ->
         let breakdown = add_top_level breakdown g in
         {breakdown with nb_operations = breakdown.nb_operations + 1}

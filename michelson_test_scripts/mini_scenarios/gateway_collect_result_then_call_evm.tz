@@ -1,6 +1,6 @@
-# Deposits a bytes payload via %collect_result on the current CRAC
+# Deposits a bytes payload via %collect_result on the current NAC
 # frame, then calls an EVM contract via %call_evm.  Used to test that
-# nested CRAC frames are independent: the outer caller receives the
+# nested NAC frames are independent: the outer caller receives the
 # bytes deposited here, while the inner EVM call can independently
 # receive bytes from a second %collect_result call inside the nested
 # frame.

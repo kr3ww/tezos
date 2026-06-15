@@ -4,7 +4,7 @@ storage (pair (nat %count) (string %destination)) ;
 #
 # Functionally analogous to cross_runtime_http_call_evm.tz, but the URL
 # host is http://tezos/<destination>/run, exercising the same-runtime
-# CRAC path: the gateway dispatches the HTTP request back to the
+# NAC path: the gateway dispatches the HTTP request back to the
 # Michelson runtime instead of crossing to the EVM runtime.
 #
 # %run builds:
@@ -23,7 +23,7 @@ storage (pair (nat %count) (string %destination)) ;
 #                          (option (contract bytes)))))
 #
 # The gateway address (KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw) is the
-# enshrined CRAC contract with a deterministic address.
+# enshrined NAC contract with a deterministic address.
 code
   { UNPAIR ;
     IF_LEFT

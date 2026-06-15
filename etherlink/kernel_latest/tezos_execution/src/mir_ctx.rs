@@ -94,15 +94,15 @@ pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
     pub chain_id: &'operation ChainId,
     /// Raw bytes of the source account's public key (from validation).
     pub source_public_key: &'operation [u8],
-    pub crac_chain_depth: u32,
-    /// Originator of the inbound CRAC being serviced — carried in
+    pub nac_chain_depth: u32,
+    /// Originator of the inbound NAC being serviced — carried in
     /// `X-Tezos-Source` — or `None` for a top-level Michelson transaction.
     /// May be `Contract::Originated(KT1)` (an EVM alias) or
     /// `Contract::Implicit(pkh)` (a native Michelson implicit account that
     /// re-enters Michelson via EVM). The gateway re-injects it (translated)
     /// as the outbound `X-Tezos-Source` so `tx.origin` stays invariant
     /// across an `EVM -> Michelson -> EVM` round-trip (L2-1363).
-    pub crac_origin: Option<Contract>,
+    pub nac_origin: Option<Contract>,
 }
 
 pub struct ExecCtx {
@@ -688,7 +688,7 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
         {
             return Some(Err(mir::interpreter::InterpretError::OutOfGas));
         }
-        let crac_id_str = self.journal.crac_id().to_string();
+        let nac_id_str = self.journal.nac_id().to_string();
         let timestamp_str = i64::from(*self.operation_ctx.now).to_string();
         let block_number_str = u32::from(*self.operation_ctx.level).to_string();
         // Distinct-field split borrows on `self`: `tc_ctx.host`,
@@ -698,7 +698,7 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
         let operation_gas: &mut crate::gas::TezlinkOperationGas =
             self.tc_ctx.operation_gas;
         let context: &C = self.tc_ctx.context;
-        let crac_chain_depth = self.operation_ctx.crac_chain_depth;
+        let nac_chain_depth = self.operation_ctx.nac_chain_depth;
         let result = crate::enshrined_contracts::dispatch_staticcall_evm_get(
             host,
             operation_gas,
@@ -707,10 +707,10 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry>
             context,
             &calling_kt1,
             self.operation_ctx.source.pkh(),
-            &crac_id_str,
+            &nac_id_str,
             &timestamp_str,
             &block_number_str,
-            crac_chain_depth,
+            nac_chain_depth,
             destination,
             calldata,
         );
@@ -746,12 +746,12 @@ pub trait HasSourcePublicKey {
     fn source_public_key(&self) -> &[u8];
 }
 
-pub trait HasCracChainDepth {
-    fn crac_chain_depth(&self) -> u32;
+pub trait HasNacChainDepth {
+    fn nac_chain_depth(&self) -> u32;
 
-    /// Originator of the inbound CRAC being serviced, if any.
-    /// See [`OperationCtx::crac_origin`].
-    fn crac_origin(&self) -> Option<Contract>;
+    /// Originator of the inbound NAC being serviced, if any.
+    /// See [`OperationCtx::nac_origin`].
+    fn nac_origin(&self) -> Option<Contract>;
 }
 
 /// Read the runtime classification record for an address.
@@ -764,7 +764,7 @@ pub trait HasOriginLookup {
     ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>;
 }
 
-/// Access the per-operation CRAC journal.
+/// Access the per-operation NAC journal.
 pub trait HasJournal {
     fn journal(&mut self) -> &mut tezosx_journal::TezosXJournal;
 }
@@ -878,15 +878,15 @@ impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasSourcePubli
     }
 }
 
-impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasCracChainDepth
+impl<Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> HasNacChainDepth
     for Ctx<'_, '_, Host, C, R>
 {
-    fn crac_chain_depth(&self) -> u32 {
-        self.operation_ctx.crac_chain_depth
+    fn nac_chain_depth(&self) -> u32 {
+        self.operation_ctx.nac_chain_depth
     }
 
-    fn crac_origin(&self) -> Option<Contract> {
-        self.operation_ctx.crac_origin.clone()
+    fn nac_origin(&self) -> Option<Contract> {
+        self.operation_ctx.nac_origin.clone()
     }
 }
 
@@ -1826,8 +1826,8 @@ pub mod tests {
             now: &now,
             chain_id: &chain_id,
             source_public_key: &source_public_key,
-            crac_chain_depth: 0,
-            crac_origin: None,
+            nac_chain_depth: 0,
+            nac_origin: None,
         };
 
         let exec_ctx = ExecCtx {
@@ -1845,7 +1845,7 @@ pub mod tests {
         // not the enshrined-view hook, so journal and registry are
         // just placeholders that satisfy the type system.
         let mut journal = tezosx_journal::TezosXJournal::new(
-            tezosx_journal::CracId::new(1, 0),
+            tezosx_journal::NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2383,8 +2383,8 @@ pub mod tests {
             now: &now,
             chain_id: &chain_id,
             source_public_key: &source_public_key,
-            crac_chain_depth: 0,
-            crac_origin: None,
+            nac_chain_depth: 0,
+            nac_origin: None,
         };
 
         let exec_ctx = ExecCtx {
@@ -2399,7 +2399,7 @@ pub mod tests {
         };
 
         let mut journal = tezosx_journal::TezosXJournal::new(
-            tezosx_journal::CracId::new(1, 0),
+            tezosx_journal::NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
@@ -2703,8 +2703,8 @@ pub(crate) mod mock {
         pub contract_account: TezlinkOriginatedAccount,
         pub operation_counter: u128,
         pub context: crate::context::TezlinkContext,
-        pub crac_chain_depth: u32,
-        pub crac_origin: Option<Contract>,
+        pub nac_chain_depth: u32,
+        pub nac_origin: Option<Contract>,
     }
 
     impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry>
@@ -2733,21 +2733,21 @@ pub(crate) mod mock {
                     kt1: ContractKt1Hash::from([0u8; 20]),
                 },
                 context: crate::context::TezlinkContext::init_context(),
-                crac_chain_depth: 0,
-                crac_origin: None,
+                nac_chain_depth: 0,
+                nac_origin: None,
             }
         }
     }
 
-    impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry> HasCracChainDepth
+    impl<'h, 'j, 'r, Host: StorageV1, R: tezosx_interfaces::Registry> HasNacChainDepth
         for MockCtx<'h, 'j, 'r, Host, R>
     {
-        fn crac_chain_depth(&self) -> u32 {
-            self.crac_chain_depth
+        fn nac_chain_depth(&self) -> u32 {
+            self.nac_chain_depth
         }
 
-        fn crac_origin(&self) -> Option<Contract> {
-            self.crac_origin.clone()
+        fn nac_origin(&self) -> Option<Contract> {
+            self.nac_origin.clone()
         }
     }
 

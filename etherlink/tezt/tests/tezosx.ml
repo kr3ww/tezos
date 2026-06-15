@@ -383,8 +383,8 @@ let evm_alias_of_kt1 kt1_address =
 let fa12_wrapper_address = "0xff00000000000000000000000000000000ffff09"
 
 (** Null implicit address — the synthetic source the kernel uses for
-    all CRAC-shape operations (top-level transactions, alias-forwarder
-    originations, CRAC events). Same constant as [handler_address] in
+    all NAC-shape operations (top-level transactions, alias-forwarder
+    originations, NAC events). Same constant as [handler_address] in
     [cross_runtime.ml]; kept local here to avoid a cross-file dep
     between two tezt test modules. *)
 let null_pkh = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU"
@@ -1883,9 +1883,9 @@ let test_michelson_gateway_rejects_removed_default_entrypoint =
   unit
 
 (* This test exercises nested cross-runtime calls:
-     Tezos Runtime (tz1 transfer) -> EVM Runtime (CRAC contract) -> Tezos Runtime (KT1 destination).
+     Tezos Runtime (tz1 transfer) -> EVM Runtime (NAC contract) -> Tezos Runtime (KT1 destination).
      The goal is to see a modification in the storage of the KT1 destination in the Tezos runtime. *)
-let test_nested_crac =
+let test_nested_nac =
   Setup.register_fullstack_test
     ~time_between_blocks:Nothing
     ~title:"Cross-runtime call from Tezos to EVM back to Tezos"
@@ -1894,7 +1894,7 @@ let test_nested_crac =
   @@ fun setup protocol ->
   (* Step 1: Deploy the Michelson contract (final destination of the nested
      calls, whose storage we check to verify the full chain worked) and the
-     EVM CRAC contract (intermediary that forwards back to Michelson runtime).  *)
+     EVM NAC contract (intermediary that forwards back to Michelson runtime).  *)
   let contract_storage =
     let module C = Tezos_protocol_alpha.Protocol.Contract_repr in
     let contract =
@@ -1939,10 +1939,10 @@ let test_nested_crac =
       ~expected:(`O [("bytes", `String contract_storage)])
       ()
   in
-  let* crac_contract = Solidity_contracts.transfer_crac setup.evm_version in
+  let* nac_contract = Solidity_contracts.transfer_nac setup.evm_version in
   let sender = Eth_account.bootstrap_accounts.(0) in
-  let bytecode = Tezt.Base.read_file crac_contract.bin in
-  let* evm_crac_address =
+  let bytecode = Tezt.Base.read_file nac_contract.bin in
+  let* evm_nac_address =
     deploy_evm_contract
       ~sequencer:setup.sequencer
       ~sender
@@ -1954,38 +1954,38 @@ let test_nested_crac =
      as destination. The gateway sends a cross-runtime call that
      triggers the EVM contract's bytecode execution. *)
   let transfer_amount = Tez.of_int 55 in
-  let selector = "crac(string)" in
+  let selector = "nac(string)" in
   let* args = Cast.calldata ~args:[kt1_address] selector in
   let args = String.sub args 10 (String.length args - 10) in
   let* () =
     michelson_to_evm_transfer
       ~source:Constant.bootstrap1
-      ~evm_destination:evm_crac_address
+      ~evm_destination:evm_nac_address
       ~transfer_amount
       ~call:(selector, args)
       setup
   in
-  (* Step 3: Verify the CRAC contract balance and the Michelson
+  (* Step 3: Verify the NAC contract balance and the Michelson
      contract storage after the nested cross-runtime call. *)
-  let*@ crac_contract_balance =
-    Rpc.get_balance ~address:evm_crac_address setup.sequencer
+  let*@ nac_contract_balance =
+    Rpc.get_balance ~address:evm_nac_address setup.sequencer
   in
   Check.(
-    (crac_contract_balance = Wei.zero)
+    (nac_contract_balance = Wei.zero)
       Wei.typ
-      ~error_msg:"Expected EVM CRAC balance %R but got %L") ;
+      ~error_msg:"Expected EVM NAC balance %R but got %L") ;
   let* tez_client = tezos_client setup.sequencer in
   let* kt1_balance = Client.get_balance_for ~account:kt1_address tez_client in
   Check.(
     (Tez.to_mutez kt1_balance = Tez.to_mutez transfer_amount)
       int
       ~error_msg:"Expected KT1 balance %R but got %L") ;
-  (* Verify that the contract storage has been changed because of the nested CRAC *)
+  (* Verify that the contract storage has been changed because of the nested NAC *)
   check_michelson_storage_value
     ~sc_rollup_node:setup.sc_rollup_node
     ~contract_hex
     ~expected:
-      (* The source of a CRAC is address zero for now *)
+      (* The source of a NAC is address zero for now *)
       (`O [("bytes", `String "00000000000000000000000000000000000000000000")])
     ()
 
@@ -2048,7 +2048,7 @@ let test_cross_runtime_call_executes_evm_bytecode =
     an EVM contract whose runtime would [SSTORE] under a normal
     POST — REVM's [is_static = true] enforcement on the top frame
     must reject the SSTORE with [StateChangeDuringStaticCall], the
-    EVM runtime returns 4xx, the gateway surfaces it as a CRAC
+    EVM runtime returns 4xx, the gateway surfaces it as a NAC
     operation error, and the post-condition is that EVM storage is
     unchanged. Complements the synthetic [VIEW "staticcall_evm"]
     path by covering the entrypoint-driven GET route. *)
@@ -2118,7 +2118,7 @@ let test_cross_runtime_call_get_from_michelson_routes_to_static =
       ~error_msg:
         "Expected EVM storage slot 0 still %R after a `%%call` GET (the static \
          path must reject SSTORE), got %L") ;
-  (* Sanity: the failed CRAC didn't leave funds on the gateway. *)
+  (* Sanity: the failed NAC didn't leave funds on the gateway. *)
   let* tez_client = tezos_client sequencer in
   let* gateway_balance =
     Client.get_balance_for ~account:gateway_address tez_client
@@ -2223,7 +2223,7 @@ let test_cross_runtime_staticcall_evm_from_on_chain_entrypoint =
       ~error_msg:"Expected gateway balance 0 but got %L") ;
   unit
 
-(** L2-1259: nested GET CRAC exercising both directions in a single
+(** L2-1259: nested GET NAC exercising both directions in a single
     EVM transaction. The EVM caller hits the gateway precompile's
     [callMichelsonView] (outer EVM → Michelson GET, from L2-1244)
     targeting a Michelson view whose body issues
@@ -4685,11 +4685,11 @@ let test_trace_call_evm ~runtime () =
     1. Originate a Michelson [store_input.tz] contract.
     2. Send an EVM transaction to the gateway precompile that triggers a
        cross-runtime call to the Michelson contract. This produces a block
-       containing the CRAC transaction.
+       containing the NAC transaction.
     3. Call [http_traceTransaction] with the tx hash — expect a non-empty
        [traces] list and a matching [txHash].
     4. Call [http_traceBlockByNumber] with the containing block's number —
-       expect one entry matching the CRAC tx with non-empty traces.
+       expect one entry matching the NAC tx with non-empty traces.
     5. Call [http_traceBlockByHash] with the containing block's hash — expect
        the same entries as [http_traceBlockByNumber].
     6. Call [http_traceTransaction] on a bogus hash — expect an error.
@@ -4698,14 +4698,14 @@ let test_trace_call_evm ~runtime () =
 let test_http_trace_replay ~runtime () =
   Setup.register_sandbox_with_oberver_test
     ~title:
-      "http_traceTransaction and http_traceBlock* replay EVM-to-Michelson CRAC"
+      "http_traceTransaction and http_traceBlock* replay EVM-to-Michelson NAC"
     ~tags:["rpc"; "cross_runtime"; "http_trace"; "replay"]
     ~with_runtimes:[runtime]
     ~uses_client:true
     ~tez_bootstrap_accounts:[Constant.bootstrap1]
     ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
   @@ fun {sandbox; observer = _} ->
-  (* Step 1: originate a Michelson contract that will be the CRAC target. *)
+  (* Step 1: originate a Michelson contract that will be the NAC target. *)
   let* tez_client = tezos_client sandbox in
   let script_path =
     Michelson_script.(
@@ -4723,10 +4723,10 @@ let test_http_trace_replay ~runtime () =
       tez_client
   in
   let*@ _ = Rpc.produce_block sandbox in
-  (* Produce an extra, empty block up-front so we have a known no-CRAC block
+  (* Produce an extra, empty block up-front so we have a known no-NAC block
      to exercise the empty-traces path in step 7. *)
   let*@ empty_block_number = Rpc.produce_block sandbox in
-  (* Step 2: send an EVM tx that triggers a CRAC. This bakes a new block
+  (* Step 2: send an EVM tx that triggers a NAC. This bakes a new block
      which contains the traced transaction. *)
   let sender = Eth_account.bootstrap_accounts.(0) in
   let url = sf "http://tezos/%s/default" kt1_address in
@@ -4756,8 +4756,8 @@ let test_http_trace_replay ~runtime () =
   Check.(
     (traces <> [])
       (list json)
-      ~error_msg:"Expected at least one HTTP trace on the CRAC tx but got %L") ;
-  (* Content assertions on the first trace: the CRAC is an EVM→Michelson
+      ~error_msg:"Expected at least one HTTP trace on the NAC tx but got %L") ;
+  (* Content assertions on the first trace: the NAC is an EVM→Michelson
      call going through the gateway precompile, so we expect the URL to
      end with the [store_input_http_trace] KT1 we originated followed by
      the [default] entrypoint, and the response status to be a 2xx. *)
@@ -4772,17 +4772,17 @@ let test_http_trace_replay ~runtime () =
   in
   if not has_expected_suffix then
     Test.fail
-      "Expected the CRAC trace URL to end with %S, got %S"
+      "Expected the NAC trace URL to end with %S, got %S"
       expected_url_suffix
       first_url ;
   Check.(
     (first_status >= 200)
       int
-      ~error_msg:"Expected the CRAC trace response status to be >= 200, got %L") ;
+      ~error_msg:"Expected the NAC trace response status to be >= 200, got %L") ;
   Check.(
     (first_status < 300)
       int
-      ~error_msg:"Expected the CRAC trace response status to be < 300, got %L") ;
+      ~error_msg:"Expected the NAC trace response status to be < 300, got %L") ;
   (* Step 4: http_traceBlockByNumber. *)
   let*@ by_number_result =
     Rpc.Tezosx.http_traceBlockByNumber ~block:block_number sandbox
@@ -4796,14 +4796,14 @@ let test_http_trace_replay ~runtime () =
   let entry =
     match matching_entry with
     | Some e -> e
-    | None -> Test.fail "http_traceBlockByNumber is missing the CRAC tx entry"
+    | None -> Test.fail "http_traceBlockByNumber is missing the NAC tx entry"
   in
   let entry_traces = JSON.(entry |-> "traces" |> as_list) in
   Check.(
     (entry_traces <> [])
       (list json)
       ~error_msg:
-        "Expected non-empty traces on the CRAC tx in http_traceBlockByNumber \
+        "Expected non-empty traces on the NAC tx in http_traceBlockByNumber \
          response, got %L") ;
   (* Step 5: http_traceBlockByHash returns the same entries as
      http_traceBlockByNumber — assert on the full JSON content so a
@@ -5101,13 +5101,13 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
   Log.info "EVM sender %s has Tezos alias %s" evm_sender.address alias_kt1 ;
   (* Step 2b: The alias materialization must surface as an internal
      `Origination` (sender = `NULL_PKH`, `originated_contracts` =
-     [alias_kt1]) inside the receipt of the synthetic top-level CRAC
+     [alias_kt1]) inside the receipt of the synthetic top-level NAC
      manager-op — there is exactly ONE top-level operation in the
-     block: the pre-existing CRAC's Transaction with destination =
+     block: the pre-existing NAC's Transaction with destination =
      [alias_kt1] (alias of E_0). The alias internal op is plumbed
      from the EVM precompile through the
      `X-Tezos-Alias-Origination` HTTP header and prepended to the
-     CRAC's internal_operation_results. *)
+     NAC's internal_operation_results. *)
   let tezlink_endpoint =
     Endpoint.{(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"}
   in
@@ -5116,7 +5116,7 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
   in
   let open JSON in
   let managers = List.nth (as_list block_operations) 3 |> as_list in
-  let crac_op =
+  let nac_op =
     match managers with
     | [op] -> op
     | _ ->
@@ -5125,7 +5125,7 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
            head block, found %d"
           (List.length managers)
   in
-  let content = crac_op |-> "contents" |=> 0 in
+  let content = nac_op |-> "contents" |=> 0 in
   Check.(
     (content |-> "kind" |> as_string = "transaction")
       string
@@ -5158,7 +5158,7 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
     | [op] -> op
     | [] ->
         Test.fail
-          "Expected one internal Origination for alias %s among the CRAC's \
+          "Expected one internal Origination for alias %s among the NAC's \
            internals, found none"
           alias_kt1
     | ops ->
@@ -5176,7 +5176,7 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
       string
       ~error_msg:"Expected alias origination status %R but got %L") ;
   (* The alias materialization must precede the synthetic transfer
-     in the CRAC receipt's internal ops: the cross-runtime call
+     in the NAC receipt's internal ops: the cross-runtime call
      enters Michelson AFTER its aliases exist. The synthetic
      transfer is sourced by the resolved sender alias (alias(E_1)),
      which equals [alias_kt1] in this test where sender == source. *)
@@ -5280,7 +5280,7 @@ let test_alias_forwarder_created_by_evm_cross_runtime_call =
 (** Test that when an EVM transaction triggers alias materialization
     via the gateway and then reverts, the alias-forwarder origination
     surfaces in the Michelson block with a [Backtracked] status (the
-    enclosing synthetic CRAC top-level and any other internal ops are
+    enclosing synthetic NAC top-level and any other internal ops are
     backtracked too), while the underlying storage write is rolled
     back so the alias account no longer exists post-revert. *)
 let test_alias_forwarder_backtracked_when_evm_reverts =
@@ -5343,7 +5343,7 @@ let test_alias_forwarder_backtracked_when_evm_reverts =
   in
   let open JSON in
   let managers = List.nth (as_list block_operations) 3 |> as_list in
-  let crac_op =
+  let nac_op =
     match managers with
     | [op] -> op
     | _ ->
@@ -5351,7 +5351,7 @@ let test_alias_forwarder_backtracked_when_evm_reverts =
           "Expected exactly one top-level manager operation, found %d"
           (List.length managers)
   in
-  let content = crac_op |-> "contents" |=> 0 in
+  let content = nac_op |-> "contents" |=> 0 in
   Check.(
     (content |-> "source" |> as_string = null_pkh)
       string
@@ -5397,16 +5397,16 @@ let test_alias_forwarder_backtracked_when_evm_reverts =
 
 (** Test that two distinct alias materializations triggered by a
     single EVM transaction surface as two separate Origination
-    internals inside the merged Michelson CRAC receipt, in
+    internals inside the merged Michelson NAC receipt, in
     execution order. The Solidity driver deploys two proxy
     contracts (different addresses → different EVM senders → two
     distinct Tezos aliases) and calls them in sequence inside one
-    EVM transaction. The two gateway calls produce two CRAC
+    EVM transaction. The two gateway calls produce two NAC
     AppliedOperations on the Michelson side, which the kernel's
-    [drain_pending_crac_receipts] / [merge_crac_internals] merge
+    [drain_pending_nac_receipts] / [merge_nac_internals] merge
     into one final top-level operation with both alias originations
     interleaved with their respective synthetic transfers. *)
-let test_alias_forwarders_multi_crac_in_one_evm_tx =
+let test_alias_forwarders_multi_nac_in_one_evm_tx =
   Setup.register_fullstack_test
     ~time_between_blocks:Nothing
     ~title:
@@ -5493,7 +5493,7 @@ let test_alias_forwarders_multi_crac_in_one_evm_tx =
   let alias_b = Result.get_ok alias_b_res in
   Log.info "alias(proxyA)=%s alias(proxyB)=%s" alias_a alias_b ;
   (* Step 5: Inspect the Michelson head block. Expect ONE top-level
-     Transaction (the merged CRAC receipt) whose internals contain
+     Transaction (the merged NAC receipt) whose internals contain
      both proxy aliases as Origination ops, in proxyA-before-proxyB
      order. *)
   let tezlink_endpoint =
@@ -5504,7 +5504,7 @@ let test_alias_forwarders_multi_crac_in_one_evm_tx =
   in
   let open JSON in
   let managers = List.nth (as_list block_operations) 3 |> as_list in
-  let crac_op =
+  let nac_op =
     match managers with
     | [op] -> op
     | _ ->
@@ -5513,7 +5513,7 @@ let test_alias_forwarders_multi_crac_in_one_evm_tx =
            block, found %d"
           (List.length managers)
   in
-  let content = crac_op |-> "contents" |=> 0 in
+  let content = nac_op |-> "contents" |=> 0 in
   Check.(
     (content |-> "source" |> as_string = null_pkh)
       string
@@ -5538,7 +5538,7 @@ let test_alias_forwarders_multi_crac_in_one_evm_tx =
     | None ->
         Test.fail
           "Expected an internal Origination for alias %s among the merged \
-           CRAC's internals, found none"
+           NAC's internals, found none"
           alias_kt1
   in
   let idx_a = find_origination_idx alias_a in
@@ -5643,11 +5643,11 @@ let test_michelson_runtime_chain_id_derivation ~evm_chain_id ~expected_chain_id
            evm_chain_id)) ;
   unit
 
-let test_michelson_chain_id_in_crac ~runtime () =
+let test_michelson_chain_id_in_nac ~runtime () =
   Setup.register_sandbox_test
     ~uses_client:true
-    ~title:"CHAIN_ID instruction returns correct value in CRAC"
-    ~tags:["chain_id"; "michelson"; "crac"]
+    ~title:"CHAIN_ID instruction returns correct value in NAC"
+    ~tags:["chain_id"; "michelson"; "nac"]
     ~tez_bootstrap_accounts:[Constant.bootstrap1]
     ~with_runtimes:[runtime]
   @@ fun sequencer ->
@@ -5679,7 +5679,7 @@ let test_michelson_chain_id_in_crac ~runtime () =
       tez_client
   in
   let*@ _ = Rpc.produce_block sequencer in
-  (* Step 3: Call via the EVM gateway precompile (CRAC).
+  (* Step 3: Call via the EVM gateway precompile (NAC).
      Micheline binary encoding of Unit: 0x03 (Prim, no args) 0x0b (Unit). *)
   let sender = Eth_account.bootstrap_accounts.(0) in
   let url = sf "http://tezos/%s/default" kt1_address in
@@ -6144,7 +6144,7 @@ let () =
   test_instant_confirmations ~runtime:Tezos () ;
   test_state_root_blueprint_uniqueness ~runtime:Tezos () ;
   test_state_root_pure_michelson_divergence () ;
-  test_nested_crac [Alpha] ;
+  test_nested_nac [Alpha] ;
   test_call_from_evm_to_michelson ~runtime:Tezos () ;
   test_call_from_michelson_to_evm ~runtime:Tezos () ;
   test_tezosx_simulation () ;
@@ -6159,7 +6159,7 @@ let () =
   test_alias_forwarder_forwards_to_evm [Alpha] ;
   test_alias_forwarder_created_by_evm_cross_runtime_call [Alpha] ;
   test_alias_forwarder_backtracked_when_evm_reverts [Alpha] ;
-  test_alias_forwarders_multi_crac_in_one_evm_tx [Alpha] ;
+  test_alias_forwarders_multi_nac_in_one_evm_tx [Alpha] ;
   test_kernel_upgrade_replaces_alias_forwarder [Alpha] ;
   test_tez_transfer [Alpha] ;
   test_michelson_runtime_chain_id_derivation
@@ -6170,7 +6170,7 @@ let () =
     ~evm_chain_id:42793
     ~expected_chain_id:"NetXohUVN5QWR4f"
     () ;
-  test_michelson_chain_id_in_crac ~runtime:Tezos () ;
+  test_michelson_chain_id_in_nac ~runtime:Tezos () ;
   test_eip1271_signature_verification [Alpha] ;
   test_eip1271_wrong_signature_rejected [Alpha] ;
   test_meta_block_rpcs ~runtime:Tezos () ;

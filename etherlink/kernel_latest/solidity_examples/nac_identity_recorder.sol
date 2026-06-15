@@ -15,7 +15,7 @@ contract IdentityRecorder {
     address public lastOrigin;
 
     /// Aliased to `run()` so the contract slots straight into the
-    /// existing CRAC runner harness, which always invokes `run()` on
+    /// existing NAC runner harness, which always invokes `run()` on
     /// the target.
     function run() external payable {
         lastSender = msg.sender;

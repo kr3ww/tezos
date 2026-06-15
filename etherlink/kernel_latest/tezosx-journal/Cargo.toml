@@ -29,7 +29,7 @@ tezos-smart-rollup-host.workspace = true
 # Error handling
 thiserror.workspace = true
 
-# Michelson runtime types (for CRAC receipt storage)
+# Michelson runtime types (for NAC receipt storage)
 tezos_tezlink.workspace = true
 tezos_crypto_rs.workspace = true
 

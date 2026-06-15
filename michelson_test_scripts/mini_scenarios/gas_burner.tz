@@ -1,7 +1,7 @@
 parameter (unit %run) ;
 storage unit ;
 # Burns all available gas by looping forever.
-# Exposes %run for compatibility with the CRAC runner framework.
+# Exposes %run for compatibility with the NAC runner framework.
 code
   { DROP ;
     PUSH bool True ;

@@ -8,11 +8,11 @@
 //! A view call is an HTTP GET on `http://tezos/<kt1>/<view_name>`. The
 //! request body carries the view's input as Micheline bytes (empty body →
 //! `Unit`). The Micheline-encoded result is deposited on the dispatch
-//! slot of the CRAC journal (same slot the Michelson `%collect_result`
+//! slot of the NAC journal (same slot the Michelson `%collect_result`
 //! entry fills for entrypoint calls); the outer `serve()` takes that
 //! slot to build the HTTP response body.
 //!
-//! Views are read-only: no value transfer is accepted, no CRAC receipt is
+//! Views are read-only: no value transfer is accepted, no NAC receipt is
 //! produced, and MIR rejects side-effectful instructions inside view code
 //! at typechecking time.
 
@@ -144,7 +144,7 @@ fn classify_interpret_error(e: InterpretError) -> TezosXRuntimeError {
 /// account are rejected. `X-Tezos-Amount` must be `0` — views cannot
 /// receive value.
 ///
-/// The Micheline-encoded result is deposited on the CRAC
+/// The Micheline-encoded result is deposited on the NAC
 /// [`TezosXJournal`]'s dispatch slot via
 /// [`MichelsonJournal::set_dispatch_result`] — exactly the slot that
 /// the entrypoint path fills via the Michelson `%collect_result`
@@ -248,8 +248,8 @@ where
         now: &hdrs.timestamp,
         chain_id,
         source_public_key: &[],
-        crac_chain_depth: hdrs.crac_depth,
-        crac_origin: hdrs.crac_origin_contract.clone(),
+        nac_chain_depth: hdrs.nac_depth,
+        nac_origin: hdrs.nac_origin_contract.clone(),
     };
 
     // Arena holding all Micheline allocations for typechecking and

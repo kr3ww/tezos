@@ -336,7 +336,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
         // `global_revert` rolls back every runtime's durable overlay. The
         // Michelson side recovers each snapshot's revert target from the
         // snapshot itself (see `MichelsonJournal`), so no path is supplied
-        // — CRACs may snapshot subtrees other than `/evm/world_state`.
+        // — NACs may snapshot subtrees other than `/evm/world_state`.
         if let Err(e) = self.journal.global_revert(self.database.host) {
             self.deferred_error.get_or_insert(e);
         }
@@ -367,9 +367,9 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
         // `checkpoint_commit` / `checkpoint_revert`, i.e. `global_commit` /
         // `global_revert`. Open the matching global checkpoint here so the
         // frame stack stays balanced (the `checkpoint` path does the same for
-        // CALL frames); otherwise a committed CRAC's world-state snapshot is
+        // CALL frames); otherwise a committed NAC's world-state snapshot is
         // dropped at the sub-call commit and the enclosing CREATE revert
-        // cannot restore it — e.g. an alias forwarder materialized by a CRAC
+        // cannot restore it — e.g. an alias forwarder materialized by a NAC
         // inside a constructor survives the constructor's revert. Done only
         // after the inner checkpoint succeeds, so a failed account creation
         // (which never enters the frame) leaves the stack untouched.
@@ -379,7 +379,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
 
     #[inline]
     fn take_logs(&mut self) -> Vec<Log> {
-        // Clone instead of drain: inner CRAC EVM executions share the
+        // Clone instead of drain: inner NAC EVM executions share the
         // JournalInner with the outer EVM transaction. Draining would
         // invalidate checkpoint.log_i indices held by outer CALL frames.
         // The logs are properly drained by finalize() at the top level.
@@ -388,7 +388,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
 
     #[inline]
     fn commit_tx(&mut self) {
-        // Noop: CRAC sub-calls reuse the outer EVM transaction JournalInner.
+        // Noop: NAC sub-calls reuse the outer EVM transaction JournalInner.
         // All the transaction state (logs, journal entries, depth, transient
         // storage, warm addresses, selfdestructed addresses, transaction_id)
         // belongs to the outer frame and must not be reset.
@@ -588,7 +588,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
     }
 }
 
-/// Outcome of resolving a source alias for an outgoing CRAC: what the
+/// Outcome of resolving a source alias for an outgoing NAC: what the
 /// caller must charge for the resolution.
 ///
 /// Distinct from [`AliasResolution`] (returned by `ensure_alias`, whose
@@ -655,7 +655,7 @@ pub trait CrossRuntimeCall {
     /// registry's `serve` synchronously.
     ///
     /// `serve` is invoked synchronously from inside the gateway
-    /// precompile, which is what makes a CRAC sub-tree execute
+    /// precompile, which is what makes a NAC sub-tree execute
     /// depth-first within the caller's frame — equivalent to a
     /// same-runtime synchronous call (EVM `CALL`) or a same-runtime
     /// DFS-expanded `TRANSFER_TOKENS` (Michelson since Florence).
@@ -664,17 +664,17 @@ pub trait CrossRuntimeCall {
         http_request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>;
 
-    /// Get the CRAC-ID for the current transaction.
-    fn crac_id(&self) -> String;
+    /// Get the NAC-ID for the current transaction.
+    fn nac_id(&self) -> String;
 
-    /// Cross-runtime chain depth read from the inbound `X-Tezos-CRAC-Depth`
-    /// header on the current EVM transaction. Counts CRAC hops only;
-    /// outgoing CRACs from precompiles stamp `crac_chain_depth() + 1`
+    /// Cross-runtime chain depth read from the inbound `X-Tezos-NAC-Depth`
+    /// header on the current EVM transaction. Counts NAC hops only;
+    /// outgoing NACs from precompiles stamp `nac_chain_depth() + 1`
     /// so the receiver sees the same counter shape Michelson would.
-    fn crac_chain_depth(&self) -> u32;
+    fn nac_chain_depth(&self) -> u32;
 
     /// Originating runtime of the current top-level transaction.
-    fn crac_origin_runtime(&self) -> RuntimeId;
+    fn nac_origin_runtime(&self) -> RuntimeId;
 
     /// Store the original source (E_0) on the first outgoing gateway
     /// call; subsequent calls are no-ops.
@@ -682,12 +682,12 @@ pub trait CrossRuntimeCall {
 
     fn original_source(&self) -> Option<&OriginalSource>;
 
-    /// Originator of the inbound CRAC being serviced (the
+    /// Originator of the inbound NAC being serviced (the
     /// `X-Tezos-Source` alias). Read by the kernel's custom `ORIGIN`
     /// opcode so `tx.origin` carries the real outer-tx originator while
     /// `TxEnv.caller` (and thus `msg.sender`, the nonce bump, the value
     /// deduction) keeps its standard REVM meaning. `None` outside an
-    /// inbound CRAC; the opcode then falls back to `TxEnv.caller`.
+    /// inbound NAC; the opcode then falls back to `TxEnv.caller`.
     fn cross_runtime_originator(&self) -> Option<Address>;
 }
 
@@ -871,20 +871,20 @@ where
         response
     }
 
-    fn crac_id(&self) -> String {
-        self.journal.crac_id().to_string()
+    fn nac_id(&self) -> String {
+        self.journal.nac_id().to_string()
     }
 
-    fn crac_chain_depth(&self) -> u32 {
-        self.journal.evm.crac_chain_depth()
+    fn nac_chain_depth(&self) -> u32 {
+        self.journal.evm.nac_chain_depth()
     }
 
-    fn crac_origin_runtime(&self) -> RuntimeId {
-        // `CracId.origin_runtime` is always written from `RuntimeId::into`,
+    fn nac_origin_runtime(&self) -> RuntimeId {
+        // `NacId.origin_runtime` is always written from `RuntimeId::into`,
         // so the inverse conversion is total. The `expect` surfaces a clear
         // panic if that invariant is ever broken upstream.
-        RuntimeId::try_from(self.journal.crac_id().origin_runtime)
-            .expect("CracId.origin_runtime must encode a valid RuntimeId")
+        RuntimeId::try_from(self.journal.nac_id().origin_runtime)
+            .expect("NacId.origin_runtime must encode a valid RuntimeId")
     }
 
     fn set_original_source(&mut self, source: OriginalSource) {

@@ -16,7 +16,7 @@ use tezosx_interfaces::{
     headers::{format_tez_from_wei, parse_u64_opt},
     translate_original_source, AliasInfo, Classification, Origin, Registry, RuntimeId,
     ALIAS_LOOKUP_COST, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
-    X_TEZOS_CRAC_DEPTH, X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT,
+    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_NAC_DEPTH, X_TEZOS_NAC_ID,
     X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME, X_TEZOS_STORAGE_COST,
     X_TEZOS_TIMESTAMP,
 };
@@ -86,11 +86,11 @@ sol! {
         error InvalidRuntimeId(uint8 received);
     }
 
-    /// Emitted on every outgoing CRAC (EVM -> other runtime).
-    /// `cracId` allows indexers to correlate operations across
+    /// Emitted on every outgoing NAC (EVM -> other runtime).
+    /// `nacId` allows indexers to correlate operations across
     /// derived blocks.
-    event CracSent(
-        string cracId,
+    event NacSent(
+        string nacId,
         string targetRuntime,
         string targetAddress,
         uint256 amount
@@ -121,7 +121,7 @@ fn charge_payload(gas: &mut Gas, bytes: usize) -> Result<(), CustomPrecompileErr
 /// Charge the gateway's flat base cost plus the per-word payload
 /// surcharge on the inbound calldata and the outgoing request body.
 ///
-/// Shared by every CRAC entrypoint (`callMichelson`,
+/// Shared by every NAC entrypoint (`callMichelson`,
 /// `callMichelsonView`, `call`) so the upfront gas model stays identical
 /// across them. The per-word helper charges nothing for an empty body.
 fn charge_gateway_request(
@@ -135,21 +135,21 @@ fn charge_gateway_request(
     Ok(())
 }
 
-/// Classify the CRAC response (charging the converted callee gas), then
+/// Classify the NAC response (charging the converted callee gas), then
 /// charge the per-word surcharge on the returned response body and
 /// ABI-encode it for return to the EVM caller.
 ///
 /// Shared by the entrypoints that surface the response body to the
 /// caller (`callMichelsonView`, `call`). Entrypoints that discard the
 /// body (`callMichelson`) call
-/// [`classify_and_charge_crac_response`] directly instead.
-fn charge_and_encode_crac_response(
+/// [`classify_and_charge_nac_response`] directly instead.
+fn charge_and_encode_nac_response(
     response: http::Response<Vec<u8>>,
     target_runtime: RuntimeId,
     gas: &mut Gas,
     base_fee_per_gas: u64,
 ) -> Result<Vec<u8>, CustomPrecompileError> {
-    let body = classify_and_charge_crac_response(
+    let body = classify_and_charge_nac_response(
         response,
         target_runtime,
         gas,
@@ -210,7 +210,7 @@ fn build_http_request(
     })
 }
 
-/// Classify a CRAC HTTP response, charge gas, and return the body on success.
+/// Classify a NAC HTTP response, charge gas, and return the body on success.
 ///
 /// Gas is charged on a best-effort basis for all statuses, on block
 /// aborts the block is reverted anyway, so a missing header is harmless.
@@ -221,7 +221,7 @@ fn build_http_request(
 ///   - 2xx: return `Ok(Some(body))`.
 ///   - 4xx (incl. 429 OOG): catchable revert.
 /// - anything else: block abort.
-fn classify_and_charge_crac_response(
+fn classify_and_charge_nac_response(
     response: http::Response<Vec<u8>>,
     target_runtime: RuntimeId,
     gas: &mut Gas,
@@ -241,7 +241,7 @@ fn classify_and_charge_crac_response(
     if response.status().is_success() {
         if callee_gas.is_none() {
             return Err(CustomPrecompileError::Revert(
-                "X-Tezos-Gas-Consumed header missing or invalid in CRAC response".into(),
+                "X-Tezos-Gas-Consumed header missing or invalid in NAC response".into(),
                 *gas,
             ));
         }
@@ -264,7 +264,7 @@ fn classify_and_charge_crac_response(
             *gas,
         ))
     } else {
-        Err(CustomPrecompileError::Abort(CustomPrecompileAbort::Crac(
+        Err(CustomPrecompileError::Abort(CustomPrecompileAbort::Nac(
             format!(
                 "Cross-runtime call returned status {}: {}",
                 response.status(),
@@ -275,7 +275,7 @@ fn classify_and_charge_crac_response(
 }
 
 /// Charge the EVM caller, in gas, for the storage-fee cost (in mutez)
-/// a CRAC callee delegated to it.
+/// a NAC callee delegated to it.
 ///
 /// Special cases:
 /// - `None` / `Some(0)`: nothing delegated, no charge.
@@ -507,7 +507,7 @@ fn dispatch_resolve_address<Host: StorageV1, R: Registry>(
 /// value-transfer surcharge, but only when the current balance is
 /// non-zero. Otherwise no SSTORE happens and no surcharge is levied.
 ///
-/// Called after each CRAC that may have left truncation residue on the
+/// Called after each NAC that may have left truncation residue on the
 /// precompile's balance.
 fn burn_gateway_residual<'j, CTX, Host, R>(
     context: &mut CTX,
@@ -548,16 +548,16 @@ where
     Ok(())
 }
 
-/// Emit a `CracSent` log for an outgoing CRAC.
+/// Emit a `NacSent` log for an outgoing NAC.
 ///
 /// Shared by the state-mutating gateway entries (`callMichelson`,
 /// generic `call(POST)`) so the event schema and the
 /// meaning of each field stay identical across surfaces. `target_address`
 /// is always the bare target *contract* — callers strip any
 /// entrypoint/view segment before passing it (L2-1456).
-fn emit_crac_sent<'j, CTX, Host, R>(
+fn emit_nac_sent<'j, CTX, Host, R>(
     context: &mut CTX,
-    crac_id: String,
+    nac_id: String,
     target_runtime: &str,
     target_address: String,
     amount: U256,
@@ -566,17 +566,17 @@ fn emit_crac_sent<'j, CTX, Host, R>(
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
-    let crac_log = Log {
+    let nac_log = Log {
         address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-        data: CracSent {
-            cracId: crac_id,
+        data: NacSent {
+            nacId: nac_id,
             targetRuntime: target_runtime.to_string(),
             targetAddress: target_address,
             amount,
         }
         .into_log_data(),
     };
-    context.journal_mut().log(crac_log);
+    context.journal_mut().log(nac_log);
 }
 
 /// Build an [`OriginalSource`] for `source_addr` under the current
@@ -589,7 +589,7 @@ fn emit_crac_sent<'j, CTX, Host, R>(
 /// (`cross_runtime_originator()` / `tx().caller()`):
 /// - when the originator is Ethereum-native its native address *is*
 ///   `source_addr`, so capture touches no storage; this is the nominal
-///   single-CRAC flow, kept read-free.
+///   single-NAC flow, kept read-free.
 /// - when the originator is native to another runtime (a transaction that
 ///   originated there and crossed into EVM), its native address is
 ///   resolved from `source_addr` once, here — the only durable read, and
@@ -604,7 +604,7 @@ where
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
-    let runtime = context.journal().crac_origin_runtime();
+    let runtime = context.journal().nac_origin_runtime();
     let original_address = if runtime == RuntimeId::Ethereum {
         source_addr.to_string().to_lowercase()
     } else {
@@ -649,13 +649,13 @@ fn original_source_evm_address<R: Registry>(
 /// [`resolve_original_source`], which persists the result so it
 /// propagates across re-entrant frames.
 ///
-/// Prefers the inbound CRAC's transitive originator
+/// Prefers the inbound NAC's transitive originator
 /// ([`CrossRuntimeCall::cross_runtime_originator`]) when one is present,
 /// falling back to `tx().caller()` for a direct EVM transaction — the
 /// exact precedence the custom `ORIGIN` opcode applies (`etherlink_origin`
 /// in `revm/src/lib.rs`). The outgoing `X-Tezos-Source` therefore agrees
 /// with `tx.origin` as observed in the same frame; without it, a
-/// Michelson → EVM CRAC frame would forward the immediate sender alias as
+/// Michelson → EVM NAC frame would forward the immediate sender alias as
 /// `X-Tezos-Source` while `ORIGIN` reported the real transitive source.
 /// `X-Tezos-Sender` stays on the immediate caller.
 fn capture_original_source<'j, CTX, Host, R>(
@@ -790,8 +790,8 @@ fn inject_tezos_headers(
     gas_limit: u64,
     timestamp: U256,
     block_number: U256,
-    crac_id: &str,
-    crac_depth: u32,
+    nac_id: &str,
+    nac_depth: u32,
     gas: Gas,
 ) -> Result<(), CustomPrecompileError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, CustomPrecompileError> {
@@ -819,15 +819,15 @@ fn inject_tezos_headers(
         X_TEZOS_BLOCK_NUMBER,
         parse_value(&format!("{block_number}"))?,
     );
-    headers.insert(X_TEZOS_CRAC_ID, parse_value(crac_id)?);
-    headers.insert(X_TEZOS_CRAC_DEPTH, parse_value(&format!("{crac_depth}"))?);
+    headers.insert(X_TEZOS_NAC_ID, parse_value(nac_id)?);
+    headers.insert(X_TEZOS_NAC_DEPTH, parse_value(&format!("{nac_depth}"))?);
     Ok(())
 }
 
 /// Read the context-driven `X-Tezos-*` values (timestamp, block number,
-/// CRAC-ID, outgoing chain depth) from `context` and write them — plus
+/// NAC-ID, outgoing chain depth) from `context` and write them — plus
 /// the per-call `sender_alias`/`source_alias`/`amount`/`gas_limit` — onto
-/// `headers`. `crac_depth` is `inbound + 1`: counts CRAC hops only, never
+/// `headers`. `nac_depth` is `inbound + 1`: counts NAC hops only, never
 /// REVM CALL frames.
 #[allow(clippy::too_many_arguments)]
 fn inject_tezos_headers_from_context<'j, CTX, Host, R>(
@@ -847,8 +847,8 @@ where
 {
     let timestamp = context.block().timestamp();
     let block_number = context.block().number();
-    let crac_id = context.journal().crac_id();
-    let crac_depth = context.journal().crac_chain_depth().saturating_add(1);
+    let nac_id = context.journal().nac_id();
+    let nac_depth = context.journal().nac_chain_depth().saturating_add(1);
     inject_tezos_headers(
         headers,
         sender_alias,
@@ -858,8 +858,8 @@ where
         gas_limit,
         timestamp,
         block_number,
-        &crac_id,
-        crac_depth,
+        &nac_id,
+        nac_depth,
         gas,
     )
 }
@@ -910,7 +910,7 @@ where
     // `target_address != bytecode_address` guard above already covers
     // DELEGATECALL/CALLCODE; this complements it by rejecting
     // STATICCALL on the entries that would write to the journal —
-    // alias persistence, `CracSent` log emission, residual balance
+    // alias persistence, `NacSent` log emission, residual balance
     // burn. REVM commits a custom precompile's journal writes
     // unconditionally on `Ok` return (`revm-handler::frame::Frame::
     // make_call_frame`), so the static-call contract is not enforced
@@ -972,7 +972,7 @@ where
                             gas,
                         )
                     })?;
-            let crac_id = context.journal().crac_id();
+            let nac_id = context.journal().nac_id();
             inject_tezos_headers_from_context(
                 context,
                 request.headers_mut(),
@@ -985,14 +985,14 @@ where
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request);
-            let _body = classify_and_charge_crac_response(
+            let _body = classify_and_charge_nac_response(
                 response,
                 RuntimeId::Tezos,
                 &mut gas,
                 context.block().basefee(),
             )?;
 
-            emit_crac_sent(context, crac_id, "tezos", destination, amount);
+            emit_nac_sent(context, nac_id, "tezos", destination, amount);
         }
         RuntimeGatewayCalls::callMichelsonView(call) => {
             charge_gateway_request(&mut gas, calldata.len(), call.input.len())?;
@@ -1082,7 +1082,7 @@ where
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request);
-            let output = charge_and_encode_crac_response(
+            let output = charge_and_encode_nac_response(
                 response,
                 RuntimeId::Tezos,
                 &mut gas,
@@ -1197,7 +1197,7 @@ where
                             gas,
                         )
                     })?;
-            let crac_id = context.journal().crac_id();
+            let nac_id = context.journal().nac_id();
             // Inject X-Tezos-* headers with trusted execution context.
             // These carry the call context that the target runtime's `serve`
             // implementation needs (sender, source, amount, gas, block info).
@@ -1232,7 +1232,7 @@ where
                 .to_string();
 
             let response = context.journal_mut().tezosx_call_http(request);
-            let output = charge_and_encode_crac_response(
+            let output = charge_and_encode_nac_response(
                 response,
                 target_runtime,
                 &mut gas,
@@ -1240,13 +1240,13 @@ where
             )?;
 
             // POST-only state effects: burn any residual precompile
-            // balance from a bridged value, and emit the CracSent
+            // balance from a bridged value, and emit the NacSent
             // event. Both are incompatible with STATICCALL and
             // intentionally skipped on GET — for which the entry is
             // read-only end-to-end.
             if !is_get {
                 burn_gateway_residual(context, &mut gas)?;
-                emit_crac_sent(context, crac_id, &target_rt, target_addr, amount);
+                emit_nac_sent(context, nac_id, &target_rt, target_addr, amount);
             }
 
             return Ok(InterpreterResult {
@@ -1947,7 +1947,7 @@ mod tests {
             gas_limit,
             timestamp,
             block_number,
-            "test-crac-id",
+            "test-nac-id",
             0,
             Gas::new(u64::MAX),
         )
@@ -2019,11 +2019,11 @@ mod tests {
         assert_eq!(
             request
                 .headers()
-                .get(X_TEZOS_CRAC_ID)
+                .get(X_TEZOS_NAC_ID)
                 .unwrap()
                 .to_str()
                 .unwrap(),
-            "test-crac-id"
+            "test-nac-id"
         );
         assert_eq!(
             request
@@ -2036,13 +2036,13 @@ mod tests {
         );
     }
 
-    /// Non-zero `crac_depth` materialises on the outgoing header.
-    /// Exercises the gateway's contribution to the `X-Tezos-CRAC-Depth`
+    /// Non-zero `nac_depth` materialises on the outgoing header.
+    /// Exercises the gateway's contribution to the `X-Tezos-NAC-Depth`
     /// propagation chain: the receiving runtime parses this back into
     /// `TransactionOrigin::call_depth` and seeds REVM's first frame
     /// from it.
     #[test]
-    fn test_inject_tezos_headers_writes_nonzero_crac_depth() {
+    fn test_inject_tezos_headers_writes_nonzero_nac_depth() {
         let mut request = build_http_request(
             "http://tezos/KT1abc/transfer",
             &[],
@@ -2061,7 +2061,7 @@ mod tests {
             0,
             U256::ZERO,
             U256::ZERO,
-            "test-crac-id",
+            "test-nac-id",
             42,
             Gas::new(u64::MAX),
         )
@@ -2069,7 +2069,7 @@ mod tests {
         assert_eq!(
             request
                 .headers()
-                .get(X_TEZOS_CRAC_DEPTH)
+                .get(X_TEZOS_NAC_DEPTH)
                 .unwrap()
                 .to_str()
                 .unwrap(),
@@ -2136,7 +2136,7 @@ mod tests {
             100_000,
             U256::from(1_700_000_000u64),
             U256::from(1u64),
-            "test-crac-id",
+            "test-nac-id",
             0,
             Gas::new(u64::MAX),
         )
@@ -2180,7 +2180,7 @@ mod tests {
             100_000,
             U256::from(1_700_000_000u64),
             U256::from(1u64),
-            "test-crac-id",
+            "test-nac-id",
             0,
             Gas::new(u64::MAX),
         )
@@ -2222,7 +2222,7 @@ mod tests {
             0,
             U256::ZERO,
             U256::ZERO,
-            "test-crac-id",
+            "test-nac-id",
             0,
             Gas::new(u64::MAX),
         )
@@ -2402,7 +2402,7 @@ mod tests {
             50_000,
             U256::from(100u64),
             U256::from(42u64),
-            "test-crac-id",
+            "test-nac-id",
             0,
             Gas::new(u64::MAX),
         )
@@ -2607,10 +2607,10 @@ mod tests {
     }
 
     // --- Integration: the storage-cost header wired through
-    // `classify_and_charge_crac_response` on the 2xx CRAC return path. ---
+    // `classify_and_charge_nac_response` on the 2xx NAC return path. ---
 
     #[test]
-    fn test_classify_and_charge_crac_response_charges_storage_cost_header() {
+    fn test_classify_and_charge_nac_response_charges_storage_cost_header() {
         // 2xx + `X-Tezos-Storage-Cost: 1` mutez at base_fee = 1 GWei →
         // g2 = ceil(1 * 10^12 / 10^9) = 1000. Compare the gas remaining
         // with vs without the header: the difference is exactly the
@@ -2630,7 +2630,7 @@ mod tests {
         };
 
         let mut gas_with = Gas::new(gas_limit);
-        classify_and_charge_crac_response(
+        classify_and_charge_nac_response(
             build(true),
             RuntimeId::Tezos,
             &mut gas_with,
@@ -2638,7 +2638,7 @@ mod tests {
         )
         .expect("should succeed");
         let mut gas_without = Gas::new(gas_limit);
-        classify_and_charge_crac_response(
+        classify_and_charge_nac_response(
             build(false),
             RuntimeId::Tezos,
             &mut gas_without,
@@ -2654,7 +2654,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_no_storage_cost_header() {
+    fn test_classify_and_charge_nac_response_no_storage_cost_header() {
         // 2xx without `X-Tezos-Storage-Cost` → only the callee gas is
         // charged (1000 Tezos milligas / 100 = 10 EVM gas), no storage.
         let response = http::Response::builder()
@@ -2664,7 +2664,7 @@ mod tests {
             .unwrap();
         let gas_limit = 1_000_000u64;
         let mut gas = Gas::new(gas_limit);
-        classify_and_charge_crac_response(
+        classify_and_charge_nac_response(
             response,
             RuntimeId::Tezos,
             &mut gas,
@@ -2679,7 +2679,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_storage_cost_out_of_gas() {
+    fn test_classify_and_charge_nac_response_storage_cost_out_of_gas() {
         // g2 = 1000 but only 490 gas remains after the callee charge →
         // the storage charge fails with OutOfGas and the call reverts.
         let response = http::Response::builder()
@@ -2689,7 +2689,7 @@ mod tests {
             .body(vec![])
             .unwrap();
         let mut gas = Gas::new(500);
-        let result = classify_and_charge_crac_response(
+        let result = classify_and_charge_nac_response(
             response,
             RuntimeId::Tezos,
             &mut gas,
@@ -2702,7 +2702,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_malformed_storage_cost_header() {
+    fn test_classify_and_charge_nac_response_malformed_storage_cost_header() {
         // 2xx + malformed `X-Tezos-Storage-Cost` → parse-error revert.
         let response = http::Response::builder()
             .status(http::status::StatusCode::OK)
@@ -2711,7 +2711,7 @@ mod tests {
             .body(vec![])
             .unwrap();
         let mut gas = Gas::new(1_000_000);
-        let result = classify_and_charge_crac_response(
+        let result = classify_and_charge_nac_response(
             response,
             RuntimeId::Tezos,
             &mut gas,
@@ -2728,7 +2728,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_storage_cost_ignored_on_non_2xx() {
+    fn test_classify_and_charge_nac_response_storage_cost_ignored_on_non_2xx() {
         // A non-2xx response carrying the header must NOT trigger storage
         // parsing/charge; it follows the normal client-error path. The
         // header is meaningful only on a 2xx response.
@@ -2738,7 +2738,7 @@ mod tests {
             .body(b"boom".to_vec())
             .unwrap();
         let mut gas = Gas::new(1_000_000);
-        let result = classify_and_charge_crac_response(
+        let result = classify_and_charge_nac_response(
             response,
             RuntimeId::Tezos,
             &mut gas,

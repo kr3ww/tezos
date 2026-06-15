@@ -6,7 +6,7 @@ pragma solidity ^0.8.17;
 
 /// @title StoreAndReturn
 /// @notice Minimal contract that stores a uint256 and returns it in the same
-///         call.  Used by CRAC callback e2e tests: the gateway forwards the
+///         call.  Used by NAC callback e2e tests: the gateway forwards the
 ///         return value to the Michelson callback contract.
 contract StoreAndReturn {
     uint256 public value;

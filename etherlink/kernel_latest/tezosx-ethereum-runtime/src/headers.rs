@@ -11,15 +11,15 @@
 //! headers produce a `HeaderError`.
 
 pub use tezosx_interfaces::{
-    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_DEPTH, X_TEZOS_CRAC_ID,
-    X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME,
+    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_NAC_DEPTH,
+    X_TEZOS_NAC_ID, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_SOURCE_RUNTIME,
     X_TEZOS_TIMESTAMP,
 };
 
 use alloy_primitives::{hex::FromHex, Address, U256 as AlloyU256};
 use primitive_types::U256;
 use tezosx_interfaces::headers::{
-    check_crac_depth, parse_str, parse_tez_to_wei, parse_u32_default, require_str,
+    check_nac_depth, parse_str, parse_tez_to_wei, parse_u32_default, require_str,
     require_u32, require_u64,
 };
 use tezosx_interfaces::{RuntimeId, TezosXRuntimeError};
@@ -38,33 +38,33 @@ pub struct EthereumHeaders {
     pub timestamp: U256,
     /// Block level.
     pub block_number: U256,
-    /// CRAC-ID from `X-Tezos-CRAC-ID` (present for incoming CRACs).
-    pub crac_id: Option<String>,
-    /// Source address from `X-Tezos-Source` (present for incoming CRACs).
+    /// NAC-ID from `X-Tezos-NAC-ID` (present for incoming NACs).
+    pub nac_id: Option<String>,
+    /// Source address from `X-Tezos-Source` (present for incoming NACs).
     pub source: Option<Address>,
     /// Native runtime of [`source`] from `X-Tezos-Source-Runtime`. On a
-    /// nested `EVM -> Michelson -> EVM` CRAC the forwarded source is the
+    /// nested `EVM -> Michelson -> EVM` NAC the forwarded source is the
     /// transitive EVM origin, so this is `Ethereum`, not the immediate
     /// Tezos sender's runtime. Absent header → `Tezos` (the historical
-    /// default, when the only inbound CRACs were Tezos-originated).
+    /// default, when the only inbound NACs were Tezos-originated).
     pub source_runtime: RuntimeId,
-    /// Cross-runtime chain depth from `X-Tezos-CRAC-Depth`. Counts
-    /// CRAC hops (not REVM CALL frames); absent header → `0`.
-    pub crac_depth: u32,
+    /// Cross-runtime chain depth from `X-Tezos-NAC-Depth`. Counts
+    /// NAC hops (not REVM CALL frames); absent header → `0`.
+    pub nac_depth: u32,
 }
 
 /// Parse `X-Tezos-*` headers from `headers`.
 ///
 /// Returns `HeaderError` if a required header is absent or any header value
 /// cannot be parsed as its expected type. A well-formed but over-deep
-/// `X-Tezos-CRAC-Depth` (above [`tezosx_interfaces::MAX_CRAC_DEPTH`]) is
+/// `X-Tezos-NAC-Depth` (above [`tezosx_interfaces::MAX_NAC_DEPTH`]) is
 /// rejected as a catchable `BadRequest` — this is the cross-runtime
 /// chain-depth cap that stops a self-recursive gateway cycle.
 pub fn parse_request_headers(
     headers: &http::HeaderMap,
 ) -> Result<EthereumHeaders, TezosXRuntimeError> {
     let amount_wei = require_tez_as_wei(headers, X_TEZOS_AMOUNT)?;
-    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?;
+    let nac_id = parse_str(headers, X_TEZOS_NAC_ID)?;
     let source = match parse_str(headers, X_TEZOS_SOURCE)? {
         Some(s) => Some(Address::from_hex(&s).map_err(|e| {
             TezosXRuntimeError::HeaderError(format!(
@@ -73,8 +73,8 @@ pub fn parse_request_headers(
         })?),
         None => None,
     };
-    let crac_depth = parse_u32_default(headers, X_TEZOS_CRAC_DEPTH, 0)?;
-    check_crac_depth(crac_depth)?;
+    let nac_depth = parse_u32_default(headers, X_TEZOS_NAC_DEPTH, 0)?;
+    check_nac_depth(nac_depth)?;
     let source_runtime = match parse_str(headers, X_TEZOS_SOURCE_RUNTIME)? {
         // Decimal `RuntimeId` tag, matching the `originOf` /
         // `resolveAddress` ABI encoding.
@@ -100,10 +100,10 @@ pub fn parse_request_headers(
         gas_limit: require_u64(headers, X_TEZOS_GAS_LIMIT)?,
         timestamp: U256::from(require_u64(headers, X_TEZOS_TIMESTAMP)?),
         block_number: U256::from(require_u32(headers, X_TEZOS_BLOCK_NUMBER)?),
-        crac_id,
+        nac_id,
         source,
         source_runtime,
-        crac_depth,
+        nac_depth,
     })
 }
 
@@ -135,7 +135,7 @@ fn require_address(
 mod tests {
     use super::*;
     use tezosx_interfaces::headers::headers_from;
-    use tezosx_interfaces::MAX_CRAC_DEPTH;
+    use tezosx_interfaces::MAX_NAC_DEPTH;
 
     const ADDR: &str = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
 
@@ -383,7 +383,7 @@ mod tests {
         assert!(matches!(err, TezosXRuntimeError::HeaderError(_)));
     }
 
-    fn parse_with_crac_depth(depth: u32) -> Result<EthereumHeaders, TezosXRuntimeError> {
+    fn parse_with_nac_depth(depth: u32) -> Result<EthereumHeaders, TezosXRuntimeError> {
         let depth_str = depth.to_string();
         let pairs: Vec<(&str, &str)> = vec![
             (X_TEZOS_SENDER, ADDR),
@@ -391,28 +391,28 @@ mod tests {
             (X_TEZOS_GAS_LIMIT, "1000000"),
             (X_TEZOS_TIMESTAMP, "1000000"),
             (X_TEZOS_BLOCK_NUMBER, "1"),
-            (X_TEZOS_CRAC_DEPTH, depth_str.as_str()),
+            (X_TEZOS_NAC_DEPTH, depth_str.as_str()),
         ];
         parse_request_headers(&headers_from(&pairs))
     }
 
     #[test]
-    fn crac_depth_absent_defaults_to_zero() {
+    fn nac_depth_absent_defaults_to_zero() {
         let parsed = parse_request_headers(&headers_from(&required_headers())).unwrap();
-        assert_eq!(parsed.crac_depth, 0);
+        assert_eq!(parsed.nac_depth, 0);
     }
 
     #[test]
-    fn crac_depth_at_cap_accepted() {
-        let parsed = parse_with_crac_depth(MAX_CRAC_DEPTH).unwrap();
-        assert_eq!(parsed.crac_depth, MAX_CRAC_DEPTH);
+    fn nac_depth_at_cap_accepted() {
+        let parsed = parse_with_nac_depth(MAX_NAC_DEPTH).unwrap();
+        assert_eq!(parsed.nac_depth, MAX_NAC_DEPTH);
     }
 
     #[test]
-    fn crac_depth_above_cap_rejected_as_bad_request() {
+    fn nac_depth_above_cap_rejected_as_bad_request() {
         // Over-deep chain must be a catchable 400, not a 500 — the depth
         // is user-triggerable and may only revert the operation.
-        let err = parse_with_crac_depth(MAX_CRAC_DEPTH + 1).unwrap_err();
+        let err = parse_with_nac_depth(MAX_NAC_DEPTH + 1).unwrap_err();
         assert!(
             matches!(err, TezosXRuntimeError::BadRequest(_)),
             "expected BadRequest, got {err:?}"

@@ -55,7 +55,7 @@ use tezos_tezlink::operation_result::{
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CracId, TezosXJournal};
+use tezosx_journal::{NacId, TezosXJournal};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
@@ -68,7 +68,7 @@ sol! {
     /// Emitted once at the top of every EVM transaction receipt that
     /// involves cross-runtime calls, whether incoming or outgoing.
     /// Allows indexers to correlate operations across derived blocks.
-    event CracIdEvent(string cracId);
+    event NacIdEvent(string nacId);
 }
 
 pub struct TransactionReceiptInfo {
@@ -255,8 +255,8 @@ where
 pub struct EthereumTransactionResult {
     pub caller: H160,
     pub execution_outcome: ExecutionOutcome,
-    /// CRAC receipts for Michelson operations triggered during this EVM tx.
-    pub crac_receipts: Vec<AppliedOperation>,
+    /// NAC receipts for Michelson operations triggered during this EVM tx.
+    pub nac_receipts: Vec<AppliedOperation>,
 }
 
 /// Enum distinguishing between Ethereum and Tezos transaction results.
@@ -272,10 +272,10 @@ pub enum RuntimeTransactionResult {
 }
 
 /// Extract cross-runtime side effects accumulated in the journal
-/// during a Michelson transaction that may have CRACed into EVM.
+/// during a Michelson transaction that may have NACed into EVM.
 ///
 /// Returns no EVM effect when every crossing was a read-only
-/// `staticcall_evm` (`take_crac_data` suppresses the static-only case):
+/// `staticcall_evm` (`take_nac_data` suppresses the static-only case):
 /// such an op left no EVM-observable state change, so no fake tx mirrors
 /// it (L2-1408).
 pub fn extract_cross_runtime_effects(
@@ -284,23 +284,23 @@ pub fn extract_cross_runtime_effects(
 ) -> Vec<CrossRuntimeEffect> {
     let mut effects = Vec::new();
 
-    if let Some(tx_info) = journal.evm.take_crac_data() {
-        let crac_id = journal.crac_id().to_string();
+    if let Some(tx_info) = journal.evm.take_nac_data() {
+        let nac_id = journal.nac_id().to_string();
 
-        // Build a synthetic CracIdEvent log as the first log in the receipt.
-        let crac_id_log = revm::primitives::Log {
+        // Build a synthetic NacIdEvent log as the first log in the receipt.
+        let nac_id_log = revm::primitives::Log {
             address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-            data: CracIdEvent {
-                cracId: crac_id.clone(),
+            data: NacIdEvent {
+                nacId: nac_id.clone(),
             }
             .to_log_data(),
         };
 
-        let mut logs = vec![crac_id_log];
+        let mut logs = vec![nac_id_log];
         logs.extend(journal.evm.inner.logs.iter().cloned());
 
-        effects.push(CrossRuntimeEffect::Evm(EvmCracEffect {
-            crac_id,
+        effects.push(CrossRuntimeEffect::Evm(EvmNacEffect {
+            nac_id,
             logs,
             source: H160(*tx_info.source.0),
             gas_used: U256::from(
@@ -317,16 +317,16 @@ pub fn extract_cross_runtime_effects(
     effects
 }
 
-/// Drain CRAC receipts from the journal, merging all CRACs from the same
+/// Drain NAC receipts from the journal, merging all NACs from the same
 /// EVM transaction into a single manager operation.
 ///
-/// Per RFC principle 6 ("CRAC-ID per top-level transaction"), all CRAC
-/// sub-calls within one EVM transaction share one CRAC-ID and therefore
+/// Per RFC principle 6 ("NAC-ID per top-level transaction"), all NAC
+/// sub-calls within one EVM transaction share one NAC-ID and therefore
 /// produce a single top-level Michelson operation with all internal
-/// transactions merged and one CRAC event (RFC Example 5).
+/// transactions merged and one NAC event (RFC Example 5).
 ///
 /// Both successful and failed receipts must be merged: failed receipts
-/// alone (e.g. several `try { CRAC(); } catch {}` blocks all reverting on
+/// alone (e.g. several `try { NAC(); } catch {}` blocks all reverting on
 /// the Michelson side) are otherwise emitted as separate top-level
 /// operations, violating principle 6.
 ///
@@ -335,26 +335,26 @@ pub fn extract_cross_runtime_effects(
 /// sequence recovers the original execution order regardless of which
 /// list each receipt landed in.  This matters when an EVM transaction
 /// interleaves the two kinds, e.g.
-/// `try { CRAC_1 } catch {}; CRAC_2; try { CRAC_3 } catch {}`:
+/// `try { NAC_1 } catch {}; NAC_2; try { NAC_3 } catch {}`:
 /// without the sort, a merged operation would expose internals in
 /// bucket order (failed first) rather than execution order, and
 /// `renumber_nonces` would then assign nonces to internals out of
 /// order as well.
-pub fn drain_pending_crac_receipts(journal: &mut TezosXJournal) -> Vec<AppliedOperation> {
+pub fn drain_pending_nac_receipts(journal: &mut TezosXJournal) -> Vec<AppliedOperation> {
     // Tri-state captured before draining so the merged top-level
-    // status can be reconciled below.  `has_applied` reflects CRACs
+    // status can be reconciled below.  `has_applied` reflects NACs
     // currently still Applied (pending list); `has_failed` reflects
-    // CRACs that hit a Michelson-side failure; receipts in the
+    // NACs that hit a Michelson-side failure; receipts in the
     // backtracked list contribute neither flag — they record what
     // was attempted but rolled back via an EVM revert.
-    let has_applied = !journal.michelson.pending_crac_receipts.is_empty();
-    let has_failed = !journal.michelson.failed_crac_receipts.is_empty();
+    let has_applied = !journal.michelson.pending_nac_receipts.is_empty();
+    let has_failed = !journal.michelson.failed_nac_receipts.is_empty();
 
-    let mut all = std::mem::take(&mut journal.michelson.failed_crac_receipts);
+    let mut all = std::mem::take(&mut journal.michelson.failed_nac_receipts);
     all.extend(std::mem::take(
-        &mut journal.michelson.backtracked_crac_receipts,
+        &mut journal.michelson.backtracked_nac_receipts,
     ));
-    all.extend(std::mem::take(&mut journal.michelson.pending_crac_receipts));
+    all.extend(std::mem::take(&mut journal.michelson.pending_nac_receipts));
     all.sort_by_key(|(seq, _)| *seq);
 
     let mut iter = all.into_iter().map(|(_, receipt)| receipt);
@@ -362,12 +362,12 @@ pub fn drain_pending_crac_receipts(journal: &mut TezosXJournal) -> Vec<AppliedOp
         return Vec::new();
     };
     for other in iter {
-        merge_crac_internals(&mut merged, other);
+        merge_nac_internals(&mut merged, other);
     }
-    // `merge_crac_internals` only touches internals — the top-level
+    // `merge_nac_internals` only touches internals — the top-level
     // `ContentResult` is inherited from the first-executed receipt.
     // Reconcile so the merged top-level reflects the EVM tx's overall
-    // CRAC outcome and respects the L1 invariant that internals under
+    // NAC outcome and respects the L1 invariant that internals under
     // a Failed top-level must be Backtracked/Failed/Skipped:
     //
     //   has_applied                       → Applied (force).
@@ -386,38 +386,38 @@ pub fn drain_pending_crac_receipts(journal: &mut TezosXJournal) -> Vec<AppliedOp
     vec![merged]
 }
 
-/// Overwrite the top-level `ContentResult` of a merged CRAC receipt with
+/// Overwrite the top-level `ContentResult` of a merged NAC receipt with
 /// `Applied`, preserving the synthetic handler→alias transfer shape.
-/// Called after merging when at least one successful CRAC participated,
+/// Called after merging when at least one successful NAC participated,
 /// to avoid the L1-invalid combination of `Applied` internals under a
 /// `Failed` parent.  Individual internals keep their own statuses.
 ///
-/// The success shape is shared with `build_crac_receipt` via
-/// `tezosx_tezos_runtime::crac_top_level_applied_result` so the two
+/// The success shape is shared with `build_nac_receipt` via
+/// `tezosx_tezos_runtime::nac_top_level_applied_result` so the two
 /// producers cannot drift.
 fn force_top_level_applied(receipt: &mut AppliedOperation) {
     let OperationDataAndMetadata::OperationWithMetadata(ref mut batch) =
         receipt.op_and_receipt;
-    // A merged CRAC receipt is always a single-op batch (every CRAC
-    // receipt is built that way by `build_crac_receipt` /
-    // `build_failed_crac_receipt`, and merging only rewrites internals).
+    // A merged NAC receipt is always a single-op batch (every NAC
+    // receipt is built that way by `build_nac_receipt` /
+    // `build_failed_nac_receipt`, and merging only rewrites internals).
     debug_assert_eq!(batch.operations.len(), 1);
     if let Some(op) = batch.operations.first_mut() {
         if let OperationResultSum::Transfer(ref mut result) = op.receipt {
             if !matches!(result.result, ContentResult::Applied(_)) {
-                result.result = tezosx_tezos_runtime::crac_top_level_applied_result();
+                result.result = tezosx_tezos_runtime::nac_top_level_applied_result();
             }
         }
     }
 }
 
-/// Overwrite the top-level `ContentResult` of a merged CRAC receipt
+/// Overwrite the top-level `ContentResult` of a merged NAC receipt
 /// with `Failed`.  Mirror of `force_top_level_applied` for the case
-/// where no currently-Applied CRAC contributed to the merge but at
+/// where no currently-Applied NAC contributed to the merge but at
 /// least one Michelson-side failure did and the seq-first receipt
 /// happens to be a Backtracked-on-revert one — without this, the
 /// inherited Backtracked top-level would understate the EVM tx's
-/// actual outcome (a CRAC failure surfaced).
+/// actual outcome (a NAC failure surfaced).
 ///
 /// The synthesized error vector is intentionally empty: indexers
 /// already see the original Failed sibling's errors on its body
@@ -468,22 +468,22 @@ pub fn renumber_nonces(operations: &mut [AppliedOperation]) {
 }
 
 /// Merge `other`'s internal operations into `target`.
-/// The synthetic CRAC-ID event stays as the first internal operation
+/// The synthetic NAC-ID event stays as the first internal operation
 /// in `target`.  Non-synthetic-event operations from `other` (regular
 /// transfers, originations, AND user `EMIT` events) are appended
 /// after `target`'s existing operations.  If `target` has no synthetic
-/// CRAC-ID event but `other` does, the event is prepended.  Duplicate
-/// synthetic CRAC-ID events from `other` are dropped — but user EMITs
+/// NAC-ID event but `other` does, the event is prepended.  Duplicate
+/// synthetic NAC-ID events from `other` are dropped — but user EMITs
 /// always pass through.
 /// Nonces are left as-is; renumber_nonces() fixes them at block finalization.
-fn merge_crac_internals(target: &mut AppliedOperation, other: AppliedOperation) {
-    use tezos_execution::enshrined_contracts::is_synthetic_crac_event;
+fn merge_nac_internals(target: &mut AppliedOperation, other: AppliedOperation) {
+    use tezos_execution::enshrined_contracts::is_synthetic_nac_event;
     use tezos_tezlink::operation_result::{OperationDataAndMetadata, OperationResultSum};
     // Partition `other`'s internals into non-synthetic-event and
     // synthetic-event entries.  User EMITs (Event variants with a
-    // non-`crac` tag) join the non-synthetic bucket so they are
+    // non-`nac` tag) join the non-synthetic bucket so they are
     // appended after `target`'s existing operations rather than being
-    // mistakenly treated as duplicates of the synthetic CRAC-ID event.
+    // mistakenly treated as duplicates of the synthetic NAC-ID event.
     let (other_non_synthetic, other_synthetic_events): (Vec<_>, Vec<_>) = match other
         .op_and_receipt
     {
@@ -494,30 +494,30 @@ fn merge_crac_internals(target: &mut AppliedOperation, other: AppliedOperation) 
                 OperationResultSum::Transfer(result) => result.internal_operation_results,
                 _ => vec![],
             })
-            .partition(|iop| !is_synthetic_crac_event(iop)),
+            .partition(|iop| !is_synthetic_nac_event(iop)),
     };
-    // Append to `target`'s internal operations, before the CRAC event.
-    // CRAC receipts are built by build_crac_receipt which guarantees exactly
+    // Append to `target`'s internal operations, before the NAC event.
+    // NAC receipts are built by build_nac_receipt which guarantees exactly
     // one operation (a Transfer).  Assert this so violations are caught early.
     let OperationDataAndMetadata::OperationWithMetadata(ref mut batch) =
         target.op_and_receipt;
     {
         debug_assert!(
             !batch.operations.is_empty(),
-            "CRAC receipt must have at least one operation"
+            "NAC receipt must have at least one operation"
         );
         if let Some(op) = batch.operations.first_mut() {
             debug_assert!(
                 matches!(op.receipt, OperationResultSum::Transfer(_)),
-                "CRAC receipt operation must be a Transfer"
+                "NAC receipt operation must be a Transfer"
             );
             if let OperationResultSum::Transfer(ref mut result) = op.receipt {
                 let has_synthetic_event = result
                     .internal_operation_results
                     .iter()
-                    .any(is_synthetic_crac_event);
+                    .any(is_synthetic_nac_event);
                 if !has_synthetic_event && !other_synthetic_events.is_empty() {
-                    // Target has no synthetic CRAC-ID event — prepend
+                    // Target has no synthetic NAC-ID event — prepend
                     // other's first one, then re-append existing
                     // operations.  Duplicate synthetic events past the
                     // first one are dropped.
@@ -661,7 +661,7 @@ fn apply_ethereum_transaction_common<Host>(
     tracer_input: Option<TracerInput>,
     spec_id: &SpecId,
     limits: &EvmLimits,
-    crac_id: CracId,
+    nac_id: NacId,
     http_trace_enabled: bool,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, anyhow::Error>
 where
@@ -724,12 +724,11 @@ where
     log_transaction_type(to, &call_data);
     let value = transaction.value;
     let operation_hash = TezosXJournal::synthetic_operation_hash(
-        &crac_id,
+        &nac_id,
         block_constants.chain_id.low_u64(),
         block_constants.number.low_u64(),
     );
-    let mut journal =
-        TezosXJournal::new(crac_id, operation_hash, block_constants.clone());
+    let mut journal = TezosXJournal::new(nac_id, operation_hash, block_constants.clone());
     let run_result = revm_run_transaction(
         host,
         registry,
@@ -767,15 +766,15 @@ where
 
     let execution_outcome = run_result?;
 
-    // Drain any CRAC receipts produced by EVM→Michelson calls during
+    // Drain any NAC receipts produced by EVM→Michelson calls during
     // this transaction so they can be included in the Michelson runtime block.
-    let crac_receipts = drain_pending_crac_receipts(&mut journal);
+    let nac_receipts = drain_pending_nac_receipts(&mut journal);
 
     let transaction_result =
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
             caller,
             execution_outcome,
-            crac_receipts,
+            nac_receipts,
         });
 
     Ok(ExecutionResult::Valid(transaction_result))
@@ -846,7 +845,7 @@ where
     // origination nonce stays deterministic and unique even though the
     // kernel-managed XTZ bridge does not NAC into Michelson today.
     let mut journal = TezosXJournal::new(
-        CracId::mock(RuntimeId::Ethereum),
+        NacId::mock(RuntimeId::Ethereum),
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
@@ -984,7 +983,7 @@ where
     // origination nonce stays deterministic and unique even though the
     // kernel-managed FA bridge does not NAC into Michelson today.
     let mut journal = TezosXJournal::new(
-        CracId::mock(RuntimeId::Ethereum),
+        NacId::mock(RuntimeId::Ethereum),
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
@@ -1042,7 +1041,7 @@ where
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
             caller: alloy_to_h160(&FEED_DEPOSIT_ADDR),
             execution_outcome,
-            crac_receipts: vec![],
+            nac_receipts: vec![],
         });
 
     Ok(ExecutionResult::Valid(transaction_result))
@@ -1055,35 +1054,35 @@ pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
 pub struct EthereumExecutionInfo {
     pub receipt_info: TransactionReceiptInfo,
     pub tx_object: TransactionObject,
-    /// CRAC receipts for Michelson operations triggered during this EVM tx.
-    pub pending_crac_receipts: Vec<AppliedOperation>,
+    /// NAC receipts for Michelson operations triggered during this EVM tx.
+    pub pending_nac_receipts: Vec<AppliedOperation>,
 }
 
 /// Side effect from a cross-runtime call that needs to be registered
 /// in the target runtime's derived block.
 pub enum CrossRuntimeEffect {
-    /// EVM logs accumulated from CRAC executions that need to appear
+    /// EVM logs accumulated from NAC executions that need to appear
     /// as a fake transaction in the EVM block.
-    Evm(EvmCracEffect),
+    Evm(EvmNacEffect),
 }
 
 /// Data needed to construct a fake EVM transaction mirroring the
-/// incoming CRACs of one foreign-runtime op.
+/// incoming NACs of one foreign-runtime op.
 ///
 /// The fake tx is a neutral envelope: it carries only the invariant
 /// originator (`source`, used as both `from` and `to`), no value, and
 /// the accumulated gas. The per-crossing sender/target/amount facts are
-/// in `logs` (the `CracReceived` events), not in the envelope — see
+/// in `logs` (the `NacReceived` events), not in the envelope — see
 /// L2-1408.
-pub struct EvmCracEffect {
-    /// CRAC-ID shared by all CRACs in this transaction.
-    pub crac_id: String,
+pub struct EvmNacEffect {
+    /// NAC-ID shared by all NACs in this transaction.
+    pub nac_id: String,
     /// Logs accumulated from all `serve()` calls.
     pub logs: Vec<revm::primitives::Log>,
     /// EVM address (alias) of the top-level originator (from
     /// X-Tezos-Source). Invariant across all crossings in the op.
     pub source: H160,
-    /// Cumulative gas used across all CRAC executions.
+    /// Cumulative gas used across all NAC executions.
     pub gas_used: U256,
 }
 
@@ -1158,7 +1157,7 @@ where
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
             caller,
             mut execution_outcome,
-            crac_receipts,
+            nac_receipts,
         }) => {
             let to = transaction.to()?;
 
@@ -1207,7 +1206,7 @@ where
             Ok(RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
                 receipt_info,
                 tx_object,
-                pending_crac_receipts: crac_receipts,
+                pending_nac_receipts: nac_receipts,
             }))
         }
         RuntimeTransactionResult::Tezos {
@@ -1234,7 +1233,7 @@ pub fn apply_transaction<Host>(
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_constants: &BlockConstants,
     transaction: Transaction,
-    crac_id: CracId,
+    nac_id: NacId,
     index: u32,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
@@ -1265,7 +1264,7 @@ where
             tracer_input,
             spec_id,
             limits,
-            crac_id,
+            nac_id,
             http_trace_enabled,
         )?,
         TransactionContent::EthereumDelayed(tx) => apply_ethereum_transaction_common(
@@ -1278,7 +1277,7 @@ where
             tracer_input,
             spec_id,
             limits,
-            crac_id,
+            nac_id,
             http_trace_enabled,
         )?,
         TransactionContent::Deposit(deposit) => {
@@ -1330,20 +1329,20 @@ where
             // The seed must NOT be the operation's real hash: the
             // normal Michelson path inside `validate_and_apply_operation`
             // builds its own `OriginationNonce::initial(op_hash)`
-            // starting at index 0, and if the journal's CRAC nonce
+            // starting at index 0, and if the journal's NAC nonce
             // shared the same seed both nonces would derive colliding
             // KT1s at index 1.  Use a synthetic seed so the two nonce
             // universes stay disjoint.
             let synthetic_op_hash = TezosXJournal::synthetic_operation_hash(
-                &crac_id,
+                &nac_id,
                 block_constants.chain_id.low_u64(),
                 block_constants.number.low_u64(),
             );
             // Seed the journal with this block's EVM environment so an
-            // inbound CRAC the Michelson operation dispatches exposes the
+            // inbound NAC the Michelson operation dispatches exposes the
             // live block observables instead of zero (see chains.rs).
             let mut tezosx_journal =
-                TezosXJournal::new(crac_id, synthetic_op_hash, block_constants.clone());
+                TezosXJournal::new(nac_id, synthetic_op_hash, block_constants.clone());
             let validation_result = tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -1371,7 +1370,7 @@ where
 
             // Persist HTTP traces collected in [tezosx_journal] regardless of
             // the validation outcome so that operations that failed
-            // mid-execution still expose their captured CRAC exchanges.
+            // mid-execution still expose their captured NAC exchanges.
             // Matches the Tezos / Ethereum apply sites.
             crate::storage::maybe_store_http_traces_for_tx(
                 host,
@@ -1403,7 +1402,7 @@ where
                         ),
                     };
                     // Extract cross-runtime side effects accumulated
-                    // during the Michelson execution (e.g. CRAC into EVM)
+                    // during the Michelson execution (e.g. NAC into EVM)
                     // BEFORE the commit: `commit_evm_journal_from_external`
                     // runs `JournalInner::finalize()` which clears
                     // `inner.logs` as part of revm's standard cleanup, so
@@ -1436,8 +1435,8 @@ where
                     return Err(err.into());
                 }
                 Err(OperationError::BlockAbort(msg)) => {
-                    log!(Error, "CRAC block abort: {msg}");
-                    return Err(anyhow::anyhow!("CRAC block abort: {msg}"));
+                    log!(Error, "NAC block abort: {msg}");
+                    return Err(anyhow::anyhow!("NAC block abort: {msg}"));
                 }
             }?
         }
@@ -1791,8 +1790,8 @@ mod tests {
         );
     }
 
-    /// Build a dummy CRAC receipt with the given internal operations.
-    fn dummy_crac_receipt(
+    /// Build a dummy NAC receipt with the given internal operations.
+    fn dummy_nac_receipt(
         internals: Vec<tezos_tezlink::operation_result::InternalOperationSum>,
     ) -> tezos_tezlink::block::AppliedOperation {
         use tezos_crypto_rs::hash::{BlockHash, OperationHash, UnknownSignature};
@@ -1889,7 +1888,7 @@ mod tests {
         })
     }
 
-    fn make_crac_event(
+    fn make_nac_event(
         nonce: u16,
     ) -> tezos_tezlink::operation_result::InternalOperationSum {
         use tezos_data_encoding::types::Narith;
@@ -1906,7 +1905,7 @@ mod tests {
             nonce,
             content: EventContent {
                 tag: Some(mir::ast::Entrypoint::from_string_unchecked(
-                    tezos_execution::enshrined_contracts::SYNTHETIC_CRAC_EVENT_TAG.into(),
+                    tezos_execution::enshrined_contracts::SYNTHETIC_NAC_EVENT_TAG.into(),
                 )),
                 payload: Some(MichelineExpr(vec![
                     0x01, 0x00, 0x00, 0x00, 0x03, 0x31, 0x2d, 0x30,
@@ -1966,8 +1965,8 @@ mod tests {
             .collect()
     }
 
-    /// Mutate a dummy CRAC receipt to carry a `Failed` top-level, matching
-    /// what `build_failed_crac_receipt` produces in production.
+    /// Mutate a dummy NAC receipt to carry a `Failed` top-level, matching
+    /// what `build_failed_nac_receipt` produces in production.
     fn make_top_level_failed(receipt: &mut tezos_tezlink::block::AppliedOperation) {
         use tezos_tezlink::operation_result::{
             ApplyOperationError, ApplyOperationErrors, ContentResult,
@@ -1997,33 +1996,33 @@ mod tests {
         })
     }
 
-    /// Multiple failed CRACs from the same EVM transaction must merge into
+    /// Multiple failed NACs from the same EVM transaction must merge into
     /// a single top-level Michelson operation, per RFC principle 6
-    /// ("CRAC-ID per top-level transaction"). Currently
-    /// `drain_pending_crac_receipts` only merges successful receipts and
+    /// ("NAC-ID per top-level transaction"). Currently
+    /// `drain_pending_nac_receipts` only merges successful receipts and
     /// passes failed receipts through as-is, producing N separate ops.
     #[test]
     fn test_drain_merges_multiple_failed_receipts() {
-        use tezosx_journal::{CracId, TezosXJournal};
+        use tezosx_journal::{NacId, TezosXJournal};
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         journal
             .michelson
-            .push_failed_crac_receipt(dummy_crac_receipt(vec![
-                make_crac_event(0),
+            .push_failed_nac_receipt(dummy_nac_receipt(vec![
+                make_nac_event(0),
                 make_transfer(1, 100),
             ]));
         journal
             .michelson
-            .push_failed_crac_receipt(dummy_crac_receipt(vec![make_transfer(2, 200)]));
+            .push_failed_nac_receipt(dummy_nac_receipt(vec![make_transfer(2, 200)]));
         journal
             .michelson
-            .push_failed_crac_receipt(dummy_crac_receipt(vec![make_transfer(3, 300)]));
+            .push_failed_nac_receipt(dummy_nac_receipt(vec![make_transfer(3, 300)]));
 
-        let result = super::drain_pending_crac_receipts(&mut journal);
+        let result = super::drain_pending_nac_receipts(&mut journal);
 
         assert_eq!(
             result.len(),
@@ -2039,33 +2038,33 @@ mod tests {
         assert_eq!(
             extract_nonces(&result[0]),
             vec![0, 1, 2, 3],
-            "single CRAC event at the front, then transfers"
+            "single NAC event at the front, then transfers"
         );
     }
 
-    /// When a merge contains at least one successful CRAC, the top-level
+    /// When a merge contains at least one successful NAC, the top-level
     /// `ContentResult` must be `Applied`.  Leaving it as `Failed`
     /// (inherited from the first-executed receipt) would produce the
     /// L1-invalid combination of `Applied` internals under a `Failed`
     /// parent.
     #[test]
     fn test_drain_mixed_forces_applied_top_level() {
-        use tezosx_journal::{CracId, TezosXJournal};
+        use tezosx_journal::{NacId, TezosXJournal};
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        // First-executed CRAC fails (top=Failed in the source receipt),
+        // First-executed NAC fails (top=Failed in the source receipt),
         // second one succeeds.
-        let mut failed = dummy_crac_receipt(vec![make_transfer(0, 100)]);
+        let mut failed = dummy_nac_receipt(vec![make_transfer(0, 100)]);
         make_top_level_failed(&mut failed);
-        journal.michelson.push_failed_crac_receipt(failed);
+        journal.michelson.push_failed_nac_receipt(failed);
         journal
             .michelson
-            .push_pending_crac_receipt(dummy_crac_receipt(vec![make_transfer(1, 200)]));
+            .push_pending_nac_receipt(dummy_nac_receipt(vec![make_transfer(1, 200)]));
 
-        let result = super::drain_pending_crac_receipts(&mut journal);
+        let result = super::drain_pending_nac_receipts(&mut journal);
         assert_eq!(result.len(), 1);
         assert!(
             top_level_is_applied(&result[0]),
@@ -2075,23 +2074,23 @@ mod tests {
     }
 
     /// All-failed merges keep their `Failed` top-level (RFC Example 4) —
-    /// the forcing only triggers when at least one CRAC succeeded.
+    /// the forcing only triggers when at least one NAC succeeded.
     #[test]
     fn test_drain_all_failed_keeps_failed_top_level() {
-        use tezosx_journal::{CracId, TezosXJournal};
+        use tezosx_journal::{NacId, TezosXJournal};
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
-        let mut r1 = dummy_crac_receipt(vec![make_transfer(0, 100)]);
+        let mut r1 = dummy_nac_receipt(vec![make_transfer(0, 100)]);
         make_top_level_failed(&mut r1);
-        let mut r2 = dummy_crac_receipt(vec![make_transfer(1, 200)]);
+        let mut r2 = dummy_nac_receipt(vec![make_transfer(1, 200)]);
         make_top_level_failed(&mut r2);
-        journal.michelson.push_failed_crac_receipt(r1);
-        journal.michelson.push_failed_crac_receipt(r2);
+        journal.michelson.push_failed_nac_receipt(r1);
+        journal.michelson.push_failed_nac_receipt(r2);
 
-        let result = super::drain_pending_crac_receipts(&mut journal);
+        let result = super::drain_pending_nac_receipts(&mut journal);
         assert_eq!(result.len(), 1);
         assert!(
             !top_level_is_applied(&result[0]),
@@ -2099,35 +2098,35 @@ mod tests {
         );
     }
 
-    /// When failed and successful CRAC receipts are interleaved within
+    /// When failed and successful NAC receipts are interleaved within
     /// one EVM transaction, the merged internal operations must reflect
     /// execution order — not all-failed-before-all-pending.
     ///
-    /// Simulates: `try { CRAC_1 } catch {}; CRAC_2; try { CRAC_3 } catch {}`
-    /// where CRAC_1 and CRAC_3 fail, CRAC_2 succeeds.
+    /// Simulates: `try { NAC_1 } catch {}; NAC_2; try { NAC_3 } catch {}`
+    /// where NAC_1 and NAC_3 fail, NAC_2 succeeds.
     #[test]
     fn test_drain_preserves_interleaved_execution_order() {
-        use tezosx_journal::{CracId, TezosXJournal};
+        use tezosx_journal::{NacId, TezosXJournal};
         let mut journal = TezosXJournal::new(
-            CracId::new(1, 0),
+            NacId::new(1, 0),
             tezos_crypto_rs::hash::OperationHash::default(),
             tezos_ethereum::block::BlockConstants::dummy(),
         );
         // Execution order: failed(100), pending(200), failed(300)
         journal
             .michelson
-            .push_failed_crac_receipt(dummy_crac_receipt(vec![
-                make_crac_event(0),
+            .push_failed_nac_receipt(dummy_nac_receipt(vec![
+                make_nac_event(0),
                 make_transfer(1, 100),
             ]));
         journal
             .michelson
-            .push_pending_crac_receipt(dummy_crac_receipt(vec![make_transfer(2, 200)]));
+            .push_pending_nac_receipt(dummy_nac_receipt(vec![make_transfer(2, 200)]));
         journal
             .michelson
-            .push_failed_crac_receipt(dummy_crac_receipt(vec![make_transfer(3, 300)]));
+            .push_failed_nac_receipt(dummy_nac_receipt(vec![make_transfer(3, 300)]));
 
-        let result = super::drain_pending_crac_receipts(&mut journal);
+        let result = super::drain_pending_nac_receipts(&mut journal);
 
         assert_eq!(result.len(), 1);
         assert_eq!(
@@ -2138,26 +2137,24 @@ mod tests {
         );
     }
 
-    /// Merging two CRAC receipts preserves block-global nonces.
+    /// Merging two NAC receipts preserves block-global nonces.
     ///
-    /// Receipt 1: [Event("crac", nonce=0), Transfer(M_1, nonce=1, amount=100)]
-    /// Receipt 2: [Event("crac", nonce=2), Transfer(M_2, nonce=3, amount=200)]
-    /// Expected:  [Event("crac", nonce=0), Transfer(M_1, nonce=1), Transfer(M_2, nonce=3)]
+    /// Receipt 1: [Event("nac", nonce=0), Transfer(M_1, nonce=1, amount=100)]
+    /// Receipt 2: [Event("nac", nonce=2), Transfer(M_2, nonce=3, amount=200)]
+    /// Expected:  [Event("nac", nonce=0), Transfer(M_1, nonce=1), Transfer(M_2, nonce=3)]
     ///
     /// The duplicate event (nonce=2) is dropped.  Nonces are block-global
     /// (assigned at creation time, matching L1 semantics) so no renumbering.
     #[test]
-    fn test_merge_crac_internals_preserves_nonces() {
-        let receipt_1 =
-            dummy_crac_receipt(vec![make_crac_event(0), make_transfer(1, 100)]);
-        let receipt_2 =
-            dummy_crac_receipt(vec![make_crac_event(2), make_transfer(3, 200)]);
+    fn test_merge_nac_internals_preserves_nonces() {
+        let receipt_1 = dummy_nac_receipt(vec![make_nac_event(0), make_transfer(1, 100)]);
+        let receipt_2 = dummy_nac_receipt(vec![make_nac_event(2), make_transfer(3, 200)]);
 
         let mut receipts = vec![receipt_1, receipt_2];
         let rest = receipts.split_off(1);
         let target = &mut receipts[0];
         for other in rest {
-            super::merge_crac_internals(target, other);
+            super::merge_nac_internals(target, other);
         }
 
         // Nonces are preserved from creation time (block-global counter).
@@ -2175,7 +2172,7 @@ mod tests {
             "transfers must be in receipt order"
         );
 
-        // First op is the single CRAC event (duplicate filtered)
+        // First op is the single NAC event (duplicate filtered)
         use tezos_tezlink::operation_result::{
             InternalOperationSum, OperationDataAndMetadata, OperationResultSum,
         };
@@ -2194,7 +2191,7 @@ mod tests {
                 result.internal_operation_results[0],
                 InternalOperationSum::Event(_)
             ),
-            "first internal op must be the CRAC event"
+            "first internal op must be the NAC event"
         );
     }
 }
