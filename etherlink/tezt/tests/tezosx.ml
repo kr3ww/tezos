@@ -6096,6 +6096,310 @@ let test_meta_block_rpcs_without_michelson_runtime () =
        runtime is not activated" ;
   unit
 
+(** Init code for a chunk: returns [chunk_size_bytes] zero bytes as
+    its runtime code (memory is zero-initialised, so we just RETURN
+    a memory window we never wrote to).
+
+    Six bytes:
+      PUSH2 0x5400  61 54 00   size = 21_504
+      PUSH1 0       60 00      offset = 0
+      RETURN        f3
+*)
+let chunk_size_bytes = 21_504
+
+let chunks_per_tx = 2
+
+let kib_42_bytes = chunks_per_tx * chunk_size_bytes (* 43_008 = 42 KiB *)
+
+(** Factory init code (43 bytes): in its constructor, copies the
+    6-byte chunk init code (at offset 0x25 of this code) into
+    memory[0..6], then loops [chunks_per_tx] times calling CREATE on
+    that memory window.  Each CREATE deploys a chunk whose runtime
+    code is [chunk_size_bytes] zero bytes.  The factory itself
+    returns empty runtime code.
+
+    Storing 42 KiB this way costs ~8.7 M gas (2 * 21_504 * 200 of
+    runtime-code storage + 2 * 32_000 of CREATE + a few thousand for
+    init-code execution and intrinsic), well below the per-tx cap of
+    [EVM_MAX_GAS_PER_TRANSACTION = 30_000_000].  Plain SSTORE allocates
+    42 KiB much more expensively: at 22_100 cold-fresh gas / 32 bytes
+    that's ~29.7 M gas — right at the per-tx ceiling (see the sibling
+    test [test_evm_sstore_42_kib] below).  This is the SSTORE2 idiom
+    (data stored as contract bytecode at ~200 gas / byte rather than
+    ~690 gas / byte).
+
+    Bytecode (43 bytes):
+      ; prologue: copy chunk init code into memory[0..6]
+      00  PUSH1 6      60 06
+      02  PUSH1 0x25   60 25
+      04  PUSH1 0      60 00
+      06  CODECOPY     39
+      07  PUSH1 2      60 02     counter = chunks_per_tx
+      ; loop:
+      09  JUMPDEST     5b
+      0a  DUP1         80         is counter zero?
+      0b  ISZERO       15
+      0c  PUSH1 0x1e   60 1e
+      0e  JUMPI        57         -> jump to end if counter == 0
+      0f  PUSH1 6      60 06      init-code size
+      11  PUSH1 0      60 00      init-code offset
+      13  PUSH1 0      60 00      value
+      15  CREATE       f0
+      16  POP          50         discard new contract address
+      17  PUSH1 1      60 01
+      19  SWAP1        90
+      1a  SUB          03         counter <- counter - 1
+      1b  PUSH1 9      60 09
+      1d  JUMP         56         -> jump back to loop
+      ; end:
+      1e  JUMPDEST     5b
+      1f  POP          50         drop final counter (= 0)
+      20  PUSH1 0      60 00
+      22  PUSH1 0      60 00
+      24  RETURN       f3         deploy empty runtime
+      ; chunk init code, copied into memory by the prologue:
+      25  PUSH2 0x5400 61 54 00
+      28  PUSH1 0      60 00
+      2a  RETURN       f3
+*)
+let storage_filler_init_code =
+  "6006602560003960025b8015601e57600660006000f050600190036009565b5060006000f36154006000f3"
+
+(** Derive the address that [deployer] will receive on its CREATE at
+    [nonce].  This is the standard
+    [keccak256(rlp([deployer, nonce]))[12:]] formula.  Only supports
+    [nonce] in [0, 127] (enough for [chunks_per_tx] = 5). *)
+let create_address ~deployer ~nonce =
+  let deployer_bytes = Hex.to_bytes (`Hex (Test_helpers.remove_0x deployer)) in
+  if Bytes.length deployer_bytes <> 20 then
+    Test.fail "create_address: deployer must be a 20-byte address" ;
+  if nonce < 0 || nonce > 127 then
+    Test.fail "create_address: nonce > 127 unsupported" ;
+  let rlp = Bytes.create 23 in
+  Bytes.set rlp 0 (Char.chr 0xd6) ;
+  (* list of payload length 22 *)
+  Bytes.set rlp 1 (Char.chr 0x94) ;
+  (* 20-byte string follows *)
+  Bytes.blit deployer_bytes 0 rlp 2 20 ;
+  Bytes.set rlp 22 (Char.chr (if nonce = 0 then 0x80 else nonce)) ;
+  let digest = Tezos_crypto.Hacl.Hash.Keccak_256.digest rlp in
+  let address = Bytes.sub_string digest 12 20 in
+  "0x" ^ Hex.show (Hex.of_string address)
+
+(** Bytecode for a "plain SSTORE allocator": its constructor writes
+    exactly [n_sstores] cold-fresh storage slots (slot i ← i+1 for
+    i = 1..[n_sstores]) and then returns empty runtime code.
+
+    For [n_sstores = 1344]:
+      total bytes stored = 1344 * 32 = 43_008 = 42 KiB
+      gas budget         = 1344 * 22_100 (SSTORE) + loop overhead
+                         ~ 29.8 M gas, fitting under the per-tx cap.
+
+    Bytecode (30 bytes):
+      00  PUSH2 <n>     61 nn nn   counter = n_sstores
+      03  JUMPDEST      5b         loop:
+      04  DUP1          80         is counter zero?
+      05  ISZERO        15
+      06  PUSH1 0x17    60 17
+      08  JUMPI         57         -> jump to end if counter == 0
+      09  DUP1          80         key = counter
+      0a  DUP1          80
+      0b  PUSH1 1       60 01
+      0d  ADD           01         value = counter + 1
+      0e  SWAP1         90         stack: [counter (key), counter+1 (val), counter (keep)]
+      0f  SSTORE        55         sstore(counter, counter+1); stack: [counter]
+      10  PUSH1 1       60 01
+      12  SWAP1         90
+      13  SUB           03         counter <- counter - 1
+      14  PUSH1 3       60 03
+      16  JUMP          56         -> loop
+      17  JUMPDEST      5b         end:
+      18  POP           50         drop final counter (= 0)
+      19  PUSH1 0       60 00
+      1b  PUSH1 0       60 00
+      1d  RETURN        f3         deploy empty runtime
+*)
+let plain_sstore_init_code n_sstores =
+  Format.sprintf
+    "61%04x5b801560175780806001019055600190036003565b5060006000f3"
+    n_sstores
+
+(** Number of cold-fresh SSTOREs needed to allocate exactly 42 KiB:
+    42 * 1024 / 32 = 1344 slots. *)
+let n_sstores_for_42_kib = 1_344
+
+(** Successfully store exactly [kib_42_bytes] = 43_008 bytes (42 KiB)
+    on the EVM runtime in a single transaction, using the SSTORE2
+    idiom (data stored as contract runtime bytecode via a factory
+    contract that CREATEs [chunks_per_tx] children of
+    [chunk_size_bytes] bytes each).
+
+    The test verifies *exactly* 42 KiB by reading back each chunk's
+    deployed code length with [eth_getCode] and summing. *)
+let test_evm_sstore2_42_kib () =
+  Setup.register_sandbox_test
+    ~title:"Storing exactly 42 KiB on the EVM runtime via SSTORE2"
+    ~tags:["evm"; "storage"; "sstore2"; "42_kib"]
+    ~with_runtimes:[]
+  @@ fun sandbox ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let tx_gas = 30_000_000 in
+  let* raw_tx =
+    Cast.craft_deploy_tx
+      ~source_private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas:tx_gas
+      ~gas_price:1_000_000_000
+      ~data:storage_filler_init_code
+      ()
+  in
+  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let*@ _ = Rpc.produce_block sandbox in
+  let*@ receipt = Rpc.get_transaction_receipt ~tx_hash sandbox in
+  match receipt with
+  | None -> Test.fail "No receipt produced for the storage-filler creation tx"
+  | Some r ->
+      Check.(
+        (r.status = true)
+          bool
+          ~error_msg:
+            "Expected the factory tx to succeed (status %R) but got %L: the \
+             SSTORE2 factory should fit in the per-tx gas budget") ;
+      let factory_address =
+        match r.contractAddress with
+        | Some addr -> addr
+        | None ->
+            Test.fail
+              "Factory deployment receipt is missing contractAddress; the \
+               CREATE evidently failed"
+      in
+      let chunk_nonces =
+        List.init chunks_per_tx (fun i -> i + 1)
+        (* contract nonces start at 1, EIP-161 *)
+      in
+      let* total_bytes =
+        Lwt_list.fold_left_s
+          (fun acc nonce ->
+            let child = create_address ~deployer:factory_address ~nonce in
+            let*@ code = Rpc.get_code ~address:child sandbox in
+            let bytes = (String.length code - 2) / 2 in
+            Check.(
+              (bytes = chunk_size_bytes)
+                int
+                ~error_msg:
+                  (Format.sprintf
+                     "Chunk %d (at %s) should have stored %%R bytes of code, \
+                      got %%L"
+                     nonce
+                     child)) ;
+            Lwt.return (acc + bytes))
+          0
+          chunk_nonces
+      in
+      Check.(
+        (total_bytes = kib_42_bytes)
+          int
+          ~error_msg:
+            "Expected exactly 42 KiB (%R bytes) of stored code across the \
+             chunks, got %L") ;
+      Log.info
+        "[SSTORE2 42 KiB] gas_used = %Ld, effective_gas_price = %Ld wei/gas, \
+         total = %Ld wei (storage: %d bytes)"
+        r.gasUsed
+        r.effectiveGasPrice
+        Int64.(mul r.gasUsed r.effectiveGasPrice)
+        total_bytes ;
+      unit
+
+(** Successfully store exactly 42 KiB on the EVM runtime via plain
+    SSTORE in a single transaction.  Each of the 1344 cold-fresh
+    SSTOREs costs 22_100 gas, so the constructor consumes ~29.8 M
+    gas — just under the per-tx cap of 30 M.  Stored as 1344 storage
+    slots of 32 bytes each in the deployed contract.
+
+    Cost-side counterpart of [test_evm_sstore2_42_kib]: same amount of
+    bytes allocated, but via the SSTORE schedule (~690 gas/byte)
+    rather than the CODEDEPOSIT schedule (~200 gas/byte). *)
+let test_evm_sstore_42_kib () =
+  Setup.register_sandbox_test
+    ~title:"Storing exactly 42 KiB on the EVM runtime via plain SSTORE"
+    ~tags:["evm"; "storage"; "sstore"; "42_kib"]
+    ~with_runtimes:[]
+  @@ fun sandbox ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let tx_gas = 30_000_000 in
+  let init_code = plain_sstore_init_code n_sstores_for_42_kib in
+  let* raw_tx =
+    Cast.craft_deploy_tx
+      ~source_private_key:sender.Eth_account.private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas:tx_gas
+      ~gas_price:1_000_000_000
+      ~data:init_code
+      ()
+  in
+  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let*@ _ = Rpc.produce_block sandbox in
+  let*@ receipt = Rpc.get_transaction_receipt ~tx_hash sandbox in
+  match receipt with
+  | None -> Test.fail "No receipt produced for the SSTORE allocator tx"
+  | Some r ->
+      Check.(
+        (r.status = true)
+          bool
+          ~error_msg:
+            "Expected the SSTORE allocator tx to succeed (status %R) but got \
+             %L: 1344 cold-fresh SSTOREs should fit just under the per-tx gas \
+             cap") ;
+      let contract_address =
+        match r.contractAddress with
+        | Some addr -> addr
+        | None ->
+            Test.fail
+              "SSTORE allocator receipt is missing contractAddress; the CREATE \
+               evidently failed"
+      in
+      (* Spot-check: slot 1 should hold value 2, and slot 1344 should
+         hold value 1345 — pins both the loop range and the SSTORE
+         direction. *)
+      let* () =
+        Lwt_list.iter_s
+          (fun (slot, expected) ->
+            let pos =
+              "0x"
+              ^ String.make (64 - String.length (Printf.sprintf "%x" slot)) '0'
+              ^ Printf.sprintf "%x" slot
+            in
+            let*@ value =
+              Rpc.get_storage_at ~address:contract_address ~pos sandbox
+            in
+            let expected_hex =
+              "0x"
+              ^ String.make
+                  (64 - String.length (Printf.sprintf "%x" expected))
+                  '0'
+              ^ Printf.sprintf "%x" expected
+            in
+            Check.(
+              (value = expected_hex)
+                string
+                ~error_msg:
+                  (Format.sprintf "storage[%d] should be %%R, got %%L" slot)) ;
+            Lwt.return_unit)
+          [(1, 2); (n_sstores_for_42_kib, n_sstores_for_42_kib + 1)]
+      in
+      Log.info
+        "[SSTORE 42 KiB] gas_used = %Ld, effective_gas_price = %Ld wei/gas, \
+         total = %Ld wei (storage: %d bytes in %d slots)"
+        r.gasUsed
+        r.effectiveGasPrice
+        Int64.(mul r.gasUsed r.effectiveGasPrice)
+        (n_sstores_for_42_kib * 32)
+        n_sstores_for_42_kib ;
+      unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -6174,4 +6478,6 @@ let () =
   test_eip1271_signature_verification [Alpha] ;
   test_eip1271_wrong_signature_rejected [Alpha] ;
   test_meta_block_rpcs ~runtime:Tezos () ;
-  test_meta_block_rpcs_without_michelson_runtime ()
+  test_meta_block_rpcs_without_michelson_runtime () ;
+  test_evm_sstore2_42_kib () ;
+  test_evm_sstore_42_kib ()
