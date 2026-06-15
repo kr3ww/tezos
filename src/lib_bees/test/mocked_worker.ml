@@ -108,3 +108,10 @@ end
 let qcheck_eq' ~expected ~actual ~eq ~pp () =
   if eq expected actual then true
   else QCheck2.Test.fail_reportf "Expected: %a@\nGot: %a" pp expected pp actual
+
+let with_hive_eio f =
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  f ()

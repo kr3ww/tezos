@@ -128,10 +128,7 @@ let tests_on_completion_callback =
   ("Run on_completion callback", [test])
 
 let () =
-  Eio_main.run @@ fun env ->
-  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
-  Eio.Switch.run @@ fun sw ->
-  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  with_hive_eio @@ fun _ ->
   Alcotest.run
     "Task worker"
     [tests_fibonacci; tests_reuse; tests_on_completion_callback; tests_sleep]
