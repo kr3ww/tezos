@@ -60,4 +60,6 @@ module Signer_implementation : Client_keys.SIGNER = struct
     Lwt_result_syntax.tzfail NoTrezorSupport
 end
 
+let list_connected _ = Lwt_result_syntax.tzfail NoTrezorSupport
+
 let commands () = []

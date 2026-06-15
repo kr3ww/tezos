@@ -177,10 +177,32 @@ let select_commands ctxt {chain; block; protocol; _} =
   let* _, commands_for_version =
     get_commands_for_version ~timeout ctxt network chain block protocol
   in
+  let hw_group =
+    {
+      Tezos_clic.name = "hardware-wallets";
+      title = "Commands for hardware wallets";
+    }
+  in
+  let list_devices_command =
+    Tezos_clic.(
+      command
+        ~group:hw_group
+        ~desc:"List all connected hardware wallet devices (Ledger and Trezor)."
+        no_options
+        (fixed ["list"; "connected"; "devices"])
+        (fun () (cctxt : Client_context.full) ->
+          let open Lwt_result_syntax in
+          let*! () = cctxt#message "=== Ledger devices ===" in
+          let* () = Tezos_signer_backends_unix.Ledger.list_connected cctxt in
+          let*! () = cctxt#message "=== Trezor devices ===" in
+          let* () = Tezos_signer_backends_unix.Trezor.list_connected cctxt in
+          return_unit))
+  in
   Lwt.return_ok
     (Client_rpc_commands.commands
     @ Tezos_signer_backends_unix.Ledger.commands ()
     @ Tezos_signer_backends_unix.Trezor.commands ()
+    @ [list_devices_command]
     @ Client_keys_commands.commands network
     @ Client_helpers_commands.commands ()
     @ Mockup_commands.commands ()

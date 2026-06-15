@@ -1183,62 +1183,62 @@ end
 let group =
   {Tezos_clic.name = "trezor"; title = "Commands for Trezor hardware wallets"}
 
+let list_connected (cctxt : Client_context.full) =
+  let open Lwt_result_syntax in
+  let*! devs = Transport.enumerate () in
+  match devs with
+  | [] ->
+      let*! () = cctxt#message "No Trezor devices found." in
+      return_unit
+  | _ ->
+      let*! () =
+        cctxt#message "Found %d Trezor device(s):" (List.length devs)
+      in
+      List.iter_es
+        (fun (dev : Hidapi_lwt.device_info) ->
+          let*! result =
+            with_trezor dev.path (fun _hid trezor_id ->
+                let*! () =
+                  cctxt#message
+                    "  %a  (model: %s, label: %s, path: %s)"
+                    Trezor_id.pp
+                    trezor_id
+                    (trezor_id.features.model |> Option.value ~default:"unknown")
+                    (trezor_id.features.label |> Option.value ~default:"(none)")
+                    dev.path
+                in
+                let*! () =
+                  cctxt#message "    To use a key on this device, try:"
+                in
+                let*! () =
+                  cctxt#message
+                    "      octez-client import secret key my_trezor_key \
+                     \"trezor://%a/ed25519/0h\""
+                    Trezor_id.pp
+                    trezor_id
+                in
+                return_some ())
+          in
+          match result with
+          | Ok _ -> return_unit
+          | Error err ->
+              let*! () =
+                cctxt#warning
+                  "Could not read device at %s: %a"
+                  dev.path
+                  pp_print_trace
+                  err
+              in
+              return_unit)
+        devs
+
 let commands () =
   let open Tezos_clic in
-  let open Lwt_result_syntax in
   [
     command
       ~group
       ~desc:"List connected Trezor devices."
       no_options
       (fixed ["list"; "connected"; "trezors"])
-      (fun () (cctxt : Client_context.full) ->
-        let*! devs = Transport.enumerate () in
-        match devs with
-        | [] ->
-            let*! () = cctxt#message "No Trezor devices found." in
-            return_unit
-        | _ ->
-            let*! () =
-              cctxt#message "Found %d Trezor device(s):" (List.length devs)
-            in
-            List.iter_es
-              (fun (dev : Hidapi_lwt.device_info) ->
-                let*! result =
-                  with_trezor dev.path (fun _hid trezor_id ->
-                      let*! () =
-                        cctxt#message
-                          "  %a  (model: %s, label: %s, path: %s)"
-                          Trezor_id.pp
-                          trezor_id
-                          (trezor_id.features.model
-                          |> Option.value ~default:"unknown")
-                          (trezor_id.features.label
-                          |> Option.value ~default:"(none)")
-                          dev.path
-                      in
-                      let*! () =
-                        cctxt#message "    To use a key on this device, try:"
-                      in
-                      let*! () =
-                        cctxt#message
-                          "      octez-client import secret key my_trezor_key \
-                           \"trezor://%a/ed25519/0h\""
-                          Trezor_id.pp
-                          trezor_id
-                      in
-                      return_some ())
-                in
-                match result with
-                | Ok _ -> return_unit
-                | Error err ->
-                    let*! () =
-                      cctxt#warning
-                        "Could not read device at %s: %a"
-                        dev.path
-                        pp_print_trace
-                        err
-                    in
-                    return_unit)
-              devs);
+      (fun () cctxt -> list_connected cctxt);
   ]

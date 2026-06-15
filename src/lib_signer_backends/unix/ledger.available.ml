@@ -893,6 +893,74 @@ let pp_ledger_chain_id fmt s =
   | "\x00\x00\x00\x00" -> Format.fprintf fmt "'Unspecified'"
   | other -> Format.fprintf fmt "%a" Chain_id.pp (Chain_id.of_string_exn other)
 
+let list_connected (cctxt : Client_context.full) =
+  let open Lwt_result_syntax in
+  let* _ =
+    use_ledger (fun _hidapi (version, git_commit) ~device_path ledger_id ->
+        let open Hidapi in
+        let*! () =
+          cctxt#message
+            "%t"
+            Format.(
+              fun ppf ->
+                let intro =
+                  match device_path with
+                  | Proxy_path _ ->
+                      asprintf
+                        "Found a %a (git-description: %S) application running \
+                         on proxy server."
+                        Ledgerwallet_tezos.Version.pp
+                        version
+                        git_commit
+                  | Hidapi_path device_info ->
+                      asprintf
+                        "Found a %a (git-description: %S) application running \
+                         on %s %s at [%s]."
+                        Ledgerwallet_tezos.Version.pp
+                        version
+                        git_commit
+                        (device_info.manufacturer_string
+                        |> Option.value ~default:"NO-MANUFACTURER")
+                        (device_info.product_string
+                        |> Option.value ~default:"NO-PRODUCT")
+                        device_info.path
+                in
+                pp_open_vbox ppf 0 ;
+                fprintf ppf "## Ledger `%a`@," Ledger_id.pp ledger_id ;
+                pp_open_hovbox ppf 0 ;
+                pp_print_text ppf intro ;
+                pp_close_box ppf () ;
+                pp_print_cut ppf () ;
+                pp_print_cut ppf () ;
+                pp_open_hovbox ppf 0 ;
+                pp_print_text
+                  ppf
+                  "To use keys at BIP32 path m/44'/1729'/0'/0' (default Tezos \
+                   key path), use one of:" ;
+                pp_close_box ppf () ;
+                pp_print_cut ppf () ;
+                List.iter
+                  (fun curve ->
+                    fprintf
+                      ppf
+                      "  octez-client import secret key ledger_%s \
+                       \"ledger://%a/%a/0h/0h\""
+                      (Sys.getenv_opt "USER" |> Option.value ~default:"user")
+                      Ledger_id.pp
+                      ledger_id
+                      Ledgerwallet_tezos.pp_curve
+                      curve ;
+                    pp_print_cut ppf ())
+                  (List.filter
+                     (is_derivation_scheme_supported version)
+                     [Ed25519; Secp256k1; Secp256r1; Bip32_ed25519]) ;
+                pp_close_box ppf () ;
+                pp_print_newline ppf ())
+        in
+        return_none)
+  in
+  return_unit
+
 (** Commands for both ledger applications. *)
 let generic_commands group =
   let open Lwt_result_syntax in
@@ -903,74 +971,7 @@ let generic_commands group =
         ~desc:"List supported Ledger Nano devices connected."
         no_options
         (fixed ["list"; "connected"; "ledgers"])
-        (fun () (cctxt : Client_context.full) ->
-          let* _ =
-            use_ledger
-              (fun _hidapi (version, git_commit) ~device_path ledger_id ->
-                let open Hidapi in
-                let*! () =
-                  cctxt#message
-                    "%t"
-                    Format.(
-                      fun ppf ->
-                        let intro =
-                          match device_path with
-                          | Proxy_path _ ->
-                              asprintf
-                                "Found a %a (git-description: %S) application \
-                                 running on proxy server."
-                                Ledgerwallet_tezos.Version.pp
-                                version
-                                git_commit
-                          | Hidapi_path device_info ->
-                              asprintf
-                                "Found a %a (git-description: %S) application \
-                                 running on %s %s at [%s]."
-                                Ledgerwallet_tezos.Version.pp
-                                version
-                                git_commit
-                                (device_info.manufacturer_string
-                                |> Option.value ~default:"NO-MANUFACTURER")
-                                (device_info.product_string
-                                |> Option.value ~default:"NO-PRODUCT")
-                                device_info.path
-                        in
-                        pp_open_vbox ppf 0 ;
-                        fprintf ppf "## Ledger `%a`@," Ledger_id.pp ledger_id ;
-                        pp_open_hovbox ppf 0 ;
-                        pp_print_text ppf intro ;
-                        pp_close_box ppf () ;
-                        pp_print_cut ppf () ;
-                        pp_print_cut ppf () ;
-                        pp_open_hovbox ppf 0 ;
-                        pp_print_text
-                          ppf
-                          "To use keys at BIP32 path m/44'/1729'/0'/0' \
-                           (default Tezos key path), use one of:" ;
-                        pp_close_box ppf () ;
-                        pp_print_cut ppf () ;
-                        List.iter
-                          (fun curve ->
-                            fprintf
-                              ppf
-                              "  octez-client import secret key ledger_%s \
-                               \"ledger://%a/%a/0h/0h\""
-                              (Sys.getenv_opt "USER"
-                              |> Option.value ~default:"user")
-                              Ledger_id.pp
-                              ledger_id
-                              Ledgerwallet_tezos.pp_curve
-                              curve ;
-                            pp_print_cut ppf ())
-                          (List.filter
-                             (is_derivation_scheme_supported version)
-                             [Ed25519; Secp256k1; Secp256r1; Bip32_ed25519]) ;
-                        pp_close_box ppf () ;
-                        pp_print_newline ppf ())
-                in
-                return_none)
-          in
-          return_unit);
+        (fun () cctxt -> list_connected cctxt);
       Tezos_clic.command
         ~group
         ~desc:"Display version/public-key/address information for a Ledger URI"

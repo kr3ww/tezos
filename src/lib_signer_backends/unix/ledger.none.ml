@@ -72,4 +72,6 @@ module Signer_implementation : Client_keys.SIGNER = struct
   let supports_deterministic_nonces _ = Lwt_result_syntax.return_false
 end
 
+let list_connected _ = Lwt_result_syntax.tzfail NoLedgerSupport
+
 let commands () = []

@@ -143,8 +143,25 @@ let commands base_dir require_auth : Client_context.full Tezos_clic.command list
     =
   let open Tezos_clic in
   let open Lwt_result_syntax in
+  let hw_group =
+    {name = "hardware-wallets"; title = "Commands for hardware wallets"}
+  in
+  let list_devices_command =
+    command
+      ~group:hw_group
+      ~desc:"List all connected hardware wallet devices (Ledger and Trezor)."
+      no_options
+      (fixed ["list"; "connected"; "devices"])
+      (fun () (cctxt : Client_context.full) ->
+        let*! () = cctxt#message "=== Ledger devices ===" in
+        let* () = Tezos_signer_backends_unix.Ledger.list_connected cctxt in
+        let*! () = cctxt#message "=== Trezor devices ===" in
+        let* () = Tezos_signer_backends_unix.Trezor.list_connected cctxt in
+        return_unit)
+  in
   Tezos_signer_backends_unix.Ledger.commands ()
   @ Tezos_signer_backends_unix.Trezor.commands ()
+  @ [list_devices_command]
   @ Client_keys_commands.commands None
   @ [
       command
