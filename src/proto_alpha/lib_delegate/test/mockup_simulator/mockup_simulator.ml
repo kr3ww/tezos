@@ -1293,7 +1293,9 @@ let make_baking_delegate
     Baking_state_types.Key.t =
   Baking_state_types.Key.make
     ~alias:secret.name
-    ~public_key_hash:account.public_key_hash
+    ~public_key_hash:
+      (* FIXME-PA *)
+      (Protocol.Implicit_account_repr.Forbidden.to_pkh account.public_key_hash)
     ~public_key:(account.public_key |> WithExceptions.Option.get ~loc:__LOC__)
     ~secret_key_uri:secret.sk_uri
 
@@ -1469,7 +1471,7 @@ let op_is_signed_by ~public_key (op_hash : Operation_hash.t)
             "did not find a signature for op %a@."
             Operation_hash.pp
             op_hash
-      | Some signature ->
+      | Some (Signature_alone signature) ->
           let unsigned_operation_bytes =
             Data_encoding.Binary.to_bytes_exn
               Protocol.Alpha_context.Operation.unsigned_encoding
@@ -1480,7 +1482,9 @@ let op_is_signed_by ~public_key (op_hash : Operation_hash.t)
                ~watermark
                public_key
                signature
-               unsigned_operation_bytes))
+               unsigned_operation_bytes)
+      | Some (For_auth _) -> (*TODO-PA*) assert false
+      | Some (Passkey _) -> (*TODO-PA*) assert false)
 
 let op_is_preattestation ?level ?round (op_hash : Operation_hash.t)
     (op : Alpha_context.packed_operation) =

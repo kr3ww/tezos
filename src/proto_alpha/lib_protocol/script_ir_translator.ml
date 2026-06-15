@@ -1308,7 +1308,7 @@ let find_entrypoint (type full fullc error_context error_trace)
             in
             Ex_ty_cstr
               {ty; construct = (fun e -> R (construct e)); original_type_expr})
-    | _, {nested = Entrypoints_None; _} -> Gas_monad.of_result (Error ())
+    | _, _ -> Gas_monad.of_result (Error ())
   in
   let {root; original_type_expr} = entrypoints in
   Gas_monad.bind_recover (find_entrypoint full root entrypoint) @@ function
@@ -1594,12 +1594,15 @@ let parse_key ctxt : Script.node -> (public_key * context) tzresult =
       tzfail
       @@ Invalid_kind (location expr, [String_kind; Bytes_kind], kind expr)
 
-let parse_key_hash ctxt : Script.node -> (public_key_hash * context) tzresult =
+let parse_key_hash ctxt :
+    Script.node -> (Signature.Public_key_hash.t * context) tzresult =
   let open Result_syntax in
   function
   | Bytes (loc, bytes) as expr -> (
       (* As unparsed with [Optimized]. *)
       let* ctxt = Gas.consume ctxt Typecheck_costs.key_hash_optimized in
+      (* FIXME-PA: this is where bytes are parsed into an address. If we want
+         to handle tzx in Michelson, this must be updated carefully. *)
       match
         Data_encoding.Binary.of_bytes_opt
           Signature.Public_key_hash.encoding
@@ -1679,8 +1682,9 @@ let parse_address ctxt : Script.node -> (address * context) tzresult =
     match destination with
     | Destination.Zk_rollup _ when not (Constants.zk_rollup_enable ctxt) ->
         tzfail @@ Zk_rollup_disabled loc
-    | Destination.Contract (Implicit (Signature.Mldsa44 _))
-      when not (Constants.tz5_account_enable ctxt) ->
+    | Destination.Contract (Implicit pkh)
+      when Implicit_account_repr.is_tz5 pkh
+           && not (Constants.tz5_account_enable ctxt) ->
         tzfail @@ Tz5_account_disabled loc
     | _ -> Ok ({destination; entrypoint}, ctxt)
   in
@@ -4504,6 +4508,14 @@ and parse_instr : type a s.
       let instr = {apply = (fun k -> ICheck_signature (loc, k))} in
       let stack = Item_t (bool_t, rest) in
       typed ctxt loc instr stack
+  | ( Prim (loc, I_CHECK_PASSKEY, [], annot),
+      Item_t
+        (Key_t, Item_t (Signature_t, Item_t (Bytes_t, Item_t (Bytes_t, rest))))
+    ) ->
+      let*? () = check_var_annot loc annot in
+      let instr = {apply = (fun k -> ICheck_passkey (loc, k))} in
+      let stack = Item_t (bool_t, rest) in
+      typed ctxt loc instr stack
   | Prim (loc, I_BLAKE2B, [], annot), (Item_t (Bytes_t, _) as stack) ->
       let*? () = check_var_annot loc annot in
       let instr = {apply = (fun k -> IBlake2b (loc, k))} in
@@ -4700,12 +4712,12 @@ and parse_instr : type a s.
            | I_LSR | I_COMPARE | I_EQ | I_NEQ | I_LT | I_GT | I_LE | I_GE
            | I_TRANSFER_TOKENS | I_SET_DELEGATE | I_NOW | I_MIN_BLOCK_TIME
            | I_IMPLICIT_ACCOUNT | I_AMOUNT | I_BALANCE | I_LEVEL
-           | I_CHECK_SIGNATURE | I_HASH_KEY | I_SOURCE | I_SENDER | I_BLAKE2B
-           | I_SHA256 | I_SHA512 | I_ADDRESS | I_RENAME | I_PACK | I_ISNAT
-           | I_INT | I_SELF | I_CHAIN_ID | I_NEVER | I_VOTING_POWER
-           | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3 | I_PAIRING_CHECK
-           | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET | I_JOIN_TICKETS
-           | I_OPEN_CHEST ) as name),
+           | I_CHECK_SIGNATURE | I_CHECK_PASSKEY | I_HASH_KEY | I_SOURCE
+           | I_SENDER | I_BLAKE2B | I_SHA256 | I_SHA512 | I_ADDRESS | I_RENAME
+           | I_PACK | I_ISNAT | I_INT | I_SELF | I_CHAIN_ID | I_NEVER
+           | I_VOTING_POWER | I_TOTAL_VOTING_POWER | I_KECCAK | I_SHA3
+           | I_PAIRING_CHECK | I_TICKET | I_READ_TICKET | I_SPLIT_TICKET
+           | I_JOIN_TICKETS | I_OPEN_CHEST ) as name),
           (_ :: _ as l),
           _ ),
       _ ) ->
@@ -4780,9 +4792,9 @@ and parse_instr : type a s.
   | ( Prim
         ( loc,
           (( I_SWAP | I_PAIR | I_CONS | I_GET | I_MEM | I_EXEC
-           | I_CHECK_SIGNATURE | I_ADD | I_SUB | I_SUB_MUTEZ | I_MUL | I_EDIV
-           | I_AND | I_OR | I_XOR | I_LSL | I_LSR | I_COMPARE | I_PAIRING_CHECK
-           | I_TICKET | I_SPLIT_TICKET ) as name),
+           | I_CHECK_SIGNATURE | I_CHECK_PASSKEY | I_ADD | I_SUB | I_SUB_MUTEZ
+           | I_MUL | I_EDIV | I_AND | I_OR | I_XOR | I_LSL | I_LSR | I_COMPARE
+           | I_PAIRING_CHECK | I_TICKET | I_SPLIT_TICKET ) as name),
           _,
           _ ),
       stack ) ->
@@ -4805,6 +4817,7 @@ and parse_instr : type a s.
              I_CAR;
              I_CDR;
              I_CHECK_SIGNATURE;
+             I_CHECK_PASSKEY;
              I_COMPARE;
              I_CONCAT;
              I_CONS;
@@ -4895,7 +4908,9 @@ and parse_originated_contract_parameter_type :
     (context * ex_parameter_ty_and_entrypoints option) tzresult Lwt.t =
  fun ~stack_depth ctxt contract_hash ->
   let open Lwt_result_syntax in
-  let* ctxt, code = Contract.get_script_code ctxt contract_hash in
+  let* ctxt, code =
+    Contract.get_script_code ctxt (Contract.Originated contract_hash)
+  in
   match code with
   | None -> return (ctxt, None)
   | Some (Script_code code) ->

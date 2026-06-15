@@ -314,8 +314,9 @@ module Cost_of = struct
       | Bls _ -> Bls
       | Mldsa44 _ -> Mldsa44
 
-    let algo_of_public_key_hash (pkh : Signature.public_key_hash) =
-      match pkh with
+    let algo_of_public_key_hash (pkh : Implicit_account_repr.t) =
+      (* FIXME-PA: probably irrelevant for tzx, would need a new cost function *)
+      match Implicit_account_repr.Forbidden.to_pkh pkh with
       | Ed25519 _ -> Ed25519
       | Secp256k1 _ -> Secp256k1
       | P256 _ -> P256
@@ -332,6 +333,14 @@ module Cost_of = struct
 
     let check_signature pkey b =
       check_signature_on_algo (algo_of_public_key pkey) (Bytes.length b)
+
+    (* HAND-WRITTEN: pre-benchmark placeholder gas cost for [CHECK_PASSKEY].
+       Sized at ~20% above one P-256 verify (~1M atomic steps) plus two
+       SHA-256s of the message components. Pre-amendment landing must
+       replace this with a [snoop]-generated [cost_N_ICheck_passkey]. *)
+    let check_passkey ~auth_data_size ~client_data_size =
+      ignore (auth_data_size, client_data_size) ;
+      atomic_step_cost (Saturation_repr.safe_int 2_000_000)
 
     let blake2b b = atomic_step_cost (cost_N_IBlake2b (Bytes.length b))
 

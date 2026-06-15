@@ -1045,6 +1045,7 @@ The instructions which accept at most one variable annotation are:
    BALANCE
    HASH_KEY
    CHECK_SIGNATURE
+   CHECK_PASSKEY
    BLAKE2B
    SOURCE
    SENDER
@@ -1918,6 +1919,7 @@ Full grammar
       | AMOUNT
       | BALANCE
       | CHECK_SIGNATURE
+      | CHECK_PASSKEY
       | BLAKE2B
       | KECCAK
       | SHA3

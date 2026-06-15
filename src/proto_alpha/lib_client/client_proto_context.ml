@@ -154,8 +154,7 @@ let is_delegate (cctxt : #full) ?chain ?block pkh =
       (Contract.Implicit pkh)
   in
   match delegate_opt with
-  | Some address when Signature.Public_key_hash.(equal address pkh) ->
-      return true
+  | Some address when Implicit_account_repr.(address = pkh) -> return true
   | _ -> return false
 
 let parse_expression arg =
@@ -183,9 +182,10 @@ let build_transaction_operation ~amount ~parameters
 
 let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default)
-    ~parameters ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter
-    ~fee_parameter ?replace_by_fees () =
+    ~source ?key_name ?passkey_alias ?passkey_helper ?passkey_credential_id
+    ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default) ~parameters
+    ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
+    ?replace_by_fees () =
   let open Lwt_result_syntax in
   let contents =
     build_transaction_operation
@@ -217,6 +217,10 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ~storage_limit:(Limit.of_option storage_limit)
       ?counter
       ?replace_by_fees
+      ?key_name
+      ?passkey_alias
+      ?passkey_helper
+      ?passkey_credential_id
       ~src_pk
       ~src_sk
       ~fee_parameter
@@ -229,9 +233,9 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 
 let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
-    ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
-    ?replace_by_fees () =
+    ~source ?key_name ?passkey_alias ?passkey_helper ?passkey_credential_id
+    ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee ?gas_limit
+    ?safety_guard ?storage_limit ?counter ~fee_parameter ?replace_by_fees () =
   let open Lwt_result_syntax in
   let* parameters = parse_arg_transfer arg in
   transfer_with_script
@@ -246,6 +250,10 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?branch
     ?successor_level
     ~source
+    ?key_name
+    ?passkey_alias
+    ?passkey_helper
+    ?passkey_credential_id
     ~src_pk
     ~src_sk
     ~destination
@@ -271,7 +279,7 @@ let build_reveal_operation cctxt ?fee ?gas_limit ?storage_limit ~src_sk
         return_some proof
     | _ -> return_none
   in
-  let operation = Reveal {public_key; proof} in
+  let operation = Reveal (Old_reveal {public_key; proof}) in
   Injection.prepare_manager_operation
     ~fee:(Limit.of_option fee)
     ~gas_limit:(Limit.of_option gas_limit)
@@ -375,7 +383,12 @@ let list_contract_labels cctxt ~chain ~block =
         let* nm =
           match (h : Contract.t) with
           | Implicit m -> (
-              let* nm_opt = Public_key_hash.rev_find cctxt m in
+              (* FIXME-PA *)
+              let* nm_opt =
+                Public_key_hash.rev_find
+                  cctxt
+                  (Implicit_account_repr.Forbidden.to_pkh m)
+              in
               match nm_opt with
               | None -> return ""
               | Some nm -> (
@@ -443,7 +456,10 @@ let register_as_delegate cctxt ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?fee ~manager_sk ~fee_parameter ?consensus_keys
     ?companion_keys ?amount src_pk =
   let open Lwt_result_syntax in
-  let source = Signature.Public_key.hash src_pk in
+  (* FIXME-PA *)
+  let source =
+    Implicit_account_repr.Forbidden.of_pkh (Signature.Public_key.hash src_pk)
+  in
   let delegate_op =
     let op = build_delegate_operation ?fee (Some source) in
     Annotated_manager_operation.Annotated_manager_operation op
@@ -522,7 +538,10 @@ let update_consensus_or_companion_key ~kind cctxt ~chain ~block ?confirmations
     ?dry_run ?verbose_signing ?simulation ?fee ?pop_material ~public_key
     ~manager_sk ~fee_parameter src_pk =
   let open Lwt_result_syntax in
-  let source = Signature.Public_key.hash src_pk in
+  (* FIXME-PA *)
+  let source =
+    Implicit_account_repr.Forbidden.of_pkh (Signature.Public_key.hash src_pk)
+  in
   let* operation =
     build_update_consensus_key cctxt ?fee ?pop_material ~kind public_key
   in
@@ -557,8 +576,7 @@ let update_companion_key cctxt =
   update_consensus_or_companion_key ~kind:Companion cctxt
 
 let drain_delegate cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing
-    ?simulation ~consensus_sk ~consensus_pkh ?(destination = consensus_pkh)
-    ~delegate () =
+    ?simulation ~consensus_sk ~consensus_pkh ~destination ~delegate () =
   let open Lwt_result_syntax in
   let operation =
     Single
@@ -579,6 +597,118 @@ let drain_delegate cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing
   match Apply_results.pack_contents_list op result with
   | Apply_results.Single_and_result ((Drain_delegate _ as op), result) ->
       return (oph, op, result)
+
+(* SA-v2: resolve the signing pk/sk the command layer must supply for
+   an implicit source. A pkh-backed account signs with its own wallet
+   entry (as before; a [--key-name] alias is re-resolved by
+   [Injection]). A tzx account has no wallet entry: its signer is the
+   keyring entry named [key_name] (default: the reserved [default]
+   one), resolved from the on-chain keyring and looked up in the
+   wallet by the pk's hash — mirroring [Injection]'s own resolution. *)
+let source_signing_key cctxt ~chain ~block ?key_name source =
+  let open Lwt_result_syntax in
+  if Implicit_account_repr.is_tzx source then
+    let entry_name = Option.value key_name ~default:"default" in
+    let* keys_opt =
+      Plugin.Alpha_services.Contract.authenticator_keys
+        cctxt
+        (chain, block)
+        source
+    in
+    match keys_opt with
+    | None ->
+        failwith
+          "tzx account %s has no authenticator keyring on chain; commit it \
+           first with [init tzx account]"
+          (Implicit_account_repr.to_b58check source)
+    | Some keys -> (
+        match List.assoc_opt ~equal:String.equal entry_name keys with
+        | None ->
+            failwith
+              "no key named %S in the keyring of %s"
+              entry_name
+              (Implicit_account_repr.to_b58check source)
+        | Some pk ->
+            let* _pkh, pk, sk =
+              Client_keys.get_key cctxt (Signature.Public_key.hash pk)
+            in
+            return (pk, sk))
+  else
+    (* FIXME-PA: wallet lookups speak pkh. *)
+    let* _pkh, pk, sk =
+      Client_keys.get_key cctxt (Implicit_account_repr.Forbidden.to_pkh source)
+    in
+    return (pk, sk)
+
+(* SA-v2: commit a counterfactual (tzx) account. [keys] and [salt]
+   determine the address ([Tzx_account.derive]); the operation's source
+   is that address and its signature is resolved by [Injection] from
+   the committed keyring itself (the [signing_key] entry; the reserved
+   [default] one signs with the legacy envelope). The account must be
+   pre-funded: fees come from its own balance. *)
+let init_tzx_account cctxt ~chain ~block ?confirmations ?dry_run
+    ?verbose_signing ?simulation ?fee ?(signing_key = "default") ~keys ~salt
+    ~fee_parameter () =
+  let open Lwt_result_syntax in
+  let source = Tzx_account.derive ~keys ~salt in
+  let operation =
+    Init_account
+      {
+        code_ref = Tzx_account.code_ref;
+        initial_storage =
+          Alpha_context.Script.lazy_expr
+            (Tzx_account.initial_storage_expr ~keys);
+        salt;
+      }
+  in
+  let operation =
+    Injection.prepare_manager_operation
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      operation
+  in
+  let operation = Annotated_manager_operation.Single_manager operation in
+  let key_name =
+    if String.equal signing_key "default" then None else Some signing_key
+  in
+  (* [src_pk]/[src_sk] are resolved by [Injection] from the keyring; the
+     parameters are ignored there but required by its interface — pass
+     the signing entry's pk and a dummy sk URI shape via the wallet
+     lookup it performs anyway. *)
+  let* signing_pk =
+    match List.assoc_opt ~equal:String.equal signing_key keys with
+    | Some pk -> return pk
+    | None ->
+        failwith
+          "the signing key %S is not part of the committed keyring"
+          signing_key
+  in
+  let* _pkh, src_pk, src_sk =
+    Client_keys.get_key cctxt (Signature.Public_key.hash signing_pk)
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?simulation
+      ~source
+      ?key_name
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      operation
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (source, (oph, op, result))
 
 let set_deposits_limit cctxt ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?fee contract ~src_pk ~manager_sk
@@ -900,7 +1030,9 @@ let inject_activate_operation cctxt ~chain ~block ?confirmations ?dry_run alias
           Alpha_services.Contract.balance
             cctxt
             (chain, block)
-            (Contract.Implicit (Ed25519 pkh))
+            (* FIXME-PA *)
+            (Contract.Implicit
+               (Protocol.Implicit_account_repr.Forbidden.of_pkh (Ed25519 pkh)))
         in
         let*! () =
           cctxt#message

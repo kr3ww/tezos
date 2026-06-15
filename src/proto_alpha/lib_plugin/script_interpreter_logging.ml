@@ -1254,6 +1254,16 @@ module Stack_utils = struct
                  continuation = k;
                  reconstruct = (fun k -> ICheck_signature (loc, k));
                }
+      | ( ICheck_passkey (loc, k),
+          Item_t (_, Item_t (_, Item_t (_, Item_t (_, s)))) ) ->
+          let s = Item_t (bool_t, s) in
+          return
+          @@ Ex_split_kinstr
+               {
+                 cont_init_stack = s;
+                 continuation = k;
+                 reconstruct = (fun k -> ICheck_passkey (loc, k));
+               }
       | IHash_key (loc, k), Item_t (_, s) ->
           let s = Item_t (key_hash_t, s) in
           return

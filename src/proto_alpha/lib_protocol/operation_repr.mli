@@ -157,6 +157,8 @@ module Kind : sig
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type init_account = Init_account_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -181,6 +183,7 @@ module Kind : sig
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Init_account_manager_kind : init_account manager
 end
 
 type 'a consensus_operation_type =
@@ -242,6 +245,30 @@ val pp_public_key_kind : Format.formatter -> public_key_kind -> unit
 
 val consensus_to_public_key_kind : consensus_key_kind -> public_key_kind
 
+type reveal =
+  (* [Old_reveal {public_key; proof}] for the revelation of a public
+     key [public_key]. To prevent rogue key attacks, a proof of
+     possession [proof] must be provided if and only if the new key is
+     a BLS key. The [proof] is a signature over the public key itself
+     (cf. the IETF BLS Signature V4 standard
+     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3 *)
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+
+type op_signature =
+  | Signature_alone of Signature.t
+  | For_auth of string
+  | Passkey of bytes
+      (** Opaque WebAuthn / FIDO2 envelope. Schema: [0x03 || ad_len(2 BE)
+          || ad || cd_len(2 BE) || cd || sig(64)]. The protocol does
+          not parse the envelope; it is handed to the authenticator
+          KT1's view via {!Authenticator_contract.envelope_of_sig_case}. *)
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 val raw_encoding : raw Data_encoding.t
@@ -257,7 +284,7 @@ type 'kind operation = {
     the contents of the operation itself. *)
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : Signature.t option;
+  signature : op_signature option;
 }
 
 (** A [contents_list] is a list of contents, the GADT guarantees two
@@ -350,14 +377,14 @@ and _ contents =
       -> Kind.activate_account contents
   (* Proposals: A candidate protocol can be proposed for voting. *)
   | Proposals : {
-      source : Signature.Public_key_hash.t;
+      source : Implicit_account_repr.t;
       period : int32;
       proposals : Protocol_hash.t list;
     }
       -> Kind.proposals contents
   (* Ballot: The validators of the chain will then vote on proposals. *)
   | Ballot : {
-      source : Signature.Public_key_hash.t;
+      source : Implicit_account_repr.t;
       period : int32;
       proposal : Protocol_hash.t;
       ballot : Vote_repr.ballot;
@@ -368,8 +395,8 @@ and _ contents =
      when [consensus_key] is the active consensus key of [delegate].. *)
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
-      delegate : Signature.Public_key_hash.t;
-      destination : Signature.Public_key_hash.t;
+      delegate : Implicit_account_repr.t;
+      destination : Implicit_account_repr.t;
     }
       -> Kind.drain_delegate contents
   (* Failing_noop: An operation never considered by the state machine
@@ -381,7 +408,7 @@ and _ contents =
      interactions between contracts (whether implicit or
      smart). *)
   | Manager_operation : {
-      source : Signature.Public_key_hash.t;
+      source : Implicit_account_repr.t;
       fee : Tez_repr.t;
       counter : Manager_counter_repr.t;
       operation : 'kind manager_operation;
@@ -393,19 +420,23 @@ and _ contents =
 (** A [manager_operation] describes management and interactions
     between contracts (whether implicit or smart). *)
 and _ manager_operation =
-  (* [Reveal {public_key; proof}] for the revelation of a public key
-     [public_key], a one-time prerequisite to any signed operation, in
-     order to be able to check the sender’s signature. To prevent
-     rogue key attacks, a proof of possession [proof] must be provided
-     if and only if the new key is a BLS key. The [proof] is a
-     signature over the public key itself (cf. the IETF BLS Signature
-     V4 standard
-     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3 *)
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
+  (* Revelation of either public key or authenticator, a one-time
+     prerequisite to any signed operation, in order to be able to
+     check the sender’s signature. See {!type-reveal}. *)
+  | Reveal : reveal -> Kind.reveal manager_operation
+  (* [Init_account] commits a counterfactual (tzx) account directly
+     under an authenticator (SA-v2): the operation's source is the tzx
+     address being committed, derived as
+     [tzx = Blake2b-20(code_ref ‖ initial_storage_bytes ‖ salt)], and
+     the operation installs [code_ref]'s template with
+     [initial_storage] at that address. Nothing is "revealed" in the
+     v1 sense; the account is brought into being by this operation. *)
+  | Init_account : {
+      code_ref : Script_expr_hash.t;
+      initial_storage : Script_repr.lazy_expr;
+      salt : bytes;
     }
-      -> Kind.reveal manager_operation
+      -> Kind.init_account manager_operation
   (* [Transaction] of some amount to some destination contract. It can
      also be used to execute/call smart-contracts. *)
   | Transaction : {
@@ -418,7 +449,7 @@ and _ manager_operation =
   (* [Origination] of a contract using a smart-contract [script] and
      initially credited with the amount [credit]. *)
   | Origination : {
-      delegate : Signature.Public_key_hash.t option;
+      delegate : Implicit_account_repr.t option;
       script : Script_repr.t;
       credit : Tez_repr.t;
     }
@@ -427,7 +458,7 @@ and _ manager_operation =
      key hash). When this value is None, delegation is reverted as it
      is set to nobody. *)
   | Delegation :
-      Signature.Public_key_hash.t option
+      Implicit_account_repr.t option
       -> Kind.delegation manager_operation
   (* [Register_global_constant] allows registration and substitution
      of a global constant available from any contract and registered in
@@ -543,7 +574,7 @@ and _ manager_operation =
       -> Kind.sc_rollup_execute_outbox_message manager_operation
   | Sc_rollup_recover_bond : {
       sc_rollup : Sc_rollup_repr.t;
-      staker : Signature.Public_key_hash.t;
+      staker : Implicit_account_repr.t;
     }
       -> Kind.sc_rollup_recover_bond manager_operation
   | Zk_rollup_origination : {
@@ -737,6 +768,13 @@ val check_signature :
   _ operation ->
   unit tzresult
 
+(** Checks the signature of a manager operation. *)
+val check_manager_op_signature :
+  Signature.Public_key.t ->
+  'kind Kind.manager operation ->
+  Signature.t ->
+  unit tzresult
+
 (* Serializes the operation using the provided encoding. *)
 val serialize_unsigned_operation :
   (Operation.shell_header * packed_contents_list) Data_encoding.t ->
@@ -790,7 +828,9 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
-  val reveal_case : Kind.reveal Kind.manager case
+  val old_reveal_case : Kind.reveal Kind.manager case
+
+  val init_account_case : Kind.init_account Kind.manager case
 
   val transaction_case : Kind.transaction Kind.manager case
 
@@ -851,7 +891,9 @@ module Encoding : sig
         }
           -> 'kind case
 
-    val reveal_case : Kind.reveal case
+    val old_reveal_case : Kind.reveal case
+
+    val init_account_case : Kind.init_account case
 
     val transaction_case : Kind.transaction case
 

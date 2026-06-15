@@ -9887,6 +9887,21 @@ end
 (** Tezos - P256 cryptography *)
 
 include S.SIGNATURE with type watermark := bytes
+
+(** [verify_passkey ~pk ~authenticator_data ~client_data_json ~signature]
+    verifies an ECDSA-P256 signature produced by a WebAuthn / FIDO2
+    passkey over [authenticator_data || SHA-256(client_data_json)].
+
+    Unlike {!check}, this entry point does NOT apply a Blake2b wrapper
+    to the message — it uses SHA-256 throughout, as mandated by
+    W3C WebAuthn §6.3.3 for the "ES256" (COSE algorithm -7) signing
+    scheme. *)
+val verify_passkey :
+  pk:Public_key.t ->
+  authenticator_data:bytes ->
+  client_data_json:bytes ->
+  signature:t ->
+  bool
 end
 # 96 "v17.in.ml"
 
@@ -10214,6 +10229,96 @@ end
 # 112 "v17.in.ml"
 
 
+  module Account_hash : sig
+# 1 "v17/account_hash.mli"
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2026 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+type t
+
+include Compare.S with type t := t
+
+val to_b58check : t -> string
+
+val of_b58check : string -> t tzresult
+
+val of_b58check_opt : string -> t option
+
+val of_b58data : Base58.data -> t option
+
+val pp : Format.formatter -> t -> unit
+
+val pp_short : Format.formatter -> t -> unit
+
+(** {2 Serializers} *)
+
+val encoding : t Data_encoding.t
+
+(** A value [zero] for type {!t}. *)
+val zero : t
+
+val is_tz5 : t -> bool
+
+(** [is_tzx h] is [true] iff [h] identifies a tzx (counterfactual)
+    account rather than a tz1..tz5 (public-key-hash-backed) one. *)
+val is_tzx : t -> bool
+
+(** [to_pkh_opt h] is the underlying public key hash for tz1..tz5
+    accounts and [None] for tzx accounts. The blessed class dispatcher
+    for code paths that genuinely behave differently on the two classes
+    (e.g. Michelson's [IS_IMPLICIT_ACCOUNT], whose [key_hash] result
+    type cannot represent a tzx account); prefer it over
+    {!Forbidden.to_pkh} wherever a [None] case makes sense. *)
+val to_pkh_opt : t -> Signature.Public_key_hash.t option
+
+(** [hash_tzx bytes_list] is the account hash of the tzx account whose
+    authentication-policy commitment is the concatenation of
+    [bytes_list]: a 20-byte Blake2b digest, as for tz1..tz5 public key
+    hashes. SA-v2 passes
+    [[template_hash; initial_storage_bytes; salt]]. *)
+val hash_tzx : bytes list -> t
+
+type error += Account_hash_invalid_notation of string (* `Permanent *)
+
+module Map : sig
+  include Map.S with type key := t
+
+  val encoding : 'a Data_encoding.t -> 'a t Data_encoding.t
+end
+
+module Set : sig
+  include Set.S with type elt := t
+
+  val encoding : t Data_encoding.t
+end
+
+(* Usage of the functions in the [Forbidden] module SHOULD be avoided.
+   If it seems unavoidable, their use MUST be indicated with a
+   comment starting with "FIXME-PA", followed by a very brief justification.
+   Test files are exempt from this. *)
+module Forbidden : sig
+  val to_pkh : t -> Signature.Public_key_hash.t
+
+  val of_pkh : Signature.Public_key_hash.t -> t
+end
+
+val rpc_arg : t RPC_arg.t
+
+module Path : sig
+  val path_length : int
+
+  val of_path : string list -> t option
+
+  val to_path : t -> string list -> string list
+end
+end
+# 114 "v17.in.ml"
+
+
   module Sapling : sig
 # 1 "v17/sapling.mli"
 (* The MIT License (MIT)
@@ -10359,7 +10464,7 @@ module Verification : sig
   val final_check : t -> UTXO.transaction -> string -> bool
 end
 end
-# 114 "v17.in.ml"
+# 116 "v17.in.ml"
 
 
   module Timelock : sig
@@ -10416,7 +10521,7 @@ val open_chest : chest -> chest_key -> time:int -> opening_result
     Used for gas accounting*)
 val get_plaintext_size : chest -> int
 end
-# 116 "v17.in.ml"
+# 118 "v17.in.ml"
 
 
   module Vdf : sig
@@ -10504,7 +10609,7 @@ val prove : discriminant -> challenge -> difficulty -> result * proof
     @raise Invalid_argument when inputs are invalid *)
 val verify : discriminant -> challenge -> difficulty -> result -> proof -> bool
 end
-# 118 "v17.in.ml"
+# 120 "v17.in.ml"
 
 
   module Micheline : sig
@@ -10564,7 +10669,7 @@ val annotations : ('l, 'p) node -> string list
 
 val strip_locations : (_, 'p) node -> 'p canonical
 end
-# 120 "v17.in.ml"
+# 122 "v17.in.ml"
 
 
   module Block_header : sig
@@ -10621,7 +10726,7 @@ type t = {shell : shell_header; protocol_data : bytes}
 
 include S.HASHABLE with type t := t and type hash := Block_hash.t
 end
-# 122 "v17.in.ml"
+# 124 "v17.in.ml"
 
 
   module Bounded : sig
@@ -10770,7 +10875,7 @@ module Int8 (B : BOUNDS with type ocaml_type := int) :
 module Uint8 (B : BOUNDS with type ocaml_type := int) :
   S with type ocaml_type := int
 end
-# 124 "v17.in.ml"
+# 126 "v17.in.ml"
 
 
   module Fitness : sig
@@ -10804,7 +10909,7 @@ end
     compared in a lexicographical order (longer list are greater). *)
 include S.T with type t = bytes list
 end
-# 126 "v17.in.ml"
+# 128 "v17.in.ml"
 
 
   module Operation : sig
@@ -10848,7 +10953,7 @@ type t = {shell : shell_header; proto : bytes}
 
 include S.HASHABLE with type t := t and type hash := Operation_hash.t
 end
-# 128 "v17.in.ml"
+# 130 "v17.in.ml"
 
 
   module Context : sig
@@ -11485,7 +11590,7 @@ module Cache :
      and type key = cache_key
      and type value = cache_value
 end
-# 130 "v17.in.ml"
+# 132 "v17.in.ml"
 
 
   module Updater : sig
@@ -12021,7 +12126,7 @@ end
     not complete until [init] in invoked. *)
 val activate : Context.t -> Protocol_hash.t -> Context.t Lwt.t
 end
-# 132 "v17.in.ml"
+# 134 "v17.in.ml"
 
 
   module RPC_context : sig
@@ -12175,7 +12280,7 @@ val make_opt_call3 :
   'i ->
   'o option shell_tzresult Lwt.t
 end
-# 134 "v17.in.ml"
+# 136 "v17.in.ml"
 
 
   module Context_binary : sig
@@ -12218,7 +12323,7 @@ module Tree :
 
 val make_empty_context : ?root:string -> unit -> t
 end
-# 136 "v17.in.ml"
+# 138 "v17.in.ml"
 
 
   module Plonk : sig
@@ -12337,7 +12442,7 @@ val scalar_array_encoding : scalar array Data_encoding.t
     on the given [inputs] according to the [public_parameters]. *)
 val verify : public_parameters -> verifier_inputs -> proof -> bool
 end
-# 138 "v17.in.ml"
+# 140 "v17.in.ml"
 
 
   module Dal : sig
@@ -12492,7 +12597,7 @@ val share_is_trap :
   traps_fraction:Q.t ->
   (bool, [> `Decoding_error]) Result.t
 end
-# 140 "v17.in.ml"
+# 142 "v17.in.ml"
 
 
   module Skip_list : sig
@@ -12724,7 +12829,7 @@ module Make (_ : sig
   val basis : int
 end) : S
 end
-# 142 "v17.in.ml"
+# 144 "v17.in.ml"
 
 
   module Smart_rollup : sig
@@ -12781,7 +12886,7 @@ module Inbox_hash : S.HASH
 (** Smart rollup merkelized payload hashes' hash *)
 module Merkelized_payload_hashes_hash : S.HASH
 end
-# 144 "v17.in.ml"
+# 146 "v17.in.ml"
 
 
   module Wasm_2_0_0 : sig
@@ -12894,7 +12999,7 @@ val wasm_pvm_machine :
       and type state = wasm_pvm_machine_state
       and type proof = wasm_pvm_machine_proof)
 end
-# 146 "v17.in.ml"
+# 148 "v17.in.ml"
 
 
   module Riscv : sig
@@ -12957,6 +13062,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
 
 val get_current_level : state -> int32 option Lwt.t
 end
-# 148 "v17.in.ml"
+# 150 "v17.in.ml"
 
 end

@@ -1,0 +1,28 @@
+{
+  "_comment": "Stable, sorted set of source-level protocol error ids the authenticator subsystem can emit. Includes (a) ids registered in authenticator.ml and authenticator_contract.ml, and (b) cross-cutting ids registered in validate_errors.ml (reveal-validation errors moved there) and contract_manager_storage.ml (previously_revealed_key). Pinned so that adding/removing/renaming any error becomes a deliberate two-line MR change. The shell prefixes these with 'proto.alpha.' on the wire. See test_protocol_error_ids_pin in tezt/tests/authenticator_contract.ml.",
+  "version": 7,
+  "error_ids": [
+    "authenticator.admin_not_self_call",
+    "authenticator.invalid_initial_storage",
+    "authenticator.invalid_key_name",
+    "authenticator.unexpected_signature_format",
+    "authenticator_contract.init_account_passkey_unsupported",
+    "authenticator_contract.init_account_unknown_key_name",
+    "authenticator_contract.missing_script",
+    "authenticator_contract.missing_view",
+    "authenticator_contract.not_mapped",
+    "authenticator_contract.out_of_gas",
+    "authenticator_contract.rejected",
+    "authenticator_contract.tzx_account_not_initialized",
+    "authenticator_contract.unexpected_failure",
+    "authenticator_contract.wrong_view_type",
+    "contract.previously_revealed_key",
+    "validate.operation.inconsistent_authenticator_storage",
+    "validate.operation.init_account_address_mismatch",
+    "validate.operation.init_account_already_initialized",
+    "validate.operation.init_account_unknown_code_ref",
+    "validate.operation.init_account_with_non_tzx_source",
+    "validate.operation.reveal_with_tzx_source",
+    "validate.operation.unsupported_tzx_delegate"
+  ]
+}

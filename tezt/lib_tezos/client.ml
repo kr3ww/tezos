@@ -1251,7 +1251,8 @@ let add_address ?force client ~alias ~src =
 let spawn_transfer ?env ?hooks ?(log_requests = false) ?log_output ?endpoint
     ?(wait = "none") ?burn_cap ?fee ?fee_cap ?gas_limit ?safety_guard
     ?storage_limit ?counter ?entrypoint ?arg ?(simulation = false)
-    ?(force = false) ?minimal_nanotez_per_byte ~amount ~giver ~receiver client =
+    ?(force = false) ?minimal_nanotez_per_byte ?key_name ~amount ~giver
+    ~receiver client =
   spawn_command
     ?env
     ?log_output
@@ -1273,6 +1274,7 @@ let spawn_transfer ?env ?hooks ?(log_requests = false) ?log_output ?endpoint
     @ optional_arg "counter" string_of_int counter
     @ optional_arg "entrypoint" Fun.id entrypoint
     @ optional_arg "arg" Fun.id arg
+    @ optional_arg "key-name" Fun.id key_name
     @ (if simulation then ["--simulation"] else [])
     @ (if force then ["--force"] else [])
     @ optional_arg
@@ -1282,8 +1284,8 @@ let spawn_transfer ?env ?hooks ?(log_requests = false) ?log_output ?endpoint
 
 let transfer ?env ?hooks ?log_requests ?log_output ?endpoint ?wait ?burn_cap
     ?fee ?fee_cap ?gas_limit ?safety_guard ?storage_limit ?counter ?entrypoint
-    ?arg ?simulation ?force ?expect_failure ?minimal_nanotez_per_byte ~amount
-    ~giver ~receiver client =
+    ?arg ?simulation ?force ?key_name ?expect_failure ?minimal_nanotez_per_byte
+    ~amount ~giver ~receiver client =
   spawn_transfer
     ?env
     ?log_requests
@@ -1303,6 +1305,7 @@ let transfer ?env ?hooks ?log_requests ?log_output ?endpoint ?wait ?burn_cap
     ?simulation
     ?force
     ?minimal_nanotez_per_byte
+    ?key_name
     ~amount
     ~giver
     ~receiver

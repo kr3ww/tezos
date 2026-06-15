@@ -45,10 +45,10 @@ type error +=
       Contract_repr.t
   | (* `Branch *)
       Empty_implicit_contract of
-      Signature.Public_key_hash.t
+      Implicit_account_repr.t
   | (* `Branch *)
       Empty_implicit_delegated_contract of
-      Signature.Public_key_hash.t
+      Implicit_account_repr.t
   | (* `Permanent *)
       Inconsistent_public_key of
       Signature.Public_key.t * Signature.Public_key.t
@@ -185,9 +185,9 @@ let () =
       Format.fprintf
         ppf
         "Empty implicit contract (%a)"
-        Signature.Public_key_hash.pp
+        Implicit_account_repr.pp
         implicit)
-    Data_encoding.(obj1 (req "implicit" Signature.Public_key_hash.encoding))
+    Data_encoding.(obj1 (req "implicit" Implicit_account_repr.encoding))
     (function Empty_implicit_contract c -> Some c | _ -> None)
     (fun c -> Empty_implicit_contract c) ;
   register_error_kind
@@ -199,9 +199,9 @@ let () =
       Format.fprintf
         ppf
         "Emptying implicit delegated contract (%a)"
-        Signature.Public_key_hash.pp
+        Implicit_account_repr.pp
         implicit)
-    Data_encoding.(obj1 (req "implicit" Signature.Public_key_hash.encoding))
+    Data_encoding.(obj1 (req "implicit" Implicit_account_repr.encoding))
     (function Empty_implicit_delegated_contract c -> Some c | _ -> None)
     (fun c -> Empty_implicit_delegated_contract c) ;
   register_error_kind
@@ -475,7 +475,16 @@ let create_implicit c manager ~balance =
   let* counter = Storage.Contract.Global_counter.get c in
   let* c = Storage.Contract.Counter.init c contract counter in
   let* c = Storage.Contract.Spendable_balance.init c contract balance in
-  Contract_manager_storage.init c contract (Manager_repr.Hash manager)
+  if Implicit_account_repr.is_tzx manager then
+    (* SA-v2: a tzx account has no [Manager] slot, ever. The slot
+       exists to support the pkh reveal flow ([Hash] = allocated but
+       not revealed); a tzx account's authentication state lives in
+       [Storage.Authenticator], installed by [Init_account]. Skipping
+       the write is also load-bearing: [Manager_repr.encoding]'s [Hash]
+       case serializes the underlying pkh, which a tzx id does not
+       have. *)
+    return c
+  else Contract_manager_storage.init c contract (Manager_repr.Hash manager)
 
 let delete c contract =
   let open Lwt_result_syntax in
@@ -489,13 +498,24 @@ let delete c contract =
          to delete them. Futhermore, these storages space are
          carbonated, thus, require gas to be deleted (even when they
          do not exist). An implicit contract deletion should not cost
-         extra gas. *)
+         extra gas.
+
+         The legacy [Storage.Contract.Manager] slot may already be
+         absent here: SA-V1 [Authenticator_origination.install_at_implicit]
+         deletes it atomically with the authenticator install, so any
+         revealed implicit account routed through the install path
+         (eager migration at activation, or post-migration first-touch
+         once item 3 lands) reaches deletion without a [Manager] slot
+         to remove. The [Authenticator.{Code,Storage}] entries are
+         left intact — drain-and-refund retains the prior keyring;
+         see OC5 in [session-notes/stateful-addresses-v1-draft.md] for
+         the alternative (clear on drain) and the trade-off. *)
       let* c = Contract_delegate_storage.unlink c contract in
       let update local =
         let* local =
           Storage.Contract.Spendable_balance.Local.remove_existing local
         in
-        let* local = Storage.Contract.Manager.Local.remove_existing local in
+        let*! local = Storage.Contract.Manager.Local.remove local in
         Storage.Contract.Counter.Local.remove_existing local
       in
       let+ c, () =
@@ -570,42 +590,73 @@ let increment_counter c manager =
     contract
     (Manager_counter_repr.succ contract_counter)
 
-let get_script_code c contract_hash =
+let get_script_code c contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* c, code = Storage.Contract.Code.find c contract in
-  match code with
-  | Some code -> return (c, Some (Contract_kind_repr.Script_code code))
-  | None -> (
-      let* c, native_kind = Storage.Contract.Native.find c contract in
-      match native_kind with
-      | None -> return (c, None)
-      | Some native_kind ->
-          return (c, Some (Contract_kind_repr.Native_kind native_kind)))
+  match contract with
+  | Contract_repr.Implicit pkh ->
+      (* Implicit-attached authenticator scripts (SA-V1 item 9): code
+         lives in [Storage.Authenticator.Code] keyed by [Implicit_account_repr.t].
+         No native-kind variant on this branch. *)
+      let* c, code = Storage.Authenticator.Code.find c pkh in
+      return (c, Option.map (fun e -> Contract_kind_repr.Script_code e) code)
+  | Contract_repr.Originated _ -> (
+      let* c, code = Storage.Contract.Code.find c contract in
+      match code with
+      | Some code -> return (c, Some (Contract_kind_repr.Script_code code))
+      | None -> (
+          let* c, native_kind = Storage.Contract.Native.find c contract in
+          match native_kind with
+          | None -> return (c, None)
+          | Some native_kind ->
+              return (c, Some (Contract_kind_repr.Native_kind native_kind))))
 
-let get_script c contract_hash =
+let get_script c contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* c, code = Storage.Contract.Code.find c contract in
-  let* c, storage = Storage.Contract.Storage.find c contract in
-  match (code, storage) with
-  | None, None -> return (c, None)
-  | Some code, Some storage ->
-      return (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
-  | None, Some storage -> (
-      let* c, native_kind = Storage.Contract.Native.find c contract in
-      match native_kind with
-      | None -> return (c, None)
-      | Some native_kind ->
+  match contract with
+  | Contract_repr.Implicit pkh -> (
+      (* Implicit-attached authenticator: code+storage live in
+         [Storage.Authenticator.{Code, Storage}] keyed by [Implicit_account_repr.t]
+         (SA-V1 item 9 / C2b). *)
+      let* c, code = Storage.Authenticator.Code.find c pkh in
+      let* c, storage = Storage.Authenticator.Storage.find c pkh in
+      match (code, storage) with
+      | None, None -> return (c, None)
+      | Some code, Some storage ->
           return
-            (c, Some (Contract_kind_repr.Native {kind = native_kind; storage})))
-  (* A contract without storage is an illformed contract. *)
-  | Some _, None -> failwith "get_script"
+            (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
+      | Some _, None | None, Some _ ->
+          (* Storage.Authenticator entries are written together by
+             [Authenticator_origination.originate]; a half-populated state
+             would mean an install was rolled back partially, which the
+             single-shot [install_at_implicit] sequence does not produce. *)
+          failwith "get_script: inconsistent Storage.Authenticator state")
+  | Contract_repr.Originated _ -> (
+      let* c, code = Storage.Contract.Code.find c contract in
+      let* c, storage = Storage.Contract.Storage.find c contract in
+      match (code, storage) with
+      | None, None -> return (c, None)
+      | Some code, Some storage ->
+          return
+            (c, Some (Contract_kind_repr.Script {Script_repr.code; storage}))
+      | None, Some storage -> (
+          let* c, native_kind = Storage.Contract.Native.find c contract in
+          match native_kind with
+          | None -> return (c, None)
+          | Some native_kind ->
+              return
+                ( c,
+                  Some (Contract_kind_repr.Native {kind = native_kind; storage})
+                ))
+      (* An originated contract without storage is illformed. *)
+      | Some _, None -> failwith "get_script")
 
-let get_storage ctxt contract_hash =
+let get_storage ctxt contract =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Originated contract_hash in
-  let* result = Storage.Contract.Storage.find ctxt contract in
+  let* result =
+    match contract with
+    | Contract_repr.Implicit pkh -> Storage.Authenticator.Storage.find ctxt pkh
+    | Contract_repr.Originated _ -> Storage.Contract.Storage.find ctxt contract
+  in
   match result with
   | ctxt, None -> return (ctxt, None)
   | ctxt, Some storage ->
@@ -683,7 +734,7 @@ let check_emptiable c contract =
       let* delegate = Contract_delegate_storage.find c contract in
       match delegate with
       | Some pkh' ->
-          if Signature.Public_key_hash.equal pkh pkh' then return_unit
+          if Implicit_account_repr.equal pkh pkh' then return_unit
           else
             (* Delegated implicit accounts cannot be emptied *)
             tzfail (Empty_implicit_delegated_contract pkh)

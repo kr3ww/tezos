@@ -946,11 +946,13 @@ let _octez_crypto_tests =
       "test_crypto_box";
       "test_deterministic_nonce";
       "test_merkle";
+      "test_p256_passkey";
       "test_signature";
       "test_signature_encodings";
       "test_timelock_legacy";
       "test_timelock";
       "test_context_hash";
+      "test_account_hash";
       "vectors_secp256k1_keccak256";
     ]
     ~path:"src/lib_crypto/test"
@@ -6808,6 +6810,13 @@ end = struct
             ("test_voting", true);
             ("test_zk_rollup", true);
             ("test_transfer_ticket", N.(number >= 016));
+            ( "test_authenticator_same_block",
+              String.equal (Name.short_hash name) "alpha" );
+            ( "test_authenticator_mldsa44_source",
+              String.equal (Name.short_hash name) "alpha" );
+            ( "test_authenticator_subkey_takeover",
+              String.equal (Name.short_hash name) "alpha" );
+            ("test_tzx_triage", String.equal (Name.short_hash name) "alpha");
           ]
           |> conditional_list
         in
@@ -6931,6 +6940,8 @@ end = struct
             ("test_operation_encoding", N.(number >= 016));
             ("test_balance_updates_encoding", N.(number >= 018));
             ("test_bytes_conversion", N.(number >= 016));
+            ( "test_authenticator_encoding",
+              String.equal (Name.short_hash name) "alpha" );
           ]
           |> conditional_list
         in

@@ -566,8 +566,12 @@ let commands_ro () =
             let*! () = cctxt#message "none" in
             return_unit
         | Some delegate ->
-            let* mn = Public_key_hash.rev_find cctxt delegate in
-            let* m = Public_key_hash.to_source delegate in
+            (* FIXME-PA *)
+            let delegate_pkh =
+              Implicit_account_repr.Forbidden.to_pkh delegate
+            in
+            let* mn = Public_key_hash.rev_find cctxt delegate_pkh in
+            let* m = Public_key_hash.to_source delegate_pkh in
             let*! () =
               cctxt#message
                 "%s (%s)"
@@ -858,7 +862,8 @@ let commands_ro () =
             cctxt
             ~chain:cctxt#chain
             ~block:cctxt#block
-            delegate
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh delegate)
         in
         let*! () =
           match deposit with
@@ -938,7 +943,11 @@ let transfer_command amount (source : Contract.t) destination
       fee_parameter,
       entrypoint,
       replace_by_fees,
-      successor_level ) =
+      successor_level,
+      key_name,
+      passkey_alias,
+      passkey_helper,
+      passkey_credential_id ) =
   let open Lwt_result_syntax in
   (* When --force is used we want to inject the transfer even if it fails.
      In that case we cannot rely on simulation to compute limits and fees
@@ -960,11 +969,22 @@ let transfer_command amount (source : Contract.t) destination
   let*! r =
     match source with
     | Originated contract_hash ->
+        let*! () =
+          if Option.is_some key_name then
+            cctxt#error
+              "Argument --key-name is incompatible with a smart-contract source"
+          else Lwt.return_unit
+        in
         let contract = source in
         let* source =
           Managed_contract.get_contract_manager cctxt contract_hash
         in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        (* FIXME-PA *)
+        let* _, src_pk, src_sk =
+          Client_keys.get_key
+            cctxt
+            (Implicit_account_repr.Forbidden.to_pkh source)
+        in
         Managed_contract.transfer
           cctxt
           ~chain:cctxt#chain
@@ -990,7 +1010,17 @@ let transfer_command amount (source : Contract.t) destination
           ?counter
           ()
     | Implicit source ->
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        (* SA-v2: [source_signing_key] resolves a pkh-backed account's
+           own wallet entry as before, and a tzx account's keyring
+           entry (selected by [--key-name], default [default]). *)
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
         transfer
           cctxt
           ~chain:cctxt#chain
@@ -1002,6 +1032,10 @@ let transfer_command amount (source : Contract.t) destination
           ~verbose_signing
           ~fee_parameter
           ~source
+          ?key_name
+          ?passkey_alias
+          ?passkey_helper
+          ?passkey_credential_id
           ?fee
           ~src_pk
           ~src_sk
@@ -1167,11 +1201,308 @@ let get_pop_material (cctxt : Protocol_client_context.full) pop
           | Error err -> fail err)
       | _ -> return_none)
 
+let parse_named_key cctxt input =
+  let open Lwt_result_syntax in
+  (* The CLI separator ':' is one of the characters
+     [Authenticator.check_key_name_format] forbids in [key_name], so the
+     [String.split ~limit:1 ':'] split is unambiguous: any [:] in the
+     input is the first one and belongs to the [<key_name>:<key>]
+     boundary, not to [key_name]. *)
+  match String.split ~limit:1 ':' input with
+  | [_] -> failwith "keys must have a name"
+  | [key_name; key] ->
+      let*? () =
+        Environment.wrap_tzresult (Authenticator.check_key_name_format key_name)
+      in
+      let* pkh = Client_keys.Public_key_hash.parse_source_string cctxt key in
+      return (key_name, pkh)
+  | _ -> (* Cannot happen due to String.split's implementation. *) assert false
+
+(* Helpers for the authenticator-KT1 admin commands [set keys for],
+   [add key], [remove key]. Each issues a Transaction(amount=0) to
+   the source's auto-originated authenticator KT1 with one of the admin
+   entrypoints (%set_keys / %add_key / %remove_key); authorisation
+   is enforced by the same view-based hook every other manager-op
+   signature check goes through. *)
+
+let escape_michelson_string s =
+  String.iter
+    (fun c ->
+      if Compare.Char.(c = '"') then
+        invalid_arg "authenticator-admin: key name contains a double quote")
+    s ;
+  s
+
+let render_keys_list keys =
+  let open Format in
+  let buf = Buffer.create 256 in
+  let ppf = formatter_of_buffer buf in
+  fprintf ppf "{ " ;
+  pp_print_list
+    ~pp_sep:(fun ppf () -> fprintf ppf " ; ")
+    (fun ppf (name, pk) ->
+      fprintf
+        ppf
+        {|Pair "%s" "%s"|}
+        (escape_michelson_string name)
+        (Signature.Public_key.to_b58check pk))
+    ppf
+    keys ;
+  fprintf ppf " }" ;
+  pp_print_flush ppf () ;
+  Buffer.contents buf
+
+let render_add_key_pair name pk =
+  Format.asprintf
+    {|Pair "%s" "%s"|}
+    (escape_michelson_string name)
+    (Signature.Public_key.to_b58check pk)
+
+let render_remove_key_string name =
+  Format.asprintf {|"%s"|} (escape_michelson_string name)
+
+let validator_admin_call (cctxt : #Protocol_client_context.full) ~chain ~block
+    ~source ~src_pk ~src_sk ?confirmations ?dry_run ?verbose_signing ?key_name
+    ?fee ~fee_parameter ~entrypoint ~arg () =
+  let open Lwt_result_syntax in
+  (* SA-V1 item 9 / C2b.2: admin entrypoints are invoked as self-Transactions
+     against the source's own implicit address ([source = destination = pkh]).
+     The protocol's [apply.ml] dispatch routes any non-reserved entrypoint
+     on an installed implicit destination to the authenticator script. The
+     pre-C2b form resolved a KT1 via [resolve_validator] and targeted the
+     KT1; both the indirection and that resolution helper are gone. *)
+  let* _ =
+    transfer
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch:None
+      ~source
+      ?key_name
+      ~src_pk
+      ~src_sk
+      ~destination:(Contract.Implicit source)
+      ~entrypoint:(Entrypoint.of_string_strict_exn entrypoint)
+      ~arg
+      ~amount:Tez.zero
+      ?fee
+      ~fee_parameter
+      ()
+  in
+  return_unit
+
+(* SA-v2: the keyring admin commands accept any implicit account —
+   pkh-backed or tzx — so their source is parsed through the contracts
+   alias table ([Contract_alias]) rather than the pkh-only key table. *)
+let implicit_source_of_contract (cctxt : #Protocol_client_context.full) =
+  function
+  | Contract.Implicit source -> Lwt_result_syntax.return source
+  | Contract.Originated _ as c ->
+      cctxt#error
+        "%a is an originated contract; expected an implicit account"
+        Contract.pp
+        c
+
+let named_key_param next =
+  let name = "named_key" in
+  let desc =
+    Format.asprintf
+      "%s\n\
+       Format: '<key_name>:<key>'\n\
+       <key_name> will be the name recorded for the key in the account's \
+       authenticator in the protocol.\n\
+       <key> can be an alias or public key hash for a key known to the client, \
+       or a file. If the parameter is not a known alias, the client will look \
+       for a file, and if it does not exist, the argument will be read as a \
+       raw public key hash.\n\
+       Use '<key_name>:alias:<alias>', '<key_name>:file:<path>' or \
+       '<key_name>:text:<pkh>' to disable autodetect."
+      name
+  in
+  Tezos_clic.param ~name ~desc (Tezos_clic.parameter parse_named_key) next
+
+let salt_arg =
+  Tezos_clic.arg
+    ~long:"salt"
+    ~placeholder:"hex"
+    ~doc:
+      "hex-encoded salt for the tzx address derivation. When omitted, a random \
+       32-byte salt is generated and printed: keep it, the address cannot be \
+       re-derived without it."
+    (Tezos_clic.parameter (fun _ s ->
+         let s =
+           Option.value ~default:s (String.remove_prefix ~prefix:"0x" s)
+         in
+         match Hex.to_bytes (`Hex s) with
+         | Some b -> Lwt_result_syntax.return b
+         | None -> failwith "Invalid hex-encoded salt: %S" s))
+
 let commands_rw () =
   let open Client_proto_programs in
   let open Tezos_micheline in
   let open Tezos_clic in
   [
+    command
+      ~group
+      ~desc:
+        "Compute the counterfactual (tzx) address committed by a v2 keyring \
+         and a salt: tzx = Blake2b-20(KEY_RING_V2_HASH \xe2\x80\x96 \
+         initial_storage_bytes \xe2\x80\x96 salt). Pure off-chain derivation: \
+         the v2 KeyRing template hash is embedded in the client, so no node \
+         access is needed and the address exists before the account does. \
+         Commit it on-chain with [init tzx account]."
+      (args1 salt_arg)
+      (prefixes ["compute"; "tzx"; "address"; "from"; "keys"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun salt named_keys (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "A tzx account commits to at least one key: the protocol rejects \
+               an empty keyring."
+          else Lwt.return_unit
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let salt, salt_was_generated =
+          match salt with
+          | Some s -> (s, false)
+          | None -> (Tezos_crypto.Rand.generate 32, true)
+        in
+        let tzx = Tzx_account.derive ~keys ~salt in
+        let (`Hex salt_hex) = Hex.of_bytes salt in
+        let (`Hex storage_hex) =
+          Hex.of_bytes (Tzx_account.initial_storage_bytes ~keys)
+        in
+        let*! () =
+          cctxt#message
+            "tzx address: %s@.salt: 0x%s%s@.initial storage (Optimized form): \
+             0x%s@.template (code_ref): %s"
+            (Implicit_account_repr.to_b58check tzx)
+            salt_hex
+            (if salt_was_generated then
+               " (generated; keep it to re-derive the address)"
+             else "")
+            storage_hex
+            (Protocol.Script_expr_hash.to_b58check Tzx_account.code_ref)
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Commit a counterfactual (tzx) account on-chain with an Init_account \
+         operation. The address is derived from the supplied keyring and salt \
+         (see [compute tzx address from keys]); the operation's source is that \
+         address, its fees are paid from the account's own balance (pre-fund \
+         it with a plain transfer first), and its signature is produced by the \
+         keyring entry selected with [--signing-key] (default: the reserved \
+         [default] entry). The committed address is remembered under <new> in \
+         the contracts alias table."
+      (args7
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         salt_arg
+         (Tezos_clic.arg
+            ~long:"signing-key"
+            ~placeholder:"key_name"
+            ~doc:
+              "name of the keyring entry that signs the Init_account (default: \
+               \"default\"); its secret key must be in the wallet"
+            (Tezos_clic.parameter (fun _ s -> Lwt_result_syntax.return s)))
+         (Tezos_clic.switch
+            ~long:"force"
+            ~doc:"overwrite an existing contract alias"
+            ()))
+      (prefixes ["init"; "tzx"; "account"]
+      @@ Client_proto_contracts.Raw_contract_alias.fresh_alias_param
+           ~name:"new"
+           ~desc:"name of the new tzx account alias"
+      @@ prefixes ["with"; "keys"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             fee_parameter,
+             salt,
+             signing_key,
+             force )
+           alias_name
+           named_keys
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "A tzx account commits to at least one key: the protocol rejects \
+               an empty keyring."
+          else Lwt.return_unit
+        in
+        let* alias_name =
+          Client_proto_contracts.Raw_contract_alias.of_fresh
+            cctxt
+            force
+            alias_name
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let salt, salt_was_generated =
+          match salt with
+          | Some s -> (s, false)
+          | None -> (Tezos_crypto.Rand.generate 32, true)
+        in
+        let* tzx, (_oph, _op, _result) =
+          Client_proto_context.init_tzx_account
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~dry_run
+            ~verbose_signing
+            ?fee
+            ?signing_key
+            ~keys
+            ~salt
+            ~fee_parameter
+            ()
+        in
+        let* () =
+          if dry_run then return_unit
+          else
+            Client_proto_contracts.Raw_contract_alias.add
+              ~force
+              cctxt
+              alias_name
+              (Contract.Implicit tzx)
+        in
+        let (`Hex salt_hex) = Hex.of_bytes salt in
+        let*! () =
+          cctxt#message
+            "tzx account %s committed as %s@.salt: 0x%s%s"
+            (Implicit_account_repr.to_b58check tzx)
+            alias_name
+            salt_hex
+            (if salt_was_generated then
+               " (generated; keep it to re-derive the address)"
+             else "")
+        in
+        return_unit);
     command
       ~group
       ~desc:"Set the delegate of a contract."
@@ -1200,7 +1531,12 @@ let commands_rw () =
             let* source =
               Managed_contract.get_contract_manager cctxt contract
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            (* FIXME-PA *)
+            let* _, src_pk, src_sk =
+              Client_keys.get_key
+                cctxt
+                (Implicit_account_repr.Forbidden.to_pkh source)
+            in
             let*! errors =
               Managed_contract.set_delegate
                 cctxt
@@ -1216,7 +1552,8 @@ let commands_rw () =
                 ~src_pk
                 ~src_sk
                 contract
-                (Some delegate)
+                (* FIXME-PA *)
+                (Some (Protocol.Implicit_account_repr.Forbidden.of_pkh delegate))
             in
             let*! (_ :
                     (Operation_hash.t
@@ -1231,7 +1568,12 @@ let commands_rw () =
             in
             return_unit
         | Implicit mgr ->
-            let* _, src_pk, manager_sk = Client_keys.get_key cctxt mgr in
+            (* FIXME-PA *)
+            let* _, src_pk, manager_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh mgr)
+            in
             let* _ =
               set_delegate
                 cctxt
@@ -1245,7 +1587,8 @@ let commands_rw () =
                 ?fee
                 ?amount
                 mgr
-                (Some delegate)
+                (* FIXME-PA *)
+                (Some (Protocol.Implicit_account_repr.Forbidden.of_pkh delegate))
                 ~src_pk
                 ~manager_sk
             in
@@ -1267,7 +1610,12 @@ let commands_rw () =
             let* source =
               Managed_contract.get_contract_manager cctxt contract
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            (* FIXME-PA *)
+            let* _, src_pk, src_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh source)
+            in
             let*! errors =
               Managed_contract.set_delegate
                 cctxt
@@ -1293,7 +1641,12 @@ let commands_rw () =
             in
             return_unit
         | Implicit mgr ->
-            let* _, src_pk, manager_sk = Client_keys.get_key cctxt mgr in
+            (* FIXME-PA *)
+            let* _, src_pk, manager_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh mgr)
+            in
             let*! _ =
               set_delegate
                 cctxt
@@ -1377,10 +1730,16 @@ let commands_rw () =
             ?gas_limit
             ?safety_guard
             ?storage_limit
-            ~delegate
+            ~delegate:
+              (* FIXME-PA *)
+              (Option.map
+                 Protocol.Implicit_account_repr.Forbidden.of_pkh
+                 delegate)
             ~initial_storage
             ~balance
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~code
@@ -1516,7 +1875,12 @@ let commands_rw () =
                   Managed_contract.get_contract_manager cctxt contract
               | Implicit source -> return source
             in
-            let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+            (* FIXME-PA *)
+            let* _, src_pk, src_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh source)
+            in
             let* contents = List.mapi_ep prepare operations in
             let (Manager_list contents) =
               Annotated_manager_operation.manager_of_list contents
@@ -1638,7 +2002,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
@@ -1723,7 +2089,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
@@ -1792,7 +2160,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
@@ -1804,22 +2174,26 @@ let commands_rw () =
     command
       ~group
       ~desc:"Transfer tokens / call a smart contract."
-      (args15
-         fee_arg
-         dry_run_switch
-         verbose_signing_switch
-         simulate_switch
-         force_switch
-         gas_limit_arg
-         safety_guard_arg
-         storage_limit_arg
-         counter_arg
-         arg_arg
-         no_print_source_flag
-         fee_parameter_args
-         entrypoint_arg
-         replace_by_fees_arg
-         successor_level_arg)
+      (Tezos_clic.merge_options
+         (Tezos_clic.args17
+            fee_arg
+            dry_run_switch
+            verbose_signing_switch
+            simulate_switch
+            force_switch
+            gas_limit_arg
+            safety_guard_arg
+            storage_limit_arg
+            counter_arg
+            arg_arg
+            no_print_source_flag
+            fee_parameter_args
+            entrypoint_arg
+            replace_by_fees_arg
+            successor_level_arg
+            key_name_arg
+            passkey_alias_arg)
+         (Tezos_clic.args2 passkey_helper_arg passkey_credential_id_arg))
       (prefixes ["transfer"]
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
@@ -1831,21 +2205,24 @@ let commands_rw () =
            ~name:"dst"
            ~desc:"name/literal of the destination contract"
       @@ stop)
-      (fun ( fee,
-             dry_run,
-             verbose_signing,
-             simulation,
-             force,
-             gas_limit,
-             safety_guard,
-             storage_limit,
-             counter,
-             arg,
-             no_print_source,
-             fee_parameter,
-             entrypoint,
-             replace_by_fees,
-             successor_level )
+      (fun ( ( fee,
+               dry_run,
+               verbose_signing,
+               simulation,
+               force,
+               gas_limit,
+               safety_guard,
+               storage_limit,
+               counter,
+               arg,
+               no_print_source,
+               fee_parameter,
+               entrypoint,
+               replace_by_fees,
+               successor_level,
+               key_name,
+               passkey_alias ),
+             (passkey_helper, passkey_credential_id) )
            amount
            source
            destination
@@ -1870,7 +2247,11 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            passkey_alias,
+            passkey_helper,
+            passkey_credential_id ));
     command
       ~group
       ~desc:"Register a global constant"
@@ -1918,7 +2299,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
@@ -1936,7 +2319,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Call a smart contract (same as 'transfer 0')."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1951,7 +2334,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["call"]
       @@ Contract_alias.destination_param
            ~name:"dst"
@@ -1975,7 +2359,8 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            destination
            source
            cctxt
@@ -2000,13 +2385,17 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
         "Stake the given amount for the source. The source must be a delegator \
          to be allowed to stake."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2019,7 +2408,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "stake"
       @@ tez_param ~name:"qty" ~desc:"amount staked from source"
       @@ prefix "for"
@@ -2039,12 +2429,17 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
          ->
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let arg = None in
         let entrypoint = Some Entrypoint.stake in
         (* TODO #6162
@@ -2071,7 +2466,11 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
@@ -2081,7 +2480,7 @@ let commands_rw () =
          operation. Once this period is over, the operation \"finalize \
          unstake\" must be called for the funds to appear in the liquid \
          balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2094,7 +2493,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "unstake"
       @@ everything_or_tez_param
            ~name:"qty"
@@ -2116,12 +2516,17 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
          ->
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let entrypoint = Some Entrypoint.unstake in
         (* TODO #6162
            (unless --force)
@@ -2149,13 +2554,17 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:
         "Transfer all the finalizable unstaked funds of the source to their \
          liquid balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2168,7 +2577,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["finalize"; "unstake"]
       @@ prefix "for"
       @@ Public_key_hash.source_param
@@ -2187,11 +2597,16 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let arg = None in
         let amount = Tez.zero in
         let entrypoint = Some Entrypoint.finalize_unstake in
@@ -2218,12 +2633,16 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     (* Start: sTEZ client commands *)
     command
       ~group
-      ~desc:"Deposit the given amount of tez into the sTEZ contract."
-      (args13
+      ~desc:"Deposit the given amount of tez into the CLST contract."
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2236,7 +2655,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["stez"; "deposit"]
       @@ tez_param ~name:"qty" ~desc:"amount deposited from source"
       @@ prefix "for"
@@ -2256,7 +2676,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            (cctxt : Protocol_client_context.full)
@@ -2265,7 +2686,11 @@ let commands_rw () =
         let* stez_contract_hash =
           get_stez_contract_hash cctxt ~chain:cctxt#chain ~block:cctxt#block
         in
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let arg = None in
         let entrypoint = Some (Entrypoint.of_string_strict_exn "deposit") in
         transfer_command
@@ -2287,11 +2712,15 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:"Redeem the given amount of tez from the sTEZ contract."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2304,8 +2733,9 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
-      (prefixes ["stez"; "redeem"]
+         successor_level_arg
+         key_name_arg)
+      (prefixes ["clst"; "redeem"]
       @@ tez_param ~name:"qty" ~desc:"amount in tez to redeem from sTEZ"
       @@ prefix "for"
       @@ Public_key_hash.source_param
@@ -2324,7 +2754,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2333,7 +2764,11 @@ let commands_rw () =
         let* stez_contract_hash =
           get_stez_contract_hash cctxt ~chain:cctxt#chain ~block:cctxt#block
         in
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let arg = Some (Int64.to_string (Tez.to_mutez amount)) in
         let entrypoint = Some (Entrypoint.of_string_strict_exn "redeem") in
         transfer_command
@@ -2355,12 +2790,16 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     (* End: sTEZ client commands *)
     command
       ~group
       ~desc:"Set delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2375,7 +2814,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["set"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2393,7 +2833,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2412,7 +2853,11 @@ let commands_rw () =
                 "The --edge-of-baking-over-staking argument is mandatory"
           | Some x -> return x
         in
-        let contract = Contract.Implicit source in
+        (* FIXME-PA *)
+        let contract =
+          Contract.Implicit
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let arg =
           (* Is there a better way? *)
           Some
@@ -2424,7 +2869,12 @@ let commands_rw () =
         let amount = Tez.zero in
         let entrypoint = Some Entrypoint.set_delegate_parameters in
         let* () =
-          let* is_delegate = is_delegate cctxt source in
+          (* FIXME-PA *)
+          let* is_delegate =
+            is_delegate
+              cctxt
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+          in
           if is_delegate || force then return_unit
           else
             cctxt#error
@@ -2451,11 +2901,15 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name,
+            None,
+            None,
+            None ));
     command
       ~group
       ~desc:"Update delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2470,7 +2924,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["update"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2488,13 +2943,19 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
         let open Lwt_result_syntax in
         let* () =
-          let* is_delegate = is_delegate cctxt source in
+          (* FIXME-PA *)
+          let* is_delegate =
+            is_delegate
+              cctxt
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+          in
           if is_delegate || force then return_unit
           else
             cctxt#error
@@ -2502,7 +2963,12 @@ let commands_rw () =
                change their staking parameters. (You can use --force to inject \
                the operation anyway)"
         in
-        let* latest = get_latest_staking_parameters cctxt source in
+        (* FIXME-PA *)
+        let* latest =
+          get_latest_staking_parameters
+            cctxt
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+        in
         let* ( limit_of_staking_over_baking_millionth,
                edge_of_baking_over_staking_billionth ) =
           match
@@ -2549,7 +3015,11 @@ let commands_rw () =
             "You must change at least one parameter. Latest pending parameters \
              correspond to the values you specified@."
         else
-          let contract = Contract.Implicit source in
+          (* FIXME-PA *)
+          let contract =
+            Contract.Implicit
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
+          in
           let arg =
             (* Is there a better way? *)
             Some
@@ -2580,7 +3050,11 @@ let commands_rw () =
               fee_parameter,
               entrypoint,
               replace_by_fees,
-              successor_level ));
+              successor_level,
+              key_name,
+              None,
+              None,
+              None ));
     command
       ~group
       ~desc:"Reveal the public key of the contract manager."
@@ -2601,7 +3075,9 @@ let commands_rw () =
             ~chain:cctxt#chain
             ~block:cctxt#block
             ?confirmations:cctxt#confirmations
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ?fee
             ~src_pk
             ~src_sk
@@ -2609,6 +3085,336 @@ let commands_rw () =
             ()
         in
         return_unit);
+    (* Helpers for the authenticator-KT1 admin commands below. Each
+       command issues a Transaction(amount=0) to the source's
+       auto-originated authenticator KT1 with one of the admin entrypoints
+       (%set_keys / %add_key / %remove_key). Authorisation is enforced
+       by the same view-based hook every other manager-op signature
+       check goes through, so the user must sign with one of the keys
+       currently authorised on the authenticator. *)
+    command
+      ~group
+      ~desc:
+        "Register a new WebAuthn / FIDO2 passkey via the configured helper \
+         subprocess. The helper is invoked with `--register-alias <alias>` and \
+         is expected to drive an authenticator (browser bridge backed by \
+         Chrome's virtual authenticator, hardware token via libfido2, etc.) to \
+         create a fresh credential, returning {credential_id, public_key} JSON \
+         on its stdout. The command then prints the result along with \
+         copy-paste instructions for wiring the passkey into a source's \
+         authenticator KT1."
+      (Tezos_clic.args1
+         (Tezos_clic.default_arg
+            ~long:"helper"
+            ~placeholder:"command"
+            ~doc:
+              "Shell command for the passkey helper subprocess. The command is \
+               invoked with `--register-alias <alias>` appended. Examples: \
+               `python3 scripts/passkey/browser-bridge.py`, `node \
+               my-helper.js`."
+            ~default:"python3 scripts/passkey/browser-bridge.py"
+            string_parameter))
+      (prefixes ["passkey-register"]
+      @@ Tezos_clic.param
+           ~name:"alias"
+           ~desc:
+             "Alias to associate with the registered credential. Used by the \
+              helper as the WebAuthn user.name and printed by the command for \
+              use with subsequent --passkey-alias and --passkey-credential-id \
+              flags."
+           string_parameter
+      @@ stop)
+      (fun helper_cmd alias cctxt ->
+        let open Lwt_result_syntax in
+        let* {credential_id_hex; public_key_b58} =
+          Injection.Passkey_helper.invoke_register cctxt ~helper_cmd ~alias
+        in
+        let*! () =
+          cctxt#message
+            "@[<v 2>Registered passkey %S:@,\
+             credential_id : 0x%s@,\
+             public_key    : %s@]@.@.To use this passkey:@.@.1. Import the \
+             public key into the wallet:@.@[<v 2>     octez-client import \
+             public key %s unencrypted:%s@]@.@.2. Register it on the source's \
+             authenticator KT1 under the RESERVED NAME 'default' (the passkey \
+             signing path always looks up 'default'; any other name leaves the \
+             source unauthenticated for passkey transfers, and 'set keys for' \
+             REPLACES the entire keys list):@.@[<v 2>     octez-client set \
+             keys for <src> to default:%s@]@.@.3. Transfer authenticated by \
+             the passkey:@.@[<v 2>     octez-client transfer 1 from <src> to \
+             <dst> @,\
+            \                          --passkey-helper '%s' @,\
+            \                          --passkey-credential-id 0x%s@]@."
+            alias
+            credential_id_hex
+            public_key_b58
+            alias
+            public_key_b58
+            alias
+            helper_cmd
+            credential_id_hex
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Replace the keys list of the source's authenticator contract by \
+         calling its %set_keys entrypoint. The submitted Transaction is itself \
+         authorised by the authenticator's view, so the caller must sign with \
+         one of the currently-authorised keys (use [--key-name] when not \
+         signing with the [default] entry)."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["set"; "keys"; "for"]
+      @@ Client_proto_contracts.Contract_alias.destination_param
+           ~name:"src"
+           ~desc:"name of the source account (pkh-backed or tzx)"
+      @@ prefixes ["to"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           source
+           named_keys
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "Cannot set keys to an empty list: the authenticator's \
+               %%set_keys rejects it (would leave the account unusable)."
+          else Lwt.return_unit
+        in
+        (* [get_public_key] (not [get_key]) so that aliases pointing at
+           passkey-only credentials — pk in the wallet, sk held by an
+           external authenticator (browser bridge, hardware token) and
+           never imported — resolve here. The admin op only ever
+           reads the registered key's [pk] for the Michelson literal;
+           there's no use of [sk] in this resolution path. *)
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk = Client_keys.get_public_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"set_keys"
+          ~arg:(render_keys_list keys)
+          ());
+    command
+      ~group
+      ~desc:
+        "Append a key to the source authenticator by calling its %add_key \
+         entrypoint. Fails if a key with the same name already exists. See \
+         [set keys for] for the authorisation model."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["add"; "key"]
+      @@ named_key_param @@ prefixes ["for"]
+      @@ Client_proto_contracts.Contract_alias.destination_param
+           ~name:"src"
+           ~desc:"name of the source account (pkh-backed or tzx)"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           (new_key_name, new_pkh)
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        (* See the rationale on [set keys for]: only [pk] is used to
+           build the Michelson literal, so passkey-only aliases (no
+           [sk] in the wallet) must resolve here too. *)
+        let* _, new_pk = Client_keys.get_public_key cctxt new_pkh in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"add_key"
+          ~arg:(render_add_key_pair new_key_name new_pk)
+          ());
+    command
+      ~group
+      ~desc:
+        "Remove a named key from the source authenticator by calling its \
+         %remove_key entrypoint. Fails if no key with that name exists, or if \
+         the resulting key list would be empty."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["remove"; "key"]
+      @@ Tezos_clic.string
+           ~name:"key_name"
+           ~desc:
+             "name of the key to remove (the [name] field of the (name, pk) \
+              pair stored in the authenticator)"
+      @@ prefixes ["from"]
+      @@ Client_proto_contracts.Contract_alias.destination_param
+           ~name:"src"
+           ~desc:"name of the source account (pkh-backed or tzx)"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           key_name_to_remove
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        (* Bounce locally if the supplied name could never be in storage
+           anyway (so the on-chain ITER would no-op): cheaper feedback
+           than a successful no-op transaction. *)
+        let*? () =
+          Environment.wrap_tzresult
+            (Authenticator.check_key_name_format key_name_to_remove)
+        in
+        let* source = implicit_source_of_contract cctxt source in
+        let* src_pk, src_sk =
+          source_signing_key
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?key_name
+            source
+        in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"remove_key"
+          ~arg:(render_remove_key_string key_name_to_remove)
+          ());
+    command
+      ~group
+      ~desc:
+        "List the (name, public_key) entries currently registered on the \
+         source's authenticator KT1. Read-only wrapper around the \
+         [authenticator_keys] plugin RPC; no operation is injected. Use [set \
+         keys for] / [add key] / [remove key] to mutate the list."
+      no_options
+      (prefixes ["list"; "keys"; "for"]
+      @@ Client_proto_contracts.Contract_alias.destination_param
+           ~name:"src"
+           ~desc:"name of the source account (pkh-backed or tzx)"
+      @@ stop)
+      (fun () source (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let* source = implicit_source_of_contract cctxt source in
+        let* keys_opt =
+          Plugin.Alpha_services.Contract.authenticator_keys
+            cctxt
+            (cctxt#chain, cctxt#block)
+            source
+        in
+        match keys_opt with
+        | None ->
+            (* [cctxt#error] raises and never returns, so the [tzresult]
+               return type unifies with the other branch. The wording is
+               kept stable for callers that grep against
+               [set keys for] / [add key] / [list keys for] failure
+               strings. *)
+            cctxt#error
+              "Source %a has no authenticator contract mapped (account is not \
+               revealed?)."
+              Implicit_account_repr.pp
+              source
+        | Some keys ->
+            (* Two-column listing: name left-padded to the longest entry's
+               width so public keys line up. The exact widths are a UX
+               choice — callers should match against names/pk substrings,
+               not whitespace. We pre-format the whole message into a
+               single string so a single [cctxt#message "%s"] call emits
+               the listing (avoiding multiple calls with heterogeneous
+               format strings, which would lock [#message]'s polymorphism
+               in OCaml's method-type inference). *)
+            let pkh_str =
+              Format.asprintf "%a" Implicit_account_repr.pp source
+            in
+            let body =
+              match keys with
+              | [] ->
+                  Format.sprintf
+                    "Source %s: authenticator KT1 has no registered keys."
+                    pkh_str
+              | _ ->
+                  let name_width =
+                    List.fold_left
+                      (fun acc (name, _) -> max acc (String.length name))
+                      0
+                      keys
+                  in
+                  let lines =
+                    List.map
+                      (fun (name, pk) ->
+                        Format.asprintf
+                          "  %-*s  %s"
+                          name_width
+                          name
+                          (Signature.Public_key.to_b58check pk))
+                      keys
+                  in
+                  String.concat
+                    "\n"
+                    (Format.sprintf "Source %s:" pkh_str :: lines)
+            in
+            let*! () = cctxt#message "%s" body in
+            return_unit);
     command
       ~group
       ~desc:"Register the public key hash as a delegate."
@@ -2910,6 +3716,11 @@ let commands_rw () =
         let* _, _consensus_pk, consensus_sk =
           Client_keys.get_key cctxt consensus_pkh
         in
+        (* FIXME-PA *)
+        let delegate = Implicit_account_repr.Forbidden.of_pkh delegate_pkh in
+        let destination =
+          Implicit_account_repr.Forbidden.of_pkh consensus_pkh
+        in
         let*! r =
           drain_delegate
             cctxt
@@ -2920,7 +3731,8 @@ let commands_rw () =
             ~verbose_signing
             ~consensus_pkh
             ~consensus_sk
-            ~delegate:delegate_pkh
+            ~delegate
+            ~destination
             ()
         in
         match r with Ok _ -> return_unit | Error el -> Lwt.return_error el);
@@ -2947,6 +3759,11 @@ let commands_rw () =
         let* _, _consensus_pk, consensus_sk =
           Client_keys.get_key cctxt consensus_pkh
         in
+        (* FIXME-PA *)
+        let delegate = Implicit_account_repr.Forbidden.of_pkh delegate_pkh in
+        let destination =
+          Implicit_account_repr.Forbidden.of_pkh destination_pkh
+        in
         let*! r =
           drain_delegate
             cctxt
@@ -2957,8 +3774,8 @@ let commands_rw () =
             ~verbose_signing
             ~consensus_pkh
             ~consensus_sk
-            ~destination:destination_pkh
-            ~delegate:delegate_pkh
+            ~destination
+            ~delegate
             ()
         in
         match r with Ok _ -> return_unit | Error el -> Lwt.return_error el);
@@ -3066,7 +3883,8 @@ let commands_rw () =
             Plugin.Alpha_services.Delegate.voting_power
               cctxt
               (cctxt#chain, cctxt#block)
-              src_pkh
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh src_pkh)
           in
           match r with
           | Ok voting_power -> return (voting_power <> 0L)
@@ -3164,7 +3982,8 @@ let commands_rw () =
             ~chain:cctxt#chain
             ~block:cctxt#block
             ~src_sk
-            src_pkh
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh src_pkh)
             proposals
         in
         match r with
@@ -3270,7 +4089,8 @@ let commands_rw () =
             Plugin.Alpha_services.Delegate.voting_power
               cctxt
               (cctxt#chain, cctxt#block)
-              src_pkh
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh src_pkh)
           in
           match r with
           | Ok voting_power -> return (voting_power <> 0L)
@@ -3296,7 +4116,8 @@ let commands_rw () =
             ~chain:cctxt#chain
             ~block:cctxt#block
             ~src_sk
-            src_pkh
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh src_pkh)
             ~verbose_signing
             ~dry_run
             proposal
@@ -3339,7 +4160,8 @@ let commands_rw () =
             ~simulation
             ~fee_parameter
             ?fee
-            mgr
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh mgr)
             ~src_pk
             ~manager_sk
             (Some limit)
@@ -3376,7 +4198,8 @@ let commands_rw () =
             ~simulation
             ~fee_parameter
             ?fee
-            mgr
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh mgr)
             ~src_pk
             ~manager_sk
             None
@@ -3422,7 +4245,9 @@ let commands_rw () =
             ?fee
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source:payer
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh payer)
             ~src_pk
             ~manager_sk
             ~destination:contract
@@ -3508,7 +4333,9 @@ let commands_rw () =
                 ?counter
                 ?confirmations:cctxt#confirmations
                 ~simulation
-                ~source
+                ~source:
+                  (* FIXME-PA *)
+                  (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
                 ~src_pk
                 ~src_sk
                 ~fee_parameter
@@ -3597,7 +4424,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
@@ -3713,7 +4542,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~messages
             ~src_pk
             ~src_sk
@@ -3795,7 +4626,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~rollup
             ~commitment
             ~src_pk
@@ -3851,7 +4684,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~rollup
             ~src_pk
             ~src_sk
@@ -3907,15 +4742,21 @@ let commands_rw () =
             cctxt
             (cctxt#chain, cctxt#block)
             rollup
-            staker1
+            (* FIXME-PA *)
+            (Protocol.Implicit_account_repr.Forbidden.of_pkh staker1)
         in
         let* alice, bob =
           let* answer =
             List.find_es
               (fun (_, alice, bob) ->
-                let stakers = Sc_rollup.Game.Index.make staker1 staker2 in
+                (* FIXME-PA *)
+                let stakers =
+                  Sc_rollup.Game.Index.make
+                    (Protocol.Implicit_account_repr.Forbidden.of_pkh staker1)
+                    (Protocol.Implicit_account_repr.Forbidden.of_pkh staker2)
+                in
                 return
-                  Signature.Public_key_hash.(
+                  Protocol.Implicit_account_repr.(
                     alice = stakers.alice && bob = stakers.bob))
               games
           in
@@ -3939,7 +4780,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~rollup
             ~alice
             ~bob
@@ -4025,7 +4868,9 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *)
+              (Protocol.Implicit_account_repr.Forbidden.of_pkh source)
             ~rollup
             ~cemented_commitment
             ~output_proof:(Bytes.to_string output_proof)
@@ -4084,12 +4929,14 @@ let commands_rw () =
             ?counter
             ?confirmations:cctxt#confirmations
             ~simulation
-            ~source
+            ~source:
+              (* FIXME-PA *) (Implicit_account_repr.Forbidden.of_pkh source)
             ~src_pk
             ~src_sk
             ~fee_parameter
             ~sc_rollup
-            ~staker
+            ~staker:
+              (* FIXME-PA *) (Implicit_account_repr.Forbidden.of_pkh staker)
             ()
         in
         return_unit);
@@ -4279,6 +5126,8 @@ let commands_rw () =
          ->
         let open Lwt_result_syntax in
         let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        (* FIXME-PA *)
+        let source = Implicit_account_repr.Forbidden.of_pkh source in
         let* {parametric = {dal = {number_of_slots; _}; _}; _} =
           Alpha_services.Constants.all cctxt (cctxt#chain, `Head 0)
         in

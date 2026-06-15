@@ -164,7 +164,9 @@ let roundtrip (ty : ('a, 'ac) ty) (x : 'a) lazy_storage_diff ctxt =
       dummy_address
       ~script:(script, lazy_storage_diff)
   in
-  let* ctxt, script = Contract.get_script ctxt dummy_address in
+  let* ctxt, script =
+    Contract.get_script ctxt (Contract.Originated dummy_address)
+  in
   let script = assert_some script in
   let elab_conf = Script_ir_translator_config.make ~legacy:true () in
   let allow_forged_tickets_in_storage = true in

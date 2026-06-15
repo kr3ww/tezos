@@ -335,8 +335,469 @@ let print_for_verbose_signing ppf ~watermark ~bytes ~branch ~contents =
       Data_encoding.Json.pp ppf json) ;
   pp_close_box ppf ()
 
+(* Wire format: [Signature_alone] when no [--key-name] is provided
+   (the validator's view falls back to its reserved [default] entry);
+   [For_auth] carrying [multiple_keys.<name>.<b58sig>] otherwise. *)
+let wrap_signature ?key_name signature =
+  match key_name with
+  | None -> Signature_alone signature
+  | Some key_name ->
+      For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature)
+
+(* WebAuthn / FIDO2 (ES256) helpers for the [--passkey-alias],
+   [--passkey-helper] and [--passkey-credential-id] client flags.
+
+   Two signing paths share an envelope-construction tail:
+
+   - In-wallet path ([--passkey-alias] alone): the alias resolves to
+     a P-256 secret key the client can read; the client synthesises
+     a WebAuthn payload and signs it directly with [Hacl.P256.sign]
+     (bypassing [Tezos_crypto.Signature.P256.sign], which Blake2b-
+     wraps).
+
+   - Helper-subprocess path ([--passkey-helper] + credentialId):
+     the client delegates the WebAuthn assertion to an external
+     authenticator (real hardware token, browser bridge backed by
+     Chrome's virtual authenticator, mock test helper) via a stable
+     JSON-over-stdio protocol. The wallet does not need access to
+     the secret key.
+
+   Both paths converge on
+   [pack_passkey_envelope ~name ~auth_data ~client_data_json
+   ~signature]
+   which scans for the WebAuthn challenge-field literal in
+   client_data_json, PACKs the 5-tuple [(name, ad, cd, sig, off)],
+   and prepends the [0x03] envelope tag. The [name] selects which
+   registered P-256 key to verify against — defaulting to
+   ["default"] for single-passkey accounts. *)
+
+(* Compute the protocol-side op_digest from raw unsigned operation
+   bytes. ABI INVARIANT (mirrors
+   [Authenticator_contract.op_digest_of_signed_bytes]):
+   [Blake2b-256(0x03 || unsigned)]. *)
+let op_digest_of_unsigned_bytes unsigned_bytes =
+  let watermark = Bytes.of_string "\x03" in
+  let signed = Bytes.cat watermark unsigned_bytes in
+  Tezos_crypto.Blake2B.(to_bytes (hash_bytes [signed]))
+
+let op_digest_b64_of_digest digest =
+  Base64.encode_exn
+    ~pad:false
+    ~alphabet:Base64.uri_safe_alphabet
+    (Bytes.to_string digest)
+
+(* Locate the start of the WebAuthn challenge VALUE inside a
+   clientDataJSON document. The contract verifies the surrounding
+   13-byte literal at [offset-13 .. offset], so we just scan for the
+   literal and return the index right after it.
+
+   Production-grade note: a fully spec-compliant WebAuthn parser
+   would tolerate JSON whitespace and escaped characters. The
+   prototype assumes wallets emit canonical clientDataJSON. *)
+let find_challenge_offset client_data_json =
+  let s = Bytes.to_string client_data_json in
+  let needle = "\"challenge\":\"" in
+  let nlen = String.length needle in
+  let rec scan i =
+    if i + nlen > String.length s then
+      Stdlib.failwith
+        "build_passkey_envelope: challenge field literal not found in \
+         clientDataJSON"
+    else if String.sub s i nlen = needle then i + nlen
+    else scan (i + 1)
+  in
+  scan 0
+
+(* PACK the 5-tuple [(name, (ad, (cd, (sig, off))))] and prepend the
+   [0x03] envelope tag the contract dispatches on. [name] is the
+   allowlisted string under which the registered P-256 public key
+   appears in the source's authenticator KT1 storage; the contract
+   uses it as the lookup key. The [signature] argument is the raw
+   64-byte ECDSA-P256 output. *)
+let pack_passkey_envelope ~name ~auth_data ~client_data_json ~signature =
+  let challenge_offset = find_challenge_offset client_data_json in
+  let payload =
+    let open Tezos_micheline.Micheline in
+    let pair2 a b =
+      Prim ((), Protocol.Michelson_v1_primitives.D_Pair, [a; b], [])
+    in
+    pair2
+      (String ((), name))
+      (pair2
+         (Bytes ((), auth_data))
+         (pair2
+            (Bytes ((), client_data_json))
+            (pair2
+               (Bytes ((), signature))
+               (Int ((), Z.of_int challenge_offset)))))
+  in
+  let canonical = Tezos_micheline.Micheline.strip_locations payload in
+  let packed_body =
+    Bytes.cat
+      (Bytes.of_string "\x05")
+      (Data_encoding.Binary.to_bytes_exn
+         Protocol.Script_repr.expr_encoding
+         canonical)
+  in
+  Bytes.cat (Bytes.of_string "\x03") packed_body
+
+(* In-wallet signing path. Looks up the alias's P-256 secret key,
+   synthesises a deterministic WebAuthn payload, signs raw, packs.
+   [name] selects which registered key to authenticate against (the
+   top-level [build_passkey_envelope] supplies ["default"] when the
+   caller has not passed a value). *)
+let build_passkey_envelope_from_wallet cctxt ~name ~passkey_alias
+    ~unsigned_bytes =
+  let open Lwt_result_syntax in
+  let* alias_pkh = Client_keys.Public_key_hash.find cctxt passkey_alias in
+  let* _name, _pk, sk_uri = Client_keys.get_key cctxt alias_pkh in
+  let sk_b58 = Uri.path (sk_uri : Client_keys.sk_uri :> Uri.t) in
+  let raw_sk_bytes =
+    let p256_sk =
+      Tezos_crypto.Signature.P256.Secret_key.of_b58check_exn sk_b58
+    in
+    Data_encoding.Binary.to_bytes_exn
+      Tezos_crypto.Signature.P256.Secret_key.encoding
+      p256_sk
+  in
+  let raw_sk =
+    match Tezos_crypto.Hacl.P256.sk_of_bytes raw_sk_bytes with
+    | Some sk -> sk
+    | None ->
+        Stdlib.failwith
+          (Format.asprintf
+             "build_passkey_envelope_from_wallet: alias %S does not resolve to \
+              a P-256 secret key (Hacl.P256.sk_of_bytes returned None)"
+             passkey_alias)
+  in
+  let op_digest = op_digest_of_unsigned_bytes unsigned_bytes in
+  let op_digest_b64 = op_digest_b64_of_digest op_digest in
+  let auth_data =
+    let rp_id_hash =
+      Tezos_crypto.Hacl.Hash.SHA256.digest (Bytes.of_string "octez-client")
+    in
+    let buf = Bytes.create 37 in
+    Bytes.blit rp_id_hash 0 buf 0 32 ;
+    Bytes.set_uint8 buf 32 0x05 ;
+    Bytes.set_int32_be buf 33 0l ;
+    buf
+  in
+  let client_data_json =
+    Bytes.of_string
+      (Format.sprintf
+         {|{"type":"webauthn.get","challenge":"%s","origin":"https://octez-client"}|}
+         op_digest_b64)
+  in
+  let cdj_hash = Tezos_crypto.Hacl.Hash.SHA256.digest client_data_json in
+  let webauthn_payload = Bytes.cat auth_data cdj_hash in
+  let sign_digest = Tezos_crypto.Hacl.Hash.SHA256.digest webauthn_payload in
+  let signature = Tezos_crypto.Hacl.P256.sign ~sk:raw_sk ~msg:sign_digest in
+  return
+    (Passkey
+       (pack_passkey_envelope ~name ~auth_data ~client_data_json ~signature))
+
+(* Subprocess passkey-helper protocol. The client invokes a helper
+   command with a JSON request on stdin and reads a JSON response
+   from stdout. Stable schema:
+
+   Sign request (stdin):
+     {
+       "kind": "sign",
+       "challenge": "<base64url op_digest, no padding>",
+       "credential_id": "<hex>",
+       "rp_id": "octez-client",
+       "origin": "https://octez-client"
+     }
+
+   Sign response (stdout):
+     {
+       "authenticator_data": "<hex>",
+       "client_data_json": "<hex of the raw JSON bytes>",
+       "signature": "<hex of the raw 64-byte ECDSA-P256 sig>"
+     }
+
+   The helper is responsible for:
+   - prompting the user (browser, hardware tap, biometric, …);
+   - emitting a [clientDataJSON] whose [challenge] field equals the
+     [challenge] from the request (the contract verifies this slice
+     against the protocol-supplied op_digest_b64);
+   - returning a 64-byte raw P-256 signature over
+     [SHA-256(authenticator_data || SHA-256(client_data_json))].
+
+   The client treats the helper as a black box — any non-zero exit
+   or malformed JSON aborts the operation. *)
+module Passkey_helper = struct
+  type sign_response = {
+    authenticator_data : bytes;
+    client_data_json : bytes;
+    signature : bytes;
+  }
+
+  let sign_response_encoding =
+    let open Data_encoding in
+    let hex_to_bytes field s =
+      match Hex.to_bytes (`Hex s) with
+      | Some b -> b
+      | None ->
+          Stdlib.failwith
+            (Format.asprintf
+               "Passkey_helper: field %S is not a valid hex string"
+               field)
+    in
+    let bytes_to_hex b =
+      let (`Hex s) = Hex.of_bytes b in
+      s
+    in
+    conv
+      (fun {authenticator_data; client_data_json; signature} ->
+        ( bytes_to_hex authenticator_data,
+          bytes_to_hex client_data_json,
+          bytes_to_hex signature ))
+      (fun (a, c, s) ->
+        {
+          authenticator_data = hex_to_bytes "authenticator_data" a;
+          client_data_json = hex_to_bytes "client_data_json" c;
+          signature = hex_to_bytes "signature" s;
+        })
+      (obj3
+         (req "authenticator_data" string)
+         (req "client_data_json" string)
+         (req "signature" string))
+
+  let parse_sign_response s =
+    let json =
+      match Data_encoding.Json.from_string s with
+      | Ok j -> j
+      | Error e ->
+          Stdlib.failwith
+            (Format.asprintf
+               "Passkey_helper: stdout is not valid JSON: %s@.payload: %s"
+               e
+               s)
+    in
+    try Data_encoding.Json.destruct sign_response_encoding json
+    with exn ->
+      Stdlib.failwith
+        (Format.asprintf
+           "Passkey_helper: response did not match expected schema (%s).\n\
+            Payload: %s"
+           (Printexc.to_string exn)
+           s)
+
+  (* Register-mode response: helper printed JSON
+     [{"credential_id": "<hex>", "public_key": "p2pk..."}] on stdout. *)
+  type register_response = {credential_id_hex : string; public_key_b58 : string}
+
+  let register_response_encoding =
+    let open Data_encoding in
+    conv
+      (fun {credential_id_hex; public_key_b58} ->
+        (credential_id_hex, public_key_b58))
+      (fun (credential_id_hex, public_key_b58) ->
+        {credential_id_hex; public_key_b58})
+      (obj2 (req "credential_id" string) (req "public_key" string))
+
+  let parse_register_response s =
+    let json =
+      match Data_encoding.Json.from_string s with
+      | Ok j -> j
+      | Error e ->
+          Stdlib.failwith
+            (Format.asprintf
+               "Passkey_helper: stdout is not valid JSON: %s@.payload: %s"
+               e
+               s)
+    in
+    try Data_encoding.Json.destruct register_response_encoding json
+    with exn ->
+      Stdlib.failwith
+        (Format.asprintf
+           "Passkey_helper: register response did not match expected schema \
+            (%s).\n\
+            Payload: %s"
+           (Printexc.to_string exn)
+           s)
+
+  let sign_request_json ~challenge ~credential_id ~rp_id ~origin =
+    let open Data_encoding in
+    let enc =
+      obj5
+        (req "kind" string)
+        (req "challenge" string)
+        (req "credential_id" string)
+        (req "rp_id" string)
+        (req "origin" string)
+    in
+    Json.construct enc ("sign", challenge, credential_id, rp_id, origin)
+    |> Json.to_string ~minify:true
+
+  (* Run the helper command. The command is a shell line we tokenize
+     trivially (split on whitespace); for paths that need full shell
+     features we'd want a more careful parser, but the prototype's
+     mock and browser-bridge invocations don't need it. *)
+  let invoke_sign (cctxt : #Protocol_client_context.full) ~helper_cmd ~challenge
+      ~credential_id ~rp_id ~origin =
+    let open Lwt_result_syntax in
+    let request = sign_request_json ~challenge ~credential_id ~rp_id ~origin in
+    let argv =
+      let parts =
+        String.split_on_char ' ' helper_cmd |> List.filter (fun s -> s <> "")
+      in
+      Array.of_list parts
+    in
+    let prog =
+      if Array.length argv = 0 then
+        Stdlib.failwith "Passkey_helper: empty --passkey-helper command"
+      else argv.(0)
+    in
+    let*! () =
+      cctxt#message
+        "Passkey_helper: invoking %s (request: %s)"
+        helper_cmd
+        request
+    in
+    let process = Lwt_process.open_process (prog, argv) in
+    let*! () = Lwt_io.write process#stdin request in
+    let*! () = Lwt_io.close process#stdin in
+    let*! response = Lwt_io.read process#stdout in
+    let*! status = process#close in
+    let*! () =
+      match status with
+      | Unix.WEXITED 0 -> Lwt.return_unit
+      | Unix.WEXITED n ->
+          let msg =
+            Format.asprintf
+              "Passkey_helper: helper exited with code %d (stdout: %s)"
+              n
+              response
+          in
+          cctxt#error "%s" msg
+      | Unix.WSIGNALED n ->
+          let msg =
+            Format.asprintf "Passkey_helper: helper killed by signal %d" n
+          in
+          cctxt#error "%s" msg
+      | Unix.WSTOPPED n ->
+          let msg =
+            Format.asprintf "Passkey_helper: helper stopped by signal %d" n
+          in
+          cctxt#error "%s" msg
+    in
+    return (parse_sign_response response)
+
+  (* Invoke the helper in register mode: append [--register-alias
+     <alias>] to the command line, no stdin, parse a register
+     response from stdout. The helper is responsible for prompting
+     the user's authenticator (browser popup, hardware tap, …). *)
+  let invoke_register (cctxt : #Protocol_client_context.full) ~helper_cmd ~alias
+      =
+    let open Lwt_result_syntax in
+    let argv =
+      let parts =
+        String.split_on_char ' ' helper_cmd |> List.filter (fun s -> s <> "")
+      in
+      Array.of_list (parts @ ["--register-alias"; alias])
+    in
+    let prog =
+      if Array.length argv = 0 then
+        Stdlib.failwith "Passkey_helper: empty --passkey-helper command"
+      else argv.(0)
+    in
+    let*! () =
+      cctxt#message
+        "Passkey_helper: invoking %s --register-alias %s"
+        helper_cmd
+        alias
+    in
+    let process = Lwt_process.open_process_in (prog, argv) in
+    let*! response = Lwt_io.read process#stdout in
+    let*! status = process#close in
+    let*! () =
+      match status with
+      | Unix.WEXITED 0 -> Lwt.return_unit
+      | Unix.WEXITED n ->
+          let msg =
+            Format.asprintf
+              "Passkey_helper: register helper exited with code %d (stdout: %s)"
+              n
+              response
+          in
+          cctxt#error "%s" msg
+      | Unix.WSIGNALED n ->
+          let msg =
+            Format.asprintf
+              "Passkey_helper: register helper killed by signal %d"
+              n
+          in
+          cctxt#error "%s" msg
+      | Unix.WSTOPPED n ->
+          let msg =
+            Format.asprintf
+              "Passkey_helper: register helper stopped by signal %d"
+              n
+          in
+          cctxt#error "%s" msg
+    in
+    return (parse_register_response response)
+end
+
+(* Helper-subprocess signing path. [name] selects which registered
+   key to authenticate against (the top-level
+   [build_passkey_envelope] supplies ["default"] when the caller has
+   not passed a value). *)
+let build_passkey_envelope_via_helper (cctxt : #Protocol_client_context.full)
+    ~name ~helper_cmd ~credential_id_hex ~unsigned_bytes =
+  let open Lwt_result_syntax in
+  let op_digest = op_digest_of_unsigned_bytes unsigned_bytes in
+  let challenge_b64 = op_digest_b64_of_digest op_digest in
+  let* {authenticator_data; client_data_json; signature} =
+    Passkey_helper.invoke_sign
+      cctxt
+      ~helper_cmd
+      ~challenge:challenge_b64
+      ~credential_id:credential_id_hex
+      ~rp_id:"octez-client"
+      ~origin:"https://octez-client"
+  in
+  return
+    (Passkey
+       (pack_passkey_envelope
+          ~name
+          ~auth_data:authenticator_data
+          ~client_data_json
+          ~signature))
+
+(* Top-level dispatch: helper takes precedence when set. [?name] is
+   the registered-key selector (default ["default"]). *)
+let build_passkey_envelope (cctxt : #Protocol_client_context.full) ?name
+    ?passkey_alias ?passkey_helper ?passkey_credential_id ~unsigned_bytes () =
+  let name = Option.value name ~default:"default" in
+  match (passkey_helper, passkey_credential_id, passkey_alias) with
+  | Some helper_cmd, Some credential_id_hex, _ ->
+      build_passkey_envelope_via_helper
+        cctxt
+        ~name
+        ~helper_cmd
+        ~credential_id_hex
+        ~unsigned_bytes
+  | Some _, None, _ ->
+      Stdlib.failwith
+        "--passkey-helper requires --passkey-credential-id (the helper needs \
+         to know which credential to use)"
+  | None, _, Some alias ->
+      build_passkey_envelope_from_wallet
+        cctxt
+        ~name
+        ~passkey_alias:alias
+        ~unsigned_bytes
+  | None, _, None ->
+      Stdlib.failwith
+        "build_passkey_envelope: neither --passkey-alias nor --passkey-helper \
+         was provided"
+
 let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
-    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk
+    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?key_name
+    ?passkey_alias ?passkey_helper ?passkey_credential_id
     (contents : t contents_list) =
   let open Lwt_result_syntax in
   let* _chain_id, branch = get_branch cctxt ~chain ~block branch in
@@ -345,24 +806,126 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
       Operation.unsigned_encoding
       ({branch}, Contents_list contents)
   in
+  let signing_via_passkey =
+    Option.is_some passkey_alias || Option.is_some passkey_helper
+  in
   let* signature =
-    match src_sk with
-    | None -> return_none
-    | Some src_sk ->
-        let watermark =
-          match contents with
-          (* TODO-TB sign attestation? *)
-          | _ -> Signature.Generic_operation
-        in
-        let*! () =
-          if verbose_signing then
-            cctxt#message
-              "Pre-signature information (verbose signing):@.%t%!"
-              (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
-          else Lwt.return_unit
-        in
-        let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
-        return_some signature
+    if signing_via_passkey then
+      let*! () =
+        if verbose_signing then
+          cctxt#message
+            "Pre-signature information (verbose signing, passkey \
+             path):@.unsigned_bytes (raw): %s@."
+            (let (`Hex h) = Hex.of_bytes bytes in
+             h)
+        else Lwt.return_unit
+      in
+      (* [key_name] (when set) is the lookup name in the source's
+         authenticator KT1 storage. For the passkey path it selects
+         which registered P-256 key to verify against; defaults to
+         "default" when unset. *)
+      let* op_sig =
+        build_passkey_envelope
+          cctxt
+          ?name:key_name
+          ?passkey_alias
+          ?passkey_helper
+          ?passkey_credential_id
+          ~unsigned_bytes:bytes
+          ()
+      in
+      let*! () =
+        cctxt#message
+          "------------- signed via passkey path (%s, name=%s) -------------"
+          (match passkey_helper with
+          | Some cmd -> Format.sprintf "helper %S" cmd
+          | None ->
+              Format.sprintf
+                "wallet alias %S"
+                (Option.value passkey_alias ~default:"<none>"))
+          (Option.value key_name ~default:"default")
+      in
+      return_some op_sig
+    else
+      match src_sk with
+      | None -> return_none
+      | Some src_sk ->
+          let*! watermark =
+            let open Lwt_syntax in
+            match contents with
+            | Single
+                ( Preattestation _ | Attestation _ | Preattestations_aggregate _
+                | Attestations_aggregate _ ) ->
+                let* () =
+                  cctxt#error
+                    "The client does not support the injection of consensus \
+                     operations."
+                in
+                exit 1
+            | Single
+                ( Failing_noop _ | Activate_account _ | Seed_nonce_revelation _
+                | Vdf_revelation _ | Double_consensus_operation_evidence _
+                | Double_baking_evidence _ | Dal_entrapment_evidence _ ) ->
+                (* These operations are not signed *)
+                let* () =
+                  cctxt#error
+                    "Internal client error at %s: unexpected src_sk provided \
+                     for unsigned operation."
+                    __LOC__
+                in
+                exit 1
+            | Single (Proposals _ | Ballot _ | Drain_delegate _) ->
+                let* () =
+                  if Option.is_some key_name then
+                    let* () =
+                      cctxt#error
+                        "Internal client error at %s: unexpected key_name \
+                         provided for non-manager operation."
+                        __LOC__
+                    in
+                    exit 1
+                  else return_unit
+                in
+                return Signature.Generic_operation
+            | Single (Manager_operation _) | Cons (Manager_operation _, _) ->
+                return Signature.Generic_operation
+          in
+          let*! () =
+            if verbose_signing then
+              cctxt#message
+                "Pre-signature information (verbose signing):@.%t%!"
+                (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
+            else Lwt.return_unit
+          in
+          let* () =
+            (*TODO-PA tmp for testing*)
+            let* all_keys = Client_keys.get_keys cctxt in
+            let alias =
+              List.find_map
+                (fun (name, _pkh, _pk, sk_uri) ->
+                  if src_sk = sk_uri then Some name else None)
+                all_keys
+              |> Option.value ~default:"<key not found in client>"
+            in
+            let*! () =
+              cctxt#message
+                "------------- signed with %s -------------"
+                (match key_name with
+                | None -> Format.sprintf "wallet alias %S (default)" alias
+                | Some name ->
+                    Format.sprintf "key named %S (wallet alias %S)" name alias)
+            in
+            return_unit
+          in
+          let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
+          return_some (wrap_signature ?key_name signature)
+  in
+  let*! () =
+    (*TODO-PA tmp for testing*)
+    cctxt#message
+      "signature: %a"
+      (Format.pp_print_option Op_signature.pp)
+      signature
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}
@@ -439,7 +1002,8 @@ let estimated_gas_single (type kind)
             | Transaction_to_sc_rollup_result {consumed_gas; _}
             | Transaction_to_zk_rollup_result {consumed_gas; _} )
         | Origination_result {consumed_gas; _}
-        | Reveal_result {consumed_gas}
+        | Old_reveal_result {consumed_gas}
+        | Init_account_result {consumed_gas; _}
         | Delegation_result {consumed_gas; _}
         | Register_global_constant_result {consumed_gas; _}
         | Set_deposits_limit_result {consumed_gas}
@@ -508,6 +1072,7 @@ let estimated_storage_single (type kind) ~origination_size
             Ok (Z.add paid_storage_size_diff origination_size)
         | Register_global_constant_result {size_of_constant; _} ->
             Ok size_of_constant
+        | Init_account_result {storage_size; _} -> Ok storage_size
         | Update_consensus_key_result _ -> Ok Z.zero
         | Sc_rollup_execute_outbox_message_result {paid_storage_size_diff; _}
         | Transfer_ticket_result {paid_storage_size_diff; _}
@@ -519,9 +1084,9 @@ let estimated_storage_single (type kind) ~origination_size
         | Sc_rollup_originate_result {size; _} -> Ok size
         | Zk_rollup_origination_result {storage_size; _} -> Ok storage_size
         | Transaction_result (Transaction_to_sc_rollup_result _)
-        | Reveal_result _ | Delegation_result _ | Set_deposits_limit_result _
-        | Increase_paid_storage_result _ | Dal_publish_commitment_result _
-        | Sc_rollup_add_messages_result _
+        | Old_reveal_result _ | Delegation_result _
+        | Set_deposits_limit_result _ | Increase_paid_storage_result _
+        | Dal_publish_commitment_result _ | Sc_rollup_add_messages_result _
         (* The following Sc_rollup operations have zero storage cost because we
            consider them to be paid in the stake deposit.
 
@@ -600,14 +1165,14 @@ let originated_contracts_single (type kind)
         | Transaction_result
             ( Transaction_to_sc_rollup_result _
             | Transaction_to_zk_rollup_result _ )
-        | Register_global_constant_result _ | Reveal_result _
-        | Delegation_result _ | Set_deposits_limit_result _
-        | Update_consensus_key_result _ | Increase_paid_storage_result _
-        | Transfer_ticket_result _ | Dal_publish_commitment_result _
-        | Sc_rollup_originate_result _ | Sc_rollup_add_messages_result _
-        | Sc_rollup_cement_result _ | Sc_rollup_publish_result _
-        | Sc_rollup_refute_result _ | Sc_rollup_timeout_result _
-        | Sc_rollup_execute_outbox_message_result _
+        | Register_global_constant_result _ | Old_reveal_result _
+        | Init_account_result _ | Delegation_result _
+        | Set_deposits_limit_result _ | Update_consensus_key_result _
+        | Increase_paid_storage_result _ | Transfer_ticket_result _
+        | Dal_publish_commitment_result _ | Sc_rollup_originate_result _
+        | Sc_rollup_add_messages_result _ | Sc_rollup_cement_result _
+        | Sc_rollup_publish_result _ | Sc_rollup_refute_result _
+        | Sc_rollup_timeout_result _ | Sc_rollup_execute_outbox_message_result _
         | Sc_rollup_recover_bond_result _ | Zk_rollup_origination_result _
         | Zk_rollup_publish_result _ | Zk_rollup_update_result _ ->
             return_nil)
@@ -725,6 +1290,37 @@ let signature_size_of_algo : Signature.algo -> int = function
          [ff] prefix and a tag [04]. *)
       Signature.Mldsa44.size + 2
 
+(* b58check length of a signature of the given algo (edsig / spsig1 /
+   p2sig / BLsig / mldsasig literals). Used to size the [For_auth]
+   envelope, which carries the signature in b58 form. The Mldsa44
+   entry is an upper-bound formula rather than a pinned constant. *)
+let b58_signature_size_of_algo : Signature.algo -> int = function
+  | Ed25519 -> 99
+  | Secp256k1 -> 99
+  | P256 -> 98
+  | Bls -> 142
+  | Mldsa44 ->
+      (* ceil((prefix + payload + checksum) * log 256 / log 58), with a
+         small slack; overshooting only rounds the fee up slightly. *)
+      ((Signature.Mldsa44.size + 10) * 137 / 100) + 1
+
+(* Wire size of the signature slot, by envelope shape. [Signature_alone]
+   is the flat algo signature; a named key produces the [For_auth]
+   envelope [0xfe ‖ len ‖ "multiple_keys.<name>.<sig_b58>"], which is
+   what the fee-per-byte estimate must size — its b58-encoded signature
+   alone is ~1.5x the flat one, and underestimating makes bakers'
+   prefilters reject the patched fee. The passkey envelope is sized by
+   the helper-produced assertion and is not estimated here (pre-existing
+   behaviour; passkey flows pass explicit fees). *)
+let op_signature_size ?for_auth_key_name signature_algo =
+  match for_auth_key_name with
+  | None -> signature_size_of_algo signature_algo
+  | Some key_name ->
+      1 (* 0xfe tag *) + 4 (* string length *)
+      + String.length "multiple_keys"
+      + 1 + String.length key_name + 1
+      + b58_signature_size_of_algo signature_algo
+
 (* This value is used as a safety guard for gas limit. *)
 let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
 
@@ -752,8 +1348,9 @@ let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
 *)
 
 let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
-    ~fee_parameter ~signature_algo ~chain ~block ?successor_level ?branch
-    ?(force = false) ?(simulation = false) ?safety_guard
+    ~fee_parameter ~signature_algo ?for_auth_key_name ~chain ~block
+    ?successor_level ?branch ?(force = false) ?(simulation = false)
+    ?safety_guard
     (annotated_contents : kind Annotated_manager_operation.annotated_list) :
     kind Kind.manager contents_list tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -898,7 +1495,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
              + Data_encoding.Binary.length
                  Operation.contents_encoding
                  (Contents op)
-             + signature_size_of_algo signature_algo
+             + op_signature_size ?for_auth_key_name signature_algo
            else
              Data_encoding.Binary.length
                Operation.contents_encoding
@@ -975,7 +1572,15 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
                  else
                    let default_safety_guard =
                      match c.operation with
-                     | Transaction {destination = Implicit _; _}
+                     | Transaction {destination = Implicit _; entrypoint; _}
+                       when Entrypoint.is_default entrypoint ->
+                         (* Plain transfers to implicit accounts have an
+                            exactly-predictable gas cost. A non-default
+                            entrypoint on an implicit destination runs
+                            the account's authenticator script (SA admin
+                            entrypoints), whose preapply cost can exceed
+                            the simulation's — keep the safety margin. *)
+                         Gas.Arith.zero
                      | Reveal _ | Delegation _ | Set_deposits_limit _
                      | Increase_paid_storage _ ->
                          Gas.Arith.zero
@@ -1146,7 +1751,8 @@ let tenderbake_adjust_confirmations (cctxt : #Client_context.full) =
 *)
 let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
     ?(dry_run = false) ?(simulation = false) ?(force = false) ?successor_level
-    ?branch ?src_sk ?verbose_signing ?fee_parameter
+    ?branch ?src_sk ?key_name ?passkey_alias ?passkey_helper
+    ?passkey_credential_id ?verbose_signing ?fee_parameter
     (contents : kind contents_list) =
   let open Lwt_result_syntax in
   let* _oph, op, result =
@@ -1161,6 +1767,10 @@ let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
         ?verbose_signing
         ?branch
         ?src_sk
+        ?key_name
+        ?passkey_alias
+        ?passkey_helper
+        ?passkey_credential_id
         contents
   in
   let* () =
@@ -1359,10 +1969,12 @@ let pending_applied_operations_of_source (cctxt : #full) chain src :
            (fun acc (_oph, {protocol_data = Operation_data {contents; _}; _}) ->
              match contents with
              | Single (Manager_operation {source; _} as _op)
-               when Signature.Public_key_hash.equal source src ->
+             (* FIXME-PA *)
+               when Implicit_account_repr.(source = src) ->
                  Contents_list contents :: acc
              | Cons (Manager_operation {source; _}, _rest) as _op
-               when Signature.Public_key_hash.equal source src ->
+             (* FIXME-PA *)
+               when Implicit_account_repr.(source = src) ->
                  Contents_list contents :: acc
              | _ -> acc)
            []
@@ -1502,7 +2114,7 @@ let replace_operation (type kind) (cctxt : #full) chain source
             cctxt#error
               "Cannot replace! No validated manager operation found for %a in \
                mempool@."
-              Signature.Public_key_hash.pp
+              Implicit_account_repr.pp
               source
           in
           exit 1
@@ -1511,7 +2123,7 @@ let replace_operation (type kind) (cctxt : #full) chain source
             cctxt#error
               "More than one validated manager operation found for %a in \
                mempool. Found %d operations.@."
-              Signature.Public_key_hash.pp
+              Implicit_account_repr.pp
               source
               (List.length l)
           in
@@ -1545,7 +2157,7 @@ let apply_specified_options counter op source fee gas_limit storage_limit =
 let rec build_contents : type kind.
     Manager_counter.t ->
     kind Annotated_manager_operation.annotated_list ->
-    public_key_hash ->
+    Implicit_account_repr.t ->
     Tez.t Limit.t ->
     Gas.Arith.integral Limit.t ->
     Z.t Limit.t ->
@@ -1573,9 +2185,10 @@ let rec build_contents : type kind.
         in
         return (Annotated_manager_operation.Cons_manager (op, rest))
 
-let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
-    ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
-    ~source ~(src_pk : public_key) ~src_sk ~fee ~gas_limit ~storage_limit
+let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
+    ?branch ?confirmations ?dry_run ?verbose_signing ?simulation ?force
+    ?safety_guard ~source ?key_name ?passkey_alias ?passkey_helper
+    ?passkey_credential_id ~src_pk:_ ~src_sk:_ ~fee ~gas_limit ~storage_limit
     ?counter ?(replace_by_fees = false) ~fee_parameter (type kind)
     (operations : kind Annotated_manager_operation.annotated_list) :
     (Operation_hash.t
@@ -1598,44 +2211,162 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
         return counter
     | Some counter -> return counter
   in
-  let* key =
-    Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+  let* manager_key_opt =
+    (* A tzx source has no manager key, ever; it also must never have a
+       [Reveal] prepended (its committing operation is [Init_account],
+       supplied explicitly by the caller). Short-circuit to the
+       no-reveal path. *)
+    if Implicit_account_repr.is_tzx source then return_some ()
+    else
+      let+ mk =
+        Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+      in
+      Option.map (fun (_ : Signature.public_key) -> ()) mk
   in
-  (* [has_reveal] assumes that a Reveal operation only appears as the first of a batch *)
-  let has_reveal : type kind.
-      kind Annotated_manager_operation.annotated_list -> bool = function
-    | Single_manager (Manager_info {operation = Reveal _; _}) -> true
-    | Cons_manager (Manager_info {operation = Reveal _; _}, _) -> true
-    | _ -> false
+  (* Assumes that a Reveal operation only appears as the first of a batch *)
+  let reveal_opt =
+    match operations with
+    | Single_manager (Manager_info {operation = Reveal reveal; _})
+    | Cons_manager (Manager_info {operation = Reveal reveal; _}, _) ->
+        Some reveal
+    | _ -> None
+  in
+  let reveal_status =
+    match (manager_key_opt, reveal_opt) with
+    | Some _, Some _ ->
+        (* The op claims to be revealing an already-revealed account.
+           The protocol will reject it; we let the simulator surface
+           the error rather than failing client-side. *)
+        `Already_revealed
+    | Some _, None -> `Already_revealed
+    | None, Some _ -> `Reveal_included
+    | None, None -> `Should_add_reveal
+  in
+  (* Signing key: with the validator-contract design, the keys
+     authoritatively live in the source's auto-originated KT1 storage,
+     not in any protocol RPC. The wallet alias supplied via [key_name]
+     is used both as the lookup handle for the secret key (so the
+     client can sign) and as the [name] field of the [For_auth]
+     wire-format string the protocol forwards to the view; the view
+     looks up that name in its storage. When [--key-name] is omitted,
+     we sign with the source's own wallet entry and emit
+     [Signature_alone] (the view falls back to the reserved
+     [default] entry).
+
+     When the passkey path is active, [key_name] is consumed instead
+     by [preapply] (as the lookup name in the source's authenticator
+     KT1) and is decoupled from the wallet — the actual signing is
+     done by the passkey alias / helper. We still need a [pk] for
+     [signature_algo] / reveal-proof bookkeeping, which always comes
+     from the source's own wallet entry. *)
+  let signing_via_passkey =
+    Option.is_some passkey_alias || Option.is_some passkey_helper
+  in
+  (* SA-v2: a tzx source has no wallet entry of its own — its signing
+     keys are the keyring entries. Resolve the [key_name] (or the
+     reserved [default]) entry's pk from the keyring — the on-chain one
+     ([authenticator_keys] RPC) for an initialized account, or the one
+     committed by the head [Init_account]'s own initial storage when
+     the account is being created by this very operation — then find
+     the corresponding secret key in the wallet by the pk's hash. *)
+  let tzx_signing_key () =
+    let entry_name =
+      Option.value key_name ~default:Authenticator_repr.default_key_name
+    in
+    let* keyring =
+      let payload_keyring =
+        match operations with
+        | Single_manager
+            (Manager_info {operation = Init_account {initial_storage; _}; _})
+        | Cons_manager
+            (Manager_info {operation = Init_account {initial_storage; _}; _}, _)
+          ->
+            Result.to_option
+              (let open Result_syntax in
+               let* expr =
+                 Environment.wrap_tzresult
+                   (Protocol.Script_repr.force_decode initial_storage)
+               in
+               Environment.wrap_tzresult
+                 (Protocol.Authenticator.keyring_of_initial_storage expr))
+        | _ -> None
+      in
+      match payload_keyring with
+      | Some keys -> return keys
+      | None -> (
+          let* keys_opt =
+            Plugin.Alpha_services.Contract.authenticator_keys
+              cctxt
+              (chain, block)
+              source
+          in
+          match keys_opt with
+          | Some keys -> return keys
+          | None ->
+              failwith
+                "tzx account %s has no authenticator keyring on chain; commit \
+                 it first with [init tzx account]"
+                (Implicit_account_repr.to_b58check source))
+    in
+    match List.assoc_opt ~equal:String.equal entry_name keyring with
+    | None ->
+        failwith
+          "no key named %S in the keyring of %s"
+          entry_name
+          (Implicit_account_repr.to_b58check source)
+    | Some pk ->
+        let* _pkh, pk, sk =
+          Client_keys.get_key cctxt (Signature.Public_key.hash pk)
+        in
+        return (pk, sk)
+  in
+  let* pk, sk =
+    if Implicit_account_repr.is_tzx source then tzx_signing_key ()
+    else
+      match (signing_via_passkey, key_name) with
+      | true, _ | false, None ->
+          let* _pkh, pk, sk =
+            Client_keys.get_key
+              cctxt
+              (Implicit_account_repr.Forbidden.to_pkh source)
+          in
+          return (pk, sk)
+      | false, Some alias ->
+          let* alias_pkh = Client_keys.Public_key_hash.find cctxt alias in
+          let* _pkh, pk, sk = Client_keys.get_key cctxt alias_pkh in
+          return (pk, sk)
   in
   let signature_algo =
-    match src_pk with
+    match pk with
     | Ed25519 _ -> Signature.Ed25519
     | Secp256k1 _ -> Secp256k1
     | P256 _ -> P256
     | Bls _ -> Bls
     | Mldsa44 _ -> Mldsa44
   in
-  match key with
-  | None when not (has_reveal operations) -> (
+  match reveal_status with
+  | `Should_add_reveal -> (
       let* () =
         if not (Limit.is_unknown fee && Limit.is_unknown storage_limit) then
           reveal_error cctxt
         else return_unit
       in
-      let* proof =
-        match (src_pk : Signature.public_key) with
-        | Bls _ ->
-            let* proof = Client_keys.bls_prove_possession cctxt src_sk in
-            return_some proof
-        | _ -> return_none
+      let* reveal =
+        let* proof =
+          match (pk : Signature.public_key) with
+          | Bls _ ->
+              let* proof = Client_keys.bls_prove_possession cctxt sk in
+              return_some proof
+          | _ -> return_none
+        in
+        return (Old_reveal {public_key = pk; proof})
       in
       let reveal =
         prepare_manager_operation
           ~fee:Limit.unknown
           ~gas_limit:Limit.unknown
           ~storage_limit:Limit.unknown
-          (Reveal {public_key = src_pk; proof})
+          (Reveal reveal)
       in
       let*? reveal = Annotated_manager_operation.set_source source reveal in
       let*? reveal = Annotated_manager_operation.set_counter counter reveal in
@@ -1655,6 +2386,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
             cctxt
             ~fee_parameter
             ~signature_algo
+            ?for_auth_key_name:(if signing_via_passkey then None else key_name)
             ~chain
             ~block
             ?force
@@ -1685,7 +2417,11 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ?verbose_signing
           ?successor_level
           ?branch
-          ~src_sk
+          ~src_sk:sk
+          ?key_name
+          ?passkey_alias
+          ?passkey_helper
+          ?passkey_credential_id
           contents
       in
       match pack_contents_list op.protocol_data.contents result with
@@ -1693,9 +2429,15 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           let second_op, second_result = unpack_contents_list rest in
           return (oph, Operation.pack op, second_op, second_result)
       | _ -> assert false)
-  | Some _ when has_reveal operations ->
-      failwith "The manager key was previously revealed."
-  | _ ->
+  | `Already_revealed | `Reveal_included ->
+      let signature_algo =
+        match pk with
+        | Ed25519 _ -> Signature.Ed25519
+        | Secp256k1 _ -> Secp256k1
+        | P256 _ -> P256
+        | Bls _ -> Bls
+        | Mldsa44 _ -> Mldsa44
+      in
       let*? contents =
         build_contents counter operations source fee gas_limit storage_limit
       in
@@ -1705,6 +2447,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
             cctxt
             ~fee_parameter
             ~signature_algo
+            ?for_auth_key_name:(if signing_via_passkey then None else key_name)
             ~chain
             ~block
             ?force
@@ -1735,7 +2478,11 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ~fee_parameter
           ?successor_level
           ?branch
-          ~src_sk
+          ~src_sk:sk
+          ?key_name
+          ?passkey_alias
+          ?passkey_helper
+          ?passkey_credential_id
           contents
       in
       return (oph, Operation.pack op, op.protocol_data.contents, result)

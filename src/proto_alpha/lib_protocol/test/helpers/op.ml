@@ -86,7 +86,10 @@ let sign ctxt ?(companion_key : Delegate_services.companion_key option)
   let open Lwt_result_syntax in
   let* signature = raw_sign ctxt ~watermark ?companion_key sk branch contents in
   return
-    ({shell = {branch}; protocol_data = {contents; signature = Some signature}}
+    ({
+       shell = {branch};
+       protocol_data = {contents; signature = Some (Signature_alone signature)};
+     }
       : _ Operation.t)
 
 let create_proof sk =
@@ -109,7 +112,7 @@ let mk_block_payload_hash (b : Block.t) =
     ~payload_round
     hashes
 
-type attesting_slot = {slot : Slot.t; consensus_pkh : public_key_hash}
+type attesting_slot = {slot : Slot.t; consensus_pkh : Signature.public_key_hash}
 
 let attesting_slot_of_attester
     {Plugin.RPC.Validators.consensus_key; attestation_slot; _} =
@@ -139,7 +142,9 @@ let get_delegate_of_attesting_slot ~attesting_slot ~attested_block =
   match attester with
   | None ->
       (* Should not happen, unless the attesting slot is malformed *)
-      return attesting_slot.consensus_pkh
+      (* FIXME-PA *)
+      return
+        (Implicit_account_repr.Forbidden.of_pkh attesting_slot.consensus_pkh)
   | Some attester -> return attester.delegate
 
 let get_different_attesting_slot ~consensus_pkh_to_avoid ~attested_block =
@@ -283,7 +288,7 @@ let raw_aggregate attestations =
          ->
         match (contents, signature) with
         | ( Single (Attestation {consensus_content; dal_content}),
-            Some (Bls bls_sig) ) -> (
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -311,7 +316,9 @@ let raw_aggregate attestations =
          (* Reverse committee to preserve [attestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.attestations_aggregate operation)
 
 let raw_aggregate_preattestations preattestations =
@@ -321,7 +328,8 @@ let raw_aggregate_preattestations preattestations =
            ({shell; protocol_data = {contents; signature}} : _ Operation.t)
          ->
         match (contents, signature) with
-        | Single (Preattestation consensus_content), Some (Bls bls_sig) -> (
+        | ( Single (Preattestation consensus_content),
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -345,7 +353,9 @@ let raw_aggregate_preattestations preattestations =
          (* Reverse committee to preserve [preattestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.preattestations_aggregate operation)
 
 let attestation ?attesting_slot ?manager_pkh ?level ?round ?block_payload_hash
@@ -504,7 +514,7 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
   in
   let* operations =
     if recompute_counters then
-      let module CounterMap = Signature.Public_key_hash.Map in
+      let module CounterMap = Implicit_account_repr.Map in
       let* source_counter = Context.Contract.counter ctxt source in
       let pkh = Context.Contract.pkh in
       let counter_map =
@@ -546,16 +556,21 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
 
 type gas_limit = Max | High | Low | Zero | Custom_gas of Gas.Arith.integral
 
-let default_low_gas_limit op pkh =
-  let {shell; protocol_data = Operation_data protocol_data} = op in
-  let op : _ operation = {shell; protocol_data} in
-  let check_sig_gas =
-    Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
-      op
-  in
+let default_low_gas_limit op _pkh =
+  (* Mirrors the [fixed_gas_cost] [Validate] charges for the first
+     operation of a manager batch: [manager_operation] plus the
+     per-algo authenticator-view cap selected by
+     [Authenticator_contract.gas_cap_kind_for_packed_op]. That
+     dispatch treats [signature = None] like [Signature_alone _]
+     so the helper picks the same cap as the protocol will after
+     signing. Tests like [test_low_gas_limit] in
+     [test_manager_operation_validation.ml] rely on [Op.Low]
+     producing exactly the protocol's fixed cost so subsequent
+     decoding gas exhausts as expected. *)
   let total_cost =
-    Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    Gas.(
+      Michelson_v1_gas.Cost_of.manager_operation
+      +@ Authenticator_contract.gas_cap_cost_for_packed_op op)
   in
   (* Some tests need milligas precision to distinguish failures in
      validation from failures in application but limits in the
@@ -640,10 +655,15 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
         let reveal_op =
           Manager_operation
             {
-              source = Signature.Public_key.hash public_key;
+              (* FIXME-PA *)
+              source =
+                Protocol.Implicit_account_repr.Forbidden.of_pkh
+                  (Signature.Public_key.hash public_key);
               fee = Tez.zero;
               counter;
-              operation = Reveal {public_key; proof = create_proof account.sk};
+              operation =
+                Reveal
+                  (Old_reveal {public_key; proof = create_proof account.sk});
               gas_limit = default_high_gas_limit;
               storage_limit = Z.zero;
             }
@@ -711,7 +731,10 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     let op =
       Manager_operation
         {
-          source = Signature.Public_key.hash public_key;
+          (* FIXME-PA *)
+          source =
+            Protocol.Implicit_account_repr.Forbidden.of_pkh
+              (Signature.Public_key.hash public_key);
           fee;
           counter;
           operation;
@@ -727,10 +750,14 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     let op_reveal =
       Manager_operation
         {
-          source = Signature.Public_key.hash public_key;
+          (* FIXME-PA *)
+          source =
+            Protocol.Implicit_account_repr.Forbidden.of_pkh
+              (Signature.Public_key.hash public_key);
           fee = Tez.zero;
           counter;
-          operation = Reveal {public_key; proof = create_proof account.sk};
+          operation =
+            Reveal (Old_reveal {public_key; proof = create_proof account.sk});
           gas_limit = reveal_gas_limit;
           storage_limit = Z.zero;
         }
@@ -738,7 +765,10 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     let op =
       Manager_operation
         {
-          source = Signature.Public_key.hash public_key;
+          (* FIXME-PA *)
+          source =
+            Protocol.Implicit_account_repr.Forbidden.of_pkh
+              (Signature.Public_key.hash public_key);
           fee;
           counter = Manager_counter.succ counter;
           operation;
@@ -799,7 +829,10 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
   let pkh =
     match forge_pkh with
     | Some pkh -> pkh
-    | None -> Signature.Public_key.hash public_key
+    | None ->
+        (* FIXME-PA *)
+        Protocol.Implicit_account_repr.Forbidden.of_pkh
+          (Signature.Public_key.hash public_key)
   in
   let source = Contract.Implicit pkh in
   let* counter =
@@ -819,7 +852,7 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
       source = pkh;
       fee;
       counter;
-      operation = Reveal {public_key; proof};
+      operation = Reveal (Old_reveal {public_key; proof});
       gas_limit;
       storage_limit;
     }
@@ -867,7 +900,10 @@ let revelation ?fee ?(gas_limit = High) ?storage_limit ?counter ?forge_pkh
 let failing_noop ctxt source arbitrary =
   let open Lwt_result_syntax in
   let op = Contents_list (Single (Failing_noop arbitrary)) in
-  let* account = Account.find source in
+  (* FIXME-PA *)
+  let* account =
+    Account.find (Protocol.Implicit_account_repr.Forbidden.to_pkh source)
+  in
   sign ctxt account.sk (Context.branch ctxt) op
 
 let originated_contract_hash op =
@@ -1125,7 +1161,12 @@ let proposals_contents ctxt proposer ?period proposals =
 let proposals ctxt proposer ?period proposals =
   let open Lwt_result_syntax in
   let* contents = proposals_contents ctxt proposer ?period proposals in
-  let* account = Account.find (Context.Contract.pkh proposer) in
+  (* FIXME-PA *)
+  let* account =
+    Account.find
+      (Protocol.Implicit_account_repr.Forbidden.to_pkh
+         (Context.Contract.pkh proposer))
+  in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
 let ballot_contents ctxt voter ?period proposal ballot =
@@ -1137,7 +1178,12 @@ let ballot_contents ctxt voter ?period proposal ballot =
 let ballot ctxt voter ?period proposal ballot =
   let open Lwt_result_syntax in
   let* contents = ballot_contents ctxt voter ?period proposal ballot in
-  let* account = Account.find (Context.Contract.pkh voter) in
+  (* FIXME-PA *)
+  let* account =
+    Account.find
+      (Protocol.Implicit_account_repr.Forbidden.to_pkh
+         (Context.Contract.pkh voter))
+  in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
 let dummy_script =
@@ -1272,7 +1318,7 @@ let sc_rollup_execute_outbox_message ?counter ?fee ?gas_limit ?storage_limit
 
 let sc_rollup_recover_bond ?counter ?fee ?gas_limit ?storage_limit ?force_reveal
     ctxt (source : Contract.t) (sc_rollup : Sc_rollup.t)
-    (staker : public_key_hash) =
+    (staker : Implicit_account_repr.t) =
   let open Lwt_result_syntax in
   let* to_sign_op =
     manager_operation
@@ -1425,7 +1471,11 @@ let drain_delegate ctxt ~consensus_key ~delegate ~destination =
     Single (Drain_delegate {consensus_key; delegate; destination})
   in
   let* account =
-    Context.Contract.manager ctxt (Contract.Implicit consensus_key)
+    (* FIXME-PA *)
+    Context.Contract.manager
+      ctxt
+      (Contract.Implicit
+         (Protocol.Implicit_account_repr.Forbidden.of_pkh consensus_key))
   in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
@@ -1605,14 +1655,14 @@ let clst_redeem ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
 
 let clst_finalize_redeem ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
     (ctxt : Context.t) ~(sender : Contract.t)
-    ~(redeemer : Signature.Public_key_hash.t) =
+    ~(redeemer : Implicit_account_repr.t) =
   let open Lwt_result_wrap_syntax in
   let* alpha_ctxt = Context.get_alpha_ctxt ctxt in
   let*@ clst_hash = Contract.get_clst_contract_hash alpha_ctxt in
   let parameters =
     Alpha_context.Script.lazy_expr
       Environment.Micheline.(
-        String (dummy_location, Signature.Public_key_hash.to_b58check redeemer)
+        String (dummy_location, Implicit_account_repr.to_b58check redeemer)
         |> strip_locations)
   in
   unsafe_transaction

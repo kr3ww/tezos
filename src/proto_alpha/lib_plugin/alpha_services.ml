@@ -215,13 +215,26 @@ module Cache = struct
   let register () =
     let open Services_registration in
     register0 ~chunked:true S.cached_contracts (fun ctxt () () ->
-        Script_cache.entries ctxt |> Lwt.return) ;
+        (* The RPC's output encoding is [Contract_hash.t * int31]
+           (originated KT1s only). SA-V1 / C2b broadened the cache to
+           also key implicit-attached authenticator scripts; we filter
+           those out here to keep the RPC's wire shape unchanged. A
+           future endpoint can surface the implicit entries if
+           indexers need them. *)
+        let entries =
+          Result.map
+            (List.filter_map (function
+              | Alpha_context.Contract.Originated kt1, n -> Some (kt1, n)
+              | Implicit _, _ -> None))
+            (Script_cache.entries ctxt)
+        in
+        Lwt.return entries) ;
     register0 ~chunked:false S.contract_cache_size (fun ctxt () () ->
         Script_cache.size ctxt |> return) ;
     register0 ~chunked:false S.contract_cache_size_limit (fun ctxt () () ->
         Script_cache.size_limit ctxt |> return) ;
     register0 ~chunked:false S.contract_rank (fun ctxt () contract ->
-        Script_cache.contract_rank ctxt contract |> return)
+        Script_cache.contract_rank ctxt (Contract.Originated contract) |> return)
 
   let cached_contracts ctxt block =
     RPC_context.make_call0 S.cached_contracts ctxt block () ()
@@ -238,12 +251,12 @@ end
 
 module Denunciations = struct
   type denunciations_with_key =
-    Signature.Public_key_hash.t * Denunciations_repr.item
+    Implicit_account_repr.t * Denunciations_repr.item
 
   let denunciations_with_key_encoding : denunciations_with_key Data_encoding.t =
     let open Data_encoding in
     merge_objs
-      (obj1 (req "slashed_delegate" Signature.Public_key_hash.encoding))
+      (obj1 (req "slashed_delegate" Implicit_account_repr.encoding))
       Denunciations_repr.item_encoding
 
   module S = struct

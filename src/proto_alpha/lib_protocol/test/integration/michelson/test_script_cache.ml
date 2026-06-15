@@ -95,7 +95,9 @@ let equal_scripts (s1 : Script.t) (s2 : Script.t) =
 
 let find ctxt addr =
   let open Lwt_result_wrap_syntax in
-  let*@ ctxt, identifier, result = Script_cache.find ctxt addr in
+  let*@ ctxt, identifier, result =
+    Script_cache.find ctxt (Contract.Originated addr)
+  in
   match result with
   | None ->
       (* by [find_correctly_looks_up]. *)
@@ -186,7 +188,7 @@ let test_size_of_int_store_contract () =
   in
   let* (), _block =
     make_block block @! fun ctxt ->
-    let*@ ctxt, _, _ = Script_cache.find ctxt addr in
+    let*@ ctxt, _, _ = Script_cache.find ctxt (Contract.Originated addr) in
     assert_cache_size
       (int_store_contract_size + liquidity_baking_contract_size)
       ctxt
@@ -214,8 +216,8 @@ let test_find_correctly_looks_up () =
     (*
       Contract is present.
     *)
-    let*@ _, _, result = Script_cache.find ctxt addr in
-    let*@ ctxt, script = Contract.get_script ctxt addr in
+    let*@ _, _, result = Script_cache.find ctxt (Contract.Originated addr) in
+    let*@ ctxt, script = Contract.get_script ctxt (Contract.Originated addr) in
     let*?@ cond =
       match (result, script) with
       | None, _ -> Result_syntax.return_false
@@ -234,7 +236,9 @@ let test_find_correctly_looks_up () =
     *)
     in
     let addr = Contract_helpers.fake_KT1 in
-    let*@ _, _, cached_contract = Script_cache.find ctxt addr in
+    let*@ _, _, cached_contract =
+      Script_cache.find ctxt (Contract.Originated addr)
+    in
     fail_unless
       (cached_contract = None)
       (err "find should return None for unbound contracts")
@@ -297,7 +301,13 @@ let test_entries_returns_the_list_in_correct_order () =
   let* (), _block =
     make_block block @! fun ctxt ->
     let*?@ entries = Script_cache.entries ctxt in
-    let cached_contracts = fst (List.split entries) in
+    let cached_contracts =
+      List.filter_map
+        (function
+          | Alpha_context.Contract.Originated kt1, _ -> Some kt1
+          | Implicit _, _ -> None)
+        entries
+    in
     fail_unless
       (addrs = cached_contracts)
       (err "entries must return cached contracts in order")
@@ -320,7 +330,7 @@ let test_contract_rank_is_lru_rank () =
     let rec check_rank k = function
       | [] -> return_unit
       | addr :: addrs -> (
-          match Script_cache.contract_rank ctxt addr with
+          match Script_cache.contract_rank ctxt (Contract.Originated addr) with
           | None -> tzfail (err "Contract rank should find a cached contract")
           | Some rank ->
               let* () =
@@ -421,6 +431,16 @@ let test_entries_shows_lru () =
   let* (), _block =
     make_block block @@ fun ctxt ->
     let*?@ entries = Script_cache.entries ctxt in
+    (* Cache entries are now [Contract.t * int]; this test was written
+       when they were [Contract_hash.t * int]. Filter to Originated and
+       project the KT1 to keep the existing comparison logic. *)
+    let entries =
+      List.filter_map
+        (function
+          | Alpha_context.Contract.Originated kt1, n -> Some (kt1, n)
+          | Implicit _, _ -> None)
+        entries
+    in
     let rev_entries = List.rev entries in
     let rev_contracts = List.rev contracts in
     let rec aux rev_entries rev_contracts =

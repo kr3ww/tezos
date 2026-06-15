@@ -295,9 +295,37 @@ module Fees = Fees_storage
 
 type public_key = Signature.Public_key.t
 
-type public_key_hash = Signature.Public_key_hash.t
-
 type signature = Signature.t
+
+module Internal_for_authenticator = struct
+  let find_key ctxt address =
+    Storage.Contract.Manager.find ctxt (Contract_repr.Implicit address)
+end
+
+module Internal_for_authenticator_contract = struct
+  let is_installed ctxt address =
+    Authenticator_origination.is_installed ctxt address
+
+  let install_at_implicit ctxt address ~keys =
+    Authenticator_origination.install_at_implicit ctxt address ~keys
+
+  let install_v2_at_implicit ctxt address ~initial_storage =
+    Authenticator_origination.install_v2_at_implicit
+      ctxt
+      address
+      ~initial_storage
+
+  (* SA-V1 item 9 / C2b.2: persist the updated authenticator storage
+     after an admin entrypoint runs. Wraps the [Storage.Authenticator]
+     write into the [Alpha_context] world so [apply.ml] doesn't need to
+     poke at raw storage. *)
+  let update_storage ctxt address lazy_expr =
+    let open Lwt_result_syntax in
+    let+ ctxt, _new_size =
+      Storage.Authenticator.Storage.update ctxt address lazy_expr
+    in
+    ctxt
+end
 
 module Voting_period = struct
   include Voting_period_repr
@@ -455,13 +483,16 @@ module Contract = struct
 
   let reveal_manager_key = Contract_manager_storage.reveal_manager_key
 
+  let check_reveal_consistency =
+    Contract_manager_storage.check_reveal_consistency
+
   let get_manager_key = Contract_manager_storage.get_manager_key
 
   let is_delegate = Contract_delegate_storage.is_delegate
 
   type delegate_status = Contract_delegate_storage.delegate_status =
     | Delegate
-    | Delegated of public_key_hash
+    | Delegated of Implicit_account_repr.t
     | Undelegated
 
   let get_delegate_status = Contract_delegate_storage.get_delegate_status
@@ -624,17 +655,17 @@ end
 
 module Receipt = struct
   type unstaked_frozen_staker = Unstaked_frozen_staker_repr.t =
-    | Single of Contract_repr.t * Signature.public_key_hash
-    | Shared of Signature.public_key_hash
+    | Single of Contract_repr.t * Implicit_account_repr.t
+    | Shared of Implicit_account_repr.t
 
   type frozen_staker = Frozen_staker_repr.t = private
-    | Baker of Signature.public_key_hash
+    | Baker of Implicit_account_repr.t
     | Single_staker of {
         staker : Contract_repr.t;
-        delegate : Signature.public_key_hash;
+        delegate : Implicit_account_repr.t;
       }
-    | Shared_between_stakers of {delegate : Signature.public_key_hash}
-    | Baker_edge of Signature.public_key_hash
+    | Shared_between_stakers of {delegate : Implicit_account_repr.t}
+    | Baker_edge of Implicit_account_repr.t
 
   let frozen_baker = Frozen_staker_repr.baker
 

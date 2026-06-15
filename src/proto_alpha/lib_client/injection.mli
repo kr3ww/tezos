@@ -39,6 +39,26 @@ type fee_parameter = {
   burn_cap : Tez.t;
 }
 
+(** Subprocess passkey-helper protocol. The helper is invoked as a
+    child process; the client writes a JSON request on its stdin (or
+    just provides extra CLI args, for register mode) and reads a
+    JSON response from its stdout. See {!build_passkey_envelope} and
+    {!Passkey_helper.invoke_register}. *)
+module Passkey_helper : sig
+  type register_response = {credential_id_hex : string; public_key_b58 : string}
+
+  (** Run the helper command with [--register-alias <alias>]
+      appended; expect a JSON response of shape
+      [{"credential_id": "<hex>", "public_key": "p2pk..."}] on
+      stdout. Aborts via [cctxt#error] on non-zero exit, malformed
+      JSON, or schema mismatch. *)
+  val invoke_register :
+    #Protocol_client_context.full ->
+    helper_cmd:string ->
+    alias:string ->
+    register_response tzresult Lwt.t
+end
+
 val preapply :
   #Protocol_client_context.full ->
   chain:Shell_services.chain ->
@@ -47,6 +67,10 @@ val preapply :
   ?fee_parameter:fee_parameter ->
   ?branch:int ->
   ?src_sk:Client_keys.sk_uri ->
+  ?key_name:string ->
+  ?passkey_alias:string ->
+  ?passkey_helper:string ->
+  ?passkey_credential_id:string ->
   'kind contents_list ->
   'kind preapply_result tzresult Lwt.t
 
@@ -104,7 +128,11 @@ val inject_manager_operation :
   ?simulation:bool ->
   ?force:bool ->
   ?safety_guard:Gas.Arith.integral ->
-  source:Signature.Public_key_hash.t ->
+  source:Implicit_account_repr.t ->
+  ?key_name:string ->
+  ?passkey_alias:string ->
+  ?passkey_helper:string ->
+  ?passkey_credential_id:string ->
   src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   fee:Tez.t Limit.t ->

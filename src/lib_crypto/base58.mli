@@ -57,6 +57,8 @@ module Prefix : sig
 
   val mldsa44_public_key_hash : string
 
+  val tzx_account_hash : string
+
   val smart_rollup_address : string
 
   val smart_rollup_commitment : string

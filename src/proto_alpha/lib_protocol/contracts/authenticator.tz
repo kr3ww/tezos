@@ -1,0 +1,424 @@
+# Reference Michelson authenticator contract for the authenticator-contract PoC.
+# See session-notes/authenticator-contract-poc-spec.md for the specification.
+#
+# Storage:
+#   (pair owner keys)
+# where:
+#   owner : address   — the tz1 that controls this authenticator (the only
+#                       SENDER accepted by the admin entrypoints).
+#   keys  : list (pair string key) — authorized (name, pk) entries;
+#                                    single-pk accounts use a one-element
+#                                    list with the reserved name "default".
+#
+# Parameter (user-invoked manager-op entrypoints):
+#   %set_keys   list (pair string key)
+#   %add_key    pair string key
+#   %remove_key string
+#
+# View (protocol-invoked during manager-op validation):
+#   %authenticate_manager
+#     pair bytes (or signature (pair string signature))
+#     unit
+#
+# Bounds (enforced by the admin entrypoints):
+#   MAX_KEYS = 10
+#   Name format: 1..31 ASCII bytes from the allowlist [a-zA-Z0-9_-].
+#                Mirrors Authenticator.check_key_name_format in OCaml so
+#                the key-name validation rules agree between the protocol
+#                (reveal/install seeding) and the on-chain admin path.
+
+parameter
+  (or (list %set_keys (pair string key))
+      (or (pair %add_key string key)
+          (string %remove_key))) ;
+
+storage
+  (pair (address %owner)
+        (list %keys (pair string key))) ;
+
+view "authenticate_manager"
+     (pair bytes (pair bytes (pair bytes bytes)))
+     unit
+     { # Stack: (pair input storage)
+       # input   = pair unsigned_bytes
+       #             (pair op_digest
+       #                (pair op_digest_b64 envelope))
+       # storage = pair owner keys
+       #
+       # The envelope's leading byte is a scheme tag:
+       #   0x01  Signature_alone : 0x01 || PACK(signature)
+       #   0x02  For_auth        : 0x02 || PACK(pair string signature)
+       #   0x03  Passkey         : 0x03 || PACK(pair string
+       #                              (pair bytes (pair bytes
+       #                              (pair signature nat))))
+       #                              where the 5-tuple is
+       #                              (key_name,
+       #                                authenticator_data,
+       #                                client_data_json,
+       #                                signature,
+       #                                challenge_offset).
+       #                              The contract looks up the
+       #                              registered P-256 public key
+       #                              under [key_name] in storage's
+       #                              [keys] list, so multiple
+       #                              passkeys can co-exist within a
+       #                              single authenticator KT1.
+       #
+       # The Passkey arm enforces that
+       # client_data_json[challenge_offset-13 .. challenge_offset]
+       # equals the literal `"challenge":"`, and that
+       # client_data_json[challenge_offset .. challenge_offset+43]
+       # equals op_digest_b64. This binds the WebAuthn signature to
+       # this specific operation (rather than just to the bytes the
+       # wallet happened to sign). 43 = base64url length of the
+       # 32-byte Blake2b op_digest with no padding. 13 = byte length
+       # of the literal `"challenge":"`.
+       #
+       # Each arm self-contains its CHECK_* call so the dispatch IF
+       # branches all end with [unit] on the stack.
+       UNPAIR ;                          # input ; storage
+       DIP { CDR } ;                     # input ; keys
+       UNPAIR ;                          # ub ; (od, (od_b64, env)) ; keys
+       SWAP ;                            # (od, (od_b64, env)) ; ub ; keys
+       CDR ;                             # (od_b64, env) ; ub ; keys
+       UNPAIR ;                          # od_b64 ; env ; ub ; keys
+       SWAP ;                            # env ; od_b64 ; ub ; keys
+
+       # Read the leading 1-byte tag and the rest of the envelope.
+       DUP ;                             # env ; env ; od_b64 ; ub ; keys
+       PUSH nat 1 ; PUSH nat 0 ; SLICE ;
+       IF_NONE
+         { PUSH string "authenticator: empty_envelope" ; FAILWITH }
+         { } ;                           # tag1 ; env ; od_b64 ; ub ; keys
+       SWAP ;                            # env ; tag1 ; od_b64 ; ub ; keys
+       DUP ; SIZE ;
+       PUSH nat 1 ; SWAP ; SUB ; ISNAT ;
+       IF_NONE
+         { PUSH string "authenticator: bad_envelope" ; FAILWITH }
+         { } ;
+       PUSH nat 1 ; SLICE ;
+       IF_NONE
+         { PUSH string "authenticator: bad_envelope" ; FAILWITH }
+         { } ;                           # rest ; tag1 ; od_b64 ; ub ; keys
+       SWAP ;                            # tag1 ; rest ; od_b64 ; ub ; keys
+
+       # Tag dispatch.
+       DUP ; PUSH bytes 0x01 ; SWAP ; COMPARE ; EQ ;
+       IF
+         { # ===== 0x01: Signature_alone =====
+           DROP ;                         # rest ; od_b64 ; ub ; keys
+           DIP { DROP } ;                 # rest ; ub ; keys (drop od_b64)
+           UNPACK signature ;
+           IF_NONE
+             { PUSH string "authenticator: bad_sig_unpack" ; FAILWITH }
+             { } ;                       # sig ; ub ; keys
+           PUSH string "default" ;        # "default" ; sig ; ub ; keys
+           NONE key ;                     # None ; "default" ; sig ; ub ; keys
+           DIG 4 ;                        # keys ; None ; "default" ; sig ; ub
+           ITER
+             { DUP ; CAR ; DUP 4 ; COMPARE ; EQ ;
+               IF { CDR ; SOME ; DIP { DROP } } { DROP } } ;
+           IF_NONE
+             { PUSH string "authenticator: default_key_missing" ; FAILWITH }
+             { } ;                       # pk ; "default" ; sig ; ub
+           DIP { DROP } ;                 # pk ; sig ; ub
+           CHECK_SIGNATURE ;
+           IF { UNIT }
+              { PUSH string "authenticator: bad_signature" ; FAILWITH } }
+         { DUP ; PUSH bytes 0x02 ; SWAP ; COMPARE ; EQ ;
+           IF
+             { # ===== 0x02: For_auth =====
+               DROP ;                     # rest ; od_b64 ; ub ; keys
+               DIP { DROP } ;             # rest ; ub ; keys
+               UNPACK (pair string signature) ;
+               IF_NONE
+                 { PUSH string "authenticator: bad_for_auth_unpack" ;
+                   FAILWITH }
+                 { } ;                   # (name, sig) ; ub ; keys
+               UNPAIR ;                   # name ; sig ; ub ; keys
+               NONE key ;                 # None ; name ; sig ; ub ; keys
+               DIG 4 ;                    # keys ; None ; name ; sig ; ub
+               ITER
+                 { DUP ; CAR ; DUP 4 ; COMPARE ; EQ ;
+                   IF { CDR ; SOME ; DIP { DROP } } { DROP } } ;
+               IF_NONE
+                 { PUSH string "authenticator: unknown_key_name" ; FAILWITH }
+                 { } ;                   # pk ; name ; sig ; ub
+               DIP { DROP } ;             # pk ; sig ; ub
+               CHECK_SIGNATURE ;
+               IF { UNIT }
+                  { PUSH string "authenticator: bad_signature" ;
+                    FAILWITH } }
+             { DUP ; PUSH bytes 0x03 ; SWAP ; COMPARE ; EQ ;
+               IF
+                 { # ===== 0x03: Passkey (WebAuthn / ES256) =====
+                   DROP ;                 # rest ; od_b64 ; ub ; keys
+                   DIP { DIP { DROP } } ; # rest ; od_b64 ; keys (drop ub)
+                   UNPACK (pair string
+                                (pair bytes (pair bytes (pair signature nat)))) ;
+                   IF_NONE
+                     { PUSH string "authenticator: bad_passkey_unpack" ;
+                       FAILWITH }
+                     { } ;                # (name, (ad, (cd, (sig, off)))) ; od_b64 ; keys
+                   UNPAIR ;                # name ; (ad, (cd, (sig, off))) ; od_b64 ; keys
+                   SWAP ;                  # (ad, (cd, (sig, off))) ; name ; od_b64 ; keys
+                   UNPAIR ;                # ad ; (cd, (sig, off)) ; name ; od_b64 ; keys
+                   SWAP ;                  # (cd, (sig, off)) ; ad ; name ; od_b64 ; keys
+                   UNPAIR ;                # cd ; (sig, off) ; ad ; name ; od_b64 ; keys
+                   SWAP ;                  # (sig, off) ; cd ; ad ; name ; od_b64 ; keys
+                   UNPAIR ;                # sig ; off ; cd ; ad ; name ; od_b64 ; keys
+
+                   # === Challenge-binding check ===
+                   #
+                   # (a) Verify cd[off-13 .. off] == `"challenge":"`.
+                   DUP 2 ;                 # off ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   PUSH nat 13 ;
+                   SWAP ;                  # off ; 13 ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   SUB ;                   # (off-13 : int) ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   ISNAT ;
+                   IF_NONE
+                     { PUSH string "authenticator: bad_challenge_offset" ;
+                       FAILWITH }
+                     { } ;                 # off_minus_13 ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   PUSH nat 13 ;
+                   SWAP ;                  # off_minus_13 ; 13 ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   DUP 5 ;                 # cd ; off_minus_13 ; 13 ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   DUG 2 ;                 # off_minus_13 ; 13 ; cd ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   SLICE ;                 # opt(prefix) ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   IF_NONE
+                     { PUSH string "authenticator: bad_challenge_offset" ;
+                       FAILWITH }
+                     { } ;                 # prefix ; sig ; off ; cd ; ad ; name ; od_b64 ; keys
+                   # Hex of the 13-byte literal `"challenge":"`.
+                   PUSH bytes 0x226368616c6c656e6765223a22 ;
+                   SWAP ; COMPARE ; EQ ;
+                   IF { }
+                      { PUSH string "authenticator: bad_challenge_field" ;
+                        FAILWITH } ;      # sig ; off ; cd ; ad ; name ; od_b64 ; keys
+
+                   # (b) Verify cd[off .. off+43] == op_digest_b64.
+                   SWAP ;                  # off ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   PUSH nat 43 ;
+                   SWAP ;                  # off ; 43 ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   DUP 4 ;                 # cd ; off ; 43 ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   DUG 2 ;                 # off ; 43 ; cd ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   SLICE ;                 # opt(b64_value) ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   IF_NONE
+                     { PUSH string "authenticator: bad_challenge_offset" ;
+                       FAILWITH }
+                     { } ;                 # b64_value ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   DUP 6 ;                 # od_b64 ; b64_value ; sig ; cd ; ad ; name ; od_b64 ; keys
+                   COMPARE ; EQ ;
+                   IF { }
+                      { PUSH string "authenticator: challenge_mismatch" ;
+                        FAILWITH } ;      # sig ; cd ; ad ; name ; od_b64 ; keys
+
+                   # (c) Drop od_b64 (now at depth 4 since [name] sits
+                   #     between [ad] and [od_b64]).
+                   DIP 4 { DROP } ;        # sig ; cd ; ad ; name ; keys
+
+                   # Lookup pk under [name].
+                   NONE key ;              # None ; sig ; cd ; ad ; name ; keys
+                   DIG 5 ;                 # keys ; None ; sig ; cd ; ad ; name
+                   # ITER body stack frame: ((n, pk), acc, sig, cd, ad,
+                   # name) so [name] sits at depth 6, and after [DUP ;
+                   # CAR] the pushed [n] makes [name] depth 7.
+                   ITER
+                     { DUP ; CAR ; DUP 7 ; COMPARE ; EQ ;
+                       IF { CDR ; SOME ; DIP { DROP } } { DROP } } ;
+                   IF_NONE
+                     { PUSH string "authenticator: passkey_unknown_key_name" ;
+                       FAILWITH }
+                     { } ;                 # pk ; sig ; cd ; ad ; name
+                   DIP 4 { DROP } ;        # pk ; sig ; cd ; ad
+
+                   # CHECK_PASSKEY wants pk : sig : ad : cd, swap cd/ad.
+                   DIP 2 { SWAP } ;        # pk ; sig ; ad ; cd
+                   CHECK_PASSKEY ;
+                   IF { UNIT }
+                      { PUSH string "authenticator: bad_passkey" ;
+                        FAILWITH } }
+                 { # Unknown scheme tag.
+                   PUSH string "authenticator: unknown_scheme" ;
+                   FAILWITH } } } ;
+     } ;
+
+# Helper macro for admin entrypoints: assert SENDER = storage.owner.
+# Before: [ storage ; …rest ]
+# After:  [ storage ; …rest ]   (storage untouched; fails if caller is not owner)
+#
+# Michelson has no macros here, so the pattern is inlined in each branch.
+
+code
+  { # The name-format validator is built once as a [lambda string unit]
+    # and DUP'd at each call site (set_keys/add_key/remove_key).
+    # FAILWITHs with "authenticator: invalid_key_name" if the name is
+    # empty, longer than 31 bytes, or contains any byte outside
+    # [a-zA-Z0-9_-]. Allowlist mirrors
+    # Authenticator.check_key_name_format in OCaml so the protocol's
+    # reveal/install path and the contract's admin path agree.
+    # NB: the validator lambda is written without intra-block comments
+    # because [octez-client typecheck script]'s strict micheline parser
+    # rejects multi-line block arguments whose contents are at columns
+    # that drift from the opening brace once line-comments are mixed in
+    # ("misaligned expression"). The companion OCaml documentation lives
+    # near Authenticator.check_key_name_format. The loop special-cases
+    # the final byte ([size = 1]) because Michelson's SLICE rejects
+    # [offset = size] (returns None even for length 0), so the standard
+    # "slice tail = SLICE 1 (size-1)" pattern would FAILWITH on every
+    # 1-byte string instead of recognising the trailing char as the
+    # end of the iteration.
+    LAMBDA string unit
+           { DUP ; SIZE ;
+             PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+             IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+             DUP ; SIZE ;
+             PUSH nat 31 ; SWAP ; COMPARE ; LE ;
+             IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+             LEFT unit ;
+             LOOP_LEFT
+               { DUP ; SIZE ;
+                 PUSH nat 0 ; SWAP ; COMPARE ; EQ ;
+                 IF { DROP ; UNIT ; RIGHT string }
+                    { DUP ;
+                      PUSH nat 1 ; PUSH nat 0 ; SLICE ;
+                      IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                      DUP ; PUSH string "0" ; SWAP ; COMPARE ; GE ;
+                      DIP { DUP ; PUSH string "9" ; SWAP ; COMPARE ; LE } ;
+                      AND ;
+                      DIP { DUP ; PUSH string "A" ; SWAP ; COMPARE ; GE ;
+                            DIP { DUP ; PUSH string "Z" ; SWAP ; COMPARE ; LE } ;
+                            AND } ;
+                      OR ;
+                      DIP { DUP ; PUSH string "a" ; SWAP ; COMPARE ; GE ;
+                            DIP { DUP ; PUSH string "z" ; SWAP ; COMPARE ; LE } ;
+                            AND } ;
+                      OR ;
+                      DIP { DUP ; PUSH string "_" ; SWAP ; COMPARE ; EQ } ;
+                      OR ;
+                      DIP { PUSH string "-" ; SWAP ; COMPARE ; EQ } ;
+                      OR ;
+                      IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+                      DUP ; SIZE ;
+                      PUSH nat 1 ; SWAP ; COMPARE ; GT ;
+                      IF { DUP ; SIZE ;
+                           PUSH nat 1 ; SWAP ; SUB ;
+                           ISNAT ;
+                           IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                           PUSH nat 1 ; SLICE ;
+                           IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                           LEFT unit }
+                         { DROP ; UNIT ; RIGHT string } } } } ;
+    # @top: lambda ; (param, storage)
+    SWAP ;                              # (param, storage) ; lambda
+    UNPAIR ;                            # param ; storage ; lambda
+    IF_LEFT
+      { # %set_keys : list (pair string key)
+        # Stack: new_keys ; storage ; lambda
+        # -- owner check --
+        SENDER ;                        # sender ; new_keys ; storage ; lambda
+        DIP 2 { DUP ; CAR } ;           # sender ; new_keys ; owner ; storage ; lambda
+        DIG 2 ;                         # owner ; sender ; new_keys ; storage ; lambda
+        COMPARE ; EQ ;
+        IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
+        # Stack: new_keys ; storage ; lambda
+        # -- non-empty --
+        DUP ; SIZE ;
+        PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+        IF { } { PUSH string "authenticator: empty_key_list" ; FAILWITH } ;
+        # -- length ≤ MAX_KEYS = 10 --
+        DUP ; SIZE ;
+        PUSH nat 10 ; SWAP ; COMPARE ; LE ;
+        IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } ;
+        # -- per-name allowlist --
+        # Iterate the list to validate each name; the lambda lives at
+        # the bottom (depth 3 from the start of this branch).
+        DUP ;                           # copy of new_keys to consume in ITER
+        ITER
+          { # (n, pk) ; new_keys ; storage ; lambda
+            CAR ;                       # n:string ; new_keys ; storage ; lambda
+            DUP 4 ;                     # lambda copy ; n ; new_keys ; storage ; lambda
+            SWAP ;                      # n ; lambda copy ; new_keys ; storage ; lambda
+            EXEC ;                      # unit ; new_keys ; storage ; lambda
+            DROP                        # new_keys ; storage ; lambda
+          } ;
+        # Stack: new_keys ; storage ; lambda
+        # Replace keys in storage.
+        SWAP ;                          # storage ; new_keys ; lambda
+        CAR ;                           # owner ; new_keys ; lambda
+        PAIR ;                          # (owner, new_keys) ; lambda
+        DIP { DROP } ;                  # consume the lambda — done with it
+        NIL operation ; PAIR }
+      { IF_LEFT
+          { # %add_key : pair string key
+            # Stack: (name, pk) ; storage ; lambda
+            # -- owner check --
+            SENDER ;                        # sender ; entry ; storage ; lambda
+            DIP 2 { DUP ; CAR } ;           # sender ; entry ; owner ; storage ; lambda
+            DIG 2 ;                         # owner ; sender ; entry ; storage ; lambda
+            COMPARE ; EQ ;
+            IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
+            # Stack: entry ; storage ; lambda
+            # -- length < MAX_KEYS --
+            DIP { DUP ; CDR ; SIZE ;
+                  PUSH nat 10 ; SWAP ; COMPARE ; LT ;
+                  IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } } ;
+            # Stack: entry ; storage ; lambda
+            # -- name allowlist --
+            DUP ;                           # entry ; entry ; storage ; lambda
+            CAR ;                           # name ; entry ; storage ; lambda
+            DUP 4 ;                         # lambda copy ; name ; entry ; storage ; lambda
+            SWAP ;                          # name ; lambda copy ; entry ; storage ; lambda
+            EXEC ;                          # unit ; entry ; storage ; lambda
+            DROP ;                          # entry ; storage ; lambda
+            # Prepend entry to keys.
+            DIP { DUP } ;                   # entry ; storage ; storage ; lambda
+            DIP { CDR } ;                   # entry ; keys ; storage ; lambda
+            CONS ;                          # new_keys ; storage ; lambda
+            SWAP ; CAR ;                    # owner ; new_keys ; lambda
+            PAIR ;                          # (owner, new_keys) ; lambda
+            DIP { DROP } ;                  # consume the lambda
+            NIL operation ; PAIR }
+          { # %remove_key : string
+            # Stack: target ; storage ; lambda
+            # -- owner check --
+            SENDER ;                        # sender ; target ; storage ; lambda
+            DIP 2 { DUP ; CAR } ;           # sender ; target ; owner ; storage ; lambda
+            DIG 2 ;                         # owner ; sender ; target ; storage ; lambda
+            COMPARE ; EQ ;
+            IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
+            # Stack: target ; storage ; lambda
+            # -- name allowlist on the target (caller must spell it the
+            #    same way the entry was inserted; an invalid name could
+            #    never be in storage anyway, so this just bounces typos
+            #    earlier than the now-no-op ITER below would). --
+            DUP ;                           # target ; target ; storage ; lambda
+            DUP 4 ;                         # lambda copy ; target ; target ; storage ; lambda
+            SWAP ;                          # target ; lambda copy ; target ; storage ; lambda
+            EXEC ;                          # unit ; target ; storage ; lambda
+            DROP ;                          # target ; storage ; lambda
+            # Filter keys: keep every (n, pk) where n != target.
+            DIP { DUP ; CDR } ;             # target ; keys ; storage ; lambda
+            NIL (pair string key) ;         # acc ; target ; keys ; storage ; lambda
+            DIG 2 ;                         # keys ; acc ; target ; storage ; lambda
+            ITER
+              { # (n, pk) ; acc ; target ; storage ; lambda
+                DUP ;
+                CAR ;                       # n ; (n, pk) ; acc ; target ; storage ; lambda
+                DUP 4 ;                     # target' ; n ; (n, pk) ; acc ; target ; storage ; lambda
+                COMPARE ; EQ ;
+                IF { DROP }                 # drop (n, pk); acc unchanged
+                   { CONS }                 # prepend (n, pk) to acc
+              } ;
+            # Stack: new_keys ; target ; storage ; lambda
+            DUP ; SIZE ;
+            PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+            IF { } { PUSH string "authenticator: last_key" ; FAILWITH } ;
+            DIP { DROP } ;                  # new_keys ; storage ; lambda
+            SWAP ;                          # storage ; new_keys ; lambda
+            CAR ;                           # owner ; new_keys ; lambda
+            PAIR ;                          # (owner, new_keys) ; lambda
+            DIP { DROP } ;                  # consume the lambda
+            NIL operation ; PAIR }
+      }
+  } ;

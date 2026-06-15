@@ -303,6 +303,25 @@ let check ?watermark pk signature msg =
   in
   verify ~pk ~msg ~signature
 
+(* WebAuthn / FIDO2 verification path.
+
+   Verifies an ECDSA-P256 signature produced by a passkey authenticator
+   over [authenticator_data || SHA-256(client_data_json)] — the message
+   shape mandated by W3C WebAuthn §6.3.3. The "ES256" COSE algorithm
+   identifier (-7) selects SHA-256 as the inner hash; ECDSA itself
+   internally signs the SHA-256 of the message, so the actual point
+   handed to the curve is [SHA-256(authenticator_data ||
+   SHA-256(client_data_json))].
+
+   This intentionally bypasses the unconditional [Blake2B] wrapper that
+   {!check} applies (and therefore is NOT a [check] with a different
+   watermark — it changes the hash function, not just a prefix). *)
+let verify_passkey ~pk ~authenticator_data ~client_data_json ~signature =
+  let cdj_hash = Hacl.Hash.SHA256.digest client_data_json in
+  let signed = Bytes.cat authenticator_data cdj_hash in
+  let msg = Hacl.Hash.SHA256.digest signed in
+  verify ~pk ~msg ~signature
+
 let generate_key ?seed () =
   match seed with
   | None ->

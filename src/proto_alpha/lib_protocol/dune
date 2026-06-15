@@ -41,6 +41,7 @@
   Script_expr_hash
   Origination_nonce
   Contract_hash
+  Implicit_account_repr
   Blinded_public_key_hash
   Block_payload_hash
   Sc_rollup_reveal_hash
@@ -135,7 +136,9 @@
   Destination_repr
   Script_int
   Ticket_amount
+  Authenticator_repr
   Operation_repr
+  Public_key_handler
   Manager_repr
   Commitment_repr
   Parameters_repr
@@ -222,6 +225,9 @@
   Liquidity_baking_cpmm
   Liquidity_baking_lqt
   Liquidity_baking_migration
+  Authenticator_template
+  Authenticator_origination
+  Authenticator_migration
   Sc_rollup_errors
   Sc_rollup_inbox_storage
   Legacy_script_patches
@@ -301,6 +307,8 @@
   Zk_rollup_apply
   Baking
   Validate_errors
+  Authenticator
+  Authenticator_contract
   Amendment
   Validate
   Mempool_validation
@@ -351,6 +359,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  implicit_account_repr.ml implicit_account_repr.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -448,7 +457,9 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
@@ -537,6 +548,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -616,6 +630,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -667,6 +683,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  implicit_account_repr.ml implicit_account_repr.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -764,7 +781,9 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
@@ -853,6 +872,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -932,6 +954,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -967,6 +991,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  implicit_account_repr.ml implicit_account_repr.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -1064,7 +1089,9 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
@@ -1153,6 +1180,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -1232,6 +1262,8 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli

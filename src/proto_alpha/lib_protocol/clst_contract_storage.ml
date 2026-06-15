@@ -42,7 +42,9 @@ let ticket_token ~clst_hash =
 let get_storage ctxt : (t option * context) tzresult Lwt.t =
   let open Lwt_result_syntax in
   let* clst_contract_hash = Contract.get_clst_contract_hash ctxt in
-  let* ctxt, clst_storage = Contract.get_storage ctxt clst_contract_hash in
+  let* ctxt, clst_storage =
+    Contract.get_storage ctxt (Contract.Originated clst_contract_hash)
+  in
   let identity : Alpha_context.t -> CLST_types.storage -> 'a =
    fun ctxt storage -> return (Some (from_clst_storage storage), ctxt)
   in

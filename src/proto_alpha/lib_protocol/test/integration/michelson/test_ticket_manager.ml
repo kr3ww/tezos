@@ -42,7 +42,7 @@ open Alpha_context
 
 type init_env = {
   block : Block.t;
-  baker : Signature.public_key_hash;
+  baker : Implicit_account_repr.t;
   contract : Contract.t;
 }
 
@@ -84,7 +84,9 @@ let ticket_balance_of_storage ctxt (contract : Alpha_context.Contract.t) =
   | Implicit _ -> return ([], ctxt)
   | Originated contract_hash -> (
       let*@ ctxt, script =
-        Alpha_context.Contract.get_script ctxt contract_hash
+        Alpha_context.Contract.get_script
+          ctxt
+          (Alpha_context.Contract.Originated contract_hash)
       in
       match script with
       | None -> return ([], ctxt)

@@ -202,7 +202,9 @@ let test_native_contract_types kind () =
 
 let get_native_contract ctxt contract_hash kind =
   let open Lwt_result_wrap_syntax in
-  let*@ _ctxt, contract = Contract.get_script ctxt contract_hash in
+  let*@ _ctxt, contract =
+    Contract.get_script ctxt (Contract.Originated contract_hash)
+  in
   match contract with
   | Some (Native kind_with_storage) when kind_with_storage.kind = kind ->
       return (kind_with_storage, ctxt)

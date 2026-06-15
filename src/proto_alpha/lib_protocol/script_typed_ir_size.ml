@@ -135,7 +135,7 @@ let signature_size (Script_signature.Signature_tag x) =
 (* Return the size of the OCaml object in memory corresponding to the
    {public_key_hash}. The in memory size is retrieved with a call to
    Obj.reachable_words function. *)
-let key_hash_size (_x : Signature.public_key_hash) = !!64
+let key_hash_size (_x : Signature.Public_key_hash.t) = !!64
 (* By Obj.reachable_words. *)
 
 (* Return the addition of a constant and the size of the OCaml object in memory
@@ -606,6 +606,7 @@ and kinstr_size : type a s r f.
     | IBalance (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ILevel (loc, k) -> ret_succ_adding accu (base1 loc k)
     | ICheck_signature (loc, k) -> ret_succ_adding accu (base1 loc k)
+    | ICheck_passkey (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IHash_key (loc, k) -> ret_succ_adding accu (base1 loc k)
     | IPack (loc, ty, k) ->
         ret_succ_adding (accu ++ ty_size ty) (base1 loc k +! word_size)

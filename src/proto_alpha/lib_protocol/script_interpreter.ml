@@ -93,7 +93,7 @@ module S = Saturation_repr
 
 type step_constants = Script_typed_ir.step_constants = {
   sender : Destination.t;
-  payer : Signature.public_key_hash;
+  payer : Implicit_account_repr.t;
   self : Contract_hash.t;
   amount : Tez.t;
   balance : Tez.t;
@@ -471,23 +471,41 @@ module Raw = struct
       in
       let legacy = Script_ir_translator_config.make ~legacy:true () in
       match addr.destination with
-      | Contract (Implicit _) | Sc_rollup _ | Zk_rollup _ ->
-          (return_none [@ocaml.tailcall]) ctxt
-      | Contract (Originated contract_hash as c) -> (
-          let* ctxt, script_opt = Contract.get_script ctxt contract_hash in
-          match script_opt with
+      | Sc_rollup _ | Zk_rollup _ -> (return_none [@ocaml.tailcall]) ctxt
+      | Contract c -> (
+          (* SA-V1 item 9 / C2b: VIEW dispatches uniformly to originated
+             KT1s and implicit accounts with an installed authenticator
+             script. The [Script_cache] / [Contract.get_script] loader
+             (broadened in C2b.1) handles the address-kind dispatch
+             internally; for Implicit destinations it reads from
+             [Storage.Authenticator.{Code, Storage}].
+
+             Phase 6 hardening (carried over from the legacy KT1 path):
+             repeated VIEW calls against the same target — typically the
+             authenticator hit on every manager op of the source — do
+             not re-parse the target's script. The cache parses with the
+             same flags ([allow_forged_*_in_storage:true]) the previous
+             direct path used. On a miss, [Script_cache.find] still pays
+             the load + elaborate gas (and populates the cache for the
+             next call). *)
+          let contract_hash =
+            match c with
+            | Contract.Originated kt1 -> kt1
+            | Contract.Implicit _ ->
+                (* SA-V1 sub-option (iii): implicit-attached scripts have
+                   no [Contract_hash.t]. [self] is structurally unreachable
+                   from the authenticator template (no SELF / SELF_ADDRESS
+                   in [contracts/authenticator.tz]), so the sentinel value
+                   never leaks. *)
+                Contract_hash.zero
+          in
+          let* ctxt, _cache_key, cached = Script_cache.find ctxt c in
+          match cached with
           | None -> (return_none [@ocaml.tailcall]) ctxt
-          | Some script -> (
-              let* ( Ex_script
-                       (Script {storage; storage_type; implementation; _}),
-                     ctxt ) =
-                parse_script
-                  ~elab_conf:legacy
-                  ~allow_forged_tickets_in_storage:true
-                  ~allow_forged_lazy_storage_id_in_storage:true
-                  ctxt
-                  script
-              in
+          | Some
+              ( _unparsed_script,
+                Ex_script (Script {storage; storage_type; implementation; _}) )
+            -> (
               match implementation with
               | Native {kind} -> (
                   let*? views = Script_native.get_views kind in
@@ -1248,13 +1266,21 @@ module Raw = struct
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks accu stack
           | IImplicit_account (_, k) ->
               let key = accu in
+              (* FIXME-PA tzx in Michelson *)
+              let key = Implicit_account_repr.Forbidden.of_pkh key in
               let res = Typed_implicit key in
               (step [@ocaml.tailcall]) g gas k ks res stack
           | IIs_implicit_account (_, k) ->
               let (address : address) = accu in
               let res =
                 match address.destination with
-                | Contract (Implicit pkh) -> Some pkh
+                | Contract (Implicit account) ->
+                    (* [IS_IMPLICIT_ACCOUNT] returns an [option key_hash]
+                       and Michelson's [key_hash] cannot represent a tzx
+                       account, so a tzx implicit address answers [None]
+                       (SA-v2 triage; a tzx-aware instruction is future
+                       work). *)
+                    Implicit_account_repr.to_pkh_opt account
                 | _ -> None
               in
               (step [@ocaml.tailcall]) g gas k ks res stack
@@ -1286,6 +1312,10 @@ module Raw = struct
           | ICreate_contract {storage_type; code; k; loc = _} ->
               (* Removed the instruction's arguments manager, spendable and delegatable *)
               let delegate = accu in
+              (* FIXME-PA tzx in Michelson *)
+              let delegate =
+                Option.map Implicit_account_repr.Forbidden.of_pkh delegate
+              in
               let credit, (init, stack) = stack in
               let* res, contract, ctxt, gas =
                 create_contract g gas storage_type code delegate credit init
@@ -1297,6 +1327,10 @@ module Raw = struct
               (step [@ocaml.tailcall]) (ctxt, sc) gas k ks res stack
           | ISet_delegate (_, k) ->
               let delegate = accu in
+              (* FIXME-PA tzx in Michelson *)
+              let delegate =
+                Option.map Implicit_account_repr.Forbidden.of_pkh delegate
+              in
               let operation = Delegation delegate in
               let ctxt = update_context gas ctxt in
               let*? ctxt, nonce = fresh_internal_nonce ctxt in
@@ -1333,6 +1367,17 @@ module Raw = struct
           | ICheck_signature (_, k) ->
               let key = accu and signature, (message, stack) = stack in
               let res = Script_signature.check key signature message in
+              (step [@ocaml.tailcall]) g gas k ks res stack
+          | ICheck_passkey (_, k) ->
+              let key = accu in
+              let signature, (auth_data, (client_data, stack)) = stack in
+              let res =
+                Script_signature.check_passkey
+                  key
+                  signature
+                  ~authenticator_data:auth_data
+                  ~client_data_json:client_data
+              in
               (step [@ocaml.tailcall]) g gas k ks res stack
           | IHash_key (_, k) ->
               let key = accu in
@@ -1461,6 +1506,8 @@ module Raw = struct
           | INever _ -> ( match accu with _ -> .)
           | IVoting_power (_, k) ->
               let key_hash = accu in
+              (* FIXME-PA tzx in Michelson *)
+              let key_hash = Implicit_account_repr.Forbidden.of_pkh key_hash in
               let ctxt = update_context gas ctxt in
               let* ctxt, power = Vote.get_voting_power ctxt key_hash in
               let power = Script_int.(abs (of_int64 power)) in

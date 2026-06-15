@@ -442,7 +442,9 @@ let verify_execute_outbox_message_operations ctxt rollup ~loc ~operations
         (* Load the arg-type and entrypoints of the destination script. *)
         let* ( Script_ir_translator.Ex_script (Script {arg_type; entrypoints; _}),
                ctxt ) =
-          let*@ ctxt, _cache_key, cached = Script_cache.find ctxt destination in
+          let*@ ctxt, _cache_key, cached =
+            Script_cache.find ctxt (Contract.Originated destination)
+          in
           match cached with
           | Some (_script, ex_script) -> return (ex_script, ctxt)
           | None -> failwith "Could not load script at %s" loc
@@ -519,14 +521,12 @@ let verify_execute_outbox_message_operations ctxt rollup ~loc ~operations
 let verify_whitelist ~loc ~expected_whitelist rollup ctxt =
   let open Lwt_result_syntax in
   let* found_whitelist = Context.Sc_rollup.whitelist ctxt rollup in
-  let sort_whitelist =
-    Option.map (List.sort Signature.Public_key_hash.compare)
-  in
+  let sort_whitelist = Option.map (List.sort Implicit_account_repr.compare) in
   let found_sorted = sort_whitelist found_whitelist in
   let expected_sorted = sort_whitelist expected_whitelist in
-  Assert.(assert_equal_list_opt ~loc Signature.Public_key_hash.equal)
+  Assert.(assert_equal_list_opt ~loc Implicit_account_repr.equal)
     "whitelist"
-    Signature.Public_key_hash.pp
+    Implicit_account_repr.pp
     expected_sorted
     found_sorted
 
@@ -1915,8 +1915,7 @@ let test_number_of_parallel_games_bounded () =
         (Sc_rollup_errors.Sc_rollup_max_number_of_parallel_games_reached xstaker)
       :: _ ->
         assert (
-          Signature.Public_key_hash.(
-            xstaker = Account.pkh_of_contract_exn staker)) ;
+          Implicit_account_repr.(xstaker = Account.pkh_of_contract_exn staker)) ;
         return_unit
     | _ ->
         failwith

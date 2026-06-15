@@ -239,11 +239,43 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
             ~start_position:(Level_storage.current ctxt).level_position
         in
         let* ctxt = Vote_storage.update_listings ctxt in
+        (* Register the canonical KeyRing v1 authenticator template as a
+           global constant. The returned hash equals
+           [Authenticator_template.key_ring_v1_hash] by construction (both
+           go through [Script_expr_hash.hash_bytes] of the canonical binary
+           encoding of the same template expression). From this point on, a
+           stateful account's on-chain [code] field can be the 50-byte
+           singleton reference [(constant "<key_ring_v1_hash>")] instead of
+           an inline copy of the template. *)
+        let* ctxt, _registered_hash, _size =
+          Global_constants_storage.register ctxt Authenticator_template.script
+        in
+        (* Likewise register the v2 (ownerless) KeyRing template under
+           [Authenticator_template.key_ring_v2_hash] (SA-v2). The hash
+           doubles as the first input of the counterfactual address
+           derivation, so it must be on chain before any [Init_account]
+           can commit a tzx address against it. The two templates
+           coexist in the global-constants table indefinitely. *)
+        let* ctxt, _registered_v2_hash, _size =
+          Global_constants_storage.register
+            ctxt
+            Authenticator_template.script_v2
+        in
+        (* SA-V1 item 9 / C2b: install one per-account authenticator at
+           each existing implicit account's address (no KT1
+           indirection), seeded from the account's current manager-key
+           state. *)
+        let* ctxt, authenticator_origination_results =
+          Authenticator_migration.init ctxt
+        in
         (* Must be called after other originations since it unsets the origination nonce. *)
         let* ctxt, operation_results =
           Liquidity_baking_migration.init
             ctxt
             ~typecheck:typecheck_smart_contract
+        in
+        let operation_results =
+          authenticator_origination_results @ operation_results
         in
         let* ctxt =
           Storage.Pending_migration.Operation_results.init

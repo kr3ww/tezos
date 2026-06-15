@@ -51,10 +51,10 @@ type error +=
   | (* `Permanent *) Failure of string
   | (* `Branch *)
       Empty_implicit_contract of
-      Signature.Public_key_hash.t
+      Implicit_account_repr.t
   | (* `Branch *)
       Empty_implicit_delegated_contract of
-      Signature.Public_key_hash.t
+      Implicit_account_repr.t
 
 (** [allocated ctxt contract] returns [true] if and only if the
    contract is stored in {!Storage.Contract.Spendable_balance}. *)
@@ -82,12 +82,12 @@ val must_be_allocated : Raw_context.t -> Contract_repr.t -> unit tzresult Lwt.t
 
 val check_counter_increment :
   Raw_context.t ->
-  Signature.Public_key_hash.t ->
+  Implicit_account_repr.t ->
   Manager_counter_repr.t ->
   unit tzresult Lwt.t
 
 val increment_counter :
-  Raw_context.t -> Signature.Public_key_hash.t -> Raw_context.t tzresult Lwt.t
+  Raw_context.t -> Implicit_account_repr.t -> Raw_context.t tzresult Lwt.t
 
 (** [get_balance ctxt contract] returns the balance of spendable tez owned by
     [contract] given raw context [ctxt]. This does not include the contract's
@@ -108,26 +108,45 @@ val get_balance_carbonated :
     This function is a fusion of {!must_be_allocated} and
     {!get_balance} for Implicit contracts exclusively. *)
 val check_allocated_and_get_balance :
-  Raw_context.t -> Signature.public_key_hash -> Tez_repr.t tzresult Lwt.t
+  Raw_context.t -> Implicit_account_repr.t -> Tez_repr.t tzresult Lwt.t
 
 val get_counter :
   Raw_context.t ->
-  Signature.Public_key_hash.t ->
+  Implicit_account_repr.t ->
   Manager_counter_repr.t tzresult Lwt.t
 
+(** [get_script_code ctxt contract] returns [contract]'s installed Michelson
+    [code] (or native-kind tag), dispatching by address kind:
+
+    - [Implicit pkh]: reads [Storage.Authenticator.Code] keyed by
+      [pkh] (SA-V1 item 9 / C2b). No
+      [Native_kind] variant on this branch.
+    - [Originated kt1]: reads [Storage.Contract.Code] / [Storage.Contract.Native]
+      as before. *)
 val get_script_code :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Contract_kind_repr.implementation_kind option) tzresult Lwt.t
 
+(** [get_script ctxt contract] returns [contract]'s installed Michelson script
+    (code + storage), dispatching by address kind:
+
+    - [Implicit pkh]: reads [Storage.Authenticator.{Code, Storage}] keyed
+      by [pkh] (SA-V1 item 9 / C2b). Returns the
+      [Contract_kind_repr.Script] variant; never [Native].
+    - [Originated kt1]: reads [Storage.Contract.{Code, Storage,
+      Native}] as before, supporting both [Script] and [Native]
+      variants. *)
 val get_script :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Contract_kind_repr.originated_kind option) tzresult Lwt.t
 
+(** [get_storage ctxt contract] returns [contract]'s decoded Michelson
+    storage Micheline. Same dispatch rule as {!get_script}. *)
 val get_storage :
   Raw_context.t ->
-  Contract_hash.t ->
+  Contract_repr.t ->
   (Raw_context.t * Script_repr.expr option) tzresult Lwt.t
 
 module Legacy_big_map_diff : sig
@@ -330,7 +349,7 @@ val simulate_spending :
   Raw_context.t ->
   balance:Tez_repr.t ->
   amount:Tez_repr.t ->
-  Signature.public_key_hash ->
+  Implicit_account_repr.t ->
   (Tez_repr.t * bool) tzresult Lwt.t
 
 val get_total_supply : Raw_context.t -> Tez_repr.t tzresult Lwt.t

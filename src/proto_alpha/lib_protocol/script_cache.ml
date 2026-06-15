@@ -27,13 +27,18 @@ open Alpha_context
 
 type identifier = string
 
-let identifier_of_contract addr = Contract_hash.to_b58check addr
+(* The identifier is the contract's b58check string. Works uniformly for
+   [Originated kt1] ([KT1...]) and [Implicit pkh] ([tz1.../tz2.../...]),
+   so the cache keys both kinds in a single namespace. SA-V1 item 9 / C2b:
+   implicit-attached authenticator scripts now share the cache machinery
+   with originated contracts. *)
+let identifier_of_contract addr = Contract.to_b58check addr
 
 let contract_of_identifier identifier =
   let open Result_syntax in
-  match Contract_hash.of_b58check_opt identifier with
-  | Some addr -> return addr
-  | None -> tzfail (Contract_repr.Invalid_contract_notation identifier)
+  match Contract.of_b58check identifier with
+  | Ok addr -> return addr
+  | Error _ -> tzfail (Contract_repr.Invalid_contract_notation identifier)
 
 type cached_contract = Script.t * Script_ir_translator.ex_script
 

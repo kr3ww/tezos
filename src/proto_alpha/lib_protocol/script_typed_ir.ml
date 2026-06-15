@@ -42,7 +42,7 @@ open Dependent_bool
 type step_constants = {
   sender : Destination.t;
       (** The address calling this contract, as returned by SENDER. *)
-  payer : Signature.public_key_hash;
+  payer : Implicit_account_repr.t;
       (** The address of the implicit account that initiated the chain of contract calls, as returned by SOURCE. *)
   self : Contract_hash.t;
       (** The address of the contract being executed, as returned by SELF and SELF_ADDRESS.
@@ -83,6 +83,34 @@ module Script_signature = struct
 
   let check ?watermark pub_key (Signature_tag s) bytes =
     Signature.check ?watermark pub_key s bytes
+
+  (* WebAuthn / FIDO2 (ES256) verification dispatch for [CHECK_PASSKEY].
+
+     Returns [false] for any non-P-256 key (passkeys are ES256 only) and
+     for any signature whose runtime constructor doesn't carry a
+     P-256 [Signature.t] payload — both cases are silently rejected
+     rather than typechecker-rejected to keep the opcode usable on
+     [Key_t]/[Signature_t] without a dedicated [P256.public_key]/
+     [P256.signature] Michelson type. *)
+  let check_passkey (pub_key : Signature.Public_key.t) (Signature_tag s)
+      ~authenticator_data ~client_data_json =
+    let do_check pk signature =
+      P256.verify_passkey ~pk ~authenticator_data ~client_data_json ~signature
+    in
+    match (pub_key, s) with
+    | Signature.P256 pk, Signature.P256 signature -> do_check pk signature
+    | Signature.P256 pk, Signature.Unknown raw_sig -> (
+        (* Tezos's [Signature.of_bytes_opt] on a 64-byte input produces
+           [Unknown _] because Ed25519 / Secp256k1 / P-256 share the
+           same signature size and can't be disambiguated from raw
+           bytes alone. Michelson [UNPACK signature] on a 64-byte
+           [Bytes] literal therefore yields [Unknown] — we recover
+           the typed P-256 signature here, since the public key
+           commits to the algo. *)
+        match P256.of_bytes_opt raw_sig with
+        | Some signature -> do_check pk signature
+        | None -> false)
+    | _ -> false
 
   let compare (Signature_tag x) (Signature_tag y) = Signature.compare x y
 
@@ -897,9 +925,9 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
       -> ('a, Tez.t * ('a typed_contract * 'S), 'r, 'F) kinstr
   | IImplicit_account :
       Script.location * (unit typed_contract, 'S, 'r, 'F) kinstr
-      -> (public_key_hash, 'S, 'r, 'F) kinstr
+      -> (Signature.Public_key_hash.t, 'S, 'r, 'F) kinstr
   | IIs_implicit_account :
-      Script.location * (public_key_hash option, 'S, 'r, 'F) kinstr
+      Script.location * (Signature.Public_key_hash.t option, 'S, 'r, 'F) kinstr
       -> (address, 'S, 'r, 'F) kinstr
   | IIndex_address :
       Script.location * (n num, 'S, 'r, 'F) kinstr
@@ -913,10 +941,14 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
       code : Script.expr;
       k : (operation, address * ('c * 'S), 'r, 'F) kinstr;
     }
-      -> (public_key_hash option, Tez.t * ('a * ('c * 'S)), 'r, 'F) kinstr
+      -> ( Signature.Public_key_hash.t option,
+           Tez.t * ('a * ('c * 'S)),
+           'r,
+           'F )
+         kinstr
   | ISet_delegate :
       Script.location * (operation, 'S, 'r, 'F) kinstr
-      -> (public_key_hash option, 'S, 'r, 'F) kinstr
+      -> (Signature.Public_key_hash.t option, 'S, 'r, 'F) kinstr
   | INow :
       Script.location * (Script_timestamp.t, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
@@ -932,8 +964,19 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | ICheck_signature :
       Script.location * (bool, 'S, 'r, 'F) kinstr
       -> (public_key, signature * (bytes * 'S), 'r, 'F) kinstr
+  | ICheck_passkey :
+      (* WebAuthn / FIDO2 (ES256) passkey signature check.
+
+         Stack: pk : sig : authenticator_data : client_data_json : 'S
+                                                                -> bool : 'S
+         Verifies that [sig] is a valid ECDSA-P256 signature of
+         [SHA-256(authenticator_data || SHA-256(client_data_json))]
+         under [pk]. Returns [false] if [pk] is not a P-256 key. *)
+      Script.location
+      * (bool, 'S, 'r, 'F) kinstr
+      -> (public_key, signature * (bytes * (bytes * 'S)), 'r, 'F) kinstr
   | IHash_key :
-      Script.location * (public_key_hash, 'S, 'r, 'F) kinstr
+      Script.location * (Signature.Public_key_hash.t, 'S, 'r, 'F) kinstr
       -> (public_key, 'S, 'r, 'F) kinstr
   | IPack :
       Script.location * ('a, _) ty * (bytes, 'b * 'S, 'r, 'F) kinstr
@@ -1011,7 +1054,7 @@ and ('before_top, 'before, 'result_top, 'result) kinstr =
   | INever : Script.location -> (never, 'S, 'r, 'F) kinstr
   | IVoting_power :
       Script.location * (n num, 'S, 'r, 'F) kinstr
-      -> (public_key_hash, 'S, 'r, 'F) kinstr
+      -> (Signature.Public_key_hash.t, 'S, 'r, 'F) kinstr
   | ITotal_voting_power :
       Script.location * (n num, 'a * 'S, 'r, 'F) kinstr
       -> ('a, 'S, 'r, 'F) kinstr
@@ -1151,10 +1194,10 @@ and ('arg, 'ret) lambda =
       -> ('arg, 'ret) lambda
 
 and 'arg typed_contract =
-  | Typed_implicit : public_key_hash -> unit typed_contract
+  | Typed_implicit : Implicit_account_repr.t -> unit typed_contract
   | Typed_implicit_with_ticket : {
       ticket_ty : ('arg ticket, _) ty;
-      destination : public_key_hash;
+      destination : Implicit_account_repr.t;
     }
       -> 'arg ticket typed_contract
   | Typed_originated : {
@@ -1308,7 +1351,7 @@ and ('ty, 'comparable) ty =
   | String_t : (Script_string.t, yes) ty
   | Bytes_t : (bytes, yes) ty
   | Mutez_t : (Tez.t, yes) ty
-  | Key_hash_t : (public_key_hash, yes) ty
+  | Key_hash_t : (Signature.Public_key_hash.t, yes) ty
   | Key_t : (public_key, yes) ty
   | Timestamp_t : (Script_timestamp.t, yes) ty
   | Address_t : (address, yes) ty
@@ -1442,12 +1485,12 @@ and ('input, 'output) view_signature =
 
 and 'kind internal_operation_contents =
   | Transaction_to_implicit : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_account_repr.t;
       amount : Tez.t;
     }
       -> Kind.transaction internal_operation_contents
   | Transaction_to_implicit_with_ticket : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_account_repr.t;
       ticket_ty : ('content ticket, _) ty;
       ticket : 'content ticket;
       unparsed_ticket : Script.lazy_expr;
@@ -1486,7 +1529,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.transaction internal_operation_contents
   | Origination : {
-      delegate : Signature.Public_key_hash.t option;
+      delegate : Implicit_account_repr.t option;
       code : Script.expr;
       unparsed_storage : Script.expr;
       credit : Tez.t;
@@ -1496,7 +1539,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.origination internal_operation_contents
   | Delegation :
-      Signature.Public_key_hash.t option
+      Implicit_account_repr.t option
       -> Kind.delegation internal_operation_contents
 
 and 'kind internal_operation = {
@@ -1657,6 +1700,7 @@ let kinstr_location : type a s b f. (a, s, b, f) kinstr -> Script.location =
   | IBalance (loc, _) -> loc
   | ILevel (loc, _) -> loc
   | ICheck_signature (loc, _) -> loc
+  | ICheck_passkey (loc, _) -> loc
   | IHash_key (loc, _) -> loc
   | IPack (loc, _, _) -> loc
   | IUnpack (loc, _, _) -> loc
@@ -1740,7 +1784,7 @@ let mutez_metadata : Tez.t ty_metadata = meta_basic
 
 let bool_metadata : bool ty_metadata = meta_basic
 
-let key_hash_metadata : public_key_hash ty_metadata = meta_basic
+let key_hash_metadata : Signature.Public_key_hash.t ty_metadata = meta_basic
 
 let key_metadata : public_key ty_metadata = meta_basic
 
@@ -2240,6 +2284,7 @@ let kinstr_traverse i init f =
     | IBalance (_, k) -> (next [@ocaml.tailcall]) k
     | ILevel (_, k) -> (next [@ocaml.tailcall]) k
     | ICheck_signature (_, k) -> (next [@ocaml.tailcall]) k
+    | ICheck_passkey (_, k) -> (next [@ocaml.tailcall]) k
     | IHash_key (_, k) -> (next [@ocaml.tailcall]) k
     | IPack (_, _, k) -> (next [@ocaml.tailcall]) k
     | IUnpack (_, _, k) -> (next [@ocaml.tailcall]) k

@@ -149,7 +149,7 @@ module Tenderbake = struct
       (struct
         let name = ["forbidden_delegates"]
       end)
-      (Signature.Public_key_hash.Set)
+      (Implicit_account_repr.Set)
 end
 
 (** Contracts handling *)
@@ -234,7 +234,7 @@ module Unstake_request = struct
 
   type requests = request list
 
-  type t = {delegate : Signature.Public_key_hash.t; requests : requests}
+  type t = {delegate : Implicit_account_repr.t; requests : requests}
 
   let request_encoding =
     let open Data_encoding in
@@ -363,7 +363,7 @@ module Contract = struct
       (struct
         let name = ["delegate"]
       end)
-      (Signature.Public_key_hash)
+      (Implicit_account_repr)
 
   module Inactive_delegate =
     Indexed_context.Make_set
@@ -1137,6 +1137,21 @@ module Sapling = struct
       (Raw_level_repr)
 end
 
+(* WARNING: the storage path built below (algorithm prefix + hex of the key)
+   MUST stay byte-for-byte identical to [Account_hash.Path] in
+   [src/lib_crypto/account_hash.ml], which now indexes implicit accounts.
+   Until this split, a single module indexed both accounts and consensus keys;
+   this one is the unchanged remnant kept for consensus keys, while accounts
+   moved to [Account_hash.Path]. The account-keyed storages (e.g. [Delegates],
+   [Pending_denunciations], [Slashed_deposits], [Stake.Staking_balance]) keep
+   their subtree names across the upgrade and only swap their index module, so
+   migration reads the previous protocol's data in place: for the new protocol
+   to find a delegate that the previous one wrote under [delegates/<path>],
+   [Account_hash.Path] must reproduce exactly the [<path>] this module produces.
+   Any change here (new key algorithm, different segmentation, ...) must be
+   mirrored there, and vice versa. The two cannot share code because
+   [account_hash.ml] lives in [lib_crypto] and cannot depend on the protocol's
+   [Path_encoding]. *)
 module Public_key_hash = struct
   open Signature
   include Signature.Public_key_hash
@@ -1200,7 +1215,7 @@ module Delegates =
        (struct
          let name = ["delegates"]
        end))
-       (Public_key_hash_index)
+       (Make_index (Implicit_account_repr.Index))
 
 module Consensus_keys =
   Make_data_set_storage
@@ -1216,7 +1231,7 @@ module Pending_denunciations =
        (struct
          let name = ["denunciations"]
        end))
-       (Public_key_hash_index)
+       (Make_index (Implicit_account_repr.Index))
     (Denunciations_repr)
 
 module Slashed_deposits =
@@ -1225,7 +1240,7 @@ module Slashed_deposits =
        (struct
          let name = ["slashed_deposits"]
        end))
-       (Public_key_hash_index)
+       (Make_index (Implicit_account_repr.Index))
     (Slashed_deposits_history)
 
 (** Per cycle storage *)
@@ -1263,7 +1278,7 @@ module Cycle = struct
                (Make_index
                   (Raw_level_repr.Index))
                   (Make_index (Round_repr.Index)))
-               (Public_key_hash_index))
+               (Make_index (Implicit_account_repr.Index)))
       (struct
         type t = denounced
 
@@ -1299,7 +1314,7 @@ module Cycle = struct
                (Make_index
                   (Raw_level_repr.Index))
                   (Make_index (Dal_slot_index_repr.Index)))
-               (Public_key_hash_index))
+               (Make_index (Implicit_account_repr.Index)))
       (struct
         type t = unit
 
@@ -1313,13 +1328,13 @@ module Cycle = struct
         let name = ["selected_stake_distribution"]
       end)
       (struct
-        type t = (Signature.Public_key_hash.t * Stake_repr.t) list
+        type t = (Implicit_account_repr.t * Stake_repr.t) list
 
         let encoding =
           Data_encoding.(
             Variable.list
               (obj2
-                 (req "baker" Signature.Public_key_hash.encoding)
+                 (req "baker" Implicit_account_repr.encoding)
                  (req "active_stake" Stake_repr.encoding)))
       end)
 
@@ -1344,7 +1359,7 @@ module Cycle = struct
       (Stake_repr)
 
   type consensus_pk_in_R = {
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_account_repr.t;
     consensus_pk : Signature.Public_key.t;
     consensus_pkh : Signature.Public_key_hash.t;
   }
@@ -1353,13 +1368,24 @@ module Cycle = struct
     let open Data_encoding in
     conv
       (fun {delegate; consensus_pk; consensus_pkh} ->
-        if Signature.Public_key_hash.equal consensus_pkh delegate then
-          (consensus_pk, None)
-        else (consensus_pk, Some delegate))
-      (fun (consensus_pk, delegate) ->
+        (* FIXME-PA: Implicit_account_repr.t cannot be directly compared to
+           Signature.Public_key_hash.t; using Forbidden conversions in both
+           the serialization callback below and the deserialization callback
+           that follows, for legacy encoding compatibility.
+           Maybe this storage simply needs to be removed. *)
+        if
+          Signature.Public_key_hash.equal
+            consensus_pkh
+            (Implicit_account_repr.Forbidden.to_pkh delegate)
+        then (consensus_pk, None)
+        else
+          (consensus_pk, Some (Implicit_account_repr.Forbidden.to_pkh delegate)))
+      (fun (consensus_pk, delegate_pkh_opt) ->
         let consensus_pkh = Signature.Public_key.hash consensus_pk in
         let delegate =
-          match delegate with None -> consensus_pkh | Some del -> del
+          match delegate_pkh_opt with
+          | None -> Implicit_account_repr.Forbidden.of_pkh consensus_pkh
+          | Some del -> Implicit_account_repr.Forbidden.of_pkh del
         in
         {delegate; consensus_pk; consensus_pkh})
       (obj2
@@ -1434,7 +1460,7 @@ module Cycle = struct
 
   type unrevealed_nonce = {
     nonce_hash : Nonce_hash.t;
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_account_repr.t;
   }
 
   type nonce_status =
@@ -1448,7 +1474,7 @@ module Cycle = struct
         case
           (Tag 0)
           ~title:"Unrevealed"
-          (tup2 Nonce_hash.encoding Signature.Public_key_hash.encoding)
+          (tup2 Nonce_hash.encoding Implicit_account_repr.encoding)
           (function
             | Unrevealed {nonce_hash; delegate} -> Some (nonce_hash, delegate)
             | _ -> None)
@@ -1540,7 +1566,7 @@ module Stake = struct
          (struct
            let name = ["staking_balance"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (Full_staking_balance_repr)
 
   (* TODO: Remove after next protocol *)
@@ -1563,7 +1589,7 @@ module Stake = struct
          (struct
            let name = ["active_delegates_with_minimal_stake"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
 
   module Selected_distribution_for_cycle = Cycle.Selected_stake_distribution
   module Total_active_stake = Cycle.Total_active_stake
@@ -1617,7 +1643,7 @@ module Clst = struct
 end
 
 type consensus_pk_in_R = Cycle.consensus_pk_in_R = {
-  delegate : Signature.Public_key_hash.t;
+  delegate : Implicit_account_repr.t;
   consensus_pk : Signature.Public_key.t;
   consensus_pkh : Signature.Public_key_hash.t;
 }
@@ -1686,7 +1712,7 @@ module Vote = struct
          (struct
            let name = ["listings"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (Encoding.Int64)
 
   module Proposals =
@@ -1698,7 +1724,7 @@ module Vote = struct
          (Pair
             (Make_index
                (Protocol_hash_with_path_encoding))
-               (Public_key_hash_index))
+               (Make_index (Implicit_account_repr.Index)))
 
   module Proposals_count =
     Make_indexed_data_storage
@@ -1706,7 +1732,7 @@ module Vote = struct
          (struct
            let name = ["proposals_count"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (Encoding.UInt16)
 
   module Ballots =
@@ -1715,7 +1741,7 @@ module Vote = struct
          (struct
            let name = ["ballots"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (struct
         type t = Vote_repr.ballot
 
@@ -1761,7 +1787,7 @@ module Seed_status =
 module Seed = struct
   type unrevealed_nonce = Cycle.unrevealed_nonce = {
     nonce_hash : Nonce_hash.t;
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_account_repr.t;
   }
 
   type nonce_status = Cycle.nonce_status =
@@ -1946,6 +1972,126 @@ module Pending_migration = struct
     let* ctxt, balance_updates = balance_updates ctxt in
     let* ctxt, operation_results = operation_results ctxt in
     return (ctxt, balance_updates, operation_results)
+end
+
+(** Per-implicit-address authenticator state introduced in SA-V1 item 9
+    (see [session-notes/poc-vs-sa-v1-differences.md]). Holds the Michelson
+    [Code] and [Storage] of the authenticator script directly at the
+    implicit account's address, replacing the prior [pkh -> KT1] indirection
+    via [Storage.Contract.Authenticator_contract]. *)
+module Authenticator = struct
+  module Raw_context =
+    Make_subcontext (Registered) (Raw_context)
+      (struct
+        let name = ["authenticator"]
+      end)
+
+  module Indexed_context =
+    Make_indexed_subcontext
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["index"]
+         end))
+         (Make_index (Implicit_account_repr.Index))
+
+  (* Consume gas for serialization and deserialization of [Script_repr.expr]
+     in the Code/Storage maps, mirroring [Storage.Contract.Make_carbonated_map_expr]
+     but keyed by [Implicit_account_repr.t]. *)
+  module Make_carbonated_map_expr (N : Storage_sigs.NAME) :
+    Storage_sigs.Non_iterable_indexed_carbonated_data_storage
+      with type key = Implicit_account_repr.t
+       and type value = Script_repr.lazy_expr
+       and type t := Raw_context.t = struct
+    module I =
+      Indexed_context.Make_carbonated_map (Registered) (N)
+        (struct
+          type t = Script_repr.lazy_expr
+
+          let encoding = Script_repr.lazy_expr_encoding
+        end)
+
+    type context = I.context
+
+    type key = I.key
+
+    type value = I.value
+
+    let mem = I.mem
+
+    let remove_existing = I.remove_existing
+
+    let remove = I.remove
+
+    let consume_deserialize_gas ctxt value =
+      Raw_context.consume_gas ctxt (Script_repr.force_decode_cost value)
+
+    let consume_serialize_gas ctxt value =
+      Raw_context.consume_gas ctxt (Script_repr.force_bytes_cost value)
+
+    let get ctxt key =
+      let open Lwt_result_syntax in
+      let* ctxt, value = I.get ctxt key in
+      let*? ctxt = consume_deserialize_gas ctxt value in
+      return (ctxt, value)
+
+    let find ctxt key =
+      let open Lwt_result_syntax in
+      let* ctxt, value_opt = I.find ctxt key in
+      match value_opt with
+      | None -> return (ctxt, None)
+      | Some value ->
+          let*? ctxt = consume_deserialize_gas ctxt value in
+          return (ctxt, value_opt)
+
+    let update ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.update ctxt key value
+
+    let add_or_remove ctxt key value_opt =
+      let open Lwt_result_syntax in
+      match value_opt with
+      | None -> I.add_or_remove ctxt key None
+      | Some value ->
+          let*? ctxt = consume_serialize_gas ctxt value in
+          I.add_or_remove ctxt key value_opt
+
+    let init ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.init ctxt key value
+
+    let add ctxt key value =
+      let open Lwt_result_syntax in
+      let*? ctxt = consume_serialize_gas ctxt value in
+      I.add ctxt key value
+
+    let keys_unaccounted = I.keys_unaccounted
+  end
+
+  module Code = Make_carbonated_map_expr (struct
+    let name = ["code"]
+  end)
+
+  module Storage = Make_carbonated_map_expr (struct
+    let name = ["storage"]
+  end)
+
+  module Paid_storage_space =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["paid_bytes"]
+      end)
+      (Encoding.Z)
+
+  module Used_storage_space =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["used_bytes"]
+      end)
+      (Encoding.Z)
 end
 
 module Liquidity_baking = struct
@@ -2221,7 +2367,7 @@ module Sc_rollup = struct
          (struct
            let name = ["staker_index"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (Sc_rollup_staker_index_repr)
 
   module Stakers =
@@ -2328,7 +2474,7 @@ module Sc_rollup = struct
          (struct
            let name = ["game"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
 
   module Game =
     Make_indexed_carbonated_data_storage
@@ -2336,7 +2482,7 @@ module Sc_rollup = struct
          (struct
            let name = ["opponents"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (struct
         type t = Sc_rollup_game_repr.Index.t
 
@@ -2424,7 +2570,7 @@ module Sc_rollup = struct
          (struct
            let name = ["whitelist"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
 
   module Whitelist_paid_storage_space =
     Indexed_context.Make_map
@@ -2537,7 +2683,7 @@ module Dal = struct
          (struct
            let name = ["dal_denounced_delegates"]
          end))
-         (Public_key_hash_index)
+         (Make_index (Implicit_account_repr.Index))
       (struct
         type t = unit
 

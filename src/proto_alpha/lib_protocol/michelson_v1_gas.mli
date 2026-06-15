@@ -243,11 +243,14 @@ module Cost_of : sig
 
     val algo_of_public_key : Signature.public_key -> algo
 
-    val algo_of_public_key_hash : Signature.public_key_hash -> algo
+    val algo_of_public_key_hash : Implicit_account_repr.t -> algo
 
     val check_signature_on_algo : algo -> int -> Gas.cost
 
     val check_signature : Signature.public_key -> bytes -> Gas.cost
+
+    (** Pre-benchmark placeholder for [CHECK_PASSKEY]; see [.ml]. *)
+    val check_passkey : auth_data_size:int -> client_data_size:int -> Gas.cost
 
     val blake2b : bytes -> Gas.cost
 

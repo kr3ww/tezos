@@ -32,11 +32,11 @@ open Alpha_context
 
 type error +=
   | Faulty_validation_wrong_slot
-  | Set_deposits_limit_on_unregistered_delegate of Signature.Public_key_hash.t
+  | Set_deposits_limit_on_unregistered_delegate of Implicit_account_repr.t
   | Set_deposits_limit_when_automated_staking_off
   | Error_while_taking_fees
   | Update_consensus_key_on_unregistered_delegate of
-      (Signature.Public_key_hash.t * Operation_repr.consensus_key_kind)
+      (Implicit_account_repr.t * Operation_repr.consensus_key_kind)
   | Empty_transaction of Contract.t
   | Non_empty_transaction_from of Destination.t
   | Internal_operation_replay of
@@ -73,9 +73,9 @@ let () =
       Format.fprintf
         ppf
         "Cannot set a deposits limit on the unregistered delegate %a."
-        Signature.Public_key_hash.pp
+        Implicit_account_repr.pp
         c)
-    Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+    Data_encoding.(obj1 (req "delegate" Implicit_account_repr.encoding))
     (function
       | Set_deposits_limit_on_unregistered_delegate c -> Some c | _ -> None)
     (fun c -> Set_deposits_limit_on_unregistered_delegate c) ;
@@ -122,11 +122,11 @@ let () =
         "Cannot update the %a key on the unregistered delegate %a."
         Operation_repr.pp_consensus_key_kind
         kind
-        Signature.Public_key_hash.pp
+        Implicit_account_repr.pp
         delegate)
     Data_encoding.(
       obj2
-        (req "delegate" Signature.Public_key_hash.encoding)
+        (req "delegate" Implicit_account_repr.encoding)
         (req "kind" Operation_repr.consensus_key_kind_encoding))
     (function
       | Update_consensus_key_on_unregistered_delegate c -> Some c | _ -> None)
@@ -369,7 +369,7 @@ let apply_stake ~ctxt ~sender ~amount ~destination ~before_operation =
   let*? () = error_when Tez.(amount = zero) (Empty_transaction contract) in
   let*? () =
     error_unless
-      Signature.Public_key_hash.(sender = destination)
+      Implicit_account_repr.(sender = destination)
       Invalid_self_transaction_destination
   in
   let*? ctxt = Gas.consume ctxt Adaptive_issuance_costs.stake_cost in
@@ -381,7 +381,7 @@ let apply_stake ~ctxt ~sender ~amount ~destination ~before_operation =
         Delegate.Staking_parameters.of_delegate ctxt delegate
       in
       let forbidden =
-        Signature.Public_key_hash.(delegate <> sender)
+        Implicit_account_repr.(delegate <> sender)
         && Compare.Int32.(limit_of_staking_over_baking_millionth = 0l)
       in
       let*? () =
@@ -413,7 +413,7 @@ let apply_unstake ~ctxt ~sender ~amount ~destination ~before_operation =
   let open Lwt_result_syntax in
   let*? () =
     error_unless
-      Signature.Public_key_hash.(sender = destination)
+      Implicit_account_repr.(sender = destination)
       Invalid_self_transaction_destination
   in
   let sender_contract = Contract.Implicit sender in
@@ -477,7 +477,7 @@ let apply_set_delegate_parameters ~ctxt ~sender ~destination
   in
   let*? () =
     error_unless
-      Signature.Public_key_hash.(sender = destination)
+      Implicit_account_repr.(sender = destination)
       Invalid_self_transaction_destination
   in
   let* is_delegate = Contract.is_delegate ctxt sender in
@@ -678,6 +678,122 @@ let apply_transaction_to_smart_contract ~ctxt ~sender ~contract_hash ~amount
   in
   return (ctxt, result, operations)
 
+(** SA-V1 item 9 / C2b.2: admin-entrypoint dispatch for a
+    [Transaction { destination = Implicit pkh; entrypoint = non_reserved }]
+    against an account whose authenticator is installed at the new
+    [Storage.Authenticator] namespace.
+
+    Mirrors {!apply_transaction_to_smart_contract} for the bits relevant
+    to the authenticator template (which has no big-maps, no ticket
+    transfers, no contract origination from its body). Storage is read
+    and written from/to [Storage.Authenticator.Storage[pkh]]; the
+    [Storage.Contract] / [Fees.record_paid_storage_space] machinery
+    isn't engaged on this path.
+
+    Caller pre-condition: [is_installed ctxt pkh]
+    returns [true]. *)
+let apply_admin_entrypoint_at_implicit ~ctxt ~sender ~pkh ~amount ~entrypoint
+    ~parameters ~payer ~chain_id ~before_operation =
+  let open Lwt_result_syntax in
+  let destination = Contract.Implicit pkh in
+  let* ctxt, cache_key, cached = Script_cache.find ctxt destination in
+  match cached with
+  | None ->
+      (* Pre-condition violated: callers must check [is_installed] before
+         routing here. Surface as a clean entrypoint-miss for the
+         non-installed case. *)
+      tzfail (Script_tc_errors.No_such_entrypoint entrypoint)
+  | Some (script, script_ir) ->
+      let*! already_allocated = Contract.allocated ctxt destination in
+      let* ctxt, balance_updates =
+        transfer_from_any_address ctxt sender destination amount
+      in
+      let* balance = Contract.get_balance ctxt destination in
+      let now = Script_timestamp.now ctxt in
+      let level =
+        (Level.current ctxt).level |> Raw_level.to_int32 |> Script_int.of_int32
+        |> Script_int.abs
+      in
+      let step_constants : Script_typed_ir.step_constants =
+        {
+          sender;
+          payer;
+          (* SA-V1 sub-option (iii): authenticator template is audited
+             not to use SELF / SELF_ADDRESS; sentinel is unreachable
+             from the template body. *)
+          self = Contract_hash.zero;
+          amount;
+          chain_id;
+          balance;
+          now;
+          level;
+        }
+      in
+      let* ( {
+               Script_interpreter.storage;
+               operations;
+               lazy_storage_diff = _;
+               script = updated_cached_script;
+               code_size = updated_size;
+               ticket_diffs = _;
+               ticket_receipt;
+               address_registry_diff;
+               balance_updates = balance_updates_from_contract;
+             },
+             ctxt ) =
+        Script_interpreter.execute
+          ctxt
+          ~cached_script:(Some script_ir)
+          Optimized
+          step_constants
+          ~script
+          ~entrypoint
+          ~internal:false
+          ~parameter:parameters
+      in
+      let updated_storage_lazy = Script.lazy_expr storage in
+      let* ctxt =
+        Internal_for_authenticator_contract.update_storage
+          ctxt
+          pkh
+          updated_storage_lazy
+      in
+      (* Refresh the cache entry with the updated storage so the next
+         view dispatch / admin call sees the post-update keyring.
+         Without this, [Script_cache.find] returns the stale typed IR
+         it parsed before this entrypoint mutated storage, and any
+         second admin call in the same block would re-run against the
+         pre-mutation keyring. *)
+      let updated_script : Script.t =
+        match script with
+        | Script.Script script ->
+            Script.Script {script with storage = updated_storage_lazy}
+        | Native native -> Native {native with storage = updated_storage_lazy}
+      in
+      let*? ctxt =
+        Script_cache.update
+          ctxt
+          cache_key
+          (updated_script, updated_cached_script)
+          updated_size
+      in
+      let result =
+        Transaction_to_contract_result
+          {
+            storage = Some storage;
+            lazy_storage_diff = None;
+            balance_updates = balance_updates @ balance_updates_from_contract;
+            ticket_receipt;
+            originated_contracts = [];
+            consumed_gas = Gas.consumed ~since:before_operation ~until:ctxt;
+            storage_size = Z.zero;
+            paid_storage_size_diff = Z.zero;
+            allocated_destination_contract = not already_allocated;
+            address_registry_diff;
+          }
+      in
+      return (ctxt, result, operations)
+
 let apply_origination ~ctxt ~storage_type ~storage ~unparsed_code
     ~contract:contract_hash ~delegate ~sender ~credit ~before_operation =
   let open Lwt_result_syntax in
@@ -759,14 +875,16 @@ let assert_sender_is_contract =
 
 let find_contract_from_cache ctxt contract_hash =
   let open Lwt_result_syntax in
-  let* ctxt, cache_key, script = Script_cache.find ctxt contract_hash in
+  let* ctxt, cache_key, script =
+    Script_cache.find ctxt (Contract.Originated contract_hash)
+  in
   match script with
   | None -> tzfail (Contract.Non_existing_contract (Originated contract_hash))
   | Some (script, script_ir) -> return (ctxt, (cache_key, script, script_ir))
 
 let apply_internal_operation_contents : type kind.
     context ->
-    payer:public_key_hash ->
+    payer:Implicit_account_repr.t ->
     sender:Destination.t ->
     chain_id:Chain_id.t ->
     kind Script_typed_ir.internal_operation_contents ->
@@ -965,7 +1083,7 @@ let apply_internal_operation_contents : type kind.
 
 let apply_manager_operation : type kind.
     context ->
-    source:public_key_hash ->
+    source:Implicit_account_repr.t ->
     chain_id:Chain_id.t ->
     consume_gas_for_sig_check:Gas.cost option ->
     kind manager_operation ->
@@ -980,6 +1098,7 @@ let apply_manager_operation : type kind.
     (* See the comment above [fixed_gas_cost] in the
        {!Validate.check_contents} function. *)
     let fixed_gas_cost =
+      (*TODO: update this*)
       let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
       match consume_gas_for_sig_check with
       | None -> manager_op_cost
@@ -1000,66 +1119,20 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Reveal {public_key; proof} ->
-        (* TODO #2603
-
-           Even if [precheck_manager_contents] has already asserted that
-           the implicit contract is allocated, we must re-do this check in
-           case the manager has been emptied while collecting fees. This
-           should be solved by forking out [validate_operation] from
-           [apply_operation]. *)
-        let* () = Contract.must_be_allocated ctxt source_contract in
-        (* Cryptographic verification of the BLS proof of possession.
-           The gas budget for this check was reserved during validation
-           (see {!Validate.check_bls_proof_for_manager_pk}); here we
-           consume the gas and perform the actual [pop_verify]. If the
-           proof is invalid the operation fails, is backtracked, and
-           fees are collected — the block remains valid. *)
-        let* ctxt =
-          match (public_key, proof) with
-          | Bls bls_public_key, Some proof ->
-              let*? ctxt =
-                let gas_cost_for_sig_check =
-                  let open Saturation_repr.Syntax in
-                  let size = Bls.Public_key.size bls_public_key in
-                  Operation_costs.serialization_cost size
-                  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
-                      size
-                in
-                Gas.consume ctxt gas_cost_for_sig_check
-              in
-              let* () =
-                fail_unless
-                  (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
-                  (Validate_errors.Manager.Incorrect_bls_proof
-                     {kind = Manager_pk; public_key; proof})
-              in
-              return ctxt
-          | _, _ -> return ctxt
-        in
-        (* TODO tezos/tezos#3070
-
-           We have already asserted the consistency of the supplied public
-           key during precheck, so we avoid re-checking that precondition
-           with [?check_consistency=false]. This optional parameter is
-           temporary, to avoid breaking compatibility with external legacy
-           usage of [Contract.reveal_manager_key]. However, the pattern of
-           using [Contract.check_public_key] and this usage of
-           [Contract.reveal_manager_key] should become the standard. *)
-        let* ctxt =
-          Contract.reveal_manager_key
-            ~check_consistency:false
-            ctxt
-            source
-            public_key
-        in
-        return
-          ( ctxt,
-            (Reveal_result
-               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
-              : kind successful_manager_operation_result),
-            [] )
+    | Init_account {code_ref = _; initial_storage; salt = _} ->
+        (Authenticator.apply_init_account
+           ~ctxt
+           ~ctxt_before_op
+           source
+           ~initial_storage
+          : (_ * kind Apply_results.successful_manager_operation_result * _)
+            tzresult
+            Lwt.t)
+    | Reveal reveal ->
+        (Authenticator.apply_reveal ~ctxt ~ctxt_before_op source reveal
+          : (_ * kind Apply_results.successful_manager_operation_result * _)
+            tzresult
+            Lwt.t)
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =
@@ -1143,7 +1216,72 @@ let apply_manager_operation : type kind.
                 ~edge_of_baking_over_staking_billionth:
                   (Script_int.to_zint edge_of_baking_over_staking_billionth)
                 ~before_operation:ctxt_before_op
-          | _ -> tzfail (Script_tc_errors.No_such_entrypoint entrypoint)
+          | _ ->
+              (* SA-V1 item 9 / C2b.2: dispatch to the authenticator
+                 admin entrypoints when the destination has an
+                 installed authenticator script at its implicit
+                 address. Falls back to [No_such_entrypoint] for
+                 non-installed accounts.
+
+                 Pre-check the entrypoint name against the
+                 authenticator template's closed admin set
+                 ([set_keys] / [add_key] / [remove_key]) so unknown
+                 names surface as a plain [No_such_entrypoint],
+                 matching the pre-SA-V1 contract. Without this
+                 short-circuit, the Michelson interpreter wraps the
+                 inner [No_such_entrypoint] in a
+                 [Bad_contract_parameter] tagged with the
+                 [Contract_hash.zero] sentinel [self], which is both
+                 noisy and exposes an implementation detail.
+
+                 INVARIANT: the literal list below must stay in
+                 lockstep with the [parameter] declaration of
+                 [src/proto_alpha/lib_protocol/contracts/authenticator.tz]
+                 (the global-constants template registered at
+                 activation under [KEY_RING_V1_HASH]). Adding a fourth
+                 admin entrypoint to the template — or renaming an
+                 existing one — without updating this match would
+                 silently route the new entrypoint to
+                 [No_such_entrypoint] regardless of whether the
+                 template implements it. A typed-IR lookup against
+                 the cached script's parameter type would remove the
+                 string duplication, but the template is closed and
+                 fixed at activation, so the cost-vs-benefit didn't
+                 justify it at the time of writing. *)
+              let is_admin_entrypoint =
+                match Entrypoint.to_string entrypoint with
+                | "set_keys" | "add_key" | "remove_key" -> true
+                | _ -> false
+              in
+              let* installed =
+                if is_admin_entrypoint then
+                  Internal_for_authenticator_contract.is_installed ctxt pkh
+                else return_false
+              in
+              if installed then
+                (* SA-v2 (owner-field drop): admin authorization is the
+                   protocol's [sender == destination] gate, uniformly
+                   for v1 (pkh) and v2 (tzx) accounts. On this external
+                   path the immediate sender is the manager source. The
+                   v1 template's in-script [SENDER == owner] check
+                   remains as defensive duplication. *)
+                let*? () =
+                  error_unless
+                    (Implicit_account_repr.equal source pkh)
+                    (Authenticator.Admin_not_self_call
+                       {source; destination = pkh})
+                in
+                apply_admin_entrypoint_at_implicit
+                  ~ctxt
+                  ~sender:(Destination.Contract source_contract)
+                  ~pkh
+                  ~amount
+                  ~entrypoint
+                  ~parameters
+                  ~payer:source
+                  ~chain_id
+                  ~before_operation:ctxt_before_op
+              else tzfail (Script_tc_errors.No_such_entrypoint entrypoint)
         in
         (ctxt, Transaction_result res, ops)
     | Transaction
@@ -1813,7 +1951,7 @@ let burn_manager_storage_fees : type kind.
     context ->
     kind successful_manager_operation_result ->
     storage_limit:Z.t ->
-    payer:public_key_hash ->
+    payer:Implicit_account_repr.t ->
     (context * Z.t * kind successful_manager_operation_result) tzresult Lwt.t =
   let open Lwt_result_syntax in
   fun ctxt smopr ~storage_limit ~payer ->
@@ -1837,8 +1975,18 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Reveal_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
+    | Init_account_result payload ->
+        (* SA-v2: burn the committed authenticator's storage (code
+           reference + initial storage) from the account's own
+           balance, mirroring the global-constant registration burn. *)
+        let consumed = payload.storage_size in
+        let+ ctxt, storage_limit, storage_bus =
+          Fees.burn_storage_fees ctxt ~storage_limit ~payer consumed
+        in
+        let balance_updates = storage_bus @ payload.balance_updates in
+        (ctxt, storage_limit, Init_account_result {payload with balance_updates})
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in
         let+ ctxt, storage_limit, storage_bus =
@@ -1937,7 +2085,7 @@ let burn_internal_storage_fees : type kind.
     context ->
     kind successful_internal_operation_result ->
     storage_limit:Z.t ->
-    payer:public_key_hash ->
+    payer:Implicit_account_repr.t ->
     (context * Z.t * kind successful_internal_operation_result) tzresult Lwt.t =
   let open Lwt_result_syntax in
   fun ctxt smopr ~storage_limit ~payer ->
@@ -2364,9 +2512,7 @@ let record_dal_content ctxt ~delegate level slot
         Raw_level.Map.fold
           (fun level delegate_map map ->
             let power =
-              match
-                Signature.Public_key_hash.Map.find delegate delegate_map
-              with
+              match Implicit_account_repr.Map.find delegate delegate_map with
               | None -> 0
               | Some v -> v
             in
@@ -2635,16 +2781,10 @@ let apply_manager_contents_list ctxt ~payload_producer chain_id
     See the pipeline description above for the full validate/apply
     split semantics. *)
 let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
-    ~source ~operation contents_list =
+    ~source:_ ~operation:_ ~gas_cost_for_sig_check contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
-  let gas_cost_for_sig_check =
-    let algo =
-      Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
-    in
-    Operation_costs.check_signature_cost algo operation
-  in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
       ctxt
@@ -2728,7 +2868,7 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
   return (ctxt, Single_result (Double_baking_evidence_result contents_result))
 
 let apply_contents_list (type kind) ctxt chain_id (mode : mode)
-    ~payload_producer ~operation ~operation_hash
+    ~payload_producer ~(operation : kind operation) ~operation_hash
     (contents_list : kind contents_list) :
     (context * kind contents_result_list) tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -2814,7 +2954,11 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         Blinded_public_key_hash.of_ed25519_pkh activation_code pkh
       in
       let sender = `Collected_commitments blinded_pkh in
-      let contract = Contract.Implicit (Signature.Ed25519 pkh) in
+      (* FIXME-PA *)
+      let contract =
+        Contract.Implicit
+          (Implicit_account_repr.Forbidden.of_pkh (Signature.Ed25519 pkh))
+      in
       let* ctxt, amount = Token.balance ctxt sender in
       let* ctxt, bupds =
         Token.transfer ctxt sender (`Contract contract) amount
@@ -2845,6 +2989,15 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
          rejected by {!Validate.validate_operation}. *)
       tzfail Validate_errors.Failing_noop_error
   | Single (Manager_operation {source; _}) ->
+      (* Per-algo dispatch must agree with [Validate.check_manager_operation]
+         so the [gas_limit] sized for validate's pre-charge is enough at
+         apply. See session-notes/per-algo-gas-cap-tradeoff.md. *)
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
@@ -2852,13 +3005,21 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         ~mempool_mode
         ~source
         ~operation
+        ~gas_cost_for_sig_check
         contents_list
   | Cons (Manager_operation {source; _}, _) ->
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
         chain_id
         ~mempool_mode
+        ~gas_cost_for_sig_check
         ~source
         ~operation
         contents_list
@@ -2951,7 +3112,9 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
             liquidity_baking_subsidy
         in
         let* ctxt, cache_key, script =
-          Script_cache.find ctxt liquidity_baking_cpmm_contract_hash
+          Script_cache.find
+            ctxt
+            (Contract.Originated liquidity_baking_cpmm_contract_hash)
         in
         match script with
         | None ->
@@ -2974,7 +3137,7 @@ let apply_liquidity_baking_subsidy ctxt ~per_block_vote =
                  entrypoint. *)
               {
                 sender = Destination.Contract liquidity_baking_cpmm_contract;
-                payer = Signature.Public_key_hash.zero;
+                payer = Implicit_account_repr.zero;
                 self = liquidity_baking_cpmm_contract_hash;
                 amount = liquidity_baking_subsidy;
                 balance;

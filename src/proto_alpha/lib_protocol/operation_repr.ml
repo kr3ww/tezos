@@ -121,6 +121,8 @@ module Kind = struct
 
   type zk_rollup_update = Zk_rollup_update_kind
 
+  type init_account = Init_account_kind
+
   type 'a manager =
     | Reveal_manager_kind : reveal manager
     | Transaction_manager_kind : transaction manager
@@ -145,6 +147,7 @@ module Kind = struct
     | Zk_rollup_origination_manager_kind : zk_rollup_origination manager
     | Zk_rollup_publish_manager_kind : zk_rollup_publish manager
     | Zk_rollup_update_manager_kind : zk_rollup_update manager
+    | Init_account_manager_kind : init_account manager
 end
 
 type 'a consensus_operation_type =
@@ -280,6 +283,55 @@ let consensus_to_public_key_kind kind : public_key_kind =
   | Consensus -> Consensus_pk
   | Companion -> Companion_pk
 
+type reveal =
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+
+type op_signature =
+  | Signature_alone of Signature.t (* | With_key_name of string * Signature.t *)
+  | For_auth of string
+  | Passkey of bytes
+(* Opaque WebAuthn / FIDO2 envelope. Schema:
+           0x03 ||
+           PACK( (authenticator_data : bytes,
+                  (client_data_json : bytes,
+                   (signature : signature, challenge_offset : nat))) )
+         The leading tag is the scheme selector; everything after it
+         is a Michelson PACK of a 4-tuple. The contract:
+         - extracts the four fields via UNPACK;
+         - verifies that client_data_json at offset [challenge_offset
+           - 13 .. challenge_offset] equals the 13-byte literal
+           [challenge field prefix];
+         - slices 43 bytes at challenge_offset and compares them
+           against the protocol-supplied op_digest_b64, thereby
+           binding the passkey signature to the specific operation
+           being processed.
+         The protocol does not parse this envelope; it is forwarded
+         verbatim to the view via
+         Authenticator_contract.envelope_of_sig_case. *)
+
+module Op_signature = struct
+  type t = op_signature
+
+  let pp fmt = function
+    | Signature_alone si -> Signature.pp fmt si
+    | For_auth s -> Format.pp_print_string fmt s
+    | Passkey b -> Format.fprintf fmt "Passkey:0x%s" (Hex.show (Hex.of_bytes b))
+
+  include Compare.Make (struct
+    type t = op_signature
+
+    let compare x1 x2 =
+      match (x1, x2) with
+      | Signature_alone _, (For_auth _ | Passkey _) -> -1
+      | For_auth _, Signature_alone _ -> 1
+      | For_auth _, Passkey _ -> -1
+      | Passkey _, (Signature_alone _ | For_auth _) -> 1
+      | Signature_alone si1, Signature_alone si2 -> Signature.compare si1 si2
+      | For_auth s1, For_auth s2 -> String.compare s1 s2
+      | Passkey b1, Passkey b2 -> Bytes.compare b1 b2
+  end)
+end
+
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 let raw_encoding = Operation.encoding
@@ -291,7 +343,7 @@ type 'kind operation = {
 
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : Signature.t option;
+  signature : op_signature option;
 }
 
 and _ contents_list =
@@ -353,13 +405,13 @@ and _ contents =
     }
       -> Kind.activate_account contents
   | Proposals : {
-      source : Signature.Public_key_hash.t;
+      source : Implicit_account_repr.t;
       period : int32;
       proposals : Protocol_hash.t list;
     }
       -> Kind.proposals contents
   | Ballot : {
-      source : Signature.Public_key_hash.t;
+      source : Implicit_account_repr.t;
       period : int32;
       proposal : Protocol_hash.t;
       ballot : Vote_repr.ballot;
@@ -367,13 +419,13 @@ and _ contents =
       -> Kind.ballot contents
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
-      delegate : Signature.Public_key_hash.t;
-      destination : Signature.Public_key_hash.t;
+      delegate : Implicit_account_repr.t;
+      destination : Implicit_account_repr.t;
     }
       -> Kind.drain_delegate contents
   | Failing_noop : string -> Kind.failing_noop contents
   | Manager_operation : {
-      source : Signature.public_key_hash;
+      source : Implicit_account_repr.t;
       fee : Tez_repr.t;
       counter : Manager_counter_repr.t;
       operation : 'kind manager_operation;
@@ -383,11 +435,13 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
+  | Reveal : reveal -> Kind.reveal manager_operation
+  | Init_account : {
+      code_ref : Script_expr_hash.t;
+      initial_storage : Script_repr.lazy_expr;
+      salt : bytes;
     }
-      -> Kind.reveal manager_operation
+      -> Kind.init_account manager_operation
   | Transaction : {
       amount : Tez_repr.t;
       parameters : Script_repr.lazy_expr;
@@ -396,13 +450,13 @@ and _ manager_operation =
     }
       -> Kind.transaction manager_operation
   | Origination : {
-      delegate : Signature.Public_key_hash.t option;
+      delegate : Implicit_account_repr.t option;
       script : Script_repr.t;
       credit : Tez_repr.t;
     }
       -> Kind.origination manager_operation
   | Delegation :
-      Signature.Public_key_hash.t option
+      Implicit_account_repr.t option
       -> Kind.delegation manager_operation
   | Register_global_constant : {
       value : Script_repr.lazy_expr;
@@ -473,7 +527,7 @@ and _ manager_operation =
       -> Kind.sc_rollup_execute_outbox_message manager_operation
   | Sc_rollup_recover_bond : {
       sc_rollup : Sc_rollup_repr.t;
-      staker : Signature.public_key_hash;
+      staker : Implicit_account_repr.t;
     }
       -> Kind.sc_rollup_recover_bond manager_operation
   | Zk_rollup_origination : {
@@ -518,6 +572,7 @@ let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   | Zk_rollup_origination _ -> Kind.Zk_rollup_origination_manager_kind
   | Zk_rollup_publish _ -> Kind.Zk_rollup_publish_manager_kind
   | Zk_rollup_update _ -> Kind.Zk_rollup_update_manager_kind
+  | Init_account _ -> Kind.Init_account_manager_kind
 
 type packed_manager_operation =
   | Manager : 'kind manager_operation -> packed_manager_operation
@@ -659,6 +714,14 @@ module Encoding = struct
 
   let () = assert (reserved_tag signature_prefix_tag)
 
+  let sig_for_auth_prefix_tag = 0xfe
+
+  let () = assert (reserved_tag sig_for_auth_prefix_tag)
+
+  let passkey_prefix_tag = 0xfd
+
+  let () = assert (reserved_tag passkey_prefix_tag)
+
   let case tag name args proj inj =
     case
       tag
@@ -679,7 +742,7 @@ module Encoding = struct
         }
           -> 'kind case
 
-    let reveal_case =
+    let old_reveal_case =
       MCase
         {
           tag = 0;
@@ -689,8 +752,11 @@ module Encoding = struct
               (req "public_key" Signature.Public_key.encoding)
               (opt "proof" (dynamic_size Bls.encoding));
           select = (function Manager (Reveal _ as op) -> Some op | _ -> None);
-          proj = (function Reveal {public_key; proof} -> (public_key, proof));
-          inj = (fun (public_key, proof) -> Reveal {public_key; proof});
+          proj =
+            (function
+            | Reveal (Old_reveal {public_key; proof}) -> (public_key, proof));
+          inj =
+            (fun (public_key, proof) -> Reveal (Old_reveal {public_key; proof}));
         }
 
     let transaction_case =
@@ -738,7 +804,7 @@ module Encoding = struct
           encoding =
             obj3
               (req "balance" Tez_repr.encoding)
-              (opt "delegate" Signature.Public_key_hash.encoding)
+              (opt "delegate" Implicit_account_repr.encoding)
               (req "script" Script_repr.encoding);
           select =
             (function Manager (Origination _ as op) -> Some op | _ -> None);
@@ -756,7 +822,7 @@ module Encoding = struct
         {
           tag = 3;
           name = "delegation";
-          encoding = obj1 (opt "delegate" Signature.Public_key_hash.encoding);
+          encoding = obj1 (opt "delegate" Implicit_account_repr.encoding);
           select =
             (function Manager (Delegation _ as op) -> Some op | _ -> None);
           proj = (function Delegation key -> key);
@@ -861,6 +927,29 @@ module Encoding = struct
           inj =
             (fun (public_key, proof) ->
               Update_consensus_key {public_key; proof; kind = Companion});
+        }
+
+    (* SA-v2: commits a counterfactual (tzx) account. Inner tag 48 —
+       the slot the PoC's [Tzx_reveal] briefly occupied. *)
+    let init_account_case =
+      MCase
+        {
+          tag = 48;
+          name = "init_account";
+          encoding =
+            obj3
+              (req "code_ref" Script_expr_hash.encoding)
+              (req "initial_storage" Script_repr.lazy_expr_encoding)
+              (req "salt" (bytes Hex));
+          select =
+            (function Manager (Init_account _ as op) -> Some op | _ -> None);
+          proj =
+            (function
+            | Init_account {code_ref; initial_storage; salt} ->
+                (code_ref, initial_storage, salt));
+          inj =
+            (fun (code_ref, initial_storage, salt) ->
+              Init_account {code_ref; initial_storage; salt});
         }
 
     let transfer_ticket_case =
@@ -1128,7 +1217,7 @@ module Encoding = struct
           encoding =
             obj2
               (req "rollup" Sc_rollup_repr.Address.encoding)
-              (req "staker" Signature.Public_key_hash.encoding);
+              (req "staker" Implicit_account_repr.encoding);
           select =
             (function
             | Manager (Sc_rollup_recover_bond _ as op) -> Some op
@@ -1281,6 +1370,14 @@ module Encoding = struct
   type packed_consensus_operation =
     | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
 
+  let signature_alone_encoding_for_non_manager : op_signature Data_encoding.t =
+    Data_encoding.conv
+      (function
+        | Signature_alone s -> s
+        | _ -> failwith "Non-manager operations should have a signature alone")
+      (fun s -> Signature_alone s)
+      Signature.encoding
+
   (* For denunciations *)
   let inlined_consensus_operation_encoding =
     let make (Case {tag; name; encoding; select; proj; inj}) =
@@ -1322,7 +1419,7 @@ module Encoding = struct
             Operation.shell_header_encoding
             (obj2
                (req "operations" consensus_operation_contents_encoding)
-               (varopt "signature" Signature.encoding)))
+               (varopt "signature" signature_alone_encoding_for_non_manager)))
 
   let seed_nonce_revelation_case =
     Case
@@ -1422,7 +1519,7 @@ module Encoding = struct
         name = "proposals";
         encoding =
           obj3
-            (req "source" Signature.Public_key_hash.encoding)
+            (req "source" Implicit_account_repr.encoding)
             (req "period" int32)
             (req
                "proposals"
@@ -1446,7 +1543,7 @@ module Encoding = struct
         name = "ballot";
         encoding =
           obj4
-            (req "source" Signature.Public_key_hash.encoding)
+            (req "source" Implicit_account_repr.encoding)
             (req "period" int32)
             (req "proposal" Protocol_hash.encoding)
             (req "ballot" Vote_repr.ballot_encoding);
@@ -1468,8 +1565,8 @@ module Encoding = struct
         encoding =
           obj3
             (req "consensus_key" Signature.Public_key_hash.encoding)
-            (req "delegate" Signature.Public_key_hash.encoding)
-            (req "destination" Signature.Public_key_hash.encoding);
+            (req "delegate" Implicit_account_repr.encoding)
+            (req "destination" Implicit_account_repr.encoding);
         select =
           (function Contents (Drain_delegate _ as op) -> Some op | _ -> None);
         proj =
@@ -1545,7 +1642,7 @@ module Encoding = struct
 
   let manager_encoding =
     obj5
-      (req "source" Signature.Public_key_hash.encoding)
+      (req "source" Implicit_account_repr.encoding)
       (req "fee" Tez_repr.encoding)
       (req "counter" Manager_counter_repr.encoding_for_operation)
       (req "gas_limit" (check_size 10 Gas_limit_repr.Arith.n_integral_encoding))
@@ -1581,7 +1678,7 @@ module Encoding = struct
         inj = (fun (op, contents) -> rebuild op (mcase.inj contents));
       }
 
-  let reveal_case = make_manager_case 107 Manager_operations.reveal_case
+  let old_reveal_case = make_manager_case 107 Manager_operations.old_reveal_case
 
   let transaction_case =
     make_manager_case 108 Manager_operations.transaction_case
@@ -1605,6 +1702,11 @@ module Encoding = struct
 
   let update_companion_key_case =
     make_manager_case 115 Manager_operations.update_companion_key_case
+
+  (* SA-v2: tag 116 — the first available manager-op tag after the 107-115
+     block (also the slot the PoC briefly used for [Tzx_reveal]). *)
+  let init_account_case =
+    make_manager_case 116 Manager_operations.init_account_case
 
   let transfer_ticket_case =
     make_manager_case
@@ -1685,7 +1787,7 @@ module Encoding = struct
       PCase activate_account_case;
       PCase proposals_case;
       PCase ballot_case;
-      PCase reveal_case;
+      PCase old_reveal_case;
       PCase transaction_case;
       PCase origination_case;
       PCase delegation_case;
@@ -1693,6 +1795,7 @@ module Encoding = struct
       PCase increase_paid_storage_case;
       PCase update_consensus_key_case;
       PCase update_companion_key_case;
+      PCase init_account_case;
       PCase drain_delegate_case;
       PCase failing_noop_case;
       PCase register_global_constant_case;
@@ -1730,6 +1833,40 @@ module Encoding = struct
   let contents_list_encoding =
     conv_with_guard to_list of_list_internal (Variable.list contents_encoding)
 
+  (* Backward compatibility: [Signature_alone] case must use exactly
+     the same encoding as before. [Passkey] is JSON-serialised as
+     ["passkey:0x<hex>"]; [For_auth] keeps its existing string shape;
+     [Signature_alone] is the b58-check signature. *)
+  let passkey_json_prefix = "passkey:0x"
+
+  let op_signature_json_encoding =
+    let open Data_encoding in
+    conv
+      (function
+        | Signature_alone si -> Signature.to_b58check si
+        | For_auth s -> s
+        | Passkey b -> passkey_json_prefix ^ Hex.show (Hex.of_bytes b))
+      (fun s ->
+        match Signature.of_b58check_opt s with
+        | Some si -> Signature_alone si
+        | None ->
+            if
+              Compare.Int.(String.length s >= String.length passkey_json_prefix)
+              && Compare.String.(
+                   String.sub s 0 (String.length passkey_json_prefix)
+                   = passkey_json_prefix)
+            then
+              let hex_s =
+                String.sub
+                  s
+                  (String.length passkey_json_prefix)
+                  (String.length s - String.length passkey_json_prefix)
+              in
+              Passkey
+                (Option.value ~default:Bytes.empty (Hex.to_bytes (`Hex hex_s)))
+            else For_auth s)
+      (string Plain)
+
   let protocol_data_json_encoding =
     conv
       (fun (Operation_data {contents; signature}) ->
@@ -1738,11 +1875,21 @@ module Encoding = struct
         Operation_data {contents; signature})
       (obj2
          (req "contents" (dynamic_size contents_list_encoding))
-         (opt "signature" Signature.encoding))
+         (opt "signature" op_signature_json_encoding))
+
+  type prefix =
+    | Signature_alone_prefix of Signature.prefix
+    | For_auth_prefix of Bytes.t
+    | Passkey_prefix of Bytes.t
+  (* Carries the [Passkey] envelope minus its trailing 64-byte
+           signature suffix; the suffix rides in the operation's
+           fixed-tail signature slot like the other arms. *)
 
   type contents_or_signature_prefix =
     | Actual_contents of packed_contents
     | Signature_prefix of Signature.prefix
+    | Sig_for_auth_prefix of bytes
+    | Passkey_prefix_envelope of bytes
 
   let contents_or_signature_prefix_encoding =
     let make_contents (PCase (Case {tag; name; encoding; select; proj; inj})) =
@@ -1768,13 +1915,28 @@ module Encoding = struct
        (* The case signature_prefix is added to the operation's contents so that
           we can store the prefix of BLS signatures without breaking the
           encoding of operations. *)
+       :: case
+            (Tag sig_for_auth_prefix_tag)
+            "signature_prefix_for_authenticator"
+            (obj1 (req "signature_prefix_for_authenticato" (bytes Hex)))
+            (function Sig_for_auth_prefix prefix -> Some prefix | _ -> None)
+            (fun prefix -> Sig_for_auth_prefix prefix)
+       :: case
+            (Tag passkey_prefix_tag)
+            "passkey_envelope_prefix"
+            (obj1 (req "passkey_envelope_prefix" (bytes Hex)))
+            (function
+              | Passkey_prefix_envelope prefix -> Some prefix | _ -> None)
+            (fun prefix -> Passkey_prefix_envelope prefix)
        :: List.map make_contents contents_cases
 
   let of_contents_and_signature_prefix contents_and_prefix =
     let open Result_syntax in
     let rec loop acc = function
       | [] -> Ok acc
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
+      | (Signature_prefix _ | Sig_for_auth_prefix _ | Passkey_prefix_envelope _)
+        :: _ ->
+          Error "Signature prefix must appear last"
       | Actual_contents (Contents o) :: os -> (
           match (o, acc) with
           | ( Manager_operation _,
@@ -1789,13 +1951,20 @@ module Encoding = struct
     in
     let rev_contents, prefix =
       match List.rev contents_and_prefix with
-      | Signature_prefix prefix :: rev_contents -> (rev_contents, Some prefix)
+      | Signature_prefix prefix :: rev_contents ->
+          (rev_contents, Some (Signature_alone_prefix prefix))
+      | Sig_for_auth_prefix prefix :: rev_contents ->
+          (rev_contents, Some (For_auth_prefix prefix))
+      | Passkey_prefix_envelope prefix :: rev_contents ->
+          (rev_contents, Some (Passkey_prefix prefix))
       | rev_contents -> (rev_contents, None)
     in
     let+ packed_contents =
       match rev_contents with
       | [] -> Error "Operation lists should not be empty."
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
+      | (Signature_prefix _ | Sig_for_auth_prefix _ | Passkey_prefix_envelope _)
+        :: _ ->
+          Error "Signature prefix must appear last"
       | Actual_contents (Contents o) :: os -> loop (Contents_list (Single o)) os
     in
     (packed_contents, prefix)
@@ -1811,7 +1980,7 @@ module Encoding = struct
         let contents_and_signature_prefix, sig_suffix =
           match signature with
           | None -> (contents_list, Signature.(to_bytes zero))
-          | Some signature -> (
+          | Some (Signature_alone signature) -> (
               let {Signature.prefix; suffix} =
                 Signature.split_signature signature
               in
@@ -1819,6 +1988,27 @@ module Encoding = struct
               | None -> (contents_list, suffix)
               | Some prefix ->
                   (contents_list @ [Signature_prefix prefix], suffix))
+          | Some (For_auth s) ->
+              let b = Bytes.of_string s in
+              let len = Bytes.length b in
+              (* TODO: what if len < 64? *)
+              let prefix = Bytes.sub b 0 (len - 64) in
+              let suffix = Bytes.sub b (len - 64) 64 in
+              (contents_list @ [Sig_for_auth_prefix prefix], suffix)
+          | Some (Passkey envelope) ->
+              (* Envelope shape: 0x03 || ad_len(2) || ad
+                 || cd_len(2) || cd || sig(64). The trailing 64 bytes
+                 ride in [sig_suffix]; everything else is the prefix. *)
+              let len = Bytes.length envelope in
+              if Compare.Int.(len < 64) then
+                (* Defensive: a malformed [Passkey] wire payload
+                   shouldn't have made it this far, but if it did we
+                   keep the operation parseable rather than crash here. *)
+                (contents_list @ [Passkey_prefix_envelope envelope], Bytes.empty)
+              else
+                let prefix = Bytes.sub envelope 0 (len - 64) in
+                let suffix = Bytes.sub envelope (len - 64) 64 in
+                (contents_list @ [Passkey_prefix_envelope prefix], suffix)
         in
         (contents_and_signature_prefix, sig_suffix))
       (fun (contents_and_signature_prefix, suffix) ->
@@ -1826,14 +2016,26 @@ module Encoding = struct
           of_contents_and_signature_prefix contents_and_signature_prefix
         in
         let+ signature =
-          Result.of_option ~error:"Invalid signature"
-          @@ Signature.of_splitted {Signature.prefix; suffix}
-        in
-        let signature =
           match prefix with
           | None ->
-              if Signature.(signature = zero) then None else Some signature
-          | Some _ -> Some signature
+              let* signature =
+                Result.of_option ~error:"Invalid signature"
+                @@ Signature.of_splitted {Signature.prefix = None; suffix}
+              in
+              if Signature.(signature = zero) then return_none
+              else return_some (Signature_alone signature)
+          | Some (Signature_alone_prefix prefix) ->
+              let* signature =
+                Result.of_option ~error:"Invalid signature"
+                @@ Signature.of_splitted
+                     {Signature.prefix = Some prefix; suffix}
+              in
+              return_some (Signature_alone signature)
+          | Some (For_auth_prefix prefix) ->
+              let b = Bytes.cat prefix suffix in
+              return_some (For_auth (Bytes.to_string b))
+          | Some (Passkey_prefix prefix) ->
+              return_some (Passkey (Bytes.cat prefix suffix))
         in
         Operation_data {contents; signature})
       (obj2
@@ -2127,7 +2329,7 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
   in
   match op.protocol_data.signature with
   | None -> tzfail Missing_signature
-  | Some signature ->
+  | Some (Signature_alone signature) ->
       let watermark =
         match op.protocol_data.contents with
         | Single (Preattestation _) -> to_watermark (Preattestation chain_id)
@@ -2142,6 +2344,31 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
         | Cons (Manager_operation _, _ops) -> Generic_operation
       in
       check ~watermark signature
+  | Some (For_auth _) ->
+      (*TODO-PA: rename function to check_non_manager_signature and fail if op is manager?*)
+      assert false
+  | Some (Passkey _) ->
+      (* Passkey witnesses are exclusively manager-op shaped and are
+         verified by the authenticator KT1's view, never by this
+         non-manager [check_signature] path. Same shape as the
+         [For_auth] arm above. *)
+      assert false
+
+let check_manager_op_signature (type kind) pk (op : kind Kind.manager operation)
+    signature =
+  let open Result_syntax in
+  let serialized_operation =
+    (* Possible encodings differ only for consensus operations *)
+    serialize_unsigned_operation unsigned_operation_encoding op
+  in
+  if
+    Signature.check
+      ~watermark:Generic_operation
+      pk
+      signature
+      serialized_operation
+  then return_unit
+  else tzfail Invalid_signature
 
 let hash_raw = Operation.hash
 
@@ -2167,6 +2394,8 @@ let equal_manager_operation_kind : type a b.
   match (op1, op2) with
   | Reveal _, Reveal _ -> Some Eq
   | Reveal _, _ -> None
+  | Init_account _, Init_account _ -> Some Eq
+  | Init_account _, _ -> None
   | Transaction _, Transaction _ -> Some Eq
   | Transaction _, _ -> None
   | Origination _, Origination _ -> Some Eq
@@ -2537,11 +2766,9 @@ type _ weight =
       aggregate_infos
       -> consensus_pass_type weight
   | Weight_proposals :
-      int32 * Signature.Public_key_hash.t
+      int32 * Implicit_account_repr.t
       -> voting_pass_type weight
-  | Weight_ballot :
-      int32 * Signature.Public_key_hash.t
-      -> voting_pass_type weight
+  | Weight_ballot : int32 * Implicit_account_repr.t -> voting_pass_type weight
   | Weight_seed_nonce_revelation : int32 -> anonymous_pass_type weight
   | Weight_vdf_revelation : Seed_repr.vdf_solution -> anonymous_pass_type weight
   | Weight_double_consensus_operation :
@@ -2555,9 +2782,9 @@ type _ weight =
       Ed25519.Public_key_hash.t
       -> anonymous_pass_type weight
   | Weight_drain_delegate :
-      Signature.Public_key_hash.t
+      Implicit_account_repr.t
       -> anonymous_pass_type weight
-  | Weight_manager : Q.t * Signature.public_key_hash -> manager_pass_type weight
+  | Weight_manager : Q.t * Implicit_account_repr.t -> manager_pass_type weight
   | Weight_noop : noop_pass_type weight
 
 (** The weight of an operation is the pair of its pass and weight. *)
@@ -2603,7 +2830,7 @@ let cumulate_fee_and_gas_of_manager : type kind.
    sake of simplicity.
 *)
 let weight_manager : type kind.
-    kind Kind.manager contents_list -> Q.t * Signature.public_key_hash =
+    kind Kind.manager contents_list -> Q.t * Implicit_account_repr.t =
  fun op ->
   let fee, glimit = cumulate_fee_and_gas_of_manager op in
   let source =
@@ -2829,7 +3056,7 @@ let compare_vote_weight w1 w2 =
       (i1, source1)
       (i2, source2)
       ~cmp_fst:Compare.Int32.compare
-      ~cmp_snd:Signature.Public_key_hash.compare
+      ~cmp_snd:Implicit_account_repr.compare
   in
   match (w1, w2) with
   | Weight_proposals (i1, source1), Weight_proposals (i2, source2) ->
@@ -2922,7 +3149,7 @@ let compare_anonymous_weight w1 w2 =
   | Weight_drain_delegate _, Weight_activate_account _ -> -1
   | Weight_activate_account _, Weight_drain_delegate _ -> 1
   | Weight_drain_delegate pkh1, Weight_drain_delegate pkh2 ->
-      Signature.Public_key_hash.compare pkh1 pkh2
+      Implicit_account_repr.compare pkh1 pkh2
 
 (** {5 Comparison of valid {!Manager_operation}} *)
 
@@ -2937,7 +3164,7 @@ let compare_manager_weight weight1 weight2 =
         (manweight1, source1)
         (manweight2, source2)
         ~cmp_fst:Compare.Q.compare
-        ~cmp_snd:Signature.Public_key_hash.compare
+        ~cmp_snd:Implicit_account_repr.compare
 
 (** Two {!operation_weight} are compared by their [pass], see
    {!compare_inner_pass} for more details. When they have the same
