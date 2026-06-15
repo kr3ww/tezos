@@ -15,6 +15,7 @@ use crate::blueprint_storage::{
 };
 use crate::chains::{
     EvmLimits, TezosXBlockConstants, TezosXChainConfig, ETHERLINK_WORLD_STATE_NAME,
+    EVM_ETH_ACCOUNTS_NAME, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
 };
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -520,10 +521,19 @@ where
         world_states: chain_config
             .storage_root_paths(next_bip_number)
             .iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
+            .filter(|root| {
+                ![
+                    ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                ]
+                .contains(&root.as_bytes())
+            })
             .map(OwnedPath::from)
             .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        live_roots: vec![
+            OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+            OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+        ],
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
@@ -533,68 +543,97 @@ where
     // from a `/tmp` BIP probe: `resume` re-attaches to the existing
     // `/__snapshot/frame/0` backup of an interrupted block (the live root already
     // carries its partial work), while `NothingToResume` means a fresh block.
-    let (snapshot, block_in_progress_provenance, block_in_progress) =
-        match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
-            Ok(snapshot) => {
-                log!(Debug, "Restoring BIP from storage.");
-                // The marker is written by `Snapshot::start` and cleared by
-                // commit/revert in lockstep with the BIP, so an in-progress
-                // marker always implies a live BIP.
-                let block_in_progress = read_block_in_progress(&mut safe_host)?
-                    .ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "snapshot in-progress marker present but no \
-                             block-in-progress found in storage"
-                        )
-                    })?;
-                (
-                    snapshot,
-                    BlockInProgressProvenance::Storage,
-                    block_in_progress,
-                )
-            }
-            Err(SnapshotError::NothingToResume) => {
-                // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-                // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host)?;
-
-                log!(Debug, "Creating BIP from Blueprint.");
-                // Execute at most one of the stored blueprints
-                let block_in_progress = match build_next_bip_from_blueprints(
-                    safe_host.host,
-                    chain_config,
-                    next_bip_number,
-                    timestamp,
-                    &chain_header,
-                    config,
-                    &kernel_upgrade,
-                )? {
-                    BlueprintParsing::Next(bip) => {
-                        log!(Debug, "Creating BIP from Blueprint: Success.");
-                        bip
+    //
+    // `/evm/eth_accounts` is driven by a second `Snapshot` in lockstep with the
+    // `/evm/world_state` one: both markers are written/cleared on the same code
+    // paths and in the same fixed order (world_state first, eth_accounts
+    // second), so a marker on one always implies a marker on the other. A
+    // disagreement is a fatal inconsistency rather than something to half-resume.
+    let (
+        snapshot,
+        eth_accounts_snapshot,
+        block_in_progress_provenance,
+        block_in_progress,
+    ) = match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
+        Ok(snapshot) => {
+            log!(Debug, "Restoring BIP from storage.");
+            // The eth_accounts snapshot is written in lockstep with the
+            // world_state one, so its marker must be present here too.
+            let eth_accounts_snapshot =
+                match Snapshot::resume(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME) {
+                    Ok(eth_accounts_snapshot) => eth_accounts_snapshot,
+                    Err(SnapshotError::NothingToResume) => {
+                        return Err(anyhow::anyhow!(
+                            "world_state snapshot in-progress marker present \
+                                 but eth_accounts marker absent: inconsistent \
+                                 snapshot state"
+                        ))
                     }
-                    BlueprintParsing::None => {
-                        log!(Debug, "Creating BIP from Blueprint: Failure.");
-                        return Ok(ComputationResult::Finished);
-                    }
+                    Err(e) => return Err(e.into()),
                 };
+            // The marker is written by `Snapshot::start` and cleared by
+            // commit/revert in lockstep with the BIP, so an in-progress
+            // marker always implies a live BIP.
+            let block_in_progress =
+                read_block_in_progress(&mut safe_host)?.ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "snapshot in-progress marker present but no \
+                             block-in-progress found in storage"
+                    )
+                })?;
+            (
+                snapshot,
+                eth_accounts_snapshot,
+                BlockInProgressProvenance::Storage,
+                block_in_progress,
+            )
+        }
+        Err(SnapshotError::NothingToResume) => {
+            // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
+            // because the sequencer pool address is located outside of `/evm/world_state`.
+            upgrade::possible_sequencer_upgrade(safe_host.host)?;
 
-                // We are going to execute a new block. Snapshot the live
-                // `/evm/world_state` (taken *after* the pre-block writes above,
-                // so a revert restores to exactly this point, matching the old
-                // `SafeStorage::start` boundary) and copy the remaining roots
-                // into `/tmp`.
-                let snapshot =
-                    Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
-                safe_host.start()?;
-                (
-                    snapshot,
-                    BlockInProgressProvenance::Blueprint,
-                    *block_in_progress,
-                )
-            }
-            Err(e) => return Err(e.into()),
-        };
+            log!(Debug, "Creating BIP from Blueprint.");
+            // Execute at most one of the stored blueprints
+            let block_in_progress = match build_next_bip_from_blueprints(
+                safe_host.host,
+                chain_config,
+                next_bip_number,
+                timestamp,
+                &chain_header,
+                config,
+                &kernel_upgrade,
+            )? {
+                BlueprintParsing::Next(bip) => {
+                    log!(Debug, "Creating BIP from Blueprint: Success.");
+                    bip
+                }
+                BlueprintParsing::None => {
+                    log!(Debug, "Creating BIP from Blueprint: Failure.");
+                    return Ok(ComputationResult::Finished);
+                }
+            };
+
+            // We are going to execute a new block. Snapshot the live
+            // `/evm/world_state` and `/evm/eth_accounts` (taken *after* the
+            // pre-block writes above, so a revert restores to exactly this
+            // point, matching the old `SafeStorage::start` boundary) and copy
+            // the remaining roots into `/tmp`. The two snapshots are started
+            // in a fixed order (world_state, then eth_accounts) so resume is
+            // deterministic.
+            let snapshot = Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
+            let eth_accounts_snapshot =
+                Snapshot::start(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME)?;
+            safe_host.start()?;
+            (
+                snapshot,
+                eth_accounts_snapshot,
+                BlockInProgressProvenance::Blueprint,
+                *block_in_progress,
+            )
+        }
+        Err(e) => return Err(e.into()),
+    };
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
@@ -625,12 +664,14 @@ where
                 config,
                 included_delayed_transactions,
             )?;
-            // Commit the `/evm/world_state` snapshot next to the `SafeStorage`
-            // promote done by `promote_block`: the live root already holds the
-            // block's writes, so this just discards the backup and clears the
-            // in-progress marker (kept adjacent to `promote_block`'s BIP
-            // deletion so "marker present" still implies "BIP present").
+            // Commit the `/evm/world_state` and `/evm/eth_accounts` snapshots
+            // next to the `SafeStorage` promote done by `promote_block`: the live
+            // roots already hold the block's writes, so this just discards the
+            // backups and clears the in-progress markers (kept adjacent to
+            // `promote_block`'s BIP deletion so "marker present" still implies
+            // "BIP present"). Same fixed order as start/revert.
             snapshot.commit();
+            eth_accounts_snapshot.commit();
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
@@ -666,16 +707,19 @@ where
         }
         Ok(BlockComputationResult::RebootNeeded) => {
             // The computation will resume at next reboot, we leave the storage
-            // untouched: dropping `snapshot` keeps the `/__snapshot/frame/0`
-            // backup and the in-progress marker in place for the resume above.
+            // untouched: dropping the snapshots keeps the `/__snapshot/frame/0`
+            // backups and the in-progress markers in place for the resume above.
             drop(snapshot);
+            drop(eth_accounts_snapshot);
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
-            // Restore the live `/evm/world_state` from its `/__snapshot/frame/0`
-            // backup (and clear the marker) next to the `SafeStorage` `/tmp`
-            // revert done by `revert_block` for the remaining roots.
+            // Restore the live `/evm/world_state` and `/evm/eth_accounts` from
+            // their `/__snapshot/frame/0` backups (and clear the markers) next to
+            // the `SafeStorage` `/tmp` revert done by `revert_block` for the
+            // remaining roots. Same fixed order as start/commit.
             snapshot.revert(&mut safe_host)?;
+            eth_accounts_snapshot.revert(&mut safe_host)?;
             revert_block(
                 &mut safe_host,
                 &block_in_progress_provenance,
@@ -2756,11 +2800,22 @@ mod tests {
             world_states: chain_config
                 .storage_root_paths(U256::zero())
                 .iter()
+                .filter(|root| {
+                    ![
+                        ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                        EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    ]
+                    .contains(&root.as_bytes())
+                })
                 .map(OwnedPath::from)
                 .collect(),
             // Match `produce`: the BIP now lives on the live `/evm/world_state`,
-            // so read it through the same live-root view rather than `/tmp`.
-            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            // and `/evm/eth_accounts` is a live snapshot root too, so read
+            // through the same live-root view rather than `/tmp`.
+            live_roots: vec![
+                OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+            ],
         };
         let bip = read_block_in_progress(&mut safe_host)
             .expect("Should be able to read the block in progress")
@@ -2812,7 +2867,10 @@ mod tests {
         let mut safe_host = SafeStorage {
             host: &mut host,
             world_states: vec![],
-            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            live_roots: vec![
+                OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+            ],
         };
         assert!(
             read_block_in_progress(&mut safe_host)
@@ -2827,6 +2885,93 @@ mod tests {
             ),
             "the committed block must have cleared the in-progress marker"
         );
+        // The eth_accounts snapshot is committed in lockstep, so its marker must
+        // be cleared too.
+        assert!(
+            matches!(
+                Snapshot::resume(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME),
+                Err(SnapshotError::NothingToResume)
+            ),
+            "the committed block must have cleared the eth_accounts in-progress marker"
+        );
+    }
+
+    /// A live-root view exposing both snapshot roots, matching how `produce`
+    /// constructs its `SafeStorage` for the block path.
+    fn live_root_safe_host(
+        host: &mut MockKernelHost,
+    ) -> SafeStorage<&mut MockKernelHost> {
+        SafeStorage {
+            host,
+            world_states: vec![],
+            live_roots: vec![
+                OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+            ],
+        }
+    }
+
+    #[test]
+    fn eth_accounts_snapshot_revert_restores_pre_block_accounts() {
+        // The eth_accounts `Snapshot` must restore the live `/evm/eth_accounts`
+        // tree to its pre-block state on revert, the same way the world_state
+        // snapshot does for `/evm/world_state`.
+        let mut host = MockKernelHost::default();
+        let sender = H160::from_str(TEST_ADDR).unwrap();
+        let pre_block = U256::from(1234u64);
+
+        let mut safe_host = live_root_safe_host(&mut host);
+        // Seed a pre-block balance on the live `/evm/eth_accounts`.
+        set_balance(&mut safe_host, &sender, pre_block);
+
+        // Snapshot, mutate the live account, then revert.
+        let snapshot = Snapshot::start(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME).unwrap();
+        set_balance(&mut safe_host, &sender, U256::from(9999u64));
+        assert_eq!(get_balance(&mut safe_host, &sender), U256::from(9999u64));
+
+        snapshot.revert(&mut safe_host).unwrap();
+
+        // Pre-block balance restored and the marker cleared.
+        assert_eq!(get_balance(&mut safe_host, &sender), pre_block);
+        assert!(matches!(
+            Snapshot::resume(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME),
+            Err(SnapshotError::NothingToResume)
+        ));
+    }
+
+    #[test]
+    fn eth_accounts_snapshot_resume_then_commit_keeps_partial_work() {
+        // Mid-block reboot: drop the snapshot (keeping the backup + marker),
+        // resume on the next reboot, accumulate more work, then commit. The
+        // accumulated account state must survive.
+        let mut host = MockKernelHost::default();
+        let sender = H160::from_str(TEST_ADDR).unwrap();
+
+        let mut safe_host = live_root_safe_host(&mut host);
+        set_balance(&mut safe_host, &sender, U256::from(1u64));
+
+        // First reboot: start, partial work, drop (reboot interrupts the block).
+        {
+            let snapshot =
+                Snapshot::start(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME).unwrap();
+            set_balance(&mut safe_host, &sender, U256::from(2u64));
+            drop(snapshot);
+        }
+
+        // Second reboot: resume (no fresh snapshot), more work, then commit.
+        {
+            let snapshot =
+                Snapshot::resume(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME).unwrap();
+            set_balance(&mut safe_host, &sender, U256::from(3u64));
+            snapshot.commit();
+        }
+
+        // The accumulated work survives and the marker is cleared.
+        assert_eq!(get_balance(&mut safe_host, &sender), U256::from(3u64));
+        assert!(matches!(
+            Snapshot::resume(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME),
+            Err(SnapshotError::NothingToResume)
+        ));
     }
 
     #[test]
@@ -2909,11 +3054,22 @@ mod tests {
             world_states: chain_config
                 .storage_root_paths(U256::zero())
                 .iter()
+                .filter(|root| {
+                    ![
+                        ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                        EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    ]
+                    .contains(&root.as_bytes())
+                })
                 .map(OwnedPath::from)
                 .collect(),
             // Match `produce`: the BIP now lives on the live `/evm/world_state`,
-            // so read it through the same live-root view rather than `/tmp`.
-            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+            // and `/evm/eth_accounts` is a live snapshot root too, so read
+            // through the same live-root view rather than `/tmp`.
+            live_roots: vec![
+                OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+                OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+            ],
         };
         let bip = read_block_in_progress(&mut safe_host)
             .expect("Should be able to read the block in progress")
