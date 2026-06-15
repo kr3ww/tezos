@@ -396,7 +396,7 @@ impl<'a> Instruction<'a> {
 #[derive(Clone)]
 enum CodeRef<'a, 'b> {
     Borrowed(&'b [Instruction<'a>]),
-    Owned(Rc<[Instruction<'a>]>),
+    Owned(CodeBlock<'a>),
 }
 
 impl<'a, 'b> CodeRef<'a, 'b> {
@@ -501,13 +501,13 @@ enum StepResult<'a, 'b> {
     },
     /// EXEC: enter a lambda body on a fresh sub stack containing args.
     OpenExec {
-        code: Rc<[Instruction<'a>]>,
+        code: CodeBlock<'a>,
         initial: IStack<'a>,
     },
     /// View: enter a typechecked view body on a fresh sub stack plus the
     /// view context to install (the driver restores the saved one on exit).
     OpenView {
-        code: Rc<[Instruction<'a>]>,
+        code: CodeBlock<'a>,
         initial: IStack<'a>,
         new_self_address: AddressHash,
         new_sender: AddressHash,
@@ -529,7 +529,7 @@ thread_local! {
 /// borrowed slice would not have a valid lifetime across worklist
 /// iterations; bodies borrowed from the (arena-lived) AST are kept as
 /// `CodeRef::Borrowed` and never reach here.
-fn body_to_owned<'a>(body: &[Instruction<'a>]) -> Rc<[Instruction<'a>]> {
+fn body_to_owned<'a>(body: &[Instruction<'a>]) -> CodeBlock<'a> {
     #[cfg(test)]
     BODY_CLONES.with(|c| c.set(c.get() + 1));
     body.to_vec().into_boxed_slice().into()
@@ -1036,7 +1036,7 @@ fn run_interp_driver<'a, 'b>(
                         idx: 0,
                     });
                 } else {
-                    stk.push(TypedValue::Map(acc));
+                    stk.push(TypedValue::Map(acc.into()));
                 }
             }
             InterpFrame::AfterExec => {
@@ -1390,7 +1390,7 @@ fn interpret_step<'a, 'b, 'c>(
                         first_key: k,
                     })
                 } else {
-                    stack.push(V::Map(BTreeMap::new()));
+                    stack.push(V::Map(Default::default()));
                     Ok(StepResult::Done)
                 }
             }
@@ -1409,7 +1409,7 @@ fn interpret_step<'a, 'b, 'c>(
                             micheline_code,
                             code,
                         } => {
-                            let code_clone = Rc::clone(&code);
+                            let code_clone = code.clone();
                             // Recursive lambdas put themselves on top of
                             // the body's stack so the body can EXEC again.
                             let initial = stk![
@@ -1481,7 +1481,7 @@ fn interpret_step<'a, 'b, 'c>(
             let input_type = view.input_type.parse_ty(ctx.gas())?;
             let output_type = view.output_type.parse_ty(ctx.gas())?;
 
-            if let Micheline::Seq(instrs) = view.code {
+            if let Some(instrs) = view.code.as_seq() {
                 if let Ok(code) = crate::typechecker::typecheck_view(
                     instrs,
                     ctx.gas(),
@@ -2575,12 +2575,12 @@ fn interpret_one<'a>(
         I::EmptySet => {
             use std::collections::BTreeSet;
             ctx.gas().consume(interpret_cost::EMPTY_SET)?;
-            stack.push(V::Set(BTreeSet::new()))
+            stack.push(V::Set(BTreeSet::new().into()))
         }
         I::EmptyMap => {
             use std::collections::BTreeMap;
             ctx.gas().consume(interpret_cost::EMPTY_MAP)?;
-            stack.push(V::Map(BTreeMap::new()))
+            stack.push(V::Map(BTreeMap::new().into()))
         }
         I::EmptyBigMap(kty, vty) => {
             ctx.gas().consume(interpret_cost::EMPTY_BIG_MAP)?;

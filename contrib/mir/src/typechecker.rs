@@ -448,6 +448,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
     /// Typecheck the contract script. Validates the script's types, then
     /// typechecks the code and checks the result stack is as expected. Returns
     /// typechecked script.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
     pub fn typecheck_script(
         self,
         gas: &mut Gas,
@@ -577,6 +578,7 @@ impl<'a> Micheline<'a> {
     }
 
     /// Separate script into its components
+    #[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
     pub fn split_script(&self) -> Result<MichelineContractScript<&'a Micheline<'a>>, TcError> {
         let seq = match self {
             // top-level allows one level of nesting
@@ -746,6 +748,7 @@ fn push_pair_children_visit<'a, 'b>(
 /// Register the field annotation of this `ty` as an entrypoint if the
 /// node is being parsed as part of an entrypoint-bearing path, then push
 /// the parsed Type onto the result stack.
+#[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
 fn finalize_node<'a, 'b>(
     ty: &'b Micheline<'a>,
     parsed_ty: Type,
@@ -783,6 +786,8 @@ fn finalize_node<'a, 'b>(
     Ok(())
 }
 
+// MIR-UNIFY: opaque Micheline; tool-attribute form (body uses `$crate::` macros)
+#[cfg_attr(creusot, creusot::decl::trusted)]
 fn parse_ty_with_entrypoints<'a, 'b>(
     gas: &mut Gas,
     ty: &'b Micheline<'a>,
@@ -1704,7 +1709,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "if parent" }))?
-                    .push(Instruction::If(t_instructions, f_instructions));
+                    .push(Instruction::If(t_instructions.into(), f_instructions.into()));
             }
             TcIFrame::AfterIfNoneNone {
                 some_block,
@@ -1726,7 +1731,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "if_none parent" }))?
-                    .push(Instruction::IfNone(none_instructions, some_instructions));
+                    .push(Instruction::IfNone(none_instructions.into(), some_instructions.into()));
             }
             TcIFrame::AfterIfConsCons {
                 nil_block,
@@ -1750,7 +1755,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "if_cons parent" }))?
-                    .push(Instruction::IfCons(cons_instructions, nil_instructions));
+                    .push(Instruction::IfCons(cons_instructions.into(), nil_instructions.into()));
             }
             TcIFrame::AfterIfLeftLeft {
                 right_block,
@@ -1772,7 +1777,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "if_left parent" }))?
-                    .push(Instruction::IfLeft(left_instructions, right_instructions));
+                    .push(Instruction::IfLeft(left_instructions.into(), right_instructions.into()));
             }
             TcIFrame::AfterLoop { initial_copy } => {
                 let body = block_results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "loop body" }))?;
@@ -1782,7 +1787,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "loop parent" }))?
-                    .push(Instruction::Loop(body));
+                    .push(Instruction::Loop(body.into()));
             }
             TcIFrame::AfterLoopLeft { initial_copy, r_ty } => {
                 let body = block_results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "loop_left body" }))?;
@@ -1791,7 +1796,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "loop_left parent" }))?
-                    .push(Instruction::LoopLeft(body));
+                    .push(Instruction::LoopLeft(body.into()));
             }
             TcIFrame::AfterIter {
                 variant,
@@ -1805,7 +1810,7 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "iter parent" }))?
-                    .push(Instruction::Iter(variant, body));
+                    .push(Instruction::Iter(variant, body.into()));
             }
             TcIFrame::AfterDip {
                 opt_height,
@@ -1818,14 +1823,14 @@ fn typecheck<'a, 'b>(
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "dip parent" }))?
-                    .push(Instruction::Dip(opt_height, body));
+                    .push(Instruction::Dip(opt_height, body.into()));
             }
             TcIFrame::AfterSeq => {
                 let body = block_results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "seq body" }))?;
                 block_results
                     .last_mut()
                     .ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "seq parent" }))?
-                    .push(Instruction::Seq(body));
+                    .push(Instruction::Seq(body.into()));
             }
             TcIFrame::AfterLambda {
                 in_ty,
@@ -1854,7 +1859,8 @@ fn typecheck<'a, 'b>(
                 *opt_stack = saved_outer_stack;
                 cur_self_entrypoints = saved_self_entrypoints;
                 cur_in_view = saved_in_view;
-                let code = Rc::from(body_instrs);
+                let code: Rc<[Instruction]> = Rc::from(body_instrs);
+                let code: CodeBlock = code.into();
                 let parent_results = block_results.last_mut().ok_or(TcError::InternalError(
                     TcInvariant::EmptyResultStack {
                         expected: "lambda parent",
@@ -1955,15 +1961,15 @@ fn typecheck<'a, 'b>(
                 ensure_stacks_eq(gas, outer, &body_stack)?;
                 let (instr, wrapped) = match kind {
                     MapKind::List => (
-                        Instruction::Map(overloads::Map::List, body_instrs),
+                        Instruction::Map(overloads::Map::List, body_instrs.into()),
                         Type::new_list(ty2),
                     ),
                     MapKind::Option => (
-                        Instruction::Map(overloads::Map::Option, body_instrs),
+                        Instruction::Map(overloads::Map::Option, body_instrs.into()),
                         Type::new_option(ty2),
                     ),
                     MapKind::Map(kty) => (
-                        Instruction::Map(overloads::Map::Map, body_instrs),
+                        Instruction::Map(overloads::Map::Map, body_instrs.into()),
                         Type::new_map(kty, ty2),
                     ),
                 };
@@ -2068,6 +2074,12 @@ pub(crate) fn typecheck_instruction<'a, 'b>(
 /// arms, returns `StepResult::Done(...)`; for unbounded depth control
 /// flow arms (IF family, LOOP family, ITER, DIP, SEQ), returns an Open
 /// variant that the driver expands into nested block frames.
+// MIR-UNIFY: consumes the Creusot-opaque raw `Micheline`; trusted (the
+// typechecker is not the verified core — `interpret` is). The tool-attribute
+// form (not the `creusot_std::macros::trusted` proc-macro) is used here because
+// this fn body invokes `$crate::`-prefixed `macro_export` macros, which a
+// proc-macro re-tokenization mangles. Inert under plain rustc.
+#[cfg_attr(creusot, creusot::decl::trusted)]
 fn typecheck_instruction_step<'a, 'b>(
     i: &'b Micheline<'a>,
     gas: &mut Gas,
@@ -3723,7 +3735,7 @@ fn typecheck_instruction_step<'a, 'b>(
             ensure_ty_eq(gas, &cast_ty, value)?;
             // Stack unchanged
             // Here `I::Seq(Vec::new())` means that nothing needs to be interpreted.
-            I::Seq(Vec::new())
+            I::Seq(Default::default())
         }
         (App(CAST, [_], _), []) => no_overload!(CAST, len 1),
         (App(CAST, expect_args!(1), _), _) => unexpected_micheline!(),
@@ -3731,7 +3743,7 @@ fn typecheck_instruction_step<'a, 'b>(
         (App(RENAME, [], _), [..]) => {
             // Stack unchanged
             // Here `I::Seq(Vec::new())` means that nothing needs to be interpreted.
-            I::Seq(Vec::new())
+            I::Seq(Default::default())
         }
         (App(RENAME, expect_args!(0), _), _) => unexpected_micheline!(),
 
@@ -3947,6 +3959,7 @@ fn map_key_ordering_check<'a>(
 /// inner key and value Micheline, or a `TcError::InvalidEltForMap`
 /// carrying a cloned copy of `map_ty` for context. The clone runs only
 /// on the error path.
+#[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
 fn expect_elt<'a, 'b>(
     elt: &'b Micheline<'a>,
     map_ty: &Type,
@@ -3976,6 +3989,7 @@ pub fn typecheck_value<'a, 'b>(
     Ok(results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "typecheck_value root" }))?)
 }
 
+#[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
 fn step_typecheck_value<'a, 'b>(
     frame: TvFrame<'a, 'b>,
     ctx: &mut impl TypecheckingCtx<'a>,
@@ -4376,6 +4390,7 @@ fn step_typecheck_value<'a, 'b>(
     }
 }
 
+#[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
 fn visit_value<'a, 'b>(
     v: &'b Micheline<'a>,
     t: Type,
@@ -4486,7 +4501,7 @@ fn visit_value<'a, 'b>(
                     t: elem_t,
                 });
             } else {
-                results.push(TV::Set(BTreeSet::new()));
+                results.push(TV::Set(BTreeSet::new().into()));
             }
         }
         (T::Map(m), V::Seq(vs)) => {
@@ -4825,7 +4840,7 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
         });
     } else {
         match finalize {
-            MapFinalize::Map => results.push(TV::Map(BTreeMap::new())),
+            MapFinalize::Map => results.push(TV::Map(BTreeMap::new().into())),
             MapFinalize::BigMapInMem { tk, tv } => {
                 results.push(TV::BigMap(BigMap::new(tk, tv, BTreeMap::new())))
             }
@@ -4835,6 +4850,7 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
 }
 
 #[allow(missing_docs)]
+#[cfg_attr(creusot, creusot_std::macros::trusted)] // MIR-UNIFY: opaque Micheline
 pub fn typecheck_lambda<'a>(
     instrs: &'a [Micheline<'a>],
     gas: &mut Gas,
@@ -4849,7 +4865,8 @@ pub fn typecheck_lambda<'a>(
         tc_stk![in_ty.clone()]
     };
     // in_view=false: lambdas create a new scope, view restrictions don't propagate
-    let code = Rc::from(typecheck(instrs, gas, None, stk, false)?);
+    let code: Rc<[Instruction]> = Rc::from(typecheck(instrs, gas, None, stk, false)?);
+    let code: CodeBlock = code.into();
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
@@ -4875,11 +4892,11 @@ pub fn typecheck_view<'a>(
     gas: &mut Gas,
     in_ty: Type,
     out_ty: Type,
-) -> Result<Rc<[Instruction<'a>]>, TcError> {
+) -> Result<CodeBlock<'a>, TcError> {
     let stk = &mut tc_stk![in_ty];
-    let code = Rc::from(typecheck(instrs, gas, None, stk, true)?);
+    let code: Rc<[Instruction]> = Rc::from(typecheck(instrs, gas, None, stk, true)?);
     unify_stacks(gas, stk, tc_stk![out_ty])?;
-    Ok(code)
+    Ok(code.into())
 }
 
 fn validate_u10(n: &BigInt) -> Result<u16, TcError> {

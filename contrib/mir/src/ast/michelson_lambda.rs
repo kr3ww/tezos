@@ -10,6 +10,97 @@ use crate::gas::{Gas, OutOfGas};
 
 use super::{Instruction, IntoMicheline, Micheline, Type, TypedValue};
 
+// MIR-UNIFY: a lambda body recurses through `Rc<[Instruction]>`, which Creusot
+// rejects (recursion through a slice). `RcSlice<T>` is a single-field newtype
+// declared strictly positive in `T` so the recursion is accepted; `positive`
+// alone suffices for an *owned* `Rc<[T]>` (no `#[opaque]` needed).
+//
+// `CodeBlock<'a>` is a cfg-gated alias: under plain rustc it IS
+// `Rc<[Instruction<'a>]>` literally, so the production build is byte-identical
+// and every construction/read/match site compiles unchanged (zero behavioral
+// diff). Only under `--cfg creusot` is it the `RcSlice` newtype, which carries
+// the forwarding impls (`Deref<[T]>`, `From<Rc<[T]>>`, `From<Vec<T>>`,
+// `From<Box<[T]>>`, `Clone` = Rc bump, `Eq`/`PartialEq`, `Debug`) so existing
+// expressions (`.into()`, `.iter()`, indexing, `.clone()`, `&*x`) keep working.
+// The enum stays pattern-matchable in verified code (the newtype is not opaque).
+#[cfg(not(creusot))]
+pub type CodeBlock<'a> = Rc<[Instruction<'a>]>;
+#[cfg(creusot)]
+pub type CodeBlock<'a> = RcSlice<Instruction<'a>>;
+
+/// Creusot-only newtype around `Rc<[T]>`, declared strictly positive in `T`.
+/// Inert under plain rustc (the alias never resolves to it there).
+#[cfg(creusot)]
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
+pub struct RcSlice<T>(Rc<[T]>);
+
+/// Uniform `Rc::get_mut` accessor that works on `CodeBlock` under both cfgs:
+/// in production `CodeBlock = Rc<[T]>` so it forwards to `Rc::get_mut`; under
+/// `--cfg creusot` it reaches into the `RcSlice` newtype. Lets the single
+/// in-place drop helper (`ast.rs`) stay cfg-agnostic.
+#[cfg(not(creusot))]
+pub fn code_get_mut<'a, 'b>(code: &'b mut CodeBlock<'a>) -> Option<&'b mut [Instruction<'a>]> {
+    Rc::get_mut(code)
+}
+#[cfg(creusot)]
+pub fn code_get_mut<'a, 'b>(code: &'b mut CodeBlock<'a>) -> Option<&'b mut [Instruction<'a>]> {
+    Rc::get_mut(&mut code.0)
+}
+
+#[cfg(creusot)]
+impl<T> Clone for RcSlice<T> {
+    fn clone(&self) -> Self {
+        RcSlice(Rc::clone(&self.0))
+    }
+}
+
+#[cfg(creusot)]
+impl<T> std::ops::Deref for RcSlice<T> {
+    type Target = [T];
+    #[creusot::clause::check_ghost] // MIR-UNIFY: Creusot requires Deref::deref ghost-checked
+    fn deref(&self) -> &[T] {
+        &self.0
+    }
+}
+
+#[cfg(creusot)]
+impl<T> From<Rc<[T]>> for RcSlice<T> {
+    fn from(rc: Rc<[T]>) -> Self {
+        RcSlice(rc)
+    }
+}
+
+#[cfg(creusot)]
+impl<T> From<Vec<T>> for RcSlice<T> {
+    fn from(v: Vec<T>) -> Self {
+        RcSlice(v.into())
+    }
+}
+
+#[cfg(creusot)]
+impl<T> From<Box<[T]>> for RcSlice<T> {
+    fn from(b: Box<[T]>) -> Self {
+        RcSlice(b.into())
+    }
+}
+
+#[cfg(creusot)]
+impl<T: PartialEq> PartialEq for RcSlice<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[cfg(creusot)]
+impl<T: Eq> Eq for RcSlice<T> {}
+
+#[cfg(creusot)]
+impl<T: std::fmt::Debug> std::fmt::Debug for RcSlice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// Michelson lambda. Can be either non-recursive or recursive. Michelson
 /// lambdas carry their own raw [Micheline] representation to ensure consistent
 /// roundtripping through `PACK`/`UNPACK`.
@@ -20,7 +111,7 @@ pub enum Lambda<'a> {
         /// Raw [Micheline] representation.
         micheline_code: Micheline<'a>,
         /// Typechecked code.
-        code: Rc<[Instruction<'a>]>, // see Note: Rc in lambdas
+        code: CodeBlock<'a>, // see Note: Rc in lambdas
     },
     /// Recursive lambda.
     LambdaRec {
@@ -31,7 +122,7 @@ pub enum Lambda<'a> {
         /// Raw [Micheline] representation.
         micheline_code: Micheline<'a>,
         /// Typechecked code.
-        code: Rc<[Instruction<'a>]>, // see Note: Rc in lambdas
+        code: CodeBlock<'a>, // see Note: Rc in lambdas
     },
 }
 

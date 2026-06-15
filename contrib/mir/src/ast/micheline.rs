@@ -23,6 +23,15 @@ use crate::{
 /// `format!("{x:?}")`, and the kernel turns errors into strings via
 /// `err.to_string()` outside MIR's gas accounting. The output is byte-identical
 /// to the derived `Debug`.
+// MIR-UNIFY: `Micheline` recurses through a *reference* slice
+// (`&'a [Micheline<'a>]`), which Creusot rejects and which cannot be wrapped by
+// an owned positive newtype (the data is arena-borrowed, not owned). `Micheline`
+// is the raw, untyped representation consumed by the parser/typechecker — code
+// that is NOT in the verified core (the A18/A13 interpreter invariants concern
+// the typed `TypedValue`/`Instruction` AST, produced *after* typechecking). So
+// we make `Micheline` opaque to Creusot and `#[trusted]` the functions that
+// construct/match it. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::opaque)]
 #[derive(Clone, Eq, PartialEq)]
 pub enum Micheline<'a> {
     /// Micheline integer literal.
@@ -37,6 +46,19 @@ pub enum Micheline<'a> {
     App(Prim, &'a [Micheline<'a>], Annotations<'a>),
     /// Micheline braced sequence.
     Seq(&'a [Micheline<'a>]),
+}
+
+impl<'a> Micheline<'a> {
+    /// If this node is a `Seq`, return its elements. Used by the interpreter's
+    /// VIEW path to re-typecheck a view body without matching the (Creusot-
+    /// opaque) `Micheline` enum inside the verified `interpret` core. Lives in
+    /// the trusted `micheline` module.
+    pub fn as_seq(&self) -> Option<&'a [Micheline<'a>]> {
+        match self {
+            Micheline::Seq(instrs) => Some(instrs),
+            _ => None,
+        }
+    }
 }
 
 /// Frame for the iterative `Debug for Micheline` driver. Recursion in the

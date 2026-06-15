@@ -4,6 +4,16 @@
 #![warn(clippy::redundant_clone)]
 #![warn(missing_docs)]
 #![deny(clippy::disallowed_methods)]
+// MIR-UNIFY: the creusot toolchain's stricter (future-incompat) lint config
+// flags the crate's own `#[macro_export]` pattern-synonym macros
+// (`micheline_types_common!` & friends), which use `$crate::`-prefixed absolute
+// paths, once their call sites are reached under the verification build. This is
+// pre-existing, behaviorally inert code (prod rustc accepts it); allow it only
+// under the creusot cfg.
+#![cfg_attr(
+    creusot,
+    allow(macro_expanded_macro_exports_accessed_by_absolute_paths)
+)]
 
 //! # M.I.R. -- Michelson in Rust
 //!
@@ -148,11 +158,21 @@ pub mod interpreter;
 #[cfg(test)]
 mod irrefutable_match;
 pub mod lexer;
+// MIR-UNIFY: parser / serializer / lalrpop-generated grammar / test harness are
+// not part of the verified core (they construct/consume the opaque raw
+// `Micheline`). `#[creusot::decl::trusted]` on a module propagates to every item
+// inside it (see creusot `is_trusted_item`), so trusting these whole modules
+// discharges their "Forbidden constructor of opaque Micheline" obligations in
+// one shot. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod parser;
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod serializer;
 pub mod stack;
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 mod syntax;
 pub mod typechecker;
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod tzt;
 
 #[cfg(test)]

@@ -6,9 +6,16 @@
 //! Michelson.
 
 pub mod annotations;
+// MIR-UNIFY: `big_map` is runtime lazy-storage state (its `BigMapContent` is
+// opaque to Creusot) and `micheline` is the raw untyped representation (also
+// opaque); both are outside the verified typed-AST core. Module-level
+// `#[trusted]` propagates to all items inside (creusot `is_trusted_item`),
+// discharging their opaque-constructor obligations. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod big_map;
 pub mod byte_repr_trait;
 mod comparable;
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod micheline;
 pub mod michelson_address;
 pub mod michelson_lambda;
@@ -44,7 +51,7 @@ pub use big_map::BigMap;
 pub use byte_repr_trait::{ByteReprError, ByteReprTrait};
 pub use micheline::IntoMicheline;
 pub use michelson_address::*;
-pub use michelson_lambda::{Closure, Lambda};
+pub use michelson_lambda::{code_get_mut, Closure, CodeBlock, Lambda};
 pub use michelson_list::MichelsonList;
 pub use michelson_operation::{
     CreateContract, Emit, Operation, OperationInfo, SetDelegate, TransferTokens,
@@ -132,6 +139,11 @@ impl<T: Eq> Eq for PairBox<T> {}
 
 impl<T> std::ops::Deref for PairBox<T> {
     type Target = (T, T);
+    // MIR-UNIFY: Creusot requires Deref::deref to be ghost-checked; the body
+    // calls the program fn `as_ref`, so the impl is also trusted (a thin
+    // accessor). Both attrs inert under plain rustc.
+    #[cfg_attr(creusot, creusot::clause::check_ghost)]
+    #[cfg_attr(creusot, creusot::decl::trusted)]
     fn deref(&self) -> &(T, T) {
         self.as_ref()
     }
@@ -196,6 +208,9 @@ impl<T: Eq> Eq for SingleBox<T> {}
 
 impl<T> std::ops::Deref for SingleBox<T> {
     type Target = T;
+    // MIR-UNIFY: as PairBox::deref — ghost-checked + trusted thin accessor.
+    #[cfg_attr(creusot, creusot::clause::check_ghost)]
+    #[cfg_attr(creusot, creusot::decl::trusted)]
     fn deref(&self) -> &T {
         self.as_ref()
     }
@@ -210,6 +225,283 @@ impl<T> From<Rc<T>> for SingleBox<T> {
 impl<T> From<T> for SingleBox<T> {
     fn from(v: T) -> Self {
         SingleBox::new(v)
+    }
+}
+
+// MIR-UNIFY: `Instruction` recurses through inline `Vec<Self>` sub-blocks
+// (DIP/IF/IF_*/LOOP/LOOP_LEFT/ITER/MAP/SEQ). Creusot rejects recursion through
+// `Vec<Self>`. `VecWrap<T>` is a single-field newtype declared strictly
+// positive in `T` (an owned `Vec<T>`) so the recursion is accepted, while the
+// enum stays pattern-matchable + iterable in verified code (`interpret` walks
+// these blocks). `positive` alone suffices for an owned `Vec<T>` (no `#[opaque]`
+// needed). `Block<'a>` is a cfg-gated alias: under plain rustc it IS
+// `Vec<Instruction<'a>>` literally (zero behavioral diff), only under
+// `--cfg creusot` is it the `VecWrap` newtype carrying the forwarding impls.
+#[cfg(not(creusot))]
+pub type Block<'a> = Vec<Instruction<'a>>;
+#[cfg(creusot)]
+pub type Block<'a> = VecWrap<Instruction<'a>>;
+
+/// Creusot-only newtype around `Vec<T>`, declared strictly positive in `T`.
+/// Inert under plain rustc (the alias never resolves to it there).
+#[cfg(creusot)]
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
+pub struct VecWrap<T>(Vec<T>);
+
+#[cfg(creusot)]
+impl<T> VecWrap<T> {
+    /// `mem::take`-friendly empty value (mirrors `Vec::new`/`Default`), used by
+    /// the iterative `Drop` worklist that extracts each sub-block in place.
+    pub fn take_inner(&mut self) -> Vec<T> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+#[cfg(creusot)]
+impl<T> Default for VecWrap<T> {
+    fn default() -> Self {
+        VecWrap(Vec::new())
+    }
+}
+
+#[cfg(creusot)]
+impl<T: Clone> Clone for VecWrap<T> {
+    fn clone(&self) -> Self {
+        VecWrap(self.0.clone())
+    }
+}
+
+#[cfg(creusot)]
+impl<T> std::ops::Deref for VecWrap<T> {
+    type Target = Vec<T>;
+    #[creusot::clause::check_ghost]
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+
+#[cfg(creusot)]
+impl<T> std::ops::DerefMut for VecWrap<T> {
+    #[creusot::clause::check_ghost]
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        &mut self.0
+    }
+}
+
+#[cfg(creusot)]
+impl<T> From<Vec<T>> for VecWrap<T> {
+    fn from(v: Vec<T>) -> Self {
+        VecWrap(v)
+    }
+}
+
+#[cfg(creusot)]
+impl<T> FromIterator<T> for VecWrap<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        VecWrap(Vec::from_iter(iter))
+    }
+}
+
+#[cfg(creusot)]
+impl<T> IntoIterator for VecWrap<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+#[cfg(creusot)]
+impl<'x, T> IntoIterator for &'x VecWrap<T> {
+    type Item = &'x T;
+    type IntoIter = std::slice::Iter<'x, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+#[cfg(creusot)]
+impl<T: PartialEq> PartialEq for VecWrap<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[cfg(creusot)]
+impl<T: Eq> Eq for VecWrap<T> {}
+
+#[cfg(creusot)]
+impl<T: std::fmt::Debug> std::fmt::Debug for VecWrap<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+// MIR-UNIFY: `TypedValue::Set(BTreeSet<Rc<Self>>)` and
+// `TypedValue::Map(BTreeMap<Rc<Self>, Rc<Self>>)` recurse through std ordered
+// collections, whose positivity Creusot cannot infer. `SetWrap`/`MapWrap` are
+// single-field positive newtypes; SET/MAP are matched + iterated by the verified
+// interpreter, so they stay matchable (positive newtypes, NOT opaque). The
+// `ValueSet`/`ValueMap` cfg-aliases are the literal std collection under plain
+// rustc (zero behavioral diff) and the newtype only under `--cfg creusot`.
+// Comprehensive `Deref`/`DerefMut`/`IntoIterator`/`FromIterator`/`From` keep
+// existing `.iter()`/`.contains()`/`.get()`/`.into()` expressions working.
+#[cfg(not(creusot))]
+pub type ValueSet<'a> = BTreeSet<Rc<TypedValue<'a>>>;
+#[cfg(creusot)]
+pub type ValueSet<'a> = SetWrap<Rc<TypedValue<'a>>>;
+#[cfg(not(creusot))]
+pub type ValueMap<'a> = BTreeMap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>;
+#[cfg(creusot)]
+pub type ValueMap<'a> = MapWrap<Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>;
+
+/// Creusot-only positive newtype around `BTreeSet<T>`. Inert under plain rustc.
+#[cfg(creusot)]
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
+pub struct SetWrap<T>(BTreeSet<T>);
+
+/// Creusot-only positive newtype around `BTreeMap<K, V>`. Inert under plain rustc.
+#[cfg(creusot)]
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(K, V)))]
+pub struct MapWrap<K, V>(BTreeMap<K, V>);
+
+#[cfg(creusot)]
+impl<T: Clone> Clone for SetWrap<T> {
+    fn clone(&self) -> Self {
+        SetWrap(self.0.clone())
+    }
+}
+#[cfg(creusot)]
+impl<T> Default for SetWrap<T> {
+    fn default() -> Self {
+        SetWrap(BTreeSet::new())
+    }
+}
+#[cfg(creusot)]
+impl<T> std::ops::Deref for SetWrap<T> {
+    type Target = BTreeSet<T>;
+    #[creusot::clause::check_ghost]
+    fn deref(&self) -> &BTreeSet<T> {
+        &self.0
+    }
+}
+#[cfg(creusot)]
+impl<T> std::ops::DerefMut for SetWrap<T> {
+    #[creusot::clause::check_ghost]
+    fn deref_mut(&mut self) -> &mut BTreeSet<T> {
+        &mut self.0
+    }
+}
+#[cfg(creusot)]
+impl<T> From<BTreeSet<T>> for SetWrap<T> {
+    fn from(s: BTreeSet<T>) -> Self {
+        SetWrap(s)
+    }
+}
+#[cfg(creusot)]
+impl<T: Ord> FromIterator<T> for SetWrap<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        SetWrap(BTreeSet::from_iter(iter))
+    }
+}
+#[cfg(creusot)]
+impl<T> IntoIterator for SetWrap<T> {
+    type Item = T;
+    type IntoIter = std::collections::btree_set::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+#[cfg(creusot)]
+impl<'x, T> IntoIterator for &'x SetWrap<T> {
+    type Item = &'x T;
+    type IntoIter = std::collections::btree_set::Iter<'x, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+#[cfg(creusot)]
+impl<T: PartialEq> PartialEq for SetWrap<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+#[cfg(creusot)]
+impl<T: Eq> Eq for SetWrap<T> {}
+#[cfg(creusot)]
+impl<T: std::fmt::Debug> std::fmt::Debug for SetWrap<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+#[cfg(creusot)]
+impl<K: Clone, V: Clone> Clone for MapWrap<K, V> {
+    fn clone(&self) -> Self {
+        MapWrap(self.0.clone())
+    }
+}
+#[cfg(creusot)]
+impl<K, V> Default for MapWrap<K, V> {
+    fn default() -> Self {
+        MapWrap(BTreeMap::new())
+    }
+}
+#[cfg(creusot)]
+impl<K, V> std::ops::Deref for MapWrap<K, V> {
+    type Target = BTreeMap<K, V>;
+    #[creusot::clause::check_ghost]
+    fn deref(&self) -> &BTreeMap<K, V> {
+        &self.0
+    }
+}
+#[cfg(creusot)]
+impl<K, V> std::ops::DerefMut for MapWrap<K, V> {
+    #[creusot::clause::check_ghost]
+    fn deref_mut(&mut self) -> &mut BTreeMap<K, V> {
+        &mut self.0
+    }
+}
+#[cfg(creusot)]
+impl<K, V> From<BTreeMap<K, V>> for MapWrap<K, V> {
+    fn from(m: BTreeMap<K, V>) -> Self {
+        MapWrap(m)
+    }
+}
+#[cfg(creusot)]
+impl<K: Ord, V> FromIterator<(K, V)> for MapWrap<K, V> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
+        MapWrap(BTreeMap::from_iter(iter))
+    }
+}
+#[cfg(creusot)]
+impl<K, V> IntoIterator for MapWrap<K, V> {
+    type Item = (K, V);
+    type IntoIter = std::collections::btree_map::IntoIter<K, V>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+#[cfg(creusot)]
+impl<'x, K, V> IntoIterator for &'x MapWrap<K, V> {
+    type Item = (&'x K, &'x V);
+    type IntoIter = std::collections::btree_map::Iter<'x, K, V>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+#[cfg(creusot)]
+impl<K: PartialEq, V: PartialEq> PartialEq for MapWrap<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+#[cfg(creusot)]
+impl<K: Eq, V: Eq> Eq for MapWrap<K, V> {}
+#[cfg(creusot)]
+impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for MapWrap<K, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
     }
 }
 
@@ -738,8 +1030,8 @@ pub enum TypedValue<'a> {
     Pair(Rc<Self>, Rc<Self>),
     Option(Option<Rc<Self>>),
     List(MichelsonList<Rc<Self>>),
-    Set(BTreeSet<Rc<Self>>),
-    Map(BTreeMap<Rc<Self>, Rc<Self>>),
+    Set(ValueSet<'a>),
+    Map(ValueMap<'a>),
     BigMap(BigMap<'a>),
     Or(Or<Rc<Self>, Rc<Self>>),
     Address(Address),
@@ -1008,6 +1300,11 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
     /// closures so deeply nested values (e.g. a comb of `Pair … (Pair x y)`
     /// built dynamically through `UNIT ; PAIR` and then passed to `PACK`)
     /// do not blow the WASM call stack.
+    // MIR-UNIFY: the typed-value -> raw-Micheline unparser; constructs the
+    // Creusot-opaque `Micheline` and matches the opaque `BigMapContent`. It is
+    // not part of the verified `interpret` core, so it is trusted. Inert under
+    // plain rustc.
+    #[cfg_attr(creusot, creusot::decl::trusted)]
     fn into_micheline_optimized_legacy(
         self,
         arena: &'a Arena<Micheline<'a>>,
@@ -1534,6 +1831,10 @@ pub(crate) fn drain_deep_typed_value(v: &mut TypedValue<'_>) {
     drain_iteratively(v, extract_tv_children);
 }
 
+// MIR-UNIFY: iterative-drop helper that builds a dummy `Micheline::Seq(&[])`
+// inside a placeholder lambda; matches/constructs the Creusot-opaque raw
+// `Micheline`, so it is trusted. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<TypedValue<'a>>) {
     use std::mem::{replace, take};
     use TypedValue as TV;
@@ -1656,7 +1957,7 @@ pub enum Instruction<'a> {
     Lsl(overloads::Lsl),
     Lsr(overloads::Lsr),
     SubMutez,
-    Dip(Option<u16>, Vec<Self>),
+    Dip(Option<u16>, Block<'a>),
     Drop(Option<u16>),
     Dup(Option<u16>),
     Dig(u16),
@@ -1667,14 +1968,14 @@ pub enum Instruction<'a> {
     Neq,
     Lt,
     Le,
-    If(Vec<Self>, Vec<Self>),
-    IfNone(Vec<Self>, Vec<Self>),
+    If(Block<'a>, Block<'a>),
+    IfNone(Block<'a>, Block<'a>),
     Int(overloads::Int),
     Nat,
     Bytes(overloads::Bytes),
     Abs,
     IsNat,
-    Loop(Vec<Self>),
+    Loop(Block<'a>),
     /// `PUSH ty v`. The literal is wrapped in [`Rc`] so the hot path of the
     /// interpreter is a refcount bump rather than a deep clone of the value
     /// (which can be expensive for big-num literals like `PUSH nat 10^18`).
@@ -1704,7 +2005,7 @@ pub enum Instruction<'a> {
     Concat(overloads::Concat),
     Size(overloads::Size),
     UpdateN(u16),
-    Seq(Vec<Self>),
+    Seq(Block<'a>),
     Unpair,
     UnpairN(u16),
     Cons,
@@ -1712,9 +2013,9 @@ pub enum Instruction<'a> {
     Or(overloads::Or),
     Xor(overloads::Xor),
     Not(overloads::Not),
-    IfCons(Vec<Self>, Vec<Self>),
-    Iter(overloads::Iter, Vec<Self>),
-    IfLeft(Vec<Self>, Vec<Self>),
+    IfCons(Block<'a>, Block<'a>),
+    Iter(overloads::Iter, Block<'a>),
+    IfLeft(Block<'a>, Block<'a>),
     ChainId,
     /// `ISelf` because `Self` is a reserved keyword
     ISelf(Entrypoint),
@@ -1737,7 +2038,7 @@ pub enum Instruction<'a> {
     ReadTicket,
     SplitTicket,
     JoinTickets,
-    LoopLeft(Vec<Self>),
+    LoopLeft(Block<'a>),
     Blake2b,
     Keccak,
     Sha256,
@@ -1765,7 +2066,7 @@ pub enum Instruction<'a> {
         arg_ty: Or<Type, Micheline<'a>>,
     },
     CreateContract(Rc<ContractScript<'a>>, &'a Micheline<'a>),
-    Map(overloads::Map, Vec<Self>),
+    Map(overloads::Map, Block<'a>),
     IView {
         name: String,
         return_type: Type,
@@ -1826,7 +2127,7 @@ fn extract_instr_children<'a>(
             let code = match lambda {
                 Lambda::Lambda { code, .. } | Lambda::LambdaRec { code, .. } => code,
             };
-            if let Some(slice) = Rc::get_mut(code) {
+            if let Some(slice) = code_get_mut(code) {
                 for slot in slice.iter_mut() {
                     stack.push(replace(slot, Instruction::Drop(None)));
                 }

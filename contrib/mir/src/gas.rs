@@ -970,6 +970,8 @@ pub mod interpret_cost {
     /// on deeply nested input. Order of visit does not matter: the counter
     /// is a commutative sum, so the result is bit identical to the
     /// previous recursive form.
+    // MIR-UNIFY: matches the Creusot-opaque raw `Micheline`; trusted.
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn collect_micheline_size<'a>(mich: &'a Micheline<'a>, size: &mut MichelineSize) {
         use crate::ast::Annotation as Ann;
         let mut stack: Vec<&'a Micheline<'a>> = vec![mich];

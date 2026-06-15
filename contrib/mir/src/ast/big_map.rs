@@ -122,6 +122,14 @@ pub struct BigMapFromId<'a> {
 
 /// The content of a big map, either backed by a map in the lazy
 /// storage or fully in memory
+// MIR-UNIFY: `BigMapContent` recurses via `BTreeMap<TypedValue, TypedValue>`
+// (TypedValue -> BigMap -> BigMapContent). A big map is runtime lazy-storage
+// state manipulated only through map operations (get/mem/update/len), not
+// structurally pattern-matched in the verified interpret value-recursion that
+// the A18/A13 invariants concern. So we make it opaque to Creusot and
+// `#[trusted]` the few accessor methods that match its variants. Inert under
+// plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::opaque)]
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum BigMapContent<'a> {
     /// Big map can be backed by no map in the lazy storage and yet

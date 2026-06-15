@@ -5,6 +5,12 @@
 //! Representation for typed Michelson `list 'a` values.
 
 /// A representation of a Michelson list.
+// MIR-UNIFY: `TypedValue::List(MichelsonList<Rc<Self>>)` recurses through this
+// newtype, which Creusot can't infer is positive. It's an owned `Vec<T>`, so it
+// is strictly positive in `T`; declare it. `interpret` still pattern-matches /
+// iterates lists, so this stays a positive newtype (NOT opaque). Inert under
+// plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted(positive(T)))]
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct MichelsonList<T>(Vec<T>);
 
