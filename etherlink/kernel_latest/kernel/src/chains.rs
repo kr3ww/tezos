@@ -113,6 +113,16 @@ pub use tezos_execution::context::TEZOS_ACCOUNTS_ROOT;
 pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/eth_accounts");
 
+/// Keyspace-[`Name`] form of [`EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH`], for
+/// driving the `Snapshot` snapshotter (which addresses safe roots by `Name`,
+/// not `RefPath`). Co-located with the authoritative `RefPath` so any
+/// divergence is visible here rather than restated inside the runtime crate.
+///
+/// [`Name::from_static`] is `const`, so the name is validated (irmin path rules
+/// *and* the keyspace length bound) at compile time, avoiding a fallible
+/// `RefPath -> Name` bridge at runtime.
+pub const EVM_ETH_ACCOUNTS_NAME: Name = Name::from_static("/evm/eth_accounts");
+
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
 /// [validate_and_apply_operation] wraps each operation in a transactional
