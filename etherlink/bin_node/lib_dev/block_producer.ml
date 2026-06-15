@@ -1010,7 +1010,12 @@ module Handlers = struct
     | Request.Lock_block_production ->
         protect @@ fun () ->
         state.locked <- true ;
-        Lwt_result_syntax.return_unit
+        (* This event is used as a synchronization point by tests: once
+           observed, any subsequent produce_block request is guaranteed to
+           see the lock. *)
+        let open Lwt_result_syntax in
+        let*! () = Block_producer_events.production_lock_set () in
+        return_unit
     | Request.Unlock_block_production ->
         protect @@ fun () ->
         state.locked <- false ;
