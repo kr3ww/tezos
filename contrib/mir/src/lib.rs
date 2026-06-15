@@ -159,6 +159,18 @@ pub mod ast;
 #[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod bls;
 pub mod context;
+// MIR-UNIFY (M6: gas is a separate concern): the `gas` module is the resource
+// accountant — gas-cost formulas (`tc_cost`/`interpret_cost`/`unparsing_cost`)
+// do arithmetic over the foreign overflow-checked `checked::Checked<_>` wrapper,
+// whose `>=`/`min`/`max` comparisons would demand `DeepModel` on `Checked<u64>`.
+// A18 (effect confinement) / A13 (FAILWITH) need gas to be *faithful* (it stops
+// execution at `OutOfGas` at the right point), NOT *proved* — the gas meter's
+// correctness is the explicit assumption M6, handled separately (MIR-E2E-GAS).
+// So the whole gas module is a trusted oracle: `#[trusted]` propagates to every
+// item inside (creusot `is_trusted_item`), skipping the `Checked` comparison
+// bodies that trigger the `DeepModel` demand. `interpret`/the driver stay
+// translatable and merely *call* this trusted meter. Inert under plain rustc.
+#[cfg_attr(creusot, creusot_std::macros::trusted)]
 pub mod gas;
 pub mod interpreter;
 #[cfg(test)]
