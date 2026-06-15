@@ -41,6 +41,7 @@ use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::{
     canonicalize_native_address, resolve_routing, AliasInfo, AliasResolution,
     CrossRuntimeContext, Registry, RoutingDecision, RuntimeId,
@@ -51,7 +52,7 @@ use tezosx_interfaces::{
 /// On each additional call, the depth of the journaled state is increased (`depth`) and a new journal is added.
 ///
 /// The journal contains every state change that happens within that call, making it possible to revert changes made in a specific call.
-pub struct Journal<'a, Host: StorageV1, R: Registry> {
+pub struct Journal<'a, Host: StorageV1 + KeySpaceLoader, R: Registry> {
     /// Database
     pub database: EtherlinkVMDB<'a, Host, R>,
 
@@ -64,7 +65,7 @@ pub struct Journal<'a, Host: StorageV1, R: Registry> {
     deferred_error: Option<RuntimeError>,
 }
 
-impl<'a, Host: StorageV1, R: Registry> Journal<'a, Host, R> {
+impl<'a, Host: StorageV1 + KeySpaceLoader, R: Registry> Journal<'a, Host, R> {
     pub fn new_with_inner(
         database: EtherlinkVMDB<'a, Host, R>,
         journal: &'a mut TezosXJournal,
@@ -84,7 +85,9 @@ impl<'a, Host: StorageV1, R: Registry> Journal<'a, Host, R> {
 
 /// The implementation is only calling the underline REVM object which is the same as the REVM journal one.
 /// The only changes are the invocation of `LayeredDB` methods in some functions.
-impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
+impl<'a, Host: StorageV1 + KeySpaceLoader, R: Registry> JournalTr
+    for Journal<'a, Host, R>
+{
     type Database = EtherlinkVMDB<'a, Host, R>;
     type State = EvmState;
     type JournaledAccount<'b>
@@ -488,7 +491,7 @@ impl<'a, Host: StorageV1, R: Registry> JournalTr for Journal<'a, Host, R> {
     }
 }
 
-impl<Host: StorageV1, R: Registry> JournalExt for Journal<'_, Host, R> {
+impl<Host: StorageV1 + KeySpaceLoader, R: Registry> JournalExt for Journal<'_, Host, R> {
     #[inline]
     fn journal(&self) -> &[JournalEntry] {
         &self.journal.evm.inner.journal
@@ -505,14 +508,14 @@ impl<Host: StorageV1, R: Registry> JournalExt for Journal<'_, Host, R> {
     }
 }
 
-impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
+impl<Host: StorageV1 + KeySpaceLoader, R: Registry> Journal<'_, Host, R> {
     pub fn get_and_increment_global_counter(
         &mut self,
     ) -> Result<U256, LayeredStateError> {
         self.journal
             .evm
             .layered_state
-            .get_and_increment_global_counter(&self.database)
+            .get_and_increment_global_counter(&mut self.database)
     }
 
     pub fn ticket_balance_add(
@@ -525,7 +528,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
             &ticket_hash,
             &owner,
             amount,
-            &self.database,
+            &mut self.database,
         )
     }
 
@@ -539,7 +542,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
             &ticket_hash,
             &owner,
             amount,
-            &self.database,
+            &mut self.database,
         )
     }
 
@@ -550,7 +553,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
         self.journal
             .evm
             .layered_state
-            .remove_deposit(&deposit_id, &self.database)
+            .remove_deposit(&deposit_id, &mut self.database)
     }
 
     pub fn queue_deposit(&mut self, deposit: FaDepositWithProxy, deposit_id: U256) {
@@ -575,7 +578,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
     }
 
     pub fn find_deposit_in_queue(
-        &self,
+        &mut self,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, LayeredStateError> {
         if self
@@ -657,8 +660,13 @@ pub trait CrossRuntimeCall {
     /// This variant is safe to call from a STATICCALL context, where
     /// any storage write would revert the enclosing frame. It is used
     /// by read-only precompile entries such as `callMichelsonView`.
+    ///
+    /// Takes `&mut self` only because reading the account `origin` loads the
+    /// `/evm/eth_accounts` keyspace, whose loader guard is an in-memory `&mut`
+    /// operation; no durable storage write is performed, so it stays
+    /// STATICCALL-safe.
     fn tezosx_resolve_source_alias_readonly(
-        &self,
+        &mut self,
         source: Address,
         target_runtime: RuntimeId,
         remaining_evm_gas: u64,
@@ -706,7 +714,7 @@ pub trait CrossRuntimeCall {
 
 impl<'a, Host, R: Registry> CrossRuntimeCall for Journal<'a, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     fn tezosx_resolve_source_alias(
         &mut self,
@@ -816,7 +824,7 @@ where
     }
 
     fn tezosx_resolve_source_alias_readonly(
-        &self,
+        &mut self,
         source: Address,
         target_runtime: RuntimeId,
         remaining_evm_gas: u64,
@@ -920,7 +928,7 @@ pub fn commit_evm_journal_from_external<Host>(
     journal: &mut TezosXJournal,
 ) -> Result<Vec<Withdrawal>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Cross-runtime callers are classified through their staged alias,
     // never as Native: no caller to classify here.
@@ -959,7 +967,7 @@ mod tests {
             .unwrap();
     }
 
-    fn read_origin(host: &MockKernelHost, source: &Address) -> Option<Origin> {
+    fn read_origin(host: &mut MockKernelHost, source: &Address) -> Option<Origin> {
         StorageAccount::from_address(source)
             .unwrap()
             .info_without_migration(host)
@@ -979,7 +987,7 @@ mod tests {
             alias_origin(RuntimeId::Tezos, b"tz1abcdef"),
         );
 
-        let origin = read_origin(&host, &source);
+        let origin = read_origin(&mut host, &source);
         match resolve_routing(origin, RuntimeId::Tezos).unwrap() {
             RoutingDecision::RoundTrip(target) => assert_eq!(target, "tz1abcdef"),
             other => panic!(
@@ -995,7 +1003,7 @@ mod tests {
         let source = Address::from_slice(&[0xcc; 20]);
         write_origin(&mut host, &source, Origin::Native);
 
-        let origin = read_origin(&host, &source);
+        let origin = read_origin(&mut host, &source);
         assert!(matches!(
             resolve_routing(origin, RuntimeId::Tezos).unwrap(),
             RoutingDecision::Native,
@@ -1004,10 +1012,10 @@ mod tests {
 
     #[test]
     fn routing_returns_native_for_unrecorded_source() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let source = Address::from_slice(&[0xdd; 20]);
 
-        let origin = read_origin(&host, &source);
+        let origin = read_origin(&mut host, &source);
         assert!(matches!(
             resolve_routing(origin, RuntimeId::Tezos).unwrap(),
             RoutingDecision::Native,
@@ -1026,7 +1034,7 @@ mod tests {
             alias_origin(RuntimeId::Tezos, b"tz1abcdef"),
         );
 
-        let origin = read_origin(&host, &source);
+        let origin = read_origin(&mut host, &source);
         match resolve_routing(origin, RuntimeId::Ethereum).unwrap() {
             RoutingDecision::Transitive(info) => {
                 assert_eq!(info.runtime, RuntimeId::Tezos);

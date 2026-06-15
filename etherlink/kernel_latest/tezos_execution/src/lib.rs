@@ -32,6 +32,7 @@ use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -271,7 +272,7 @@ fn burn_pass<Host, M, A>(
     internal_operation_results: Vec<TaggedInternalOp>,
 ) -> (Vec<InternalOperationSum>, Result<(), ApplyOperationError>)
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
@@ -337,7 +338,7 @@ fn finalize_and_burn<Host, M, A>(
     mut internal_operation_results: Vec<TaggedInternalOp>,
 ) -> OperationResult<M>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
@@ -431,7 +432,7 @@ fn reveal<Host>(
     public_key: &PublicKey,
 ) -> Result<RevealSuccess, RevealError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(Debug, "Applying a reveal operation");
     let manager = source_account
@@ -484,7 +485,7 @@ fn transfer_tez<Host>(
     receiver_account: &impl TezosAccount,
 ) -> Result<TransferSuccess, TransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let balance_updates =
         compute_balance_updates(giver_account, receiver_account, amount)
@@ -619,7 +620,7 @@ fn execute_internal_operations<'a, Host>(
     nonce_counter: &mut u16,
 ) -> Result<(), ApplyOperationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut failed = None;
     for (index, OperationInfo { operation, counter }) in
@@ -950,7 +951,7 @@ fn transfer<'a, Host>(
     nonce_counter: &mut u16,
 ) -> Result<(TransferSuccess, u64), CracError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match dest_contract {
         Contract::Implicit(pkh) => {
@@ -1407,7 +1408,7 @@ fn transfer_external<'a, Host>(
     nonce_counter: &mut u16,
 ) -> Result<(TransferTarget, u64), CracError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(Debug,
         "Applying an external transfer operation from {} to {dest:?} of {amount:?} mutez with parameters {parameters:?}",
@@ -1511,7 +1512,7 @@ pub fn cross_runtime_transfer<'a, Host>(
     nonce_counter: &mut u16,
 ) -> Result<CrossRuntimeTransferResult, CracTransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let entrypoint = &parameters.entrypoint;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value, tc_ctx.gas())
@@ -1668,7 +1669,7 @@ fn bounded_tc_error(e: &mir::typechecker::TcError) -> String {
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-pub fn typecheck_code_and_storage<'a, Host: StorageV1>(
+pub fn typecheck_code_and_storage<'a, Host: StorageV1 + KeySpaceLoader>(
     ctx: &mut TcCtx<'a, Host>,
     parser: &'a Parser<'a>,
     script: &Script,
@@ -1726,7 +1727,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1>(
         })
 }
 
-fn handle_storage_with_big_maps<'a, Host: StorageV1>(
+fn handle_storage_with_big_maps<'a, Host: StorageV1 + KeySpaceLoader>(
     ctx: &mut TcCtx<'a, Host>,
     mut storage: TypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
@@ -1764,7 +1765,7 @@ pub fn originate_contract<'a, Host>(
     origin: &Origin,
 ) -> Result<OriginationSuccess, OriginationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
@@ -1911,7 +1912,7 @@ fn apply_balance_changes<Host>(
     amount: &num_bigint::BigUint,
 ) -> Result<(), TransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let giver_balance = giver_account
         .balance(host)
@@ -2011,7 +2012,7 @@ pub fn validate_and_apply_operation<Host>(
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Sum declared fees (mutez) from all operation contents before
     // `operation` is moved into validation.
@@ -2141,7 +2142,7 @@ fn apply_fee_refund<Host>(
     fee_refund: u64,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if fee_refund == 0 {
         return Ok(());
@@ -2198,7 +2199,7 @@ fn apply_batch<Host>(
     nonce_counter: &mut u16,
 ) -> Result<(Vec<ProcessedOperation>, bool), String>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let validate::ValidatedBatch {
         source_account,
@@ -2298,7 +2299,7 @@ fn apply_operation<Host>(
     nonce_counter: &mut u16,
 ) -> Result<ProcessedOperation, String>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut internal_operations_receipts: Vec<TaggedInternalOp> = Vec::new();
     let mut gas = validated_operation.gas;
@@ -2502,6 +2503,7 @@ mod tests {
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
     use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
     use tezos_tezlink::{
         block::TezBlock,
         operation::{
@@ -8189,7 +8191,10 @@ mod tests {
             .unwrap_or_else(|_| panic!("Contract source code not found for {file}"))
     }
 
-    fn big_map_was_removed<Host: StorageV1>(ctx: &mut TcCtx<'_, Host>, id: BigMapId) {
+    fn big_map_was_removed<Host: StorageV1 + KeySpaceLoader>(
+        ctx: &mut TcCtx<'_, Host>,
+        id: BigMapId,
+    ) {
         let types = ctx
             .big_map_get_type(&id)
             .expect("Get big_map type should not panic");
@@ -8211,7 +8216,7 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");

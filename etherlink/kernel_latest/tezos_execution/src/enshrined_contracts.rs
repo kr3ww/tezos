@@ -22,6 +22,7 @@ use std::rc::Rc;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, InternalOperationSum, TransferError,
@@ -234,7 +235,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
               + HasDelegatedStorageCost),
 ) -> Result<Vec<OperationInfo<'a>>, CracError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
 {
     let typed = typecheck_entrypoint_value(contract, entrypoint, &value, ctx)?;
     match contract {
@@ -1048,7 +1049,7 @@ fn inject_context_headers<'a, Host>(
               + HasDelegatedStorageCost),
 ) -> Result<http::Request<Vec<u8>>, TransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
 {
     let target_host = request.uri().host().map(str::to_string);
     let target_runtime = target_host
@@ -1416,7 +1417,7 @@ fn cross_runtime_ctx_from_ctx<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host>),
 ) -> Result<CrossRuntimeContext, TransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
 {
     // Remaining milligas is the gas budget for the cross-runtime call, in Tezos
     // milligas. `inject_context_headers` converts to the target runtime's units
@@ -1466,7 +1467,7 @@ fn dispatch_crac_call<'a, Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<Vec<u8>, CracError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
 {
     if ctx.amount() < 0 {
         return Err(TransferError::GatewayError("Negative amount".into()).into());
@@ -1538,14 +1539,14 @@ const RESOLUTION_DERIVED_NAT: u64 = 1;
 /// back-stop when it fires — is converted back to milligas and charged
 /// to `operation_gas`. Callers do not pre-charge anything.
 fn classify_origin_for_view<'a, Host, R>(
-    host: &Host,
+    host: &mut Host,
     registry: &R,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     source_runtime: RuntimeId,
     addr_str: &str,
 ) -> Result<Classification, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // Convert available milligas to source_runtime's native unit and pass as budget.
@@ -1584,7 +1585,7 @@ where
 /// already has an Alias record pointing back to `source_runtime` with
 /// the same `basis`; otherwise the result is `Derived`.
 fn derive_alias_for_view<'a, Host, R>(
-    host: &Host,
+    host: &mut Host,
     registry: &R,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     source_runtime: RuntimeId,
@@ -1592,7 +1593,7 @@ fn derive_alias_for_view<'a, Host, R>(
     basis: Vec<u8>,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     operation_gas
@@ -1644,14 +1645,14 @@ where
 /// [`RuntimeId`]), returns `Err(InterpretError::FailedWith(...))` with
 /// the Michelson payload `(Pair "INVALID_RUNTIME_ID" received_nat)`.
 pub fn dispatch_origin_of_get<'a, Host, R>(
-    host: &Host,
+    host: &mut Host,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
     source_runtime_nat: &num_bigint::BigUint,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // ── Runtime ID validation ────────────────────────────────────────────
@@ -1679,7 +1680,7 @@ where
 /// - Resolved target → `Some (Pair <resolution_nat> <translated_addr>)`
 ///   where `resolution_nat` is 0 (Recorded) or 1 (Derived).
 pub fn dispatch_resolve_address_get<'a, Host, R>(
-    host: &Host,
+    host: &mut Host,
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
@@ -1687,7 +1688,7 @@ pub fn dispatch_resolve_address_get<'a, Host, R>(
     target_runtime_nat: &num_bigint::BigUint,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // Reusing `EnshrinedViewDispatchError::AliasResolution` for all three
@@ -1937,7 +1938,7 @@ pub fn dispatch_staticcall_evm_get<'a, Host, R>(
     calldata: &[u8],
 ) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
     R: Registry,
 {
     // Minimal `HasOriginLookup` adapter for the read-only alias
@@ -5328,11 +5329,11 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_tezos_native() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Native);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5347,7 +5348,7 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_tezos_alias_to_evm() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let evm_addr = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Ethereum,
@@ -5357,7 +5358,7 @@ pub(crate) mod tests {
             StubRegistry::with_classification(Classification::Alias(alias_info));
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5373,11 +5374,11 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_evm_native() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Native);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5392,11 +5393,11 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_evm_unknown_no_backstop() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5410,17 +5411,17 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_evm_with_backstop_native() {
-        let host = MockKernelHost::default();
-        // When the code-presence back-stop fires on an unclassified EVM
-        // address, `read_origin` classifies the address as Native. The
-        // actual gas accounting (ALIAS_LOOKUP_COST) is tested in
-        // `tezosx-ethereum-runtime` against the real EVM impl.
+        let mut host = MockKernelHost::default();
+        // When the code-presence back-stop fires on an EVM address with no
+        // `/origin` record, `read_origin` classifies the address as Native.
+        // The actual gas accounting (ALIAS_LOOKUP_COST + CODE_BACKSTOP_COST)
+        // is tested in `tezosx-ethereum-runtime` against the real EVM impl.
         // Here we verify that `dispatch_origin_of_get` correctly encodes
         // the Native result when `read_origin` returns Native.
         let registry = StubRegistry::with_classification(Classification::Native);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -5434,7 +5435,7 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_evm_alias_to_tezos() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Tezos,
@@ -5444,7 +5445,7 @@ pub(crate) mod tests {
             StubRegistry::with_classification(Classification::Alias(alias_info));
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5459,11 +5460,11 @@ pub(crate) mod tests {
 
     #[test]
     fn origin_of_invalid_runtime_id_returns_failwith() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1abc",
@@ -5491,12 +5492,12 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_same_source_valid() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             addr,
@@ -5514,11 +5515,11 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_same_source_malformed() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "not-an-address",
@@ -5535,7 +5536,7 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_alias_direct_to_target() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let evm_addr = "0xcccccccccccccccccccccccccccccccccccccccc";
         let alias_info = tezosx_interfaces::AliasInfo {
             runtime: RuntimeId::Ethereum,
@@ -5545,7 +5546,7 @@ pub(crate) mod tests {
             StubRegistry::with_classification(Classification::Alias(alias_info));
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5562,7 +5563,7 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_native_derives_recorded() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let derived = "0xdddddddddddddddddddddddddddddddddddddddd";
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         // Destination check returns an alias pointing back to source → Recorded.
@@ -5578,7 +5579,7 @@ pub(crate) mod tests {
         );
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             tezos_addr,
@@ -5595,7 +5596,7 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_native_derives_unrecorded() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let derived = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
         let tezos_addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
         // Destination check returns Unknown → Derived (1).
@@ -5607,7 +5608,7 @@ pub(crate) mod tests {
         );
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             tezos_addr,
@@ -5624,11 +5625,11 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_unknown_returns_none() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5648,11 +5649,11 @@ pub(crate) mod tests {
     fn origin_of_tezos_unknown_returns_unknown() {
         // Tezos source, no `/origin` record → Unknown (Left Unit).
         // No code-presence back-stop for Tezos sources (back-stop only applies to EVM).
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
@@ -5666,11 +5667,11 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_malformed_addr_tezos_returns_unknown() {
         // Tezos source, malformed address (neither tz1*/KT1* nor 0x*) → Unknown.
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
@@ -5687,11 +5688,11 @@ pub(crate) mod tests {
     #[test]
     fn origin_of_malformed_addr_evm_returns_unknown() {
         // EVM source, malformed address → Unknown.
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_origin_of_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
@@ -5711,7 +5712,7 @@ pub(crate) mod tests {
         // effective origin becomes Native, derivation runs.
         // No inverse alias on the destination side → Derived (1).
         // The actual gas accounting of the back-stop is tested in tezosx-ethereum-runtime.
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let derived = "0xffffffffffffffffffffffffffffffffffffffff";
         // source_classification = Native (back-stop result), destination_classification = Unknown.
         let registry = StubRegistry::with_alias_and_expected_runtime(
@@ -5722,7 +5723,7 @@ pub(crate) mod tests {
         );
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5747,7 +5748,7 @@ pub(crate) mod tests {
         // a Michelson caller passing `0xDDdd...` and a Solidity caller
         // passing the same address would derive different KT1 aliases.
         // The StubRegistry asserts the basis passed to `compute_alias`.
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let mixed_case = "0xDDddDDddDDddDDddDDddDDddDDddDDddDDddDDdd";
         let lowercase = "0xdddddddddddddddddddddddddddddddddddddddd";
         let derived = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx";
@@ -5760,7 +5761,7 @@ pub(crate) mod tests {
         .expecting_native_address(lowercase.as_bytes().to_vec());
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             mixed_case,
@@ -5776,11 +5777,11 @@ pub(crate) mod tests {
 
     #[test]
     fn resolve_address_invalid_runtime_id() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let mut gas = make_gas(10_000_000);
         let result = dispatch_resolve_address_get(
-            &host,
+            &mut host,
             &mut gas,
             &registry,
             "tz1abc",

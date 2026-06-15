@@ -19,6 +19,7 @@ tezos_ethereum.workspace = true
 tezos-evm-runtime.workspace = true
 tezos-smart-rollup-host.workspace = true
 tezos-smart-rollup-core.workspace = true
+tezos-smart-rollup-keyspace.workspace = true
 
 kernel.workspace = true
 

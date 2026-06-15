@@ -151,7 +151,7 @@ mod legacy {
         /// integer.
         pub fn increment_nonce(
             &mut self,
-            host: &mut impl StorageV1,
+            host: &mut impl KeySpaceLoader,
         ) -> Result<(), AccountStorageError> {
             let mut old_info = self.info(host)?;
 
@@ -163,12 +163,27 @@ mod legacy {
             self.set_info_without_code(host, old_info)
         }
 
+        /// The pre-V59 `/evm/world_state` location reuses the `StorageAccount`
+        /// codec by addressing it through the `/evm/world_state` keyspace: the
+        /// account's absolute `/evm/world_state/eth_accounts/<addr>` path is
+        /// `name (/evm/world_state) + key (/eth_accounts/<addr>)`, so this
+        /// reproduces the legacy durable layout byte-for-byte.
+        fn new_format_account(&self) -> StorageAccount {
+            const WS: &[u8] = b"/evm/world_state";
+            let relative = OwnedPath::try_from(self.path.as_bytes()[WS.len()..].to_vec())
+                .expect("world_state-relative account path is valid");
+            StorageAccount::from_name_and_prefix(
+                crate::chains::ETHERLINK_WORLD_STATE_NAME,
+                relative,
+            )
+        }
+
         /// Get the **balance** of an account in Wei held by the account.
         pub fn balance(
             &self,
-            host: &mut impl StorageV1,
+            host: &mut impl KeySpaceLoader,
         ) -> Result<U256, AccountStorageError> {
-            let new_format_account = StorageAccount::from_path(self.path.clone());
+            let new_format_account = self.new_format_account();
             Ok(alloy_to_u256(&new_format_account.info(host)?.balance))
         }
 
@@ -178,7 +193,7 @@ mod legacy {
         /// ie the account held enough funds, the function returns `Ok(true)`.
         pub fn balance_remove(
             &mut self,
-            host: &mut impl StorageV1,
+            host: &mut impl KeySpaceLoader,
             amount: U256,
         ) -> Result<bool, AccountStorageError> {
             let mut old_info = self.info(host)?;
@@ -194,10 +209,10 @@ mod legacy {
 
         pub fn set_info_without_code(
             &mut self,
-            host: &mut impl StorageV1,
+            host: &mut impl KeySpaceLoader,
             info: AccountInfo,
         ) -> Result<(), AccountStorageError> {
-            let mut new_format_account = StorageAccount::from_path(self.path.clone());
+            let mut new_format_account = self.new_format_account();
             new_format_account
                 .set_info_without_code(host, info)
                 .map_err(AccountStorageError::from)
@@ -205,9 +220,9 @@ mod legacy {
 
         pub fn info(
             &self,
-            host: &mut impl StorageV1,
+            host: &mut impl KeySpaceLoader,
         ) -> Result<AccountInfo, AccountStorageError> {
-            let new_format_account = StorageAccount::from_path(self.path.clone());
+            let new_format_account = self.new_format_account();
             new_format_account
                 .info(host)
                 .map_err(AccountStorageError::from)
@@ -326,7 +341,7 @@ mod legacy {
 
     pub fn clear_events<Host>(host: &mut Host) -> anyhow::Result<()>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         if host.store_has(&KEEP_EVENTS)?.is_some() {
             host.store_delete(&KEEP_EVENTS)?;
@@ -1329,7 +1344,7 @@ mod tests {
         // The caller account info path must remain absent (the migration
         // must not have created one as a side effect of the no-op).
         let account = StorageAccount::from_address(&TEZOSX_CALLER_ADDRESS).unwrap();
-        assert!(account.info_without_migration(&host).unwrap().is_none());
+        assert!(account.info_without_migration(&mut host).unwrap().is_none());
     }
 
     /// L2-1526: the V61 migration seeds the shared Michelson alias
@@ -1401,7 +1416,7 @@ mod tests {
         // No prior `set_info_without_code` write here — the account info
         // path doesn't exist before the migration runs.
         let account = StorageAccount::from_address(&TEZOSX_CALLER_ADDRESS).unwrap();
-        assert!(account.info_without_migration(&host).unwrap().is_none());
+        assert!(account.info_without_migration(&mut host).unwrap().is_none());
 
         let status = migrate_to(&mut host, &mut base, StorageVersion::V56).unwrap();
         assert!(matches!(status, MigrationStatus::Done));
@@ -1409,7 +1424,7 @@ mod tests {
         // Still no info path — `delete_info`'s PathNotFound is swallowed
         // by `StorageAccount::delete_info`, and the legacy `/balance`
         // delete is wrapped in `allow_path_not_found`.
-        assert!(account.info_without_migration(&host).unwrap().is_none());
+        assert!(account.info_without_migration(&mut host).unwrap().is_none());
     }
 
     /// Phase 5.5: V57 must move both Michelson-runtime activation

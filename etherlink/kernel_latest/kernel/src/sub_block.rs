@@ -16,6 +16,7 @@ use crate::{
     chains::{
         TezlinkBlockConstants, TezosXBlockConstants, TezosXChainConfig,
         TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
     },
     configuration::{fetch_configuration, fetch_tezosx_configuration},
     error::{Error, StorageError},
@@ -230,21 +231,33 @@ where
 
     let mut safe_host = SafeStorage {
         host,
-        // `/evm/world_state` is accessed live in the instant-confirmation paths
-        // too (the BIP now lives there via the KeySpace API, and the receipts /
-        // current block reach it live through the redirect skip), so the live
-        // BIP/receipts accumulate directly across the multi-invocation
+        // `/evm/world_state` and `/evm/eth_accounts` are accessed live in the
+        // instant-confirmation paths too. The BIP lives on `/evm/world_state`
+        // via the KeySpace API, and once `StorageAccount`/`CodeStorage` go
+        // through KeySpace, account access bypasses the `/tmp` redirect — so
+        // `/evm/eth_accounts` must be live here as well or those account writes
+        // would silently escape the working-copy scheme. The live BIP / receipts
+        // / accounts accumulate directly across the multi-invocation
         // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
-        // needed here: these paths never revert `/evm/world_state` (a single-tx
+        // needed here: these paths never revert these roots (a single-tx
         // execution either finishes or errors fatally) — they only accumulate
         // and `assemble_block` promotes the remaining `/tmp` roots.
         world_states: config
             .storage_root_paths(input_data.block_number)
             .into_iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
+            .filter(|root| {
+                ![
+                    ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                ]
+                .contains(&root.as_bytes())
+            })
             .map(OwnedPath::from)
             .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        live_roots: vec![
+            OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+            OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+        ],
     };
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
@@ -363,21 +376,33 @@ where
     let mut configuration = fetch_configuration(host, &base);
     let mut safe_host = SafeStorage {
         host,
-        // `/evm/world_state` is accessed live in the instant-confirmation paths
-        // too (the BIP now lives there via the KeySpace API, and the receipts /
-        // current block reach it live through the redirect skip), so the live
-        // BIP/receipts accumulate directly across the multi-invocation
+        // `/evm/world_state` and `/evm/eth_accounts` are accessed live in the
+        // instant-confirmation paths too. The BIP lives on `/evm/world_state`
+        // via the KeySpace API, and once `StorageAccount`/`CodeStorage` go
+        // through KeySpace, account access bypasses the `/tmp` redirect — so
+        // `/evm/eth_accounts` must be live here as well or those account writes
+        // would silently escape the working-copy scheme. The live BIP / receipts
+        // / accounts accumulate directly across the multi-invocation
         // `handle_run_transaction* -> assemble_block` flow. No `Snapshot` is
-        // needed here: these paths never revert `/evm/world_state` (a single-tx
+        // needed here: these paths never revert these roots (a single-tx
         // execution either finishes or errors fatally) — they only accumulate
         // and `assemble_block` promotes the remaining `/tmp` roots.
         world_states: config
             .storage_root_paths(input_data.block_number)
             .into_iter()
-            .filter(|root| root.as_bytes() != ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes())
+            .filter(|root| {
+                ![
+                    ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                ]
+                .contains(&root.as_bytes())
+            })
             .map(OwnedPath::from)
             .collect(),
-        live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        live_roots: vec![
+            OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
+            OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+        ],
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(&mut safe_host)?

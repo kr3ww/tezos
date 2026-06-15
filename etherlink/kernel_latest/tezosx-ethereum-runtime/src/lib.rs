@@ -28,6 +28,7 @@ use revm_etherlink::{
 };
 use tezos_ethereum::block::BlockConstants;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::{
     AliasInfo, AliasResolution, Classification, CrossRuntimeContext, Origin, Registry,
     RuntimeInterface, TezosXRuntimeError, ALIAS_LOOKUP_COST, X_TEZOS_GAS_CONSUMED,
@@ -90,7 +91,7 @@ impl EthereumRuntime {
         gas_remaining: u64,
     ) -> Result<(String, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // Ensure the AliasForwarder precompile code is available
         // (it should be initialized at kernel startup, but verify it exists)
@@ -316,7 +317,7 @@ fn execute_request<Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecutionOutcome, TezosXRuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match *request.method() {
         http::Method::POST => execute_call(runtime, registry, host, journal, request),
@@ -387,7 +388,7 @@ fn execute_call<Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecutionOutcome, TezosXRuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let parsed = url::parse_ethereum_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
@@ -524,7 +525,7 @@ fn execute_static_call<Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecutionOutcome, TezosXRuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let parsed = url::parse_ethereum_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
@@ -621,7 +622,7 @@ impl RuntimeInterface for EthereumRuntime {
         gas_remaining: u64,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // The native address is stored in `alias_info` as the UTF-8
         // bytes of the canonical address string. Decode once for the
@@ -721,7 +722,7 @@ impl RuntimeInterface for EthereumRuntime {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         build_response(execute_request(self, registry, host, journal, request))
     }
@@ -742,12 +743,12 @@ impl RuntimeInterface for EthereumRuntime {
 
     fn read_origin<Host>(
         &self,
-        host: &Host,
+        host: &mut Host,
         addr: &str,
         budget: u64,
     ) -> Result<(Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // Malformed → Unknown, no charge.
         let address = match Address::from_hex(addr) {
@@ -964,7 +965,7 @@ mod tests {
 
         // Verify the contract wrote 0x42 to storage slot 1
         let slot_value = contract_account
-            .get_storage(&host, &revm::primitives::U256::from(1))
+            .get_storage(&mut host, &revm::primitives::U256::from(1))
             .unwrap();
         assert_eq!(slot_value, revm::primitives::U256::from(0x42));
     }
@@ -1028,7 +1029,7 @@ mod tests {
         let forty_two_tez_wei =
             revm::primitives::U256::from(42_000_000_000_000_000_000u128);
         let stored_value = contract_account
-            .get_storage(&host, &revm::primitives::U256::ZERO)
+            .get_storage(&mut host, &revm::primitives::U256::ZERO)
             .unwrap();
         assert_eq!(
             stored_value, forty_two_tez_wei,
@@ -2498,7 +2499,7 @@ mod tests {
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_COST);
         }
@@ -2525,7 +2526,7 @@ mod tests {
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, ALIAS_LOOKUP_COST);
         }
@@ -2533,13 +2534,13 @@ mod tests {
         // (c) Account does not exist → Unknown, single read charged.
         #[test]
         fn no_account_returns_unknown() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = EthereumRuntime::default();
             let (_, addr_str) = evm_addr(0xdd);
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, ALIAS_LOOKUP_COST);
         }
@@ -2564,7 +2565,7 @@ mod tests {
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_COST);
         }
@@ -2594,7 +2595,7 @@ mod tests {
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Alias(alias_info));
             assert_eq!(consumed, ALIAS_LOOKUP_COST);
         }
@@ -2602,12 +2603,12 @@ mod tests {
         // (f) Malformed hex address → Unknown, no charge
         #[test]
         fn malformed_address_returns_unknown_no_charge() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = EthereumRuntime::default();
 
             let budget = 100_000;
             let (class, consumed) =
-                runtime.read_origin(&host, "not-hex", budget).unwrap();
+                runtime.read_origin(&mut host, "not-hex", budget).unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, 0); // malformed → no charge
         }
@@ -2615,12 +2616,12 @@ mod tests {
         // (g) Wrong-length hex address → Unknown, no charge
         #[test]
         fn wrong_length_hex_returns_unknown_no_charge() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = EthereumRuntime::default();
 
             let budget = 100_000;
             let (class, consumed) = runtime
-                .read_origin(&host, "0x00112233445566778899aabbccddeeff0011", budget)
+                .read_origin(&mut host, "0x00112233445566778899aabbccddeeff0011", budget)
                 .unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, 0); // malformed → no charge
@@ -2629,26 +2630,28 @@ mod tests {
         // (h) Insufficient budget for the read → OutOfGas
         #[test]
         fn insufficient_budget_returns_out_of_gas() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = EthereumRuntime::default();
             let (_, addr_str) = evm_addr(0x11);
 
             // Budget below ALIAS_LOOKUP_COST: fails at the read
             let budget = ALIAS_LOOKUP_COST - 1;
-            let err = runtime.read_origin(&host, &addr_str, budget).unwrap_err();
+            let err = runtime
+                .read_origin(&mut host, &addr_str, budget)
+                .unwrap_err();
             assert_eq!(err, tezosx_interfaces::TezosXRuntimeError::OutOfGas);
         }
 
         // (i) Budget exactly ALIAS_LOOKUP_COST → succeeds, consumed == budget
         #[test]
         fn exact_budget_succeeds() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = EthereumRuntime::default();
             let (_, addr_str) = evm_addr(0x22);
 
             let budget = ALIAS_LOOKUP_COST;
             let (class, consumed) =
-                runtime.read_origin(&host, &addr_str, budget).unwrap();
+                runtime.read_origin(&mut host, &addr_str, budget).unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, budget);
         }
@@ -2738,7 +2741,7 @@ mod tests {
                 "no delegation code_hash may be written when init fails"
             );
             let classification = alias_account
-                .info_without_migration(&host)
+                .info_without_migration(&mut host)
                 .unwrap()
                 .map(|info| info.origin)
                 .unwrap_or_default();

@@ -405,7 +405,7 @@ impl BlockInProgress {
         tracer_input: Option<TracerInput>,
     ) -> Result<(), anyhow::Error>
     where
-        Host: WithGas + StorageV1,
+        Host: WithGas + StorageV1 + KeySpaceLoader,
     {
         match execution_info {
             RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
@@ -674,7 +674,7 @@ impl BlockInProgress {
         tracer_input: Option<TracerInput>,
     ) -> Result<(), anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         use revm::primitives::B256;
         use sha3::{Digest, Keccak256};

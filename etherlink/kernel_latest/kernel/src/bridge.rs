@@ -33,6 +33,7 @@ use tezos_execution::account_storage::TezosAccount;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation::{
     ManagerOperation, ManagerOperationContent, Parameters, TransferContent,
@@ -491,7 +492,7 @@ pub fn apply_tezosx_xtz_deposit<Host>(
     limits: &EvmLimits,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, crate::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match &deposit.receiver {
         DepositReceiver::Ethereum(_) => {
@@ -617,7 +618,7 @@ fn tezlink_deposit<Host>(
     receiver: Contract,
 ) -> Result<TransferSuccess, TransferError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let to_account = tezos_execution::context::implicit_from_contract(&receiver)
         .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
@@ -648,7 +649,7 @@ pub fn execute_tezlink_deposit<Host>(
     deposit: &Deposit,
 ) -> Result<DepositResult<TezlinkOutcome>, BridgeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Deposits only resolve implicit accounts (whose path is derived from the
     // pkh), so the Tezos accounts root is not consulted here.

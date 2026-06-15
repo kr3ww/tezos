@@ -39,6 +39,7 @@ use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
 
@@ -156,7 +157,7 @@ fn block_env(block_constants: &BlockConstants) -> Result<BlockEnv, EvmKernelErro
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
 fn tx_env(
-    host: &'_ mut impl StorageV1,
+    host: &'_ mut impl KeySpaceLoader,
     journal: &mut TezosXJournal,
     caller: Address,
     destination: Option<Address>,
@@ -229,7 +230,7 @@ fn get_inspector_from<'a, Host, R>(
     spec_id: SpecId,
 ) -> Box<dyn EtherlinkInspector<'a, Host, R>>
 where
-    Host: StorageV1 + 'a,
+    Host: StorageV1 + KeySpaceLoader + 'a,
     R: Registry + 'a,
 {
     match tracer_input {
@@ -278,7 +279,7 @@ fn etherlink_origin<'a, Host, R>(
         EthInterpreter,
     >,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry,
 {
     use crate::journal::CrossRuntimeCall;
@@ -301,7 +302,7 @@ fn etherlink_origin<'a, Host, R>(
 /// `INSP = ()`, so the same function covers both call sites.
 fn install_etherlink_origin<'a, Host, R, INSP>(evm: &mut EvmInspection<'a, Host, INSP, R>)
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry,
 {
     evm.instruction.insert_instruction(
@@ -341,7 +342,7 @@ fn etherlink_gasprice<'a, Host, R>(
         EthInterpreter,
     >,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry,
 {
     use revm::interpreter::Host as InterpHost;
@@ -358,7 +359,7 @@ fn etherlink_gasprice<'a, Host, R>(
 fn install_etherlink_gasprice<'a, Host, R, INSP>(
     evm: &mut EvmInspection<'a, Host, INSP, R>,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry,
 {
     evm.instruction.insert_instruction(
@@ -392,7 +393,7 @@ fn build_evm_inspector_context<
     alias_delegation: Option<Address>,
 ) -> Result<EvmInspection<'a, Host, INSP, R>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -452,7 +453,7 @@ fn build_evm_context<'a, Host, R: Registry>(
     alias_delegation: Option<Address>,
 ) -> Result<EvmContext<'a, Host, R>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -502,7 +503,7 @@ fn execute_transaction<'a, Host, R: Registry>(
     call_depth: usize,
 ) -> Result<ExecutionResult, EVMError<EvmDbError>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
         if transaction_hash.is_some() && cfg!(feature = "tracing") {
@@ -537,7 +538,7 @@ where
 /// Install the alias delegation designator in the journaled state so the
 /// alias-init sub-call resolves it. The write commits with the
 /// transaction and reverts with the frame.
-fn install_alias_delegation<Host: StorageV1, R: Registry>(
+fn install_alias_delegation<Host: StorageV1 + KeySpaceLoader, R: Registry>(
     journaled_state: &mut Journal<'_, Host, R>,
     alias: Option<Address>,
 ) -> Result<(), EvmRunError> {
@@ -574,7 +575,7 @@ pub fn run_transaction<'a, Host, R: Registry>(
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Consume the pending alias delegation before any fallible step
     // so an early return cannot leave it dangling for the next
@@ -838,6 +839,7 @@ mod test {
             path::{concat, OwnedPath, RefPath},
             storage::StorageV1,
         };
+        use tezos_smart_rollup_keyspace::KeySpaceLoader;
         use tezosx_ethereum_runtime::EthereumRuntime;
         use tezosx_interfaces::{
             AliasInfo, CrossRuntimeContext, Registry as RegistryTrait, RuntimeId,
@@ -894,7 +896,7 @@ mod test {
                 gas_remaining: u64,
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 match target_runtime {
                     RuntimeId::Tezos => self.mock_tezos.ensure_alias(
@@ -947,13 +949,13 @@ mod test {
 
             fn read_origin<Host>(
                 &self,
-                host: &Host,
+                host: &mut Host,
                 addr_runtime: RuntimeId,
                 addr: &str,
                 budget: u64,
             ) -> Result<(tezosx_interfaces::Classification, u64), TezosXRuntimeError>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 match addr_runtime {
                     RuntimeId::Tezos => self.mock_tezos.read_origin(host, addr, budget),
@@ -968,7 +970,7 @@ mod test {
                 request: http::Request<Vec<u8>>,
             ) -> http::Response<Vec<u8>>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 match request.uri().host() {
                     Some("tezos") | Some("stub") => {
@@ -1040,7 +1042,7 @@ mod test {
                 gas_remaining: u64,
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 // Deterministic mock: compute a KT1 from native_address bytes
                 use tezos_crypto_rs::{blake2b, hash::ContractKt1Hash};
@@ -1071,7 +1073,7 @@ mod test {
                 request: http::Request<Vec<u8>>,
             ) -> http::Response<Vec<u8>>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 // Read-only GET requests (Michelson view / EVM
                 // STATICCALL shape) echo their request body back as the
@@ -1167,12 +1169,12 @@ mod test {
 
             fn read_origin<Host>(
                 &self,
-                _host: &Host,
+                _host: &mut Host,
                 _addr: &str,
                 _budget: u64,
             ) -> Result<(tezosx_interfaces::Classification, u64), TezosXRuntimeError>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
             {
                 // Mock: always return Unknown with no consumption.
                 Ok((tezosx_interfaces::Classification::Unknown, 0))
@@ -1560,8 +1562,9 @@ mod test {
         }
 
         // Check that the storage slot at 0x01 was updated with 0x42
-        let storage_slot_value =
-            contract_account.get_storage(&host, &U256::from(1)).unwrap();
+        let storage_slot_value = contract_account
+            .get_storage(&mut host, &U256::from(1))
+            .unwrap();
 
         assert_eq!(storage_slot_value, U256::from(66));
     }
@@ -1762,7 +1765,7 @@ mod test {
                     bytecode,
                     CodeStorage::new(&info.code_hash)
                         .unwrap()
-                        .get_code(&host)
+                        .get_code(&mut host)
                         .unwrap()
                         .unwrap()
                         .original_bytes()
@@ -2180,12 +2183,18 @@ mod test {
         let storage_account = StorageAccount::from_address(&Address::ZERO).unwrap();
 
         // Should still be present because reverting cancelled the usage of this deposit
-        storage_account.read_deposit_from_queue(&host, &id).unwrap();
+        storage_account
+            .read_deposit_from_queue(&mut host, &id)
+            .unwrap();
 
         // Check that ticket balance didn't increased
         assert_eq!(
             storage_account
-                .read_ticket_balance(&host, &U256::from_be_bytes(ticket_hash.0), &caller)
+                .read_ticket_balance(
+                    &mut host,
+                    &U256::from_be_bytes(ticket_hash.0),
+                    &caller
+                )
                 .unwrap(),
             default_ticket_balance
         );
@@ -2600,7 +2609,7 @@ mod test {
         // Precondition: the ticket node for (hash, proxy) does not exist.
         let system = StorageAccount::from_address(&Address::ZERO).unwrap();
         assert!(!system
-            .ticket_balance_node_exists(&host, &ticket_hash, &proxy)
+            .ticket_balance_node_exists(&mut host, &ticket_hash, &proxy)
             .unwrap());
 
         // Fund the caller so the wrapping call executes.
@@ -2668,7 +2677,7 @@ mod test {
         // the pre-fix kernel (the node is present holding zero).
         let system = StorageAccount::from_address(&Address::ZERO).unwrap();
         assert!(!system
-            .ticket_balance_node_exists(&host, &ticket_hash, &proxy)
+            .ticket_balance_node_exists(&mut host, &ticket_hash, &proxy)
             .unwrap());
     }
 
@@ -2965,7 +2974,7 @@ mod test {
 
         // We read the storage key defined in the codebase of mock_fa_bridge_wrapper.sol
         // to check if the proxy was called.
-        fn get_storage_flag(host: &MockKernelHost, proxy: Address) -> U256 {
+        fn get_storage_flag(host: &mut MockKernelHost, proxy: Address) -> U256 {
             let proxy_account = StorageAccount::from_address(&proxy).unwrap();
 
             proxy_account
@@ -3304,16 +3313,16 @@ mod test {
             assert!(outcome.result.is_success());
             assert_eq!(outcome.result.logs().len(), 2);
 
-            let flag = get_storage_flag(&host, proxy);
+            let flag = get_storage_flag(&mut host, proxy);
             assert_eq!(deposit.amount, flag);
 
             let system_account = StorageAccount::from_address(&Address::ZERO).unwrap();
             let receiver_balance = system_account
-                .read_ticket_balance(&host, &ticket_hash(&ticket), &caller)
+                .read_ticket_balance(&mut host, &ticket_hash(&ticket), &caller)
                 .unwrap();
             assert_eq!(receiver_balance, U256::ZERO);
             let proxy_balance = system_account
-                .read_ticket_balance(&host, &ticket_hash(&ticket), &proxy)
+                .read_ticket_balance(&mut host, &ticket_hash(&ticket), &proxy)
                 .unwrap();
             assert_eq!(proxy_balance, deposit.amount);
 
@@ -3407,11 +3416,11 @@ mod test {
 
             let system_account = StorageAccount::from_address(&Address::ZERO).unwrap();
             let receiver_balance = system_account
-                .read_ticket_balance(&host, &ticket_hash(&ticket), &caller)
+                .read_ticket_balance(&mut host, &ticket_hash(&ticket), &caller)
                 .unwrap();
             assert_eq!(receiver_balance, deposit.amount);
             let proxy_balance = system_account
-                .read_ticket_balance(&host, &ticket_hash(&ticket), &proxy)
+                .read_ticket_balance(&mut host, &ticket_hash(&ticket), &proxy)
                 .unwrap();
             assert_eq!(proxy_balance, U256::ZERO);
         }
@@ -3504,14 +3513,14 @@ mod test {
             assert!(!outcome.withdrawals.is_empty());
 
             // Ensure proxy contract state changed
-            let flag = get_storage_flag(&host, proxy);
+            let flag = get_storage_flag(&mut host, proxy);
             assert_eq!(fa_withdrawal.amount, flag);
 
             let system_account = StorageAccount::from_address(&Address::ZERO).unwrap();
             let balance = system_account
-                .read_ticket_balance(&host, &ticket_hash(&ticket), &proxy)
+                .read_ticket_balance(&mut host, &ticket_hash(&ticket), &proxy)
                 .unwrap();
-            let global_counter = system_account.read_global_counter(&host).unwrap();
+            let global_counter = system_account.read_global_counter(&mut host).unwrap();
             assert_eq!(balance, U256::ZERO);
 
             let burn_event =
@@ -3560,7 +3569,8 @@ mod test {
             assert!(outcome.withdrawals.is_empty());
             assert!(outcome.result.logs().is_empty());
             let system_account = StorageAccount::from_address(&Address::ZERO).unwrap();
-            let withdrawal_counter = system_account.read_global_counter(&host).unwrap();
+            let withdrawal_counter =
+                system_account.read_global_counter(&mut host).unwrap();
             assert_eq!(withdrawal_counter, U256::ZERO);
         }
     }
@@ -4699,7 +4709,7 @@ mod test {
         // Overlay hit: resolves to the staged native, not the durable one.
         {
             let db = EtherlinkVMDB::new(&mut host, &registry, &block, None).unwrap();
-            let journal = Journal::new_with_inner(db, &mut tj);
+            let mut journal = Journal::new_with_inner(db, &mut tj);
             let target = journal
                 .tezosx_resolve_source_alias_readonly(source, RuntimeId::Tezos, 1_000_000)
                 .unwrap();
@@ -4710,7 +4720,7 @@ mod test {
         tj.evm.layered_state.checkpoint_revert();
         {
             let db = EtherlinkVMDB::new(&mut host, &registry, &block, None).unwrap();
-            let journal = Journal::new_with_inner(db, &mut tj);
+            let mut journal = Journal::new_with_inner(db, &mut tj);
             let target = journal
                 .tezosx_resolve_source_alias_readonly(source, RuntimeId::Tezos, 1_000_000)
                 .unwrap();

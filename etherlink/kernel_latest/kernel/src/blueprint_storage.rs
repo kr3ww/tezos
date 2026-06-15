@@ -30,7 +30,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{Key, KeySpace};
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
 use tezos_storage::{keyspace, read_rlp, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -509,14 +509,14 @@ pub fn store_current_tez_block_header<Host>(
     header: &TezBlockHeader,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     store_rlp(header, host, &TEZ_CURRENT_BLOCK_HEADER).map_err(Error::from)
 }
 
 pub fn read_current_tez_block_header<Host>(host: &Host) -> Result<TezBlockHeader, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     Ok(read_rlp(host, &TEZ_CURRENT_BLOCK_HEADER)?)
 }
@@ -874,7 +874,7 @@ pub fn read_blueprint<Host>(
     previous_chain_header: &EVMBlockHeader,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let exists = blueprint_exists(base, number)?;
     if exists {
@@ -914,7 +914,7 @@ pub fn read_next_blueprint<Host>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<EVMBlockHeader>(base) {

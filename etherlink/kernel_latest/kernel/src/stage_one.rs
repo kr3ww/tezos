@@ -70,7 +70,7 @@ fn fetch_delayed_transactions<Host>(
     delayed_inbox: &mut DelayedInbox,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     let timestamp = read_last_info_per_level_timestamp(base)?;
     // Number and minimal timestamp for the first forced blueprint

@@ -29,6 +29,7 @@ use tezos_execution::{
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 // `Parameters` could come from `tezos_protocol::operation`, but we also need
 // `tezos_tezlink` for types that live only there (OperationHash, BlockNumber,
 // TransferError). To avoid the dependency altogether, those types would need
@@ -633,7 +634,7 @@ fn execute_request<Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match *request.method() {
         http::Method::POST => {
@@ -670,7 +671,7 @@ fn execute_entrypoint_call<Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Drain on entry, NOT on exit: pending alias-origination
     // internal ops in the journal at this point can only belong
@@ -1164,7 +1165,7 @@ impl RuntimeInterface for TezosRuntime {
         gas_remaining: u64,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // The native address is stored in `alias_info` as the UTF-8
         // bytes of the canonical address string. Decode once for the
@@ -1397,7 +1398,7 @@ impl RuntimeInterface for TezosRuntime {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // Open a dispatch slot for this CRAC entry so that any inner
         // %collect_result deposits land here. The slot is owned by
@@ -1440,12 +1441,12 @@ impl RuntimeInterface for TezosRuntime {
 
     fn read_origin<Host>(
         &self,
-        host: &Host,
+        host: &mut Host,
         addr: &str,
         budget: u64,
     ) -> Result<(Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         // Malformed → Unknown, no charge.
         let contract = match Contract::from_b58check(addr) {
@@ -3491,12 +3492,12 @@ mod tests {
         //     no stored `/origin`), even when unrecorded. Charges ALIAS_LOOKUP_MILLIGAS.
         #[test]
         fn read_origin_implicit_returns_native() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = test_runtime();
 
             let budget = 1_000_000;
             let (class, consumed) = runtime
-                .read_origin(&host, "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx", budget)
+                .read_origin(&mut host, "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx", budget)
                 .unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_MILLIGAS);
@@ -3505,12 +3506,12 @@ mod tests {
         // (d) Malformed address → Unknown, no charge
         #[test]
         fn read_origin_malformed_address_returns_unknown_no_charge() {
-            let host = MockKernelHost::default();
+            let mut host = MockKernelHost::default();
             let runtime = test_runtime();
 
             let budget = 1_000_000;
             let (class, consumed) = runtime
-                .read_origin(&host, "not-a-tezos-address", budget)
+                .read_origin(&mut host, "not-a-tezos-address", budget)
                 .unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, 0); // malformed → no charge
@@ -3533,7 +3534,8 @@ mod tests {
             account.set_origin(&mut host, &Origin::Native).unwrap();
 
             let budget = 1_000_000;
-            let (class, consumed) = runtime.read_origin(&host, &kt1_b58, budget).unwrap();
+            let (class, consumed) =
+                runtime.read_origin(&mut host, &kt1_b58, budget).unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_MILLIGAS);
         }

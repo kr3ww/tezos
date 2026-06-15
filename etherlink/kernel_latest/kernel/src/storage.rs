@@ -734,7 +734,7 @@ pub fn create_chunked_transaction<Host>(
     chunk_hashes: Vec<TransactionHash>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
 
@@ -1299,7 +1299,7 @@ pub fn delayed_inbox_min_levels(base: &impl KeySpace) -> anyhow::Result<u32> {
 
 pub fn read_tracer_input<Host>(host: &mut Host) -> anyhow::Result<Option<TracerInput>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if let Some(ValueType::Value) = host.store_has(&TRACER_INPUT).map_err(Error::from)? {
         let bytes = host

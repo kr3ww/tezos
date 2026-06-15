@@ -21,6 +21,7 @@ pub use tezosx_types::{
 #[cfg(feature = "testing")]
 use primitive_types::U256;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_journal::TezosXJournal;
 
 /// Result of an alias-resolution call.
@@ -91,7 +92,7 @@ pub trait Registry {
         gas_remaining: u64,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 
     fn compute_alias(&self, alias_info: AliasInfo) -> Result<String, TezosXRuntimeError>;
 
@@ -116,13 +117,13 @@ pub trait Registry {
     /// `addr_runtime`'s unit before calling and convert `consumed` back after.
     fn read_origin<Host>(
         &self,
-        host: &Host,
+        host: &mut Host,
         addr_runtime: RuntimeId,
         addr: &str,
         budget: u64,
     ) -> Result<(Classification, u64 /* consumed */), TezosXRuntimeError>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 
     /// Route an HTTP request to the appropriate runtime based on the URL host.
     fn serve<Host>(
@@ -132,7 +133,7 @@ pub trait Registry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 }
 
 pub trait RuntimeInterface {
@@ -168,7 +169,7 @@ pub trait RuntimeInterface {
         gas_remaining: u64,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 
     fn compute_alias(&self, native_address: &[u8]) -> Result<String, TezosXRuntimeError>;
 
@@ -190,7 +191,7 @@ pub trait RuntimeInterface {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 
     /// The URL host that identifies this runtime in HTTP requests routed
     /// by the registry (e.g. `"tezos"`, `"ethereum"`).
@@ -218,12 +219,12 @@ pub trait RuntimeInterface {
     /// returns `Unknown` after charging `ALIAS_LOOKUP_MILLIGAS`.
     fn read_origin<Host>(
         &self,
-        host: &Host,
+        host: &mut Host,
         addr: &str,
         budget: u64,
     ) -> Result<(Classification, u64 /* consumed */), TezosXRuntimeError>
     where
-        Host: StorageV1;
+        Host: StorageV1 + KeySpaceLoader;
 
     #[cfg(feature = "testing")]
     fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;

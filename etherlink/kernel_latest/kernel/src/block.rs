@@ -395,7 +395,7 @@ fn revert_block<Host>(
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Error,
@@ -1035,14 +1035,18 @@ mod tests {
         Some(H160::from_slice(data))
     }
 
-    fn set_balance(host: &mut impl StorageV1, address: &H160, balance: U256) {
+    fn set_balance(
+        host: &mut (impl StorageV1 + KeySpaceLoader),
+        address: &H160,
+        balance: U256,
+    ) {
         let mut account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let mut info = account.info(host).unwrap();
         info.balance = u256_to_alloy(&balance);
         account.set_info(host, info).unwrap();
     }
 
-    fn get_balance(host: &mut impl StorageV1, address: &H160) -> U256 {
+    fn get_balance(host: &mut (impl StorageV1 + KeySpaceLoader), address: &H160) -> U256 {
         let account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let info = account.info(host).unwrap();
         alloy_to_u256(&info.balance)

@@ -89,7 +89,7 @@ fn switch_to_public_rollup<Host>(
     base: &mut impl KeySpace,
 ) -> Result<(), Error>
 where
-    Host: StorageV1 + WasmHost,
+    Host: StorageV1 + KeySpaceLoader + WasmHost,
 {
     if base.contains(&PRIVATE_FLAG_KEY) {
         log!(Info, "Submitting outbox message to make the rollup public.");
@@ -540,11 +540,12 @@ mod tests {
     use tezos_smart_rollup_encoding::smart_rollup::SmartRollupAddress;
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
     use tezos_smart_rollup_mock::TransferMetadata;
 
     const DUMMY_CHAIN_ID: U256 = U256::one();
 
-    fn set_balance(host: &mut impl StorageV1, address: &H160, balance: U256) {
+    fn set_balance(host: &mut impl KeySpaceLoader, address: &H160, balance: U256) {
         let mut account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let mut info = account.info(host).unwrap();
         info.balance = u256_to_alloy(&balance);
@@ -855,7 +856,7 @@ mod tests {
         // patch ticket table
         let ticket_balance = system
             .read_ticket_balance(
-                &mock_host,
+                &mut mock_host,
                 &revm::primitives::U256::from_be_slice(ticket_hash.as_ref()),
                 &h160_to_alloy(&sender),
             )

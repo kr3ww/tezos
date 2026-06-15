@@ -13,6 +13,7 @@ use revm::{
 };
 use tezos_indexable_storage::IndexableStorageError;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceLoaderError, KeySpaceWriteError};
 use tezosx_interfaces::{KernelStorageError, TezosXRuntimeError};
 use thiserror::Error;
 
@@ -43,9 +44,29 @@ pub enum EvmDbError {
     BalanceUnderflow { current: U256, amount: U256 },
     #[error("Commit ended in an inconsistent state")]
     CommitMismatch,
+    #[error("KeySpace error: {0}")]
+    KeySpace(String),
 }
 
 impl DBErrorMarker for EvmDbError {}
+
+impl From<KeySpaceLoaderError> for EvmDbError {
+    fn from(e: KeySpaceLoaderError) -> Self {
+        EvmDbError::KeySpace(e.to_string())
+    }
+}
+
+impl From<KeyError> for EvmDbError {
+    fn from(e: KeyError) -> Self {
+        EvmDbError::KeySpace(e.to_string())
+    }
+}
+
+impl From<KeySpaceWriteError> for EvmDbError {
+    fn from(e: KeySpaceWriteError) -> Self {
+        EvmDbError::KeySpace(e.to_string())
+    }
+}
 
 impl IntoWithRemainder for EvmDbError {
     fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {

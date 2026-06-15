@@ -12,6 +12,7 @@ use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, RefPath},
     storage::StorageV1,
 };
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 const EVM_TRACE: RefPath = RefPath::assert_from(b"/base/trace");
 const CALL_TRACE: RefPath = RefPath::assert_from(b"/call_trace");
@@ -66,7 +67,7 @@ pub fn store_trace_failed<Host>(
     hash: &Option<B256>,
 ) -> Result<(), EvmKernelError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let path = trace_tx_path(hash, &FAILED)?;
     host.store_write(&path, &[u8::from(!is_success)], 0)?;
@@ -80,7 +81,7 @@ pub fn store_return_value<Host>(
     hash: &Option<B256>,
 ) -> Result<(), EvmKernelError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let path = trace_tx_path(hash, &RETURN_VALUE)?;
     host.store_write(&path, value, 0)?;
@@ -94,7 +95,7 @@ pub fn store_struct_log<Host>(
     hash: &Option<B256>,
 ) -> Result<(), EvmKernelError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let encoded_strug_log = rlp::encode(struct_log);
 

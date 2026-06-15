@@ -11,6 +11,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::{
     operation::{
         serialize_unsigned_operation, ManagerOperation, ManagerOperationContent,
@@ -98,7 +99,7 @@ fn compute_fees_balance_updates(
 /// making it a special case. In this case, we obtain the public key
 /// from the operation's payload. When processing a batch, the reveal operation is the
 /// first operation on it.
-fn get_revealed_key<Host: StorageV1>(
+fn get_revealed_key<Host: StorageV1 + KeySpaceLoader>(
     host: &Host,
     account: &TezosImplicitAccount,
     first_content: &ManagerOperationContent,
@@ -143,7 +144,7 @@ fn check_storage_limit(
     }
 }
 
-fn validate_source<Host: StorageV1>(
+fn validate_source<Host: StorageV1 + KeySpaceLoader>(
     host: &Host,
     content: &[ManagerOperationContent],
 ) -> Result<(PublicKey, TezosImplicitAccount), ValidityError> {
@@ -261,7 +262,7 @@ pub fn execute_validation<Host>(
     required_fees: Option<u64>,
 ) -> Result<ValidatedBatch, ValidityError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if operation.content.is_empty() {
         return Err(ValidityError::EmptyBatch);

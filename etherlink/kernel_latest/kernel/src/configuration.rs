@@ -286,7 +286,7 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host, base: &impl KeySpace) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     let tezos_contracts = fetch_tezos_contracts(host, base);
     let maximum_allowed_ticks =

@@ -163,6 +163,18 @@ impl StorageV1 for EvalHost {
     }
 }
 
+impl tezos_smart_rollup_keyspace::KeySpaceLoader for EvalHost {
+    type KeySpace =
+        <MockKernelHost as tezos_smart_rollup_keyspace::KeySpaceLoader>::KeySpace;
+
+    fn load_or_create(
+        &mut self,
+        name: tezos_smart_rollup_keyspace::Name,
+    ) -> Result<Self::KeySpace, tezos_smart_rollup_keyspace::KeySpaceLoaderError> {
+        self.host.load_or_create(name)
+    }
+}
+
 impl WasmHost for EvalHost {
     #[inline(always)]
     fn write_output(&mut self, from: &[u8]) -> Result<(), RuntimeError> {

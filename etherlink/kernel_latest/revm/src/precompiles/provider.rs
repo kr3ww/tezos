@@ -12,6 +12,7 @@ use revm::{
 };
 
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::Registry;
 
 use crate::{
@@ -86,7 +87,7 @@ impl EtherlinkPrecompiles {
         inputs: &CallInputs,
     ) -> Result<Option<InterpreterResult>, CustomPrecompileAbort>
     where
-        Host: StorageV1 + 'j,
+        Host: StorageV1 + KeySpaceLoader + 'j,
         R: Registry + 'j,
         CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
     {
@@ -154,7 +155,7 @@ impl EtherlinkPrecompiles {
 
 impl<'j, CTX, Host, R> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
