@@ -522,7 +522,8 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
 
 /// This represents possibilities in which the execution of
 /// the code in a test can fail.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TestError<'a> {
     /// Error happened during typechecking.
@@ -715,4 +716,32 @@ impl<'a> std::fmt::Display for TestError<'a> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "TestError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): `TestError` derives `Eq`/`PartialEq` over the
+// error hierarchy; reached now after the dyn/thiserror gating. Not a Michelson-
+// comparable value -- equality is for TZT error matching only. Opaque model +
+// trusted `eq` leaf; production keeps the real derive (byte-identical).
+#[cfg(creusot)]
+mod test_error_value_model {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MTestError(u8);
+    impl<'a> DeepModel for TestError<'a> {
+        type DeepModelTy = MTestError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MTestError {
+            dead
+        }
+    }
+    impl<'a> PartialEq for TestError<'a> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool {
+            let _ = other;
+            unreachable!()
+        }
+    }
+    impl<'a> Eq for TestError<'a> {}
 }

@@ -35,7 +35,8 @@ use crate::{
 };
 
 /// Errors that can happen during deserialization.
-#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum DecodeError {
     /// Trailing bytes present after decoding a value.
@@ -866,4 +867,30 @@ impl std::fmt::Display for DecodeError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "DecodeError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_decode {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MDecodeError(u8);
+    impl DeepModel for DecodeError {
+        type DeepModelTy = MDecodeError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MDecodeError { dead }
+    }
+    impl PartialEq for DecodeError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for DecodeError {}
 }

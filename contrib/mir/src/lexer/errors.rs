@@ -5,13 +5,15 @@
 //! Errors possible during the lexing stage.
 
 /// Unknown primitive error
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), error("unknown primitive: {0}"))]
 pub struct PrimError(pub String);
 
 /// Errors possible during the lexing stage.
-#[derive(Debug, PartialEq, Clone, Default)]
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(not(creusot), derive(PartialEq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum LexerError {
     /// Unrecognized token.
@@ -84,4 +86,43 @@ impl std::fmt::Display for LexerError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "LexerError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_errors {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MPrimError(u8);
+    impl DeepModel for PrimError {
+        type DeepModelTy = MPrimError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MPrimError { dead }
+    }
+    impl PartialEq for PrimError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for PrimError {}
+    #[opaque]
+    pub struct MLexerError(u8);
+    impl DeepModel for LexerError {
+        type DeepModelTy = MLexerError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MLexerError { dead }
+    }
+    impl PartialEq for LexerError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for LexerError {}
 }

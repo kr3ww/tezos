@@ -10,7 +10,8 @@ use crate::lexer::macros::*;
 use crate::lexer::Prim;
 
 /// Errors possible during macro expansion.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum MacroError {
     /// Macro is applied to an unexpected (i.e. invalid) number of arguments,
@@ -198,4 +199,30 @@ impl std::fmt::Display for MacroError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "MacroError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_macros {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MMacroError(u8);
+    impl DeepModel for MacroError {
+        type DeepModelTy = MMacroError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MMacroError { dead }
+    }
+    impl PartialEq for MacroError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for MacroError {}
 }

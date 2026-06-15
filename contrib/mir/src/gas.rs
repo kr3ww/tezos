@@ -17,7 +17,8 @@ pub struct Gas {
 /// caller's remaining budget is insufficient. Arithmetic-overflow failures
 /// during cost computation use [`CostOverflow`] instead — `OutOfGas` is not
 /// an arithmetic error.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), error("Gas_exhaustion"))]
 pub struct OutOfGas;
@@ -34,13 +35,15 @@ impl BinWriter for OutOfGas {
 /// domain (e.g. `log2i(0)`, `log2i(usize::MAX)`). Distinct from
 /// [`OutOfGas`]: the caller's budget was not exhausted; the cost itself
 /// is unrepresentable.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), error("arithmetic overflow in cost computation"))]
 pub struct CostOverflow;
 
 /// Error when computing comparison cost.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum CompareError {
     /// Cost arithmetic overflowed while sizing the comparison. The
@@ -1357,4 +1360,56 @@ impl std::fmt::Display for CompareError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "CompareError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_gas {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MOutOfGas(u8);
+    impl DeepModel for OutOfGas {
+        type DeepModelTy = MOutOfGas;
+        #[logic(opaque)]
+        fn deep_model(self) -> MOutOfGas { dead }
+    }
+    impl PartialEq for OutOfGas {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for OutOfGas {}
+    #[opaque]
+    pub struct MCostOverflow(u8);
+    impl DeepModel for CostOverflow {
+        type DeepModelTy = MCostOverflow;
+        #[logic(opaque)]
+        fn deep_model(self) -> MCostOverflow { dead }
+    }
+    impl PartialEq for CostOverflow {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for CostOverflow {}
+    #[opaque]
+    pub struct MCompareError(u8);
+    impl DeepModel for CompareError {
+        type DeepModelTy = MCompareError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MCompareError { dead }
+    }
+    impl PartialEq for CompareError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for CompareError {}
 }

@@ -240,7 +240,8 @@ impl<'a> BigMap<'a> {
 }
 
 /// Errors that can happen when working with lazy storage.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum LazyStorageError {
     /// Error when computing path in storage
@@ -476,6 +477,7 @@ impl<'a> InMemoryLazyStorage<'a> {
 }
 
 impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_get(
         &mut self,
         _arena: &'a Arena<Micheline<'a>>,
@@ -486,11 +488,13 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         Ok(info.map.get(key).cloned())
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_mem(&mut self, id: &BigMapId, key: &TypedValue) -> Result<bool, LazyStorageError> {
         let info = self.access_big_map(id)?;
         Ok(info.map.contains_key(key))
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_update(
         &mut self,
         id: &BigMapId,
@@ -509,6 +513,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         Ok(())
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_new(
         &mut self,
         key_type: &Type,
@@ -531,11 +536,13 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         Ok(id)
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
         self.big_maps.remove(id);
         Ok(())
     }
 
+    #[cfg_attr(creusot, creusot_std::macros::trusted)]
     fn big_map_copy(
         &mut self,
         copied_id: &BigMapId,
@@ -1174,4 +1181,30 @@ impl std::fmt::Display for LazyStorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "LazyStorageError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_big_map {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MLazyStorageError(u8);
+    impl DeepModel for LazyStorageError {
+        type DeepModelTy = MLazyStorageError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MLazyStorageError { dead }
+    }
+    impl PartialEq for LazyStorageError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for LazyStorageError {}
 }

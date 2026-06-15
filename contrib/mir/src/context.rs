@@ -144,7 +144,18 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
 
     fn operation_counter(&mut self) -> u128;
 
+    // MIR-UNIFY (A18 host boundary): `dyn LazyStorage<'a>` is a trait object,
+    // which creusot's front-end forbids (`forbidden dyn type`). Option 2: model
+    // the host durable-storage interface as a concrete *trusted oracle*. Under
+    // the verification build the boundary is `InMemoryLazyStorage<'a>` (the only
+    // mir-side `LazyStorage` impl in scope; the kernel `Ctx` is out of scope),
+    // whose `LazyStorage` methods are `#[trusted]`/`#[ensures]`-specced leaves.
+    // Production keeps the real `dyn` indirection (byte-identical). The returned
+    // `Box<&mut ...>` wrapper and the call sites in `interpret` are unchanged.
+    #[cfg(not(creusot))]
     fn lazy_storage(&mut self) -> Box<&mut dyn LazyStorage<'a>>;
+    #[cfg(creusot)]
+    fn lazy_storage(&mut self) -> Box<&mut crate::ast::big_map::InMemoryLazyStorage<'a>>;
 
     /// Looks up a view definition together with the contract's storage and balance.
     ///
@@ -435,7 +446,14 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         self.operation_counter
     }
 
+    #[cfg(not(creusot))]
     fn lazy_storage(&mut self) -> Box<&mut dyn LazyStorage<'a>> {
+        Box::new(&mut self.big_map_storage)
+    }
+    // MIR-UNIFY (A18 host boundary): concrete (non-`dyn`) return under creusot;
+    // the body is identical (the field is already `InMemoryLazyStorage`).
+    #[cfg(creusot)]
+    fn lazy_storage(&mut self) -> Box<&mut crate::ast::big_map::InMemoryLazyStorage<'a>> {
         Box::new(&mut self.big_map_storage)
     }
 

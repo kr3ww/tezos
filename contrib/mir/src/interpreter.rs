@@ -34,7 +34,8 @@ use crate::stack::*;
 use crate::typechecker::{typecheck_contract_address, typecheck_value, TcError};
 
 /// Errors possible during interpretation.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum InterpretError<'a> {
     /// Interpreter ran out of gas.
@@ -154,7 +155,8 @@ impl<'a> Drop for InterpretError<'a> {
 /// fields (`&'static str`) that preserve forensic context without the
 /// brittleness of formatted strings.
 #[allow(missing_docs)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum InterpretInvariant {
     #[cfg_attr(not(creusot), error("attempted to pop from an empty value stack"))]
@@ -176,7 +178,8 @@ pub enum InterpretInvariant {
 }
 
 #[allow(missing_docs)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum EnshrinedViewDispatchError {
     #[cfg_attr(not(creusot), error("enshrined view dispatch: could not resolve caller alias in the peer runtime"))]
@@ -217,7 +220,8 @@ impl<'a> From<SigCostError> for InterpretError<'a> {
 }
 
 /// Errors possible when interpreting a full contract script.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ContractInterpretError<'a> {
     /// Failed to typecheck the provided input as the type expected by the
@@ -9518,4 +9522,69 @@ impl<'a> std::fmt::Display for ContractInterpretError<'a> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "ContractInterpretError")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_interpreter {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MInterpretError(u8);
+    impl<'a> DeepModel for InterpretError<'a> {
+        type DeepModelTy = MInterpretError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MInterpretError { dead }
+    }
+    impl<'a> PartialEq for InterpretError<'a> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl<'a> Eq for InterpretError<'a> {}
+    #[opaque]
+    pub struct MInterpretInvariant(u8);
+    impl DeepModel for InterpretInvariant {
+        type DeepModelTy = MInterpretInvariant;
+        #[logic(opaque)]
+        fn deep_model(self) -> MInterpretInvariant { dead }
+    }
+    impl PartialEq for InterpretInvariant {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for InterpretInvariant {}
+    #[opaque]
+    pub struct MEnshrinedViewDispatchError(u8);
+    impl DeepModel for EnshrinedViewDispatchError {
+        type DeepModelTy = MEnshrinedViewDispatchError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MEnshrinedViewDispatchError { dead }
+    }
+    impl PartialEq for EnshrinedViewDispatchError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for EnshrinedViewDispatchError {}
+    #[opaque]
+    pub struct MContractInterpretError(u8);
+    impl<'a> DeepModel for ContractInterpretError<'a> {
+        type DeepModelTy = MContractInterpretError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MContractInterpretError { dead }
+    }
+    impl<'a> PartialEq for ContractInterpretError<'a> {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl<'a> Eq for ContractInterpretError<'a> {}
 }

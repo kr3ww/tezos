@@ -9,7 +9,8 @@ use std::rc::Rc;
 use crate::ast::*;
 
 /// Error returned when a stack index is out of bounds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), error("stack index out of bounds"))]
 pub struct StackOob;
@@ -563,4 +564,30 @@ impl std::fmt::Display for StackOob {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "StackOob")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_stack {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MStackOob(u8);
+    impl DeepModel for StackOob {
+        type DeepModelTy = MStackOob;
+        #[logic(opaque)]
+        fn deep_model(self) -> MStackOob { dead }
+    }
+    impl PartialEq for StackOob {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for StackOob {}
 }

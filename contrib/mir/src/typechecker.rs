@@ -35,7 +35,8 @@ use crate::lexer::Prim;
 use crate::stack::*;
 
 /// Typechecker error type.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TcError {
     /// Two stacks didn't compare equal when they should have.
@@ -218,7 +219,8 @@ pub enum TcError {
 /// strings: `PartialEq` stays well-defined for tests, and the `Display` impl
 /// surfaces the runtime values when a path does fire.
 #[allow(missing_docs)]
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TcInvariant {
     #[cfg_attr(not(creusot), error("stack index out of bounds"))]
@@ -338,7 +340,8 @@ impl From<ByteReprError> for TcError {
 }
 
 /// Errors happening when typechecking a value of type `chain_id`.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ChainIdError {
     /// Error happened when typechecking a (supposedly) base58-check encoded
@@ -363,7 +366,8 @@ impl From<FromBytesError> for ChainIdError {
 }
 
 /// More detailed, optional explanation for [TcError::NoMatchingOverload].
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum NoMatchingOverloadReason {
     /// Input stack is too short.
@@ -394,7 +398,8 @@ pub enum NoMatchingOverloadReason {
 }
 
 /// More detailed explanation for [TcError::StacksNotEqual]
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum StacksNotEqualReason {
     /// The given types in the stacks do not match.
@@ -406,7 +411,8 @@ pub enum StacksNotEqualReason {
 }
 
 /// Generic type mismatch error.
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 #[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), error("types not equal: {0:?} != {1:?}"))]
 pub struct TypesNotEqual(Type, Type);
@@ -12017,4 +12023,95 @@ impl std::fmt::Display for TypesNotEqual {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f, "TypesNotEqual")
     }
+}
+
+// MIR-UNIFY (COMPARE/value-model): error types derive `Eq`/`PartialEq` whose
+// bodies (reached after the dyn/thiserror gating) would demand `DeepModel` on
+// every payload. Error values are not Michelson-comparable; their equality is a
+// Rust-level artifact (tests, TZT error matching), not a verified-core
+// obligation. Opaque model + `#[trusted]` faithful `eq` leaf; production keeps
+// the real derived `Eq`/`PartialEq` (byte-identical). The enum/variants stay
+// intact and matchable.
+#[cfg(creusot)]
+mod error_value_models_typechecker {
+    use super::*;
+    use creusot_std::prelude::*;
+    #[opaque]
+    pub struct MTcError(u8);
+    impl DeepModel for TcError {
+        type DeepModelTy = MTcError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MTcError { dead }
+    }
+    impl PartialEq for TcError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for TcError {}
+    #[opaque]
+    pub struct MTcInvariant(u8);
+    impl DeepModel for TcInvariant {
+        type DeepModelTy = MTcInvariant;
+        #[logic(opaque)]
+        fn deep_model(self) -> MTcInvariant { dead }
+    }
+    impl PartialEq for TcInvariant {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for TcInvariant {}
+    #[opaque]
+    pub struct MChainIdError(u8);
+    impl DeepModel for ChainIdError {
+        type DeepModelTy = MChainIdError;
+        #[logic(opaque)]
+        fn deep_model(self) -> MChainIdError { dead }
+    }
+    impl PartialEq for ChainIdError {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for ChainIdError {}
+    #[opaque]
+    pub struct MNoMatchingOverloadReason(u8);
+    impl DeepModel for NoMatchingOverloadReason {
+        type DeepModelTy = MNoMatchingOverloadReason;
+        #[logic(opaque)]
+        fn deep_model(self) -> MNoMatchingOverloadReason { dead }
+    }
+    impl PartialEq for NoMatchingOverloadReason {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for NoMatchingOverloadReason {}
+    #[opaque]
+    pub struct MStacksNotEqualReason(u8);
+    impl DeepModel for StacksNotEqualReason {
+        type DeepModelTy = MStacksNotEqualReason;
+        #[logic(opaque)]
+        fn deep_model(self) -> MStacksNotEqualReason { dead }
+    }
+    impl PartialEq for StacksNotEqualReason {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for StacksNotEqualReason {}
+    #[opaque]
+    pub struct MTypesNotEqual(u8);
+    impl DeepModel for TypesNotEqual {
+        type DeepModelTy = MTypesNotEqual;
+        #[logic(opaque)]
+        fn deep_model(self) -> MTypesNotEqual { dead }
+    }
+    impl PartialEq for TypesNotEqual {
+        #[trusted]
+        #[ensures(result == (self.deep_model() == other.deep_model()))]
+        fn eq(&self, other: &Self) -> bool { let _ = other; unreachable!() }
+    }
+    impl Eq for TypesNotEqual {}
 }
