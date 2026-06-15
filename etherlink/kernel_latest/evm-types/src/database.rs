@@ -10,6 +10,7 @@ use tezos_crypto_rs::{
 };
 use tezos_evm_logging::Level;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
+use tezos_smart_rollup_keyspace::{KeyError, KeySpaceLoaderError};
 use thiserror::Error;
 
 use crate::{
@@ -28,6 +29,20 @@ pub enum PrecompileStateError {
     Base58(#[from] FromBase58CheckError),
     #[error("RLP decode: {0}")]
     Rlp(#[from] rlp::DecoderError),
+    #[error("KeySpace error: {0}")]
+    KeySpace(String),
+}
+
+impl From<KeySpaceLoaderError> for PrecompileStateError {
+    fn from(e: KeySpaceLoaderError) -> Self {
+        PrecompileStateError::KeySpace(e.to_string())
+    }
+}
+
+impl From<KeyError> for PrecompileStateError {
+    fn from(e: KeyError) -> Self {
+        PrecompileStateError::KeySpace(e.to_string())
+    }
 }
 
 impl IntoWithRemainder for PrecompileStateError {
@@ -41,16 +56,21 @@ impl IntoWithRemainder for PrecompileStateError {
 
 pub trait DatabasePrecompileStateChanges {
     fn log_node_message(&mut self, level: Level, message: &str);
-    fn global_counter(&self) -> Result<U256, PrecompileStateError>;
+    // `global_counter`, `ticket_balance` and `deposit_in_queue` read the system
+    // account under `/evm/eth_accounts`, which is reached by loading that
+    // keyspace transiently — a `&mut` operation — hence `&mut self`. The
+    // remaining reads (`sequencer`, `governance_*`, `ticketer`) live under
+    // `/evm/world_state` and stay immutable `StorageV1` reads.
+    fn global_counter(&mut self) -> Result<U256, PrecompileStateError>;
     fn ticket_balance(
-        &self,
+        &mut self,
         ticket_hash: &U256,
         owner: &Address,
     ) -> Result<U256, PrecompileStateError>;
     fn sequencer(&self) -> Result<PublicKey, PrecompileStateError>;
     fn governance_sequencer_upgrade_exists(&self) -> Result<bool, PrecompileStateError>;
     fn deposit_in_queue(
-        &self,
+        &mut self,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, PrecompileStateError>;
     fn ticketer(&self) -> Result<ContractKt1Hash, PrecompileStateError>;

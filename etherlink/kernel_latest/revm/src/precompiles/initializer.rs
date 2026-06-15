@@ -7,7 +7,7 @@ use revm::{
     primitives::{Address, Bytes, KECCAK_EMPTY},
     state::Bytecode,
 };
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use crate::error::EvmDbError;
 
@@ -24,7 +24,7 @@ use crate::{
 use super::constants::PredeployedContract;
 
 pub fn init_precompile_bytecodes(
-    host: &'_ mut impl StorageV1,
+    host: &'_ mut impl KeySpaceLoader,
     tezosx_enabled: bool,
 ) -> Result<(), EvmDbError> {
     init_precompile_bytecode(host, &Address::ZERO, &INTERNAL_FORWARDER_SOL_CONTRACT)?;
@@ -46,7 +46,7 @@ pub fn init_precompile_bytecodes(
 }
 
 fn init_precompile_bytecode(
-    host: &'_ mut impl StorageV1,
+    host: &'_ mut impl KeySpaceLoader,
     addr: &Address,
     predeployed: &'static PredeployedContract,
 ) -> Result<(), EvmDbError> {

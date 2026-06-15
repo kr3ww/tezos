@@ -11,6 +11,7 @@ use num_traits::{ops::checked::CheckedSub, Zero};
 use tezos_data_encoding::types::Zarith;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::operation::{OriginationContent, RevealContent, TransferContent};
 use tezos_tezlink::operation_result::{
     ApplyOperationError, Balance, BalanceUpdate, ContentResult, EventContent,
@@ -39,7 +40,7 @@ impl From<StorageFee> for BigUint {
 /// Burns the cost of `nb_consumed_bytes` bytes from the payer and
 /// returns the cost. Subtracts `consumed_bytes` from
 /// `storage_limit_remaining`, refusing to go negative.
-fn burn_storage_fee<Host: StorageV1>(
+fn burn_storage_fee<Host: StorageV1 + KeySpaceLoader>(
     host: &mut Host,
     payer: &impl TezosAccount,
     storage_limit_remaining: &mut BigUint,
@@ -179,7 +180,7 @@ fn storage_fee_for_bytes(nb_consumed_bytes: &Zarith) -> Result<BigUint, Transfer
 ///   `CannotPayStorageFee`.
 ///
 /// No-op on `mutez_cost == 0`.
-pub fn burn_storage_cost<Host: StorageV1>(
+pub fn burn_storage_cost<Host: StorageV1 + KeySpaceLoader>(
     host: &mut Host,
     payer: &impl TezosAccount,
     storage_limit_remaining: &mut BigUint,
@@ -217,7 +218,7 @@ pub fn burn_storage_fees<Host, M, A>(
     success: &mut M::Success,
 ) -> Result<(), ApplyOperationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     M: OperationStorageFees,
     A: TezosAccount,
 {
@@ -238,7 +239,10 @@ where
 /// status is `Applied`. No-op on every other status: a non-Applied
 /// content result records work that did not allocate anything (Failed,
 /// Skipped) or that has been rolled back (BackTracked).
-pub fn burn_content_storage_fees<Host: StorageV1, M: OperationStorageFees>(
+pub fn burn_content_storage_fees<
+    Host: StorageV1 + KeySpaceLoader,
+    M: OperationStorageFees,
+>(
     host: &mut Host,
     payer: &impl TezosAccount,
     storage_limit_remaining: &mut BigUint,
@@ -252,7 +256,10 @@ pub fn burn_content_storage_fees<Host: StorageV1, M: OperationStorageFees>(
     }
 }
 
-fn burn_internal_meta_storage_fees<Host: StorageV1, M: OperationStorageFees>(
+fn burn_internal_meta_storage_fees<
+    Host: StorageV1 + KeySpaceLoader,
+    M: OperationStorageFees,
+>(
     host: &mut Host,
     payer: &impl TezosAccount,
     storage_limit_remaining: &mut BigUint,
@@ -263,7 +270,7 @@ fn burn_internal_meta_storage_fees<Host: StorageV1, M: OperationStorageFees>(
 
 /// Charge the payer for the storage allocated by a single internal
 /// operation, dispatching on its [`InternalOperationSum`] variant.
-pub fn burn_internal_op_storage_fees<Host: StorageV1>(
+pub fn burn_internal_op_storage_fees<Host: StorageV1 + KeySpaceLoader>(
     host: &mut Host,
     payer: &impl TezosAccount,
     storage_limit_remaining: &mut BigUint,
@@ -574,7 +581,7 @@ mod tests {
     /// Test wrapper that exercises the byte-level primitive
     /// [`burn_bytes`] and converts the resulting [`StorageFee`] into
     /// the legacy `Vec<BalanceUpdate>` shape these tests assert on.
-    fn burn_storage_fee<Host: StorageV1>(
+    fn burn_storage_fee<Host: StorageV1 + KeySpaceLoader>(
         host: &mut Host,
         payer: &impl TezosAccount,
         storage_limit_remaining: &mut BigUint,

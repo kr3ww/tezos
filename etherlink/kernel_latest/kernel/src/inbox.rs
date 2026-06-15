@@ -92,7 +92,7 @@ where
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode;
 
     fn handle_deposit<Host>(
         host: &mut Host,
@@ -101,7 +101,7 @@ where
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode;
 
     fn handle_fa_deposit<Host>(
         host: &mut Host,
@@ -110,7 +110,7 @@ where
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode;
 }
 
 impl InputHandler for ProxyInput {
@@ -124,7 +124,7 @@ impl InputHandler for ProxyInput {
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match input {
             Self::SimpleTransaction(tx) => inbox_content
@@ -182,7 +182,7 @@ fn handle_blueprint_chunk<Host>(
     blueprint: UnsignedSequencerBlueprint,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(Benchmarking, "Handling a blueprint input");
     log!(
@@ -206,7 +206,7 @@ impl InputHandler for SequencerInput {
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode,
     {
         log!(Debug, "Handling input in sequencer mode: {:?}", input);
         match input {
@@ -283,7 +283,7 @@ impl InputHandler for SequencerInput {
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
@@ -299,7 +299,7 @@ impl InputHandler for SequencerInput {
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + KeySpaceLoader + HostReveal + IsEvmNode,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(host)?;
         let level = read_l1_level(host)?;
@@ -316,7 +316,7 @@ fn handle_transaction_chunk<Host>(
     data: Vec<u8>,
 ) -> Result<Option<Transaction>, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // If the number of chunks doesn't exist in the storage, the chunked
     // transaction wasn't created, so the chunk is ignored.
@@ -390,7 +390,7 @@ fn handle_fa_deposit(
 
 fn force_kernel_upgrade<Host>(host: &mut Host) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal + WasmHost,
+    Host: StorageV1 + KeySpaceLoader + HostReveal + WasmHost,
 {
     match upgrade::read_kernel_upgrade(host)? {
         Some(kernel_upgrade) => {
@@ -418,7 +418,7 @@ fn import_dal_attested_slots<Host>(
     slot_indices: &[u8],
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal,
+    Host: StorageV1 + KeySpaceLoader + HostReveal,
 {
     // Skip if there are no attested slots
     if slot_indices.is_empty() {

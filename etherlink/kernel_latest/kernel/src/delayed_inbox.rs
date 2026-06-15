@@ -22,6 +22,7 @@ use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::read_u16_le_default;
 use tezos_tezlink::operation::Operation;
 
@@ -199,7 +200,7 @@ impl Decodable for DelayedInboxItem {
 impl DelayedInbox {
     pub fn new<Host>(host: &mut Host) -> Result<Self>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let linked_list = LinkedList::new(&DELAYED_INBOX_PATH, host)?;
         Ok(Self(linked_list))
@@ -213,7 +214,7 @@ impl DelayedInbox {
         level: u32,
     ) -> Result<()>
     where
-        Host: StorageV1 + IsEvmNode,
+        Host: StorageV1 + KeySpaceLoader + IsEvmNode,
     {
         match tx {
             TezosXTransaction::Ethereum(tx) => {
@@ -303,7 +304,7 @@ impl DelayedInbox {
         min_levels: u32,
     ) -> Result<Option<(Hash, DelayedTransaction)>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let to_pop = self.0.first_with_id(host)?.and_then(
             |(
@@ -353,7 +354,7 @@ impl DelayedInbox {
     /// Returns whether the oldest tx in the delayed inbox has timed out.
     pub fn first_has_timed_out<Host>(&mut self, host: &mut Host) -> Result<bool>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let now = read_last_info_per_level_timestamp(host)?;
         let timeout = storage::delayed_inbox_timeout(host)?;
@@ -400,7 +401,7 @@ impl DelayedInbox {
     /// after the call.
     pub fn delete<Host>(&mut self, host: &mut Host, tx_hash: Hash) -> Result<()>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         log!(
             Info,

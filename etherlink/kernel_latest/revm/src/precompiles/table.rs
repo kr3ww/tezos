@@ -12,6 +12,7 @@ use revm::{
 };
 
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::Registry;
 
 use crate::{
@@ -67,7 +68,7 @@ pub(crate) fn table_precompile<'j, CTX, Host, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -137,7 +138,7 @@ where
         }
         Table::TableCalls::find_deposit(Table::find_depositCall { deposit_id }) => {
             let deposit = context
-                .journal()
+                .journal_mut()
                 .find_deposit_in_queue(&deposit_id)
                 .map_err(|e| e.into_with_remainder(gas))?;
             let sol_deposit = Table::SolFaDepositWithProxy {

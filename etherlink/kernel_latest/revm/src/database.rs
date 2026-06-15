@@ -34,9 +34,10 @@ use tezos_crypto_rs::{
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_smart_rollup_host::{runtime::RuntimeError, storage::StorageV1};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::{AliasInfo, Origin, Registry};
 
-pub struct EtherlinkVMDB<'a, Host: StorageV1, R: Registry> {
+pub struct EtherlinkVMDB<'a, Host: StorageV1 + KeySpaceLoader, R: Registry> {
     pub registry: &'a R,
     /// Runtime host
     pub host: &'a mut Host,
@@ -77,7 +78,7 @@ enum AccountState {
 
 impl<'a, Host, R: Registry> EtherlinkVMDB<'a, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     #[instrument(skip_all)]
     pub fn new(
@@ -113,7 +114,7 @@ macro_rules! abort_on_error {
 
 impl<Host, R: Registry> EtherlinkVMDB<'_, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     #[instrument(skip_all)]
     pub fn commit_status(&self) -> bool {
@@ -257,18 +258,18 @@ where
 // as path not found is the only one that will produce a revert result
 impl<Host, R: Registry> DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     fn log_node_message(&mut self, level: Level, message: &str) {
         log!(level, "{message:?}");
     }
 
-    fn global_counter(&self) -> Result<U256, PrecompileStateError> {
+    fn global_counter(&mut self) -> Result<U256, PrecompileStateError> {
         self.system.read_global_counter(self.host)
     }
 
     fn ticket_balance(
-        &self,
+        &mut self,
         ticket_hash: &U256,
         owner: &Address,
     ) -> Result<U256, PrecompileStateError> {
@@ -277,7 +278,7 @@ where
     }
 
     fn deposit_in_queue(
-        &self,
+        &mut self,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, PrecompileStateError> {
         self.system.read_deposit_from_queue(self.host, deposit_id)
@@ -308,7 +309,7 @@ where
 
 impl<Host, R: Registry> Database for EtherlinkVMDB<'_, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     type Error = EvmDbError;
 
@@ -357,7 +358,7 @@ where
 impl<Host, R: Registry> DatabaseCommitPrecompileStateChanges
     for EtherlinkVMDB<'_, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     fn commit(&mut self, etherlink_data: PrecompileStateChanges) {
         self.withdrawals = etherlink_data.withdrawals;
@@ -422,7 +423,7 @@ where
 
 impl<Host, R: Registry> DatabaseCommit for EtherlinkVMDB<'_, Host, R>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     fn commit(&mut self, changes: AddressMap<Account>) {
         for (address, account) in changes {
@@ -463,7 +464,7 @@ where
 /// classification, creating a default record if the account does not
 /// exist yet.
 fn write_alias_origin(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + KeySpaceLoader),
     address: &Address,
     alias_info: AliasInfo,
 ) -> Result<(), EvmDbError> {

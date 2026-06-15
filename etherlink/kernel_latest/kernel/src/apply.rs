@@ -171,7 +171,7 @@ pub fn is_valid_ethereum_transaction_common<Host>(
     limits: &EvmLimits,
 ) -> Result<Validity, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Chain id is correct.
     if transaction.chain_id.is_some()
@@ -588,7 +588,7 @@ pub fn revm_run_transaction<Host>(
     origin: revm_etherlink::TransactionOrigin,
 ) -> Result<ExecutionOutcome, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Disclaimer:
     // The following code is over-complicated because we maintain
@@ -682,7 +682,7 @@ fn apply_ethereum_transaction_common<Host>(
     internal_operations_base: u128,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let effective_gas_price = block_constants.base_fee_per_gas();
     let (caller, gas_limit) = match is_valid_ethereum_transaction_common(
@@ -835,7 +835,7 @@ pub fn pure_xtz_deposit<Host>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionOutcome, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Fees are set to zero, this is an internal call to the XTZ bridge
     // solidity contract.
@@ -976,7 +976,7 @@ pub fn pure_fa_deposit<Host>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ExecutionOutcome, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Fees are set to zero, this is an internal call from the system address to the FA bridge solidity contract.
     // We do not require the system address to pay for the execution cost.
@@ -1045,7 +1045,7 @@ fn apply_fa_deposit<Host>(
     limits: &EvmLimits,
 ) -> Result<ExecutionResult<RuntimeTransactionResult>, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let execution_outcome = pure_fa_deposit(
         host,
@@ -1142,7 +1142,7 @@ pub fn push_withdrawals_to_outbox<Host>(
     withdrawals: Vec<Withdrawal>,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     for message in withdrawals {
         match message {

@@ -11,10 +11,10 @@ use revm::{
 use rlp::{Decodable, Encodable, Rlp};
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader};
 use tezos_smart_rollup_host::{
-    path::{concat, OwnedPath, PathError, RefPath},
+    path::{concat, OwnedPath, Path, PathError, RefPath},
     runtime::RuntimeError,
-    storage::StorageV1,
 };
+use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, Name};
 use tezosx_interfaces::{AliasInfo, Origin};
 
 use evm_types::{FaDepositWithProxy, PrecompileStateError};
@@ -22,14 +22,25 @@ use evm_types::{FaDepositWithProxy, PrecompileStateError};
 use crate::{
     error::EvmDbError,
     helpers::storage::{
-        read_b256_be_default, read_u256_be_default, read_u256_le_default,
-        read_u64_le_default, write_u256_le,
+        ks_read_b256_be_default, ks_read_u256_be_default, ks_read_u256_le_default,
+        ks_read_u64_le_default, ks_write_u256_be, ks_write_u256_le,
     },
     storage::code::CodeStorage,
 };
 
 /// Path where EVM accounts are stored.
 pub const EVM_ACCOUNTS_PATH: RefPath = RefPath::assert_from(b"/evm/eth_accounts");
+
+/// The `/evm/eth_accounts` keyspace [`Name`]: the root every [`StorageAccount`]
+/// and [`CodeStorage`] addresses through the `KeySpace` API. Because a
+/// `KeySpace` resolves `name + key` by plain path concatenation, the relative
+/// keys built below reproduce the exact durable paths under
+/// [`EVM_ACCOUNTS_PATH`], byte-for-byte.
+pub fn evm_eth_accounts_name() -> Name {
+    "/evm/eth_accounts"
+        .parse()
+        .expect("/evm/eth_accounts is a valid keyspace name")
+}
 
 /// Path where the L1 address of our withdrawals ticketer is stored.
 pub const NATIVE_TOKEN_TICKETER_PATH: RefPath =
@@ -112,7 +123,15 @@ pub fn path_from_u256(index: &U256) -> Result<OwnedPath, PathError> {
 }
 
 pub struct StorageAccount {
-    path: OwnedPath,
+    /// The keyspace this account lives in. Normally [`evm_eth_accounts_name`]
+    /// (`/evm/eth_accounts`); the V19/V20 storage migration reuses the codec at
+    /// the pre-V59 `/evm/world_state` root, hence a per-instance name rather
+    /// than a hard-wired constant.
+    name: Name,
+    /// The account's key prefix *relative to* `name` (e.g. `/<addr:x>`). Every
+    /// per-field key is this prefix concatenated with the field suffix, which
+    /// reproduces the legacy absolute durable path once resolved against `name`.
+    prefix: OwnedPath,
 }
 
 /// Origin classification of an account, carried as the fourth field of
@@ -232,9 +251,8 @@ impl AccountInfo {
     //
     // The record can only grow: the fixed fields (balance, nonce, code
     // hash) are constant-size and the origin moves from `Unclassified`
-    // to `Native` or `Alias` exactly once, never shrinking. The writer
-    // ([`StorageAccount::write_info_record`]) relies on this; see its
-    // doc for the escape hatch if the invariant is ever broken.
+    // to `Native` or `Alias` exactly once, never shrinking. `rlp_bytes_checked`
+    // enforces this bound at write time (see `set_info`).
     pub(crate) const MAX_RLP_SIZE: usize = 256;
 
     /// Attach an origin classification to a revm account info, e.g.
@@ -340,123 +358,129 @@ impl From<AccountInfo> for RevmAccountInfo {
 
 impl StorageAccount {
     pub fn from_address(address: &Address) -> Result<Self, PathError> {
-        let path = concat(&EVM_ACCOUNTS_PATH, &account_path(address)?)?;
-        Ok(path.into())
+        Ok(Self {
+            name: evm_eth_accounts_name(),
+            prefix: account_path(address)?,
+        })
     }
 
-    pub fn from_path(path: OwnedPath) -> Self {
-        Self { path }
+    /// Build an account at an explicit keyspace `name` and relative `prefix`.
+    /// Used by the V19/V20 storage migration, which reuses this codec at the
+    /// pre-V59 `/evm/world_state` root.
+    pub fn from_name_and_prefix(name: Name, prefix: OwnedPath) -> Self {
+        Self { name, prefix }
     }
 
-    pub fn info(&self, host: &mut impl StorageV1) -> Result<AccountInfo, EvmDbError> {
-        let path = concat(&self.path, &INFO_PATH)?;
-        match host.store_read(&path, 0, AccountInfo::MAX_RLP_SIZE) {
-            Ok(bytes) => Ok(AccountInfo::decode(&Rlp::new(&bytes))
-                .map_err(|_| RuntimeError::DecodingError)?),
-            Err(RuntimeError::PathNotFound) => {
-                // If we don't have the informations inside of `INFO_PATH` it's either :
-                // - We don't have the account created yet
-                // - The account is stored in the old format (each field in a different key)
-                // In the last case we need to migrate the account to the new format
-                // We are not verifying if the keys where existing before for code readibility,
-                // this code will run only once for an old address so the overhead is minimal.
+    /// Build a relative [`Key`] from a field suffix appended to this account's
+    /// prefix. The keyspace `name` resolves it back to the legacy absolute path.
+    fn key(&self, suffix: &impl Path) -> Result<Key, EvmDbError> {
+        let path = concat(&self.prefix, suffix)?;
+        Ok(Key::from_bytes(path.as_bytes())?)
+    }
 
-                let balance_path = concat(&self.path, &BALANCE_PATH)?;
-                let nonce_path = concat(&self.path, &NONCE_PATH)?;
-                let code_hash_path = concat(&self.path, &CODE_HASH_PATH)?;
-                let code_path = concat(&self.path, &CODE_PATH)?;
+    /// Load this account's keyspace transiently. The handle must be dropped
+    /// before any `Snapshot` boundary or any further load of the same name
+    /// (the transient-handle precondition); every accessor below loads, operates
+    /// and drops within the call.
+    fn load_keyspace<L: KeySpaceLoader>(
+        &self,
+        loader: &mut L,
+    ) -> Result<L::KeySpace, EvmDbError> {
+        Ok(loader.load_or_create(self.name.clone())?)
+    }
 
-                let info = AccountInfo {
-                    balance: read_u256_le_default(
-                        host,
-                        &balance_path,
-                        BALANCE_DEFAULT_VALUE,
-                    )?,
-                    nonce: read_u64_le_default(host, &nonce_path, NONCE_DEFAULT_VALUE)?,
-                    code_hash: read_b256_be_default(host, &code_hash_path, KECCAK_EMPTY)?,
-                    // Split-field accounts predate classification.
-                    origin: AccountOrigin::Unclassified,
-                    code: None,
-                };
+    pub fn info(
+        &self,
+        loader: &mut impl KeySpaceLoader,
+    ) -> Result<AccountInfo, EvmDbError> {
+        let info_key = self.key(&INFO_PATH)?;
 
-                // Historic check, kept bit-for-bit: it compares the
-                // code hash against the zero hash (the old derived
-                // default), not `KECCAK_EMPTY`.
-                if info.balance == BALANCE_DEFAULT_VALUE
-                    && info.nonce == NONCE_DEFAULT_VALUE
-                    && info.code_hash == B256::ZERO
-                {
-                    // Account doesn't exist
-                    return Ok(AccountInfo::default());
-                }
-
-                // Write migration
-                match host.store_read_all(&code_path) {
-                    Ok(bytes) => {
-                        CodeStorage::add(
-                            host,
-                            Bytecode::new_raw_checked(Bytes::from(bytes))
-                                .map_err(|_| RuntimeError::DecodingError)?
-                                .original_byte_slice(),
-                            Some(info.code_hash),
-                        )?;
-                    }
-                    Err(RuntimeError::PathNotFound) => (),
-                    Err(err) => return Err(EvmDbError::Runtime(err)),
-                };
-                self.write_info_record(host, &info.rlp_bytes_checked()?)?;
-
-                // Delete legacy account entries
-                for path in &[balance_path, nonce_path, code_hash_path, code_path] {
-                    match host.store_delete(path) {
-                        Ok(()) | Err(RuntimeError::PathNotFound) => (),
-                        Err(err) => return Err(EvmDbError::Runtime(err)),
-                    };
-                }
-
-                Ok(info)
+        // Fast path: the new combined `/info` format, origin included.
+        {
+            let ks = self.load_keyspace(loader)?;
+            if let Some(bytes) = ks.get(&info_key) {
+                return Ok(AccountInfo::decode(&Rlp::new(&bytes))
+                    .map_err(|_| RuntimeError::DecodingError)?);
             }
-            Err(err) => Err(EvmDbError::Runtime(err)),
         }
+
+        // Slow path: no `/info` key. Either the account does not exist or it is
+        // stored in the old per-field format and must be migrated. We don't
+        // probe each legacy key for readability; this runs once per old address
+        // so the overhead is minimal.
+        let balance_key = self.key(&BALANCE_PATH)?;
+        let nonce_key = self.key(&NONCE_PATH)?;
+        let code_hash_key = self.key(&CODE_HASH_PATH)?;
+        let code_key = self.key(&CODE_PATH)?;
+
+        let (info, legacy_code) = {
+            let ks = self.load_keyspace(loader)?;
+            let info = AccountInfo {
+                balance: ks_read_u256_le_default(
+                    &ks,
+                    &balance_key,
+                    BALANCE_DEFAULT_VALUE,
+                ),
+                nonce: ks_read_u64_le_default(&ks, &nonce_key, NONCE_DEFAULT_VALUE),
+                code_hash: ks_read_b256_be_default(&ks, &code_hash_key, KECCAK_EMPTY),
+                // Split-field accounts predate classification.
+                origin: AccountOrigin::Unclassified,
+                code: None,
+            };
+
+            // Historic check, kept bit-for-bit: it compares the code hash
+            // against the zero hash (the old derived default), not
+            // `KECCAK_EMPTY`.
+            if info.balance == BALANCE_DEFAULT_VALUE
+                && info.nonce == NONCE_DEFAULT_VALUE
+                && info.code_hash == B256::ZERO
+            {
+                // Account doesn't exist
+                return Ok(AccountInfo::default());
+            }
+
+            (info, ks.get(&code_key))
+        };
+
+        // Write migration. `CodeStorage::add` loads `/evm/eth_accounts` itself,
+        // so the account keyspace handle above must already be dropped (the
+        // guard forbids concurrent double-loads of the same name).
+        if let Some(bytes) = legacy_code {
+            CodeStorage::add(
+                loader,
+                Bytecode::new_raw_checked(Bytes::from(bytes))
+                    .map_err(|_| RuntimeError::DecodingError)?
+                    .original_byte_slice(),
+                Some(info.code_hash),
+            )?;
+        }
+
+        {
+            let mut ks = self.load_keyspace(loader)?;
+            ks.set(&info_key, info.rlp_bytes_checked()?)?;
+            // Delete legacy account entries.
+            ks.delete(&balance_key);
+            ks.delete(&nonce_key);
+            ks.delete(&code_hash_key);
+            ks.delete(&code_key);
+        }
+
+        Ok(info)
     }
 
     pub fn info_without_migration(
         &self,
-        host: &impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
     ) -> Result<Option<AccountInfo>, EvmDbError> {
-        let path = concat(&self.path, &INFO_PATH)?;
-        match host.store_read(&path, 0, AccountInfo::MAX_RLP_SIZE) {
-            Ok(bytes) => Ok(Some(
+        let info_key = self.key(&INFO_PATH)?;
+        let ks = self.load_keyspace(loader)?;
+        match ks.get(&info_key) {
+            Some(bytes) => Ok(Some(
                 AccountInfo::decode(&Rlp::new(&bytes))
                     .map_err(|_| RuntimeError::DecodingError)?,
             )),
-            Err(RuntimeError::PathNotFound) => Ok(None),
-            Err(err) => Err(EvmDbError::Runtime(err)),
+            None => Ok(None),
         }
-    }
-
-    /// Persist an already-encoded info record at this account's
-    /// `/info`.
-    ///
-    /// Uses `store_write` at offset 0 rather than `store_write_all`,
-    /// relying on the invariant documented on [`AccountInfo::MAX_RLP_SIZE`]
-    /// that the record only ever grows: a write at offset 0 then always
-    /// fully covers the previous content, so no stale trailing bytes can
-    /// remain.
-    ///
-    /// If that invariant is ever broken — a field becomes variable-size
-    /// and can shrink, or a classification can be downgraded — switch
-    /// this back to `store_write_all`; otherwise a shorter rewrite would
-    /// leave trailing bytes from the previous record and corrupt the
-    /// next decode.
-    fn write_info_record(
-        &self,
-        host: &mut impl StorageV1,
-        value: &[u8],
-    ) -> Result<(), EvmDbError> {
-        let path = concat(&self.path, &INFO_PATH)?;
-        host.store_write(&path, value, 0)?;
-        Ok(())
     }
 
     /// Write the account info record, origin included. Read-modify-write
@@ -464,188 +488,219 @@ impl StorageAccount {
     /// origin travels inside the info they read.
     pub fn set_info(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         mut new_infos: AccountInfo,
     ) -> Result<(), EvmDbError> {
+        let info_key = self.key(&INFO_PATH)?;
+        // `CodeStorage::add` loads `/evm/eth_accounts`, so add the code first
+        // (load + drop) before loading the keyspace for the info write below.
         if let Some(code) = new_infos.code.take() {
             CodeStorage::add(
-                host,
+                loader,
                 code.original_byte_slice(),
                 Some(new_infos.code_hash),
             )?;
         }
         let value = new_infos.rlp_bytes_checked()?;
-        self.write_info_record(host, &value)
+        let mut ks = self.load_keyspace(loader)?;
+        ks.set(&info_key, value)?;
+        Ok(())
     }
 
     /// Same as [`Self::set_info`] but ignores the in-memory bytecode
     /// instead of persisting it to the code storage.
     pub fn set_info_without_code(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         new_infos: AccountInfo,
     ) -> Result<(), EvmDbError> {
+        let info_key = self.key(&INFO_PATH)?;
         let value = new_infos.rlp_bytes_checked()?;
-        self.write_info_record(host, &value)
+        let mut ks = self.load_keyspace(loader)?;
+        ks.set(&info_key, value)?;
+        Ok(())
     }
 
-    pub fn delete_info(&mut self, host: &mut impl StorageV1) -> Result<(), EvmDbError> {
-        let path = concat(&self.path, &INFO_PATH)?;
-        match host.store_delete(&path) {
-            Ok(()) | Err(RuntimeError::PathNotFound) => (),
-            Err(err) => return Err(EvmDbError::Runtime(err)),
-        };
+    pub fn delete_info(
+        &mut self,
+        loader: &mut impl KeySpaceLoader,
+    ) -> Result<(), EvmDbError> {
+        let info_key = self.key(&INFO_PATH)?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks.delete(&info_key);
         Ok(())
     }
 
     // In the future we might want to optimize reading to not use `info`.
     pub fn add_balance(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         amount: U256,
     ) -> Result<(), EvmDbError> {
-        let mut info = self.info(host)?;
+        let mut info = self.info(loader)?;
         let current = info.balance;
         info.balance = current
             .checked_add(amount)
             .ok_or(EvmDbError::BalanceOverflow { current, amount })?;
-        self.set_info(host, info)
+        self.set_info(loader, info)
     }
 
     // In the future we might want to optimize reading to not use `info`.
     pub fn sub_balance(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         amount: U256,
     ) -> Result<(), EvmDbError> {
-        let mut info = self.info(host)?;
+        let mut info = self.info(loader)?;
         let current = info.balance;
         info.balance = current
             .checked_sub(amount)
             .ok_or(EvmDbError::BalanceUnderflow { current, amount })?;
-        self.set_info(host, info)
+        self.set_info(loader, info)
     }
 
-    pub fn storage_path(&self, index: &U256) -> Result<OwnedPath, PathError> {
-        let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+    /// The storage-slot key relative to this account's keyspace.
+    pub fn storage_key(&self, index: &U256) -> Result<Key, EvmDbError> {
+        let storage_path = concat(&self.prefix, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_u256(index)?;
-        concat(&storage_path, &index_path)
+        let path = concat(&storage_path, &index_path)?;
+        Ok(Key::from_bytes(path.as_bytes())?)
     }
 
     pub fn get_storage(
         &self,
-        host: &impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         index: &U256,
     ) -> Result<U256, EvmDbError> {
-        let path = self.storage_path(index)?;
-        Ok(read_u256_be_default(host, &path, STORAGE_DEFAULT_VALUE)?)
+        let storage_key = self.storage_key(index)?;
+        let ks = self.load_keyspace(loader)?;
+        Ok(ks_read_u256_be_default(
+            &ks,
+            &storage_key,
+            STORAGE_DEFAULT_VALUE,
+        ))
     }
 
     pub fn set_storage(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         index: &U256,
         value: &U256,
     ) -> Result<(), EvmDbError> {
-        let path = self.storage_path(index)?;
-        let value_bytes = value.to_be_bytes::<{ U256::BYTES }>();
-
-        Ok(host.store_write(&path, &value_bytes, 0)?)
+        let storage_key = self.storage_key(index)?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks_write_u256_be(&mut ks, &storage_key, *value)
     }
 
     pub(crate) fn read_global_counter(
         &self,
-        host: &impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
     ) -> Result<U256, PrecompileStateError> {
-        let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
-        Ok(read_u256_le_default(host, &path, U256::ZERO)?)
+        let path = concat(&self.prefix, &GLOBAL_COUNTER_PATH)?;
+        let counter_key = Key::from_bytes(path.as_bytes())?;
+        let ks = loader.load_or_create(self.name.clone())?;
+        Ok(ks_read_u256_le_default(&ks, &counter_key, U256::ZERO))
     }
 
     pub(crate) fn write_global_counter(
         &self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         value: U256,
     ) -> Result<(), EvmDbError> {
-        let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
-        Ok(write_u256_le(host, &path, value)?)
+        let path = concat(&self.prefix, &GLOBAL_COUNTER_PATH)?;
+        let counter_key = Key::from_bytes(path.as_bytes())?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks_write_u256_le(&mut ks, &counter_key, value)
     }
 
-    fn ticket_path(
-        &self,
-        ticket_hash: &U256,
-        owner: &Address,
-    ) -> Result<OwnedPath, PathError> {
-        concat(
-            &self.path,
+    fn ticket_key(&self, ticket_hash: &U256, owner: &Address) -> Result<Key, EvmDbError> {
+        let path = concat(
+            &self.prefix,
             &concat(
                 &TICKET_STORAGE_PATH,
                 &concat(&path_from_u256(ticket_hash)?, &account_path(owner)?)?,
             )?,
-        )
+        )?;
+        Ok(Key::from_bytes(path.as_bytes())?)
     }
 
     pub fn read_ticket_balance(
         &self,
-        host: &impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         ticket_hash: &U256,
         owner: &Address,
     ) -> Result<U256, PrecompileStateError> {
-        let path = self.ticket_path(ticket_hash, owner)?;
-        Ok(read_u256_le_default(host, &path, U256::ZERO)?)
+        // Inlined rather than via `ticket_key` because this returns
+        // `PrecompileStateError`, into which `PathError`/`KeyError` convert
+        // directly (whereas `ticket_key` yields `EvmDbError`).
+        let path = concat(
+            &self.prefix,
+            &concat(
+                &TICKET_STORAGE_PATH,
+                &concat(&path_from_u256(ticket_hash)?, &account_path(owner)?)?,
+            )?,
+        )?;
+        let ticket_key = Key::from_bytes(path.as_bytes())?;
+        let ks = loader.load_or_create(self.name.clone())?;
+        Ok(ks_read_u256_le_default(&ks, &ticket_key, U256::ZERO))
     }
 
     pub fn write_ticket_balance(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         ticket_hash: &U256,
         owner: &Address,
         amount: U256,
     ) -> Result<(), EvmDbError> {
-        let path = self.ticket_path(ticket_hash, owner)?;
-        write_u256_le(host, &path, amount)?;
-        Ok(())
+        let ticket_key = self.ticket_key(ticket_hash, owner)?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks_write_u256_le(&mut ks, &ticket_key, amount)
     }
 
-    fn deposit_path(&self, withdrawal_id: &U256) -> Result<OwnedPath, PathError> {
-        concat(
-            &concat(&self.path, &DEPOSIT_QUEUE_TABLE)?,
+    fn deposit_key(&self, withdrawal_id: &U256) -> Result<Key, EvmDbError> {
+        let path = concat(
+            &concat(&self.prefix, &DEPOSIT_QUEUE_TABLE)?,
             &RefPath::assert_from(format!("/{withdrawal_id}").as_bytes()),
-        )
+        )?;
+        Ok(Key::from_bytes(path.as_bytes())?)
     }
 
     pub(crate) fn write_deposit(
         &mut self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         deposit_id: &U256,
         deposit: &FaDepositWithProxy,
     ) -> Result<(), EvmDbError> {
-        let deposit_path = self.deposit_path(deposit_id)?;
-        Ok(host.store_write_all(&deposit_path, &deposit.rlp_bytes())?)
+        let deposit_key = self.deposit_key(deposit_id)?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks.set(&deposit_key, deposit.rlp_bytes())?;
+        Ok(())
     }
 
     pub(crate) fn read_deposit_from_queue(
         &self,
-        host: &impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, PrecompileStateError> {
-        let deposit_path = self.deposit_path(deposit_id)?;
-        let bytes = host.store_read_all(&deposit_path)?;
+        let path = concat(
+            &concat(&self.prefix, &DEPOSIT_QUEUE_TABLE)?,
+            &RefPath::assert_from(format!("/{deposit_id}").as_bytes()),
+        )?;
+        let deposit_key = Key::from_bytes(path.as_bytes())?;
+        let ks = loader.load_or_create(self.name.clone())?;
+        let bytes = ks.get(&deposit_key).ok_or(RuntimeError::PathNotFound)?;
         Ok(FaDepositWithProxy::from_raw(bytes)?)
     }
 
     pub(crate) fn remove_deposit_from_queue(
         &self,
-        host: &mut impl StorageV1,
+        loader: &mut impl KeySpaceLoader,
         deposit_id: &U256,
     ) -> Result<(), EvmDbError> {
-        let deposit_path = self.deposit_path(deposit_id)?;
-        Ok(host.store_delete(&deposit_path)?)
-    }
-}
-
-impl From<OwnedPath> for StorageAccount {
-    fn from(path: OwnedPath) -> Self {
-        Self { path }
+        let deposit_key = self.deposit_key(deposit_id)?;
+        let mut ks = self.load_keyspace(loader)?;
+        ks.delete(&deposit_key);
+        Ok(())
     }
 }
 
@@ -665,14 +720,14 @@ mod test {
         state::Bytecode,
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
     fn bytecode_from_static(bytes: &'static [u8]) -> Result<Bytecode, EvmDbError> {
         Ok(Bytecode::new_legacy(Bytes::from_static(bytes)))
     }
 
     fn check_account_code_info_fetching(
-        host: &mut impl StorageV1,
+        host: &mut impl KeySpaceLoader,
         code_voucher: Bytecode,
         code_hash_voucher: FixedBytes<32>,
     ) {
@@ -852,7 +907,7 @@ mod test {
     // The origin survives a storage round-trip through the account
     // record, including the alias payload. Each origin is written to a
     // fresh account: the writer relies on the record-only-grows
-    // invariant (see [`StorageAccount::write_info_record`]), so a single
+    // invariant (see `set_info` / `rlp_bytes_checked`), so a single
     // account must never be rewritten with a *shorter* origin field
     // (e.g. `Alias` -> `Unclassified`), which never happens in
     // production either.
@@ -879,7 +934,7 @@ mod test {
         {
             let addr = Address::from_slice(&[i as u8 + 1; 20]);
             let mut account = StorageAccount::from_address(&addr).unwrap();
-            assert!(account.info_without_migration(&host).unwrap().is_none());
+            assert!(account.info_without_migration(&mut host).unwrap().is_none());
 
             account
                 .set_info_without_code(
@@ -897,7 +952,7 @@ mod test {
 
     // In-place upgrades follow the production transitions, which only
     // ever grow the origin field (`Unclassified` -> `Native` ->
-    // `Alias`); the record-only-grows invariant `write_info_record`
+    // `Alias`); the record-only-grows invariant `rlp_bytes_checked`
     // relies on holds across them.
     #[test]
     fn origin_in_place_upgrade_roundtrips() {

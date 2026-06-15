@@ -6,6 +6,7 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::{path::RefPath, runtime::RuntimeError, KERNEL_BOOT_PATH};
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use crate::upgrade::KERNEL_ROOT_HASH;
 
@@ -17,7 +18,7 @@ const BACKUP_KERNEL_ROOT_HASH: RefPath =
 
 pub fn backup_current_kernel<Host>(host: &mut Host) -> Result<(), RuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Fallback preparation detected
     // Storing the current kernel boot path under a temporary path in
@@ -50,7 +51,7 @@ where
 
 pub fn fallback_backup_kernel<Host>(host: &mut Host) -> Result<(), RuntimeError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Error,

@@ -37,6 +37,7 @@ use crate::{
     },
 };
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_journal::OriginalSource;
 
 sol! {
@@ -330,8 +331,8 @@ fn charge_delegated_storage_cost(
 /// of the return tuple.  Does **not** handle the non-payable check, the
 /// DELEGATECALL/CALLCODE guard, or the initial `ORIGIN_OF_BASE_COST`
 /// charge — those stay in the outer dispatch arm.
-fn dispatch_origin_of<Host: StorageV1, R: Registry>(
-    host: &Host,
+fn dispatch_origin_of<Host: StorageV1 + KeySpaceLoader, R: Registry>(
+    host: &mut Host,
     registry: &R,
     addr_str: String,
     source_runtime: RuntimeId,
@@ -394,8 +395,8 @@ fn dispatch_origin_of<Host: StorageV1, R: Registry>(
 /// back-stop internally), derivation via `compute_alias`, destination check, and
 /// ABI-encoding.  Does **not** handle the non-payable check, DELEGATECALL/CALLCODE
 /// guard, or the initial `RESOLVE_ADDRESS_BASE_COST` charge.
-fn dispatch_resolve_address<Host: StorageV1, R: Registry>(
-    host: &Host,
+fn dispatch_resolve_address<Host: StorageV1 + KeySpaceLoader, R: Registry>(
+    host: &mut Host,
     registry: &R,
     addr_str: String,
     source_runtime: RuntimeId,
@@ -526,7 +527,7 @@ fn burn_gateway_residual<'j, CTX, Host, R>(
     gas: &mut Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -574,7 +575,7 @@ fn emit_crac_sent<'j, CTX, Host, R>(
     target_address: String,
     amount: U256,
 ) where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -607,12 +608,12 @@ fn emit_crac_sent<'j, CTX, Host, R>(
 ///   resolved from `source_addr` once, here — the only durable read, and
 ///   it lands solely on the genuinely cross-runtime path.
 fn build_original_source<'j, CTX, Host, R>(
-    context: &CTX,
+    context: &mut CTX,
     source_addr: Address,
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -620,7 +621,7 @@ where
     let original_address = if runtime == RuntimeId::Ethereum {
         source_addr.to_string().to_lowercase()
     } else {
-        context.journal().tezosx_resolve_source_alias_readonly(
+        context.journal_mut().tezosx_resolve_source_alias_readonly(
             source_addr,
             runtime,
             remaining_evm_gas,
@@ -671,11 +672,11 @@ fn original_source_evm_address<R: Registry>(
 /// `X-Tezos-Source` while `ORIGIN` reported the real transitive source.
 /// `X-Tezos-Sender` stays on the immediate caller.
 fn capture_original_source<'j, CTX, Host, R>(
-    context: &CTX,
+    context: &mut CTX,
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -698,7 +699,7 @@ fn resolve_original_source<'j, CTX, Host, R>(
     remaining_evm_gas: u64,
 ) -> Result<OriginalSource, CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -726,7 +727,7 @@ fn resolve_aliases<'j, CTX, Host, R>(
     source: Address,
 ) -> Result<(String, String), CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -837,7 +838,7 @@ fn inject_tezos_headers_from_context<'j, CTX, Host, R>(
     gas: Gas,
 ) -> Result<(), CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -866,7 +867,7 @@ pub(crate) fn runtime_gateway_precompile<'j, CTX, Host, R>(
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    Host: StorageV1 + 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
@@ -1036,11 +1037,12 @@ where
             // call never writes. Persisting a journal field is not an EVM
             // state change, so it is STATICCALL-safe.
             let source = resolve_original_source(context, gas.remaining())?;
-            let sender_alias = context.journal().tezosx_resolve_source_alias_readonly(
-                inputs.caller,
-                RuntimeId::Tezos,
-                gas.remaining(),
-            )?;
+            let sender_alias =
+                context.journal_mut().tezosx_resolve_source_alias_readonly(
+                    inputs.caller,
+                    RuntimeId::Tezos,
+                    gas.remaining(),
+                )?;
             // Translate the captured originator's native address into its
             // Tezos representation on demand — identity when the originator
             // is Tezos-native, a pure `compute_alias` derivation otherwise.
@@ -1156,7 +1158,7 @@ where
                     )
                 })?;
                 (
-                    context.journal().tezosx_resolve_source_alias_readonly(
+                    context.journal_mut().tezosx_resolve_source_alias_readonly(
                         inputs.caller,
                         target_runtime,
                         gas.remaining(),
@@ -1286,9 +1288,10 @@ where
             } else {
                 None
             };
+            let db = context.db_mut();
             let output = dispatch_origin_of(
-                context.db().host,
-                context.db().registry,
+                db.host,
+                db.registry,
                 call.addr,
                 source_runtime,
                 staged_source,
@@ -1344,9 +1347,10 @@ where
             } else {
                 None
             };
+            let db = context.db_mut();
             let output = dispatch_resolve_address(
-                context.db().host,
-                context.db().registry,
+                db.host,
+                db.registry,
                 call.addr,
                 source_runtime,
                 target_runtime,
@@ -1511,11 +1515,11 @@ mod tests {
     /// → (true, Recorded, addr).
     #[test]
     fn resolve_address_same_runtime_short_circuit() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let addr = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             addr.clone(),
             RuntimeId::Ethereum,
@@ -1532,10 +1536,10 @@ mod tests {
     /// → (false, 0, "").
     #[test]
     fn resolve_address_same_runtime_malformed_addr() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             "not-a-tz1".to_string(),
             RuntimeId::Tezos,
@@ -1551,7 +1555,7 @@ mod tests {
     /// Alias{target, native}: direct lookup → (true, Recorded, native).
     #[test]
     fn resolve_address_alias_direct_lookup() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let native_addr = "KT1_NATIVE".to_string();
         let alias_info = AliasInfo {
             runtime: RuntimeId::Tezos,
@@ -1561,7 +1565,7 @@ mod tests {
             StubRegistry::with_classification(Classification::Alias(alias_info));
 
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             RuntimeId::Ethereum,
@@ -1584,7 +1588,7 @@ mod tests {
     /// target_runtime (Tezos), which would fail if source_runtime were passed.
     #[test]
     fn resolve_address_native_to_derived_recorded() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let source_addr = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let derived_alias = "KT1_DERIVED";
 
@@ -1602,7 +1606,7 @@ mod tests {
         );
 
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             source_addr.to_string(),
             RuntimeId::Ethereum,
@@ -1618,7 +1622,7 @@ mod tests {
     /// Native source → derivation → destination has NO inverse → DERIVED.
     #[test]
     fn resolve_address_native_to_derived_not_recorded() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let source_addr = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let derived_alias = "KT1_DERIVED";
 
@@ -1630,7 +1634,7 @@ mod tests {
         );
 
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             source_addr.to_string(),
             RuntimeId::Ethereum,
@@ -1650,7 +1654,7 @@ mod tests {
     /// takes the derivation path for a Native classification.
     #[test]
     fn resolve_address_evm_native_uses_derivation_path() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let addr_str = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let registry = StubRegistry::with_alias_and_expected_runtime(
             Classification::Native,
@@ -1659,7 +1663,7 @@ mod tests {
             RuntimeId::Tezos,
         );
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             addr_str.to_string(),
             RuntimeId::Ethereum,
@@ -1674,10 +1678,10 @@ mod tests {
     /// EVM Unknown → (false, 0, "").
     #[test]
     fn resolve_address_evm_unknown() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let output = dispatch_resolve_address(
-            &host,
+            &mut host,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             RuntimeId::Ethereum,
@@ -1694,10 +1698,10 @@ mod tests {
     /// originOf: Unknown → (0, 0, "").
     #[test]
     fn dispatch_origin_of_unknown() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let output = dispatch_origin_of(
-            &host,
+            &mut host,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx".to_string(),
             RuntimeId::Tezos,
@@ -1711,11 +1715,11 @@ mod tests {
     /// originOf: Native → (1, source_runtime, addr).
     #[test]
     fn dispatch_origin_of_native() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Native);
         let addr = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx".to_string();
         let output = dispatch_origin_of(
-            &host,
+            &mut host,
             &registry,
             addr,
             RuntimeId::Tezos,
@@ -1730,7 +1734,7 @@ mod tests {
     /// originOf: Alias → (2, home_runtime, native_addr).
     #[test]
     fn dispatch_origin_of_alias() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let alias_info = AliasInfo {
             runtime: RuntimeId::Tezos,
             native_address: b"KT1_X".to_vec(),
@@ -1738,7 +1742,7 @@ mod tests {
         let registry =
             StubRegistry::with_classification(Classification::Alias(alias_info));
         let output = dispatch_origin_of(
-            &host,
+            &mut host,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             RuntimeId::Ethereum,
@@ -1755,7 +1759,7 @@ mod tests {
         // Durable storage would classify this address as Unknown; a
         // staged overlay entry must take precedence, skip the durable
         // read, and charge the lookup cost.
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = StubRegistry::with_classification(Classification::Unknown);
         let staged = Origin::Alias(AliasInfo {
             runtime: RuntimeId::Tezos,
@@ -1763,7 +1767,7 @@ mod tests {
         });
         let mut gas = Gas::new(GAS_LIMIT);
         let output = dispatch_origin_of(
-            &host,
+            &mut host,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
             RuntimeId::Ethereum,

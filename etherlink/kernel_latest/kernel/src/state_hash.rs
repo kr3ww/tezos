@@ -44,13 +44,14 @@
 //! so that, at a given level, both runtimes' state hashes diverge
 //! together.
 
-use revm_etherlink::storage::world_state_handler::EVM_ACCOUNTS_PATH;
+use revm_etherlink::storage::world_state_handler::evm_eth_accounts_name;
 use sha3::{Digest, Keccak256};
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_smart_rollup_core::STORE_HASH_SIZE;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 use tezos_tezlink::block::AppliedOperation;
 
 use crate::chains::TEZOS_ACCOUNTS_ROOT;
@@ -98,25 +99,33 @@ pub fn blueprint_hash(
     hasher.finalize().into()
 }
 
-fn runtime_state_hash<Host: StorageV1>(
-    host: &mut Host,
-    accounts_path: &impl Path,
-    blueprint_hash: &[u8; 32],
-) -> Vec<u8> {
-    let accounts = safe_store_get_hash(host, accounts_path);
+/// Combine an accounts-subtree hash with the shared `blueprint_hash`.
+fn combine_state_hash(accounts: &[u8], blueprint_hash: &[u8; 32]) -> Vec<u8> {
     let mut hasher = Keccak256::new();
-    hasher.update(&accounts);
+    hasher.update(accounts);
     hasher.update(blueprint_hash);
     hasher.finalize().to_vec()
 }
 
 /// Compute `keccak256(h(/evm/eth_accounts) || blueprint_hash)`
 /// and return it as a byte vector suitable for `EthBlock::state_root`.
-pub fn evm_state_hash<Host: StorageV1>(
+///
+/// The `/evm/eth_accounts` subtree hash is taken through the `KeySpace` API
+/// (`KeySpace::hash()`), consistent with the rest of the eth_accounts accessor
+/// migration. For a present root this is byte-identical to the previous
+/// `store_get_hash(/evm/eth_accounts)`: both resolve to `store_get_hash` on the
+/// same live tree at the same path.
+pub fn evm_state_hash<Host: StorageV1 + KeySpaceLoader>(
     host: &mut Host,
     blueprint_hash: &[u8; 32],
 ) -> Vec<u8> {
-    runtime_state_hash(host, &EVM_ACCOUNTS_PATH, blueprint_hash)
+    let accounts = {
+        let ks = host
+            .load_or_create(evm_eth_accounts_name())
+            .expect("/evm/eth_accounts is a fixed, non-overlapping keyspace name");
+        ks.hash()
+    };
+    combine_state_hash(&accounts, blueprint_hash)
 }
 
 /// Compute `keccak256(h(/tez/tez_accounts) || blueprint_hash)` and return
@@ -125,13 +134,15 @@ pub fn tez_accounts_state_hash<Host: StorageV1>(
     host: &mut Host,
     blueprint_hash: &[u8; 32],
 ) -> Vec<u8> {
-    runtime_state_hash(host, &TEZOS_ACCOUNTS_ROOT, blueprint_hash)
+    let accounts = safe_store_get_hash(host, &TEZOS_ACCOUNTS_ROOT);
+    combine_state_hash(&accounts, blueprint_hash)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tezos_smart_rollup_mock::MockHost;
+    use revm_etherlink::storage::world_state_handler::EVM_ACCOUNTS_PATH;
+    use tezos_evm_runtime::runtime::MockKernelHost;
 
     fn fixture_inputs() -> (
         [TransactionHash; 2],
@@ -191,7 +202,9 @@ mod tests {
     #[test]
     fn evm_and_tez_accounts_state_hashes_are_independent() {
         let (valid, delayed, michelson, ts) = fixture_inputs();
-        let mut host = MockHost::default();
+        // `evm_state_hash` reaches `/evm/eth_accounts` through the KeySpace
+        // API, so the test host must implement `KeySpaceLoader`.
+        let mut host = MockKernelHost::default();
 
         // Write something distinct under each accounts path so the
         // subtree hashes differ. An empty subtree maps to the same

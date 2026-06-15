@@ -202,7 +202,10 @@ fn read_all_fixtures<P: AsRef<Path>>(fixtures_dir: P, report: &mut Report) -> Fi
     fixtures
 }
 
-fn fill_state(host: &mut impl StorageV1, state: HashMap<Address, Account>) {
+fn fill_state(
+    host: &mut (impl StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader),
+    state: HashMap<Address, Account>,
+) {
     for (address, info) in state {
         let mut storage_account = StorageAccount::from_address(&address).unwrap();
         for (index, value) in &info.storage {
@@ -221,7 +224,7 @@ fn fill_state(host: &mut impl StorageV1, state: HashMap<Address, Account>) {
 }
 
 fn check_result(
-    host: &mut impl StorageV1,
+    host: &mut (impl StorageV1 + tezos_smart_rollup_keyspace::KeySpaceLoader),
     state: HashMap<Address, Account>,
     output_file: &mut Option<File>,
     total_gas_refunded: U256,

@@ -87,7 +87,7 @@ pub fn store_kernel_upgrade<Host>(
     kernel_upgrade: &KernelUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     log!(
         Info,
@@ -120,7 +120,7 @@ pub fn upgrade<Host>(
     root_hash: [u8; PREIMAGE_HASH_SIZE],
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal + WasmHost,
+    Host: StorageV1 + KeySpaceLoader + HostReveal + WasmHost,
 {
     log!(Info, "Kernel upgrade initialisation.");
 
@@ -216,7 +216,7 @@ pub fn store_sequencer_upgrade<Host>(
     sequencer_upgrade: SequencerUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     log!(
         Info,

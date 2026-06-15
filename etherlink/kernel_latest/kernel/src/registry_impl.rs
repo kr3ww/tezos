@@ -21,6 +21,7 @@ impl RegistryImpl {
 use primitive_types::U256;
 use tezos_crypto_rs::hash::ChainId;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_ethereum_runtime::EthereumRuntime;
 use tezosx_interfaces::{Registry, RuntimeInterface};
 use tezosx_journal::TezosXJournal;
@@ -41,7 +42,7 @@ impl Registry for RegistryImpl {
         tezosx_interfaces::TezosXRuntimeError,
     >
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match target_runtime {
             tezosx_interfaces::RuntimeId::Tezos => self.tezos.ensure_alias(
@@ -96,7 +97,7 @@ impl Registry for RegistryImpl {
 
     fn read_origin<Host>(
         &self,
-        host: &Host,
+        host: &mut Host,
         addr_runtime: tezosx_interfaces::RuntimeId,
         addr: &str,
         budget: u64,
@@ -105,7 +106,7 @@ impl Registry for RegistryImpl {
         tezosx_interfaces::TezosXRuntimeError,
     >
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         match addr_runtime {
             tezosx_interfaces::RuntimeId::Tezos => {
@@ -124,7 +125,7 @@ impl Registry for RegistryImpl {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         journal.record_request(&request);
         let response = match request.uri().host() {
@@ -219,7 +220,7 @@ mod tests {
 
         let budget = 100_000;
         let (class, consumed) = registry
-            .read_origin(&host, RuntimeId::Ethereum, &addr_str, budget)
+            .read_origin(&mut host, RuntimeId::Ethereum, &addr_str, budget)
             .unwrap();
         assert_eq!(class, Classification::Native);
         assert_eq!(consumed, ALIAS_LOOKUP_COST); // recorded origin → no back-stop charge
@@ -227,14 +228,14 @@ mod tests {
 
     #[test]
     fn read_origin_dispatches_to_tezos_runtime() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = RegistryImpl::default();
 
         // An implicit tz1 is Native by construction — no seeding needed.
         let budget = 1_000_000;
         let (class, consumed) = registry
             .read_origin(
-                &host,
+                &mut host,
                 RuntimeId::Tezos,
                 "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
                 budget,
@@ -270,7 +271,7 @@ mod tests {
 
         let budget = 100_000;
         let (class, consumed) = registry
-            .read_origin(&host, RuntimeId::Ethereum, &addr_str, budget)
+            .read_origin(&mut host, RuntimeId::Ethereum, &addr_str, budget)
             .unwrap();
         assert_eq!(class, Classification::Native);
         assert_eq!(consumed, ALIAS_LOOKUP_COST);
@@ -278,7 +279,7 @@ mod tests {
 
     #[test]
     fn read_origin_tezos_implicit_address_native_no_backstop_charge() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
         let registry = RegistryImpl::default();
 
         let budget = 1_000_000;
@@ -289,7 +290,7 @@ mod tests {
         // only the flat lookup milligas is charged.
         let (class, consumed) = registry
             .read_origin(
-                &host,
+                &mut host,
                 RuntimeId::Tezos,
                 "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
                 budget,

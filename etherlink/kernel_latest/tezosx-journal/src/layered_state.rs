@@ -43,7 +43,7 @@ impl LayeredState {
 
     pub fn get_and_increment_global_counter<DB: DatabasePrecompileStateChanges>(
         &mut self,
-        db: &DB,
+        db: &mut DB,
     ) -> Result<U256, LayeredStateError> {
         let returned = self
             .etherlink_data
@@ -63,7 +63,7 @@ impl LayeredState {
         ticket_hash: &U256,
         owner: &Address,
         amount: U256,
-        db: &DB,
+        db: &mut DB,
     ) -> Result<(), LayeredStateError> {
         let key = (*owner, *ticket_hash);
         let ticket_balance = match self.etherlink_data.ticket_balances.get(&key) {
@@ -91,7 +91,7 @@ impl LayeredState {
         ticket_hash: &U256,
         owner: &Address,
         amount: U256,
-        db: &DB,
+        db: &mut DB,
     ) -> Result<(), LayeredStateError> {
         let key = (*owner, *ticket_hash);
         let ticket_balance = match self.etherlink_data.ticket_balances.get(&key) {
@@ -117,7 +117,7 @@ impl LayeredState {
     pub fn remove_deposit(
         &mut self,
         deposit_id: &U256,
-        db: &impl DatabasePrecompileStateChanges,
+        db: &mut impl DatabasePrecompileStateChanges,
     ) -> Result<(), LayeredStateError> {
         if self.etherlink_data.removed_deposits.contains(deposit_id) {
             return Err(LayeredStateError::DepositAlreadyRemoved);
@@ -258,12 +258,12 @@ mod tests {
     impl DatabasePrecompileStateChanges for DummyDB {
         fn log_node_message(&mut self, _: tezos_evm_logging::Level, _: &str) {}
 
-        fn global_counter(&self) -> Result<U256, PrecompileStateError> {
+        fn global_counter(&mut self) -> Result<U256, PrecompileStateError> {
             Ok(U256::ZERO)
         }
 
         fn ticket_balance(
-            &self,
+            &mut self,
             _ticket_hash: &U256,
             _owner: &Address,
         ) -> Result<U256, PrecompileStateError> {
@@ -271,7 +271,7 @@ mod tests {
         }
 
         fn deposit_in_queue(
-            &self,
+            &mut self,
             _deposit_id: &U256,
         ) -> Result<FaDepositWithProxy, PrecompileStateError> {
             Ok(FaDepositWithProxy::default())
@@ -299,17 +299,17 @@ mod tests {
     #[test]
     fn test_layered_state() {
         let mut layered_state = LayeredState::new();
-        let dummy_db = DummyDB;
+        let mut dummy_db = DummyDB;
         let ticket_hash = U256::from(1);
         let owner = Address::ZERO;
         let amount = U256::from(3);
         layered_state.checkpoint();
         layered_state
-            .ticket_balance_add(&ticket_hash, &owner, amount, &dummy_db)
+            .ticket_balance_add(&ticket_hash, &owner, amount, &mut dummy_db)
             .unwrap();
         layered_state.checkpoint();
         layered_state
-            .ticket_balance_add(&ticket_hash, &owner, U256::from(5), &dummy_db)
+            .ticket_balance_add(&ticket_hash, &owner, U256::from(5), &mut dummy_db)
             .unwrap();
         layered_state.checkpoint_revert();
         let etherlink_data = layered_state.finalize();

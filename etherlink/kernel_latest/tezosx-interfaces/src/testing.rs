@@ -11,6 +11,7 @@
 
 use std::cell::{Cell, RefCell};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_journal::TezosXJournal;
 
 use crate::{
@@ -35,7 +36,7 @@ impl Registry for UnimplementedRegistry {
         _gas_remaining: u64,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         unimplemented!("UnimplementedRegistry::ensure_alias")
     }
@@ -57,13 +58,13 @@ impl Registry for UnimplementedRegistry {
 
     fn read_origin<Host>(
         &self,
-        _host: &Host,
+        _host: &mut Host,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _gas: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         unimplemented!("UnimplementedRegistry::read_origin")
     }
@@ -75,7 +76,7 @@ impl Registry for UnimplementedRegistry {
         _request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         unimplemented!("UnimplementedRegistry::serve")
     }
@@ -100,7 +101,7 @@ impl Registry for NotWiredRegistry {
         _gas_remaining: u64,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         Err(TezosXRuntimeError::RuntimeNotFound(target_runtime))
     }
@@ -119,13 +120,13 @@ impl Registry for NotWiredRegistry {
 
     fn read_origin<Host>(
         &self,
-        _host: &Host,
+        _host: &mut Host,
         addr_runtime: RuntimeId,
         _addr: &str,
         _gas: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         Err(TezosXRuntimeError::RuntimeNotFound(addr_runtime))
     }
@@ -137,7 +138,7 @@ impl Registry for NotWiredRegistry {
         _request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         http::Response::builder()
             .status(http::StatusCode::INTERNAL_SERVER_ERROR)
@@ -224,7 +225,7 @@ impl Registry for MockRegistry {
         gas_remaining: u64,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         self.ensure_alias_calls
             .borrow_mut()
@@ -257,13 +258,13 @@ impl Registry for MockRegistry {
 
     fn read_origin<Host>(
         &self,
-        _host: &Host,
+        _host: &mut Host,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _budget: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         Ok((crate::Classification::Unknown, 0))
     }
@@ -275,7 +276,7 @@ impl Registry for MockRegistry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         self.serve_calls.borrow_mut().push(request);
         match &self.serve_override {
@@ -365,7 +366,7 @@ impl Registry for StubRegistry {
         gas_remaining: u64,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         self.inner.ensure_alias(
             host,
@@ -416,13 +417,13 @@ impl Registry for StubRegistry {
 
     fn read_origin<Host>(
         &self,
-        _host: &Host,
+        _host: &mut Host,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _budget: u64,
     ) -> Result<(Classification, u64), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let count = self.read_count.get();
         self.read_count.set(count + 1);
@@ -443,7 +444,7 @@ impl Registry for StubRegistry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         self.inner.serve(host, journal, request)
     }

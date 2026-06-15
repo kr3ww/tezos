@@ -32,6 +32,7 @@ use tezos_ethereum::{
 };
 use tezos_evm_logging::{log, Level::Debug};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::Registry;
 
 const CALL_TRACER_CONFIG_SIZE: usize = 3;
@@ -122,7 +123,7 @@ impl Encodable for CallTrace {
 
 impl<'a, Host, R> EtherlinkInspector<'a, Host, R> for CallTracer
 where
-    Host: StorageV1 + 'a,
+    Host: StorageV1 + KeySpaceLoader + 'a,
     R: Registry + 'a,
 {
     fn is_struct_logger(&self) -> bool {
@@ -259,7 +260,7 @@ impl CallTracer {
         output: &Bytes,
         instruction_result: &InstructionResult,
     ) where
-        Host: StorageV1 + 'a,
+        Host: StorageV1 + KeySpaceLoader + 'a,
         R: Registry + 'a,
         CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     {
@@ -295,7 +296,7 @@ impl CallTracer {
 
 impl<'a, Host, R, CTX, INTR> Inspector<CTX, INTR> for CallTracer
 where
-    Host: StorageV1 + 'a,
+    Host: StorageV1 + KeySpaceLoader + 'a,
     R: Registry + 'a,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     INTR: InterpreterTypes<Stack: StackTr, ReturnData = ReturnDataImpl>,

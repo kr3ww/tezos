@@ -188,7 +188,7 @@ where
 
 fn fetch_dal_configuration<Host>(host: &mut Host) -> Option<DalConfiguration>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     let enable_dal = enable_dal(host).unwrap_or(false);
     if enable_dal {
@@ -277,7 +277,7 @@ where
 
 pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
 where
-    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =

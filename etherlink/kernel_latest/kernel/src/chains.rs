@@ -559,7 +559,7 @@ impl TezosXChainConfig {
         block_number: U256,
     ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         crate::blueprint_storage::fetch_hashes_from_delayed_inbox(
             host,
@@ -748,7 +748,7 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let tx_hash = operation.tx_hash;
         let crac_id = tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
@@ -877,7 +877,7 @@ fn credit_da_fees<Host>(
     da_fees_mutez: u64,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if let Some(sequencer_pool_address) = sequencer_pool_address {
         let da_fees_wei = eth_from_mutez(da_fees_mutez);
@@ -912,7 +912,10 @@ impl CreditDaFees {
         }
     }
 
-    fn apply<Host: StorageV1>(self, host: &mut Host) -> Result<(), anyhow::Error> {
+    fn apply<Host: StorageV1 + KeySpaceLoader>(
+        self,
+        host: &mut Host,
+    ) -> Result<(), anyhow::Error> {
         match self {
             CreditDaFees::Skip => Ok(()),
             CreditDaFees::Execute {
@@ -1058,7 +1061,7 @@ pub fn apply_tezos_operation<Host>(
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let level = block_constants.level;
     let now = block_in_progress.timestamp;

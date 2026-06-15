@@ -13,6 +13,7 @@ use tezos_evm_logging::{log, Level::Info};
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_host::path::{concat, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::{read_u256_le, write_h256_be, write_u256_le};
 
 use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, l2block::L2Block};
@@ -68,7 +69,7 @@ pub fn store_current<Host>(
     block: &L2Block,
 ) -> Result<(), crate::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     store_current_number(host, root, block.number())?;
     write_h256_be(host, &path::current_hash(root)?, block.hash())?;
@@ -232,7 +233,7 @@ pub mod internal_for_tests {
         tx_hash: &TransactionHash,
     ) -> Result<TransactionStatus, Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let receipt = read_transaction_receipt(host, tx_hash)?;
         Ok(receipt.status)

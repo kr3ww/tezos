@@ -264,7 +264,7 @@ where
 
 fn get_next_bip_info<Host>(host: &mut Host) -> (U256, Timestamp, EVMBlockHeader)
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match read_current_block_header(host) {
         Err(_) => (
@@ -392,7 +392,7 @@ fn revert_block<Host>(
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Error,
@@ -443,7 +443,7 @@ fn clean_delayed_transactions<Host>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     for hash in delayed_txs {
         delayed_inbox.delete(host, hash.into())?;
@@ -797,7 +797,7 @@ mod tests {
 
     fn read_current_number<Host>(host: &Host) -> anyhow::Result<U256>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         Ok(crate::blueprint_storage::read_current_blueprint_header(host)?.number)
     }
@@ -969,14 +969,18 @@ mod tests {
         Some(H160::from_slice(data))
     }
 
-    fn set_balance(host: &mut impl StorageV1, address: &H160, balance: U256) {
+    fn set_balance(
+        host: &mut (impl StorageV1 + KeySpaceLoader),
+        address: &H160,
+        balance: U256,
+    ) {
         let mut account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let mut info = account.info(host).unwrap();
         info.balance = u256_to_alloy(&balance);
         account.set_info(host, info).unwrap();
     }
 
-    fn get_balance(host: &mut impl StorageV1, address: &H160) -> U256 {
+    fn get_balance(host: &mut (impl StorageV1 + KeySpaceLoader), address: &H160) -> U256 {
         let account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let info = account.info(host).unwrap();
         alloy_to_u256(&info.balance)
@@ -1170,7 +1174,7 @@ mod tests {
         start_number: U256,
         blueprints: Vec<Blueprint>,
     ) where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         for (i, blueprint) in blueprints.into_iter().enumerate() {
             store_inbox_blueprint_by_number(
@@ -1184,7 +1188,7 @@ mod tests {
 
     fn store_blueprints<Host>(host: &mut Host, blueprints: Vec<Blueprint>)
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         store_blueprints_from_number::<Host>(host, U256::zero(), blueprints)
     }
@@ -2616,7 +2620,7 @@ mod tests {
 
     fn check_current_block_number<Host>(host: &mut Host, nb: usize)
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let current_nb =
             read_current_number(host).expect("Should have manage to check block number");

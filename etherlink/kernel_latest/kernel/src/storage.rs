@@ -634,7 +634,7 @@ pub fn create_chunked_transaction<Host>(
     chunk_hashes: Vec<TransactionHash>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let chunked_transaction_path = chunked_transaction_path(tx_hash)?;
 
@@ -903,7 +903,7 @@ pub fn store_storage_version(
 
 pub fn read_storage_version<Host>(host: &mut Host) -> Result<StorageVersion, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Try the new /base/ path first, fall back to legacy /evm/ path
     // only when the new path does not exist yet.
@@ -1014,7 +1014,7 @@ pub fn sequencer(host: &mut impl KeySpaceLoader) -> anyhow::Result<Option<Public
 
 pub fn enable_dal<Host>(host: &Host) -> anyhow::Result<bool>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1 + KeySpaceLoader + IsEvmNode,
 {
     if let Some(ValueType::Value) = host.store_has(&ENABLE_DAL)? {
         // When run from the EVM node, the DAL feature is always
@@ -1134,7 +1134,7 @@ pub fn store_sequencer(
 
 pub fn clear_events<Host>(host: &mut Host) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if host.store_has(&KEEP_EVENTS)?.is_some() {
         host.store_delete(&KEEP_EVENTS)?;
@@ -1154,7 +1154,7 @@ pub fn store_event(host: &mut impl StorageV1, event: &Event) -> anyhow::Result<(
 
 pub fn delayed_inbox_timeout<Host>(host: &Host) -> anyhow::Result<u64>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // The default timeout is 12 hours
     let default_timeout = 43200;
@@ -1182,7 +1182,7 @@ where
 
 pub fn delayed_inbox_min_levels<Host>(host: &Host) -> anyhow::Result<u32>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let default_min_levels = 720;
     if host.store_has(&EVM_DELAYED_INBOX_MIN_LEVELS)?.is_some() {
@@ -1203,7 +1203,7 @@ where
 
 pub fn read_tracer_input<Host>(host: &mut Host) -> anyhow::Result<Option<TracerInput>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if let Some(ValueType::Value) = host.store_has(&TRACER_INPUT).map_err(Error::from)? {
         let bytes = host

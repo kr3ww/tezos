@@ -31,6 +31,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -299,7 +300,7 @@ fn store_blueprint_nb_chunks<Host>(
     nb_chunks: u16,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let path = blueprint_nb_chunks_path(blueprint_path)?;
     let bytes = nb_chunks.to_le_bytes();
@@ -311,7 +312,7 @@ pub fn store_sequencer_blueprint<Host>(
     blueprint: UnsignedSequencerBlueprint,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let blueprint_path = blueprint_path(blueprint.number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
@@ -329,7 +330,7 @@ pub fn store_inbox_blueprint_by_number<Host>(
     number: U256,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
@@ -345,7 +346,7 @@ pub fn store_inbox_blueprint<Host>(
     blueprint: Blueprint,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let number = read_next_blueprint_number(host)?;
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
@@ -354,7 +355,7 @@ where
 #[inline(always)]
 pub fn read_next_blueprint_number<Host>(host: &Host) -> Result<U256, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     match read_current_blueprint_header(host) {
         Ok(blueprint_header) => Ok(blueprint_header.number + 1),
@@ -372,7 +373,7 @@ pub fn store_forced_blueprint<Host>(
     number: U256,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
@@ -498,7 +499,7 @@ pub fn store_current_block_header<Host>(
     current_block_header: &BlockHeader<ChainHeader>,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     store_rlp(current_block_header, host, &EVM_CURRENT_BLOCK_HEADER).map_err(Error::from)
 }
@@ -507,14 +508,14 @@ pub fn read_current_block_header<Host, H: Decodable>(
     host: &Host,
 ) -> Result<BlockHeader<H>, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     Ok(read_rlp(host, &EVM_CURRENT_BLOCK_HEADER)?)
 }
 
 pub fn read_current_blueprint_header<Host>(host: &Host) -> Result<BlueprintHeader, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let block_header = read_current_block_header::<_, rlp_helpers::IgnoredField>(host)?;
     Ok(block_header.blueprint_header)
@@ -525,14 +526,14 @@ pub fn store_current_tez_block_header<Host>(
     header: &TezBlockHeader,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     store_rlp(header, host, &TEZ_CURRENT_BLOCK_HEADER).map_err(Error::from)
 }
 
 pub fn read_current_tez_block_header<Host>(host: &Host) -> Result<TezBlockHeader, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     Ok(read_rlp(host, &TEZ_CURRENT_BLOCK_HEADER)?)
 }
@@ -581,7 +582,7 @@ pub fn fetch_hashes_from_delayed_inbox<Host>(
     block_number: U256,
 ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
@@ -650,7 +651,7 @@ pub fn fetch_delayed_txs<Host>(
     block_number: U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let (mut delayed_txs, total_size) =
         match TezosXChainConfig::fetch_hashes_from_delayed_inbox(
@@ -706,7 +707,7 @@ fn parse_and_validate_blueprint<Host>(
     block_number: U256,
 ) -> anyhow::Result<(BlueprintValidity, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
@@ -792,7 +793,7 @@ fn invalidate_blueprint<Host>(
     error: &BlueprintValidity,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     log!(
         Info,
@@ -814,7 +815,7 @@ fn read_all_chunks_and_validate<Host>(
     block_number: U256,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut chunks = vec![];
     let mut size = 0;
@@ -891,7 +892,7 @@ pub fn read_blueprint<Host>(
     previous_chain_header: &EVMBlockHeader,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let blueprint_path = blueprint_path(number)?;
     let exists = blueprint_exists(host, &blueprint_path)?;
@@ -934,7 +935,7 @@ pub fn read_next_blueprint<Host>(
     config: &mut Configuration,
 ) -> anyhow::Result<(Option<Blueprint>, usize)>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<_, EVMBlockHeader>(host) {
@@ -957,7 +958,7 @@ where
 
 pub fn drop_blueprint<Host>(host: &mut Host, number: U256) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let path = blueprint_path(number)?;
     delete_blueprint(host, &path)
@@ -968,7 +969,7 @@ pub fn delete_blueprint<Host>(
     blueprint_path: &OwnedPath,
 ) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let exists = blueprint_exists(host, blueprint_path)?;
     if !exists {
@@ -989,7 +990,7 @@ pub fn blueprint_exists<Host>(
     blueprint_path: &OwnedPath,
 ) -> Result<bool, Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     host.store_has(&blueprint_nb_chunks_path(blueprint_path)?)
         .map_err(Error::from)
@@ -998,7 +999,7 @@ where
 
 pub fn clear_all_blueprints<Host>(host: &mut Host) -> Result<(), Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     increment_current_generation(host)?;
     Ok(())
