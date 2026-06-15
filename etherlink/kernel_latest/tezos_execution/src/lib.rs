@@ -26,9 +26,12 @@ use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader, Name};
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
     ManagerOperationContentConv, ManagerOperationField as _, Operation,
@@ -1398,6 +1401,147 @@ pub fn get_required_da_fees(
     Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
 }
 
+/// Per-operation transaction over the snapshot-managed live roots.
+///
+/// Mirrors, on the roots whose block-level rollback is provided by the
+/// keyspace `Snapshot` mechanism, the two-phase start/promote/revert dance
+/// that [`validate_and_apply_operation`] runs on its nested `SafeStorage`:
+/// each phase opens a savepoint and either releases it (keep the phase's
+/// live writes) or rolls it back.
+///
+/// Inside a block (in-progress marker present, set by `block::produce`) the
+/// transaction re-attaches with [`Snapshot::resume`] and only manipulates
+/// savepoint frames, leaving the block frame and marker untouched. Outside a
+/// block window (Tezlink simulation, instant confirmation) there is no
+/// marker: the transaction owns a whole [`Snapshot::start`]/`commit` window,
+/// the block frame itself providing the per-operation isolation.
+struct PerOpRootTx<KS: KeySpace> {
+    /// `None` once the transaction has been finalized (committed or reverted).
+    /// A still-`Some` value at drop time means an early `?`-abort skipped
+    /// finalization; see [`PerOpSnapshots`]'s `Drop`.
+    snapshot: Option<Snapshot<KS>>,
+    /// Whether this transaction owns the whole snapshot window (started it)
+    /// or re-attached to the surrounding block's one (resumed it).
+    owns_window: bool,
+}
+
+struct PerOpSnapshots<KS: KeySpace> {
+    txs: Vec<PerOpRootTx<KS>>,
+}
+
+impl<KS: KeySpace> PerOpSnapshots<KS> {
+    /// Open the per-operation transaction, with one savepoint per root for
+    /// the validation phase.
+    fn open<L: KeySpaceLoader<KeySpace = KS>>(
+        loader: &mut L,
+        roots: &[Name],
+    ) -> Result<Self, SnapshotError> {
+        let mut txs = Vec::with_capacity(roots.len());
+        for root in roots {
+            let (mut snapshot, owns_window) = match Snapshot::resume(loader, root) {
+                Ok(snapshot) => (snapshot, false),
+                Err(SnapshotError::NothingToResume) => {
+                    (Snapshot::start(loader, root)?, true)
+                }
+                Err(e) => return Err(e),
+            };
+            // The validation savepoint. For an owned window the block frame
+            // already backs up the pre-operation state, but pushing a
+            // savepoint anyway keeps both cases on the same two-phase shape.
+            snapshot.savepoint(loader)?;
+            txs.push(PerOpRootTx {
+                snapshot: Some(snapshot),
+                owns_window,
+            });
+        }
+        Ok(Self { txs })
+    }
+
+    /// The validation failed: restore every root to its pre-operation state
+    /// and close the transaction.
+    fn validation_failed<L: KeySpaceLoader<KeySpace = KS>>(
+        &mut self,
+        loader: &mut L,
+    ) -> Result<(), SnapshotError> {
+        for tx in &mut self.txs {
+            let Some(mut snapshot) = tx.snapshot.take() else {
+                continue;
+            };
+            snapshot.rollback(loader)?;
+            if tx.owns_window {
+                // The live root is back to its pre-operation state: discard
+                // the (identical) block frame and clear the marker.
+                snapshot.commit();
+            }
+        }
+        Ok(())
+    }
+
+    /// The validation succeeded: keep its writes and open the application
+    /// phase savepoint.
+    fn validation_succeeded<L: KeySpaceLoader<KeySpace = KS>>(
+        &mut self,
+        loader: &mut L,
+    ) -> Result<(), SnapshotError> {
+        for tx in &mut self.txs {
+            let Some(snapshot) = tx.snapshot.as_mut() else {
+                continue;
+            };
+            snapshot.release();
+            snapshot.savepoint(loader)?;
+        }
+        Ok(())
+    }
+
+    /// The application finished: keep its writes if `applied`, otherwise
+    /// restore every root to its post-validation state. Closes the
+    /// transaction either way.
+    fn application_finished<L: KeySpaceLoader<KeySpace = KS>>(
+        &mut self,
+        loader: &mut L,
+        applied: bool,
+    ) -> Result<(), SnapshotError> {
+        for tx in &mut self.txs {
+            let Some(mut snapshot) = tx.snapshot.take() else {
+                continue;
+            };
+            if applied {
+                snapshot.release();
+            } else {
+                snapshot.rollback(loader)?;
+            }
+            if tx.owns_window {
+                snapshot.commit();
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<KS: KeySpace> Drop for PerOpSnapshots<KS> {
+    /// Backstop for any path that drops the transaction without finalizing it
+    /// (an early `?`-abort or a panic): clear the in-progress marker of every
+    /// still-open *owned* window so a later [`Snapshot::resume`] does not
+    /// re-attach to a stale backup. This cannot restore the live root (no
+    /// loader here), which is sound because the only droppers are hard
+    /// `BlockAbort`s whose enclosing kernel run is discarded (instant
+    /// confirmation, simulation). A *resumed* window's marker and backup
+    /// belong to `block::produce` and must be left untouched.
+    fn drop(&mut self) {
+        for tx in &mut self.txs {
+            if tx.owns_window {
+                if let Some(snapshot) = tx.snapshot.as_mut() {
+                    snapshot.discard();
+                }
+            }
+        }
+    }
+}
+
+fn per_op_snapshot_err(e: SnapshotError) -> OperationError {
+    OperationError::BlockAbort(format!("per-operation snapshot: {e}"))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host, C: Context>(
     host: &mut Host,
@@ -1411,9 +1555,10 @@ pub fn validate_and_apply_operation<Host, C: Context>(
     required_fees: Option<u64>,
     fee_refund_config: Option<FeeRefundConfig>,
     safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
+    snapshot_roots: &[Name],
 ) -> Result<Vec<ProcessedOperation>, OperationError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Sum declared fees (mutez) from all operation contents before
     // `operation` is moved into validation.
@@ -1435,14 +1580,23 @@ where
     let mut safe_host = SafeStorage {
         host,
         world_states: safe_roots.to_vec(),
-        // No live roots at this (inner, per-operation) layer: for any root the
-        // outer `block::produce` host marks live (`/evm/world_state`,
-        // `/tez/world_state`), this nested `SafeStorage` redirects its own
-        // accesses through that outer host, so the per-operation savepoint
-        // still isolates the root and flushes it to the live tree only on
-        // `promote`.
-        live_roots: vec![],
+        // The snapshot-managed roots pass through to the live tree: their
+        // per-operation isolation is provided by [`PerOpSnapshots`] below,
+        // not by the `/tmp` working copy. `/evm/world_state` (live at the
+        // outer layer too) stays in `world_states`: its per-operation
+        // savepoint is realized by the nested `/tmp` copy routed through the
+        // outer host.
+        live_roots: snapshot_roots.iter().map(OwnedPath::from).collect(),
     };
+
+    // One savepoint per snapshot-managed root for the validation phase. A
+    // `?`-propagated `BlockAbort` below drops `root_txs` without an explicit
+    // finalization; its `Drop` then clears the in-progress marker of any open
+    // *owned* window (so a later resume cannot re-attach to a stale backup),
+    // and the stale savepoint backup is overwritten by the next savepoint at
+    // the same depth. A resumed window is left to `block::produce`'s revert.
+    let mut root_txs = PerOpSnapshots::open(&mut safe_host, snapshot_roots)
+        .map_err(per_op_snapshot_err)?;
 
     safe_host.start()?;
 
@@ -1459,6 +1613,9 @@ where
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
             safe_host.revert()?;
+            root_txs
+                .validation_failed(&mut safe_host)
+                .map_err(per_op_snapshot_err)?;
             return Err(OperationError::Validation(validity_err));
         }
     };
@@ -1468,6 +1625,9 @@ where
     safe_host.promote()?;
     safe_host.promote_trace()?;
     safe_host.promote_http_trace()?;
+    root_txs
+        .validation_succeeded(&mut safe_host)
+        .map_err(per_op_snapshot_err)?;
     safe_host.start()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
@@ -1496,6 +1656,9 @@ where
         safe_host.promote()?;
         safe_host.promote_trace()?;
         safe_host.promote_http_trace()?;
+        root_txs
+            .application_finished(&mut safe_host, true)
+            .map_err(per_op_snapshot_err)?;
     } else {
         log!(
             Debug,
@@ -1503,6 +1666,9 @@ where
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
         safe_host.revert()?;
+        root_txs
+            .application_finished(&mut safe_host, false)
+            .map_err(per_op_snapshot_err)?;
         // Clear the in-memory EVM journal: safe_host.revert() only rolls
         // back Tezos durable storage but cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()
@@ -1907,14 +2073,67 @@ mod tests {
         context, validate_and_apply_operation, FeeRefundConfig, OperationError,
         ProcessedOperation,
     };
-    use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+    use tezos_smart_rollup_host::path::OwnedPath;
+    use tezos_smart_rollup_keyspace::{KeySpaceLoader, Name};
 
-    /// Test-only SafeStorage roots matching the `TezlinkContext::init_context`
-    /// root path, so the inner SafeStorage wrap inside
-    /// `validate_and_apply_operation` covers the test account subtree.
+    /// Test-only `/tmp` SafeStorage roots: empty, the test account subtree
+    /// is snapshot-managed (see [`test_snapshot_roots`]).
     fn test_safe_roots() -> Vec<OwnedPath> {
-        vec![OwnedPath::from(&RefPath::assert_from(b"/tez/tez_accounts"))]
+        vec![]
     }
+
+    /// Test-only snapshot roots matching the `TezlinkContext::init_context`
+    /// root path: per-operation isolation of the test account subtree goes
+    /// through `Snapshot` windows, as in production.
+    fn test_snapshot_roots() -> Vec<Name> {
+        vec!["/tez/tez_accounts".parse().unwrap()]
+    }
+
+    /// Dropping a [`PerOpSnapshots`] without finalizing it (the early-abort
+    /// path of `validate_and_apply_operation`) must clear the in-progress
+    /// marker of an *owned* window so a later [`Snapshot::resume`] refuses,
+    /// but must leave a *resumed* window's marker (owned by `block::produce`)
+    /// untouched.
+    #[test]
+    fn per_op_snapshots_drop_clears_only_owned_window_marker() {
+        use crate::PerOpSnapshots;
+        use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
+
+        let root: Name = "/tez/tez_accounts".parse().unwrap();
+
+        // (1) Owned window: no surrounding marker, so `open` starts one.
+        // Dropping the unfinalized transaction must clear that marker.
+        let mut host = MockKernelHost::default();
+        drop(
+            PerOpSnapshots::open(&mut host, std::slice::from_ref(&root))
+                .expect("open should start an owned window"),
+        );
+        assert!(
+            matches!(
+                Snapshot::resume(&mut host, &root),
+                Err(SnapshotError::NothingToResume)
+            ),
+            "the owned-window marker must be cleared on drop"
+        );
+
+        // (2) Resumed window: a surrounding block marker exists (started then
+        // dropped by `block::produce`, leaving the marker live). The per-op
+        // transaction resumes it; dropping it unfinalized must NOT clear the
+        // block's marker.
+        let mut host = MockKernelHost::default();
+        // `block::produce` starts the block snapshot then drops the handle,
+        // leaving the marker on the live tree (Snapshot has no Drop).
+        drop(Snapshot::start(&mut host, &root).expect("block start"));
+        drop(
+            PerOpSnapshots::open(&mut host, std::slice::from_ref(&root))
+                .expect("open should resume the block window"),
+        );
+        match Snapshot::resume(&mut host, &root) {
+            Ok(block) => block.commit(),
+            Err(e) => panic!("the block marker must survive the per-op drop: {e:?}"),
+        }
+    }
+
     use crate::{get_required_da_fees, TcCtx};
     use primitive_types::U256;
     use tezosx_interfaces::testing::NotWiredRegistry;
@@ -2318,6 +2537,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         let expected_error =
@@ -2356,6 +2576,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         let expected_error =
@@ -2394,6 +2615,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         let expected_error =
@@ -2446,6 +2668,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2517,6 +2740,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2583,6 +2807,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
@@ -2630,6 +2855,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2711,6 +2937,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2796,6 +3023,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2895,6 +3123,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3022,6 +3251,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0)
@@ -3175,6 +3405,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3271,6 +3502,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3411,6 +3643,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3478,6 +3711,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect("kernel error not expected — burn failure routes through Backtracked");
         let receipts = ProcessedOperation::into_receipts(processed);
@@ -3589,6 +3823,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -3700,6 +3935,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation should not return a kernel error"),
         );
@@ -3830,6 +4066,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3923,6 +4160,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3998,6 +4236,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4088,6 +4327,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .unwrap(),
         );
@@ -4278,6 +4518,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         let expected_error =
@@ -4388,6 +4629,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .unwrap(),
         );
@@ -4513,6 +4755,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4744,6 +4987,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -4916,6 +5160,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4992,6 +5237,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5070,6 +5316,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5147,6 +5394,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "kernel error not expected — burn failure routes through Backtracked",
@@ -5306,6 +5554,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -5521,6 +5770,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -5789,6 +6039,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .unwrap(),
         );
@@ -6077,6 +6328,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6159,6 +6411,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6210,6 +6463,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6262,6 +6516,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6322,6 +6577,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6424,6 +6680,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6525,6 +6782,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6579,7 +6837,7 @@ mod tests {
         init_receiver: &str,
     ) -> BigMapTransfer
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
     {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
@@ -6640,6 +6898,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -6948,6 +7207,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7214,6 +7474,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect(
                 "validate_and_apply_operation should not have failed with a kernel error",
@@ -7293,6 +7554,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -7373,6 +7635,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         assert!(
@@ -7427,6 +7690,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         assert!(result.is_ok(), "Batch with sufficient fees should succeed");
@@ -7482,6 +7746,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         assert!(
@@ -7538,6 +7803,7 @@ mod tests {
             Some(required_da_fees),
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         );
 
         assert_eq!(
@@ -7599,6 +7865,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -7690,6 +7957,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation should not fail"),
         );
@@ -7759,6 +8027,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation should not fail at the protocol level"),
         );
@@ -7855,6 +8124,7 @@ mod tests {
             None,
             None,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -8001,6 +8271,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("should not fail with a kernel error")
         };
@@ -8310,6 +8581,7 @@ mod tests {
             None,
             refund_config,
             &test_safe_roots(),
+            &test_snapshot_roots(),
         )
         .expect("validate_and_apply_operation should succeed");
 
@@ -8537,6 +8809,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );
@@ -8582,6 +8855,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("baseline origination must not fail"),
         );
@@ -8667,6 +8941,7 @@ mod tests {
                 None,
                 None,
                 &test_safe_roots(),
+                &test_snapshot_roots(),
             )
             .expect("validate_and_apply_operation must not return a kernel error"),
         );

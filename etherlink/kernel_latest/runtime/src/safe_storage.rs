@@ -222,7 +222,13 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_delete(&TMP_PATH)
+        match self.host.store_delete(&TMP_PATH) {
+            // Nothing was ever staged in the working copy (e.g. every root of
+            // the wrap is live and no redirected path was written): an absent
+            // `/tmp` is already reverted.
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            result => result,
+        }
     }
 }
 
@@ -524,5 +530,30 @@ mod tests {
                 .unwrap(),
             b"b"
         );
+    }
+
+    #[test]
+    fn revert_is_a_noop_when_nothing_was_staged_in_tmp() {
+        // With every root live (empty `world_states`), a wrap that only ever
+        // wrote live paths never creates `/tmp`. `revert` must still succeed:
+        // an absent `/tmp` is already reverted. Guards the `PathNotFound`
+        // arm of `revert`.
+        let mut host = MockKernelHost::default();
+        let mut safe = SafeStorage {
+            host: &mut host,
+            world_states: vec![],
+            live_roots: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
+        };
+
+        safe.store_write_all(
+            &RefPath::assert_from(b"/evm/world_state/fees/backlog"),
+            b"v",
+        )
+        .unwrap();
+        // No `/tmp` was ever created by a live-only wrap.
+        assert!(safe.host.store_has(&TMP_PATH).unwrap().is_none());
+
+        safe.revert()
+            .expect("revert with an absent /tmp must succeed");
     }
 }

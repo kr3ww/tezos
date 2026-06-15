@@ -220,6 +220,20 @@ impl<KS: KeySpace> Snapshot<KS> {
     /// Accept the whole transaction: discard all backups and clear the marker.
     /// The live `root` keeps every write.
     pub fn commit(mut self) {
+        self.discard();
+    }
+
+    /// Discard all backups and clear the in-progress marker **without**
+    /// restoring the live `root`, by mutable reference rather than by value.
+    ///
+    /// This is the cleanup an owner performs when it cannot restore the live
+    /// root (it has no [`KeySpaceLoader`] at hand, e.g. inside a `Drop`) but
+    /// must not leave a dangling marker: a leftover marker would make a later
+    /// [`Snapshot::resume`] re-attach to a stale backup. Only sound when the
+    /// live root's post-transaction content does not need to survive (the
+    /// enclosing kernel run is being discarded). Prefer [`Self::commit`] or
+    /// [`Self::revert`] whenever ownership and a loader are available.
+    pub fn discard(&mut self) {
         for backup in &mut self.frames {
             backup.clear();
         }

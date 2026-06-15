@@ -105,6 +105,12 @@ pub const TEZ_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/tez/world_state/tez
 pub const TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/tez/tez_accounts");
 
+/// Keyspace-[`Name`] form of [`TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH`], for
+/// driving the `Snapshot` snapshotter. Same rationale as
+/// [`ETHERLINK_WORLD_STATE_NAME`]: co-located with the authoritative
+/// `RefPath`, const-validated.
+pub const TEZ_TEZ_ACCOUNTS_NAME: Name = Name::from_static("/tez/tez_accounts");
+
 /// SafeStorage root for all EVM account state (balances, nonces, code, storage)
 /// and deduplicated bytecode.
 pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
@@ -115,8 +121,11 @@ pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 /// working copy. A root is only actually live for a given block when
 /// [`ChainConfigTrait::storage_root_paths`] lists it for that block (the
 /// `/tez` roots only exist once the Michelson runtime sunrise is reached).
-pub const LIVE_STORAGE_ROOT_PATHS: [RefPath; 2] =
-    [ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_SAFE_STORAGE_ROOT_PATH];
+pub const LIVE_STORAGE_ROOT_PATHS: [RefPath; 3] = [
+    ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+    TEZ_SAFE_STORAGE_ROOT_PATH,
+    TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+];
 
 /// Partition the roots returned by [`ChainConfigTrait::storage_root_paths`]
 /// into the `/tmp` working-copy roots and the live roots of a `SafeStorage`
@@ -135,6 +144,44 @@ pub fn split_world_states_and_live_roots(
         tmp.into_iter().map(OwnedPath::from).collect(),
         live.into_iter().map(OwnedPath::from).collect(),
     )
+}
+
+/// The `/tez` live roots as `(RefPath, Name)` pairs. Per-operation isolation
+/// of the Tezlink execution path uses `Snapshot` savepoints on these (the
+/// nested per-operation `SafeStorage` passes them through), while
+/// `/evm/world_state` — live too, but accumulating the BIP across the whole
+/// block — keeps its per-operation isolation in the nested `/tmp` working
+/// copy.
+pub const TEZLINK_SNAPSHOT_ROOTS: [(RefPath, Name); 2] = [
+    (TEZ_SAFE_STORAGE_ROOT_PATH, TEZ_WORLD_STATE_NAME),
+    (
+        TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+        TEZ_TEZ_ACCOUNTS_NAME,
+    ),
+];
+
+/// Partition the roots returned by [`ChainConfigTrait::storage_root_paths`]
+/// for the per-operation layer of `tezos_execution`: the `/tmp` working-copy
+/// roots of its nested `SafeStorage` (which, for the live `/evm/world_state`,
+/// realize the per-operation savepoint through the outer host) and the
+/// keyspace [`Name`]s of the roots isolated per-operation by `Snapshot`
+/// savepoints.
+pub fn split_safe_and_snapshot_roots(roots: &[RefPath]) -> (Vec<OwnedPath>, Vec<Name>) {
+    let snapshot_name = |root: &RefPath| {
+        TEZLINK_SNAPSHOT_ROOTS
+            .iter()
+            .find(|(path, _)| path.as_bytes() == root.as_bytes())
+            .map(|(_, name)| name.clone())
+    };
+    let mut safe_roots = vec![];
+    let mut snapshot_roots = vec![];
+    for root in roots {
+        match snapshot_name(root) {
+            Some(name) => snapshot_roots.push(name),
+            None => safe_roots.push(OwnedPath::from(root)),
+        }
+    }
+    (safe_roots, snapshot_roots)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -663,11 +710,8 @@ impl ChainConfigTrait for EvmChainConfig {
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(host);
-        let safe_roots = self
-            .storage_root_paths(level.into())
-            .iter()
-            .map(OwnedPath::from)
-            .collect();
+        let (safe_roots, snapshot_roots) =
+            split_safe_and_snapshot_roots(&self.storage_root_paths(level.into()));
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.chain_id,
@@ -683,6 +727,7 @@ impl ChainConfigTrait for EvmChainConfig {
                 da_fee_per_byte_mutez,
                 michelson_to_evm_gas_multiplier,
                 safe_roots,
+                snapshot_roots,
             },
         })
     }
@@ -838,6 +883,9 @@ impl ChainConfigTrait for EvmChainConfig {
                     &self.limits,
                     http_trace_enabled,
                     &block_constants.michelson_runtime_block_constants.safe_roots,
+                    &block_constants
+                        .michelson_runtime_block_constants
+                        .snapshot_roots,
                 )
             }
             TezosXTransaction::Tezos(operation) => {
@@ -1009,11 +1057,16 @@ pub struct TezlinkBlockConstants<Context: context::Context> {
     /// Conversion factor from Michelson gas to EVM gas, read once at block
     /// start from durable storage (falls back to the compile-time constant).
     pub michelson_to_evm_gas_multiplier: u64,
-    /// SafeStorage roots to snapshot when validating/applying a Tezos
-    /// operation. Mirrors `ChainConfigTrait::storage_root_paths` so the
-    /// inner transactional wrap covers every subtree that a Tezos operation
-    /// may read or write.
+    /// `/tmp` working-copy roots of the nested per-operation `SafeStorage`
+    /// when validating/applying a Tezos operation. Together with
+    /// [`Self::snapshot_roots`] this mirrors
+    /// `ChainConfigTrait::storage_root_paths`, so the per-operation
+    /// transactional wrap covers every subtree that a Tezos operation may
+    /// read or write (see [`split_safe_and_snapshot_roots`]).
     pub safe_roots: Vec<OwnedPath>,
+    /// Keyspace names of the live roots whose per-operation isolation uses
+    /// `Snapshot` savepoints instead of the nested `SafeStorage`.
+    pub snapshot_roots: Vec<Name>,
 }
 
 fn credit_da_fees<Host>(
@@ -1193,7 +1246,7 @@ pub fn apply_tezos_operation<Host>(
     enable_gas_refund: bool,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let context = &block_constants.context;
 
@@ -1251,6 +1304,7 @@ where
                 fees,
                 fee_refund_config,
                 &block_constants.safe_roots,
+                &block_constants.snapshot_roots,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -1393,17 +1447,15 @@ impl ChainConfigTrait for MichelsonChainConfig {
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =
             read_or_init_michelson_to_evm_gas_multiplier(host);
-        let safe_roots = self
-            .storage_root_paths(level.into())
-            .iter()
-            .map(OwnedPath::from)
-            .collect();
+        let (safe_roots, snapshot_roots) =
+            split_safe_and_snapshot_roots(&self.storage_root_paths(level.into()));
         Ok(TezlinkBlockConstants {
             level,
             context,
             da_fee_per_byte_mutez,
             michelson_to_evm_gas_multiplier,
             safe_roots,
+            snapshot_roots,
         })
     }
 
@@ -1706,11 +1758,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
         // because it doesn't know the fees yet (that's what simulation computes).
         // The OCaml node-side prevalidation also skips fees during simulation.
         let mut tezosx_journal = TezosXJournal::default();
-        let safe_roots: Vec<OwnedPath> = self
-            .storage_root_paths(number)
-            .iter()
-            .map(OwnedPath::from)
-            .collect();
+        let (safe_roots, snapshot_roots) =
+            split_safe_and_snapshot_roots(&self.storage_root_paths(number));
         let processed_operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
@@ -1723,6 +1772,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             None,
             None, // No fee refund in Tezlink
             &safe_roots,
+            &snapshot_roots,
         )?;
         let operations = ProcessedOperation::into_receipts(processed_operations);
         let result = AppliedOperation {
