@@ -26,7 +26,8 @@ use typed_arena::Arena;
 /// fulfilled (corruption, I/O failure, serialization failure, balance
 /// overflow), and the caller should surface it as a hard runtime
 /// failure rather than collapsing it back to `V::Option(None)`.
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 #[cfg_attr(not(creusot), derive(PartialEq, Eq))]
 pub enum LookupViewError {
     /// Encoding the view's storage bytes failed. **Test-only in
@@ -41,26 +42,26 @@ pub enum LookupViewError {
     /// `Rc` because [`tezos_data_encoding::enc::BinError`] is not
     /// `Clone` (its `IOError` variant carries a non-`Clone`
     /// `std::io::Error`).
-    #[error("encoding view storage failed: {0}")]
+    #[cfg_attr(not(creusot), error("encoding view storage failed: {0}"))]
     Encode(std::rc::Rc<tezos_data_encoding::enc::BinError>),
     /// Decoding the contract's serialized code from durable storage
     /// failed.
-    #[error("decoding contract code failed: {0}")]
-    Decode(#[from] crate::serializer::DecodeError),
+    #[cfg_attr(not(creusot), error("decoding contract code failed: {0}"))]
+    Decode(#[cfg_attr(not(creusot), from)] crate::serializer::DecodeError),
     /// The decoded code does not split into a valid script shape.
-    #[error("splitting contract script failed: {0}")]
-    SplitScript(#[from] crate::typechecker::TcError),
+    #[cfg_attr(not(creusot), error("splitting contract script failed: {0}"))]
+    SplitScript(#[cfg_attr(not(creusot), from)] crate::typechecker::TcError),
     /// Host-layer error: durable storage read or path failure on
     /// behalf of the originated contract being looked up. Stringified
     /// at the trait boundary because MIR is host-agnostic.
-    #[error("host error during view lookup: {0}")]
+    #[cfg_attr(not(creusot), error("host error during view lookup: {0}"))]
     HostError(String),
     /// The contract's balance does not fit in `i64`.
-    #[error("contract balance overflows i64")]
+    #[cfg_attr(not(creusot), error("contract balance overflows i64"))]
     BalanceOverflow,
     /// Gas exhaustion.
-    #[error("{0}")]
-    OutOfGas(#[from] OutOfGas),
+    #[cfg_attr(not(creusot), error("{0}"))]
+    OutOfGas(#[cfg_attr(not(creusot), from)] OutOfGas),
 }
 
 impl From<tezos_data_encoding::enc::BinError> for LookupViewError {
@@ -513,4 +514,40 @@ mod lookup_view_error_compare_model {
         }
     }
     impl Eq for LookupViewError {}
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot. The `thiserror::Error` derive is cfg-gated out under
+// the verification build because its generated `std::error::Error::source`
+// returns `Option<&dyn std::error::Error>`, a `dyn` type creusot's front-end
+// forbids. The enum/variants and these `From` edges stay intact and
+// matchable; prod uses the original thiserror-generated `From`/`Error` impls.
+#[cfg(creusot)]
+impl From<crate::serializer::DecodeError> for LookupViewError {
+    fn from(e: crate::serializer::DecodeError) -> Self {
+        LookupViewError::Decode(e)
+    }
+}
+#[cfg(creusot)]
+impl From<crate::typechecker::TcError> for LookupViewError {
+    fn from(e: crate::typechecker::TcError) -> Self {
+        LookupViewError::SplitScript(e)
+    }
+}
+#[cfg(creusot)]
+impl From<OutOfGas> for LookupViewError {
+    fn from(e: OutOfGas) -> Self {
+        LookupViewError::OutOfGas(e)
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for LookupViewError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "LookupViewError")
+    }
 }

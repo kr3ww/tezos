@@ -15,14 +15,15 @@ use macros::MacroError;
 use typed_arena::Arena;
 
 /// Errors that can happen during parsing, aside from parser-specific ones.
-#[derive(Debug, PartialEq, thiserror::Error)]
+#[derive(Debug, PartialEq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ParserError {
     /// An error happened at the lexer stage.
-    #[error(transparent)]
-    LexerError(#[from] LexerError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    LexerError(#[cfg_attr(not(creusot), from)] LexerError),
     /// An error happened during macro expansion.
-    #[error(transparent)]
-    MacroError(#[from] MacroError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    MacroError(#[cfg_attr(not(creusot), from)] MacroError),
 }
 
 /// A parser for Michelson. Carries an [Arena] for placing [Micheline] nodes
@@ -377,5 +378,28 @@ mod tests {
             parse("PUSH address \"tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw\"").unwrap(),
             app!(PUSH[app!(address), "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw"])
         );
+    }
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot (the `Error` derive is cfg-gated out to avoid its `dyn`
+// `source()` signature).
+#[cfg(creusot)]
+impl From<LexerError> for ParserError {
+    fn from(e: LexerError) -> Self { ParserError::LexerError(e) }
+}
+#[cfg(creusot)]
+impl From<MacroError> for ParserError {
+    fn from(e: MacroError) -> Self { ParserError::MacroError(e) }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for ParserError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "ParserError")
     }
 }

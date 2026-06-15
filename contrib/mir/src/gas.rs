@@ -17,8 +17,9 @@ pub struct Gas {
 /// caller's remaining budget is insufficient. Arithmetic-overflow failures
 /// during cost computation use [`CostOverflow`] instead — `OutOfGas` is not
 /// an arithmetic error.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
-#[error("Gas_exhaustion")]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
+#[cfg_attr(not(creusot), error("Gas_exhaustion"))]
 pub struct OutOfGas;
 
 impl BinWriter for OutOfGas {
@@ -33,22 +34,24 @@ impl BinWriter for OutOfGas {
 /// domain (e.g. `log2i(0)`, `log2i(usize::MAX)`). Distinct from
 /// [`OutOfGas`]: the caller's budget was not exhausted; the cost itself
 /// is unrepresentable.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
-#[error("arithmetic overflow in cost computation")]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
+#[cfg_attr(not(creusot), error("arithmetic overflow in cost computation"))]
 pub struct CostOverflow;
 
 /// Error when computing comparison cost.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum CompareError {
     /// Cost arithmetic overflowed while sizing the comparison. The
     /// cost-helper functions in [`tc_cost`] / [`interpret_cost`] do not
     /// charge gas (that happens at the call site via [`Gas::consume`]),
     /// they only do cost arithmetic, so [`CostOverflow`] is their only
     /// failure mode.
-    #[error(transparent)]
-    Cost(#[from] CostOverflow),
+    #[cfg_attr(not(creusot), error(transparent))]
+    Cost(#[cfg_attr(not(creusot), from)] CostOverflow),
     /// Attempted to compare incomparable values.
-    #[error("comparison of incomparable values")]
+    #[cfg_attr(not(creusot), error("comparison of incomparable values"))]
     Incomparable,
 }
 
@@ -999,12 +1002,35 @@ pub mod interpret_cost {
         }
     }
 
-    #[derive(Debug, Error)]
+    #[derive(Debug)]
+    #[cfg_attr(not(creusot), derive(Error))]
     pub enum SigCostError {
-        #[error(transparent)]
-        OutOfGas(#[from] OutOfGas),
-        #[error(transparent)]
-        Crypto(#[from] CryptoError),
+        #[cfg_attr(not(creusot), error(transparent))]
+        OutOfGas(#[cfg_attr(not(creusot), from)] OutOfGas),
+        #[cfg_attr(not(creusot), error(transparent))]
+        Crypto(#[cfg_attr(not(creusot), from)] CryptoError),
+    }
+    // MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+    // ones under creusot (the `Error` derive is gated out to avoid its `dyn
+    // std::error::Error` `source()` signature, which creusot forbids).
+    #[cfg(creusot)]
+    impl From<OutOfGas> for SigCostError {
+        fn from(e: OutOfGas) -> Self {
+            SigCostError::OutOfGas(e)
+        }
+    }
+    #[cfg(creusot)]
+    impl From<CryptoError> for SigCostError {
+        fn from(e: CryptoError) -> Self {
+            SigCostError::Crypto(e)
+        }
+    }
+    // MIR-UNIFY: trivial creusot `Display` (replaces the gated thiserror one).
+    #[cfg(creusot)]
+    impl std::fmt::Display for SigCostError {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "SigCostError")
+        }
     }
 
     pub fn check_signature(k: &PublicKey, msg: &[u8]) -> Result<u32, CryptoError> {
@@ -1294,5 +1320,41 @@ mod test {
         let high = 1u64 << (u64::BITS - 1);
         assert_eq!(high.log2i(), Ok(u64::BITS - 1));
         assert_eq!((high + 1).log2i(), Err(CostOverflow));
+    }
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot. The `thiserror::Error` derive is cfg-gated out under
+// the verification build because its generated `std::error::Error::source`
+// returns `Option<&dyn std::error::Error>`, a `dyn` type creusot's front-end
+// forbids. The enum/variants and these `From` edges stay intact and
+// matchable; prod uses the original thiserror-generated `From`/`Error` impls.
+#[cfg(creusot)]
+impl From<CostOverflow> for CompareError {
+    fn from(e: CostOverflow) -> Self {
+        CompareError::Cost(e)
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for OutOfGas {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "OutOfGas")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for CostOverflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "CostOverflow")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for CompareError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "CompareError")
     }
 }

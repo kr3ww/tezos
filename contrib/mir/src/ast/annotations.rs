@@ -68,10 +68,11 @@ pub struct Annotations<'a>(Vec<Annotation<'a>>);
 pub const NO_ANNS: Annotations = Annotations::new();
 
 /// Errors that can happen when working with [Annotations].
-#[derive(Debug, Clone, Eq, PartialEq, thiserror::Error)]
+#[derive(Debug, Clone, Eq, PartialEq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum AnnotationError {
     /// Expected at most one field annotation, but found multiple.
-    #[error("unexpected second field annotation: {0}")]
+    #[cfg_attr(not(creusot), error("unexpected second field annotation: {0}"))]
     TooManyFieldAnns(String),
 }
 
@@ -214,5 +215,16 @@ impl<'a> IntoIterator for &'a Annotations<'a> {
     type IntoIter = std::slice::Iter<'a, Annotation<'a>>;
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for AnnotationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "AnnotationError")
     }
 }

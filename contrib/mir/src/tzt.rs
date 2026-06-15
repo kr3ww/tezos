@@ -522,13 +522,14 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
 
 /// This represents possibilities in which the execution of
 /// the code in a test can fail.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TestError<'a> {
     /// Error happened during typechecking.
-    #[error(transparent)]
-    TypecheckerError(#[from] TcError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    TypecheckerError(#[cfg_attr(not(creusot), from)] TcError),
     /// Error happened during interpretation.
-    #[error(transparent)]
+    #[cfg_attr(not(creusot), error(transparent))]
     InterpreterError(InterpretError<'a>),
 }
 
@@ -695,4 +696,23 @@ pub fn run_tzt_test<'a>(
     let execution_result =
         execute_tzt_test_code(test.code, &mut ctx, arena, test.parameter, test.input);
     check_expectation(&mut ctx, test.output, execution_result)
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot (the `Error` derive is cfg-gated out to avoid its `dyn`
+// `source()` signature).
+#[cfg(creusot)]
+impl<'a> From<TcError> for TestError<'a> {
+    fn from(e: TcError) -> Self { TestError::TypecheckerError(e) }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl<'a> std::fmt::Display for TestError<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "TestError")
+    }
 }

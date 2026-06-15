@@ -35,30 +35,31 @@ use crate::lexer::Prim;
 use crate::stack::*;
 
 /// Typechecker error type.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TcError {
     /// Two stacks didn't compare equal when they should have.
-    #[error("type stacks not equal: {0:?} != {1:?}")]
+    #[cfg_attr(not(creusot), error("type stacks not equal: {0:?} != {1:?}"))]
     StacksNotEqual(TypeStack, TypeStack, StacksNotEqualReason),
     /// Ran out of gas during typechecking (direct `Gas::consume`).
-    #[error(transparent)]
-    OutOfGas(#[from] OutOfGas),
+    #[cfg_attr(not(creusot), error(transparent))]
+    OutOfGas(#[cfg_attr(not(creusot), from)] OutOfGas),
     /// A cost-helper overflowed while computing a gas cost (the helpers do
     /// pure cost arithmetic; gas is charged separately at the call site).
     /// Kept structure-preserving rather than flattened into
     /// `OutOfGas`/`InternalError`.
-    #[error(transparent)]
-    CostOverflow(#[from] CostOverflow),
+    #[cfg_attr(not(creusot), error(transparent))]
+    CostOverflow(#[cfg_attr(not(creusot), from)] CostOverflow),
     /// A comparison-cost helper failed (cost computation or an attempt to
     /// compare incomparable values — the latter is an internal invariant
     /// violation, unreachable for typechecked input).
-    #[error(transparent)]
-    CompareError(#[from] CompareError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    CompareError(#[cfg_attr(not(creusot), from)] CompareError),
     /// The type didn't satisfy a given [TypeProperty].
-    #[error("type is not {0}: {1:?}")]
+    #[cfg_attr(not(creusot), error("type is not {0}: {1:?}"))]
     InvalidTypeProperty(TypeProperty, Type),
     /// Encountered FAIL instruction not in tail position.
-    #[error("FAIL instruction is not in tail position")]
+    #[cfg_attr(not(creusot), error("FAIL instruction is not in tail position"))]
     FailNotInTail,
     /// Typechecking would recurse beyond the protocol-defined depth limit
     /// (10000). Mirrors L1's `Typechecking_too_many_recursive_calls` in
@@ -66,38 +67,38 @@ pub enum TcError {
     /// guards the value-level Lambda recursion (`step_typecheck_value` →
     /// `typecheck_lambda` → `typecheck`); the instruction-level LAMBDA path
     /// is iterative and unbounded by gas.
-    #[error("too many recursive calls during typechecking")]
+    #[cfg_attr(not(creusot), error("too many recursive calls during typechecking"))]
     TypecheckingTooManyRecursiveCalls,
     /// Failed to interpret a number as a value of some type due to a numeric
     /// conversion error.
-    #[error("numeric conversion failed: {0}")]
+    #[cfg_attr(not(creusot), error("numeric conversion failed: {0}"))]
     NumericConversion(TryFromBigIntError<()>),
     /// Types are not equal when they should be.
-    #[error(transparent)]
-    TypesNotEqual(#[from] TypesNotEqual),
+    #[cfg_attr(not(creusot), error(transparent))]
+    TypesNotEqual(#[cfg_attr(not(creusot), from)] TypesNotEqual),
     /// Encountered the forbidden `DUP 0` instruction.
-    #[error("DUP 0 is forbidden")]
+    #[cfg_attr(not(creusot), error("DUP 0 is forbidden"))]
     Dup0,
     /// Encountered a forbidden `PAIR 0`, `PAIR 1`, `UNPAIR 0` or `UNPAIR 1`
     /// instruction.
-    #[error("{0} {1} is forbidden")]
+    #[cfg_attr(not(creusot), error("{0} {1} is forbidden"))]
     PairN01(Prim, u16),
     /// Failed typechecking the value as the given type.
-    #[error("value {0} is invalid for type {1:?}")]
+    #[cfg_attr(not(creusot), error("value {0} is invalid for type {1:?}"))]
     InvalidValueForType(String, Type),
     /// When typechecking a `map` or `big_map`, encountered a non-`Elt` element
     /// in a sequence.
-    #[error("value {0:?} is invalid element for container type {1:?}")]
+    #[cfg_attr(not(creusot), error("value {0:?} is invalid element for container type {1:?}"))]
     InvalidEltForMap(String, Type),
     /// Elements of a `map`, `set` or a `big_map` were not sorted in the
     /// ascending order.
-    #[error("sequence elements must be in strictly ascending order for type {0:?}")]
+    #[cfg_attr(not(creusot), error("sequence elements must be in strictly ascending order for type {0:?}"))]
     ElementsNotSorted(Type),
     /// Duplicate keys/elements when typechecking a `map`, `set` or a `big_map`.
-    #[error("sequence elements must contain no duplicate keys for type {0:?}")]
+    #[cfg_attr(not(creusot), error("sequence elements must contain no duplicate keys for type {0:?}"))]
     DuplicateElements(Type),
     /// The given instruction can not be used with its input stack.
-    #[error("no matching overload for {instr} on stack {stack:?}{}", .reason.as_ref().map_or("".to_owned(), |x| format!(", reason: {x}")))]
+    #[cfg_attr(not(creusot), error("no matching overload for {instr} on stack {stack:?}{}", .reason.as_ref().map_or("".to_owned(), |x| format!(", reason: {x}"))))]
     NoMatchingOverload {
         /// The instruction being typechecked.
         instr: Prim,
@@ -108,104 +109,104 @@ pub enum TcError {
     },
     /// Encountered an error when typechecking a value represented as raw bytes
     /// or a base58-check string.
-    #[error("invalid value for type {0:?}: {1}")]
+    #[cfg_attr(not(creusot), error("invalid value for type {0:?}: {1}"))]
     ByteReprError(Type, ByteReprError),
     /// Failed to typecheck an annotation as an entrypoint.
-    #[error("invalid entrypoint: {0}")]
+    #[cfg_attr(not(creusot), error("invalid entrypoint: {0}"))]
     EntrypointError(ByteReprError),
     /// Failed to typecheck value of type `chain_id`.
-    #[error("invalid value for chain_id: {0}")]
-    ChainIdError(#[from] ChainIdError),
+    #[cfg_attr(not(creusot), error("invalid value for chain_id: {0}"))]
+    ChainIdError(#[cfg_attr(not(creusot), from)] ChainIdError),
     /// Encountered a SELF instruction in a forbidden context.
-    #[error("SELF instruction is forbidden in this context")]
+    #[cfg_attr(not(creusot), error("SELF instruction is forbidden in this context"))]
     SelfForbidden,
     /// Entrypoint not found.
-    #[error("no such entrypoint: {0}")]
+    #[cfg_attr(not(creusot), error("no such entrypoint: {0}"))]
     NoSuchEntrypoint(Entrypoint),
     /// Contract with the given address not found.
-    #[error("no such contract")]
+    #[cfg_attr(not(creusot), error("no such contract"))]
     NoSuchContract,
     /// Implicit account typechecked as a `contract 'ty` where `'ty` is neither
     /// `unit` nor `ticket 'a`
-    #[error("unexpected implicit account parameter type: {0:?}")]
+    #[cfg_attr(not(creusot), error("unexpected implicit account parameter type: {0:?}"))]
     UnexpectedImplicitAccountType(Type),
     /// In `CONTRACT` instruction, entrypoint was specified both in the address
     /// and as an annotation to the instruction.
-    #[error("entrypoint specified from two different sources")]
+    #[cfg_attr(not(creusot), error("entrypoint specified from two different sources"))]
     EntrypointAmbiguity,
     /// Encountered unexpected Micheline syntax.
-    #[error("unexpected syntax: {0}")]
+    #[cfg_attr(not(creusot), error("unexpected syntax: {0}"))]
     UnexpectedMicheline(String),
     /// When typechecking a complete script, encountered duplicate top-level
     /// field, viz. `code`, `parameter`, or `storage`.
-    #[error("duplicate top-level element: {0}")]
+    #[cfg_attr(not(creusot), error("duplicate top-level element: {0}"))]
     DuplicateTopLevelElt(Prim),
     /// When typechecking a complete script, didn't find a required top-level
     /// field, viz. `code`, `parameter`, or `storage`.
-    #[error("missing top-level element: {0}")]
+    #[cfg_attr(not(creusot), error("missing top-level element: {0}"))]
     MissingTopLevelElt(Prim),
     /// Instructions like `DUP n` and `PAIR n` accept an argument that must be a
     /// natural between 0 and 1023 inclusive. Found an integer outside this
     /// bounds instead.
-    #[error("expected a natural between 0 and 1023, but got {0}")]
+    #[cfg_attr(not(creusot), error("expected a natural between 0 and 1023, but got {0}"))]
     ExpectedU10(BigInt),
     /// Encountered an error when working with annotations.
-    #[error(transparent)]
-    AnnotationError(#[from] AnnotationError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    AnnotationError(#[cfg_attr(not(creusot), from)] AnnotationError),
     /// Found a duplicate entrypoint when parsing a type.
-    #[error("duplicate entrypoint: {0}")]
+    #[cfg_attr(not(creusot), error("duplicate entrypoint: {0}"))]
     DuplicateEntrypoint(Entrypoint),
     /// Encountered an explicit default entrypoint annotation where it is
     /// forbidden, e.g. with `CONTRACT` instruction.
-    #[error("explicit default entrypoint is forbidden in: {0}")]
+    #[cfg_attr(not(creusot), error("explicit default entrypoint is forbidden in: {0}"))]
     ExplicitDefaultEntrypointError(Prim),
     /// Instruction is not yet implemented.
-    #[error("Unhandled instruction: {0}")]
+    #[cfg_attr(not(creusot), error("Unhandled instruction: {0}"))]
     TodoInstr(Prim),
     /// Type is not yet implemented.
-    #[error("Unhandled type: {0}")]
+    #[cfg_attr(not(creusot), error("Unhandled type: {0}"))]
     TodoType(Prim),
     /// `big_map` with the supplied identifier not found in the storage.
-    #[error("big map with ID {0} not found in the lazy storage")]
+    #[cfg_attr(not(creusot), error("big map with ID {0} not found in the lazy storage"))]
     BigMapNotFound(BigInt),
     /// An error occurred when working with `big_map` storage.
-    #[error("lazy storage error: {0:?}")]
+    #[cfg_attr(not(creusot), error("lazy storage error: {0:?}"))]
     LazyStorageError(String),
     /// Output stack after `MAP` instruction's code block is empty.
-    #[error("MAP block returned an empty stack")]
+    #[cfg_attr(not(creusot), error("MAP block returned an empty stack"))]
     MapBlockEmptyStack,
     /// All branches of a `MAP` instruction's code block are failing.
-    #[error("all branches of a MAP block use FAILWITH, its type cannot be inferred")]
+    #[cfg_attr(not(creusot), error("all branches of a MAP block use FAILWITH, its type cannot be inferred"))]
     MapBlockFail,
     /// Two views with the same name where declared in a script
-    #[error("two views were declared with the same name {0}")]
+    #[cfg_attr(not(creusot), error("two views were declared with the same name {0}"))]
     DuplicatedView(String),
     /// View names must be at most 31 characters and match the expression [a-zA-Z0-9_.%@]*
-    #[error("Invalid name for view {0}")]
+    #[cfg_attr(not(creusot), error("Invalid name for view {0}"))]
     InvalidViewName(String),
     /// View instructions must be a sequence
-    #[error("{0} instructions are not a sequence")]
+    #[cfg_attr(not(creusot), error("{0} instructions are not a sequence"))]
     NonSeqViewInstrs(String),
     /// Side-effectful instruction used directly in a view body.
     /// Allowed in lambdas within views (they can be returned and executed elsewhere).
     // TODO: !21472
     // Update link once the "Forbidden instructions" section is added to the views doc.
     /// See https://octez.tezos.com/docs/active/views.html
-    #[error("{0} is forbidden in view context")]
+    #[cfg_attr(not(creusot), error("{0} is forbidden in view context"))]
     ForbiddenInView(Prim),
     /// A stack access went out of bounds. Unreachable for valid Micheline
     /// (the typechecker fixes the stack shape before access); kept as a
     /// structured variant so the error is resolved at the right depth
     /// rather than flattened into a stringly error.
-    #[error(transparent)]
-    StackOob(#[from] StackOob),
+    #[cfg_attr(not(creusot), error(transparent))]
+    StackOob(#[cfg_attr(not(creusot), from)] StackOob),
     /// Internal invariant violation surfaced by the `pop!` macro and the
     /// `stack_get` / `stack_top_mut` helpers (empty-stack pop, out-of-range
     /// access, or a popped value of an unexpected type). Unreachable for
     /// valid Micheline — the typechecker establishes the stack shape and
     /// element types before these run. The variant tag identifies which
     /// path fired; payloads carry forensic context where useful.
-    #[error("internal typechecker error: {0}")]
+    #[cfg_attr(not(creusot), error("internal typechecker error: {0}"))]
     InternalError(TcInvariant),
 }
 
@@ -217,49 +218,50 @@ pub enum TcError {
 /// strings: `PartialEq` stays well-defined for tests, and the `Display` impl
 /// surfaces the runtime values when a path does fire.
 #[allow(missing_docs)]
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum TcInvariant {
-    #[error("stack index out of bounds")]
+    #[cfg_attr(not(creusot), error("stack index out of bounds"))]
     StackIndexOob,
-    #[error("attempted to pop from an empty type stack")]
+    #[cfg_attr(not(creusot), error("attempted to pop from an empty type stack"))]
     EmptyTypeStackPop,
-    #[error("type mismatch when popping the type stack: expected {expected}")]
+    #[cfg_attr(not(creusot), error("type mismatch when popping the type stack: expected {expected}"))]
     TypeMismatchOnPop { expected: &'static str },
-    #[error("type stack too short for indexed access: index {index}, len {len}")]
+    #[cfg_attr(not(creusot), error("type stack too short for indexed access: index {index}, len {len}"))]
     TypeStackTooShort { index: usize, len: usize },
-    #[error("type stack unexpectedly empty")]
+    #[cfg_attr(not(creusot), error("type stack unexpectedly empty"))]
     EmptyTypeStack,
-    #[error("comparison of incomparable values")]
+    #[cfg_attr(not(creusot), error("comparison of incomparable values"))]
     ComparisonOfIncomparable,
-    #[error("expected Micheline::App")]
+    #[cfg_attr(not(creusot), error("expected Micheline::App"))]
     ExpectedMichelineApp,
-    #[error("PAIR {n} produced no elements during typechecking")]
+    #[cfg_attr(not(creusot), error("PAIR {n} produced no elements during typechecking"))]
     EmptyPairN { n: u16 },
-    #[error("unexpected prim in Left/Right typed value")]
+    #[cfg_attr(not(creusot), error("unexpected prim in Left/Right typed value"))]
     UnexpectedLeftRightPrim,
-    #[error("typecheck_value did not return the expected variant: expected {expected}")]
+    #[cfg_attr(not(creusot), error("typecheck_value did not return the expected variant: expected {expected}"))]
     TypecheckValueWrongVariant { expected: &'static str },
-    #[error("expected ticket type on the left of JOIN_TICKETS pair")]
+    #[cfg_attr(not(creusot), error("expected ticket type on the left of JOIN_TICKETS pair"))]
     ExpectedTicketLeftJoin,
-    #[error("expected ticket type on the right of JOIN_TICKETS pair")]
+    #[cfg_attr(not(creusot), error("expected ticket type on the right of JOIN_TICKETS pair"))]
     ExpectedTicketRightJoin,
-    #[error("expected nested Pair(content, amount) in ticket value")]
+    #[cfg_attr(not(creusot), error("expected nested Pair(content, amount) in ticket value"))]
     ExpectedTicketNestedPair,
-    #[error("expected Nat for ticket amount")]
+    #[cfg_attr(not(creusot), error("expected Nat for ticket amount"))]
     ExpectedTicketNatAmount,
-    #[error("worklist result stack unexpectedly empty: expected {expected}")]
+    #[cfg_attr(not(creusot), error("worklist result stack unexpectedly empty: expected {expected}"))]
     EmptyResultStack { expected: &'static str },
     /// The outer `FailingTypeStack` became `Failed` at a worklist site
     /// that the driver invariant expected to be `Ok`. Distinct from
     /// `EmptyResultStack` (about result-stack emptiness) — this one is
     /// about the *type* stack having lost its `Ok` shape.
-    #[error("outer type stack unexpectedly Failed: {where_}")]
+    #[cfg_attr(not(creusot), error("outer type stack unexpectedly Failed: {where_}"))]
     OuterStackUnexpectedlyFailed { where_: &'static str },
     /// Worklist result-stack accumulator left with a non-singleton
     /// cardinality where the driver invariant expects exactly one root
     /// entry. Distinct from `EmptyResultStack` (about emptiness) — this
     /// one is about the wrong *count*.
-    #[error("worklist accumulator wrong cardinality at {where_}: expected {expected}, got {got}")]
+    #[cfg_attr(not(creusot), error("worklist accumulator wrong cardinality at {where_}: expected {expected}, got {got}"))]
     ResultStackLen {
         expected: usize,
         got: usize,
@@ -336,14 +338,15 @@ impl From<ByteReprError> for TcError {
 }
 
 /// Errors happening when typechecking a value of type `chain_id`.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ChainIdError {
     /// Error happened when typechecking a (supposedly) base58-check encoded
     /// string as `chain_id`.
-    #[error("{0}")]
+    #[cfg_attr(not(creusot), error("{0}"))]
     FromBase58CheckError(String),
     /// Error happened when typechecking raw bytes as `chain_id`.
-    #[error("{0}")]
+    #[cfg_attr(not(creusot), error("{0}"))]
     FromBytesError(String),
 }
 
@@ -360,49 +363,52 @@ impl From<FromBytesError> for ChainIdError {
 }
 
 /// More detailed, optional explanation for [TcError::NoMatchingOverload].
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum NoMatchingOverloadReason {
     /// Input stack is too short.
-    #[error("stack too short, expected at least {expected}")]
+    #[cfg_attr(not(creusot), error("stack too short, expected at least {expected}"))]
     StackTooShort {
         /// Expected minimal stack size
         expected: usize,
     },
     /// Types don't match.
-    #[error(transparent)]
-    TypesNotEqual(#[from] TypesNotEqual),
+    #[cfg_attr(not(creusot), error(transparent))]
+    TypesNotEqual(#[cfg_attr(not(creusot), from)] TypesNotEqual),
     /// Expected a type `pair 'a 'b` in the input stack, but did not find it.
-    #[error("expected pair 'a 'b, but got {0:?}")]
+    #[cfg_attr(not(creusot), error("expected pair 'a 'b, but got {0:?}"))]
     ExpectedPair(Type),
     /// Expected a type `option 'a` in the input stack, but did not find it.
-    #[error("expected option 'a, but got {0:?}")]
+    #[cfg_attr(not(creusot), error("expected option 'a, but got {0:?}"))]
     ExpectedOption(Type),
     /// Expected a type `list 'a` in the input stack, but did not find it.
-    #[error("expected list 'a, but got {0:?}")]
+    #[cfg_attr(not(creusot), error("expected list 'a, but got {0:?}"))]
     ExpectedList(Type),
     /// Expected a type `or 'a 'b` in the input stack, but did not find it.
-    #[error("expected or 'a 'b, but got {0:?}")]
+    #[cfg_attr(not(creusot), error("expected or 'a 'b, but got {0:?}"))]
     ExpectedOr(Type),
     /// Expected a comparable type in the input stack, but it was not
     /// comparable.
-    #[error("type not comparable: {0:?}")]
+    #[cfg_attr(not(creusot), error("type not comparable: {0:?}"))]
     TypeNotComparable(Type),
 }
 
 /// More detailed explanation for [TcError::StacksNotEqual]
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum StacksNotEqualReason {
     /// The given types in the stacks do not match.
-    #[error(transparent)]
-    TypesNotEqual(#[from] TypesNotEqual),
+    #[cfg_attr(not(creusot), error(transparent))]
+    TypesNotEqual(#[cfg_attr(not(creusot), from)] TypesNotEqual),
     /// Stack lengths differ.
-    #[error("lengths are different: {0} != {1}")]
+    #[cfg_attr(not(creusot), error("lengths are different: {0} != {1}"))]
     LengthsDiffer(usize, usize),
 }
 
 /// Generic type mismatch error.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
-#[error("types not equal: {0:?} != {1:?}")]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
+#[cfg_attr(not(creusot), error("types not equal: {0:?} != {1:?}"))]
 pub struct TypesNotEqual(Type, Type);
 
 /// Check that name is a valid view name
@@ -11908,5 +11914,107 @@ mod typecheck_tests {
             format!("{err}"),
             "internal typechecker error: type stack too short for indexed access: index 3, len 0"
         );
+    }
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot. The `thiserror::Error` derive is cfg-gated out under
+// the verification build because its generated `std::error::Error::source`
+// returns `Option<&dyn std::error::Error>`, a `dyn` type creusot's front-end
+// forbids. The enum/variants and these `From` edges stay intact and
+// matchable; prod uses the original thiserror-generated `From`/`Error` impls.
+#[cfg(creusot)]
+impl From<OutOfGas> for TcError {
+    fn from(e: OutOfGas) -> Self {
+        TcError::OutOfGas(e)
+    }
+}
+#[cfg(creusot)]
+impl From<CostOverflow> for TcError {
+    fn from(e: CostOverflow) -> Self {
+        TcError::CostOverflow(e)
+    }
+}
+#[cfg(creusot)]
+impl From<CompareError> for TcError {
+    fn from(e: CompareError) -> Self {
+        TcError::CompareError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<TypesNotEqual> for TcError {
+    fn from(e: TypesNotEqual) -> Self {
+        TcError::TypesNotEqual(e)
+    }
+}
+#[cfg(creusot)]
+impl From<ChainIdError> for TcError {
+    fn from(e: ChainIdError) -> Self {
+        TcError::ChainIdError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<AnnotationError> for TcError {
+    fn from(e: AnnotationError) -> Self {
+        TcError::AnnotationError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<StackOob> for TcError {
+    fn from(e: StackOob) -> Self {
+        TcError::StackOob(e)
+    }
+}
+#[cfg(creusot)]
+impl From<TypesNotEqual> for NoMatchingOverloadReason {
+    fn from(e: TypesNotEqual) -> Self {
+        NoMatchingOverloadReason::TypesNotEqual(e)
+    }
+}
+#[cfg(creusot)]
+impl From<TypesNotEqual> for StacksNotEqualReason {
+    fn from(e: TypesNotEqual) -> Self {
+        StacksNotEqualReason::TypesNotEqual(e)
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for TcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "TcError")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for TcInvariant {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "TcInvariant")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for ChainIdError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "ChainIdError")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for NoMatchingOverloadReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "NoMatchingOverloadReason")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for StacksNotEqualReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "StacksNotEqualReason")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for TypesNotEqual {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "TypesNotEqual")
     }
 }

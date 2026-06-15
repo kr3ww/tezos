@@ -10,18 +10,19 @@ use tezos_crypto_rs::hash::FromBytesError;
 use tezos_protocol::entrypoint;
 
 /// Errors that can happen when working with [ByteReprTrait].
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ByteReprError {
     /// Encountered an unknown prefix while trying to decode a value either from
     /// bytes or base58-check string.
-    #[error("unknown prefix: {0}")]
+    #[cfg_attr(not(creusot), error("unknown prefix: {0}"))]
     UnknownPrefix(String),
     /// Input format is in some way unexpected, with the details explained in
     /// the contained string.
-    #[error("wrong format: {0}")]
+    #[cfg_attr(not(creusot), error("wrong format: {0}"))]
     WrongFormat(String),
     /// Error decoding
-    #[error("Decode error: {0}")]
+    #[cfg_attr(not(creusot), error("Decode error: {0}"))]
     DecodeError(String),
 }
 
@@ -72,5 +73,16 @@ pub trait ByteReprTrait: Sized {
         let mut out = Vec::new();
         self.to_bytes(&mut out);
         out
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for ByteReprError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "ByteReprError")
     }
 }

@@ -35,36 +35,37 @@ use crate::{
 };
 
 /// Errors that can happen during deserialization.
-#[derive(PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum DecodeError {
     /// Trailing bytes present after decoding a value.
-    #[error("trailing bytes after decoding the value")]
+    #[cfg_attr(not(creusot), error("trailing bytes after decoding the value"))]
     TrailingBytes,
     /// Expected PACK format, but no leading 0x05 byte found.
-    #[error("PACK tag 0x05 not found")]
+    #[cfg_attr(not(creusot), error("PACK tag 0x05 not found"))]
     NoPackTag,
     /// Expected more data, but found EOF.
-    #[error("expected more data, but got EOF")]
+    #[cfg_attr(not(creusot), error("expected more data, but got EOF"))]
     UnexpectedEOF,
     /// Unknown data tag.
-    #[error("unknown tag: {0}")]
+    #[cfg_attr(not(creusot), error("unknown tag: {0}"))]
     UnknownTag(u8),
     /// Forbidden character found during string deserialization.
-    #[error("forbidden character in string")]
+    #[cfg_attr(not(creusot), error("forbidden character in string"))]
     ForbiddenStringCharacter,
     /// Expected a primitive, but could not interpret the byte as a primitive.
-    #[error("unknown primitive tag: {0}")]
+    #[cfg_attr(not(creusot), error("unknown primitive tag: {0}"))]
     UnknownPrim(u8),
     /// Failed to deserialize an annotation.
-    #[error("could not decode annotation")]
+    #[cfg_attr(not(creusot), error("could not decode annotation"))]
     BadAnnotation,
     /// An annotation exceeds L1's 255-byte limit.
-    #[error("annotation exceeds 255 bytes (was {0})")]
+    #[cfg_attr(not(creusot), error("annotation exceeds 255 bytes (was {0})"))]
     OversizedAnnotation(usize),
     /// Non-canonical zarith encoding: a multi-byte number whose final byte is
     /// `0x00` carries an all-zero high-order group and could be shortened. L1
     /// rejects this as `Trailing_zero`, so UNPACK must return `None`.
-    #[error("non-canonical zarith encoding: trailing zero byte")]
+    #[cfg_attr(not(creusot), error("non-canonical zarith encoding: trailing zero byte"))]
     ZarithTrailingZero,
 }
 
@@ -853,5 +854,16 @@ mod test {
                 );
             }
         }
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "DecodeError")
     }
 }

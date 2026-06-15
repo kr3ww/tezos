@@ -34,74 +34,75 @@ use crate::stack::*;
 use crate::typechecker::{typecheck_contract_address, typecheck_value, TcError};
 
 /// Errors possible during interpretation.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum InterpretError<'a> {
     /// Interpreter ran out of gas.
-    #[error("Gas_exhaustion")]
+    #[cfg_attr(not(creusot), error("Gas_exhaustion"))]
     OutOfGas,
     /// Cryptographic error.
-    #[error(transparent)]
-    CryptoError(#[from] CryptoError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    CryptoError(#[cfg_attr(not(creusot), from)] CryptoError),
     /// When performing mutez arithmetic, an overflow occurred.
-    #[error("mutez overflow")]
+    #[cfg_attr(not(creusot), error("mutez overflow"))]
     MutezOverflow,
     /// During a type conversion, a negative mutez was found.
-    #[error("negative mutez")]
+    #[cfg_attr(not(creusot), error("negative mutez"))]
     NegativeMutez,
     /// Interpreter reached a `FAILWITH` instruction.
-    #[error("failed with: {1:?} of type {0:?}")]
+    #[cfg_attr(not(creusot), error("failed with: {1:?} of type {0:?}"))]
     FailedWith(Type, TypedValue<'a>),
     /// Encountered an argument outside of the bounds defined in the documentation. We keep the message prompted by the octez implementaiton.
-    #[error("Overflow")]
+    #[cfg_attr(not(creusot), error("Overflow"))]
     Overflow,
     /// An error occurred when working with `big_map` storage.
-    #[error("lazy storage error: {0}")]
-    LazyStorageError(#[from] LazyStorageError),
+    #[cfg_attr(not(creusot), error("lazy storage error: {0}"))]
+    LazyStorageError(#[cfg_attr(not(creusot), from)] LazyStorageError),
     /// Looking up a contract's view (for `VIEW`) failed because the
     /// surrounding context could not produce the view's storage —
     /// host I/O, decoded-code corruption, balance overflow, or an
     /// in-memory encoding failure. Distinct from "view not found",
     /// which is signalled by `Ok(None)` and pushed as `V::Option(None)`
     /// without raising an error.
-    #[error("view lookup error: {0}")]
-    ViewLookupError(#[from] crate::context::LookupViewError),
+    #[cfg_attr(not(creusot), error("view lookup error: {0}"))]
+    ViewLookupError(#[cfg_attr(not(creusot), from)] crate::context::LookupViewError),
     /// Error when encoding serialized data
     ///
     /// Wrapped in `Rc` because [`tezos_data_encoding::enc::BinError`]
     /// does not implement [`Clone`] (its `IOError` variant carries a
     /// non-Clone `std::io::Error`), and this enum derives `Clone`.
-    #[error("encoding error: {0}")]
+    #[cfg_attr(not(creusot), error("encoding error: {0}"))]
     EncodeError(Rc<tezos_data_encoding::enc::BinError>),
     /// Error when decoding serialized data
-    #[error(transparent)]
-    DecodeError(#[from] DecodeError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    DecodeError(#[cfg_attr(not(creusot), from)] DecodeError),
     /// Error when typechecking unserialized data
-    #[error(transparent)]
-    TcError(#[from] TcError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    TcError(#[cfg_attr(not(creusot), from)] TcError),
     /// A cost-helper overflowed while computing a gas cost (the helpers do
     /// pure cost arithmetic; gas is charged separately at the call site).
     /// Distinct from [`InterpretError::OutOfGas`] (a direct `Gas::consume`
     /// exhaustion) and kept structure-preserving rather than flattened.
-    #[error(transparent)]
-    CostOverflow(#[from] CostOverflow),
+    #[cfg_attr(not(creusot), error(transparent))]
+    CostOverflow(#[cfg_attr(not(creusot), from)] CostOverflow),
     /// Comparison-cost failure (cost computation, or an attempt to compare
     /// incomparable values).
-    #[error(transparent)]
-    CompareError(#[from] CompareError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    CompareError(#[cfg_attr(not(creusot), from)] CompareError),
     /// A stack access went out of bounds inside the interpreter. Stays a
     /// structured variant resolved at the right depth: stack errors that
     /// spawn in the interpreter propagate directly via `?` instead of
     /// detouring through `TcError`.
-    #[error(transparent)]
-    StackOob(#[from] StackOob),
+    #[cfg_attr(not(creusot), error(transparent))]
+    StackOob(#[cfg_attr(not(creusot), from)] StackOob),
     #[allow(missing_docs)]
-    #[error(transparent)]
-    EnshrinedViewDispatch(#[from] EnshrinedViewDispatchError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    EnshrinedViewDispatch(#[cfg_attr(not(creusot), from)] EnshrinedViewDispatchError),
     /// Internal invariant violation reachable only on a typechecker bug or
     /// malformed input — analogous to [`TcError::InternalError`] but raised
     /// from the interpreter side, so the value lands directly in
     /// `InterpretError` without detouring through `TcError`.
-    #[error("internal interpreter error: {0}")]
+    #[cfg_attr(not(creusot), error("internal interpreter error: {0}"))]
     InternalError(InterpretInvariant),
 }
 
@@ -153,42 +154,44 @@ impl<'a> Drop for InterpretError<'a> {
 /// fields (`&'static str`) that preserve forensic context without the
 /// brittleness of formatted strings.
 #[allow(missing_docs)]
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum InterpretInvariant {
-    #[error("attempted to pop from an empty value stack")]
+    #[cfg_attr(not(creusot), error("attempted to pop from an empty value stack"))]
     EmptyValueStackPop,
-    #[error("type mismatch when popping the value stack: expected {expected}")]
+    #[cfg_attr(not(creusot), error("type mismatch when popping the value stack: expected {expected}"))]
     TypeMismatchOnPop { expected: &'static str },
-    #[error("type mismatch on the top of the value stack: expected {expected}")]
+    #[cfg_attr(not(creusot), error("type mismatch on the top of the value stack: expected {expected}"))]
     TypeMismatchOnTop { expected: &'static str },
-    #[error("type mismatch on a typed value: expected {expected}")]
+    #[cfg_attr(not(creusot), error("type mismatch on a typed value: expected {expected}"))]
     TypeMismatch { expected: &'static str },
-    #[error("unreachable interpreter state reached")]
+    #[cfg_attr(not(creusot), error("unreachable interpreter state reached"))]
     UnreachableState,
-    #[error("script result was not a `pair operation_list storage`")]
+    #[cfg_attr(not(creusot), error("script result was not a `pair operation_list storage`"))]
     ExpectedPairResult,
-    #[error("script result's operation field was not `list operation`")]
+    #[cfg_attr(not(creusot), error("script result's operation field was not `list operation`"))]
     ExpectedListOperation,
-    #[error("script result's operation list contained a non-operation element")]
+    #[cfg_attr(not(creusot), error("script result's operation list contained a non-operation element"))]
     ExpectedOperationElement,
 }
 
 #[allow(missing_docs)]
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum EnshrinedViewDispatchError {
-    #[error("enshrined view dispatch: could not resolve caller alias in the peer runtime")]
+    #[cfg_attr(not(creusot), error("enshrined view dispatch: could not resolve caller alias in the peer runtime"))]
     AliasResolution,
-    #[error("enshrined view dispatch: gas-budget translation overflow")]
+    #[cfg_attr(not(creusot), error("enshrined view dispatch: gas-budget translation overflow"))]
     BudgetOverflow,
     /// Destination string supplied by the Michelson caller could not be
     /// parsed into a valid URL. Caller-side mistake — routes to 400.
-    #[error("enshrined view dispatch: invalid destination {destination:?}")]
+    #[cfg_attr(not(creusot), error("enshrined view dispatch: invalid destination {destination:?}"))]
     InvalidDestination { destination: String },
     /// Kernel-side request construction failure (header assembly, body
     /// construction). Routes to 500.
-    #[error("enshrined view dispatch: could not build dispatch request")]
+    #[cfg_attr(not(creusot), error("enshrined view dispatch: could not build dispatch request"))]
     DispatchSetup,
-    #[error("enshrined view dispatch: unclassifiable peer-runtime response: status {status}")]
+    #[cfg_attr(not(creusot), error("enshrined view dispatch: unclassifiable peer-runtime response: status {status}"))]
     UnclassifiableResponse { status: u16 },
 }
 
@@ -214,18 +217,19 @@ impl<'a> From<SigCostError> for InterpretError<'a> {
 }
 
 /// Errors possible when interpreting a full contract script.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum ContractInterpretError<'a> {
     /// Failed to typecheck the provided input as the type expected by the
     /// script.
-    #[error("failed typechecking input: {0}")]
-    TcError(#[from] crate::typechecker::TcError),
+    #[cfg_attr(not(creusot), error("failed typechecking input: {0}"))]
+    TcError(#[cfg_attr(not(creusot), from)] crate::typechecker::TcError),
     /// Failed during the interpretation of the script code.
-    #[error("runtime failure while running the script: {0}")]
+    #[cfg_attr(not(creusot), error("runtime failure while running the script: {0}"))]
     InterpretError(InterpretError<'a>),
     /// Failed during lazy storage manipulation
-    #[error(transparent)]
-    LazyStorageError(#[from] LazyStorageError),
+    #[cfg_attr(not(creusot), error(transparent))]
+    LazyStorageError(#[cfg_attr(not(creusot), from)] LazyStorageError),
 }
 
 impl<'a> From<InterpretError<'a>> for ContractInterpretError<'a> {
@@ -9411,5 +9415,107 @@ mod interpreter_tests {
             err,
             InterpretError::CompareError(CompareError::Incomparable)
         );
+    }
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot. The `thiserror::Error` derive is cfg-gated out under
+// the verification build because its generated `std::error::Error::source`
+// returns `Option<&dyn std::error::Error>`, a `dyn` type creusot's front-end
+// forbids. The enum/variants and these `From` edges stay intact and
+// matchable; prod uses the original thiserror-generated `From`/`Error` impls.
+#[cfg(creusot)]
+impl<'a> From<CryptoError> for InterpretError<'a> {
+    fn from(e: CryptoError) -> Self {
+        InterpretError::CryptoError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<LazyStorageError> for InterpretError<'a> {
+    fn from(e: LazyStorageError) -> Self {
+        InterpretError::LazyStorageError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<crate::context::LookupViewError> for InterpretError<'a> {
+    fn from(e: crate::context::LookupViewError) -> Self {
+        InterpretError::ViewLookupError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<DecodeError> for InterpretError<'a> {
+    fn from(e: DecodeError) -> Self {
+        InterpretError::DecodeError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<TcError> for InterpretError<'a> {
+    fn from(e: TcError) -> Self {
+        InterpretError::TcError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<CostOverflow> for InterpretError<'a> {
+    fn from(e: CostOverflow) -> Self {
+        InterpretError::CostOverflow(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<CompareError> for InterpretError<'a> {
+    fn from(e: CompareError) -> Self {
+        InterpretError::CompareError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<StackOob> for InterpretError<'a> {
+    fn from(e: StackOob) -> Self {
+        InterpretError::StackOob(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<EnshrinedViewDispatchError> for InterpretError<'a> {
+    fn from(e: EnshrinedViewDispatchError) -> Self {
+        InterpretError::EnshrinedViewDispatch(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<crate::typechecker::TcError> for ContractInterpretError<'a> {
+    fn from(e: crate::typechecker::TcError) -> Self {
+        ContractInterpretError::TcError(e)
+    }
+}
+#[cfg(creusot)]
+impl<'a> From<LazyStorageError> for ContractInterpretError<'a> {
+    fn from(e: LazyStorageError) -> Self {
+        ContractInterpretError::LazyStorageError(e)
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl<'a> std::fmt::Display for InterpretError<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "InterpretError")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for InterpretInvariant {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "InterpretInvariant")
+    }
+}
+#[cfg(creusot)]
+impl std::fmt::Display for EnshrinedViewDispatchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "EnshrinedViewDispatchError")
+    }
+}
+#[cfg(creusot)]
+impl<'a> std::fmt::Display for ContractInterpretError<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "ContractInterpretError")
     }
 }

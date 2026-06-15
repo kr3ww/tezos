@@ -9,8 +9,9 @@ use std::rc::Rc;
 use crate::ast::*;
 
 /// Error returned when a stack index is out of bounds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("stack index out of bounds")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
+#[cfg_attr(not(creusot), error("stack index out of bounds"))]
 pub struct StackOob;
 
 /// Stack of [Type]s.
@@ -550,5 +551,16 @@ mod tests {
     #[test]
     fn default() {
         assert_eq!(Stack::<()>::default(), stk![]);
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for StackOob {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "StackOob")
     }
 }

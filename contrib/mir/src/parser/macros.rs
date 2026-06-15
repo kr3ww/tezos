@@ -10,11 +10,12 @@ use crate::lexer::macros::*;
 use crate::lexer::Prim;
 
 /// Errors possible during macro expansion.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum MacroError {
     /// Macro is applied to an unexpected (i.e. invalid) number of arguments,
     /// e.g. `FAIL {}`, or `IF_SOME` without arguments.
-    #[error("unexpected number of arguments for macro: {0}")]
+    #[cfg_attr(not(creusot), error("unexpected number of arguments for macro: {0}"))]
     UnexpectedArgumentCount(Macro),
 }
 
@@ -185,5 +186,16 @@ mod tests {
             parse("{ FAIL {} {} }").unwrap_err().to_string(),
             "unexpected number of arguments for macro: FAIL"
         );
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for MacroError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "MacroError")
     }
 }

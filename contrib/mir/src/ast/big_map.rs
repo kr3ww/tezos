@@ -240,36 +240,37 @@ impl<'a> BigMap<'a> {
 }
 
 /// Errors that can happen when working with lazy storage.
-#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+#[cfg_attr(not(creusot), derive(thiserror::Error))]
 pub enum LazyStorageError {
     /// Error when computing path in storage
-    #[error("Error generating path: {0}")]
-    PathError(#[from] PathError),
+    #[cfg_attr(not(creusot), error("Error generating path: {0}"))]
+    PathError(#[cfg_attr(not(creusot), from)] PathError),
     /// Error when decoding value from storage
-    #[error("Error decoding stored value: {0}")]
-    DecodeError(#[from] DecodeError),
+    #[cfg_attr(not(creusot), error("Error decoding stored value: {0}"))]
+    DecodeError(#[cfg_attr(not(creusot), from)] DecodeError),
     /// Runtime error while manipulating storage
-    #[error("Runtime error: {0}")]
-    RuntimeError(#[from] RuntimeError),
+    #[cfg_attr(not(creusot), error("Runtime error: {0}"))]
+    RuntimeError(#[cfg_attr(not(creusot), from)] RuntimeError),
     /// Typecheck error when returning value from storage
-    #[error("Error typechecking stored value: {0}")]
-    TcError(#[from] TcError),
+    #[cfg_attr(not(creusot), error("Error typechecking stored value: {0}"))]
+    TcError(#[cfg_attr(not(creusot), from)] TcError),
     /// Error when using nom_read to interact with the storage
-    #[error("Error nom_reading stored value: {0}")]
+    #[cfg_attr(not(creusot), error("Error nom_reading stored value: {0}"))]
     NomReadError(String),
     /// Error when using bin_write to interact with the storage
     ///
     /// Wrapped in `Rc` because [`tezos_data_encoding::enc::BinError`]
     /// does not implement [`Clone`] (its `IOError` variant carries a
     /// non-Clone `std::io::Error`), and this enum derives `Clone`.
-    #[error("Error bin_writing value to store: {0}")]
+    #[cfg_attr(not(creusot), error("Error bin_writing value to store: {0}"))]
     BinWriteError(std::rc::Rc<tezos_data_encoding::enc::BinError>),
     /// The requested big_map id was not found in the lazy storage.
-    #[error("big map with ID {0} not found in the lazy storage")]
+    #[cfg_attr(not(creusot), error("big map with ID {0} not found in the lazy storage"))]
     BigMapNotFound(BigMapId),
     /// Gas exhaustion while serializing a key.
-    #[error("{0}")]
-    OutOfGasError(#[from] OutOfGas),
+    #[cfg_attr(not(creusot), error("{0}"))]
+    OutOfGasError(#[cfg_attr(not(creusot), from)] OutOfGas),
 }
 
 impl From<tezos_data_encoding::enc::BinError> for LazyStorageError {
@@ -1124,5 +1125,53 @@ mod test_big_map_to_storage_update {
         check_is_dumped_map(map_ast_first, 0.into());
         check_is_dumped_map(map_ast_second, 1.into());
         check_is_dumped_map(map_ast_third, 2.into());
+    }
+}
+
+// MIR-UNIFY: manual `From` impls replacing the thiserror `#[from]`-generated
+// ones under creusot. The `thiserror::Error` derive is cfg-gated out under
+// the verification build because its generated `std::error::Error::source`
+// returns `Option<&dyn std::error::Error>`, a `dyn` type creusot's front-end
+// forbids. The enum/variants and these `From` edges stay intact and
+// matchable; prod uses the original thiserror-generated `From`/`Error` impls.
+#[cfg(creusot)]
+impl From<PathError> for LazyStorageError {
+    fn from(e: PathError) -> Self {
+        LazyStorageError::PathError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<DecodeError> for LazyStorageError {
+    fn from(e: DecodeError) -> Self {
+        LazyStorageError::DecodeError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<RuntimeError> for LazyStorageError {
+    fn from(e: RuntimeError) -> Self {
+        LazyStorageError::RuntimeError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<TcError> for LazyStorageError {
+    fn from(e: TcError) -> Self {
+        LazyStorageError::TcError(e)
+    }
+}
+#[cfg(creusot)]
+impl From<OutOfGas> for LazyStorageError {
+    fn from(e: OutOfGas) -> Self {
+        LazyStorageError::OutOfGasError(e)
+    }
+}
+
+// MIR-UNIFY: trivial `Display` impls under creusot, replacing the ones the
+// cfg-gated `thiserror::Error` derive would generate. `Display` is never on a
+// verified value path (error text is for host-facing messages only); the exact
+// message is irrelevant to verification and prod uses the real thiserror text.
+#[cfg(creusot)]
+impl std::fmt::Display for LazyStorageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "LazyStorageError")
     }
 }
