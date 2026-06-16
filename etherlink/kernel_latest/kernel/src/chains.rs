@@ -78,8 +78,6 @@ pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 /// `RefPath -> Name` bridge at runtime.
 pub const ETHERLINK_WORLD_STATE_NAME: Name = Name::from_static("/evm/world_state");
 
-pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
-
 /// The `/tez/world_state` keyspace [`Name`]. The Michelson world state (chain
 /// scalars and the TezBlock store under `tez_blocks/`) is accessed through the
 /// `KeySpace` API and its block-level rollback is driven by the `Snapshot`

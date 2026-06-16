@@ -744,7 +744,7 @@ mod tests {
     use crate::chains::{
         ExperimentalFeatures, TezlinkBlockConstants, TezosXBlockConstants,
         TezosXChainConfig, TezosXTransaction, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-        TEZOS_ACCOUNTS_ROOT, TEZ_SAFE_STORAGE_ROOT_PATH,
+        TEZOS_ACCOUNTS_ROOT,
     };
     use crate::configuration::fetch_evm_chain_id;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -994,8 +994,6 @@ mod tests {
         host.store_write_all(&ETHERLINK_SAFE_STORAGE_ROOT_PATH, b"placeholder")
             .expect("Write in durable storage should have succeeded");
         host.store_write_all(&EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH, b"placeholder")
-            .expect("Write in durable storage should have succeeded");
-        host.store_write_all(&TEZ_SAFE_STORAGE_ROOT_PATH, b"placeholder")
             .expect("Write in durable storage should have succeeded");
         host.store_write_all(&TEZOS_ACCOUNTS_ROOT, b"placeholder")
             .expect("Write in durable storage should have succeeded");
@@ -1908,10 +1906,8 @@ mod tests {
             }));
 
             let mut block_constants = first_block(&mut host);
-            block_constants.michelson_runtime_block_constants.safe_roots = vec![
-                TEZ_SAFE_STORAGE_ROOT_PATH.into(),
-                TEZOS_ACCOUNTS_ROOT.into(),
-            ];
+            block_constants.michelson_runtime_block_constants.safe_roots =
+                vec![TEZOS_ACCOUNTS_ROOT.into()];
 
             // Seed the block's prior internal-op count to `base`: a single
             // synthetic applied operation carrying `base` internal results is
