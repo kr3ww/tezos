@@ -8,6 +8,11 @@
 
 ### RPCs changes
 
+- Add the `run_script_view` RPC
+  (`.../helpers/scripts/run_script_view`) to the Michelson runtime,
+  which simulates a call to an on-chain Michelson view and returns its
+  result in the requested `unparsing_mode`. (!22213)
+
 ### Monitoring changes
 
 ### Command-line interface changes
