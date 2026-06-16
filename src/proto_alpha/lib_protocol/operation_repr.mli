@@ -317,8 +317,8 @@ and _ contents =
     }
       -> Kind.attestations_aggregate contents
   (* Aggregate of XMSS preattestations (multi-message aggregation). The
-     [proof] carries the aggregate signature; the operation's [signature]
-     field is not checked by validation and is expected to be [None]. *)
+     [proof] carries the aggregate signature; validation rejects the
+     operation unless its [signature] field is [None]. *)
   | Xmss_preattestations_aggregate : {
       consensus_content : consensus_aggregate_content;
       committee : Slot_repr.t list;
@@ -326,8 +326,8 @@ and _ contents =
     }
       -> Kind.xmss_preattestations_aggregate contents
   (* Aggregate of XMSS attestations (multi-message aggregation). As for
-     [Xmss_preattestations_aggregate], the operation's [signature] field is
-     not checked and is expected to be [None]. *)
+     [Xmss_preattestations_aggregate], the operation's [signature] field must
+     be [None]. *)
   | Xmss_attestations_aggregate : {
       consensus_content : consensus_aggregate_content;
       committee : (Slot_repr.t * dal_content option) list;
@@ -780,6 +780,26 @@ val serialize_unsigned_operation :
   (Operation.shell_header * packed_contents_list) Data_encoding.t ->
   _ operation ->
   bytes
+
+(** Raw bytes of a consensus watermark, as fed to the underlying signature
+    scheme. This is the primitive from which {!to_watermark} builds its
+    [Custom] watermark; exposed directly for schemes (e.g. XMSS aggregation)
+    that apply the watermark bytes themselves rather than through
+    [Signature.sign]/[check]. *)
+val consensus_watermark_bytes : consensus_watermark -> bytes
+
+(** [attestation_signing_message shell consensus_content dal_content] returns
+    the exact unsigned bytes an individual attester signs for this attestation,
+    i.e. the serialization (with [unsigned_operation_encoding]) of the single
+    [Attestation] with its real [consensus_content] and [dal_content] on
+    [shell]. Used to reconstruct each signer's message when (dis)aggregating
+    XMSS attestations, and must stay byte-identical to what bakers sign. *)
+val attestation_signing_message :
+  Operation.shell_header -> consensus_content -> dal_content option -> bytes
+
+(** Preattestation counterpart of {!attestation_signing_message}. *)
+val preattestation_signing_message :
+  Operation.shell_header -> consensus_content -> bytes
 
 type ('a, 'b) eq = Eq : ('a, 'a) eq
 

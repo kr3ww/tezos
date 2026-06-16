@@ -79,6 +79,8 @@ module Consensus = struct
     | Attestation
     | Attestations_aggregate
     | Preattestations_aggregate
+    | Xmss_attestations_aggregate
+    | Xmss_preattestations_aggregate
 
   let consensus_operation_kind_encoding =
     Data_encoding.string_enum
@@ -87,6 +89,8 @@ module Consensus = struct
         ("Attestation", Attestation);
         ("Attestations_aggregate", Attestations_aggregate);
         ("Preattestations_aggregate", Preattestations_aggregate);
+        ("Xmss_attestations_aggregate", Xmss_attestations_aggregate);
+        ("Xmss_preattestations_aggregate", Xmss_preattestations_aggregate);
       ]
 
   let consensus_operation_kind_pp fmt = function
@@ -95,6 +99,10 @@ module Consensus = struct
     | Attestations_aggregate -> Format.fprintf fmt "Attestations_aggregate"
     | Preattestations_aggregate ->
         Format.fprintf fmt "Preattestations_aggregate"
+    | Xmss_attestations_aggregate ->
+        Format.fprintf fmt "Xmss_attestations_aggregate"
+    | Xmss_preattestations_aggregate ->
+        Format.fprintf fmt "Xmss_preattestations_aggregate"
 
   (** Errors for preattestation and attestation. *)
   type error +=
@@ -141,6 +149,9 @@ module Consensus = struct
     | Aggregate_in_mempool
     | Aggregate_not_implemented
     | Non_bls_key_in_aggregate
+    | Non_xmss_key_in_aggregate
+    | Xmss_aggregate_verification_failure
+    | Xmss_aggregate_with_signature
     | Public_key_aggregation_failure
     | Unaggregated_eligible_operation of {
         kind : consensus_operation_kind;
@@ -415,6 +426,43 @@ module Consensus = struct
       Data_encoding.empty
       (function Non_bls_key_in_aggregate -> Some () | _ -> None)
       (fun () -> Non_bls_key_in_aggregate) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.non_xmss_key_in_aggregate"
+      ~title:"Non XMSS key in XMSS aggregate"
+      ~description:"Non XMSS key in an XMSS consensus aggregate operation"
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "Ill-formed XMSS aggregation : a slot owner doesn't own an XMSS key")
+      Data_encoding.empty
+      (function Non_xmss_key_in_aggregate -> Some () | _ -> None)
+      (fun () -> Non_xmss_key_in_aggregate) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.xmss_aggregate_verification_failure"
+      ~title:"XMSS aggregate verification failure"
+      ~description:"The XMSS aggregated proof failed to verify"
+      ~pp:(fun ppf () ->
+        Format.fprintf ppf "The XMSS aggregated proof failed to verify")
+      Data_encoding.empty
+      (function Xmss_aggregate_verification_failure -> Some () | _ -> None)
+      (fun () -> Xmss_aggregate_verification_failure) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.xmss_aggregate_with_signature"
+      ~title:"XMSS aggregate with a signature"
+      ~description:
+        "An XMSS consensus aggregate operation carries a signature, which must \
+         be absent: its proof is its signature."
+      ~pp:(fun ppf () ->
+        Format.fprintf
+          ppf
+          "Ill-formed XMSS aggregation: the operation must not carry a \
+           signature")
+      Data_encoding.empty
+      (function Xmss_aggregate_with_signature -> Some () | _ -> None)
+      (fun () -> Xmss_aggregate_with_signature) ;
     register_error_kind
       `Permanent
       ~id:"validate.public_key_aggregation_failure"

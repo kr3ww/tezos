@@ -5387,6 +5387,21 @@ module Operation : sig
     'a operation ->
     bytes
 
+  (** Raw bytes of a consensus watermark, as fed to the underlying signature
+      scheme. *)
+  val consensus_watermark_bytes : consensus_watermark -> bytes
+
+  (** [attestation_signing_message shell consensus_content dal_content] returns
+      the exact unsigned bytes an individual attester signs for this
+      attestation. Used to reconstruct each signer's message when
+      (dis)aggregating XMSS attestations. *)
+  val attestation_signing_message :
+    Operation.shell_header -> consensus_content -> dal_content option -> bytes
+
+  (** Preattestation counterpart of {!attestation_signing_message}. *)
+  val preattestation_signing_message :
+    Operation.shell_header -> consensus_content -> bytes
+
   type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
   val raw_encoding : raw Data_encoding.t

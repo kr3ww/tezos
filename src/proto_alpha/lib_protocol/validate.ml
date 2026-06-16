@@ -76,6 +76,8 @@ type consensus_state = {
   attestations_seen : Operation_hash.t Consensus_conflict_map.t;
   attestations_aggregate_seen : Operation_hash.t option;
   preattestations_aggregate_seen : Operation_hash.t option;
+  xmss_attestations_aggregate_seen : Operation_hash.t option;
+  xmss_preattestations_aggregate_seen : Operation_hash.t option;
 }
 
 let consensus_conflict_map_encoding =
@@ -99,29 +101,43 @@ let consensus_state_encoding =
               attestations_seen;
               attestations_aggregate_seen;
               preattestations_aggregate_seen;
+              xmss_attestations_aggregate_seen;
+              xmss_preattestations_aggregate_seen;
             }
           ->
          ( preattestations_seen,
            attestations_seen,
            attestations_aggregate_seen,
-           preattestations_aggregate_seen ))
+           preattestations_aggregate_seen,
+           xmss_attestations_aggregate_seen,
+           xmss_preattestations_aggregate_seen ))
        (fun ( preattestations_seen,
               attestations_seen,
               attestations_aggregate_seen,
-              preattestations_aggregate_seen )
+              preattestations_aggregate_seen,
+              xmss_attestations_aggregate_seen,
+              xmss_preattestations_aggregate_seen )
           ->
          {
            preattestations_seen;
            attestations_seen;
            attestations_aggregate_seen;
            preattestations_aggregate_seen;
+           xmss_attestations_aggregate_seen;
+           xmss_preattestations_aggregate_seen;
          })
-       (obj4
+       (obj6
           (req "preattestations_seen" consensus_conflict_map_encoding)
           (req "attestations_seen" consensus_conflict_map_encoding)
           (req "attestations_aggregate_seen" (option Operation_hash.encoding))
           (req
              "preattestations_aggregate_seen"
+             (option Operation_hash.encoding))
+          (req
+             "xmss_attestations_aggregate_seen"
+             (option Operation_hash.encoding))
+          (req
+             "xmss_preattestations_aggregate_seen"
              (option Operation_hash.encoding)))
 
 let empty_consensus_state =
@@ -130,6 +146,8 @@ let empty_consensus_state =
     attestations_seen = Consensus_conflict_map.empty;
     attestations_aggregate_seen = None;
     preattestations_aggregate_seen = None;
+    xmss_attestations_aggregate_seen = None;
+    xmss_preattestations_aggregate_seen = None;
   }
 
 type voting_state = {
@@ -680,10 +698,10 @@ module Consensus = struct
       match vi.mode with
       | Application _ | Partial_validation _ | Construction _ -> (
           match consensus_key.consensus_pk with
-          | Bls _ ->
-              (* A preattestation with a BLS signature must be included in a
-                 Preattestations_aggregate, even if there is only one in the
-                 block. *)
+          | Bls _ | Xmss _ ->
+              (* A preattestation with a BLS or XMSS signature must be included
+                 in a (Xmss_)Preattestations_aggregate, even if there is only
+                 one in the block. *)
               let hash = Operation.hash operation in
               tzfail
                 (Unaggregated_eligible_operation {kind = Preattestation; hash})
@@ -884,10 +902,10 @@ module Consensus = struct
               consensus_content.slot
           in
           match details.consensus_key.consensus_pk with
-          | Bls _ ->
-              (* An attestation with a BLS signature must be included in an
-                 Attestations_aggregate, even if there is only one in the block.
-              *)
+          | Bls _ | Xmss _ ->
+              (* An attestation with a BLS or XMSS signature must be included
+                 in an (Xmss_)Attestations_aggregate, even if there is only one
+                 in the block. *)
               let hash = Operation.hash operation in
               tzfail
                 (Unaggregated_eligible_operation {kind = Attestation; hash})
@@ -1262,6 +1280,173 @@ module Consensus = struct
     in
     return {info; operation_state; block_state}
 
+  (* Unlike BLS, XMSS aggregation verifies a single proof against the explicit
+     list of [(public_key, message)] pairs reconstructed from the committee:
+     each signer signs its own distinct message. The individual messages are
+     rebuilt with [Operation.attestation_signing_message] /
+     [preattestation_signing_message], which the baker also uses when assembling
+     the aggregate (see [block_forge.ml]), keeping both sides byte-identical. *)
+  (* The [proof] of an XMSS aggregate is its signature, so the operation's
+     own [signature] field must be [None]. Otherwise arbitrary bytes could be
+     attached to a valid aggregate, giving the same operation many encodings
+     and hashes. This is a structural check, so it does not depend on
+     [check_signature]. *)
+  let check_xmss_aggregate_has_no_signature (op : _ Operation.t) =
+    match op.protocol_data.signature with
+    | None -> Result_syntax.return_unit
+    | Some _ ->
+        Result_syntax.tzfail
+          Validate_errors.Consensus.Xmss_aggregate_with_signature
+
+  let check_xmss_attestations_aggregate_signature info pk_msg_pairs
+      ({protocol_data = {contents = Single content; _}; _} :
+        Kind.xmss_attestations_aggregate Operation.t) =
+    let open Result_syntax in
+    let (Xmss_attestations_aggregate {proof; _}) = content in
+    let watermark =
+      Operation.consensus_watermark_bytes Operation.(Attestation info.chain_id)
+    in
+    if Xmss.verify_aggregate ~watermark pk_msg_pairs proof then return_unit
+    else tzfail Validate_errors.Consensus.Xmss_aggregate_verification_failure
+
+  let check_xmss_preattestations_aggregate_signature info pk_msg_pairs
+      ({protocol_data = {contents = Single content; _}; _} :
+        Kind.xmss_preattestations_aggregate Operation.t) =
+    let open Result_syntax in
+    let (Xmss_preattestations_aggregate {proof; _}) = content in
+    let watermark =
+      Operation.consensus_watermark_bytes
+        Operation.(Preattestation info.chain_id)
+    in
+    if Xmss.verify_aggregate ~watermark pk_msg_pairs proof then return_unit
+    else tzfail Validate_errors.Consensus.Xmss_aggregate_verification_failure
+
+  let check_xmss_attestations_aggregate_conflict vs oph =
+    match vs.consensus_state.xmss_attestations_aggregate_seen with
+    | None -> ok_unit
+    | Some existing ->
+        Error (Operation_conflict {existing; new_operation = oph})
+
+  let wrap_xmss_attestations_aggregate_conflict = function
+    | Ok () -> ok_unit
+    | Error conflict ->
+        result_error
+          Validate_errors.Consensus.(
+            Conflicting_consensus_operation
+              {kind = Xmss_attestations_aggregate; conflict})
+
+  let add_xmss_attestations_aggregate operation_state oph =
+    {
+      operation_state with
+      consensus_state =
+        {
+          operation_state.consensus_state with
+          xmss_attestations_aggregate_seen = Some oph;
+        };
+    }
+
+  let check_xmss_preattestations_aggregate_conflict vs oph =
+    match vs.consensus_state.xmss_preattestations_aggregate_seen with
+    | None -> ok_unit
+    | Some existing ->
+        Error (Operation_conflict {existing; new_operation = oph})
+
+  let wrap_xmss_preattestations_aggregate_conflict = function
+    | Ok () -> ok_unit
+    | Error conflict ->
+        result_error
+          Validate_errors.Consensus.(
+            Conflicting_consensus_operation
+              {kind = Xmss_preattestations_aggregate; conflict})
+
+  let add_xmss_preattestations_aggregate operation_state oph =
+    {
+      operation_state with
+      consensus_state =
+        {
+          operation_state.consensus_state with
+          xmss_preattestations_aggregate_seen = Some oph;
+        };
+    }
+
+  let handle_xmss_attestations_aggregate_conflicts
+      {info; operation_state; block_state} oph
+      ({shell; protocol_data = {contents = Single content; _}} :
+        Kind.xmss_attestations_aggregate operation) =
+    let open Lwt_result_syntax in
+    let*? () =
+      check_xmss_attestations_aggregate_conflict operation_state oph
+      |> wrap_xmss_attestations_aggregate_conflict
+    in
+    let operation_state = add_xmss_attestations_aggregate operation_state oph in
+    let (Xmss_attestations_aggregate {consensus_content; committee; _}) =
+      content
+    in
+    let {level; round; block_payload_hash} : consensus_aggregate_content =
+      consensus_content
+    in
+    let* operation_state =
+      List.fold_left_es
+        (fun operation_state slot ->
+          let attestation : Kind.attestation operation =
+            let consensus_content = {slot; level; round; block_payload_hash} in
+            let contents =
+              Single (Attestation {consensus_content; dal_content = None})
+            in
+            {shell; protocol_data = {contents; signature = None}}
+          in
+          let*? () =
+            check_attestation_conflict operation_state oph attestation
+            |> wrap_attestation_conflict
+          in
+          let operation_state =
+            add_attestation operation_state oph attestation
+          in
+          return operation_state)
+        operation_state
+        (Operation.committee_slots committee)
+    in
+    return {info; operation_state; block_state}
+
+  let handle_xmss_preattestations_aggregate_conflicts
+      {info; operation_state; block_state} oph
+      ({shell; protocol_data = {contents = Single content; _}} :
+        Kind.xmss_preattestations_aggregate operation) =
+    let open Lwt_result_syntax in
+    let*? () =
+      check_xmss_preattestations_aggregate_conflict operation_state oph
+      |> wrap_xmss_preattestations_aggregate_conflict
+    in
+    let operation_state =
+      add_xmss_preattestations_aggregate operation_state oph
+    in
+    let (Xmss_preattestations_aggregate {consensus_content; committee; _}) =
+      content
+    in
+    let {level; round; block_payload_hash} : consensus_aggregate_content =
+      consensus_content
+    in
+    let* operation_state =
+      List.fold_left_es
+        (fun operation_state slot ->
+          let preattestation : Kind.preattestation operation =
+            let consensus_content = {slot; level; round; block_payload_hash} in
+            let contents = Single (Preattestation consensus_content) in
+            {shell; protocol_data = {contents; signature = None}}
+          in
+          let*? () =
+            check_preattestation_conflict operation_state oph preattestation
+            |> wrap_preattestation_conflict
+          in
+          let operation_state =
+            add_preattestation operation_state oph preattestation
+          in
+          return operation_state)
+        operation_state
+        committee
+    in
+    return {info; operation_state; block_state}
+
   let validate_preattestations_aggregate ~check_signature info operation_state
       block_state oph
       ({protocol_data = {contents = Single content; _}; _} as op :
@@ -1483,6 +1668,197 @@ module Consensus = struct
             op
         in
         (* Increase block attesting power *)
+        let block_state =
+          may_update_attesting_power info block_state total_attesting_power
+        in
+        return {validation_state with block_state}
+
+  let validate_xmss_preattestations_aggregate ~check_signature info
+      operation_state block_state oph
+      ({protocol_data = {contents = Single content; _}; shell} as op :
+        Kind.xmss_preattestations_aggregate operation) =
+    let open Lwt_result_syntax in
+    match info.mode with
+    | Mempool ->
+        (* Aggregate operations are built at baking time and should not be
+           propagated between mempools. *)
+        tzfail Validate_errors.Consensus.Aggregate_in_mempool
+    | Application _ | Partial_validation _ | Construction _ ->
+        let*? () = check_xmss_aggregate_has_no_signature op in
+        let*? consensus_info =
+          Option.value_e
+            ~error:(trace_of_error Consensus_operation_not_allowed)
+            info.consensus_info
+        in
+        let (Xmss_preattestations_aggregate {consensus_content; committee; _}) =
+          content
+        in
+        let {level; round; block_payload_hash} : consensus_aggregate_content =
+          consensus_content
+        in
+        let* () =
+          (* uses a dummy slot value in the following checks *)
+          match info.mode with
+          | Application block_info | Partial_validation block_info ->
+              check_preexisting_block_preattestation
+                info
+                block_info
+                {level; round; block_payload_hash; slot = Slot.zero}
+          | Construction construction_info ->
+              let* () =
+                check_constructed_block_preattestation
+                  info
+                  construction_info
+                  {level; round; block_payload_hash; slot = Slot.zero}
+              in
+              let*? () =
+                check_construction_preattestation_round_consistency
+                  info
+                  block_state
+                  {level; round; block_payload_hash; slot = Slot.zero}
+              in
+              return_unit
+          | Mempool -> return_unit
+        in
+        (* Retrieve XMSS public keys, reconstruct each signed message and
+           compute total attesting power. *)
+        let* pk_msg_pairs, total_attesting_power =
+          List.fold_left_es
+            (fun (pairs, total_attesting_power) slot ->
+              let*? {consensus_key; attesting_power} =
+                get_delegate_details
+                  consensus_info.preattestation_slot_map
+                  Preattestation
+                  slot
+              in
+              let* () =
+                check_delegate_is_not_forbidden info.ctxt consensus_key.delegate
+              in
+              match consensus_key.consensus_pk with
+              | Xmss pk ->
+                  let msg =
+                    Operation.preattestation_signing_message
+                      shell
+                      {slot; level; round; block_payload_hash}
+                  in
+                  return
+                    ( (pk, msg) :: pairs,
+                      Attesting_power.add attesting_power total_attesting_power
+                    )
+              | _ -> tzfail Validate_errors.Consensus.Non_xmss_key_in_aggregate)
+            ([], Attesting_power.zero)
+            committee
+        in
+        let*? () =
+          error_when
+            (List.is_empty pk_msg_pairs)
+            Validate_errors.Consensus.Empty_aggregation_committee
+        in
+        let*? () =
+          if check_signature then
+            check_xmss_preattestations_aggregate_signature info pk_msg_pairs op
+          else Result.return_unit
+        in
+        let* validation_state =
+          handle_xmss_preattestations_aggregate_conflicts
+            {info; operation_state; block_state}
+            oph
+            op
+        in
+        let block_state =
+          may_update_locked_round_evidence
+            block_state
+            info.mode
+            {level; round; block_payload_hash; slot = Slot.zero}
+            total_attesting_power
+        in
+        return {validation_state with block_state}
+
+  let validate_xmss_attestations_aggregate ~check_signature info operation_state
+      block_state oph
+      ({protocol_data = {contents = Single content; _}; shell} as op :
+        Kind.xmss_attestations_aggregate operation) =
+    let open Lwt_result_syntax in
+    match info.mode with
+    | Mempool ->
+        (* Aggregate operations are built at baking time and should not be
+           propagated between mempools. *)
+        tzfail Validate_errors.Consensus.Aggregate_in_mempool
+    | Application _ | Partial_validation _ | Construction _ ->
+        let*? () = check_xmss_aggregate_has_no_signature op in
+        let*? consensus_info =
+          Option.value_e
+            ~error:(trace_of_error Consensus_operation_not_allowed)
+            info.consensus_info
+        in
+        let (Xmss_attestations_aggregate {consensus_content; committee; _}) =
+          content
+        in
+        let {level; round; block_payload_hash} : consensus_aggregate_content =
+          consensus_content
+        in
+        (* Check level, round and block_payload_hash (uses a dummy slot) *)
+        let* () =
+          check_block_attestation
+            info
+            consensus_info
+            {level; round; block_payload_hash; slot = Slot.zero}
+        in
+        (* Retrieve XMSS public keys, reconstruct each signed message (with
+           its real slot and dal_content) and compute total attesting power.
+           Unlike BLS, there is no companion key and no weighting: each
+           attester signs its own dal_content directly. *)
+        let* pk_msg_pairs, total_attesting_power =
+          List.fold_left_es
+            (fun (pairs, total_power) (slot, dal) ->
+              let*? {consensus_key; attesting_power} =
+                get_delegate_details
+                  consensus_info.attestation_slot_map
+                  Attestation
+                  slot
+              in
+              let* () =
+                check_delegate_is_not_forbidden info.ctxt consensus_key.delegate
+              in
+              let*? () =
+                check_dal_content
+                  info
+                  ~attestation_level:level
+                  consensus_key
+                  dal
+              in
+              let total_power =
+                Attesting_power.add attesting_power total_power
+              in
+              match consensus_key.consensus_pk with
+              | Xmss pk ->
+                  let msg =
+                    Operation.attestation_signing_message
+                      shell
+                      {slot; level; round; block_payload_hash}
+                      dal
+                  in
+                  return ((pk, msg) :: pairs, total_power)
+              | _ -> tzfail Validate_errors.Consensus.Non_xmss_key_in_aggregate)
+            ([], Attesting_power.zero)
+            committee
+        in
+        let*? () =
+          error_when
+            (List.is_empty pk_msg_pairs)
+            Validate_errors.Consensus.Empty_aggregation_committee
+        in
+        let*? () =
+          if check_signature then
+            check_xmss_attestations_aggregate_signature info pk_msg_pairs op
+          else Result.return_unit
+        in
+        let* validation_state =
+          handle_xmss_attestations_aggregate_conflicts
+            {info; operation_state; block_state}
+            oph
+            op
+        in
         let block_state =
           may_update_attesting_power info block_state total_attesting_power
         in
@@ -2019,12 +2395,84 @@ module Anonymous = struct
         in
         Consensus.check_attestations_aggregate_signature vi pks weighted_pks op
         |> Lwt.return
+    | Single
+        (Xmss_preattestations_aggregate
+           {
+             consensus_content = {level; round; block_payload_hash};
+             committee;
+             _;
+           }) ->
+        let attested_level = Level.from_raw vi.ctxt level in
+        let* _ctxt, pk_msg_pairs =
+          List.fold_left_es
+            (fun (ctxt, pairs) slot ->
+              let* ctxt, consensus_key =
+                Stake_distribution.attestation_slot_owner
+                  ctxt
+                  ~attested_level
+                  slot
+              in
+              match consensus_key.consensus_pk with
+              | Xmss pk ->
+                  let msg =
+                    Operation.preattestation_signing_message
+                      op.shell
+                      {slot; level; round; block_payload_hash}
+                  in
+                  return (ctxt, (pk, msg) :: pairs)
+              | _ -> tzfail Validate_errors.Consensus.Non_xmss_key_in_aggregate)
+            (vi.ctxt, [])
+            committee
+        in
+        let*? () = Consensus.check_xmss_aggregate_has_no_signature op in
+        Consensus.check_xmss_preattestations_aggregate_signature
+          vi
+          pk_msg_pairs
+          op
+        |> Lwt.return
+    | Single
+        (Xmss_attestations_aggregate
+           {
+             consensus_content = {level; round; block_payload_hash};
+             committee;
+             _;
+           }) ->
+        let attested_level = Level.from_raw vi.ctxt level in
+        let* _ctxt, pk_msg_pairs =
+          List.fold_left_es
+            (fun (ctxt, pairs) (slot, dal) ->
+              let* ctxt, consensus_key =
+                Stake_distribution.attestation_slot_owner
+                  ctxt
+                  ~attested_level
+                  slot
+              in
+              match consensus_key.consensus_pk with
+              | Xmss pk ->
+                  let msg =
+                    Operation.attestation_signing_message
+                      op.shell
+                      {slot; level; round; block_payload_hash}
+                      dal
+                  in
+                  return (ctxt, (pk, msg) :: pairs)
+              | _ -> tzfail Validate_errors.Consensus.Non_xmss_key_in_aggregate)
+            (vi.ctxt, [])
+            committee
+        in
+        let*? () = Consensus.check_xmss_aggregate_has_no_signature op in
+        Consensus.check_xmss_attestations_aggregate_signature vi pk_msg_pairs op
+        |> Lwt.return
 
   let misbehaviour_kind (type a) (op : a Kind.consensus operation) =
     match op.protocol_data.contents with
-    | Single (Preattestation _ | Preattestations_aggregate _) ->
+    | Single
+        ( Preattestation _ | Preattestations_aggregate _
+        | Xmss_preattestations_aggregate _ ) ->
         Misbehaviour.Double_preattesting
-    | Single (Attestation _ | Attestations_aggregate _) ->
+    | Single
+        ( Attestation _ | Attestations_aggregate _
+        | Xmss_attestations_aggregate _ ) ->
         Misbehaviour.Double_attesting
 
   let consensus_aggregate_content (type a) (op : a Kind.consensus operation) =
@@ -2036,7 +2484,9 @@ module Anonymous = struct
         {level; round; block_payload_hash}
     | Single
         ( Preattestations_aggregate {consensus_content; _}
-        | Attestations_aggregate {consensus_content; _} ) ->
+        | Attestations_aggregate {consensus_content; _}
+        | Xmss_preattestations_aggregate {consensus_content; _}
+        | Xmss_attestations_aggregate {consensus_content; _} ) ->
         consensus_content
 
   let check_no_duplicates_in_committee_preattestation committee
@@ -2106,7 +2556,8 @@ module Anonymous = struct
             error_unless
               Slot.(consensus_content.slot = slot)
               (Invalid_denunciation kind)
-        | Single (Preattestations_aggregate {committee; _}) ->
+        | Single (Preattestations_aggregate {committee; _})
+        | Single (Xmss_preattestations_aggregate {committee; _}) ->
             let* () =
               error_unless
                 (List.mem ~equal:Slot.equal slot committee)
@@ -2115,7 +2566,8 @@ module Anonymous = struct
             check_no_duplicates_in_committee_preattestation
               committee
               (Invalid_denunciation kind)
-        | Single (Attestations_aggregate {committee; _}) ->
+        | Single (Attestations_aggregate {committee; _})
+        | Single (Xmss_attestations_aggregate {committee; _}) ->
             let* () =
               error_unless
                 (List.mem_assoc ~equal:Slot.equal slot committee)
@@ -2423,11 +2875,15 @@ module Anonymous = struct
           return (level, dal_content)
       | Single
           (Attestations_aggregate {consensus_content = {level; _}; committee})
-        -> (
+      | Single
+          (Xmss_attestations_aggregate
+             {consensus_content = {level; _}; committee; _}) -> (
           match List.assoc ~equal:Slot.equal consensus_slot committee with
           | None -> tzfail Invalid_accusation_inconsistent_consensus_slot
           | Some dal_content -> return (level, dal_content))
-      | Single (Preattestation _ | Preattestations_aggregate _) ->
+      | Single
+          ( Preattestation _ | Preattestations_aggregate _
+          | Xmss_preattestations_aggregate _ ) ->
           tzfail Invalid_accusation_of_preattestation
     in
     match dal_content with
@@ -2649,7 +3105,10 @@ module Anonymous = struct
            ( Preattestation {level; _}
            | Attestation {consensus_content = {level; _}; _}
            | Preattestations_aggregate {consensus_content = {level; _}; _}
-           | Attestations_aggregate {consensus_content = {level; _}; _} )) =
+           | Attestations_aggregate {consensus_content = {level; _}; _}
+           | Xmss_preattestations_aggregate {consensus_content = {level; _}; _}
+           | Xmss_attestations_aggregate {consensus_content = {level; _}; _} ))
+        =
       attestation.protocol_data.contents
     in
     (level, consensus_slot)
@@ -3784,6 +4243,10 @@ let check_operation ?(check_signature = true) info (type kind)
       tzfail Validate_errors.Consensus.Aggregate_in_mempool
   | Single (Attestations_aggregate _) ->
       tzfail Validate_errors.Consensus.Aggregate_in_mempool
+  | Single (Xmss_preattestations_aggregate _) ->
+      tzfail Validate_errors.Consensus.Aggregate_in_mempool
+  | Single (Xmss_attestations_aggregate _) ->
+      tzfail Validate_errors.Consensus.Aggregate_in_mempool
   | Single (Proposals _) ->
       Voting.check_proposals info ~check_signature operation
   | Single (Ballot _) -> Voting.check_ballot info ~check_signature operation
@@ -3840,7 +4303,10 @@ let check_operation_conflict (type kind) operation_conflict_state oph
         operation_conflict_state
         oph
         operation
-  | Single (Preattestations_aggregate _) | Single (Attestations_aggregate _) ->
+  | Single (Preattestations_aggregate _)
+  | Single (Attestations_aggregate _)
+  | Single (Xmss_preattestations_aggregate _)
+  | Single (Xmss_attestations_aggregate _) ->
       (* This case is unreachable because the operation is assumed to be valid,
          and aggregates are never valid in mempools. *)
       assert false
@@ -3899,7 +4365,10 @@ let add_valid_operation operation_conflict_state oph (type kind)
       Consensus.add_preattestation operation_conflict_state oph operation
   | Single (Attestation _) ->
       Consensus.add_attestation operation_conflict_state oph operation
-  | Single (Preattestations_aggregate _) | Single (Attestations_aggregate _) ->
+  | Single (Preattestations_aggregate _)
+  | Single (Attestations_aggregate _)
+  | Single (Xmss_preattestations_aggregate _)
+  | Single (Xmss_attestations_aggregate _) ->
       (* This case is unreachable because the operation is assumed to be valid,
          and aggregates are never valid in mempools. *)
       assert false
@@ -3946,7 +4415,10 @@ let remove_operation operation_conflict_state (type kind)
       Consensus.remove_preattestation operation_conflict_state operation
   | Single (Attestation _) ->
       Consensus.remove_attestation operation_conflict_state operation
-  | Single (Preattestations_aggregate _) | Single (Attestations_aggregate _) ->
+  | Single (Preattestations_aggregate _)
+  | Single (Attestations_aggregate _)
+  | Single (Xmss_preattestations_aggregate _)
+  | Single (Xmss_attestations_aggregate _) ->
       (* This case is unreachable because the operation is assumed to be valid,
          and aggregates are never valid in mempools. *)
       assert false
@@ -4056,6 +4528,22 @@ let validate_operation ?(check_signature = true)
             operation
       | Single (Attestations_aggregate _) ->
           Consensus.validate_attestations_aggregate
+            ~check_signature
+            info
+            operation_state
+            block_state
+            oph
+            operation
+      | Single (Xmss_preattestations_aggregate _) ->
+          Consensus.validate_xmss_preattestations_aggregate
+            ~check_signature
+            info
+            operation_state
+            block_state
+            oph
+            operation
+      | Single (Xmss_attestations_aggregate _) ->
+          Consensus.validate_xmss_attestations_aggregate
             ~check_signature
             info
             operation_state
