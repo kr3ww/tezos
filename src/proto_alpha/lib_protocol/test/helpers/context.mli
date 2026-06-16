@@ -45,6 +45,7 @@ val get_level : t -> Raw_level.t tzresult
 type attester = Plugin.RPC.Validators.delegate = {
   delegate : Implicit_account_repr.t;
   consensus_key : Signature.public_key_hash;
+  consensus_pk : Signature.public_key;
   companion_key : Signature.Bls.Public_key_hash.t option;
   rounds : Round.t list;
   attesting_power : int64;

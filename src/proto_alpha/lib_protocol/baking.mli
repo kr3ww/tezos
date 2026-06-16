@@ -36,6 +36,10 @@ type error +=
 type ordered_slots = private {
   delegate : Implicit_account_repr.t;
   consensus_key : Signature.public_key_hash;
+  consensus_pk : Signature.public_key;
+      (* Full consensus public key, needed by the baker to assemble XMSS
+         attestation aggregates (which, unlike BLS, require each signer's
+         public key). *)
   companion_key : Bls.Public_key_hash.t option;
   rounds : Round.t list;
   attesting_power : int64;
