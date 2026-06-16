@@ -16,7 +16,13 @@ fn test_slice_hashing() {
             NUM_REPEATED_ONES.to_string(),
         ),
     ]);
-    let bytecode = compile_program_with_flags(&ProgramSource::Filepath(path), CompilationFlags { replacements });
+    let bytecode = compile_program_with_flags(
+        &ProgramSource::Filepath(path),
+        CompilationFlags {
+            replacements,
+            ..Default::default()
+        },
+    );
 
     for len in [1, 2, 6, 7, 8, 9, 15, 16, 17, 24, 100, 1000, 12345] {
         let mut rng = StdRng::seed_from_u64(0);

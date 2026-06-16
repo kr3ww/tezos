@@ -6,7 +6,6 @@ use lean_prover::{
 };
 use lean_vm::*;
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 use std::sync::OnceLock;
 use sub_protocols::{N_VARS_TO_SEND_GKR_COEFFS, min_stacked_n_vars, total_whir_statements};
 use tracing::instrument;
@@ -38,12 +37,31 @@ fn compile_main_program(inner_program_log_size: usize, bytecode_zero_eval: F) ->
     let input_data_size_padded = input_data_size.next_multiple_of(DIGEST_LEN);
     let replacements = build_replacements(inner_program_log_size, bytecode_zero_eval, input_data_size_padded);
 
-    let filepath = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("main.py")
-        .to_str()
-        .unwrap()
-        .to_string();
-    compile_program_with_flags(&ProgramSource::Filepath(filepath), CompilationFlags { replacements })
+    // The DSL sources are baked into the binary so the compiler does not need
+    // the `.py` files on disk at runtime (they are absent from the dune build
+    // sandbox in CI). `main.py` imports the modules below; `snark_lib` is
+    // stripped by the parser and needs no embedding.
+    let embedded_modules = BTreeMap::from([
+        ("recursion.py".to_string(), include_str!("../recursion.py").to_string()),
+        ("whir.py".to_string(), include_str!("../whir.py").to_string()),
+        (
+            "fiat_shamir.py".to_string(),
+            include_str!("../fiat_shamir.py").to_string(),
+        ),
+        ("hashing.py".to_string(), include_str!("../hashing.py").to_string()),
+        ("utils.py".to_string(), include_str!("../utils.py").to_string()),
+        (
+            "xmss_aggregate.py".to_string(),
+            include_str!("../xmss_aggregate.py").to_string(),
+        ),
+    ]);
+    compile_program_with_flags(
+        &ProgramSource::Raw(include_str!("../main.py").to_string()),
+        CompilationFlags {
+            replacements,
+            embedded_modules,
+        },
+    )
 }
 
 #[instrument(skip_all)]

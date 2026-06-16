@@ -25,6 +25,7 @@ external octez_lean_multisig_signature_of_bytes: bytes -> (signature, string) re
 external octez_lean_multisig_signature_of_bytes_opt: bytes -> signature option = "octez_lean_multisig_signature_of_bytes_opt"
 external octez_lean_multisig_setup_prover: unit -> unit = "octez_lean_multisig_setup_prover"
 external octez_lean_multisig_setup_verifier: unit -> unit = "octez_lean_multisig_setup_verifier"
+external octez_lean_multisig_bytecode_hash: unit -> bytes = "octez_lean_multisig_bytecode_hash"
 external octez_lean_multisig_aggregate: ((public_key * bytes) list * aggregated_proof) list -> (public_key * bytes * signature) list -> int -> ((public_key * bytes) array * aggregated_proof, string) result = "octez_lean_multisig_aggregate"
 external octez_lean_multisig_aggregate_opt: ((public_key * bytes) list * aggregated_proof) list -> (public_key * bytes * signature) list -> int -> ((public_key * bytes) array * aggregated_proof) option = "octez_lean_multisig_aggregate_opt"
 external octez_lean_multisig_verify_aggregate: (public_key * bytes) list -> aggregated_proof -> (unit, string) result = "octez_lean_multisig_verify_aggregate"
