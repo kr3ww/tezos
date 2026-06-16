@@ -472,6 +472,16 @@ let make (ctxt : Evm_ro_context.t) =
       let block = Ethereum_types.Block_parameter.(Block_parameter Latest) in
       Simulator.TezosX.run_script_view ctxt ~contract ~view input block
 
+    let run_tzip4_view ~contract ~entrypoint ~input block =
+      let open Lwt_result_syntax in
+      let* () =
+        match block with
+        | `Head 0l -> return_unit
+        | _ -> failwith "view simulation is only possible on the head block"
+      in
+      let block = Ethereum_types.Block_parameter.(Block_parameter Latest) in
+      Simulator.TezosX.run_tzip4_view ctxt ~contract ~entrypoint input block
+
     let get_entrypoints chain block contract ~normalize_types =
       let open Lwt_result_syntax in
       (* For originated contracts (code stored in durable storage), use the

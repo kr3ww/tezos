@@ -183,6 +183,13 @@ module Tezosx_run_view : sig
   val result : path
 end
 
+(** Kernel communication channel for Tezos X Michelson [run_view] (TZIP-4) *)
+module Tezosx_run_tzip4_view : sig
+  val input : path
+
+  val result : path
+end
+
 val delayed_input : storage_version:int -> path
 
 (** Kernel communication canal for block assembling (instant confirmations) *)

@@ -146,4 +146,14 @@ module type S = sig
     input:Tezlink_imports.Imported_context.Script.expr ->
     block_param ->
     Tezlink_imports.Imported_context.Script.expr tzresult Lwt.t
+
+  (** [run_tzip4_view ~contract ~entrypoint ~input block] simulates a call to
+      the TZIP-4 view [entrypoint] of originated [contract] with [input], at
+      [block], and returns the value forwarded to the callback. *)
+  val run_tzip4_view :
+    contract:Tezlink_imports.Imported_protocol.Contract_hash.t ->
+    entrypoint:string ->
+    input:Tezlink_imports.Imported_context.Script.expr ->
+    block_param ->
+    Tezlink_imports.Imported_context.Script.expr tzresult Lwt.t
 end

@@ -503,6 +503,33 @@ module TezosX = struct
     in
     return simulation_receipt
 
+  (* Decode a view entrypoint's RLP [status, body] result: the Micheline
+     value on a 200 status, or an error carrying [body] otherwise. *)
+  let decode_view_result ~name result =
+    let open Lwt_result_syntax in
+    let*? status, body =
+      let open Result_syntax in
+      let* item = Rlp.decode result in
+      match item with
+      | Rlp.List [Rlp.Value status; Rlp.Value body] ->
+          let* status = Rlp.decode_int status in
+          return (status, body)
+      | _ ->
+          tzfail (Rlp.Rlp_decoding_error (name ^ ": expected [status; body]"))
+    in
+    if status = 200 then
+      match
+        Data_encoding.Binary.of_bytes Imported_context.Script.expr_encoding body
+      with
+      | Ok expr -> return expr
+      | Error e ->
+          failwith
+            "%s: failed to decode result: %a"
+            name
+            Data_encoding.Binary.pp_read_error
+            e
+    else failwith "%s failed (status %d): %s" name status (Bytes.to_string body)
+
   let run_script_view ctxt ~contract ~view
       (input : Imported_context.Script.expr) block =
     let open Lwt_result_syntax in
@@ -539,32 +566,42 @@ module TezosX = struct
         ~output_path:Durable_storage_path.Tezosx_run_view.result
         ~entrypoint:"tezosx_run_view"
     in
-    let*? status, body =
-      let open Result_syntax in
-      let* item = Rlp.decode result in
-      match item with
-      | Rlp.List [Rlp.Value status; Rlp.Value body] ->
-          let* status = Rlp.decode_int status in
-          return (status, body)
-      | _ ->
-          tzfail
-            (Rlp.Rlp_decoding_error "run_script_view: expected [status; body]")
+    decode_view_result ~name:"run_script_view" result
+
+  let run_tzip4_view ctxt ~contract ~entrypoint
+      (input : Imported_context.Script.expr) block =
+    let open Lwt_result_syntax in
+    (* TZIP-4 views are entrypoint calls. Input is RLP-encoded as a list of
+       four byte strings [kt1, entrypoint, input_micheline, gas_milligas]
+       ("0" gas means the per-operation maximum). The result is RLP
+       [status, body], same as [run_script_view]. *)
+    let kt1 = Imported_context.Contract.(to_b58check (Originated contract)) in
+    let*? input_bytes =
+      Data_encoding.Binary.to_bytes Imported_context.Script.expr_encoding input
+      |> Result.map_error_e @@ fun e ->
+         Result_syntax.tzfail (Operation_serialization_error e)
     in
-    if status = 200 then
-      match
-        Data_encoding.Binary.of_bytes Imported_context.Script.expr_encoding body
-      with
-      | Ok expr -> return expr
-      | Error e ->
-          failwith
-            "run_script_view: failed to decode result: %a"
-            Data_encoding.Binary.pp_read_error
-            e
-    else
-      failwith
-        "run_script_view failed (status %d): %s"
-        status
-        (Bytes.to_string body)
+    let encoded_input =
+      Rlp.encode
+        (Rlp.List
+           [
+             Rlp.Value (Bytes.of_string kt1);
+             Rlp.Value (Bytes.of_string entrypoint);
+             Rlp.Value input_bytes;
+             Rlp.Value (Bytes.of_string "0");
+           ])
+    in
+    let* state = Evm_ro_context.get_state ctxt ~block () in
+    let* result =
+      Evm_ro_context.execute_entrypoint
+        ctxt
+        state
+        ~input_path:Durable_storage_path.Tezosx_run_tzip4_view.input
+        ~input:encoded_input
+        ~output_path:Durable_storage_path.Tezosx_run_tzip4_view.result
+        ~entrypoint:"tezosx_run_tzip4_view"
+    in
+    decode_view_result ~name:"run_view" result
 end
 
 module Http_trace = struct

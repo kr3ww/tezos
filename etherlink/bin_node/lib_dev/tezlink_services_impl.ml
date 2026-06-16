@@ -321,4 +321,7 @@ let make (ctxt : Evm_ro_context.t) =
       (* Only supported by the Tezos X Michelson runtime backend, which
          runs views through the kernel's view gateway. *)
       failwith "run_script_view is not supported by this runtime"
+
+    let run_tzip4_view ~contract:_ ~entrypoint:_ ~input:_ _block =
+      failwith "run_view is not supported by this runtime"
   end : Tezlink_backend_sig.S)
