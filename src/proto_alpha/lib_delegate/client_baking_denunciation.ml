@@ -155,7 +155,9 @@ let get_payload_hash (type a) (op : a Kind.consensus Operation.t) =
   | Single (Attestation {consensus_content; _}) ->
       consensus_content.block_payload_hash
   | Single (Preattestations_aggregate {consensus_content; _})
-  | Single (Attestations_aggregate {consensus_content; _}) ->
+  | Single (Attestations_aggregate {consensus_content; _})
+  | Single (Xmss_preattestations_aggregate {consensus_content; _})
+  | Single (Xmss_attestations_aggregate {consensus_content; _}) ->
       consensus_content.block_payload_hash
 
 let lookup_recorded_consensus consensus_key op_kind map =
@@ -232,14 +234,23 @@ let process_consensus_op state cctxt chain_id slot (type a)
          ( Preattestation {level; round; _}
          | Attestation {consensus_content = {level; round; _}; _}
          | Preattestations_aggregate {consensus_content = {level; round; _}; _}
-         | Attestations_aggregate {consensus_content = {level; round; _}; _} ))
-      =
+         | Attestations_aggregate {consensus_content = {level; round; _}; _}
+         | Xmss_preattestations_aggregate
+             {consensus_content = {level; round; _}; _}
+         | Xmss_attestations_aggregate
+             {consensus_content = {level; round; _}; _} )) =
     new_op.protocol_data.contents
   in
   let op_kind =
     match new_op.protocol_data.contents with
-    | Single (Preattestation _ | Preattestations_aggregate _) -> Preattestation
-    | Single (Attestation _ | Attestations_aggregate _) -> Attestation
+    | Single
+        ( Preattestation _ | Preattestations_aggregate _
+        | Xmss_preattestations_aggregate _ ) ->
+        Preattestation
+    | Single
+        ( Attestation _ | Attestations_aggregate _
+        | Xmss_attestations_aggregate _ ) ->
+        Attestation
   in
   let diff = Raw_level.diff state.highest_level_encountered level in
   if Int32.(diff > of_int state.preserved_levels) then
@@ -367,6 +378,15 @@ let process_operations (cctxt : #Protocol_client_context.full) state
             (fun slot -> process_consensus_op state cctxt chain_id slot op)
             committee
       | Single (Attestations_aggregate {committee; _}) ->
+          List.iter_es
+            (fun (slot, (_ : dal_content option)) ->
+              process_consensus_op state cctxt chain_id slot op)
+            committee
+      | Single (Xmss_preattestations_aggregate {committee; _}) ->
+          List.iter_es
+            (fun slot -> process_consensus_op state cctxt chain_id slot op)
+            committee
+      | Single (Xmss_attestations_aggregate {committee; _}) ->
           List.iter_es
             (fun (slot, (_ : dal_content option)) ->
               process_consensus_op state cctxt chain_id slot op)

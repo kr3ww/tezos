@@ -224,6 +224,8 @@ module Proto_client = struct
     | Attestation_result _ -> Successful
     | Preattestations_aggregate_result _ -> Successful
     | Attestations_aggregate_result _ -> Successful
+    | Xmss_preattestations_aggregate_result _ -> Successful
+    | Xmss_attestations_aggregate_result _ -> Successful
     | Seed_nonce_revelation_result _ -> Successful
     | Vdf_revelation_result _ -> Successful
     | Double_consensus_operation_evidence_result _ -> Successful

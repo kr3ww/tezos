@@ -225,7 +225,14 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
   let committee_level = Int32.pred attested_level in
   (* Get the committee lookup function for this level *)
   match get_committee t ~level:committee_level with
-  | None -> tzfail (Committee_not_found {committee_level})
+  | None ->
+      (* The committee for [committee_level] is outside the cached window (e.g. a
+         block from before the baker started, or a level the automaton has not
+         populated yet). The dedup cache is best-effort: skip this block rather
+         than failing. The only consequence is that a slot attested here may be
+         re-attested by the same delegate at a later lag — a redundant but valid
+         DAL attestation, never a correctness issue. *)
+      return acc
   | Some slot_to_pkh ->
       let* () =
         List.iter_e
@@ -267,7 +274,11 @@ let extract_dal_attestations_from_operations t ~attested_level operations =
                     return_unit)
             | Operation_data
                 {contents = Single (Attestations_aggregate {committee; _}); _}
-              ->
+            | Operation_data
+                {
+                  contents = Single (Xmss_attestations_aggregate {committee; _});
+                  _;
+                } ->
                 List.iter_e
                   (fun (slot, dal_content_opt) ->
                     match dal_content_opt with

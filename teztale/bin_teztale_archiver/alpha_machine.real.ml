@@ -237,6 +237,9 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             (Attestations_aggregate
                {consensus_content = {round; _}; committee = _}) ->
             Protocol.Alpha_context.Round.to_int32 round
+        | Single
+            (Xmss_attestations_aggregate {consensus_content = {round; _}; _}) ->
+            Protocol.Alpha_context.Round.to_int32 round
         | _ -> assert false)
 
   let get_preattestation_round protocol_data =
@@ -248,6 +251,10 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
         | Single
             (Preattestations_aggregate
                {consensus_content = {round; _}; committee = _}) ->
+            Protocol.Alpha_context.Round.to_int32 round
+        | Single
+            (Xmss_preattestations_aggregate {consensus_content = {round; _}; _})
+          ->
             Protocol.Alpha_context.Round.to_int32 round
         | _ -> assert false)
 
@@ -372,6 +379,45 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                  contents =
                    Single_result
                      (Protocol.Apply_results.Preattestations_aggregate_result
+                        {
+                          committee;
+                          total_consensus_power = _;
+                          balance_updates = _;
+                        });
+               }) ->
+            return
+            @@ consensus_ops_from_aggregate
+                 acc
+                 hash
+                 protocol_data
+                 committee
+                 Consensus_ops.Preattestation
+        | Receipt
+            (Protocol.Apply_results.Operation_metadata
+               {
+                 contents =
+                   Single_result
+                     (Protocol.Apply_results.Xmss_attestations_aggregate_result
+                        {
+                          committee;
+                          total_consensus_power = _;
+                          balance_updates = _;
+                        });
+               }) ->
+            return
+            @@ consensus_ops_from_aggregate
+                 acc
+                 hash
+                 protocol_data
+                 committee
+                 Consensus_ops.Attestation
+        | Receipt
+            (Protocol.Apply_results.Operation_metadata
+               {
+                 contents =
+                   Single_result
+                     (Protocol.Apply_results
+                      .Xmss_preattestations_aggregate_result
                         {
                           committee;
                           total_consensus_power = _;
