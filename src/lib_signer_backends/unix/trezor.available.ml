@@ -184,13 +184,22 @@ end
 (* ---- USB HID device identification -------------------------------------- *)
 
 let is_trezor (di : Hidapi_lwt.device_info) =
-  (* Old Trezor One *)
-  (di.vendor_id = 0x534c && di.product_id = 0x0001)
-  (* New Trezor One, Model T, Safe 3, Safe 5 *)
-  || di.vendor_id = 0x1209
-     && List.exists
-          (fun p -> di.product_id = p)
-          [0x53c0; 0x53c1; 0x53c3; 0x53c5]
+  (* Accept only the native Trezor HID interface (usage_page 0xFF00).
+     On Linux, usage_page is often 0 (not reported), so we also accept that.
+     We explicitly reject FIDO/U2F interfaces (0xF1D0) since macOS may expose
+     them even though they are protocol-incompatible. *)
+  let is_native_interface =
+    di.usage_page = 0xFF00 || di.usage_page = 0x0000
+    || (di.usage_page = 0 && di.interface_number = 0)
+  in
+  is_native_interface
+  && ((* Old Trezor One *)
+      (di.vendor_id = 0x534c && di.product_id = 0x0001)
+     (* New Trezor One, Model T, Safe 3, Safe 5 *)
+     || di.vendor_id = 0x1209
+        && List.exists
+             (fun p -> di.product_id = p)
+             [0x53c0; 0x53c1; 0x53c3; 0x53c5])
 
 (* ---- USB HID transport -------------------------------------------------- *)
 
@@ -212,12 +221,27 @@ module Transport = struct
     | Error s -> tzfail (Trezor_error ("HID write error: " ^ s))
     | Ok _ -> return_unit
 
+  (* On macOS, hid_read_timeout can return 0 bytes immediately if the IOKit
+     input-report callback has not yet fired after the preceding write — a
+     race condition in the hidapi worker-thread model.  We therefore poll with
+     short (200 ms) timeouts and retry on empty reads, giving the device up to
+     30 seconds in total to respond. *)
   let wrap_read hid buf n =
     let open Lwt_result_syntax in
-    let*! res = Hidapi_lwt.read ~timeout:30_000 hid buf n in
-    match res with
-    | Error s -> tzfail (Trezor_error ("HID read error: " ^ s))
-    | Ok n -> return n
+    let rec loop remaining_ms =
+      if remaining_ms <= 0 then
+        tzfail
+          (Trezor_error
+             "HID read timed out: device did not respond within 30 seconds")
+      else
+        let timeout_ms = min 200 remaining_ms in
+        let*! res = Hidapi_lwt.read ~timeout:timeout_ms hid buf n in
+        match res with
+        | Error s -> tzfail (Trezor_error ("HID read error: " ^ s))
+        | Ok 0 -> loop (remaining_ms - timeout_ms)
+        | Ok cnt -> return cnt
+    in
+    loop 30_000
 
   (* Write continuation chunks (after the first). Each is 64 bytes:
      [report_id=0, '?', data(63 bytes, zero-padded]. *)
@@ -285,7 +309,18 @@ module Transport = struct
         Bigstring.get buf start <> '?'
         || Bigstring.get buf (start + 1) <> '#'
         || Bigstring.get buf (start + 2) <> '#'
-      then tzfail (Trezor_error "Missing '?##' magic bytes in response")
+      then
+        tzfail
+          (Trezor_error
+             (Printf.sprintf
+                "Missing '?##' magic bytes in response (start=%d, got %02x \
+                 %02x %02x %02x %02x)"
+                start
+                (Char.code (Bigstring.get buf start))
+                (Char.code (Bigstring.get buf (start + 1)))
+                (Char.code (Bigstring.get buf (start + 2)))
+                (Char.code (Bigstring.get buf (start + 3)))
+                (Char.code (Bigstring.get buf (start + 4)))))
       else return_unit
     in
     let msg_type =
@@ -1196,16 +1231,22 @@ let list_connected (cctxt : Client_context.full) =
       in
       List.iter_es
         (fun (dev : Hidapi_lwt.device_info) ->
+          let*! () =
+            cctxt#message
+              "  Trying device: path=%s  usage_page=0x%04x  interface_number=%d"
+              dev.path
+              dev.usage_page
+              dev.interface_number
+          in
           let*! result =
             with_trezor dev.path (fun _hid trezor_id ->
                 let*! () =
                   cctxt#message
-                    "  %a  (model: %s, label: %s, path: %s)"
+                    "  %a  (model: %s, label: %s)"
                     Trezor_id.pp
                     trezor_id
                     (trezor_id.features.model |> Option.value ~default:"unknown")
                     (trezor_id.features.label |> Option.value ~default:"(none)")
-                    dev.path
                 in
                 let*! () =
                   cctxt#message "    To use a key on this device, try:"
