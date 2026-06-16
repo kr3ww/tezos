@@ -716,18 +716,29 @@ let rec exchange_for_pk (trp : transport)
   let open Lwt_result_syntax in
   let* mtype, data = trp.read_msg () in
   if mtype = Msg_type.tezos_public_key then
-    (* Field 1 contains the Tezos base58check-encoded public key as bytes. *)
+    (* Proto definition: field 1 = public_key (edpk...), field 2 = address (tz1...).
+       Some firmware versions send address in field 1; try both and use whichever
+       parses as a valid public key. *)
     let fields = Trezor_proto.parse_fields data in
-    match Trezor_proto.find_bytes fields 1 with
-    | None -> tzfail (Trezor_error "TezosPublicKey: missing field 1")
-    | Some pk_bytes -> (
-        let pk_str = Bytes.to_string pk_bytes in
-        match Signature.Public_key.of_b58check_opt pk_str with
-        | None ->
-            tzfail
-              (Trezor_error
-                 (Printf.sprintf "TezosPublicKey: invalid base58 key %S" pk_str))
-        | Some pk -> return pk)
+    let try_pk n =
+      match Trezor_proto.find_bytes fields n with
+      | None -> None
+      | Some b -> Signature.Public_key.of_b58check_opt (Bytes.to_string b)
+    in
+    match (try_pk 1, try_pk 2) with
+    | Some pk, _ -> return pk
+    | None, Some pk -> return pk
+    | None, None ->
+        let detail =
+          match Trezor_proto.find_bytes fields 1 with
+          | Some b -> Printf.sprintf "field 1=%S" (Bytes.to_string b)
+          | None -> "no field 1 or 2"
+        in
+        tzfail
+          (Trezor_error
+             (Printf.sprintf
+                "TezosPublicKey: no valid public key in response (%s)"
+                detail))
   else if mtype = Msg_type.button_request then
     let*! () =
       match cctxt_opt with
