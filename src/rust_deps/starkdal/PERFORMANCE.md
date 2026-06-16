@@ -70,3 +70,34 @@ single-transform systematic formulation. Encoder throughput is a **producer**
 concern (per-line repair and attestation are not bottlenecked by it) and is
 exactly what the parameter-selection / perf-validation milestone must settle at
 the chosen slot size.
+
+### Update: precomputed twiddles — a ~10% win on the flat tree
+
+Cause 3 (on-the-fly twiddles) has been addressed — the NTT now reads twiddles
+from a cached precomputed table (`compute_twiddles`/`twiddles` in
+`zoda/src/lib.rs`; local modification 4 in `VENDORED.md`). Output is
+bit-identical (a reference test pins it against the old loop; the OCaml golden
+vectors are unchanged).
+
+Measured impact: **~6–11% faster at `n ≥ 1024`** — interleaved best-of-3,
+on-the-fly vs precomputed, on the (flat) tree of this commit, same machine:
+
+| `n = n'` | on-the-fly | precomputed |    Δ |
+|---:|---:|---:|---:|
+|   128 |  ~85 MB/s |  ~86 MB/s |  +1% |
+|   256 | ~173 MB/s | ~179 MB/s |  +4% |
+|   512 | ~292 MB/s | ~306 MB/s |  +5% |
+|  1024 | ~389 MB/s | ~428 MB/s | +10% |
+|  2048 | ~469 MB/s | ~499 MB/s |  +6% |
+|  4096 | ~490 MB/s | ~537 MB/s | +10% |
+|  8192 | ~472 MB/s | ~522 MB/s | +11% |
+| 16384 | ~386 MB/s | ~419 MB/s |  +9% |
+
+Replacing the per-butterfly running product (`w *= w_len`) with a table read is a
+real win once the NTT is a meaningful share of `encode` — i.e. on the flat row
+tree of this commit (and the later page-level tree), where the commit phase is
+cheap. The gain is small/noisy at small `n`, where the NTT time is tiny and
+overhead-dominated. *(It first looked perf-neutral when measured on an earlier
+per-cell row tree, whose dominant Merkle commit — ~77% of `encode` — swamped the
+NTT.)* The table is also a prerequisite for a SIMD butterfly, which gathers
+twiddles from a table rather than carrying a per-lane running product.

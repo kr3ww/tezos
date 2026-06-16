@@ -73,3 +73,11 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
    later milestone; the before/after throughput and the headroom are recorded in
    `PERFORMANCE.md`. The Appendix-E proximity check is generator-agnostic, so it
    holds unchanged on the systematic generators.)
+4. **Precomputed NTT twiddles** (`zoda/src/lib.rs`) — the cyclic NTT (step 3)
+   read its twiddles by recomputing a running product (`w *= w_len`) per
+   butterfly; they are now read from a per-`(log_n, inverse)` table cached
+   process-wide (`compute_twiddles` / `twiddles`, leaked `&'static`). The
+   transform output is **bit-identical** (a reference test pins it against the
+   old loop). Measured perf-neutral on the scalar path (see `PERFORMANCE.md`);
+   kept as **groundwork for the SIMD milestone**, where a vectorised butterfly
+   must gather twiddles from a table.

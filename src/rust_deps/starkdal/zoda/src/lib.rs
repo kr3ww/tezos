@@ -20,6 +20,8 @@ pub use mt_field::*;
 pub use mt_koala_bear::*;
 #[allow(unused_imports)]
 use rayon::prelude::*;
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
 
 /// Base field: KoalaBear (p = 2^31 - 2^24 + 1, 31-bit prime, Montgomery form).
 pub type F = KoalaBear;
@@ -86,10 +88,63 @@ fn bit_reverse(x: usize, bits: usize) -> usize {
     r
 }
 
+/// Twiddle table for a size-`2^log_n` NTT: `tab[t] = root^t` for
+/// `t ∈ [0, 2^{log_n-1})`, where `root` is the `n`-th root of unity (forward) or
+/// its inverse. The butterfly stage with sub-transform length `len` reads the
+/// twiddle for column `k` as `tab[k · (n / len)]`, which is the same value the
+/// naïve loop would build by repeated multiplication (`w *= w_len`) — so the
+/// transform output is bit-identical, only the per-butterfly `exp_u64` /
+/// running product are gone. Empty for `n ≤ 1` (no butterfly stages).
+fn compute_twiddles(log_n: usize, inverse: bool) -> Vec<F> {
+    if log_n == 0 {
+        return Vec::new();
+    }
+    let n = 1usize << log_n;
+    let root = {
+        let g = F::two_adic_generator(log_n);
+        if inverse {
+            g.inverse()
+        } else {
+            g
+        }
+    };
+    let mut tab = Vec::with_capacity(n / 2);
+    let mut w = F::ONE;
+    for _ in 0..n / 2 {
+        tab.push(w);
+        w *= root;
+    }
+    tab
+}
+
+/// Process-wide cache of twiddle tables, keyed by `(log_n, inverse)`. Encode
+/// runs many NTTs of the same handful of sizes (`n`, `n'`), so each table is
+/// built once and shared (read-mostly). Tables live for the whole process, so
+/// they are leaked to a `&'static` slice: the per-call read path then takes a
+/// shared lock and copies a fat pointer (no atomic refcount churn across the
+/// `rayon`-parallel encode), which matters because `ntt_inplace` is hot.
+fn twiddles(log_n: usize, inverse: bool) -> &'static [F] {
+    static CACHE: OnceLock<RwLock<HashMap<(usize, bool), &'static [F]>>> =
+        OnceLock::new();
+    let cache = CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(&tab) = cache.read().unwrap().get(&(log_n, inverse)) {
+        return tab;
+    }
+    // Compute outside the write lock, then insert; if another thread raced us to
+    // the same key, keep the existing entry (the tables are equal anyway).
+    let tab = compute_twiddles(log_n, inverse);
+    *cache
+        .write()
+        .unwrap()
+        .entry((log_n, inverse))
+        .or_insert_with(|| Box::leak(tab.into_boxed_slice()))
+}
+
 /// In-place cyclic NTT over the size-`a.len()` multiplicative subgroup (length a
 /// power of two). Natural order in and out: forward gives
 /// `a[t] = Σ_j coeffs[j] · ω^{jt}` with `ω = two_adic_generator(log2 len)` a
-/// primitive `len`-th root of unity; inverse divides by `len`.
+/// primitive `len`-th root of unity; inverse divides by `len`. Twiddles are read
+/// from a cached precomputed table (see [`twiddles`]).
 fn ntt_inplace(a: &mut [F], inverse: bool) {
     let n = a.len();
     debug_assert!(n.is_power_of_two());
@@ -100,31 +155,25 @@ fn ntt_inplace(a: &mut [F], inverse: bool) {
             a.swap(i, j);
         }
     }
-    let root = {
-        let g = F::two_adic_generator(log_n);
-        if inverse {
-            g.inverse()
-        } else {
-            g
-        }
-    };
-    let mut len = 2;
-    while len <= n {
-        let w_len = root.exp_u64((n / len) as u64); // primitive len-th root
-        let half = len / 2;
-        let mut start = 0;
-        while start < n {
-            let mut w = F::ONE;
-            for k in 0..half {
-                let u = a[start + k];
-                let v = a[start + k + half] * w;
-                a[start + k] = u + v;
-                a[start + k + half] = u - v;
-                w *= w_len;
+    if n > 1 {
+        let tab = twiddles(log_n, inverse);
+        let mut len = 2;
+        while len <= n {
+            let half = len / 2;
+            let stride = n / len; // twiddle for column k is tab[k · stride]
+            let mut start = 0;
+            while start < n {
+                for k in 0..half {
+                    let w = tab[k * stride];
+                    let u = a[start + k];
+                    let v = a[start + k + half] * w;
+                    a[start + k] = u + v;
+                    a[start + k + half] = u - v;
+                }
+                start += len;
             }
-            start += len;
+            len <<= 1;
         }
-        len <<= 1;
     }
     if inverse {
         let n_inv = F::from_u32(n as u32).inverse();
@@ -674,6 +723,171 @@ mod tests {
             let mut back = got.clone();
             ntt_inplace(&mut back, true);
             assert_eq!(back, coeffs, "INTT did not invert (n={n})");
+        }
+    }
+
+    // ── twiddle-table precomputation (the perf fix) ──────────────────────────
+    //
+    // The cached twiddle table must produce a bit-identical NTT to the naïve
+    // recompute-on-the-fly version it replaced. These tests pin that property
+    // directly (against a reference copy of the old loop), independently of the
+    // higher-level encode/golden-vector tests.
+
+    /// A verbatim copy of the pre-optimisation NTT (twiddles built by an
+    /// `exp_u64` per stage and a running `w *= w_len` per butterfly). The
+    /// optimised `ntt_inplace` must match this exactly.
+    fn ntt_inplace_reference(a: &mut [F], inverse: bool) {
+        let n = a.len();
+        assert!(n.is_power_of_two());
+        let log_n = n.trailing_zeros() as usize;
+        for i in 0..n {
+            let j = bit_reverse(i, log_n);
+            if i < j {
+                a.swap(i, j);
+            }
+        }
+        let root = {
+            let g = F::two_adic_generator(log_n);
+            if inverse {
+                g.inverse()
+            } else {
+                g
+            }
+        };
+        let mut len = 2;
+        while len <= n {
+            let w_len = root.exp_u64((n / len) as u64);
+            let half = len / 2;
+            let mut start = 0;
+            while start < n {
+                let mut w = F::ONE;
+                for k in 0..half {
+                    let u = a[start + k];
+                    let v = a[start + k + half] * w;
+                    a[start + k] = u + v;
+                    a[start + k + half] = u - v;
+                    w *= w_len;
+                }
+                start += len;
+            }
+            len <<= 1;
+        }
+        if inverse {
+            let n_inv = F::from_u32(n as u32).inverse();
+            for x in a.iter_mut() {
+                *x *= n_inv;
+            }
+        }
+    }
+
+    #[test]
+    fn twiddle_table_is_root_powers_and_in_bounds() {
+        for log_n in 0..=10usize {
+            let n = 1usize << log_n;
+            for inverse in [false, true] {
+                let tab = compute_twiddles(log_n, inverse);
+                assert_eq!(tab.len(), n / 2, "table size (log_n={log_n})");
+                if n == 1 {
+                    continue;
+                }
+                let root = {
+                    let g = F::two_adic_generator(log_n);
+                    if inverse {
+                        g.inverse()
+                    } else {
+                        g
+                    }
+                };
+                // tab[t] == root^t
+                let mut want = F::ONE;
+                for (t, &got) in tab.iter().enumerate() {
+                    assert_eq!(got, want, "tab[{t}] (log_n={log_n})");
+                    want *= root;
+                }
+                // every index the butterfly reads (k·stride) is within bounds
+                let mut len = 2;
+                while len <= n {
+                    let stride = n / len;
+                    let max_k = len / 2 - 1;
+                    assert!(
+                        max_k * stride < tab.len(),
+                        "index out of range (n={n}, len={len})"
+                    );
+                    len <<= 1;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ntt_matches_reference_recompute() {
+        let mut rng = Rng::new(42);
+        // include the smallest sizes (1, 2) and the sizes encode actually uses
+        for log_n in 0..=10usize {
+            let n = 1usize << log_n;
+            for _ in 0..8 {
+                let input = rng.data(n);
+                for inverse in [false, true] {
+                    let mut got = input.clone();
+                    let mut want = input.clone();
+                    ntt_inplace(&mut got, inverse);
+                    ntt_inplace_reference(&mut want, inverse);
+                    assert_eq!(
+                        got, want,
+                        "optimised NTT != reference (n={n}, inverse={inverse})"
+                    );
+                }
+                // forward then inverse round-trips back to the input
+                let mut rt = input.clone();
+                ntt_inplace(&mut rt, false);
+                ntt_inplace(&mut rt, true);
+                assert_eq!(rt, input, "round-trip (n={n})");
+            }
+        }
+    }
+
+    #[test]
+    fn twiddles_cache_returns_consistent_tables() {
+        // repeated calls (warm cache) yield identical contents to a fresh
+        // compute, for both directions
+        for log_n in [5usize, 6, 9] {
+            for inverse in [false, true] {
+                let fresh = compute_twiddles(log_n, inverse);
+                let a = twiddles(log_n, inverse);
+                let b = twiddles(log_n, inverse);
+                assert_eq!(a, fresh.as_slice());
+                assert_eq!(b, fresh.as_slice());
+                assert!(
+                    std::ptr::eq(a, b),
+                    "cache should hand back the same table"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ntt_is_threadsafe_under_concurrent_first_use() {
+        // Hammer the lazily-populated cache from many threads on sizes not used
+        // by other tests, so first-insert races are actually exercised; each
+        // thread must still get the reference result.
+        let handles: Vec<_> = (0..16)
+            .map(|seed| {
+                std::thread::spawn(move || {
+                    let mut rng = Rng::new(1000 + seed);
+                    for &log_n in &[8usize, 10, 11] {
+                        let n = 1usize << log_n;
+                        let input = rng.data(n);
+                        let mut got = input.clone();
+                        let mut want = input.clone();
+                        ntt_inplace(&mut got, false);
+                        ntt_inplace_reference(&mut want, false);
+                        assert_eq!(got, want, "race result (n={n})");
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
     }
 
