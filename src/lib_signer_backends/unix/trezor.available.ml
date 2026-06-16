@@ -332,9 +332,13 @@ module Transport = struct
     return (msg_type, result)
 
   (** CTAPHID transport for devices accessible only via the FIDO HID interface
-      (usage_page=0xF1D0).  On macOS Sequoia/Tahoe the native Trezor interface
-      (0xFF00) may be restricted; CTAPHID tunnels Trezor messages through the
-      FIDO interface using CTAPHID_MSG frames. *)
+      (usage_page=0xF1D0).
+
+      The Trezor FIDO interface passes CTAPHID_MSG payload bytes directly to
+      its native HID handler.  Therefore the payload of each CTAPHID_MSG must
+      be one or more complete native HID reports (64 bytes each) using the
+      standard [?##] framing — the same bytes the device would receive on its
+      native HID interface.  CTAPHID is purely a channel-management layer. *)
   module Ctaphid = struct
     let ctaphid_init_cmd = 0x06
     let ctaphid_msg_cmd = 0x03
@@ -374,21 +378,89 @@ module Transport = struct
         in
         return new_cid
 
-    (** Send a Trezor message via CTAPHID_MSG frames.
-        Payload sent to device: [msg_type(2BE), msg_len(4BE), data]. *)
-    let write_msg hid ~cid ~msg_type data =
-      let open Lwt_result_syntax in
+    (** Build native HID frames (64 bytes each, no 0x00 report-ID prefix)
+        for a Trezor message.  These are the bytes the native HID interface
+        would carry, and are used verbatim as the CTAPHID_MSG payload. *)
+    let build_hid_payload ~msg_type data =
       let data_len = Bytes.length data in
-      let payload_len = 6 + data_len in
-      let payload = Bytes.make payload_len '\x00' in
-      Bytes.set payload 0 (Char.chr ((msg_type lsr 8) land 0xFF)) ;
-      Bytes.set payload 1 (Char.chr (msg_type land 0xFF)) ;
-      Bytes.set payload 2 (Char.chr ((data_len lsr 24) land 0xFF)) ;
-      Bytes.set payload 3 (Char.chr ((data_len lsr 16) land 0xFF)) ;
-      Bytes.set payload 4 (Char.chr ((data_len lsr 8) land 0xFF)) ;
-      Bytes.set payload 5 (Char.chr (data_len land 0xFF)) ;
-      Bytes.blit data 0 payload 6 data_len ;
-      (* First (init) frame *)
+      let n_cont =
+        if data_len <= 55 then 0 else (data_len - 55 + 62) / 63
+      in
+      let payload = Bytes.make ((1 + n_cont) * chunk_size) '\x00' in
+      (* First frame: [?, #, #, type(2BE), len(4BE), data(55)] *)
+      Bytes.set payload 0 '?' ;
+      Bytes.set payload 1 '#' ;
+      Bytes.set payload 2 '#' ;
+      Bytes.set payload 3 (Char.chr ((msg_type lsr 8) land 0xFF)) ;
+      Bytes.set payload 4 (Char.chr (msg_type land 0xFF)) ;
+      Bytes.set payload 5 (Char.chr ((data_len lsr 24) land 0xFF)) ;
+      Bytes.set payload 6 (Char.chr ((data_len lsr 16) land 0xFF)) ;
+      Bytes.set payload 7 (Char.chr ((data_len lsr 8) land 0xFF)) ;
+      Bytes.set payload 8 (Char.chr (data_len land 0xFF)) ;
+      let first_n = min 55 data_len in
+      if first_n > 0 then Bytes.blit data 0 payload 9 first_n ;
+      (* Continuation frames: each is [?, data(63)] at offset i*64 *)
+      let rec fill_cont src_off frame_i =
+        if src_off >= data_len then ()
+        else
+          let dst = frame_i * chunk_size in
+          Bytes.set payload dst '?' ;
+          let n = min 63 (data_len - src_off) in
+          Bytes.blit data src_off payload (dst + 1) n ;
+          fill_cont (src_off + n) (frame_i + 1)
+      in
+      fill_cont first_n 1 ;
+      payload
+
+    (** Parse native HID frames (64-byte blocks) received in a CTAPHID_MSG
+        payload.  Returns [(msg_type, data)]. *)
+    let parse_hid_payload payload =
+      let payload_len = Bytes.length payload in
+      if payload_len < 9 then
+        error_with
+          "CTAPHID_MSG: native HID payload too short (%d bytes)"
+          payload_len
+      else if
+        Bytes.get payload 0 <> '?'
+        || Bytes.get payload 1 <> '#'
+        || Bytes.get payload 2 <> '#'
+      then
+        error_with
+          "CTAPHID_MSG: missing ?## header (got %02x %02x %02x)"
+          (Char.code (Bytes.get payload 0))
+          (Char.code (Bytes.get payload 1))
+          (Char.code (Bytes.get payload 2))
+      else
+        let msg_type =
+          (Char.code (Bytes.get payload 3) lsl 8)
+          lor Char.code (Bytes.get payload 4)
+        in
+        let msg_len =
+          (Char.code (Bytes.get payload 5) lsl 24)
+          lor (Char.code (Bytes.get payload 6) lsl 16)
+          lor (Char.code (Bytes.get payload 7) lsl 8)
+          lor Char.code (Bytes.get payload 8)
+        in
+        let msg_data = Bytes.make msg_len '\x00' in
+        let first_n = min 55 msg_len in
+        if first_n > 0 then Bytes.blit payload 9 msg_data 0 first_n ;
+        (* Each continuation frame starts at frame_i*64 and begins with '?' *)
+        let rec fill_cont frame_i dst_off =
+          if dst_off >= msg_len then ()
+          else
+            let src = frame_i * chunk_size in
+            let n = min 63 (msg_len - dst_off) in
+            Bytes.blit payload (src + 1) msg_data dst_off n ;
+            fill_cont (frame_i + 1) (dst_off + n)
+        in
+        fill_cont 1 first_n ;
+        Ok (msg_type, msg_data)
+
+    (** Send a raw [payload] (bytes) via CTAPHID_MSG init + continuation
+        frames on channel [cid]. *)
+    let send_ctaphid_msg hid ~cid payload =
+      let open Lwt_result_syntax in
+      let payload_len = Bytes.length payload in
       let frame = Bigstring.make (chunk_size + 1) '\x00' in
       Bytes.iteri (fun i c -> Bigstring.set frame (1 + i) c) cid ;
       Bigstring.set frame 5 (Char.chr (ctaphid_msg_cmd lor 0x80)) ;
@@ -397,7 +469,6 @@ module Transport = struct
       let first_n = min 57 payload_len in
       Bigstring.blit_of_bytes payload 0 frame 8 first_n ;
       let* () = wrap_write hid frame in
-      (* Continuation frames *)
       let rec send_cont offset seq =
         if offset >= payload_len then return_unit
         else
@@ -411,9 +482,8 @@ module Transport = struct
       in
       send_cont first_n 0
 
-    (** Receive a Trezor message via CTAPHID_MSG frames.
-        Returns [(msg_type, payload_bytes)]. *)
-    let read_msg hid ~cid =
+    (** Receive a CTAPHID_MSG and return its raw payload bytes. *)
+    let recv_ctaphid_msg hid ~cid =
       let open Lwt_result_syntax in
       let buf = Bigstring.make chunk_size '\x00' in
       let* _ = wrap_read hid buf chunk_size in
@@ -440,36 +510,33 @@ module Transport = struct
               (Char.code (Bigstring.get buf (start + 5)) lsl 8)
               lor Char.code (Bigstring.get buf (start + 6))
             in
-            let result = Bytes.make (max total_len 6) '\x00' in
+            let payload = Bytes.make (max total_len 9) '\x00' in
             let data_start = start + 7 in
             let first_n = min (chunk_size - data_start) total_len in
-            Bigstring.blit_to_bytes buf data_start result 0 first_n ;
+            Bigstring.blit_to_bytes buf data_start payload 0 first_n ;
             let rec read_cont offset =
               if offset >= total_len then return_unit
               else
                 let rbuf = Bigstring.make chunk_size '\x00' in
                 let* _ = wrap_read hid rbuf chunk_size in
                 let s = if Bigstring.get rbuf 0 = '\x00' then 1 else 0 in
-                (* Continuation frame: [CID(4), SEQ(1), DATA(59)] *)
                 let n = min (chunk_size - s - 5) (total_len - offset) in
-                Bigstring.blit_to_bytes rbuf (s + 5) result offset n ;
+                Bigstring.blit_to_bytes rbuf (s + 5) payload offset n ;
                 read_cont (offset + n)
             in
             let* () = read_cont first_n in
-            if total_len < 6 then
-              tzfail (Trezor_error "CTAPHID_MSG: payload too short")
-            else
-              let msg_type =
-                (Char.code (Bytes.get result 0) lsl 8)
-                lor Char.code (Bytes.get result 1)
-              in
-              let msg_len =
-                (Char.code (Bytes.get result 2) lsl 24)
-                lor (Char.code (Bytes.get result 3) lsl 16)
-                lor (Char.code (Bytes.get result 4) lsl 8)
-                lor Char.code (Bytes.get result 5)
-              in
-              return (msg_type, Bytes.sub result 6 msg_len)
+            return payload
+
+    (** Send a Trezor message via CTAPHID_MSG using native HID framing. *)
+    let write_msg hid ~cid ~msg_type data =
+      send_ctaphid_msg hid ~cid (build_hid_payload ~msg_type data)
+
+    (** Receive a Trezor message via CTAPHID_MSG using native HID framing. *)
+    let read_msg hid ~cid =
+      let open Lwt_result_syntax in
+      let* payload = recv_ctaphid_msg hid ~cid in
+      let*? result = parse_hid_payload payload in
+      return result
   end
 end
 
