@@ -881,6 +881,8 @@ let op_kind_of_packed_operation op =
   | Single (Attestation _) -> KAttestation
   | Single (Attestations_aggregate _) -> KAttestations_aggregate
   | Single (Preattestations_aggregate _) -> KPreattestations_aggregate
+  | Single (Xmss_attestations_aggregate _) -> KAttestations_aggregate
+  | Single (Xmss_preattestations_aggregate _) -> KPreattestations_aggregate
   | Single (Seed_nonce_revelation _) -> KNonce
   | Single (Vdf_revelation _) -> KVdf
   | Single (Double_consensus_operation_evidence _) -> KDbl_consensus
