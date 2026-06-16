@@ -541,6 +541,29 @@ let build_block_static_directory ~l2_chain_id
                  | Some output_ty_node ->
                      normalize_in_mode ~unparsing_mode ~output_ty_node result)))
   |> register
+       ~service:Tezos_services.run_tzip4_view
+       ~impl:(fun
+           (((), chain), block)
+           _param
+           ( ( contract,
+               entrypoint,
+               input,
+               _chain_id,
+               _source,
+               _payer,
+               _gas,
+               _unparsing_mode,
+               _now,
+               _level ),
+             (_other_contracts, _extra_big_maps) )
+         ->
+         let*? _chain = check_chain chain in
+         let*? block = check_block block in
+         let entrypoint =
+           Tezlink_imports.Imported_context.Entrypoint.to_string entrypoint
+         in
+         Backend.run_tzip4_view ~contract ~entrypoint ~input block)
+  |> register
        ~service:Tezos_services.pack_data
        ~impl:(fun _ctxt () (data, ty, gas) ->
          Tezlink_mock.pack_data ~data ~ty ~gas)

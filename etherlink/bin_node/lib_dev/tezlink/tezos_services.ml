@@ -940,6 +940,16 @@ let run_script_view :
     Tezos_rpc.Service.t =
   import_service Imported_protocol_plugin.RPC.Scripts.S.run_script_view
 
+let run_tzip4_view :
+    ( [`POST],
+      tezlink_rpc_context,
+      tezlink_rpc_context,
+      _,
+      _,
+      _ )
+    Tezos_rpc.Service.t =
+  import_service Imported_protocol_plugin.RPC.Scripts.S.run_tzip4_view
+
 let pack_data :
     ( [`POST],
       tezlink_rpc_context,
