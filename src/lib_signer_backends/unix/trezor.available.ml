@@ -172,13 +172,13 @@ module Msg_type = struct
 
   let passphrase_ack = 42
 
-  let tezos_get_public_key = 150
+  let tezos_get_public_key = 152
 
-  let tezos_public_key = 151
+  let tezos_public_key = 153
 
-  let tezos_sign_tx = 152
+  let tezos_sign_tx = 154
 
-  let tezos_signed_tx = 153
+  let tezos_signed_tx = 155
 end
 
 (* ---- USB HID device identification -------------------------------------- *)
