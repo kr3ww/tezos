@@ -282,6 +282,14 @@ let post_chain_block_helpers_scripts_run_script_view ?(chain = "main")
     ~data
     Fun.id
 
+let post_chain_block_helpers_scripts_run_view ?(chain = "main")
+    ?(block = "head") data =
+  make
+    POST
+    ["chains"; chain; "blocks"; block; "helpers"; "scripts"; "run_view"]
+    ~data
+    Fun.id
+
 let post_chain_block_helpers_scripts_pack_data ?(chain = "main")
     ?(block = "head") ~data ~ty ?gas () =
   let body =

@@ -2194,6 +2194,102 @@ let test_run_script_view =
   in
   unit
 
+let test_run_view =
+  register_tezosx_test
+    ~title:"Test of the run_view (TZIP-4) RPC"
+    ~tags:["rpc"; "run_view"; "view"; "tzip4"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  (* A client whose default endpoint is the Michelson runtime, so that the
+     [run tzip4 view] client command targets the runtime under test. *)
+  let* view_client = tezlink_client_from_evm_node sequencer () in
+  let tzip4_path =
+    Michelson_script.find
+      ["mini_scenarios"; "tzip4_view"]
+      Michelson_contracts.tezlink_protocol
+    |> Michelson_script.path
+  in
+  let* contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"tzip4_view"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"Unit"
+      ~prg:tzip4_path
+      ~gas_limit:650_000
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  (* "view_const" forwards a constant nat 5 to the callback. *)
+  let* value =
+    Client.run_tzip4_view
+      ~entrypoint:"view_const"
+      ~input:"Unit"
+      ~contract
+      view_client
+  in
+  Check.(
+    (String.trim value = "5")
+      string
+      ~error_msg:"run_view view_const: expected %R but got %L") ;
+  (* "view_add" forwards the sum of the input pair. *)
+  let* sum =
+    Client.run_tzip4_view
+      ~entrypoint:"view_add"
+      ~input:"Pair 3 4"
+      ~contract
+      view_client
+  in
+  Check.(
+    (String.trim sum = "7")
+      string
+      ~error_msg:"run_view view_add: expected %R but got %L") ;
+  (* Negative: a non-existent view entrypoint must fail, and the error must
+     reference the missing entrypoint (not some unrelated failure). *)
+  let* () =
+    Client.spawn_run_tzip4_view
+      ~entrypoint:"does_not_exist"
+      ~input:"Unit"
+      ~contract
+      view_client
+    |> Process.check_error ~exit_code:1 ~msg:(rex "does_not_exist")
+  in
+  (* Negative: an entrypoint that exists but is not a TZIP-4 view (its type
+     is not [pair <input> (contract <result>)]) must be rejected as such. *)
+  let not_a_view_path =
+    Michelson_script.find
+      ["mini_scenarios"; "multisig_dest_entrypoint"]
+      Michelson_contracts.tezlink_protocol
+    |> Michelson_script.path
+  in
+  let* not_a_view =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"not_a_view"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"Unit"
+      ~prg:not_a_view_path
+      ~gas_limit:650_000
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  (* Negative: an entrypoint [a] that exists but has type [unit], not
+     [pair _ (contract _)], must be rejected as not being a TZIP-4 view. *)
+  let* () =
+    Client.spawn_run_tzip4_view
+      ~entrypoint:"a"
+      ~input:"Unit"
+      ~contract:not_a_view
+      view_client
+    |> Process.check_error ~exit_code:1 ~msg:(rex "not a TZIP-4 view")
+  in
+  unit
+
 let test_reveal_transfer_batch =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   (* Slot burn for crediting an unallocated implicit account. *)
@@ -5745,6 +5841,7 @@ let () =
   test_pack_data [Alpha] ;
   test_run_operation [Alpha] ;
   test_run_script_view [Alpha] ;
+  test_run_view [Alpha] ;
   test_reveal_transfer_batch [Alpha] ;
   test_batch [Alpha] ;
   test_long_batch [Alpha] ;
