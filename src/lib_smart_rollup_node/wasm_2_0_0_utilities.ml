@@ -61,11 +61,9 @@ let set_value_instr key value =
 let generate_durable_storage ~(plugin : (module Protocol_plugin_sig.S)) state =
   let open Lwt_syntax in
   let module Plugin = (val plugin) in
-  let tree = !(Context_wrapper.Irmin.of_node_pvmstate state) in
-  let* durable =
-    Plugin.Pvm.Wasm_2_0_0.decode_durable_state
-      Tezos_scoru_wasm.Tree_state.durable_storage_encoding
-      tree
+  let* storage = Plugin.Pvm.Storage.decode_storage state in
+  let durable =
+    Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
   in
   let* instrs =
     Tezos_scoru_wasm.Durable.fold durable ~init:[] ~f:(fun key value acc ->
@@ -144,11 +142,9 @@ let preload_kernel (node_ctxt : _ Node_context.t) header =
       let* (module Plugin) =
         Protocol_plugins.proto_plugin_for_level node_ctxt header.level
       in
-      let tree = !(Context_wrapper.Irmin.of_node_pvmstate pvm_state) in
-      let*! durable =
-        Plugin.Pvm.Wasm_2_0_0.decode_durable_state
-          Tezos_scoru_wasm.Tree_state.durable_storage_encoding
-          tree
+      let*! storage = Plugin.Pvm.Storage.decode_storage pvm_state in
+      let durable =
+        Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
       in
       let*! () =
         Tezos_scoru_wasm_fast.Exec.preload_kernel

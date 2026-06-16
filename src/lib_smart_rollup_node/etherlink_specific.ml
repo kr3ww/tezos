@@ -11,11 +11,9 @@ let current_level_path = "/evm/world_state/blocks/current/number"
 let durable_lookup (module PVM : Pvm_plugin_sig.S) state key_str =
   let open Lwt_syntax in
   let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-  let tree = !(Context_wrapper.Irmin.of_node_pvmstate state) in
-  let* durable =
-    PVM.Wasm_2_0_0.decode_durable_state
-      Tezos_scoru_wasm.Tree_state.durable_storage_encoding
-      tree
+  let* storage = PVM.Storage.decode_storage state in
+  let durable =
+    Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
   in
   let* res_opt = Tezos_scoru_wasm.Durable.find_value durable key in
   match res_opt with
