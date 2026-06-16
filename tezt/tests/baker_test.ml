@@ -477,6 +477,25 @@ let fetch_consensus_operations ?block client =
   in
   return JSON.(as_list json)
 
+(* Fails unless the given [block] (default: head) contains at least one
+   operation of the given consensus [kind] (e.g.
+   "xmss_attestations_aggregate"). *)
+let check_consensus_operation_kind_present ?block ~kind client =
+  let* operations = fetch_consensus_operations ?block client in
+  let kinds =
+    List.map
+      JSON.(
+        fun op ->
+          op |-> "contents" |> as_list |> List.hd |-> "kind" |> as_string)
+      operations
+  in
+  if List.mem kind kinds then unit
+  else
+    Test.fail
+      "Expected a %S operation in the block; found kinds: [%s]"
+      kind
+      (String.concat "; " kinds)
+
 type kind = Attestation | Preattestation
 
 let pp_kind fmt = function
@@ -694,6 +713,60 @@ let check_consensus_operations ?expected_attestations_committee
   in
   unit
 
+(* Like {!check_consensus_operations} but for XMSS aggregates: checks the
+   committees of the single [xmss_attestations_aggregate] /
+   [xmss_preattestations_aggregate] (if expected) and the set of
+   non-aggregated (e.g. ed25519) (pre)attestations. XMSS attesters carry no
+   companion key and no DAL-dependent weighting, so there is nothing analogous
+   to {!check_dal} here. *)
+let check_xmss_consensus_operations ?expected_xmss_attestations_committee
+    ?expected_xmss_preattestations_committee ?expected_attestations
+    ?expected_preattestations ?block client =
+  let* consensus_operations = fetch_consensus_operations ?block client in
+  let ( xmss_attestations_aggregates,
+        xmss_preattestations_aggregates,
+        attestations,
+        preattestations ) =
+    List.fold_left
+      (fun (att_aggs, preatt_aggs, atts, preatts) operation ->
+        let kind =
+          JSON.(
+            operation |-> "contents" |> as_list |> List.hd |-> "kind"
+            |> as_string)
+        in
+        match kind with
+        | "xmss_attestations_aggregate" ->
+            (operation :: att_aggs, preatt_aggs, atts, preatts)
+        | "xmss_preattestations_aggregate" ->
+            (att_aggs, operation :: preatt_aggs, atts, preatts)
+        | "attestation" | "attestation_with_dal" ->
+            (att_aggs, preatt_aggs, operation :: atts, preatts)
+        | "preattestation" -> (att_aggs, preatt_aggs, atts, operation :: preatts)
+        | kind ->
+            Test.fail
+              "check_xmss_consensus_operations: unexpected operation %s"
+              kind)
+      ([], [], [], [])
+      consensus_operations
+  in
+  check_aggregated_consensus_operation
+    Attestation
+    ~expected:expected_xmss_attestations_committee
+    xmss_attestations_aggregates ;
+  check_aggregated_consensus_operation
+    Preattestation
+    ~expected:expected_xmss_preattestations_committee
+    xmss_preattestations_aggregates ;
+  check_non_aggregated_consensus_operations
+    Attestation
+    ~expected:expected_attestations
+    attestations ;
+  check_non_aggregated_consensus_operations
+    Preattestation
+    ~expected:expected_preattestations
+    preattestations ;
+  unit
+
 let simple_attestation_aggregation ~abaab ~remote_mode protocol =
   log_step 1 "Initialize a node and a client with protocol" ;
   let consensus_rights_delay = 1 in
@@ -794,6 +867,87 @@ let simple_attestations_aggregation_remote_node ~abaab =
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
   simple_attestation_aggregation ~abaab ~remote_mode:true protocol
+
+(* End-to-end test that the baker assembles eligible XMSS (tz6) attestations
+   into an [Xmss_attestations_aggregate] in produced blocks. Exercises the
+   real baker forging path (block_forge) and the committee-pk RPC fetch.
+   Alpha-only (XMSS aggregation does not exist in earlier protocols). *)
+let xmss_attestation_aggregation ~remote_mode protocol =
+  log_step 1 "Initialize a node and a client with protocol" ;
+  let consensus_rights_delay = 1 in
+  (* XMSS signing grinds and is slow, so attestations can arrive late. Use a
+     longer block time to give the signer time to produce them before the next
+     block is forged, so the aggregate reliably lands in the head block. *)
+  let block_time = 6 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (* Diminish some constants to activate consensus keys faster *)
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ()
+      ~timestamp:Now
+  in
+  log_step 2 "Wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+  log_step 3 "Generate fresh XMSS consensus keys for bootstrap1 to bootstrap3" ;
+  let* x1 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap1 client in
+  let* x2 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap2 client in
+  let* x3 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap3 client in
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.append [x1; x2; x3]
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+  in
+  log_step 4 "Bake until level 10 to activate the XMSS consensus keys" ;
+  let* () = Client.bake_for_and_wait ~count:9 ~keys:delegates client in
+  log_step 5 "Check that an XMSS attestations aggregate was produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  log_step 6 "Start a baker and wait until level 14" ;
+  let* _baker = Agnostic_baker.init ~remote_mode ~delegates node client in
+  let* _ = Node.wait_for_level node 14 in
+  log_step 7 "Check that an XMSS attestations aggregate was produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  unit
+
+let xmss_attestation_aggregation_local_context =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregation local context"
+    ~tags:[team; "baker"; "attestation"; "aggregation"; "xmss"; "local"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol -> xmss_attestation_aggregation ~remote_mode:false protocol
+
+let xmss_attestation_aggregation_remote_node =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregation remote node"
+    ~tags:[team; "baker"; "attestation"; "aggregation"; "xmss"; "remote"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol -> xmss_attestation_aggregation ~remote_mode:true protocol
 
 let prequorum_check_levels ~abaab =
   Protocol.register_test
@@ -1229,6 +1383,288 @@ let attestations_aggregation_on_reproposal_remote_node ~abaab =
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
   attestations_aggregation_on_reproposal ~abaab ~remote_mode:true protocol
+
+(* End-to-end test of XMSS (pre)attestation aggregation on reproposals. Mirrors
+   {!attestations_aggregation_on_reproposal} but with XMSS (tz6) consensus keys
+   (no companion key, no DAL weighting). The key behaviour exercised is the
+   *merge*: when the baker locks on a payload whose attestations were already
+   folded into an [xmss_attestations_aggregate], a reproposal that incorporates
+   freshly received individual XMSS attestations must fold them into that
+   pre-existing aggregate via recursive proof aggregation — producing a single
+   aggregate of an enlarged committee, not two conflicting ones. *)
+let xmss_attestations_aggregation_on_reproposal ~remote_mode protocol =
+  let consensus_rights_delay = 1 in
+  let consensus_committee_size = 256 in
+  (* XMSS verification and proving are slow. Use a long, uniform round so that
+     (a) the baker can verify the XMSS-bearing proposal, fetch validator rights
+     and preattest it all *within the proposal's round* — it only votes while
+     the wall-clock round still equals the proposal's round — and (b) the baker
+     can forge the (recursive-merge) reproposal within a round. A zero increment
+     keeps every round the same length so the manually-injected consensus
+     operations and the baker stay on matching rounds. *)
+  let block_time = 15 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (* Custom consensus constants to be able to trigger reproposals. *)
+         (["consensus_committee_size"], `Int consensus_committee_size);
+         (["consensus_threshold_size"], `Int 70);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~additional_revealed_bootstrap_account_count:1
+      ~protocol
+      ~parameter_file
+      ~timestamp:Now
+      ()
+  in
+  let* _ = Node.wait_for_level node 1 in
+  (* Setup bootstrap6 as an additional delegate. *)
+  let* bootstrap6 = Client.show_address ~alias:"bootstrap6" client in
+  Log.info
+    "Generate XMSS keys and assign them as consensus keys for bootstrap 1 to 3" ;
+  let* x1 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap1 client in
+  let* x2 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap2 client in
+  let* x3 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap3 client in
+  let keys =
+    public_key_hashes
+      [x1; x2; x3; bootstrap1; bootstrap2; bootstrap3; bootstrap4]
+  in
+  let* () = Client.bake_for_and_wait ~keys client in
+  Log.info "Bake until XMSS consensus keys are activated" ;
+  let* _ = Client.bake_for_and_wait ~keys ~count:8 client in
+  (* Bootstrap5 does not have enough voting power to progress independently. We
+     manually inject consensus operations to control the progression of
+     consensus. *)
+  Log.info "Launch a baker with bootstrap5" ;
+  let* _baker =
+    Agnostic_baker.init
+      ~remote_mode
+      ~delegates:[Constant.bootstrap5.public_key_hash]
+      node
+      client
+  in
+  let* () = Client.bake_for_and_wait ~keys client in
+  let base_level = 11 in
+  let* round = fetch_round client in
+  let* branch =
+    Operation.Consensus.get_branch ~attested_level:base_level client
+  in
+  let* block_payload_hash =
+    Operation.Consensus.get_block_payload_hash
+      ~block:(string_of_int base_level)
+      client
+  in
+  Log.info
+    "Injecting consensus for bootstrap1 at level %d round %d"
+    base_level
+    round ;
+  let* () =
+    Operation.Consensus.(
+      let* slot =
+        get_attestation_slot
+          ~level:base_level
+          ~protocol
+          ~consensus_key:x1
+          client
+      in
+      let* _ =
+        preattest_for
+          ~protocol
+          ~branch
+          ~slot
+          ~level:base_level
+          ~round
+          ~block_payload_hash
+          x1
+          client
+      in
+      let* _ =
+        attest_for
+          ~protocol
+          ~branch
+          ~slot
+          ~level:base_level
+          ~round
+          ~block_payload_hash
+          x1
+          client
+      in
+      unit)
+  in
+  let* _ = Node.wait_for_level node (base_level + 1) in
+  let* () =
+    check_xmss_consensus_operations
+      ~expected_xmss_attestations_committee:[bootstrap1]
+      ~expected_attestations:[bootstrap5]
+      client
+  in
+  (* The baker running bootstrap5 doesn't have enough voting power to progress
+     alone. Since we won't attest any block at [base_level + 1], it will keep
+     baking blocks for [base_level + 1] as round increases. Inject additional
+     attestations for [base_level]; bootstrap2's is expected to be folded into
+     the aggregation of the coming fresh proposal. *)
+  Log.info "Attesting level %d round %d with bootstrap2 & 4" base_level round ;
+  let* () =
+    Lwt_list.iter_s
+      Operation.Consensus.(
+        fun ((consensus_key : Account.key), signer) ->
+          let* slot =
+            get_attestation_slot
+              ~level:base_level
+              ~protocol
+              ~consensus_key
+              client
+          in
+          let* _ =
+            attest_for
+              ~protocol
+              ~branch
+              ~slot
+              ~level:base_level
+              ~round
+              ~block_payload_hash
+              signer
+              client
+          in
+          unit)
+      [(x2, x2); (bootstrap4, bootstrap4)]
+  in
+  let* _ = Node.wait_for_branch_switch ~level:(base_level + 1) node in
+  let* () =
+    check_xmss_consensus_operations
+      ~expected_xmss_attestations_committee:[bootstrap1; bootstrap2]
+      ~expected_attestations:[bootstrap4; bootstrap5]
+      client
+  in
+  Log.info
+    "Preattesting the latest block at level %d with bootstrap1, 2 & 4"
+    (base_level + 1) ;
+  (* Preattest the latest block at [base_level + 1] with enough voting power to
+     trigger a prequorum. The baker then locks on the preattested payload —
+     whose attestations are carried as an [xmss_attestations_aggregate] — and
+     only bakes reproposals. *)
+  let* () =
+    let* round = fetch_round client in
+    let* branch =
+      Operation.Consensus.get_branch ~attested_level:(base_level + 1) client
+    in
+    let* block_payload_hash =
+      Operation.Consensus.get_block_payload_hash client
+    in
+    Lwt_list.iter_s
+      Operation.Consensus.(
+        fun (consensus_key : Account.key) ->
+          let* slot =
+            get_attestation_slot
+              ~level:(base_level + 1)
+              ~protocol
+              ~consensus_key
+              client
+          in
+          let* _ =
+            preattest_for
+              ~protocol
+              ~branch
+              ~slot
+              ~level:(base_level + 1)
+              ~round
+              ~block_payload_hash
+              consensus_key
+              client
+          in
+          unit)
+      [x1; x2; bootstrap4]
+  in
+  (* Inject a fresh individual XMSS attestation (bootstrap3) for [base_level].
+     On the coming reproposal it must be merged into the pre-existing
+     [xmss_attestations_aggregate] of committee [bootstrap1; bootstrap2]. *)
+  Log.info "Attesting level %d round %d with bootstrap3 & 6" base_level round ;
+  let* () =
+    Lwt_list.iter_s
+      Operation.Consensus.(
+        fun ((consensus_key : Account.key), signer) ->
+          let* slot =
+            get_attestation_slot
+              ~level:base_level
+              ~protocol
+              ~consensus_key
+              client
+          in
+          let* _ =
+            attest_for
+              ~protocol
+              ~branch
+              ~slot
+              ~level:base_level
+              ~round
+              ~block_payload_hash
+              signer
+              client
+          in
+          unit)
+      [(x3, x3); (bootstrap6, bootstrap6)]
+  in
+  let* _ = Node.wait_for_branch_switch ~level:(base_level + 1) node in
+  (* The merged aggregate now commits to [bootstrap1; bootstrap2; bootstrap3]:
+     the pre-existing aggregate ([bootstrap1; bootstrap2]) folded with the fresh
+     bootstrap3 attestation. *)
+  check_xmss_consensus_operations
+    ~expected_xmss_attestations_committee:[bootstrap1; bootstrap2; bootstrap3]
+    ~expected_xmss_preattestations_committee:[bootstrap1; bootstrap2]
+    ~expected_attestations:[bootstrap4; bootstrap5; bootstrap6]
+    ~expected_preattestations:[bootstrap4; bootstrap5]
+    client
+
+let xmss_attestations_aggregation_on_reproposal_local_context =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregation on reproposal local context"
+    ~tags:
+      [
+        team;
+        "baker";
+        "attestation";
+        "aggregation";
+        "xmss";
+        "reproposal";
+        "local";
+        Tag.slow;
+      ]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_attestations_aggregation_on_reproposal ~remote_mode:false protocol
+
+let xmss_attestations_aggregation_on_reproposal_remote_node =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregation on reproposal remote node"
+    ~tags:
+      [
+        team;
+        "baker";
+        "attestation";
+        "aggregation";
+        "xmss";
+        "reproposal";
+        "remote";
+        Tag.slow;
+      ]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_attestations_aggregation_on_reproposal ~remote_mode:true protocol
 
 let aggregated_operations_retrival_from_block_content ~abaab =
   Protocol.register_test
@@ -2266,6 +2702,10 @@ let register ~protocols =
   test_abaab_with_small_baker protocols ;
   register_with_abaab ~abaab:false ~protocols ;
   register_with_abaab ~abaab:true ~protocols ;
+  xmss_attestation_aggregation_local_context protocols ;
+  xmss_attestation_aggregation_remote_node protocols ;
+  xmss_attestations_aggregation_on_reproposal_local_context protocols ;
+  xmss_attestations_aggregation_on_reproposal_remote_node protocols ;
   baker_shutdown_on_node_shutdown protocols ;
   multi_node_inconsistent_chain_id protocols ;
   multi_node_staggered_crash protocols ;
