@@ -184,22 +184,13 @@ end
 (* ---- USB HID device identification -------------------------------------- *)
 
 let is_trezor (di : Hidapi_lwt.device_info) =
-  (* Accept only the native Trezor HID interface (usage_page 0xFF00).
-     On Linux, usage_page is often 0 (not reported), so we also accept that.
-     We explicitly reject FIDO/U2F interfaces (0xF1D0) since macOS may expose
-     them even though they are protocol-incompatible. *)
-  let is_native_interface =
-    di.usage_page = 0xFF00 || di.usage_page = 0x0000
-    || (di.usage_page = 0 && di.interface_number = 0)
-  in
-  is_native_interface
-  && ((* Old Trezor One *)
-      (di.vendor_id = 0x534c && di.product_id = 0x0001)
-     (* New Trezor One, Model T, Safe 3, Safe 5 *)
-     || di.vendor_id = 0x1209
-        && List.exists
-             (fun p -> di.product_id = p)
-             [0x53c0; 0x53c1; 0x53c3; 0x53c5])
+  (* Old Trezor One *)
+  (di.vendor_id = 0x534c && di.product_id = 0x0001)
+  (* New Trezor One, Model T, Safe 3, Safe 5 *)
+  || di.vendor_id = 0x1209
+     && List.exists
+          (fun p -> di.product_id = p)
+          [0x53c0; 0x53c1; 0x53c3; 0x53c5]
 
 (* ---- USB HID transport -------------------------------------------------- *)
 
