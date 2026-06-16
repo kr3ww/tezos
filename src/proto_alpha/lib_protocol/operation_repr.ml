@@ -236,13 +236,14 @@ type consensus_watermark =
   | Attestation of Chain_id.t
   | Preattestation of Chain_id.t
 
-let to_watermark = function
+let consensus_watermark_bytes = function
   | Preattestation chain_id ->
-      Signature.Custom
-        (Bytes.cat (Bytes.of_string "\x12") (Chain_id.to_bytes chain_id))
+      Bytes.cat (Bytes.of_string "\x12") (Chain_id.to_bytes chain_id)
   | Attestation chain_id ->
-      Signature.Custom
-        (Bytes.cat (Bytes.of_string "\x13") (Chain_id.to_bytes chain_id))
+      Bytes.cat (Bytes.of_string "\x13") (Chain_id.to_bytes chain_id)
+
+let to_watermark consensus_watermark =
+  Signature.Custom (consensus_watermark_bytes consensus_watermark)
 
 let of_watermark = function
   | Signature.Custom b ->
@@ -2203,6 +2204,29 @@ let serialize_unsigned_operation (type kind) encoding
   Data_encoding.Binary.to_bytes_exn
     encoding
     (shell, Contents_list protocol_data.contents)
+
+let attestation_signing_message shell consensus_content dal_content =
+  let op : Kind.attestation operation =
+    {
+      shell;
+      protocol_data =
+        {
+          contents = Single (Attestation {consensus_content; dal_content});
+          signature = None;
+        };
+    }
+  in
+  serialize_unsigned_operation unsigned_operation_encoding op
+
+let preattestation_signing_message shell consensus_content =
+  let op : Kind.preattestation operation =
+    {
+      shell;
+      protocol_data =
+        {contents = Single (Preattestation consensus_content); signature = None};
+    }
+  in
+  serialize_unsigned_operation unsigned_operation_encoding op
 
 let unsigned_operation_length (type kind)
     ({shell; protocol_data} : kind operation) : int =

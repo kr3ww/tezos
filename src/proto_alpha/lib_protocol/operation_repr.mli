@@ -777,6 +777,26 @@ val serialize_unsigned_operation :
   _ operation ->
   bytes
 
+(** Raw bytes of a consensus watermark, as fed to the underlying signature
+    scheme. This is the primitive from which {!to_watermark} builds its
+    [Custom] watermark; exposed directly for schemes (e.g. XMSS aggregation)
+    that apply the watermark bytes themselves rather than through
+    [Signature.sign]/[check]. *)
+val consensus_watermark_bytes : consensus_watermark -> bytes
+
+(** [attestation_signing_message shell consensus_content dal_content] returns
+    the exact unsigned bytes an individual attester signs for this attestation,
+    i.e. the serialization (with [unsigned_operation_encoding]) of the single
+    [Attestation] with its real [consensus_content] and [dal_content] on
+    [shell]. Used to reconstruct each signer's message when (dis)aggregating
+    XMSS attestations, and must stay byte-identical to what bakers sign. *)
+val attestation_signing_message :
+  Operation.shell_header -> consensus_content -> dal_content option -> bytes
+
+(** Preattestation counterpart of {!attestation_signing_message}. *)
+val preattestation_signing_message :
+  Operation.shell_header -> consensus_content -> bytes
+
 type ('a, 'b) eq = Eq : ('a, 'a) eq
 
 val equal : 'a operation -> 'b operation -> ('a, 'b) eq option
