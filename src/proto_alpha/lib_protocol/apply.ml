@@ -2273,6 +2273,8 @@ let record_operation (type kind) ctxt hash (operation : kind operation) :
   | Single (Attestation _) -> ctxt
   | Single (Preattestations_aggregate _) -> ctxt
   | Single (Attestations_aggregate _) -> ctxt
+  | Single (Xmss_preattestations_aggregate _) -> ctxt
+  | Single (Xmss_attestations_aggregate _) -> ctxt
   | Single
       ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
       | Vdf_revelation _ | Double_consensus_operation_evidence _
@@ -2570,6 +2572,127 @@ let record_preattestations_aggregate ctxt (mode : mode)
          propagated between mempools.*)
       tzfail Validate_errors.Consensus.Aggregate_in_mempool
 
+let record_xmss_attestations_aggregate ctxt (mode : mode)
+    (content : consensus_aggregate_content) committee :
+    (context * Kind.xmss_attestations_aggregate contents_result_list) tzresult
+    Lwt.t =
+  let open Lwt_result_syntax in
+  match mode with
+  | Application _ | Full_construction _ ->
+      let slot_map = Consensus.allowed_attestations ctxt in
+      let* ctxt, rev_committee, total_consensus_power =
+        List.fold_left_es
+          (fun (ctxt, consensus_keys, consensus_power) (slot, dal) ->
+            let*? {
+                    consensus_key = {delegate; consensus_pkh; _};
+                    attesting_power;
+                  } =
+              find_in_slot_map slot slot_map
+            in
+            let*? ctxt =
+              Consensus.record_attestation
+                ctxt
+                ~initial_slot:slot
+                ~power:attesting_power
+            in
+            let* ctxt =
+              record_dal_content ctxt ~delegate content.level slot dal
+            in
+            let key = ({delegate; consensus_pkh} : Consensus_key.t) in
+            return
+              ( ctxt,
+                ( key,
+                  Attesting_power.to_result
+                    ctxt
+                    ~attested_level:content.level
+                    attesting_power )
+                :: consensus_keys,
+                Attesting_power.add attesting_power consensus_power ))
+          (ctxt, [], Attesting_power.zero)
+          committee
+      in
+      let total_consensus_power =
+        Attesting_power.to_result
+          ctxt
+          ~attested_level:content.level
+          total_consensus_power
+      in
+      let result =
+        Xmss_attestations_aggregate_result
+          {
+            balance_updates = [];
+            committee = List.rev rev_committee;
+            total_consensus_power;
+          }
+      in
+      return (ctxt, Single_result result)
+  | Partial_construction _ ->
+      tzfail Validate_errors.Consensus.Aggregate_in_mempool
+
+let record_xmss_preattestations_aggregate ctxt (mode : mode)
+    (content : consensus_aggregate_content) (committee : Slot.t list) :
+    (context * Kind.xmss_preattestations_aggregate contents_result_list)
+    tzresult
+    Lwt.t =
+  let open Lwt_result_syntax in
+  match mode with
+  | Application _ | Full_construction _ ->
+      let round = content.round in
+      let ctxt =
+        match mode with
+        | Full_construction _ -> (
+            match Consensus.get_preattestations_quorum_round ctxt with
+            | None -> Consensus.set_preattestations_quorum_round ctxt round
+            | Some _ -> ctxt)
+        | Application _ | Partial_construction _ -> ctxt
+      in
+      let slot_map = Consensus.allowed_preattestations ctxt in
+      let*? ctxt, rev_committee, total_consensus_power =
+        let open Result_syntax in
+        List.fold_left_e
+          (fun (ctxt, consensus_keys, consensus_power) slot ->
+            let* {consensus_key = {delegate; consensus_pkh; _}; attesting_power}
+                =
+              find_in_slot_map slot slot_map
+            in
+            let* ctxt =
+              Consensus.record_preattestation
+                ctxt
+                ~initial_slot:slot
+                ~power:attesting_power
+                round
+            in
+            let key = ({delegate; consensus_pkh} : Consensus_key.t) in
+            return
+              ( ctxt,
+                ( key,
+                  Attesting_power.to_result
+                    ctxt
+                    ~attested_level:content.level
+                    attesting_power )
+                :: consensus_keys,
+                Attesting_power.add attesting_power consensus_power ))
+          (ctxt, [], Attesting_power.zero)
+          committee
+      in
+      let total_consensus_power =
+        Attesting_power.to_result
+          ctxt
+          ~attested_level:content.level
+          total_consensus_power
+      in
+      let result =
+        Xmss_preattestations_aggregate_result
+          {
+            balance_updates = [];
+            committee = List.rev rev_committee;
+            total_consensus_power;
+          }
+      in
+      return (ctxt, Single_result result)
+  | Partial_construction _ ->
+      tzfail Validate_errors.Consensus.Aggregate_in_mempool
+
 let apply_manager_contents_list ctxt ~payload_producer chain_id
     ~gas_cost_for_sig_check fees_updated_contents_list =
   let open Lwt_syntax in
@@ -2680,11 +2803,14 @@ let punish_double_consensus_operation ctxt ~operation_hash ~payload_producer
     | Single
         ( Preattestation {level; round; _}
         | Preattestations_aggregate {consensus_content = {level; round; _}; _}
-          ) ->
+        | Xmss_preattestations_aggregate
+            {consensus_content = {level; round; _}; _} ) ->
         Misbehaviour.{level; round; kind = Double_preattesting}
     | Single
         ( Attestation {consensus_content = {level; round; _}; _}
-        | Attestations_aggregate {consensus_content = {level; round; _}; _} ) ->
+        | Attestations_aggregate {consensus_content = {level; round; _}; _}
+        | Xmss_attestations_aggregate {consensus_content = {level; round; _}; _}
+          ) ->
         Misbehaviour.{level; round; kind = Double_attesting}
   in
   let* ctxt, {delegate; _} =
@@ -2745,6 +2871,14 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
       record_preattestations_aggregate ctxt mode consensus_content committee
   | Single (Attestations_aggregate {consensus_content; committee}) ->
       record_attestations_aggregate ctxt mode consensus_content committee
+  | Single (Xmss_preattestations_aggregate {consensus_content; committee; _}) ->
+      record_xmss_preattestations_aggregate
+        ctxt
+        mode
+        consensus_content
+        committee
+  | Single (Xmss_attestations_aggregate {consensus_content; committee; _}) ->
+      record_xmss_attestations_aggregate ctxt mode consensus_content committee
   | Single (Seed_nonce_revelation {level; nonce}) ->
       let level = Level.from_raw ctxt level in
       let* ctxt = Nonce.reveal ctxt level nonce in
@@ -2788,7 +2922,11 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
              ( Preattestation {level; _}
              | Attestation {consensus_content = {level; _}; _}
              | Preattestations_aggregate {consensus_content = {level; _}; _}
-             | Attestations_aggregate {consensus_content = {level; _}; _} )) =
+             | Attestations_aggregate {consensus_content = {level; _}; _}
+             | Xmss_preattestations_aggregate
+                 {consensus_content = {level; _}; _}
+             | Xmss_attestations_aggregate {consensus_content = {level; _}; _}
+               )) =
         attestation.protocol_data.contents
       in
       let level = Level.from_raw ctxt level in
