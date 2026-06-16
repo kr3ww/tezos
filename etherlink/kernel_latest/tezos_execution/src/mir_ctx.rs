@@ -12,7 +12,9 @@ use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
-use mir::typechecker::{MichelineContractScript, MichelineView};
+use mir::typechecker::{
+    AllowForgedLazyStorageId, MichelineContractScript, MichelineView,
+};
 use mir::{
     ast::{
         big_map::{BigMapId, LazyStorage, LazyStorageError},
@@ -1259,7 +1261,13 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             &encoded_value,
             &mut self.operation_gas.remaining,
         )??;
-        Ok(Some(value.typecheck_value(self, &value_type)?))
+        // The value comes from the contract's own committed big_map, so it may
+        // legitimately reference lazy-storage ids it owns.
+        Ok(Some(value.typecheck_value(
+            self,
+            &value_type,
+            AllowForgedLazyStorageId::Yes,
+        )?))
     }
 
     fn big_map_mem(

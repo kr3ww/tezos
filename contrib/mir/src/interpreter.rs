@@ -31,7 +31,10 @@ use crate::interpreter::interpret_cost::SigCostError;
 use crate::lexer::Prim;
 use crate::serializer::DecodeError;
 use crate::stack::*;
-use crate::typechecker::{typecheck_contract_address, typecheck_value, TcError};
+use crate::typechecker::{
+    typecheck_contract_address, typecheck_value,
+    AllowForgedLazyStorageId, TcError,
+};
 
 /// Errors possible during interpretation.
 #[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
@@ -245,9 +248,20 @@ impl<'a> ContractScript<'a> {
         parameter: Micheline<'a>,
         entrypoint: &Entrypoint,
         storage_in: &Micheline<'a>,
+        // Policy for the *parameter* only: a forged big_map id is acceptable
+        // there for an internal call but not for an external/cross-runtime one.
+        // The storage is the contract's own committed state, so it is always
+        // typechecked with forged ids allowed.
+        parameter_allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, TypedValue<'a>), ContractInterpretError<'a>>
     {
-        let wrapped_parameter = self.wrap_parameter(arena, parameter, entrypoint, ctx)?;
+        let wrapped_parameter = self.wrap_parameter(
+            arena,
+            parameter,
+            entrypoint,
+            ctx,
+            parameter_allow_forged_lazy_storage_id,
+        )?;
         let mut storage = self.typecheck_storage(ctx, storage_in)?;
         let mut started_with_map_ids = vec![];
         storage.view_big_map_ids(&mut started_with_map_ids);
@@ -322,10 +336,16 @@ impl<'a> ContractScript<'a> {
         parameter: Micheline<'a>,
         entrypoint: &Entrypoint,
         ctx: &mut impl CtxTrait<'a>,
+        allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<TypedValue<'a>, TcError> {
         let parsed_annotation = FieldAnnotation::from_string(entrypoint.to_string());
         if let Some((annotation_path, annotation_type)) = self.annotations.get(&parsed_annotation) {
-            typecheck_value(&parameter, ctx, annotation_type)?;
+            typecheck_value(
+                &parameter,
+                ctx,
+                annotation_type,
+                allow_forged_lazy_storage_id,
+            )?;
             let mut result = parameter;
             for direction in annotation_path.iter().rev() {
                 match direction {
@@ -337,7 +357,12 @@ impl<'a> ContractScript<'a> {
                     }
                 }
             }
-            Ok(typecheck_value(&result, ctx, &self.parameter)?)
+            Ok(typecheck_value(
+                &result,
+                ctx,
+                &self.parameter,
+                allow_forged_lazy_storage_id,
+            )?)
         } else {
             Err(TcError::NoSuchEntrypoint(entrypoint.clone()))
         }
@@ -358,7 +383,9 @@ impl<'a> ContractScript<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
     ) -> Result<TypedValue<'a>, TcError> {
-        typecheck_value(storage, ctx, &self.storage)
+        // This is the contract's own committed storage, which may legitimately
+        // reference the big_maps it owns by id.
+        typecheck_value(storage, ctx, &self.storage, AllowForgedLazyStorageId::Yes)
     }
 }
 
@@ -1503,9 +1530,15 @@ fn interpret_step<'a, 'b, 'c>(
             };
 
             let storage_ty = view_storage_ty.parse_ty(ctx.gas())?;
-            let storage_ty_mich = storage_ty.into_micheline_optimized_legacy(arena, ctx.gas())?;
-            let storage = Micheline::decode_raw(arena, &view_storage, ctx.gas())??
-                .typecheck_value(ctx, &storage_ty_mich)?;
+            let storage_value = Micheline::decode_raw(arena, &view_storage, ctx.gas())??;
+            // The view's storage is the callee's committed storage and may
+            // legitimately reference big_maps it owns.
+            let storage = typecheck_value(
+                &storage_value,
+                ctx,
+                &storage_ty,
+                AllowForgedLazyStorageId::Yes,
+            )?;
             let input_type = view.input_type.parse_ty(ctx.gas())?;
             let output_type = view.output_type.parse_ty(ctx.gas())?;
 
@@ -2781,7 +2814,10 @@ fn interpret_one<'a>(
                 let mich = Micheline::decode_packed(arena, &bytes, ctx.gas())
                     .ok()?
                     .ok()?;
-                crate::interpreter::typecheck_value(&mich, ctx, ty).ok()
+                // UNPACK must not accept forged lazy-storage ids (mirrors L1's
+                // `allow_forged:false`); big_maps are not packable anyway.
+                crate::interpreter::typecheck_value(&mich, ctx, ty, AllowForgedLazyStorageId::No)
+                    .ok()
             };
             stack.push(V::new_option(try_unpack()));
         }
