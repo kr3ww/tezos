@@ -1111,6 +1111,42 @@ let pp_contents_and_result : type kind.
           committee
           Attesting_power.pp_result
           total_consensus_power
+    | ( Xmss_preattestations_aggregate {consensus_content = {level; _}; _},
+        Xmss_preattestations_aggregate_result
+          {balance_updates; committee; total_consensus_power} ) ->
+        Format.fprintf
+          ppf
+          "@[<v 2>XMSS preattestations aggregate:@,\
+           Level: %a@,\
+           Balance updates:%a@,\
+           Delegates: %a@,\
+           Consensus Power: %a@]"
+          Raw_level.pp
+          level
+          pp_balance_updates
+          balance_updates
+          (Format.pp_print_list pp_committee)
+          committee
+          Attesting_power.pp_result
+          total_consensus_power
+    | ( Xmss_attestations_aggregate {consensus_content = {level; _}; _},
+        Xmss_attestations_aggregate_result
+          {balance_updates; committee; total_consensus_power} ) ->
+        Format.fprintf
+          ppf
+          "@[<v 2>XMSS attestations aggregate:@,\
+           Level: %a@,\
+           Balance updates:%a@,\
+           Delegates: %a@,\
+           Consensus Power: %a@]"
+          Raw_level.pp
+          level
+          pp_balance_updates
+          balance_updates
+          (Format.pp_print_list pp_committee)
+          committee
+          Attesting_power.pp_result
+          total_consensus_power
     | ( Double_consensus_operation_evidence {slot; op1; op2},
         Double_consensus_operation_evidence_result double_signing_result ) ->
         Format.fprintf
