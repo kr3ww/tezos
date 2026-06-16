@@ -330,6 +330,147 @@ module Transport = struct
     Bigstring.blit_to_bytes buf hdr_end result 0 first_n ;
     let* () = read_continuations hid result first_n msg_len in
     return (msg_type, result)
+
+  (** CTAPHID transport for devices accessible only via the FIDO HID interface
+      (usage_page=0xF1D0).  On macOS Sequoia/Tahoe the native Trezor interface
+      (0xFF00) may be restricted; CTAPHID tunnels Trezor messages through the
+      FIDO interface using CTAPHID_MSG frames. *)
+  module Ctaphid = struct
+    let ctaphid_init_cmd = 0x06
+    let ctaphid_msg_cmd = 0x03
+    let ctaphid_error_cmd = 0x3f
+
+    (** Allocate a CTAPHID channel on [hid]; returns the 4-byte channel ID. *)
+    let get_channel hid =
+      let open Lwt_result_syntax in
+      (* Send CTAPHID_INIT to broadcast CID 0xFFFFFFFF *)
+      let buf = Bigstring.make (chunk_size + 1) '\x00' in
+      Bigstring.set buf 1 '\xff' ;
+      Bigstring.set buf 2 '\xff' ;
+      Bigstring.set buf 3 '\xff' ;
+      Bigstring.set buf 4 '\xff' ;
+      Bigstring.set buf 5 (Char.chr (ctaphid_init_cmd lor 0x80)) ;
+      (* BCNTH=0x00 already zero; BCNTL=8 (nonce length) *)
+      Bigstring.set buf 7 '\x08' ;
+      String.iteri
+        (fun i c -> Bigstring.set buf (8 + i) c)
+        "\xde\xad\xbe\xef\x01\x02\x03\x04" ;
+      let* () = wrap_write hid buf in
+      let rbuf = Bigstring.make chunk_size '\x00' in
+      let* _ = wrap_read hid rbuf chunk_size in
+      let start = if Bigstring.get rbuf 0 = '\x00' then 1 else 0 in
+      let cmd = Char.code (Bigstring.get rbuf (start + 4)) in
+      if cmd land 0x7F <> ctaphid_init_cmd then
+        tzfail
+          (Trezor_error
+             (Printf.sprintf
+                "CTAPHID_INIT: unexpected response cmd 0x%02x"
+                (cmd land 0x7F)))
+      else
+        (* Response payload: nonce(8) + new_cid(4) + ...
+           data_start = start + 7;  new_cid is 8 bytes into the payload *)
+        let new_cid =
+          Bytes.init 4 (fun i -> Bigstring.get rbuf (start + 15 + i))
+        in
+        return new_cid
+
+    (** Send a Trezor message via CTAPHID_MSG frames.
+        Payload sent to device: [msg_type(2BE), msg_len(4BE), data]. *)
+    let write_msg hid ~cid ~msg_type data =
+      let open Lwt_result_syntax in
+      let data_len = Bytes.length data in
+      let payload_len = 6 + data_len in
+      let payload = Bytes.make payload_len '\x00' in
+      Bytes.set payload 0 (Char.chr ((msg_type lsr 8) land 0xFF)) ;
+      Bytes.set payload 1 (Char.chr (msg_type land 0xFF)) ;
+      Bytes.set payload 2 (Char.chr ((data_len lsr 24) land 0xFF)) ;
+      Bytes.set payload 3 (Char.chr ((data_len lsr 16) land 0xFF)) ;
+      Bytes.set payload 4 (Char.chr ((data_len lsr 8) land 0xFF)) ;
+      Bytes.set payload 5 (Char.chr (data_len land 0xFF)) ;
+      Bytes.blit data 0 payload 6 data_len ;
+      (* First (init) frame *)
+      let frame = Bigstring.make (chunk_size + 1) '\x00' in
+      Bytes.iteri (fun i c -> Bigstring.set frame (1 + i) c) cid ;
+      Bigstring.set frame 5 (Char.chr (ctaphid_msg_cmd lor 0x80)) ;
+      Bigstring.set frame 6 (Char.chr ((payload_len lsr 8) land 0xFF)) ;
+      Bigstring.set frame 7 (Char.chr (payload_len land 0xFF)) ;
+      let first_n = min 57 payload_len in
+      Bigstring.blit_of_bytes payload 0 frame 8 first_n ;
+      let* () = wrap_write hid frame in
+      (* Continuation frames *)
+      let rec send_cont offset seq =
+        if offset >= payload_len then return_unit
+        else
+          let cont = Bigstring.make (chunk_size + 1) '\x00' in
+          Bytes.iteri (fun i c -> Bigstring.set cont (1 + i) c) cid ;
+          Bigstring.set cont 5 (Char.chr (seq land 0xFF)) ;
+          let n = min 59 (payload_len - offset) in
+          Bigstring.blit_of_bytes payload offset cont 6 n ;
+          let* () = wrap_write hid cont in
+          send_cont (offset + n) (seq + 1)
+      in
+      send_cont first_n 0
+
+    (** Receive a Trezor message via CTAPHID_MSG frames.
+        Returns [(msg_type, payload_bytes)]. *)
+    let read_msg hid ~cid =
+      let open Lwt_result_syntax in
+      let buf = Bigstring.make chunk_size '\x00' in
+      let* _ = wrap_read hid buf chunk_size in
+      let start = if Bigstring.get buf 0 = '\x00' then 1 else 0 in
+      let frame_cid = Bytes.init 4 (fun i -> Bigstring.get buf (start + i)) in
+      if Bytes.compare frame_cid cid <> 0 then
+        tzfail (Trezor_error "CTAPHID: CID mismatch in response")
+      else
+        let cmd = Char.code (Bigstring.get buf (start + 4)) in
+        if cmd land 0x80 = 0 then
+          tzfail (Trezor_error "CTAPHID: expected init frame in response")
+        else
+          let inner_cmd = cmd land 0x7F in
+          if inner_cmd = ctaphid_error_cmd then
+            let code = Char.code (Bigstring.get buf (start + 7)) in
+            tzfail
+              (Trezor_error (Printf.sprintf "CTAPHID error code 0x%02x" code))
+          else if inner_cmd <> ctaphid_msg_cmd then
+            tzfail
+              (Trezor_error
+                 (Printf.sprintf "CTAPHID: unexpected command 0x%02x" inner_cmd))
+          else
+            let total_len =
+              (Char.code (Bigstring.get buf (start + 5)) lsl 8)
+              lor Char.code (Bigstring.get buf (start + 6))
+            in
+            let result = Bytes.make (max total_len 6) '\x00' in
+            let data_start = start + 7 in
+            let first_n = min (chunk_size - data_start) total_len in
+            Bigstring.blit_to_bytes buf data_start result 0 first_n ;
+            let rec read_cont offset =
+              if offset >= total_len then return_unit
+              else
+                let rbuf = Bigstring.make chunk_size '\x00' in
+                let* _ = wrap_read hid rbuf chunk_size in
+                let s = if Bigstring.get rbuf 0 = '\x00' then 1 else 0 in
+                (* Continuation frame: [CID(4), SEQ(1), DATA(59)] *)
+                let n = min (chunk_size - s - 5) (total_len - offset) in
+                Bigstring.blit_to_bytes rbuf (s + 5) result offset n ;
+                read_cont (offset + n)
+            in
+            let* () = read_cont first_n in
+            if total_len < 6 then
+              tzfail (Trezor_error "CTAPHID_MSG: payload too short")
+            else
+              let msg_type =
+                (Char.code (Bytes.get result 0) lsl 8)
+                lor Char.code (Bytes.get result 1)
+              in
+              let msg_len =
+                (Char.code (Bytes.get result 2) lsl 24)
+                lor (Char.code (Bytes.get result 3) lsl 16)
+                lor (Char.code (Bytes.get result 4) lsl 8)
+                lor Char.code (Bytes.get result 5)
+              in
+              return (msg_type, Bytes.sub result 6 msg_len)
+  end
 end
 
 (* ---- Features / device identity ---------------------------------------- *)
@@ -427,27 +568,60 @@ module Trezor_uri = struct
     | _ -> error_with "Expected a trezor:// URI"
 end
 
+(* ---- Transport abstraction ---------------------------------------------- *)
+
+(** Abstracts over native HID and CTAPHID transports.  Both [write_msg] and
+    [read_msg] close over the [Hidapi_lwt.t] handle so callers need not carry
+    it separately. *)
+type transport = {
+  write_msg : msg_type:int -> bytes -> unit tzresult Lwt.t;
+  read_msg : unit -> (int * bytes) tzresult Lwt.t;
+}
+
 (* ---- Device session ----------------------------------------------------- *)
 
-(** Open [device_path], send [Initialize], wait for [Features], then run [f].
+(** Open [dev], detect the appropriate transport (native HID or CTAPHID),
+    send [Initialize], wait for [Features], then run [f transport trezor_id].
     Closes the handle afterwards even if [f] raises. *)
-let with_trezor device_path f =
+let with_trezor (dev : Hidapi_lwt.device_info) f =
   let open Lwt_result_syntax in
-  let*! hid_opt = Hidapi_lwt.open_path device_path in
+  let*! hid_opt = Hidapi_lwt.open_path dev.path in
   match hid_opt with
-  | None -> tzfail (Trezor_device_not_found device_path)
+  | None -> tzfail (Trezor_device_not_found dev.path)
   | Some hid ->
       Lwt.finalize
         (fun () ->
+          (* On macOS Sequoia/Tahoe the native Trezor HID interface
+             (usage_page=0xFF00) may not be enumerable.  When only the FIDO
+             HID interface (0xF1D0) is visible, we use CTAPHID to tunnel
+             Trezor messages. *)
+          let* transport =
+            if dev.usage_page = 0xf1d0 then
+              let* cid = Transport.Ctaphid.get_channel hid in
+              return
+                {
+                  write_msg =
+                    (fun ~msg_type data ->
+                      Transport.Ctaphid.write_msg hid ~cid ~msg_type data);
+                  read_msg =
+                    (fun () -> Transport.Ctaphid.read_msg hid ~cid);
+                }
+            else
+              return
+                {
+                  write_msg = Transport.write_msg hid;
+                  read_msg = (fun () -> Transport.read_msg hid);
+                }
+          in
           let* () =
-            Transport.write_msg hid ~msg_type:Msg_type.initialize Bytes.empty
+            transport.write_msg ~msg_type:Msg_type.initialize Bytes.empty
           in
           let rec wait_features () =
-            let* mtype, data = Transport.read_msg hid in
+            let* mtype, data = transport.read_msg () in
             if mtype = Msg_type.features then
               let features = parse_features data in
-              let trezor_id = Trezor_id.of_features device_path features in
-              f hid trezor_id
+              let trezor_id = Trezor_id.of_features dev.path features in
+              f transport trezor_id
             else wait_features ()
           in
           wait_features ())
@@ -455,13 +629,13 @@ let with_trezor device_path f =
 
 (* ---- Message exchange loop for public-key retrieval --------------------- *)
 
-(** [exchange_for_pk hid ~cctxt_opt] drives the Trezor message exchange
+(** [exchange_for_pk trp ~cctxt_opt] drives the Trezor message exchange
     after a [TezosGetPublicKey] request has been sent, handling button
     confirmations, PIN entry, and passphrase entry.  Returns the public key
     on success. *)
-let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
+let rec exchange_for_pk (trp : transport) ~(cctxt_opt : Client_context.io_wallet option) =
   let open Lwt_result_syntax in
-  let* mtype, data = Transport.read_msg hid in
+  let* mtype, data = trp.read_msg () in
   if mtype = Msg_type.tezos_public_key then
     (* Field 1 contains the Tezos base58check-encoded public key as bytes. *)
     let fields = Trezor_proto.parse_fields data in
@@ -482,9 +656,9 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
       | None -> Lwt_io.eprintf "Please confirm on your Trezor device\n"
     in
     let* () =
-      Transport.write_msg hid ~msg_type:Msg_type.button_ack Bytes.empty
+      trp.write_msg ~msg_type:Msg_type.button_ack Bytes.empty
     in
-    exchange_for_pk hid ~cctxt_opt
+    exchange_for_pk trp ~cctxt_opt
   else if mtype = Msg_type.pin_matrix_request then
     match cctxt_opt with
     | None -> tzfail Trezor_pin_required
@@ -499,9 +673,9 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
         let pin = Bytes.to_string pin_bytes in
         let ack = Trezor_proto.encode_pin_matrix_ack ~pin in
         let* () =
-          Transport.write_msg hid ~msg_type:Msg_type.pin_matrix_ack ack
+          trp.write_msg ~msg_type:Msg_type.pin_matrix_ack ack
         in
-        exchange_for_pk hid ~cctxt_opt
+        exchange_for_pk trp ~cctxt_opt
   else if mtype = Msg_type.passphrase_request then
     (* If on_device = true the Trezor accepts the passphrase on its own
        screen; we just acknowledge with an empty body.  Otherwise we send
@@ -522,8 +696,8 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
             ""
     in
     let ack = Trezor_proto.encode_passphrase_ack ~passphrase in
-    let* () = Transport.write_msg hid ~msg_type:Msg_type.passphrase_ack ack in
-    exchange_for_pk hid ~cctxt_opt
+    let* () = trp.write_msg ~msg_type:Msg_type.passphrase_ack ack in
+    exchange_for_pk trp ~cctxt_opt
   else if mtype = Msg_type.failure then
     let fields = Trezor_proto.parse_fields data in
     let msg =
@@ -534,7 +708,7 @@ let rec exchange_for_pk hid ~(cctxt_opt : Client_context.io_wallet option) =
 
 (** Send [TezosGetPublicKey] and drive the exchange until a public key is
     returned. [path] is relative to [tezos_root]. *)
-let get_public_key hid ~cctxt_opt ~curve ~path =
+let get_public_key (trp : transport) ~cctxt_opt ~curve ~path =
   let open Lwt_result_syntax in
   let full_path = Bip32_path.tezos_root @ path in
   let show_display = Option.is_some cctxt_opt in
@@ -545,9 +719,9 @@ let get_public_key hid ~cctxt_opt ~curve ~path =
       ~curve:(curve_to_int curve)
   in
   let* () =
-    Transport.write_msg hid ~msg_type:Msg_type.tezos_get_public_key req
+    trp.write_msg ~msg_type:Msg_type.tezos_get_public_key req
   in
-  exchange_for_pk hid ~cctxt_opt
+  exchange_for_pk trp ~cctxt_opt
 
 (* ---- Device discovery and selection ------------------------------------ *)
 
@@ -579,13 +753,13 @@ let use_trezor_or_fail ~(trezor_uri : Trezor_uri.t) f =
                  | Some n -> Printf.sprintf "No Trezor with name '%s' found" n))
         | (dev : Hidapi_lwt.device_info) :: rest -> (
             let*! result =
-              with_trezor dev.path (fun hid trezor_id ->
+              with_trezor dev (fun trp trezor_id ->
                   let name_ok =
                     match required_name with
                     | None -> true
                     | Some n -> Trezor_id.matches_name trezor_id n
                   in
-                  if name_ok then f hid trezor_id else return_none)
+                  if name_ok then f trp trezor_id else return_none)
             in
             match result with
             | Ok (Some v) -> return v
@@ -618,8 +792,8 @@ let get_pk_from_uri ~(cctxt_opt : Client_context.io_wallet option)
   let* uri_t = Trezor_uri.parse (pk_uri :> Uri.t) |> Lwt.return in
   match uri_t with
   | Trezor_uri.Full_account {name = _; curve; path} ->
-      use_trezor_or_fail ~trezor_uri:uri_t (fun hid _id ->
-          let* pk = get_public_key hid ~cctxt_opt ~curve ~path in
+      use_trezor_or_fail ~trezor_uri:uri_t (fun trp _id ->
+          let* pk = get_public_key trp ~cctxt_opt ~curve ~path in
           return_some pk)
   | _ ->
       tzfail
@@ -1020,13 +1194,13 @@ let build_sign_tx_bytes ops =
 
 (* ---- Message exchange loop for signing ---------------------------------- *)
 
-(** [exchange_for_sign hid ~cctxt_opt] drives the Trezor message exchange
+(** [exchange_for_sign trp ~cctxt_opt] drives the Trezor message exchange
     after a [TezosSignTx] request has been sent, handling button confirmations,
     PIN entry, and passphrase entry.  Returns the raw 64-byte signature on
     success. *)
-let rec exchange_for_sign hid ~(cctxt_opt : Client_context.io_wallet option) =
+let rec exchange_for_sign (trp : transport) ~(cctxt_opt : Client_context.io_wallet option) =
   let open Lwt_result_syntax in
-  let* mtype, data = Transport.read_msg hid in
+  let* mtype, data = trp.read_msg () in
   if mtype = Msg_type.tezos_signed_tx then
     let fields = Trezor_proto.parse_fields data in
     match Trezor_proto.find_bytes fields 1 with
@@ -1047,9 +1221,9 @@ let rec exchange_for_sign hid ~(cctxt_opt : Client_context.io_wallet option) =
       | None -> Lwt_io.eprintf "Please confirm on your Trezor device\n"
     in
     let* () =
-      Transport.write_msg hid ~msg_type:Msg_type.button_ack Bytes.empty
+      trp.write_msg ~msg_type:Msg_type.button_ack Bytes.empty
     in
-    exchange_for_sign hid ~cctxt_opt
+    exchange_for_sign trp ~cctxt_opt
   else if mtype = Msg_type.pin_matrix_request then
     match cctxt_opt with
     | None -> tzfail Trezor_pin_required
@@ -1064,9 +1238,9 @@ let rec exchange_for_sign hid ~(cctxt_opt : Client_context.io_wallet option) =
         let pin = Bytes.to_string pin_bytes in
         let ack = Trezor_proto.encode_pin_matrix_ack ~pin in
         let* () =
-          Transport.write_msg hid ~msg_type:Msg_type.pin_matrix_ack ack
+          trp.write_msg ~msg_type:Msg_type.pin_matrix_ack ack
         in
-        exchange_for_sign hid ~cctxt_opt
+        exchange_for_sign trp ~cctxt_opt
   else if mtype = Msg_type.passphrase_request then
     let fields = Trezor_proto.parse_fields data in
     let on_device =
@@ -1076,8 +1250,8 @@ let rec exchange_for_sign hid ~(cctxt_opt : Client_context.io_wallet option) =
     in
     let passphrase = if on_device then "" else "" in
     let ack = Trezor_proto.encode_passphrase_ack ~passphrase in
-    let* () = Transport.write_msg hid ~msg_type:Msg_type.passphrase_ack ack in
-    exchange_for_sign hid ~cctxt_opt
+    let* () = trp.write_msg ~msg_type:Msg_type.passphrase_ack ack in
+    exchange_for_sign trp ~cctxt_opt
   else if mtype = Msg_type.failure then
     let fields = Trezor_proto.parse_fields data in
     let msg =
@@ -1165,11 +1339,11 @@ module Signer_implementation : Client_keys.SIGNER = struct
                 ~transaction_op
                 ~delegation_op
             in
-            use_trezor_or_fail ~trezor_uri (fun hid _id ->
+            use_trezor_or_fail ~trezor_uri (fun trp _id ->
                 let* () =
-                  Transport.write_msg hid ~msg_type:Msg_type.tezos_sign_tx req
+                  trp.write_msg ~msg_type:Msg_type.tezos_sign_tx req
                 in
-                let* sig_bytes = exchange_for_sign hid ~cctxt_opt:None in
+                let* sig_bytes = exchange_for_sign trp ~cctxt_opt:None in
                 let signature =
                   match curve with
                   | Ed25519 ->
@@ -1230,7 +1404,7 @@ let list_connected (cctxt : Client_context.full) =
               dev.interface_number
           in
           let*! result =
-            with_trezor dev.path (fun _hid trezor_id ->
+            with_trezor dev (fun _trp trezor_id ->
                 let*! () =
                   cctxt#message
                     "  %a  (model: %s, label: %s)"
