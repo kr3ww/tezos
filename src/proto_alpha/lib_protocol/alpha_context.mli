@@ -4952,6 +4952,12 @@ module Kind : sig
   type attestations_aggregate_consensus_kind =
     | Attestations_aggregate_consensus_kind
 
+  type xmss_preattestations_aggregate_consensus_kind =
+    | Xmss_preattestations_aggregate_consensus_kind
+
+  type xmss_attestations_aggregate_consensus_kind =
+    | Xmss_attestations_aggregate_consensus_kind
+
   type 'a consensus =
     | Preattestation_kind : preattestation_consensus_kind consensus
     | Attestation_kind : attestation_consensus_kind consensus
@@ -4959,6 +4965,10 @@ module Kind : sig
         preattestations_aggregate_consensus_kind consensus
     | Attestations_aggregate_kind :
         attestations_aggregate_consensus_kind consensus
+    | Xmss_preattestations_aggregate_kind :
+        xmss_preattestations_aggregate_consensus_kind consensus
+    | Xmss_attestations_aggregate_kind :
+        xmss_attestations_aggregate_consensus_kind consensus
 
   type preattestation = preattestation_consensus_kind consensus
 
@@ -4968,6 +4978,12 @@ module Kind : sig
     preattestations_aggregate_consensus_kind consensus
 
   type attestations_aggregate = attestations_aggregate_consensus_kind consensus
+
+  type xmss_preattestations_aggregate =
+    xmss_preattestations_aggregate_consensus_kind consensus
+
+  type xmss_attestations_aggregate =
+    xmss_attestations_aggregate_consensus_kind consensus
 
   type seed_nonce_revelation = Seed_nonce_revelation_kind
 
@@ -5070,6 +5086,10 @@ type 'a consensus_operation_type =
       Kind.preattestations_aggregate consensus_operation_type
   | Attestations_aggregate :
       Kind.attestations_aggregate consensus_operation_type
+  | Xmss_preattestations_aggregate :
+      Kind.xmss_preattestations_aggregate consensus_operation_type
+  | Xmss_attestations_aggregate :
+      Kind.xmss_attestations_aggregate consensus_operation_type
 
 type consensus_aggregate_content = {
   level : Raw_level.t;
@@ -5126,6 +5146,18 @@ and _ contents =
       committee : (Slot.t * dal_content option) list;
     }
       -> Kind.attestations_aggregate contents
+  | Xmss_preattestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : Slot.t list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_preattestations_aggregate contents
+  | Xmss_attestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : (Slot.t * dal_content option) list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_attestations_aggregate contents
   | Seed_nonce_revelation : {
       level : Raw_level.t;
       nonce : Nonce.t;
@@ -5423,6 +5455,11 @@ module Operation : sig
     val attestations_aggregate_case : Kind.attestations_aggregate case
 
     val preattestations_aggregate_case : Kind.preattestations_aggregate case
+
+    val xmss_attestations_aggregate_case : Kind.xmss_attestations_aggregate case
+
+    val xmss_preattestations_aggregate_case :
+      Kind.xmss_preattestations_aggregate case
 
     val attestation_with_dal_case : Kind.attestation case
 
