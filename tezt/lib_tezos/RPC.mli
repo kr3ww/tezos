@@ -268,6 +268,15 @@ val post_chain_block_helpers_scripts_run_operation :
   data ->
   JSON.t t
 
+(** RPC: [POST /chains/<chain>/blocks/<block>/helpers/scripts/run_script_view]
+
+    Simulates a call to a Michelson on-chain view and returns its result.
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val post_chain_block_helpers_scripts_run_script_view :
+  ?chain:string -> ?block:string -> data -> JSON.t t
+
 (** RPC: [POST /chains/<chain>/blocks/<block>/helpers/scripts/pack_data]
 
     Computes the serialized version of some data expression using the

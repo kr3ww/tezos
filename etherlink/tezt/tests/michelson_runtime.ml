@@ -2094,6 +2094,106 @@ let test_run_operation =
         "Michelson runtime run_operation status: expected %R but got %L") ;
   unit
 
+let test_run_script_view =
+  register_tezosx_test
+    ~title:"Test of the run_script_view RPC"
+    ~tags:["rpc"; "run_script_view"; "view"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  (* A client whose default endpoint is the Michelson runtime, so that the
+     [run view] client command targets the runtime under test. *)
+  let* view_client = tezlink_client_from_evm_node sequencer () in
+  (* Originate a contract exposing on-chain views, with storage [5]. *)
+  let viewable_path =
+    Michelson_script.find
+      ["mini_scenarios"; "viewable"]
+      Michelson_contracts.tezlink_protocol
+    |> Michelson_script.path
+  in
+  let* contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"viewable"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"5"
+      ~prg:viewable_path
+        (* Explicit gas limit under the Michelson runtime per-operation cap,
+           so the client does not estimate with a higher (rejected) limit. *)
+      ~gas_limit:650_000
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  (* View "value" (unit -> nat) returns the storage. *)
+  let* value = Client.run_view ~view:"value" ~contract view_client in
+  Check.(
+    (String.trim value = "5")
+      string
+      ~error_msg:"run_script_view value: expected %R but got %L") ;
+  (* View "add_v" (nat -> nat) returns input + storage. *)
+  let* sum = Client.run_view ~view:"add_v" ~input:"3" ~contract view_client in
+  Check.(
+    (String.trim sum = "8")
+      string
+      ~error_msg:"run_script_view add_v: expected %R but got %L") ;
+  (* [unparsing_mode] is honored: a view returning an address renders it as a
+     base58 string in [Readable] mode and as bytes in [Optimized_legacy]. *)
+  let lib_path =
+    Michelson_script.find
+      ["opcodes"; "view_toplevel_lib"]
+      Michelson_contracts.tezlink_protocol
+    |> Michelson_script.path
+  in
+  let* lib_contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"view_toplevel_lib"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"0"
+      ~prg:lib_path
+      ~gas_limit:650_000
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  (* "step_constants" returns [SELF_ADDRESS] (among others). *)
+  let* readable =
+    Client.run_view
+      ~view:"step_constants"
+      ~unparsing_mode:Readable
+      ~contract:lib_contract
+      view_client
+  in
+  if not (readable =~ rex lib_contract) then
+    Test.fail
+      ~__LOC__
+      "Readable run_script_view did not render the address as a base58 string: \
+       %s"
+      readable ;
+  let* optimized =
+    Client.run_view
+      ~view:"step_constants"
+      ~unparsing_mode:Optimized_legacy
+      ~contract:lib_contract
+      view_client
+  in
+  if optimized =~ rex lib_contract then
+    Test.fail
+      ~__LOC__
+      "Optimized_legacy run_script_view unexpectedly rendered the address as a \
+       base58 string: %s"
+      optimized ;
+  (* Negative: calling a non-existent view must fail, and the error must
+     reference the missing view (not some unrelated failure). *)
+  let* () =
+    Client.spawn_run_view ~view:"does_not_exist" ~contract view_client
+    |> Process.check_error ~exit_code:1 ~msg:(rex "does_not_exist")
+  in
+  unit
+
 let test_reveal_transfer_batch =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   (* Slot burn for crediting an unallocated implicit account. *)
@@ -5644,6 +5744,7 @@ let () =
   test_bigmap_rpcs [Alpha] ;
   test_pack_data [Alpha] ;
   test_run_operation [Alpha] ;
+  test_run_script_view [Alpha] ;
   test_reveal_transfer_batch [Alpha] ;
   test_batch [Alpha] ;
   test_long_batch [Alpha] ;
