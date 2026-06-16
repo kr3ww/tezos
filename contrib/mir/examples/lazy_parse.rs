@@ -49,6 +49,7 @@ fn run_contract(parameter: Micheline, storage: Micheline) {
             &Entrypoint::default(),
             &storage,
             mir::typechecker::AllowForgedLazyStorageId::No,
+            mir::typechecker::AllowForgedTickets::No,
         )
         .unwrap();
     let TypedValue::Nat(storage_nat) = &new_storage else {

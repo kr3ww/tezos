@@ -179,6 +179,15 @@ pub enum TcError {
          not allowed here"
     )]
     UnexpectedForgedValue(BigInt),
+    /// A forged ticket (a ticket literal naming an arbitrary ticketer and
+    /// amount) was encountered in a position where it is not allowed,
+    /// typically a user-supplied operation parameter or external origination
+    /// storage. Mirrors L1's `Unexpected_forged_value` for the
+    /// `allow_forged_tickets` gate: a ticket may only enter a contract by
+    /// being minted (`TICKET`) or received through an internal call, never by
+    /// being forged in an externally-injected value.
+    #[error("unexpected forged ticket: a ticket literal is not allowed here")]
+    UnexpectedForgedTicket,
     /// An error occurred when working with `big_map` storage.
     #[error("lazy storage error: {0:?}")]
     LazyStorageError(String),
@@ -536,16 +545,25 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
 
 impl<'a> Micheline<'a> {
     /// Typechecks `Micheline` as a value, given its type (also as `Micheline`).
-    /// Validates the type. `allow_forged_lazy_storage_id` decides whether a
-    /// forged lazy-storage id is accepted; see [AllowForgedLazyStorageId].
+    /// Validates the type. `allow_forged_lazy_storage_id` and
+    /// `allow_forged_tickets` decide whether a forged lazy-storage id and a
+    /// forged ticket literal are accepted; see [AllowForgedLazyStorageId] and
+    /// [AllowForgedTickets].
     pub fn typecheck_value(
         &self,
         ctx: &mut impl TypecheckingCtx<'a>,
         value_type: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+        allow_forged_tickets: AllowForgedTickets,
     ) -> Result<TypedValue<'a>, TcError> {
         let ty = parse_ty(ctx.gas(), value_type)?;
-        typecheck_value(self, ctx, &ty, allow_forged_lazy_storage_id)
+        typecheck_value(
+            self,
+            ctx,
+            &ty,
+            allow_forged_lazy_storage_id,
+            allow_forged_tickets,
+        )
     }
 
     /// Typechecks `Micheline` as an instruction (or a sequence of instruction),
@@ -2887,7 +2905,7 @@ fn typecheck_instruction_step<'a, 'b>(
                     // contracts and big maps are not pushable so the forged-id
                     // policy is irrelevant here
                     let mut ctx = crate::context::PushableTypecheckingContext { gas };
-                    let v = typecheck_value(v, &mut ctx, &t, AllowForgedLazyStorageId::No)?;
+                    let v = typecheck_value(v, &mut ctx, &t, AllowForgedLazyStorageId::No, AllowForgedTickets::No)?;
                     stack.push(t);
                     I::Push(Rc::new(v))
                 }
@@ -3991,17 +4009,42 @@ pub enum AllowForgedLazyStorageId {
     No,
 }
 
+/// Whether [typecheck_value] accepts a forged ticket: a ticket literal
+/// `Pair <ticketer> (Pair <content> <amount>)` (or the explicit `Ticket` form)
+/// naming an arbitrary ticketer/amount, i.e. a ticket the runtime never minted
+/// via the `TICKET` instruction.
+///
+/// Mirrors L1's `allow_forged_tickets` flag. Use [No] for values originating
+/// from outside the contract's own state (user-supplied operation parameters,
+/// external origination storage) and [Yes] for committed storage and
+/// internal-call parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AllowForgedTickets {
+    /// Accept forged ticket literals (committed storage, internal-call params).
+    Yes,
+    /// Reject forged ticket literals (user-supplied operation params).
+    No,
+}
+
 /// Typecheck a value. Assumes the passed type is valid, i.e. does not contain
 /// illegal types like `set operation` or `contract operation`.
 ///
-/// `allow_forged_lazy_storage_id` decides whether a forged lazy-storage id is
-/// accepted; see [AllowForgedLazyStorageId]. Pass [AllowForgedLazyStorageId::No]
-/// for values originating from outside the contract's own state.
+/// `allow_forged_lazy_storage_id` and `allow_forged_tickets` decide whether a
+/// forged lazy-storage id and a forged ticket literal are accepted; see
+/// [AllowForgedLazyStorageId] and [AllowForgedTickets]. Pass `No` for values
+/// originating from outside the contract's own state.
+///
+/// Note: unlike L1 — which keeps `allow_forged_tickets:true` for parameters and
+/// relies on the ticket-balance table for conservation — the Michelson runtime
+/// has no ticket table, so forged tickets are gated wherever forged
+/// lazy-storage ids are (there is no legitimate way for an external sender to
+/// own a ticket without a table).
 pub fn typecheck_value<'a, 'b>(
     v: &'b Micheline<'a>,
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    allow_forged_tickets: AllowForgedTickets,
 ) -> Result<TypedValue<'a>, TcError> {
     let mut frames: Vec<TvFrame<'a, 'b>> = vec![TvFrame::Visit { v, t: t.clone() }];
     let mut results: Vec<TypedValue<'a>> = Vec::new();
@@ -4013,6 +4056,7 @@ pub fn typecheck_value<'a, 'b>(
             &mut frames,
             &mut results,
             allow_forged_lazy_storage_id,
+            allow_forged_tickets,
         )?;
     }
     results.pop().ok_or(TcError::InternalError(TcInvariant::EmptyResultStack { expected: "typecheck_value root" }))
@@ -4024,15 +4068,22 @@ fn step_typecheck_value<'a, 'b>(
     frames: &mut Vec<TvFrame<'a, 'b>>,
     results: &mut Vec<TypedValue<'a>>,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    allow_forged_tickets: AllowForgedTickets,
 ) -> Result<(), TcError> {
     use Micheline as V;
     use Type as T;
     use TypedValue as TV;
 
     match frame {
-        TvFrame::Visit { v, t } => {
-            visit_value(v, t, ctx, frames, results, allow_forged_lazy_storage_id)
-        }
+        TvFrame::Visit { v, t } => visit_value(
+            v,
+            t,
+            ctx,
+            frames,
+            results,
+            allow_forged_lazy_storage_id,
+            allow_forged_tickets,
+        ),
         TvFrame::VisitPairTail { vs, t } => {
             // Implements the recursive code's
             // `typecheck_value(&V::App(Pair, vrs, NO_ANNS), ctx, tr)` step
@@ -4428,6 +4479,7 @@ fn visit_value<'a, 'b>(
     frames: &mut Vec<TvFrame<'a, 'b>>,
     results: &mut Vec<TypedValue<'a>>,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    allow_forged_tickets: AllowForgedTickets,
 ) -> Result<(), TcError> {
     use Micheline as V;
     use Type as T;
@@ -4781,6 +4833,14 @@ fn visit_value<'a, 'b>(
             T::Ticket(content_type),
             V::App(Prim::Ticket, [ticketer, content_type_bis, content, amount], _),
         ) => {
+            // A ticket literal lets the caller name an arbitrary ticketer and
+            // amount, i.e. forge a ticket the runtime never minted via the
+            // `TICKET` instruction. Reject it unless forged tickets are
+            // allowed here (a contract's own committed storage or an
+            // internal-call parameter); mirrors L1's `allow_forged_tickets`.
+            if allow_forged_tickets == AllowForgedTickets::No {
+                return Err(TcError::UnexpectedForgedTicket);
+            }
             let parsed_bis = parse_ty(ctx.gas(), content_type_bis)?;
             ensure_ty_eq(ctx.gas(), content_type, &parsed_bis)?;
             // BuildTicketExplicit pops 3 in LIFO order: amount, content, ticketer.
@@ -4801,6 +4861,11 @@ fn visit_value<'a, 'b>(
             });
         }
         (T::Ticket(content_type), m) => {
+            // Legacy ticket form `Pair <ticketer> (Pair <content> <amount>)`:
+            // same forgery concern as the explicit form above.
+            if allow_forged_tickets == AllowForgedTickets::No {
+                return Err(TcError::UnexpectedForgedTicket);
+            }
             let content_type = content_type.as_ref().clone();
             let pair_t = Type::new_pair(
                 Type::Address,
@@ -4811,8 +4876,14 @@ fn visit_value<'a, 'b>(
             // against the ticket type, matching the recursive form's
             // outer `_ => Err(invalid())` arm. Pushing BuildTicketLegacy
             // afterwards keeps the deconstruction in the worklist.
-            let pair = typecheck_value(m, ctx, &pair_t, allow_forged_lazy_storage_id)
-                .map_err(|_| invalid())?;
+            let pair = typecheck_value(
+                m,
+                ctx,
+                &pair_t,
+                allow_forged_lazy_storage_id,
+                allow_forged_tickets,
+            )
+            .map_err(|_| invalid())?;
             results.push(pair);
             frames.push(TvFrame::BuildTicketLegacy { content_type });
         }
@@ -5122,7 +5193,7 @@ mod typecheck_tests {
         let mut ctx = Ctx::default();
         ctx.gas = Gas::new(u32::MAX);
         let mut tv =
-            typecheck_value(&v_node, &mut ctx, &parsed_ty, AllowForgedLazyStorageId::No)
+            typecheck_value(&v_node, &mut ctx, &parsed_ty, AllowForgedLazyStorageId::No, AllowForgedTickets::No)
                 .expect("deep pair value typechecks");
         crate::ast::drain_deep_typed_value(&mut tv);
     }
@@ -6208,7 +6279,8 @@ mod typecheck_tests {
                 &"foo".into(),
                 &mut Ctx::default(),
                 &Type::String,
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No
             ),
             Ok(TypedValue::String("foo".to_owned()))
         )
@@ -8349,7 +8421,8 @@ mod typecheck_tests {
             Micheline::Seq(&[]).typecheck_value(
                 &mut ctx,
                 &parse("map (list unit) unit").unwrap(),
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -8431,6 +8504,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &parse("big_map (list unit) unit").unwrap(),
                 AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No,
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -8455,6 +8529,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Ok(TypedValue::BigMap(BigMap {
                 content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
@@ -8473,6 +8548,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Err(TcError::BigMapNotFound(5.into()))
         );
@@ -8486,6 +8562,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Nat, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Err(TcError::TypesNotEqual(TypesNotEqual(Type::Int, Type::Nat)))
         );
@@ -8497,6 +8574,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Nat),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Err(TcError::TypesNotEqual(TypesNotEqual(Type::Int, Type::Nat)))
         );
@@ -8508,6 +8586,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Ok(TypedValue::BigMap(BigMap {
                 content: big_map::BigMapContent::InMemory(BTreeMap::from([(
@@ -8526,6 +8605,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Err(TcError::InvalidValueForType(
                 "String(\"a\")".into(),
@@ -8540,6 +8620,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Err(TcError::InvalidEltForMap(
                 "Int(8)".into(),
@@ -8554,6 +8635,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Ok(TypedValue::BigMap(BigMap {
                 content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
@@ -8572,6 +8654,7 @@ mod typecheck_tests {
                 &mut ctx,
                 &Type::new_big_map(Type::Int, Type::Int),
                 crate::typechecker::AllowForgedLazyStorageId::Yes,
+                crate::typechecker::AllowForgedTickets::Yes,
             ),
             Ok(TypedValue::BigMap(BigMap {
                 content: big_map::BigMapContent::FromId(big_map::BigMapFromId {
@@ -10317,7 +10400,8 @@ mod typecheck_tests {
                 &parse("Pair \"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\" (Pair Unit 5)").unwrap(),
                 &mut ctx,
                 &Type::new_ticket(Type::Unit),
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::Yes,
             ),
             Ok(TypedValue::new_ticket(ticket))
         );
@@ -10331,7 +10415,8 @@ mod typecheck_tests {
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
                 &mut ctx,
                 &Type::new_contract(Type::Unit),
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No
             ),
             Ok(TypedValue::Contract(
                 addr::Address::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h").unwrap()
@@ -10343,7 +10428,8 @@ mod typecheck_tests {
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
                 &mut ctx,
                 &Type::new_contract(Type::new_ticket(Type::Unit)),
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No
             ),
             Ok(TypedValue::Contract(
                 addr::Address::try_from("tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h").unwrap()
@@ -10355,7 +10441,8 @@ mod typecheck_tests {
                 &parse("\"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\"").unwrap(),
                 &mut ctx,
                 &Type::new_contract(Type::Int),
-                AllowForgedLazyStorageId::No
+                AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No
             ),
             Err(TcError::UnexpectedImplicitAccountType(Type::Int))
         );
@@ -10662,6 +10749,7 @@ mod typecheck_tests {
             &mut ctx,
             &Type::new_ticket(Type::Int),
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::Yes,
         );
         match result {
             Err(TcError::InvalidValueForType(_, t)) => {
@@ -10685,6 +10773,7 @@ mod typecheck_tests {
             &mut ctx,
             &Type::new_pair(Type::Int, Type::Int),
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         );
         // Three values for a 2-tuple: the third value (3) hits the
         // VisitPairTail fallback against the inner Type::Int.

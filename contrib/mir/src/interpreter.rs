@@ -32,8 +32,8 @@ use crate::lexer::Prim;
 use crate::serializer::DecodeError;
 use crate::stack::*;
 use crate::typechecker::{
-    typecheck_contract_address, typecheck_value,
-    AllowForgedLazyStorageId, TcError,
+    typecheck_contract_address, typecheck_value, AllowForgedLazyStorageId,
+    AllowForgedTickets, TcError,
 };
 
 /// Errors possible during interpretation.
@@ -241,6 +241,7 @@ impl<'a> ContractScript<'a> {
     /// Interpret a typechecked contract script using the provided parameter and
     /// storage. Parameter and storage are given as `Micheline`, as this
     /// allows ensuring they satisfy the types expected by the script.
+    #[allow(clippy::too_many_arguments)]
     pub fn interpret(
         &self,
         ctx: &mut impl CtxTrait<'a>,
@@ -248,11 +249,13 @@ impl<'a> ContractScript<'a> {
         parameter: Micheline<'a>,
         entrypoint: &Entrypoint,
         storage_in: &Micheline<'a>,
-        // Policy for the *parameter* only: a forged big_map id is acceptable
-        // there for an internal call but not for an external/cross-runtime one.
-        // The storage is the contract's own committed state, so it is always
-        // typechecked with forged ids allowed.
+        // Policy for the *parameter* only: a forged big_map id or ticket is
+        // acceptable there for an internal call but not for an
+        // external/cross-runtime one. The storage is the contract's own
+        // committed state, so it is always typechecked with forged values
+        // allowed.
         parameter_allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+        parameter_allow_forged_tickets: AllowForgedTickets,
     ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, TypedValue<'a>), ContractInterpretError<'a>>
     {
         let wrapped_parameter = self.wrap_parameter(
@@ -261,10 +264,16 @@ impl<'a> ContractScript<'a> {
             entrypoint,
             ctx,
             parameter_allow_forged_lazy_storage_id,
+            parameter_allow_forged_tickets,
         )?;
-        // The contract's own committed storage may reference big_maps it owns.
-        let mut storage =
-            self.typecheck_storage(ctx, storage_in, AllowForgedLazyStorageId::Yes)?;
+        // The contract's own committed storage may reference big_maps and
+        // tickets it owns.
+        let mut storage = self.typecheck_storage(
+            ctx,
+            storage_in,
+            AllowForgedLazyStorageId::Yes,
+            AllowForgedTickets::Yes,
+        )?;
         let mut started_with_map_ids = vec![];
         storage.view_big_map_ids(&mut started_with_map_ids);
 
@@ -339,6 +348,7 @@ impl<'a> ContractScript<'a> {
         entrypoint: &Entrypoint,
         ctx: &mut impl CtxTrait<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+        allow_forged_tickets: AllowForgedTickets,
     ) -> Result<TypedValue<'a>, TcError> {
         let parsed_annotation = FieldAnnotation::from_string(entrypoint.to_string());
         if let Some((annotation_path, annotation_type)) = self.annotations.get(&parsed_annotation) {
@@ -347,6 +357,7 @@ impl<'a> ContractScript<'a> {
                 ctx,
                 annotation_type,
                 allow_forged_lazy_storage_id,
+                allow_forged_tickets,
             )?;
             let mut result = parameter;
             for direction in annotation_path.iter().rev() {
@@ -364,6 +375,7 @@ impl<'a> ContractScript<'a> {
                 ctx,
                 &self.parameter,
                 allow_forged_lazy_storage_id,
+                allow_forged_tickets,
             )?)
         } else {
             Err(TcError::NoSuchEntrypoint(entrypoint.clone()))
@@ -381,6 +393,10 @@ impl<'a> ContractScript<'a> {
     ///   for a contract's own committed storage and [AllowForgedLazyStorageId::No]
     ///   for user-supplied origination storage (mirrors L1's
     ///   `allow_forged_lazy_storage_id_in_storage`).
+    /// * `allow_forged_tickets` - Whether a forged ticket literal is accepted.
+    ///   Same rule: [AllowForgedTickets::Yes] for committed storage,
+    ///   [AllowForgedTickets::No] for user-supplied origination storage
+    ///   (mirrors L1's `allow_forged_tickets_in_storage`).
     ///
     /// # Returns
     ///
@@ -390,8 +406,15 @@ impl<'a> ContractScript<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+        allow_forged_tickets: AllowForgedTickets,
     ) -> Result<TypedValue<'a>, TcError> {
-        typecheck_value(storage, ctx, &self.storage, allow_forged_lazy_storage_id)
+        typecheck_value(
+            storage,
+            ctx,
+            &self.storage,
+            allow_forged_lazy_storage_id,
+            allow_forged_tickets,
+        )
     }
 }
 
@@ -1538,12 +1561,13 @@ fn interpret_step<'a, 'b, 'c>(
             let storage_ty = view_storage_ty.parse_ty(ctx.gas())?;
             let storage_value = Micheline::decode_raw(arena, &view_storage, ctx.gas())??;
             // The view's storage is the callee's committed storage and may
-            // legitimately reference big_maps it owns.
+            // legitimately reference big_maps and tickets it owns.
             let storage = typecheck_value(
                 &storage_value,
                 ctx,
                 &storage_ty,
                 AllowForgedLazyStorageId::Yes,
+                AllowForgedTickets::Yes,
             )?;
             let input_type = view.input_type.parse_ty(ctx.gas())?;
             let output_type = view.output_type.parse_ty(ctx.gas())?;
@@ -2822,7 +2846,7 @@ fn interpret_one<'a>(
                     .ok()?;
                 // UNPACK must not accept forged lazy-storage ids (mirrors L1's
                 // `allow_forged:false`); big_maps are not packable anyway.
-                crate::interpreter::typecheck_value(&mich, ctx, ty, AllowForgedLazyStorageId::No)
+                crate::interpreter::typecheck_value(&mich, ctx, ty, AllowForgedLazyStorageId::No, AllowForgedTickets::No)
                     .ok()
             };
             stack.push(V::new_option(try_unpack()));

@@ -13,7 +13,7 @@ use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
 use mir::typechecker::{
-    AllowForgedLazyStorageId, MichelineContractScript, MichelineView,
+    AllowForgedLazyStorageId, AllowForgedTickets, MichelineContractScript, MichelineView,
 };
 use mir::{
     ast::{
@@ -1267,6 +1267,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             self,
             &value_type,
             AllowForgedLazyStorageId::Yes,
+            AllowForgedTickets::Yes,
         )?))
     }
 

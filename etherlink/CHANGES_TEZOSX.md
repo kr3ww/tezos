@@ -112,6 +112,18 @@
   now fails to typecheck. Internal `CREATE_CONTRACT` originations are
   unaffected — their storage is already typechecked by the emitting
   contract and may legitimately carry the big_maps it owns. (!22208)
+- **Security fix:** reject forged tickets. A ticket literal naming an
+  arbitrary ticketer and amount — a ticket the runtime never minted via
+  `TICKET` — is no longer accepted in an externally-supplied or
+  cross-runtime operation parameter, nor in the initial storage of an
+  external origination. Previously a contract could be handed, or
+  originated holding, a forged ticket and treat it as genuine. Mirrors
+  L1's `allow_forged_tickets` / `allow_forged_tickets_in_storage` gate;
+  note that, lacking a ticket-balance table, the runtime is stricter than
+  L1 and also rejects forged ticket literals in parameters (where L1
+  relies on the table instead). Forged tickets remain allowed for a
+  contract's own committed storage and for internal-call parameters.
+  (!22212)
 - Removed the legacy `%default` (simple transfer, `string`) entrypoint
   from the gateway contract. Use the generic `%call` entrypoint instead:
   a POST to `http://ethereum/<address>` with an empty body and the

@@ -14,7 +14,7 @@ use mir::{
     context::CtxTrait,
     gas::{Gas, OutOfGas},
     parser::Parser,
-    typechecker::AllowForgedLazyStorageId,
+    typechecker::{AllowForgedLazyStorageId, AllowForgedTickets},
 };
 use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedSub;
@@ -636,8 +636,9 @@ where
                 } else {
                     // Internal-operation parameters were produced and validated
                     // by the emitting contract during its own execution, so they
-                    // may legitimately reference big_maps it owns.
+                    // may legitimately reference big_maps and tickets it owns.
                     let allow_forged_lazy_storage_id = AllowForgedLazyStorageId::Yes;
+                    let allow_forged_tickets = AllowForgedTickets::Yes;
                     let receipt = transfer(
                         tc_ctx,
                         operation_ctx,
@@ -652,6 +653,7 @@ where
                         all_internal_receipts,
                         false,
                         allow_forged_lazy_storage_id,
+                        allow_forged_tickets,
                         nonce_counter,
                     );
                     InternalOperationSum::Transfer(InternalContentWithMetadata {
@@ -850,9 +852,12 @@ fn transfer<'a, Host, C: Context>(
     parser: &'a Parser<'a>,
     all_internal_receipts: &mut Vec<TaggedInternalOp>,
     skip_sender_debit: bool,
-    // Whether a forged big_map id (a bare lazy-storage reference) is allowed in
-    // `param`. See [`mir::typechecker::AllowForgedLazyStorageId`].
+    // Whether forged values — a forged big_map id (a bare lazy-storage
+    // reference) and a forged ticket (a ticket literal) — are allowed in
+    // `param`. See [`mir::typechecker::AllowForgedLazyStorageId`] and
+    // [`mir::typechecker::AllowForgedTickets`].
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    allow_forged_tickets: AllowForgedTickets,
     nonce_counter: &mut u16,
 ) -> Result<TransferSuccess, CracError>
 where
@@ -967,6 +972,7 @@ where
                             parser,
                             &mut ctx,
                             allow_forged_lazy_storage_id,
+                            allow_forged_tickets,
                         )?;
                         (iter.collect::<Vec<_>>(), new_storage)
                     }
@@ -1293,8 +1299,9 @@ where
         parser,
         all_internal_receipts,
         false, // external operations always debit the sender
-        // external operations are not allowed to forge big_map ids
+        // external operations are not allowed to forge big_map ids or tickets
         AllowForgedLazyStorageId::No,
+        AllowForgedTickets::No,
         nonce_counter,
     )
     .map(Into::into)
@@ -1391,8 +1398,9 @@ where
         parser,
         &mut internal_receipts,
         true, // skip_sender_debit: the calling runtime already debited the sender
-        // big maps cannot be sent across runtimes
+        // big maps and tickets cannot be sent across runtimes
         AllowForgedLazyStorageId::No,
+        AllowForgedTickets::No,
         nonce_counter,
     ) {
         Ok(success) => {
@@ -1488,14 +1496,21 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
             .map_err(OriginationError::from)?
             .map_err(|e| OriginationError::MichelineSerializationError(e.to_string()))?;
     // The initial storage comes from the (external) origination operation, so
-    // it must not reference a `big_map` by a forged id — a contract cannot own
-    // a lazy-storage id before it exists. Internal `CREATE_CONTRACT`
-    // originations do not go through here: they carry an already-typechecked
-    // `TypedValue` storage straight to `originate_contract`, which legitimately
-    // references the emitting contract's big_maps. Mirrors L1's
-    // `allow_forged_lazy_storage_id_in_storage:false` at origination.
+    // it must not reference a `big_map` by a forged id, nor carry a forged
+    // ticket — a contract cannot own a lazy-storage id or a ticket before it
+    // exists. Internal `CREATE_CONTRACT` originations do not go through here:
+    // they carry an already-typechecked `TypedValue` storage straight to
+    // `originate_contract`, which legitimately references the emitting
+    // contract's big_maps and tickets. Mirrors L1's
+    // `allow_forged_lazy_storage_id_in_storage:false` and
+    // `allow_forged_tickets_in_storage:false` at origination.
     contract_typechecked
-        .typecheck_storage(ctx, &storage_micheline, AllowForgedLazyStorageId::No)
+        .typecheck_storage(
+            ctx,
+            &storage_micheline,
+            AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
+        )
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))
 }
 
@@ -1711,6 +1726,7 @@ where
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
+#[allow(clippy::too_many_arguments)]
 fn execute_smart_contract_originated<'a>(
     code: Vec<u8>,
     storage: Vec<u8>,
@@ -1719,6 +1735,7 @@ fn execute_smart_contract_originated<'a>(
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    allow_forged_tickets: AllowForgedTickets,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code, ctx.gas())??;
@@ -1736,6 +1753,7 @@ fn execute_smart_contract_originated<'a>(
         entrypoint,
         &storage_micheline,
         allow_forged_lazy_storage_id,
+        allow_forged_tickets,
     )?;
 
     // Encode the new storage
@@ -2234,7 +2252,9 @@ mod tests {
     use mir::context::TypecheckingCtx;
     use mir::gas::{self, Gas};
     use mir::parser::Parser;
-    use mir::typechecker::{typecheck_value, AllowForgedLazyStorageId};
+    use mir::typechecker::{
+        typecheck_value, AllowForgedLazyStorageId, AllowForgedTickets,
+    };
     use num_traits::ops::checked::CheckedSub;
     use num_traits::ToPrimitive;
     use pretty_assertions::assert_eq;
@@ -7306,6 +7326,7 @@ mod tests {
                 &mut ctx,
                 &Type::Int,
                 AllowForgedLazyStorageId::No,
+                AllowForgedTickets::No,
             )
             .expect("Storage has unexpected type");
             match big_map_id {
@@ -7638,6 +7659,7 @@ mod tests {
             &mut ctx,
             &Type::Int,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Storage has unexpected type");
         match big_map_id_originator {
@@ -7669,6 +7691,7 @@ mod tests {
             &mut ctx,
             &Type::Int,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Storage has unexpected type");
         match big_map_id_0 {
@@ -7700,6 +7723,7 @@ mod tests {
             &mut ctx,
             &Type::Int,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Storage has unexpected type");
         match big_map_id_1 {
@@ -7731,6 +7755,7 @@ mod tests {
             &mut ctx,
             &Type::Int,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Storage has unexpected type");
         match big_map_id_2 {
@@ -7986,6 +8011,168 @@ mod tests {
         );
     }
 
+    // Regression tests for the forged-ticket vulnerability (L2-1632). A ticket
+    // literal naming an arbitrary ticketer and amount is a forged ticket: the
+    // runtime never minted it via `TICKET`. It must be rejected when supplied
+    // from outside the contract's own state — in origination storage (L1's
+    // `allow_forged_tickets_in_storage:false`) and in an operation parameter
+    // (the Michelson runtime has no ticket-balance table, so unlike L1 it
+    // cannot safely accept forged ticket literals in parameters either).
+
+    #[test]
+    fn forged_ticket_in_origination_storage_is_rejected() {
+        let mut host = MockKernelHost::default();
+        let context = context::TezlinkContext::init_context();
+        let tz1 = bootstrap1();
+        init_account(&mut host, &tz1.pkh, 10_000_000);
+        reveal_account(&mut host, &tz1);
+
+        let forged_storage = format!("Pair \"{CONTRACT_2}\" (Pair \"forged\" 1000000)");
+        let parser = Parser::new();
+        let code = parser
+            .parse_top_level(
+                "parameter unit ; storage (ticket string) ; code { CDR ; NIL \
+                 operation ; PAIR }",
+            )
+            .expect("Failed to parse origination code")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let storage = parser
+            .parse(&forged_storage)
+            .expect("Failed to parse origination storage")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let operation = make_origination_operation(
+            15,
+            1,
+            100_000,
+            60_000,
+            tz1.clone(),
+            0,
+            Script { code, storage },
+        );
+
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        assert!(
+            receipts.iter().all(|r| !r.receipt.is_applied()),
+            "a forged ticket in origination storage should have been rejected, \
+             got: {receipts:?}"
+        );
+
+        // And the failure must carry the storage typecheck error, i.e. the
+        // forged ticket is what got it refused (not some unrelated error).
+        let rendered = format!("{receipts:?}");
+        assert!(
+            rendered.contains("unexpected forged ticket"),
+            "origination failure should carry the storage typecheck error, \
+             got: {rendered}"
+        );
+    }
+
+    #[test]
+    fn forged_ticket_in_external_parameter_is_rejected() {
+        let mut host = MockKernelHost::default();
+        let context = context::TezlinkContext::init_context();
+        let tz1 = bootstrap1();
+        init_account(&mut host, &tz1.pkh, 10_000_000);
+        reveal_account(&mut host, &tz1);
+
+        let forged_ticket_data =
+            format!("Pair \"{CONTRACT_2}\" (Pair \"forged\" 1000000)");
+        let parser = Parser::new();
+        let kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1)
+            .expect("ContractKt1Hash b58 conversion should have succeeded");
+        let receiver = init_contract(
+            &mut host,
+            &kt1,
+            "parameter (ticket string) ; storage (option (ticket string)) ; \
+             code { CAR ; SOME ; NIL operation ; PAIR }",
+            &parser
+                .parse("None")
+                .expect("Failed to parse receiver storage"),
+            &0.into(),
+        );
+
+        let forged_ticket = parser
+            .parse(&forged_ticket_data)
+            .expect("Failed to parse forged ticket")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            60_000,
+            tz1.clone(),
+            0.into(),
+            Contract::Originated(kt1.clone()),
+            Parameters {
+                entrypoint: Entrypoint::default(),
+                value: forged_ticket,
+            },
+        );
+
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        assert!(
+            receipts.iter().all(|r| !r.receipt.is_applied()),
+            "a forged ticket parameter should have been rejected, got: {receipts:?}"
+        );
+
+        // The receiver must not have stored anything: its storage stays `None`.
+        let stored = receiver
+            .storage(&host)
+            .expect("Failed to read receiver storage");
+        let none_encoded = parser
+            .parse("None")
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored, none_encoded,
+            "receiver storage should be unchanged (None) after the rejected call"
+        );
+    }
+
     #[test]
     fn verify_temp_big_map_content_is_cleaned() {
         let mut host = MockKernelHost::default();
@@ -8034,6 +8221,7 @@ mod tests {
             &mut ctx,
             &Type::Bool,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Typecheck value should succeed");
         assert_eq!(typed_storage, TypedValue::Bool(true));
@@ -8107,6 +8295,7 @@ mod tests {
             &mut ctx,
             &Type::Bool,
             AllowForgedLazyStorageId::No,
+            AllowForgedTickets::No,
         )
         .expect("Typecheck value should succeed");
         assert_eq!(typed_storage, TypedValue::Bool(false));

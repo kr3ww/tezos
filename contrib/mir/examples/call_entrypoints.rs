@@ -45,7 +45,7 @@ fn run_contract<'a>(
     let entrypoint =
         Entrypoint::try_from(entrypoint).expect("Entrypoint should be valid, check the string");
     let (_, new_storage) = contract_typechecked
-        .interpret(ctx, &parser.arena, parameter, &entrypoint, &storage, mir::typechecker::AllowForgedLazyStorageId::No)
+        .interpret(ctx, &parser.arena, parameter, &entrypoint, &storage, mir::typechecker::AllowForgedLazyStorageId::No, mir::typechecker::AllowForgedTickets::No)
         .unwrap();
     let TypedValue::Int(storage_int) = &new_storage else {
         unreachable!()
