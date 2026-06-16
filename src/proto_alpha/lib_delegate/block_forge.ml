@@ -450,6 +450,48 @@ let aggregate_preattestations eligible_preattestations =
           return (Some {shell; protocol_data = Operation_data protocol_data})
       | None -> tzfail Baking_errors.Signature_aggregation_failure)
 
+module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
+
+(* [filter_best_attestations_per_slot] deduplicates a list of attestation
+   operations by selecting, for each slot, the attestation with the highest
+   number of DAL-attested slots. *)
+let filter_best_attestations_per_slot attestations =
+  let dal_attested_slot_count = function
+    | None -> 0
+    | Some dal_content ->
+        (* We use weight for comparison purposes - since all attestations have
+           the same number_of_lags, the relative ordering is preserved *)
+        Dal.Attestations.weight dal_content.attestations
+  in
+  let slot_map =
+    List.fold_left
+      (fun slot_map
+           (({protocol_data; _} : Kind.attestation operation) as attestation)
+         ->
+        let slot, dal_count =
+          match protocol_data.contents with
+          | Single (Attestation {consensus_content; dal_content}) ->
+              (consensus_content.slot, dal_attested_slot_count dal_content)
+        in
+        SlotMap.update
+          slot
+          (function
+            | None -> Some attestation
+            | Some ({protocol_data; _} : Kind.attestation operation) as
+              current_value -> (
+                match protocol_data.contents with
+                | Single (Attestation {dal_content; _}) ->
+                    let current_dal_count =
+                      dal_attested_slot_count dal_content
+                    in
+                    if dal_count > current_dal_count then Some attestation
+                    else current_value))
+          slot_map)
+      SlotMap.empty
+      attestations
+  in
+  SlotMap.fold (fun _slot attestation acc -> attestation :: acc) slot_map []
+
 (* [aggregate_attestations attestations] constructs a single
    Attestations_aggregate operation from the given list of [attestations].
 
@@ -500,6 +542,403 @@ let aggregate_attestations eligible_attestations =
           return (Some {shell; protocol_data = Operation_data protocol_data})
       | None -> tzfail Baking_errors.Signature_aggregation_failure)
 
+module SlotSet : Set.S with type elt = Slot.t = Set.Make (Slot)
+
+(* The individual XMSS messages and the watermark bytes are reconstructed with
+   [Operation.attestation_signing_message] / [preattestation_signing_message]
+   and [Operation.consensus_watermark_bytes], the same protocol helpers the
+   node uses to verify the aggregate (see [Validate]), so the proof the baker
+   assembles here stays byte-identical to what validation reconstructs. *)
+
+(* Reconstruct the [(public_key, message)] pairs and committee entries of a
+   pre-existing Xmss_attestations_aggregate so it can be folded into a fresh
+   aggregate as a recursive-aggregation child (see [Signature.Xmss.aggregate]
+   [~children]). Each committee member's message is rebuilt exactly as the node
+   does when verifying the proof. Returns [None] if any committee member's XMSS
+   public key cannot be resolved — because the [get_validators] fetch failed,
+   or because no fetch was made at all (the pool held no individual XMSS
+   (pre)attestation, see [forge]). The caller must then pass the pre-existing
+   aggregate through unchanged rather than merge without it, which would drop
+   its committee. *)
+let reconstruct_xmss_attestations_child
+    ~(xmss_pk_of_slot : Raw_level.t -> Slot.t -> Signature.public_key option)
+    ({protocol_data = Operation_data protocol_data; _} : packed_operation) =
+  match protocol_data.contents with
+  | Single
+      (Xmss_attestations_aggregate
+         {consensus_content = {level; _}; committee; proof}) ->
+      (* A child proof carries the claims it covers, so folding it in needs
+         nothing but the proof itself. Resolving every slot's key is kept as a
+         gate: a child whose signers this node cannot name is one it cannot
+         check either, so an unresolvable child makes the caller skip the
+         merge and keep the pre-existing aggregate as-is. *)
+      List.fold_left
+        (fun acc (slot, dal_content) ->
+          match acc with
+          | None -> None
+          | Some entries -> (
+              match xmss_pk_of_slot level slot with
+              | Some (Signature.Xmss _pk) ->
+                  Some ((slot, dal_content) :: entries)
+              | _ -> None))
+        (Some [])
+        committee
+      |> Option.map (fun entries -> (entries, proof))
+  | _ -> None
+
+(* Building an XMSS aggregate proof is CPU-bound and can take seconds. The
+   leanVM binding releases the OCaml runtime lock while proving, but the
+   calling thread still blocks; run it on a preemptive worker so the baker's
+   Lwt event loop keeps processing events (other delegates' consensus
+   operations, the mempool, timeouts) meanwhile. *)
+let detach_xmss_aggregate ~watermark ~children triples =
+  Lwt_preemptive.detach
+    (fun () -> Signature.Xmss.aggregate ~watermark ~children triples)
+    ()
+
+(* [filter_valid_xmss_signatures ~kind ~watermark triple_of ops] keeps the
+   operations of [ops] whose XMSS signature checks.
+
+   The baker's pool also holds branch_delayed operations, whose signatures the
+   mempool never checked: a future-level consensus operation is classified
+   before its signature is looked at. Any peer can therefore plant one with a
+   garbage signature. leanVM fails the whole aggregate on a single invalid
+   signature, which would fail every forge while that operation stays in the
+   pool, so each signature is checked before aggregating and an invalid one is
+   dropped.
+
+   This must run before deduplicating by slot: otherwise a garbage operation
+   for an honest attester's slot could displace the valid one and keep that
+   attester out of the aggregate.
+
+   [triple_of op] is [None] when [op]'s key cannot be resolved; such an
+   operation is kept here and dropped by the caller as before. The checks run on
+   a preemptive worker, like [detach_xmss_aggregate], to keep the event loop
+   free. *)
+let filter_valid_xmss_signatures ~kind ~watermark triple_of ops =
+  let open Lwt_syntax in
+  let* valid, invalid =
+    Lwt_preemptive.detach
+      (fun () ->
+        List.partition
+          (fun op ->
+            match triple_of op with
+            | None -> true
+            | Some (pk, signature, message) ->
+                Signature.Xmss.check ~watermark pk signature message)
+          ops)
+      ()
+  in
+  let* () =
+    match invalid with
+    | [] -> return_unit
+    | _ :: _ ->
+        Baking_events.Forge_worker.(
+          emit xmss_invalid_signatures_dropped (List.length invalid, kind))
+  in
+  return valid
+
+(* [aggregate_xmss_attestations ~chain_id ~xmss_pk_of_slot ?children attestations]
+   constructs a single Xmss_attestations_aggregate operation. Unlike BLS,
+   XMSS aggregation requires each signer's public key and signed message, so
+   [xmss_pk_of_slot] must resolve the full XMSS consensus public key of each
+   committee slot. Each attestation is assumed to target the same branch,
+   level, round and block payload hash. Its signature is not assumed valid:
+   one that fails to check is dropped (see [filter_valid_xmss_signatures]).
+
+   [children] holds pre-existing Xmss_attestations_aggregate operations (from a
+   reproposal pool) to fold in via recursive proof aggregation, so a single
+   valid aggregate is produced rather than two conflicting ones. A merged
+   aggregate is built only when at least one *fresh* attestation contributes a
+   new signer; with no fresh signer to add, this returns [None] and the caller
+   keeps the pre-existing aggregate(s) as-is rather than needlessly re-proving
+   them. *)
+let aggregate_xmss_attestations ~chain_id
+    ~(xmss_pk_of_slot : Raw_level.t -> Slot.t -> Signature.public_key option)
+    ?(children = []) eligible_attestations =
+  let open Lwt_result_syntax in
+  (* The pool may hold several attestations for the same slot, differing only
+     in their [dal_content]. Keeping both would put the slot twice in the
+     committee, and [Validate.handle_xmss_attestations_aggregate_conflicts]
+     rejects the second occurrence with [Conflicting_consensus_operation] — the
+     baker would forge a block failing its own validation. Deduplicate exactly
+     as the BLS path does in [aggregate_attestations]. *)
+  let watermark =
+    Operation.consensus_watermark_bytes Operation.(Attestation chain_id)
+  in
+  let*! eligible_attestations =
+    filter_valid_xmss_signatures
+      ~kind:"attestations"
+      ~watermark
+      (fun ({shell; protocol_data} : Kind.attestation Operation.t) ->
+        let (Single (Attestation {consensus_content; dal_content})) =
+          protocol_data.contents
+        in
+        match
+          ( protocol_data.signature,
+            xmss_pk_of_slot consensus_content.level consensus_content.slot )
+        with
+        | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+            Some
+              ( pk,
+                signature,
+                Operation.attestation_signing_message
+                  shell
+                  consensus_content
+                  dal_content )
+        | _ -> None)
+      eligible_attestations
+  in
+  let eligible_attestations =
+    filter_best_attestations_per_slot eligible_attestations
+  in
+  let reconstructed_children =
+    List.map (reconstruct_xmss_attestations_child ~xmss_pk_of_slot) children
+  in
+  (* Merging while a child could not be reconstructed would emit a fresh
+     aggregate that silently omits that child's whole committee. On the
+     predecessor quorum a block must embed, dropping a committee is exactly the
+     below-threshold, hard-to-diagnose block this carry-over exists to prevent.
+     Keep the pre-existing aggregate(s) untouched instead: the cost is the
+     fresh individual attestations, which are the optional part, and the
+     certified quorum survives. (When no key resolves at all — a failed
+     [get_validators], already reported by
+     [xmss_aggregation_disabled_fetch_failed] — no fresh signer is retained
+     either, so this is the same outcome by a shorter route.) *)
+  if not (List.for_all Option.is_some reconstructed_children) then return_none
+  else
+    let children = List.filter_map Fun.id reconstructed_children in
+    let child_proofs = List.map snd children in
+    let child_entries = List.concat_map fst children in
+    let aggregated_slots =
+      List.fold_left
+        (fun set (slot, _) -> SlotSet.add slot set)
+        SlotSet.empty
+        child_entries
+    in
+    let*? acc =
+      let open Result_syntax in
+      List.fold_left_e
+        (fun acc ({shell; protocol_data} : Kind.attestation Operation.t) ->
+          let (Single (Attestation {consensus_content; dal_content})) =
+            protocol_data.contents
+          in
+          let {slot; level; round; block_payload_hash} = consensus_content in
+          if SlotSet.mem slot aggregated_slots then
+            (* Already covered by a pre-existing aggregate child; skip to keep the
+             committee duplicate-free. *)
+            return acc
+          else
+            match (protocol_data.signature, xmss_pk_of_slot level slot) with
+            | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+                let message =
+                  Operation.attestation_signing_message
+                    shell
+                    consensus_content
+                    dal_content
+                in
+                let entry = (slot, dal_content) in
+                let triple = (pk, signature, message) in
+                return
+                  (match acc with
+                  | None ->
+                      let consensus_content =
+                        {level; round; block_payload_hash}
+                      in
+                      Some (shell, consensus_content, [entry], [triple])
+                  | Some (shell, consensus_content, committee, triples) ->
+                      Some
+                        ( shell,
+                          consensus_content,
+                          entry :: committee,
+                          triple :: triples ))
+            | _ ->
+                (* Cannot resolve this attester's XMSS public key — e.g. the
+                 [get_validators] fetch failed, so [xmss_pk_of_slot] returns
+                 [None] for every slot. Drop this attestation from the
+                 aggregate: it was already removed from the block's other
+                 operations during partitioning, so omitting it yields a valid
+                 (smaller) block instead of failing the whole forge. The
+                 committee entry and its proof triple are dropped together to
+                 keep them in 1-to-1 correspondence. *)
+                return acc)
+        None
+        eligible_attestations
+    in
+    match acc with
+    | None ->
+        (* No fresh signer to add: leave any pre-existing aggregate untouched. *)
+        return_none
+    | Some (shell, consensus_content, committee, triples) -> (
+        let*! proof_opt =
+          detach_xmss_aggregate ~watermark ~children:child_proofs triples
+        in
+        match proof_opt with
+        | Some proof ->
+            let contents =
+              Single
+                (Xmss_attestations_aggregate
+                   {
+                     consensus_content;
+                     committee = committee @ child_entries;
+                     proof;
+                   })
+            in
+            let protocol_data = {contents; signature = None} in
+            return (Some {shell; protocol_data = Operation_data protocol_data})
+        | None -> tzfail Baking_errors.Signature_aggregation_failure)
+
+(* Preattestation counterpart of {!reconstruct_xmss_attestations_child}; the
+   committee is a plain slot list (no dal_content). *)
+let reconstruct_xmss_preattestations_child
+    ~(xmss_pk_of_slot : Raw_level.t -> Slot.t -> Signature.public_key option)
+    ({protocol_data = Operation_data protocol_data; _} : packed_operation) =
+  match protocol_data.contents with
+  | Single
+      (Xmss_preattestations_aggregate
+         {consensus_content = {level; _}; committee; proof}) ->
+      (* See [reconstruct_xmss_attestations_child]: the proof needs nothing
+         alongside it, and the key resolution stays as a gate. *)
+      List.fold_left
+        (fun acc slot ->
+          match acc with
+          | None -> None
+          | Some entries -> (
+              match xmss_pk_of_slot level slot with
+              | Some (Signature.Xmss _pk) -> Some (slot :: entries)
+              | _ -> None))
+        (Some [])
+        committee
+      |> Option.map (fun entries -> (entries, proof))
+  | _ -> None
+
+(* [aggregate_xmss_preattestations ~chain_id ~xmss_pk_of_slot ?children
+   preattestations] constructs a single Xmss_preattestations_aggregate
+   operation. See {!aggregate_xmss_attestations} for the preconditions and the
+   [children] recursive-aggregation semantics. *)
+let aggregate_xmss_preattestations ~chain_id
+    ~(xmss_pk_of_slot : Raw_level.t -> Slot.t -> Signature.public_key option)
+    ?(children = []) eligible_preattestations =
+  let open Lwt_result_syntax in
+  let watermark =
+    Operation.consensus_watermark_bytes Operation.(Preattestation chain_id)
+  in
+  (* Before the fold below, which deduplicates by slot: see
+     [filter_valid_xmss_signatures]. *)
+  let*! eligible_preattestations =
+    filter_valid_xmss_signatures
+      ~kind:"preattestations"
+      ~watermark
+      (fun ({shell; protocol_data} : Kind.preattestation Operation.t) ->
+        let (Single (Preattestation consensus_content)) =
+          protocol_data.contents
+        in
+        match
+          ( protocol_data.signature,
+            xmss_pk_of_slot consensus_content.level consensus_content.slot )
+        with
+        | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+            Some
+              ( pk,
+                signature,
+                Operation.preattestation_signing_message shell consensus_content
+              )
+        | _ -> None)
+      eligible_preattestations
+  in
+  let reconstructed_children =
+    List.map (reconstruct_xmss_preattestations_child ~xmss_pk_of_slot) children
+  in
+  (* See [aggregate_xmss_attestations]: never merge at the cost of silently
+     losing a child's committee. *)
+  if not (List.for_all Option.is_some reconstructed_children) then return_none
+  else
+    let children = List.filter_map Fun.id reconstructed_children in
+    let child_proofs = List.map snd children in
+    let child_entries = List.concat_map fst children in
+    let aggregated_slots =
+      List.fold_left
+        (fun set slot -> SlotSet.add slot set)
+        SlotSet.empty
+        child_entries
+    in
+    let*? _, acc =
+      let open Result_syntax in
+      List.fold_left_e
+        (fun (aggregated_slots, acc)
+             ({shell; protocol_data} : Kind.preattestation Operation.t)
+           ->
+          let (Single (Preattestation consensus_content)) =
+            protocol_data.contents
+          in
+          let {slot; level; round; block_payload_hash} = consensus_content in
+          if SlotSet.mem slot aggregated_slots then
+            (* Already covered by a pre-existing aggregate child, or by an
+               earlier preattestation for the same slot. Preattestations carry
+               no [dal_content], so same-slot duplicates are interchangeable and
+               the first one wins. Keeping both would put the slot twice in the
+               committee, which
+               [Validate.handle_xmss_preattestations_aggregate_conflicts]
+               rejects with [Conflicting_consensus_operation]. *)
+            return (aggregated_slots, acc)
+          else
+            match (protocol_data.signature, xmss_pk_of_slot level slot) with
+            | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+                let message =
+                  Operation.preattestation_signing_message
+                    shell
+                    consensus_content
+                in
+                let triple = (pk, signature, message) in
+                (* Mark the slot only once it actually joins the committee, so
+                   that a duplicate is still considered when the first
+                   occurrence was dropped for an unresolvable key. *)
+                let aggregated_slots = SlotSet.add slot aggregated_slots in
+                return
+                  ( aggregated_slots,
+                    match acc with
+                    | None ->
+                        let consensus_content =
+                          {level; round; block_payload_hash}
+                        in
+                        Some (shell, consensus_content, [slot], [triple])
+                    | Some (shell, consensus_content, committee, triples) ->
+                        Some
+                          ( shell,
+                            consensus_content,
+                            slot :: committee,
+                            triple :: triples ) )
+            | _ ->
+                (* See [aggregate_xmss_attestations]: drop preattestations whose
+                 XMSS public key cannot be resolved rather than failing the
+                 whole forge. *)
+                return (aggregated_slots, acc))
+        (aggregated_slots, None)
+        eligible_preattestations
+    in
+    match acc with
+    | None ->
+        (* No fresh signer to add: leave any pre-existing aggregate untouched. *)
+        return_none
+    | Some (shell, consensus_content, committee, triples) -> (
+        let*! proof_opt =
+          detach_xmss_aggregate ~watermark ~children:child_proofs triples
+        in
+        match proof_opt with
+        | Some proof ->
+            let contents =
+              Single
+                (Xmss_preattestations_aggregate
+                   {
+                     consensus_content;
+                     committee = committee @ child_entries;
+                     proof;
+                   })
+            in
+            let protocol_data = {contents; signature = None} in
+            return (Some {shell; protocol_data = Operation_data protocol_data})
+        | None -> tzfail Baking_errors.Signature_aggregation_failure)
+
 (* [partition_consensus_operations_on_proposal operations] partitions consensus
    operations as follows :
    - a list of tz4 attestations eligible for aggregation
@@ -510,6 +949,7 @@ let partition_consensus_operations_on_proposal consensus_operations =
     (fun operation
          ( attestations_aggregate_opt,
            eligible_attestations,
+           eligible_xmss_attestations,
            remaining_operations )
        ->
       let ({shell; protocol_data = Operation_data protocol_data; _} as
@@ -526,6 +966,18 @@ let partition_consensus_operations_on_proposal consensus_operations =
           in
           ( attestations_aggregate_opt,
             attestation :: eligible_attestations,
+            eligible_xmss_attestations,
+            remaining_operations )
+      | Single (Attestation _), Some (Xmss _) ->
+          let attestation : Kind.attestation Operation.t =
+            {shell; protocol_data}
+          in
+          let remaining_operations =
+            Prioritized_operation_set.remove operation remaining_operations
+          in
+          ( attestations_aggregate_opt,
+            eligible_attestations,
+            attestation :: eligible_xmss_attestations,
             remaining_operations )
       | ( Single (Attestations_aggregate {consensus_content; committee}),
           Some (Bls signature) ) ->
@@ -538,13 +990,15 @@ let partition_consensus_operations_on_proposal consensus_operations =
           in
           ( attestations_aggregate_opt,
             eligible_attestations,
+            eligible_xmss_attestations,
             remaining_operations )
       | _, _ ->
           ( attestations_aggregate_opt,
             eligible_attestations,
+            eligible_xmss_attestations,
             remaining_operations ))
     consensus_operations
-    (None, [], consensus_operations)
+    (None, [], [], consensus_operations)
 
 (* [partition_consensus_operations_on_reproposal consensus_operations] partitions
    [consensus_operations] as follows :
@@ -611,50 +1065,6 @@ let partition_consensus_operations_on_reproposal consensus_operations =
     (None, None, [], [], [])
     consensus_operations
 
-module SlotMap : Map.S with type key = Slot.t = Map.Make (Slot)
-
-(* [filter_best_attestations_per_slot] deduplicates a list of attestation
-   operations by selecting, for each slot, the attestation with the highest
-   number of DAL-attested slots. *)
-let filter_best_attestations_per_slot attestations =
-  let dal_attested_slot_count = function
-    | None -> 0
-    | Some dal_content ->
-        (* We use weight for comparison purposes - since all attestations have
-           the same number_of_lags, the relative ordering is preserved *)
-        Dal.Attestations.weight dal_content.attestations
-  in
-  let slot_map =
-    List.fold_left
-      (fun slot_map
-           (({protocol_data; _} : Kind.attestation operation) as attestation)
-         ->
-        let slot, dal_count =
-          match protocol_data.contents with
-          | Single (Attestation {consensus_content; dal_content}) ->
-              (consensus_content.slot, dal_attested_slot_count dal_content)
-        in
-        SlotMap.update
-          slot
-          (function
-            | None -> Some attestation
-            | Some ({protocol_data; _} : Kind.attestation operation) as
-              current_value -> (
-                match protocol_data.contents with
-                | Single (Attestation {dal_content; _}) ->
-                    let current_dal_count =
-                      dal_attested_slot_count dal_content
-                    in
-                    if dal_count > current_dal_count then Some attestation
-                    else current_value))
-          slot_map)
-      SlotMap.empty
-      attestations
-  in
-  SlotMap.fold (fun _slot attestation acc -> attestation :: acc) slot_map []
-
-module SlotSet : Set.S with type elt = Slot.t = Set.Make (Slot)
-
 let aggregate_attestations aggregate_opt eligible_attestations =
   let open Result_syntax in
   let eligible_attestations =
@@ -711,24 +1121,41 @@ let aggregate_attestations aggregate_opt eligible_attestations =
    attestations from [attestations] by a single Attestations_aggregate.
 
    All attestations are assumed to target the same branch, level, round and
-   block_payload_hash. *)
-let aggregate_attestations_on_proposal attestations =
-  let open Result_syntax in
-  let attestations_aggregate_opt, eligible_attestations, remaining_attestations
-      =
+   block_payload_hash.
+
+   Eligible XMSS attestations are likewise replaced by a single
+   Xmss_attestations_aggregate, into which a pre-existing one is folded; with
+   no fresh XMSS signer, the pre-existing aggregate is passed through
+   unchanged. *)
+let aggregate_attestations_on_proposal ~chain_id ~xmss_pk_of_slot attestations =
+  let open Lwt_result_syntax in
+  let ( attestations_aggregate_opt,
+        eligible_attestations,
+        eligible_xmss_attestations,
+        remaining_attestations ) =
     partition_consensus_operations_on_proposal attestations
   in
-  let* aggregate_opt =
+  let add_opt set = function
+    | Some aggregate ->
+        let open Operation_pool in
+        Prioritized_operation_set.add
+          (Prioritized_operation.extern ~priority:1 aggregate)
+          set
+    | None -> set
+  in
+  let*? bls_aggregate_opt =
     aggregate_attestations attestations_aggregate_opt eligible_attestations
   in
-  match aggregate_opt with
-  | Some aggregate ->
-      let open Operation_pool in
-      return
-      @@ Prioritized_operation_set.add
-           (Prioritized_operation.extern ~priority:1 aggregate)
-           remaining_attestations
-  | None -> return remaining_attestations
+  let* xmss_aggregate_opt =
+    aggregate_xmss_attestations
+      ~chain_id
+      ~xmss_pk_of_slot
+      eligible_xmss_attestations
+  in
+  return
+  @@ add_opt
+       (add_opt remaining_attestations bls_aggregate_opt)
+       xmss_aggregate_opt
 
 let aggregate_preattestations_on_reproposal aggregate_opt
     eligible_preattestations =
@@ -784,9 +1211,13 @@ let aggregate_preattestations_on_reproposal aggregate_opt
    Preattestations_aggregate.
 
    All operations are assumed to target the same branch, level, round and
-   block_payload_hash. *)
-let aggregate_consensus_operations_on_reproposal consensus_operations =
-  let open Result_syntax in
+   block_payload_hash.
+
+   XMSS (pre)attestations are likewise replaced by a single
+   Xmss_attestations_aggregate / Xmss_preattestations_aggregate, see below. *)
+let aggregate_consensus_operations_on_reproposal ~chain_id ~xmss_pk_of_slot
+    consensus_operations =
+  let open Lwt_result_syntax in
   let ( attestations_aggregate_opt,
         preattestations_aggregate_opt,
         eligible_attestations,
@@ -794,23 +1225,101 @@ let aggregate_consensus_operations_on_reproposal consensus_operations =
         other_operations ) =
     partition_consensus_operations_on_reproposal consensus_operations
   in
-  let* attestations_aggregate_opt =
+  let*? attestations_aggregate_opt =
     aggregate_attestations attestations_aggregate_opt eligible_attestations
   in
-  let* preattestations_aggregate_opt =
+  let*? preattestations_aggregate_opt =
     aggregate_preattestations_on_reproposal
       preattestations_aggregate_opt
       eligible_preattestations
   in
-  match (attestations_aggregate_opt, preattestations_aggregate_opt) with
-  | Some attestations_aggregate, Some preattestations_aggregate ->
-      return
-        (attestations_aggregate :: preattestations_aggregate :: other_operations)
-  | Some attestations_aggregate, None ->
-      return (attestations_aggregate :: other_operations)
-  | None, Some preattestations_aggregate ->
-      return (preattestations_aggregate :: other_operations)
-  | None, None -> return other_operations
+  (* Individual XMSS (pre)attestations are not handled by the partition above;
+     neither are pre-existing Xmss_*_aggregate operations carried over from the
+     proposal being reproposed. Both land in [other_operations]; sort them out
+     here. A pre-existing aggregate is folded into the fresh one via recursive
+     proof aggregation (passed as a [child]) so the block carries a single
+     aggregate of each kind — the protocol rejects two. When there is no fresh
+     individual to add, the pre-existing aggregate is passed through unchanged
+     (no needless re-prove); see [aggregate_xmss_(pre)attestations]. *)
+  let ( xmss_eligible_attestations,
+        xmss_eligible_preattestations,
+        xmss_attestations_aggregates,
+        xmss_preattestations_aggregates,
+        other_operations ) =
+    List.fold_left
+      (fun (atts, preatts, att_aggs, preatt_aggs, others) operation ->
+        let {shell; protocol_data = Operation_data protocol_data} = operation in
+        match (protocol_data.contents, protocol_data.signature) with
+        | Single (Attestation _), Some (Signature.Xmss _) ->
+            let op : Kind.attestation Operation.t = {shell; protocol_data} in
+            (op :: atts, preatts, att_aggs, preatt_aggs, others)
+        | Single (Preattestation _), Some (Signature.Xmss _) ->
+            let op : Kind.preattestation Operation.t = {shell; protocol_data} in
+            (atts, op :: preatts, att_aggs, preatt_aggs, others)
+        | Single (Xmss_attestations_aggregate _), _ ->
+            (atts, preatts, operation :: att_aggs, preatt_aggs, others)
+        | Single (Xmss_preattestations_aggregate _), _ ->
+            (atts, preatts, att_aggs, operation :: preatt_aggs, others)
+        | _ -> (atts, preatts, att_aggs, preatt_aggs, operation :: others))
+      ([], [], [], [], [])
+      other_operations
+  in
+  (* A valid block carries at most one Xmss_*_aggregate of each kind, so the
+     reproposed pool — coming from a single block's operations — must hold at
+     most one of each. The merge below ([children]) and the no-fresh-signer
+     pass-through both assume this: with several children sharing a slot the
+     merged committee would have a duplicate, and with no fresh signer all
+     pre-existing aggregates would be re-emitted, yielding a block the protocol
+     rejects. Rather than silently produce such an un-forgeable block, fail with
+     a diagnosable error if the invariant is ever violated. *)
+  let* () =
+    match xmss_attestations_aggregates with
+    | [] | [_] -> return_unit
+    | _ :: _ :: _ ->
+        tzfail
+          (Baking_errors.Multiple_xmss_aggregates_on_reproposal
+             {kind = "attestations"})
+  in
+  let* () =
+    match xmss_preattestations_aggregates with
+    | [] | [_] -> return_unit
+    | _ :: _ :: _ ->
+        tzfail
+          (Baking_errors.Multiple_xmss_aggregates_on_reproposal
+             {kind = "preattestations"})
+  in
+  let* xmss_attestations_aggregate_opt =
+    aggregate_xmss_attestations
+      ~chain_id
+      ~xmss_pk_of_slot
+      ~children:xmss_attestations_aggregates
+      xmss_eligible_attestations
+  in
+  let* xmss_preattestations_aggregate_opt =
+    aggregate_xmss_preattestations
+      ~chain_id
+      ~xmss_pk_of_slot
+      ~children:xmss_preattestations_aggregates
+      xmss_eligible_preattestations
+  in
+  (* When a merged aggregate was produced, the pre-existing ones it absorbed as
+     children must not also be re-included; when none was produced, pass the
+     pre-existing aggregate(s) through unchanged. *)
+  let xmss_attestations_ops =
+    match xmss_attestations_aggregate_opt with
+    | Some op -> [op]
+    | None -> xmss_attestations_aggregates
+  in
+  let xmss_preattestations_ops =
+    match xmss_preattestations_aggregate_opt with
+    | Some op -> [op]
+    | None -> xmss_preattestations_aggregates
+  in
+  let prepend_opt opt l = match opt with Some op -> op :: l | None -> l in
+  return
+    (prepend_opt attestations_aggregate_opt
+    @@ prepend_opt preattestations_aggregate_opt
+    @@ xmss_attestations_ops @ xmss_preattestations_ops @ other_operations)
 
 (* [forge] a new [unsigned_block] in accordance with [simulation_kind] and
    [simulation_mode] *)
@@ -822,6 +1331,87 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
   let open Lwt_result_syntax in
   let hard_gas_limit_per_block =
     constants.Constants.Parametric.hard_gas_limit_per_block
+  in
+  (* Resolve the full committee XMSS consensus public keys: unlike BLS, XMSS
+     aggregation needs each signer's public key. We fetch the attesting rights
+     — which now carry the full [consensus_pk] — and index them per level by
+     the delegate's (first) [attestation_slot], which is the slot individual
+     (pre)attestations carry. Two levels are needed: attestations attest the
+     predecessor's level, while preattestations (on reproposal) attest the
+     block's own level.
+
+     The fetch is performed only when the pool, before its live-operations
+     filtering, holds individual XMSS (pre)attestations. Otherwise
+     [xmss_pk_of_slot] resolves nothing, without any RPC: in the common
+     all-BLS/ed25519 case, making block production depend on — and block on —
+     the [get_validators] RPC would be both wasteful and fragile (e.g. it
+     stalls in the forge-worker mockup, whose node only answers context RPCs).
+     A pre-existing XMSS aggregate then fails its child reconstruction and is
+     passed through unchanged. When the fetch is needed, a failure is
+     non-fatal: [xmss_pk_of_slot] then resolves nothing for the levels not
+     already cached, and [aggregate_xmss_(pre)attestations] drop the
+     (pre)attestations they cannot resolve, so the block is still produced —
+     without those (pre)attestations — rather than the forge failing
+     outright. *)
+  let pool_has_individual_xmss_consensus =
+    let is_individual_xmss_consensus_op
+        {protocol_data = Operation_data protocol_data; _} =
+      match (protocol_data.contents, protocol_data.signature) with
+      | Single (Attestation _), Some (Signature.Xmss _)
+      | Single (Preattestation _), Some (Signature.Xmss _) ->
+          true
+      | _ -> false
+    in
+    match simulation_kind with
+    | Filter prioritized_pool ->
+        List.exists
+          is_individual_xmss_consensus_op
+          (Operation_pool.Prioritized_operation_set.operations
+             prioritized_pool.consensus)
+    | Apply {ordered_pool; _} ->
+        List.exists is_individual_xmss_consensus_op ordered_pool.consensus
+  in
+  let* (xmss_pk_of_slot : Raw_level.t -> Slot.t -> Signature.public_key option)
+      =
+    if not pool_has_individual_xmss_consensus then
+      return (fun (_ : Raw_level.t) (_ : Slot.t) -> None)
+    else
+      let attested_level = pred_info.shell.level in
+      let block_level = Int32.succ attested_level in
+      let*! validators_res =
+        Node_rpc.get_validators
+          cctxt
+          ~chain:(`Hash chain_id)
+          ~levels:[attested_level; block_level]
+          ()
+      in
+      match validators_res with
+      | Error errs ->
+          let*! () =
+            Baking_events.Forge_worker.(
+              emit xmss_aggregation_disabled_fetch_failed errs)
+          in
+          return (fun (_ : Raw_level.t) (_ : Slot.t) -> None)
+      | Ok validators ->
+          let by_level =
+            List.map
+              (fun (v : Plugin.RPC.Validators.t) ->
+                let map =
+                  List.fold_left
+                    (fun acc (d : Plugin.RPC.Validators.delegate) ->
+                      SlotMap.add d.attestation_slot d.consensus_pk acc)
+                    SlotMap.empty
+                    v.delegates
+                in
+                (v.level, map))
+              validators
+          in
+          return (fun level slot ->
+              match
+                List.find_opt (fun (l, _) -> Raw_level.equal l level) by_level
+              with
+              | Some (_, map) -> SlotMap.find slot map
+              | None -> None)
   in
   let* simulation_kind =
     match simulation_kind with
@@ -835,18 +1425,22 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
            [@profiler.record_f
              {verbosity = Debug} "retain live operations only"])
         in
-        let*? consensus =
+        let* consensus =
           (aggregate_attestations_on_proposal
+             ~chain_id
+             ~xmss_pk_of_slot
              filtered_pool.consensus
-           [@profiler.record_f
+           [@profiler.record_s
              {verbosity = Debug} "aggregate attestations on proposal"])
         in
         return (Filter {filtered_pool with consensus})
     | Apply {ordered_pool; payload_hash} ->
-        let*? consensus =
+        let* consensus =
           (aggregate_consensus_operations_on_reproposal
+             ~chain_id
+             ~xmss_pk_of_slot
              ordered_pool.consensus
-           [@profiler.record_f
+           [@profiler.record_s
              {verbosity = Debug} "aggregate consensus on reproposal"])
         in
         let ordered_pool = {ordered_pool with consensus} in

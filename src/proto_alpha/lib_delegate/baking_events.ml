@@ -1560,6 +1560,29 @@ module Forge_worker = struct
       ~level:Error
       ~msg:"forge worker unavailable (queue closed or crashed)"
       ()
+
+  let xmss_aggregation_disabled_fetch_failed =
+    declare_1
+      ~section
+      ~name:"xmss_aggregation_disabled_fetch_failed"
+      ~level:Warning
+      ~msg:
+        "could not fetch validators to resolve XMSS consensus keys ({errors}); \
+         the XMSS (pre)attestations of the levels not already cached are left \
+         out of this block rather than failing block production"
+      ("errors", Error_monad.trace_encoding)
+      ~pp1:pp_print_top_error_of_trace
+
+  let xmss_invalid_signatures_dropped =
+    declare_2
+      ~section
+      ~name:"xmss_invalid_signatures_dropped"
+      ~level:Warning
+      ~msg:
+        "dropped {count} XMSS {kind} with an invalid signature from the \
+         aggregate rather than failing block production"
+      ("count", Data_encoding.int31)
+      ("kind", Data_encoding.string)
 end
 
 module Client_daemon = struct

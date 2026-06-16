@@ -727,6 +727,7 @@ let try_resolve_consensus_keys cctxt key =
                       {
                         delegate;
                         consensus_key = _;
+                        consensus_pk = _;
                         companion_key = _;
                         rounds = _;
                         attesting_power = _;
