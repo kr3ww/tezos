@@ -80,10 +80,11 @@ pub const ETHERLINK_WORLD_STATE_NAME: Name = Name::from_static("/evm/world_state
 
 pub const TEZ_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tez/world_state");
 
-/// Path for TezBlock storage. Sits under TEZ_SAFE_STORAGE_ROOT_PATH so it's
-/// included in SafeStorage transactions and snapshotted as part of the
-/// Michelson world state.
-pub const TEZ_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/tez/world_state/tez_blocks");
+/// The `/tez/world_state` keyspace [`Name`]. The Michelson world state (chain
+/// scalars and the TezBlock store under `tez_blocks/`) is accessed through the
+/// `KeySpace` API and its block-level rollback is driven by the `Snapshot`
+/// snapshotter, so it is *not* a `SafeStorage` `/tmp` root.
+pub const TEZ_WORLD_STATE_NAME: Name = Name::from_static("/tez/world_state");
 
 /// Unified SafeStorage root for all Tezos account state. Holds Michelson
 /// contract / big_map state directly (ex `/tezlink/context/`) and TezosX
@@ -704,11 +705,14 @@ impl TezosXChainConfig {
     }
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
+        // `/tez/world_state` is intentionally absent: it is accessed through the
+        // `KeySpace` API and its block-level rollback is driven by the
+        // `Snapshot` snapshotter (see `block::produce`), not by the `/tmp`
+        // `SafeStorage` working-copy scheme that these roots opt into.
         if self.is_tezos_runtime_enabled(block_number) {
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-                TEZ_SAFE_STORAGE_ROOT_PATH,
                 TEZOS_ACCOUNTS_ROOT,
             ]
         } else {

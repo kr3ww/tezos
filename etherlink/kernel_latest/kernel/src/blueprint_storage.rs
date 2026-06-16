@@ -23,7 +23,7 @@ use tezos_ethereum::block::EthBlock;
 use tezos_ethereum::eth_gen::OwnedHash;
 use tezos_ethereum::rlp_helpers::{
     self, append_timestamp, append_u256_le, decode_field, decode_field_u256_le,
-    decode_timestamp,
+    decode_timestamp, FromRlpBytes,
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_smart_rollup::types::Timestamp;
@@ -31,6 +31,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
 use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
@@ -49,8 +50,11 @@ const EVM_BLUEPRINT_GENERATION: RefPath = RefPath::assert_from(b"/generation");
 const EVM_CURRENT_BLOCK_HEADER: RefPath =
     RefPath::assert_from(b"/base/current_block_header");
 
-const TEZ_CURRENT_BLOCK_HEADER: RefPath =
-    RefPath::assert_from(b"/tez/world_state/tez_blocks/current_chain_header");
+/// Relative key of the current TezBlockHeader within the
+/// [`crate::chains::TEZ_WORLD_STATE_NAME`] keyspace. Resolves to the same
+/// durable path as the legacy `/tez/world_state/tez_blocks/current_chain_header`.
+const TEZ_CURRENT_BLOCK_HEADER_KEY: &Key =
+    &Key::from_static(b"/tez_blocks/current_chain_header");
 
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
@@ -520,21 +524,21 @@ where
     Ok(block_header.blueprint_header)
 }
 
-pub fn store_current_tez_block_header<Host>(
-    host: &mut Host,
+pub fn store_current_tez_block_header(
+    ks: &mut impl KeySpace,
     header: &TezBlockHeader,
-) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    store_rlp(header, host, &TEZ_CURRENT_BLOCK_HEADER).map_err(Error::from)
+) -> Result<(), Error> {
+    ks.set(TEZ_CURRENT_BLOCK_HEADER_KEY, header.rlp_bytes())
+        .map_err(Error::from)
 }
 
-pub fn read_current_tez_block_header<Host>(host: &Host) -> Result<TezBlockHeader, Error>
-where
-    Host: StorageV1,
-{
-    Ok(read_rlp(host, &TEZ_CURRENT_BLOCK_HEADER)?)
+pub fn read_current_tez_block_header(
+    ks: &impl KeySpace,
+) -> Result<TezBlockHeader, Error> {
+    match ks.get(TEZ_CURRENT_BLOCK_HEADER_KEY) {
+        Some(bytes) => FromRlpBytes::from_rlp_bytes(&bytes).map_err(Error::from),
+        None => Err(RuntimeError::PathNotFound.into()),
+    }
 }
 
 /// For the tick model we only accept blueprints where cumulative size of chunks

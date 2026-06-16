@@ -15,6 +15,7 @@ use crate::blueprint_storage::{
 };
 use crate::chains::{
     EvmLimits, TezosXBlockConstants, TezosXChainConfig, ETHERLINK_WORLD_STATE_NAME,
+    TEZ_WORLD_STATE_NAME,
 };
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -309,11 +310,11 @@ where
                     return Ok(BlueprintParsing::None);
                 }
             }
-            let tezos_parent_hash =
-                block_storage::read_current_hash(host, &crate::chains::TEZ_BLOCKS_PATH)
-                    .unwrap_or_else(|_| {
-                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                    });
+            let tez_ks = crate::storage::load_tez_world_state_keyspace(host)?;
+            let tezos_parent_hash = block_storage::read_tez_current_hash(&tez_ks)
+                .unwrap_or_else(|_| {
+                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                });
             let bip: BlockInProgress = bip_from_blueprint(
                 host,
                 chain_config,
@@ -529,72 +530,95 @@ where
 
     let registry = chain_config.init_registry();
 
+    // `/tez/world_state` is snapshotted only when the Michelson runtime is
+    // active (otherwise no Tezos block is produced and the root is untouched).
+    // The decision is a pure function of `next_bip_number`, so it is stable
+    // across a reboot and the resume/start arms agree.
+    let tez_ws_snapshot_enabled = chain_config.is_tezos_runtime_enabled(next_bip_number);
+
     // Decide resume-vs-start from the `Snapshot` in-progress marker rather than
     // from a `/tmp` BIP probe: `resume` re-attaches to the existing
     // `/__snapshot/frame/0` backup of an interrupted block (the live root already
     // carries its partial work), while `NothingToResume` means a fresh block.
-    let (snapshot, block_in_progress_provenance, block_in_progress) =
-        match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
-            Ok(snapshot) => {
-                log!(Debug, "Restoring BIP from storage.");
-                // The marker is written by `Snapshot::start` and cleared by
-                // commit/revert in lockstep with the BIP, so an in-progress
-                // marker always implies a live BIP.
-                let block_in_progress = read_block_in_progress(&mut safe_host)?
-                    .ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "snapshot in-progress marker present but no \
+    let (
+        evm_ws_snapshot,
+        tez_ws_snapshot,
+        block_in_progress_provenance,
+        block_in_progress,
+    ) = match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
+        Ok(evm_ws_snapshot) => {
+            log!(Debug, "Restoring BIP from storage.");
+            // The marker is written by `Snapshot::start` and cleared by
+            // commit/revert in lockstep with the BIP, so an in-progress
+            // marker always implies a live BIP. The `/tez/world_state`
+            // snapshot is taken in lockstep below, so its marker is present
+            // too whenever the Michelson runtime is active.
+            let tez_ws_snapshot = tez_ws_snapshot_enabled
+                .then(|| Snapshot::resume(&mut safe_host, &TEZ_WORLD_STATE_NAME))
+                .transpose()?;
+            let block_in_progress =
+                read_block_in_progress(&mut safe_host)?.ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "snapshot in-progress marker present but no \
                              block-in-progress found in storage"
-                        )
-                    })?;
-                (
-                    snapshot,
-                    BlockInProgressProvenance::Storage,
-                    block_in_progress,
-                )
-            }
-            Err(SnapshotError::NothingToResume) => {
-                // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
-                // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host)?;
+                    )
+                })?;
+            (
+                evm_ws_snapshot,
+                tez_ws_snapshot,
+                BlockInProgressProvenance::Storage,
+                block_in_progress,
+            )
+        }
+        Err(SnapshotError::NothingToResume) => {
+            // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
+            // because the sequencer pool address is located outside of `/evm/world_state`.
+            upgrade::possible_sequencer_upgrade(safe_host.host)?;
 
-                log!(Debug, "Creating BIP from Blueprint.");
-                // Execute at most one of the stored blueprints
-                let block_in_progress = match build_next_bip_from_blueprints(
-                    safe_host.host,
-                    chain_config,
-                    next_bip_number,
-                    timestamp,
-                    &chain_header,
-                    config,
-                    &kernel_upgrade,
-                )? {
-                    BlueprintParsing::Next(bip) => {
-                        log!(Debug, "Creating BIP from Blueprint: Success.");
-                        bip
-                    }
-                    BlueprintParsing::None => {
-                        log!(Debug, "Creating BIP from Blueprint: Failure.");
-                        return Ok(ComputationResult::Finished);
-                    }
-                };
+            log!(Debug, "Creating BIP from Blueprint.");
+            // Execute at most one of the stored blueprints
+            let block_in_progress = match build_next_bip_from_blueprints(
+                safe_host.host,
+                chain_config,
+                next_bip_number,
+                timestamp,
+                &chain_header,
+                config,
+                &kernel_upgrade,
+            )? {
+                BlueprintParsing::Next(bip) => {
+                    log!(Debug, "Creating BIP from Blueprint: Success.");
+                    bip
+                }
+                BlueprintParsing::None => {
+                    log!(Debug, "Creating BIP from Blueprint: Failure.");
+                    return Ok(ComputationResult::Finished);
+                }
+            };
 
-                // We are going to execute a new block. Snapshot the live
-                // `/evm/world_state` (taken *after* the pre-block writes above,
-                // so a revert restores to exactly this point, matching the old
-                // `SafeStorage::start` boundary) and copy the remaining roots
-                // into `/tmp`.
-                let snapshot =
-                    Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
-                safe_host.start()?;
-                (
-                    snapshot,
-                    BlockInProgressProvenance::Blueprint,
-                    *block_in_progress,
-                )
-            }
-            Err(e) => return Err(e.into()),
-        };
+            // We are going to execute a new block. Snapshot the live
+            // `/evm/world_state` (taken *after* the pre-block writes above,
+            // so a revert restores to exactly this point, matching the old
+            // `SafeStorage::start` boundary) and copy the remaining roots
+            // into `/tmp`.
+            let evm_ws_snapshot =
+                Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
+            // `/tez/world_state` left the `/tmp` `SafeStorage` roots; back it
+            // up with the same `Snapshot` mechanism, next to the `/evm` one,
+            // so a revert restores both to exactly this pre-block point.
+            let tez_ws_snapshot = tez_ws_snapshot_enabled
+                .then(|| Snapshot::start(&mut safe_host, &TEZ_WORLD_STATE_NAME))
+                .transpose()?;
+            safe_host.start()?;
+            (
+                evm_ws_snapshot,
+                tez_ws_snapshot,
+                BlockInProgressProvenance::Blueprint,
+                *block_in_progress,
+            )
+        }
+        Err(e) => return Err(e.into()),
+    };
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
@@ -630,7 +654,13 @@ where
             // block's writes, so this just discards the backup and clears the
             // in-progress marker (kept adjacent to `promote_block`'s BIP
             // deletion so "marker present" still implies "BIP present").
-            snapshot.commit();
+            evm_ws_snapshot.commit();
+            // Commit the `/tez/world_state` snapshot in lockstep, before the
+            // post-commit sunrise write below lands on the (now untransacted)
+            // live root.
+            if let Some(tez_ws_snapshot) = tez_ws_snapshot {
+                tez_ws_snapshot.commit();
+            }
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
@@ -666,16 +696,21 @@ where
         }
         Ok(BlockComputationResult::RebootNeeded) => {
             // The computation will resume at next reboot, we leave the storage
-            // untouched: dropping `snapshot` keeps the `/__snapshot/frame/0`
-            // backup and the in-progress marker in place for the resume above.
-            drop(snapshot);
+            // untouched: dropping the snapshots keeps their `/__snapshot/frame/0`
+            // backups and in-progress markers in place for the resume above.
+            drop(evm_ws_snapshot);
+            drop(tez_ws_snapshot);
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
             // Restore the live `/evm/world_state` from its `/__snapshot/frame/0`
             // backup (and clear the marker) next to the `SafeStorage` `/tmp`
             // revert done by `revert_block` for the remaining roots.
-            snapshot.revert(&mut safe_host)?;
+            evm_ws_snapshot.revert(&mut safe_host)?;
+            // Restore `/tez/world_state` from its own snapshot in lockstep.
+            tez_ws_snapshot
+                .map(|snapshot| snapshot.revert(&mut safe_host))
+                .transpose()?;
             revert_block(
                 &mut safe_host,
                 &block_in_progress_provenance,
@@ -709,7 +744,7 @@ mod tests {
     use crate::chains::{
         ExperimentalFeatures, TezlinkBlockConstants, TezosXBlockConstants,
         TezosXChainConfig, TezosXTransaction, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-        TEZOS_ACCOUNTS_ROOT, TEZ_BLOCKS_PATH, TEZ_SAFE_STORAGE_ROOT_PATH,
+        TEZOS_ACCOUNTS_ROOT, TEZ_SAFE_STORAGE_ROOT_PATH,
     };
     use crate::configuration::fetch_evm_chain_id;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
@@ -746,7 +781,6 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::{concat, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
     use tezos_tezlink::protocol::{Protocol, TARGET_TEZOS_PROTOCOL};
@@ -1265,14 +1299,14 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        // Verify that a TezBlock was stored (at TEZ_BLOCKS_PATH which is under /tez/world_state)
-        let tez_block_number =
-            block_storage::read_current_number(&host, &TEZ_BLOCKS_PATH)
-                .expect("TezBlock number should be readable");
+        // Verify that a TezBlock was stored in the `/tez/world_state` keyspace.
+        let tez_ks = crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+        let tez_block_number = block_storage::read_tez_current_number(&tez_ks)
+            .expect("TezBlock number should be readable");
         // Block number is 0 for the first block (same as EVM block numbering)
         assert_eq!(U256::from(0), tez_block_number);
 
-        let tez_block_hash = block_storage::read_current_hash(&host, &TEZ_BLOCKS_PATH)
+        let tez_block_hash = block_storage::read_tez_current_hash(&tez_ks)
             .expect("TezBlock hash should be readable");
         // The hash should not be zero (it's computed from the block content)
         assert_ne!(H256::zero(), tez_block_hash);
@@ -1323,9 +1357,14 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        // Record block 0 hash
-        let block_0_hash = block_storage::read_current_hash(&host, &TEZ_BLOCKS_PATH)
-            .expect("TezBlock 0 hash should be readable");
+        // Record block 0 hash. The keyspace handle is dropped at the end of the
+        // block so the next `produce` can load `/tez/world_state` itself.
+        let block_0_hash = {
+            let tez_ks =
+                crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+            block_storage::read_tez_current_hash(&tez_ks)
+                .expect("TezBlock 0 hash should be readable")
+        };
         assert_ne!(H256::zero(), block_0_hash);
 
         // Block 1: transfer operation
@@ -1359,19 +1398,15 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        // Block 1 hash should be different from block 0
-        let block_1_hash = block_storage::read_current_hash(&host, &TEZ_BLOCKS_PATH)
+        // Block 1 hash should be different from block 0. One keyspace handle
+        // serves both the hash read and the block read below.
+        let tez_ks = crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+        let block_1_hash = block_storage::read_tez_current_hash(&tez_ks)
             .expect("TezBlock 1 hash should be readable");
         assert_ne!(block_0_hash, block_1_hash);
 
         // Read block 1 from storage and check its previous_hash equals block 0's hash
-        let block_path = concat(
-            &TEZ_BLOCKS_PATH,
-            &RefPath::assert_from(b"/blocks/current/block"),
-        )
-        .expect("Block path should be valid");
-        let block_bytes = host
-            .store_read_all(&block_path)
+        let block_bytes = block_storage::read_tez_current_block(&tez_ks)
             .expect("Should read block bytes");
         let rlp = rlp::Rlp::new(&block_bytes);
         // TezBlock RLP layout: [version, hash, number, previous_hash, timestamp, operations]
@@ -2399,10 +2434,10 @@ mod tests {
         let mut block_constants = first_block(&mut host);
         // Match production safe_roots so SafeStorage::start/revert in
         // `validate_and_apply_operation` operates on initialised paths.
-        block_constants.michelson_runtime_block_constants.safe_roots = vec![
-            TEZ_SAFE_STORAGE_ROOT_PATH.into(),
-            TEZOS_ACCOUNTS_ROOT.into(),
-        ];
+        // `/tez/world_state` is no longer a SafeStorage root (it moved to the
+        // `KeySpace`/`Snapshot` scheme), so it is absent here too.
+        block_constants.michelson_runtime_block_constants.safe_roots =
+            vec![TEZOS_ACCOUNTS_ROOT.into()];
 
         // Allocate bootstrap1 in TezosX storage with enough balance to
         // cover fees for both ops.
@@ -3151,7 +3186,11 @@ mod tests {
             hash: H256(*TezBlock::genesis_block_hash()),
             next_protocol: previous_protocol,
         };
-        store_current_tez_block_header(&mut host, &header).unwrap();
+        {
+            let mut tez_ks =
+                crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+            store_current_tez_block_header(&mut tez_ks, &header).unwrap();
+        }
 
         // First block: protocol = previous (from stored header),
         // next_protocol = current (TARGET_TEZOS_PROTOCOL)
@@ -3164,7 +3203,11 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(&mut host).unwrap();
+        let block = {
+            let tez_ks =
+                crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+            read_tez_current_block(&tez_ks).unwrap()
+        };
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, previous_protocol);
         assert_eq!(next_protocol, current_protocol);
@@ -3179,7 +3222,11 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
 
-        let block = read_tez_current_block(&mut host).unwrap();
+        let block = {
+            let tez_ks =
+                crate::storage::load_tez_world_state_keyspace(&mut host).unwrap();
+            read_tez_current_block(&tez_ks).unwrap()
+        };
         let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
         assert_eq!(protocol, current_protocol);
         assert_eq!(next_protocol, current_protocol);

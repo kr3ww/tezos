@@ -13,6 +13,7 @@ use tezos_evm_logging::{log, Level::Info};
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_host::path::{concat, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{read_u256_le, write_h256_be, write_u256_le};
 
 use crate::{chains::ETHERLINK_SAFE_STORAGE_ROOT_PATH, l2block::L2Block};
@@ -183,12 +184,87 @@ pub fn read_current_hash(
     Ok(H256::from_slice(bytes))
 }
 
+// === `/tez/world_state` TezBlock storage via the `KeySpace` API ===
+//
+// The Michelson world state is addressed through the
+// [`crate::chains::TEZ_WORLD_STATE_NAME`] keyspace. Each `Key` below
+// reproduces, byte-for-byte, the durable path the generic `StorageV1` helpers
+// above would compose under `/tez/world_state/tez_blocks`: the keyspace
+// resolves `name + key` by plain path concatenation, e.g. `/tez/world_state`
+// + `/tez_blocks/blocks/current/hash`.
+
+const TEZ_CURRENT_NUMBER_KEY: &Key =
+    &Key::from_static(b"/tez_blocks/blocks/current/number");
+const TEZ_CURRENT_HASH_KEY: &Key = &Key::from_static(b"/tez_blocks/blocks/current/hash");
+const TEZ_CURRENT_BLOCK_KEY: &Key =
+    &Key::from_static(b"/tez_blocks/blocks/current/block");
+
+fn tez_block_index_key(block_number: u64) -> Result<Key, crate::Error> {
+    Key::from_bytes(format!("/tez_blocks/blocks/indexes/{block_number}").as_bytes())
+        .map_err(|_| crate::Error::InvalidConversion)
+}
+
+/// Store `block` as the current TezBlock in the `/tez/world_state` keyspace
+/// `ks`. Byte-compatible with [`store_current`] applied to the legacy
+/// `/tez/world_state/tez_blocks` root.
+pub fn store_tez_current_block(
+    ks: &mut impl KeySpace,
+    block: &L2Block,
+) -> Result<(), crate::Error> {
+    let mut number_le = [0u8; 32];
+    block.number().to_little_endian(&mut number_le);
+    ks.set(TEZ_CURRENT_NUMBER_KEY, number_le)?;
+    ks.set(TEZ_CURRENT_HASH_KEY, block.hash().as_bytes())?;
+    update_tez_block_indexes(ks, block)?;
+    ks.set(TEZ_CURRENT_BLOCK_KEY, block.to_bytes())?;
+    log!(
+        Info,
+        "Storing block {} at {} containing {} transaction(s) for {} gas used.",
+        block.number(),
+        block.timestamp(),
+        block.number_of_transactions(),
+        U256::to_string(&block.gas_used())
+    );
+    Ok(())
+}
+
+fn update_tez_block_indexes(
+    ks: &mut impl KeySpace,
+    block: &L2Block,
+) -> Result<(), crate::Error> {
+    let block_number = block.number().as_u64();
+    if let Some(old_block_number) = block_number.checked_sub(BLOCKS_STORED) {
+        // `delete` is a no-op on an absent key, matching the legacy
+        // `PathNotFound`-tolerant `store_delete`.
+        ks.delete(&tez_block_index_key(old_block_number)?);
+    }
+    ks.set(&tez_block_index_key(block_number)?, block.hash().as_bytes())?;
+    Ok(())
+}
+
+/// Read the current TezBlock hash from the `/tez/world_state` keyspace `ks`.
+/// Byte-compatible with [`read_current_hash`] applied to the legacy
+/// `/tez/world_state/tez_blocks` root.
+pub fn read_tez_current_hash(ks: &impl KeySpace) -> Result<H256, crate::Error> {
+    match ks.get(TEZ_CURRENT_HASH_KEY) {
+        Some(bytes) if bytes.len() == 32 => Ok(H256::from_slice(&bytes)),
+        Some(_) => Err(crate::Error::InvalidConversion),
+        None => Err(RuntimeError::PathNotFound.into()),
+    }
+}
+
 #[cfg(test)]
-pub fn read_tez_current_block(host: &mut impl StorageV1) -> anyhow::Result<Vec<u8>> {
-    use crate::chains::TEZ_BLOCKS_PATH;
-    let block_path = path::current_block(&TEZ_BLOCKS_PATH)?;
-    let bytes = host.store_read_all(&block_path)?;
-    Ok(bytes)
+pub fn read_tez_current_number(ks: &impl KeySpace) -> Result<U256, crate::Error> {
+    match ks.get(TEZ_CURRENT_NUMBER_KEY) {
+        Some(bytes) => Ok(U256::from_little_endian(&bytes)),
+        None => Err(RuntimeError::PathNotFound.into()),
+    }
+}
+
+#[cfg(test)]
+pub fn read_tez_current_block(ks: &impl KeySpace) -> anyhow::Result<Vec<u8>> {
+    ks.get(TEZ_CURRENT_BLOCK_KEY)
+        .ok_or_else(|| anyhow::anyhow!("current TezBlock not found"))
 }
 
 #[cfg(test)]

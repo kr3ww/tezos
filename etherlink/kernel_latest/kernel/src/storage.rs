@@ -219,6 +219,14 @@ pub fn load_evm_world_state_keyspace<L: KeySpaceLoader>(
     loader.load_or_create(evm_world_state_name())
 }
 
+/// Load the `/tez/world_state` keyspace transiently. Same transient-handle
+/// precondition as [`load_evm_world_state_keyspace`].
+pub fn load_tez_world_state_keyspace<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, KeySpaceLoaderError> {
+    loader.load_or_create(crate::chains::TEZ_WORLD_STATE_NAME)
+}
+
 /// Read a little-endian [`U256`] at `key`, mapping a missing key to
 /// `PathNotFound` to match the legacy `read_u256_le` behaviour.
 fn ks_read_u256_le(ks: &impl KeySpace, key: &Key) -> Result<U256, Error> {

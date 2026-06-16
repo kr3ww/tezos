@@ -15,7 +15,6 @@ use crate::blueprint_storage::{
 };
 use crate::chains::{
     TezosXBlockConstants, TezosXTransaction, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-    TEZ_BLOCKS_PATH,
 };
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
@@ -541,7 +540,11 @@ impl BlockInProgress {
         );
 
         if enable_tezos_runtime {
-            let protocol = match read_current_tez_block_header(host) {
+            // Load the `/tez/world_state` keyspace once and thread the handle
+            // through the header read and the block/header writes below, rather
+            // than re-loading it for each access.
+            let mut tez_ks = crate::storage::load_tez_world_state_keyspace(host)?;
+            let protocol = match read_current_tez_block_header(&tez_ks) {
                 Ok(previous_header) => previous_header.next_protocol,
                 Err(_) => TARGET_TEZOS_PROTOCOL,
             };
@@ -569,9 +572,9 @@ impl BlockInProgress {
                 next_protocol: tez_block.next_protocol,
             };
             let tez_block = L2Block::Tezlink(tez_block);
-            block_storage::store_current(host, &TEZ_BLOCKS_PATH, &tez_block)
+            block_storage::store_tez_current_block(&mut tez_ks, &tez_block)
                 .context("Failed to store the Tezos block")?;
-            store_current_tez_block_header(host, &new_header)
+            store_current_tez_block_header(&mut tez_ks, &new_header)
                 .context("Failed to store the current TezBlockHeader")?;
         }
 

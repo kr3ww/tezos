@@ -261,6 +261,16 @@ where
             None => {
                 safe_host.start()?;
 
+                // `/tez/world_state` is read live through the `KeySpace` API
+                // (it is no longer a `/tmp` `SafeStorage` root), so a missing
+                // current hash falls back to the Tezos genesis block hash.
+                let tez_ks =
+                    crate::storage::load_tez_world_state_keyspace(&mut safe_host)?;
+                let tezos_parent_hash =
+                    crate::block_storage::read_tez_current_hash(&tez_ks).unwrap_or_else(
+                        |_| H256(*tezos_tezlink::block::TezBlock::genesis_block_hash()),
+                    );
+
                 BlockInProgress {
                     number: input_data.block_number,
                     tx_queue: VecDeque::new(),
@@ -281,13 +291,7 @@ where
                     cumulative_tx_objects: Vec::new(),
                     cumulative_tezos_operation_receipts: OperationsWithReceipts::default(
                     ),
-                    tezos_parent_hash: crate::block_storage::read_current_hash(
-                        &safe_host,
-                        &crate::chains::TEZ_BLOCKS_PATH,
-                    )
-                    .unwrap_or_else(|_| {
-                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                    }),
+                    tezos_parent_hash,
                 }
             }
         };
