@@ -1203,6 +1203,8 @@ let balance_updates_of_single_content : type a.
   | Attestation_result {balance_updates; _}
   | Preattestations_aggregate_result {balance_updates; _}
   | Attestations_aggregate_result {balance_updates; _}
+  | Xmss_preattestations_aggregate_result {balance_updates; _}
+  | Xmss_attestations_aggregate_result {balance_updates; _}
   | Seed_nonce_revelation_result balance_updates
   | Vdf_revelation_result balance_updates
   | Dal_entrapment_evidence_result {balance_updates; _}

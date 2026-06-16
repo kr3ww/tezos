@@ -6902,6 +6902,9 @@ end = struct
           ("test_companion_key", N.(number >= 023));
           ("test_scenario_attestation", N.(number >= 023));
           ("test_all_bakers_attest", N.(number >= 024));
+          (* XMSS aggregation only exists in alpha (not in the PsUshuai dev
+             snapshot, which shares [Dev] numbering with alpha). *)
+          ("test_xmss_aggregate", String.equal name_dash "alpha");
         ]
         |> conditional_list
       in
