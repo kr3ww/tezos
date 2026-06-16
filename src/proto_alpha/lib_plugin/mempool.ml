@@ -566,6 +566,11 @@ let pre_filter info config
       (* Aggregate are built at baking time and shouldn't be broadcasted between
          mempools. *)
       `Refused [Environment.wrap_tzerror Wrong_operation]
+  | Single (Xmss_preattestations_aggregate _)
+  | Single (Xmss_attestations_aggregate _) ->
+      (* Aggregate are built at baking time and shouldn't be broadcasted between
+         mempools. *)
+      `Refused [Environment.wrap_tzerror Wrong_operation]
   | Single (Seed_nonce_revelation _)
   | Single (Double_consensus_operation_evidence _)
   | Single (Double_baking_evidence _)
@@ -650,7 +655,9 @@ let do_not_replace op =
          possible for someone else to block a delegate's attestations
          by injecting one on their behalf.) *)
       true
-  | Single (Preattestations_aggregate _ | Attestations_aggregate _) ->
+  | Single
+      ( Preattestations_aggregate _ | Attestations_aggregate _
+      | Xmss_preattestations_aggregate _ | Xmss_attestations_aggregate _ ) ->
       (* These operations are refused in mempool mode anyway. *)
       false
   | Single
@@ -743,7 +750,8 @@ let find_manager {shell = _; protocol_data = Operation_data {contents; _}} =
   | Cons (Manager_operation {source; _}, _) -> Some source
   | Single
       ( Preattestation _ | Attestation _ | Preattestations_aggregate _
-      | Attestations_aggregate _ | Proposals _ | Ballot _
+      | Attestations_aggregate _ | Xmss_preattestations_aggregate _
+      | Xmss_attestations_aggregate _ | Proposals _ | Ballot _
       | Seed_nonce_revelation _ | Vdf_revelation _ | Double_baking_evidence _
       | Double_consensus_operation_evidence _ | Dal_entrapment_evidence _
       | Activate_account _ | Drain_delegate _ | Failing_noop _ ) ->
@@ -901,6 +909,20 @@ let sources_from_operation ctxt
         in
         return sources
     | Single (Attestations_aggregate {consensus_content; committee}) ->
+        let* sources =
+          sources_from_aggregate
+            ctxt
+            consensus_content
+            (Operation.committee_slots committee)
+        in
+        return sources
+    | Single (Xmss_preattestations_aggregate {consensus_content; committee; _})
+      ->
+        let* sources =
+          sources_from_aggregate ctxt consensus_content committee
+        in
+        return sources
+    | Single (Xmss_attestations_aggregate {consensus_content; committee; _}) ->
         let* sources =
           sources_from_aggregate
             ctxt
