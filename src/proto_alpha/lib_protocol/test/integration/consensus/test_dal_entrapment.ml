@@ -25,6 +25,12 @@ type injection_time = Now | Last_valid | First_invalid
 module IntMap = Map.Make (Int)
 module PkhMap = Map.Make (Signature.Public_key_hash)
 
+(* Boxes a consensus operation whose kind is statically unknown — here either a
+   single [Attestation] or an [Xmss_attestations_aggregate] — so the accusation
+   can be built against either with the same code. *)
+type packed_consensus_op =
+  | Packed_consensus_op : _ Kind.consensus operation -> packed_consensus_op
+
 let get_traps_and_non_traps ~traps_fraction shard_assignment shards_with_proofs
     =
   List.of_seq shards_with_proofs
@@ -86,7 +92,7 @@ let indexes_to_delegates =
 let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
     ?(publish_slot = true) ?(with_dal_content = true) ?(attest_slot = true)
     ?(inclusion_time = Now) ?(not_trap = false) ?(wrong_owner = false)
-    ?(traps_fraction = Q.(1 // 2)) () =
+    ?(xmss_aggregate = false) ?(traps_fraction = Q.(1 // 2)) () =
   let open Lwt_result_syntax in
   let c = Default_parameters.constants_test in
   let dal = {c.dal with incentives_enable = true; traps_fraction} in
@@ -126,8 +132,47 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
         commitment_and_proofs_cache := Some result ;
         result
   in
-  let* genesis, (contract, _contract2) =
-    Context.init_with_constants2 constants
+  let* genesis, contract =
+    if xmss_aggregate then
+      (* The accused attester must own an XMSS consensus key for its attestation
+         to be aggregatable. Give every bootstrap delegate an XMSS consensus key
+         (kept distinct from its ed25519 manager key, since XMSS keys cannot be
+         manager keys) while reusing the same DAL/committee constants as the
+         non-aggregate path: [Block.genesis] applies these three overrides on
+         top of [constants_test], yielding the same [constants] record built
+         above. *)
+      let*? manager_accounts = Account.generate_accounts 2 in
+      let*? xmss_accounts =
+        List.init ~when_negative_length:[] 2 (fun _ ->
+            Account.new_account ~algo:Signature.Xmss ())
+      in
+      let bootstrap_consensus_keys =
+        List.map (fun (a : Account.t) -> Some a.pk) xmss_accounts
+      in
+      let bootstrap_accounts =
+        Account.make_bootstrap_accounts
+          ~bootstrap_consensus_keys
+          manager_accounts
+      in
+      let* genesis =
+        Block.genesis
+          ~consensus_committee_size:cryptobox_parameters.number_of_shards
+          ~consensus_threshold_size:0
+          ~dal
+          bootstrap_accounts
+      in
+      let contract =
+        match manager_accounts with
+        | (a : Account.t) :: _ ->
+            Contract.Implicit (Implicit_account_repr.Forbidden.of_pkh a.pkh)
+        | [] -> assert false
+      in
+      return (genesis, contract)
+    else
+      let* genesis, (contract, _contract2) =
+        Context.init_with_constants2 constants
+      in
+      return (genesis, contract)
   in
   let* blk =
     let blocks_to_bake =
@@ -219,7 +264,22 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
       (B blk)
   in
   let attesting_slot = Op.attesting_slot_of_attester attester in
-  let* attestation = Op.raw_attestation blk ~attesting_slot ?dal_content in
+  (* In the [xmss_aggregate] case the attestation is wrapped in a one-member
+     [Xmss_attestations_aggregate]: the accusation then exercises the protocol
+     path that recovers the accused slot's [dal_content] from an aggregate's
+     committee rather than from an individual attestation. *)
+  let* attestation =
+    if xmss_aggregate then
+      let* agg =
+        Op.raw_xmss_attestations_aggregate
+          ~committee_with_dal:[(attesting_slot, dal_content)]
+          blk
+      in
+      return (Packed_consensus_op agg)
+    else
+      let* att = Op.raw_attestation blk ~attesting_slot ?dal_content in
+      return (Packed_consensus_op att)
+  in
   let consensus_slot = attesting_slot.slot in
   let attestation_level = blk.header.shell.level in
 
@@ -264,9 +324,10 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
         if not_trap then Stdlib.List.hd not_traps else Stdlib.List.hd traps
   in
   let accusation =
+    let (Packed_consensus_op op) = attestation in
     Op.dal_entrapment
       (B blk)
-      attestation
+      op
       ~consensus_slot
       dal_slot_index
       ~lag_index:(number_of_lags - 1)
@@ -422,6 +483,10 @@ let test_invalid_accusation_wrong_shard_owner =
 let tests =
   [
     Tztest.tztest "test valid accusation" `Quick test_accusation_injection;
+    Tztest.tztest
+      "test valid accusation (XMSS attestations aggregate)"
+      `Slow
+      (test_accusation_injection ~xmss_aggregate:true);
     Tztest.tztest
       "test invalid accusation (no_dal_content)"
       `Quick
