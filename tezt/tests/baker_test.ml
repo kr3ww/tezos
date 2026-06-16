@@ -477,6 +477,25 @@ let fetch_consensus_operations ?block client =
   in
   return JSON.(as_list json)
 
+(* Fails unless the given [block] (default: head) contains at least one
+   operation of the given consensus [kind] (e.g.
+   "xmss_attestations_aggregate"). *)
+let check_consensus_operation_kind_present ?block ~kind client =
+  let* operations = fetch_consensus_operations ?block client in
+  let kinds =
+    List.map
+      JSON.(
+        fun op ->
+          op |-> "contents" |> as_list |> List.hd |-> "kind" |> as_string)
+      operations
+  in
+  if List.mem kind kinds then unit
+  else
+    Test.fail
+      "Expected a %S operation in the block; found kinds: [%s]"
+      kind
+      (String.concat "; " kinds)
+
 type kind = Attestation | Preattestation
 
 let pp_kind fmt = function
@@ -794,6 +813,78 @@ let simple_attestations_aggregation_remote_node ~abaab =
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
   simple_attestation_aggregation ~abaab ~remote_mode:true protocol
+
+(* End-to-end test that the baker assembles eligible XMSS (tz6) attestations
+   into an [Xmss_attestations_aggregate] in produced blocks. Exercises the
+   real baker forging path (block_forge) and the committee-pk RPC fetch.
+   Alpha-only (XMSS aggregation does not exist in earlier protocols). *)
+let xmss_attestation_aggregation protocol =
+  log_step 1 "Initialize a node and a client with protocol" ;
+  let consensus_rights_delay = 1 in
+  (* XMSS signing grinds and is slow, so attestations can arrive late. Use a
+     longer block time to give the signer time to produce them before the next
+     block is forged, so the aggregate reliably lands in the head block. *)
+  let block_time = 6 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (* Diminish some constants to activate consensus keys faster *)
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ()
+      ~timestamp:Now
+  in
+  log_step 2 "Wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+  log_step 3 "Generate fresh XMSS consensus keys for bootstrap1 to bootstrap3" ;
+  let* x1 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap1 client in
+  let* x2 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap2 client in
+  let* x3 = Client.update_fresh_consensus_key ~algo:"xmss" bootstrap3 client in
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.append [x1; x2; x3]
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+  in
+  log_step 4 "Bake until level 10 to activate the XMSS consensus keys" ;
+  let* () = Client.bake_for_and_wait ~count:9 ~keys:delegates client in
+  log_step 5 "Check that an XMSS attestations aggregate was produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  log_step 6 "Start a baker and wait until level 14" ;
+  let* _baker = Agnostic_baker.init ~delegates node client in
+  let* _ = Node.wait_for_level node 14 in
+  log_step 7 "Check that an XMSS attestations aggregate was produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  unit
+
+let xmss_attestation_aggregation_test =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS attestations aggregation"
+    ~tags:[team; "baker"; "attestation"; "aggregation"; "xmss"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol -> xmss_attestation_aggregation protocol
 
 let prequorum_check_levels ~abaab =
   Protocol.register_test
@@ -2266,6 +2357,7 @@ let register ~protocols =
   test_abaab_with_small_baker protocols ;
   register_with_abaab ~abaab:false ~protocols ;
   register_with_abaab ~abaab:true ~protocols ;
+  xmss_attestation_aggregation_test protocols ;
   baker_shutdown_on_node_shutdown protocols ;
   multi_node_inconsistent_chain_id protocols ;
   multi_node_staggered_crash protocols ;
