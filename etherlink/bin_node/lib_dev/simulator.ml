@@ -502,6 +502,69 @@ module TezosX = struct
             "Simulation produced a list of operations whose length is not 1"
     in
     return simulation_receipt
+
+  let run_script_view ctxt ~contract ~view
+      (input : Imported_context.Script.expr) block =
+    let open Lwt_result_syntax in
+    (* The kernel runs the view through the cross-runtime view gateway.
+       Input is RLP-encoded as a list of five byte strings
+       [kt1, view_name, input_micheline, gas_milligas, source]; the gas
+       limit "0" means the per-operation maximum and an empty source means
+       the null implicit account. The result is RLP [status, body] where
+       [body] is the Micheline result on a 200 status. *)
+    let kt1 = Imported_context.Contract.(to_b58check (Originated contract)) in
+    let*? input_bytes =
+      Data_encoding.Binary.to_bytes Imported_context.Script.expr_encoding input
+      |> Result.map_error_e @@ fun e ->
+         Result_syntax.tzfail (Operation_serialization_error e)
+    in
+    let encoded_input =
+      Rlp.encode
+        (Rlp.List
+           [
+             Rlp.Value (Bytes.of_string kt1);
+             Rlp.Value (Bytes.of_string view);
+             Rlp.Value input_bytes;
+             Rlp.Value (Bytes.of_string "0");
+             Rlp.Value Bytes.empty;
+           ])
+    in
+    let* state = Evm_ro_context.get_state ctxt ~block () in
+    let* result =
+      Evm_ro_context.execute_entrypoint
+        ctxt
+        state
+        ~input_path:Durable_storage_path.Tezosx_run_view.input
+        ~input:encoded_input
+        ~output_path:Durable_storage_path.Tezosx_run_view.result
+        ~entrypoint:"tezosx_run_view"
+    in
+    let*? status, body =
+      let open Result_syntax in
+      let* item = Rlp.decode result in
+      match item with
+      | Rlp.List [Rlp.Value status; Rlp.Value body] ->
+          let* status = Rlp.decode_int status in
+          return (status, body)
+      | _ ->
+          tzfail
+            (Rlp.Rlp_decoding_error "run_script_view: expected [status; body]")
+    in
+    if status = 200 then
+      match
+        Data_encoding.Binary.of_bytes Imported_context.Script.expr_encoding body
+      with
+      | Ok expr -> return expr
+      | Error e ->
+          failwith
+            "run_script_view: failed to decode result: %a"
+            Data_encoding.Binary.pp_read_error
+            e
+    else
+      failwith
+        "run_script_view failed (status %d): %s"
+        status
+        (Bytes.to_string body)
 end
 
 module Http_trace = struct

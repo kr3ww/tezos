@@ -176,6 +176,13 @@ module Tezosx_entrypoints : sig
   val result : path
 end
 
+(** Kernel communication channel for Tezos X Michelson [run_script_view] *)
+module Tezosx_run_view : sig
+  val input : path
+
+  val result : path
+end
+
 val delayed_input : storage_version:int -> path
 
 (** Kernel communication canal for block assembling (instant confirmations) *)

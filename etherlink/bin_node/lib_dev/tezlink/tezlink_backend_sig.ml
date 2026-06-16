@@ -136,4 +136,14 @@ module type S = sig
     Tezos_types.Contract.t ->
     normalize_types:bool ->
     entrypoints_info option tzresult Lwt.t
+
+  (** [run_script_view ~contract ~view ~input block] simulates a call to the
+      Michelson on-chain [view] of originated [contract] with [input], at
+      [block], and returns its Micheline result. *)
+  val run_script_view :
+    contract:Tezlink_imports.Imported_protocol.Contract_hash.t ->
+    view:string ->
+    input:Tezlink_imports.Imported_context.Script.expr ->
+    block_param ->
+    Tezlink_imports.Imported_context.Script.expr tzresult Lwt.t
 end

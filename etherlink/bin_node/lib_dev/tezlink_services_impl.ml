@@ -316,4 +316,9 @@ let make (ctxt : Evm_ro_context.t) =
       match code with
       | None -> return_none
       | Some code -> Tezlink_mock.list_entrypoints code normalize_types
+
+    let run_script_view ~contract:_ ~view:_ ~input:_ _block =
+      (* Only supported by the Tezos X Michelson runtime backend, which
+         runs views through the kernel's view gateway. *)
+      failwith "run_script_view is not supported by this runtime"
   end : Tezlink_backend_sig.S)
