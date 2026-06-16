@@ -106,6 +106,52 @@ let tezlink_to_tezos_chain_id ~l2_chain_id _chain =
   l2_chain_id |> Z.to_int32_unsigned |> Bytes.set_int32_be bytes 0 ;
   Chain_id.of_bytes bytes
 
+(* [find_view_output_ty code view] returns the Micheline output type of the
+   on-chain [view] declared in a contract's [code], by walking the toplevel
+   [view "name" <input> <output> { ... }] nodes. *)
+let find_view_output_ty (code : Tezlink_imports.Imported_context.Script.expr)
+    view =
+  let open Tezos_micheline.Micheline in
+  let open Tezlink_imports.Imported_protocol.Michelson_v1_primitives in
+  match root code with
+  | Seq (_, toplevel) ->
+      List.find_map
+        (function
+          | Prim (_, K_view, [String (_, name); _input_ty; output_ty; _code], _)
+            when name = view ->
+              Some output_ty
+          | _ -> None)
+        toplevel
+  | _ -> None
+
+(* Re-render [data] — Micheline produced by the kernel in optimized (legacy)
+   form — in [unparsing_mode], interpreting it at type [output_ty_node].
+   Mirrors the [get_storage_normalized] RPC: parse the type, then run the
+   plugin's type-directed normalizer on a dummy context. *)
+let normalize_in_mode ~unparsing_mode ~output_ty_node data =
+  let open Lwt_result_syntax in
+  let* ctxt = Tezlink_mock.init_dummy_context () in
+  let open Tezlink_imports.Imported_protocol_test_helpers.Lwt_result_wrap_syntax in
+  let*?@ Tezlink_imports.Imported_protocol.Script_typed_ir.Ex_ty ty, ctxt =
+    Tezlink_imports.Imported_protocol.Script_ir_translator.parse_ty
+      ctxt
+      ~legacy:true
+      ~allow_lazy_storage:true
+      ~allow_operation:true
+      ~allow_contract:true
+      ~allow_ticket:true
+      output_ty_node
+  in
+  let normalized =
+    Tezlink_imports.Imported_protocol_plugin.RPC.Scripts.Normalize_data
+    .normalize_data
+      ~unparsing_mode
+      ty
+      ctxt
+      (Micheline.root data)
+  in
+  return (Micheline.strip_locations normalized)
+
 let chain_directory_path = Tezos_shell_services.Chain_services.path
 
 let block_directory_path =
@@ -450,6 +496,50 @@ let build_block_static_directory ~l2_chain_id
              block
          in
          return (operation.protocol_data, result))
+  |> register
+       ~service:Tezos_services.run_script_view
+       ~impl:(fun
+           (((), chain), block)
+           _param
+           ( ( contract,
+               view,
+               input,
+               _unlimited_gas,
+               _chain_id,
+               _source,
+               _payer,
+               _gas,
+               unparsing_mode,
+               _now ),
+             (_level, _other_contracts, _extra_big_maps) )
+         ->
+         let*? chain = check_chain chain in
+         let*? block = check_block block in
+         let* result = Backend.run_script_view ~contract ~view ~input block in
+         (* The kernel serializes the result in optimized (legacy) form. For
+            the other unparsing modes, re-render it OCaml-side against the
+            view's output type, like [get_storage_normalized]. *)
+         match unparsing_mode with
+         | Tezlink_imports.Imported_protocol.Script_ir_unparser.Optimized_legacy
+           ->
+             return result
+         | Readable | Optimized -> (
+             let* script =
+               Backend.get_script
+                 chain
+                 block
+                 (Tezos_types.Contract.of_originated contract)
+             in
+             match
+               Option.bind script (fun script ->
+                   Data_encoding.force_decode script.code)
+             with
+             | None -> return result
+             | Some code -> (
+                 match find_view_output_ty code view with
+                 | None -> return result
+                 | Some output_ty_node ->
+                     normalize_in_mode ~unparsing_mode ~output_ty_node result)))
   |> register
        ~service:Tezos_services.pack_data
        ~impl:(fun _ctxt () (data, ty, gas) ->
