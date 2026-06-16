@@ -407,8 +407,11 @@ module Bridge = struct
         tzfail
           (Trezor_error
              (Printf.sprintf
-                "Trezor Bridge: cannot connect to %s:%d (%s). Install Trezor \
-                 Suite to enable Trezor support on macOS."
+                "Trezor Bridge is not running at %s:%d (%s).\n\
+                 On macOS, install and launch Trezor Suite \
+                 (https://trezor.io/trezor-suite) to enable Trezor support, \
+                 or start the standalone bridge: \
+                 https://github.com/trezor/trezord-go/releases"
                 host
                 port
                 (Printexc.to_string exn))))
@@ -814,13 +817,17 @@ let use_trezor_or_fail ~(trezor_uri : Trezor_uri.t) f =
         | Trezor_uri.Named_trezor n -> Some n
         | Trezor_uri.Full_account {name; _} -> Some name
       in
-      let rec loop = function
-        | [] ->
-            tzfail
-              (Trezor_device_not_found
-                 (match required_name with
-                 | None -> "No usable Trezor device found"
-                 | Some n -> Printf.sprintf "No Trezor with name '%s' found" n))
+      let rec loop last_err = function
+        | [] -> (
+            match last_err with
+            | Some err -> Lwt.return (Error err)
+            | None ->
+                tzfail
+                  (Trezor_device_not_found
+                     (match required_name with
+                     | None -> "No usable Trezor device found"
+                     | Some n ->
+                         Printf.sprintf "No Trezor with name '%s' found" n)))
         | (dev : Hidapi_lwt.device_info) :: rest -> (
             let*! result =
               with_trezor dev (fun trp trezor_id ->
@@ -833,10 +840,10 @@ let use_trezor_or_fail ~(trezor_uri : Trezor_uri.t) f =
             in
             match result with
             | Ok (Some v) -> return v
-            | Ok None -> loop rest
-            | Error _ -> loop rest)
+            | Ok None -> loop last_err rest
+            | Error err -> loop (Some err) rest)
       in
-      loop devs
+      loop None devs
 
 (* ---- Public-key cache -------------------------------------------------- *)
 
