@@ -717,31 +717,6 @@ let rec exchange_for_pk (trp : transport)
   let* mtype, data = trp.read_msg () in
   if mtype = Msg_type.tezos_public_key then
     let fields = Trezor_proto.parse_fields data in
-    let*! () =
-      match cctxt_opt with
-      | None -> Lwt.return_unit
-      | Some cctxt ->
-          let*! () =
-            cctxt#message
-              "DEBUG TezosPublicKey: %d field(s) in response:"
-              (List.length fields)
-          in
-          List.fold_left
-            (fun acc (n, v) ->
-              let*! () = acc in
-              match v with
-              | Trezor_proto.Varint i ->
-                  cctxt#message "  field %d = varint %d" n i
-              | Trezor_proto.Bytes b ->
-                  cctxt#message
-                    "  field %d = %d bytes, as-string=%S  hex=%s"
-                    n
-                    (Bytes.length b)
-                    (Bytes.to_string b)
-                    (Hex.show (Hex.of_bytes b)))
-            Lwt.return_unit
-            fields
-    in
     (* Try each field as base58-encoded key; also try raw 32-byte Ed25519. *)
     let try_b58 n =
       match Trezor_proto.find_bytes fields n with
