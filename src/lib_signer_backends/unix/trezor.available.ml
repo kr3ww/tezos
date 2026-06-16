@@ -742,16 +742,35 @@ let rec exchange_for_pk (trp : transport)
             Lwt.return_unit
             fields
     in
-    (* Try each field; accept whichever decodes as a valid Tezos public key. *)
-    let try_pk n =
+    (* Try each field as base58-encoded key; also try raw 32-byte Ed25519. *)
+    let try_b58 n =
       match Trezor_proto.find_bytes fields n with
       | None -> None
       | Some b -> Signature.Public_key.of_b58check_opt (Bytes.to_string b)
     in
-    match (try_pk 1, try_pk 2) with
-    | Some pk, _ -> return pk
-    | _, Some pk -> return pk
-    | None, None ->
+    let try_raw_ed25519 n =
+      match Trezor_proto.find_bytes fields n with
+      | None -> None
+      | Some b when Bytes.length b = 32 ->
+          (* Some firmware sends the raw 32-byte Ed25519 key; round-trip via
+             Ed25519.Public_key to get the standard Tezos base58 encoding. *)
+          let ed_pk_opt =
+            Signature.Ed25519.Public_key.of_bytes_without_validation b
+          in
+          let b58_opt =
+            Option.map Signature.Ed25519.Public_key.to_b58check ed_pk_opt
+          in
+          Option.bind b58_opt Signature.Public_key.of_b58check_opt
+      | _ -> None
+    in
+    match
+      (try_b58 1, try_b58 2, try_raw_ed25519 1, try_raw_ed25519 2)
+    with
+    | Some pk, _, _, _ -> return pk
+    | _, Some pk, _, _ -> return pk
+    | _, _, Some pk, _ -> return pk
+    | _, _, _, Some pk -> return pk
+    | None, None, None, None ->
         let detail =
           String.concat
             ", "
