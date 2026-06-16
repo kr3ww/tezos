@@ -157,6 +157,8 @@ let register_default_signer ?signing_version ?other_registrations ?logger
     end) ;
   Client_keys.register_signer
     (module Tezos_signer_backends_unix.Ledger.Signer_implementation) ;
+  Client_keys.register_signer
+    (module Tezos_signer_backends_unix.Trezor.Signer_implementation) ;
   Client_keys.register_signer (module Socket.Unix) ;
   Client_keys.register_signer (module Socket.Tcp) ;
   Client_keys.register_signer (module Http) ;
