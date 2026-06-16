@@ -414,6 +414,199 @@ let attestations_aggregate ?committee ?committee_with_dal ?level ?round
   in
   return (Operation.pack op)
 
+(* Builds an [Xmss_attestations_aggregate] from [committee] (a list of
+   [(attesting_slot, dal_content)]). Unlike BLS aggregation, XMSS multi-message
+   aggregation needs each signer's public key and signed message, so we sign
+   each member's real attestation (with its own slot and dal_content) and
+   collect [(pk, signature, message)] triples for [Signature.Xmss.aggregate].
+   All committee members must own XMSS consensus keys. *)
+let raw_xmss_attestations_aggregate ?committee ?committee_with_dal ?level ?round
+    ?block_payload_hash ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* committee =
+    match (committee, committee_with_dal) with
+    | None, Some committee_with_dal -> return committee_with_dal
+    | Some committee, None -> return @@ List.map (fun x -> (x, None)) committee
+    | Some committee, Some committee_with_dal ->
+        return @@ committee_with_dal @ List.map (fun x -> (x, None)) committee
+    | None, None ->
+        failwith "raw_xmss_attestations_aggregate: a committee is required"
+  in
+  let watermark = Operation.(to_watermark (Attestation Chain_id.zero)) in
+  let watermark_bytes =
+    match watermark with Signature.Custom b -> b | _ -> assert false
+  in
+  let* acc =
+    List.fold_left_es
+      (fun acc (attesting_slot, dal_content) ->
+        let* consensus_content, signer_sk, _companion, branch =
+          mk_consensus_content_signer_and_branch
+            ~attesting_slot
+            ?level
+            ?round
+            ?block_payload_hash
+            ?branch
+            attested_block
+        in
+        let* signer = Account.find attesting_slot.consensus_pkh in
+        let message =
+          Data_encoding.Binary.to_bytes_exn
+            Operation.unsigned_encoding
+            ( {branch},
+              Contents_list
+                (Single (Attestation {consensus_content; dal_content})) )
+        in
+        let signature = Signature.sign ~watermark signer_sk message in
+        let* pk, xmss_sig =
+          match (signer.pk, signature) with
+          | Signature.Xmss pk, Signature.Xmss xmss_sig -> return (pk, xmss_sig)
+          | _ ->
+              failwith
+                "raw_xmss_attestations_aggregate: committee member is not an \
+                 XMSS key"
+        in
+        let {slot; level; round; block_payload_hash} = consensus_content in
+        let consensus_content = {level; round; block_payload_hash} in
+        match acc with
+        | None ->
+            return
+              (Some
+                 ( branch,
+                   consensus_content,
+                   [(slot, dal_content)],
+                   [(pk, xmss_sig, message)] ))
+        | Some (branch, consensus_content, committee, triples) ->
+            return
+              (Some
+                 ( branch,
+                   consensus_content,
+                   (slot, dal_content) :: committee,
+                   (pk, xmss_sig, message) :: triples )))
+      None
+      committee
+  in
+  match acc with
+  | None -> failwith "raw_xmss_attestations_aggregate: empty committee"
+  | Some (branch, consensus_content, committee, triples) -> (
+      match Signature.Xmss.aggregate ~watermark:watermark_bytes triples with
+      | None -> failwith "raw_xmss_attestations_aggregate: aggregation failed"
+      | Some proof ->
+          let contents =
+            Single
+              (Xmss_attestations_aggregate
+                 {consensus_content; committee = List.rev committee; proof})
+          in
+          let protocol_data = {contents; signature = None} in
+          return
+            ({shell = {branch}; protocol_data}
+              : Kind.xmss_attestations_aggregate operation))
+
+let xmss_attestations_aggregate ?committee ?committee_with_dal ?level ?round
+    ?block_payload_hash ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* op =
+    raw_xmss_attestations_aggregate
+      ?committee
+      ?committee_with_dal
+      ?level
+      ?round
+      ?block_payload_hash
+      ?branch
+      attested_block
+  in
+  return (Operation.pack op)
+
+(* Same as {!raw_xmss_attestations_aggregate} but for preattestations: the
+   committee is a plain [attesting_slot list] (preattestations carry no DAL
+   content). All members must own XMSS consensus keys. *)
+let raw_xmss_preattestations_aggregate ?committee ?level ?round
+    ?block_payload_hash ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* committee =
+    match committee with
+    | Some committee -> return committee
+    | None ->
+        failwith "raw_xmss_preattestations_aggregate: a committee is required"
+  in
+  let watermark = Operation.(to_watermark (Preattestation Chain_id.zero)) in
+  let watermark_bytes =
+    match watermark with Signature.Custom b -> b | _ -> assert false
+  in
+  let* acc =
+    List.fold_left_es
+      (fun acc attesting_slot ->
+        let* consensus_content, signer_sk, _companion, branch =
+          mk_consensus_content_signer_and_branch
+            ~attesting_slot
+            ?level
+            ?round
+            ?block_payload_hash
+            ?branch
+            attested_block
+        in
+        let* signer = Account.find attesting_slot.consensus_pkh in
+        let message =
+          Data_encoding.Binary.to_bytes_exn
+            Operation.unsigned_encoding
+            ({branch}, Contents_list (Single (Preattestation consensus_content)))
+        in
+        let signature = Signature.sign ~watermark signer_sk message in
+        let* pk, xmss_sig =
+          match (signer.pk, signature) with
+          | Signature.Xmss pk, Signature.Xmss xmss_sig -> return (pk, xmss_sig)
+          | _ ->
+              failwith
+                "raw_xmss_preattestations_aggregate: committee member is not \
+                 an XMSS key"
+        in
+        let {slot; level; round; block_payload_hash} = consensus_content in
+        let consensus_content = {level; round; block_payload_hash} in
+        match acc with
+        | None ->
+            return
+              (Some
+                 (branch, consensus_content, [slot], [(pk, xmss_sig, message)]))
+        | Some (branch, consensus_content, committee, triples) ->
+            return
+              (Some
+                 ( branch,
+                   consensus_content,
+                   slot :: committee,
+                   (pk, xmss_sig, message) :: triples )))
+      None
+      committee
+  in
+  match acc with
+  | None -> failwith "raw_xmss_preattestations_aggregate: empty committee"
+  | Some (branch, consensus_content, committee, triples) -> (
+      match Signature.Xmss.aggregate ~watermark:watermark_bytes triples with
+      | None ->
+          failwith "raw_xmss_preattestations_aggregate: aggregation failed"
+      | Some proof ->
+          let contents =
+            Single
+              (Xmss_preattestations_aggregate
+                 {consensus_content; committee = List.rev committee; proof})
+          in
+          let protocol_data = {contents; signature = None} in
+          return
+            ({shell = {branch}; protocol_data}
+              : Kind.xmss_preattestations_aggregate operation))
+
+let xmss_preattestations_aggregate ?committee ?level ?round ?block_payload_hash
+    ?branch attested_block =
+  let open Lwt_result_syntax in
+  let* op =
+    raw_xmss_preattestations_aggregate
+      ?committee
+      ?level
+      ?round
+      ?block_payload_hash
+      ?branch
+      attested_block
+  in
+  return (Operation.pack op)
+
 let raw_preattestation ?attesting_slot ?manager_pkh ?level ?round
     ?block_payload_hash ?branch attested_block =
   let open Lwt_result_syntax in
@@ -1064,7 +1257,9 @@ let double_consensus_operation (type a) ctxt (op1 : a Kind.consensus operation)
         (Preattestation consensus_content | Attestation {consensus_content; _})
       ->
         consensus_content.slot
-    | Single (Preattestations_aggregate _ | Attestations_aggregate _) ->
+    | Single
+        ( Preattestations_aggregate _ | Attestations_aggregate _
+        | Xmss_preattestations_aggregate _ | Xmss_attestations_aggregate _ ) ->
         invalid_arg
           "Op.double_consensus_operation does not support aggregates yet"
   in
