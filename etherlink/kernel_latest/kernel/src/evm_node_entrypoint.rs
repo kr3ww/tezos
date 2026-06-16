@@ -55,6 +55,22 @@ pub(crate) const TEZOSX_ENTRYPOINTS_INPUT: RefPath =
 pub(crate) const TEZOSX_ENTRYPOINTS_RESULT: RefPath =
     RefPath::assert_from(b"/base/tezosx_entrypoints/result");
 
+const TEZOSX_RUN_VIEW_INPUT: RefPath = RefPath::assert_from(b"/base/__run_view/input");
+const TEZOSX_RUN_VIEW_RESULT: RefPath = RefPath::assert_from(b"/base/__run_view/result");
+
+/// Write an error result `[status, message]` to `path`, so the EVM node
+/// surfaces a meaningful error rather than the generic "no value found at
+/// the entrypoint output path". Used by the view entrypoints below on the
+/// setup error paths (the success path writes its own `[status, body]`).
+fn write_view_error(host: &mut impl StorageV1, path: &RefPath, status: u16, msg: String) {
+    let mut stream = RlpStream::new_list(2);
+    stream.append(&status);
+    stream.append(&msg.into_bytes());
+    if let Err(err) = host.store_write_all(path, &stream.out()) {
+        log!(Error, "failed to write view error result: {:?}", err);
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
 pub extern "C" fn populate_delayed_inbox() {
@@ -420,6 +436,177 @@ where
     stream.append(&op_bytes);
     if let Err(err) = host.store_write_all(&TEZOSX_SIMULATION_RESULT, &stream.out()) {
         log!(Error, "Error writing Tezos X simulation result: {:?}", err);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn tezosx_run_view() {
+    let mut sdk_host = unsafe { RollupHost::new() };
+    tezosx_run_view_fn(&mut sdk_host);
+}
+
+/// Run a Michelson on-chain view (TZIP-18) at the head block and write
+/// back its Micheline result.
+///
+/// Input (at [`TEZOSX_RUN_VIEW_INPUT`]): RLP list of five byte strings
+/// `[kt1_b58, view_name, input_micheline, gas_milligas, source_b58]`.
+/// `input_micheline` may be empty (treated as `Unit`); `gas_milligas` is
+/// the decimal milligas limit (`"0"` ⇒ per-operation maximum); an empty
+/// `source_b58` ⇒ the null implicit account.
+///
+/// Output (at [`TEZOSX_RUN_VIEW_RESULT`]): RLP list `[status, body]` where
+/// `status` is the HTTP status code and `body` is the Micheline-encoded
+/// result on `200`, or the error message otherwise. The view runs through
+/// the same gateway path as cross-runtime view calls
+/// ([`TezosRuntime::serve`] → `execute_view_call`).
+#[allow(dead_code)]
+pub fn tezosx_run_view_fn<Host>(host: &mut Host)
+where
+    Host: tezos_smart_rollup_host::runtime::Runtime,
+{
+    use tezosx_interfaces::RuntimeInterface;
+
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let input = match host.store_read_all(&TEZOSX_RUN_VIEW_INPUT) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            let msg = format!("run_view: failed to read input: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+
+    // Decode the input list. Every field is a byte string so the OCaml
+    // side never has to match the kernel's integer RLP conventions.
+    let rlp = Rlp::new(&input);
+    let field = |i: usize| -> Result<Vec<u8>, rlp::DecoderError> {
+        rlp.at(i)?.data().map(|d| d.to_vec())
+    };
+    let (kt1, view_name, input_micheline, gas_bytes, source_bytes) =
+        match (field(0), field(1), field(2), field(3), field(4)) {
+            (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e)) => (a, b, c, d, e),
+            _ => {
+                let msg = "run_view: malformed input".to_string();
+                log!(Error, "{}", msg);
+                write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 400, msg);
+                return;
+            }
+        };
+    let to_str = |bytes: Vec<u8>| String::from_utf8(bytes);
+    let (kt1, view_name) = match (to_str(kt1), to_str(view_name)) {
+        (Ok(k), Ok(v)) => (k, v),
+        _ => {
+            let msg = "run_view: kt1/view name is not valid UTF-8".to_string();
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 400, msg);
+            return;
+        }
+    };
+    let gas_limit = match String::from_utf8(gas_bytes)
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+    {
+        Some(0) | None => tezos_execution::TezlinkOperationGas::MAX_LIMIT,
+        Some(g) => g,
+    };
+    let sender = match String::from_utf8(source_bytes) {
+        Ok(s) if !s.is_empty() => s,
+        _ => tezos_execution::NULL_PKH.to_string(),
+    };
+
+    // Build the same context the simulation path builds, so the view
+    // observes the live head block.
+    let evm_config = fetch_tezosx_configuration(&mut host);
+    let eth_chain_id = evm_config.get_evm_chain_id();
+    let blueprint_header = match read_current_blueprint_header(&host) {
+        Ok(h) => h,
+        Err(err) => {
+            let msg = format!("run_view: failed to read blueprint header: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+    let registry = evm_config.init_registry();
+    let michelson_chain_id = evm_config.michelson_chain_id().clone();
+
+    let block_in_progress = bip_from_blueprint(
+        &host,
+        &evm_config,
+        blueprint_header.number,
+        H256::zero(),
+        H256::zero(),
+        Blueprint {
+            transactions: vec![],
+            timestamp: blueprint_header.timestamp,
+        },
+    );
+    let block_constants = match evm_config.constants(
+        &mut host,
+        &block_in_progress,
+        U256::zero(),
+        H160::zero(),
+    ) {
+        Ok(c) => c,
+        Err(err) => {
+            let msg = format!("run_view: failed to build block constants: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+
+    let crac_id = tezosx_journal::CracId::new(0, 0);
+    let operation_hash = tezosx_journal::TezosXJournal::synthetic_operation_hash(
+        &crac_id,
+        eth_chain_id.low_u64(),
+        block_in_progress.number.low_u64(),
+    );
+    let mut journal = tezosx_journal::TezosXJournal::new(
+        crac_id,
+        operation_hash,
+        block_constants.evm_runtime_block_constants.clone(),
+    );
+
+    let request = match http::Request::builder()
+        .method(http::Method::GET)
+        .uri(format!("http://tezos/{kt1}/{view_name}"))
+        .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+        .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, gas_limit.to_string())
+        .header(
+            tezosx_interfaces::X_TEZOS_TIMESTAMP,
+            blueprint_header.timestamp.i64().to_string(),
+        )
+        .header(
+            tezosx_interfaces::X_TEZOS_BLOCK_NUMBER,
+            blueprint_header.number.low_u32().to_string(),
+        )
+        .header(tezosx_interfaces::X_TEZOS_SENDER, sender)
+        .body(input_micheline)
+    {
+        Ok(r) => r,
+        Err(err) => {
+            let msg = format!("run_view: failed to build request: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_VIEW_RESULT, 400, msg);
+            return;
+        }
+    };
+
+    let runtime = tezosx_tezos_runtime::TezosRuntime(michelson_chain_id);
+    let response = runtime.serve(&registry, &mut host, &mut journal, request);
+    let status = response.status().as_u16();
+    let body = response.into_body();
+
+    // Result is RLP-encoded as [status, body]; the OCaml side surfaces the
+    // body as the view value on 200, or as an error message otherwise.
+    let mut stream = RlpStream::new_list(2);
+    stream.append(&status);
+    stream.append(&body);
+    if let Err(err) = host.store_write_all(&TEZOSX_RUN_VIEW_RESULT, &stream.out()) {
+        log!(Error, "run_view: failed to write result: {:?}", err);
     }
 }
 
