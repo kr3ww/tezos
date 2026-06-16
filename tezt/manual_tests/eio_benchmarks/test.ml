@@ -12,6 +12,10 @@
 open Tezos_base
 open TzPervasives
 open Helpers
+module Task_worker =
+  Tezos_bees.Task_worker.Make
+    (Bees_encoding)
+    (Stderr_event.Make (Bees_encoding))
 
 let () =
   if Array.length Sys.argv = 1 then (
@@ -227,12 +231,9 @@ let () =
          {verbosity = Notice} (Format.sprintf "task_worker_%d_domains" domains)]) ;
       let eio_task_worker _worker label algo =
         ((let res :
-              ( (bool, 'a) result,
-                'b Tezos_bees.Task_worker.message_error )
-              result
-              list =
+              ((bool, 'a) result, 'b Task_worker.message_error) result list =
             (fun _worker keys_and_signatures ->
-              Tezos_bees.Task_worker.launch_tasks_and_wait
+              Task_worker.launch_tasks_and_wait
                 "task_worker_checks"
                 (fun (pk, _sk, msg, signature) ->
                   Ok (Signature.check pk signature msg))

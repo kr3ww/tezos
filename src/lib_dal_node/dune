@@ -41,6 +41,7 @@
   octez-crawler
   octez-libs.octez-profiler
   octez-libs.octez-profiler.complex_backends
+  octez-libs.tezos-bees_backends
   octez-tar-helpers
   camlzip)
  (preprocess (pps octez-libs.ppx_profiler))

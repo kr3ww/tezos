@@ -42,7 +42,9 @@ module Types = struct
   type state = unit
 end
 
-module Worker = Tezos_bees.Worker.MakeSingle (Name) (Request) (Types)
+module Worker =
+  Tezos_bees.Worker.MakeSingle (Name) (Request) (Types) (Bees_encoding)
+    (Stderr_event.Make (Bees_encoding))
 
 type t = Worker.infinite Worker.queue Worker.t
 
