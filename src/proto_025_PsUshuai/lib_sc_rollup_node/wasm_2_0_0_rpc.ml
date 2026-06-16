@@ -43,13 +43,7 @@ let durable_of_state state =
     !(of_node_pvmstate state)
 
 let find_value durable key =
-  let open Lwt_syntax in
-  let* res = Durable.find_value durable (Durable.key_of_string_exn key) in
-  match res with
-  | None -> return_none
-  | Some v ->
-      let+ b = Cbv.to_bytes v in
-      Some b
+  Durable.find_value_as_bytes durable (Durable.key_of_string_exn key)
 
 let register () =
   let open Protocol.Alpha_context.Sc_rollup in

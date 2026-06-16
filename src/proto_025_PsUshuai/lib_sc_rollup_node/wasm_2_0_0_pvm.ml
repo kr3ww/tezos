@@ -65,12 +65,7 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
       let* durable =
         Wasm_2_0_0_irmin_state.Encoding_runner.decode_durable_storage state
       in
-      let* res = Tezos_scoru_wasm.Durable.find_value durable key in
-      match res with
-      | None -> return_none
-      | Some v ->
-          let+ b = Tezos_lazy_containers.Chunked_byte_vector.to_bytes v in
-          Some b
+      Tezos_scoru_wasm.Durable.find_value_as_bytes durable key
   end
 
   let string_of_status : status -> string = function
