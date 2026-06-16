@@ -164,6 +164,7 @@ let init_producer cloud ~data_dir ~simulate_network ~external_rpc ~network
       ~node
       ~disable_shard_validation
       ~disable_amplification
+      ~rpc_allow_rollup_dal:true
       ?ignore_pkhs
       ?publish_slots_regularly:
         (Option.map

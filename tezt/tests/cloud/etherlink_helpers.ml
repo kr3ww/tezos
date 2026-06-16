@@ -99,7 +99,12 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           agent
       in
       let* dal_node =
-        Dal_node.Agent.create ~name:(name ^ "-dal") ~node cloud agent
+        Dal_node.Agent.create
+          ~name:(name ^ "-dal")
+          ~rpc_allow_rollup_dal:true
+          ~node
+          cloud
+          agent
       in
       let* () =
         Dal_node.init_config
@@ -150,7 +155,9 @@ let init_etherlink_dal_node ~external_rpc ~network ~snapshot
           cloud
           agent
       in
-      let* default_dal_node = Dal_node.Agent.create ~name ~node cloud agent in
+      let* default_dal_node =
+        Dal_node.Agent.create ~name ~rpc_allow_rollup_dal:true ~node cloud agent
+      in
       let* () =
         Dal_node.init_config
           ~expected_pow:(Network.expected_pow network)

@@ -171,6 +171,13 @@ If the kernel requests a page that does not satisfy the mentioned conditions, th
 
 Moreover, the rollup kernel has access to the protocol constants so that the same kernel code can be used on different test networks.
 
+.. note::
+
+   The rollup node contacts the DAL node via its RPC interface to fetch pages and proofs.
+   By default, the DAL node RPC server only listens on the loopback interface (``127.0.0.1:10732``).
+   If the rollup node runs on a different host, start the DAL node with ``--rpc-addr 0.0.0.0:10732 --rpc-allow-rollup-dal`` to expose the required endpoints while keeping other mutating RPCs blocked.
+   See the :ref:`DAL node RPC server documentation <dal_node_rpc_server>` for details.
+
 .. _dal_constants_alpha:
 
 DAL-related protocol constants

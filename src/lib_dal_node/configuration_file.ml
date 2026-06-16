@@ -148,6 +148,7 @@ type t = {
   verbose : bool;
   ignore_l1_config_peers : bool;
   disable_amplification : bool;
+  rpc_allow_rollup_dal : bool;
   banned_addrs : P2p_addr.t list;
   batching_configuration : batching_configuration;
   publish_slots_regularly : publish_slots_regularly option;
@@ -230,6 +231,7 @@ let default =
     verbose = false;
     ignore_l1_config_peers = false;
     disable_amplification = false;
+    rpc_allow_rollup_dal = false;
     banned_addrs = [];
     batching_configuration = default_batching_configuration;
     publish_slots_regularly = None;
@@ -279,6 +281,7 @@ let encoding : t Data_encoding.t =
            verbose;
            ignore_l1_config_peers;
            disable_amplification;
+           rpc_allow_rollup_dal;
            banned_addrs;
            batching_configuration;
            publish_slots_regularly;
@@ -304,7 +307,8 @@ let encoding : t Data_encoding.t =
               fetch_trusted_setup,
               verbose,
               ignore_l1_config_peers,
-              disable_amplification ) ) ),
+              disable_amplification,
+              rpc_allow_rollup_dal ) ) ),
         ( banned_addrs,
           batching_configuration,
           publish_slots_regularly,
@@ -328,7 +332,8 @@ let encoding : t Data_encoding.t =
                  fetch_trusted_setup,
                  verbose,
                  ignore_l1_config_peers,
-                 disable_amplification ) ) ),
+                 disable_amplification,
+                 rpc_allow_rollup_dal ) ) ),
            ( banned_addrs,
              batching_configuration,
              publish_slots_regularly,
@@ -357,6 +362,7 @@ let encoding : t Data_encoding.t =
         verbose;
         ignore_l1_config_peers;
         disable_amplification;
+        rpc_allow_rollup_dal;
         banned_addrs;
         batching_configuration;
         publish_slots_regularly;
@@ -434,7 +440,7 @@ let encoding : t Data_encoding.t =
                    "version"
                    ~description:"The configuration file version"
                    int31))
-             (obj8
+             (obj9
                 (dft
                    "service_name"
                    ~description:"Name of the service"
@@ -474,7 +480,14 @@ let encoding : t Data_encoding.t =
                    "disable_amplification"
                    ~description:"Disable amplification"
                    bool
-                   default.disable_amplification))))
+                   default.disable_amplification)
+                (dft
+                   "rpc_allow_rollup_dal"
+                   ~description:
+                     "Allow smart rollup nodes to use DAL RPCs when the DAL \
+                      node RPC server is bound publicly."
+                   bool
+                   default.rpc_allow_rollup_dal))))
        (obj5
           (dft
              "banned_addrs"

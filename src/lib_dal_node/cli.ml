@@ -66,7 +66,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
     ?service_namespace ?telemetry_env ?experimental_features
     ?fetch_trusted_setup ?(verbose = false) ?(ignore_l1_config_peers = false)
     ?(disable_amplification = false) ?(banned_addrs = [])
-    ?batching_configuration ?publish_slots_regularly configuration =
+    ?(rpc_allow_rollup_dal = false) ?batching_configuration
+    ?publish_slots_regularly configuration =
   let profile =
     match profile with
     | None -> configuration.Configuration_file.profile
@@ -114,6 +115,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
       configuration.ignore_l1_config_peers || ignore_l1_config_peers;
     disable_amplification =
       configuration.disable_amplification || disable_amplification;
+    rpc_allow_rollup_dal =
+      configuration.rpc_allow_rollup_dal || rpc_allow_rollup_dal;
     banned_addrs = banned_addrs @ configuration.banned_addrs;
     batching_configuration =
       Option.value
@@ -669,6 +672,16 @@ module Term = struct
 
   let disable_amplification = switch_to_cmdliner disable_amplification_switch
 
+  let rpc_allow_rollup_dal_switch =
+    make_switch
+      ~doc:
+        "Allow smart rollup nodes to use DAL RPCs when the DAL node RPC server \
+         is bound publicly. This exposes only the DAL RPCs needed by smart \
+         rollup nodes; other mutating RPCs remain blocked."
+      "rpc-allow-rollup-dal"
+
+  let rpc_allow_rollup_dal = switch_to_cmdliner rpc_allow_rollup_dal_switch
+
   let banned_addrs_arg =
     make_arg_list
       ~doc:
@@ -812,6 +825,7 @@ module Run = struct
        verbose
        ignore_l1_config_peers
        disable_amplification
+       rpc_allow_rollup_dal
        banned_addrs
        ignore_topics
        batching_configuration
@@ -849,6 +863,7 @@ module Run = struct
         ~verbose
         ~ignore_l1_config_peers
         ~disable_amplification
+        ~rpc_allow_rollup_dal
         ?banned_addrs
         ?batching_configuration
         ?publish_slots_regularly
@@ -925,9 +940,9 @@ module Run = struct
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ telemetry_env
        $ fetch_trusted_setup $ disable_shard_validation $ verbose
-       $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ ignore_topics $ batching_configuration $ publish_slots_regularly
-       $ ignore_l1_history_check))
+       $ ignore_l1_config_peers $ disable_amplification $ rpc_allow_rollup_dal
+       $ banned_addrs $ ignore_topics $ batching_configuration
+       $ publish_slots_regularly $ ignore_l1_history_check))
 
   let cmd = Cmdliner.Cmd.v info term
 end
@@ -966,6 +981,7 @@ module Config = struct
        verbose
        ignore_l1_config_peers
        disable_amplification
+       rpc_allow_rollup_dal
        banned_addrs
        batching_configuration ->
     let open Lwt_result_syntax in
@@ -998,6 +1014,7 @@ module Config = struct
         ~verbose
         ~ignore_l1_config_peers
         ~disable_amplification
+        ~rpc_allow_rollup_dal
         ?banned_addrs
         ?batching_configuration
     in
@@ -1013,8 +1030,8 @@ module Config = struct
        $ trust_slots_backup_uris $ metrics_addr $ attester_profile
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
-       $ verbose $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ batching_configuration))
+       $ verbose $ ignore_l1_config_peers $ disable_amplification
+       $ rpc_allow_rollup_dal $ banned_addrs $ batching_configuration))
 
   let print_trace ~error_trace =
     Format.eprintf "Failure: %a" Error_monad.pp_print_trace error_trace ;
@@ -1395,8 +1412,9 @@ module Action = struct
       ?service_namespace ?telemetry_env ?fetch_trusted_setup
       ?(disable_shard_validation = false) ?(verbose = false)
       ?(ignore_l1_config_peers = false) ?(disable_amplification = false)
-      ?banned_addrs ?ignore_topics ?batching_configuration
-      ?publish_slots_regularly ?(ignore_l1_history_check = false) () =
+      ?(rpc_allow_rollup_dal = false) ?banned_addrs ?ignore_topics
+      ?batching_configuration ?publish_slots_regularly
+      ?(ignore_l1_history_check = false) () =
     Run.action
       data_dir
       config_file
@@ -1422,6 +1440,7 @@ module Action = struct
       verbose
       ignore_l1_config_peers
       disable_amplification
+      rpc_allow_rollup_dal
       banned_addrs
       ignore_topics
       batching_configuration
@@ -1451,6 +1470,7 @@ module Action = struct
        ?(verbose = false)
        ?(ignore_l1_config_peers = false)
        ?(disable_amplification = false)
+       ?(rpc_allow_rollup_dal = false)
        ?banned_addrs
        ?batching_configuration
        () ->
@@ -1477,6 +1497,7 @@ module Action = struct
       verbose
       ignore_l1_config_peers
       disable_amplification
+      rpc_allow_rollup_dal
       banned_addrs
       batching_configuration
 

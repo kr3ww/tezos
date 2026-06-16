@@ -77,7 +77,14 @@ let init_dal_reverse_proxy_observers ~external_rpc ~network ~snapshot
                cloud
                agent
            in
-           let* dal_node = Dal_node.Agent.create ~name ~node cloud agent in
+           let* dal_node =
+             Dal_node.Agent.create
+               ~name
+               ~rpc_allow_rollup_dal:true
+               ~node
+               cloud
+               agent
+           in
            let* () =
              Dal_node.init_config
                ~expected_pow:(Network.expected_pow network)
