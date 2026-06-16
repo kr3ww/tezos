@@ -518,6 +518,30 @@ let multi_run_caller =
     ~label:"multi_run_caller"
     ~contract:"MultiRunCaller"
 
+let crac_call_tracer_delegate_lib =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_delegate_lib"
+    ~contract:"DelegateLib"
+
+let crac_call_tracer_delegate_runner =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_delegate_runner"
+    ~contract:"DelegateRunner"
+
+let crac_call_tracer_static_view =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_static_view"
+    ~contract:"StaticView"
+
+let crac_call_tracer_static_runner =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_static_runner"
+    ~contract:"StaticRunner"
+
 let cross_runtime_run_tez =
   compile_contract
     ~source:(solidity_contracts_path ^ "/cross_runtime_run_tez.sol")
