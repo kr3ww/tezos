@@ -8,7 +8,7 @@ Provide a code review for the given merge request or pull request.
 
 The argument is a GitLab MR URL (gitlab.com) or GitHub PR URL (github.com).
 
-**Detect platform from the URL**: if the URL contains `gitlab.com`, use `glab` for all VCS operations and post with `glab mr note`. If it contains `github.com`, use `gh` for all VCS operations and post with `gh pr comment`.
+**Detect platform from the URL**: if the URL contains `gitlab.com`, use `glab` for all VCS operations and post with `glab mr note create`. If it contains `github.com`, use `gh` for all VCS operations and post with `gh pr comment`.
 
 For GitLab MRs, extract the MR number and repo slug (e.g. `tezos/tezos`) from the URL.
 For GitHub PRs, use the full URL with `gh`.
@@ -200,8 +200,10 @@ To do this, follow these steps precisely:
 
 8. Write or post the final review:
    - If writing locally: write to `review-mr-<id>.md` (or `review-pr-<id>.md`)
-   - If posting: use `glab mr note <id> --repo <slug> -m "..."` (GitLab) or
-     `gh pr comment <url> -b "..."` (GitHub)
+   - If posting: use `glab mr note create <id> --repo <slug> -m "..." --resolvable=false` (GitLab)
+     or `gh pr comment <url> -b "..."` (GitHub). (`glab mr note -m` is deprecated; use the
+     `note create` subcommand. `--resolvable=false` posts a non-resolvable status note so an
+     automated review doesn't block merging on projects that require all threads to be resolved.)
 
    Follow this format exactly. Match the team's review culture (see the
    "Code Review Guidelines" section of AGENTS.md): issues only, one issue per
