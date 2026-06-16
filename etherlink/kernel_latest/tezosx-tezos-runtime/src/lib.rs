@@ -86,6 +86,7 @@ pub mod account;
 pub mod alias_forwarder;
 pub mod context;
 pub mod headers;
+pub mod tzip4_view;
 pub mod url;
 pub mod view;
 

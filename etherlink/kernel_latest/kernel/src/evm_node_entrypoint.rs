@@ -70,6 +70,10 @@ fn write_view_error(host: &mut impl StorageV1, path: &RefPath, status: u16, msg:
         log!(Error, "failed to write view error result: {:?}", err);
     }
 }
+const TEZOSX_RUN_TZIP4_VIEW_INPUT: RefPath =
+    RefPath::assert_from(b"/base/__run_tzip4_view/input");
+const TEZOSX_RUN_TZIP4_VIEW_RESULT: RefPath =
+    RefPath::assert_from(b"/base/__run_tzip4_view/result");
 
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
@@ -607,6 +611,164 @@ where
     stream.append(&body);
     if let Err(err) = host.store_write_all(&TEZOSX_RUN_VIEW_RESULT, &stream.out()) {
         log!(Error, "run_view: failed to write result: {:?}", err);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn tezosx_run_tzip4_view() {
+    let mut sdk_host = unsafe { RollupHost::new() };
+    tezosx_run_tzip4_view_fn(&mut sdk_host);
+}
+
+/// Run a TZIP-4 view entrypoint at the head block and write back its
+/// Micheline result.
+///
+/// Input (at [`TEZOSX_RUN_TZIP4_VIEW_INPUT`]): RLP list of four byte
+/// strings `[kt1_b58, entrypoint, input_micheline, gas_milligas]`
+/// (`gas_milligas` of `"0"` ⇒ per-operation maximum). Output (at
+/// [`TEZOSX_RUN_TZIP4_VIEW_RESULT`]): RLP list `[status, body]`, same
+/// convention as [`tezosx_run_view_fn`].
+#[allow(dead_code)]
+pub fn tezosx_run_tzip4_view_fn<Host>(host: &mut Host)
+where
+    Host: tezos_smart_rollup_host::runtime::Runtime,
+{
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let input = match host.store_read_all(&TEZOSX_RUN_TZIP4_VIEW_INPUT) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            let msg = format!("run_tzip4_view: failed to read input: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+
+    let rlp = Rlp::new(&input);
+    let field = |i: usize| -> Result<Vec<u8>, rlp::DecoderError> {
+        rlp.at(i)?.data().map(|d| d.to_vec())
+    };
+    let (kt1, entrypoint, input_micheline, gas_bytes) =
+        match (field(0), field(1), field(2), field(3)) {
+            (Ok(a), Ok(b), Ok(c), Ok(d)) => (a, b, c, d),
+            _ => {
+                let msg = "run_tzip4_view: malformed input".to_string();
+                log!(Error, "{}", msg);
+                write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 400, msg);
+                return;
+            }
+        };
+    let (kt1, entrypoint) = match (String::from_utf8(kt1), String::from_utf8(entrypoint))
+    {
+        (Ok(k), Ok(e)) => (k, e),
+        _ => {
+            let msg = "run_tzip4_view: kt1/entrypoint is not valid UTF-8".to_string();
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 400, msg);
+            return;
+        }
+    };
+    let kt1 = match tezos_crypto_rs::hash::ContractKt1Hash::from_base58_check(&kt1) {
+        Ok(k) => k,
+        Err(err) => {
+            let msg = format!("run_tzip4_view: invalid kt1 {kt1}: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 400, msg);
+            return;
+        }
+    };
+    let gas_limit = match String::from_utf8(gas_bytes)
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+    {
+        Some(0) | None => tezos_execution::TezlinkOperationGas::MAX_LIMIT,
+        Some(g) => g,
+    };
+
+    let evm_config = fetch_tezosx_configuration(&mut host);
+    let eth_chain_id = evm_config.get_evm_chain_id();
+    let blueprint_header = match read_current_blueprint_header(&host) {
+        Ok(h) => h,
+        Err(err) => {
+            let msg = format!("run_tzip4_view: failed to read blueprint header: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+    let registry = evm_config.init_registry();
+    let michelson_chain_id = evm_config.michelson_chain_id().clone();
+
+    let block_in_progress = bip_from_blueprint(
+        &host,
+        &evm_config,
+        blueprint_header.number,
+        H256::zero(),
+        H256::zero(),
+        Blueprint {
+            transactions: vec![],
+            timestamp: blueprint_header.timestamp,
+        },
+    );
+    let block_constants = match evm_config.constants(
+        &mut host,
+        &block_in_progress,
+        U256::zero(),
+        H160::zero(),
+    ) {
+        Ok(c) => c,
+        Err(err) => {
+            let msg = format!("run_tzip4_view: failed to build block constants: {err:?}");
+            log!(Error, "{}", msg);
+            write_view_error(&mut host, &TEZOSX_RUN_TZIP4_VIEW_RESULT, 500, msg);
+            return;
+        }
+    };
+
+    let crac_id = tezosx_journal::CracId::new(0, 0);
+    let operation_hash = tezosx_journal::TezosXJournal::synthetic_operation_hash(
+        &crac_id,
+        eth_chain_id.low_u64(),
+        block_in_progress.number.low_u64(),
+    );
+    let mut journal = tezosx_journal::TezosXJournal::new(
+        crac_id,
+        operation_hash,
+        block_constants.evm_runtime_block_constants.clone(),
+    );
+
+    let result = tezosx_tezos_runtime::tzip4_view::execute_tzip4_view_call(
+        &michelson_chain_id,
+        &registry,
+        &mut host,
+        &mut journal,
+        &kt1,
+        &entrypoint,
+        &input_micheline,
+        gas_limit,
+        blueprint_header.number.low_u32(),
+        blueprint_header.timestamp.i64(),
+    );
+
+    use tezosx_interfaces::TezosXRuntimeError;
+    let (status, body): (u16, Vec<u8>) = match result {
+        Ok(bytes) => (200, bytes),
+        Err(err) => {
+            let code = match &err {
+                TezosXRuntimeError::BadRequest(_) => 400,
+                TezosXRuntimeError::NotFound(_) => 404,
+                TezosXRuntimeError::OutOfGas => 429,
+                _ => 500,
+            };
+            (code, format!("{err:?}").into_bytes())
+        }
+    };
+    let mut stream = RlpStream::new_list(2);
+    stream.append(&status);
+    stream.append(&body);
+    if let Err(err) = host.store_write_all(&TEZOSX_RUN_TZIP4_VIEW_RESULT, &stream.out()) {
+        log!(Error, "run_tzip4_view: failed to write result: {:?}", err);
     }
 }
 

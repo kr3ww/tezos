@@ -83,7 +83,7 @@ fn tc_error_is_oog(e: &TcError) -> bool {
 /// `TcError` is a deterministic, caller-visible failure (malformed
 /// input, type mismatch, unknown entrypoint, ...) and maps to
 /// [`TezosXRuntimeError::BadRequest`] (→ 400).
-fn classify_tc_error(e: TcError) -> TezosXRuntimeError {
+pub(crate) fn classify_tc_error(e: TcError) -> TezosXRuntimeError {
     if tc_error_is_oog(&e) {
         TezosXRuntimeError::OutOfGas
     } else {
@@ -103,7 +103,7 @@ fn classify_tc_error(e: TcError) -> TezosXRuntimeError {
 /// variant nested under `TcError`) routes to
 /// [`TezosXRuntimeError::OutOfGas`]; everything else defaults to
 /// [`TezosXRuntimeError::BadRequest`].
-fn classify_interpret_error(e: InterpretError) -> TezosXRuntimeError {
+pub(crate) fn classify_interpret_error(e: InterpretError) -> TezosXRuntimeError {
     use mir::gas::CompareError;
     // Match by reference: `InterpretError` implements `Drop` (a deep
     // `FailedWith` payload is flattened iteratively when the error is
