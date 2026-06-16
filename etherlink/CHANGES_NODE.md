@@ -12,6 +12,9 @@
   (`.../helpers/scripts/run_script_view`) to the Michelson runtime,
   which simulates a call to an on-chain Michelson view and returns its
   result in the requested `unparsing_mode`. (!22213)
+- Add the `run_view` RPC (`.../helpers/scripts/run_view`) to the
+  Michelson runtime, which simulates a call to a TZIP-4 view entrypoint
+  and returns its result.
 
 ### Monitoring changes
 
