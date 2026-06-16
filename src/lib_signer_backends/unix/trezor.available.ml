@@ -172,13 +172,13 @@ module Msg_type = struct
 
   let passphrase_ack = 42
 
-  let tezos_get_public_key = 152
+  let tezos_get_public_key = 150
 
-  let tezos_public_key = 153
+  let tezos_public_key = 151
 
-  let tezos_sign_tx = 154
+  let tezos_sign_tx = 152
 
-  let tezos_signed_tx = 155
+  let tezos_signed_tx = 153
 end
 
 (* ---- USB HID device identification -------------------------------------- *)
@@ -716,10 +716,33 @@ let rec exchange_for_pk (trp : transport)
   let open Lwt_result_syntax in
   let* mtype, data = trp.read_msg () in
   if mtype = Msg_type.tezos_public_key then
-    (* Proto definition: field 1 = public_key (edpk...), field 2 = address (tz1...).
-       Some firmware versions send address in field 1; try both and use whichever
-       parses as a valid public key. *)
     let fields = Trezor_proto.parse_fields data in
+    let*! () =
+      match cctxt_opt with
+      | None -> Lwt.return_unit
+      | Some cctxt ->
+          let*! () =
+            cctxt#message
+              "DEBUG TezosPublicKey: %d field(s) in response:"
+              (List.length fields)
+          in
+          List.fold_left
+            (fun acc (n, v) ->
+              let*! () = acc in
+              match v with
+              | Trezor_proto.Varint i ->
+                  cctxt#message "  field %d = varint %d" n i
+              | Trezor_proto.Bytes b ->
+                  cctxt#message
+                    "  field %d = %d bytes, as-string=%S  hex=%s"
+                    n
+                    (Bytes.length b)
+                    (Bytes.to_string b)
+                    (Hex.show (Hex.of_bytes b)))
+            Lwt.return_unit
+            fields
+    in
+    (* Try each field; accept whichever decodes as a valid Tezos public key. *)
     let try_pk n =
       match Trezor_proto.find_bytes fields n with
       | None -> None
@@ -727,12 +750,18 @@ let rec exchange_for_pk (trp : transport)
     in
     match (try_pk 1, try_pk 2) with
     | Some pk, _ -> return pk
-    | None, Some pk -> return pk
+    | _, Some pk -> return pk
     | None, None ->
         let detail =
-          match Trezor_proto.find_bytes fields 1 with
-          | Some b -> Printf.sprintf "field 1=%S" (Bytes.to_string b)
-          | None -> "no field 1 or 2"
+          String.concat
+            ", "
+            (List.map
+               (fun (n, v) ->
+                 match v with
+                 | Trezor_proto.Varint i -> Printf.sprintf "f%d=varint(%d)" n i
+                 | Trezor_proto.Bytes b ->
+                     Printf.sprintf "f%d=%S" n (Bytes.to_string b))
+               fields)
         in
         tzfail
           (Trezor_error
