@@ -38,6 +38,12 @@ module Kind = struct
   type attestations_aggregate_consensus_kind =
     | Attestations_aggregate_consensus_kind
 
+  type xmss_preattestations_aggregate_consensus_kind =
+    | Xmss_preattestations_aggregate_consensus_kind
+
+  type xmss_attestations_aggregate_consensus_kind =
+    | Xmss_attestations_aggregate_consensus_kind
+
   type 'a consensus =
     | Preattestation_kind : preattestation_consensus_kind consensus
     | Attestation_kind : attestation_consensus_kind consensus
@@ -45,6 +51,10 @@ module Kind = struct
         preattestations_aggregate_consensus_kind consensus
     | Attestations_aggregate_kind :
         attestations_aggregate_consensus_kind consensus
+    | Xmss_preattestations_aggregate_kind :
+        xmss_preattestations_aggregate_consensus_kind consensus
+    | Xmss_attestations_aggregate_kind :
+        xmss_attestations_aggregate_consensus_kind consensus
 
   type preattestation = preattestation_consensus_kind consensus
 
@@ -54,6 +64,12 @@ module Kind = struct
     preattestations_aggregate_consensus_kind consensus
 
   type attestations_aggregate = attestations_aggregate_consensus_kind consensus
+
+  type xmss_preattestations_aggregate =
+    xmss_preattestations_aggregate_consensus_kind consensus
+
+  type xmss_attestations_aggregate =
+    xmss_attestations_aggregate_consensus_kind consensus
 
   type seed_nonce_revelation = Seed_nonce_revelation_kind
 
@@ -154,6 +170,10 @@ type 'a consensus_operation_type =
       Kind.preattestations_aggregate consensus_operation_type
   | Attestations_aggregate :
       Kind.attestations_aggregate consensus_operation_type
+  | Xmss_preattestations_aggregate :
+      Kind.xmss_preattestations_aggregate consensus_operation_type
+  | Xmss_attestations_aggregate :
+      Kind.xmss_attestations_aggregate consensus_operation_type
 
 type consensus_aggregate_content = {
   level : Raw_level_repr.t;
@@ -317,6 +337,18 @@ and _ contents =
       committee : (Slot_repr.t * dal_content option) list;
     }
       -> Kind.attestations_aggregate contents
+  | Xmss_preattestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : Slot_repr.t list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_preattestations_aggregate contents
+  | Xmss_attestations_aggregate : {
+      consensus_content : consensus_aggregate_content;
+      committee : (Slot_repr.t * dal_content option) list;
+      proof : Xmss.Aggregated_proof.t;
+    }
+      -> Kind.xmss_attestations_aggregate contents
   | Seed_nonce_revelation : {
       level : Raw_level_repr.t;
       nonce : Seed_repr.nonce;
@@ -1273,6 +1305,67 @@ module Encoding = struct
             Preattestations_aggregate {consensus_content; committee});
       }
 
+  let xmss_attestations_aggregate_encoding =
+    obj3
+      (req "consensus_content" consensus_aggregate_content_encoding)
+      (* [committee] must be wrapped in [dynamic_size]: an object can only have
+         one variable-length field in last position, and here [proof] is also
+         variable-length. *)
+      (req
+         "committee"
+         (dynamic_size
+            (list
+               (obj2
+                  (req "slot" Slot_repr.encoding)
+                  (opt "dal_attestation" dal_content_encoding)))))
+      (req "proof" (dynamic_size Xmss.Aggregated_proof.encoding))
+
+  let xmss_attestations_aggregate_case =
+    Case
+      {
+        tag = 33;
+        name = "xmss_attestations_aggregate";
+        encoding = xmss_attestations_aggregate_encoding;
+        select =
+          (function
+          | Contents (Xmss_attestations_aggregate _ as op) -> Some op
+          | _ -> None);
+        proj =
+          (fun (Xmss_attestations_aggregate
+                  {consensus_content; committee; proof})
+             -> (consensus_content, committee, proof));
+        inj =
+          (fun (consensus_content, committee, proof) ->
+            Xmss_attestations_aggregate {consensus_content; committee; proof});
+      }
+
+  let xmss_preattestations_aggregate_encoding =
+    obj3
+      (req "consensus_content" consensus_aggregate_content_encoding)
+      (* See [xmss_attestations_aggregate_encoding]: [committee] is wrapped in
+         [dynamic_size] because [proof] is also variable-length. *)
+      (req "committee" (dynamic_size (list Slot_repr.encoding)))
+      (req "proof" (dynamic_size Xmss.Aggregated_proof.encoding))
+
+  let xmss_preattestations_aggregate_case =
+    Case
+      {
+        tag = 34;
+        name = "xmss_preattestations_aggregate";
+        encoding = xmss_preattestations_aggregate_encoding;
+        select =
+          (function
+          | Contents (Xmss_preattestations_aggregate _ as op) -> Some op
+          | _ -> None);
+        proj =
+          (fun (Xmss_preattestations_aggregate
+                  {consensus_content; committee; proof})
+             -> (consensus_content, committee, proof));
+        inj =
+          (fun (consensus_content, committee, proof) ->
+            Xmss_preattestations_aggregate {consensus_content; committee; proof});
+      }
+
   type packed_consensus_operation_contents =
     | Consensus_op_contents :
         'a Kind.consensus contents
@@ -1305,6 +1398,8 @@ module Encoding = struct
              make attestation_with_dal_case;
              make preattestations_aggregate_case;
              make attestations_aggregate_case;
+             make xmss_preattestations_aggregate_case;
+             make xmss_attestations_aggregate_case;
            ]
     in
     def "inlined.consensus_operation"
@@ -1677,6 +1772,8 @@ module Encoding = struct
     [
       PCase attestations_aggregate_case;
       PCase preattestations_aggregate_case;
+      PCase xmss_attestations_aggregate_case;
+      PCase xmss_preattestations_aggregate_case;
       PCase double_consensus_operation_evidence_case;
       PCase seed_nonce_revelation_case;
       PCase vdf_revelation_case;
@@ -2035,6 +2132,8 @@ let acceptable_pass (op : packed_operation) =
   | Single (Attestation _) -> Some consensus_pass
   | Single (Preattestations_aggregate _) -> Some consensus_pass
   | Single (Attestations_aggregate _) -> Some consensus_pass
+  | Single (Xmss_preattestations_aggregate _) -> Some consensus_pass
+  | Single (Xmss_attestations_aggregate _) -> Some consensus_pass
   | Single (Proposals _) -> Some voting_pass
   | Single (Ballot _) -> Some voting_pass
   | Single (Seed_nonce_revelation _) -> Some anonymous_pass
@@ -2137,7 +2236,9 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
             | Vdf_revelation _ | Double_consensus_operation_evidence _
             | Double_baking_evidence _ | Dal_entrapment_evidence _
             | Activate_account _ | Drain_delegate _ | Manager_operation _
-            | Preattestations_aggregate _ | Attestations_aggregate _ ) ->
+            | Preattestations_aggregate _ | Attestations_aggregate _
+            | Xmss_preattestations_aggregate _ | Xmss_attestations_aggregate _
+              ) ->
             Generic_operation
         | Cons (Manager_operation _, _ops) -> Generic_operation
       in
@@ -2221,6 +2322,11 @@ let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
   | Preattestations_aggregate _, _ -> None
   | Attestations_aggregate _, Attestations_aggregate _ -> Some Eq
   | Attestations_aggregate _, _ -> None
+  | Xmss_preattestations_aggregate _, Xmss_preattestations_aggregate _ ->
+      Some Eq
+  | Xmss_preattestations_aggregate _, _ -> None
+  | Xmss_attestations_aggregate _, Xmss_attestations_aggregate _ -> Some Eq
+  | Xmss_attestations_aggregate _, _ -> None
   | Seed_nonce_revelation _, Seed_nonce_revelation _ -> Some Eq
   | Seed_nonce_revelation _, _ -> None
   | Vdf_revelation _, Vdf_revelation _ -> Some Eq
@@ -2434,8 +2540,10 @@ let round_infos_from_double_consensus
       round_infos_from_consensus_content consensus_content
   | Single
       ( Attestations_aggregate {consensus_content = {level; round; _}; _}
-      | Preattestations_aggregate {consensus_content = {level; round; _}; _} )
-    ->
+      | Preattestations_aggregate {consensus_content = {level; round; _}; _}
+      | Xmss_attestations_aggregate {consensus_content = {level; round; _}; _}
+      | Xmss_preattestations_aggregate
+          {consensus_content = {level; round; _}; _} ) ->
       round_infos ~level ~round
 
 (** Compute a {!double_baking_infos} and a {!Block_header_repr.hash}
@@ -2469,7 +2577,8 @@ let dal_entrapment_info
     match attestation.protocol_data.contents with
     | Single (Attestation {consensus_content; dal_content}) ->
         (consensus_content.level, dal_content)
-    | Single (Attestations_aggregate {consensus_content; committee}) ->
+    | Single (Attestations_aggregate {consensus_content; committee})
+    | Single (Xmss_attestations_aggregate {consensus_content; committee; _}) ->
         let dal_content =
           List.assoc_opt ~equal:Slot_repr.equal consensus_slot committee
           |> Option.join
@@ -2480,7 +2589,8 @@ let dal_entrapment_info
        cases are easy to cover anyway. *)
     | Single (Preattestation consensus_content) ->
         (consensus_content.level, None)
-    | Single (Preattestations_aggregate {consensus_content; _}) ->
+    | Single (Preattestations_aggregate {consensus_content; _})
+    | Single (Xmss_preattestations_aggregate {consensus_content; _}) ->
         (consensus_content.level, None)
   in
   {
@@ -2640,6 +2750,18 @@ let weight_of : packed_operation -> operation_weight =
       in
       W (Consensus, Weight_attestations_aggregate aggregate_infos)
   | Single (Attestations_aggregate {consensus_content; committee}) ->
+      let aggregate_infos =
+        aggregate_infos_from_content
+          consensus_content
+          (committee_slots committee)
+      in
+      W (Consensus, Weight_attestations_aggregate aggregate_infos)
+  | Single (Xmss_preattestations_aggregate {consensus_content; committee; _}) ->
+      let aggregate_infos =
+        aggregate_infos_from_content consensus_content committee
+      in
+      W (Consensus, Weight_attestations_aggregate aggregate_infos)
+  | Single (Xmss_attestations_aggregate {consensus_content; committee; _}) ->
       let aggregate_infos =
         aggregate_infos_from_content
           consensus_content
