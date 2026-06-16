@@ -185,6 +185,11 @@ include PVM
 
 let kind = Sc_rollup.Kind.Riscv
 
+(* Tree-only PVM: [state] and [tree] coincide. *)
+let state_of_tree t = Lwt.return t
+
+let mut_state_of_ctxt_mut_state m = Lwt.return m
+
 let get_tick state =
   let open Lwt_syntax in
   let* tick = Backend.get_tick state in

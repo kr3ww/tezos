@@ -494,7 +494,9 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
     let open Lwt_result_syntax in
     let module PVM = (val Pvm.of_kind node_ctxt.kind) in
     let module PVM_mut_state = PVM.Mutable_state in
-    let mut_state = PVM.Ctxt_wrapper.of_node_pvmstate state in
+    let*! mut_state =
+      PVM.mut_state_of_ctxt_mut_state (PVM.Ctxt_wrapper.of_node_pvmstate state)
+    in
     (* Obtain inbox and its messages for this block. *)
     let inbox_level = Octez_smart_rollup.Inbox.inbox_level inbox in
     let*! initial_tick = PVM_mut_state.get_tick mut_state in
@@ -541,7 +543,9 @@ module Make_fueled (F : Fuel.S) : FUELED_PVM with type fuel = F.t = struct
     let open Lwt_result_syntax in
     let module PVM = (val Pvm.of_kind node_ctxt.kind) in
     let module PVM_mut_state = PVM.Mutable_state in
-    let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
+    let*! state =
+      PVM.mut_state_of_ctxt_mut_state (PVM.Ctxt_wrapper.of_node_pvmstate state)
+    in
     let* remaining_fuel, num_messages, remaining_messages =
       match messages with
       | [] ->

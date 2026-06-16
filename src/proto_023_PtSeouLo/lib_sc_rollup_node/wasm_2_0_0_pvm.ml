@@ -62,9 +62,18 @@ module Make_wrapped_tree (Tree : TreeS) :
   let wrap t = PVM_tree t
 end
 
+(* This backend is tree-only, so supply the fast PVM's [Params]
+   with the single-storage defaults (empty config, no NDS factory). *)
+module Default_fast_params = struct
+  let config = Tezos_scoru_wasm.Wasm_pvm_config.empty
+
+  let make_empty_nds = None
+end
+
 module Make_backend (Tree : TreeS) = struct
   include
     Tezos_scoru_wasm_fast.Pvm.Make_machine
+      (Default_fast_params)
       (Tezos_scoru_wasm.Tree_state.Make (Make_wrapped_tree (Tree)))
 
   let compute_step =

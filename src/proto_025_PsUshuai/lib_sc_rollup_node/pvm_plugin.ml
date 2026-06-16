@@ -31,37 +31,55 @@ let context = Pvm.context
 let get_tick kind state =
   let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
-  let+ tick = Mutable_state.get_tick (Ctxt_wrapper.of_node_pvmstate state) in
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
+  in
+  let+ tick = Mutable_state.get_tick mut_state in
   Sc_rollup.Tick.to_z tick
 
 let state_hash kind state =
   let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
-  let+ hash = Mutable_state.state_hash (Ctxt_wrapper.of_node_pvmstate state) in
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
+  in
+  let+ hash = Mutable_state.state_hash mut_state in
   Sc_rollup_proto_types.State_hash.to_octez hash
 
 let set_initial_state kind ~empty =
+  let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
-  Mutable_state.set_initial_state ~empty:(Ctxt_wrapper.of_node_pvmstate empty)
+  let* mut_empty =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate empty)
+  in
+  Mutable_state.set_initial_state ~empty:mut_empty
 
 let parse_boot_sector kind =
   let module PVM = (val Pvm.of_kind kind) in
   PVM.parse_boot_sector
 
 let install_boot_sector kind state boot_sector =
+  let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
-  Mutable_state.install_boot_sector
-    (Ctxt_wrapper.of_node_pvmstate state)
-    boot_sector
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
+  in
+  Mutable_state.install_boot_sector mut_state boot_sector
 
 let get_current_level kind state =
+  let open Lwt_syntax in
   let open (val Pvm.of_kind kind) in
-  Mutable_state.get_current_level (Ctxt_wrapper.of_node_pvmstate state)
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
+  in
+  Mutable_state.get_current_level mut_state
 
 let get_status (node_ctxt : _ Node_context.t) ?constants state =
   let open Lwt_result_syntax in
   let module PVM = (val Pvm.of_kind node_ctxt.kind) in
-  let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
+  let*! state =
+    PVM.mut_state_of_ctxt_mut_state (PVM.Ctxt_wrapper.of_node_pvmstate state)
+  in
   let* constants =
     match constants with
     | Some c -> return c
@@ -108,9 +126,10 @@ let info_per_level_serialized ~predecessor ~predecessor_timestamp =
 let find_whitelist_update_output_index node_ctxt state ~outbox_level =
   let open Lwt_syntax in
   let open (val Pvm.of_kind node_ctxt.Node_context.kind) in
-  let* outbox =
-    Mutable_state.get_outbox outbox_level (Ctxt_wrapper.of_node_pvmstate state)
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
   in
+  let* outbox = Mutable_state.get_outbox outbox_level mut_state in
   let rec aux i = function
     | [] -> None
     | Sc_rollup.{message = Whitelist_update _; _} :: _rest -> Some i
@@ -173,17 +192,19 @@ let outbox_message_summary (output : Sc_rollup.output) =
 let get_outbox_messages node_ctxt state ~outbox_level =
   let open Lwt_syntax in
   let open (val Pvm.of_kind node_ctxt.Node_context.kind) in
-  let* outbox =
-    Mutable_state.get_outbox outbox_level (Ctxt_wrapper.of_node_pvmstate state)
+  let* mut_state =
+    mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
   in
+  let* outbox = Mutable_state.get_outbox outbox_level mut_state in
   List.rev_map outbox_message_summary outbox |> List.rev |> return
 
 let produce_serialized_output_proof node_ctxt state ~outbox_level ~message_index
     =
   let open Lwt_result_syntax in
   let module PVM = (val Pvm.of_kind node_ctxt.Node_context.kind) in
-  let state = PVM.Ctxt_wrapper.of_node_pvmstate state in
-  let*! outbox = PVM.Mutable_state.get_outbox outbox_level state in
+  let mut_state = PVM.Ctxt_wrapper.of_node_pvmstate state in
+  let*! pvm_mut_state = PVM.mut_state_of_ctxt_mut_state mut_state in
+  let*! outbox = PVM.Mutable_state.get_outbox outbox_level pvm_mut_state in
   let output = List.nth outbox message_index in
   match output with
   | None ->
@@ -193,10 +214,11 @@ let produce_serialized_output_proof node_ctxt state ~outbox_level ~message_index
         message_index
         outbox_level
   | Some output -> (
+      let*! pvm_state = PVM.state_of_tree (PVM.Ctxt_wrapper.to_imm mut_state) in
       let*! proof =
         PVM.produce_output_proof
           (PVM.Ctxt_wrapper.of_node_context node_ctxt.context)
-          (PVM.Ctxt_wrapper.to_imm state)
+          pvm_state
           output
       in
       match proof with
@@ -227,6 +249,8 @@ module Unsafe = struct
     let open (val Pvm.of_kind kind) in
     let*? patch = Unsafe_patches.of_patch patch in
     protect @@ fun () ->
-    Unsafe_patches.apply_mutable (Ctxt_wrapper.of_node_pvmstate state) patch
-    |> Lwt_result.ok
+    let*! mut_state =
+      mut_state_of_ctxt_mut_state (Ctxt_wrapper.of_node_pvmstate state)
+    in
+    Unsafe_patches.apply_mutable mut_state patch |> Lwt_result.ok
 end

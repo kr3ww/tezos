@@ -8,6 +8,7 @@
  (libraries
   octez-libs.base
   octez-libs.scoru-wasm
+  octez-libs.riscv-nds-memory
   octez-libs.tezos-context.memory
   octez-libs.tezos-context.merkle_proof_encoding)
  (flags
