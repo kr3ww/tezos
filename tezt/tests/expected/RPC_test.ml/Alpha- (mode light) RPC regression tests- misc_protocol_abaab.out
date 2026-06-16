@@ -1,7 +1,7 @@
 
 ./octez-client --mode light rpc get /chains/main/blocks/head/context/constants
 { "proof_of_work_nonce_size": 8, "nonce_length": 32,
-  "max_anon_ops_per_block": 132, "max_operation_data_length": 32768,
+  "max_anon_ops_per_block": 132, "max_operation_data_length": 524288,
   "max_proposals_per_delegate": 20, "max_micheline_node_count": 50000,
   "max_micheline_bytes_limit": 50000,
   "max_allowed_global_constants_depth": 10000, "cache_layout_size": 5,
