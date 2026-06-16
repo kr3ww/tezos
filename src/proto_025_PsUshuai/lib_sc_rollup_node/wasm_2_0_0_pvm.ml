@@ -146,20 +146,10 @@ type unsafe_patch =
    config leaves the [Nds_host_functions] gate closed, so NDS never
    activates. *)
 module Fast_pvm_params = Tezos_scoru_wasm_fast.Pvm.Default_params
+module Wasm_fast_pvm_machine =
+  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_irmin_state)
 
-module Wasm_fast_pvm_machine :
-  Tezos_scoru_wasm.Wasm_pvm_sig.S
-    with type context = Wasm_2_0_0_proof_format.context
-     and type state = Wasm_2_0_0_proof_format.state
-     and type proof = Wasm_2_0_0_proof_format.proof =
-  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_proof_format)
-
-module Wasm_pvm_on_disk :
-  Sc_rollup.Wasm_2_0_0PVM.S
-    with type context = Wasm_2_0_0_proof_format.context
-     and type state = Wasm_2_0_0_proof_format.state
-     and type proof = Wasm_2_0_0_proof_format.proof =
-Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
+module Wasm_pvm_on_disk = Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
   include Wasm_fast_pvm_machine
 
   let compute_step =
@@ -168,10 +158,9 @@ end)
 
 module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
   include Wasm_pvm_on_disk
-
-  type repo = Irmin_context.repo
-
   module Ctxt_wrapper = Context_wrapper.Irmin
+
+  type repo = Ctxt_wrapper.repo
 
   let kind = Sc_rollup.Kind.Wasm_2_0_0
 
@@ -225,7 +214,7 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
 
     type hash = Sc_rollup.State_hash.t
 
-    type repo = Irmin_context.repo
+    type repo = Ctxt_wrapper.repo
 
     type nonrec status = status
 
