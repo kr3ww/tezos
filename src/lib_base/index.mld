@@ -71,6 +71,7 @@ It contains the following libraries:
 - {{!module-Tezos_version}Tezos_version}: Version information generated from Git
 - {{!module-Tezos_webassembly_interpreter}Tezos_webassembly_interpreter}
 - {{!page-tezos_workers}Tezos_workers}: Worker library
+- {{!module-Tezos_zodal_node_lib}Tezos_zodal_node_lib}: Tezos: `octez-zodal-node` library (post-quantum DAL)
 - {{!module-Tezt_wrapper}Tezt_wrapper}
 - {{!module-Cohttp}Cohttp}
 - {{!module-Data_encoding}Data_encoding}
