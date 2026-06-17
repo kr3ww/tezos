@@ -12610,11 +12610,11 @@ end
 (** A precomputed set of constants. *)
 type t
 
-(** Parameters to build a value of type {!t}: [redundancy_factor], [page_size]
-    and [slot_size]. Unlike the KZG {!Dal.parameters} there is no
-    [number_of_shards] (ZODA disseminates rows/columns, not shards). Manifested
-    to the concrete record by the environment. *)
-type parameters
+(** Parameters to build a value of type {!t}. Unlike the KZG {!Dal.parameters}
+    there is no [number_of_shards] (ZODA disseminates rows/columns, not shards);
+    [redundancy_factor] is the per-dimension inverse rate ([1/ρ]) and the square
+    geometry ([n], [m = redundancy_factor·n], …) is derived by {!make}. *)
+type parameters = {redundancy_factor : int; page_size : int; slot_size : int}
 
 (** An encoding for values of type {!type-parameters}. *)
 val parameters_encoding : parameters Data_encoding.t
@@ -12655,10 +12655,13 @@ type col_root
 type proof_digest
 
 (** The on-chain bundle carried by the publish operation during the attestation
-    window — a record [{commitment; col_root; proof_digest}] (the [commitment] is
-    the row-root). Durable code never holds this; only its [commitment] field
-    survives. Manifested to the concrete record by the environment. *)
-type publication_commitment
+    window. Durable code never holds this; only its [commitment] field (the
+    row-root) survives. *)
+type publication_commitment = {
+  commitment : commitment;  (** the durable row-root *)
+  col_root : col_root;
+  proof_digest : proof_digest;
+}
 
 (** An encoding for a {!type-publication_commitment}. *)
 val publication_commitment_encoding : publication_commitment Data_encoding.t
