@@ -37,11 +37,20 @@ type delegate_ops = (right * received_operation list) list
 
 val delegate_ops_encoding : delegate_ops Data_encoding.t
 
+type dal_attestation = {
+  delegate : Tezos_crypto.Signature.Public_key_hash.t;
+  slot_index : int;
+  attestation_lag : int;
+}
+
+val dal_attestation_encoding : dal_attestation Data_encoding.encoding
+
 type block_op = {
   op : operation;
   delegate : Tezos_crypto.Signature.public_key_hash;
   power : int;
   is_aggregated : bool;
+  dal_attestations : dal_attestation list;
 }
 
 val block_op_encoding : block_op Data_encoding.encoding
