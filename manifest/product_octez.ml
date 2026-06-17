@@ -2369,6 +2369,17 @@ let octez_crypto_zodal =
         octez_rust_starkdal;
       ]
 
+(* Post-quantum (ZODA) DAL node library. At M2 this is the publish/inject slice
+   only (a sibling of [octez_dal_node_lib], which stays on KZG); the data plane
+   reusing [octez_gossipsub]/[octez_p2p] is built out in M3. *)
+let octez_zodal_node_lib =
+  octez_lib
+    "zodal-node-lib"
+    ~internal_name:"tezos_zodal_node_lib"
+    ~path:"src/lib_zodal_node"
+    ~synopsis:"Tezos: `octez-zodal-node` library (post-quantum DAL)"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_crypto_zodal]
+
 let _octez_crypto_zodal_tests =
   tezt
     ["test_cryptobox"]
@@ -9951,6 +9962,25 @@ let _octez_dal_node =
        ]
       @ protocol_deps)
     ~conflicts:[Conflicts.checkseum]
+
+(* Post-quantum (ZODA) DAL node binary. At M2 this is a skeleton linking the
+   publish/inject slice and the ZODA crypto; the data plane lands in M3. It is a
+   sibling of [octez-dal-node], which stays on KZG and untouched. *)
+let _octez_zodal_node =
+  public_exe
+    "octez-zodal-node"
+    ~path:"src/bin_zodal_node"
+    ~internal_name:"main"
+    ~synopsis:"Tezos: `octez-zodal-node` binary (post-quantum DAL)"
+    ~release_status:Unreleased
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        octez_zodal_node_lib |> open_;
+      ]
 
 let _octez_smart_rollup_node =
   let protocol_deps =

@@ -122,6 +122,7 @@
 (package (name octez-tar-helpers))
 (package (name octez-teztale))
 (package (name octez-version))
+(package (name octez-zodal-node))
 (package (name octogram))
 (package (name proto-manager))
 (package (name tezos-benchmark))
