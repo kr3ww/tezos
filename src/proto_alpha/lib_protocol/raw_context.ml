@@ -274,6 +274,11 @@ end
 module Raw_dal = struct
   type t = {
     cryptobox : Dal.t option;
+    cryptobox_zodal : Dal_zodal.t option;
+        (** ZODA verifier, built lazily from the (KZG-shaped) cryptobox
+            parameters; memoized like {!cryptobox}. Used by the post-quantum
+            DAL publish/refutation checks while the legacy KZG [cryptobox]
+            coexists (the parameters-shape flip is a later milestone). *)
     slot_fee_market : Dal_slot_repr.Slot_market.t;
         (** records the published slot headers *)
     slot_accountability : Dal_attestations_repr.Accountability.t;
@@ -285,6 +290,7 @@ module Raw_dal = struct
   let init ~number_of_slots ~number_of_lags =
     {
       cryptobox = None;
+      cryptobox_zodal = None;
       slot_fee_market = Dal_slot_repr.Slot_market.init ~length:number_of_slots;
       slot_accountability =
         Dal_attestations_repr.Accountability.init
@@ -2268,6 +2274,31 @@ module Dal = struct
         match Dal.make (constants ctxt).dal.cryptobox_parameters with
         | Ok cryptobox ->
             let ctxt = update_dal ctxt {dal with cryptobox = Some cryptobox} in
+            return (ctxt, cryptobox)
+        | Error (`Fail explanation) ->
+            tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
+
+  type cryptobox_zodal = Dal_zodal.t
+
+  (* The ZODA verifier is built from the same stored parameters as the KZG
+     [cryptobox], minus [number_of_shards] (ZODA disseminates rows/columns).
+     The parameters-shape flip in the protocol constants is a later milestone;
+     until then we derive the ZODA parameters here. *)
+  let make_zodal ctxt =
+    let open Result_syntax in
+    let dal = dal ctxt in
+    match dal.cryptobox_zodal with
+    | Some cryptobox -> return (ctxt, cryptobox)
+    | None -> (
+        let {Dal.redundancy_factor; page_size; slot_size; number_of_shards = _}
+            =
+          (constants ctxt).dal.cryptobox_parameters
+        in
+        match Dal_zodal.make {redundancy_factor; page_size; slot_size} with
+        | Ok cryptobox ->
+            let ctxt =
+              update_dal ctxt {dal with cryptobox_zodal = Some cryptobox}
+            in
             return (ctxt, cryptobox)
         | Error (`Fail explanation) ->
             tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
