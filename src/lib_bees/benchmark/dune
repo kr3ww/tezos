@@ -1,3 +1,13 @@
 (executable
  (name bench_map_reduce)
  (libraries tezos_bees tezos_bees_backends lwt.unix eio_main lwt_eio))
+
+(executable
+ (name bench_fractal)
+ (libraries
+  tezos_bees
+  tezos_bees_backends
+  lwt.unix
+  eio_main
+  lwt_eio
+  graphics))
