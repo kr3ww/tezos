@@ -168,6 +168,11 @@ pub enum TcError {
     /// `big_map` with the supplied identifier not found in the storage.
     #[error("big map with ID {0} not found in the lazy storage")]
     BigMapNotFound(BigInt),
+    /// A ticket value with a zero amount was encountered. Ticket quantities
+    /// must be strictly positive. Mirrors L1's `Forbidden_zero_ticket_quantity`
+    /// (`Ticket_amount.of_n` rejects 0 in `parse_data`).
+    #[error("ticket with zero amount is forbidden")]
+    ForbiddenZeroAmountTicket,
     /// An error occurred when working with `big_map` storage.
     #[error("lazy storage error: {0:?}")]
     LazyStorageError(String),
@@ -4317,6 +4322,11 @@ fn step_typecheck_value<'a, 'b>(
                     ))
                 }
             };
+            // Ticket quantities are strictly positive (L1 rejects 0 with
+            // `Forbidden_zero_ticket_quantity`).
+            if amount.is_zero() {
+                return Err(TcError::ForbiddenZeroAmountTicket);
+            }
             results.push(TV::new_ticket(Ticket {
                 ticketer: ticketer.hash,
                 content_type: content_type.as_ref().clone(),
@@ -4355,6 +4365,11 @@ fn step_typecheck_value<'a, 'b>(
                             ))
                         }
                     };
+                    // Ticket quantities are strictly positive (L1 rejects 0
+                    // with `Forbidden_zero_ticket_quantity`).
+                    if amount.is_zero() {
+                        return Err(TcError::ForbiddenZeroAmountTicket);
+                    }
                     results.push(TV::new_ticket(Ticket {
                         ticketer: address.hash,
                         content_type,
@@ -10247,6 +10262,30 @@ mod typecheck_tests {
                 &Type::new_ticket(Type::Unit)
             ),
             Ok(TypedValue::new_ticket(ticket))
+        );
+    }
+
+    #[test]
+    fn typecheck_zero_amount_ticket_is_rejected() {
+        let mut ctx = Ctx::default();
+        // Legacy form, zero amount.
+        assert_eq!(
+            typecheck_value(
+                &parse("Pair \"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\" (Pair Unit 0)").unwrap(),
+                &mut ctx,
+                &Type::new_ticket(Type::Unit)
+            ),
+            Err(TcError::ForbiddenZeroAmountTicket)
+        );
+        // Explicit form, zero amount.
+        assert_eq!(
+            typecheck_value(
+                &parse("Ticket \"tz1T1K14rZ46m1GT1kPVwZWkSHxNSDZgM71h\" unit Unit 0")
+                    .unwrap(),
+                &mut ctx,
+                &Type::new_ticket(Type::Unit)
+            ),
+            Err(TcError::ForbiddenZeroAmountTicket)
         );
     }
 

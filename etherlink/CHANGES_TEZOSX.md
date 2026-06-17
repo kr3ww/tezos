@@ -96,6 +96,12 @@
 
 ### Michelson Runtime
 
+- **Security fix:** reject zero-amount tickets. A ticket value with a zero
+  amount is no longer accepted when typechecking a value (both the explicit
+  `Ticket` and the legacy `Pair <ticketer> (Pair <content> <amount>)` forms),
+  matching L1's `Forbidden_zero_ticket_quantity`. Ticket quantities are
+  strictly positive. (The `TICKET` instruction already yielded `None` for a
+  zero amount; this closes the value/parse path.) (!22231)
 - Removed the legacy `%default` (simple transfer, `string`) entrypoint
   from the gateway contract. Use the generic `%call` entrypoint instead:
   a POST to `http://ethereum/<address>` with an empty body and the

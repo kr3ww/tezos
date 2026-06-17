@@ -7702,6 +7702,186 @@ mod tests {
         println!("Created_2 OK");
     }
 
+    // End-to-end regression tests for zero-amount tickets (L2-1650): a ticket
+    // value with a zero amount must be rejected through the full
+    // operation-application path (origination storage and operation
+    // parameter), mirroring L1's `Forbidden_zero_ticket_quantity`.
+
+    #[test]
+    fn origination_with_zero_amount_ticket_in_storage_is_rejected() {
+        let mut host = MockKernelHost::default();
+        let context = context::TezlinkContext::init_context();
+
+        let tz1 = bootstrap1();
+        init_account(&mut host, &tz1.pkh, 10_000_000);
+        reveal_account(&mut host, &tz1);
+
+        let zero_ticket = format!("Pair \"{CONTRACT_2}\" (Pair \"x\" 0)");
+        let parser = Parser::new();
+        let code = parser
+            .parse_top_level(
+                "parameter unit ; storage (ticket string) ; code { CDR ; NIL \
+                 operation ; PAIR }",
+            )
+            .expect("Failed to parse origination code")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let storage = parser
+            .parse(&zero_ticket)
+            .expect("Failed to parse origination storage")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let operation = make_origination_operation(
+            15,
+            1,
+            100_000,
+            60_000,
+            tz1.clone(),
+            0,
+            Script { code, storage },
+        );
+
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        // The origination must FAIL (not just be non-applied), and fail
+        // specifically because of the zero-amount ticket — not for an
+        // unrelated reason (gas, storage burn, a future validation change).
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Origination(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "expected a Failed origination, got: {:?}",
+            receipts[0]
+        );
+        assert!(
+            format!("{:?}", receipts[0].receipt).contains("zero amount"),
+            "origination should have been rejected for a zero-amount ticket, \
+             got: {:?}",
+            receipts[0]
+        );
+    }
+
+    #[test]
+    fn call_with_zero_amount_ticket_parameter_is_rejected() {
+        let mut host = MockKernelHost::default();
+        let context = context::TezlinkContext::init_context();
+
+        let tz1 = bootstrap1();
+        init_account(&mut host, &tz1.pkh, 10_000_000);
+        reveal_account(&mut host, &tz1);
+
+        let zero_ticket_data = format!("Pair \"{CONTRACT_2}\" (Pair \"x\" 0)");
+        let parser = Parser::new();
+        let kt1 = ContractKt1Hash::from_base58_check(CONTRACT_1)
+            .expect("ContractKt1Hash b58 conversion should have succeeded");
+        let receiver = init_contract(
+            &mut host,
+            &kt1,
+            "parameter (ticket string) ; storage (option (ticket string)) ; \
+             code { CAR ; SOME ; NIL operation ; PAIR }",
+            &parser
+                .parse("None")
+                .expect("Failed to parse receiver storage"),
+            &0.into(),
+        );
+
+        let zero_ticket = parser
+            .parse(&zero_ticket_data)
+            .expect("Failed to parse zero-amount ticket")
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            60_000,
+            tz1.clone(),
+            0.into(),
+            Contract::Originated(kt1.clone()),
+            Parameters {
+                entrypoint: Entrypoint::default(),
+                value: zero_ticket,
+            },
+        );
+
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::mock(RuntimeId::Ethereum),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        // The call must FAIL (not just be non-applied), and fail specifically
+        // because of the zero-amount ticket parameter.
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "expected a Failed transfer, got: {:?}",
+            receipts[0]
+        );
+        assert!(
+            format!("{:?}", receipts[0].receipt).contains("zero amount"),
+            "call should have been rejected for a zero-amount ticket, got: {:?}",
+            receipts[0]
+        );
+
+        // The receiver must not have stored anything: its storage stays `None`.
+        let stored = receiver
+            .storage(&host)
+            .expect("Failed to read receiver storage");
+        let none_encoded = parser
+            .parse("None")
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            stored, none_encoded,
+            "receiver storage should be unchanged (None) after the rejected call"
+        );
+    }
+
     #[test]
     fn verify_temp_big_map_content_is_cleaned() {
         let mut host = MockKernelHost::default();
