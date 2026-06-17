@@ -9,6 +9,11 @@
 (** Minimal delay between two mempool advertisements *)
 let advertisement_delay = 0.1
 
+module Task_worker =
+  Tezos_bees.Task_worker.Make
+    (Bees_encoding)
+    (Stderr_event.Make (Bees_encoding))
+
 module Profiler = (val Profiler.wrap Shell_profiling.mempool_profiler)
 
 (** Argument that will be provided to {!Worker.MakeGroup} to create
@@ -710,7 +715,7 @@ module Make_s
     let open Lwt_syntax in
     let max_batch_size = shell.parameters.limits.operations_batch_size in
     let sub_batch_size =
-      max 1 (max_batch_size / Tezos_bees.Task_worker.number_of_domains)
+      max 1 (max_batch_size / Task_worker.number_of_domains)
     in
     let* list_r = create_batches state shell.pending sub_batch_size in
     let validated, pending, leftover =
@@ -749,7 +754,7 @@ module Make_s
              the task_worker *)
           let* results =
             Lwt_eio.run_eio @@ fun () ->
-            Tezos_bees.Task_worker.launch_tasks_and_wait
+            Task_worker.launch_tasks_and_wait
               "process_partially_validated_op"
               (List.map process_partially_validated_op)
               pending

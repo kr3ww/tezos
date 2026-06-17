@@ -80,6 +80,7 @@ depends: [
   "semaphore-compat" { >= "1.0.1" }
   "checkseum" { != "0.5.0" }
   "saturn" { >= "0.5.0" }
+  "eio_main"
   "ringo" { >= "1.1.0" }
   "octez-internal-libs" { = version }
   "conf-rust"

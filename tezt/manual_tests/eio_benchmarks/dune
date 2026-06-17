@@ -10,6 +10,7 @@
   octez-libs.octez-profiler.backends
   octez-libs.crypto
   octez-libs.tezos-bees
+  octez-libs.tezos-bees_backends
   octez-shell-libs.client-base-unix)
  (preprocess (pps octez-libs.ppx_profiler))
  (preprocessor_deps (env_var TEZOS_PPX_PROFILER))

@@ -1,0 +1,17 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_bees)
+ (public_name octez-libs.tezos-bees)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  saturn
+  eio
+  lwt
+  unix
+  eio_main
+  lwt_eio
+  lwt-canceler))
+
+(env (_ (flags (:standard -alert -deprecated))))

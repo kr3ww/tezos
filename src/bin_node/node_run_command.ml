@@ -17,6 +17,10 @@ type error += Invalid_sandbox_file of string
 module Profiler = (val Profiler.wrap Shell_profiling.rpc_server_profiler)
 
 let () =
+  Event_loop.on_main_run (fun env switch ->
+      Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch))
+
+let () =
   register_error_kind
     `Permanent
     ~id:"main.run.non_private_sandbox"

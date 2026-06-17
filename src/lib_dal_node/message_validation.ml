@@ -23,6 +23,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Task_worker =
+  Tezos_bees.Task_worker.Make
+    (Bees_encoding)
+    (Stderr_event.Make (Bees_encoding))
+
 module Profiler =
   (val Tezos_profiler.Profiler.wrap Gossipsub.Profiler.gossipsub_profiler)
 
@@ -522,7 +527,7 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
                   :: ({level; slot_index}, second_half)
                   :: remaining_to_treat))
     in
-    let domains = Tezos_bees.Task_worker.number_of_domains in
+    let domains = Task_worker.number_of_domains in
     let s = Unix.gettimeofday () in
     (* Split the batches into [domains] sub-batches to feed each bee workers.
        The load's distribution is likely to be slightly unbalanced. *)
@@ -530,13 +535,10 @@ let gossipsub_batch_validation ctxt cryptobox ~head_level proto_parameters batch
       round_robin_seq domains (Batch_tbl.to_seq to_check_in_batch)
     in
     let results =
-      Tezos_bees.Task_worker.launch_tasks_and_wait
-        "batch"
-        treat_batch
-        sub_batches
+      Task_worker.launch_tasks_and_wait "batch" treat_batch sub_batches
     in
     (* Ensure that all tasks are successful. *)
-    let _ : unit list = Tezos_bees.Task_worker.bind_and_raise_all results in
+    let _ : unit list = Task_worker.bind_and_raise_all results in
     let duration = Unix.gettimeofday () -. s in
     update_batches_stats
       proto_parameters.number_of_slots

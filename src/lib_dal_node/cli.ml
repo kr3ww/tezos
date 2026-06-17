@@ -27,6 +27,10 @@ module Types = Tezos_dal_node_services.Types
 
 let exits = Errors.Exit_codes.all
 
+let () =
+  Tezos_base_unix.Event_loop.on_main_run (fun env switch ->
+      Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch))
+
 let env_value_starts_with_yes ~env_var =
   match Sys.getenv_opt env_var with
   | None -> false

@@ -117,6 +117,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
   in
   let disable_amplification =
     let config = Node_context.get_config node_ctxt in
+
     config.disable_amplification
   in
   let shards_out_handler shard_store =
