@@ -828,7 +828,10 @@ module History = struct
     module History_cache =
       Bounded_history_repr.Make
         (struct
-          let name = "dal_slots_cache"
+          (* Distinct from the KZG [Dal_slot_repr] leaf's "dal_slots_cache":
+             both modules register this error name at protocol init, so the
+             ZODA copy must use a unique name. *)
+          let name = "zodal_slots_cache"
         end)
         (Pointer_hash)
         (struct
