@@ -147,26 +147,10 @@ end
 
 module Slot_index = Dal_slot_index_repr
 
-module Shard_with_proof = struct
-  type t = {shard : Dal.shard; proof : Dal.shard_proof}
-
-  let encoding =
-    let open Data_encoding in
-    conv
-      (fun {shard; proof} -> (shard, proof))
-      (fun (shard, proof) -> {shard; proof})
-      (obj2
-         (req "shard" Dal.shard_encoding)
-         (req "proof" Dal.shard_proof_encoding))
-
-  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
-     ZODA migration (M2): the shard-based [verify]/[share_is_trap] consensus
-     checks are removed with the entrapment denunciation path (the durable slot
-     commitment is now a ZODA row-root, and there is no on-chain shard
-     verifier). The trap mechanism is reshaped to trap-rows/columns at M4
-     (Phase 5). The type and encoding are kept so the [Dal_entrapment_evidence]
-     operation still serialises. *)
-end
+(* ZODA omits the shard-based [Shard_with_proof] entirely (design §1: no shard
+   vocabulary). The KZG [Dal_slot_repr.Shard_with_proof] is kept (dead but
+   compiling) so the [Dal_entrapment_evidence] operation still serialises; the
+   trap mechanism is reshaped to trap-rows/columns at M4 (Phase 5). *)
 
 module Page = struct
   type content = Bytes.t

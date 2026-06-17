@@ -2434,13 +2434,13 @@ module Dal = struct
           let name = ["slot_headers"]
         end)
         (struct
-          type t = (Dal_slot_repr.Header.t * Contract_repr.t) list
+          type t = (Zodal_slot_repr.Header.t * Contract_repr.t) list
 
           let encoding =
             let open Data_encoding in
             list
               (obj2
-                 (req "slot_header" Dal_slot_repr.Header.encoding)
+                 (req "slot_header" Zodal_slot_repr.Header.encoding)
                  (req "publisher" Contract_repr.encoding))
         end)
 
@@ -2450,9 +2450,9 @@ module Dal = struct
           let name = ["slot_headers_history"]
         end)
         (struct
-          type t = Dal_slot_repr.History.t
+          type t = Zodal_slot_repr.History.t
 
-          let encoding = Dal_slot_repr.History.encoding
+          let encoding = Zodal_slot_repr.History.encoding
         end)
 
     module LevelHistories =
@@ -2462,12 +2462,12 @@ module Dal = struct
         end)
         (struct
           type t =
-            (Dal_slot_repr.History.Pointer_hash.t * Dal_slot_repr.History.t)
+            (Zodal_slot_repr.History.Pointer_hash.t * Zodal_slot_repr.History.t)
             list
 
           let encoding =
             let open Data_encoding in
-            let module H = Dal_slot_repr.History in
+            let module H = Zodal_slot_repr.History in
             list
               (obj2
                  (req "cell_hash" H.Pointer_hash.encoding)

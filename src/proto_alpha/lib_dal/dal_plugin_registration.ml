@@ -195,64 +195,19 @@ module Plugin = struct
     let* _op_hash = Shell_services.Injection.operation cctxt ~chain bytes in
     return_unit
 
-  let publish cctxt ~block_level ~source ~slot_index ~commitment
-      ~commitment_proof ~src_sk () =
-    let open Lwt_result_syntax in
-    let chain = `Main in
-    let block = `Level block_level in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context cctxt in
-    let* {dal = {number_of_slots; _}; _} =
-      Plugin.Constants_services.parametric cpctxt (chain, block)
-    in
-    let*? slot_index =
-      Dal.Slot_index.of_int ~number_of_slots slot_index
-      |> Environment.wrap_tzresult
-    in
-    let* block_hash =
-      Protocol_client_context.Alpha_block_services.hash cctxt ~chain ~block ()
-    in
-    let*? source_sig = Signature.Of_V_latest.get_public_key_hash source in
-    (* FIXME-PA *)
-    let source = Implicit_account_repr.Forbidden.of_pkh source_sig in
-    let* counter =
-      let* pcounter =
-        Plugin.Alpha_services.Contract.counter cpctxt (chain, `Head 0) source
-      in
-      return (Manager_counter.succ pcounter)
-    in
-    let operation =
-      Dal_publish_commitment {slot_index; commitment; commitment_proof}
-    in
-    let operation =
-      (* A dry-run of the "publish dal commitment" command for each tz kinds outputs:
-         - tz1: fees of 513µtz and 1333 gas consumed
-         - tz2: fees of 514µtz and 1318 gas consumed
-         - tz3: fees of 543µtz and 1607 gas consumed
-         - tz4: fees of 700µtz and 2837 gas consumed
-         We added a margin to it.
-         The storage limit value has been selected purely arbitrarily
-         (it worked with this value when I experimented, so I did not change it). *)
-      Alpha_context.(
-        Manager_operation
-          {
-            source;
-            fee = Tez.of_mutez_exn (Int64.of_int 750);
-            counter;
-            operation;
-            gas_limit = Gas.Arith.integral_of_int_exn 3000;
-            storage_limit = Z.of_int 100;
-          })
-    in
-    let bytes =
-      Data_encoding.Binary.to_bytes_exn
-        Operation.unsigned_encoding
-        ({branch = block_hash}, Contents_list (Single operation))
-    in
-    let*? src_sk = Signature.Of_V_latest.get_secret_key src_sk in
-    let bytes =
-      Signature.append ~watermark:Signature.Generic_operation src_sk bytes
-    in
-    Shell_services.Injection.operation cctxt ~chain bytes
+  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+     ZODA migration (M2): the on-chain [Dal_publish_commitment] operation now
+     carries a ZODA [publication_commitment] bundle, but this KZG node plugin's
+     [publish] signature (from the untouched [Dal_plugin.T]) provides a KZG
+     [commitment]/[commitment_proof] from which the ZODA bundle cannot be
+     reconstructed. The ZODA publish path lives in [octez-zodal-node]; this KZG
+     entry is disabled. Bridging the KZG node's slot tracking to ZODA is the
+     node migration milestone (M3). *)
+  let publish _cctxt ~block_level:_ ~source:_ ~slot_index:_ ~commitment:_
+      ~commitment_proof:_ ~src_sk:_ () =
+    failwith
+      "DAL publish via the KZG dal-node plugin is disabled on this protocol \
+       (ZODA migration, M2): publish through octez-zodal-node instead."
 
   let block_info ?chain ?block ~operations_metadata ctxt =
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
@@ -276,25 +231,14 @@ module Plugin = struct
     | Protocol.Apply_operation_result.Applied _ -> Dal_plugin.Succeeded
     | _ -> Dal_plugin.Failed
 
-  let get_published_slot_headers ~block_level ctxt =
-    let open Lwt_result_syntax in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
-    let* slot_headers =
-      Plugin.RPC.Dal.dal_published_slot_headers
-        cpctxt
-        (`Main, `Level block_level)
-        ()
-    in
-    return
-    @@ List.map
-         (fun Dal.Slot.Header.{id = {published_level; index}; commitment} ->
-           Dal_plugin.
-             {
-               published_level = Raw_level.to_int32 published_level;
-               slot_index = Dal.Slot_index.to_int index;
-               commitment;
-             })
-         slot_headers
+  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+     ZODA migration: on-chain slot commitments are now ZODA row-roots, whereas
+     the DAL node's slot-tracking type [Dal_plugin.slot_header] still carries a
+     KZG commitment. Bridging the node's slot tracking (and the dissemination it
+     feeds) to ZODA is the node migration milestone (M3). Until then this returns
+     no tracked headers: the M2 publish path does not depend on it, and
+     dissemination/attestation are out of scope for M2. *)
+  let get_published_slot_headers ~block_level:_ _ctxt = Lwt_result.return []
 
   let get_attestations ~block_level ctxt =
     let open Lwt_result_syntax in
@@ -539,18 +483,15 @@ module Plugin = struct
           return (hash, cell, slot_index, attestation_lag))
         cells
 
+    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+       ZODA migration: the skip-list cell carries a ZODA row-root commitment,
+       but [Dal_plugin.slot_header] still carries a KZG commitment. Bridging the
+       node's slot tracking to ZODA is the node migration milestone (M3); until
+       then no header is derived from a cell (M2 publish does not need it). *)
     let slot_header_of_cell cell =
       match Dal.Slots_history.(content cell) with
-      | Dal.Slots_history.Unpublished _ ->
-          None (* Cannot get a header if nothing is published. *)
-      | Published {header = {id; commitment}; _} ->
-          Some
-            Dal_plugin.
-              {
-                published_level = Raw_level.to_int32 id.published_level;
-                slot_index = Dal.Slot_index.to_int id.index;
-                commitment;
-              }
+      | Dal.Slots_history.Unpublished _ -> None
+      | Published _ -> None
 
     let proto_attestation_status cell =
       Option.some

@@ -35,7 +35,7 @@
      cells. Kept for [(denunciation_period + 1) * blocks_per_cycle] levels, then
      pruned by [remove_old_headers].
 
-   Storage.Dal.Slot.History : Dal_slot_repr.History.t
+   Storage.Dal.Slot.History : Zodal_slot_repr.History.t
      Path: /dal/slot_headers_history
      Purpose: Stores the head of the skip list tracking all slot attestation
      results. Updated at each block finalization with newly unpublished slots,
@@ -69,10 +69,10 @@ let register_slot_header ctxt slot_header ~source =
   let open Result_syntax in
   let slot_fee_market = Raw_context.Dal.slot_fee_market ctxt in
   match
-    Dal_slot_repr.Slot_market.register slot_fee_market slot_header ~source
+    Zodal_slot_repr.Slot_market.register slot_fee_market slot_header ~source
   with
   | None ->
-      let length = Dal_slot_repr.Slot_market.length slot_fee_market in
+      let length = Zodal_slot_repr.Slot_market.length slot_fee_market in
       tzfail
         (Dal_errors_repr.Dal_register_invalid_slot_header {length; slot_header})
   | Some (slot_fee_market, updated) ->
@@ -88,14 +88,14 @@ let finalize_current_slot_headers ctxt =
   Storage.Dal.Slot.Headers.add
     ctxt
     (Raw_context.current_level ctxt).level
-    (Dal_slot_repr.Slot_market.candidates
+    (Zodal_slot_repr.Slot_market.candidates
     @@ Raw_context.Dal.slot_fee_market ctxt)
 
 let get_slot_headers_history ctxt =
   let open Lwt_result_syntax in
   let+ slots_history = Storage.Dal.Slot.History.find ctxt in
   match slots_history with
-  | None -> Dal_slot_repr.History.genesis
+  | None -> Zodal_slot_repr.History.genesis
   | Some slots_history -> slots_history
 
 (* TODO https://gitlab.com/tezos/tezos/-/issues/7647
@@ -296,7 +296,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
   (* We expect to put at most [attestation_lag * number_of_slots] cells in the
      cache. *)
   let cache =
-    Dal_slot_repr.History.History_cache.empty
+    Zodal_slot_repr.History.History_cache.empty
       ~capacity:(Int64.of_int (attestation_lag * number_of_slots))
   in
   let find_slot ~published_level ~slot_index history =
@@ -334,7 +334,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
             let slots =
               List.filter_map
                 (fun (slot, slot_publisher) ->
-                  let slot_index = slot.Dal_slot_repr.Header.id.index in
+                  let slot_index = slot.Zodal_slot_repr.Header.id.index in
                   let is_newly_attested =
                     List.exists
                       (fun idx -> Dal_slot_index_repr.equal idx slot_index)
@@ -396,7 +396,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
               Raw_level_repr.diff current_level published_level |> Int32.to_int
             in
             let*? slots_history, cache =
-              Dal_slot_repr.History.update_skip_list
+              Zodal_slot_repr.History.update_skip_list
                 slots_history
                 cache
                 ~published_level
@@ -423,7 +423,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
       published_headers
   in
   let*? slots_history, cache =
-    Dal_slot_repr.History.update_skip_list
+    Zodal_slot_repr.History.update_skip_list
       slots_history
       cache
       ~published_level:current_level
@@ -434,7 +434,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
   in
   let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
   let*! ctxt =
-    Dal_slot_repr.History.History_cache.(view cache |> Map.bindings)
+    Zodal_slot_repr.History.History_cache.(view cache |> Map.bindings)
     |> Storage.Dal.Slot.LevelHistories.add ctxt
   in
   return ctxt

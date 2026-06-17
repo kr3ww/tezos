@@ -31,21 +31,17 @@
    data-structures like [Dal_slot_index_repr.t]. *)
 
 module Publish_commitment : sig
-  (** A "publish slot header" operation contains
+  (** A "publish commitment" operation contains
 
-      - a [slot_index] which is the slot index associated with the
-     commitment.
+      - a [slot_index] which is the slot index associated with the commitment;
 
-      - a [commitment] which is a commitment to the slot data published
-     onto the DAL
-
-      - a [commitment_proof] which aims to prove that the size
-     of the slot data does not exceed a limit set by the
-     protocol. *)
+      - a [publication_commitment]: the ZODA publication bundle (row-root,
+        column-root and proof-vector digest) committing the slot data published
+        onto the DAL (design §1). Only its row-root survives past the
+        attestation window. *)
   type t = {
     slot_index : Dal_slot_index_repr.t;
-    commitment : Dal_slot_repr.Commitment.t;
-    commitment_proof : Dal_slot_repr.Commitment_proof.t;
+    publication_commitment : Zodal_slot_repr.Publication_commitment.t;
   }
 
   val encoding : t Data_encoding.t
@@ -58,13 +54,14 @@ module Publish_commitment : sig
 
       - The [published_level] is not equal to [current_level]
 
-      - The [commitment_proof] is invalid
+      - The [publication_commitment] is not structurally valid (design §1: the
+        publish-time check is structural only, not an encoding proof)
 
       - The [slot_index] is invalid *)
   val slot_header :
-    cryptobox:Dal.t ->
+    cryptobox:Dal_zodal.t ->
     number_of_slots:int ->
     current_level:Raw_level_repr.t ->
     t ->
-    Dal_slot_repr.Header.t tzresult
+    Zodal_slot_repr.Header.t tzresult
 end

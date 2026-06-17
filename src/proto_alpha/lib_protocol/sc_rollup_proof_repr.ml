@@ -53,8 +53,8 @@ type reveal_proof =
   | Raw_data_proof of string
   | Metadata_proof
   | Dal_page_proof of {
-      page_id : Dal_slot_repr.Page.t;
-      proof : Dal_slot_repr.History.proof;
+      page_id : Zodal_slot_repr.Page.t;
+      proof : Zodal_slot_repr.History.proof;
     }
   | Dal_parameters_proof
 
@@ -89,8 +89,8 @@ let reveal_proof_encoding =
       (Tag 2)
       (obj3
          (req "reveal_proof_kind" (constant "dal_page_proof"))
-         (req "dal_page_id" Dal_slot_repr.Page.encoding)
-         (req "dal_proof" Dal_slot_repr.History.proof_encoding))
+         (req "dal_page_id" Zodal_slot_repr.Page.encoding)
+         (req "dal_proof" Zodal_slot_repr.History.proof_encoding))
       (function
         | Dal_page_proof {page_id; proof} -> Some ((), page_id, proof)
         | _ -> None)
@@ -235,7 +235,7 @@ let check_inbox_proof snapshot serialized_inbox_proof (level, counter) =
 
 module Dal_helpers = struct
   let import_level_is_valid ~dal_activation_level
-      ~(lag_check : Dal_slot_repr.History.lag_check) ~origination_level
+      ~(lag_check : Zodal_slot_repr.History.lag_check) ~origination_level
       ~import_inbox_level ~published_level ~dal_attested_slots_validity_lag =
     let open Raw_level_repr in
     let dal_was_activated =
@@ -289,9 +289,9 @@ module Dal_helpers = struct
      basically inspects the protocol's table via an RPC. *)
   let page_id_is_valid ~dal_number_of_slots ~dal_activation_level ~lag_check
       ~origination_level ~import_inbox_level cryptobox_parameters
-      Dal_slot_repr.Page.{slot_id = {published_level; index}; page_index}
+      Zodal_slot_repr.Page.{slot_id = {published_level; index}; page_index}
       ~dal_attested_slots_validity_lag =
-    let open Dal_slot_repr in
+    let open Zodal_slot_repr in
     Result.is_ok
       (Page.Index.check_is_in_range
          ~number_of_pages:(Page.pages_per_slot cryptobox_parameters)
@@ -313,7 +313,7 @@ module Dal_helpers = struct
       ~dal_attested_slots_validity_lag =
     let open Result_syntax in
     let* input_opt =
-      Dal_slot_repr.History.verify_proof
+      Zodal_slot_repr.History.verify_proof
         dal_parameters
         ~precheck_lag
         ~page_id_is_valid:
@@ -337,7 +337,7 @@ module Dal_helpers = struct
       confirmed_slots_history ~dal_attested_slots_validity_lag =
     let open Lwt_result_syntax in
     let* proof, content_opt =
-      Dal_slot_repr.History.produce_proof
+      Zodal_slot_repr.History.produce_proof
         dal_parameters
         ~precheck_lag
         ~page_id_is_valid:
@@ -366,11 +366,11 @@ module Dal_helpers = struct
     let open Lwt_result_syntax in
     let*? ( proof_attestation_threshold_percent,
             proof_restricted_commitments_publishers ) =
-      Dal_slot_repr.History.adal_parameters_of_proof proof
+      Zodal_slot_repr.History.adal_parameters_of_proof proof
     in
     let* () =
       check
-        (Dal_slot_repr.Page.equal proof_page_id request_page_id)
+        (Zodal_slot_repr.Page.equal proof_page_id request_page_id)
         "The DAL proof's page id does not match input request's one."
     in
     let* () =
@@ -436,7 +436,7 @@ let valid (type state proof output)
           find_dal_parameters page_id.slot_id.published_level
         in
         let precheck_lag =
-          Dal_slot_repr.History.interval_lag_check
+          Zodal_slot_repr.History.interval_lag_check
             ~attestation_lags:dal_parameters.attestation_lags
         in
         Dal_helpers.verify
@@ -559,13 +559,13 @@ module type PVM_with_context_and_state = sig
   end
 
   module Dal_with_history : sig
-    val confirmed_slots_history : Dal_slot_repr.History.t
+    val confirmed_slots_history : Zodal_slot_repr.History.t
 
     val get_history :
-      Dal_slot_repr.History.hash -> Dal_slot_repr.History.t option Lwt.t
+      Zodal_slot_repr.History.hash -> Zodal_slot_repr.History.t option Lwt.t
 
     val page_info :
-      (Dal_slot_repr.Page.content * Dal_slot_repr.Page.proof) option
+      (Zodal_slot_repr.Page.content * Zodal_slot_repr.Page.proof) option
 
     val dal_activation_level : Raw_level_repr.t option
 
@@ -639,7 +639,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
           find_dal_parameters page_id.slot_id.published_level
         in
         let precheck_lag =
-          Dal_slot_repr.History.interval_lag_check
+          Zodal_slot_repr.History.interval_lag_check
             ~attestation_lags:dal_parameters.attestation_lags
         in
         let*! disputed_level = P.get_current_level P.state in
@@ -672,7 +672,7 @@ let produce ~metadata ~find_dal_parameters pvm_and_state commit_inbox_level
           find_dal_parameters page_id.slot_id.published_level
         in
         let precheck_lag =
-          Dal_slot_repr.History.interval_lag_check
+          Zodal_slot_repr.History.interval_lag_check
             ~attestation_lags:dal_parameters.attestation_lags
         in
         let attestation_threshold_percent =

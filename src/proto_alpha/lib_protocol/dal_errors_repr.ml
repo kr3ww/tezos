@@ -36,10 +36,9 @@ type error +=
       proposed_fees : Tez_repr.t;
     }
   | Dal_attestation_size_limit_exceeded of {maximum_size : int; got : int}
-  | Dal_publish_commitment_duplicate of {slot_header : Dal_slot_repr.Header.t}
+  | Dal_publish_commitment_duplicate of {slot_header : Zodal_slot_repr.Header.t}
   | Dal_publish_commitment_invalid_proof of {
-      commitment : Dal.commitment;
-      commitment_proof : Dal.commitment_proof;
+      commitment : Zodal_slot_repr.Commitment.t;
     }
   | Dal_data_availibility_attester_not_in_committee of {
       attester : Implicit_account_repr.t;
@@ -50,7 +49,7 @@ type error +=
   | Dal_cryptobox_error of {explanation : string}
   | Dal_register_invalid_slot_header of {
       length : int;
-      slot_header : Dal_slot_repr.Header.t;
+      slot_header : Zodal_slot_repr.Header.t;
     }
 
 let () =
@@ -186,27 +185,25 @@ let () =
     ~title:"DAL publish slot header duplicate"
     ~description
     ~pp:(fun ppf _proposed -> Format.fprintf ppf "%s" description)
-    (obj1 (req "proposed" Dal_slot_repr.Header.encoding))
+    (obj1 (req "proposed" Zodal_slot_repr.Header.encoding))
     (function
       | Dal_publish_commitment_duplicate {slot_header} -> Some slot_header
       | _ -> None)
     (fun slot_header -> Dal_publish_commitment_duplicate {slot_header}) ;
-  let description = "The slot header's commitment proof does not check" in
+  let description =
+    "The slot header's publication commitment is not structurally valid"
+  in
   register_error_kind
     `Permanent
     ~id:"dal_publish_commitment_invalid_proof"
-    ~title:"DAL publish slot header invalid proof"
+    ~title:"DAL publish slot header invalid publication commitment"
     ~description
     ~pp:(fun ppf _proposed -> Format.fprintf ppf "%s" description)
-    (obj2
-       (req "commitment" Dal.Commitment.encoding)
-       (req "commitment_proof" Dal.Commitment_proof.encoding))
+    (obj1 (req "commitment" Zodal_slot_repr.Commitment.encoding))
     (function
-      | Dal_publish_commitment_invalid_proof {commitment; commitment_proof} ->
-          Some (commitment, commitment_proof)
+      | Dal_publish_commitment_invalid_proof {commitment} -> Some commitment
       | _ -> None)
-    (fun (commitment, commitment_proof) ->
-      Dal_publish_commitment_invalid_proof {commitment; commitment_proof}) ;
+    (fun commitment -> Dal_publish_commitment_invalid_proof {commitment}) ;
   register_error_kind
     `Permanent
     ~id:"Dal_data_availibility_attester_not_in_committee"
@@ -264,11 +261,11 @@ let () =
          Found: %a."
         length
         Dal_slot_index_repr.pp
-        slot.Dal_slot_repr.Header.id.index)
+        slot.Zodal_slot_repr.Header.id.index)
     Data_encoding.(
       obj2
         (req "length" int31)
-        (req "slot_header" Dal_slot_repr.Header.encoding))
+        (req "slot_header" Zodal_slot_repr.Header.encoding))
     (function
       | Dal_register_invalid_slot_header {length; slot_header} ->
           Some (length, slot_header)

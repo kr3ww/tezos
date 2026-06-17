@@ -162,18 +162,10 @@ module Header : sig
     Dal_zodal.t -> Publication_commitment.t -> bool tzresult
 end
 
-module Shard_with_proof : sig
-  type t = {shard : Dal.shard; proof : Dal.shard_proof}
-
-  val encoding : t Data_encoding.t
-
-  (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
-     ZODA migration (M2): the shard-based [verify]/[share_is_trap] consensus
-     checks are removed together with the entrapment denunciation path (the
-     durable commitment is now a ZODA row-root with no on-chain shard verifier).
-     The trap mechanism is reshaped to trap-rows/columns at M4 (Phase 5). The
-     type and encoding are kept so [Dal_entrapment_evidence] still serialises. *)
-end
+(* ZODA omits the shard-based [Shard_with_proof] entirely (design §1: no shard
+   vocabulary). The KZG [Dal_slot_repr.Shard_with_proof] is kept (dead but
+   compiling) so the [Dal_entrapment_evidence] operation still serialises; the
+   trap mechanism is reshaped to trap-rows/columns at M4 (Phase 5). *)
 
 (** A DAL slot is decomposed to a successive list of pages with fixed content
    size. The size is chosen so that it's possible to inject a page in a Tezos

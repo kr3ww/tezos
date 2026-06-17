@@ -371,7 +371,7 @@ let dal_attested_slots_messages_for_level ~published_level ~number_of_slots
 
 let dal_attested_slots_messages_of_cells fetch_dal_params cells =
   let open Lwt_result_syntax in
-  let open Dal_slot_repr.History in
+  let open Zodal_slot_repr.History in
   let module Pkh_map = Implicit_account_repr.Map in
   let module Level_map = Raw_level_repr.Map in
   (* Group cells by [published_level] *)

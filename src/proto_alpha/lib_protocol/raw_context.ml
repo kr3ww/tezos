@@ -279,7 +279,7 @@ module Raw_dal = struct
             parameters; memoized like {!cryptobox}. Used by the post-quantum
             DAL publish/refutation checks while the legacy KZG [cryptobox]
             coexists (the parameters-shape flip is a later milestone). *)
-    slot_fee_market : Dal_slot_repr.Slot_market.t;
+    slot_fee_market : Zodal_slot_repr.Slot_market.t;
         (** records the published slot headers *)
     slot_accountability : Dal_attestations_repr.Accountability.t;
         (** records attested shards, in order to determine protocol-attested slots *)
@@ -291,7 +291,7 @@ module Raw_dal = struct
     {
       cryptobox = None;
       cryptobox_zodal = None;
-      slot_fee_market = Dal_slot_repr.Slot_market.init ~length:number_of_slots;
+      slot_fee_market = Zodal_slot_repr.Slot_market.init ~length:number_of_slots;
       slot_accountability =
         Dal_attestations_repr.Accountability.init
           ~number_of_slots
