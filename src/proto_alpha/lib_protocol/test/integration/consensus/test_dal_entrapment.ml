@@ -109,7 +109,7 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
   let other_slot_index =
     Dal.Slot_index.of_int_opt ~number_of_slots 4 |> Stdlib.Option.get
   in
-  let commitment, commitment_proof, shards_with_proofs =
+  let _commitment, _commitment_proof, shards_with_proofs =
     match !commitment_and_proofs_cache with
     | Some result -> result
     | None ->
@@ -147,9 +147,17 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
     Block.bake_n blocks_to_bake genesis
   in
 
+  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle.
+     Entrapment (shard-based) is itself disabled until M4, and building a dummy
+     ZODA bundle needs the deferred ZODA test helpers (no zero col_root/
+     proof_digest in the environment). Stubbed as Not_yet_implemented. *)
+  let publication_commitment =
+    Stdlib.failwith
+      "Not_yet_implemented: ZODA publication-commitment test helper"
+  in
   let slot_header =
     Dal.Operations.Publish_commitment.
-      {slot_index = dal_slot_index; commitment; commitment_proof}
+      {slot_index = dal_slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
   let* blk =

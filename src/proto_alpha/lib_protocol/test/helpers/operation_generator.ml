@@ -540,14 +540,23 @@ let generate_transfer_ticket =
   Transfer_ticket {contents; ty; ticketer; amount; destination; entrypoint}
 
 let generate_dal_publish_commitment =
-  let slot_index = Alpha_context.Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  let open QCheck2.Gen in
+  (* ZODA migration (M2): generating a publish-commitment operation needs a real
+     ZODA publication bundle (row-root, column-root, proof-vector digest); the
+     environment exposes no zero/dummy [col_root]/[proof_digest], so a placeholder
+     cannot be built here. This is the deferred ZODA test-helper work — the
+     generator fails only when sampled (not at module load), keeping the rest of
+     the operation generators usable. *)
+  let* () = pure () in
+  let _slot_index = Alpha_context.Dal.Slot_index.zero in
+  let publication_commitment =
+    Stdlib.failwith "Not_yet_implemented: ZODA publication-commitment generator"
+  in
   let slot_header =
     Alpha_context.Dal.Operations.Publish_commitment.
-      {slot_index; commitment; commitment_proof}
+      {slot_index = _slot_index; publication_commitment}
   in
-  QCheck2.Gen.pure (Dal_publish_commitment slot_header)
+  pure (Dal_publish_commitment slot_header)
 
 let generate_sc_rollup_originate =
   let kind = Sc_rollup.Kind.Example_arith in

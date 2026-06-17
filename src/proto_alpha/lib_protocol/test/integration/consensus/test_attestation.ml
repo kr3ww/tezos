@@ -776,10 +776,15 @@ let test_dal_attestation_threshold () =
     Context.get_constants (B genesis)
   in
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
+     building a dummy one needs the deferred ZODA test helpers (no zero
+     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
+  let publication_commitment =
+    Stdlib.failwith
+      "Not_yet_implemented: ZODA publication-commitment test helper"
+  in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
   let* b = Block.bake genesis ~operation:op in
@@ -865,10 +870,15 @@ let test_dal_attestations_skip_list_insertion_scenario () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
+     building a dummy one needs the deferred ZODA test helpers (no zero
+     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
+  let publication_commitment =
+    Stdlib.failwith
+      "Not_yet_implemented: ZODA publication-commitment test helper"
+  in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
   let* op = Op.dal_publish_commitment (B b) contract slot_header in
   let* b_published = Block.bake b ~operation:op in
@@ -1118,10 +1128,15 @@ let test_dal_rewards () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  let commitment = Alpha_context.Dal.Slot.Commitment.zero in
-  let commitment_proof = Alpha_context.Dal.Slot.Commitment_proof.zero in
+  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
+     building a dummy one needs the deferred ZODA test helpers (no zero
+     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
+  let publication_commitment =
+    Stdlib.failwith
+      "Not_yet_implemented: ZODA publication-commitment test helper"
+  in
   let slot_header =
-    Dal.Operations.Publish_commitment.{slot_index; commitment; commitment_proof}
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
 
   Log.info "Level %ld: publishing slot" b.header.shell.level ;
