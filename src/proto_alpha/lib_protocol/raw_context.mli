@@ -494,6 +494,14 @@ module Dal : sig
 
   val make : t -> (t * cryptobox) tzresult
 
+  type cryptobox_zodal = Dal_zodal.t
+
+  (** [make_zodal ctxt] builds (and memoizes in [ctxt]) the post-quantum ZODA
+      verifier, derived from the same stored cryptobox parameters as {!make}
+      (minus [number_of_shards]). Used by the ZODA publish/refutation checks
+      while the legacy KZG verifier coexists. *)
+  val make_zodal : t -> (t * cryptobox_zodal) tzresult
+
   (** [committee_level_of ctxt ~attested_level ~lag] computes the shard
       assignment level, aka as committee level, for the slots published at
       [attested_level - lag], referred to as [published_level].
