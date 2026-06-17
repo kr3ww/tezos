@@ -4388,9 +4388,11 @@ let commands_rw () =
          fee_parameter_args)
       (prefixes ["publish"; "dal"; "commitment"]
       @@ param
-           ~name:"commitment"
-           ~desc:"The DAL commitment to publish."
-           Dal.commitment_parameter
+           ~name:"publication commitment"
+           ~desc:
+             "The DAL publication commitment to publish (hexadecimal of its \
+              binary encoding: row-root, column-root and proof-vector digest)."
+           Dal.publication_commitment_parameter
       @@ prefixes ["from"]
       @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
@@ -4400,11 +4402,6 @@ let commands_rw () =
            ~name:"DAL slot index"
            ~desc:"The index of the DAL slot."
            int_parameter
-      @@ prefixes ["with"; "proof"]
-      @@ param
-           ~name:"commitment proof"
-           ~desc:"The proof of the DAL commitment to publish."
-           Dal.commitment_proof_parameter
       @@ stop)
       (fun ( fee,
              dry_run,
@@ -4413,10 +4410,9 @@ let commands_rw () =
              storage_limit,
              counter,
              fee_parameter )
-           commitment
+           publication_commitment
            source
            slot_index
-           commitment_proof
            cctxt
          ->
         let open Lwt_result_syntax in
@@ -4441,7 +4437,7 @@ let commands_rw () =
         in
         let slot_header =
           Alpha_context.Dal.Operations.Publish_commitment.
-            {slot_index; commitment; commitment_proof}
+            {slot_index; publication_commitment}
         in
         let* _res =
           dal_publish

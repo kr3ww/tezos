@@ -73,25 +73,18 @@ let injector_operation_to_manager :
       Manager
         (Sc_rollup_execute_outbox_message
            {rollup; cemented_commitment; output_proof})
-  | Publish_dal_commitment {slot_index; commitment; commitment_proof} ->
-      let open Sc_rollup_proto_types.Dal in
-      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7319
-
-         commitment and commitment_proof should be versionned in
-         Sc_rollup_proto_types.Dal *)
-
-      (* Below we use number_of_slots = slot_index + 1, because we don't have
-         access to number_of_slots parameters.  We could add it to
-         [Publish_dal_commitment], but then, we'll not be able to set it
-         correctly in function {!injector_operation_of_manager} below. *)
-      let number_of_slots = slot_index + 1 in
-      Manager
-        (Dal_publish_commitment
-           {
-             slot_index = Slot_index.of_octez ~number_of_slots slot_index;
-             commitment;
-             commitment_proof;
-           })
+  | Publish_dal_commitment _ ->
+      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+         ZODA migration (M2): the protocol [Dal_publish_commitment] now carries a
+         ZODA [publication_commitment] bundle, which cannot be reconstructed from
+         the KZG-shaped octez [Publish_dal_commitment]. The rollup node does not
+         publish DAL commitments (that is [octez-zodal-node]'s role), and
+         {!injector_operation_of_manager} below drops DAL publish for alpha, so
+         this branch is unreachable on this protocol. Bridging the octez injector
+         type to ZODA is the node migration milestone (M3). *)
+      Stdlib.failwith
+        "ZODA migration (M2): octez Publish_dal_commitment cannot be converted \
+         to a ZODA protocol operation; publish via octez-zodal-node."
 
 let injector_operation_of_manager : type kind.
     kind Protocol.Alpha_context.manager_operation -> L1_operation.t option =
@@ -128,15 +121,15 @@ let injector_operation_of_manager : type kind.
         Sc_rollup_proto_types.Commitment_hash.to_octez cemented_commitment
       in
       Some (Execute_outbox_message {rollup; cemented_commitment; output_proof})
-  | Dal_publish_commitment {slot_index; commitment; commitment_proof} ->
-      Some
-        (Publish_dal_commitment
-           {
-             slot_index =
-               Sc_rollup_proto_types.Dal.Slot_index.to_octez slot_index;
-             commitment;
-             commitment_proof;
-           })
+  | Dal_publish_commitment _ ->
+      (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
+         ZODA migration (M2): the protocol carries a ZODA [publication_commitment]
+         bundle, but the octez [Publish_dal_commitment] is KZG-shaped (a
+         [commitment] + [commitment_proof]). The rollup node does not publish DAL
+         commitments (that is [octez-zodal-node]'s role), so DAL publish is
+         dropped from the injector for alpha. Bridging is the node migration
+         milestone (M3). *)
+      None
   | _ -> None
 
 module Proto_client = struct

@@ -2944,6 +2944,13 @@ module Dal : sig
 
   val make_cryptobox : Parameters.t -> cryptobox tzresult
 
+  (** The post-quantum (ZODA) verifier, derived from the same stored parameters
+      as {!make} (minus [number_of_shards]). Used by the ZODA publish and
+      refutation checks while the legacy KZG verifier coexists. *)
+  type cryptobox_zodal
+
+  val make_zodal : context -> (context * cryptobox_zodal) tzresult
+
   val assert_feature_enabled : t -> unit tzresult
 
   val only_if_feature_enabled : t -> default:(t -> 'a) -> (t -> 'a) -> 'a
@@ -3146,7 +3153,7 @@ module Dal : sig
 
     val content_encoding : content Data_encoding.t
 
-    type proof = Dal.page_proof
+    type proof = Dal_zodal.page_proof
 
     val encoding : t Data_encoding.t
 
@@ -3155,24 +3162,26 @@ module Dal : sig
     val equal : t -> t -> bool
   end
 
-  (** This module re-exports definitions from {!Dal_slot_repr},
+  (** This module re-exports definitions from {!Zodal_slot_repr},
       {!Dal_slot_storage} and {!Raw_context.Dal}. *)
   module Slot : sig
-    (** This module re-exports definitions from {!Dal_slot_repr.Header}. *)
+    (** This module re-exports definitions from {!Zodal_slot_repr.Header}. *)
     module Commitment : sig
-      type t = Dal.commitment
+      type t = Dal_zodal.commitment
 
       val encoding : t Data_encoding.t
 
       val zero : t
     end
 
-    module Commitment_proof : sig
-      type t = Dal.commitment_proof
+    module Publication_commitment : sig
+      type t = Dal_zodal.publication_commitment = {
+        commitment : Commitment.t;
+        col_root : Dal_zodal.col_root;
+        proof_digest : Dal_zodal.proof_digest;
+      }
 
       val encoding : t Data_encoding.t
-
-      val zero : t
     end
 
     module Header : sig
@@ -3209,22 +3218,16 @@ module Dal : sig
 
   module Shard_with_proof : sig
     type t = {shard : Dal.shard; proof : Dal.shard_proof}
-
-    val verify : cryptobox -> Slot.Commitment.t -> t -> unit tzresult
-
-    val share_is_trap :
-      Signature.Public_key_hash.t ->
-      Dal.share ->
-      traps_fraction:Q.t ->
-      bool tzresult
+    (* The shard-based verification/trap checks are removed with the entrapment
+       denunciation path (ZODA migration, M2); the type is kept so the
+       [Dal_entrapment_evidence] operation still serialises. *)
   end
 
   module Operations : sig
     module Publish_commitment : sig
       type t = {
         slot_index : Slot_index.t;
-        commitment : Slot.Commitment.t;
-        commitment_proof : Slot.Commitment_proof.t;
+        publication_commitment : Slot.Publication_commitment.t;
       }
 
       val encoding : t Data_encoding.t
@@ -3232,7 +3235,7 @@ module Dal : sig
       val pp : Format.formatter -> t -> unit
 
       val slot_header :
-        cryptobox:cryptobox ->
+        cryptobox:cryptobox_zodal ->
         number_of_slots:int ->
         current_level:Raw_level.t ->
         t ->
@@ -3372,7 +3375,6 @@ module Dal_errors : sig
     | Dal_publish_commitment_duplicate of {slot_header : Dal.Slot.Header.t}
     | Dal_publish_commitment_invalid_proof of {
         commitment : Dal.Slot.Commitment.t;
-        commitment_proof : Dal.Slot.Commitment_proof.t;
       }
     | Dal_data_availibility_attester_not_in_committee of {
         attester : Implicit_account_repr.t;

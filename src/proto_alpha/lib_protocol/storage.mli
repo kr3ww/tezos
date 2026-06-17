@@ -1188,13 +1188,13 @@ module Dal : sig
       Non_iterable_indexed_data_storage
         with type t = Raw_context.t
          and type key = Raw_level_repr.t
-         and type value = (Dal_slot_repr.Header.t * Contract_repr.t) list
+         and type value = (Zodal_slot_repr.Header.t * Contract_repr.t) list
 
     (** This is a permanent storage for slot headers confirmed by the L1. *)
     module History :
       Single_data_storage
         with type t := Raw_context.t
-         and type value = Dal_slot_repr.History.t
+         and type value = Zodal_slot_repr.History.t
 
     (** This single entry stores the cells of the DAL skip list constructed
         during the block under validation. Its cells ordering is not specified
@@ -1216,7 +1216,8 @@ module Dal : sig
              convenient to have a "small" list of elements of the form (hash,
              cell) and search inside it when needed (e.g. to know if a slot is
              attested or to access its attestation ratio). *)
-          (Dal_slot_repr.History.Pointer_hash.t * Dal_slot_repr.History.t) list
+          (Zodal_slot_repr.History.Pointer_hash.t * Zodal_slot_repr.History.t)
+          list
   end
 
   (** Set of delegates denounced in the current cycle. It is used to not

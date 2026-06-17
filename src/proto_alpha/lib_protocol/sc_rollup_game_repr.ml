@@ -191,7 +191,7 @@ module V1 = struct
   type t = {
     turn : player;
     inbox_snapshot : Sc_rollup_inbox_repr.history_proof;
-    dal_snapshot : Dal_slot_repr.History.t;
+    dal_snapshot : Zodal_slot_repr.History.t;
     start_level : Raw_level_repr.t;
     inbox_level : Raw_level_repr.t;
     game_state : game_state;
@@ -265,7 +265,7 @@ module V1 = struct
       g2 =
     player_equal turn g2.turn
     && Sc_rollup_inbox_repr.equal_history_proof inbox_snapshot g2.inbox_snapshot
-    && Dal_slot_repr.History.equal dal_snapshot g2.dal_snapshot
+    && Zodal_slot_repr.History.equal dal_snapshot g2.dal_snapshot
     && Raw_level_repr.equal start_level g2.start_level
     && Raw_level_repr.equal inbox_level g2.inbox_level
     && game_state_equal game_state g2.game_state
@@ -350,7 +350,7 @@ module V1 = struct
       (obj6
          (req "turn" player_encoding)
          (req "inbox_snapshot" Sc_rollup_inbox_repr.history_proof_encoding)
-         (req "dal_snapshot" Dal_slot_repr.History.encoding)
+         (req "dal_snapshot" Zodal_slot_repr.History.encoding)
          (req "start_level" Raw_level_repr.encoding)
          (req "inbox_level" Raw_level_repr.encoding)
          (req "game_state" game_state_encoding))

@@ -143,8 +143,14 @@ module Sc_rollup = struct
 end
 
 module Dal = struct
-  include Dal_slot_repr
+  include Zodal_slot_repr
   include Raw_context.Dal
+
+  (* The durable DAL types are ZODA (publish/refutation, the active path); the
+     KZG [Dal_slot_repr] leaf is dead but compiling. Its [Shard_with_proof] is
+     re-exported here so the (M4-deferred) [Dal_entrapment_evidence] operation
+     still serialises against the same type [operation_repr] uses. *)
+  module Shard_with_proof = Dal_slot_repr.Shard_with_proof
 
   module Slot_index = struct
     include Dal_slot_index_repr
@@ -158,17 +164,17 @@ module Dal = struct
 
   module Slot_availability = Dal_attestations_repr.Slot_availability
 
-  type slot_id = Dal_slot_repr.Header.id = {
+  type slot_id = Zodal_slot_repr.Header.id = {
     published_level : Raw_level_repr.t;
     index : Dal_slot_index_repr.t;
   }
 
   module Page = struct
-    include Dal_slot_repr.Page
+    include Zodal_slot_repr.Page
   end
 
   module Slot = struct
-    include Dal_slot_repr
+    include Zodal_slot_repr
     include Dal_slot_storage
   end
 
@@ -176,7 +182,7 @@ module Dal = struct
     include Dal_operations_repr
   end
 
-  module Slots_history = Dal_slot_repr.History
+  module Slots_history = Zodal_slot_repr.History
   module Slots_storage = Dal_slot_storage
   module Delegate = Dal_already_denounced_storage
   module Past_parameters = Dal_storage

@@ -127,7 +127,10 @@ let apply_publish_commitment ctxt operation ~source =
   let open Result_syntax in
   let* ctxt = Gas.consume ctxt Dal_costs.cost_Dal_publish_commitment in
   let number_of_slots = Constants.dal_number_of_slots ctxt in
-  let* ctxt, cryptobox = Dal.make ctxt in
+  (* The publish-time check is the ZODA structural validity of the publication
+     bundle (design §1); it uses the ZODA verifier rather than the legacy KZG
+     one. *)
+  let* ctxt, cryptobox = Dal.make_zodal ctxt in
   let current_level = (Level.current ctxt).level in
   let* slot_header =
     Dal.Operations.Publish_commitment.slot_header

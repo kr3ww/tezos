@@ -530,10 +530,10 @@ module Dal : sig
   (** [slot_fee_market ctxt] returns the current DAL slot fee market tracker from [ctxt].
 
       The tracker registers slot candidates during block application. *)
-  val slot_fee_market : t -> Dal_slot_repr.Slot_market.t
+  val slot_fee_market : t -> Zodal_slot_repr.Slot_market.t
 
   (** [record_slot_fee_market ctxt slot_fee_market] returns the context updated with the the given [slot_fee_market]. *)
-  val record_slot_fee_market : t -> Dal_slot_repr.Slot_market.t -> t
+  val record_slot_fee_market : t -> Zodal_slot_repr.Slot_market.t -> t
 
   (** [record_attestation ctxt ~tb_slot attestation] records that the delegate
       with Tenderbake slot [tb_slot] emitted [attestation]. *)

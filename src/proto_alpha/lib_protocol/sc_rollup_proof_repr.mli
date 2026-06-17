@@ -50,8 +50,8 @@ type reveal_proof =
           [input_requested] is the [Needs_reveal Reveal_raw_data]. *)
   | Metadata_proof
   | Dal_page_proof of {
-      page_id : Dal_slot_repr.Page.t;
-      proof : Dal_slot_repr.History.proof;
+      page_id : Zodal_slot_repr.Page.t;
+      proof : Zodal_slot_repr.History.proof;
     }
       (** The existence or not of a confirmed slot for a given page ID when the
           [input_requested] is the [Needs_reveal Request_dal_page]. *)
@@ -167,7 +167,7 @@ val valid :
   metadata:Sc_rollup_metadata_repr.t ->
   Sc_rollup_inbox_repr.history_proof ->
   Raw_level_repr.t ->
-  Dal_slot_repr.History.t ->
+  Zodal_slot_repr.History.t ->
   find_dal_parameters:
     (Raw_level_repr.t -> Constants_parametric_repr.dal tzresult Lwt.t) ->
   dal_activation_level:Raw_level_repr.t option ->
@@ -206,11 +206,11 @@ module type PVM_with_context_and_state = sig
   module Dal_with_history : sig
     (** The reference/snapshot cell of the DAL skip list that stores
         confirmed slots. *)
-    val confirmed_slots_history : Dal_slot_repr.History.t
+    val confirmed_slots_history : Zodal_slot_repr.History.t
 
     (** A function to retrieve a history from an underlying cache. *)
     val get_history :
-      Dal_slot_repr.History.hash -> Dal_slot_repr.History.t option Lwt.t
+      Zodal_slot_repr.History.hash -> Zodal_slot_repr.History.t option Lwt.t
 
     (** In case we expect to generate an input proof that is a DAL page
         confirmation, we should provide via [page_info] the information of the
@@ -223,7 +223,7 @@ module type PVM_with_context_and_state = sig
         In case the proof doesn't involve DAL inputs, the value of [page_info]
         is [None]. *)
     val page_info :
-      (Dal_slot_repr.Page.content * Dal_slot_repr.Page.proof) option
+      (Zodal_slot_repr.Page.content * Zodal_slot_repr.Page.proof) option
 
     (** The level at which the DAL got activated, [None] if the DAL has not yet been activated. *)
     val dal_activation_level : Raw_level_repr.t option
@@ -289,7 +289,7 @@ module Dal_helpers : sig
       for which the page would be valid. *)
   val import_level_is_valid :
     dal_activation_level:Raw_level_repr.t option ->
-    lag_check:Dal_slot_repr.History.lag_check ->
+    lag_check:Zodal_slot_repr.History.lag_check ->
     origination_level:Raw_level_repr.t ->
     import_inbox_level:Raw_level_repr.t ->
     published_level:Raw_level_repr.t ->

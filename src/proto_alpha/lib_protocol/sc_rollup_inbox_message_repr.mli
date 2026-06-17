@@ -143,7 +143,7 @@ val dal_attested_slots_serialized :
     logic to construct these messages from DAL skip list cells. *)
 val dal_attested_slots_messages_of_cells :
   (published_level:Raw_level_repr.t -> (int * int * int) tzresult Lwt.t) ->
-  (Dal_slot_repr.History.Pointer_hash.t * Dal_slot_repr.History.t) list ->
+  (Zodal_slot_repr.History.Pointer_hash.t * Zodal_slot_repr.History.t) list ->
   internal_inbox_message list tzresult Lwt.t
 
 module Internal_for_tests : sig
