@@ -1112,6 +1112,81 @@ let test_michelson_origination_wrong_storage_type =
       ~error_msg:"Expected no new contracts but got %L (was %R)") ;
   unit
 
+(** End-to-end check for L2-1650: originating a contract whose initial
+    storage carries a ticket with a zero amount must be rejected (ticket
+    quantities are strictly positive). [octez-client convert data] is a purely
+    syntactic Michelson->JSON conversion, so it emits the forged zero-amount
+    ticket without complaint; the Michelson runtime rejects it on decode. *)
+let test_michelson_origination_zero_amount_ticket_rejected =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:
+      "Michelson origination with a zero-amount ticket is rejected on tezos X"
+    ~tags:["origination"; "michelson"; "ticket"; "security"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+  let* tez_client = tezos_client sequencer in
+  let* contracts_before =
+    Delayed_inbox.subkeys
+      tezosx_michelson_contracts_index
+      (Sc_rollup_node sc_rollup_node)
+  in
+  let* () =
+    with_check_source_delta_balance
+      ~source
+      ~tez_client
+      ~expected_consumed:1000
+      (fun () ->
+        (* ticket_store.tz: parameter (ticket nat) ; storage (option (ticket nat)) *)
+        let script_path =
+          Michelson_script.(find ["opcodes"; "ticket_store"] protocol |> path)
+        in
+        let* code = Client.convert_script_to_json ~script:script_path client in
+        (* A forged ticket whose amount is 0: Some (Pair <ticketer> (Pair <content> 0)). *)
+        let* init_storage =
+          Client.convert_data_to_json
+            ~data:
+              {|Some (Pair "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" (Pair 5 0))|}
+            client
+        in
+        let* origination_op =
+          Operation.Manager.(
+            operation
+              [
+                make
+                  ~fee:1000
+                  ~counter:1
+                  ~gas_limit:10000
+                  ~storage_limit:1000
+                  ~source
+                  (origination ~code ~init_storage ~init_balance:0 ());
+              ])
+            client
+        in
+        send_tezos_op_to_delayed_inbox_and_wait
+          ~sc_rollup_address
+          ~sc_rollup_node
+          ~client
+          ~l1_contracts
+          ~sequencer
+          origination_op)
+  in
+  (* No new contract should have been created. *)
+  let* contracts_after =
+    Delayed_inbox.subkeys
+      tezosx_michelson_contracts_index
+      (Sc_rollup_node sc_rollup_node)
+  in
+  Check.(
+    (List.length contracts_after = List.length contracts_before)
+      int
+      ~error_msg:"Expected no new contracts but got %L (was %R)") ;
+  unit
+
 (** Call a Michelson contract that always fails (FAILWITH) via the delayed
     inbox. The operation should fail: only fees are consumed. *)
 let test_michelson_call_failwith =
@@ -6130,6 +6205,7 @@ let () =
   test_michelson_call_nonexistent_contract [Alpha] ;
   test_michelson_call_wrong_entrypoint [Alpha] ;
   test_michelson_origination_wrong_storage_type [Alpha] ;
+  test_michelson_origination_zero_amount_ticket_rejected [Alpha] ;
   test_michelson_call_failwith [Alpha] ;
   test_michelson_inter_contract_call [Alpha] ;
   test_michelson_internal_call_revert [Alpha] ;
