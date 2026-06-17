@@ -88,6 +88,7 @@
   Dal_slot_index_repr
   Dal_attestations_repr
   Dal_slot_repr
+  Zodal_slot_repr
   Michelson_v1_gas_costs_generated
   Michelson_v1_gas_costs
   Sc_rollup_repr
@@ -400,6 +401,7 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
@@ -717,6 +719,7 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
@@ -1018,6 +1021,7 @@
   dal_slot_index_repr.ml dal_slot_index_repr.mli
   dal_attestations_repr.ml dal_attestations_repr.mli
   dal_slot_repr.ml dal_slot_repr.mli
+  zodal_slot_repr.ml zodal_slot_repr.mli
   michelson_v1_gas_costs_generated.ml
   michelson_v1_gas_costs.ml
   sc_rollup_repr.ml sc_rollup_repr.mli
