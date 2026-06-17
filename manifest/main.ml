@@ -89,6 +89,7 @@ let exclude filename =
   | ["src"; "lib_bees"; "bin"; "dune"] -> true
   | ["src"; "lib_bees"; "tezos_bees_backends.opam"] -> true
   | ["src"; "lib_bees"; "test"; "dune"] -> true
+  | ["src"; "lib_bees"; "benchmark"; "dune"] -> true
   (* alcotezt_process is temporarily commented out in the manifest;
      its dune file is kept here until the library is re-enabled. *)
   | ["tezt"; "lib_alcotezt_process"; "dune"] -> true
