@@ -613,6 +613,8 @@ module Images : sig
     val alpine_runtime : Image.t
 
     val alpine_monitoring : Image.t
+
+    val alpine_prebuild : Image.t
   end
 
   module Base_images : sig
