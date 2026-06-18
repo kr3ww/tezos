@@ -196,11 +196,15 @@ build() {
   fi
   echo
 
+  # The CI image Dockerfiles build from the repository root: they COPY files
+  # by their real repo-root paths (e.g. opam/virtual/*, scripts/*), so the
+  # build context is the repository root. (This matches images/ci/ci-images.hcl,
+  # which uses [context = "."].) Previously the context was images/ci with the
+  # symlinks dereferenced via [tar -cvh]; those symlinks have been removed.
   # shellcheck disable=SC2046
-  cd "${images_dir}/ci" &&
-    tar -cvh . |
+  cd "$repo_dir" &&
     docker build --network host \
-      -f "Dockerfile.$f_LAYER_TARGET" \
+      -f "images/ci/Dockerfile.$f_LAYER_TARGET" \
       --build-arg BUILDKIT_INLINE_CACHE=1 \
       $(if [ -n "$tag_extra" ]; then echo "--cache-from=$f_image_name_extra"; fi) \
       --cache-from="$f_image_name_protected" \
@@ -214,7 +218,7 @@ build() {
       -t "$f_image_name" \
       $(if [ -n "$tag_extra" ]; then echo "-t $f_image_name_extra"; fi) \
       "$@" \
-      "-"
+      "."
 
   # add a local tag ( not pushed )
   docker image tag "$f_image_name" "$f_LAYER_TARGET"

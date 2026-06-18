@@ -60,7 +60,7 @@ target "_common" {
 
 target "runtime" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.runtime-reporoot"
+  dockerfile = "images/ci/Dockerfile.runtime"
   tags       = ["${REGISTRY}/alpine-runtime:${TAG}"]
   args = {
      BUILD_IMAGE="alpine:${ALPINE_VERSION}"
@@ -69,7 +69,7 @@ target "runtime" {
 
 target "monitoring" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.monitoring-reporoot"
+  dockerfile = "images/ci/Dockerfile.monitoring"
   tags       = ["${REGISTRY}/alpine-monitoring:${TAG}"]
   secret     = ["id=npm_token,src=/tmp/npm_token.txt"]
   contexts = {
@@ -85,7 +85,7 @@ target "monitoring" {
 
 target "prebuild" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.prebuild-reporoot"
+  dockerfile = "images/ci/Dockerfile.prebuild"
   tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
   args = {
      OPAM_VERSION="${OPAM_VERSION}"
@@ -107,7 +107,7 @@ target "build" {
 
 target "test" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.test-reporoot"
+  dockerfile = "images/ci/Dockerfile.test"
   tags       = ["${REGISTRY}/alpine-test:${TAG}"]
   contexts   = {
     build = "target:build"
@@ -125,7 +125,7 @@ target "release-page" {
 
 target "e2etest" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.e2etest-reporoot"
+  dockerfile = "images/ci/Dockerfile.e2etest"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
   secret     = ["id=npm_token,src=/tmp/npm_token.txt"]
   args = {
