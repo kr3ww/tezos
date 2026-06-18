@@ -146,7 +146,9 @@ let default_cryptobox_parameters =
   {
     Dal.Parameters.page_size = 3967;
     slot_size = 380_832;
-    redundancy_factor = 8;
+    (* The post-quantum (ZODA) DAL encodes at rate 1/2 only, so the protocol
+       requires [redundancy_factor = 2] (checked in [Constants_repr]). *)
+    redundancy_factor = 2;
     number_of_shards = 512;
   }
 
@@ -510,11 +512,7 @@ let constants_test =
           constants_mainnet.dal with
           number_of_slots = 8;
           cryptobox_parameters =
-            {
-              default_cryptobox_parameters with
-              number_of_shards = 64;
-              redundancy_factor = 2;
-            };
+            {default_cryptobox_parameters with number_of_shards = 64};
         };
     issuance_weights;
     consensus_rights_delay = 2;
