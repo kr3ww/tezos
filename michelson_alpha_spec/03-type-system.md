@@ -533,10 +533,16 @@ In the current protocol annotations are **almost entirely non-semantic**:
 Entrypoint semantics (default entrypoint, `%default`, well-formedness, lookup by
 name) are specified in [`./01-overview.md`](./01-overview.md).
 
-> TODO(verify): the claim that `:` and `@` are *fully* ignored is based on the
-> absence of any read of them after `check_*_annot` validation; if a tool such
-> as `octez-client` re-derives them on output they would still be observable in
-> *unparsing*, which is a client concern out of scope here.
+**Confirmed:** type annotations (`:`) and variable annotations (`@`) are parsed
+and well-formedness-checked, then semantically **discarded**. The parser maps
+them to the nullary tokens `Type_annot`/`Var_annot` (`script_ir_annot.ml:31`-`35`)
+that carry no payload; the type/value/instruction translators bind the result
+of `check_type_annot`/`check_var_annot` to a throwaway and never read it back
+(`script_ir_annot.ml:173`, `:219`-`224`). Only `%`-field annotations are
+semantically significant — they alone carry a string (`Field_annot` of a
+non-empty string, `:234`, `:281`-`315`) and feed entrypoint derivation. Any
+re-derivation of `:`/`@` on output (e.g. by `octez-client` during unparsing) is
+a client concern outside the protocol and out of scope here.
 
 ---
 
