@@ -897,6 +897,7 @@ oc.build_x86_64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
+    - octez-zodal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -4849,6 +4850,7 @@ oc.build_arm64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
+    - octez-zodal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai

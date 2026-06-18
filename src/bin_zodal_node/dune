@@ -11,7 +11,9 @@
   bls12-381.archive
   octez-libs.base
   octez-libs.stdlib-unix
-  octez-libs.zodal-node-lib)
+  octez-libs.zodal-node-lib
+  cmdliner
+  hex)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)
