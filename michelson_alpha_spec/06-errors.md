@@ -12,7 +12,7 @@ the **JSON** presentation of errors is described; the binary error encoding is
 out of scope.
 
 Cross-references: instruction semantics are in
-[`./04-instructions.md`](./04-instructions.md); gas accounting and the gas
+[`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md); gas accounting and the gas
 errors are in [`./05-gas-model.md`](./05-gas-model.md); the numeric limits whose
 violation triggers many of these errors are in [`./07-limits.md`](./07-limits.md).
 
@@ -180,7 +180,7 @@ Michelson `ADD`/`SUB`/`MUL` on `mutez`:
 > `nat/nat`, `int/int`, `mutez/nat`, `mutez/mutez`) and `EDIV` of `mutez`
 > return an `option` and yield `None` when the divisor is `0`; no error is
 > raised. Likewise `SUB_MUTEZ` returns `None` on underflow. This is part of the
-> instruction semantics in [`./04-instructions.md`](./04-instructions.md), not
+> instruction semantics in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md), not
 > an error.
 
 ---

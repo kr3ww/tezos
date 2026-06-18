@@ -14,7 +14,7 @@ protocol does with the result insofar as a contract can detect it).
 All source citations are `path:line`, relative to `src/proto_alpha/lib_protocol`
 unless given as an absolute path. Cross-links: type properties live in
 [`§3`](./03-type-system.md); per-instruction typing/semantics in
-[`§4`](./04-instructions.md); gas in [`§5`](./05-gas-model.md); errors in
+[`§4`](./04a-instructions-stack-control.md); gas in [`§5`](./05-gas-model.md); errors in
 [`§6`](./06-errors.md); limits in [`§7`](./07-limits.md).
 
 ---

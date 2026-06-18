@@ -14,7 +14,7 @@ pushable, packable, big-map-containing, duplicable), the discipline by which
 values and instructions are type-checked, annotations, and the type-size limit.
 The byte-level form of each value literal is specified in
 [`./02-data-model.md`](./02-data-model.md); the per-instruction typing rules
-are in [`./04-instructions.md`](./04-instructions.md); gas in
+are in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md); gas in
 [`./05-gas-model.md`](./05-gas-model.md); errors in
 [`./06-errors.md`](./06-errors.md); limits in [`./07-limits.md`](./07-limits.md).
 
@@ -89,7 +89,7 @@ tail** into a nested right-associated `pair`: `pair t1 t2 … tn` is unfolded as
 
 The same comb encoding governs comb values (`Pair a b c …` data) and the comb
 instructions (`PAIR n`, `UNPAIR n`, `GET n`, `UPDATE n`); see
-[`./04-instructions.md`](./04-instructions.md).
+[`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md).
 
 ### A.2 `sapling_state` / `sapling_transaction` memo size `{ms}`
 
@@ -227,7 +227,7 @@ node as an ordinary type with **all four flags false** (`:937`-`947`) and then
 checks `is_comparable`, raising `Comparable_type_expected` on failure
 (`:951`-`954`). The total order on comparable values is defined by
 `compare_comparable` (`script_comparable.ml:43`-`89`); see
-[`./04-instructions.md`](./04-instructions.md) for `COMPARE`.
+[`./04b-instructions-arithmetic-logic.md`](./04b-instructions-arithmetic-logic.md) for `COMPARE`.
 
 ### B.2 Passable
 
@@ -419,7 +419,7 @@ An instruction (or instruction sequence) is type-checked against an **input
 stack type** and produces an **output stack type**. A *stack type* is a (right-
 nested) list of value types: `Bot_t` is the empty stack, `Item_t (ty, rest)`
 pushes `ty` on top of `rest` (`script_ir_translator.ml:456`-`457`). Per-
-instruction rules in [`./04-instructions.md`](./04-instructions.md) use the
+instruction rules in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md) use the
 notation:
 
 ```

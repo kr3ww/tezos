@@ -149,7 +149,7 @@ contextual ("blockchain") inputs are supplied through `step_constants`
 Additional context-derived inputs are read from the `Alpha_context.t` itself
 (e.g. `MIN_BLOCK_TIME`, `VOTING_POWER`, `TOTAL_VOTING_POWER`, `CONTRACT`
 resolution, big-map contents). The complete per-instruction list of contextual
-reads is in [§4 instructions](./04-instructions.md).
+reads is in [§4 instructions](./04a-instructions-stack-control.md).
 
 **Outputs of execution.** `execute` returns `execution_result`
 (`script_interpreter.mli:40`-`50`, `script_interpreter.ml:1803`-`1813`,
@@ -314,7 +314,7 @@ recursion/size limits in [§7 limits](./07-limits.md).)
 | 1 | [01-overview.md](./01-overview.md) | (this document) execution model, scripts, pipeline, conventions |
 | 2 | [02-data-model.md](./02-data-model.md) | Typed values; Micheline **binary** encoding; `PACK`/`UNPACK` byte format |
 | 3 | [03-type-system.md](./03-type-system.md) | Types and properties; typing of values; type-size limits; annotations/entrypoints |
-| 4 | [04-instructions.md](./04-instructions.md) | Per-instruction typing and operational semantics |
+| 4 | [04a-instructions-stack-control.md](./04a-instructions-stack-control.md) | Per-instruction typing and operational semantics |
 | 5 | [05-gas-model.md](./05-gas-model.md) | Gas accounting, cost-function structure, input-size metrics, numeric tables |
 | 6 | [06-errors.md](./06-errors.md) | Every error, trigger condition, and JSON presentation |
 | 7 | [07-limits.md](./07-limits.md) | Exhaustive list of limits and their values |
