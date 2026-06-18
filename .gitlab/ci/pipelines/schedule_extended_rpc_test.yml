@@ -145,7 +145,7 @@ oc.build_x86_64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
-    - octez-zodal-node
+    - octez-dal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -268,7 +268,7 @@ oc.build_x86_64-released:
     expire_in: 1 day
     paths:
     - octez-smart-rollup-node
-    - octez-dal-node
+    - octez-kzgdal-node
     - octez-signer
     - octez-codec
     - octez-client
@@ -328,7 +328,8 @@ tezt-flaky:
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -flaky
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && flaky
     TEZT_RETRY: "3"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
@@ -392,7 +393,8 @@ tezt-extra:
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -extra
-    TESTS: extra && /ci_disabled && /time_sensitive && /slow && /cloud && /flaky
+    TESTS: extra && /ci_disabled && /dal_node && /time_sensitive && /slow && /cloud
+      && /flaky
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"
@@ -455,7 +457,7 @@ tezt-slow:
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -slow
-    TESTS: slow && /ci_disabled && /time_sensitive && /extra && /cloud
+    TESTS: slow && /ci_disabled && /dal_node && /time_sensitive && /extra && /cloud
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "3"
     TEZT_NO_NPX: "true"
@@ -519,7 +521,7 @@ tezt-time-sensitive:
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: -time-sensitive
-    TESTS: time_sensitive && /ci_disabled && /slow && /extra && /cloud
+    TESTS: time_sensitive && /ci_disabled && /dal_node && /slow && /extra && /cloud
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "1"
     TEZT_NO_NPX: "true"
@@ -583,7 +585,8 @@ tezt:
   variables:
     JUNIT: tezt-junit.xml
     TEZT_VARIANT: ""
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && /flaky
     TEZT_RETRY: "1"
     TEZT_PARALLEL: "6"
     TEZT_NO_NPX: "true"

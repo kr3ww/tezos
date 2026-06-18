@@ -78,13 +78,13 @@ let injector_operation_to_manager :
          ZODA migration (M2): the protocol [Dal_publish_commitment] now carries a
          ZODA [publication_commitment] bundle, which cannot be reconstructed from
          the KZG-shaped octez [Publish_dal_commitment]. The rollup node does not
-         publish DAL commitments (that is [octez-zodal-node]'s role), and
+         publish DAL commitments (that is [octez-dal-node]'s role), and
          {!injector_operation_of_manager} below drops DAL publish for alpha, so
          this branch is unreachable on this protocol. Bridging the octez injector
          type to ZODA is the node migration milestone (M3). *)
       Stdlib.failwith
         "ZODA migration (M2): octez Publish_dal_commitment cannot be converted \
-         to a ZODA protocol operation; publish via octez-zodal-node."
+         to a ZODA protocol operation; publish via octez-dal-node."
 
 let injector_operation_of_manager : type kind.
     kind Protocol.Alpha_context.manager_operation -> L1_operation.t option =
@@ -126,7 +126,7 @@ let injector_operation_of_manager : type kind.
          ZODA migration (M2): the protocol carries a ZODA [publication_commitment]
          bundle, but the octez [Publish_dal_commitment] is KZG-shaped (a
          [commitment] + [commitment_proof]). The rollup node does not publish DAL
-         commitments (that is [octez-zodal-node]'s role), so DAL publish is
+         commitments (that is [octez-dal-node]'s role), so DAL publish is
          dropped from the injector for alpha. Bridging is the node migration
          milestone (M3). *)
       None

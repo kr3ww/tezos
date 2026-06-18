@@ -2305,7 +2305,7 @@ let octez_zodal_node_lib =
     "zodal-node-lib"
     ~internal_name:"tezos_zodal_node_lib"
     ~path:"src/lib_zodal_node"
-    ~synopsis:"Tezos: `octez-zodal-node` library (post-quantum DAL)"
+    ~synopsis:"Tezos: `octez-dal-node` library (post-quantum ZODA DAL)"
     ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_crypto_zodal]
 
 let _octez_crypto_zodal_tests =
@@ -9829,7 +9829,7 @@ let _octez_tps_evaluation =
               ];
         ]
 
-let _octez_dal_node =
+let _octez_kzgdal_node =
   let protocol_deps =
     let deps_for_protocol protocol =
       let is_optional =
@@ -9852,10 +9852,10 @@ let _octez_dal_node =
     List.map deps_for_protocol Protocol.all |> List.flatten
   in
   public_exe
-    "octez-dal-node"
+    "octez-kzgdal-node"
     ~path:"src/bin_dal_node"
     ~internal_name:"main"
-    ~synopsis:"Tezos: `octez-dal-node` binary"
+    ~synopsis:"Tezos: `octez-kzgdal-node` binary (legacy KZG DAL)"
     ~release_status:Released
     ~with_macos_security_framework:true
     ~deps:
@@ -9872,14 +9872,15 @@ let _octez_dal_node =
     ~conflicts:[Conflicts.checkseum]
 
 (* Post-quantum (ZODA) DAL node binary. At M2 this is a skeleton linking the
-   publish/inject slice and the ZODA crypto; the data plane lands in M3. It is a
-   sibling of [octez-dal-node], which stays on KZG and untouched. *)
-let _octez_zodal_node =
+   publish/inject slice and the ZODA crypto; the data plane lands in M3. It
+   takes over the [octez-dal-node] name (so external tooling keeps working); the
+   legacy KZG node is renamed to [octez-kzgdal-node] and is no longer used. *)
+let _octez_dal_node =
   public_exe
-    "octez-zodal-node"
+    "octez-dal-node"
     ~path:"src/bin_zodal_node"
     ~internal_name:"main"
-    ~synopsis:"Tezos: `octez-zodal-node` binary (post-quantum DAL)"
+    ~synopsis:"Tezos: `octez-dal-node` binary (post-quantum ZODA DAL)"
       (* Experimental so it is built and copied to the project root, making it
          available to tezt (e.g. the [compute-publication-commitment] tool). *)
     ~release_status:Experimental

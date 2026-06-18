@@ -200,14 +200,14 @@ module Plugin = struct
      carries a ZODA [publication_commitment] bundle, but this KZG node plugin's
      [publish] signature (from the untouched [Dal_plugin.T]) provides a KZG
      [commitment]/[commitment_proof] from which the ZODA bundle cannot be
-     reconstructed. The ZODA publish path lives in [octez-zodal-node]; this KZG
+     reconstructed. The ZODA publish path lives in [octez-dal-node]; this KZG
      entry is disabled. Bridging the KZG node's slot tracking to ZODA is the
      node migration milestone (M3). *)
   let publish _cctxt ~block_level:_ ~source:_ ~slot_index:_ ~commitment:_
       ~commitment_proof:_ ~src_sk:_ () =
     failwith
       "DAL publish via the KZG dal-node plugin is disabled on this protocol \
-       (ZODA migration, M2): publish through octez-zodal-node instead."
+       (ZODA migration, M2): publish through octez-dal-node instead."
 
   let block_info ?chain ?block ~operations_metadata ctxt =
     let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in

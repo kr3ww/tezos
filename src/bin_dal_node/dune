@@ -3,8 +3,8 @@
 
 (executable
  (name main)
- (public_name octez-dal-node)
- (package octez-dal-node)
+ (public_name octez-kzgdal-node)
+ (package octez-kzgdal-node)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-rust-deps
