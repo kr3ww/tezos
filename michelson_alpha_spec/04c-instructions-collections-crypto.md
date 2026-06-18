@@ -156,10 +156,10 @@ no on-chain backing; it is materialized (assigned a fresh id) only when it
 becomes part of persisted storage (see
 [`./08-protocol-features.md`](./08-protocol-features.md)).
 
-**Gas** `cost_N_IEmpty_big_map` (constant) — `script_interpreter_defs.ml` /
-`michelson_v1_gas.ml`. > TODO(verify): confirm the exact `Cost_of` accessor name
-for `EMPTY_BIG_MAP` (the constructor `cost_N_IEmpty_big_map` exists; the wrapper
-helper name was not separately confirmed).
+**Gas** `cost_N_IEmpty_big_map` (constant). The accessor is
+`Cost_of.Interpreter.empty_big_map = atomic_step_cost cost_N_IEmpty_big_map`
+(`michelson_v1_gas.ml:416`); it is charged for `IEmpty_big_map`
+(`script_interpreter_defs.ml:317`).
 
 ---
 
@@ -472,13 +472,15 @@ Mismatched (typed) scheme combinations return `false` rather than raising. An
 `Unknown`-tagged signature whose bytes do not parse for the key's scheme yields
 `false` (`signature_v3.ml:864`-`879`).
 
-> TODO(verify): env-V17 `Signature.V3` also defines an `Mldsa44` scheme
-> (`environment_V17.ml:350`, `signature_v3.ml:880`-`883`,`:892`-`893`) and
-> `check_signature` has a cost branch for it (`michelson_v1_gas.ml:332`). Whether
-> a Michelson `key`/`signature` **literal** can encode an `Mldsa44` value in
-> proto `alpha` (i.e. whether `mldsa…`-prefixed base58 keys are parseable into a
-> Michelson `key`) was not separately confirmed; the four schemes above are the
-> ones reachable via the classic `tz1`/`tz2`/`tz3`/`tz4` address families.
+**Fifth scheme (`Mldsa44`).** In environment V17 `Signature.V3` defines a fifth
+scheme `Mldsa44` (ML-DSA-44, a post-quantum signature) alongside
+`Ed25519`/`Secp256k1`/`P256`/`Bls`: it appears in `public_key_hash`
+(`lib_protocol_environment/sigs/v17/signature.mli:32`), `public_key` (`:39`),
+`signature` (`:52`), and has its own `Mldsa44_prefix` (`:55`). A Michelson
+`key`/`signature` value may therefore carry an `Mldsa44` key/signature, and
+`CHECK_SIGNATURE` dispatches to its verifier (with a dedicated gas branch,
+`michelson_v1_gas.ml`). A scheme mismatch between key and signature still returns
+`false` rather than raising.
 
 **Errors** None at runtime (always returns a bool); a malformed signature simply
 gives `false`.
