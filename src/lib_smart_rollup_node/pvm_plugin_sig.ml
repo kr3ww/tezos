@@ -171,17 +171,4 @@ module type S = sig
 
     module Accounted : FUELED_PVM with type fuel := Fuel.Accounted.t
   end
-
-  (** Backend-agnostic access to the WASM PVM durable storage. The active
-      backend (single Irmin, or the Irmin half of a dual Irmin + NDS state) is
-      resolved by the plugin; callers never see the underlying tree. *)
-  module Storage : sig
-    (** [decode_storage pvmstate] decodes the PVM storage held in [pvmstate]
-        (single-durable today, or dual once activated). Project the durable
-        part with
-        {!Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of}. *)
-    val decode_storage :
-      _ Context.pvmstate ->
-      Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_storage Lwt.t
-  end
 end

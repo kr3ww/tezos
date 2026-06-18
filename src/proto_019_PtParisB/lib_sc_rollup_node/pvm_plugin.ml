@@ -209,13 +209,6 @@ let produce_serialized_output_proof node_ctxt state ~outbox_level ~message_index
             Environment.Error_monad.pp
             err)
 
-module Storage = struct
-  let irmin_tree state = !(Context_wrapper.Irmin.of_node_pvmstate state)
-
-  let decode_storage state =
-    Wasm_2_0_0_irmin_state.Encoding_runner.decode_storage (irmin_tree state)
-end
-
 module Unsafe = struct
   let apply_patch (kind : Octez_smart_rollup.Kind.t) state
       (patch : Pvm_patches.unsafe_patch) =
