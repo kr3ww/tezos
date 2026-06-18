@@ -27,7 +27,7 @@ General facts used throughout:
   (`tez_repr.ml:53`). `mutez` arithmetic **can overflow/underflow** and then
   raises an error.
 - A value typed `nat` is the same arbitrary-precision integer as `int` but is
-  guaranteed non-negative by typing; the interpreter never re-checks this.
+  guaranteed non-negative by typing; it is never re-checked at runtime.
 
 Gas costs below are stated in **milligas** (`1 gas = 1000 milligas`). Where a
 cost depends on operand size, the relevant size metric is the **byte-size** of
@@ -52,8 +52,8 @@ non-negative integers (see [`./05-gas-model.md`](./05-gas-model.md) §A, §C).
 COMPARE :: a : a : S  ⟶  int : S        (a must be a comparable type)
 ```
 
-Both operands must have **the same** type (`check_item_ty`, `:4178`) and that
-type must be **comparable** (`check_comparable`, `:4179`); otherwise a
+Both operands must have **the same** type (`:4178`) and that
+type must be **comparable** (`:4179`); otherwise a
 typechecking error is raised (see [`./03-type-system.md`](./03-type-system.md)
 for the comparable-type set and
 [`./06-errors.md`](./06-errors.md) §5.4 for the error).
@@ -93,8 +93,9 @@ The **total order** per comparable type (`script_comparable.ml:47-79`):
 **Errors:** typechecking only (non-comparable type, or type mismatch). No
 runtime error.
 
-**Gas:** `COMPARE` recurses over the comparable type, **summing** a per-leaf and
-per-constructor cost. For two scalar leaf operands of byte-sizes `s1`, `s2`, let
+**Gas:** the cost of `COMPARE` is the **sum** of a per-leaf and per-constructor
+cost over the structure of the comparable type. For two scalar leaf operands of
+byte-sizes `s1`, `s2`, let
 `w = min(s1, s2) − 1`; the leaf cost is
 
 > **`(w >> 6) + (w >> 7) + 35`** milligas
@@ -178,14 +179,14 @@ AND :: bytes : bytes : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `bool/bool` (`IAnd`, `script_interpreter.ml:1006`): logical `x && y`.
-- `nat/nat` (`IAnd_nat`, `:1102`): bitwise AND of the two non-negative
+- `bool/bool` (`script_interpreter.ml:1006`): logical `x && y`.
+- `nat/nat` (`:1102`): bitwise AND of the two non-negative
   integers. Result `nat`.
-- `int/nat` (`IAnd_int_nat`, `:1106`): the top operand is an `int` (possibly
+- `int/nat` (`:1106`): the top operand is an `int` (possibly
   negative), treated as **two's-complement with infinite sign extension**, so a
   negative `int` ANDed with a `nat` produces a `nat` (e.g. `-1 AND n = n`, since
   `-1` is all-ones). The result type is `nat`.
-- `bytes/bytes` (`IAnd_bytes`, `:955`): **the longer operand is left-truncated
+- `bytes/bytes` (`:955`): **the longer operand is left-truncated
   to the length of the shorter one**, then a per-byte AND is done. Result length
   = `min(len a, len b)`. Example: `0x1234 AND 0x30 = 0x34 AND 0x30 = 0x30`;
   `0x12f00f AND 0x0fff = 0xf00f AND 0x0fff = 0x000f`.
@@ -214,9 +215,9 @@ OR :: bytes : bytes : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `bool/bool` (`IOr`, `:1002`): logical `x || y`.
-- `nat/nat` (`IOr_nat`, `:1098`): bitwise OR.
-- `bytes/bytes` (`IOr_bytes`, `:951`): **the shorter operand is 0-padded on the
+- `bool/bool` (`:1002`): logical `x || y`.
+- `nat/nat` (`:1098`): bitwise OR.
+- `bytes/bytes` (`:951`): **the shorter operand is 0-padded on the
   left** to the longer length, then per-byte OR. Result length =
   `max(len a, len b)`. Example: `0x1200 OR 0x34 = 0x1234`;
   `0x0012 OR 0xff = 0x00ff`.
@@ -241,9 +242,9 @@ XOR :: bytes : bytes : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `bool/bool` (`IXor`, `:1010`): logical XOR (`true` iff the operands differ).
-- `nat/nat` (`IXor_nat`, `:1110`): bitwise XOR; result `nat`.
-- `bytes/bytes` (`IXor_bytes`, `:959`): **shorter operand 0-padded on the
+- `bool/bool` (`:1010`): logical XOR (`true` iff the operands differ).
+- `nat/nat` (`:1110`): bitwise XOR; result `nat`.
+- `bytes/bytes` (`:959`): **shorter operand 0-padded on the
   left**, then per-byte XOR. Result length = `max(len a, len b)`. Example:
   `0x0012 XOR 0xff = 0x0012 XOR 0x00ff = 0x00ed`.
 
@@ -268,12 +269,12 @@ NOT :: bytes : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `bool` (`INot`, `:1015`): logical negation.
-- `nat→int` and `int→int` (both `INot_int`, `:1114`): bitwise complement in
+- `bool` (`:1015`): logical negation.
+- `nat→int` and `int→int` (`:1114`): bitwise complement in
   **two's-complement** with infinite sign extension, i.e. `NOT x = −x − 1`
   (always negative-or-zero for `x ≥ 0`: `NOT 0 = −1`, `NOT 5 = −6`). The result
   type is always **`int`** even for the `nat` input.
-- `bytes` (`INot_bytes`, `:963`): per-byte complement, **same length** as input.
+- `bytes` (`:963`): per-byte complement, **same length** as input.
   Example: `NOT 0xff00 = 0x00ff`.
 
 **Gas:**
@@ -301,10 +302,10 @@ LSL :: bytes : nat : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `nat/nat` (`ILsl_nat`, `script_interpreter.ml:389,1096`): if the shift amount
+- `nat/nat` (`script_interpreter.ml:389,1096`): if the shift amount
   `y > 256` raises `Overflow` (`:396`); otherwise computes `x << y`, an
   unbounded result. So the shift amount must be in `[0, 256]`.
-- `bytes/nat` (`ILsl_bytes`, `:409,946`): the bound is **different** — if the
+- `bytes/nat` (`:409,946`): the bound is **different** — if the
   shift amount `> 64000` raises `Overflow` (`:416`). Otherwise the bytes are
   shifted left, **growing** the byte string: the result is longer than the
   input for any non-zero shift. Example: `0x12 LSL 1 = 0x0024`;
@@ -333,11 +334,11 @@ LSR :: bytes : nat : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `nat/nat` (`ILsr_nat`, `:399,1097`): if the shift amount `y > 256` raises
+- `nat/nat` (`:399,1097`): if the shift amount `y > 256` raises
   `Overflow` (`:406`). Otherwise `x >> y` (a logical right shift on the
   non-negative value).
-- `bytes/nat` (`ILsr_bytes`, `:947`): **no upper bound** on the shift amount. If
-  the shift amount is too large to fit a machine word the result is **empty
+- `bytes/nat` (`:947`): **no upper bound** on the shift amount. A
+  shift amount large enough to drop every bit yields **empty
   bytes**. Otherwise the bytes are shifted right, dropping low bits and
   **shrinking** the result. Example: `0x1234 LSR 1 = 0x091a`;
   `0x1234 LSR 8 = 0x12`.
@@ -373,12 +374,12 @@ NEG :: bls12_381_fr : S  ⟶  bls12_381_fr : S
 
 **Semantics:**
 
-- `int→int` and `nat→int` (both `INeg`, `script_interpreter.ml:1031`):
+- `int→int` and `nat→int` (`script_interpreter.ml:1031`):
   arithmetic negation; the result is always typed `int`, so `NEG` on a `nat`
   returns a (possibly negative) `int`.
-- `bls12_381_g1`/`g2` (`INeg_bls12_381_g1`/`g2`, `:1536,1540`): group negation
+- `bls12_381_g1`/`g2` (`:1536,1540`): group negation
   (point negation).
-- `bls12_381_fr` (`INeg_bls12_381_fr`, `:1544`): field negation.
+- `bls12_381_fr` (`:1544`): field negation.
 
 **Gas:**
 
@@ -396,7 +397,7 @@ NEG :: bls12_381_fr : S  ⟶  bls12_381_fr : S
 ABS :: int : S  ⟶  nat : S
 ```
 
-**Semantics** (`IAbs_int`, `script_interpreter.ml:1023`): absolute value,
+**Semantics** (`script_interpreter.ml:1023`): absolute value,
 returned as a `nat`. `ABS` on a non-negative `int` is the identity value-wise
 (type changes to `nat`).
 
@@ -411,7 +412,7 @@ returned as a `nat`. `ABS` on a non-negative `int` is the identity value-wise
 ISNAT :: int : S  ⟶  option nat : S
 ```
 
-**Semantics** (`IIs_nat`, `script_interpreter.ml:1019`): if the `int` is `< 0`
+**Semantics** (`script_interpreter.ml:1019`): if the `int` is `< 0`
 pushes `None`; otherwise pushes `Some n` with the same value reinterpreted as
 `nat`.
 
@@ -429,14 +430,14 @@ INT :: bls12_381_fr : S  ⟶  int : S
 
 **Semantics:**
 
-- `nat→int` (`IInt_nat`, `script_interpreter.ml:1027`): same numeric value,
+- `nat→int` (`script_interpreter.ml:1027`): same numeric value,
   retyped as `int`.
-- `bytes→int` (`IInt_bytes`, `:979`): **big-endian two's-complement** decoding.
+- `bytes→int` (`:979`): **big-endian two's-complement** decoding.
   Empty bytes → `0`. If the top bit of the first byte is set, the value is
   negative. Examples: `0x00 → 0`, `0x01 → 1`, `0x7f → 127`, `0x80 → -128`,
   `0xff80 → -128`, `0xff8f → -129`. Leading `0x00`/`0xff` bytes do not change the
   value.
-- `bls12_381_fr→int` (`IInt_bls12_381_fr`, `:1532`): the field element's
+- `bls12_381_fr→int` (`:1532`): the field element's
   canonical representative in `[0, r-1]` as an `int`.
 
 **Gas:**
@@ -457,7 +458,7 @@ NAT :: bytes : S  ⟶  nat : S
 
 (There is exactly **one** `NAT` overload: `bytes → nat`.)
 
-**Semantics** (`INat_bytes`, `script_interpreter.ml:971`): **big-endian
+**Semantics** (`script_interpreter.ml:971`): **big-endian
 unsigned** decoding (no sign bit, so the result is always `≥ 0`). Empty bytes
 → `0`; leading zero bytes are ignored. Examples: `0x00 → 0`, `0x01 → 1`,
 `0x0001 → 1`, `0xff → 255`, `0x0100 → 256`.
@@ -476,11 +477,11 @@ BYTES :: int : S  ⟶  bytes : S
 
 **Semantics:**
 
-- `nat→bytes` (`IBytes_nat`, `script_interpreter.ml:967`): **minimal-length
+- `nat→bytes` (`script_interpreter.ml:967`): **minimal-length
   big-endian unsigned** encoding (no sign extension, no leading zero byte).
   `0 → 0x` (empty bytes), `1 → 0x01`, `255 → 0xff`, `256 → 0x0100`. The byte
   length is `ceil(bitlength / 8)`.
-- `int→bytes` (`IBytes_int`, `:975`): **minimal-length big-endian
+- `int→bytes` (`:975`): **minimal-length big-endian
   two's-complement** encoding such that the sign bit (top bit of the first byte)
   correctly represents the sign — i.e. an extra leading byte is added when the
   magnitude would otherwise set the sign bit incorrectly. `0 → 0x` (empty),
@@ -554,7 +555,7 @@ SUB :: timestamp : timestamp : S  ⟶  int       : S   (:3873, IDiff_timestamps)
 
 **Semantics:**
 
-- numeric overloads (all `ISub_int`): exact difference, **never overflows**,
+- numeric overloads: exact difference, **never overflows**,
   result is always **`int`** (even `nat - nat` can be negative, so it returns
   `int`, not `nat`).
 - `timestamp - int` (`script_interpreter.ml:864`): subtract seconds; result
@@ -590,7 +591,7 @@ See [`./06-errors.md`](./06-errors.md) §2.1, §5.4.
 SUB_MUTEZ :: mutez : mutez : S  ⟶  option mutez : S
 ```
 
-**Semantics** (`ISub_tez`, `script_interpreter.ml:989`): total function. If
+**Semantics** (`script_interpreter.ml:989`): total function. If
 `x ≥ y` pushes `Some (x - y)`; if `x < y` pushes `None`. **Never raises.**
 
 **Errors:** none.
@@ -621,16 +622,16 @@ MUL :: bls12_381_fr : nat          : S  ⟶  bls12_381_fr : S (:4579, IMul_bls12
 
 - numeric: exact product, **never overflows**. `nat*nat→nat`; any `int` operand
   makes it `int`.
-- `mutez*nat` (`IMul_teznat`, `script_interpreter.ml:363,999`) and `nat*mutez`
-  (`IMul_nattez`, `:376,1000`): if the `nat` factor does **not fit** in the
+- `mutez*nat` (`script_interpreter.ml:363,999`) and `nat*mutez`
+  (`:376,1000`): if the `nat` factor does **not fit** in the
   `[0, 2^63-1]` range raises **`Overflow`** (`:371,384`); otherwise the product
   is computed, and if it exceeds `2^63-1` raises **`Multiplication_overflow`**.
 - bls overloads:
   - `g1*fr`, `g2*fr` (`:1510,1514`): scalar multiplication of a group point by a
     field element.
   - `fr*fr` (`:1518`): field multiplication.
-  - `nat*fr`, `int*fr` (`IMul_bls12_381_fr_z`, `:1522`) and `fr*nat`, `fr*int`
-    (`IMul_bls12_381_z_fr`, `:1527`): the `nat`/`int` is reduced modulo the field
+  - `nat*fr`, `int*fr` (`:1522`) and `fr*nat`, `fr*int`
+    (`:1527`): the `nat`/`int` is reduced modulo the field
     order into a field element and multiplied. The integer side may be negative.
 
 **Errors:** `Overflow` (the `nat` factor of a `mutez` MUL does not fit the mutez
@@ -683,11 +684,11 @@ both operands are `nat` (then `nat`), per the overload table above.
 
 **`mutez` overloads:**
 
-- `mutez / nat` (`IEdiv_teznat`, `script_interpreter.ml:1055`): the mutez is
+- `mutez / nat` (`script_interpreter.ml:1055`): the mutez is
   divided by the `nat`. On non-zero divisor pushes
   `Some (quotient_mutez, remainder_mutez)` — both components are `mutez` (they
   always fit, `:1066`). Division by zero → `None`.
-- `mutez / mutez` (`IEdiv_tez`, `:1072`): pushes
+- `mutez / mutez` (`:1072`): pushes
   `Some (quotient_nat, remainder_mutez)` — quotient is a **`nat`** (how many
   times the divisor fits), remainder is **`mutez`**. Division by zero → `None`.
 
@@ -723,17 +724,17 @@ CONCAT :: list bytes  : S            ⟶  bytes  : S        (:3906, IConcat_byte
 
 **Semantics:**
 
-- `string/string` (`IConcat_string_pair`, `script_interpreter.ml:875`): the two
+- `string/string` (`script_interpreter.ml:875`): the two
   strings concatenated (top operand first / on the left of the result).
-- `list string` (`IConcat_string`, `:880`): concatenation of all list elements
+- `list string` (`:880`): concatenation of all list elements
   **in list order**, no separator. Empty list → empty string.
-- `bytes/bytes` (`IConcat_bytes_pair`, `:912`): top operand first.
-- `list bytes` (`IConcat_bytes`, `:917`): all elements concatenated in order;
+- `bytes/bytes` (`:912`): top operand first.
+- `list bytes` (`:917`): all elements concatenated in order;
   empty list → empty bytes.
 
 The result of `string` concatenation is still a valid printable Michelson
 string (concatenation of printable strings is printable; see
-[`./02-data-model.md`](./02-data-model.md) for the string character set).
+[`./02-micheline.md`](./02-micheline.md) for the string character set).
 
 **Errors:** none at runtime.
 
@@ -762,12 +763,12 @@ SIZE :: map k v : S  ⟶  nat : S   (:3483, IMap_size)
 
 **Semantics** — pushes a `nat`:
 
-- `string` (`IString_size`, `script_interpreter.ml:907`): **byte length** of
+- `string` (`script_interpreter.ml:907`): **byte length** of
   the string (since strings are printable ASCII, byte length = character count).
-- `bytes` (`IBytes_size`, `:942`): number of bytes.
-- `list` (`IList_size`, `:763`): number of elements.
-- `set` (`ISet_size`, `:784`): number of elements.
-- `map` (`IMap_size`, `:814`): number of bindings.
+- `bytes` (`:942`): number of bytes.
+- `list` (`:763`): number of elements.
+- `set` (`:784`): number of elements.
+- `map` (`:814`): number of bindings.
 
 **Errors:** none.
 
@@ -786,9 +787,9 @@ SLICE :: nat : nat : bytes  : S  ⟶  option bytes  : S  (:3911, ISlice_bytes)
 Stack: `offset : length : value : S` (offset on top, then length, then the
 string/bytes).
 
-**Semantics** (`ISlice_string` `script_interpreter.ml:894`; `ISlice_bytes`
-`:931`): let `len` be the size of the value. Compute on arbitrary-precision
-`Z`. The slice is returned **iff**
+**Semantics** (`script_interpreter.ml:894`; `:931`): let `len` be the size of
+the value. The comparison is exact (`offset` and `length` are unbounded `nat`s).
+The slice is returned **iff**
 
 ```
 offset < len   AND   offset + length ≤ len

@@ -143,11 +143,11 @@ value on top of an arbitrary stack `S`.
 - **Typing**: `S ⟶ contract ty : S` where `ty` is the parameter type of the
   selected entrypoint (`script_ir_translator.ml:4465-4493`).
 - **Semantics**: the annotation (parsed *lax*) selects an entrypoint of the
-  **current contract**; if absent, the default entrypoint is used. The
-  typechecker resolves the entrypoint against the contract's own parameter type;
-  the resulting type `ty` is the entrypoint's argument type. At runtime, pushes a
-  typed contract value designating the current contract (the contextual *self*
-  address) restricted to the selected entrypoint, with parameter type `ty`
+  **current contract**; if absent, the default entrypoint is used. The selected
+  entrypoint is resolved against the contract's own parameter type; the resulting
+  type `ty` is the entrypoint's argument type. At runtime, pushes a typed contract
+  value designating the current contract (the contextual *self* address)
+  restricted to the selected entrypoint, with parameter type `ty`
   (`script_interpreter.ml:1373-1378`).
 - **Errors**: typechecking fails if the entrypoint does not exist on the current
   contract, or with `Forbidden_instr_in_context` if `SELF` appears inside a
@@ -215,8 +215,7 @@ value on top of an arbitrary stack `S`.
 
 - **Syntax**: `CONTRACT ty` or `CONTRACT %entrypoint ty`
 - **Typing**: `address : S ⟶ option (contract ty) : S`
-  (`script_ir_translator.ml:4259-4268`). `ty` must be a **passable** type
-  (`parse_passable_ty`).
+  (`script_ir_translator.ml:4259-4268`). `ty` must be a **passable** type.
 - **Semantics** (`script_interpreter.ml:1219-1241`):
   1. **Entrypoint reconciliation.** Let `addr.entrypoint` be the entrypoint of the
      input address and `instr.entrypoint` be the annotation on the instruction
@@ -236,9 +235,10 @@ value on top of an arbitrary stack `S`.
   contract — it returns `None`. Type errors on `ty` are reported at typechecking.
   See [§6](./06-errors.md).
 - **Gas**: `30` milligas (constant) plus the gas consumed by resolving the
-  contract. Resolution checks existence of the destination via a carbonated
-  storage read (`contract_exists`, a read of `read_bytes:8` at `path_length:4`;
-  see [§5 §C.6/§C.10](./05-gas-model.md)) and decoding/type-comparison costs.
+  contract. Resolution incurs the cost of a storage read checking the
+  destination's existence (`contract_exists`, a read of `read_bytes:8` at
+  `path_length:4`; see [§5 §C.6/§C.10](./05-gas-model.md)) plus
+  decoding/type-comparison costs.
 - **Notes**: the instruction's entrypoint annotation is parsed *strict*.
 
 ### `IMPLICIT_ACCOUNT`
@@ -284,8 +284,8 @@ and the *contents* of the produced operation.
 - **Semantics**: builds an internal transaction operation transferring the given
   `mutez` to the destination/entrypoint embedded in the `contract` value, with
   payload `param` (`script_interpreter.ml:1242-1248`). The produced operation's
-  *sender* is the current contract (the contextual *self*). The lazy storage diff
-  of the parameter is computed and attached. Details in §8.
+  *sender* is the current contract (the contextual *self*). Any lazy storage in
+  the parameter is carried with the operation. Details in §8.
 - **Errors**: forbidden inside a view (`script_ir_translator.ml:4293`). Runtime
   failures (e.g. balance) occur when the operation is *applied*, not when it is
   pushed. See [§6](./06-errors.md).
@@ -335,9 +335,8 @@ and the *contents* of the produced operation.
 
 ### `CREATE_ACCOUNT` (deprecated — rejected)
 
-- **Status (exact)**: **rejected at typechecking** for *all* stacks. The
-  typechecker matches `Prim (_, I_CREATE_ACCOUNT, _, _)` unconditionally and
-  fails with `Deprecated_instruction I_CREATE_ACCOUNT`
+- **Status (exact)**: **rejected at typechecking** for *all* stacks, failing
+  unconditionally with `Deprecated_instruction I_CREATE_ACCOUNT`
   (`script_ir_translator.ml:4306-4307`). It cannot be used (not even in legacy
   mode) and has no runtime semantics.
 - **Errors**: `Deprecated_instruction`. See [§6](./06-errors.md).
@@ -458,7 +457,7 @@ transfer, balances, the ticket table) is in [§8](./08-protocol-features.md).
   type.
 - **Semantics** (`script_interpreter.ml:1665-1685`): pushes `Some` of a single
   ticket with summed amount **iff** the two tickets have the **same ticketer**
-  *and* **equal contents** (compared with `compare_comparable`). Otherwise pushes
+  *and* **equal contents** (by the total order on the contents type). Otherwise pushes
   **`None`**. The summed amount is always `> 0` since each input amount is `> 0`.
 - **Gas**: `(w >> 4) + (w >> 6) + (w >> 9) + 90` milligas, where `w` is the
   maximum of the byte sizes of the two ticket amounts and `>>` is integer
@@ -487,7 +486,7 @@ effects and the **exact** return types.
 - **Typing (current, non-deprecated form)**:
   `sapling_transaction ms : sapling_state ms : S ⟶ option (pair bytes (pair int (sapling_state ms))) : S`
   (`script_ir_translator.ml:3566-3581`). The transaction and the state memo sizes
-  must match (`memo_size_eq`). **Confirmed return type:** the result is
+  must match. **Confirmed return type:** the result is
   `option (pair bytes (pair int sapling_state))` — the option wraps a pair whose
   first component is `bytes` (the transaction's `bound_data`) and whose second is
   `pair int sapling_state` (the balance change as `int`, and the updated state).

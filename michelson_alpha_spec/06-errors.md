@@ -91,7 +91,7 @@ Thus a single error always looks like:
 Notes on the JSON types of fields used throughout the tables below:
 
 - a **`location`** is a JSON **integer** (the index of a Micheline node, see
-  [§2](./02-data-model.md));
+  [§2](./02-micheline.md));
 - an **`expr`** field is a JSON **Micheline value** (object/array, per the
   Micheline JSON encoding), used for both types and values;
 - a **`prim`** field is a JSON **string** (a primitive name);
@@ -133,8 +133,8 @@ that envelope is not itself a Michelson error.
 ## 2. The user-facing runtime errors (interpreter)
 
 These are the errors a *successfully typechecked* script can still produce at
-run time: the failures observable when the interpreter actually executes code,
-plus the gas and arithmetic failures surfaced during execution
+run time: the failures observable while the script's code executes, plus the gas
+and arithmetic failures surfaced during execution
 (`script_interpreter_errors.ml:23`).
 
 | id (short) | kind | title | Triggering condition | JSON payload fields |
@@ -142,7 +142,7 @@ plus the gas and arithmetic failures surfaced during execution
 | `michelson_v1.script_rejected` | temporary | Script failed | A `FAILWITH` instruction was executed; the value popped from the stack is the failure value, reported together with its location. (Serializing that value can itself run out of gas — see `Cannot_serialize_failure`.) | `location` (int), `with` (expr — the failure value), `trace` (optional array of `{location:int, gas:string, stack:[expr]}`, present only under tracing/`run_script` with logging) |
 | `michelson_v1.script_overflow` | temporary | Script failed (overflow error) | An arithmetic overflow detected at run time: `MUL` on `mutez`×`nat`/`nat`×`mutez` when the `nat` exceeds `2^63 − 1` (`script_interpreter.ml:371,384`); `LSL`/`LSR` on `nat` when the shift amount > 256 (`:396,406`); `LSL` on `bytes` overflow (`:416`). | `location` (int), `trace` (optional, same shape as above) |
 | `michelson_v1.runtime_error` | temporary | Script runtime error | Contextual wrapper added around every run-time failure of a given contract during execution (`script_interpreter.ml:1874,1880`). Carries the originated contract's address. Always the outermost (first) element of a run-time-failure trace. | `contract_handle` (string — KT1 address), `contract_code` (the constant string `"Deprecated"`) |
-| `michelson_v1.bad_contract_parameter` | permanent | Contract supplied an invalid parameter | The parameter supplied to a contract does not match its parameter type / entrypoint, or a non-`unit` parameter was passed where none is accepted. Wraps parameter parsing (`script_interpreter.ml:1856,1860`). | `contract` (string — address) |
+| `michelson_v1.bad_contract_parameter` | permanent | Contract supplied an invalid parameter | The parameter supplied to a contract does not match its parameter type / entrypoint, or a non-`unit` parameter was passed where none is accepted (`script_interpreter.ml:1856,1860`). | `contract` (string — address) |
 | `michelson_v1.cannot_serialize_failure` | temporary | Not enough gas to serialize argument of FAILWITH | Gas ran out while serializing the `FAILWITH` argument for inclusion in the `script_rejected` error (`script_interpreter.ml:427`). | *(none)* |
 | `michelson_v1.cannot_serialize_storage` | temporary | Not enough gas to serialize execution storage | After successful execution, the contract's resulting storage was too big to serialize within the remaining gas. | *(none)* |
 | *(unregistered)* | — | — | A "too many recursive calls" interpreter error is declared in the reference tree (`script_interpreter_errors.ml:21`, `.mli:25`) but **never assigned an id and never raised** at the pinned commit. It therefore has no observable `id`, `kind`, title or JSON form. Listed only for completeness. | n/a |
@@ -211,14 +211,13 @@ Full JSON ids: `proto.alpha.gas_exhausted.operation`,
 |---|---|---|---|---|
 | `invalid_binary_format` | permanent | Invalid binary format | A lazily-stored script/expression could not be deserialized from its binary form (e.g. corrupt or incompatible bytes). Full id `proto.alpha.invalid_binary_format`. | *(none)* |
 
-**Confirmed:** `UNPACK` never produces `invalid_binary_format`. All three of its
-failure paths yield the empty optional result instead of an error
-(`script_interpreter_defs.ml:771`-`802`, consumed by `UNPACK`,
-`script_interpreter.ml:1206`-`1212`): (1) bytes whose first byte is not the
-`0x05` magic byte; (2) bytes that fail Micheline binary decoding; (3) bytes that
-decode but fail re-typechecking (after charging `unpack_failed` gas). The
-`invalid_binary_format` error is reserved for the lazy script/storage decode path
-and is unreachable from `UNPACK`.
+**Confirmed:** `UNPACK` never produces `invalid_binary_format`. In all three of
+its failure cases it yields the empty optional result instead of an error
+(`script_interpreter_defs.ml:771`-`802`, `script_interpreter.ml:1206`-`1212`):
+(1) bytes whose first byte is not the `0x05` magic byte; (2) bytes that fail
+Micheline binary decoding; (3) bytes that decode but fail re-typechecking (which
+still consumes `unpack_failed` gas). The `invalid_binary_format` error appears
+only for the lazy script/storage decode path and is unreachable from `UNPACK`.
 
 ---
 
@@ -358,9 +357,10 @@ is an arbitrary-precision integer.
 typechecker can additionally reject (a) a value addressing a ZK rollup while ZK
 rollups are disabled, (b) a value addressing a `tz5` account while that feature
 is disabled, and (c) an ill-formed ZK-rollup deposit-entrypoint parameter
-(`script_tc_errors.ml:87,89,91`, raised from the address-parsing feature guards
-`script_ir_translator.ml:1684,1688` and the deposit check `:5081`). **None of
-these three is assigned an error id**, unlike `michelson_v1.sc_rollup_disabled`.
+(`script_tc_errors.ml:87,89,91`; the first two arise from address parsing,
+`script_ir_translator.ml:1684,1688`, the third from the deposit check `:5081`).
+**None of these three is assigned an error id**, unlike
+`michelson_v1.sc_rollup_disabled`.
 (Identically-named conditions registered at the validation layer, with ids
 `validate.operation.zk_rollup_disabled` / `validate.operation.tz5_account_disabled`,
 are distinct and carry no payload.) When raised from the typechecker, these three
@@ -424,15 +424,15 @@ Produced by `TRANSFER_TOKENS` targeting a rollup. The short ids carry an
 - Locations are integers; types and values are Micheline JSON expressions;
   primitives are strings.
 
-**JSON rendering of embedded expressions and addresses.** `Script.expr` payload
-fields render as **Micheline canonical JSON** (`script_repr.ml:41`-`44`, which
-delegates to `micheline_encoding.ml`): an integer node is `{"int":"<decimal>"}`,
-a string node `{"string":"<s>"}`, a bytes node `{"bytes":"<hex>"}`, a sequence a
-bare JSON array `[ … ]`, and a primitive application
-`{"prim":"<NAME>","args":[ … ],"annots":[ … ]}` where `args` and `annots` default
-to `[]` and are omitted when empty; source locations are stripped in the JSON
-form. `Contract.encoding` / `Destination.encoding` fields render as their
-base58check strings (`tz1…`/`KT1…`/`txr1…`/`sr1…` etc.). This is the same
-Micheline JSON encoding specified in
-[`./02-data-model.md`](./02-data-model.md); a faithful reimplementation must
+**JSON rendering of embedded expressions and addresses.** Payload fields that
+carry an expression (a type or a value) render as **Micheline canonical JSON**
+(`script_repr.ml:41`-`44`, `micheline_encoding.ml`): an integer node is
+`{"int":"<decimal>"}`, a string node `{"string":"<s>"}`, a bytes node
+`{"bytes":"<hex>"}`, a sequence a bare JSON array `[ … ]`, and a primitive
+application `{"prim":"<NAME>","args":[ … ],"annots":[ … ]}` where `args` and
+`annots` default to `[]` and are omitted when empty; source locations do not
+appear in the JSON form. Payload fields that carry a contract or destination
+render as their base58check strings (`tz1…`/`KT1…`/`txr1…`/`sr1…` etc.). This
+canonical Micheline JSON form (over the same node kinds and primitive set as
+[§2](./02-micheline.md)) is described above; a faithful reimplementation must
 reproduce it for error payloads carrying `expr`/`location`/address fields.

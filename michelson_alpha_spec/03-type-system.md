@@ -12,8 +12,10 @@ This document describes the Michelson **type system**: the set of type
 primitives, the *properties* of each type (comparable, passable, storable,
 pushable, packable, big-map-containing, duplicable), the discipline by which
 values and instructions are type-checked, annotations, and the type-size limit.
-The byte-level form of each value literal is specified in
-[`./02-data-model.md`](./02-data-model.md); the per-instruction typing rules
+How each value is written as a Micheline tree is specified in
+[`./02b-value-representation.md`](./02b-value-representation.md) and the
+byte-level Micheline encoding in [`./02-micheline.md`](./02-micheline.md); the
+per-instruction typing rules
 are in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md); gas in
 [`./05-gas-model.md`](./05-gas-model.md); errors in
 [`./06-errors.md`](./06-errors.md); limits in [`./07-limits.md`](./07-limits.md).
@@ -27,7 +29,7 @@ the *type namespace*. There are exactly **34** type primitives. Each has a fixed
 argument **arity**; supplying the wrong number of arguments is rejected with
 `Invalid_arity (loc, prim, expected, given)`. (Constructors at
 `michelson_v1_primitives.ml:166`-`199`, token spellings at `:384`-`417`; arity
-enforced when parsing a type, `script_ir_translator.ml:548`, arity-error arms at
+checked while parsing a type, `script_ir_translator.ml:548`, arity-error arms at
 `:877`-`892`.)
 
 | # | Primitive (token) | Arity | Argument form |
@@ -133,10 +135,10 @@ The named positions and which of the four features each permits:
 | `view` input / output type | ✗ | ✗ | ✓ | ✗ | `:1036`-`1058` |
 | comparable (set/map/big_map key, ticket content) | ✗ | ✗ | ✗ | ✗ | `:930`-`954` |
 
-(All positions are variants of the single type parser, `parse_ty`,
-`script_ir_translator.ml:548`; feature propagation through containers at
-`:670`-`842`. Packability of *values* under `PACK` additionally goes through
-`check_packable`, `:1072`-`1117`, see §B.5.)
+(All positions share one type-acceptance discipline, differing only in which of
+the four features they permit, `script_ir_translator.ml:548`; the permission of
+each feature propagates unchanged through containers, `:670`-`842`. Packability
+of *values* under `PACK` follows a separate rule, `:1072`-`1117`, see §B.5.)
 
 The following table summarises, **for each type primitive**, the seven
 observable properties (defined in §B.1–§B.7 below). "✓" = the property holds,
@@ -322,8 +324,8 @@ yields the typed value. The discipline is observable as follows:
   recursion bound `:2104`-`2107`; forge permissions `:2069`-`2082`; ids
   `:2446`-`2472`, `:2529`.)
 
-Per-type accepted literal forms (the byte-level encodings are specified in
-[`./02-data-model.md`](./02-data-model.md)):
+Per-type accepted literal forms (how each value is written as a Micheline tree
+is specified in [`./02b-value-representation.md`](./02b-value-representation.md)):
 
 | Type | Accepted Micheline form(s) | Source |
 |------|----------------------------|--------|
@@ -429,14 +431,14 @@ reported with a `Bad_stack`-family error, catalogued in
 ## E. Annotations
 
 Annotations are the trailing strings of a `Prim` node (the third Micheline
-field). They are parsed by `script_ir_annot.ml`. There are **three** kinds,
-distinguished by the **first character** (`script_ir_annot.ml:94`-`108`):
+field). There are **three** kinds, distinguished by the **first character**
+(`script_ir_annot.ml:94`-`108`):
 
-| Kind | Leading char | Constructor |
+| Kind | Leading char | Source |
 |------|:---:|-------------|
-| type annotation | `:` | `Type_annot` (`script_ir_annot.ml:33`, `:95`-`100`) |
-| variable annotation | `@` | `Var_annot` (`:31`, `:101`-`106`) |
-| field annotation | `%` | `Field_annot` (`:35`, `:107`) |
+| type annotation | `:` | `script_ir_annot.ml:33`, `:95`-`100` |
+| variable annotation | `@` | `:31`, `:101`-`106` |
+| field annotation | `%` | `:35`, `:107` |
 
 ### E.1 Lexical rules
 
@@ -472,11 +474,11 @@ In the current protocol annotations are **almost entirely non-semantic**:
   re-derivation of `:`/`@` when a value is printed back out is a client concern
   (e.g. `octez-client` unparsing), outside the protocol and out of scope here.
 - **Field annotations (`%`)** are **meaningful in exactly one place**: on the
-  `or`/`pair` arms of a contract's **parameter** type, where they define
-  **entrypoint names**. A `%`-annotation there is turned into an entrypoint
-  name; a field annotation anywhere else is removed before the type is built and
-  has no effect. (`script_ir_annot.ml:191`-`224`,
-  `script_ir_translator.ml:706`-`765`; removal at `:672`, `:687`, `:711`-`712`.)
+  `or`/`pair` arms of a contract's **parameter** type, where they name
+  **entrypoints**. A `%`-annotation there names the corresponding entrypoint; a
+  field annotation in any other position has no observable effect.
+  (`script_ir_annot.ml:191`-`224`, `script_ir_translator.ml:706`-`765`,
+  `:672`, `:687`, `:711`-`712`.)
 
 Entrypoint semantics (default entrypoint, `%default`, well-formedness, lookup by
 name) are specified in [`./01-overview.md`](./01-overview.md).
@@ -512,10 +514,10 @@ What **counts**: only the type nodes themselves. What **does not count**:
 ### F.3 Where the check is enforced
 
 A type whose size exceeds 2001 is rejected with
-`Type_too_large (loc, 2001)`. The check is applied **every time a compound type
-is formed during parsing**, bottom-up at each nesting level, so a type exceeding
-2001 nodes is rejected as soon as the offending sub-tree is built.
-(`script_typed_ir.ml:291`-`295`.)
+`Type_too_large (loc, 2001)`. The limit applies to **every sub-type**, not only
+the whole: the first sub-tree whose own size exceeds 2001 nodes is rejected, so
+the reported location is that of the smallest offending sub-type rather than the
+enclosing type. (`script_typed_ir.ml:291`-`295`.)
 
 ### F.4 Comb-pair and nesting consequences
 
@@ -533,9 +535,9 @@ is formed during parsing**, bottom-up at each nesting level, so a type exceeding
   reading; it is a *global-constants* concern. See
   [`./07-limits.md`](./07-limits.md) (limits) and the global-constants section
   of §8.
-- The type-parser recursion guard `stack_depth > 10000` →
-  `Typechecking_too_many_recursive_calls` (`script_ir_translator.ml:571`-`572`)
-  bounds parser recursion independently of the type-size limit.
+- A type nested more than 10000 levels deep is rejected with
+  `Typechecking_too_many_recursive_calls` (`script_ir_translator.ml:571`-`572`),
+  a bound on nesting depth independent of the type-size limit.
 - `max_micheline_node_count = 50_000` and `max_micheline_bytes_limit = 50_000`
   (`constants_repr.ml:51`,`:53`) bound the *Micheline expression* as a whole,
   not the type. See [`./07-limits.md`](./07-limits.md).

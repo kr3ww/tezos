@@ -35,16 +35,15 @@ A Michelson stack is written **top-of-stack on the LEFT**:
 `b`, and `S` the (possibly empty) remainder. The empty stack is written `[]`.
 A typing rule is written `INSTR : before ⟶ after`.
 
-Each instruction is type-checked once (elaboration, `script_ir_translator.ml`,
-function `parse_instr`) and then executed deterministically by the interpreter
-(`script_interpreter.ml`, the mutually-recursive `step`/`next` functions inside
-module `Raw`). Source citations below point at the **typing** arm in
+Each instruction is type-checked once (during elaboration,
+`script_ir_translator.ml`) and then executed deterministically
+(`script_interpreter.ml`). Source citations below point at the **typing** arm in
 `script_ir_translator.ml` and the **runtime** arm in `script_interpreter.ml`.
 
 **Numeric arguments.** Instructions taking a literal natural argument `n`
-(`DROP n`, `DUP n`, `DIG n`, `DUG n`, `DIP n`, `PAIR n`, `UNPAIR n`) parse `n`
-through `parse_uint10` (`script_ir_translator.ml:1453`): `n` must be a
-non-negative `Int` literal in `0 .. 1023`; anything else raises
+(`DROP n`, `DUP n`, `DIG n`, `DUG n`, `DIP n`, `PAIR n`, `UNPAIR n`) require `n`
+to be a non-negative `Int` literal in `0 .. 1023`
+(`parse_uint10`, `script_ir_translator.ml:1453`); anything else raises
 `Invalid_syntactic_constant`. See [`./07-limits.md`](./07-limits.md) §8.
 
 **Gas.** Executing an instruction charges a per-instruction cost; running a
@@ -60,9 +59,8 @@ floor-division by a power of two (`x >> k` = `⌊x / 2ᵏ⌋`). Elaboration of t
 `n`-argument instructions additionally charges `50·n` milligas at typing time.
 
 **Annotations.** Type/variable/field annotations are accepted (and ignored for
-behaviour) where the typing arm calls `check_var_annot`, `check_constr_annot`,
-etc.; rejected where it calls `error_unexpected_annot`. Annotations are not
-observable at runtime and are not specified further here (see
+behaviour) where an instruction admits them, and rejected where it does not.
+Annotations are not observable at runtime and are not specified further here (see
 [`./03-type-system.md`](./03-type-system.md) §E).
 
 ---
@@ -98,12 +96,12 @@ observable at runtime and are not specified further here (see
     `a₁ : … : aₙ : S ⟶ aₙ : a₁ : … : aₙ : S`. The copied type `aₙ` must be
     duplicable (`script_ir_translator.ml:2893`).
 - **Semantics:** `DUP` pushes a copy of the top (`script_interpreter.ml:660`).
-  `DUP n` reads the `n`-th element and pushes it
-  (`script_interpreter.ml:1608`). The copy is a structural duplicate; values are
-  immutable so this is observationally a shared value.
+  `DUP n` pushes a copy of the `n`-th element
+  (`script_interpreter.ml:1608`). Values are immutable, so the copy is
+  observationally indistinguishable from the original.
 - **Errors:**
   - Non-duplicable type (any type containing a `ticket`) → `Non_dupable_type`
-    (typing; `check_dupable_ty`, `script_ir_translator.ml:2889`/`:2923`). See
+    (typing; `script_ir_translator.ml:2889`/`:2923`). See
     [`./03-type-system.md`](./03-type-system.md) for the duplicability rule.
   - `DUP 0` → `Dup_n_bad_argument` (`script_ir_translator.ml:2913`).
   - `DUP n` deeper than the stack → `Bad_stack` (`:2908`).
@@ -154,14 +152,12 @@ observable at runtime and are not specified further here (see
 
 - **Syntax:** `PUSH ty x` where `ty` is a type expression and `x` a value
   literal of that type.
-- **Typing:** `PUSH ty x : S ⟶ ty : S`. `ty` must be **pushable** (parsed by
-  `parse_packable_ty`, which forbids `operation`, `ticket`, `big_map`,
-  `sapling_state`, `contract`); `x` is parsed against `ty` with
-  `allow_forged_tickets:false` and `allow_forged_lazy_storage_id:false`
-  (`script_ir_translator.ml:2974`).
+- **Typing:** `PUSH ty x : S ⟶ ty : S`. `ty` must be **pushable**: `ty` may
+  not be `operation`, `ticket`, `big_map`, `sapling_state` or `contract`; `x`
+  must be a valid literal of `ty` and may not contain forged tickets or forged
+  lazy-storage ids (`script_ir_translator.ml:2974`).
 - **Semantics:** pushes the constant value `x` onto the stack
-  (`script_interpreter.ml:664`). The value is computed once at elaboration; the
-  step merely pushes it.
+  (`script_interpreter.ml:664`).
 - **Errors:** non-pushable `ty`, or `x` not a valid literal of `ty` → typing
   errors (e.g. `Invalid_constant`, `Unexpected_forged_value`). See
   [`./03-type-system.md`](./03-type-system.md) for pushability and
@@ -185,10 +181,10 @@ observable at runtime and are not specified further here (see
 - **Syntax:** `RENAME`.
 - **Typing:** `RENAME : a : S ⟶ a : S` (the stack is unchanged;
   `script_ir_translator.ml:4227`).
-- **Semantics:** a **no-op**. It is erased during elaboration: no runtime step is
-  emitted, so there is no per-instruction gas charge.
-- **Errors:** only annotation checks (`check_var_annot`).
-- **Gas:** none (erased at elaboration).
+- **Semantics:** a **no-op**: the stack is unchanged and there is no
+  per-instruction gas charge.
+- **Errors:** only annotation checks.
+- **Gas:** none.
 - **Notes:** historically existed to rewrite variable/type annotations; since
   annotations are not observable it is purely cosmetic.
 
@@ -196,13 +192,12 @@ observable at runtime and are not specified further here (see
 
 - **Syntax:** `CAST ty`.
 - **Typing:** `CAST ty : a : S ⟶ a : S`, **requiring** `ty` to be equal to the
-  top-of-stack type `a` (checked with `ty_eq`;
-  `script_ir_translator.ml:4215`).
-- **Semantics:** a **no-op** when typing succeeds: it is erased during
-  elaboration, so there is no runtime step and no per-instruction gas charge.
+  top-of-stack type `a` (`script_ir_translator.ml:4215`).
+- **Semantics:** a **no-op** when typing succeeds: the stack is unchanged and
+  there is no per-instruction gas charge.
 - **Errors:** if `ty` differs from `a` → a type-equality error
   (`Inconsistent_types`). See [`./06-errors.md`](./06-errors.md).
-- **Gas:** none at runtime; the `ty_eq` comparison is charged at elaboration.
+- **Gas:** none at runtime; the type-equality comparison is charged at typing.
 - **Notes:** because Michelson type equality ignores annotations, `CAST` cannot
   change the runtime type; it only re-checks/rewrites annotations.
 
@@ -312,7 +307,7 @@ observable at runtime and are not specified further here (see
 A lambda value is either a **plain lambda** or a **recursive lambda** (one that
 can call itself; produced by `LAMBDA_REC`). Their value form and packability are
 described in [`./08-protocol-features.md`](./08-protocol-features.md) and
-[`./02-data-model.md`](./02-data-model.md).
+[`./02b-value-representation.md`](./02b-value-representation.md).
 
 ## `LAMBDA ty1 ty2 code`
 
@@ -324,7 +319,7 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
   context, which forbids the context-reading instructions `SELF`, `AMOUNT`,
   etc. — see
   [`./04d-instructions-blockchain-tickets.md`](./04d-instructions-blockchain-tickets.md).
-- **Semantics:** pushes the (already-elaborated) closure value onto the stack
+- **Semantics:** pushes the lambda value onto the stack
   (`script_interpreter.ml:1154`). No body code runs at this point.
 - **Errors:** body whose final stack differs from `ty2 : []` → typing errors
   (`Bad_stack` / `Unmatched_branches`); use of a context-forbidden instruction
@@ -340,15 +335,15 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
   elaborated in the stack `ty1 : lambda ty1 ty2 : []` — that is, the recursive
   function itself is available as the second stack element — and must produce
   `ty2 : []` (`script_ir_translator.ml:3737`).
-- **Semantics:** pushes the recursive lambda value via the same push step as
-  `LAMBDA` (`script_interpreter.ml:1154`). When later executed (see
-  `EXEC`/`APPLY`), the body is run with the recursive lambda re-pushed beneath
+- **Semantics:** pushes the recursive lambda value onto the stack
+  (`script_interpreter.ml:1154`). When later executed (see
+  `EXEC`/`APPLY`), the body runs with the recursive lambda re-pushed beneath
   the argument so the body may call itself.
 - **Errors:** as for `LAMBDA`.
 - **Gas:** **10 milligas** (constant). (See [§5](./05-gas-model.md) for derivation.)
 - **Notes:** the only way to write self-recursion in Michelson. The captured
   self-reference is observable when packing (`PACK`) the lambda — see
-  [`./02-data-model.md`](./02-data-model.md).
+  [`./02b-value-representation.md`](./02b-value-representation.md).
 
 ## `EXEC`
 
@@ -366,7 +361,7 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
 - **Errors:** argument type mismatch → typing error. At runtime the body may
   raise any error the body instructions can raise (e.g. `Reject` from
   `FAILWITH`, gas exhaustion).
-- **Gas:** **10 milligas** (constant) for setting up the call frame; the body
+- **Gas:** **10 milligas** (constant) for the call itself; the body
   charges its own instructions. (See [§5](./05-gas-model.md) for derivation.)
 - **Notes:** the body cannot see or modify the caller's stack beyond consuming
   the single argument and producing the single result.
@@ -376,24 +371,22 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
 - **Syntax:** `APPLY`.
 - **Typing:** `APPLY : a : lambda (pair a b) c : S ⟶ lambda b c : S`. The
   captured type `a` (the **left** field of the lambda's parameter pair) must be
-  **packable** with `allow_contract:false`, and equal to the type of the captured
-  value (`script_ir_translator.ml:3773`).
+  **packable** (with `contract` disallowed), and equal to the type of the
+  captured value (`script_ir_translator.ml:3773`).
 - **Semantics:** partially applies the lambda by fixing its first (captured)
-  argument. The popped value `a` and remaining lambda are combined into a new
-  lambda of type `lambda b c` whose body first pushes the captured constant,
-  pairs it with the real argument, and then runs the original lambda
-  (`script_interpreter.ml:1149`). For a recursive lambda the construction wraps
-  it in a non-recursive lambda that rebuilds the tuple and applies the recursive
-  lambda.
+  argument. The popped value `a` and remaining lambda yield a new lambda of type
+  `lambda b c` that, when run on argument `y`, behaves as the original lambda run
+  on `(a, y)` (`script_interpreter.ml:1149`). This holds for both plain and
+  recursive lambdas; the produced lambda is always plain.
 - **Errors:** captured type not packable, or value/type mismatch → typing errors
-  (`check_packable`, `Inconsistent_types`). At runtime the only failure is gas
-  exhaustion while unparsing/serializing the captured value.
+  (`Inconsistent_types`). At runtime the only failure is gas
+  exhaustion while serializing the captured value.
 - **Gas:** **140 milligas** (constant) when applying a plain lambda, **220
   milligas** when applying a recursive lambda; plus the serialization cost of
   embedding the captured constant. (See [§5](./05-gas-model.md) for derivation.)
-- **Notes:** because the captured value is embedded as a `PUSH` constant in the
-  produced lambda, the captured type must be pushable/packable — this is why
-  `operation`, `ticket`, etc. cannot be captured.
+- **Notes:** because the captured value becomes part of the produced lambda
+  (which is itself a packable value), the captured type must be packable — this is
+  why `operation`, `ticket`, etc. cannot be captured.
 
 ---
 
@@ -428,10 +421,9 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
 - **Syntax:** `FAILWITH`.
 - **Typing:** `FAILWITH : a : S ⟶ ⊥` — it never returns; the after-stack is the
   bottom type, so `FAILWITH` is only valid in **tail position** of a block. `a`
-  must be **packable** with `allow_contract:false`
-  (`script_ir_translator.ml:3845`). The instruction is recorded as a `Failed`
-  judgement, which is why blocks ending in `FAILWITH` unify with any
-  continuation stack.
+  must be **packable** (with `contract` disallowed)
+  (`script_ir_translator.ml:3845`). Because `FAILWITH` never returns, a block
+  ending in `FAILWITH` is accepted in place of any continuation stack.
 - **Semantics:** aborts execution. The top value `a` is serialized (in the
   optimized Micheline form) and packaged into a `Reject` error carrying the
   failure location, the serialized value, and the trace
@@ -453,8 +445,8 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
 
 - **Syntax:** `IF bt bf` (two sequence branches).
 - **Typing:** `IF bt bf : bool : S ⟶ S'`, where both `bt : S ⟶ S'` and
-  `bf : S ⟶ S'` must elaborate to the **same** resulting stack
-  (`script_ir_translator.ml:3608`, joined by `merge_branches`).
+  `bf : S ⟶ S'` must produce the **same** resulting stack
+  (`script_ir_translator.ml:3608`).
 - **Semantics:** pops the boolean; if `true` runs `bt`, otherwise `bf`
   (`script_interpreter.ml:1119`).
 - **Errors:** branches with differing result stacks → `Unmatched_branches`
@@ -607,8 +599,7 @@ here for completeness; the prompt's scope is list and map.)
     (`script_interpreter.ml:353`; ordered like `MAP` over maps).
 - **Errors:** body that does not return to `S` → `Invalid_iter_body`
   (`script_ir_translator.ml:3303` and analogues). A body consisting only of
-  `FAILWITH` is allowed (the `Failed` judgement is threaded —
-  `script_ir_translator.ml:3309`).
+  `FAILWITH` is allowed (`script_ir_translator.ml:3309`).
 - **Gas:** the head step charges a setup cost depending on the collection size
   `s` (number of elements/bindings):
   - **list:** **20 milligas** (constant);
@@ -622,8 +613,8 @@ here for completeness; the prompt's scope is list and map.)
 ## `NEVER`
 
 - **Syntax:** `NEVER`.
-- **Typing:** `NEVER : never : S ⟶ ⊥` — like `FAILWITH`, it never returns and is
-  recorded as a `Failed` judgement, so it unifies with any continuation
+- **Typing:** `NEVER : never : S ⟶ ⊥` — like `FAILWITH`, it never returns, so a
+  block ending in `NEVER` is accepted in place of any continuation stack
   (`script_ir_translator.ml:3852`).
 - **Semantics:** the top element has type `never`, which has **no** values, so
   this code path is unreachable: no value can ever be presented to it
@@ -663,5 +654,5 @@ here for completeness; the prompt's scope is list and map.)
   [`./06-errors.md`](./06-errors.md).
 - Gas cost names and numbers: [`./05-gas-model.md`](./05-gas-model.md).
 - Lambdas as values, recursive lambdas under `PACK`/`UNPACK`:
-  [`./02-data-model.md`](./02-data-model.md),
+  [`./02b-value-representation.md`](./02b-value-representation.md),
   [`./08-protocol-features.md`](./08-protocol-features.md).
