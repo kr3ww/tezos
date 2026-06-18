@@ -10,7 +10,8 @@
 //! - [`ZodaCommitment`] — what the verifier receives (roots + proof vectors)
 //! - [`verify`] — checks consistency from commitment + opened rows/columns
 //! - [`decode_from_rows`] — recovers original data from Z rows
-//! - [`NttPlan`] — reusable SIMD NTT plan backed by concrete-ntt
+//! - `systematic_extend` — cyclic-NTT systematic Reed–Solomon extension (the
+//!   data appears verbatim in Z's top-left block)
 
 // Vendored field closure. Upstream this was `pub use backend::*`; the leanVM
 // `backend` crate is not vendored — only the field types ZODA uses are
@@ -63,101 +64,136 @@ fn hash_pair(left: &Hash, right: &Hash) -> Hash {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  NTT via concrete-ntt (negacyclic, SIMD-optimized)
+//  Cyclic radix-2 NTT + systematic Reed–Solomon extension
 // ═══════════════════════════════════════════════════════════════════════════
+//
+// Tezos integration: the design's rollup page openings (§2) need a *systematic*
+// encoding — the data appearing verbatim in Z's top-left n×n' block. That
+// requires Reed–Solomon evaluation on *nested* multiplicative subgroups
+// (size k ⊂ size 2k), i.e. a CYCLIC NTT. starkdal upstream uses a negacyclic
+// NTT (concrete-ntt), whose size-k and size-2k domains are not nested, so its
+// encode is non-systematic. We replace that engine here with a cyclic radix-2
+// NTT over KoalaBear's 2-adic subgroup plus a systematic low-degree extension.
+// (Scalar/clear, not SIMD — perf tuning is a later milestone.)
 
 fn bit_reverse(x: usize, bits: usize) -> usize {
-    let mut r = 0; let mut v = x;
-    for _ in 0..bits { r = (r << 1) | (v & 1); v >>= 1; }
+    let mut r = 0;
+    let mut v = x;
+    for _ in 0..bits {
+        r = (r << 1) | (v & 1);
+        v >>= 1;
+    }
     r
 }
 
-/// Reusable NTT plan backed by concrete-ntt.
-/// Output is in bit-reversed order (negacyclic convention).
-/// eval_pts[k] = ψ^{2·bitrev(k)+1} is the evaluation point at output position k.
-pub struct NttPlan {
-    pub log_n: usize,
-    pub n: usize,
-    plan: concrete_ntt::prime32::Plan,
-    n_inv: F,
-    pub psi: F,
-    pub eval_pts: Vec<F>,
+/// In-place cyclic NTT over the size-`a.len()` multiplicative subgroup (length a
+/// power of two). Natural order in and out: forward gives
+/// `a[t] = Σ_j coeffs[j] · ω^{jt}` with `ω = two_adic_generator(log2 len)` a
+/// primitive `len`-th root of unity; inverse divides by `len`.
+fn ntt_inplace(a: &mut [F], inverse: bool) {
+    let n = a.len();
+    debug_assert!(n.is_power_of_two());
+    let log_n = n.trailing_zeros() as usize;
+    for i in 0..n {
+        let j = bit_reverse(i, log_n);
+        if i < j {
+            a.swap(i, j);
+        }
+    }
+    let root = {
+        let g = F::two_adic_generator(log_n);
+        if inverse {
+            g.inverse()
+        } else {
+            g
+        }
+    };
+    let mut len = 2;
+    while len <= n {
+        let w_len = root.exp_u64((n / len) as u64); // primitive len-th root
+        let half = len / 2;
+        let mut start = 0;
+        while start < n {
+            let mut w = F::ONE;
+            for k in 0..half {
+                let u = a[start + k];
+                let v = a[start + k + half] * w;
+                a[start + k] = u + v;
+                a[start + k + half] = u - v;
+                w *= w_len;
+            }
+            start += len;
+        }
+        len <<= 1;
+    }
+    if inverse {
+        let n_inv = F::from_u32(n as u32).inverse();
+        for x in a.iter_mut() {
+            *x *= n_inv;
+        }
+    }
 }
 
-impl NttPlan {
-    pub fn new(log_n: usize) -> Self {
-        let n = 1usize << log_n;
-        let plan = concrete_ntt::prime32::Plan::try_new(n, P as u32)
-            .unwrap_or_else(|| panic!("concrete-ntt: size {n} unsupported for p={P:#x}"));
+/// Interpolate `evals` (values on the size-`len` subgroup) to polynomial coeffs.
+fn interpolate(evals: &[F]) -> Vec<F> {
+    let mut c = evals.to_vec();
+    ntt_inplace(&mut c, true);
+    c
+}
 
-        // Extract ψ from NTT of [0, monty(1), 0, ..., 0].
-        let one_raw: u32 = unsafe { *(&F::from_u32(1) as *const F as *const u32) };
-        let mut probe = vec![0u32; n];
-        probe[1] = one_raw;
-        plan.fwd(&mut probe);
-        let psi: F = unsafe { *(&probe[0] as *const u32 as *const F) };
-
-        let eval_pts: Vec<F> = (0..n)
-            .map(|k| psi.exp_u64((2 * bit_reverse(k, log_n) + 1) as u64))
-            .collect();
-
-        let n_inv = F::from_u32(n as u32).inverse();
-
-        Self { log_n, n, plan, n_inv, psi, eval_pts }
+/// Evaluate `coeffs` on the coset `shift · ⟨ω⟩`: twist by `shift^j`, then NTT.
+fn coset_evaluate(coeffs: &[F], shift: F) -> Vec<F> {
+    let mut twisted = coeffs.to_vec();
+    let mut s = F::ONE;
+    for c in twisted.iter_mut() {
+        *c *= s;
+        s *= shift;
     }
+    ntt_inplace(&mut twisted, false);
+    twisted
+}
 
-    /// Forward negacyclic NTT in-place.
-    pub fn fwd(&self, data: &mut [F]) {
-        assert_eq!(data.len(), self.n);
-        let data_u32: &mut [u32] = unsafe {
-            std::slice::from_raw_parts_mut(data.as_mut_ptr().cast::<u32>(), self.n)
-        };
-        self.plan.fwd(data_u32);
-    }
+/// Systematic rate-1/2 Reed–Solomon extension: `data` (length `k`, a power of
+/// two) → a length-`2k` codeword `[data ‖ parity]`. The first `k` entries are
+/// `data` verbatim (its evaluations on the size-`k` subgroup `⟨ω_k⟩`); the last
+/// `k` are the parity (evaluations on the disjoint coset `ω_{2k}·⟨ω_k⟩`). Both
+/// halves are evaluations of the unique degree-`<k` polynomial interpolating
+/// `data`, so the whole is an `[2k, k]` RS codeword — systematic in this
+/// `[systematic ‖ parity]` ordering (used consistently by encode/verify).
+fn systematic_extend(data: &[F]) -> Vec<F> {
+    let k = data.len();
+    let coeffs = interpolate(data);
+    // ω_{2k} generates the size-2k subgroup; ω_{2k}·⟨ω_k⟩ (with ⟨ω_k⟩ = the
+    // squares ⟨ω_{2k}²⟩) is the disjoint coset, their union the whole group.
+    let shift = F::two_adic_generator((2 * k).trailing_zeros() as usize);
+    let parity = coset_evaluate(&coeffs, shift);
+    let mut out = data.to_vec();
+    out.extend_from_slice(&parity);
+    out
+}
 
-    /// Inverse negacyclic NTT in-place, with 1/n normalization.
-    pub fn inv(&self, data: &mut [F]) {
-        assert_eq!(data.len(), self.n);
-        let data_u32: &mut [u32] = unsafe {
-            std::slice::from_raw_parts_mut(data.as_mut_ptr().cast::<u32>(), self.n)
-        };
-        self.plan.inv(data_u32);
-        for v in data.iter_mut() { *v *= self.n_inv; }
-    }
-
-    /// Forward NTT of a polynomial (zero-padded to size n).
-    pub fn fwd_poly(&self, coeffs: &[F]) -> Vec<F> {
-        let mut data = vec![F::ZERO; self.n];
-        data[..coeffs.len().min(self.n)].copy_from_slice(&coeffs[..coeffs.len().min(self.n)]);
-        self.fwd(&mut data);
-        data
-    }
-
-    /// Forward NTT of an EF polynomial: decompose into DIM base-field NTTs.
-    pub fn fwd_poly_ef(&self, coeffs: &[EF]) -> Vec<EF> {
-        let len = coeffs.len().min(self.n);
-        let comps: Vec<Vec<F>> = (0..DIM).map(|k| {
-            let mut buf = vec![F::ZERO; self.n];
-            for i in 0..len {
-                let c: &[F] = coeffs[i].as_basis_coefficients_slice();
-                buf[i] = c[k];
-            }
-            self.fwd(&mut buf);
-            buf
-        }).collect();
-        (0..self.n).map(|i| {
+/// [`systematic_extend`] lifted to the extension field, component-wise: the NTT
+/// roots live in the base field, so each of the `DIM` `E`-coordinates extends
+/// independently. Used by the verifier to apply the same generator `G`/`G'` to
+/// the proof vectors.
+fn systematic_extend_ef(data: &[EF]) -> Vec<EF> {
+    let comps: Vec<Vec<F>> = (0..DIM)
+        .map(|d| {
+            let coord: Vec<F> = data
+                .iter()
+                .map(|e| e.as_basis_coefficients_slice()[d])
+                .collect();
+            systematic_extend(&coord)
+        })
+        .collect();
+    (0..2 * data.len())
+        .map(|i| {
             EF::from_basis_coefficients_slice(&[
                 comps[0][i], comps[1][i], comps[2][i], comps[3][i], comps[4][i],
-            ]).unwrap()
-        }).collect()
-    }
-
-    /// Inverse NTT recovering polynomial coefficients.
-    pub fn inv_evals(&self, evals: &[F]) -> Vec<F> {
-        let mut data = evals.to_vec();
-        self.inv(&mut data);
-        data
-    }
+            ])
+            .unwrap()
+        })
+        .collect()
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -306,25 +342,26 @@ pub fn encode(data: &[F], n: usize, n_prime: usize) -> ZodaEncoding {
 
     let m = 2 * n;
     let m_prime = 2 * n_prime;
-    let plan_row = NttPlan::new(m_prime.trailing_zeros() as usize);
-    let plan_col = NttPlan::new(m.trailing_zeros() as usize);
     let t_total = std::time::Instant::now();
 
-    // Step 1: Row encode W' = X̃·G'^T (n NTTs of size m', base field)
+    // Step 1: systematic row encode, W = X̃·G'^T (each data row of length n'
+    // extended to m'). Systematic ⇒ W[i][0..n'] == X̃[i] verbatim.
     let t0 = std::time::Instant::now();
-    let w_prime_rows: Vec<Vec<F>> = (0..n)
+    let w_rows: Vec<Vec<F>> = (0..n)
         .into_par_iter()
-        .map(|row| plan_row.fwd_poly(&data[row * n_prime..(row + 1) * n_prime]))
+        .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
         .collect();
     let row_fft = t0.elapsed();
 
-    // Step 2: Column encode Z = G·W' (m' NTTs of size m, base field)
+    // Step 2: systematic column encode, Z = G·W (each column of length n
+    // extended to m), stored column-major as z_col_vecs[col][row] = Z[row][col].
+    // Systematic in both dimensions ⇒ Z[0..n][0..n'] == X̃ (the page quadrant).
     let t0 = std::time::Instant::now();
     let z_col_vecs: Vec<Vec<F>> = (0..m_prime)
         .into_par_iter()
         .map(|col| {
-            let column: Vec<F> = (0..n).map(|row| w_prime_rows[row][col]).collect();
-            plan_col.fwd_poly(&column)
+            let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
+            systematic_extend(&column)
         })
         .collect();
     let col_fft = t0.elapsed();
@@ -351,29 +388,27 @@ pub fn encode(data: &[F], n: usize, n_prime: usize) -> ZodaEncoding {
     let g_bar: Vec<EF> = derive_ef_vector(&seed, m_prime, b"ZODA_G_BAR");
     let g_bar_prime: Vec<EF> = derive_ef_vector(&seed, m, b"ZODA_G_BAR_PRIME");
 
-    // z_r = W' · ḡ_r ∈ EF^n where W' = X̃·G'^T (from step 1)
+    // u = W · ḡ_r ∈ EF^n  (W = X̃·G'^T, the systematic row encoding from step 1)
     let z_r: Vec<EF> = (0..n)
         .into_par_iter()
         .map(|row| {
             let mut acc = EF::ZERO;
-            for j in 0..m_prime { acc += EF::from(w_prime_rows[row][j]) * g_bar[j]; }
+            for j in 0..m_prime {
+                acc += EF::from(w_rows[row][j]) * g_bar[j];
+            }
             acc
         })
         .collect();
 
-    // z'_{r'} = X^T · ḡ'_{r'} ∈ EF^{n'} where X = G·X̃
-    let x_col_vecs: Vec<Vec<F>> = (0..n_prime)
-        .into_par_iter()
-        .map(|col| {
-            let coeffs: Vec<F> = (0..n).map(|row| data[row * n_prime + col]).collect();
-            plan_col.fwd_poly(&coeffs)
-        })
-        .collect();
+    // u' = (G·X̃)^T · ḡ'_{r'} ∈ EF^{n'}. The systematic column code gives
+    // (G·X̃)[:,col] = Z[:,col] = z_col_vecs[col] for the data columns col < n'.
     let z_r_prime: Vec<EF> = (0..n_prime)
         .into_par_iter()
         .map(|col| {
             let mut acc = EF::ZERO;
-            for eval in 0..m { acc += EF::from(x_col_vecs[col][eval]) * g_bar_prime[eval]; }
+            for eval in 0..m {
+                acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
+            }
             acc
         })
         .collect();
@@ -475,9 +510,6 @@ pub fn verify(
     row_openings: &[RowOpening],
     col_openings: &[ColOpening],
 ) -> VerifyResult {
-    let plan_col = NttPlan::new(comm.m.trailing_zeros() as usize);
-    let plan_row = NttPlan::new(comm.m_prime.trailing_zeros() as usize);
-
     // Re-derive random vectors from roots (Fiat-Shamir)
     let seed = fs_seed(&comm.root_rows, &comm.root_cols);
     let g_bar: Vec<EF> = derive_ef_vector(&seed, comm.m_prime, b"ZODA_G_BAR");
@@ -492,8 +524,8 @@ pub fn verify(
         if !co.proof.verify(&hash_f_slice_tagged(TAG_COL, &co.data), &comm.root_cols) { merkle_ok = false; }
     }
 
-    // Check 6: W_S · ḡ_r = G_S · z_r
-    let g_zr = plan_col.fwd_poly_ef(&comm.z_r);
+    // Check 6: W_S · ḡ_r = G_S · z_r  (G applied to the proof vector u = z_r)
+    let g_zr = systematic_extend_ef(&comm.z_r);
 
     let mut row_checks = 0usize;
     let mut row_passed = 0usize;
@@ -504,8 +536,8 @@ pub fn verify(
         if lhs == g_zr[ro.index] { row_passed += 1; }
     }
 
-    // Check 7: (Y^T)_{S'} · ḡ'_{r'} = G'_{S'} · z'_{r'}
-    let g_prime_zrp = plan_row.fwd_poly_ef(&comm.z_r_prime);
+    // Check 7: (Y^T)_{S'} · ḡ'_{r'} = G'_{S'} · z'_{r'}  (G' applied to u' = z'_{r'})
+    let g_prime_zrp = systematic_extend_ef(&comm.z_r_prime);
 
     let mut col_checks = 0usize;
     let mut col_passed = 0usize;
@@ -534,30 +566,22 @@ pub fn verify(
 //  Decoding
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Decode X̃ from all rows of Z by inverting both dimensions of the tensor code.
-/// Step 1: inverse column NTT on each column of Z → columns of W' = X̃·G'^T.
-/// Step 2: inverse row NTT on each row of W' → rows of X̃.
-pub fn decode_from_rows(z_rows: &[Vec<F>], m: usize, m_prime: usize, n: usize, n_prime: usize) -> Vec<F> {
-    let plan_row = NttPlan::new(m_prime.trailing_zeros() as usize);
-    let plan_col = NttPlan::new(m.trailing_zeros() as usize);
-
-    let w_prime_cols: Vec<Vec<F>> = (0..m_prime)
-        .into_par_iter()
-        .map(|col| {
-            let z_col: Vec<F> = (0..m).map(|row| z_rows[row][col]).collect();
-            let coeffs = plan_col.inv_evals(&z_col);
-            coeffs[..n].to_vec()
-        })
-        .collect();
-
-    let data: Vec<F> = (0..n)
-        .into_par_iter()
-        .flat_map_iter(|row| {
-            let w_row: Vec<F> = (0..m_prime).map(|col| w_prime_cols[col][row]).collect();
-            let coeffs = plan_row.inv_evals(&w_row);
-            coeffs[..n_prime].to_vec().into_iter()
-        })
-        .collect();
+/// Recover the data matrix X̃ (`n × n'`, row-major) from a full set of the `m`
+/// rows of `Z`. Because the encoding is systematic, X̃ is exactly Z's top-left
+/// `n × n'` block, so decoding is a projection — no inverse transform needed.
+/// (Erasure reconstruction from an arbitrary `n`-row subset is a separate
+/// capability, added with the repair / amplification work.)
+pub fn decode_from_rows(
+    z_rows: &[Vec<F>],
+    _m: usize,
+    _m_prime: usize,
+    n: usize,
+    n_prime: usize,
+) -> Vec<F> {
+    let mut data = Vec::with_capacity(n * n_prime);
+    for row in z_rows.iter().take(n) {
+        data.extend_from_slice(&row[..n_prime]);
+    }
     data
 }
 
@@ -582,4 +606,117 @@ pub fn sample_indices(root: &Hash, domain_sep: u32, count: usize, modulus: usize
         if !seen[idx] { seen[idx] = true; indices.push(idx); }
     }
     indices
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tiny deterministic PRNG (SplitMix64) — randomized testing with no dev-deps.
+    struct Rng(u64);
+    impl Rng {
+        fn new(seed: u64) -> Self {
+            Rng(seed)
+        }
+        fn next_u64(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+        fn f(&mut self) -> F {
+            F::from_u32((self.next_u64() % P) as u32)
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next_u64() % n as u64) as usize
+        }
+        fn data(&mut self, len: usize) -> Vec<F> {
+            (0..len).map(|_| self.f()).collect()
+        }
+    }
+
+    /// Independent `[2k, k]` RS-codeword check: reorder `cw` (in `[H_k ‖ coset]`
+    /// order) to the natural size-`2k` subgroup order, inverse-NTT, and require
+    /// the degree-`≥k` coefficients to vanish.
+    fn is_rs_codeword(cw: &[F], k: usize) -> bool {
+        if cw.len() != 2 * k {
+            return false;
+        }
+        let mut nat = vec![F::ZERO; 2 * k];
+        for t in 0..k {
+            nat[2 * t] = cw[t];
+            nat[2 * t + 1] = cw[k + t];
+        }
+        let coeffs = interpolate(&nat);
+        coeffs[k..].iter().all(|&c| c == F::ZERO)
+    }
+
+    #[test]
+    fn ntt_matches_naive_dft_and_inverts() {
+        let mut rng = Rng::new(1);
+        for log_n in [5usize, 6, 7] {
+            let n = 1 << log_n;
+            let coeffs = rng.data(n);
+            let mut got = coeffs.clone();
+            ntt_inplace(&mut got, false);
+            let w = F::two_adic_generator(log_n);
+            for k in 0..n {
+                let wk = w.exp_u64(k as u64);
+                let mut acc = F::ZERO;
+                let mut p = F::ONE;
+                for &c in &coeffs {
+                    acc += c * p;
+                    p *= wk;
+                }
+                assert_eq!(got[k], acc, "NTT != naive DFT (n={n}, k={k})");
+            }
+            let mut back = got.clone();
+            ntt_inplace(&mut back, true);
+            assert_eq!(back, coeffs, "INTT did not invert (n={n})");
+        }
+    }
+
+    #[test]
+    fn systematic_extend_is_systematic_codeword_and_deterministic() {
+        let mut rng = Rng::new(2);
+        for k in [32usize, 64, 128] {
+            let data = rng.data(k);
+            let cw = systematic_extend(&data);
+            assert_eq!(cw.len(), 2 * k);
+            assert_eq!(&cw[..k], &data[..], "data not verbatim (k={k})");
+            assert!(is_rs_codeword(&cw, k), "not a degree-<k codeword (k={k})");
+            assert_eq!(cw, systematic_extend(&data), "encode not deterministic");
+        }
+    }
+
+    #[test]
+    fn encode_is_systematic_decodes_and_yields_codewords() {
+        let mut rng = Rng::new(3);
+        for &(n, np) in &[(32usize, 32usize), (32, 64), (64, 32), (64, 128)] {
+            let data = rng.data(n * np);
+            let enc = encode(&data, n, np);
+            let z = |i: usize, j: usize| enc.z_col_vecs[j][i];
+            // X̃ verbatim in the top-left n×n' block
+            for i in 0..n {
+                for j in 0..np {
+                    assert_eq!(z(i, j), data[i * np + j], "not verbatim n={n} np={np}");
+                }
+            }
+            // decode round-trips
+            let z_rows: Vec<Vec<F>> = (0..enc.m)
+                .map(|r| (0..enc.m_prime).map(|c| z(r, c)).collect())
+                .collect();
+            assert_eq!(decode_from_rows(&z_rows, enc.m, enc.m_prime, n, np), data);
+            // every row is a G'-codeword, every column a G-codeword
+            for i in 0..enc.m {
+                let row: Vec<F> = (0..enc.m_prime).map(|c| z(i, c)).collect();
+                assert!(is_rs_codeword(&row, np), "row {i} not a codeword");
+            }
+            for j in 0..enc.m_prime {
+                assert!(is_rs_codeword(&enc.z_col_vecs[j], n), "col {j} not a codeword");
+            }
+        }
+    }
+
 }
