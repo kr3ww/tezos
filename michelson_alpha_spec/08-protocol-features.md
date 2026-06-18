@@ -205,9 +205,17 @@ attempting to spend more of a ticket than it owns makes the operation fail. The
 exact balance ledger (`ticket_balance_key.ml`, `ticket_storage.ml`) is not
 directly readable from a contract.
 
-> TODO(verify): the precise failure error when a contract emits more ticket
-> amount than it holds (raised during ticket-diff application in `apply.ml`,
-> not from the interpreter) — confirm the error id for §6.
+**Confirmed:** there are two distinct mechanisms. (1) A *storage/accounting*
+underflow — a ticket-balance update that would drive an owner's balance below
+zero — fails with `Negative_ticket_balance {key; balance}` (id
+`Negative_ticket_balance`, `ticket_storage.ml:27`, raised at `:68`-`72` via
+`fail_when (balance < 0)`) during ticket-diff application, outside the
+interpreter. (2) Purely *arithmetic* ticket failures inside the interpreter do
+**not** raise this error: `SPLIT_TICKET` returns `None` (so the instruction
+yields `None` on its option result) when the two requested parts do not sum
+*exactly* to the original amount (`script_interpreter.ml:1647`-`1663`), and
+`JOIN_TICKETS` likewise yields `None` on mismatch. These option results are
+ordinary values, not protocol errors.
 
 ---
 
@@ -530,7 +538,14 @@ own code completes, (2) in the order of its returned list, (3) depth-first with
 respect to nested calls, and (4) any failure downstream rolls back the entire
 operation.
 
-> TODO(verify): whether the originated `KT1` address can ever be observed to
-> differ from the freshly-pushed address in a partial-failure scenario — the
-> push uses `preorigination` and application reuses the same nonce, so they
-> should coincide; confirm no re-derivation happens in `apply.ml` origination.
+**Confirmed:** the `KT1` address pushed by `CREATE_CONTRACT` is the address the
+contract will actually have. `create_contract` computes it via
+`Contract.fresh_contract_from_current_nonce` (the `preorigination`,
+`script_interpreter_defs.ml:748`-`749`), and the interpreter pushes
+`Destination.Contract (Originated contract)` for that very `contract` onto the
+stack in the **same** execution step (`script_interpreter.ml:1301`-`1304`),
+*before* the deferred `Origination` internal operation runs. Application reuses
+the same preorigination/nonce and performs no re-derivation, so the pushed
+address and the originated address always coincide. If the origination is later
+rolled back by a downstream failure, the whole operation fails — there is no
+state in which the pushed address survives but names a different contract.
