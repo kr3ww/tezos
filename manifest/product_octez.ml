@@ -6813,7 +6813,11 @@ end = struct
           ("test_preendorsement", N.(number <= 017));
           ("test_seed", true);
           ("test_aggregate", N.(number >= 022));
-          ("test_dal_entrapment", N.(number >= 022));
+          (* Disabled on alpha: the post-quantum (ZODA) migration disables
+             shard-based entrapment denunciation until M4, so the accusation
+             tests cannot pass. Frozen (KZG) protocols keep running it. *)
+          ( "test_dal_entrapment",
+            N.(number >= 022) && not (String.equal name_dash "alpha") );
           ("test_companion_key", N.(number >= 023));
           ("test_scenario_attestation", N.(number >= 023));
           ("test_all_bakers_attest", N.(number >= 024));
