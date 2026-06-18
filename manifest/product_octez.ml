@@ -9980,7 +9980,9 @@ let _octez_zodal_node =
     ~path:"src/bin_zodal_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-zodal-node` binary (post-quantum DAL)"
-    ~release_status:Unreleased
+      (* Experimental so it is built and copied to the project root, making it
+         available to tezt (e.g. the [compute-publication-commitment] tool). *)
+    ~release_status:Experimental
     ~with_macos_security_framework:true
     ~deps:
       [
@@ -9988,6 +9990,8 @@ let _octez_zodal_node =
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib_unix |> open_;
         octez_zodal_node_lib |> open_;
+        cmdliner;
+        hex;
       ]
 
 let _octez_smart_rollup_node =
