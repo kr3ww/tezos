@@ -1030,11 +1030,17 @@ let make_test
        ?additional_tags:string trace ->
        ?slow:bool ->
        (unit -> (unit, tztrace) result Lwt.t) ->
-       unit) name test (subjects : manager_operation_kind list) info_builder =
+       unit) ?(ci_disabled_kinds = []) name test
+    (subjects : manager_operation_kind list) info_builder =
   List.iter
     (fun kind ->
       let title = sf "%s: %s" name (kind_to_string kind) in
-      register_test ~title @@ fun () ->
+      let additional_tags =
+        if List.mem ~equal:Stdlib.( = ) kind ci_disabled_kinds then
+          [Tezos_test_helpers.Tag.ci_disabled]
+        else []
+      in
+      register_test ~title ~additional_tags @@ fun () ->
       let open Lwt_syntax in
       let* infos = info_builder () in
       let infos =
@@ -1052,14 +1058,21 @@ let make_test_batched
        ?additional_tags:string trace ->
        ?slow:bool ->
        (unit -> (unit, tztrace) result Lwt.t) ->
-       unit) name test subjects info_builder =
+       unit) ?(ci_disabled_kinds = []) name test subjects info_builder =
   List.iter
     (fun kind1 ->
       let k1s = kind_to_string kind1 in
       List.iter
         (fun kind2 ->
           let title = sf "%s: [%s ; %s]" name k1s (kind_to_string kind2) in
-          register_test ~title @@ fun () ->
+          let additional_tags =
+            if
+              List.mem ~equal:Stdlib.( = ) kind1 ci_disabled_kinds
+              || List.mem ~equal:Stdlib.( = ) kind2 ci_disabled_kinds
+            then [Tezos_test_helpers.Tag.ci_disabled]
+            else []
+          in
+          register_test ~title ~additional_tags @@ fun () ->
           let* infos = info_builder () in
           let infos =
             match infos with

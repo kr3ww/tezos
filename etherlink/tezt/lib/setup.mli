@@ -249,6 +249,10 @@ type feature_test_registration =
 
 val ci_enabled_dal_registration : feature_test_registration
 
+(** Default registration: run the "without dal" variant in the CI and tag the
+    "with dal" variant with [Tag.ci_disabled] so it does not run in MR CI. *)
+val default_dal_registration : feature_test_registration
+
 val register_all :
   __FILE__:string ->
   ?max_delayed_inbox_blueprint_length:int ->
