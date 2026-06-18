@@ -1314,7 +1314,8 @@ etherlink.tezt:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "3"
     TEZT_RETRY: "1"
@@ -2903,7 +2904,7 @@ oc.build_x86_64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
-    - octez-zodal-node
+    - octez-dal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -3092,7 +3093,7 @@ oc.build_x86_64-released:
     expire_in: 1 day
     paths:
     - octez-smart-rollup-node
-    - octez-dal-node
+    - octez-kzgdal-node
     - octez-signer
     - octez-codec
     - octez-client
@@ -5048,7 +5049,8 @@ tezt:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "6"
     TEZT_RETRY: "1"
@@ -5142,8 +5144,8 @@ tezt-static-binaries:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && cli &&
-      /flaky
+    TESTS: /ci_disabled && /dal_node && /time_sensitive && /slow && /extra && /cloud
+      && cli && /flaky
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "3"
     TEZT_RETRY: "1"
@@ -5234,7 +5236,7 @@ tezt-time-sensitive:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     JUNIT: tezt-junit.xml
-    TESTS: time_sensitive && /ci_disabled && /slow && /extra && /cloud
+    TESTS: time_sensitive && /ci_disabled && /dal_node && /slow && /extra && /cloud
     TEZT_NO_NPX: "true"
     TEZT_PARALLEL: "1"
     TEZT_RETRY: "1"

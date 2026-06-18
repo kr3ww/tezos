@@ -5,9 +5,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** [octez-zodal-node] — the post-quantum (ZODA) DAL node.
+(** [octez-dal-node] — the post-quantum (ZODA) DAL node.
 
-    Sibling of [octez-dal-node] (which stays on KZG, untouched). At milestone M2
+    This binary took over the [octez-dal-node] name; the legacy KZG node is now
+    [octez-kzgdal-node] and is no longer used. At milestone M2
     this binary is a skeleton: it links the publish/inject slice
     ({!Tezos_zodal_node_lib.Slot_production}) and the ZODA cryptographic
     primitives. The full data plane — configuration, store, gossipsub
@@ -89,5 +90,5 @@ let compute_publication_commitment_cmd =
 
 let () =
   let open Cmdliner in
-  let info = Cmd.info "octez-zodal-node" ~doc:"Post-quantum (ZODA) DAL node." in
+  let info = Cmd.info "octez-dal-node" ~doc:"Post-quantum (ZODA) DAL node." in
   exit (Cmd.eval (Cmd.group info [compute_publication_commitment_cmd]))

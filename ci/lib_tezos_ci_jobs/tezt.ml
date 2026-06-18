@@ -18,6 +18,7 @@ module CI = Cacio.Shared
 
     It returns a TSL expression that:
     - always deselects tags with [ci_disabled];
+    - always deselects tags with [dal_node] (the legacy KZG DAL node is gone);
     - selects, respectively deselects, the tests with the tags
       [time_sensitive], [slow], [extra] or [cloud],
       depending on the value of the corresponding function argument.
@@ -33,6 +34,12 @@ let tests_tag_selector ?(time_sensitive = false) ?(slow = false)
   let tags =
     [
       (false, "ci_disabled");
+      (* TODO-ZODA: reenable later. The legacy KZG DAL node
+         ([octez-kzgdal-node]) is no longer used now that the post-quantum node
+         took over the [octez-dal-node] name, so every test that launches a DAL
+         node (tagged [dal_node] via [~uses]) is deselected in the CI until the
+         ZODA node data plane lands. *)
+      (false, "dal_node");
       (time_sensitive, "time_sensitive");
       (slow, "slow");
       (extra, "extra");

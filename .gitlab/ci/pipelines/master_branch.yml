@@ -296,7 +296,7 @@ oc.build_arm64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
-    - octez-zodal-node
+    - octez-dal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -415,7 +415,7 @@ oc.build_arm64-released:
     expire_in: 1 day
     paths:
     - octez-smart-rollup-node
-    - octez-dal-node
+    - octez-kzgdal-node
     - octez-signer
     - octez-codec
     - octez-client
