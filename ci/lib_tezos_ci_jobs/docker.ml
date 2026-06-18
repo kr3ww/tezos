@@ -34,8 +34,8 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
     ~image_dependencies:
       (match contents with
       | `experimental_with_evm ->
-          [Tezos_ci.Images.CI.runtime; Tezos_ci.Images.rust_toolchain]
-      | `released | `experimental -> [Tezos_ci.Images.CI.runtime])
+          [Tezos_ci.Images.CI.alpine_runtime; Tezos_ci.Images.rust_toolchain]
+      | `released | `experimental -> [Tezos_ci.Images.CI.alpine_runtime])
     ~services:[{name = Tezos_ci.Images.Base_images.dind_service}]
     ~variables:
       [

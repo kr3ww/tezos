@@ -6004,10 +6004,8 @@ oc.docker:arm64:
     - scripts/version.sh
     when: on_success
   needs:
-  - oc.docker:ci:arm64
   - trigger
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
@@ -6105,11 +6103,9 @@ oc.docker:amd64:
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
   - trigger
   dependencies:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
   allow_failure: false
   timeout: 60 minutes
   interruptible: true

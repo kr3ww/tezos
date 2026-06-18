@@ -5415,10 +5415,8 @@ oc.docker:arm64:
     - Dockerfile
     - build.Dockerfile
     when: on_success
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
@@ -5458,10 +5456,8 @@ oc.docker:amd64:
     when: on_success
   needs:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
   dependencies:
   - oc.docker:rust-toolchain:amd64
-  - oc.docker:ci:amd64
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
