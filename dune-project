@@ -114,6 +114,7 @@
 (package (name octez-smart-rollup-wasm-debugger-lib))
 (package (name octez-smart-rollup-wasm-debugger-plugin))
 (package (name octez-snoop))
+(package (name octez-starkdal))
 (package (name octez-store-tests)(allow_empty))
 (package (name octez-tar-helpers))
 (package (name octez-teztale))
