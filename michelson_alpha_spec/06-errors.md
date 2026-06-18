@@ -225,10 +225,14 @@ Full JSON ids: `proto.alpha.gas_exhausted.operation`,
 |---|---|---|---|---|---|
 | `Lazy_script_decode` | `invalid_binary_format` | permanent | Invalid binary format | A lazily-stored script/expression could not be deserialized from its binary form (e.g. corrupt/incompatible bytes; also surfaces from `UNPACK` of malformed bytes feeding decode). Full id `proto.alpha.invalid_binary_format`. | *(none)* |
 
-> TODO(verify): `UNPACK` on bytes that do not decode to valid Micheline returns
-> `None` (option) rather than raising; `Lazy_script_decode` is for the lazy
-> script/storage decode path. Confirm whether any `UNPACK`-reachable path can
-> surface `Lazy_script_decode` directly.
+**Confirmed:** `UNPACK` never raises and never surfaces `Lazy_script_decode`. All
+three failure paths return `(None, ctxt)` (`script_interpreter_defs.ml:771`-`802`,
+consumed by `IUnpack`, `script_interpreter.ml:1206`-`1212`): (1) bytes whose
+first byte is not the `0x05` magic fall through to the final `else return (None,
+ctxt)`; (2) bytes that fail Micheline binary decoding yield `None`; (3) bytes
+that decode but fail re-typechecking yield `None` (after charging
+`unpack_failed` gas). `Lazy_script_decode` (`invalid_binary_format`) is reserved
+for the lazy script/storage decode path and is unreachable from `UNPACK`.
 
 ---
 
@@ -353,12 +357,22 @@ relate to deprecated or disabled features; included for exhaustiveness.
 | `Tx_rollup_invalid_ticket_amount z` | `michelson_v1.invalid_tx_rollup_ticket_amount` | permanent | Invalid ticket amount | Ticket amount to deposit not in `(0, 2^63)`. | `requested_value` (z) |
 | `Sc_rollup_disabled loc` | `michelson_v1.sc_rollup_disabled` | permanent | Sc rollup are disabled | A smart-rollup-only Michelson feature used while disabled. | `location` (int) |
 
-> TODO(verify): `script_tc_errors.ml` also declares `Zk_rollup_disabled`,
-> `Tz5_account_disabled`, and `Zk_rollup_bad_deposit_parameter` (lines 87–91),
-> but they have **no `register_error_kind` entry** in
-> `script_tc_errors_registration.ml`. If raised, they would surface only via the
-> generic `proto.alpha.wrapper` fallback with an `Unregistered_error`-style
-> JSON. Confirm whether any code path actually raises them in this tree.
+**Confirmed:** `script_tc_errors.ml` declares three more disabled/guard errors —
+`Zk_rollup_disabled of location` (`:87`), `Tz5_account_disabled of location`
+(`:89`), and `Zk_rollup_bad_deposit_parameter of location * expr` (`:91`) — and
+they *are* raised during typechecking: `Zk_rollup_disabled` and
+`Tz5_account_disabled` from `parse_address`'s `destination_allowed` guard
+(`script_ir_translator.ml:1684`, `:1688`) when the corresponding feature flag is
+off, and `Zk_rollup_bad_deposit_parameter` from the tx/zk deposit-entrypoint
+check (`:5081`). However, **none of these three has a `register_error_kind`
+entry** in `script_tc_errors_registration.ml` (unlike `Sc_rollup_disabled`,
+which is registered with id `michelson_v1.sc_rollup_disabled`). The
+identically-named `Zk_rollup_disabled`/`Tz5_account_disabled` *registered* in
+`validate_errors.ml` are distinct, nullary, validation-layer constructors (ids
+`validate.operation.zk_rollup_disabled` / `validate.operation.tz5_account_disabled`)
+and are not the Michelson ones. When raised from the typechecker, the three
+Michelson constructors therefore surface only through the generic
+`proto.alpha.wrapper` fallback (no stable id, no structured payload).
 
 ---
 
@@ -416,8 +430,15 @@ Raised by `TRANSFER_TOKENS` targeting a rollup. Short ids carry an
 - Locations are integers; types and values are Micheline JSON expressions;
   primitives are strings.
 
-> TODO(verify): the precise JSON rendering of `Script.expr_encoding` (Micheline
-> in JSON) and of `Contract.encoding`/`Destination.encoding` (b58check strings)
-> is governed by their own encodings; this document treats them as opaque
-> "expr"/"string" but a fully faithful reimplementation must reproduce the
-> Micheline JSON encoding documented in [`./02-data-model.md`](./02-data-model.md).
+**JSON rendering of embedded expressions and addresses.** `Script.expr` payload
+fields render as **Micheline canonical JSON** (`script_repr.ml:41`-`44`, which
+delegates to `micheline_encoding.ml`): an integer node is `{"int":"<decimal>"}`,
+a string node `{"string":"<s>"}`, a bytes node `{"bytes":"<hex>"}`, a sequence a
+bare JSON array `[ … ]`, and a primitive application
+`{"prim":"<NAME>","args":[ … ],"annots":[ … ]}` where `args` and `annots` default
+to `[]` and are omitted when empty; source locations are stripped in the JSON
+form. `Contract.encoding` / `Destination.encoding` fields render as their
+base58check strings (`tz1…`/`KT1…`/`txr1…`/`sr1…` etc.). This is the same
+Micheline JSON encoding specified in
+[`./02-data-model.md`](./02-data-model.md); a faithful reimplementation must
+reproduce it for error payloads carrying `expr`/`location`/address fields.
