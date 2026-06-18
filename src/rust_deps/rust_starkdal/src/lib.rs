@@ -311,6 +311,73 @@ pub fn starkdal_reconstruct_from_rows(
     Ok(unsafe { Value::bytes(f_vec_to_bytes(&data)) })
 }
 
+/// Erasure-decode the data matrix from ANY `n` rows of `Z`. `indices` is the
+/// little-endian 4-byte row index per line; `rows` is the concatenation of those
+/// lines' cells (each a full row of `m'` cells). The indices must be distinct
+/// and `< m`; the first `n` lines are used. Returns the `n*n'` data cells.
+#[ocaml::func]
+#[ocaml::sig(
+    "indices:bytes -> rows:bytes -> n:int -> n_prime:int -> m:int -> m_prime:int -> (bytes, string) result"
+)]
+pub fn starkdal_decode_rows(
+    indices: &[u8],
+    rows: &[u8],
+    n: ocaml::Int,
+    n_prime: ocaml::Int,
+    m: ocaml::Int,
+    m_prime: ocaml::Int,
+) -> Result<Value, String> {
+    let (n, n_prime, m, m_prime) = (n as usize, n_prime as usize, m as usize, m_prime as usize);
+    if n == 0 || n_prime > m_prime || n > m {
+        return Err(format!("bad dims: n={n}, n'={n_prime}, m={m}, m'={m_prime}"));
+    }
+    if indices.len() % 4 != 0 {
+        return Err("indices length not a multiple of 4".to_string());
+    }
+    let n_lines = indices.len() / 4;
+    if n_lines < n {
+        return Err(format!("not enough lines: {n_lines} < {n}"));
+    }
+    let row_len = match m_prime.checked_mul(F_BYTES) {
+        Some(x) => x,
+        None => return Err("m' too large".to_string()),
+    };
+    let total = match n_lines.checked_mul(row_len) {
+        Some(x) => x,
+        None => return Err("rows too large".to_string()),
+    };
+    if rows.len() != total {
+        return Err(format!("rows length {} != n_lines*m'*4 = {total}", rows.len()));
+    }
+    // first n indices, validated distinct and in range
+    let idx: Vec<usize> = (0..n)
+        .map(|i| {
+            let o = i * 4;
+            u32::from_le_bytes([
+                indices[o],
+                indices[o + 1],
+                indices[o + 2],
+                indices[o + 3],
+            ]) as usize
+        })
+        .collect();
+    if idx.iter().any(|&x| x >= m) {
+        return Err("row index out of range".to_string());
+    }
+    let mut sorted = idx.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    if sorted.len() != n {
+        return Err("row indices must be distinct".to_string());
+    }
+    let row_vecs: Result<Vec<Vec<F>>, String> = (0..n)
+        .map(|i| f_vec_from_bytes(&rows[i * row_len..(i + 1) * row_len]))
+        .collect();
+    let row_vecs = row_vecs?;
+    let data = decode_rows(&idx, &row_vecs, n, n_prime, m);
+    Ok(unsafe { Value::bytes(f_vec_to_bytes(&data)) })
+}
+
 /// Sample `count` distinct indices in `[0, modulus)` deterministically from
 /// `root` via the Fiat–Shamir XOF (the same sampler the verifier uses).
 #[ocaml::func]

@@ -107,3 +107,12 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
    target over the verify boundary, for deeper exploration than the in-crate
    fuzz test. Standalone crate (own `[workspace]`); not part of the consensus
    build. See `zoda/fuzz/README.md`.
+8. **Erasure decode** (`zoda/src/lib.rs`, `decode_rows`) — recover the data from
+   *any* `n` rows of `Z` (systematic or parity), not just the systematic block:
+   each `Z` column is a degree-`<n` polynomial, Lagrange-interpolated from the
+   `n` samples and re-evaluated on the systematic points. Exposed over FFI
+   (`starkdal_decode_rows`) and used by `Cryptobox.reconstruct_from_lines`.
+   O(n²·n'), unoptimised — off the hot path (the optimised repair path is later).
+   Tested (in `mod tests` and the OCaml suite): erasure decode from a random
+   `n`-subset and from the parity rows only, distinct-rows / unusable-lines
+   handling, and no silent corruption on wrong-length lines.
