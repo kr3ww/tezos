@@ -11,5 +11,4 @@ path = "src/lib.rs"
 mt-koala-bear = { path = "../koala-bear", package = "mt-koala-bear" }
 mt-field = { path = "../field", package = "mt-field" }
 blake3 = "1"
-concrete-ntt = "0.2.0"
 rayon = "1.11"

@@ -47,14 +47,28 @@ carries no separate license file upstream.
 
 Per `dal-pq-notes/implementation-plan.md` Phase 0: the verbatim upstream snapshot
 landed as a **single import commit**; every local change (build-system flattening,
-the cell-level row-tree adaptation, the FFI surface) lives in **separate follow-up
+the row-tree adaptation, the FFI surface) lives in **separate follow-up
 commits**, so the delta-from-upstream stays visible and re-vendoring stays
 tractable. Vendored code is excluded from the repo's lint/format gates.
 
 ## Local modifications (delta from upstream)
 
-- *(import commit: none — verbatim)*
-- Build-system flattening: removed leanVM workspace inheritance
-  (`version.workspace`/`edition.workspace`/`*.workspace = true` deps), repointed
-  `zoda`'s `backend` dependency to the vendored field crates, renamed the `zoda`
-  package (was `zoda-bench`), dropped the upstream `zoda` benchmark binary.
+Each lands in its own commit so the delta-from-upstream stays auditable:
+
+1. **Import** — verbatim, no changes.
+2. **Build-system flattening** — removed leanVM workspace inheritance
+   (`version.workspace`/`edition.workspace`/`*.workspace = true` deps), repointed
+   `zoda`'s `backend` dependency to the vendored field crates and its
+   `pub use backend::*` to `mt_field`/`mt_koala_bear`, renamed the `zoda` package
+   (was `zoda-bench`), dropped the upstream `zoda` benchmark binary.
+3. **Systematic cyclic encode** (`zoda/src/lib.rs`, design §1/§2) — upstream's
+   NTT is `concrete-ntt` **negacyclic**, whose size-`k`/`2k` domains are not
+   nested, so its encode is **non-systematic** (`Z` holds evaluations; the data
+   is not verbatim in `Z`). The design needs `X̃` verbatim in `Z`'s top-left
+   block for page openings, so the NTT engine is replaced with a **cyclic
+   radix-2 NTT** over KoalaBear's 2-adic subgroup plus a **systematic low-degree
+   extension** (`systematic_extend`/`_ef`). `encode`/`verify`/`decode_from_rows`
+   are rewired to the cyclic domain; `decode` becomes a top-left projection. The
+   `concrete-ntt` dependency is dropped. (Scalar, not SIMD — perf tuning is a
+   later milestone. The Appendix-E proximity check is generator-agnostic, so it
+   holds unchanged on the systematic generators.)
