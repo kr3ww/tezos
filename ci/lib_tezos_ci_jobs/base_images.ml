@@ -189,6 +189,84 @@ end
    See https://gitlab.com/tezos/tezos/-/work_items/8205 *)
 let enable_rpm_images = false
 
+(* ── Static "alpine-*" CI images ─────────────────────────────────────────────
+
+   These jobs build the static CI images ([alpine-prebuild], [alpine-build],
+   [alpine-test], [alpine-e2etest], [alpine-release-page], [alpine-runtime],
+   [alpine-monitoring]) consumed by {!Tezos_ci.Images.CI}. Each architecture is
+   built independently with [docker buildx bake] and the per-arch images are
+   then merged into a single multi-arch manifest. *)
+
+let job_alpine_ci arch ?storage () =
+  let variables =
+    Some
+      [
+        ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
+        ( "TAG",
+          sf
+            "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-%s"
+            (Runner.Arch.show_uniform arch) );
+      ]
+  in
+  let retry =
+    match arch with
+    | Runner.Arch.Amd64 -> None
+    (* We're currently seeing flakiness in the arm64 jobs *)
+    | Arm64 -> Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
+  in
+  job_docker_authenticated
+    ?variables
+    ?retry
+    ~__POS__
+    ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
+    ?storage
+    ~stage:Stages.build
+    ~timeout:(Minutes 90)
+    ~name:("images.alpine-ci-all:" ^ Runner.Arch.show_uniform arch)
+    ~description:
+      ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
+    ~ci_docker_hub:false
+    [
+      (* docker-container driver is required by [docker buildx bake]. *)
+      "docker buildx create --driver docker-container --use --name tezos";
+      sf
+        "docker buildx bake --push --set \"*.platform=linux/%s\" -f \
+         images/ci/ci-images.hcl"
+        (Runner.Arch.show_uniform arch);
+    ]
+
+let job_alpine_ci_amd64 = job_alpine_ci Amd64 ()
+
+let job_alpine_ci_arm64 = job_alpine_ci Arm64 ~storage:Ramfs ()
+
+(* Merge the per-arch images into multi-arch manifests. Using a single job for
+   all images is cheap: pushing tags takes about a second, a fraction of the
+   time needed to start a pod. *)
+let job_alpine_ci_merge =
+  job_docker_authenticated
+    ~__POS__
+    ~name:"images.alpine-ci-all.merge"
+    ~stage:Stages.build
+    ~dependencies:(Dependent [Job job_alpine_ci_amd64; Job job_alpine_ci_arm64])
+    ~variables:
+      [
+        ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
+        ("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}");
+      ]
+    ("docker buildx create --driver docker-container --use --name tezos"
+    :: List.map
+         (fun image_short_name ->
+           sf
+             "docker buildx imagetools create --tag \
+              \"${REGISTRY}/alpine-%s:${TAG}\" \
+              \"${REGISTRY}/alpine-%s:${TAG}-amd64\" \
+              \"${REGISTRY}/alpine-%s:${TAG}-arm64\""
+             image_short_name
+             image_short_name
+             image_short_name)
+         ["prebuild"; "build"; "release-page"; "test"; "e2etest"])
+
 (* ── Cacio helpers ───────────────────────────────────────────────────────── *)
 
 (* Partial application of [CI.job] that fixes the docker-auth settings:
@@ -697,13 +775,13 @@ let jobs ?start_job ?(changeset = false) () =
     make_job_ubuntu_build_base_images ?start_job ~changeset ();
     make_job_ubuntu_build_base_images_merge ~changeset ();
   ]
-  @
-  if enable_rpm_images then
-    [
-      make_job_fedora_based_images ?start_job ~changeset ();
-      make_job_rockylinux_based_images ?start_job ~changeset ();
-    ]
-  else []
+  @ (if enable_rpm_images then
+       [
+         make_job_fedora_based_images ?start_job ~changeset ();
+         make_job_rockylinux_based_images ?start_job ~changeset ();
+       ]
+     else [])
+  @ [job_alpine_ci_amd64; job_alpine_ci_arm64; job_alpine_ci_merge]
 
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
