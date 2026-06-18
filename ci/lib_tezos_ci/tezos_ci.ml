@@ -1593,7 +1593,7 @@ let opt_var name f = function Some value -> [(name, f value)] | None -> []
     authenticate with Docker Hub provided the environment variable
     [CI_DOCKER_AUTH] contains the appropriate credentials. *)
 let job_docker_authenticated ?ci_docker_hub ?artifacts ?(variables = []) ?rules
-    ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
+    ?(dependencies = Staged []) ?image_dependencies ?cpu ?arch ?storage ?tag
     ?allow_failure ?parallel ?environment ?timeout ?retry ?description
     ?dev_infra ~__POS__ ~stage ~name script : tezos_job =
   let docker_version = Base_images.docker_version in
@@ -1602,6 +1602,7 @@ let job_docker_authenticated ?ci_docker_hub ?artifacts ?(variables = []) ?rules
     ~dependencies
     ?image_dependencies
     ?artifacts
+    ?cpu
     ?arch
     ?storage
     ?tag
