@@ -1531,16 +1531,14 @@ release_page.build_tezt:
     when: on_success
 
 release_page.tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - release_page.build
   - release_page.build_tezt
   dependencies:
-  - oc.docker:ci:amd64
   - release_page.build
   - release_page.build_tezt
   timeout: 40 minutes
@@ -2064,18 +2062,16 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 tezt-static-binaries:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-released-binaries
   - oc.build:static-x86_64-linux-experimental-binaries
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-released-binaries
   - oc.build:static-x86_64-linux-experimental-binaries
   - oc.build_x86_64-extra-dev
@@ -2128,18 +2124,16 @@ tezt-static-binaries:
     when: always
 
 tezt-flaky:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -2193,18 +2187,16 @@ tezt-flaky:
   parallel: 2
 
 tezt-extra:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -2256,18 +2248,16 @@ tezt-extra:
   retry: 2
 
 tezt-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -2320,18 +2310,16 @@ tezt-slow:
   parallel: 12
 
 tezt-riscv-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -2383,18 +2371,16 @@ tezt-riscv-slow:
   retry: 2
 
 tezt-time-sensitive:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -2447,18 +2433,16 @@ tezt-time-sensitive:
   parallel: 2
 
 tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev

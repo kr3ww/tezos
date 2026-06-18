@@ -2853,7 +2853,7 @@ release_page.build_tezt:
     when: on_success
 
 release_page.tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -2862,11 +2862,9 @@ release_page.tezt:
     - ci/bin_release_page/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - release_page.build
   - release_page.build_tezt
   dependencies:
-  - oc.docker:ci:amd64
   - release_page.build
   - release_page.build_tezt
   timeout: 40 minutes
@@ -2960,7 +2958,7 @@ etherlink.lint_wasm_runtime:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 etherlink.lint_solidity_artifacts:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -2969,10 +2967,8 @@ etherlink.lint_solidity_artifacts:
     - etherlink/kernel_latest/revm/contracts/predeployed/*.bin
     - etherlink/kernel_latest/revm/contracts/predeployed/*.sol
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -3825,7 +3821,7 @@ documentation.install_python_trixie:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 etherlink.tezt-flaky:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -3858,14 +3854,12 @@ etherlink.tezt-flaky:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
@@ -3922,7 +3916,7 @@ etherlink.tezt-flaky:
   parallel: 2
 
 etherlink.tezt-extra:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -3955,14 +3949,12 @@ etherlink.tezt-extra:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
@@ -4018,7 +4010,7 @@ etherlink.tezt-extra:
   parallel: 12
 
 etherlink.tezt-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -4051,14 +4043,12 @@ etherlink.tezt-slow:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
@@ -4113,7 +4103,7 @@ etherlink.tezt-slow:
   parallel: 3
 
 etherlink.tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -4145,14 +4135,12 @@ etherlink.tezt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - etherlink.build_tezt
   - oc.build_kernels
@@ -4638,7 +4626,7 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 tezt-static-binaries:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -4670,14 +4658,12 @@ tezt-static-binaries:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build:static-x86_64-linux-released-binaries
   - oc.build:static-x86_64-linux-experimental-binaries
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build:static-x86_64-linux-released-binaries
   - oc.build:static-x86_64-linux-experimental-binaries
@@ -4731,7 +4717,7 @@ tezt-static-binaries:
     when: always
 
 tezt-flaky:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -4764,14 +4750,12 @@ tezt-flaky:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
@@ -4826,7 +4810,7 @@ tezt-flaky:
   parallel: 2
 
 tezt-extra:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -4859,14 +4843,12 @@ tezt-extra:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
@@ -4919,7 +4901,7 @@ tezt-extra:
   retry: 2
 
 tezt-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -4952,14 +4934,12 @@ tezt-slow:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
@@ -5013,7 +4993,7 @@ tezt-slow:
   parallel: 12
 
 tezt-riscv-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -5046,14 +5026,12 @@ tezt-riscv-slow:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
@@ -5106,7 +5084,7 @@ tezt-riscv-slow:
   retry: 2
 
 tezt-time-sensitive:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -5138,14 +5116,12 @@ tezt-time-sensitive:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
@@ -5199,7 +5175,7 @@ tezt-time-sensitive:
   parallel: 2
 
 tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
@@ -5231,14 +5207,12 @@ tezt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - select_tezts
   - oc.build_kernels
   - oc.build_x86_64-released

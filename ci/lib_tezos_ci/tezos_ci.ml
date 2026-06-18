@@ -1860,6 +1860,8 @@ module Images = struct
     let alpine_build = mk_alpine_ci_image ~image_name:"alpine-build"
 
     let alpine_test = mk_alpine_ci_image ~image_name:"alpine-test"
+
+    let alpine_e2etest = mk_alpine_ci_image ~image_name:"alpine-e2etest"
   end
 end
 
