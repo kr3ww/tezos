@@ -70,5 +70,6 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
    extension** (`systematic_extend`/`_ef`). `encode`/`verify`/`decode_from_rows`
    are rewired to the cyclic domain; `decode` becomes a top-left projection. The
    `concrete-ntt` dependency is dropped. (Scalar, not SIMD — perf tuning is a
-   later milestone. The Appendix-E proximity check is generator-agnostic, so it
+   later milestone; the before/after throughput and the headroom are recorded in
+   `PERFORMANCE.md`. The Appendix-E proximity check is generator-agnostic, so it
    holds unchanged on the systematic generators.)
