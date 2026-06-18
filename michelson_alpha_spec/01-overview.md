@@ -296,7 +296,7 @@ gas model and all numeric cost tables are in [§5 gas model](./05-gas-model.md).
 
 Michelson execution is **fully deterministic** given its inputs: the script,
 the entrypoint, the parameter value, the storage value, and the
-`step_constants` plus the relevant context reads (§2.2). No instruction
+contextual blockchain inputs plus the relevant context reads (§2.2). No instruction
 introduces nondeterminism — there is no source of randomness, wall-clock time
 (only the deterministic `NOW`/`LEVEL` context values), or I/O. Two
 implementations fed identical inputs **must** produce identical outputs
