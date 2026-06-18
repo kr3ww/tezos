@@ -36,38 +36,6 @@ oc.docker:ci:amd64:
     reports:
       dotenv: ci_image_tag.env
 
-oc.docker:ci:arm64:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
-  stage: images
-  tags:
-  - gcp_arm64
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./images/ci_create_ci_images.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
-  variables:
-    DOCKER_VERSION: 28.5.1
-    CI_DOCKER_HUB: "false"
-    ARCH: arm64
-    GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
-  retry:
-    max: 1
-    when:
-    - runner_system_failure
-
 datadog_pipeline_trace:
   image: datadog/ci:v5.18.0@sha256:07475bc65fc5efec461feeaca7a16cc32c13742393db6cce5352fc5f7e1bd5a2
   stage: start
@@ -811,14 +779,12 @@ oc.check_lift_limits_patch:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.python_check:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -942,14 +908,12 @@ oc.script:snapshot_alpha_and_link:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.script:b58_prefix:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1073,14 +1037,12 @@ oc.unit:protocol_compiles:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.unit:webassembly-x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 20 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -1105,15 +1067,13 @@ oc.unit:webassembly-x86_64:
     CARGO_NET_OFFLINE: "false"
 
 oc.unit:non-proto-x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   timeout: 60 minutes
   cache:
@@ -1166,15 +1126,13 @@ oc.unit:non-proto-x86_64:
   retry: 2
 
 oc.unit:non-proto-arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
   needs:
-  - oc.docker:ci:arm64
   - oc.build_kernels
   dependencies:
-  - oc.docker:ci:arm64
   - oc.build_kernels
   timeout: 60 minutes
   cache:
@@ -1654,7 +1612,7 @@ npm_audit:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.misc_checks:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp
@@ -2026,14 +1984,12 @@ oc.build:static-x86_64-linux-released-binaries:
     - octez-binaries/$ARCH/*
 
 de.unit:arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2048,14 +2004,12 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 de.unit:x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -2070,14 +2024,12 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   timeout: 10 minutes
   interruptible: false
   before_script:
@@ -2092,14 +2044,12 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 10 minutes
   interruptible: false
   before_script:
