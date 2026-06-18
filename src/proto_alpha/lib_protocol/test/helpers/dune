@@ -22,6 +22,7 @@
   octez-shell-libs.shell-services
   octez-libs.plompiler
   octez-libs.crypto-dal
+  octez-libs.crypto-zodal
   octez-protocol-alpha-libs.smart-rollup)
  (flags
   (:standard)

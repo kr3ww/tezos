@@ -918,13 +918,7 @@ let mk_sc_rollup_return_bond (oinfos : operation_req) (infos : infos) =
 
 let mk_dal_publish_commitment (oinfos : operation_req) (infos : infos) =
   let slot_index = Alpha_context.Dal.Slot_index.zero in
-  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
-     building a dummy one needs the deferred ZODA test helpers (no zero
-     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
-  let publication_commitment =
-    Stdlib.failwith
-      "Not_yet_implemented: ZODA publication-commitment test helper"
-  in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot =
     Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in

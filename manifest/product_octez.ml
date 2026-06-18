@@ -7869,6 +7869,10 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             octez_shell_services |> open_;
             octez_plompiler |> if_ N.(number >= 015);
             octez_crypto_dal |> if_ N.(number >= 016) |> open_;
+            (* ZODA crypto, used by the alpha test helpers to mint real
+               publication-commitment bundles (kept open-free to avoid clashing
+               with the KZG [Cryptobox]). Alpha-only, like the ZODA protocol. *)
+            octez_crypto_zodal |> if_ (String.equal name_underscore "alpha");
             octez_sc_rollup |> if_some |> if_ N.(number >= 018) |> open_;
           ]
         ~dune:[dune_signatures_version_rule]

@@ -28,6 +28,21 @@ open Protocol
 (** Returns an object of type {!Cryptobox.t} from the given DAL paramters. *)
 val mk_cryptobox : Cryptobox.parameters -> Cryptobox.t tzresult Lwt.t
 
+(** ZODA-valid default test parameters (rate 1/2; small slot for fast tests). *)
+val zodal_default_parameters : Tezos_crypto_zodal.Cryptobox.parameters
+
+(** [mk_zodal_publication_commitment ?parameters ?slot ()] ZODA-encodes [slot]
+    (a zero slot of the parameters' slot size by default) and returns the
+    on-chain publication-commitment bundle carried by a [Publish_commitment]
+    operation. Since the publish-time check is structural (parameter-independent),
+    the default parameters work against any rate-1/2 chain. Raises on a ZODA
+    error (parameters/slot inconsistency). *)
+val mk_zodal_publication_commitment :
+  ?parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
+  ?slot:bytes ->
+  unit ->
+  Alpha_context.Dal.Slot.Publication_commitment.t
+
 (** Derive new DAL parameters from the given ones by:
     - setting the given redundancy factor ;
     - dividing the other fields by the given factor.
