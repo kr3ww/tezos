@@ -911,11 +911,18 @@ consumed during execution** (verified: grep for `_alloc`/`_synthesized` in
 `michelson_v1_gas.ml` returns nothing). A reimplementation computing live gas
 must ignore them and use the base variant (overridden by §C.4 where applicable).
 
-> TODO(verify): `BLS_FR_FROM_Z` / `BLS_FR_TO_Z` (§C.8) are defined in the
-> generated file but their call sites were not traced here; they relate to
-> `bls12_381_fr` Z conversions during parse/unparse. Their constants (180 / 85
-> milligas) are reproduced regardless.
+**Dead constants `cost_BLS_FR_FROM_Z` / `cost_BLS_FR_TO_Z`.** These are named
+`cost_BLS_FR_FROM_Z` (= 180) and `cost_BLS_FR_TO_Z` (= 85) — note **no `_N_`
+infix** (`michelson_v1_gas_costs_generated.ml:142`, `:146`). They are **not
+referenced** by `michelson_v1_gas.ml`: the live `bls12_381_fr` Z-conversion
+costs are `cost_DECODING_BLS_FR` (`michelson_v1_gas.ml:823`) and
+`cost_ENCODING_BLS_FR` (`:970`). A reimplementation must ignore the
+`*_FROM_Z`/`*_TO_Z` constants; their values are listed only for completeness.
 
-> TODO(verify): `cost_N_IGet_address_index` / `cost_N_IIndex_address` are flagged
-> in source as temporary (`michelson_v1_gas.ml:444-447`); values reproduced as of
-> this pin.
+**`cost_N_IGet_address_index` (= 530) / `cost_N_IIndex_address` (= 3480) are
+LIVE.** They back the accessors `Cost_of.Interpreter.get_address_index`
+(`michelson_v1_gas.ml:447`) and `index_address` (`:442`) and *are* charged
+during execution. The source carries a `TODO` (`:444`-`446`) noting that the
+`get_address_index` cost is *temporary* — it currently reuses big-map `get`'s
+cost because the operations are similar — but the constant is in active use, not
+dead. Values are reproduced as of this pin.
