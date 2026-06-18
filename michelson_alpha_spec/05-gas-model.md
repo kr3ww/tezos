@@ -151,6 +151,52 @@ Two further fixed costs are defined directly in terms of `step_cost`
 `manager_operation = step_cost 100` = **100000** milligas;
 `transfer_operation = step_cost 2000` = **2000000** milligas.
 
+### A.6 The contract cache
+
+The gas a call charges depends on whether the called contract's script is in the
+**contract cache**. The cache holds, per contract, the already-deserialized and
+already-elaborated script; it lets the protocol skip re-doing that work on a
+frequently-called contract (`script_cache.ml`).
+
+**Observable gas effect.** When the script is **not** in the cache (a *miss*),
+the call charges, before execution:
+
+- the cost of reading the script from storage,
+- the **deserialization** gas for the `code` and `storage` Micheline (a function
+  of their byte length), and
+- the **elaboration** gas for type-checking the parameter type, storage type and
+  `code` body, and for elaborating the storage value.
+
+When the script **is** in the cache (a *hit*), all of the above is **skipped**
+together with its gas: only a small cache-lookup cost is charged, and execution
+proceeds directly on the already-elaborated script. The two paths produce
+**identical** results, storage, operations and errors; they differ **only** in
+gas. Re-deserializing or re-elaborating a cached script in a reimplementation
+would therefore overcharge gas relative to the reference.
+
+**The hit/miss outcome is deterministic.** The cache is **not** a node-local,
+best-effort optimisation: its domain — which contracts are cached, in what
+recency order, and with what measured sizes — is part of the protocol context and
+is persisted across blocks via a per-block *cache nonce* that contributes to the
+context hash (`cache_repr.mli:82-94`). Consequently whether a given call hits or
+misses, and therefore the exact gas it charges, is a deterministic function of
+the chain history (the sequence of contracts loaded, and the evictions that
+history forced). A reimplementation aiming for exact gas reproducibility must
+model this cache, not just the per-call costs.
+
+**Cache governance.** The cache is a **least-recently-used** structure bounded by
+a total size limit. The bound is the protocol parameter `cache_script_size`,
+whose mainnet default is `100_000_000` (units are the in-memory script-size
+metric of §B, not serialized bytes); see [§7 limits](./07-limits.md). When
+inserting a script would exceed the bound, the least-recently-used entries are
+evicted until it fits. The size charged for a script — and used for eviction — is
+the in-memory **script size** metric (a node-count measure) computed at the end
+of a call, the same value mentioned among the call outputs in
+[§1](./01-overview.md).
+
+The per-step deserialization and elaboration cost formulas themselves are in §B
+and §C below; this subsection only states **when** they are charged.
+
 ---
 
 ## B. Cost-function structure

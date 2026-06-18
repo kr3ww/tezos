@@ -477,6 +477,24 @@ A Michelson reimplementation can ignore Section 15 entirely.
 
 ---
 
+## 16. Contract cache size
+
+| Limit | Mainnet default | File |
+|-------|----------------:|------|
+| `cache_script_size` (total contract-cache size) | **100_000_000** | `default_parameters.ml:401` |
+
+The contract cache (which holds already-deserialized and already-elaborated
+scripts; see [§5 gas model](./05-gas-model.md)) is a least-recently-used
+structure bounded by a **total size** of `cache_script_size`, a protocol
+parameter whose mainnet default is `100_000_000`. The unit is the in-memory
+script-size metric (a node-count measure), not serialized bytes. When inserting a
+script would exceed the bound, least-recently-used scripts are evicted until it
+fits. This limit is observable only through gas: it determines, as a function of
+chain history, which calls pay full deserialization/elaboration gas (cache miss)
+and which skip it (cache hit).
+
+---
+
 ## Summary table
 
 | Limit | Value | Enforced at | Error |
@@ -488,6 +506,7 @@ A Michelson reimplementation can ignore Section 15 entirely.
 | `max_operation_data_length` | 32_768 bytes | shell (constant `constants_repr.ml:49`) | (operation rejected) |
 | annotation length | 255 | `script_ir_annot.ml:90`, `micheline_encoding.ml:97` | `michelson_v1.unexpected_annotation` |
 | entrypoint name length | 31 | `entrypoint_repr.ml:35` | `michelson_v1.entrypoint_name_too_long` |
+| `cache_script_size` (contract cache total) | 100_000_000 (mainnet default) | `default_parameters.ml:401` | (LRU eviction; gas-only) |
 | `parse_uint10` (`DROP/DUP/DIG/DUG/DIP/PAIR/UNPAIR n`) | 0..1023 | `script_ir_translator.ml:1453` | `michelson_v1.invalid_syntactic_constant` |
 | `parse_uint11` (`GET/UPDATE n`) | 0..2047 | `script_ir_translator.ml:1455` | `michelson_v1.invalid_syntactic_constant` |
 | `PAIR n` / `UNPAIR n` minimum | n > 1 | `script_ir_translator.ml:3086,3113` | `michelson_v1.bad_pair_argument` / `michelson_v1.bad_unpair_argument` |

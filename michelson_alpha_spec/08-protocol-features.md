@@ -23,6 +23,42 @@ type properties live in
 
 ---
 
+## 0. How a contract is stored in the context
+
+An originated contract is identified by a `KT1…` address and is represented on
+chain by two Micheline expressions:
+
+- its **code** — the script (`parameter` / `storage` / `code` / `view` toplevel
+  primitives, [§1](./01-overview.md)); and
+- its current **storage value**.
+
+Both are stored in the canonical Micheline binary form ([§2](./02-micheline.md)),
+with values represented as described in
+[§2b](./02b-value-representation.md). Loading them for a call costs gas (a
+storage read plus deserialization), unless the contract is in the script cache,
+in which case that cost is skipped ([§5](./05-gas-model.md)).
+
+Two observable invariants govern this storage:
+
+- **Code is immutable.** A contract's code is fixed at origination — by an
+  origination operation or by another contract's `CREATE_CONTRACT` (§7.2) — and
+  never changes afterwards. No instruction can modify the code of any contract,
+  including the one executing. Because the code cannot change during a call, it
+  is not re-serialized after a call.
+- **Storage is mutable.** Each successful call replaces the contract's storage
+  with the new storage value its `code` returns (the second component of the
+  output pair, [§1](./01-overview.md)). That new value is re-serialized to
+  canonical Micheline and its byte size measured; the size change drives
+  storage-burn accounting, observable to the caller through balance updates.
+
+Big maps reachable from the storage are not stored inline: they are kept as
+separate **lazy storage** (§1) and the storage value holds only their integer
+identifiers. The already-elaborated form of a contract's code and storage may be
+retained in the contract cache, which affects only the gas of later calls
+([§5](./05-gas-model.md)), never their results.
+
+---
+
 ## 1. Big maps / lazy storage
 
 A `big_map k v` is a persistent key/value map that is **not** loaded eagerly:
@@ -199,9 +235,9 @@ can only increase amounts. The amount type is an unbounded `nat`.
 ### 2.5 Ticket accounting (observable via storage / operations)
 
 After a successful execution the protocol computes a **ticket diff** describing
-how the contract's owned ticket balances changed, by scanning the tickets
-reachable from the call argument, the old storage, the new storage and the
-lazy-storage diff (`script_interpreter.ml:1920-1937`). A contract observes this
+how the contract's owned ticket balances changed; the diff is determined by the
+tickets reachable from the call argument, the old storage, the new storage and
+the lazy-storage diff (`script_interpreter.ml:1920-1937`). A contract observes this
 only **indirectly**: a ticket it stores remains owned by it; a ticket sent out
 in a `TRANSFER_TOKENS` parameter (or to an implicit account) leaves its balance;
 and attempting to send out more of a ticket than it owns makes the operation
@@ -213,8 +249,8 @@ Two distinct mechanisms enforce ticket conservation, and they fail differently:
 1. **Balance underflow (a protocol error).** When the ticket diff is applied,
    any update that would drive an owner's balance below zero fails the whole
    operation with `Negative_ticket_balance` (carrying the offending key and the
-   would-be balance) (`ticket_storage.ml:27`, `:68-72`). This check runs in the
-   accounting step, outside the interpreter.
+   would-be balance) (`ticket_storage.ml:27`, `:68-72`). This check happens after
+   the script's code has finished, not while it executes.
 2. **Arithmetic mismatch (an ordinary value, not an error).** Inside the
    interpreter, `SPLIT_TICKET` yields `None` when the two requested parts do not
    sum **exactly** to the original amount, and `JOIN_TICKETS` yields `None` when
@@ -239,8 +275,9 @@ expression for that hash (`global_constants_storage.ml:169-238`; applied at the
 relevant parse entry points, `script_ir_translator.ml:5206`, `:5375`, `:6110`,
 `:6119`).
 
-Expansion is **purely syntactic and recursive**: it rewrites the Micheline tree
-bottom-up and does not consult Michelson types at all
+Expansion is **purely syntactic**: it depends only on the Micheline tree and
+not on Michelson types, and a registered expression may itself contain further
+`constant` references, which are expanded in turn
 (`global_constants_storage.ml:39-58`, `:185-225`). A `constant` node must have
 exactly one string argument and no annotations, else
 `Badly_formed_constant_expression` (`global_constants_storage.ml:196-223`); the
@@ -502,19 +539,18 @@ Within one contract, operations are produced onto the stack and assembled (via
 the contract chooses. When the contract finishes, this list — in that order — is
 handed to the protocol (`script_interpreter.ml:1896-1898`).
 
-The protocol then executes the internal operations using a single **worklist**
-(`apply.ml:1688-1730`). It always takes the operation at the **front** of the
-worklist; when that operation is itself a contract call that emits a new list of
-operations, the emitted list is **prepended** to the rest of the worklist
-(`apply.ml:1724-1728`). Execution is therefore **depth-first**: a transaction's
-own sub-operations run before the emitter's later siblings, and within each level
-in the emitter's declared order. (A breadth-first queue, which would append
-instead, would give a different order.)
+The protocol then executes the internal operations **depth-first**
+(`apply.ml:1688-1730`): when an operation is itself a contract call that emits a
+new list of operations, those emitted operations run before the emitter's later
+siblings, and within each level in the emitter's declared order
+(`apply.ml:1724-1728`). A breadth-first order would instead run all of one
+level's operations before descending, and is observably different.
 
-If any internal operation fails, every operation still ahead of it in the
-worklist is marked **skipped** and the whole operation fails
-(`apply.ml:1708-1723`). Re-running an already-recorded internal nonce fails with
-`Internal_operation_replay` (`apply.ml:1696-1698`).
+If any internal operation fails, the whole operation fails and every internal
+operation not yet executed is marked **skipped** in the receipt
+(`apply.ml:1708-1723`). An internal nonce that has already been executed cannot
+be executed again; doing so fails with `Internal_operation_replay`
+(`apply.ml:1696-1698`).
 
 A contract therefore observes: (1) the operations it returns run **after** its
 own code finishes; (2) in the order of its returned list; (3) depth-first with
@@ -522,12 +558,10 @@ respect to nested calls; and (4) any downstream failure rolls back the entire
 operation.
 
 **The address pushed by `CREATE_CONTRACT` is the address the contract will
-actually have.** The interpreter derives the future contract's address (the
-*preorigination*, `script_interpreter_defs.ml:748-749`) and pushes that very
-address onto the stack in the **same** execution step
-(`script_interpreter.ml:1301-1304`), *before* the deferred origination operation
-runs. When the origination is later applied, it reuses the same preorigination
-and performs no re-derivation, so the pushed address and the originated address
-always coincide. If a downstream failure rolls the origination back, the whole
+actually have.** The address is pushed onto the stack in the **same** execution
+step (`script_interpreter_defs.ml:748-749`, `script_interpreter.ml:1301-1304`),
+*before* the deferred origination operation runs, and the contract later
+originated by that operation has exactly the pushed address — the two always
+coincide. If a downstream failure rolls the origination back, the whole
 operation fails — there is no observable state in which the pushed address
 survives but names a different contract.
