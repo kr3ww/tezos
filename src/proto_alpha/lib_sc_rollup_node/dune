@@ -43,6 +43,8 @@
   octez-smart-rollup-node-lib
   octez-libs.scoru-wasm
   octez-l2-libs.scoru-wasm-fast
+  octez-libs.smart-rollup-wasm-dual-state
+  octez-l2-libs.smart-rollup-nds-on-disk
   octez-riscv-pvm
   octez-libs.crypto-dal
   octez-version.value)
