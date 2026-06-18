@@ -52,10 +52,19 @@ fn hash_f_slice_tagged(tag: u8, data: &[F]) -> Hash {
     *hasher.finalize().as_bytes()
 }
 
+// Whole-row leaf tag (upstream flat row tree). The Tezos row tree is nested
+// cell-level (design §2), so this tag is currently unused; kept reserved for a
+// future flat whole-row path (sampling fetch, design §2).
+#[allow(dead_code)]
 const TAG_ROW: u8 = 0x00;
 const TAG_COL: u8 = 0x01;
 
 const TAG_INTERNAL: u8 = 0x02;
+
+// Tezos integration (page-level row tree, design §2): leaf tag for one page (an
+// aligned `cells_per_page`-cell block) in a row's inner Merkle tree.
+// Domain-separated from whole-line leaves.
+const TAG_PAGE: u8 = 0x03;
 
 fn hash_pair(left: &Hash, right: &Hash) -> Hash {
     let mut hasher = blake3::Hasher::new();
@@ -286,6 +295,7 @@ impl MerkleTree {
         }
         MerkleProof { index, path }
     }
+
 }
 
 #[derive(Clone)]
@@ -302,6 +312,56 @@ impl MerkleProof {
         current == *root
     }
     pub fn byte_size(&self) -> usize { self.path.len() * HASH_LEN }
+}
+
+// ── Page-level row tree (Tezos integration, design §2) ───────────────────────
+//
+// The protocol opens sub-row *pages*, which the upstream flat per-line tree
+// cannot. So a row of `Z` is committed by a nested tree: an inner Merkle tree
+// over its `m' / cells_per_page` PAGES (one leaf per aligned `cells_per_page`-
+// cell block), and the outer row tree commits the `m` inner roots — its root is
+// `row_root`. A whole-row open is still one outer path (recompute the inner root
+// from the row's cells); a page open is one inner leaf path + that outer path.
+// `cells_per_page` is fixed at encode time (the protocol's page size is a
+// constant), so `row_root` depends on it. The column tree stays flat (upstream).
+//
+// (Leaves are pages, not single cells: the protocol opens whole pages and never
+// sub-page, so one leaf per cell would only inflate the commitment — see
+// PERFORMANCE.md / dal-pq-notes.)
+
+/// Page-level leaf hash for a row's inner tree (one aligned `cells_per_page`
+/// block per leaf).
+fn page_leaf(page_cells: &[F]) -> Hash {
+    hash_f_slice_tagged(TAG_PAGE, page_cells)
+}
+
+/// Inner Merkle tree over one row, chunked into `m' / cells_per_page` page
+/// leaves. `cells_per_page` must divide `row_cells.len()`.
+fn row_inner_tree(row_cells: &[F], cells_per_page: usize) -> MerkleTree {
+    MerkleTree::from_leaves(row_cells.chunks(cells_per_page).map(page_leaf).collect())
+}
+
+/// Root of a row's inner page-level tree — i.e. that row's leaf in the outer
+/// row tree.
+fn row_inner_root(row_cells: &[F], cells_per_page: usize) -> Hash {
+    row_inner_tree(row_cells, cells_per_page).root()
+}
+
+/// Fold a Merkle authentication `path` from `leaf` (at `index` in its layer) up
+/// to the implied root, using the same node-hashing convention as
+/// [`MerkleProof::verify`].
+fn fold_path(index: usize, leaf: Hash, path: &[Hash]) -> Hash {
+    let mut current = leaf;
+    let mut idx = index;
+    for sibling in path {
+        current = if idx % 2 == 0 {
+            hash_pair(&current, sibling)
+        } else {
+            hash_pair(sibling, &current)
+        };
+        idx /= 2;
+    }
+    current
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -384,13 +444,19 @@ fn fs_seed(root_rows: &Hash, root_cols: &Hash) -> Hash {
 
 /// Encode data matrix X̃ (n × n', row-major) using the tensor variation.
 /// Z = G·X̃·G'^T is entirely base-field. Proof vectors z_r, z'_{r'} are in EF.
-pub fn encode(data: &[F], n: usize, n_prime: usize) -> ZodaEncoding {
+pub fn encode(data: &[F], n: usize, n_prime: usize, cells_per_page: usize) -> ZodaEncoding {
     assert_eq!(data.len(), n * n_prime);
     assert!(n.is_power_of_two() && n >= 32);
     assert!(n_prime.is_power_of_two() && n_prime >= 32);
 
     let m = 2 * n;
     let m_prime = 2 * n_prime;
+    // `cells_per_page` is fixed at commit time: the row tree's leaves are pages,
+    // so `row_root` depends on it (design §2; page size is a protocol constant).
+    assert!(
+        cells_per_page.is_power_of_two() && m_prime % cells_per_page == 0,
+        "cells_per_page must be a power of two dividing m'"
+    );
     let t_total = std::time::Instant::now();
 
     // Step 1: systematic row encode, W = X̃·G'^T (each data row of length n'
@@ -420,11 +486,14 @@ pub fn encode(data: &[F], n: usize, n_prime: usize) -> ZodaEncoding {
     let col_leaves: Vec<Hash> = z_col_vecs.par_iter()
         .map(|col| hash_f_slice_tagged(TAG_COL, col))
         .collect();
+    // Row tree is nested (page-level): each row's outer leaf is the root of its
+    // inner page-tree, so the protocol can open sub-row pages (design §2). The
+    // column tree stays flat (one whole-column leaf).
     let row_leaves: Vec<Hash> = (0..m)
         .into_par_iter()
         .map(|row| {
             let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
-            hash_f_slice_tagged(TAG_ROW, &row_data)
+            row_inner_root(&row_data, cells_per_page)
         })
         .collect();
     let tree_rows = MerkleTree::from_leaves(row_leaves);
@@ -504,10 +573,25 @@ fn derive_ef_vector(seed: &Hash, len: usize, domain: &[u8]) -> Vec<EF> {
 //  Openings
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// A row of Z with its Merkle authentication path.
+/// A row of Z with its Merkle authentication path (the outer path; the verifier
+/// recomputes the row's inner cell-tree root from `data`).
 pub struct RowOpening { pub index: usize, pub data: Vec<F>, pub proof: MerkleProof }
-/// A column of Z with its Merkle authentication path.
+/// A column of Z with its Merkle authentication path (flat column tree).
 pub struct ColOpening { pub index: usize, pub data: Vec<F>, pub proof: MerkleProof }
+
+/// A rollup page (Tezos, design §2): an aligned, power-of-two block of
+/// `cells_per_page` cells of row `row` of `Z`, with the two Merkle paths that
+/// authenticate it against `row_root` — the in-row path (the page leaf up to the
+/// row's inner page-tree root) and the row-to-`Z` path (that inner root up to
+/// `row_root`). Verified by [`verify_page`].
+pub struct PageOpening {
+    pub row: usize,
+    pub page_index: usize,
+    pub cells_per_page: usize,
+    pub cells: Vec<F>,
+    pub in_row_path: Vec<Hash>,
+    pub row_path: Vec<Hash>,
+}
 
 impl ZodaEncoding {
     pub fn open_row(&self, i: usize) -> RowOpening {
@@ -521,6 +605,58 @@ impl ZodaEncoding {
             proof: self.tree_cols.open(j),
         }
     }
+
+    /// Open the `page_index`-th aligned `cells_per_page`-cell page in row `row`
+    /// of `Z` (a rollup page; design §2). `cells_per_page` must match the value
+    /// `encode` committed to (the page size is fixed at commit time) and be a
+    /// power of two dividing `m'`; the page must lie within the row.
+    pub fn open_page(&self, row: usize, page_index: usize, cells_per_page: usize) -> PageOpening {
+        assert!(row < self.m, "row index out of range");
+        assert!(
+            cells_per_page.is_power_of_two()
+                && cells_per_page <= self.m_prime
+                && self.m_prime % cells_per_page == 0,
+            "cells_per_page must be a power of two dividing m'"
+        );
+        let pages_per_row = self.m_prime / cells_per_page;
+        assert!(page_index < pages_per_row, "page index out of range");
+        let start = page_index * cells_per_page;
+        let row_cells: Vec<F> = (0..self.m_prime).map(|c| self.z_col_vecs[c][row]).collect();
+        // The page is leaf `page_index` of the row's inner page-tree; the in-row
+        // path runs from that leaf up to the inner root.
+        let inner = row_inner_tree(&row_cells, cells_per_page);
+        let in_row_path = inner.open(page_index).path;
+        let row_path = self.tree_rows.open(row).path;
+        PageOpening {
+            row,
+            page_index,
+            cells_per_page,
+            cells: row_cells[start..start + cells_per_page].to_vec(),
+            in_row_path,
+            row_path,
+        }
+    }
+}
+
+/// Verify a rollup page against `row_root` (design §2): rebuild the page leaf
+/// from `cells`, fold the in-row path up to the row's inner page-tree root, then
+/// fold the row-to-`Z` path up to `row_root`. `cells_per_page` must be a power
+/// of two and equal to `cells.len()` (and match the value `encode` committed).
+pub fn verify_page(
+    row_root: &Hash,
+    row: usize,
+    page_index: usize,
+    cells_per_page: usize,
+    cells: &[F],
+    in_row_path: &[Hash],
+    row_path: &[Hash],
+) -> bool {
+    if !cells_per_page.is_power_of_two() || cells.len() != cells_per_page {
+        return false;
+    }
+    let leaf = page_leaf(cells);
+    let inner_root = fold_path(page_index, leaf, in_row_path);
+    fold_path(row, inner_root, row_path) == *row_root
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -558,6 +694,7 @@ pub fn verify(
     comm: &ZodaCommitment,
     row_openings: &[RowOpening],
     col_openings: &[ColOpening],
+    cells_per_page: usize,
 ) -> VerifyResult {
     // Re-derive random vectors from roots (Fiat-Shamir)
     let seed = fs_seed(&comm.root_rows, &comm.root_cols);
@@ -567,7 +704,9 @@ pub fn verify(
     // Verify Merkle proofs (domain-separated hashes)
     let mut merkle_ok = true;
     for ro in row_openings {
-        if !ro.proof.verify(&hash_f_slice_tagged(TAG_ROW, &ro.data), &comm.root_rows) { merkle_ok = false; }
+        // Nested row tree: recompute the row's inner page-tree root, then check
+        // the outer path to root_rows (design §2). Column tree stays flat.
+        if !ro.proof.verify(&row_inner_root(&ro.data, cells_per_page), &comm.root_rows) { merkle_ok = false; }
     }
     for co in col_openings {
         if !co.proof.verify(&hash_f_slice_tagged(TAG_COL, &co.data), &comm.root_cols) { merkle_ok = false; }
@@ -667,25 +806,48 @@ pub fn sample_indices(root: &Hash, domain_sep: u32, count: usize, modulus: usize
 // it. Local addition on top of the upstream snapshot — see VENDORED.md.
 
 /// Merkle-inclusion check that `cells` is the row at `index` of `Z` committed
-/// by `root_rows`. This is the per-line gossip-validation check (design §4) —
-/// it confirms the line is the *committed* one, and is **not** the proximity
-/// test (which folds whole lines against the proof vectors at attestation).
-pub fn verify_row_line(root_rows: &Hash, index: usize, cells: &[F], path: &[Hash]) -> bool {
+/// by `root_rows`. Recomputes the row's inner page-tree root from `cells` (the
+/// nested row tree, design §2; `cells_per_page` must match what `encode`
+/// committed), then checks the outer `path`. This is the per-line
+/// gossip-validation check (design §4) — it confirms the line is the *committed*
+/// one, and is **not** the proximity test (which folds whole lines against the
+/// proof vectors at attestation).
+pub fn verify_row_line(
+    root_rows: &Hash,
+    index: usize,
+    cells: &[F],
+    path: &[Hash],
+    cells_per_page: usize,
+) -> bool {
+    // Reject malformed (untrusted) input without panicking: an empty line or a
+    // zero page size has no inner tree (would panic in `chunks(0)` /
+    // `from_leaves`). Any other length builds a (padded) tree and simply fails
+    // to match the root.
+    if cells.is_empty() || cells_per_page == 0 {
+        return false;
+    }
     MerkleProof {
         index,
         path: path.to_vec(),
     }
-    .verify(&hash_f_slice_tagged(TAG_ROW, cells), root_rows)
+    .verify(&row_inner_root(cells, cells_per_page), root_rows)
 }
 
 /// As [`verify_row_line`], for a column of `Z` against `root_cols`.
 pub fn verify_col_line(root_cols: &Hash, index: usize, cells: &[F], path: &[Hash]) -> bool {
+    if cells.is_empty() {
+        return false;
+    }
     MerkleProof {
         index,
         path: path.to_vec(),
     }
     .verify(&hash_f_slice_tagged(TAG_COL, cells), root_cols)
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Tests (Tezos integration: randomized correctness + soundness)
+// ═══════════════════════════════════════════════════════════════════════════
 
 #[cfg(test)]
 mod tests {
@@ -939,7 +1101,7 @@ mod tests {
         let mut rng = Rng::new(3);
         for &(n, np) in &[(32usize, 32usize), (32, 64), (64, 32), (64, 128)] {
             let data = rng.data(n * np);
-            let enc = encode(&data, n, np);
+            let enc = encode(&data, n, np, 4);
             let z = |i: usize, j: usize| enc.z_col_vecs[j][i];
             // X̃ verbatim in the top-left n×n' block
             for i in 0..n {
@@ -960,6 +1122,121 @@ mod tests {
             for j in 0..enc.m_prime {
                 assert!(is_rs_codeword(&enc.z_col_vecs[j], n), "col {j} not a codeword");
             }
+        }
+    }
+
+    #[test]
+    fn proximity_accepts_honest_rejects_malformed() {
+        let mut rng = Rng::new(4);
+        let (n, np) = (32usize, 64usize);
+        let cpp = 4usize;
+        let enc = encode(&rng.data(n * np), n, np, cpp);
+        let comm = ZodaCommitment::from(&enc);
+        let rows: Vec<_> = (0..enc.m).map(|i| enc.open_row(i)).collect();
+        let cols: Vec<_> = (0..enc.m_prime).map(|j| enc.open_col(j)).collect();
+        assert!(verify(&comm, &rows, &cols, cpp).accept(), "honest encoding rejected");
+
+        // Soundness: a random (non-codeword) Z with *honest* Merkle openings and
+        // mismatched proof vectors must be rejected by the fold/cross checks.
+        let (m, mp) = (enc.m, enc.m_prime);
+        let bad: Vec<Vec<F>> = (0..mp).map(|_| rng.data(m)).collect();
+        let col_leaves: Vec<Hash> = bad.iter().map(|c| hash_f_slice_tagged(TAG_COL, c)).collect();
+        let row_leaves: Vec<Hash> = (0..m)
+            .map(|r| row_inner_root(&(0..mp).map(|c| bad[c][r]).collect::<Vec<_>>(), cpp))
+            .collect();
+        let tr = MerkleTree::from_leaves(row_leaves);
+        let tc = MerkleTree::from_leaves(col_leaves);
+        let bad_comm = ZodaCommitment {
+            root_rows: tr.root(),
+            root_cols: tc.root(),
+            z_r: enc.z_r.clone(),
+            z_r_prime: enc.z_r_prime.clone(),
+            n,
+            n_prime: np,
+            m,
+            m_prime: mp,
+        };
+        let bad_rows: Vec<RowOpening> = (0..m)
+            .map(|i| RowOpening {
+                index: i,
+                data: (0..mp).map(|c| bad[c][i]).collect(),
+                proof: tr.open(i),
+            })
+            .collect();
+        let bad_cols: Vec<ColOpening> = (0..mp)
+            .map(|j| ColOpening {
+                index: j,
+                data: bad[j].clone(),
+                proof: tc.open(j),
+            })
+            .collect();
+        let res = verify(&bad_comm, &bad_rows, &bad_cols, cpp);
+        assert!(res.merkle_ok, "Merkle should pass (honest openings to the bad roots)");
+        assert!(!res.accept(), "malformed Z accepted — proximity check failed to reject");
+    }
+
+    #[test]
+    fn pages_open_verbatim_data_and_reject_tampering() {
+        let mut rng = Rng::new(5);
+        let (n, np) = (64usize, 64usize);
+        let data = rng.data(n * np);
+        // `cells_per_page` is fixed at commit time now, so re-encode per cpp.
+        for &cpp in &[1usize, 4, 16, np] {
+            let enc = encode(&data, n, np, cpp);
+            let comm = ZodaCommitment::from(&enc);
+            let pages = np / cpp;
+            for _ in 0..20 {
+                let row = rng.below(n);
+                let pidx = rng.below(pages);
+                let p = enc.open_page(row, pidx, cpp);
+                assert!(verify_page(
+                    &comm.root_rows, row, pidx, cpp, &p.cells, &p.in_row_path, &p.row_path
+                ));
+                for k in 0..cpp {
+                    assert_eq!(p.cells[k], data[row * np + pidx * cpp + k], "page cell != data");
+                }
+                let mut tampered = p.cells.clone();
+                tampered[rng.below(cpp)] += F::from_u32(1);
+                assert!(!verify_page(
+                    &comm.root_rows, row, pidx, cpp, &tampered, &p.in_row_path, &p.row_path
+                ));
+                let wrong_row = (row + 1) % n;
+                assert!(!verify_page(
+                    &comm.root_rows, wrong_row, pidx, cpp, &p.cells, &p.in_row_path, &p.row_path
+                ));
+            }
+        }
+    }
+
+    // Parse-boundary fuzzing: the verifiers take untrusted bytes (gossip lines,
+    // refutation page proofs), so on *any* malformed input — empty/odd-length
+    // cells, mismatched paths, huge indices, arbitrary cells_per_page — they must
+    // return `false`, never panic.
+    #[test]
+    fn fuzz_verifiers_no_panic_on_malformed() {
+        let mut rng = Rng::new(7);
+        let rand_hash = |r: &mut Rng| {
+            let mut h = [0u8; HASH_LEN];
+            for b in h.iter_mut() {
+                *b = (r.next_u64() & 0xff) as u8;
+            }
+            h
+        };
+        for _ in 0..3000 {
+            let root = rand_hash(&mut rng);
+            let index = rng.next_u64() as usize; // arbitrary, incl. out-of-range
+            let cells: Vec<F> = (0..rng.below(70)).map(|_| rng.f()).collect(); // incl. 0
+            let path: Vec<Hash> = (0..rng.below(20)).map(|_| rand_hash(&mut rng)).collect();
+            let cpp = rng.below(70); // incl. 0 and non-powers-of-two
+            let page_cells: Vec<F> = (0..rng.below(70)).map(|_| rng.f()).collect();
+            let in_row: Vec<Hash> = (0..rng.below(20)).map(|_| rand_hash(&mut rng)).collect();
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let a = verify_row_line(&root, index, &cells, &path, cpp);
+                let b = verify_col_line(&root, index, &cells, &path);
+                let c = verify_page(&root, index, index, cpp, &page_cells, &in_row, &path);
+                a || b || c
+            }));
+            assert!(res.is_ok(), "a verifier panicked on malformed input");
         }
     }
 }

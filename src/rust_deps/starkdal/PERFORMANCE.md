@@ -11,27 +11,27 @@ cannot provide one — design §1/§2).
 Full-`encode` throughput (slot bytes ÷ wall-clock around `encode()`), best of 3,
 release build, `rayon` parallel across lines, same development machine
 (AMD Ryzen 9 9950X / 32 threads). `before` is upstream's negacyclic SIMD encoder;
-`after` is this crate's cyclic-systematic encode — the **row tree is still the
-flat per-line tree** here (the page-level tree comes later). `n = n'` runs from
-128 up to the GB-class 16384 (~1 GiB slot):
+`after` is this crate's cyclic-systematic encode **with the page-level row tree**.
+`n = n'` runs from 128 up to the GB-class 16384 (~1 GiB slot):
 
-| `n = n'` |    data | **before** — upstream negacyclic SIMD | **after** — cyclic systematic | slowdown |
+| `n = n'` |    data | **before** — upstream negacyclic SIMD | **after** — cyclic systematic, page-level | slowdown |
 |---:|---:|---:|---:|---:|
-|   128 | 0.07 MB |  ~90 MB/s |  ~88 MB/s | ~1.0× |
-|   256 | 0.26 MB | ~195 MB/s | ~175 MB/s | ~1.1× |
-|   512 | 1.05 MB | ~342 MB/s | ~293 MB/s | ~1.2× |
-|  1024 | 4.19 MB | ~579 MB/s | ~402 MB/s | ~1.4× |
-|  2048 | 16.8 MB | ~748 MB/s | ~481 MB/s | ~1.6× |
-|  4096 | 67.1 MB | ~847 MB/s | ~521 MB/s | ~1.6× |
-|  8192 |  268 MB | ~862 MB/s | ~514 MB/s | ~1.7× |
-| 16384 | 1.07 GB | ~588 MB/s | ~407 MB/s | ~1.4× |
+|   128 | 0.07 MB |  ~90 MB/s |  ~85 MB/s | ~1.1× |
+|   256 | 0.26 MB | ~195 MB/s | ~179 MB/s | ~1.1× |
+|   512 | 1.05 MB | ~342 MB/s | ~310 MB/s | ~1.1× |
+|  1024 | 4.19 MB | ~579 MB/s | ~423 MB/s | ~1.4× |
+|  2048 | 16.8 MB | ~748 MB/s | ~486 MB/s | ~1.5× |
+|  4096 | 67.1 MB | ~847 MB/s | ~520 MB/s | ~1.6× |
+|  8192 |  268 MB | ~862 MB/s | ~490 MB/s | ~1.8× |
+| 16384 | 1.07 GB | ~588 MB/s | ~411 MB/s | ~1.4× |
 
-Going systematic is near-parity at small `n` but the **gap widens with size** —
-~1.0× at `n = 128` to ~1.6–1.7× at the GB-class — because upstream's negacyclic
-NTT is **SIMD** (`concrete-ntt`) and keeps scaling, while our cyclic NTT is
+With the page-level row tree, the encoder is near-parity (~1.1×) at small `n` but
+the **gap widens with size** to ~1.5–1.8× at the GB-class — upstream's negacyclic
+NTT is **SIMD** (`concrete-ntt`) and keeps scaling while our cyclic NTT is
 **scalar** and plateaus (~500 MB/s); both fall off at 16384 (memory-bound). The
-row tree is unchanged here (flat); the page-level tree's (small) extra cost is in
-the next commit.
+page tree itself adds essentially no throughput over the flat tree it replaced
+(compare the previous commit). This widening gap is the NTT headroom a SIMD
+kernel would recover (explored on branch `zodal-simd-ntt`, not merged).
 
 > These are machine-dependent and well below `starkdal`'s reported ~660 MB/s
 > (measured on a 32-core Graviton4); only the **ratio** and the **trend** are
@@ -101,3 +101,22 @@ overhead-dominated. *(It first looked perf-neutral when measured on an earlier
 per-cell row tree, whose dominant Merkle commit — ~77% of `encode` — swamped the
 NTT.)* The table is also a prerequisite for a SIMD butterfly, which gathers
 twiddles from a table rather than carrying a per-lane running product.
+
+## Encode phase breakdown (page-level)
+
+Per-phase timing from `encode_bench` (the `EncodeTiming` fields), page-level
+tree, best of 3 at `n = n' = 512` (AMD Ryzen 9 9950X):
+
+| phase | scalar | share |
+|---|---:|---:|
+| `proof_vecs` | ~1.7 ms | **~48 %** |
+| `row_fft` + `col_fft` (the NTTs) | ~1.1 ms | ~31 % |
+| `commit` (Merkle / BLAKE3) | ~0.8 ms | ~21 % |
+| **total** | **~3.6 ms** | |
+
+Lever ranking: (1) `proof_vecs`, (2) the NTT, (3) `commit`. `proof_vecs` — the
+Fiat–Shamir proof-vector step, two dense extension-field matrix-vector products
+(`u = W·ḡ ∈ EF^n`, `u' = Zᵀ·ḡ' ∈ EF^{n'}`) — is the largest single phase: degree-5
+`EF`×`F` arithmetic over the whole of `Z`, inherent to the ZODA proximity proof
+and independent of the NTT. The page-level row tree keeps `commit` to ~⅕ of
+`encode` (one BLAKE3 leaf per `cells_per_page` block, not per cell).

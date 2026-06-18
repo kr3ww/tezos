@@ -84,3 +84,22 @@ Each lands in its own commit so the delta-from-upstream stays auditable:
 5. **Tezos FFI helper surface** (`zoda/src/lib.rs`) — added the public
    `verify_row_line` / `verify_col_line` Merkle-inclusion helpers used by the
    OCaml binding, keeping the leaf-hash/tag convention inside the crate.
+6. **Page-level row tree** (`zoda/src/lib.rs`, design §2) — the row tree is
+   nested: an inner Merkle tree over each row's `m' / cells_per_page` **pages**
+   (one leaf per aligned `cells_per_page`-cell block, `TAG_PAGE`), the outer row
+   tree committing the `m` inner roots (`row_root`). Adds `open_page` /
+   `verify_page` (sub-row rollup pages = one inner-tree leaf); `encode`,
+   `verify`, and `verify_row_line` take `cells_per_page` and use the nested
+   scheme — and because the leaf granularity determines `row_root`,
+   `cells_per_page` is **fixed at commit time** (`encode` gains it; the page size
+   is a protocol constant). `verify_row_line` / `verify_col_line` reject an empty
+   line / zero page size (which would otherwise panic in `from_leaves` /
+   `chunks(0)`) — they take untrusted bytes (gossip lines). The column tree stays
+   flat (cell-level column trees are a separate, repair-only milestone).
+   (Leaves are pages, not single cells: the protocol opens whole pages and never
+   sub-page, so per-cell leaves would only inflate `commit` — the dominant encode
+   cost; see `PERFORMANCE.md`.) Tests (in `mod tests`) ship with this change:
+   proximity completeness **and soundness** (a random non-codeword `Z` with
+   honest Merkle openings is rejected by the fold checks), page openings
+   (verbatim data, tamper- and wrong-row-rejection across page sizes), and a
+   **fuzz** test feeding malformed inputs to the verifiers (no panic).
