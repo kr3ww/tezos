@@ -794,6 +794,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     pipeline:[`merge_request | `scheduled] ->
     description:string ->
+    ?image:Tezos_ci.Image.t ->
     ?provider:Tezos_ci.Runner.Provider.t ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
@@ -1094,8 +1095,8 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
 
   type tezt_timeout = No_timeout | Minutes of int
 
-  let tezt_job ~__POS__:source_location ~pipeline ~description ?provider ?arch
-      ?(cpu = Tezos_ci.Runner.CPU.Tezt) ?storage ?tag ?only_if_changed
+  let tezt_job ~__POS__:source_location ~pipeline ~description ?image ?provider
+      ?arch ?(cpu = Tezos_ci.Runner.CPU.Tezt) ?storage ?tag ?only_if_changed
       ?(needs = []) ?needs_legacy ?disable_datadog ?allow_failure ?tezt_exe
       ?(global_timeout = Minutes 30) ?(test_timeout = Minutes 9)
       ?(parallel_jobs = 1) ?(parallel_tests = 1) ?retry_jobs ?(retry_tests = 0)
@@ -1287,7 +1288,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       ~cpu
       ?storage
       ?tag
-      ~image:Tezos_ci.Images.CI.e2etest
+      ?image
       ?only_if_changed
       ~needs
       ?needs_legacy
@@ -1444,8 +1445,18 @@ module Shared = Make (struct
   let paths = []
 end)
 
-(* Initialize [job_select_tezts]. *)
-let () =
+(* Initialize [job_select_tezts].
+
+   This indirection exists because the [select_tezts] job runs in a CI image
+   whose builder job lives in [tezos_ci_jobs], which Cacio cannot depend on
+   (it would be a circular dependency). So the image and its builder are
+   injected from [ci/bin/main.ml], which can see both.
+
+   This is expected to be temporary: once the CI image becomes "external"
+   (i.e. usable without an in-pipeline builder job, so [needs_legacy] is no
+   longer required), this injection becomes unnecessary and [init_select_tezts]
+   can be removed in favour of referencing the image directly. *)
+let init_select_tezts ~ci_image ?needs_legacy () =
   (* This job needs the following executables from its [~image]:
      - Git (to run git diff)
      - ocamlyacc, ocamllex and ocamlc (to build manifest/manifest) *)
@@ -1455,7 +1466,8 @@ let () =
          "select_tezts"
          ~__POS__
          ~description:"Run Manifezt to select the set of Tezt tests to run."
-         ~image:Tezos_ci.Images.CI.prebuild
+         ~image:ci_image
+         ?needs_legacy
          ~stage:Build
          ~artifacts:
            (Gitlab_ci.Util.artifacts

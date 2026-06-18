@@ -63,7 +63,7 @@ let job_docker_build =
   let arch_string = Runner.Arch.show_uniform arch in
   CI.job
     ("docker:" ^ arch_string)
-    ~image_dependencies:[Images.CI.runtime]
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder ~arch)]
     ~__POS__
     ~stage:Build
     ~image:Images.Base_images.alpine_docker_ci
@@ -101,7 +101,8 @@ let job_build_evm_node_static =
       (match (purpose, arch) with
       | Release, _ | Test, Arm64 -> Some Ramfs
       | Test, Amd64 -> None)
-    ~image:Images.CI.build
+    ~image:Tezos_ci_jobs.Ci_images.build
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder ~arch)]
     ~only_if_changed:Files.(node @ sdks)
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -141,7 +142,8 @@ let job_lint_wasm_runtime =
     ~__POS__
     ~stage:Test
     ~description:"Run the linter on lib_wasm_runtime."
-    ~image:Images.CI.build
+    ~image:Tezos_ci_jobs.Ci_images.build
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~only_if_changed:Files.lib_wasm_runtime_rust
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -159,7 +161,8 @@ let job_lint_solidity_artifacts =
     ~__POS__
     ~stage:Test
     ~description:"Check committed bytecode are up to date."
-    ~image:Images.CI.e2etest
+    ~image:Tezos_ci_jobs.Ci_images.e2etest
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~only_if_changed:
       [
         "etherlink/kernel_latest/revm/contracts/predeployed/*.sol";
@@ -181,7 +184,8 @@ let job_unit_tests =
     ~__POS__
     ~stage:Test
     ~description:"Etherlink unit tests."
-    ~image:Images.CI.build
+    ~image:Tezos_ci_jobs.Ci_images.build
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~only_if_changed:Files.(node @ sdks)
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -260,7 +264,8 @@ let job_mir_unit =
     "mir_unit"
     ~__POS__
     ~description:"Run unit tests for MIR."
-    ~image:Images.CI.test
+    ~image:Tezos_ci_jobs.Ci_images.test
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~stage:Test
     ~only_if_changed:Files.mir
     ~cargo_cache:true
@@ -271,7 +276,8 @@ let job_mir_tzt =
     "mir_tzt"
     ~__POS__
     ~description:"Run MIR's tzt_runner on the tzt reference test suite."
-    ~image:Images.CI.test
+    ~image:Tezos_ci_jobs.Ci_images.test
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~stage:Test
     ~only_if_changed:Files.(mir @ tzt)
     ~cargo_cache:true
@@ -287,7 +293,8 @@ let job_build_tezt =
     ~__POS__
     ~stage:Build
     ~description:"Build the Etherlink Tezt executable."
-    ~image:Images.CI.build
+    ~image:Tezos_ci_jobs.Ci_images.build
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"etherlink_tezt_exe"
@@ -311,6 +318,8 @@ let job_build_tezt =
    This is something that can be done later, once we feel ready. *)
 let tezt_job ?(retry_tests = 1) =
   CI.tezt_job
+    ~image:Tezos_ci_jobs.Ci_images.e2etest
+    ~needs_legacy:[(Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~tezt_exe:"etherlink/tezt/tests/main.exe"
     ~only_if_changed:(Changeset.encode Tezos_ci_jobs.Changesets.changeset_octez)
     ~needs:

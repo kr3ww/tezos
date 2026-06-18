@@ -5,8 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Tezos_ci
-
 module CI = Cacio.Make (struct
   let name = "release_page"
 
@@ -19,7 +17,8 @@ let job_build =
     ~__POS__
     ~stage:Build
     ~description:"Build the Release-page executable."
-    ~image:Images.CI.release_page
+    ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_exe"
@@ -37,7 +36,8 @@ let job_build_tezt =
     ~__POS__
     ~stage:Build
     ~description:"Build the Release-page Tezt executable."
-    ~image:Images.CI.release_page
+    ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_tezt_exe"
@@ -52,8 +52,10 @@ let job_test =
     ""
     ~__POS__
     ~description:"Test the release page tools."
+    ~image:Tezos_ci_jobs.Ci_images.e2etest
     ~pipeline:`merge_request
     ~needs:[(Artifacts, job_build); (Artifacts, job_build_tezt)]
+    ~needs_legacy:[(Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~select_tezts:false
     ~tezt_exe:"ci/bin_release_page/tezt/main.exe"
 

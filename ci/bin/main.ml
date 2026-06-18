@@ -87,6 +87,14 @@ let variables : variables =
 
 (** {3 Components} *)
 
+(* Initialize the [select_tezts] job used by Cacio tezt jobs. Must run before
+   any [tezt_job] with [~select_tezts:true] is registered below. *)
+let () =
+  Cacio.init_select_tezts
+    ~ci_image:Tezos_ci_jobs.Ci_images.prebuild
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
+    ()
+
 (* This must be done before registering shared pipelines. *)
 
 let () = Release_page_ci.register ()
