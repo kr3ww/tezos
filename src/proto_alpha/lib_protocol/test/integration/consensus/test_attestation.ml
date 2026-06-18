@@ -776,13 +776,7 @@ let test_dal_attestation_threshold () =
     Context.get_constants (B genesis)
   in
   let slot_index = Dal.Slot_index.zero in
-  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
-     building a dummy one needs the deferred ZODA test helpers (no zero
-     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
-  let publication_commitment =
-    Stdlib.failwith
-      "Not_yet_implemented: ZODA publication-commitment test helper"
-  in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
     Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
@@ -870,13 +864,7 @@ let test_dal_attestations_skip_list_insertion_scenario () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
-     building a dummy one needs the deferred ZODA test helpers (no zero
-     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
-  let publication_commitment =
-    Stdlib.failwith
-      "Not_yet_implemented: ZODA publication-commitment test helper"
-  in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
     Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
@@ -1128,13 +1116,7 @@ let test_dal_rewards () =
 
   (* Publish a slot *)
   let slot_index = Dal.Slot_index.zero in
-  (* ZODA migration (M2): a publish operation carries a ZODA publication bundle;
-     building a dummy one needs the deferred ZODA test helpers (no zero
-     col_root/proof_digest in the environment). Stubbed as Not_yet_implemented. *)
-  let publication_commitment =
-    Stdlib.failwith
-      "Not_yet_implemented: ZODA publication-commitment test helper"
-  in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
   let slot_header =
     Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
   in
@@ -1255,6 +1237,29 @@ let test_dal_rewards () =
 
   return_unit
 
+(* A post-quantum (ZODA) [Dal_publish_commitment] operation is applied in a
+   block: the publisher submits the publication-commitment bundle (row-root,
+   column-root, proof-vector digest) and it passes the structural publish-time
+   check (design §1). A strict {!Incremental.add_operation} (no
+   [~expect_apply_failure]/[~allow_manager_failure]) fails the test if the
+   manager operation fails after fees are taken, so a successful add asserts the
+   operation was {e applied}. [Dal.make_zodal] succeeds because the test
+   constants use [redundancy_factor = 2], which the ZODA backend requires. *)
+let test_dal_publish_commitment_applied () =
+  let open Lwt_result_syntax in
+  let* genesis, contracts = Context.init_n 5 ~consensus_threshold_size:0 () in
+  let contract = Stdlib.List.hd contracts in
+  let* inc = Incremental.begin_construction genesis in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
+  let slot_header =
+    Dal.Operations.Publish_commitment.
+      {slot_index = Dal.Slot_index.zero; publication_commitment}
+  in
+  let* op = Op.dal_publish_commitment (I inc) contract slot_header in
+  let* inc = Incremental.add_operation inc op in
+  let* (_ : Block.t) = Incremental.finalize_block inc in
+  return_unit
+
 let tests =
   [
     (* Positive tests *)
@@ -1313,6 +1318,10 @@ let tests =
       "attester without assigned shards"
       `Quick
       test_attester_with_no_assigned_shards;
+    Tztest.tztest
+      "DAL publish commitment is applied"
+      `Quick
+      test_dal_publish_commitment_applied;
     Tztest.tztest
       "DAL attestation_threshold"
       `Quick

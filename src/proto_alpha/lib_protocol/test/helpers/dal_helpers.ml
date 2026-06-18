@@ -60,6 +60,37 @@ let mk_cryptobox dal_params =
   | Ok dal -> return dal
   | Error (`Fail s) -> fail [Test_failure s]
 
+module Zodal = Tezos_crypto_zodal.Cryptobox
+
+(* ZODA-valid default test parameters: the backend encodes at rate 1/2 only
+   ([redundancy_factor = 2]), and a small slot keeps test encoding fast. The
+   publish-time validity check is purely structural (three well-sized digests)
+   and parameter-independent, so a bundle minted with these parameters is
+   accepted by any rate-1/2 chain regardless of its page/slot sizes. *)
+let zodal_default_parameters =
+  Zodal.{redundancy_factor = 2; page_size = 15; slot_size = 1024}
+
+(* Mint a real ZODA publication-commitment bundle (row-root, column-root,
+   proof-vector digest) by ZODA-encoding [slot] (a zero slot of the parameters'
+   slot size by default). This is the value carried by a [Publish_commitment]
+   operation. *)
+let mk_zodal_publication_commitment ?(parameters = zodal_default_parameters)
+    ?slot () : Alpha_context.Dal.Slot.Publication_commitment.t =
+  let slot =
+    match slot with
+    | Some slot -> slot
+    | None -> Bytes.make parameters.Zodal.slot_size '\000'
+  in
+  match Zodal.make parameters with
+  | Error (`Fail s) ->
+      Stdlib.failwith ("mk_zodal_publication_commitment: make: " ^ s)
+  | Ok t -> (
+      match Zodal.encode t slot with
+      | Ok (_encoding, publication_commitment, _proof_vectors) ->
+          publication_commitment
+      | Error (`Fail s | `Slot_wrong_size s) ->
+          Stdlib.failwith ("mk_zodal_publication_commitment: encode: " ^ s))
+
 let derive_dal_parameters (reference : Cryptobox.parameters) ~redundancy_factor
     ~constants_divider =
   {
