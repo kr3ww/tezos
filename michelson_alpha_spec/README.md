@@ -98,14 +98,15 @@ order for a first pass; use them as a reference afterwards.
 
 | # | Document | Contents |
 |---|----------|----------|
-| 1 | [01-overview.md](./01-overview.md) | Execution model, scripts, the typed pipeline, conventions used throughout |
-| 2 | [02-data-model.md](./02-data-model.md) | Typed values; the Micheline **binary** encoding; the `PACK`/`UNPACK` byte format |
+| 1 | [01-overview.md](./01-overview.md) | Execution model, scripts, the elaboration/execution pipeline, conventions used throughout |
+| 2 | [02-micheline.md](./02-micheline.md) | The Micheline data model and its **binary** encoding |
+| 2b | [02b-value-representation.md](./02b-value-representation.md) | How each Michelson type's values are written as Micheline trees (the form `PACK` and storage serialize) |
 | 3 | [03-type-system.md](./03-type-system.md) | Types and their properties (comparable, passable, storable, pushable, packable, big-map value, duplicable); typing of values; type-size limits |
 | 4a | [04a-instructions-stack-control.md](./04a-instructions-stack-control.md) | Stack, control-flow and data-construction instructions |
 | 4b | [04b-instructions-arithmetic-logic.md](./04b-instructions-arithmetic-logic.md) | Comparison, boolean, bitwise, arithmetic and string/bytes instructions |
 | 4c | [04c-instructions-collections-crypto.md](./04c-instructions-collections-crypto.md) | Collection, crypto/hashing and `PACK`/`UNPACK` instructions |
 | 4d | [04d-instructions-blockchain-tickets.md](./04d-instructions-blockchain-tickets.md) | Blockchain/context, contract, ticket, SAPLING, event and address-registry instructions |
-| 5 | [05-gas-model.md](./05-gas-model.md) | The gas accounting model, cost-function structure, input-size metrics, and the full numeric cost tables |
+| 5 | [05-gas-model.md](./05-gas-model.md) | The gas accounting model, the contract cache, cost-function structure, input-size metrics, and the full numeric cost tables |
 | 6 | [06-errors.md](./06-errors.md) | Every error, its triggering condition, and its JSON presentation |
 | 7 | [07-limits.md](./07-limits.md) | Exhaustive list of what is limited and each limit's value |
 | 8 | [08-protocol-features.md](./08-protocol-features.md) | Big maps / lazy storage, tickets, global constants, on-chain views, SAPLING, events, internal operations |
@@ -183,11 +184,12 @@ Deprecated/removed surface: `CREATE_ACCOUNT`, `STEPS_TO_QUOTA`,
 `Unit`, `True`, `False`, `Pair`, `Left`, `Right`, `Some`, `None`, `Elt`,
 `Lambda_rec`, `Ticket`.
 
-- [x] Value typing and binary encoding (→ §2, §3)
+- [x] Value typing, Micheline representation and binary encoding (→ §2, §2b, §3)
 
 ### Gas model
 
 - [x] Accounting model, gas units (milligas), block/operation limits (→ §5)
+- [x] Contract cache (deserialization/elaboration gas skipped on a cache hit) (→ §5)
 - [x] Cost-function structure and input-size metrics (→ §5)
 - [x] Per-instruction interpreter cost table (full numbers) (→ §5)
 - [x] Type / unparsing / parsing / comparison / serialization cost tables (→ §5)

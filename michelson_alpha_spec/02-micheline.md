@@ -1,4 +1,4 @@
-# Data Model and Micheline Binary Encoding
+# Micheline — Data Model and Binary Encoding
 
 *Pinned to Tezos protocol `alpha` at commit `fce8dfcf14b7815dad19f87adc036f20dd2966ca`
 (protocol hash `ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK`, environment
@@ -12,14 +12,24 @@ Source pointers of the form `path:line` (relative to
 non-normative**: they let a reader cross-check a claim against the pinned
 reference commit, but the text never depends on them.
 
+**Micheline is not Michelson.** Micheline is a generic data-description
+language — comparable to JSON, XML or S-expressions — for writing trees of
+integers, strings, byte sequences and primitive applications. It carries no
+types and assigns no meaning to those primitives. Michelson is the interpreted,
+statically typed, stack-based programming language *written in* Micheline: a
+Michelson script, type or value is a Micheline tree that, once
+[elaborated](./01-overview.md) against the Michelson type system
+([§3](./03-type-system.md)), is known to be well-typed. This document specifies
+only the Micheline layer — the tree shapes and their bytes. How each Michelson
+*type* writes its values as Micheline trees is specified separately in
+[§2b value representation](./02b-value-representation.md).
+
 ---
 
 ## A. The Micheline AST
 
-Every Michelson **type**, **value** and **code** fragment is a single Micheline
-expression. Micheline is a small generic tree language; Michelson is the
-instantiation of Micheline where the primitive set is the Michelson primitive
-set (Section B).
+Every Michelson **type**, **value** and **code** fragment is written as a single
+Micheline expression drawn from the Michelson primitive set (Section B).
 
 A Micheline node is one of exactly **five** kinds. Each kind carries the
 observable payload below, and the binary format (Section C) assigns each its own
@@ -36,10 +46,15 @@ tag (`/home/cue/git/tezos/src/lib_micheline/micheline.ml`):
 `Int`, `String` and `Bytes` are leaf (atomic) kinds; `Prim` and `Seq` are the
 structural ones.
 
-A node may carry a *location*, which is purely a parsing/error-reporting
-artifact: the canonical (on-chain) form strips all locations
-(`micheline_encoding.ml:244`), so locations are **not** observable in serialized
-data and are ignored throughout this document.
+A node may carry a *location*. A location is a value that identifies a node's
+position within its Micheline tree, used to point at the offending node in error
+messages. Locations are **not** part of the on-chain data: the canonical form
+written to the chain carries no locations (`micheline_encoding.ml:244`), and a
+canonical location — a node's position in the tree — is enough to locate any
+node without them. The only place a location surfaces observably is inside error
+messages ([§6](./06-errors.md)); a contract can never read a location, and two
+trees that differ only in their locations are indistinguishable on chain. This
+document otherwise ignores locations.
 
 The primitive name of a `Prim` is drawn from a **fixed enumerated set** of names
 (Section B), not a free string. When a name is supplied as a textual string, it
@@ -55,17 +70,23 @@ remaining letters lowercase) yields `Invalid_case`
 
 ### Namespaces
 
-Every primitive belongs to a **namespace**, identified by a one-letter code
-(`michelson_v1_primitives.ml:204-243`, `:861-866`). The namespace classifies the
-primitive but is not itself written to the wire:
+Every primitive belongs to one of five **namespaces**. The namespace is purely a
+classification used in this document to group related primitives; it is **not
+observable** — it is not written to the wire, and the one-letter code the
+reference implementation attaches to it
+(`michelson_v1_primitives.ml:204-243`, `:861-866`) never appears in any
+serialized form. What *is* observable is that each namespace corresponds to the
+contexts where its primitives are legal (a type primitive may stand only where a
+type is expected, an instruction only in code, and so on), and that constraint
+is enforced during elaboration ([§3](./03-type-system.md)).
 
-| Code | Namespace               | Examples                       |
-|------|-------------------------|--------------------------------|
-| `K`  | Keyword                 | `parameter`, `storage`, `code`, `view` |
-| `D`  | Constant (data)         | `Pair`, `Left`, `True`, `Elt`, `Ticket` |
-| `I`  | Instruction             | `ADD`, `PUSH`, `PACK`          |
-| `T`  | Type                    | `int`, `pair`, `list`          |
-| `H`  | Constant hash           | `constant`                     |
+| Namespace | Examples |
+|-----------|----------|
+| Keyword (toplevel) | `parameter`, `storage`, `code`, `view` |
+| Data constructor   | `Pair`, `Left`, `True`, `Elt`, `Ticket` |
+| Instruction        | `ADD`, `PUSH`, `PACK` |
+| Type               | `int`, `pair`, `list` |
+| Constant hash      | `constant` |
 
 Each primitive has a single, fixed textual name
 (`michelson_v1_primitives.ml:257-418`); the complete name set is the union of
@@ -74,27 +95,15 @@ the Name columns in the tag table below.
 ### How the tag is assigned
 
 In the binary format, the primitive name in a `Prim` is replaced by a **numeric
-tag**: the primitive's 0-based position in a single fixed ordering of all
-primitive names (`michelson_v1_primitives.ml:620-820`). The first name in that
-ordering has tag 0, the next tag 1, and so on.
+tag**: the primitive's 0-based position in a fixed ordering of all primitive
+names (`michelson_v1_primitives.ml:620-820`). The first name in that ordering has
+tag 0, the next tag 1, and so on.
 
-The tag occupies **a single unsigned byte** whenever the number of primitives is
-at most 255 (`/home/cue/git/tezos/data-encoding/src/binary_size.ml:108`,
-`:73-75`). The current ordering has **161** entries (tags 0–160), so the
-primitive tag is exactly **one byte**.
-
-> **Critical:** the tag ordering is fixed and append-only. New primitives are
-> always added at the end (`michelson_v1_primitives.ml:626`, `:818`), so existing
-> tags never change.
-
-> **Forward-looking note (confirmed):** the tag occupies one byte for up to 255
-> primitives, two bytes (a big-endian `Uint16`) for 256–65535, and four bytes
-> otherwise (`binary_size.ml:108`, `:75`). Were the list ever to reach 256
-> entries the width would grow to two bytes, changing the encoding of *all*
-> `Prim` nodes. At this pin the list has 161 entries, firmly in the one-byte
-> regime. **Sequences are unaffected by this:** a `Seq` is always length-prefixed
-> by a 4-byte byte-length (see "Seq (sequence)" below), independent of element
-> count.
+At this pinned version there are exactly **161** primitives (tags 0–160). The
+tag is written as **a single unsigned byte**: the binary encoding uses a
+one-byte tag whenever there are at most 255 primitives
+(`/home/cue/git/tezos/data-encoding/src/binary_size.ml:108`, `:73-75`), which is
+the case here. The full ordering is the tag table below.
 
 ### Complete tag table (decimal tag → name)
 
@@ -318,156 +327,13 @@ big-endian length followed by the bytes) but with **no** node tag of its own
 
 ---
 
-## D. PACK / UNPACK byte format
-
-### PACK
-
-`PACK` produces a byte sequence from a typed value
-(`script_interpreter.ml:1199-1205`, `script_ir_translator.ml:5602-5613`). The
-result is:
-
-```
-0x05  ‖  <Micheline binary encoding of the unparsed value>
-```
-
-i.e. the single **magic byte `0x05`** followed by the Micheline binary encoding
-(Section C) of the value first **unparsed** to a Micheline node in
-**`Optimized_legacy`** mode (`script_ir_translator.ml:157-163`).
-
-The unparsing mode is `Optimized_legacy`, **not** plain `Optimized`. The two
-differ only for **comb pairs**: `Optimized` collapses ≥4-element combs to a `Seq`
-and 3-element combs to nested `Pair`s, whereas `Optimized_legacy` always emits
-fully right-nested binary `Pair`s (`script_ir_unparser.ml:340-370`). For all
-other types the two modes coincide (Section E).
-
-> Implication for reimplementers: to reproduce PACK bytes exactly, unparse combs
-> as **right-nested `Pair`** (legacy), not as the shortest `Optimized` form.
-
-### UNPACK
-
-`UNPACK ty` takes a byte sequence and a target type `ty` and pushes a value of
-type `option ty` (`script_interpreter.ml:1206-1212`,
-`script_interpreter_defs.ml:771-802`). Observably, it proceeds in this order:
-
-1. **Consumes deserialization gas** as a function of the input byte length. This
-   is charged *before* the prefix check (`script_interpreter_defs.ml:773-777`).
-   See [`./05-gas-model.md`](./05-gas-model.md).
-2. Checks that the input is non-empty and that its **first byte is `0x05`**
-   (`script_interpreter_defs.ml:778-780`). If not, the result is the **None**
-   value, with no further gas charged (`:802`).
-3. Strips the first byte and decodes the remainder as a Micheline expression
-   (Section C) (`script_interpreter_defs.ml:782-783`). If decoding fails
-   (malformed Micheline), an additional failure cost is charged and the result is
-   **None** (`:784-786`).
-4. Parses and type-checks the decoded expression against `ty`, in a mode that
-   **disallows** forged tickets and forged lazy-storage identifiers and is **not**
-   in legacy mode (`script_interpreter_defs.ml:787-795`).
-   - On success, the result is **Some value** (`:797-798`).
-   - On **any** parse/type-check error, the error is discarded, the additional
-     failure cost is charged, and the result is **None** (`:799-801`).
-
-So `UNPACK` never propagates a typing error to the caller: every structural,
-typing or forge-related failure yields the **None** value. The **only** way
-`UNPACK` aborts the interpreter rather than producing a result is by running out
-of gas — in step 1, in the decode/parse failure costs, or during parsing itself
-(parsing consumes gas, and gas exhaustion is a hard error). Gas accounting is
-specified in [`./05-gas-model.md`](./05-gas-model.md).
-
----
-
-## E. Optimized Micheline representation of typed values
-
-When a typed value is serialized (e.g. for PACK, or for on-chain storage), it is
-first **unparsed** to a Micheline node. The canonical/on-chain form uses the
-**Optimized** (or, for PACK, **Optimized_legacy**) mode; a third mode,
-**Readable**, is *not* used for on-chain data (`script_ir_unparser.ml:32`).
-
-The table below gives, per Michelson type, the shape of the unparsed Optimized
-Micheline node. Node shapes are written in the AST notation of Section A:
-`Int n` is an `Int` node holding integer `n`; `String s`/`Bytes b` are leaf
-nodes holding the given text/bytes; `Prim(name, [args], [])` is a `Prim`
-application; `Seq [e1; …; en]` is a sequence. Where a cell says a leaf carries a
-specific byte content, that content is the protocol's canonical binary form of
-the underlying value (e.g. a b58check-decoded key, or a curve point's compressed
-bytes); the **Readable** column shows the alternative shape (typically a
-b58check `String`) for completeness only.
-
-| Michelson type | Optimized Micheline node | Readable difference | Source |
-|----------------|---------------------------|---------------------|--------|
-| `unit` | `Prim(D_Unit, [], [])` | — | `:189` |
-| `int`, `nat` | `Int n` (the integer value) | — | `:191`, `:193` |
-| `mutez` | `Int n`, where `n` is the amount in mutez (a non-negative integer in `[0, 2⁶³−1]`) | — | `:251` |
-| `bool` | `Prim(D_True,[],[])` / `Prim(D_False,[],[])` | — | `:200-201` |
-| `string` | `String s` (the text bytes) | — | `:195-196` |
-| `bytes` | `Bytes b` (the raw bytes) | — | `:198` |
-| `timestamp` | `Int n`, where `n` is seconds since `1970-01-01T00:00:00Z` (may be negative) | `String` RFC3339 if representable | `:204-212` |
-| `address`, `contract` | `Bytes` = (canonical destination bytes) ‖ (entrypoint bytes) | `String` b58check + entrypoint suffix | `:214-237` |
-| `key` | `Bytes` = canonical public-key bytes | `String` b58check | `:253-264` |
-| `key_hash` | `Bytes` = canonical public-key-hash bytes | `String` b58check | `:266-277` |
-| `signature` | `Bytes` = canonical signature bytes | `String` b58check | `:239-249` |
-| `chain_id` | `Bytes` = the 4-byte chain identifier | `String` b58check | `:292-303` |
-| `bls12_381_g1` | `Bytes` = compressed G1 point bytes | — | `:305-309` |
-| `bls12_381_g2` | `Bytes` = compressed G2 point bytes | — | `:311-315` |
-| `bls12_381_fr` | `Bytes` = field-element bytes | — | `:317-321` |
-| `pair` | nested `Prim(D_Pair, [l; r], [])` (see combs below) | flattened `Prim(D_Pair, [x1;…;xn], [])` | `:335-372` |
-| `or` | `Prim(D_Left,[l],[])` / `Prim(D_Right,[r],[])` | — | `:374-382` |
-| `option` | `Prim(D_Some,[v],[])` / `Prim(D_None,[],[])` | — | `:384-390` |
-| `list` | `Seq [e1; …; en]` (in order) | — | `:552-563` |
-| `set` | `Seq [e1; …; en]` (ascending compare order) | — | `:575-586` |
-| `map` | `Seq [Prim(D_Elt,[k;v],[]); …]` (ascending key order) | — | `:587-598`, `:728-747` |
-| `big_map` (id only) | `Int id` (the big-map identifier) | — | `:599-601` |
-| `lambda` | `Seq [instr; …]` (the instruction sequence) | — | `:658-663`, `:749-…` |
-| `lambda` (recursive) | `Prim(D_Lambda_rec,[Seq …],[])` | — | `:664-672` |
-| `ticket` | `Prim(D_Pair,[addr; Prim(D_Pair,[contents; amount],[])],[])` (legacy comb) | — | `:564-574` |
-| `sapling_transaction(_deprecated)` | `Bytes` = canonical Sapling-transaction bytes | — | `:674-689` |
-| `sapling_state` | `Int id` (empty) or `Bytes`/`Pair` (with diff) | — | `:690-711` |
-| `chest_key` | `Bytes` = canonical chest-key bytes | — | `:712-718` |
-| `chest` | `Bytes` = canonical chest bytes | — | `:719-726` |
-| `operation` | `Bytes` = canonical internal-operation bytes (trace only) | — | `:279-290` |
-
-#### Combs (pairs)
-
-A right-nested chain of pairs (a *comb* of arity `n`) has three possible
-unparsed forms (`script_ir_unparser.ml:335-372`). The chosen form depends on the
-mode and arity:
-
-- **`Readable`**: always flat — `Prim(D_Pair, [x1; x2; …; xn], [])`
-  (`:361-363`, `:364-370` for n=2).
-- **`Optimized`**: shortest serialization —
-  - n=2 → `Prim(D_Pair,[x1;x2],[])`;
-  - n=3 → `Prim(D_Pair,[x1; Prim(D_Pair,[x2;x3],[])],[])`;
-  - n≥4 → `Seq [x1; x2; …; xn]` (`:353-360`).
-- **`Optimized_legacy`** (the mode used by **PACK**): always fully right-nested
-  binary pairs — `Prim(D_Pair,[x1; Prim(D_Pair,[x2; …],[])…],[])` for any n
-  (`:364-370`, the catch-all branch).
-
-#### Ticket detail
-
-Although there is a `D_Ticket` primitive (tag 157, name `Ticket`), a ticket is
-**unparsed as a comb pair**, not as a `D_Ticket` node: a ticket with fields
-*ticketer*, *contents* and *amount* is emitted as the right-nested comb
-`Prim(D_Pair, [ticketer; Prim(D_Pair, [contents; amount], [])], [])`
-(`script_ir_unparser.ml:564-574`). On the **parse** side, when forged tickets
-are allowed, the 4-argument form
-`Prim(D_Ticket, [ticketer; contents_type; contents; amount], _)` is also
-accepted, as is the `D_Pair` comb (`script_ir_translator.ml:2369-2389`). So
-`D_Ticket` is an input-accepted shape, not the optimized output shape.
-
-#### Map / set / big_map ordering
-
-`map` and `set` elements are emitted in **ascending Michelson comparison order**
-of their keys/elements (`script_ir_unparser.ml:584,588,612-614,644-646`).
-Comparison order is the Michelson `COMPARE` total order; reproducing it exactly
-is required for byte-identical output. A `big_map` with a known id and empty diff
-is emitted as just `Int id` (`:599-601`); with a diff it becomes either a `Seq`
-of `Prim(D_Elt, …)` nodes or `Prim(D_Pair, [Int id; Seq …], [])` (`:602-657`).
-
----
-
 ## Cross-references
 
-- Primitive *typing* and deprecation rules: see the type-system document.
-- Gas charged by PACK/UNPACK and by Micheline (de)serialization:
-  [`./05-gas-model.md`](./05-gas-model.md).
-- Overview and conventions: [`./01-overview.md`](./01-overview.md),
-  [`README.md`](./README.md).
+- How each Michelson type's **values** are written as Micheline trees (the
+  unparsed forms that this binary format then serializes):
+  [§2b value representation](./02b-value-representation.md).
+- The `PACK` / `UNPACK` instructions, which build on the `0x05`-prefixed form of
+  this encoding: [§4c](./04c-instructions-collections-crypto.md).
+- Primitive *typing* and deprecation rules: [§3 type system](./03-type-system.md).
+- Gas charged by Micheline (de)serialization: [§5 gas model](./05-gas-model.md).
+- Overview and conventions: [§1](./01-overview.md), [`README.md`](./README.md).
