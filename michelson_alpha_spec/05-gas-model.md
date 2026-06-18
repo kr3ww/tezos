@@ -21,86 +21,70 @@ Related documents:
 
 ### A.1 Milligas, the unit of account
 
-Gas is internally accounted in **milligas**: `1 gas = 1000 milligas`. The
-scaling factor is defined verbatim (`gas_limit_repr.ml:34-37`):
+Gas is accounted in **milligas**, where `1 gas = 1000 milligas`. Every cost in
+this document, and the running gas counter, are **non-negative integers
+expressed in milligas**. A cost of `35` means 35 milligas = 0.035 gas.
 
-```ocaml
-(* 1 gas unit *)
-let scaling_factor = 1000
-let mul_scaling_factor = S.mul_safe_of_int_exn scaling_factor
-```
+The reason for the finer unit is that some per-instruction costs are small
+fractions of a gas; working in milligas lets all costs be exact integers. A gas
+*limit*, by contrast, is always a whole number of gas (§A.4), i.e. a multiple of
+1000 milligas.
 
-A *cost* (`Gas_limit_repr.cost`, `gas_limit_repr.ml:133`) and the running gas
-counter (`Arith.fp`, the "fixed-point" type) are both represented as **saturated
-integers already expressed in milligas**. `decimals = 3` (`gas_limit_repr.ml:26`)
-reflects the three decimal digits of a gas value when displayed.
+### A.2 Cost arithmetic: exact integers, with specific rounding
 
-The remaining gas of an operation is held either as `Unaccounted` (gas counting
-disabled) or `Limited {remaining : Arith.fp}` (`gas_limit_repr.ml:131`).
+A reimplementation must compute every cost using **integer arithmetic** and
+reproduce exactly the rounding that the cost formulas in §C perform. The
+operations that appear in those formulas are ordinary integer operations —
+addition, multiplication, and the three rounding operations below — and all are
+**observable**, because they change the exact milligas charged:
 
-### A.2 Saturated arithmetic
+- **Floor integer division.** Several formulas divide by a power of two (written
+  as a right shift: `x lsr 1` = ⌊x / 2⌋, `x lsr 7` = ⌊x / 128⌋, etc.) or by 8.
+  Division always rounds **down** (all operands are non-negative).
+- **`log2 x`.** Defined as `1 + numbits(x)`, where `numbits(x)` is the number of
+  bits needed to write `x` in binary: `numbits(0) = 0`, and for `x ≥ 1`,
+  `numbits(x) = ⌊log₂ x⌋ + 1`. Consequently **`log2(0) = 1`** and, for `x ≥ 1`,
+  `log2(x) = ⌊log₂ x⌋ + 2`. This is an exact definition, not an approximation of
+  the real logarithm; reproduce it verbatim.
+- **`sqrt x`.** The integer square root ⌊√x⌋ (the largest integer `s` with
+  `s² ≤ x`).
 
-All cost/gas arithmetic uses `Saturation_repr` (`saturation_repr.ml`). The key
-properties a reimplementation must reproduce:
+> **Saturation is not observable — a reimplementation may ignore it.** The
+> reference implementation represents costs as *saturated* integers that clamp at
+> `2⁶² − 1 = 4 611 686 018 427 387 903` milligas instead of overflowing. This
+> clamp can never be reached within a real execution: the gas counter of an
+> operation starts at most at its gas limit, whose mainnet default is
+> `1 040 000` gas = `1 040 000 000` milligas (§A.4) — roughly 4.4 billion times
+> smaller than the clamp. Any computation large enough to approach `2⁶² − 1`
+> milligas would already have exhausted the gas limit and failed with an
+> out-of-gas error (§A.3). A reimplementation may therefore use ordinary
+> unbounded integers for all gas arithmetic and obtain identical observable
+> results: the clamp only ever changes intermediate values that are already far
+> past every limit, where the sole observable outcome — failure with
+> out-of-gas — is unchanged. (The one place that *looks* like saturation but is
+> a genuine, observable definition is `log2(0) = 1` above.)
 
-- **Representation**: a saturated integer is an OCaml 63-bit `int` (`type _ t = int`,
-  `saturation_repr.ml:28`). The compilation is statically forced to a 64-bit
-  architecture (`small_enough`, `saturation_repr.ml:103-107`).
-- **Maximum / saturation value**: `saturated = max_int` (`saturation_repr.ml:58`).
-  On a 63-bit OCaml int this is **2^62 − 1 = 4611686018427387903**. Values are
-  clamped at this bound; there is no overflow and no wraparound.
-- **Non-negativity**: all inhabitants are `≥ 0`. `of_int_opt` only accepts
-  `0 ≤ t < saturated` (`saturation_repr.ml:62`); `sub` floors at zero
-  (`sub x y = max (x - y) 0`, `saturation_repr.ml:152`).
-- **`add`** (`saturation_repr.ml:146-148`): `z = x + y`; if `z ≥ 0` return `z`,
-  else return `saturated` (overflow detection by sign).
-- **`mul`** (`saturation_repr.ml:129-136`): `0` if `x = 0`; if both operands are
-  "small enough" (`x land 0x7fffffff80000000 = 0`, i.e. `< 2^31`) compute `x*y`;
-  else if `y > saturated / x` return `saturated`; else `x*y`.
-- **`scale_fast`** (`saturation_repr.ml:140-144`): like `mul` but assumes the
-  left operand is a checked multiplier; `0` if `x=0`, else if `y` small `x*y`,
-  else saturate if `y > saturated / x`.
-- **`shift_left`** (`saturation_repr.ml:126-127`): saturates if the result would
-  exceed `saturated`; **`shift_right`** is a plain logical `lsr`
-  (`saturation_repr.ml:124`).
-- **`log2`** (`saturation_repr.ml:182-183`, used by many cost formulas):
-  `log2 x = safe_int (1 + numbits x)`, where `numbits` is the position of the
-  highest set bit (`saturation_repr.ml:75-97`). Note `log2 0 = 1`.
-- **`sqrt`** (`saturation_repr.ml:164-167`): integer square root via `Z.sqrt`.
+### A.3 Consuming gas and running out
 
-The `S.Syntax` operators used pervasively in the cost files
-(`saturation_repr.ml:181-200`): `+` = `add`, `-` = `sub`, `*` = `mul`,
-`lsr` = `shift_right`, `lsl` = `shift_left`, `<`/`=` comparisons. **Every `+`,
-`*`, `lsr` in a cost formula below is the saturated version.**
+Execution carries a **remaining-gas counter**, initialised to the operation's
+gas limit (in milligas; §A.4) and **decremented** by each cost as it is charged.
+Gas is charged step by step: per type-checking step, per parsing/deserialization
+step, and per instruction executed.
 
-### A.3 Consuming gas
+Whenever a cost would bring the remaining counter **below zero**, that step is
+not performed: execution stops immediately and the call fails with the
+out-of-gas error `Operation_quota_exceeded` (id `gas_exhausted.operation`; see
+[errors](./06-errors.md)). The amount by which the limit would have been
+exceeded is not observable — only the failure is.
 
-Two consumption paths exist; both subtract a milligas cost from the milligas
-counter and fail when it would go negative.
+Gas already consumed earlier in the same block also counts against a separate
+block-wide limit; exceeding that limit fails with `Block_quota_exceeded` (§A.4).
 
-- Context-level (`raw_context.ml:642-646`): `Gas_limit_repr.raw_consume` does
-  `Arith.sub_opt gas_counter (cost_to_milligas cost)`; `None` ⇒ raise
-  `Operation_quota_exceeded`. `cost_to_milligas cost = cost`
-  (`gas_limit_repr.ml:187`) — costs are *already* milligas.
-- Interpreter fast path (`local_gas_counter.ml:87-98`): the counter is an
-  unboxed `int` of milligas; `consume_opt` does `gas_counter - (cost :> int)`;
-  if `< 0` ⇒ `None` ⇒ `Gas.Operation_quota_exceeded`.
-
-Costs are non-negative (saturated integers) and are deducted as execution
-proceeds, instruction by instruction (and per type-checking/parsing step).
-
-**Milligas → gas rounding.** Where a milligas amount is displayed or compared as
-*gas*, it is rounded **up** to the next whole gas
-(`Arith.ceil`, `gas_limit_repr.ml:97-99`):
-
-```ocaml
-let ceil x =
-  let r = S.erem x mul_scaling_factor in
-  if r = zero then x else add x (sub mul_scaling_factor r)
-let floor x = sub x (S.erem x mul_scaling_factor)
-```
-
-`pp_cost_as_gas` (`gas_limit_repr.ml:162-163`) prints `to_int (ceil z) / 1000`.
+**Milligas → gas rounding for limits/display.** A gas *limit* is a whole number
+of gas. When a milligas amount must be expressed as whole gas — for instance to
+compare consumed gas against a gas limit, or to display it — it is rounded **up**
+to the next whole gas: `⌈m / 1000⌉`. (The complementary truncation down to whole
+gas, `⌊m / 1000⌋ × 1000` milligas, is used in the few places a value is floored.)
 
 ### A.4 Operation and block gas limits
 
@@ -113,8 +97,8 @@ are the *operation* limit):
 | `hard_gas_limit_per_operation` | `1_040_000` gas | `default_parameters.ml:322` |
 | `hard_gas_limit_per_block`     | `1_040_000` gas | `default_parameters.ml:323` |
 
-(Both are `Gas.Arith.integral_of_int_exn 1_040_000`, i.e. integral gas, which
-equals `1_040_000 × 1000` milligas internally.)
+(Both are whole-gas limits; in milligas the per-operation limit is
+`1 040 000 × 1000 = 1 040 000 000`.)
 
 Errors (see [errors](./06-errors.md) and [limits](./07-limits.md)):
 
@@ -124,117 +108,114 @@ Errors (see [errors](./06-errors.md) and [limits](./07-limits.md)):
 | `Operation_quota_exceeded` (`Temporary`, id `gas_exhausted.operation`) | execution consumed more than the operation's remaining gas | `raw_context.ml:455`, `:474-483`; raised from `local_gas_counter.ml:96` |
 | `Block_quota_exceeded` (`Temporary`, id `gas_exhausted.block`) | sum over the block exceeds `hard_gas_limit_per_block` | `raw_context.ml:453`, `:484-493`, `:626` |
 
-`check_gas_limit` (`gas_limit_repr.ml:235-239`):
-```ocaml
-error_unless
-  Arith.(gas_limit <= hard_gas_limit_per_operation && gas_limit >= zero)
-  Gas_limit_too_high
-```
+A declared operation gas limit is accepted only when it is **between `0` and
+`hard_gas_limit_per_operation` inclusive**; otherwise the operation is rejected
+with `Gas_limit_too_high` (`gas_limit_repr.ml:235-239`).
 
-### A.5 The cost abstraction
+### A.5 Named cost weights and derived cost shapes
 
-From `gas_limit_repr.ml`. The weights are pre-scaled into milligas at module
-init:
+A small set of fixed **weights** (each a whole number of milligas) is the basis
+for the storage and allocation costs used by the model
+(`gas_limit_repr.ml:166-185`):
 
-| Combinator | Definition | Source |
-|------------|-----------|--------|
-| `allocation_weight` | `2 × scaling_factor` = **2000** milligas (2 gas) | `:166-167` |
-| `step_weight` | `mul_scaling_factor` = **1000** milligas (1 gas) | `:169` |
-| `read_base_weight` | `100 × scaling_factor` = **100000** milligas (100 gas) | `:172-173` |
-| `write_base_weight` | `160 × scaling_factor` = **160000** milligas (160 gas) | `:176-177` |
-| `byte_read_weight` | `10 × scaling_factor` = **10000** milligas (10 gas) | `:180-181` |
-| `byte_written_weight` | `15 × scaling_factor` = **15000** milligas (15 gas) | `:184-185` |
+| Weight | Value (milligas) | Source |
+|--------|-----------------:|--------|
+| allocation | **2000** (2 gas) | `:166-167` |
+| step | **1000** (1 gas) | `:169` |
+| read_base | **100000** (100 gas) | `:172-173` |
+| write_base | **160000** (160 gas) | `:176-177` |
+| byte_read | **10000** (10 gas) | `:180-181` |
+| byte_written | **15000** (15 gas) | `:184-185` |
 
-| Function | Definition | Source |
-|----------|-----------|--------|
-| `atomic_step_cost x` | `S.may_saturate x` — reinterpret a saturated int (already in milligas) as a `cost`. **This is the wrapper used by virtually every Michelson cost: the `cost_N_*` values are already in milligas.** | `:198` |
-| `step_cost n` | `S.scale_fast step_weight n` = `1000 × n` milligas | `:200` |
-| `alloc_cost n` | `S.scale_fast allocation_weight (n + 1)` = `2000 × (n+1)` milligas | `:193-194` |
-| `alloc_bytes_cost n` | `alloc_cost (safe_int ((n + 7) / 8))` | `:196` |
-| `alloc_mbytes_cost n` | `alloc_cost 12 +@ alloc_bytes_cost n` | `:219-220` |
-| `read_bytes_cost n` | `read_base_weight + (byte_read_weight × n)` = `100000 + 10000·n` milligas | `:209-210` |
-| `write_bytes_cost n` | `write_base_weight + (byte_written_weight × n)` = `160000 + 15000·n` milligas | `:212-213` |
-| `free` | `S.zero` = 0 | `:202` |
-| `( +@ )` | `S.add` | `:215` |
-| `( *@ )` | `S.mul` | `:217` |
-| `cost_of_gas g` | identity coercion `gas :> cost` | `:204` |
-| `fp_of_milligas_int m` | `safe_int m :> Arith.fp` | `:206-207` |
+From these weights the following cost shapes are derived. Each is a formula in
+milligas (`gas_limit_repr.ml:193-220`):
 
-> Note. Because `atomic_step_cost = may_saturate` is the identity on the integer
-> value, the constants printed in §C (e.g. `S.safe_int 35`) are **milligas**.
-> `cost_N_IAdd_int` returning `35` means 35 milligas = 0.035 gas. Costs built via
-> `step_cost`/`alloc_cost` (e.g. `manager_operation`) are the exceptions where an
-> explicit `×1000` scaling applies.
+| Cost shape | Formula (milligas) | Source |
+|------------|--------------------|--------|
+| `step_cost n` | `1000 · n` | `:200` |
+| `alloc_cost n` | `2000 · (n + 1)` | `:193-194` |
+| `alloc_bytes_cost n` | `alloc_cost ⌊(n + 7) / 8⌋` | `:196` |
+| `alloc_mbytes_cost n` | `alloc_cost 12 + alloc_bytes_cost n` | `:219-220` |
+| `read_bytes_cost n` | `100000 + 10000 · n` | `:209-210` |
+| `write_bytes_cost n` | `160000 + 15000 · n` | `:212-213` |
+| `free` | `0` | `:202` |
 
-`manager_operation` and `transfer_operation` (`michelson_v1_gas.ml:41-47`):
-`manager_operation = step_cost (safe_int 100)` = 100000 milligas;
-`transfer_operation = step_cost (safe_int 2000)` = 2000000 milligas.
+> Note. The per-instruction `cost_N_*` constants and formulas of §C are **already
+> expressed in milligas** and are charged directly: a value of `35` means 35
+> milligas = 0.035 gas. Only the cost shapes that include an explicit `step_cost`
+> or `alloc_cost` factor (e.g. `manager_operation` below) carry the additional
+> `×1000` allocation/step scaling.
+
+Two further fixed costs are defined directly in terms of `step_cost`
+(`michelson_v1_gas.ml:41-47`):
+`manager_operation = step_cost 100` = **100000** milligas;
+`transfer_operation = step_cost 2000` = **2000000** milligas.
 
 ---
 
 ## B. Cost-function structure
 
-Three layers:
+The model is defined by a set of named cost functions, each either a constant or
+a function of one or more integer "sizes". Two facts about this set are
+observable and matter to a reimplementer:
 
-1. **`michelson_v1_gas_costs_generated.ml`** — auto-generated from Snoop
-   benchmark models. Defines 649 `let cost_*` values (constants or functions of
-   one or more integer "sizes"). Each is preceded by a comment giving the model
-   name and the fitted real-valued formula; the OCaml body is a grid-snapped
-   integer approximation using only saturated `+`, `*`, `lsr`, `max`, `min`,
-   `sub`, `log2`, `sqrt`. **These bodies are the ground truth.**
+- **Base (time) models are the ones consumed.** The cost functions in §C are
+  derived from CPU/time benchmark fits, snapped to integer milligas using only
+  the operations of §A.2 (`+`, `·`, floor-division/right-shift, `max`, `min`,
+  subtraction, `log2`, `sqrt`). Each is preceded in the source by a comment
+  giving the original real-valued fitted formula; the integer formulas
+  reproduced here are the authoritative ones
+  (`michelson_v1_gas_costs_generated.ml`).
+- **Unused alloc/synthesized siblings exist but are NOT consumed.** For most
+  instructions the generated source also defines an allocation-model sibling
+  (`cost_N_I<X>_alloc`) and a synthesized sibling (`cost_N_I<X>_synthesized` =
+  `max(time, alloc)`). **Neither is charged during execution** — only the base
+  `cost_N_I*`/`cost_N_K*` functions are. A reimplementation must use the base
+  variant only; the `_alloc`/`_synthesized` values are listed elsewhere only as
+  benchmark artifacts (see the Appendix).
 
-2. **`michelson_v1_gas_costs.ml`** — `include`s the generated module and then
-   **overrides** a handful of definitions (hand-written, partially-carbonated,
-   or non-grid). Where a name is defined here, **this definition wins** over the
-   generated one of the same name (§C.4).
+- **A few costs are overridden.** A handful of the base names are replaced by
+  hand-written definitions (the resulting live formulas/numbers are given in
+  §C.4). Where a name appears both as a generated base function and as a
+  hand-written override, **the override is the live value**.
 
-3. **`michelson_v1_gas.ml`** — the `Cost_of` module. Its submodules
-   `Interpreter`, `Typechecking`, `Unparsing` map each instruction / parsing
-   step to a `Gas.cost` by feeding *input sizes* into the `cost_*` functions and
-   wrapping the result in `atomic_step_cost`.
-
-**Live vs. dead variants.** The generated file contains, for most instructions,
-three names: `cost_N_I<X>` (time/CPU model — **the one actually consumed**),
-`cost_N_I<X>_alloc` (allocation model) and `cost_N_I<X>_synthesized`
-(`max(time, alloc)`). Grep confirms `michelson_v1_gas.ml` references **none** of
-the `_alloc`/`_synthesized` variants — only the base `cost_N_I*`/`cost_N_K*`.
-Therefore, for recomputing live gas, **use the base variant only**; the
-`_alloc`/`_synthesized` columns in §C are reproduced for completeness but are
-benchmark artifacts not invoked during execution.
+Each instruction or parsing step selects one of these cost functions and feeds
+it the relevant **input sizes** (§B.1). The result is the milligas charged for
+that step.
 
 ### B.1 Input-size metrics
 
-A cost formula's `size` argument is computed by `gas_input_size.ml` /
-`gas_comparable_input_size.ml` (`type t = int`), plus a few helpers in
-`michelson_v1_gas.ml`.
+The `size` argument of every cost formula is an observable, non-negative
+integer. The metric used for each value domain is defined below
+(`gas_input_size.ml`, `gas_comparable_input_size.ml`, and helpers in
+`michelson_v1_gas.ml`):
 
-| Metric | Definition | Source |
-|--------|-----------|--------|
-| `Cost_of.z_bytes z` | `(7 + Z.numbits z) / 8` | `michelson_v1_gas.ml:35-37` |
-| `Cost_of.int_size_in_bytes n` | `z_bytes (Script_int.to_zint n)` — **byte length of an int/nat** | `michelson_v1_gas.ml:39` |
-| `integer n` (comparable) | `Z.numbits (to_zint n) / 8` | `gas_comparable_input_size.ml:71` |
-| `string s` / `script_string s` | byte length | `:73-75` |
-| `bytes b` | `Bytes.length b` | `:77` |
-| `mutez _` | always `8` | `:79-81` |
-| `bool _` | always `1` | `:83` |
-| `key_hash _` | `Signature.Public_key_hash.size` | `:88-89` |
-| `public_key pk` | `Signature.Public_key.size pk` | `:91-92` |
-| `chain_id _` | `Script_chain_id.size` | `:94-95` |
-| `address a` | `Public_key_hash.size + length (Entrypoint.to_string a.entrypoint)` | `:97-100` |
-| `timestamp t` | `Z.numbits (to_zint t) / 8` | `:102-103` |
-| `signature s` | `Script_signature.size s` | `:85-86` |
-| `unit` | `1` | `:69` |
-| `list l` | `l.length` | `gas_input_size.ml:28` |
-| `set s` | `Script_set.size s` | `:30-32` |
-| `map m` | `Script_map.size m` | `:34-36` |
-| `size_of_comparable_value ty v` | recursive sum of leaf sizes (+1 per Pair/Or/Option constructor) | `gas_comparable_input_size.ml:105-138` |
-| `micheline_size` | record `{traversal; int_bytes; string_bytes}`; `of_micheline` walks the tree (`node` adds 1 to `traversal`) | `gas_input_size.ml:41-67` |
+| Value | Size (integer) | Source |
+|-------|----------------|--------|
+| int / nat | byte length `⌊(7 + numbits)/8⌋` (the `z_bytes` of the underlying integer) | `michelson_v1_gas.ml:35-39` |
+| int / nat (comparable context) | `⌊numbits / 8⌋` | `gas_comparable_input_size.ml:71` |
+| string / `script_string` | byte length | `:73-75` |
+| bytes | byte length | `:77` |
+| mutez | always `8` | `:79-81` |
+| bool | always `1` | `:83` |
+| key_hash | public-key-hash byte size | `:88-89` |
+| public_key | the public key's byte size | `:91-92` |
+| chain_id | chain-id byte size | `:94-95` |
+| address | public-key-hash byte size + byte length of the entrypoint string | `:97-100` |
+| timestamp | `⌊numbits / 8⌋` of the timestamp's integer value | `:102-103` |
+| signature | the signature's byte size | `:85-86` |
+| unit | `1` | `:69` |
+| list | element count | `gas_input_size.ml:28` |
+| set | element count | `:30-32` |
+| map | element count | `:34-36` |
+| comparable value | recursive sum of leaf sizes, +1 per Pair/Or/Option constructor | `gas_comparable_input_size.ml:105-138` |
+| Micheline node | a triple `{traversal; int_bytes; string_bytes}`, accumulated by walking the tree (each node adds 1 to `traversal`, plus the int/string byte counts at leaves) | `gas_input_size.ml:41-67` |
 
-For maps/sets, the per-element key size fed to `cost_N_IMap_*`/`cost_N_ISet_*` is
-`Box.OPS.key_size`/`elt_size` and the collection size is `Box.size`
-(`michelson_v1_gas.ml:606-632`). For big-maps, the key size is the constant
-`big_map_elt_size = Script_expr_hash.size` and the collection size is the
-overlay `size` field (`michelson_v1_gas.ml:114-131`).
+For maps and sets, the per-element key size fed to `cost_N_IMap_*`/`cost_N_ISet_*`
+is the size of the key/element (by the metrics above) and the collection size is
+the number of entries (`michelson_v1_gas.ml:606-632`). For big-maps, the key
+size is the constant script-expression-hash byte size and the collection size is
+the number of entries in the overlay (`michelson_v1_gas.ml:114-131`).
 
 ---
 
@@ -562,11 +543,11 @@ etc.) simply wrap the §C.1 constant.
 | `unpack_failed bytes` | see formula below | 714-722 |
 
 `unpack_failed` (`michelson_v1_gas.ml:714-722`) — worst-case for a failed
-deserialization, where `len = blen`, `d = Z.numbits (Z.of_int blen)`:
-```
-(len *@ alloc_mbytes_cost 1)
-  +@ len *@ (S.safe_int d *@ (alloc_cost (S.safe_int 3) +@ step_cost S.one))
-```
+deserialization, where `len` is the byte length of the input and
+`d = numbits(len)` (number of bits to write `len` in binary). The cost in
+milligas is, using the cost shapes of §A.5:
+
+`len · alloc_mbytes_cost 1 + len · (d · (alloc_cost 3 + step_cost 1))`
 
 #### `Cost_of.Interpreter.compare` (`michelson_v1_gas.ml:495-604`)
 
