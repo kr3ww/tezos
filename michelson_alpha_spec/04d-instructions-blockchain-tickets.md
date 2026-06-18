@@ -380,7 +380,7 @@ and the *contents* of the produced operation.
     limits are reached.
   A view runs in a restricted typing context (no operation-producing or stateful
   instructions); see [§8](./08-protocol-features.md) for the precise read-only
-  rules and the propagated `step_constants` (the calling contract becomes the
+  rules and the propagated contextual values (the calling contract becomes the
   view's `SENDER`).
 - **Gas**: `1460` milligas (constant) plus the gas consumed by the view's body.
   See [§5](./05-gas-model.md).
