@@ -7,8 +7,10 @@ version `17`). See [`README.md`](./README.md) for scope and conventions.*
 This document describes the **Micheline** data model and its **binary**
 serialization. The textual (concrete) Micheline syntax is **out of scope**.
 
-All source citations are given as `path:line`, relative to
-`src/proto_alpha/lib_protocol` unless the path is absolute.
+Source pointers of the form `path:line` (relative to
+`src/proto_alpha/lib_protocol` unless absolute) are **parenthetical and
+non-normative**: they let a reader cross-check a claim against the pinned
+reference commit, but the text never depends on them.
 
 ---
 
@@ -19,32 +21,33 @@ expression. Micheline is a small generic tree language; Michelson is the
 instantiation of Micheline where the primitive set is the Michelson primitive
 set (Section B).
 
-A Micheline node is one of exactly **four** kinds
-(`/home/cue/git/tezos/src/lib_micheline/micheline.ml`, type `node`):
+A Micheline node is one of exactly **five** kinds. Each kind carries the
+observable payload below, and the binary format (Section C) assigns each its own
+tag (`/home/cue/git/tezos/src/lib_micheline/micheline.ml`):
 
 | Kind     | Payload                                                                 |
 |----------|------------------------------------------------------------------------|
-| `Int`    | an arbitrary-precision signed integer (OCaml `Z.t`)                     |
-| `String` | a sequence of bytes interpreted as text (an OCaml `string`)            |
-| `Bytes`  | a raw byte sequence                                                     |
-| `Prim`   | a primitive: a primitive name, an ordered list of argument nodes, and an ordered list of annotation strings |
+| `Int`    | an arbitrary-precision signed integer (any integer, positive, negative or zero) |
+| `String` | a finite sequence of bytes (carried as-is; see the note on text below) |
+| `Bytes`  | a finite sequence of bytes                                             |
+| `Prim`   | a primitive application: a primitive name, an ordered list of argument nodes, and an ordered list of annotation strings |
 | `Seq`    | an ordered list (sequence) of nodes                                    |
 
-(That is four *atomic/aggregate* kinds where `Prim` and `Seq` are the structural
-ones; the binary format below assigns each its own tag.)
+`Int`, `String` and `Bytes` are leaf (atomic) kinds; `Prim` and `Seq` are the
+structural ones.
 
-Each node also carries a *location*, which is purely a parsing/error-reporting
-artifact: the canonical (on-chain) form strips locations
-(`micheline_encoding.ml:244`, `conv root (fun node -> strip_locations node)`),
-so locations are **not** observable in serialized data and are ignored here.
+A node may carry a *location*, which is purely a parsing/error-reporting
+artifact: the canonical (on-chain) form strips all locations
+(`micheline_encoding.ml:244`), so locations are **not** observable in serialized
+data and are ignored throughout this document.
 
-Within the protocol, the primitive name of a `Prim` is a value of the
-enumerated type `prim` (Section B), not a free string. Parsing a free string to
-a `prim` and back is done by `prim_of_string` / `string_of_prim`
-(`michelson_v1_primitives.ml:420`, `:257`). An unknown name yields
-`Unknown_primitive_name`; a name that is not all-uppercase, all-lowercase or
-capitalized yields `Invalid_case` (`michelson_v1_primitives.ml:584-586`,
-`:245-255`).
+The primitive name of a `Prim` is drawn from a **fixed enumerated set** of names
+(Section B), not a free string. When a name is supplied as a textual string, it
+is matched against that set (`michelson_v1_primitives.ml:420`, `:257`). A name
+not in the set yields the error `Unknown_primitive_name`; a name whose casing is
+neither all-uppercase, all-lowercase, nor capitalized (first letter uppercase,
+remaining letters lowercase) yields `Invalid_case`
+(`michelson_v1_primitives.ml:584-586`, `:245-255`).
 
 ---
 
@@ -52,58 +55,51 @@ capitalized yields `Invalid_case` (`michelson_v1_primitives.ml:584-586`,
 
 ### Namespaces
 
-Every primitive belongs to a **namespace**, identified by the first letter of
-its constructor and by a one-letter code (`michelson_v1_primitives.ml:204-243`,
-`:861-866`):
+Every primitive belongs to a **namespace**, identified by a one-letter code
+(`michelson_v1_primitives.ml:204-243`, `:861-866`). The namespace classifies the
+primitive but is not itself written to the wire:
 
-| Code | Namespace               | Constructor prefix | Examples                       |
-|------|-------------------------|--------------------|--------------------------------|
-| `K`  | Keyword                 | `K_`               | `parameter`, `storage`, `code`, `view` |
-| `D`  | Constant (data)         | `D_`               | `Pair`, `Left`, `True`, `Elt`, `Ticket` |
-| `I`  | Instruction             | `I_`               | `ADD`, `PUSH`, `PACK`          |
-| `T`  | Type                    | `T_`               | `int`, `pair`, `list`          |
-| `H`  | Constant hash           | `H_`               | `constant`                     |
+| Code | Namespace               | Examples                       |
+|------|-------------------------|--------------------------------|
+| `K`  | Keyword                 | `parameter`, `storage`, `code`, `view` |
+| `D`  | Constant (data)         | `Pair`, `Left`, `True`, `Elt`, `Ticket` |
+| `I`  | Instruction             | `ADD`, `PUSH`, `PACK`          |
+| `T`  | Type                    | `int`, `pair`, `list`          |
+| `H`  | Constant hash           | `constant`                     |
 
-The string name of a primitive is fixed by `string_of_prim`
-(`michelson_v1_primitives.ml:257-418`); e.g. `K_parameter -> "parameter"`,
-`I_ADD -> "ADD"`, `T_int -> "int"`, `D_Pair -> "Pair"`, `H_constant ->
-"constant"`.
+Each primitive has a single, fixed textual name
+(`michelson_v1_primitives.ml:257-418`); the complete name set is the union of
+the Name columns in the tag table below.
 
 ### How the tag is assigned
 
-The primitive name in a `Prim` is serialized by `prim_encoding`
-(`michelson_v1_primitives.ml:620-820`), defined as
-`Data_encoding.string_enum [ (name, constructor); … ]`.
+In the binary format, the primitive name in a `Prim` is replaced by a **numeric
+tag**: the primitive's 0-based position in a single fixed ordering of all
+primitive names (`michelson_v1_primitives.ml:620-820`). The first name in that
+ordering has tag 0, the next tag 1, and so on.
 
-`string_enum` numbers cases by their **position in the list**, starting at 0
-(`/home/cue/git/tezos/data-encoding/src/encoding.ml:633-643`: it builds an array
-`arr` from the case list and records `(str, ind)` with `ind` the 0-based index).
+The tag occupies **a single unsigned byte** whenever the number of primitives is
+at most 255 (`/home/cue/git/tezos/data-encoding/src/binary_size.ml:108`,
+`:73-75`). The current ordering has **161** entries (tags 0–160), so the
+primitive tag is exactly **one byte**.
 
-The on-wire width is chosen by `enum_size = unsigned_range_to_size (Array.length
-arr)` (`/home/cue/git/tezos/data-encoding/src/binary_size.ml:108`,
-`:73-75`): with `length ≤ 255` the width is **`Uint8`** (one byte). The current
-list has **161** entries (indices 0–160), so the primitive tag is **a single
-unsigned byte** (`binary_writer.ml:198-205` writes `uint8`).
+> **Critical:** the tag ordering is fixed and append-only. New primitives are
+> always added at the end (`michelson_v1_primitives.ml:626`, `:818`), so existing
+> tags never change.
 
-> **Critical:** the tag order is the order of `prim_encoding`'s list, **not**
-> the declaration order of the `type prim` variant. New primitives are always
-> appended (`michelson_v1_primitives.ml:626`, `:818`), so existing tags never
-> change.
-
-> **Forward-looking note (confirmed):** the tag width is computed by
-> `enum_size arr = unsigned_range_to_size (Array.length arr)`
-> (`binary_size.ml:108`, `:75`), which returns `Uint8` for a count ≤ 255,
-> `Uint16` for ≤ 65535, and `Uint30` otherwise. Were the primitive list ever
-> to reach 256 entries the width would become a 2-byte big-endian `Uint16`,
-> changing the encoding of *all* `Prim` nodes. At this pin the list has 161
-> entries, firmly in the one-byte (`Uint8`) regime. **Sequences are unaffected
-> by this:** a `Seq` is always length-prefixed by a 4-byte `Uint30`
-> *byte-length* (see "Seq (sequence)" below), independent of element count.
+> **Forward-looking note (confirmed):** the tag occupies one byte for up to 255
+> primitives, two bytes (a big-endian `Uint16`) for 256–65535, and four bytes
+> otherwise (`binary_size.ml:108`, `:75`). Were the list ever to reach 256
+> entries the width would grow to two bytes, changing the encoding of *all*
+> `Prim` nodes. At this pin the list has 161 entries, firmly in the one-byte
+> regime. **Sequences are unaffected by this:** a `Seq` is always length-prefixed
+> by a 4-byte byte-length (see "Seq (sequence)" below), independent of element
+> count.
 
 ### Complete tag table (decimal tag → name)
 
-Extracted verbatim from `prim_encoding` (`michelson_v1_primitives.ml:627-817`).
-The byte written for the primitive equals the decimal value below.
+The byte written for a primitive equals the decimal tag below
+(`michelson_v1_primitives.ml:627-817`).
 
 | Tag | Name | Tag | Name | Tag | Name | Tag | Name |
 |----:|------|----:|------|----:|------|----:|------|
@@ -153,39 +149,33 @@ The byte written for the primitive equals the decimal value below.
 
 ### Deprecation / availability
 
-`prim_encoding` accepts *all* 161 names in any expression; deprecation and
+The binary codec accepts *all* 161 names in any expression; deprecation and
 availability are enforced **later**, during typechecking/parsing, not in the
-Micheline (de)serialization layer. For example `I_TICKET_DEPRECATED` (tag 136),
-`T_sapling_transaction_deprecated` (tag 132) and a number of names that are
-*never* valid Michelson (e.g. `I_STEPS_TO_QUOTA` tag 74, `I_CREATE_ACCOUNT` tag
-28, `I_CAST` tag 87, `I_RENAME` tag 88, `T_tx_rollup_l2_address` tag 148) are
-still part of the encoding for backward compatibility, but are rejected by the
-typechecker. The acceptance/deprecation rules are part of the type system and
-are documented elsewhere; the binary codec itself is agnostic to them.
+Micheline (de)serialization layer. For example `TICKET_DEPRECATED` (tag 136),
+`sapling_transaction_deprecated` (tag 132) and a number of names that are
+*never* valid Michelson (e.g. `STEPS_TO_QUOTA` tag 74, `CREATE_ACCOUNT` tag 28,
+`CAST` tag 87, `RENAME` tag 88, `tx_rollup_l2_address` tag 148) are still part of
+the encoding for backward compatibility, but are rejected by the typechecker.
+The acceptance/deprecation rules are part of the type system and are documented
+elsewhere; the binary codec itself is agnostic to them.
 
 ---
 
 ## C. Micheline binary format
 
-The on-chain expression encoding used by the protocol is
-`Script.expr_encoding` (`script_repr.ml:41-44`):
-
-```ocaml
-Micheline.canonical_encoding ~variant:"michelson_v1" Michelson_v1_primitives.prim_encoding
-```
-
-Inside the protocol environment, `Micheline.canonical_encoding` is
-`canonical_encoding_v2` (`/home/cue/git/tezos/src/lib_protocol_environment/environment_V17.ml:1189-1190`),
-i.e. semantics **V2** of the generic Micheline encoding defined in
-`/home/cue/git/tezos/src/lib_micheline/micheline_encoding.ml:45-247`. All
-byte-level facts below come from that file and from the underlying
-`data-encoding` library (paths under
-`/home/cue/git/tezos/data-encoding/src/`).
+The on-chain expression encoding used by the protocol serializes a
+location-stripped Micheline tree (the *canonical* form) where each `Prim` name is
+written as its one-byte tag from Section B (`script_repr.ml:41-44`). At this pin
+the protocol uses semantics **V2** of the generic Micheline encoding
+(`/home/cue/git/tezos/src/lib_protocol_environment/environment_V17.ml:1189-1190`;
+`/home/cue/git/tezos/src/lib_micheline/micheline_encoding.ml:45-247`); the
+annotation-handling differences between V2 and earlier semantics are noted under
+"Annotations" below.
 
 ### Node tag byte
 
 Every node begins with **one unsigned byte** selecting its shape
-(`micheline_encoding.ml:157-242`, a `union ~tag_size:` Uint8`):
+(`micheline_encoding.ml:157-242`):
 
 | Tag (dec / hex) | Node shape |
 |----:|------------|
@@ -208,28 +198,28 @@ Prim 0-args/no-annots `Tag 3` (`:165-171`), Prim 0-args/annots `Tag 4`
 2-args/annots `Tag 8` (`:222-238`), Prim general `Tag 9` (`:239-240`), Bytes
 `Tag 10` (`:241`).
 
-The serializer/parser **chooses the most specific** shape: a `Prim` with the
-exact pattern `(prim, [], [])`, `(prim, [], annots)`, `(prim, [arg], [])`,
-`(prim, [arg], annots)`, `(prim, [a;b], [])`, `(prim, [a;b], annots)` uses tags
-3–8 respectively; everything else (≥ 3 args, or an unusual shape) uses tag 9
-(`micheline_encoding.ml:170,182,191,204,218,234,239`).
+The encoding **chooses the most specific** shape that fits a `Prim`. A `Prim`
+with no annotations and 0, 1 or 2 arguments uses tags 3, 5, 7 respectively; the
+same arities *with* at least one annotation use tags 4, 6, 8; everything else (3
+or more arguments, with or without annotations) uses tag 9
+(`micheline_encoding.ml:170,182,191,204,218,234,239`). A parser must accept any
+of these shapes and reconstruct the `Prim` accordingly.
 
-### Int (`Z`)
+### Int
 
-After tag byte `0x00`, the integer is a variable-length, sign-and-magnitude,
-little-endian-by-group encoding (`data-encoding/src/binary_writer.ml:164-187`,
-function `z`):
+After tag byte `0x00`, the integer (any signed value) is written as a
+variable-length, sign-and-magnitude encoding emitting magnitude bits in groups,
+lowest bits first (`data-encoding/src/binary_writer.ml:164-187`):
 
-- **Zero** is encoded as the single byte `0x00`
-  (`binary_writer.ml:167`: `if Z.equal v Z.zero then uint8 state 0x00`).
-- For non-zero `v`, let `m = |v|`. Bits of `m` are emitted in groups, low bits
-  first:
-  - **First byte** (`binary_writer.ml:174-179`):
+- **Zero** is encoded as the single byte `0x00`.
+- For non-zero `v`, let `m = |v|` be its magnitude. The bits of `m` are emitted
+  low-to-high:
+  - **First byte**:
     - bit 7 (`0x80`) = **continuation**: set iff `m` needs more than 6 bits
-      (`numbits(m) > 6`);
+      (i.e. `m ≥ 64`);
     - bit 6 (`0x40`) = **sign**: set iff `v < 0`;
     - bits 5..0 = the **lowest 6 bits** of `m`.
-  - **Subsequent bytes** (`binary_writer.ml:180-187`):
+  - **Subsequent bytes**:
     - bit 7 (`0x80`) = continuation: set on every byte except the last;
     - bits 6..0 = the **next 7 bits** of `m`.
   - The last byte clears bit 7.
@@ -245,48 +235,39 @@ Worked examples:
 - `64` (`0b1000000`, 7 bits → needs continuation) → first byte `0x80 | 0x00 =
   0x80`, second byte `0x01` → `80 01`.
 
-> Note: this is the **`Z` (signed)** scheme. The unrelated **`N` (natural)**
-> scheme used elsewhere by `data-encoding` (`binary_writer.ml:146-162`) has no
-> sign bit and puts 7 magnitude bits in *every* byte. Micheline `Int` always
-> uses the signed `Z` scheme above.
+> Note: this is the **signed** integer scheme (6 magnitude bits in the first
+> byte, 7 thereafter, with an explicit sign bit). It must not be confused with
+> the unsigned natural-number scheme used elsewhere by the encoding library
+> (`binary_writer.ml:146-162`), which has no sign bit and puts 7 magnitude bits
+> in *every* byte. Micheline `Int` always uses the signed scheme above.
 
 ### String
 
-After tag byte `0x01`: a **4-byte big-endian unsigned length** (number of
-bytes), followed by exactly that many raw bytes of the string payload.
+After tag byte `0x01`: a **4-byte big-endian unsigned length** giving the number
+of payload bytes, followed by exactly that many raw bytes
+(`micheline_encoding.ml:48`). The length is a big-endian 4-byte integer
+(`data-encoding/src/tzEndian.ml:28`); its maximum value is `2³⁰ − 1`
+(`binary_size.ml:92`), so a string payload is at most `2³⁰ − 1` bytes.
 
-The encoding is `Data_encoding.string` (`micheline_encoding.ml:48`), i.e.
-`dynamic_size ?kind=`Uint30` (Variable.string …)`
-(`data-encoding/src/encoding.ml:616-619`). `Dynamic_size` with the default
-`Uint30` writes a placeholder 4-byte length, then patches it with
-`state.offset - initial_offset - 4` (`binary_writer.ml:343-365`); the integer
-width `Uint30` is 4 bytes (`binary_size.ml:38` `let uint30 = 4`) written big-endian
-(`TzEndian.default_endianness = Big_endian`,
-`data-encoding/src/tzEndian.ml:28`). The maximum length is `2^30 − 1`
-(`binary_size.ml:92`).
-
-The payload bytes are written verbatim (`binary_writer.ml:259-261`,
-`fixed_kind_string`). String content is **not** validated as UTF-8 by this codec
-(any byte sequence round-trips).
+The payload bytes are stored and reproduced **verbatim**. The codec does **not**
+validate the payload as UTF-8 or any other text encoding; any byte sequence
+round-trips unchanged.
 
 ### Bytes
 
 After tag byte `0x0A`: identical framing to String — a **4-byte big-endian
-length** then that many raw bytes. The encoding is `Data_encoding.bytes`
-(`micheline_encoding.ml:49`, `:241`), `dynamic_size ?kind=`Uint30`
-(Variable.bytes …)` (`encoding.ml:621-624`). Payload written by
-`fixed_kind_bytes` (`binary_writer.ml:255-257`).
+length** (maximum `2³⁰ − 1`) followed by that many raw bytes, stored verbatim
+(`micheline_encoding.ml:49`, `:241`).
 
 ### Seq (sequence)
 
-After tag byte `0x02`: a **4-byte big-endian length in *bytes*** (not element
-count) of the concatenated child encodings, followed by the children encoded
-back-to-back. The encoding is `list expr_encoding` (`micheline_encoding.ml:77`),
-which is `dynamic_size (Variable.list e)` (`encoding.ml:631`): the same
-`Uint30` byte-length prefix as String/Bytes, then each element encoded in order
-with no separators (`binary_writer.ml:343-365` for the size,
-`Variable.list` for the elements). To parse, read the byte length, then read
-nodes until those bytes are exhausted.
+After tag byte `0x02`: a **4-byte big-endian length in *bytes*** (the total byte
+length of the concatenated child encodings, **not** the element count), followed
+by the children encoded back-to-back with no separators
+(`micheline_encoding.ml:77`). The byte-length field is the same 4-byte big-endian
+form as String/Bytes (maximum `2³⁰ − 1`). To parse a `Seq`, read the byte
+length, then read complete child nodes until exactly that many bytes have been
+consumed.
 
 ### Prim
 
@@ -306,34 +287,34 @@ tag** from Section B):
 Where each `arg`/`argN` is a complete node encoding (recursive). For the general
 case (`0x09`), `args` is a Seq-style list: a **4-byte big-endian byte-length**
 prefix followed by the concatenated argument nodes
-(`micheline_encoding.ml:128-141`, `dft "args" (list expr_encoding) []`). Note
-that tags 5–8 inline their arguments with **no** length prefix (the arity is
-implied by the tag); only tag 9 length-prefixes the argument list.
+(`micheline_encoding.ml:128-141`). Note that tags 5–8 inline their arguments with
+**no** length prefix (the arity is implied by the tag); only tag 9
+length-prefixes the argument list.
 
-`annots` is always present in tags 4, 6, 8, 9 and absent in 3, 5, 7.
+`annots` is present in tags 4, 6, 8, 9 and absent in 3, 5, 7.
 
 ### Annotations
 
-Annotations are serialized as **a single string** containing the annotations
-separated by single ASCII spaces, length-prefixed exactly like a String
-(4-byte big-endian length + bytes) but written *without* its own node tag (it is
-a bare `Data_encoding.string` field) (`micheline_encoding.ml:82-127`,
-`:106-107`/`:126`).
+When present, the annotation list of a `Prim` is serialized as **a single
+string**: the annotations joined with a single ASCII space (`0x20`) between
+consecutive entries, length-prefixed exactly like a String payload (4-byte
+big-endian length followed by the bytes) but with **no** node tag of its own
+(`micheline_encoding.ml:82-127`).
 
-- Encoding direction (V2): the annotation list is joined with `String.concat " "`
-  (`micheline_encoding.ml:126`).
-- Decoding direction (V2): the string is split on space; the empty string
-  decodes to the empty list `[]` (`micheline_encoding.ml:117-118`). A
-  well-formedness guard (`Micheline_parser.check_annot`) is applied to each
-  annotation; a malformed annotation makes binary decoding fail
-  (`micheline_encoding.ml:113-126`). Each annotation is bounded to **255 bytes**
-  in JSON; the binary path uses the guard rather than the bound
-  (`:124-126`).
+- **Encoding:** the annotation strings are concatenated with one space between
+  consecutive entries (`micheline_encoding.ml:126`).
+- **Decoding (V2):** the string is split on spaces; the **empty string decodes
+  to the empty list** (no annotations) (`micheline_encoding.ml:117-118`). Each
+  resulting annotation must satisfy a well-formedness guard; a malformed
+  annotation makes binary **decoding fail** (`micheline_encoding.ml:113-126`).
+  (The 255-byte-per-annotation bound applies on the JSON path; the binary path
+  relies on the guard instead, `:124-126`.)
 
 > Historical note (not applicable at this pin but relevant if you must read old
-> data): semantics **V0** decoded the empty annot string as `[""]` (a one-element
-> list) instead of `[]`, and **V1** lacked the malformed-annotation guard
-> (`micheline_encoding.ml:84-107`). The protocol at this pin uses **V2** only.
+> data): under semantics **V0** the empty annotation string decoded to a
+> one-element list containing the empty string, rather than the empty list; and
+> **V1** lacked the malformed-annotation guard (`micheline_encoding.ml:84-107`).
+> The protocol at this pin uses **V2** only.
 
 ---
 
@@ -341,21 +322,17 @@ a bare `Data_encoding.string` field) (`micheline_encoding.ml:82-127`,
 
 ### PACK
 
-`PACK` (`script_interpreter.ml:1199-1205`) calls
-`Script_ir_translator.pack_data`, which unparses the value in
-**`Optimized_legacy`** mode and then `pack_node`s it
-(`script_ir_translator.ml:5602-5613`).
-
-`pack_node` (`script_ir_translator.ml:157-163`) produces:
+`PACK` produces a byte sequence from a typed value
+(`script_interpreter.ml:1199-1205`, `script_ir_translator.ml:5602-5613`). The
+result is:
 
 ```
-0x05  ‖  <expr_encoding of the unparsed value>
+0x05  ‖  <Micheline binary encoding of the unparsed value>
 ```
 
 i.e. the single **magic byte `0x05`** followed by the Micheline binary encoding
-of the (optimized-legacy) value
-(`script_ir_translator.ml:159-161`: `tup2 (Fixed.string Plain 1)
-expr_encoding` applied to `("\x05", unparsed)`).
+(Section C) of the value first **unparsed** to a Micheline node in
+**`Optimized_legacy`** mode (`script_ir_translator.ml:157-163`).
 
 The unparsing mode is `Optimized_legacy`, **not** plain `Optimized`. The two
 differ only for **comb pairs**: `Optimized` collapses ≥4-element combs to a `Seq`
@@ -368,38 +345,33 @@ other types the two modes coincide (Section E).
 
 ### UNPACK
 
-`UNPACK ty` (`script_interpreter.ml:1206-1212`) calls `unpack`
-(`script_interpreter_defs.ml:771-802`), which:
+`UNPACK ty` takes a byte sequence and a target type `ty` and pushes a value of
+type `option ty` (`script_interpreter.ml:1206-1212`,
+`script_interpreter_defs.ml:771-802`). Observably, it proceeds in this order:
 
-1. **Consumes gas** for deserialization
-   (`deserialization_cost_estimated_from_bytes (Bytes.length bytes)`),
-   `script_interpreter_defs.ml:773-777`. This is charged *before* the prefix
-   check. See [`./05-gas-model.md`](./05-gas-model.md).
-2. Checks the input is non-empty and its **first byte is `0x05`**
-   (`script_interpreter_defs.ml:778-780`). If not, returns **`None`** with no
-   further gas charged (`:802`).
-3. Strips the first byte and decodes the remainder with
-   `Data_encoding.Binary.of_string_opt Script.expr_encoding`
-   (`script_interpreter_defs.ml:782-783`). If decoding fails (malformed
-   Micheline), charges `Interp_costs.unpack_failed` gas and returns **`None`**
-   (`:784-786`).
-4. Parses + typechecks the decoded expression against `ty` via `parse_data`
-   with `legacy:false`, `allow_forged_tickets:false`,
-   `allow_forged_lazy_storage_id:false` (`script_interpreter_defs.ml:787-795`).
-   - On success, returns **`Some value`** (`:797-798`).
-   - On **any** parse/typecheck error, the error is discarded, additional
-     `unpack_failed` gas is charged, and **`None`** is returned
-     (`:799-801`).
+1. **Consumes deserialization gas** as a function of the input byte length. This
+   is charged *before* the prefix check (`script_interpreter_defs.ml:773-777`).
+   See [`./05-gas-model.md`](./05-gas-model.md).
+2. Checks that the input is non-empty and that its **first byte is `0x05`**
+   (`script_interpreter_defs.ml:778-780`). If not, the result is the **None**
+   value, with no further gas charged (`:802`).
+3. Strips the first byte and decodes the remainder as a Micheline expression
+   (Section C) (`script_interpreter_defs.ml:782-783`). If decoding fails
+   (malformed Micheline), an additional failure cost is charged and the result is
+   **None** (`:784-786`).
+4. Parses and type-checks the decoded expression against `ty`, in a mode that
+   **disallows** forged tickets and forged lazy-storage identifiers and is **not**
+   in legacy mode (`script_interpreter_defs.ml:787-795`).
+   - On success, the result is **Some value** (`:797-798`).
+   - On **any** parse/type-check error, the error is discarded, the additional
+     failure cost is charged, and the result is **None** (`:799-801`).
 
 So `UNPACK` never propagates a typing error to the caller: every structural,
-typing or forge-related failure yields `option`-`None`. The **only** way
-`UNPACK` aborts the interpreter rather than returning `None` is by running out
-of gas during step 1, step 3's failure cost, or step 4 (parsing itself consumes
-gas, and gas exhaustion is a hard error). Gas accounting is specified in
-[`./05-gas-model.md`](./05-gas-model.md).
-
-The result type pushed on the stack is `option ty`
-(`script_interpreter.ml:1212`).
+typing or forge-related failure yields the **None** value. The **only** way
+`UNPACK` aborts the interpreter rather than producing a result is by running out
+of gas — in step 1, in the decode/parse failure costs, or during parsing itself
+(parsing consumes gas, and gas exhaustion is a hard error). Gas accounting is
+specified in [`./05-gas-model.md`](./05-gas-model.md).
 
 ---
 
@@ -407,48 +379,57 @@ The result type pushed on the stack is `option ty`
 
 When a typed value is serialized (e.g. for PACK, or for on-chain storage), it is
 first **unparsed** to a Micheline node. The canonical/on-chain form uses the
-`Optimized`/`Optimized_legacy` mode (`script_ir_unparser.ml:32`, the three modes
-are `Optimized | Readable | Optimized_legacy`). The table below gives the
-optimized form per type; the **Readable** column is shown only where it differs
-(Readable is *not* used for on-chain data and is listed for completeness).
+**Optimized** (or, for PACK, **Optimized_legacy**) mode; a third mode,
+**Readable**, is *not* used for on-chain data (`script_ir_unparser.ml:32`).
+
+The table below gives, per Michelson type, the shape of the unparsed Optimized
+Micheline node. Node shapes are written in the AST notation of Section A:
+`Int n` is an `Int` node holding integer `n`; `String s`/`Bytes b` are leaf
+nodes holding the given text/bytes; `Prim(name, [args], [])` is a `Prim`
+application; `Seq [e1; …; en]` is a sequence. Where a cell says a leaf carries a
+specific byte content, that content is the protocol's canonical binary form of
+the underlying value (e.g. a b58check-decoded key, or a curve point's compressed
+bytes); the **Readable** column shows the alternative shape (typically a
+b58check `String`) for completeness only.
 
 | Michelson type | Optimized Micheline node | Readable difference | Source |
 |----------------|---------------------------|---------------------|--------|
 | `unit` | `Prim(D_Unit, [], [])` | — | `:189` |
-| `int`, `nat` | `Int z` | — | `:191`, `:193` |
-| `mutez` | `Int (mutez as int64)` | — | `:251` |
+| `int`, `nat` | `Int n` (the integer value) | — | `:191`, `:193` |
+| `mutez` | `Int n`, where `n` is the amount in mutez (a non-negative integer in `[0, 2⁶³−1]`) | — | `:251` |
 | `bool` | `Prim(D_True,[],[])` / `Prim(D_False,[],[])` | — | `:200-201` |
-| `string` | `String s` | — | `:195-196` |
-| `bytes` | `Bytes b` | — | `:198` |
-| `timestamp` | `Int (seconds since epoch)` | `String` RFC3339 if representable | `:204-212` |
-| `address`, `contract` | `Bytes (Destination.encoding · entrypoint)` | `String` b58check + entrypoint suffix | `:214-237` |
-| `key` | `Bytes (Public_key.encoding)` | `String` b58check | `:253-264` |
-| `key_hash` | `Bytes (Public_key_hash.encoding)` | `String` b58check | `:266-277` |
-| `signature` | `Bytes (Signature.encoding)` | `String` b58check | `:239-249` |
-| `chain_id` | `Bytes (Script_chain_id.encoding)` | `String` b58check | `:292-303` |
-| `bls12_381_g1` | `Bytes (G1.to_bytes)` | — | `:305-309` |
-| `bls12_381_g2` | `Bytes (G2.to_bytes)` | — | `:311-315` |
-| `bls12_381_fr` | `Bytes (Fr.to_bytes)` | — | `:317-321` |
+| `string` | `String s` (the text bytes) | — | `:195-196` |
+| `bytes` | `Bytes b` (the raw bytes) | — | `:198` |
+| `timestamp` | `Int n`, where `n` is seconds since `1970-01-01T00:00:00Z` (may be negative) | `String` RFC3339 if representable | `:204-212` |
+| `address`, `contract` | `Bytes` = (canonical destination bytes) ‖ (entrypoint bytes) | `String` b58check + entrypoint suffix | `:214-237` |
+| `key` | `Bytes` = canonical public-key bytes | `String` b58check | `:253-264` |
+| `key_hash` | `Bytes` = canonical public-key-hash bytes | `String` b58check | `:266-277` |
+| `signature` | `Bytes` = canonical signature bytes | `String` b58check | `:239-249` |
+| `chain_id` | `Bytes` = the 4-byte chain identifier | `String` b58check | `:292-303` |
+| `bls12_381_g1` | `Bytes` = compressed G1 point bytes | — | `:305-309` |
+| `bls12_381_g2` | `Bytes` = compressed G2 point bytes | — | `:311-315` |
+| `bls12_381_fr` | `Bytes` = field-element bytes | — | `:317-321` |
 | `pair` | nested `Prim(D_Pair, [l; r], [])` (see combs below) | flattened `Prim(D_Pair, [x1;…;xn], [])` | `:335-372` |
 | `or` | `Prim(D_Left,[l],[])` / `Prim(D_Right,[r],[])` | — | `:374-382` |
 | `option` | `Prim(D_Some,[v],[])` / `Prim(D_None,[],[])` | — | `:384-390` |
 | `list` | `Seq [e1; …; en]` (in order) | — | `:552-563` |
 | `set` | `Seq [e1; …; en]` (ascending compare order) | — | `:575-586` |
 | `map` | `Seq [Prim(D_Elt,[k;v],[]); …]` (ascending key order) | — | `:587-598`, `:728-747` |
-| `big_map` (id only) | `Int id` | — | `:599-601` |
+| `big_map` (id only) | `Int id` (the big-map identifier) | — | `:599-601` |
 | `lambda` | `Seq [instr; …]` (the instruction sequence) | — | `:658-663`, `:749-…` |
 | `lambda` (recursive) | `Prim(D_Lambda_rec,[Seq …],[])` | — | `:664-672` |
 | `ticket` | `Prim(D_Pair,[addr; Prim(D_Pair,[contents; amount],[])],[])` (legacy comb) | — | `:564-574` |
-| `sapling_transaction(_deprecated)` | `Bytes (…transaction_encoding)` | — | `:674-689` |
+| `sapling_transaction(_deprecated)` | `Bytes` = canonical Sapling-transaction bytes | — | `:674-689` |
 | `sapling_state` | `Int id` (empty) or `Bytes`/`Pair` (with diff) | — | `:690-711` |
-| `chest_key` | `Bytes (chest_key_encoding)` | — | `:712-718` |
-| `chest` | `Bytes (chest_encoding)` | — | `:719-726` |
-| `operation` | `Bytes (internal_operation_encoding)` (trace only) | — | `:279-290` |
+| `chest_key` | `Bytes` = canonical chest-key bytes | — | `:712-718` |
+| `chest` | `Bytes` = canonical chest bytes | — | `:719-726` |
+| `operation` | `Bytes` = canonical internal-operation bytes (trace only) | — | `:279-290` |
 
 #### Combs (pairs)
 
-`unparse_pair` (`script_ir_unparser.ml:335-372`) supports three comb notations.
-The chosen form depends on the mode and arity:
+A right-nested chain of pairs (a *comb* of arity `n`) has three possible
+unparsed forms (`script_ir_unparser.ml:335-372`). The chosen form depends on the
+mode and arity:
 
 - **`Readable`**: always flat — `Prim(D_Pair, [x1; x2; …; xn], [])`
   (`:361-363`, `:364-370` for n=2).
@@ -462,25 +443,24 @@ The chosen form depends on the mode and arity:
 
 #### Ticket detail
 
-Although there is a `D_Ticket` primitive (tag 157, `"Ticket"`), the **unparser
-emits a ticket as a comb pair**, not a `D_Ticket` node: a ticket
-`{ticketer; contents; amount}` is unparsed via the *opened* ticket type as
-`(address, (contents, amount))`, i.e. `Pair ticketer (Pair contents amount)`
-(`script_ir_unparser.ml:564-574`). The `D_Ticket` 4-argument form
-`Prim(D_Ticket, [ticketer; contents_type; contents; amount], _)` is accepted on
-the **parse** side when forged tickets are allowed
-(`script_ir_translator.ml:2369-2389`); the `D_Pair` form is also accepted there.
-So `D_Ticket` is an input-accepted shape, not the optimized output shape.
+Although there is a `D_Ticket` primitive (tag 157, name `Ticket`), a ticket is
+**unparsed as a comb pair**, not as a `D_Ticket` node: a ticket with fields
+*ticketer*, *contents* and *amount* is emitted as the right-nested comb
+`Prim(D_Pair, [ticketer; Prim(D_Pair, [contents; amount], [])], [])`
+(`script_ir_unparser.ml:564-574`). On the **parse** side, when forged tickets
+are allowed, the 4-argument form
+`Prim(D_Ticket, [ticketer; contents_type; contents; amount], _)` is also
+accepted, as is the `D_Pair` comb (`script_ir_translator.ml:2369-2389`). So
+`D_Ticket` is an input-accepted shape, not the optimized output shape.
 
 #### Map / set / big_map ordering
 
 `map` and `set` elements are emitted in **ascending Michelson comparison order**
-of their keys/elements (the folds and sorts in
-`script_ir_unparser.ml:584,588,612-614,644-646`). Comparison order is the
-Michelson `COMPARE` total order; reproducing it exactly is required for
-byte-identical output. A `big_map` with a known id and empty diff is emitted as
-just `Int id` (`:599-601`); with a diff it becomes either a `Seq` of `D_Elt`s
-or a `Pair (Int id) (Seq …)` (`:602-657`).
+of their keys/elements (`script_ir_unparser.ml:584,588,612-614,644-646`).
+Comparison order is the Michelson `COMPARE` total order; reproducing it exactly
+is required for byte-identical output. A `big_map` with a known id and empty diff
+is emitted as just `Int id` (`:599-601`); with a diff it becomes either a `Seq`
+of `Prim(D_Elt, …)` nodes or `Prim(D_Pair, [Int id; Seq …], [])` (`:602-657`).
 
 ---
 
