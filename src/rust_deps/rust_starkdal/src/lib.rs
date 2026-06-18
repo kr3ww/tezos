@@ -118,7 +118,12 @@ ocaml::custom!(Encoding);
 /// dividing `m' = 2·n'`.
 #[ocaml::func]
 #[ocaml::sig("bytes -> int -> int -> int -> (encoding, string) result")]
-pub fn starkdal_encode(data: &[u8], n: u32, n_prime: u32, cells_per_page: u32) -> Result<Pointer<Encoding>, String> {
+pub fn starkdal_encode(
+    data: &[u8],
+    n: ocaml::Int,
+    n_prime: ocaml::Int,
+    cells_per_page: ocaml::Int,
+) -> Result<Pointer<Encoding>, String> {
     let (n, n_prime, cells_per_page) = (n as usize, n_prime as usize, cells_per_page as usize);
     if !(n.is_power_of_two() && n >= 32 && n_prime.is_power_of_two() && n_prime >= 32) {
         return Err(format!(
@@ -172,20 +177,39 @@ pub fn starkdal_proof_u_prime(enc: &Encoding) -> Value {
     unsafe { Value::bytes(ef_vec_to_bytes(&enc.0.z_r_prime)) }
 }
 
+/// The proof-vector digest `H(len(u) ‖ u ‖ len(u') ‖ u')` (BLAKE3, 32 bytes) —
+/// the on-chain pin for the off-chain proof vectors (design §1). Computed over
+/// the wire bytes of `u` and `u'` (as returned by
+/// `starkdal_proof_u`/`_u_prime`), length-prefixed (8-byte LE) so the digest
+/// binds the `(u, u')` *pair* and not just the concatenation — otherwise the
+/// encoder could equivocate different splits of the same byte stream to
+/// different attesters. BLAKE3 is kept in Rust (the protocol never hashes).
+#[ocaml::func]
+#[ocaml::sig("u:bytes -> u_prime:bytes -> bytes")]
+pub fn starkdal_proof_digest(u: &[u8], u_prime: &[u8]) -> Value {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&(u.len() as u64).to_le_bytes());
+    hasher.update(u);
+    hasher.update(&(u_prime.len() as u64).to_le_bytes());
+    hasher.update(u_prime);
+    let digest = *hasher.finalize().as_bytes();
+    unsafe { Value::bytes(digest) }
+}
+
 /// The dimensions `(n, n', m, m')`: data side lengths and codeword side lengths
 /// (`m = 2n`, `m' = 2n'` at rate 1/2).
 #[ocaml::func]
 #[ocaml::sig("encoding -> int * int * int * int")]
-pub fn starkdal_dims(enc: &Encoding) -> (u32, u32, u32, u32) {
+pub fn starkdal_dims(enc: &Encoding) -> (ocaml::Int, ocaml::Int, ocaml::Int, ocaml::Int) {
     let e = &enc.0;
-    (e.n as u32, e.n_prime as u32, e.m as u32, e.m_prime as u32)
+    (e.n as ocaml::Int, e.n_prime as ocaml::Int, e.m as ocaml::Int, e.m_prime as ocaml::Int)
 }
 
 /// Open row `i` of `Z`: `(cells, merkle_path)`, the path authenticating it
 /// against the row-root.
 #[ocaml::func]
 #[ocaml::sig("encoding -> int -> (bytes * bytes, string) result")]
-pub fn starkdal_open_row(enc: &Encoding, i: u32) -> Result<(Value, Value), String> {
+pub fn starkdal_open_row(enc: &Encoding, i: ocaml::Int) -> Result<(Value, Value), String> {
     let i = i as usize;
     if i >= enc.0.m {
         return Err(format!("row index {i} out of range (m = {})", enc.0.m));
@@ -199,7 +223,7 @@ pub fn starkdal_open_row(enc: &Encoding, i: u32) -> Result<(Value, Value), Strin
 /// Open column `j` of `Z`: `(cells, merkle_path)` against the column-root.
 #[ocaml::func]
 #[ocaml::sig("encoding -> int -> (bytes * bytes, string) result")]
-pub fn starkdal_open_col(enc: &Encoding, j: u32) -> Result<(Value, Value), String> {
+pub fn starkdal_open_col(enc: &Encoding, j: ocaml::Int) -> Result<(Value, Value), String> {
     let j = j as usize;
     if j >= enc.0.m_prime {
         return Err(format!(
@@ -223,10 +247,10 @@ pub fn starkdal_open_col(enc: &Encoding, j: u32) -> Result<(Value, Value), Strin
 #[ocaml::sig("row_root:bytes -> index:int -> cells:bytes -> path:bytes -> cells_per_page:int -> (bool, string) result")]
 pub fn starkdal_verify_row_line(
     row_root: &[u8],
-    index: u32,
+    index: ocaml::Int,
     cells: &[u8],
     path: &[u8],
-    cells_per_page: u32,
+    cells_per_page: ocaml::Int,
 ) -> Result<bool, String> {
     let root = hash_from_bytes(row_root)?;
     let cells = f_vec_from_bytes(cells)?;
@@ -239,7 +263,7 @@ pub fn starkdal_verify_row_line(
 #[ocaml::sig("col_root:bytes -> index:int -> cells:bytes -> path:bytes -> (bool, string) result")]
 pub fn starkdal_verify_col_line(
     col_root: &[u8],
-    index: u32,
+    index: ocaml::Int,
     cells: &[u8],
     path: &[u8],
 ) -> Result<bool, String> {
@@ -255,19 +279,29 @@ pub fn starkdal_verify_col_line(
 #[ocaml::sig("rows:bytes -> m:int -> m_prime:int -> n:int -> n_prime:int -> (bytes, string) result")]
 pub fn starkdal_reconstruct_from_rows(
     rows: &[u8],
-    m: u32,
-    m_prime: u32,
-    n: u32,
-    n_prime: u32,
+    m: ocaml::Int,
+    m_prime: ocaml::Int,
+    n: ocaml::Int,
+    n_prime: ocaml::Int,
 ) -> Result<Value, String> {
     let (m, m_prime, n, n_prime) = (m as usize, m_prime as usize, n as usize, n_prime as usize);
-    let row_len = m_prime * F_BYTES;
-    if rows.len() != m * row_len {
+    // Validate the geometry before any indexing/allocation (untrusted sizes):
+    // non-empty, data dims within codeword dims, and no size overflow.
+    if m == 0 || m_prime == 0 || n > m || n_prime > m_prime {
         return Err(format!(
-            "rows length {} != m*m'*4 = {}",
-            rows.len(),
-            m * row_len
+            "bad dims: n={n}, n'={n_prime}, m={m}, m'={m_prime}"
         ));
+    }
+    let row_len = match m_prime.checked_mul(F_BYTES) {
+        Some(x) => x,
+        None => return Err("m' too large".to_string()),
+    };
+    let total = match m.checked_mul(row_len) {
+        Some(x) => x,
+        None => return Err("m too large".to_string()),
+    };
+    if rows.len() != total {
+        return Err(format!("rows length {} != m*m'*4 = {total}", rows.len()));
     }
     let z_rows: Result<Vec<Vec<F>>, String> = (0..m)
         .map(|r| f_vec_from_bytes(&rows[r * row_len..(r + 1) * row_len]))
@@ -283,18 +317,18 @@ pub fn starkdal_reconstruct_from_rows(
 #[ocaml::sig("root:bytes -> domain_sep:int -> count:int -> modulus:int -> (int array, string) result")]
 pub fn starkdal_sample_indices(
     root: &[u8],
-    domain_sep: u32,
-    count: u32,
-    modulus: u32,
-) -> Result<Vec<u32>, String> {
+    domain_sep: ocaml::Int,
+    count: ocaml::Int,
+    modulus: ocaml::Int,
+) -> Result<Vec<ocaml::Int>, String> {
     let root = hash_from_bytes(root)?;
     let (count, modulus) = (count as usize, modulus as usize);
     if count > modulus {
         return Err(format!("count {count} > modulus {modulus}"));
     }
-    Ok(sample_indices(&root, domain_sep, count, modulus)
+    Ok(sample_indices(&root, domain_sep as u32, count, modulus)
         .into_iter()
-        .map(|i| i as u32)
+        .map(|i| i as ocaml::Int)
         .collect())
 }
 
@@ -311,9 +345,9 @@ pub fn starkdal_sample_indices(
 )]
 pub fn starkdal_open_page(
     enc: &Encoding,
-    row: u32,
-    page_index: u32,
-    cells_per_page: u32,
+    row: ocaml::Int,
+    page_index: ocaml::Int,
+    cells_per_page: ocaml::Int,
 ) -> Result<(Value, Value, Value), String> {
     let (row, page_index, cpp) = (row as usize, page_index as usize, cells_per_page as usize);
     let m_prime = enc.0.m_prime;
@@ -348,9 +382,9 @@ pub fn starkdal_open_page(
 )]
 pub fn starkdal_verify_page(
     row_root: &[u8],
-    row: u32,
-    page_index: u32,
-    cells_per_page: u32,
+    row: ocaml::Int,
+    page_index: ocaml::Int,
+    cells_per_page: ocaml::Int,
     cells: &[u8],
     in_row_path: &[u8],
     row_path: &[u8],
