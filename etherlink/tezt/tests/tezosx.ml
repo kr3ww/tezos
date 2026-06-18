@@ -2634,7 +2634,9 @@ let test_cross_runtime_call_failwith () =
     ~title:
       "Cross-runtime transfer to a FAILWITH Michelson KT1 reverts via EVM \
        gateway"
-    ~tags:["cross_runtime"; "transfer"; "kt1"; "failwith"]
+      (* TODO-ZODA: reenable later. The sequencer's blueprint publisher queue
+         closes under the DAL publish cutover; this test is Alpha-only. *)
+    ~tags:["cross_runtime"; "transfer"; "kt1"; "failwith"; Tag.ci_disabled]
     ~with_runtimes:[Tezos]
     ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
   @@ fun sandbox ->
