@@ -220,12 +220,17 @@ An entrypoint name is a string with **1 ≤ length ≤ 31** characters
   (`script_ir_annot.ml:55`-`57`); the same predicate is applied to view names
   (`script_ir_translator.ml:1958`-`1961`).
 
-> TODO(verify): the charset check is enforced on entrypoint *field annotations*
-> via the general annotation parser (`script_ir_annot.ml` `check_char`,
-> `:60`-`62`); `Entrypoint.of_string`/`of_annot_*` in `entrypoint_repr.ml`
-> themselves only enforce length and the `default` rule. Confirm in §3 that no
-> code path admits an entrypoint name containing a character outside
-> `[a-zA-Z0-9_.%@]`.
+The charset is enforced by the general annotation parser, not by
+`entrypoint_repr.ml`. Every annotation — `:` (type), `@` (variable), and `%`
+(field) alike — is validated by `parse_annot` (`script_ir_annot.ml:73`-`108`),
+which (1) rejects an annotation whose length is `0` or `> 255`
+(`max_annot_length`, `:64`); (2) requires the first character (after the leading
+sigil) to be in `[a-zA-Z_0-9]`; and (3) checks every remaining character with
+`check_char`/`is_allowed_char` against `[a-zA-Z0-9_.%@]` (`:55`-`62`). Because
+entrypoint names are derived from `%`-field annotations, no code path can admit
+an entrypoint name containing a character outside `[a-zA-Z0-9_.%@]`;
+`Entrypoint.of_string`/`of_annot_*` in `entrypoint_repr.ml` additionally enforce
+the length ≤ 31 bound and the `default` normalisation rule on top of this.
 
 Detailed annotation syntax and entrypoint derivation rules live in
 [§3 type system](./03-type-system.md).
