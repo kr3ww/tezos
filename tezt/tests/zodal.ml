@@ -1,0 +1,86 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(* Testing
+   -------
+   Component:    Post-quantum (ZODA) DAL — Layer 1 integration
+   Invocation:   dune exec tezt/tests/main.exe -- --file zodal.ml
+   Subject:      Publishing a ZODA DAL commitment operation on Layer 1.
+
+   This is the {b skeleton} of the ZODA tezt suite (a sibling of [dal.ml]). For
+   now it has a single scenario that drives the publish path end-to-end:
+
+   1. mint a ZODA publication-commitment bundle with the offline
+      [octez-zodal-node compute-publication-commitment] tool;
+   2. submit it with [octez-client publish dal commitment];
+   3. bake and check the operation is applied on-chain.
+
+   No DAL node is involved (the client injects straight to L1). Porting more of
+   the [dal.ml] scenarios is tracked in [dal-pq-notes/implementation-plan.md]. *)
+
+(* Enable the DAL feature in the protocol parameters (the cryptobox uses the
+   default rate-1/2 parameters, which the ZODA backend requires). *)
+let init_layer1_with_dal protocol =
+  let open Lwt.Syntax in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Either.right (protocol, None))
+      [(["dal_parametric"; "feature_enable"], `Bool true)]
+  in
+  Client.init_with_protocol `Client ~protocol ~parameter_file ()
+
+(* The baked block must contain a [dal_publish_commitment] manager operation with
+   an [applied] result. *)
+let check_applied_publish_in_block node =
+  let open Lwt.Syntax in
+  let* operations = Node.RPC.call node @@ RPC.get_chain_block_operations () in
+  (* Manager operations are in the 4th (index 3) validation pass. *)
+  let manager_ops = JSON.(operations |=> 3 |> as_list) in
+  let is_applied_publish op =
+    JSON.(op |-> "contents" |> as_list)
+    |> List.exists (fun content ->
+           JSON.(content |-> "kind" |> as_string) = "dal_publish_commitment"
+           && JSON.(
+                content |-> "metadata" |-> "operation_result" |-> "status"
+                |> as_string)
+              = "applied")
+  in
+  if not (List.exists is_applied_publish manager_ops) then
+    Test.fail
+      "Expected an applied [dal_publish_commitment] operation in the baked \
+       block." ;
+  Lwt.return_unit
+
+let test_publish_commitment_basic_logic protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let* publication_commitment =
+    Zodal_common.Helpers.compute_publication_commitment
+      ~slot_content:"hello zoda"
+      ()
+  in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  check_applied_publish_in_block node
+
+let register ~protocols =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL L1 integration (publish commitment basic logic)"
+    ~tags:["zodal"; "dal"; "l1"; "publish"]
+      (* ZODA exists only on alpha (number 026); older protocols are KZG and
+         their [publish dal commitment] command has a different signature. *)
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_publish_commitment_basic_logic
+    protocols
