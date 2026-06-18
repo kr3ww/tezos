@@ -23,11 +23,12 @@ are in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.
 ## A. Type primitives
 
 A Michelson **type** is a Micheline expression whose head primitive belongs to
-the *type namespace*. There are exactly **34** type primitives (the `T_*`
-constructors at `michelson_v1_primitives.ml:166`-`199`, token spellings at
-`:384`-`417`). Their fixed argument **arity** is enforced by the type parser
-`parse_ty` (`script_ir_translator.ml:548`); the arity-error arms are at
-`script_ir_translator.ml:877`-`892`.
+the *type namespace*. There are exactly **34** type primitives. Each has a fixed
+argument **arity**; supplying the wrong number of arguments is rejected with
+`Invalid_arity (loc, prim, expected, given)`. (Constructors at
+`michelson_v1_primitives.ml:166`-`199`, token spellings at `:384`-`417`; arity
+enforced when parsing a type, `script_ir_translator.ml:548`, arity-error arms at
+`:877`-`892`.)
 
 | # | Primitive (token) | Arity | Argument form |
 |---|-------------------|-------|---------------|
@@ -66,26 +67,18 @@ constructors at `michelson_v1_primitives.ml:166`-`199`, token spellings at
 | 33 | `chest_key` | 0 | — |
 | 34 | `tx_rollup_l2_address` | — | **deprecated; always rejected** |
 
-> Note on the count: the source has exactly 34 distinct `T_*` type constructors
-> (`michelson_v1_primitives.ml:166`-`199`). Row 28
-> (`sapling_transaction_deprecated`) is itself one of them, accepted only in
-> `legacy` mode; row 34 (`tx_rollup_l2_address`) is always rejected. The 34
-> constructors are: `bool, contract, int, key, key_hash, lambda, list, map,
-> big_map, nat, option, or, pair, set, signature, string, bytes, mutez,
-> timestamp, unit, operation, address, tx_rollup_l2_address,
-> sapling_transaction, sapling_transaction_deprecated, sapling_state, chain_id,
-> never, bls12_381_g1, bls12_381_g2, bls12_381_fr, ticket, chest_key, chest`.
+> Note on the count: the 34 rows above are all the type primitives the protocol
+> recognises. Row 28 (`sapling_transaction_deprecated`) is accepted only in
+> `legacy` mode (§A.3); row 34 (`tx_rollup_l2_address`) is always rejected.
+> (`michelson_v1_primitives.ml:166`-`199`.)
 
 ### A.1 `pair` comb form and sequence sugar
 
-`pair` accepts **two or more** arguments. `parse_ty` parses the first argument
-as the left component and, if more than one argument remains, **re-folds the
-tail** into a nested right-associated `pair`: `pair t1 t2 … tn` is unfolded as
-`pair t1 (pair t2 (… (pair t(n-1) tn)))`
-(`script_ir_translator.ml:670`-`705`, comment at `:689`). Thus an *n*-ary
-`pair` denotes a right-nested *comb* of binary pairs. A `pair` with fewer than
-2 arguments is rejected with `Invalid_arity (loc, T_pair, 2, …)`
-(`script_ir_translator.ml:891`).
+`pair` accepts **two or more** arguments. An *n*-ary
+`pair t1 t2 … tn` (n ≥ 2) denotes a right-nested *comb* of binary pairs,
+unfolded as `pair t1 (pair t2 (… (pair t(n-1) tn)))`. A `pair` with fewer than
+2 arguments is rejected with `Invalid_arity (loc, T_pair, 2, …)`.
+(`script_ir_translator.ml:670`-`705`, comment at `:689`; arity error at `:891`.)
 
 The same comb encoding governs comb values (`Pair a b c …` data) and the comb
 instructions (`PAIR n`, `UNPAIR n`, `GET n`, `UPDATE n`); see
@@ -94,70 +87,61 @@ instructions (`PAIR n`, `UNPAIR n`, `GET n`, `UPDATE n`); see
 ### A.2 `sapling_state` / `sapling_transaction` memo size `{ms}`
 
 The single argument of the three SAPLING types is a **non-negative integer
-literal** giving the *memo size*. It is parsed by `parse_memo_size`
-(`script_ir_translator.ml:513`-`522`): the argument must be an `Int` node whose
-value is accepted by `Sapling.Memo_size.parse_z`; otherwise the errors
-`Invalid_syntactic_constant` (bad value) or `Invalid_kind (…, [Int_kind], …)`
-(not an `Int`) are raised. Two sapling types of the same kind are equal **iff
-their memo sizes are equal** (`script_ir_translator.ml:421`-`433`); the memo
-size is *not* counted in type size (see §F).
+literal** giving the *memo size*. The argument must be an `Int` node holding a
+non-negative value; a non-`Int` node is rejected with `Invalid_kind (…,
+[Int_kind], …)` and a bad value with `Invalid_syntactic_constant`. Two sapling
+types of the same kind are equal **iff their memo sizes are equal**; the memo
+size is *not* counted in type size (see §F). (`parse_memo_size`,
+`script_ir_translator.ml:513`-`522`; equality at `:421`-`433`.)
 
 ### A.3 Deprecated primitives
 
-- `tx_rollup_l2_address`: always rejected by `parse_ty` with
-  `Deprecated_instruction T_tx_rollup_l2_address`
-  (`script_ir_translator.ml:893`-`894`), regardless of the `legacy` flag.
-- `sapling_transaction_deprecated`: accepted **only** when the `legacy` flag is
-  set; otherwise `Deprecated_instruction T_sapling_transaction_deprecated`
-  (`script_ir_translator.ml:847`-`852`). The non-deprecated
-  `sapling_transaction` is always accepted (`:843`-`846`).
+- `tx_rollup_l2_address`: always rejected with
+  `Deprecated_instruction T_tx_rollup_l2_address`, regardless of `legacy` mode.
+  (`script_ir_translator.ml:893`-`894`.)
+- `sapling_transaction_deprecated`: accepted **only** in `legacy` mode;
+  otherwise rejected with `Deprecated_instruction
+  T_sapling_transaction_deprecated`. The non-deprecated `sapling_transaction` is
+  always accepted. (`script_ir_translator.ml:847`-`852`, `:843`-`846`.)
 
-The `legacy` flag is set to `true` only when re-reading already-stored on-chain
-data (so that contracts originated under older protocols keep type-checking);
-freshly submitted scripts are parsed with `legacy = false`.
+`legacy` mode applies only when re-reading already-stored on-chain data (so that
+contracts originated under older protocols keep type-checking); freshly
+submitted scripts are parsed in non-legacy mode.
 
 ---
 
 ## B. Type properties (master table)
 
-The protocol does not parse "a type" uniformly; it parses a type **in a
-position** that allows or forbids certain features. This is implemented by the
-single recursive parser `parse_ty` (`script_ir_translator.ml:548`) parameterised
-by four boolean flags:
+Whether a type is accepted depends on the **position** in which it appears. Each
+position permits or forbids four features anywhere inside the type: the lazy
+storage types (`big_map`, `sapling_state`), `operation`, `contract a`, and
+`ticket a`. A feature forbidden by a position is forbidden **anywhere** inside
+the type, not just at the top — it is rejected even when buried inside a
+`pair`, `or`, `option`, `list`, or `map` value. Some containers *change* the
+position for their arguments: a `ticket a` requires `a` to be **comparable**,
+and a `big_map`'s value may not itself contain lazy storage.
 
-| Flag | Controls |
-|------|----------|
-| `allow_lazy_storage` | whether `big_map` / `sapling_state` may appear |
-| `allow_operation` | whether `operation` may appear |
-| `allow_contract` | whether `contract a` may appear |
-| `allow_ticket` | whether `ticket a` may appear |
+The named positions and which of the four features each permits:
 
-These flags are **propagated unchanged** into the arguments of every *generic*
-container (`pair`, `or`, `option`, `list`, `map` value), so a forbidden feature
-is forbidden **anywhere** inside the type, not just at the top
-(`script_ir_translator.ml:670`-`842`). Some containers *reset* the flags for
-their arguments (e.g. `ticket a` parses `a` as a *comparable* type; `big_map k
-v` parses `v` with `allow_lazy_storage:false`). The named entry points and the
-flag values they pass are:
+| Position | lazy storage | operation | contract | ticket | Source |
+|----------|:---:|:---:|:---:|:---:|--------|
+| contract **parameter** / `contract a` argument | ✓ | ✗ | ✓ | ✓ | `:956`-`971` |
+| contract **storage** | ✓ | ✗ | ✗ | ✓ | `:1060`-`1070` |
+| `lambda` argument / result | ✓ | ✓ | ✓ | ✓ | `:973`-`988` |
+| `big_map` **value** | ✗ | ✗ | ✗ | ✓ | `:1010`-`1020` |
+| `UNPACK` target type / `PUSH` type | ✗ | ✗ | ✗ | ✗ | `:1022`-`1034`, `:2977` |
+| `view` input / output type | ✗ | ✗ | ✓ | ✗ | `:1036`-`1058` |
+| comparable (set/map/big_map key, ticket content) | ✗ | ✗ | ✗ | ✗ | `:930`-`954` |
 
-| Entry point | lazy_storage | operation | contract | ticket | Source |
-|-------------|:---:|:---:|:---:|:---:|--------|
-| `parse_passable_ty` (parameter, `contract a` arg) | ✓ | ✗ | ✓ | ✓ | `:956`-`971` |
-| `parse_storage_ty` (storage) | ✓ | ✗ | ✗ | ✓ | `:1060`-`1070` |
-| `parse_any_ty` (lambda arg/ret, etc.) | ✓ | ✓ | ✓ | ✓ | `:973`-`988` |
-| `parse_big_map_value_ty` (big_map value) | ✗ | ✗ | ✗ | ✓ | `:1010`-`1020` |
-| `parse_packable_ty` (`UNPACK` target type) | ✗ | ✗ | ✗ | ✗ | `:1022`-`1034` |
-| `parse_view_input_ty` / `parse_view_output_ty` | ✗ | ✗ | ✓ | ✗ | `:1036`-`1058` |
-| `parse_comparable_ty` (set/map/big_map key, ticket content) | ✗ | ✗ | ✗ | ✗ | `:930`-`954` |
-
-`PUSH`'s type argument is parsed with `parse_packable_ty`
-(`script_ir_translator.ml:2977`); `PACK`/packability of *values* additionally
-goes through `check_packable` (`:1072`-`1117`).
+(All positions are variants of the single type parser, `parse_ty`,
+`script_ir_translator.ml:548`; feature propagation through containers at
+`:670`-`842`. Packability of *values* under `PACK` additionally goes through
+`check_packable`, `:1072`-`1117`, see §B.5.)
 
 The following table summarises, **for each type primitive**, the seven
-observable properties (defined and sourced in §B.1–§B.7 below). "✓" = allowed,
-"✗" = forbidden, "↑" = "iff all components have the property". `big_map` (`bm`)
-denotes the big-map-containment property.
+observable properties (defined in §B.1–§B.7 below). "✓" = the property holds,
+"✗" = it does not, "↑" = "holds iff all components have the property".
+This table is authoritative; the per-property sections do not re-list it.
 
 | Type | Comparable | Passable | Storable | Pushable | Packable | bm-value-able | Duplicable |
 |------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
@@ -195,177 +179,148 @@ denotes the big-map-containment property.
 | `sapling_transaction {ms}` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `sapling_transaction_deprecated {ms}` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Notes:
-- `set a`, `map k v` keys are comparable, hence always duplicable/packable;
-  only `map`'s **value** can carry restrictions, written `↑(v)`.
-- (*) `contract a` is forbidden in `UNPACK` but **is** packable as a *value*
-  via `PACK` (`check_packable ~allow_contract:true`, see §B.5).
-- `big_map` and `sapling_state` are lazy storage; both are *passable* and
-  *storable* (allowed in both parameter and storage positions, since both use
-  `allow_lazy_storage:true`) but **not** allowed as a `big_map` value (no
-  nesting) and **not** pushable/packable.
+Reading the table:
+- `set a` and `map k v` keys are comparable, hence always duplicable/packable;
+  only `map`'s **value** carries restrictions, written `↑(v)`.
+- (*) `contract a` is forbidden as an `UNPACK`/`PUSH` type but **is** packable as
+  a *value* via `PACK` (see §B.5).
 
 ### B.1 Comparable
 
-The comparable-type predicate is `is_comparable`
-(`script_typed_ir.ml:1871`-`1904`). The **base** comparable types are exactly:
-`never, unit, int, nat, signature, string, bytes, mutez, bool, key_hash, key,
-timestamp, chain_id, address` (`:1872`-`1885`). Compound rules:
+A type is **comparable** when its values admit the protocol's total order (used
+by `COMPARE`, `set` membership, and `map`/`big_map` keys). The comparable types
+are those marked in the master table: the simple value types
+(`never, unit, int, nat, signature, string, bytes, mutez, bool, key_hash, key,
+timestamp, chain_id, address`), plus `option a`, `pair a b…`, and `or a b` when
+**all** their components are comparable (the `↑` rows); no other type is
+comparable.
 
-- `option a` is comparable **iff** `a` is comparable (`:1888`).
-- `pair a b` is comparable **iff** both `a` and `b` are comparable (`:1886`,
-  via the conjunction `dand` stored as the pair's comparability witness).
-- `or a b` is comparable **iff** both `a` and `b` are comparable (`:1887`).
-- Every other type (`lambda, list, set, map, big_map, ticket, contract,
-  sapling_*, operation, bls12_381_*, chest, chest_key`) is **not** comparable
-  (`:1889`-`1904`).
-
-Comparability is required as the *element* type of `set`, the *key* type of
-`map`/`big_map`, and the *content* type of `ticket`: the parser calls
-`parse_comparable_ty` (`script_ir_translator.ml:930`-`954`), which parses the
-node as an ordinary type with **all four flags false** (`:937`-`947`) and then
-checks `is_comparable`, raising `Comparable_type_expected` on failure
-(`:951`-`954`). The total order on comparable values is defined by
-`compare_comparable` (`script_comparable.ml:43`-`89`); see
-[`./04b-instructions-arithmetic-logic.md`](./04b-instructions-arithmetic-logic.md) for `COMPARE`.
+Comparability is **required** as the element type of `set`, the key type of
+`map`/`big_map`, and the content type of `ticket`; a non-comparable type in any
+of those positions is rejected with `Comparable_type_expected`. The total order
+itself is defined in
+[`./04b-instructions-arithmetic-logic.md`](./04b-instructions-arithmetic-logic.md)
+(see `COMPARE`). (`is_comparable`, `script_typed_ir.ml:1871`-`1904`; comparable
+position `:930`-`954`; order `script_comparable.ml:43`-`89`.)
 
 ### B.2 Passable
 
-A type is *passable* if it may be a contract **parameter** type (and,
-equivalently, the argument of `contract a`). Passability is enforced by
-`parse_passable_ty` (`script_ir_translator.ml:956`-`971`), i.e. `parse_ty` with
-`allow_lazy_storage:true, allow_operation:false, allow_contract:true,
-allow_ticket:true`. Consequently a parameter type may contain `big_map`,
-`sapling_state`, `contract`, `ticket`, but **not** `operation` (rejected with
-`Unexpected_operation`, `script_ir_translator.ml:636`-`640`).
+A type is *passable* if it may be a contract **parameter** type (equivalently,
+the argument of `contract a`). Per the parameter row of the position table, a
+passable type may contain everything **except** `operation` (an `operation` in a
+parameter type is rejected with `Unexpected_operation`).
 
-The top-level `parameter` type is parsed through
-`parse_parameter_ty_and_entrypoints` (`:1411`-`1432`), which wraps
-`parse_passable_ty` and additionally checks entrypoint well-formedness
-(non-`legacy`) via `well_formed_entrypoints` (`:1427`-`1429`).
+The top-level `parameter` type additionally has its **entrypoints** checked for
+well-formedness (outside `legacy` mode). (`parse_passable_ty`,
+`script_ir_translator.ml:956`-`971`; operation rejection `:636`-`640`;
+entrypoint check `well_formed_entrypoints`, `:1411`-`1432`.)
 
 ### B.3 Storable
 
-A type is *storable* if it may be a contract **storage** type. Enforced by
-`parse_storage_ty` (`script_ir_translator.ml:1060`-`1070`): `allow_lazy_storage:
-true, allow_operation:false, allow_contract:false, allow_ticket:true`. Hence
-storage may contain `big_map`, `sapling_state`, `ticket`, but **not**
-`operation` and **not** `contract a` (the latter rejected with
-`Unexpected_contract`, `:656`-`669`). This is the key difference from passable:
-`contract a` is passable but **not** storable.
+A type is *storable* if it may be a contract **storage** type. Per the storage
+row of the position table, storage admits the same features as a parameter type
+**except** `contract a`, which is rejected with `Unexpected_contract`. This is
+the one difference between the two positions: `contract a` is passable but not
+storable. (`parse_storage_ty`, `script_ir_translator.ml:1060`-`1070`; contract
+rejection `:656`-`669`.)
 
 ### B.4 Pushable
 
-A type is *pushable* if it can be the type argument of `PUSH`. `PUSH` parses its
-type with `parse_packable_ty` (`script_ir_translator.ml:2977`), i.e. all four
-flags false. Therefore the following are **not** pushable:
-`operation, contract, ticket, big_map, sapling_state` (and any type containing
-one of them). All other types are pushable. In addition to the type check,
-`PUSH` parses the value with `allow_forged_tickets:false` and
-`allow_forged_lazy_storage_id:false` (see §C and the comment at
-`script_ir_translator.ml:2069`-`2082`).
+A type is *pushable* if it can be the type argument of `PUSH`. A `PUSH` type
+admits none of the four features: `operation`, `contract`, `ticket`, `big_map`,
+and `sapling_state` (and any type containing one of them) are **not** pushable;
+all other types are. The value pushed is parsed forbidding forged tickets and
+forged lazy-storage ids (see §C).
 
-> Pushability is **identical** to UNPACK-packability of the *type* (both use
-> `parse_packable_ty`). The two differ only for `contract`, which is rejected by
-> both as a *type*, yet whose *values* are accepted by `PACK` (§B.5).
+> The pushable types are **exactly** the types accepted by `UNPACK` (§B.5): both
+> use the same restriction. (Note this is the type accepted by `UNPACK`; `PACK`
+> of a *value* is slightly more permissive, accepting `contract` — see §B.5.)
+
+(`script_ir_translator.ml:2977`; forge flags `:2069`-`2082`.)
 
 ### B.5 Packable
 
-Two distinct, related checks exist:
+"Packable" covers two closely related, observably different checks:
 
-1. **Type-level (UNPACK / PUSH).** `parse_packable_ty`
-   (`script_ir_translator.ml:1022`-`1034`) parses the post-`UNPACK` type with
-   all flags false, and explicitly forbids `contract a` even though `contract`
-   values pack: the comment (`:1030`-`1031`) cites issue tezos/tezos#301.
+1. **The `UNPACK` target type (also the `PUSH` type).** A type is accepted iff
+   it contains no `big_map`, `sapling_state`, `operation`, `ticket`, **or
+   `contract`**. `contract` is rejected here even though `contract` *values*
+   pack (a deliberate restriction, issue tezos/tezos#301).
 
-2. **Value-level (PACK).** `check_packable ~allow_contract loc root`
-   (`script_ir_translator.ml:1072`-`1117`) walks a *typed* type and fails on:
-   `big_map`/`sapling_state` → `Unexpected_lazy_storage` (`:1078`-`1079`);
-   `operation` → `Unexpected_operation` (`:1080`); `ticket` →
-   `Unexpected_ticket` (`:1096`); `contract` → `Unexpected_contract` **unless**
-   `allow_contract` (`:1110`-`1111`). All other base types, and the generic
-   containers recursing on their arguments, are accepted. The whole failure is
-   wrapped as `Unpackable_type loc` (`:1117`).
+2. **The value packed by `PACK`.** A value is packable iff its type contains no
+   `big_map`, `sapling_state`, `operation`, or `ticket`. `contract` **is**
+   allowed here. Each forbidden feature has its own error
+   (`Unexpected_lazy_storage`, `Unexpected_operation`, `Unexpected_ticket`,
+   `Unexpected_contract`), all wrapped as `Unpackable_type loc`.
 
-The net effect: `PACK` accepts a type **iff** it contains no `big_map`,
-`sapling_state`, `operation`, or `ticket`; `contract` is allowed inside a
-`PACK`ed value (`~allow_contract:true`) but never inside the type produced by
-`UNPACK`.
+So the only difference between the two is `contract`: allowed inside a `PACK`ed
+value, never inside the type produced by `UNPACK`. The master-table "Packable"
+column records the value-level rule (note (*) on the `contract` row).
+(`script_ir_translator.ml:1022`-`1034`; `check_packable`, `:1072`-`1117`.)
 
 ### B.6 Big-map-value-able / lazy storage
 
-The protocol calls `big_map` and `sapling_state` **lazy storage** (comment
-`script_ir_translator.ml:853`-`858`). Their placement rules:
+`big_map` and `sapling_state` are **lazy storage** types. The "bm-value-able"
+column of the master table records whether a type may appear as the **value**
+type of a `big_map`. The governing facts:
 
-- `big_map k v` and `sapling_state {ms}` are accepted **only** where
-  `allow_lazy_storage` is true (`script_ir_translator.ml:859`-`874`); otherwise
-  `Unexpected_lazy_storage` (`:875`-`876`). The only entry points with
-  `allow_lazy_storage:true` are `parse_passable_ty`, `parse_storage_ty`, and
-  `parse_any_ty` (lambda arguments/results) — see the table in §B.
-- The **value** type of a `big_map` is parsed by `parse_big_map_value_ty` with
-  `allow_lazy_storage:false` (`:1010`-`1020`). Hence **a `big_map` cannot be
-  nested inside another `big_map` (or `sapling_state`)**, but may contain
-  `ticket` (`allow_ticket:true`). A `big_map` *may*, however, appear inside an
-  arbitrary generic container (`pair`, `or`, `option`, `list`, `map` value)
-  that itself sits in a passable/storable/any position, because the
-  `allow_lazy_storage` flag is propagated unchanged through those containers.
-- A `big_map`/`sapling_state` is **not packable** and **not pushable** (it would
-  let a contract steal another contract's lazy-storage id; comment
-  `:853`-`858`).
+- Lazy storage is accepted only in the parameter, storage, and lambda
+  argument/result positions (the three "lazy storage ✓" rows of the position
+  table); anywhere else a `big_map`/`sapling_state` is rejected with
+  `Unexpected_lazy_storage`. It *may* sit deep inside a `pair`/`or`/`option`/
+  `list`/`map` value in those positions, since the permission propagates
+  unchanged through containers.
+- A `big_map`'s **value** type may not itself contain lazy storage — so **a
+  `big_map` cannot be nested inside another `big_map` (or `sapling_state`)** —
+  but it may contain `ticket`.
+- A `big_map`/`sapling_state` is neither packable nor pushable: allowing it
+  would let a contract steal another's lazy-storage id.
+
+(`script_ir_translator.ml:853`-`876`; `big_map` value position `:1010`-`1020`.)
 
 ### B.7 Duplicable
 
-A type is *non-duplicable* iff it **is or contains** a `ticket`. The check is
-`check_dupable_ty` (`script_ir_translator.ml:194`-`256`): every base type and
-container returns success **except** `Ticket_t`, which fails with
-`Unexpected_ticket loc` (`:225`); the generic containers recurse on their
-arguments (`:226`-`252`). `lambda` is treated as duplicable regardless of body
-(comment `:232`-`241`). All *comparable* types are duplicable
-(`check_dupable_comparable_ty`, `:188`-`192`), so `set` elements and `map`/
-`big_map` keys never affect duplicability.
+A type is *non-duplicable* iff it **is or contains** a `ticket`; every other
+type is duplicable (the master-table "Duplicable" column). A `lambda` is
+duplicable regardless of its body, and comparable types are always duplicable,
+so `set` elements and `map`/`big_map` keys never affect duplicability.
 
-`check_dupable_ty` is invoked exactly by:
-- `DUP` (1-ary) — `script_ir_translator.ml:2888`-`2889`, error
-  `Non_dupable_type (loc, t)`.
-- `DUP n` (n ≥ 1) — `:2913`-`2925`; `DUP 0` is rejected with
-  `Dup_n_bad_argument` (`:2913`), `Dup_n_bad_stack` if the stack is too short
-  (`:2916`), and `Non_dupable_type` if the duplicated element contains a ticket
-  (`:2922`-`2923`).
+The duplicability check is applied exactly by the two stack-copy instructions:
 
-There is **no other** way to implicitly copy a stack element, so a ticket can
+- `DUP` — copies the top element; fails with `Non_dupable_type (loc, t)` if that
+  element is non-duplicable.
+- `DUP n` (n ≥ 1) — copies the *n*-th element; `DUP 0` is rejected with
+  `Dup_n_bad_argument`, a too-short stack with `Dup_n_bad_stack`, and a
+  non-duplicable target with `Non_dupable_type`.
+
+These are the **only** ways to implicitly copy a stack element, so a ticket can
 only be moved, split (`SPLIT_TICKET`), or joined (`JOIN_TICKETS`), never
-duplicated. Non-duplicable should imply non-packable (comment
-`:236`-`239`), which holds since `ticket` is rejected by `check_packable`.
+duplicated. (`check_dupable_ty`, `script_ir_translator.ml:194`-`256`; `DUP`
+`:2888`-`2889`; `DUP n` `:2913`-`2925`.)
 
 ---
 
-## C. Typing of values (`parse_data`)
+## C. Typing of values
 
-`parse_data` (`script_ir_translator.ml:2084`-`…`) checks a Micheline expression
-**against a target type** and returns the typed value. The judgement is:
+Parsing a value checks a Micheline expression **against a target type** and
+yields the typed value. The discipline is observable as follows:
 
-```
-parse_data : ctxt × ty × node  ⟶  value × ctxt          (may fail)
-```
-
-Discipline:
-
-- It is **type-directed**: the *expected type* drives which literal forms are
-  accepted; the same Micheline node may be valid at one type and invalid at
+- It is **type-directed**: the *expected type* decides which literal forms are
+  accepted, so the same Micheline node may be valid at one type and invalid at
   another. On mismatch the error is
-  `Invalid_constant (loc, stripped_node, serialized_ty)`
-  (`script_ir_translator.ml:2118`-`2122`).
-- It consumes `Typecheck_costs.parse_data_cycle` gas per node
-  (`:2103`) and bounds recursion at depth `10_000`, failing with
-  `Typechecking_too_many_recursive_calls` (`:2104`-`2107`).
-- It takes two "forge" permissions: `allow_forged_tickets` and
-  `allow_forged_lazy_storage_id`. Both are **false** for `PUSH`, `UNPACK`, and
-  storage at origination; **true** for internal-call parameters and
-  post-origination storage; for user script parameters,
-  `allow_forged_lazy_storage_id` is false but `allow_forged_tickets` is true
-  (comment `:2069`-`2082`). A forged `big_map` id appears as a positive `Int`
-  (`Big_map_t`, `:2446`-`2472`); a forged `sapling_state` likewise as an `Int`
-  id (`:2529`).
+  `Invalid_constant (loc, stripped_node, serialized_ty)`.
+- Recursion (the nesting depth of the parsed value) is bounded at `10_000`;
+  exceeding it fails with `Typechecking_too_many_recursive_calls`. Gas is
+  charged per Micheline node (see [§5](./05-gas-model.md)).
+- Two "forge" permissions govern values that only the protocol may have created
+  — already-existing tickets and already-existing lazy-storage ids. Both are
+  **denied** for `PUSH`, `UNPACK`, and storage at origination; both **granted**
+  for internal-call parameters and post-origination storage; for user-submitted
+  script parameters, forged lazy-storage ids are denied but forged tickets are
+  permitted. A forged `big_map`/`sapling_state` is presented as an integer id.
+  (`parse_data`, `script_ir_translator.ml:2084`-`…`; mismatch `:2118`-`2122`;
+  recursion bound `:2104`-`2107`; forge permissions `:2069`-`2082`; ids
+  `:2446`-`2472`, `:2529`.)
 
 Per-type accepted literal forms (the byte-level encodings are specified in
 [`./02-data-model.md`](./02-data-model.md)):
@@ -396,31 +351,30 @@ Per-type accepted literal forms (the byte-level encodings are specified in
 | `lambda a b` | `Seq` (instruction sequence), or `Prim D_Lambda_rec [Seq]` | `:2296`-`2329` |
 | `ticket a` | `Prim D_Ticket [ticketer; content; amount]` (internal) | `:2347`-`2389` |
 | `operation` | **never** parsed from data — `Unexpected_operation` | `:2264`-`2267` |
-| `never` | no valid value — `parse_never` always fails | `:2510` |
+| `never` | no valid value — parsing always fails | `:2510` |
 | `bls12_381_g1` / `g2` / `fr` | `Bytes` | `:2512`-`2521` |
 | `sapling_transaction[_deprecated] {ms}` | `Bytes` (binary tx), memo-size checked | `:2523`-`2528` |
 | `sapling_state {ms}` | `Int` id, or empty `Seq []` | `:2529`-`2544` |
 | `chest_key` | `Bytes` | `:2550` |
 | `chest` | `Bytes` | `:2552` |
 
-`legacy`-flag effects observable in `parse_data` include:
-- `map`/`big_map`/`set` element `Prim D_Elt` annotations are rejected unless
-  `legacy` (`:2134`-`2138`, `:2189`-`2193`);
+Observable `legacy`-mode effects when parsing values:
+- annotations on a `map`/`big_map`/`set` element (`Prim D_Elt`) are rejected
+  outside `legacy` mode (`:2134`-`2138`, `:2189`-`2193`);
 - duplicate or unordered keys are always rejected (`Duplicate_map_keys`,
   `Unordered_map_keys`, e.g. `:2156`-`2160`, `:2212`-`2227`);
-- `parse_unit`/`parse_bool` etc. accept extra annotations only under `legacy`
-  (e.g. `parse_unit`, `script_ir_translator.ml:1464`-`1470`).
+- a literal such as `Unit` or `True`/`False` accepts extra annotations only in
+  `legacy` mode (e.g. `script_ir_translator.ml:1464`-`1470`).
 
 ---
 
-## D. Typing of instructions (`parse_instr`)
+## D. Typing of instructions
 
 An instruction (or instruction sequence) is type-checked against an **input
-stack type** and produces an **output stack type**. A *stack type* is a (right-
-nested) list of value types: `Bot_t` is the empty stack, `Item_t (ty, rest)`
-pushes `ty` on top of `rest` (`script_ir_translator.ml:456`-`457`). Per-
-instruction rules in [`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md) use the
-notation:
+stack type** and produces an **output stack type**. A *stack type* is an ordered
+list of value types, top of stack first. Per-instruction rules in
+[`./04a-instructions-stack-control.md`](./04a-instructions-stack-control.md) use
+the notation:
 
 ```
 INSTR :  before-stack  ⟶  after-stack
@@ -428,49 +382,47 @@ INSTR :  before-stack  ⟶  after-stack
 
 read top-of-stack leftmost, e.g. `ADD : int : int : S  ⟶  int : S`.
 
-### D.1 The two-valued judgement (`Typed` vs `Failed`)
+### D.1 Two outcomes: well-typed vs always-failing
 
-Type-checking yields a value of type `judgement`
-(`script_ir_translator.ml:469`-`474`):
+Type-checking a piece of code has two possible outcomes:
 
-- `Typed descr` — the code is well typed and `descr.aft` is its concrete output
-  stack type;
-- `Failed {descr}` — the code **always** ends with a stack-clearing failure
-  (`FAILWITH`, or `FAIL`-like). `descr` is **polymorphic in the output stack**:
-  it can be instantiated to *any* output stack type. This is how the "bottom"
-  stack is modelled: a `FAILWITH` terminates the current sequence and is
-  compatible with whatever the surrounding context demands.
+- **Typed** — the code is well typed and has a concrete output stack type.
+- **Failed** — the code **always** ends with a stack-clearing failure
+  (`FAILWITH`). Its output stack is **polymorphic**: it is compatible with *any*
+  output stack the surrounding context demands. This models the "bottom" stack:
+  a `FAILWITH` terminates the current sequence, so whatever the context expects
+  afterwards is satisfied.
 
-`FAILWITH` consumes the top stack element, which must be packable: it is
-checked with `check_packable ~allow_contract:false`
-(`script_ir_translator.ml:3845`-`3848`), so the top type must contain no
-`big_map`, `sapling_state`, `operation`, `ticket`, **or `contract`**. It then
-produces a `Failed` judgement. After a `Failed`, no further instruction in the
-sequence is reachable.
+`FAILWITH` consumes the top stack element, which must be packable as an
+`UNPACK`-type would be (§B.5) — it must contain no `big_map`, `sapling_state`,
+`operation`, `ticket`, **or `contract`**. It then yields the always-failing
+outcome; no instruction following a `FAILWITH` in a sequence is reachable.
+(`script_ir_translator.ml:469`-`474`; `FAILWITH` `:3845`-`3848`.)
 
 ### D.2 Branch unification
 
 Branching instructions (`IF`, `IF_NONE`, `IF_LEFT`, `IF_CONS`, `LOOP`,
 `LOOP_LEFT`, `MAP`, `ITER`, `DIP`, …) type-check each branch independently and
-then **merge** the two resulting judgements with `merge_branches`
-(`script_ir_translator.ml:485`-`511`):
+then **merge** the two outcomes:
 
 | Left branch | Right branch | Result |
 |-------------|--------------|--------|
-| `Typed` | `Typed` | output stacks must be **equal** (`stack_eq`, `:503`); else `Unmatched_branches (loc, …)` (`:496`-`499`) |
-| `Failed` | `Failed` | `Failed` (output still polymorphic) (`:505`-`507`) |
-| `Typed` | `Failed` | `Typed`; the failing branch is instantiated to the typed branch's output (`:508`-`509`) |
-| `Failed` | `Typed` | symmetric (`:510`-`511`) |
+| Typed | Typed | the two output stacks must be **equal**, else `Unmatched_branches (loc, …)` |
+| Failed | Failed | Failed (output still polymorphic) |
+| Typed | Failed | Typed; the failing branch adopts the typed branch's output |
+| Failed | Typed | symmetric |
 
-`stack_eq` (`:446`-`464`) compares two stack types element-wise using `ty_eq`
-(`:289`-`441`), which is a *structural* equality up to type-size metadata and
-sapling memo sizes. Type/variable/field **annotations are ignored** by `ty_eq`
-(see §E). For `LOOP`/`LOOP_LEFT`, the body's output stack must equal the loop's
-input stack so the loop is well typed for any number of iterations.
+Two stack types are **equal** when they have the same length and equal element
+types, position by position. Type equality is **structural** and **ignores all
+annotations** (§E), as well as type-size metadata and sapling memo sizes. For
+`LOOP`/`LOOP_LEFT`, the body's output stack must equal the loop's input stack so
+the loop is well typed for any number of iterations.
 
 Stack-underflow (an instruction expecting more elements than present) is
-reported with a `Bad_stack`-family error; the exact errors are catalogued in
-[`./06-errors.md`](./06-errors.md).
+reported with a `Bad_stack`-family error, catalogued in
+[`./06-errors.md`](./06-errors.md). (`merge_branches`,
+`script_ir_translator.ml:485`-`511`; stack/type equality `:446`-`464`,
+`:289`-`441`.)
 
 ---
 
@@ -503,46 +455,31 @@ distinguished by the **first character** (`script_ir_annot.ml:94`-`108`):
   precede all type annots which must precede all field annots — they may not be
   interleaved (`classify_annot`, `:125`-`148`; error `Ungrouped_annotations`).
 - **Multiplicity**: each primitive accepts a fixed number of each annotation
-  kind, checked per-instruction via `check_type_annot`, `check_var_annot`,
-  `check_two_var_annot`, `check_constr_annot`, `check_destr_annot`,
-  `check_unpair_annot`, `check_var_type_annot` (`:165`-`315`). Excess
-  annotations raise `Unexpected_annotation`; a type position rejects any
-  variable or field annotation (`check_type_annot`, `:165`-`174`).
-- Special tokens `@%`, `@%%` (special var) and `%@` (special field) are accepted
-  only when the corresponding `allow_special_*` flag is set
-  (`parse_annots`, `:110`-`119`).
+  kind; excess annotations raise `Unexpected_annotation`, and a type position
+  rejects any variable or field annotation (`script_ir_annot.ml:165`-`315`).
+- Special tokens `@%`, `@%%` (special variable) and `%@` (special field) are
+  accepted only in the specific positions that permit them
+  (`script_ir_annot.ml:110`-`119`).
 
 ### E.2 Semantic effect
 
 In the current protocol annotations are **almost entirely non-semantic**:
 
 - **Type annotations (`:`)** and **variable annotations (`@`)** have **no
-  observable effect**. They are syntactically validated (well-formedness only)
-  and then discarded; they do **not** participate in type equality (`ty_eq`,
-  §D, never inspects them) and are not stored in the typed representation.
+  observable effect** whatsoever. They are checked for well-formedness (§E.1)
+  and then discarded: they do not participate in type equality (§D), are not
+  stored in the typed value, and cannot influence any later behaviour. Any
+  re-derivation of `:`/`@` when a value is printed back out is a client concern
+  (e.g. `octez-client` unparsing), outside the protocol and out of scope here.
 - **Field annotations (`%`)** are **meaningful in exactly one place**: on the
-  components of the `or`/`pair` structure of a contract's **parameter** type,
-  where they define **entrypoint names**. A `%`-annotation on an `or`/`pair`
-  arm of the parameter type is extracted (`extract_field_annot`,
-  `extract_entrypoint_annot`, `script_ir_annot.ml:191`-`224`) and turned into
-  an `Entrypoint.t` by `parse_ty` when called with `ret:Parse_entrypoints`
-  (`script_ir_translator.ml:706`-`765`). Field annotations elsewhere are
-  removed by `remove_field_annot` before the type is built
-  (`script_ir_translator.ml:672`, `:687`, `:711`-`712`) and have no effect.
+  `or`/`pair` arms of a contract's **parameter** type, where they define
+  **entrypoint names**. A `%`-annotation there is turned into an entrypoint
+  name; a field annotation anywhere else is removed before the type is built and
+  has no effect. (`script_ir_annot.ml:191`-`224`,
+  `script_ir_translator.ml:706`-`765`; removal at `:672`, `:687`, `:711`-`712`.)
 
 Entrypoint semantics (default entrypoint, `%default`, well-formedness, lookup by
 name) are specified in [`./01-overview.md`](./01-overview.md).
-
-**Confirmed:** type annotations (`:`) and variable annotations (`@`) are parsed
-and well-formedness-checked, then semantically **discarded**. The parser maps
-them to the nullary tokens `Type_annot`/`Var_annot` (`script_ir_annot.ml:31`-`35`)
-that carry no payload; the type/value/instruction translators bind the result
-of `check_type_annot`/`check_var_annot` to a throwaway and never read it back
-(`script_ir_annot.ml:173`, `:219`-`224`). Only `%`-field annotations are
-semantically significant — they alone carry a string (`Field_annot` of a
-non-empty string, `:234`, `:281`-`315`) and feed entrypoint derivation. Any
-re-derivation of `:`/`@` on output (e.g. by `octez-client` during unparsing) is
-a client concern outside the protocol and out of scope here.
 
 ---
 
@@ -550,42 +487,35 @@ a client concern outside the protocol and out of scope here.
 
 ### F.1 The limit
 
-`michelson_maximum_type_size = 2001` (`constants_repr.ml:63`). The accompanying
-comment (`constants_repr.ml:57`-`62`) explains the historical value: it was 1000
-in older protocols where the **input** type `pair <parameter> <storage>` was not
-checked as a whole (only the two components were), so an effective size of ~2001
-was reachable; the constant was raised to 2001 to match.
+The maximum type size is **2001**. (`michelson_maximum_type_size`,
+`constants_repr.ml:63`.) The value is historical: it was 1000 in older protocols
+where the **input** type `pair <parameter> <storage>` was not checked as a whole
+(only its two components were), so an effective size of ~2001 was reachable; the
+constant was raised to 2001 to match (`constants_repr.ml:57`-`62`).
 
 ### F.2 How type size is measured
 
-The size of a type is **the number of `ty` nodes** it contains: a base type has
-size 1, and a compound type has size `1 + Σ(sizes of its type arguments)`. This
-is computed incrementally in the `Type_size` module
-(`script_typed_ir.ml:263`-`300`) carried inside each type's `ty_metadata`
-(`script_typed_ir.ml:306`):
+The size of a type is **the number of type nodes** it contains: a base type has
+size 1, and a compound type has size `1 + Σ(sizes of its type arguments)`. So
+`option`, `list`, `set`, and `contract` add 1 to their single argument; `pair`,
+`or`, `lambda`, `map`, and `big_map` add 1 to the sum of their two arguments.
 
-- `Type_size.one = 1` (`:275`) — every base type.
-- `compound1 loc s = of_int loc (1 + s)` (`:297`) — `option`, `list`, `set`,
-  `contract`.
-- `compound2 loc s1 s2 = of_int loc (1 + s1 + s2)` (`:299`) — `pair`, `or`,
-  `lambda`, `map`, `big_map`.
+What **counts**: only the type nodes themselves. What **does not count**:
 
-What **counts**: only type-AST nodes. What **does not count**:
+- **Annotations** (`:`, `@`, `%`).
+- The **memo-size argument** of `sapling_state` /
+  `sapling_transaction[_deprecated]` — each sapling type is a base type of size
+  1, and its `{ms}` integer is not a type node.
 
-- **Annotations** (`:`, `@`, `%`) — not part of `ty_metadata`.
-- The **memo-size argument** of `sapling_state` / `sapling_transaction[_deprecated]`
-  — these are base types (size 1; `sapling_*_metadata = meta_basic`,
-  `script_typed_ir.ml:1757`-`1763`); the `{ms}` integer is not a `ty` node.
+(`Type_size`, `script_typed_ir.ml:263`-`300`; sapling sizes `:1757`-`1763`.)
 
 ### F.3 Where the check is enforced
 
-`of_int loc size` (`script_typed_ir.ml:291`-`295`) raises
-`Type_too_large (loc, michelson_maximum_type_size)` whenever `size > 2001`. It
-is called by `compound1`/`compound2`, i.e. **every time a compound type is
-constructed during parsing**. Because the metadata is built bottom-up by the
-`*_t` smart constructors (`pair_t`, `or_t`, `option_t`, …) invoked from
-`parse_ty`, the limit is effectively checked at each nesting level; a type
-exceeding 2001 nodes is rejected as soon as the offending sub-tree is built.
+A type whose size exceeds 2001 is rejected with
+`Type_too_large (loc, 2001)`. The check is applied **every time a compound type
+is formed during parsing**, bottom-up at each nesting level, so a type exceeding
+2001 nodes is rejected as soon as the offending sub-tree is built.
+(`script_typed_ir.ml:291`-`295`.)
 
 ### F.4 Comb-pair and nesting consequences
 
@@ -614,13 +544,14 @@ exceeding 2001 nodes is rejected as soon as the offending sub-tree is built.
 
 ## Source files
 
+The following reference files (non-normative) back the citations above:
+
 - `michelson_v1_primitives.ml` — type-primitive constructors and token spellings.
-- `script_ir_translator.ml` — `parse_ty` and its flag-based variants,
-  `parse_data`, `parse_instr`/judgement, `check_packable`, `check_dupable_ty`,
-  `merge_branches`, `stack_eq`, `ty_eq`, `parse_memo_size`.
-- `script_typed_ir.ml` / `.mli` — `is_comparable`, `ty_metadata`, the
-  `Type_size` module, smart type constructors.
+- `script_ir_translator.ml` — type parsing in each position, value parsing,
+  instruction type-checking, packability, duplicability, branch merging, stack
+  and type equality, memo-size parsing.
+- `script_typed_ir.ml` / `.mli` — comparability, type-size measurement, type
+  metadata.
 - `script_comparable.ml` — the comparable total order.
 - `script_ir_annot.ml` — annotation lexing and classification.
-- `constants_repr.ml` — `michelson_maximum_type_size`,
-  `max_allowed_global_constant_depth`, Micheline node/byte limits.
+- `constants_repr.ml` — the type-size limit and the Micheline node/byte limits.
