@@ -90,9 +90,15 @@ unsigned byte** (`binary_writer.ml:198-205` writes `uint8`).
 > appended (`michelson_v1_primitives.ml:626`, `:818`), so existing tags never
 > change.
 
-> TODO(verify): once the list reaches 256 entries the width becomes `Uint16`
-> (big-endian, `binary_size.ml:75`), changing the encoding of *all* `Prim`
-> nodes. At this pin it is 161, firmly in the one-byte regime.
+> **Forward-looking note (confirmed):** the tag width is computed by
+> `enum_size arr = unsigned_range_to_size (Array.length arr)`
+> (`binary_size.ml:108`, `:75`), which returns `Uint8` for a count ≤ 255,
+> `Uint16` for ≤ 65535, and `Uint30` otherwise. Were the primitive list ever
+> to reach 256 entries the width would become a 2-byte big-endian `Uint16`,
+> changing the encoding of *all* `Prim` nodes. At this pin the list has 161
+> entries, firmly in the one-byte (`Uint8`) regime. **Sequences are unaffected
+> by this:** a `Seq` is always length-prefixed by a 4-byte `Uint30`
+> *byte-length* (see "Seq (sequence)" below), independent of element count.
 
 ### Complete tag table (decimal tag → name)
 
