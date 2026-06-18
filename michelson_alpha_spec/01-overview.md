@@ -77,20 +77,16 @@ lambda (pair <parameter> <storage>)
        (pair (list operation) <storage>)
 ```
 
-This is built at `script_ir_translator.ml:5226`-`5231`:
-`arg_type_full = pair_t storage_type_loc arg_type storage_type` (input
-`pair <parameter> <storage>`) and `ret_type_full = pair_t storage_type_loc
-list_operation_t storage_type` (output `pair (list operation) <storage>`).
+That is, the code receives one value of type `pair <parameter> <storage>` and
+must return one value of type `pair (list operation) <storage>`: the list of
+internal operations to emit, paired with the new storage.
 
 ### Input and output stacks
 
 The `code` lambda runs on a stack that holds **exactly one** element — the input
-pair — and must terminate with a stack holding **exactly one** element — the
-output pair. At interpretation time the contract is invoked via `interp … code
-(arg, old_storage)`, i.e. the accumulator is the pair `(parameter, storage)`,
-and the result is the pair `(operations, new_storage)`
-(`script_interpreter.ml:1871`-`1877`). Stack notation used throughout this spec
-is given in §5.
+pair `(parameter, storage)` — and must terminate with a stack holding
+**exactly one** element — the output pair `(operations, new_storage)`. Stack
+notation used throughout this spec is given in §5.
 
 ---
 
@@ -100,78 +96,79 @@ From the outside, executing a contract call proceeds in two phases.
 
 ### 2.1 Parse / typecheck
 
-`parse_script` (`script_ir_translator.ml:5297`, public wrapper at `:6068`)
-decodes the script and storage and type-checks them:
+Before any code runs, the script and its storage are deserialized and
+type-checked. Observably, this happens in the following order (and any error
+here aborts the call before execution):
 
-1. The lazy `code` expression is force-decoded (paying deserialization gas) at
-   `script_ir_translator.ml:5199`-`5204`.
-2. **Global constants** in the code are expanded
-   (`Global_constants_storage.expand`, `script_ir_translator.ml:5206`); see
-   [§8](./08-protocol-features.md).
-3. `parse_toplevel` splits the four fields (§1).
-4. The parameter type is parsed together with its **entrypoints**
-   (`parse_parameter_ty_and_entrypoints`, `script_ir_translator.ml:5211`-`5219`);
-   the storage type is parsed (`script_ir_translator.ml:5221`-`5225`).
-5. The `code` field is elaborated against
-   `lambda (pair param storage) (pair (list operation) storage)`
-   (`script_ir_translator.ml:5232`-`5245`).
-6. The storage **value** is parsed against the storage type
-   (`parse_storage`, `script_ir_translator.ml:5332`-`5340`).
+1. The `code` expression is deserialized from its binary form, paying
+   deserialization gas (the binary Micheline format is in
+   [§2](./02-data-model.md)).
+2. Any **global constants** referenced by the code are expanded in place (see
+   [§8](./08-protocol-features.md)).
+3. The four top-level fields are separated and validated (§1).
+4. The parameter type is parsed together with its **entrypoints**, and the
+   storage type is parsed.
+5. The `code` field is type-checked against the lambda type
+   `lambda (pair param storage) (pair (list operation) storage)` (§1).
+6. The storage **value** is parsed and checked against the storage type.
 
-When invoked from a contract call the parser runs in *legacy* mode
-(`~legacy:true`) and allows forged tickets / lazy-storage ids already present in
-storage (`script_interpreter.ml:1818`-`1842`). Type-checking and the typed type
-system are specified in [§3 type system](./03-type-system.md); value parsing and
-the Micheline binary encoding in [§2 data model](./02-data-model.md).
+When a call is executed against on-chain storage, value parsing runs in the
+*legacy* mode that accepts ticket values and lazy-storage identifiers already
+present in storage (such values can only have been created by the protocol
+itself). Type-checking and the typed type system are specified in
+[§3 type system](./03-type-system.md); value parsing and the Micheline binary
+encoding in [§2 data model](./02-data-model.md).
 
 ### 2.2 Interpret
 
-`Script_interpreter.execute` (`script_interpreter.mli:84`, body
-`script_interpreter.ml:1972`; the worker is `execute_any_arg`,
-`script_interpreter.ml:1815`) runs the elaborated `code` lambda.
+The second phase runs the type-checked `code` lambda on its single input pair
+(§1) and produces the output pair together with the side effects collected
+during execution.
 
-**Inputs to execution.** Besides the `script`, the `entrypoint`, the
-`parameter` value, the unparsing `mode`, and the `internal` flag, all
-contextual ("blockchain") inputs are supplied through `step_constants`
-(`script_interpreter.mli:52`-`61`):
+**Inputs to execution.** A contract call is fully determined by the script and
+storage (already type-checked in phase 1), the entrypoint and parameter value
+chosen by the caller (§3), and the following **contextual inputs**. Each is
+listed with its *observable value domain* and the instruction(s) through which a
+contract can read it. The domains are what a reimplementation must reproduce;
+they do not depend on any particular machine representation.
 
-| Field | Type | Observable via |
-|-------|------|----------------|
-| `sender` | `Destination.t` | `SENDER` |
-| `payer`  | `Implicit_account_repr.t` | `SOURCE` |
-| `self`   | `Contract_hash.t` | `SELF`, `SELF_ADDRESS`, `BALANCE` target |
-| `amount` | `Tez.t` | `AMOUNT` |
-| `balance`| `Tez.t` | `BALANCE` |
-| `chain_id` | `Chain_id.t` | `CHAIN_ID` |
-| `now`    | `Script_timestamp.t` | `NOW` |
-| `level`  | `nat` | `LEVEL` |
+| Input | Observable value domain | Read by |
+|-------|-------------------------|---------|
+| sender | an **address** (destination + entrypoint); the immediate caller of this contract | `SENDER` |
+| source | an **address** of an *implicit account* (a `tz…` account); the external account that signed and pays for the top-level operation | `SOURCE` |
+| self | the **address** of the contract currently executing (a `KT1…` originated contract) | `SELF`, `SELF_ADDRESS` |
+| amount | a quantity of **mutez**: an integer in `[0, 2⁶³ − 1]`; the amount transferred to the contract by this call | `AMOUNT` |
+| balance | a quantity of **mutez**: an integer in `[0, 2⁶³ − 1]`; the contract's spendable balance, *including* the transferred `amount` | `BALANCE` |
+| chain id | a **4-byte** chain identifier | `CHAIN_ID` |
+| now | a **timestamp**: an arbitrary-precision integer count of seconds since `1970-01-01T00:00:00Z` (may be negative); the block's timestamp | `NOW` |
+| level | a **natural number** (arbitrary precision, `≥ 0`); the block level at which the call is executed | `LEVEL` |
 
-Additional context-derived inputs are read from the `Alpha_context.t` itself
-(e.g. `MIN_BLOCK_TIME`, `VOTING_POWER`, `TOTAL_VOTING_POWER`, `CONTRACT`
-resolution, big-map contents). The complete per-instruction list of contextual
-reads is in [§4 instructions](./04a-instructions-stack-control.md).
+Further contextual values are not passed in directly but are read from the
+chain state at the moment they are needed: the minimum block time
+(`MIN_BLOCK_TIME`), an account's and the chain's voting power (`VOTING_POWER`,
+`TOTAL_VOTING_POWER`), the existence/type of a target contract (`CONTRACT`),
+and big-map contents. Each such read is specified at the corresponding
+instruction in [§4 instructions](./04a-instructions-stack-control.md).
 
-**Outputs of execution.** `execute` returns `execution_result`
-(`script_interpreter.mli:40`-`50`, `script_interpreter.ml:1803`-`1813`,
-populated at `:1945`-`1957`):
+**Outputs of execution.** A successful call produces:
 
-| Field | Meaning |
-|-------|---------|
-| `storage` | the new storage, unparsed to a `Script.expr` |
-| `operations` | the list of internal operations emitted (`TRANSFER_TOKENS`, `CREATE_CONTRACT`, `SET_DELEGATE`, `EMIT`), in interpreter order |
-| `lazy_storage_diff` | big-map / lazy-storage diff to apply (or `None`) |
-| `ticket_diffs` / `ticket_receipt` | ticket-balance bookkeeping |
-| `address_registry_diff` | address-registry additions |
-| `balance_updates` | balance updates produced during execution |
-| `script` / `code_size` | the re-serialized script and its measured size |
+| Output | Meaning |
+|--------|---------|
+| storage | the new storage value (of the contract's declared storage type) |
+| operations | the ordered list of internal operations the call emitted — `TRANSFER_TOKENS`, `CREATE_CONTRACT`, `SET_DELEGATE` and events (`EMIT`) — in the order the interpreter produced them (see [§8](./08-protocol-features.md)) |
+| lazy-storage diff | the set of changes to big maps / lazy storage to apply (absent if none) |
+| ticket updates | the net changes to ticket balances caused by the call, and the ticket receipt |
+| balance updates | the mutez balance movements produced by the call |
+| code size | the measured serialized size of the (possibly re-serialized) script |
 
 Big maps / lazy storage, tickets, internal operations and events are specified
 in [§8 protocol features](./08-protocol-features.md).
 
-If the contract `FAILWITH`s, runs out of gas, or hits any runtime error, no
-`execution_result` is produced and an error is returned; runtime errors are
-wrapped in `Runtime_contract_error step_constants.self`
-(`script_interpreter.ml:1873`-`1881`). All errors are catalogued in
+**Failure.** If the contract executes `FAILWITH`, runs out of gas, or hits any
+other runtime error, the call produces **no** output and an error is returned
+instead. Errors that arise while interpreting a contract's own code are
+reported as a `Runtime_contract_error` carrying the address of the contract
+that failed. All errors and their JSON presentation are catalogued in
 [§6 errors](./06-errors.md).
 
 ---
@@ -244,7 +241,7 @@ node is one of exactly five shapes (`src/lib_micheline/micheline.ml:31`-`35`):
 
 | Shape | Form | Carries |
 |-------|------|---------|
-| `Int`    | `Int (loc, z)` | an arbitrary-precision integer `z : Z.t` |
+| `Int`    | `Int (loc, z)` | an arbitrary-precision integer `z` |
 | `String` | `String (loc, s)` | a string `s` |
 | `Bytes`  | `Bytes (loc, b)` | a byte sequence `b` |
 | `Prim`   | `Prim (loc, prim, args, annots)` | a primitive, an ordered list of argument nodes, and a list of annotations |
@@ -291,10 +288,9 @@ duplicable) are in [§3 type system](./03-type-system.md).
 ### Gas notation
 
 Each parsing, typechecking and interpretation step consumes **gas**, accounted
-in *milligas* (saturated arithmetic). Whenever a cost is relevant we cite the
-named cost function (e.g. `Michelson_v1_gas.Cost_of.Interpreter.*`) and give the
-exact formula/number. The full gas model and all numeric tables are in
-[§5 gas model](./05-gas-model.md).
+in *milligas* (`1 gas = 1000 milligas`) as a non-negative integer. Whenever a
+cost is relevant this spec gives the exact formula or number consumed. The full
+gas model and all numeric cost tables are in [§5 gas model](./05-gas-model.md).
 
 ### Determinism guarantee
 

@@ -35,6 +35,25 @@ some overlap with that reference is intentional.
   that the interpreter is written in tail-recursive (CPS) style, are **not**
   part of the specification.
 
+### Specification conventions
+
+- The specification is **language-neutral**. Every required behaviour, value
+  domain, number, error and limit is stated in prose, tables and pseudo-rules
+  that stand on their own. A reader can build a 100 %-compatible
+  reimplementation **without reading a single line of the OCaml reference
+  implementation**.
+- Values are described by their **observable domains** (e.g. "a non-negative
+  integer in `[0, 2⁶³ − 1]`"), never by the OCaml types used to represent them.
+- Some sections carry parenthetical **source pointers** of the form
+  `file:line` (relative to `src/proto_alpha/lib_protocol` unless an absolute
+  path is given). These pointers are **non-normative**: they let a reader
+  cross-check a claim against the pinned reference commit, but the text never
+  depends on them. They may be skipped entirely.
+- "Observable" means observable by a Michelson contract or by an external
+  caller through the protocol's results (returned storage, emitted operations,
+  diffs, gas consumed, and errors). Anything that cannot change such an
+  observation is out of scope, even when the reference implementation does it.
+
 ### In scope
 
 - The typed Michelson type system (types and their properties).
