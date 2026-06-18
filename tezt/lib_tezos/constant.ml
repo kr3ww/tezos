@@ -46,6 +46,8 @@ let octez_protocol_compiler =
 
 let octez_dal_node = Uses.make ~tag:"dal_node" ~path:"./octez-dal-node" ()
 
+let octez_zodal_node = Uses.make ~tag:"zodal_node" ~path:"./octez-zodal-node" ()
+
 let octez_dac_node = Uses.make ~tag:"dac_node" ~path:"./octez-dac-node" ()
 
 let octez_dac_client = Uses.make ~tag:"dac_client" ~path:"./octez-dac-client" ()

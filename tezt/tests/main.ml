@@ -237,6 +237,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Timelock.register ~protocols ;
   Tzt_regression.register ~protocols ;
   Dal.register ~protocols ;
+  Zodal.register ~protocols ;
   Yes_crypto.register ~protocols ;
   Native_contracts.register ~protocols
 
