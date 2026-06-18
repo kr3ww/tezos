@@ -244,6 +244,9 @@ module type COMPONENT_API = sig
       It will be prefixed by the name of the component.
 
       General parameters:
+      - [image] is the image the job runs in (see {!job}). If that image is built
+        by a job in the pipeline, declare that builder job explicitly as an
+        [Artifacts] [~needs] or [~needs_legacy] dependency.
       - [tezt_exe] is the path to the Tezt executable, relative to [_build/default/].
         It defaults to [tezt/tests/main.exe]. This executable is assumed to have been
         built by another job, which you must specify as a dependency with an [Artifacts]
@@ -295,6 +298,7 @@ module type COMPONENT_API = sig
     __POS__:string * int * int * int ->
     pipeline:[`merge_request | `scheduled] ->
     description:string ->
+    ?image:Tezos_ci.Image.t ->
     ?provider:Tezos_ci.Runner.Provider.t ->
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
@@ -432,6 +436,17 @@ module Make (_ : COMPONENT) : COMPONENT_API
     Only use this if you have a good reason, as jobs should usually belong to components.
     Add a comment next to your job definitions to justify this reason. *)
 module Shared : COMPONENT_API
+
+(** Initialize the [select_tezts] job, which {!COMPONENT_API.tezt_job} adds as
+    a dependency of merge-request tezt jobs. Must be called before any such
+    [tezt_job] is registered. [ci_image] is the image the job runs in. If that
+    image is built by a job in the pipeline, pass that builder job through
+    [needs_legacy] so the dependency is explicit. *)
+val init_select_tezts :
+  ci_image:Tezos_ci.Image.t ->
+  ?needs_legacy:(need * Tezos_ci.tezos_job) list ->
+  unit ->
+  unit
 
 (** {2 Global pipelines} *)
 

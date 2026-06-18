@@ -25,7 +25,7 @@ let job_docker_build =
   let arch_string = Runner.Arch.show_uniform arch in
   CI.job
     ("docker:" ^ arch_string)
-    ~image_dependencies:[Images.CI.runtime]
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder ~arch)]
     ~__POS__
     ~stage:Build
     ~image:Images.Base_images.alpine_docker_ci
@@ -62,7 +62,8 @@ let job_build_static_binaries =
     ~arch
     ?cpu:(if arch = Amd64 then Some Very_high else None)
     ?storage:(if arch = Arm64 then Some Ramfs else None)
-    ~image:Images.CI.build
+    ~image:Tezos_ci_jobs.Ci_images.build
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder ~arch)]
     ~variables:
       [
         ("ARCH", arch_string);
@@ -115,7 +116,8 @@ let job_release_page =
   CI.job
     "release-page"
     ~__POS__
-    ~image:Images.CI.release_page
+    ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~needs_legacy:[(Cacio.Artifacts, Tezos_ci_jobs.Ci_images.builder_amd64)]
     ~stage:Publish
     ~description:
       "A job to update the rollup node release page. If running in a test \

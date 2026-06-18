@@ -101,6 +101,31 @@ module Stage = struct
   let index (Stage {name = _; index}) = index
 end
 
+(* Define [stages:]
+
+   The "manual" stage exists to fix a UI problem that occurs when mixing
+   manual and non-manual jobs. *)
+module Stages = struct
+  let start = Stage.register "start"
+
+  (* All automatic image creation is done in the stage [images]. *)
+  let images = Stage.register "images"
+
+  let sanity = Stage.register "sanity"
+
+  let build = Stage.register "build"
+
+  let test = Stage.register "test"
+
+  let packaging = Stage.register "packaging"
+
+  let publish = Stage.register "publish"
+
+  let publishing_tests = Stage.register "publishing_tests"
+
+  let manual = Stage.register "manual"
+end
+
 let templates_to_config (templates : Gitlab_ci.Types.template list) =
   match templates with
   | [] -> [] (* empty includes are forbidden *)
@@ -395,7 +420,15 @@ module Pipeline = struct
       ( Fun.flip List.iter image_dependencies @@ fun builder ->
         let builder_name = name_of_tezos_job builder in
         Hashtbl.replace image_builder_jobs builder_name builder ) ;
+      (* A builder may already be present explicitly in the pipeline (some
+         image-stage jobs, e.g. the packaging dependency images, are
+         registered directly). Do not inject a second copy in that case. *)
+      let existing_job_names =
+        jobs pipeline |> List.map name_of_tezos_job |> String_set.of_list
+      in
       image_builder_jobs |> Hashtbl.to_seq_values |> List.of_seq
+      |> List.filter (fun builder ->
+             not (String_set.mem (name_of_tezos_job builder) existing_job_names))
     in
     set_jobs (image_builders @ jobs pipeline) pipeline
 
@@ -981,6 +1014,25 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     in
     List.fold_left add_builder (dependencies, []) image_dependencies
   in
+  (* A job can also depend on a CI image builder explicitly, by adding the
+     builder job (which lives in the [images] stage) to its [dependencies]
+     instead of going through an internal image. Surface such builders
+     through [image_builders] as well, so that [Pipeline.add_image_builders]
+     includes them in the pipeline exactly as it does for the builders of
+     internal images. Duplicates are harmless: [add_image_builders]
+     deduplicates builders by name. *)
+  let image_builders =
+    let dependency_jobs =
+      match dependencies with
+      | Staged jobs -> jobs
+      | Dependent deps ->
+          List.map (function Job j | Optional j | Artifacts j -> j) deps
+    in
+    let is_image_builder job =
+      Stage.name job.stage = Stage.name Stages.images
+    in
+    image_builders @ List.filter is_image_builder dependency_jobs
+  in
   let needs, dependencies = resolve_dependencies name dependencies in
   let variables =
     match git_strategy with
@@ -1355,31 +1407,6 @@ let with_interruptible value tezos_job =
   map_non_trigger_job tezos_job @@ fun job ->
   {job with interruptible = Some value}
 
-(* Define [stages:]
-
-   The "manual" stage exists to fix a UI problem that occurs when mixing
-   manual and non-manual jobs. *)
-module Stages = struct
-  let start = Stage.register "start"
-
-  (* All automatic image creation is done in the stage [images]. *)
-  let images = Stage.register "images"
-
-  let sanity = Stage.register "sanity"
-
-  let build = Stage.register "build"
-
-  let test = Stage.register "test"
-
-  let packaging = Stage.register "packaging"
-
-  let publish = Stage.register "publish"
-
-  let publishing_tests = Stage.register "publishing_tests"
-
-  let manual = Stage.register "manual"
-end
-
 (* The docker version used in Docker-in-Docker CI jobs.
    This is the version of the Docker daemon available in the
    [alpine_docker_ci] base image (alpine-docker-ci).
@@ -1753,85 +1780,6 @@ module Images = struct
       ~image_builder_arm64:(image_builder Arm64 ~storage:Ramfs ())
       ~image_path
       ()
-
-  module CI = struct
-    (* The job that builds the CI images.
-       This job is automatically included in any pipeline that uses any of these images. *)
-    let job_docker_ci arch ?storage () =
-      let variables =
-        Some
-          [
-            ("ARCH", Runner.Arch.show_uniform arch);
-            ("GCLOUD_VERSION", "543.0.0");
-          ]
-      in
-      let retry =
-        match arch with
-        | Amd64 -> None
-        (* We're currently seeing flakiness in the arm64 jobs *)
-        | Arm64 ->
-            Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
-      in
-      job_docker_authenticated
-        ?variables
-        ?retry
-        ~__POS__
-        ~arch
-        ?storage
-        ~stage
-        ~timeout:(Minutes 90)
-        ~name:("oc.docker:ci:" ^ Runner.Arch.show_uniform arch)
-        ~description:
-          ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
-        ~ci_docker_hub:false
-        ~artifacts:
-          (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
-        ["./images/ci_create_ci_images.sh"]
-
-    let mk_ci_image ~image_path =
-      Image.mk_internal
-        ~image_builder_amd64:(job_docker_ci Amd64 ())
-        ~image_builder_arm64:(job_docker_ci Arm64 ~storage:Ramfs ())
-        ~image_path
-        ()
-
-    (* To use static images from the protected registry. *)
-    let mk_ci_image_master name =
-      Image.mk_external
-        ~image_path:
-          ("${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/" ^ name ^ ":amd64--master")
-
-    (* Reuse the same image_builder job [job_docker_ci] for all
-       the below images, since they're all produced in that same job.
-
-       Depending on any of these images ensures that the job
-       [job_docker_ci] is included exactly once in the pipeline. *)
-    let runtime =
-      mk_ci_image ~image_path:"${ci_image_name}/runtime:${ci_image_tag}"
-
-    let monitoring =
-      mk_ci_image ~image_path:"${ci_image_name}/monitoring:${ci_image_tag}"
-
-    let prebuild =
-      mk_ci_image ~image_path:"${ci_image_name}/prebuild:${ci_image_tag}"
-
-    let build = mk_ci_image ~image_path:"${ci_image_name}/build:${ci_image_tag}"
-
-    let test = mk_ci_image ~image_path:"${ci_image_name}/test:${ci_image_tag}"
-
-    let e2etest =
-      mk_ci_image ~image_path:"${ci_image_name}/e2etest:${ci_image_tag}"
-
-    let release_page =
-      mk_ci_image ~image_path:"${ci_image_name}/release-page:${ci_image_tag}"
-
-    (* Corresponding CI images from the protected registry using the [master] tags. We only define those used in [sanity] jobs. *)
-    let prebuild_master = mk_ci_image_master "prebuild"
-
-    let build_master = mk_ci_image_master "build"
-
-    let test_master = mk_ci_image_master "test"
-  end
 end
 
 (* OIDC tokens to be generated by GitLab *)

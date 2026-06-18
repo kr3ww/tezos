@@ -33,9 +33,9 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
     ~image:Tezos_ci.Images.Base_images.alpine_docker_ci
     ~image_dependencies:
       (match contents with
-      | `experimental_with_evm ->
-          [Tezos_ci.Images.CI.runtime; Tezos_ci.Images.rust_toolchain]
-      | `released | `experimental -> [Tezos_ci.Images.CI.runtime])
+      | `experimental_with_evm -> [Tezos_ci.Images.rust_toolchain]
+      | `released | `experimental -> [])
+    ~needs_legacy:[(Cacio.Artifacts, Ci_images.builder ~arch)]
     ~services:[{name = Tezos_ci.Images.Base_images.dind_service}]
     ~variables:
       [

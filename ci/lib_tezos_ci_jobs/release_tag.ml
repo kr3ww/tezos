@@ -202,7 +202,8 @@ let job_release_page =
   CI.job
     "publish:release-page"
     ~__POS__
-    ~image:Images.CI.release_page
+    ~image:Ci_images.release_page
+    ~needs_legacy:[(Cacio.Artifacts, Ci_images.builder_amd64)]
     ~stage:Publish
     ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
     ~description:
@@ -232,7 +233,8 @@ let job_dispatch_call =
   CI.job
     "dispatch-call"
     ~__POS__
-    ~image:Images.CI.prebuild
+    ~image:Ci_images.prebuild
+    ~needs_legacy:[(Cacio.Artifacts, Ci_images.builder_amd64)]
     ~stage:Publish
     ~description:
       "A job release that triggers pipelines from other repositories after a \
@@ -438,7 +440,8 @@ let job_release_page_packaging_revision =
   CI.job
     "publish:release-page-packaging-revision"
     ~__POS__
-    ~image:Images.CI.release_page
+    ~image:Ci_images.release_page
+    ~needs_legacy:[(Cacio.Artifacts, Ci_images.builder_amd64)]
     ~stage:Publish
     ~description:
       "A job to update the Octez release page for a packaging revision. \

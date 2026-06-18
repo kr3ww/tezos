@@ -68,9 +68,10 @@ let common_needs =
    to Tezt jobs defined in this module / the [Shared] component. *)
 let tezt_job ?(retry_tests = 1) ?(needs = common_needs) ?(needs_legacy = []) =
   CI.tezt_job
+    ~image:Ci_images.e2etest
     ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
     ~needs
-    ~needs_legacy
+    ~needs_legacy:((Cacio.Artifacts, Ci_images.builder_amd64) :: needs_legacy)
     ~retry_tests
 
 let job_tezt =
