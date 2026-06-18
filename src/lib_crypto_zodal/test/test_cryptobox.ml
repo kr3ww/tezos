@@ -173,6 +173,23 @@ let test_make_validity () =
   bad {params with slot_size = 0} ;
   bad {params with page_size = 0}
 
+let test_erasure_from_parity () =
+  (* reconstruct from the n parity rows only (no systematic data rows) *)
+  let slot = random_slot () in
+  let enc, _, _ = encode_ok slot in
+  let n = Cryptobox.data_rows t and m = Cryptobox.number_of_rows t in
+  let lines =
+    Stdlib.List.init n (fun k ->
+        match
+          Cryptobox.extract_line enc ~kind:Cryptobox.Row ~index:(m - n + k)
+        with
+        | Ok l -> l
+        | Error _ -> Alcotest.fail "extract")
+  in
+  match Cryptobox.reconstruct_from_lines t lines with
+  | Ok s -> check (Bytes.equal s slot) "erasure reconstruct from parity rows"
+  | Error _ -> Alcotest.fail "reconstruct"
+
 let test_soundness_tamper_line () =
   let enc, pc, _ = encode_ok (random_slot ()) in
   match Cryptobox.extract_line enc ~kind:Cryptobox.Row ~index:0 with
@@ -268,6 +285,86 @@ let test_soundness_tamper_path () =
             ~msg:"extended path rejected"
             (Bytes.cat path (Bytes.make 32 '\000')))
     [Cryptobox.Row; Cryptobox.Col]
+
+(* Duplicate row indices must not count towards the n needed lines. *)
+let test_reconstruct_requires_distinct_rows () =
+  let enc, _, _ = encode_ok (random_slot ()) in
+  let n = Cryptobox.data_rows t in
+  let line i =
+    match Cryptobox.extract_line enc ~kind:Cryptobox.Row ~index:i with
+    | Ok l -> l
+    | Error _ -> Alcotest.fail "extract_line"
+  in
+  let lines = line 0 :: Stdlib.List.init (n - 1) line in
+  match Cryptobox.reconstruct_from_lines t lines with
+  | Error (`Not_enough_lines _) -> ()
+  | Ok _ -> Alcotest.fail "duplicates must not count as distinct rows"
+  | Error _ -> Alcotest.fail "expected Not_enough_lines"
+
+(* Lines that cannot contribute to a row-dimension decode must not count
+   towards the n needed rows: column lines (documented as ignored), lines with
+   an out-of-range or negative index. *)
+let test_reconstruct_ignores_unusable_lines () =
+  let enc, _, _ = encode_ok (random_slot ()) in
+  let n = Cryptobox.data_rows t in
+  let line kind i =
+    match Cryptobox.extract_line enc ~kind ~index:i with
+    | Ok l -> l
+    | Error _ -> Alcotest.fail "extract_line"
+  in
+  let relabel index l =
+    let cells, path = Cryptobox.Internal_for_tests.line_parts l in
+    Cryptobox.Internal_for_tests.make_line Cryptobox.Row ~index ~cells ~path
+  in
+  let rows = Stdlib.List.init (n - 1) (line Cryptobox.Row) in
+  let unusable =
+    [
+      line Cryptobox.Col 0;
+      line Cryptobox.Col 1;
+      relabel (-1) (line Cryptobox.Row (n - 1));
+      relabel (Cryptobox.number_of_rows t) (line Cryptobox.Row (n - 1));
+    ]
+  in
+  match Cryptobox.reconstruct_from_lines t (rows @ unusable) with
+  | Error (`Not_enough_lines _) -> ()
+  | _ -> Alcotest.fail "unusable lines must not count towards reconstruction"
+
+(* Wrong-length lines must never cause a silently corrupted reconstruction —
+   in particular two wrong lengths that compensate each other (so the
+   concatenated buffer still has the expected total size). *)
+let test_reconstruct_no_silent_corruption () =
+  let slot = random_slot () in
+  let enc, _, _ = encode_ok slot in
+  let n = Cryptobox.data_rows t in
+  let line i =
+    match Cryptobox.extract_line enc ~kind:Cryptobox.Row ~index:i with
+    | Ok l -> l
+    | Error _ -> Alcotest.fail "extract_line"
+  in
+  let resize delta l =
+    let cells, path = Cryptobox.Internal_for_tests.line_parts l in
+    let cells =
+      if delta < 0 then Bytes.sub cells 0 (Bytes.length cells + delta)
+      else Bytes.cat cells (Bytes.make delta '\000')
+    in
+    Cryptobox.Internal_for_tests.make_line
+      (Cryptobox.line_kind l)
+      ~index:(Cryptobox.line_index l)
+      ~cells
+      ~path
+  in
+  let lines =
+    Stdlib.List.init n (fun i ->
+        if i = 0 then resize (-4) (line 0)
+        else if i = 1 then resize 4 (line 1)
+        else line i)
+  in
+  match Cryptobox.reconstruct_from_lines t lines with
+  | Ok s ->
+      check
+        (Bytes.equal s slot)
+        "reconstruct must not silently return corrupted data"
+  | Error _ -> ()
 
 (* Page proofs: tampering with either Merkle path must be rejected; a page
    must not verify under another slot's commitment; out-of-range indices and
@@ -503,6 +600,33 @@ let pbt =
         && Cryptobox.Proof_digest.equal
              pc1.Cryptobox.proof_digest
              pc2.Cryptobox.proof_digest);
+    Q.Test.make
+      ~name:"erasure decode from a random n-subset of rows"
+      ~count:20
+      Gen.(pair gen_slot (int_range 0 1_000_000))
+      (fun (slot, seed) ->
+        let enc, _, _ = encode_ok slot in
+        let n = Cryptobox.data_rows t and m = Cryptobox.number_of_rows t in
+        let st = Random.State.make [|seed|] in
+        let seen = Array.make m false in
+        let idxs = ref [] in
+        while List.length !idxs < n do
+          let r = Random.State.int st m in
+          if not seen.(r) then (
+            seen.(r) <- true ;
+            idxs := r :: !idxs)
+        done ;
+        let lines =
+          List.map
+            (fun r ->
+              match Cryptobox.extract_line enc ~kind:Cryptobox.Row ~index:r with
+              | Ok l -> l
+              | Error _ -> assert false)
+            !idxs
+        in
+        match Cryptobox.reconstruct_from_lines t lines with
+        | Ok s -> Bytes.equal s slot
+        | Error _ -> false);
     Q.Test.make ~name:"encode then reconstruct" ~count:20 gen_slot (fun slot ->
         let enc, _, _ = encode_ok slot in
         let lines =
@@ -668,6 +792,10 @@ let () =
           Alcotest.test_case "proof_digest pair" `Quick test_proof_digest;
           Alcotest.test_case "encode -> reconstruct" `Quick test_reconstruct;
           Alcotest.test_case
+            "erasure decode from parity rows"
+            `Quick
+            test_erasure_from_parity;
+          Alcotest.test_case
             "tampered line rejected"
             `Quick
             test_soundness_tamper_line;
@@ -691,6 +819,18 @@ let () =
             "proof digest sensitivity"
             `Quick
             test_proof_digest_sensitivity;
+          Alcotest.test_case
+            "reconstruct needs distinct rows"
+            `Quick
+            test_reconstruct_requires_distinct_rows;
+          Alcotest.test_case
+            "reconstruct ignores unusable lines"
+            `Quick
+            test_reconstruct_ignores_unusable_lines;
+          Alcotest.test_case
+            "reconstruct never silently corrupts"
+            `Quick
+            test_reconstruct_no_silent_corruption;
           Alcotest.test_case
             "page proof soundness"
             `Quick

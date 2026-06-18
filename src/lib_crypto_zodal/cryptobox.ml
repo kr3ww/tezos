@@ -376,28 +376,51 @@ let verify_line t (pc : publication_commitment) (line : line) : bool =
 
 let reconstruct_from_lines t (lines : line list) :
     (slot, [> `Not_enough_lines of string | `Fail of string]) result =
-  (* Systematic encoding ⇒ the data is in rows [0,n) cols [0,n'); rebuild from
-     the data-row lines. (Erasure decoding from an arbitrary subset is a later
-     capability — repair/amplification.) *)
-  let rows = Array.make t.n None in
+  (* Erasure-decode the slot from any [n] distinct rows of [Z] (systematic or
+     parity), via the FFI. Column lines are ignored (row-dimension decode).
+     Wrong-length lines are dropped too: the FFI parses the concatenated rows
+     as fixed-size chunks, so a wrong-length line would misalign every line
+     after it and silently corrupt the decode. *)
+  let row_bytes = t.m_prime * cell_bytes in
+  let seen = Hashtbl.create t.n in
   List.iter
     (fun (line : line) ->
       match line.kind with
-      | Row when line.index < t.n -> rows.(line.index) <- Some line.cells
+      | Row
+        when (not (Hashtbl.mem seen line.index))
+             && line.index >= 0 && line.index < t.m
+             && Bytes.length line.cells = row_bytes ->
+          Hashtbl.add seen line.index line.cells
       | _ -> ())
     lines ;
-  if Array.exists Option.is_none rows then
-    Error (`Not_enough_lines (Format.sprintf "need all %d data rows" t.n))
+  let chosen = Hashtbl.fold (fun i cells acc -> (i, cells) :: acc) seen [] in
+  if List.compare_length_with chosen t.n < 0 then
+    Error
+      (`Not_enough_lines
+         (Format.sprintf
+            "need %d distinct rows, got %d"
+            t.n
+            (List.length chosen)))
   else
-    let cells = Array.make (t.n * t.n_prime) 0 in
-    Array.iteri
-      (fun i row_cells_opt ->
-        let row_cells = Option.get row_cells_opt in
-        for j = 0 to t.n_prime - 1 do
-          cells.((i * t.n_prime) + j) <- field_cell_at row_cells j
-        done)
-      rows ;
-    Ok (slot_of_cells ~slot_size:t.parameters.slot_size cells)
+    let chosen = List.filteri (fun i _ -> i < t.n) chosen in
+    let indices = Bytes.create (t.n * 4) in
+    let rows = Buffer.create (t.n * t.m_prime * cell_bytes) in
+    List.iteri
+      (fun i (idx, cells) ->
+        Bytes.set_int32_le indices (i * 4) (Int32.of_int idx) ;
+        Buffer.add_bytes rows cells)
+      chosen ;
+    match
+      S.starkdal_decode_rows
+        ~indices
+        ~rows:(Buffer.to_bytes rows)
+        ~n:t.n
+        ~n_prime:t.n_prime
+        ~m:t.m
+        ~m_prime:t.m_prime
+    with
+    | Error e -> Error (`Fail e)
+    | Ok data -> Ok (slot_from_matrix t data)
 
 let open_page {handle; geom} ~page_index :
     (page * page_proof, [> `Page_index_out_of_range]) result =
