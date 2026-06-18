@@ -534,8 +534,7 @@ described in [`./08-protocol-features.md`](./08-protocol-features.md) and
 - **Gas:** the setup step charges **10 milligas** (constant); each iteration then
   charges **10 milligas** (the loop-test continuation cost) plus the body. (See
   [§5](./05-gas-model.md) for derivation.)
-- **Notes:** the classic tail-recursion-as-loop idiom: feed `L state` to
-  continue, `R result` to stop.
+- **Notes:** feed `L state` to continue the loop, `R result` to stop.
 
 ## `MAP body`
 
