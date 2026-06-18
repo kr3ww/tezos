@@ -153,11 +153,18 @@ type-checker bound: there is no separate "max script size" constant. The 32 kB
 limit, the gas limit (Section 5) and the Micheline size limits (Section 2, only
 after constant expansion) together bound script size.
 
-> TODO(verify): the precise rejection site for an over-sized operation lives in
-> the shell mempool / operation-decoding path (outside
-> `src/proto_alpha/lib_protocol`); the protocol exposes the constant via
-> `fixed_encoding` (`constants_repr.ml:157`) but does not itself reject the
-> operation byte stream here.
+**Confirmed:** the over-size rejection happens at the **shell/validation layer**,
+not inside `lib_protocol`. The protocol defines the constant
+`max_operation_data_length = 32 * 1024` (`constants_repr.ml:49`) and exposes it
+as `Main.max_operation_data_length` (`main.ml:69`-`70`). The shell rejects an
+operation whose serialized size exceeds it with the error
+`Validation_errors.Oversized_operation {size; max}` — in the mempool path
+(`src/lib_shell/shell_operation.ml:63`-`66`) and in block validation
+(`Block_validator_errors.Oversized_operation`,
+`src/lib_validation/block_validation.ml:486`-`490`, `:1068`-`1069`). There is no
+separate per-expression "max script size" guard inside the protocol: script size
+is bounded only by this 32 kB operation limit together with gas (Section 5) and
+the post-expansion Micheline size limits (Section 2).
 
 ### Micheline binary-decoding recursion
 
@@ -173,10 +180,19 @@ counter). Decoding is bounded only by the available input bytes (hence by
   `micheline_encoding.ml:106,125`), and oversize annotations fail decoding with
   `"Oversized annotation"` (`micheline_encoding.ml:97`).
 
-> TODO(verify): whether a pathologically deep binary Micheline term can trigger
-> `Stack_overflow` during decoding before the 32 kB byte limit bites. The
-> binary reader re-raises `Stack_overflow` rather than guarding against it
-> (`binary_reader.ml:453`).
+**Confirmed:** a pathologically deep binary Micheline term **can** trigger a
+native OCaml `Stack_overflow` during decoding, *before* any protocol size or
+gas check applies. The `mu` recursion node has no depth guard
+(`micheline_encoding.ml:142`-`244`), and `data-encoding`'s binary reader
+explicitly re-raises `Stack_overflow` rather than converting it to a structured
+read error (`binary_reader.ml:450`-`451`,
+`(Out_of_memory | Stack_overflow) as exc -> raise exc`). The protocol's own
+depth guard (`stack_depth > 10000`, `script_ir_translator.ml:571`) runs only
+*after* deserialization, so it cannot prevent this. In practice the 32 kB
+operation limit bounds the achievable depth, but within that budget a crafted
+term can still overflow the native stack during decode. (Per the project's error
+conventions, `Stack_overflow`/`Out_of_memory` denote non-deterministic runtime
+conditions and are never caught as protocol errors.)
 
 ---
 
@@ -354,9 +370,13 @@ invariant *strictly positive*. `Ticket_amount.of_n` returns `None` for amounts
 encoding rejects non-positive values with `"expecting positive number"`
 (`ticket_amount.ml:47-49`). See [`./08-protocol-features.md`](./08-protocol-features.md).
 
-> TODO(verify): whether any aggregate (e.g. per-contract total ticket balance)
-> imposes a further bound; none was found in `ticket_amount.ml` /
-> `ticket_balance_*`.
+**Confirmed: no aggregate ticket-balance maximum.** A per-owner ticket balance
+is stored as an unbounded `Data_encoding.z` (`ticket_storage.ml:45`) with only a
+**non-negativity** invariant — a balance update that would go below zero fails
+with `Negative_ticket_balance {key; balance}` (`ticket_storage.ml:27`, `:68`-`72`)
+— and `Ticket_amount.t` is `private n num` (arbitrary-precision, positivity-only;
+`ticket_amount.mli:29`, `of_n`/`of_z` enforce strict positivity). There is no
+upper bound on either an individual ticket amount or the aggregate balance.
 
 ---
 
@@ -374,9 +394,14 @@ All ciphertexts in a transaction must share the same memo size (invariant
 enforced in `sapling_repr.ml:51-57`). See
 [`./08-protocol-features.md`](./08-protocol-features.md).
 
-> TODO(verify): the maximum number of inputs/outputs per Sapling transaction is
-> not bounded by a Michelson constant; it is governed by the Sapling
-> verification (`lib_sapling`) and by gas/operation size.
+**Confirmed: per-transaction input/output caps.** A Sapling transaction is
+bounded by data-encoding `~max_length` constraints applied at deserialization:
+**inputs ≤ 5208** and **outputs ≤ 2019** (`src/lib_sapling/core.ml:806`-`807`
+for the current encoding; `:856`-`857` for the legacy encoding). These are
+protocol-relevant limits enforced when the transaction is decoded. (The
+`max_inputs`/`max_outputs = 100` values in `lib_benchmarks_proto` are benchmark
+parameters, **not** protocol limits.) Beyond these caps, cost is bounded by gas
+and operation size.
 
 ---
 
@@ -389,9 +414,16 @@ and its plaintext size is exposed via `get_plaintext_size`
 `script_interpreter.ml:1697`). The effective bound is therefore the operation
 byte size (Section 4) and gas. See [`./08-protocol-features.md`](./08-protocol-features.md).
 
-> TODO(verify): whether the timelock RSA-group modulus / `time` parameter has a
-> hard cap; the protocol relies on `Script_timelock` / the environment
-> `Timelock` module, where no Michelson-facing numeric limit was found.
+**Confirmed: the RSA modulus is fixed, and `time` is bounded by gas + an int
+conversion.** The timelock group modulus is a **hardcoded 2048-bit constant**
+`rsa2048` (`src/lib_crypto/timelock.ml:84`-`89`), not user-supplied; a chest's
+`locked_value`/`unlocked_value`/`vdf_proof` must each lie in `[0, rsa2048)`
+(`timelock.ml:120`-`153`). The `time` argument to `OPEN_CHEST` has no explicit
+numeric cap, but `IOpen_chest` first converts it with `Script_int.to_int`
+(`script_interpreter.ml:1696`-`1699`): if it does not fit an OCaml `int` the
+opening is treated as bogus and the instruction pushes `None`. Verification is a
+single modular exponentiation `Z.powm` (not a `time`-length loop), so `time` is
+effectively bounded only by gas and by the int conversion.
 
 ---
 
@@ -408,27 +440,38 @@ decoders. `PAIRING_CHECK` accepts a list of pairs of arbitrary length, bounded
 only by gas and operation size (`script_ir_translator.ml:4606`). See
 [`./06-errors.md`](./06-errors.md).
 
-> TODO(verify): the exact byte lengths (48/96/32) are enforced inside the
-> environment's `Bls` module, not in `lib_protocol`; confirm against
-> `Script_bls` if exact figures are required.
+**Confirmed: the compressed byte lengths are G1 = 48, G2 = 96, Fr = 32.** These
+are enforced by the environment's `Script_bls.{G1,G2,Fr}.of_bytes_opt` decoders
+(invoked at `script_ir_translator.ml:1731`, `:1745`, `:1759`): BLS public keys /
+G1 points are 48 bytes and signatures / G2 points are 96 bytes (min-pk
+instantiation, `bls12_381_signature.mli:42`-`49`), and `Fr` field elements are
+32 bytes. A byte string of the wrong length fails to decode and yields
+`Invalid_syntactic_constant`.
 
 ---
 
 ## 14. Internal operations, big-maps, events
 
-No fixed protocol constant caps:
+| Limit | Value | File |
+|-------|-------|------|
+| Internal operations per top-level operation | **65 535** | `raw_context.ml:539`-`545` |
 
-- the **number of internal operations** emitted by a contract call (each
-  `TRANSFER_TOKENS` / `CREATE_CONTRACT` / `SET_DELEGATE` / `EMIT` appends one
-  internal operation; the chain is bounded only by gas — no `Too_many_*`
-  constant was found in `script_interpreter.ml` /
-  `apply_internal_results.ml`);
-- the **number of big-map allocations** per script (bounded by gas);
-- the **number / size of events** (`EMIT`) per call (bounded by gas and
-  operation size).
+There **is** a hard numeric cap on internal operations: the internal-operation
+nonce is allocated by `fresh_internal_nonce`, which fails with
+`Too_many_internal_operations` once the counter reaches **65 535**
+(`raw_context.ml:539`-`545`). This matches the `uint16` width of the nonce in
+`apply_internal_results.ml`. Each `TRANSFER_TOKENS` / `CREATE_CONTRACT` /
+`SET_DELEGATE` / `EMIT` consumes one nonce, so the cumulative fan-out of internal
+operations across a whole top-level operation is bounded by this constant (and,
+below it, by gas). This is observable from a contract that emits many internal
+operations.
 
-> TODO(verify): no explicit numeric limit on internal-operation count was found;
-> a reimplementation should treat these as gas-bounded only.
+The following are **not** bounded by a fixed protocol constant (only by gas /
+operation size):
+
+- the **number of big-map allocations** per script;
+- the **number / size of events** (`EMIT`) per call (also subject, with all
+  other internal operations, to the 65 535 nonce cap above).
 
 ---
 
@@ -470,19 +513,7 @@ A Michelson reimplementation can ignore Section 15 entirely.
 | gas (saturation ceiling) | 2^62 − 1 (= `max_int`) | `saturation_repr.ml:58` | (clamps, no error) |
 | `hard_gas_limit_per_operation` | parameter (default 1_040_000) | `gas_limit_repr.ml:237` | `Gas_limit_too_high` |
 | `hard_gas_limit_per_block` | parameter (default 1_040_000) | block validation | `Block_quota_exceeded` |
-
----
-
-## Open verification items
-
-- `> TODO(verify)`: exact shell-side rejection site for over-sized operations
-  (Section 4).
-- `> TODO(verify)`: whether deep binary Micheline can `Stack_overflow` before
-  the 32 kB byte limit (Section 4).
-- `> TODO(verify)`: aggregate ticket-balance bound, if any (Section 10).
-- `> TODO(verify)`: max Sapling inputs/outputs per transaction (Section 11).
-- `> TODO(verify)`: timelock modulus / `time` cap (Section 12).
-- `> TODO(verify)`: exact BLS byte lengths enforced in the environment
-  (Section 13).
-- `> TODO(verify)`: confirmation that internal-operation count is gas-bounded
-  only (Section 14).
+| Sapling inputs per transaction | 5208 | `lib_sapling/core.ml:806` | (decode error) |
+| Sapling outputs per transaction | 2019 | `lib_sapling/core.ml:807` | (decode error) |
+| BLS byte lengths (compressed) | G1 = 48, G2 = 96, Fr = 32 | `script_ir_translator.ml:1731,1745,1759` | `Invalid_syntactic_constant` |
+| internal operations per top-level operation | 65 535 | `raw_context.ml:539` | `Too_many_internal_operations` |
