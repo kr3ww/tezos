@@ -51,7 +51,7 @@ let job_release_page =
   CI.job
     "release_page"
     ~__POS__
-    ~image:Tezos_ci.Images.CI.release_page
+    ~image:Tezos_ci.Images.CI.alpine_release_page
     ~stage:Publish
     ~environment:Gitlab_ci.Types.{name = "release-page"; action = Some Access}
     ~description:
