@@ -23,11 +23,11 @@ the byte-level value format used by `PACK`/`UNPACK` is in
 [`./06-errors.md`](./06-errors.md); big maps and tickets in
 [`./08-protocol-features.md`](./08-protocol-features.md).
 
-All instruction costs are charged **before** the step executes, from the cost
-dispatcher `cost_of_instr` (`script_interpreter_defs.ml:90`-onwards), unless the
+Each instruction's cost is charged **before** the step executes, unless the
 instruction additionally consumes gas from inside the context (noted where
-relevant). Cost-entry names below refer to the
-`Michelson_v1_gas.Cost_of.Interpreter` module (`michelson_v1_gas.ml`).
+relevant, e.g. the on-chain reads of `big_map` operations). All gas formulas
+below are reproduced in milligas (`1 gas = 1000 milligas`); the cost-function
+names in parentheses are non-normative pointers into [§5](./05-gas-model.md).
 
 ---
 
@@ -35,12 +35,11 @@ relevant). Cost-entry names below refer to the
 
 ### Ordering model (sets and maps)
 
-`set` and `map` are immutable, ordered, **boxed** structures built on OCaml's
-`Set.Make`/`Map.Make`. The ordering used for every set/map operation
-(membership, insertion, removal, lookup, and iteration order) is the **total
-order on the comparable key type** given by
-`Script_comparable.compare_comparable` (`script_set.ml:42`, `script_map.ml:57`).
-This is the same order documented for `COMPARE` in
+`set` and `map` are immutable, ordered collections with no duplicate keys. The
+ordering used for every set/map operation (membership, insertion, removal,
+lookup, and iteration order) is the **total order on the comparable key type**
+(`script_set.ml:42`, `script_map.ml:57`). This is the same order documented for
+`COMPARE` in
 [`./03-type-system.md`](./03-type-system.md). There are no duplicate keys; an
 update with an already-present key replaces it.
 
@@ -65,14 +64,14 @@ CONS :: a : list a : S  ⟶  list a : S
 The element type must equal the list's element type
 (`script_ir_translator.ml:3208`).
 
-**Semantics** Prepends the element to the front of the list:
-`Script_list.cons accu tl` (`script_interpreter.ml:734`-`736`). The list `length`
-field is incremented by 1. No re-ordering occurs (lists are sequences, not sets).
+**Semantics** Prepends the element to the front of the list
+(`script_interpreter.ml:734`-`736`); the list's length grows by 1. No re-ordering
+occurs (lists are sequences, not sets).
 
 **Errors** Element/list type mismatch is a typechecking error
 (`Bad_stack_item` / type-equality failure; [`./06-errors.md`](./06-errors.md)).
 
-**Gas** `cons_list` (`cost_N_ICons_list`, constant) — `michelson_v1_gas.ml:80`.
+**Gas** Constant **10 milligas** (`cost_N_ICons_list`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -92,7 +91,7 @@ non-pushable types, is accepted (`script_ir_translator.ml:3200`-`3206`).
 **Semantics** Pushes the empty list `Script_list.empty` (length 0)
 (`script_interpreter.ml:738`-`740`).
 
-**Gas** `nil` (`cost_N_INil`, constant) — `michelson_v1_gas.ml:82`.
+**Gas** Constant **10 milligas** (`cost_N_INil`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -112,7 +111,7 @@ EMPTY_SET cty :: S  ⟶  set cty : S
 **Semantics** Pushes an empty set whose comparison function is fixed to
 `compare_comparable cty` (`script_set.ml:34`-`54`). Size 0.
 
-**Gas** `empty_set` (`cost_N_IEmpty_set`, constant) — `michelson_v1_gas.ml:94`.
+**Gas** Constant **300 milligas** (`cost_N_IEmpty_set`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -132,7 +131,7 @@ EMPTY_MAP kty vty :: S  ⟶  map kty vty : S
 **Semantics** Pushes an empty map ordered by `compare_comparable kty`
 (`script_map.ml:49`-`71`). Size 0.
 
-**Gas** `empty_map` (`cost_N_IEmpty_map`, constant) — `michelson_v1_gas.ml:102`.
+**Gas** Constant **300 milligas** (`cost_N_IEmpty_map`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -150,16 +149,13 @@ EMPTY_BIG_MAP kty vty :: S  ⟶  big_map kty vty : S
 must not itself contain a `big_map`/lazy-storage type, checked by
 `parse_big_map_value_ty`, `script_ir_translator.ml:3488`-`3499`).
 
-**Semantics** Pushes a fresh empty big map with `id = None` and an empty overlay
-(`Script_big_map.empty`, `script_big_map.ml:32`-`39`). An `id = None` big map has
-no on-chain backing; it is materialized (assigned a fresh id) only when it
-becomes part of persisted storage (see
+**Semantics** Pushes a fresh empty big map with no on-chain backing and no
+pending changes (`script_big_map.ml:32`-`39`). Such a big map has no storage
+identifier; it is materialized (assigned a fresh id) only when it becomes part of
+persisted storage (see
 [`./08-protocol-features.md`](./08-protocol-features.md)).
 
-**Gas** `cost_N_IEmpty_big_map` (constant). The accessor is
-`Cost_of.Interpreter.empty_big_map = atomic_step_cost cost_N_IEmpty_big_map`
-(`michelson_v1_gas.ml:416`); it is charged for `IEmpty_big_map`
-(`script_interpreter_defs.ml:317`).
+**Gas** Constant **300 milligas** (`cost_N_IEmpty_big_map`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -190,13 +186,21 @@ The probed element/key type must equal the collection's element/key type.
 ([`./06-errors.md`](./06-errors.md)). big_map MEM may also raise gas/storage
 read errors at runtime.
 
-**Gas**
-- set: `set_mem` = `N_ISet_mem` × `log₂(size)`-style cost over the element size
-  (`michelson_v1_gas.ml:606`).
-- map: `map_mem` (`michelson_v1_gas.ml:616`).
-- big_map: `big_map_mem map.diff` charged at dispatch
-  (`michelson_v1_gas.ml:121`), **plus** the on-chain read cost charged inside the
-  context via `use_gas_counter_in_context` (`script_interpreter.ml:824`-`826`).
+**Gas** (`log2 x = 1 + numbits x`, so `log2 0 = 1`; `>>` is floor division by a
+power of two — see [§5 §A.2](./05-gas-model.md). All formulas in milligas.)
+
+- **set**: with `s1` = byte size of the probed element and `s2` = set
+  cardinality, let `w3 = log2(s2 + 1) × s1`; cost is
+  `(w3 >> 5) + (w3 >> 6) + (w3 >> 7) + (w3 >> 9) + 40` (`cost_N_ISet_mem`).
+- **map**: with `s1` = byte size of the probed key and `s2` = map cardinality,
+  let `w3 = log2(s2 + 1) × s1`; cost is `(w3 >> 5) + (w3 >> 6) + 45`
+  (`cost_N_IMap_mem`).
+- **big_map**: the same `cost_N_IMap_mem` formula but with the key size fixed to
+  the **script-expr hash length, 32 bytes** (`s1 = 32`) and `s2` = the number of
+  distinct keys touched in the overlay, charged at dispatch — **plus** the
+  on-chain read cost charged inside the context for the lookup.
+
+See [§5](./05-gas-model.md).
 
 ---
 
@@ -220,9 +224,18 @@ GET :: k : big_map k v : S  ⟶  option v : S
   ids (`script_big_map.ml:52`-`76`). See
   [§A.13](#a13-big_map-mem--get--update--get_and_update-lazy).
 
-**Gas** `map_get` (`michelson_v1_gas.ml:621`) for map; `big_map_get` at dispatch
-(`michelson_v1_gas.ml:124`) plus the in-context read+deserialization cost
-(`script_interpreter.ml:832`-`834`).
+**Gas** (milligas; `log2 x = 1 + numbits x`, `>>` = floor division by a power of
+two.)
+
+- **map**: with `s1` = byte size of the probed key, `s2` = map cardinality,
+  `w3 = log2(s2 + 1) × s1`; cost is `(w3 >> 5) + (w3 >> 6) + 45`
+  (`cost_N_IMap_get`).
+- **big_map**: the same `cost_N_IMap_get` formula with the key size fixed to the
+  **script-expr hash length, 32 bytes** (`s1 = 32`) and `s2` = distinct keys
+  touched, charged at dispatch, **plus** the in-context on-chain
+  read + deserialization cost.
+
+See [§5](./05-gas-model.md).
 
 ---
 
@@ -261,7 +274,9 @@ right component to be a `pair` whenever `n ≥ 2`; otherwise typechecking fails.
 `Bad_stack (loc, GET, 1, …)` (`script_ir_translator.ml:3125`-`3127`,
 [`./06-errors.md`](./06-errors.md)).
 
-**Gas** `comb_get n` (`cost_N_IComb_get n`) — `michelson_v1_gas.ml:394`.
+**Gas** `(n >> 1) + (n >> 4) + 20` **milligas**, where `n` is the literal index
+and `>>` is floor division by a power of two (`cost_N_IComb_get`; see
+[§5](./05-gas-model.md)).
 
 ---
 
@@ -296,10 +311,20 @@ UPDATE :: k : option v : big_map k v : S  ⟶  big_map k v : S
 `Prim (loc, (I_UPDATE|…), [], _)` produces `Bad_stack (loc, UPDATE, …)`
 (`script_ir_translator.ml:4760`, [`./06-errors.md`](./06-errors.md)).
 
-**Gas** `set_update` (`michelson_v1_gas.ml:611`), `map_update`
-(`michelson_v1_gas.ml:623`); big_map: `big_map_update map.diff` at dispatch
-(`michelson_v1_gas.ml:127`) plus the in-context hashing cost
-(`script_interpreter.ml:840`-`842`).
+**Gas** (milligas; `log2 x = 1 + numbits x`, `>>` = floor division by a power of
+two.)
+
+- **set**: `s1` = element byte size, `s2` = set cardinality,
+  `w3 = log2(s2 + 1) × s1`; cost `(w3 >> 3) + (w3 >> 6) + 50`
+  (`cost_N_ISet_update`).
+- **map**: `s1` = key byte size, `s2` = map cardinality,
+  `w3 = log2(s2 + 1) × s1`; cost `(w3 >> 4) + (w3 >> 5) + 55`
+  (`cost_N_IMap_update`).
+- **big_map**: the `cost_N_IMap_update` formula with the key size fixed to **32
+  bytes** (`s1 = 32`, the script-expr hash length) and `s2` = distinct keys
+  touched, charged at dispatch, **plus** the in-context key-hashing cost.
+
+See [§5](./05-gas-model.md).
 
 ---
 
@@ -336,7 +361,9 @@ a `pair`.
 **Errors** `n` not addressable for the comb ⇒ `Bad_stack (loc, UPDATE, 2, …)`
 (`script_ir_translator.ml:1267`-`1269`, [`./06-errors.md`](./06-errors.md)).
 
-**Gas** `comb_set n` (`cost_N_IComb_set n`) — `michelson_v1_gas.ml:396`.
+**Gas** `(n >> 2) + (n >> 5) + n + 30` **milligas**, where `n` is the literal
+index and `>>` is floor division by a power of two (`cost_N_IComb_set`; see
+[§5](./05-gas-model.md)).
 
 ---
 
@@ -356,8 +383,10 @@ below it is the map updated by `Script_map.update key option m` (`Some` binds,
 `None` removes) (`script_interpreter.ml:808`-`813`). The old value is read from
 the *pre-update* map.
 
-**Gas** `map_get_and_update` (= `map_get` + `map_update`,
-`michelson_v1_gas.ml:628`).
+**Gas** With `s1` = key byte size, `s2` = map cardinality,
+`w3 = log2(s2 + 1) × s1`; cost `(w3 >> 3) + (w3 >> 6) + 75` **milligas**
+(`cost_N_IMap_get_and_update`; `log2 x = 1 + numbits x`, `>>` = floor division by
+a power of two; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -377,18 +406,22 @@ from the *pre-update* map (overlay first, then on-chain with deserialization)
 (`Script_big_map.get_and_update`, `script_big_map.ml:96`-`101`;
 `script_interpreter.ml:845`-`852`).
 
-**Gas** `big_map_get_and_update map.diff` at dispatch (`michelson_v1_gas.ml:130`)
-plus the in-context read+hash cost (`script_interpreter.ml:848`-`850`).
+**Gas** The `cost_N_IMap_get_and_update` formula with the key size fixed to **32
+bytes** (`s1 = 32`, the script-expr hash length) and `s2` = distinct keys touched
+in the overlay: `w3 = log2(s2 + 1) × 32`, cost `(w3 >> 3) + (w3 >> 6) + 75`
+**milligas**, charged at dispatch, **plus** the in-context on-chain read + hash
+cost (`log2 x = 1 + numbits x`, `>>` = floor division by a power of two; see
+[§5](./05-gas-model.md)).
 
 ---
 
 ### A.13 `big_map` MEM / GET / UPDATE / GET_AND_UPDATE — lazy semantics
 
-A `big_map` value is `Big_map {id; diff; key_type; value_type}`
-(`script_big_map.ml`, type in `script_typed_ir.ml`). `id` is `Some` for a map
-backed by on-chain storage, `None` for a not-yet-persisted map. `diff` is an
-in-memory **overlay** `{map; size}` where `map` is a `Big_map_overlay` keyed by
-the **script-expr hash** of the key.
+A `big_map` value carries: an optional **storage identifier** (present for a map
+backed by on-chain storage, absent for a not-yet-persisted map); its key and
+value types; and an in-memory **overlay** of pending changes, keyed by the
+**script-expr hash** of each touched key, together with a count of distinct keys
+touched (`script_big_map.ml`).
 
 Observable read/write rules:
 
@@ -401,9 +434,9 @@ Observable read/write rules:
    `Some _` means "present (with this value)", an entry of `None` is a
    **tombstone** meaning "deleted" and shadows any on-chain value
    (`script_big_map.ml:44`-`50`, `:54`-`56`).
-3. **On-chain fallback.** If the key is absent from the overlay and `id = Some
-   id`, the protocol performs an on-chain read (`Alpha_context.Big_map.mem` /
-   `get_opt`). For `GET`/`GET_AND_UPDATE`, an on-chain value is **re-parsed** at
+3. **On-chain fallback.** If the key is absent from the overlay and the map has a
+   storage identifier, the protocol performs an on-chain read. For
+   `GET`/`GET_AND_UPDATE`, an on-chain value is **re-parsed** at
    `value_type` (`legacy:true`, forged tickets and lazy ids allowed)
    (`script_big_map.ml:57`-`71`).
 4. **Writes are deferred.** `UPDATE`/`GET_AND_UPDATE` only mutate the overlay;
@@ -437,7 +470,7 @@ HASH_KEY :: key : S  ⟶  key_hash : S
 input key (Ed25519 ⇒ `tz1`, Secp256k1 ⇒ `tz2`, P256 ⇒ `tz3`, BLS ⇒ `tz4`); the
 underlying digest is **Blake2b-160 (20 bytes)** of the key's binary form.
 
-**Gas** `hash_key` (`cost_N_IHash_key`, constant) — `michelson_v1_gas.ml:477`.
+**Gas** Constant **605 milligas** (`cost_N_IHash_key`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -485,9 +518,19 @@ scheme `Mldsa44` (ML-DSA-44, a post-quantum signature) alongside
 **Errors** None at runtime (always returns a bool); a malformed signature simply
 gives `false`.
 
-**Gas** `check_signature pkey b` — scheme-dependent linear-in-`|message|` cost:
-`cost_N_ICheck_signature_{ed25519,secp256k1,p256,bls,mldsa44}` selected by the
-key's algorithm (`michelson_v1_gas.ml:326`-`335`).
+**Gas** Scheme-dependent, linear in `s` = the byte length of the `message`
+operand (`>>` = floor division by a power of two; all values in milligas):
+
+| Key scheme | Cost (milligas) |
+|------------|-----------------|
+| **Ed25519** | `(s >> 3) + s + 65800` |
+| **Secp256k1** | `(s >> 3) + s + 51600` |
+| **P256** | `(s >> 3) + s + 341000` |
+| **BLS** | `(s × 3) + 1570000` |
+| **Mldsa44** | `(s >> 3) + s + 65800` |
+
+(`cost_N_ICheck_signature_<algo>`, selected by the key's algorithm; see
+[§5](./05-gas-model.md).)
 
 ---
 
@@ -520,9 +563,18 @@ SHA3    :: bytes : S  ⟶  bytes : S
 Note `KECCAK` and `SHA3` differ only in the padding byte (Keccak's original
 `0x01` vs SHA3's `0x06`); they produce different outputs.
 
-**Gas** `blake2b`, `sha256`, `sha512`, `keccak`, `sha3` — each linear in input
-length (`cost_N_I{Blake2b,Sha256,Sha512,Keccak,Sha3}(len)`,
-`michelson_v1_gas.ml:337`-`357`).
+**Gas** Each is a function of `s` = the byte length of the input (`>>` = floor
+division by a power of two; all values in milligas):
+
+| Instruction | Cost (milligas) |
+|-------------|-----------------|
+| `BLAKE2B` | `(s >> 3) + s + 430` |
+| `SHA256`  | `(s >> 1) + (s >> 2) + (s × 4) + 600` |
+| `SHA512`  | `(s × 3) + 680` |
+| `KECCAK`  | `(s >> 2) + (s × 8) + 1350` |
+| `SHA3`    | `(s >> 2) + (s × 8) + 1350` |
+
+(`cost_N_I{Blake2b,Sha256,Sha512,Keccak,Sha3}`; see [§5](./05-gas-model.md).)
 
 ---
 
@@ -552,8 +604,9 @@ The **empty list** trivially gives `true` (empty product = identity). Inputs are
 already-decoded curve points (decoding/subgroup checks happen when the
 `bls12_381_g1`/`g2` values were parsed, not here).
 
-**Gas** `pairing_check_bls12_381 l` — affine in the list length
-(`michelson_v1_gas.ml:387`).
+**Gas** `(n × 344064) + 450000` **milligas**, where `n` is the length of the
+input list of pairs (`cost_N_IPairing_check_bls12_381`; see
+[§5](./05-gas-model.md)).
 
 ---
 
@@ -574,26 +627,27 @@ performing `time` sequential squarings or with a fast proof (the `chest_key`).
 `OPEN_CHEST` verifies the supplied key against the chest for the given `time` and
 returns:
 
-- The `nat` operand is converted to an OCaml `int` via `Script_int.to_int`. If it
-  **does not fit in an `int`** (or is otherwise not representable), the result is
-  `None` — no proof can be correct for a non-integer time
-  (`script_interpreter.ml:1693`-`1696`).
-- Otherwise it calls `Script_timelock.open_chest chest chest_key ~time`
-  (`script_typed_ir.ml:212`-`213`), which returns an `opening_result`
-  (`sigs/v17/timelock.mli:43`-`47`):
-  - `Correct payload` ⇒ pushes **`Some payload`** — the original plaintext bytes
-    that were locked in the chest (a correct opening).
-  - `Bogus_opening` ⇒ pushes **`None`** — the `chest_key` provided a *false*
+- If the `time` operand does **not** fit in a signed 63-bit integer (i.e. it
+  exceeds `2⁶² − 1`), the result is **`None`**: no proof can be correct for such
+  a time (`script_interpreter.ml:1693`-`1696`).
+- Otherwise the supplied key/proof is verified against the chest for that
+  `time`, with two possible outcomes:
+  - a **correct** opening ⇒ pushes **`Some payload`** — the original plaintext
+    bytes that were locked in the chest;
+  - a **bogus** opening ⇒ pushes **`None`** — the `chest_key` provided a *false*
     unlocked value / proof; the **provider of the chest key is at fault**.
 
 So the result is `option bytes`: `Some bytes` means the chest opened correctly to
-`bytes`; `None` means the opening was bogus (bad key/proof) **or** the time
-operand was not a representable integer. The instruction never raises on a bad
-key; it returns `None`. See timelock in
-[`./08-protocol-features.md`](./08-protocol-features.md) if present.
+`bytes`; `None` means the opening was bogus (bad key/proof) **or** the `time`
+operand was out of range. The instruction never raises on a bad key; it returns
+`None`. See timelock in [`./08-protocol-features.md`](./08-protocol-features.md).
 
-**Gas** `open_chest ~chest ~time` (`michelson_v1_gas.ml:485`), depending on chest
-plaintext size and `time`.
+**Gas** With `s1 = ⌊log₂(time + 1)⌋` (the bit-length of `time`, computed with the
+ordinary integer floor-log₂, *not* the gas-model `log2`) and `s2` = the chest
+plaintext size in bytes, the cost is
+`(max(s1 − 1, 0) × 22528) + (s2 >> 2) + (s2 × 3) + 919000` **milligas** (the
+`s1 − 1` term is a saturating subtraction that clamps at 0; `>>` = floor division
+by a power of two; `cost_N_IOpen_chest`; see [§5](./05-gas-model.md)).
 
 ---
 
@@ -626,10 +680,13 @@ Micheline payload is specified in [`./02-data-model.md`](./02-data-model.md).
 (`Unpackable_type`; [`./06-errors.md`](./06-errors.md)). Runtime gas exhaustion
 is possible (serialization cost charged in-context).
 
-**Gas** At dispatch `PACK` is `Gas.free` (`script_interpreter_defs.ml:349`); the
-real cost (unparsing + binary serialization) is charged inside the context via
-`use_gas_counter_in_context` around `pack_data`
-(`script_interpreter.ml:1199`-`1205`). See [`./05-gas-model.md`](./05-gas-model.md).
+**Gas** The dispatch cost of `PACK` is **0 milligas** (free). The real cost —
+unparsing the value to Micheline plus binary serialization — is charged inside
+the context as the value is serialized; it is the sum of the per-node
+data-unparsing costs (the `cost_UNPARSING_DATA` = 65-milligas per-node cycle cost
+plus the per-leaf encoding costs), and so depends on the size and shape of the
+value. There is no single closed-form constant for `PACK`. See
+[§5](./05-gas-model.md) (data-unparsing costs).
 
 ---
 
@@ -670,12 +727,21 @@ The `0x05` framing and Micheline binary format are specified in
 [`./02-data-model.md`](./02-data-model.md); the swallowed error categories are in
 [`./06-errors.md`](./06-errors.md).
 
-**Gas** A deserialization-size cost is charged up front
-(`Script.deserialization_cost_estimated_from_bytes`,
-`script_interpreter_defs.ml:773`-`777`), plus, on a decode/parse failure, an
-`unpack_failed` cost (`:785`, `:800`). The successful-parse cost is charged by
-`parse_data` itself. The dispatch cost (`script_interpreter_defs.ml:350`) wraps
-this in `use_gas_counter_in_context`. See [`./05-gas-model.md`](./05-gas-model.md).
+**Gas** (all values in milligas; `>>` = floor division by a power of two.)
+
+- An up-front deserialization-size cost of `260 + (b >> 1)` is charged, where `b`
+  is the byte length of the input (`cost_N_IUnpack`).
+- On a **successful** parse, the per-value parsing/type-checking cost is charged
+  in addition by the data parser (the same data-parsing costs used elsewhere;
+  see [§5](./05-gas-model.md)).
+- On a **decode or parse failure** (yielding `None`), an additional
+  `unpack_failed` cost is charged: with `b` the byte length and
+  `d = numbits(b)`, this is
+  `b × alloc_mbytes_cost(1) + b × (d × (alloc_cost(3) + step_cost(1)))`,
+  where `alloc_cost(n) = 2000 × (n + 1)`, `alloc_mbytes_cost(n) = alloc_cost(12)
+  + alloc_cost(⌈n / 8⌉)`, and `step_cost(1) = 1000` (see [§5 §A.5](./05-gas-model.md)).
+
+See [§5](./05-gas-model.md).
 
 **Notes** `UNPACK` is the inverse of `PACK` for well-formed, non-forged values of
 a packable type: `PACK` of `v : ty` followed by `UNPACK ty` yields `Some v`
