@@ -7,7 +7,7 @@ use mir::ast::{
     TransferTokens, TypedValue,
 };
 use mir::ast::{PublicKeyHash, Type};
-use mir::typechecker::{typecheck_value, AllowForgedLazyStorageId};
+use mir::typechecker::{typecheck_value, AllowForgedLazyStorageId, AllowForgedTickets};
 use mir::{
     ast::{Entrypoint, Micheline},
     context::CtxTrait,
@@ -194,8 +194,14 @@ fn typecheck_entrypoint_value<'a>(
     })?;
     // Enshrined-contract parameters are externally supplied, so forged
     // lazy-storage ids must be rejected.
-    typecheck_value(value, ctx, ty, AllowForgedLazyStorageId::No)
-        .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
+    typecheck_value(
+        value,
+        ctx,
+        ty,
+        AllowForgedLazyStorageId::No,
+        AllowForgedTickets::No,
+    )
+    .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
 }
 
 pub(crate) fn execute_enshrined_contract<'a, Host>(

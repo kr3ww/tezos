@@ -2149,7 +2149,7 @@ mod test_untypers {
     use crate::{
         ast::test_strategies as TS,
         context::Ctx,
-        typechecker::{typecheck_value, AllowForgedLazyStorageId},
+        typechecker::{typecheck_value, AllowForgedLazyStorageId, AllowForgedTickets},
     };
 
     proptest! {
@@ -2159,9 +2159,14 @@ mod test_untypers {
             let mut ctx = Ctx::default();
             let untyped = typed.val.clone().into_micheline_optimized_legacy(&arena, &mut ctx.gas).unwrap();
             // The generator produces trusted values that may include forged
-            // big_map ids, so allow them when round-tripping.
-            let typed_ =
-                typecheck_value(&untyped, &mut ctx, &typed.ty, AllowForgedLazyStorageId::Yes);
+            // big_map ids and ticket literals; allow both when round-tripping.
+            let typed_ = typecheck_value(
+                &untyped,
+                &mut ctx,
+                &typed.ty,
+                AllowForgedLazyStorageId::Yes,
+                AllowForgedTickets::Yes,
+            );
             assert_eq!(typed_, Ok(typed.val))
         }
     }
