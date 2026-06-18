@@ -98,7 +98,7 @@ in the checklist is covered.
 
 Legend: `[ ]` not yet covered · `[x]` covered.
 
-### Types (35 primitives)
+### Types (34 primitives)
 
 `unit`, `never`, `bool`, `int`, `nat`, `string`, `bytes`, `mutez`,
 `key_hash`, `key`, `signature`, `timestamp`, `address`, `chain_id`,
@@ -107,7 +107,7 @@ Legend: `[ ]` not yet covered · `[x]` covered.
 `sapling_transaction_deprecated`, `bls12_381_g1`, `bls12_381_g2`,
 `bls12_381_fr`, `chest`, `chest_key`, `tx_rollup_l2_address` (deprecated).
 
-- [ ] Type table with comparability / passability / storability / pushability
+- [x] Type table with comparability / passability / storability / pushability
       / packability / big-map-value / duplicability properties (→ §3)
 
 ### Instructions (111 primitives)
@@ -158,7 +158,7 @@ Deprecated/removed surface: `CREATE_ACCOUNT`, `STEPS_TO_QUOTA`,
 `Unit`, `True`, `False`, `Pair`, `Left`, `Right`, `Some`, `None`, `Elt`,
 `Lambda_rec`, `Ticket`.
 
-- [ ] Value typing and binary encoding (→ §2, §3)
+- [x] Value typing and binary encoding (→ §2, §3)
 
 ### Gas model
 
@@ -170,18 +170,18 @@ Deprecated/removed surface: `CREATE_ACCOUNT`, `STEPS_TO_QUOTA`,
 
 ### Errors
 
-- [ ] Enumeration of every Michelson-related error, trigger, and JSON shape (→ §6)
+- [x] Enumeration of every Michelson-related error, trigger, and JSON shape (→ §6)
 
 ### Limits
 
-- [ ] Exhaustive limit table with each value (→ §7)
+- [x] Exhaustive limit table with each value (→ §7)
 
 ### Protocol-integrated features
 
-- [ ] Big maps / lazy storage (→ §8)
-- [ ] Tickets (→ §8)
-- [ ] Global constants (→ §8)
-- [ ] On-chain views (→ §8)
-- [ ] SAPLING (→ §8)
-- [ ] Events / `EMIT` (→ §8)
-- [ ] Internal operations (`TRANSFER_TOKENS`, `CREATE_CONTRACT`, `SET_DELEGATE`) (→ §8)
+- [x] Big maps / lazy storage (→ §8)
+- [x] Tickets (→ §8)
+- [x] Global constants (→ §8)
+- [x] On-chain views (→ §8)
+- [x] SAPLING (→ §8)
+- [x] Events / `EMIT` (→ §8)
+- [x] Internal operations (`TRANSFER_TOKENS`, `CREATE_CONTRACT`, `SET_DELEGATE`) (→ §8)
