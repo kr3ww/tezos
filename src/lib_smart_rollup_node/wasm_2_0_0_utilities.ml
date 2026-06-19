@@ -54,7 +54,7 @@ let set_value_instr key value =
    subtree exists in the raw tree (as the previous tree-based implementation
    did): an absent or empty durable storage simply yields no instruction.
 
-   TODO: https://gitlab.com/tezos/tezos/-/merge_requests/22205
+   TODO: https://linear.app/tezos/issue/L2-1681/rollup-node-stream-generate-durable-storage-via-a-continuation-instead
    This accumulates every instruction in memory. It could instead take a
    continuation (e.g. dumping each instruction as it is produced) to avoid
    holding the whole state at once, as was already the case before. *)
