@@ -76,9 +76,6 @@ api/octez-node.txt:
 api/octez-dal-node.txt:
 	@../octez-dal-node --help | grep -v '^Octez-dal-node' | grep -v 'OCTEZ-DAL-NODE(1)' | \
 		./scripts/man2txt.py -r > api/octez-dal-node.txt
-api/octez-dal-node-config-init.txt:
-	@../octez-dal-node config init --help | grep -v '^Octez-dal-node' | grep -v 'OCTEZ-DAL-NODE(1)' | \
-		./scripts/man2txt.py > api/octez-dal-node-config-init.txt
 
 .PHONY: manuals
 manuals: \
@@ -91,8 +88,7 @@ manuals: \
 	 api/octez-node.txt \
 	 api/octez-baker.html \
 	 api/octez-accuser.html \
-	 api/octez-dal-node.txt \
-	 api/octez-dal-node-config-init.txt
+	 api/octez-dal-node.txt
 
 .PHONY: odoc
 odoc:
@@ -241,9 +237,6 @@ sphinx-check: install-dependencies
 # Unless this 'alpha/rpc.rst' contains a title, a non-suppressable warning is raised:
 	@echo "DUMMY TITLE" > alpha/rpc.rst
 	@echo "===========" >> alpha/rpc.rst
-# Unless this file contain the following lines, a non-suppressable warning is raised:
-	@echo "OPTIONS" > api/octez-dal-node-config-init.txt
-	@echo "COMMON OPTIONS" >> api/octez-dal-node-config-init.txt
 # metrics.csv must actually contain some CSV rows with 4 fields each.
 	@echo "a,b,c,d" > developer/metrics.csv
 	@echo "1,2,3,4" >> developer/metrics.csv
