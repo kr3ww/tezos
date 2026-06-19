@@ -10,8 +10,9 @@
   octez-rust-deps
   bls12-381.archive
   octez-libs.base
+  octez-libs.base.unix
   octez-libs.stdlib-unix
-  octez-libs.zodal-node-lib
+  tezos-zodal-node-lib
   octez-version.value
   cmdliner
   hex)

@@ -2300,14 +2300,6 @@ let octez_crypto_zodal =
 (* Post-quantum (ZODA) DAL node library. At M2 this is the publish/inject slice
    only (a sibling of [octez_dal_node_lib], which stays on KZG); the data plane
    reusing [octez_gossipsub]/[octez_p2p] is built out in M3. *)
-let octez_zodal_node_lib =
-  octez_lib
-    "zodal-node-lib"
-    ~internal_name:"tezos_zodal_node_lib"
-    ~path:"src/lib_zodal_node"
-    ~synopsis:"Tezos: `octez-dal-node` library (post-quantum ZODA DAL)"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_crypto_zodal]
-
 let _octez_crypto_zodal_tests =
   tezt
     ["test_cryptobox"]
@@ -5941,6 +5933,25 @@ let octez_crawler =
         octez_client_base |> open_;
         octez_shell;
         octez_telemetry;
+      ]
+
+let octez_zodal_node_lib =
+  public_lib
+    "tezos-zodal-node-lib"
+    ~internal_name:"tezos_zodal_node_lib"
+    ~path:"src/lib_zodal_node"
+    ~opam:"tezos-zodal-node-lib"
+    ~synopsis:"Tezos: `octez-dal-node` library (post-quantum ZODA DAL)"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
+        octez_stdlib_unix |> open_;
+        octez_crypto_zodal;
+        octez_crawler |> open_;
+        octez_rpc_http;
+        octez_rpc_http_client_unix;
+        octez_shell_services |> open_;
       ]
 
 let octez_dal_node_lib =
@@ -9893,6 +9904,7 @@ let _octez_dal_node =
       [
         bls12_381_archive;
         octez_base |> open_ ~m:"TzPervasives";
+        octez_base_unix;
         octez_stdlib_unix |> open_;
         octez_zodal_node_lib |> open_;
         octez_version_value;

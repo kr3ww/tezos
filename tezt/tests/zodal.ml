@@ -73,6 +73,25 @@ let test_publish_commitment_basic_logic protocol =
   let* () = Client.bake_for_and_wait client in
   check_applied_publish_in_block node
 
+(* The ZODA DAL node daemon (step 6a) connects to a Layer 1 node and follows the
+   chain. With no RPC server or data plane yet, readiness and head tracking are
+   observed through the node's internal events. *)
+let test_node_follows_chain protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_node = Zodal_node.create_from_l1_node node in
+  (* Register the head waiter before starting, so an early event is not missed. *)
+  let head_seen = Zodal_node.wait_for_layer1_head dal_node in
+  (* [run] resolves once the node reports it is ready. *)
+  let* () = Zodal_node.run dal_node in
+  (* Produce a couple of new heads for the node to observe. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* level = head_seen in
+  Log.info "ZODA DAL node observed Layer 1 head at level %d" level ;
+  (* The node shuts down cleanly. *)
+  Zodal_node.terminate dal_node
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -83,4 +102,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_publish_commitment_basic_logic
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node follows the L1 chain"
+    ~tags:["zodal"; "dal"; "l1"; "node"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_node_follows_chain
     protocols

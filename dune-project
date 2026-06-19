@@ -185,6 +185,7 @@
 (package (name tezos-tooling))
 (package (name tezos-tps-evaluation))
 (package (name tezos-tree-encoding-test)(allow_empty))
+(package (name tezos-zodal-node-lib))
 (package (name tezos_internal_brassaia_eio_tests)(allow_empty))
 (package (name tezos_internal_brassaia_tests)(allow_empty))
 (package (name tezos_internal_irmin_tests)(allow_empty))

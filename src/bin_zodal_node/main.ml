@@ -8,21 +8,99 @@
 (** [octez-dal-node] — the post-quantum (ZODA) DAL node.
 
     This binary took over the [octez-dal-node] name; the legacy KZG node is now
-    [octez-kzgdal-node] and is no longer used. At milestone M2
-    this binary is a skeleton: it links the publish/inject slice
-    ({!Tezos_zodal_node_lib.Slot_production}) and the ZODA cryptographic
-    primitives. The full data plane — configuration, store, gossipsub
-    dissemination, RPC, attestation/amplification — is built out in M3, reusing
-    [octez_gossipsub] and [octez_p2p] beside the KZG node.
+    [octez-kzgdal-node] and is no longer used.
 
-    For now it exposes a single offline subcommand,
-    [compute-publication-commitment], which ZODA-encodes a slot and prints the
-    hexadecimal of the on-chain publication-commitment bundle — the value the
-    [octez-client publish dal commitment] command expects. This is enough to
-    drive the publish path end-to-end (e.g. from tezt) without the data plane. *)
+    At milestone M3 step 6a it exposes:
+    - [run], the daemon skeleton — connects to a Layer 1 node and follows the
+      chain (no data plane yet; gossipsub/P2P, store and dissemination land in
+      the later steps);
+    - [config init], to persist a configuration file;
+    - [compute-publication-commitment], the offline tool that ZODA-encodes a
+      slot and prints its on-chain publication-commitment bundle. *)
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
+module Configuration = Tezos_zodal_node_lib.Configuration
+module Daemon = Tezos_zodal_node_lib.Daemon
 module Slot_production = Tezos_zodal_node_lib.Slot_production
+
+(* Run an Lwt daemon action that may run forever, wiring it to the Octez event
+   loop and exit handling. Mirrors the KZG node's [Cli.wrap_action]. *)
+let wrap_action action =
+  Lwt.Exception_filter.(set handle_all_except_runtime) ;
+  Tezos_base_unix.Event_loop.main_run
+    ~eio:true
+    ~process_name:"zodal node"
+    (fun () ->
+      let open Lwt_syntax in
+      let* r = Lwt_exit.wrap_and_exit action in
+      match r with
+      | Ok () -> Lwt_exit.exit_and_wait 0
+      | Error err ->
+          let* () = Lwt_io.eprint (Format.asprintf "%a" pp_print_trace err) in
+          Lwt_exit.exit_and_wait 1)
+
+let data_dir_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt string Configuration.default_data_dir
+    & info ["data-dir"] ~docv:"DIR" ~doc:"The node's data directory.")
+
+let endpoint_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt string Configuration.default.endpoint
+    & info ["endpoint"] ~docv:"URI" ~doc:"The URI of the Tezos L1 node.")
+
+let rpc_addr_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt string Configuration.default.rpc_addr
+    & info
+        ["rpc-addr"]
+        ~docv:"ADDR:PORT"
+        ~doc:"The node's RPC listening address.")
+
+let config_of_args data_dir endpoint rpc_addr : Configuration.t =
+  {data_dir; endpoint; rpc_addr}
+
+let run_cmd =
+  let open Cmdliner in
+  let run data_dir endpoint rpc_addr =
+    let config = config_of_args data_dir endpoint rpc_addr in
+    let (_ : int) = wrap_action (Daemon.run config) in
+    `Ok ()
+  in
+  let term =
+    Term.(ret (const run $ data_dir_arg $ endpoint_arg $ rpc_addr_arg))
+  in
+  let info =
+    Cmd.info "run" ~doc:"Run the post-quantum (ZODA) DAL node daemon."
+  in
+  Cmd.v info term
+
+let config_init_cmd =
+  let open Cmdliner in
+  let run data_dir endpoint rpc_addr =
+    let config = config_of_args data_dir endpoint rpc_addr in
+    match Lwt_main.run (Configuration.save ~allow_overwrite:false config) with
+    | Ok () ->
+        Format.printf "Wrote %s@." (Configuration.config_file ~data_dir) ;
+        `Ok ()
+    | Error err -> `Error (false, Format.asprintf "%a" pp_print_trace err)
+  in
+  let term =
+    Term.(ret (const run $ data_dir_arg $ endpoint_arg $ rpc_addr_arg))
+  in
+  let info = Cmd.info "init" ~doc:"Initialize the node's configuration file." in
+  Cmd.v info term
+
+let config_cmd =
+  let open Cmdliner in
+  let info = Cmd.info "config" ~doc:"Manage the node's configuration." in
+  Cmd.group info [config_init_cmd]
 
 let compute_publication_commitment_cmd =
   let open Cmdliner in
@@ -96,4 +174,8 @@ let () =
       ~version:Tezos_version_value.Bin_version.octez_version_string
       ~doc:"Post-quantum (ZODA) DAL node."
   in
-  exit (Cmd.eval (Cmd.group info [compute_publication_commitment_cmd]))
+  exit
+    (Cmd.eval
+       (Cmd.group
+          info
+          [run_cmd; config_cmd; compute_publication_commitment_cmd]))
