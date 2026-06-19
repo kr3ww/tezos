@@ -32,3 +32,18 @@ val produce_publication_commitment :
   ( Tezos_crypto_zodal.Cryptobox.publication_commitment,
     [> `Fail of string] )
   result
+
+(** [encode ~parameters ~padding slot] ZODA-encodes [slot] (right-padded with
+    [padding] up to [parameters.slot_size]) and returns the prover encoding
+    handle together with the on-chain publication commitment and the off-chain
+    proof vectors. Unlike {!produce_publication_commitment}, it keeps the
+    handle and proof vectors, which the node caches for dissemination. *)
+val encode :
+  parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
+  padding:char ->
+  string ->
+  ( Tezos_crypto_zodal.Cryptobox.encoding
+    * Tezos_crypto_zodal.Cryptobox.publication_commitment
+    * Tezos_crypto_zodal.Cryptobox.proof_vectors,
+    [> `Fail of string] )
+  result
