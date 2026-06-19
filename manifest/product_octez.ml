@@ -5999,6 +5999,7 @@ let octez_zodal_node_lib =
         octez_rpc_http;
         octez_rpc_http_client_unix;
         octez_shell_services |> open_;
+        hex;
       ]
 
 let octez_dal_node_lib =

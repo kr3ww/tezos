@@ -19,7 +19,8 @@
   octez-crawler
   octez-libs.rpc-http
   octez-libs.rpc-http-client-unix
-  octez-shell-libs.shell-services)
+  octez-shell-libs.shell-services
+  hex)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives

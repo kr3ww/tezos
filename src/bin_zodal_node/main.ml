@@ -101,8 +101,29 @@ let expected_pow_arg =
         ~docv:"FLOAT"
         ~doc:"The expected proof-of-work for the peer identity.")
 
+let publish_slot_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt (some string) None
+    & info
+        ["publish-slot"]
+        ~docv:"CONTENT"
+        ~doc:
+          "Slot content to ZODA-encode and publish at startup (config-driven \
+           producer).")
+
+let publish_slot_index_arg =
+  let open Cmdliner in
+  Arg.(
+    value & opt int 0
+    & info
+        ["publish-slot-index"]
+        ~docv:"N"
+        ~doc:"The slot index for [--publish-slot] (default 0).")
+
 let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
-    expected_pow : Configuration.t =
+    expected_pow publish_slot_content publish_slot_index : Configuration.t =
   let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
   {
     data_dir;
@@ -112,13 +133,18 @@ let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
     public_addr = parse_addr public_addr;
     peers;
     expected_pow;
+    publish_slot =
+      Option.map
+        (fun content -> (publish_slot_index, content))
+        publish_slot_content;
   }
 
 let config_term =
   let open Cmdliner in
   Term.(
     const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
-    $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg)
+    $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg
+    $ publish_slot_arg $ publish_slot_index_arg)
 
 let run_cmd =
   let open Cmdliner in

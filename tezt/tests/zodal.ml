@@ -110,6 +110,30 @@ let test_two_nodes_mesh protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* A config-driven producer node ZODA-encodes its slot at startup, caches it,
+   and emits the publication-commitment bundle; that bundle is then accepted
+   on-chain (step 6c-i). *)
+let test_node_encodes_and_publishes protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_node =
+    Zodal_node.create_from_l1_node node ~publish_slot:"hello zoda"
+  in
+  (* The bundle is emitted during startup, before the node reports ready. *)
+  let bundle_seen = Zodal_node.wait_for_slot_encoded dal_node in
+  let* () = Zodal_node.run dal_node in
+  let* publication_commitment = bundle_seen in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* () = check_applied_publish_in_block node in
+  Zodal_node.terminate dal_node
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -136,4 +160,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_two_nodes_mesh
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node encodes and publishes a slot"
+    ~tags:["zodal"; "dal"; "node"; "publish"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_node_encodes_and_publishes
     protocols
