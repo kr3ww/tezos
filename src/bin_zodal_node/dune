@@ -12,6 +12,7 @@
   octez-libs.base
   octez-libs.stdlib-unix
   octez-libs.zodal-node-lib
+  octez-version.value
   cmdliner
   hex)
  (link_flags
