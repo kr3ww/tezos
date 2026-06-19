@@ -5349,11 +5349,12 @@ let nested_or_param_script depth =
    lambda through [typecheck_value]'s container path (not the top-level
    [PUSH (lambda ...)] special case). Before the iterative fix this recursed on
    the kernel's ~1 MiB Rust stack and trapped; after it, the value is
-   typechecked normally (and the resulting deep typed value is dropped through
-   the iterative [TypedValue] destructor from L2-1672, on which this branch is
-   stacked). The innermost lambda body is empty, and each enclosing body PUSHes
-   the next [pair] value then DROPs it so the body stack returns to [unit] for
-   the lambda's [out_ty]. *)
+   typechecked normally. (The resulting deep typed value is then stored and
+   released through the origination teardown's iterative draining, so this test
+   stays within the size-bounded depth where that path is safe.) The innermost
+   lambda body is empty, and each enclosing body PUSHes the next [pair] value
+   then DROPs it so the body stack returns to [unit] for the lambda's
+   [out_ty]. *)
 let nested_container_lambda_storage depth =
   let buf = Buffer.create 8192 in
   for _ = 1 to depth do
@@ -5477,13 +5478,21 @@ let test_deep_or_param =
    literal hidden inside a deeply nested [pair] value. The kernel typechecks
    the storage value at origination, driving the value-level lambda through
    [typecheck_value]'s container path. Pre-fix this trapped the kernel's WASM
-   stack; after the iterative fix origination is accepted. *)
+   stack (on both the sequencer Wasmer runtime and the smaller-stack PVM);
+   after the iterative fix origination is accepted on both. We replay the
+   origination block through the rollup-node PVM ([bake_until_sync]) because
+   the PVM runs the kernel on the small consensus stack, where a residual
+   recursive walker would overflow even if the larger sequencer stack did not.
+   Depth 300 sits well above the overflow threshold (~38 nesting levels on a
+   ~1 MiB stack pre-fix) yet well under both the 32 KB operation-size limit
+   (origination is size-rejected around depth ~1300) and the 10000-deep
+   typecheck guard, so post-fix the storage value typechecks and is stored. *)
 let test_deep_container_lambda_storage =
   register_tezosx_test
     ~title:"Deep container-hidden lambda storage value is accepted"
     ~tags:["stack_overflow"; "origination"; "typecheck"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
   let endpoint = tezlink_endpoint_from_evm_node sequencer in
   let path =
     write_temp_michelson
@@ -5504,6 +5513,10 @@ let test_deep_container_lambda_storage =
       client
   in
   let*@ _ = produce_block sequencer in
+  (* Re-execute the origination block through the rollup-node PVM (small
+     consensus stack) so a walker that overflowed only on the small stack
+     would stall this sync. *)
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
   unit
 
 (* Originates a contract whose recursive lambda loops via self execution.

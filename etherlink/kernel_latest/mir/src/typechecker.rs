@@ -62,11 +62,18 @@ pub enum TcError {
     /// Encountered FAIL instruction not in tail position.
     #[error("FAIL instruction is not in tail position")]
     FailNotInTail,
-    /// Typechecking would recurse beyond the protocol depth limit (10000).
-    /// Mirrors L1's `Typechecking_too_many_recursive_calls`
-    /// (`script_ir_translator.ml:571`). Shared, like L1's single `stack_depth`,
-    /// by the value-level Lambda recursion and the embedded `CREATE_CONTRACT`
-    /// child-script nesting.
+    /// Typechecking nested more lambdas / embedded scripts than the
+    /// protocol-defined depth limit (10000). Mirrors L1's
+    /// `Typechecking_too_many_recursive_calls`
+    /// (`src/proto_alpha/lib_protocol/script_ir_translator.ml:571`). The
+    /// `TypecheckDepthGuard` counter is shared — like L1's single
+    /// `stack_depth` — by the lambda *value* paths (the value-level
+    /// `T::Lambda` arm and `PUSH (lambda …)`) and the embedded
+    /// `CREATE_CONTRACT` child-script nesting. Since L2-1663 / L2-1702 these no
+    /// longer recurse on the Rust stack (the body runs on the shared
+    /// worklist), so the guard is a pure L1-parity semantic bound, not
+    /// stack-overflow protection. The bare `LAMBDA` / `LAMBDA_REC` instruction
+    /// path is guard-free (iterative, bounded by gas only).
     #[error("too many recursive calls during typechecking")]
     TypecheckingTooManyRecursiveCalls,
     /// Failed to interpret a number as a value of some type due to a numeric
@@ -2707,6 +2714,15 @@ fn drive<'a, 'b>(
         1,
         "block_results stack not drained: {} entries left",
         block_results.len(),
+    );
+    // Defense-in-depth: at most one value result survives — exactly one for a
+    // value entrypoint (the root value), zero for an instruction entrypoint
+    // (every PUSH value is consumed by its AfterPushValue). More would mean an
+    // OpenPushValue / AfterPushValue (or AfterLambdaValue) imbalance.
+    debug_assert!(
+        value_results.len() <= 1,
+        "value_results stack not drained: {} entries left",
+        value_results.len(),
     );
     if block_results.len() != 1 {
         return Err(TcError::InternalError(TcInvariant::ResultStackLen {
@@ -5920,43 +5936,15 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
     Ok(())
 }
 
-#[allow(missing_docs)]
-pub fn typecheck_lambda<'a>(
-    instrs: &'a [Micheline<'a>],
-    gas: &mut Gas,
-    in_ty: Type,
-    out_ty: Type,
-    recursive: bool,
-    typecheck_views: TypecheckViews,
-) -> Result<Lambda<'a>, TcError> {
-    let stk = &mut if recursive {
-        let self_ty = Type::new_lambda(in_ty.clone(), out_ty.clone());
-        tc_stk![self_ty, in_ty.clone()]
-    } else {
-        tc_stk![in_ty.clone()]
-    };
-    // in_view=false: lambdas create a new scope, view restrictions don't propagate.
-    let code = Rc::from(typecheck(instrs, gas, None, stk, false, typecheck_views)?);
-    unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
-    let micheline_code = Micheline::Seq(instrs);
-    Ok(if recursive {
-        Lambda::LambdaRec {
-            micheline_code,
-            code,
-            in_ty,
-            out_ty,
-        }
-    } else {
-        Lambda::Lambda {
-            micheline_code,
-            code,
-        }
-    })
-}
-
-/// Typecheck a view body. Similar to [typecheck_lambda] but specialized for
-/// views: sets the `in_view` flag to forbid side-effectful
-/// instructions.
+/// Typecheck a view body. Like a lambda body it runs on a fresh `[in_ty]`
+/// stack with `self_entrypoints = None`, but sets the `in_view` flag to forbid
+/// side-effectful instructions.
+///
+/// (Lambda *values* are no longer typechecked by a dedicated helper: since
+/// L2-1663 both the `PUSH (lambda …)` instruction arm and the value-level
+/// `T::Lambda` arm schedule the body on the shared `drive` worklist —
+/// `OpenLambda`/`AfterLambda` and `AfterLambdaValue` respectively — so no
+/// synchronous lambda-typechecking entry point remains.)
 pub fn typecheck_view<'a>(
     instrs: &'a [Micheline<'a>],
     gas: &mut Gas,
@@ -12258,9 +12246,18 @@ mod typecheck_tests {
     // top-level value is `Pair Unit { … }` at `pair unit (lambda unit unit)`,
     // and each lambda body is `{ PUSH (pair unit (lambda unit unit)) (Pair Unit
     // <inner-lambda>) ; DROP }` (the DROP returns the body stack to `[unit]`
-    // for the `out_ty` unification). `mem::forget` skips the still-recursive
-    // `TypedValue`/`Instruction` Drop on the deep result (same gating as the
-    // sibling PUSH-lambda helper).
+    // for the `out_ty` unification).
+    //
+    // `mem::forget` isolates the L2-1663 typecheck fix under test. Dropping the
+    // deep result instead would still overflow: the value is an *alternating*
+    // `TypedValue` -> `Lambda` -> `Rc<[Instruction]>` -> `Push(Rc<TypedValue>)`
+    // -> ... nesting, and neither iterative `Drop` drains across that boundary
+    // (`TypedValue`'s drain does not walk a lambda's instruction code, and
+    // `Instruction`'s drop re-enters `TypedValue`'s), so the drop recurses one
+    // frame per level. That is a separate stack-overflow path (the deep-value
+    // *drop* family, cf. L2-1672) which this MR does not address and which the
+    // production origination path avoids by draining within the 32 KB
+    // operation-size bound; `forget` keeps this test focused on typechecking.
     fn typecheck_nested_container_lambda<'a>(
         arena: &'a typed_arena::Arena<Micheline<'a>>,
         depth: usize,
@@ -12343,6 +12340,91 @@ mod typecheck_tests {
             .unwrap()
             .join()
             .expect("worker thread completes");
+    }
+
+    /// Value-path analogue of
+    /// `push_lambda_literal_at_l1_depth_limit_returns_clean_error`: a
+    /// container-hidden lambda *value* must also be bounded by the shared
+    /// `TypecheckDepthGuard`. The value-level `T::Lambda` arm calls
+    /// `TypecheckDepthGuard::enter()?` before scheduling the body, so with the
+    /// counter pre-loaded past the L1-parity limit the very first entry must
+    /// return a clean `TypecheckingTooManyRecursiveCalls`, not recurse. Covers
+    /// the reject branch of the value path (the success branch is exercised by
+    /// `deeply_nested_container_lambda_value_typechecks_without_stack_overflow`).
+    #[test]
+    fn container_lambda_value_at_l1_depth_limit_returns_clean_error() {
+        TYPECHECK_RECURSION_DEPTH.with(|d| d.set(MAX_TYPECHECK_RECURSION_DEPTH + 1));
+        let arena: typed_arena::Arena<Micheline<'_>> = typed_arena::Arena::new();
+        let result = typecheck_nested_container_lambda(&arena, 1);
+        TYPECHECK_RECURSION_DEPTH.with(|d| d.set(0));
+        match result {
+            Err(TcError::TypecheckingTooManyRecursiveCalls) => {}
+            other => panic!(
+                "expected TypecheckingTooManyRecursiveCalls on the value path; got {other:?}",
+            ),
+        }
+    }
+
+    /// A container-hidden `Lambda_rec` *value* (not the `PUSH`/instruction
+    /// path) must typecheck through the value-level `T::Lambda` arm and build a
+    /// `Lambda::LambdaRec`. Guards against a `recursive`-flag mistake in that
+    /// arm (`recursive = matches!(raw, V::App(Prim::Lambda_rec, ..))`), which
+    /// the `push_lambda_rec*` tests do not cover (they go through the
+    /// instruction `for_push` path).
+    #[test]
+    fn container_lambda_rec_value_typechecks() {
+        let arena: typed_arena::Arena<Micheline<'_>> = typed_arena::Arena::new();
+        let unit_val = Micheline::App(Prim::Unit, &[], NO_ANNS);
+        // `Lambda_rec { SWAP ; DROP }` is well-typed at `lambda unit unit`
+        // (body stack `[self; unit]` -> SWAP -> `[unit; self]` -> DROP ->
+        // `[unit]`), matching the `push_lambda_rec` instruction-path test.
+        let body = Micheline::Seq(arena.alloc_extend([
+            Micheline::App(Prim::SWAP, &[], NO_ANNS),
+            Micheline::App(Prim::DROP, &[], NO_ANNS),
+        ]));
+        let lam_rec =
+            Micheline::App(Prim::Lambda_rec, arena.alloc_extend([body]), NO_ANNS);
+        let value =
+            Micheline::App(Prim::Pair, arena.alloc_extend([unit_val, lam_rec]), NO_ANNS);
+        let ty = Type::new_pair(Type::Unit, Type::new_lambda(Type::Unit, Type::Unit));
+        let mut ctx = Ctx::default();
+        ctx.gas = Gas::new(u32::MAX);
+        let tv = typecheck_value(&value, &mut ctx, &ty, AllowForgedLazyStorageId::No)
+            .expect("container-hidden Lambda_rec value must typecheck");
+        match &tv {
+            TypedValue::Pair(_, r) => match &**r {
+                TypedValue::Lambda(Closure::Lambda(Lambda::LambdaRec { .. })) => {}
+                other => {
+                    panic!("expected a LambdaRec closure in the pair; got {other:?}")
+                }
+            },
+            other => panic!("expected a Pair value; got {other:?}"),
+        }
+        drain_deep_typed_value(&mut { tv });
+
+        // Negative case: `Lambda_rec { DROP }` leaves `[self]` (a lambda), which
+        // cannot unify with `out_ty = unit` — the value-path arm must reject it,
+        // mirroring `push_lambda_rec_bad_result`.
+        let arena2: typed_arena::Arena<Micheline<'_>> = typed_arena::Arena::new();
+        let bad_body = Micheline::Seq(arena2.alloc_extend([Micheline::App(
+            Prim::DROP,
+            &[],
+            NO_ANNS,
+        )]));
+        let bad_lam =
+            Micheline::App(Prim::Lambda_rec, arena2.alloc_extend([bad_body]), NO_ANNS);
+        let bad_value = Micheline::App(
+            Prim::Pair,
+            arena2.alloc_extend([Micheline::App(Prim::Unit, &[], NO_ANNS), bad_lam]),
+            NO_ANNS,
+        );
+        let mut ctx2 = Ctx::default();
+        ctx2.gas = Gas::new(u32::MAX);
+        assert!(
+            typecheck_value(&bad_value, &mut ctx2, &ty, AllowForgedLazyStorageId::No)
+                .is_err(),
+            "an ill-typed container-hidden Lambda_rec body must be rejected on the value path",
+        );
     }
 
     // Regression: pre-fix, nested LAMBDAs grew the Rust call stack by one
