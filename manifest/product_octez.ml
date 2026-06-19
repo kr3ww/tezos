@@ -9995,6 +9995,7 @@ let _octez_dal_node =
         octez_base |> open_ ~m:"TzPervasives";
         octez_stdlib_unix |> open_;
         octez_zodal_node_lib |> open_;
+        octez_version_value;
         cmdliner;
         hex;
       ]

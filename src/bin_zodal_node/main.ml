@@ -90,5 +90,10 @@ let compute_publication_commitment_cmd =
 
 let () =
   let open Cmdliner in
-  let info = Cmd.info "octez-dal-node" ~doc:"Post-quantum (ZODA) DAL node." in
+  let info =
+    Cmd.info
+      "octez-dal-node"
+      ~version:Tezos_version_value.Bin_version.octez_version_string
+      ~doc:"Post-quantum (ZODA) DAL node."
+  in
   exit (Cmd.eval (Cmd.group info [compute_publication_commitment_cmd]))
