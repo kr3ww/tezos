@@ -168,7 +168,7 @@ oc.build_x86_64-released:
     expire_in: 1 day
     paths:
     - octez-smart-rollup-node
-    - octez-kzgdal-node
+    - octez-dal-node
     - octez-signer
     - octez-codec
     - octez-client

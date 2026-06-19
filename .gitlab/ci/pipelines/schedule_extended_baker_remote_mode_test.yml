@@ -145,7 +145,7 @@ oc.build_x86_64-exp:
     - fa-bridge-watchtower
     - etherlink-governance-observer
     - octez-evm-node
-    - octez-dal-node
+    - octez-kzgdal-node
     - octez-accuser-alpha
     - octez-baker-alpha
     - octez-accuser-PsUshuai
@@ -268,7 +268,7 @@ oc.build_x86_64-released:
     expire_in: 1 day
     paths:
     - octez-smart-rollup-node
-    - octez-kzgdal-node
+    - octez-dal-node
     - octez-signer
     - octez-codec
     - octez-client
