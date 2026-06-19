@@ -6076,6 +6076,10 @@ let octez_zodal_node_lib =
         octez_base_unix;
         octez_stdlib_unix |> open_;
         octez_crypto_zodal;
+        octez_crypto |> open_;
+        octez_p2p |> open_;
+        octez_p2p_services |> open_;
+        octez_base_p2p_identity_file |> open_;
         octez_zodal_node_services |> open_;
         octez_zodal_node_gossipsub_lib |> open_;
         octez_crawler |> open_;
