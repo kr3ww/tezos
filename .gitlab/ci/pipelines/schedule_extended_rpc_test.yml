@@ -3,37 +3,8 @@
 
 stages:
 - start
-- images
 - build
 - test
-
-oc.docker:ci:amd64:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./images/ci_create_ci_images.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
-  variables:
-    DOCKER_VERSION: 28.5.1
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-    GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
 
 oc.build_kernels:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-23205065
@@ -275,18 +246,16 @@ oc.build_x86_64-released:
     when: on_success
 
 tezt-flaky:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -340,18 +309,16 @@ tezt-flaky:
   parallel: 2
 
 tezt-extra:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -403,18 +370,16 @@ tezt-extra:
   retry: 2
 
 tezt-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -467,18 +432,16 @@ tezt-slow:
   parallel: 12
 
 tezt-time-sensitive:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -531,18 +494,16 @@ tezt-time-sensitive:
   parallel: 2
 
 tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
