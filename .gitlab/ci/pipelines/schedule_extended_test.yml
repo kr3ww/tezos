@@ -68,7 +68,7 @@ sdk_bindings.test:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 build_octez_source:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu_ramfs
@@ -115,7 +115,7 @@ build_octez_source:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 build-layer1-profiling:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -353,7 +353,7 @@ oc.build_kernels:
     when: on_success
 
 oc.build_x86_64-exp:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -418,7 +418,7 @@ oc.build_x86_64-exp:
     when: on_success
 
 oc.build_x86_64-extra-dev:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -482,7 +482,7 @@ oc.build_x86_64-extra-dev:
     when: on_success
 
 oc.build_x86_64-released:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -539,7 +539,7 @@ oc.build_x86_64-released:
     when: on_success
 
 sanity_ci:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: sanity
   tags:
   - gcp
@@ -581,7 +581,7 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.ocaml_fmt:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: sanity
   tags:
   - gcp
@@ -708,7 +708,7 @@ nix:
     when: on_failure
 
 oc.check_lift_limits_patch:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -749,7 +749,7 @@ oc.check_lift_limits_patch:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.python_check:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -771,7 +771,7 @@ oc.python_check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.integration:compiler-rejections:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -809,7 +809,7 @@ oc.integration:compiler-rejections:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.script:test-gen-genesis:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -838,7 +838,7 @@ oc.script:test-gen-genesis:
     CARGO_NET_OFFLINE: "false"
 
 oc.script:snapshot_alpha_and_link:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -878,7 +878,7 @@ oc.script:snapshot_alpha_and_link:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.script:b58_prefix:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -901,7 +901,7 @@ oc.script:b58_prefix:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.test-liquidity-baking-scripts:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -928,7 +928,7 @@ oc.test-liquidity-baking-scripts:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.script:test_octez_release_versions:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -950,7 +950,7 @@ oc.script:test_octez_release_versions:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc:scripts:release_script_values:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-prebuild:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-prebuild:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -969,7 +969,7 @@ oc:scripts:release_script_values:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.unit:protocol_compiles:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -1007,7 +1007,7 @@ oc.unit:protocol_compiles:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.unit:webassembly-x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -1037,7 +1037,7 @@ oc.unit:webassembly-x86_64:
     CARGO_NET_OFFLINE: "false"
 
 oc.unit:non-proto-x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -1096,7 +1096,7 @@ oc.unit:non-proto-x86_64:
   retry: 2
 
 oc.unit:non-proto-arm64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_arm64
@@ -1148,7 +1148,7 @@ oc.unit:non-proto-arm64:
   parallel: 2
 
 oc.unit:proto-x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -1205,7 +1205,7 @@ oc.unit:proto-x86_64:
   retry: 2
 
 oc.unit:other-x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_high_cpu
@@ -1262,7 +1262,7 @@ oc.unit:other-x86_64:
   retry: 2
 
 ocaml-check:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -1435,7 +1435,7 @@ oc.compile_sources_doc_ubuntu:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 release_page.build:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp
@@ -1462,7 +1462,7 @@ release_page.build:
     when: on_success
 
 release_page.build_tezt:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp
@@ -1497,7 +1497,7 @@ release_page.build_tezt:
     when: on_success
 
 release_page.tezt:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -1576,7 +1576,7 @@ npm_audit:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.misc_checks:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: sanity
   tags:
   - gcp
@@ -1603,7 +1603,7 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build:static-arm64-linux-experimental-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_arm64
@@ -1648,7 +1648,7 @@ oc.build:static-arm64-linux-experimental-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-arm64-linux-released-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_arm64
@@ -1692,7 +1692,7 @@ oc.build:static-arm64-linux-released-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build_arm64-exp:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_arm64
@@ -1748,7 +1748,7 @@ oc.build_arm64-exp:
     when: on_success
 
 oc.build_arm64-extra-dev:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_arm64
@@ -1802,7 +1802,7 @@ oc.build_arm64-extra-dev:
     when: on_success
 
 oc.build_arm64-released:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_arm64
@@ -1859,7 +1859,7 @@ oc.build_arm64-released:
     when: on_success
 
 oc.build:static-x86_64-linux-experimental-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -1904,7 +1904,7 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-released-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -1948,7 +1948,7 @@ oc.build:static-x86_64-linux-released-binaries:
     - octez-binaries/$ARCH/*
 
 de.unit:arm64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_arm64
@@ -1968,7 +1968,7 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 de.unit:x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -1988,7 +1988,7 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:arm64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_arm64
@@ -2008,7 +2008,7 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-test:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -2028,7 +2028,7 @@ resto.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 tezt-static-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp
@@ -2090,7 +2090,7 @@ tezt-static-binaries:
     when: always
 
 tezt-flaky:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -2153,7 +2153,7 @@ tezt-flaky:
   parallel: 2
 
 tezt-extra:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -2214,7 +2214,7 @@ tezt-extra:
   retry: 2
 
 tezt-slow:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -2276,7 +2276,7 @@ tezt-slow:
   parallel: 12
 
 tezt-riscv-slow:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -2337,7 +2337,7 @@ tezt-riscv-slow:
   retry: 2
 
 tezt-time-sensitive:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
@@ -2399,7 +2399,7 @@ tezt-time-sensitive:
   parallel: 2
 
 tezt:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:8281-build-alpine-ci-images-7d96bf05
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-e2etest:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
   stage: test
   tags:
   - gcp_tezt
