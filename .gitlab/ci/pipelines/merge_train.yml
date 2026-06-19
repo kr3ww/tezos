@@ -358,7 +358,7 @@ sdk_bindings.test:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 build-layer1-profiling:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -389,10 +389,8 @@ build-layer1-profiling:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -680,7 +678,7 @@ oc.build_kernels:
     when: on_success
 
 oc.build_x86_64-exp:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -711,10 +709,8 @@ oc.build_x86_64-exp:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -774,7 +770,7 @@ oc.build_x86_64-exp:
     when: on_success
 
 oc.build_x86_64-extra-dev:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -811,10 +807,8 @@ oc.build_x86_64-extra-dev:
     - tzt_reference_test_suite/**/*
     - vendors/**/*.ml*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -873,7 +867,7 @@ oc.build_x86_64-extra-dev:
     when: on_success
 
 oc.build_x86_64-released:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -910,10 +904,8 @@ oc.build_x86_64-released:
     - tzt_reference_test_suite/**/*
     - vendors/**/*.ml*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -1690,7 +1682,7 @@ images.debian-rust-sdk-bindings:
       - trixie
 
 sanity_ci:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: sanity
   tags:
   - gcp
@@ -1747,7 +1739,7 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.ocaml_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: sanity
   tags:
   - gcp
@@ -1901,7 +1893,7 @@ nix:
     when: on_failure
 
 oc.check_lift_limits_patch:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -1910,10 +1902,8 @@ oc.check_lift_limits_patch:
     - src/bin_tps_evaluation/lift_limits.patch
     - src/proto_alpha/lib_protocol/main.ml
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -1979,7 +1969,7 @@ oc.python_check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.integration:compiler-rejections:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -2010,10 +2000,8 @@ oc.integration:compiler-rejections:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2046,7 +2034,7 @@ oc.integration:compiler-rejections:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.script:test-gen-genesis:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -2077,10 +2065,8 @@ oc.script:test-gen-genesis:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2104,7 +2090,7 @@ oc.script:test-gen-genesis:
     CARGO_NET_OFFLINE: "false"
 
 oc.script:snapshot_alpha_and_link:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -2115,10 +2101,8 @@ oc.script:snapshot_alpha_and_link:
     - scripts/user_activated_upgrade.sh
     - src/proto_alpha/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2183,7 +2167,7 @@ oc.script:b58_prefix:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.test-liquidity-baking-scripts:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -2194,12 +2178,10 @@ oc.test-liquidity-baking-scripts:
     - src/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
@@ -2218,7 +2200,7 @@ oc.test-liquidity-baking-scripts:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.script:test_octez_release_versions:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -2227,10 +2209,8 @@ oc.script:test_octez_release_versions:
     - scripts/test_octez_release_version.sh
     - src/lib_version/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -2272,7 +2252,7 @@ oc:scripts:release_script_values:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.unit:protocol_compiles:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -2303,10 +2283,8 @@ oc.unit:protocol_compiles:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2567,7 +2545,7 @@ oc.unit:non-proto-arm64:
   parallel: 2
 
 oc.unit:proto-x86_64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -2598,10 +2576,8 @@ oc.unit:proto-x86_64:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2653,7 +2629,7 @@ oc.unit:proto-x86_64:
   retry: 2
 
 oc.unit:other-x86_64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_high_cpu
@@ -2684,10 +2660,8 @@ oc.unit:other-x86_64:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -2739,7 +2713,7 @@ oc.unit:other-x86_64:
   retry: 2
 
 ocaml-check:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -2751,10 +2725,8 @@ ocaml-check:
     - src/**/*
     - tezt/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: dune_cache-$CI_JOB_NAME_SLUG
@@ -3001,7 +2973,7 @@ release_page.tezt:
     when: always
 
 etherlink.lint_wasm_runtime:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -3009,10 +2981,8 @@ etherlink.lint_wasm_runtime:
   - changes:
     - src/lib_wasm_runtime/**/*.rs
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3077,7 +3047,7 @@ etherlink.lint_solidity_artifacts:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 etherlink.unit_tests:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp
@@ -3087,10 +3057,8 @@ etherlink.unit_tests:
     - sdk/rust/**/*
     - src/kernel_sdk/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3364,7 +3332,7 @@ etherlink.mir_tzt:
     CARGO_NET_OFFLINE: "false"
 
 etherlink.build_tezt:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp
@@ -3395,10 +3363,8 @@ etherlink.build_tezt:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG
@@ -3623,7 +3589,7 @@ grafazos.build:
     when: on_success
 
 teztale.build-arm64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_arm64
@@ -3631,10 +3597,8 @@ teztale.build-arm64:
   - changes:
     - teztale/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3677,7 +3641,7 @@ teztale.build-arm64:
     when: on_success
 
 teztale.build-x86_64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu_ramfs
@@ -3685,10 +3649,8 @@ teztale.build-x86_64:
   - changes:
     - teztale/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -4316,7 +4278,7 @@ etherlink.tezt:
   parallel: 36
 
 etherlink.build_evm_node_static_arm64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_arm64
@@ -4327,10 +4289,8 @@ etherlink.build_evm_node_static_arm64:
     - src/kernel_sdk/**/*
     when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -4371,7 +4331,7 @@ etherlink.build_evm_node_static_arm64:
     when: on_success
 
 etherlink.build_evm_node_static_x86_64:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: test
   tags:
   - gcp_very_high_cpu
@@ -4382,10 +4342,8 @@ etherlink.build_evm_node_static_x86_64:
     - src/kernel_sdk/**/*
     when: manual
     allow_failure: true
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -4511,7 +4469,7 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build:static-x86_64-linux-experimental-binaries:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -4542,10 +4500,8 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -4585,7 +4541,7 @@ oc.build:static-x86_64-linux-experimental-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-released-binaries:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -4616,10 +4572,8 @@ oc.build:static-x86_64-linux-released-binaries:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
