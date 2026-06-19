@@ -621,6 +621,8 @@ module Images : sig
     val alpine_test : Image.t
 
     val alpine_e2etest : Image.t
+
+    val alpine_release_page : Image.t
   end
 
   module Base_images : sig

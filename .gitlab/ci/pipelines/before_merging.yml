@@ -9,34 +9,6 @@ stages:
 - test
 - manual
 
-oc.docker:ci:amd64:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - ./scripts/ci/docker_initialize.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./images/ci_create_ci_images.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:28.5.1-dind@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
-  variables:
-    DOCKER_VERSION: 28.5.1
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-    GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
-
 oc.docker:rust-toolchain:amd64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: images
@@ -2930,7 +2902,7 @@ oc.compile_sources_doc:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 release_page.build:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp
@@ -2939,10 +2911,8 @@ release_page.build:
     - ci/bin_release_page/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -2964,7 +2934,7 @@ release_page.build:
     when: on_success
 
 release_page.build_tezt:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp
@@ -2973,10 +2943,8 @@ release_page.build_tezt:
     - ci/bin_release_page/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
