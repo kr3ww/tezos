@@ -109,3 +109,58 @@ val generate_key :
 val deterministic_nonce : Secret_key.t -> bytes -> bytes
 
 val deterministic_nonce_hash : Secret_key.t -> bytes -> bytes
+
+(** {1 XMSS Aggregate Signature Scheme} *)
+
+(** A recursive zkVM proof attesting that every signer in an aggregate produced
+    a valid XMSS signature on its own message at its own slot. Variable
+    length, hence no fixed-size base58 representation — only a data-encoding. *)
+module Aggregated_proof : sig
+  type t
+
+  val to_bytes : t -> bytes
+
+  val of_bytes_opt : bytes -> t option
+
+  val encoding : t Data_encoding.t
+
+  include Compare.S with type t := t
+
+  val pp : Format.formatter -> t -> unit
+end
+
+(** [aggregate ?watermark pk_sig_msg_list] folds the per-signer XMSS signatures
+    in [pk_sig_msg_list] into a single aggregated proof. Each entry is a triple
+    [(public_key, signature, message)]: [signature] must be [public_key]'s XMSS
+    signature of [message]. Signers may sign distinct messages at distinct slots
+    — each signer's slot is read from its own signature. The [watermark] (if
+    any) must match the one used at signing and is applied to every message. The
+    prover is set up on first use and the WHIR rate is fixed internally.
+
+    @return the aggregated proof, or [None] if [pk_sig_msg_list] is empty, if
+    any signature is malformed, or if aggregation fails. The matching
+    [(public_key, message)] pairs are not returned: {!verify_aggregate}
+    re-derives the order it needs from the pairs the caller already holds. *)
+val aggregate :
+  ?watermark:watermark ->
+  (Public_key.t * t * bytes) list ->
+  Aggregated_proof.t option
+
+(** [verify_aggregate ?watermark pubkeys_msgs proof] checks that [proof] attests
+    every [(public_key, message)] pair in [pubkeys_msgs] signed [message].
+    [pubkeys_msgs] may be given in any order — it must hold exactly the signers
+    that were aggregated, and [watermark] must match the one passed to
+    {!aggregate}; the canonical ordering and deduplication the proof commits to
+    are reconstructed internally. The verifier is set up on first use.
+
+    [pubkeys_msgs] must be exactly the distinct, valid signer set: an empty
+    list, a list containing duplicate [(public_key, message)] pairs, or a
+    malformed message is rejected, so callers cannot be misled into counting
+    phantom signers.
+
+    @return [false] if verification fails for any reason. *)
+val verify_aggregate :
+  ?watermark:watermark ->
+  (Public_key.t * bytes) list ->
+  Aggregated_proof.t ->
+  bool

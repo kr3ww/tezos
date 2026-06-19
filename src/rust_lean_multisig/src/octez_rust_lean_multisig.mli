@@ -29,6 +29,7 @@ external octez_lean_multisig_aggregate: ((public_key * bytes) list * aggregated_
 external octez_lean_multisig_aggregate_opt: ((public_key * bytes) list * aggregated_proof) list -> (public_key * bytes * signature) list -> int -> ((public_key * bytes) array * aggregated_proof) option = "octez_lean_multisig_aggregate_opt"
 external octez_lean_multisig_verify_aggregate: (public_key * bytes) list -> aggregated_proof -> (unit, string) result = "octez_lean_multisig_verify_aggregate"
 external octez_lean_multisig_verify_aggregate_b: (public_key * bytes) list -> aggregated_proof -> bool = "octez_lean_multisig_verify_aggregate_b"
+external octez_lean_multisig_sort_pairs: (public_key * bytes) list -> (public_key * bytes) array = "octez_lean_multisig_sort_pairs"
 external octez_lean_multisig_aggregated_proof_to_bytes: aggregated_proof -> bytes = "octez_lean_multisig_aggregated_proof_to_bytes"
 external octez_lean_multisig_aggregated_proof_of_bytes: bytes -> (aggregated_proof, string) result = "octez_lean_multisig_aggregated_proof_of_bytes"
 external octez_lean_multisig_aggregated_proof_of_bytes_opt: bytes -> aggregated_proof option = "octez_lean_multisig_aggregated_proof_of_bytes_opt"
