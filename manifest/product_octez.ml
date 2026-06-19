@@ -3995,6 +3995,28 @@ let octez_riscv_nds_disk =
         octez_riscv_durable_storage_on_disk_api;
       ]
 
+(* On-disk NDS backend for [octez_smart_rollup_wasm_dual_state].
+   Unlike the in-memory variant, this is *not* a full instantiation of
+   the dual-state functor: it only adapts the on-disk RISC-V NDS
+   ([octez_riscv_nds_disk]) to the [NDS_BACKEND] interface.  The Irmin
+   durable half is supplied by the consumer (the protocol's
+   [Wasm_2_0_0_proof_format]), so this library has no Irmin dependency
+   and re-implements no Irmin backend.  Kept separate so the rocksdb
+   NDS FFI is linked only by binaries that exercise on-disk NDS
+   activation. *)
+let octez_smart_rollup_nds_on_disk =
+  octez_l2_lib
+    "smart-rollup-nds-on-disk"
+    ~internal_name:"tezos_smart_rollup_nds_on_disk"
+    ~path:"src/lib_smart_rollup_nds_on_disk"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_smart_rollup_wasm_dual_state;
+        octez_riscv_nds_common;
+        octez_riscv_nds_disk;
+      ]
+
 let _octez_riscv_nds_test =
   tezt
     ["test_nds_pbt"; "helpers"; "model"]
@@ -8410,6 +8432,17 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             octez_smart_rollup_node_lib |> open_;
             octez_scoru_wasm;
             octez_scoru_wasm_fast;
+            (* Dual-storage WASM PVM: only proto_alpha's
+               [wasm_2_0_0_pvm.ml] defines the (unused) [Impl_two_state],
+               so only alpha needs these.  Gated by name, not number:
+               the latest snapshot (e.g. 025_PsUshuai) is also registered
+               with [Name.dev], so a numeric gate cannot exclude it.
+               When a snapshot inherits [Impl_two_state], extend the
+               gate to that protocol. *)
+            octez_smart_rollup_wasm_dual_state
+            |> if_ (String.equal short_hash "alpha");
+            octez_smart_rollup_nds_on_disk
+            |> if_ (String.equal short_hash "alpha");
             octez_riscv_pvm |> if_ N.(number >= 021);
             octez_crypto_dal |> if_ N.(number >= 016) |> open_;
             octez_version_value;
