@@ -26,116 +26,6 @@
 open Protocol
 open Alpha_context
 
-module type TreeS =
-  Tezos_context_sigs.Context.TREE
-    with type key = string list
-     and type value = bytes
-     and type t := unit
-
-module Make_wrapped_tree (Tree : TreeS) :
-  Tezos_tree_encoding.TREE with type tree = Tree.tree = struct
-  type Tezos_tree_encoding.tree_instance += PVM_tree of Tree.tree
-
-  include Tree
-
-  let select = function
-    | PVM_tree t -> t
-    | _ -> raise Tezos_tree_encoding.Incorrect_tree_type
-
-  let wrap t = PVM_tree t
-end
-
-(** This module manifests the proof format used by the Wasm PVM as defined by
-    the Layer 1 implementation for it.
-
-    It is imperative that this is aligned with the protocol's implementation.
-*)
-module Wasm_2_0_0_proof_format = struct
-  include
-    Irmin_context.Proof
-      (struct
-        include Sc_rollup.State_hash
-
-        let of_context_hash = Sc_rollup.State_hash.context_hash_to_state_hash
-      end)
-      (struct
-        let proof_encoding =
-          Tezos_context_merkle_proof_encoding.Merkle_proof_encoding.V2.Tree2
-          .tree_proof_encoding
-      end)
-
-  type context = Irmin_context.rw_index
-
-  let proof_start_state = proof_before
-
-  let proof_stop_state = proof_after
-
-  module Wrapped_tree = Make_wrapped_tree (Irmin_context.Tree)
-  include Tezos_scoru_wasm.Tree_state.Make (Wrapped_tree)
-
-  let empty_state () = Irmin_context.Tree.empty ()
-
-  let state_hash tree = hash_tree tree |> Lwt.return
-end
-
-(** Durable part of the storage of this PVM. *)
-module type Durable_state = sig
-  type state
-
-  (** [value_length state key] returns the length of data stored
-        for the [key] in the durable storage of the PVM state [state], if any. *)
-  val value_length : state -> string -> int64 option Lwt.t
-
-  (** [lookup state key] returns the data stored
-        for the [key] in the durable storage of the PVM state [state], if any. *)
-  val lookup : state -> string -> bytes option Lwt.t
-
-  (** [subtrees state key] returns subtrees
-        for the [key] in the durable storage of the PVM state [state].
-        Empty list in case if path doesn't exist. *)
-  val list : state -> string -> string list Lwt.t
-
-  module Tree_encoding_runner :
-    Tezos_tree_encoding.Runner.S with type tree = state
-end
-
-module Make_durable_state
-    (T : Tezos_tree_encoding.TREE with type tree = Irmin_context.tree) :
-  Durable_state with type state = T.tree = struct
-  module State = Tezos_scoru_wasm.Tree_state.Make (T)
-  module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
-
-  type state = T.tree
-
-  let decode_durable tree = State.Encoding_runner.decode_durable_storage tree
-
-  let value_length tree key_str =
-    let open Lwt_syntax in
-    let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
-    let+ res_opt = Tezos_scoru_wasm.Durable.find_value durable key in
-    Option.map Tezos_lazy_containers.Chunked_byte_vector.length res_opt
-
-  let lookup tree key_str =
-    let open Lwt_syntax in
-    let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
-    let* res_opt = Tezos_scoru_wasm.Durable.find_value durable key in
-    match res_opt with
-    | None -> return_none
-    | Some v ->
-        let+ bts = Tezos_lazy_containers.Chunked_byte_vector.to_bytes v in
-        Some bts
-
-  let list tree key_str =
-    let open Lwt_syntax in
-    let key = Tezos_scoru_wasm.Durable.key_of_string_exn key_str in
-    let* durable = decode_durable tree in
-    Tezos_scoru_wasm.Durable.list durable key
-end
-
-module Durable_state = Make_durable_state (Wasm_2_0_0_proof_format.Wrapped_tree)
-
 type unsafe_patch =
   | Increase_max_nb_ticks of int64
   | Patch_durable_storage of {key : string; value : string}
@@ -146,20 +36,10 @@ type unsafe_patch =
    config leaves the [Nds_host_functions] gate closed, so NDS never
    activates. *)
 module Fast_pvm_params = Tezos_scoru_wasm_fast.Pvm.Default_params
+module Wasm_fast_pvm_machine =
+  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_irmin_state)
 
-module Wasm_fast_pvm_machine :
-  Tezos_scoru_wasm.Wasm_pvm_sig.S
-    with type context = Wasm_2_0_0_proof_format.context
-     and type state = Wasm_2_0_0_proof_format.state
-     and type proof = Wasm_2_0_0_proof_format.proof =
-  Tezos_scoru_wasm_fast.Pvm.Make_pvm (Fast_pvm_params) (Wasm_2_0_0_proof_format)
-
-module Wasm_pvm_on_disk :
-  Sc_rollup.Wasm_2_0_0PVM.S
-    with type context = Wasm_2_0_0_proof_format.context
-     and type state = Wasm_2_0_0_proof_format.state
-     and type proof = Wasm_2_0_0_proof_format.proof =
-Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
+module Wasm_pvm_on_disk = Sc_rollup.Wasm_2_0_0PVM.Make_pvm (struct
   include Wasm_fast_pvm_machine
 
   let compute_step =
@@ -168,10 +48,9 @@ end)
 
 module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
   include Wasm_pvm_on_disk
-
-  type repo = Irmin_context.repo
-
   module Ctxt_wrapper = Context_wrapper.Irmin
+
+  type repo = Ctxt_wrapper.repo
 
   let kind = Sc_rollup.Kind.Wasm_2_0_0
 
@@ -179,8 +58,14 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
 
   module Inspect_durable_state = struct
     let lookup state keys =
-      let key = "/" ^ String.concat "/" keys in
-      Durable_state.lookup state key
+      let open Lwt_syntax in
+      let key =
+        Tezos_scoru_wasm.Durable.key_of_string_exn ("/" ^ String.concat "/" keys)
+      in
+      let* durable =
+        Wasm_2_0_0_irmin_state.Encoding_runner.decode_durable_storage state
+      in
+      Tezos_scoru_wasm.Durable.find_value_as_bytes durable key
   end
 
   let string_of_status : status -> string = function
@@ -225,7 +110,7 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
 
     type hash = Sc_rollup.State_hash.t
 
-    type repo = Irmin_context.repo
+    type repo = Ctxt_wrapper.repo
 
     type nonrec status = status
 
