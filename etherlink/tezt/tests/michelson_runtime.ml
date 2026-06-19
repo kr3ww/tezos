@@ -5343,6 +5343,28 @@ let nested_or_param_script depth =
   Buffer.add_string buf " ; storage int ; code { CDR ; NIL operation ; PAIR }" ;
   Buffer.contents buf
 
+(* L2-1663: a lambda literal hidden inside a [pair] storage value. Each level
+   is [(Pair Unit { PUSH (pair unit (lambda unit unit)) <inner> ; DROP })], so
+   typechecking the initial storage at origination drives the value-level
+   lambda through [typecheck_value]'s container path (not the top-level
+   [PUSH (lambda ...)] special case). Before the iterative fix this recursed on
+   the kernel's ~1 MiB Rust stack and trapped; after it, the value is
+   typechecked normally (and the resulting deep typed value is dropped through
+   the iterative [TypedValue] destructor from L2-1672, on which this branch is
+   stacked). The innermost lambda body is empty, and each enclosing body PUSHes
+   the next [pair] value then DROPs it so the body stack returns to [unit] for
+   the lambda's [out_ty]. *)
+let nested_container_lambda_storage depth =
+  let buf = Buffer.create 8192 in
+  for _ = 1 to depth do
+    Buffer.add_string buf "(Pair Unit { PUSH (pair unit (lambda unit unit)) "
+  done ;
+  Buffer.add_string buf "(Pair Unit {})" ;
+  for _ = 1 to depth do
+    Buffer.add_string buf " ; DROP })"
+  done ;
+  Buffer.contents buf
+
 (* Depths sit just below the protocol operation size limit (32 KB) so a
    regression that grows the encoded operation surfaces in CI rather
    than silently leaving headroom. Layer cost is about 4 bytes for pair
@@ -5352,6 +5374,12 @@ let deep_pair_depth = 8100
 let deep_if_depth = 1300
 
 let deep_or_depth = 8100
+
+(* Far above the ~38-level kernel overflow threshold for the container-hidden
+   lambda shape (per-level Rust frame cost is large), yet well under both the
+   32 KB operation-size limit (~30 B/level encoded) and the 10000-deep
+   typecheck guard, so origination is accepted after the fix. *)
+let deep_container_lambda_depth = 300
 
 (* Smaller depth used by [test_deep_type_in_invalid_arg_error]. The deep
    parameter type is decoded once at typecheck_value time (the
@@ -5438,6 +5466,39 @@ let test_deep_or_param =
       ~alias:"deep_or_param"
       ~src:Constant.bootstrap1.public_key_hash
       ~init:"0"
+      ~prg:path
+      ~burn_cap:(Tez.of_int 10)
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  unit
+
+(* L2-1663: originate a contract whose initial storage carries a lambda
+   literal hidden inside a deeply nested [pair] value. The kernel typechecks
+   the storage value at origination, driving the value-level lambda through
+   [typecheck_value]'s container path. Pre-fix this trapped the kernel's WASM
+   stack; after the iterative fix origination is accepted. *)
+let test_deep_container_lambda_storage =
+  register_tezosx_test
+    ~title:"Deep container-hidden lambda storage value is accepted"
+    ~tags:["stack_overflow"; "origination"; "typecheck"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"deep_container_lambda"
+      ~contents:
+        "parameter unit ; storage (pair unit (lambda unit unit)) ; code { CDR \
+         ; NIL operation ; PAIR }"
+  in
+  let* _alias =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"deep_container_lambda"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:(nested_container_lambda_storage deep_container_lambda_depth)
       ~prg:path
       ~burn_cap:(Tez.of_int 10)
       client
@@ -5688,5 +5749,6 @@ let () =
   test_deep_pair_param [Alpha] ;
   test_deep_if_code [Alpha] ;
   test_deep_or_param [Alpha] ;
+  test_deep_container_lambda_storage [Alpha] ;
   test_recursive_lambda_exhausts_gas [Alpha] ;
   test_deep_type_in_invalid_arg_error [Alpha]
