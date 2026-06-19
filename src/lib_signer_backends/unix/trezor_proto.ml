@@ -165,56 +165,50 @@ let encode_contract_id ~tag ~hash =
   Buffer.add_bytes buf hash ;
   Bytes.of_string (Buffer.contents buf)
 
-(** Encode a [TezosRevealOp] nested message body. *)
-let encode_reveal_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
-    ~storage_limit ~public_key =
+(** Encode a [TezosRevealOp] nested message body.
+    [source]: 21-byte implicit key hash (curve_byte ++ 20-byte pkh), field 7.
+    [public_key]: tagged public key bytes (curve_byte ++ raw key), field 6. *)
+let encode_reveal_op ~source ~fee ~counter ~gas_limit ~storage_limit ~public_key
+    =
   let buf = Buffer.create 80 in
-  write_nested_field
-    buf
-    1
-    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
   write_enum_field buf 2 fee ;
   write_enum_field buf 3 counter ;
   write_enum_field buf 4 gas_limit ;
   write_enum_field buf 5 storage_limit ;
-  write_tag buf 6 2 ;
-  encode_varint buf (Bytes.length public_key) ;
-  Buffer.add_bytes buf public_key ;
+  write_nested_field buf 6 public_key ;
+  write_nested_field buf 7 source ;
   Bytes.of_string (Buffer.contents buf)
 
-(** Encode a [TezosTransactionOp] nested message body (plain transfer only). *)
-let encode_transaction_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
-    ~storage_limit ~amount ~dest_tag ~dest_hash =
+(** Encode a [TezosTransactionOp] nested message body (plain transfer only).
+    [source]: 21-byte implicit key hash, field 9.
+    [destination]: TezosContractID nested message, field 7. *)
+let encode_transaction_op ~source ~fee ~counter ~gas_limit ~storage_limit
+    ~amount ~dest_tag ~dest_hash =
   let buf = Buffer.create 80 in
-  write_nested_field
-    buf
-    1
-    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
   write_enum_field buf 2 fee ;
   write_enum_field buf 3 counter ;
   write_enum_field buf 4 gas_limit ;
   write_enum_field buf 5 storage_limit ;
   write_enum_field buf 6 amount ;
   write_nested_field buf 7 (encode_contract_id ~tag:dest_tag ~hash:dest_hash) ;
+  write_nested_field buf 9 source ;
   Bytes.of_string (Buffer.contents buf)
 
 (** Encode a [TezosDelegationOp] nested message body.
-    [delegate]: [None] removes the delegation; [Some (tag, hash)] sets it. *)
-let encode_delegation_op ~source_tag ~source_hash ~fee ~counter ~gas_limit
-    ~storage_limit ~delegate =
+    [source]: 21-byte implicit key hash, field 7.
+    [delegate]: [None] removes the delegation; [Some bytes] sets it
+    to the 21-byte implicit key hash at field 6. *)
+let encode_delegation_op ~source ~fee ~counter ~gas_limit ~storage_limit
+    ~delegate =
   let buf = Buffer.create 64 in
-  write_nested_field
-    buf
-    1
-    (encode_contract_id ~tag:source_tag ~hash:source_hash) ;
   write_enum_field buf 2 fee ;
   write_enum_field buf 3 counter ;
   write_enum_field buf 4 gas_limit ;
   write_enum_field buf 5 storage_limit ;
   (match delegate with
   | None -> ()
-  | Some (del_tag, del_hash) ->
-      write_nested_field buf 6 (encode_contract_id ~tag:del_tag ~hash:del_hash)) ;
+  | Some del_bytes -> write_nested_field buf 6 del_bytes) ;
+  write_nested_field buf 7 source ;
   Bytes.of_string (Buffer.contents buf)
 
 (** Encode the [TezosSignTx] message body (Trezor message type 152).

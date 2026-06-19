@@ -503,6 +503,24 @@ type signer = (module SIGNER)
 
 let signers_table : signer String.Hashtbl.t = String.Hashtbl.create 13
 
+(* Per-scheme hooks that transform bytes before signing, local verification,
+   and injection.  The default (no entry) is the identity transformation.
+   Signers such as Trezor register here to strip fields the firmware cannot
+   reproduce so that all three callers see the same bytes. *)
+let sign_msg_transformers : (bytes -> bytes) String.Hashtbl.t =
+  String.Hashtbl.create 4
+
+let register_sign_msg_transformer ~scheme f =
+  String.Hashtbl.replace sign_msg_transformers scheme f
+
+let apply_sign_msg_transform uri buf =
+  match Uri.scheme (uri :> Uri.t) with
+  | None -> buf
+  | Some scheme -> (
+      match String.Hashtbl.find_opt sign_msg_transformers scheme with
+      | None -> buf
+      | Some f -> f buf)
+
 let register_signer signer =
   let module Signer = (val signer : SIGNER) in
   String.Hashtbl.replace signers_table Signer.scheme signer
@@ -724,9 +742,10 @@ module Make (Signature : Signature_S) :
 
   let sign cctxt ?watermark sk_uri buf =
     let open Lwt_result_syntax in
+    let signing_buf = apply_sign_msg_transform sk_uri buf in
     with_scheme_simple_signer sk_uri (fun (module Signer) ->
         let* signature =
-          Signer.sign ~version:Signature.version ?watermark sk_uri buf
+          Signer.sign ~version:Signature.version ?watermark sk_uri signing_buf
         in
         let* pk_uri = Signer.neuterize sk_uri in
         let* pubkey =
@@ -744,7 +763,7 @@ module Make (Signature : Signature_S) :
         in
         let* () =
           fail_unless
-            (Signature.check ?watermark pubkey signature buf)
+            (Signature.check ?watermark pubkey signature signing_buf)
             (Signer_output_mismatch (Signature, sk_uri))
         in
         return signature)
@@ -779,8 +798,9 @@ module Make (Signature : Signature_S) :
 
   let append cctxt ?watermark loc buf =
     let open Lwt_result_syntax in
-    let+ signature = sign cctxt ?watermark loc buf in
-    Signature.concat buf signature
+    let signing_buf = apply_sign_msg_transform loc buf in
+    let+ signature = sign cctxt ?watermark loc signing_buf in
+    Signature.concat signing_buf signature
 
   let check ?watermark pk_uri signature buf =
     let open Lwt_result_syntax in

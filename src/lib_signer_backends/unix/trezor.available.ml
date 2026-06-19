@@ -53,6 +53,7 @@ type error +=
   | Trezor_unsupported_operation of string
   | Trezor_unexpected_message of int
   | Trezor_pin_required
+  | Trezor_reveal_not_supported
 
 let () =
   register_error_kind
@@ -90,6 +91,27 @@ let () =
     Data_encoding.empty
     (function Trezor_signing_not_implemented -> Some () | _ -> None)
     (fun () -> Trezor_signing_not_implemented)
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"signer.trezor.reveal_not_supported"
+    ~title:"Trezor reveal not supported"
+    ~description:
+      "The current Trezor firmware does not support Reveal operations for the \
+       current Tezos protocol: the firmware omits the proof field that was \
+       added in the Paris protocol upgrade.  To use this account, reveal it \
+       first via a Tezos web wallet that supports Trezor (such as Brisket), \
+       then subsequent transfers and delegations will work normally."
+    ~pp:(fun ppf () ->
+      Format.pp_print_string
+        ppf
+        "Trezor firmware does not support Reveal operations for the current \
+         Tezos protocol (proof field missing, added in Paris).  Reveal this \
+         account first via a Tezos web wallet that supports Trezor.")
+    Data_encoding.empty
+    (function Trezor_reveal_not_supported -> Some () | _ -> None)
+    (fun () -> Trezor_reveal_not_supported)
 
 let () =
   register_error_kind
@@ -409,8 +431,8 @@ module Bridge = struct
              (Printf.sprintf
                 "Trezor Bridge is not running at %s:%d (%s).\n\
                  On macOS, install and launch Trezor Suite \
-                 (https://trezor.io/trezor-suite) to enable Trezor support, \
-                 or start the standalone bridge: \
+                 (https://trezor.io/trezor-suite) to enable Trezor support, or \
+                 start the standalone bridge: \
                  https://github.com/trezor/trezord-go/releases"
                 host
                 port
@@ -705,6 +727,16 @@ let with_trezor (dev : Hidapi_lwt.device_info) f =
             initialize_and_run dev.path transport f)
           (fun () -> Hidapi_lwt.close hid)
 
+(* ---- Hex dump helper (also used in the proof-stripping section below) ---- *)
+
+let hex_of_bytes b =
+  let n = Bytes.length b in
+  let buf = Buffer.create (n * 2) in
+  for i = 0 to n - 1 do
+    Buffer.add_string buf (Printf.sprintf "%02x" (Char.code (Bytes.get b i)))
+  done ;
+  Buffer.contents buf
+
 (* ---- Message exchange loop for public-key retrieval --------------------- *)
 
 (** [exchange_for_pk trp ~cctxt_opt] drives the Trezor message exchange
@@ -715,8 +747,36 @@ let rec exchange_for_pk (trp : transport)
     ~(cctxt_opt : Client_context.io_wallet option) =
   let open Lwt_result_syntax in
   let* mtype, data = trp.read_msg () in
+  Printf.eprintf "[trezor] exchange_for_pk: mtype=%d\n%!" mtype ;
   if mtype = Msg_type.tezos_public_key then
     let fields = Trezor_proto.parse_fields data in
+    (* Dump raw TezosPublicKey fields for diagnostics. *)
+    List.iter
+      (fun (n, v) ->
+        match v with
+        | Trezor_proto.Varint i ->
+            Printf.eprintf
+              "[trezor] TezosPublicKey field %d = varint(%d)\n%!"
+              n
+              i
+        | Trezor_proto.Bytes b ->
+            Printf.eprintf
+              "[trezor] TezosPublicKey field %d = bytes(%d): %s\n%!"
+              n
+              (Bytes.length b)
+              (hex_of_bytes b))
+      fields ;
+    (* Log field 1 as a PKH address if it decodes as tz1/tz2/tz3. *)
+    (match Trezor_proto.find_bytes fields 1 with
+    | Some b when Bytes.length b >= 3 ->
+        let s = Bytes.to_string b in
+        (match Signature.Public_key_hash.of_b58check_opt s with
+        | Some pkh ->
+            Printf.eprintf
+              "[trezor] TezosPublicKey field 1 is PKH: %s\n%!"
+              (Signature.Public_key_hash.to_b58check pkh)
+        | None -> ())
+    | _ -> ()) ;
     (* Try each field as base58-encoded key; also try raw 32-byte Ed25519. *)
     let try_b58 n =
       match Trezor_proto.find_bytes fields n with
@@ -738,14 +798,32 @@ let rec exchange_for_pk (trp : transport)
           Option.bind b58_opt Signature.Public_key.of_b58check_opt
       | _ -> None
     in
-    match
-      (try_b58 1, try_b58 2, try_raw_ed25519 1, try_raw_ed25519 2)
-    with
-    | Some pk, _, _, _ -> return pk
-    | _, Some pk, _, _ -> return pk
-    | _, _, Some pk, _ -> return pk
-    | _, _, _, Some pk -> return pk
-    | None, None, None, None ->
+    let result =
+      match (try_b58 1, try_b58 2, try_raw_ed25519 1, try_raw_ed25519 2) with
+      | Some pk, _, _, _ ->
+          Printf.eprintf "[trezor] TezosPublicKey: decoded via try_b58(1)\n%!" ;
+          Some pk
+      | _, Some pk, _, _ ->
+          Printf.eprintf "[trezor] TezosPublicKey: decoded via try_b58(2)\n%!" ;
+          Some pk
+      | _, _, Some pk, _ ->
+          Printf.eprintf
+            "[trezor] TezosPublicKey: decoded via try_raw_ed25519(1)\n%!" ;
+          Some pk
+      | _, _, _, Some pk ->
+          Printf.eprintf
+            "[trezor] TezosPublicKey: decoded via try_raw_ed25519(2)\n%!" ;
+          Some pk
+      | None, None, None, None -> None
+    in
+    match result with
+    | Some pk ->
+        let pkh = Signature.Public_key.hash pk in
+        Printf.eprintf
+          "[trezor] TezosPublicKey result pkh: %s\n%!"
+          (Signature.Public_key_hash.to_b58check pkh) ;
+        return pk
+    | None ->
         let detail =
           String.concat
             ", "
@@ -795,6 +873,9 @@ let rec exchange_for_pk (trp : transport)
       |> Option.map (fun v -> v <> 0)
       |> Option.value ~default:false
     in
+    Printf.eprintf
+      "[trezor] exchange_for_pk: PassphraseRequest on_device=%b\n%!"
+      on_device ;
     let passphrase =
       if on_device then ""
       else
@@ -820,6 +901,11 @@ let rec exchange_for_pk (trp : transport)
 let get_public_key (trp : transport) ~cctxt_opt ~curve ~path =
   let open Lwt_result_syntax in
   let full_path = Bip32_path.tezos_root @ path in
+  Printf.eprintf
+    "[trezor] get_public_key: full_path=[%s]\n%!"
+    (String.concat
+       "; "
+       (List.map (fun v -> Printf.sprintf "0x%lx" v) full_path)) ;
   let show_display = Option.is_some cctxt_opt in
   let req =
     Trezor_proto.encode_tezos_get_public_key
@@ -827,6 +913,9 @@ let get_public_key (trp : transport) ~cctxt_opt ~curve ~path =
       ~show_display
       ~curve:(curve_to_int curve)
   in
+  Printf.eprintf
+    "[trezor] get_public_key: req bytes=%s\n%!"
+    (hex_of_bytes req) ;
   let* () = trp.write_msg ~msg_type:Msg_type.tezos_get_public_key req in
   exchange_for_pk trp ~cctxt_opt
 
@@ -955,10 +1044,9 @@ module Tezos_bin = struct
       Ok v
 
   (* Parse contract_id (always 22 bytes on the wire).
-     Returns (trezor_contract_tag, trezor_hash) where
-     trezor_contract_tag is 0=Implicit, 1=Originated, and trezor_hash is:
-     - 21 bytes (curve_byte ++ 20-byte pkh) for Implicit
-     - 20 bytes for Originated *)
+     Returns (trezor_contract_tag, trezor_hash) where:
+     - Implicit: trezor_hash = 21 bytes (curve_byte ++ 20-byte pkh)
+     - Originated: trezor_hash = 20 bytes (hash only; trailing padding skipped) *)
   let read_contract_id r =
     let open Result_syntax in
     let* kind = read_byte r in
@@ -989,19 +1077,23 @@ module Tezos_bin = struct
     Bytes.blit key_body 0 pk 1 key_len ;
     return pk
 
+  (* The manager operation source is a public_key_hash (21 bytes: curve_tag +
+     20-byte hash).  We return the full 21 bytes as raw bytes, which is
+     what TezosRevealOp/TezosTransactionOp/TezosDelegationOp.source expects. *)
+  let read_manager_source r = read_bytes r 21
+
   let read_manager_common r =
     let open Result_syntax in
-    let* source_tag, source_hash = read_contract_id r in
+    let* source = read_manager_source r in
     let* fee = read_zarith r in
     let* counter = read_zarith r in
     let* gas_limit = read_zarith r in
     let* storage_limit = read_zarith r in
-    return (source_tag, source_hash, fee, counter, gas_limit, storage_limit)
+    return (source, fee, counter, gas_limit, storage_limit)
 
   type manager_op =
     | Reveal of {
-        source_tag : int;
-        source_hash : bytes;
+        source : bytes;
         fee : int;
         counter : int;
         gas_limit : int;
@@ -1009,8 +1101,7 @@ module Tezos_bin = struct
         public_key : bytes;
       }
     | Transaction of {
-        source_tag : int;
-        source_hash : bytes;
+        source : bytes;
         fee : int;
         counter : int;
         gas_limit : int;
@@ -1020,36 +1111,52 @@ module Tezos_bin = struct
         dest_hash : bytes;
       }
     | Delegation of {
-        source_tag : int;
-        source_hash : bytes;
+        source : bytes;
         fee : int;
         counter : int;
         gas_limit : int;
         storage_limit : int;
-        delegate : (int * bytes) option;
+        delegate : bytes option;
       }
 
   let read_reveal r =
     let open Result_syntax in
-    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+    let* source, fee, counter, gas_limit, storage_limit =
       read_manager_common r
     in
     let* public_key = read_public_key r in
-    return
-      (Reveal
-         {
-           source_tag;
-           source_hash;
-           fee;
-           counter;
-           gas_limit;
-           storage_limit;
-           public_key;
-         })
+    (* Reveal carries an opt "proof" (dynamic_size Bls.encoding) field.
+       Dynamic opt binary: 0x00 = None, 0xFF = Some (4-byte length + proof).
+       The proof byte may be absent when the bytes have been pre-stripped by
+       strip_reveal_proof_bytes (the transformer registered for the trezor://
+       scheme).  In that case the next byte is another op tag or end-of-buffer;
+       we treat proof = None without consuming the byte. *)
+    let* () =
+      if r.pos >= Bytes.length r.data then return ()
+      else
+        let probe = Char.code (Bytes.get r.data r.pos) in
+        if probe = 0 then (
+          r.pos <- r.pos + 1 ;
+          return ())
+        else if probe = 0xFF then (
+          r.pos <- r.pos + 1 ;
+          let* len_bytes = read_bytes r 4 in
+          let len =
+            (Char.code (Bytes.get len_bytes 0) lsl 24)
+            lor (Char.code (Bytes.get len_bytes 1) lsl 16)
+            lor (Char.code (Bytes.get len_bytes 2) lsl 8)
+            lor Char.code (Bytes.get len_bytes 3)
+          in
+          let* _ = read_bytes r len in
+          return ())
+        else return ()
+      (* Anything else is the next operation's tag byte; leave it unconsumed. *)
+    in
+    return (Reveal {source; fee; counter; gas_limit; storage_limit; public_key})
 
   let read_transaction r =
     let open Result_syntax in
-    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+    let* source, fee, counter, gas_limit, storage_limit =
       read_manager_common r
     in
     let* amount = read_zarith r in
@@ -1063,8 +1170,7 @@ module Tezos_bin = struct
       return
         (Transaction
            {
-             source_tag;
-             source_hash;
+             source;
              fee;
              counter;
              gas_limit;
@@ -1076,7 +1182,7 @@ module Tezos_bin = struct
 
   let read_delegation r =
     let open Result_syntax in
-    let* source_tag, source_hash, fee, counter, gas_limit, storage_limit =
+    let* source, fee, counter, gas_limit, storage_limit =
       read_manager_common r
     in
     let* has_delegate = read_byte r in
@@ -1085,19 +1191,10 @@ module Tezos_bin = struct
       else
         (* delegate is a public_key_hash: curve_byte (1) + pkh (20) = 21 bytes *)
         let* hash = read_bytes r 21 in
-        return (Some (0, hash))
+        return (Some hash)
     in
     return
-      (Delegation
-         {
-           source_tag;
-           source_hash;
-           fee;
-           counter;
-           gas_limit;
-           storage_limit;
-           delegate;
-         })
+      (Delegation {source; fee; counter; gas_limit; storage_limit; delegate})
 
   let read_one_op r =
     let open Result_syntax in
@@ -1134,6 +1231,104 @@ module Tezos_bin = struct
              supported by the Trezor signer"
 end
 
+(* ---- Strip Reveal proof byte -------------------------------------------- *)
+
+(** Trezor firmware re-serializes operations internally and omits the
+    [proof_present] byte (0x00) that Paris+ appends after the public key in
+    Reveal operations.  We strip that byte before signing so the bytes Trezor
+    signs match the bytes the client verifies and injects.
+
+    The proof field is encoded as [opt "proof" (dynamic_size Bls.encoding)]:
+    - 0x00        → None  (one byte to strip)
+    - 0xFF ++ u32 ++ <len bytes> → Some proof  (5 + len bytes to strip)
+
+    A Reveal operation starts at tag byte 107 (0x6B) at offset 32 (after the
+    32-byte branch).  We scan through all operations in the batch, stripping
+    proof bytes from every Reveal we find. *)
+let strip_reveal_proof_bytes buf =
+  let len = Bytes.length buf in
+  Printf.eprintf
+    "[trezor] strip_reveal_proof_bytes called: len=%d bytes=%s\n%!"
+    len
+    (hex_of_bytes buf) ;
+  if len < 33 then buf
+  else
+    let result = Buffer.create len in
+    (* Copy branch verbatim *)
+    Buffer.add_subbytes result buf 0 32 ;
+    let pos = ref 32 in
+    while !pos < len do
+      let tag = Char.code (Bytes.get buf !pos) in
+      Buffer.add_char result (Bytes.get buf !pos) ;
+      incr pos ;
+      if tag = 107 then (
+        (* Reveal: source(21) + fee(zarith) + counter(zarith) +
+           gas_limit(zarith) + storage_limit(zarith) + public_key(tagged) *)
+        (* Copy source: 21 bytes *)
+        let src_end = min (!pos + 21) len in
+        Buffer.add_subbytes result buf !pos (src_end - !pos) ;
+        pos := src_end ;
+        (* Copy zarith fields: fee, counter, gas_limit, storage_limit *)
+        for _ = 1 to 4 do
+          let continue_ = ref true in
+          while !continue_ && !pos < len do
+            let b = Char.code (Bytes.get buf !pos) in
+            Buffer.add_char result (Bytes.get buf !pos) ;
+            incr pos ;
+            if b < 0x80 then continue_ := false
+          done
+        done ;
+        (* Copy public key: tag byte (1) + key bytes (32 or 33) *)
+        if !pos < len then (
+          let pk_tag = Char.code (Bytes.get buf !pos) in
+          let pk_payload_len =
+            match pk_tag with
+            | 0 -> 32 (* Ed25519 *)
+            | 1 -> 33 (* Secp256k1 *)
+            | 2 -> 33 (* P256 *)
+            | _ -> 0
+          in
+          let pk_total = 1 + pk_payload_len in
+          let pk_end = min (!pos + pk_total) len in
+          Buffer.add_subbytes result buf !pos (pk_end - !pos) ;
+          pos := pk_end) ;
+        (* Strip proof byte(s) *)
+        if !pos < len then
+          let probe = Char.code (Bytes.get buf !pos) in
+          if probe = 0 then
+            (* None: skip single 0x00 byte *)
+            incr pos
+          else if probe = 0xFF then (
+            (* Some: skip 0xFF + 4-byte length + length bytes *)
+            incr pos ;
+            if !pos + 4 <= len then
+              let proof_len =
+                (Char.code (Bytes.get buf !pos) lsl 24)
+                lor (Char.code (Bytes.get buf (!pos + 1)) lsl 16)
+                lor (Char.code (Bytes.get buf (!pos + 2)) lsl 8)
+                lor Char.code (Bytes.get buf (!pos + 3))
+              in
+              pos := !pos + 4 + proof_len))
+      (* Non-reveal ops: copy bytes until end-of-buffer — the next op tag will
+         be picked up by the outer while loop.  We cannot know the length of
+         non-reveal ops without full parsing, so copy everything remaining and
+         let the loop exit. *)
+        else (
+        Buffer.add_subbytes result buf !pos (len - !pos) ;
+        pos := len)
+    done ;
+    let result_bytes = Buffer.to_bytes result in
+    Printf.eprintf
+      "[trezor] strip_reveal_proof_bytes result: len=%d bytes=%s\n%!"
+      (Bytes.length result_bytes)
+      (hex_of_bytes result_bytes) ;
+    result_bytes
+
+let () =
+  Client_keys.register_sign_msg_transformer
+    ~scheme:"trezor"
+    strip_reveal_proof_bytes
+
 (* ---- Build TezosSignTx protobuf component bytes ------------------------- *)
 
 (** Convert a parsed operation list to the three optional component byte
@@ -1143,21 +1338,11 @@ let build_sign_tx_bytes ops =
   let open Result_syntax in
   match ops with
   | [
-   Tezos_bin.Reveal
-     {
-       source_tag;
-       source_hash;
-       fee;
-       counter;
-       gas_limit;
-       storage_limit;
-       public_key;
-     };
+   Tezos_bin.Reveal {source; fee; counter; gas_limit; storage_limit; public_key};
   ] ->
       let reveal =
         Trezor_proto.encode_reveal_op
-          ~source_tag
-          ~source_hash
+          ~source
           ~fee
           ~counter
           ~gas_limit
@@ -1166,10 +1351,91 @@ let build_sign_tx_bytes ops =
       in
       return (Some reveal, None, None)
   | [
+   Tezos_bin.Reveal
+     {
+       source = rs;
+       fee = rf;
+       counter = rc;
+       gas_limit = rg;
+       storage_limit = rsl;
+       public_key;
+     };
    Tezos_bin.Transaction
      {
-       source_tag;
-       source_hash;
+       source = ts;
+       fee = tf;
+       counter = tc;
+       gas_limit = tg;
+       storage_limit = tsl;
+       amount;
+       dest_tag;
+       dest_hash;
+     };
+  ] ->
+      let reveal =
+        Trezor_proto.encode_reveal_op
+          ~source:rs
+          ~fee:rf
+          ~counter:rc
+          ~gas_limit:rg
+          ~storage_limit:rsl
+          ~public_key
+      in
+      let tx =
+        Trezor_proto.encode_transaction_op
+          ~source:ts
+          ~fee:tf
+          ~counter:tc
+          ~gas_limit:tg
+          ~storage_limit:tsl
+          ~amount
+          ~dest_tag
+          ~dest_hash
+      in
+      return (Some reveal, Some tx, None)
+  | [
+   Tezos_bin.Reveal
+     {
+       source = rs;
+       fee = rf;
+       counter = rc;
+       gas_limit = rg;
+       storage_limit = rsl;
+       public_key;
+     };
+   Tezos_bin.Delegation
+     {
+       source = ds;
+       fee = df;
+       counter = dc;
+       gas_limit = dg;
+       storage_limit = dsl;
+       delegate;
+     };
+  ] ->
+      let reveal =
+        Trezor_proto.encode_reveal_op
+          ~source:rs
+          ~fee:rf
+          ~counter:rc
+          ~gas_limit:rg
+          ~storage_limit:rsl
+          ~public_key
+      in
+      let del =
+        Trezor_proto.encode_delegation_op
+          ~source:ds
+          ~fee:df
+          ~counter:dc
+          ~gas_limit:dg
+          ~storage_limit:dsl
+          ~delegate
+      in
+      return (Some reveal, None, Some del)
+  | [
+   Tezos_bin.Transaction
+     {
+       source;
        fee;
        counter;
        gas_limit;
@@ -1181,8 +1447,7 @@ let build_sign_tx_bytes ops =
   ] ->
       let tx =
         Trezor_proto.encode_transaction_op
-          ~source_tag
-          ~source_hash
+          ~source
           ~fee
           ~counter
           ~gas_limit
@@ -1194,12 +1459,11 @@ let build_sign_tx_bytes ops =
       return (None, Some tx, None)
   | [
    Tezos_bin.Delegation
-     {source_tag; source_hash; fee; counter; gas_limit; storage_limit; delegate};
+     {source; fee; counter; gas_limit; storage_limit; delegate};
   ] ->
       let del =
         Trezor_proto.encode_delegation_op
-          ~source_tag
-          ~source_hash
+          ~source
           ~fee
           ~counter
           ~gas_limit
@@ -1207,126 +1471,66 @@ let build_sign_tx_bytes ops =
           ~delegate
       in
       return (None, None, Some del)
-  | [
-   Tezos_bin.Reveal
-     {
-       source_tag = rt;
-       source_hash = rh;
-       fee = rf;
-       counter = rc;
-       gas_limit = rg;
-       storage_limit = rs;
-       public_key;
-     };
-   Tezos_bin.Transaction
-     {
-       source_tag = tt;
-       source_hash = th;
-       fee = tf;
-       counter = tc;
-       gas_limit = tg;
-       storage_limit = ts;
-       amount;
-       dest_tag;
-       dest_hash;
-     };
-  ] ->
-      let reveal =
-        Trezor_proto.encode_reveal_op
-          ~source_tag:rt
-          ~source_hash:rh
-          ~fee:rf
-          ~counter:rc
-          ~gas_limit:rg
-          ~storage_limit:rs
-          ~public_key
-      in
-      let tx =
-        Trezor_proto.encode_transaction_op
-          ~source_tag:tt
-          ~source_hash:th
-          ~fee:tf
-          ~counter:tc
-          ~gas_limit:tg
-          ~storage_limit:ts
-          ~amount
-          ~dest_tag
-          ~dest_hash
-      in
-      return (Some reveal, Some tx, None)
-  | [
-   Tezos_bin.Reveal
-     {
-       source_tag = rt;
-       source_hash = rh;
-       fee = rf;
-       counter = rc;
-       gas_limit = rg;
-       storage_limit = rs;
-       public_key;
-     };
-   Tezos_bin.Delegation
-     {
-       source_tag = dt;
-       source_hash = dh;
-       fee = df;
-       counter = dc;
-       gas_limit = dg;
-       storage_limit = ds;
-       delegate;
-     };
-  ] ->
-      let reveal =
-        Trezor_proto.encode_reveal_op
-          ~source_tag:rt
-          ~source_hash:rh
-          ~fee:rf
-          ~counter:rc
-          ~gas_limit:rg
-          ~storage_limit:rs
-          ~public_key
-      in
-      let del =
-        Trezor_proto.encode_delegation_op
-          ~source_tag:dt
-          ~source_hash:dh
-          ~fee:df
-          ~counter:dc
-          ~gas_limit:dg
-          ~storage_limit:ds
-          ~delegate
-      in
-      return (Some reveal, None, Some del)
   | _ ->
       error_with
-        "Unsupported Trezor operation batch; supported combinations are: \
-         single reveal, single transaction, single delegation, \
-         reveal+transaction, or reveal+delegation"
+        "Unsupported Trezor operation batch; supported: single transaction, \
+         single delegation"
 
 (* ---- Message exchange loop for signing ---------------------------------- *)
 
 (** [exchange_for_sign trp ~cctxt_opt] drives the Trezor message exchange
     after a [TezosSignTx] request has been sent, handling button confirmations,
-    PIN entry, and passphrase entry.  Returns the raw 64-byte signature on
-    success. *)
+    PIN entry, and passphrase entry.  Returns the decoded signature on success.
+
+    The firmware returns a base58-encoded signature string (e.g. [edsig...]) at
+    field 1 of the [TezosSignedTx] response message. *)
 let rec exchange_for_sign (trp : transport)
     ~(cctxt_opt : Client_context.io_wallet option) =
   let open Lwt_result_syntax in
   let* mtype, data = trp.read_msg () in
+  Printf.eprintf "[trezor] exchange_for_sign: mtype=%d\n%!" mtype ;
   if mtype = Msg_type.tezos_signed_tx then
     let fields = Trezor_proto.parse_fields data in
-    match Trezor_proto.find_bytes fields 1 with
+    (* Dump ALL TezosSignedTx fields for diagnostics. *)
+    List.iter
+      (fun (n, v) ->
+        match v with
+        | Trezor_proto.Varint i ->
+            Printf.eprintf
+              "[trezor] TezosSignedTx field %d = varint(%d)\n%!"
+              n
+              i
+        | Trezor_proto.Bytes b ->
+            Printf.eprintf
+              "[trezor] TezosSignedTx field %d = bytes(%d): %s\n%!"
+              n
+              (Bytes.length b)
+              (hex_of_bytes b))
+      fields ;
+    let sig_op_contents = Trezor_proto.find_bytes fields 2 in
+    (match Trezor_proto.find_string fields 1 with
     | None ->
         tzfail (Trezor_error "TezosSignedTx: missing signature field (field 1)")
-    | Some sig_bytes ->
-        if Bytes.length sig_bytes <> 64 then
-          tzfail
-            (Trezor_error
-               (Printf.sprintf
-                  "TezosSignedTx: unexpected signature length %d (expected 64)"
-                  (Bytes.length sig_bytes)))
-        else return sig_bytes
+    | Some sig_b58 -> (
+        Printf.eprintf
+          "[trezor] TezosSignedTx field 1 (signature): %s\n%!"
+          sig_b58 ;
+        match Signature.of_b58check_opt sig_b58 with
+        | None ->
+            tzfail
+              (Trezor_error
+                 (Printf.sprintf
+                    "TezosSignedTx: cannot decode signature '%s'"
+                    sig_b58))
+        | Some signature -> return (signature, sig_op_contents)))
   else if mtype = Msg_type.button_request then
+    let () =
+      let fields = Trezor_proto.parse_fields data in
+      let code =
+        Trezor_proto.find_varint fields 1 |> Option.value ~default:(-1)
+      in
+      Printf.eprintf "[trezor] ButtonRequest code=%d\n%!" code
+    in
     let*! () =
       match cctxt_opt with
       | Some cctxt -> cctxt#message "Please confirm on your Trezor device"
@@ -1356,6 +1560,9 @@ let rec exchange_for_sign (trp : transport)
       |> Option.map (fun v -> v <> 0)
       |> Option.value ~default:false
     in
+    Printf.eprintf
+      "[trezor] exchange_for_sign: PassphraseRequest on_device=%b\n%!"
+      on_device ;
     let passphrase = if on_device then "" else "" in
     let ack = Trezor_proto.encode_passphrase_ack ~passphrase in
     let* () = trp.write_msg ~msg_type:Msg_type.passphrase_ack ack in
@@ -1439,6 +1646,11 @@ module Signer_implementation : Client_keys.SIGNER = struct
               build_sign_tx_bytes ops |> Lwt.return
             in
             let full_path = Bip32_path.tezos_root @ path in
+            Printf.eprintf
+              "[trezor] sign: full_path=[%s]\n%!"
+              (String.concat
+                 "; "
+                 (List.map (fun v -> Printf.sprintf "0x%lx" v) full_path)) ;
             let req =
               Trezor_proto.encode_tezos_sign_tx
                 ~address_n:full_path
@@ -1447,21 +1659,154 @@ module Signer_implementation : Client_keys.SIGNER = struct
                 ~transaction_op
                 ~delegation_op
             in
+            Printf.eprintf
+              "[trezor] sign: TezosSignTx req bytes=%s\n%!"
+              (hex_of_bytes req) ;
             use_trezor_or_fail ~trezor_uri (fun trp _id ->
-                let* () = trp.write_msg ~msg_type:Msg_type.tezos_sign_tx req in
-                let* sig_bytes = exchange_for_sign trp ~cctxt_opt:None in
-                let signature =
-                  match curve with
-                  | Ed25519 ->
-                      Signature.of_ed25519
-                        (Signature.Ed25519.of_bytes_exn sig_bytes)
-                  | Secp256k1 ->
-                      Signature.of_secp256k1
-                        (Signature.Secp256k1.of_bytes_exn sig_bytes)
-                  | Secp256r1 ->
-                      Signature.of_p256 (Signature.P256.of_bytes_exn sig_bytes)
+                let* pk_before =
+                  get_public_key trp ~cctxt_opt:None ~curve ~path
                 in
-                return_some signature)
+                Printf.eprintf
+                  "[trezor] pk BEFORE sign: %s\n%!"
+                  (Signature.Public_key.to_b58check pk_before) ;
+                let* () = trp.write_msg ~msg_type:Msg_type.tezos_sign_tx req in
+                let* signature, sig_op_contents =
+                  exchange_for_sign trp ~cctxt_opt:None
+                in
+                let* pk_after =
+                  get_public_key trp ~cctxt_opt:None ~curve ~path
+                in
+                Printf.eprintf
+                  "[trezor] pk AFTER sign:  %s\n%!"
+                  (Signature.Public_key.to_b58check pk_after) ;
+                let pk_check = pk_after in
+                let stripped = strip_reveal_proof_bytes msg in
+                let r1 =
+                  Signature.check
+                    ~watermark:Signature.Generic_operation
+                    pk_check signature msg
+                in
+                let r2 =
+                  Signature.check
+                    ~watermark:Signature.Generic_operation
+                    pk_check signature stripped
+                in
+                (* Try with \x03 manually prepended, no watermark arg, to rule
+                   out any double-application of the watermark byte. *)
+                let r3 =
+                  Signature.check
+                    pk_check
+                    signature
+                    (Bytes.cat (Bytes.of_string "\x03") msg)
+                in
+                (* Compute the exact blake2b hash that verification uses. *)
+                let verify_hash =
+                  let wm_msg = Bytes.cat (Bytes.of_string "\x03") msg in
+                  Tezos_crypto.Blake2B.(to_bytes (hash_bytes [wm_msg]))
+                in
+                Printf.eprintf
+                  "[trezor] check original(%d)=%b stripped(%d)=%b \
+                   manual_wm=%b pk=%s sig=%s\n%!"
+                  (Bytes.length msg)
+                  r1
+                  (Bytes.length stripped)
+                  r2
+                  r3
+                  (Signature.Public_key.to_b58check pk_check)
+                  (Signature.to_b58check signature) ;
+                Printf.eprintf
+                  "[trezor] verify_hash (blake2b(03||msg)): %s\n%!"
+                  (hex_of_bytes verify_hash) ;
+                Printf.eprintf
+                  "[trezor] pk_b58:           %s\n%!"
+                  (Signature.Public_key.to_b58check pk_check) ;
+                Printf.eprintf
+                  "[trezor] msg bytes (%d):    %s\n%!"
+                  (Bytes.length msg)
+                  (hex_of_bytes msg) ;
+                let sig_raw = Signature.to_bytes signature in
+                Printf.eprintf
+                  "[trezor] sig_raw (from edsig decode): %s\n%!"
+                  (hex_of_bytes sig_raw) ;
+                (* Extract soc sig bytes as an option for both diagnostics and
+                   fallback use when the edsig field fails verification. *)
+                let soc_sig_opt =
+                  match sig_op_contents with
+                  | None ->
+                      Printf.eprintf
+                        "[trezor] sig_op_contents:      (absent)\n%!" ;
+                      None
+                  | Some soc ->
+                      let op_len = Bytes.length soc - 64 in
+                      let trezor_op =
+                        if op_len > 0 then Bytes.sub soc 0 op_len
+                        else Bytes.empty
+                      in
+                      let soc_sig_raw =
+                        if Bytes.length soc >= 64 then
+                          Bytes.sub soc op_len 64
+                        else Bytes.empty
+                      in
+                      Printf.eprintf
+                        "[trezor] sig_op_contents op(%d): %s\n%!"
+                        op_len
+                        (hex_of_bytes trezor_op) ;
+                      Printf.eprintf
+                        "[trezor] soc sig_raw (%d):       %s\n%!"
+                        (Bytes.length soc_sig_raw)
+                        (hex_of_bytes soc_sig_raw) ;
+                      Printf.eprintf
+                        "[trezor] sig_raw == soc_sig_raw: %b\n%!"
+                        (Bytes.equal sig_raw soc_sig_raw) ;
+                      if Bytes.equal trezor_op msg then
+                        Printf.eprintf "[trezor] trezor_op MATCH msg ✓\n%!"
+                      else (
+                        Printf.eprintf
+                          "[trezor] trezor_op DIFFER from msg\n%!" ;
+                        Printf.eprintf
+                          "[trezor] trezor_op bytes: %s\n%!"
+                          (hex_of_bytes trezor_op)) ;
+                      Signature.of_bytes_opt soc_sig_raw
+                in
+                (match soc_sig_opt with
+                | None ->
+                    Printf.eprintf
+                      "[trezor] soc sig failed Signature.of_bytes_opt\n%!"
+                | Some sig_from_soc ->
+                    let r_soc =
+                      Signature.check
+                        ~watermark:Signature.Generic_operation
+                        pk_check
+                        sig_from_soc
+                        msg
+                    in
+                    Printf.eprintf
+                      "[trezor] check with soc sig bytes directly: %b\n%!"
+                      r_soc) ;
+                (* If edsig fails but soc sig verifies, use the soc sig.
+                   Custom firmware may encode field 1 incorrectly while
+                   sig_op_contents carries the correct raw bytes. *)
+                let final_sig =
+                  if r1 then signature
+                  else
+                    (match soc_sig_opt with
+                    | None -> signature
+                    | Some soc_sig ->
+                        let r_soc =
+                          Signature.check
+                            ~watermark:Signature.Generic_operation
+                            pk_check
+                            soc_sig
+                            msg
+                        in
+                        if r_soc then (
+                          Printf.eprintf
+                            "[trezor] using soc sig as fallback (edsig \
+                             failed)\n%!" ;
+                          soc_sig)
+                        else signature)
+                in
+                return_some final_sig)
         | _ ->
             tzfail
               (Trezor_error

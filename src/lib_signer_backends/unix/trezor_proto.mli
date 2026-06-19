@@ -54,10 +54,10 @@ val write_nested_field : Buffer.t -> int -> bytes -> unit
             20 bytes for Originated. *)
 val encode_contract_id : tag:int -> hash:bytes -> bytes
 
-(** Encode a [TezosRevealOp] nested message body. *)
+(** Encode a [TezosRevealOp] nested message body.
+    [source]: 21-byte implicit key hash (curve_byte ++ 20-byte pkh), field 7. *)
 val encode_reveal_op :
-  source_tag:int ->
-  source_hash:bytes ->
+  source:bytes ->
   fee:int ->
   counter:int ->
   gas_limit:int ->
@@ -66,10 +66,11 @@ val encode_reveal_op :
   bytes
 
 (** Encode a [TezosTransactionOp] nested message body (plain tez transfer;
-    transactions with contract parameters are not supported). *)
+    transactions with contract parameters are not supported).
+    [source]: 21-byte implicit key hash, field 9.
+    [destination]: TezosContractID at field 7. *)
 val encode_transaction_op :
-  source_tag:int ->
-  source_hash:bytes ->
+  source:bytes ->
   fee:int ->
   counter:int ->
   gas_limit:int ->
@@ -80,15 +81,16 @@ val encode_transaction_op :
   bytes
 
 (** Encode a [TezosDelegationOp] nested message body.
-    [delegate]: [None] removes the delegation; [Some (tag, hash)] sets it. *)
+    [source]: 21-byte implicit key hash, field 7.
+    [delegate]: [None] removes the delegation; [Some bytes] sets it to the
+    21-byte implicit key hash at field 6. *)
 val encode_delegation_op :
-  source_tag:int ->
-  source_hash:bytes ->
+  source:bytes ->
   fee:int ->
   counter:int ->
   gas_limit:int ->
   storage_limit:int ->
-  delegate:(int * bytes) option ->
+  delegate:bytes option ->
   bytes
 
 (** Encode the [TezosSignTx] message body (Trezor message type 152).

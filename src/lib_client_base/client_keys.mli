@@ -174,6 +174,13 @@ val register_signer : (module SIGNER) -> unit
 
 val registered_signers : unit -> (string * signer) list
 
+(** [register_sign_msg_transformer ~scheme f] registers [f] as a
+    pre-signing message transformer for signing-scheme [scheme].
+    [f buf] is called on the raw operation bytes before they are signed,
+    locally verified, and injected.  Returns [buf] unchanged if no
+    transformer is registered for the scheme. *)
+val register_sign_msg_transformer : scheme:string -> (bytes -> bytes) -> unit
+
 module type S = sig
   type public_key_hash
 
