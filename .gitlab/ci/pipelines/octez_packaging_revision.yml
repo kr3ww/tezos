@@ -258,10 +258,8 @@ oc.docker:arm64:
   rules:
   - when: manual
     allow_failure: false
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   interruptible: true
@@ -297,10 +295,8 @@ oc.docker:amd64:
   rules:
   - when: manual
     allow_failure: false
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   interruptible: true

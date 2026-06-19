@@ -952,11 +952,16 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
   let dependencies, image_builders =
     ( Fun.flip List.iter image_dependencies @@ function
       | External (Image image_path) ->
-          failwith
-            "It doesn't make any sense for job %s to depend on the external \
-             image %s"
-            name
-            image_path
+          (* This used to be a hard error. It is relaxed to a warning because
+             the static CI images ([Images.CI.alpine_*]) are external images
+             that jobs legitimately depend on (e.g. to ensure the relevant
+             image-building job runs first). *)
+          print_endline
+            (sf
+               "Warning: It may not make sense for job %s to depend on the \
+                external image %s"
+               name
+               image_path)
       | Internal _ -> () ) ;
     let add_builder (dependencies, image_builders) = function
       | External _ -> (dependencies, image_builders)
@@ -1832,6 +1837,23 @@ module Images = struct
     let build_master = mk_ci_image_master "build"
 
     let test_master = mk_ci_image_master "test"
+
+    (* Static "alpine-*" CI images, built and pushed by the
+       [images.alpine-ci-all] jobs (see {!Tezos_ci_jobs.Base_images}) and
+       consumed here as external images.
+
+       TODO: the tag is currently pinned to a specific build of the
+       [8281-build-alpine-ci-images] branch. It should be derived from the
+       build that produced the images
+       (e.g. [${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}]). *)
+    let mk_alpine_ci_image ~image_name =
+      Image.mk_external
+        ~image_path:
+          (sf
+             "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/%s:8281-build-alpine-ci-images-7d96bf05"
+             image_name)
+
+    let alpine_runtime = mk_alpine_ci_image ~image_name:"alpine-runtime"
   end
 end
 
