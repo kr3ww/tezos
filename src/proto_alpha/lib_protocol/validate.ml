@@ -2941,6 +2941,16 @@ module Manager = struct
         result_error Tz5_account_disabled
     | _ -> Ok ()
 
+  (* tz6 XMSS accounts are not spendable: XMSS keys may only be used as
+     consensus keys, so a tz6 implicit account can never reveal its key and
+     would lock any funds it received. We forbid tz6 as both the source and
+     the destination of balance-moving operations. *)
+  let check_xmss_account_forbidden (contract : Contract.t) =
+    match contract with
+    | Implicit pkh when Implicit_account_repr.is_xmss pkh ->
+        result_error Xmss_account_forbidden
+    | _ -> Ok ()
+
   let check_source ~expected_source ~source =
     Option.iter_e
       (fun expected_source ->
@@ -3059,6 +3069,7 @@ module Manager = struct
           (source, counter)
     in
     let*? () = check_tz5_account_enabled vi.ctxt (Implicit source) in
+    let*? () = check_xmss_account_forbidden (Implicit source) in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
     let revealed_key =
@@ -3195,11 +3206,12 @@ module Manager = struct
                gas_cost_for_sig_check)
         in
         return_unit
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
+    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _), Some _proof ->
         result_error
           (Validate_errors.Manager.Unused_bls_proof
              {kind = Manager_pk; source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
+    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _), None ->
+        return_unit
 
   let check_update_consensus_key _vi remaining_gas source
       (public_key : Signature.Public_key.t) proof
@@ -3235,17 +3247,20 @@ module Manager = struct
                gas_cost_for_sig_check)
         in
         return_unit
-    | ( (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _),
+    | ( (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _),
         _,
         Operation_repr.Companion ) ->
         result_error
           (Validate_errors.Manager.Update_companion_key_not_tz4
              {source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof, Consensus ->
+    | ( (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _),
+        Some _proof,
+        Consensus ) ->
         result_error
           (Validate_errors.Manager.Unused_bls_proof
              {kind = Consensus_pk; source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None, Consensus ->
+    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _), None, Consensus
+      ->
         return_unit
 
   let validate_sc_rollup_refute ctxt source rollup opponent refutation =
@@ -3302,6 +3317,7 @@ module Manager = struct
         return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
+        let*? () = check_xmss_account_forbidden destination in
         let*? (_ : Gas.Arith.fp) =
           consume_decoding_gas remaining_gas parameters
         in
@@ -3325,6 +3341,7 @@ module Manager = struct
         return_unit
     | Transfer_ticket {contents; ty; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
+        let*? () = check_xmss_account_forbidden destination in
         let*? remaining_gas = consume_decoding_gas remaining_gas contents in
         let*? (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas ty in
         return_unit

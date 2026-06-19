@@ -136,6 +136,17 @@ let random_payload_hash =
 
 let gen_algo = QCheck2.Gen.oneofl Signature.algos
 
+(* XMSS keys are excluded from actual key generation: they are not valid
+   manager keys (see {!Validate.check_xmss_account_forbidden}), and real
+   XMSS key generation is prohibitively expensive in memory. The tz6
+   address and XMSS signature generators below still exercise the encoding
+   paths. *)
+let gen_key_algo =
+  QCheck2.Gen.oneofl
+    (List.filter
+       (function Signature.Xmss -> false | _ -> true)
+       Signature.algos)
+
 let random_seed =
   let open QCheck2.Gen in
   let+ str = string_size (pure Tezos_crypto.Hacl.Ed25519.sk_size) in
@@ -143,7 +154,7 @@ let random_seed =
 
 let random_keys =
   let open QCheck2.Gen in
-  let* algo = gen_algo in
+  let* algo = gen_key_algo in
   let+ seed = random_seed in
   Signature.generate_key ~algo ~seed ()
 
@@ -182,6 +193,13 @@ let random_tz5 =
   Implicit_account_repr.Forbidden.of_pkh
     (Mldsa44 (Signature.Mldsa44.Public_key_hash.of_string_exn str))
 
+let random_tz6 =
+  let open QCheck2.Gen in
+  let+ str = string_size (pure Signature.Xmss.Public_key_hash.size) in
+  (* FIXME-PA *)
+  Implicit_account_repr.Forbidden.of_pkh
+    (Xmss (Signature.Xmss.Public_key_hash.of_string_exn str))
+
 let random_pkh =
   let open QCheck2.Gen in
   let* algo = gen_algo in
@@ -191,6 +209,7 @@ let random_pkh =
   | P256 -> random_tz3
   | Bls -> random_tz4
   | Mldsa44 -> random_tz5
+  | Xmss -> random_tz6
 
 let random_pk =
   let open QCheck2.Gen in
@@ -220,6 +239,9 @@ let random_signature =
   | Some Mldsa44 ->
       let+ str = string_size (pure Signature.Mldsa44.size) in
       (Mldsa44 (Signature.Mldsa44.of_string_exn str) : Signature.t)
+  | Some Xmss ->
+      let+ str = string_size (pure Signature.Xmss.size) in
+      (Xmss (Bytes.unsafe_of_string str) : Signature.t)
 
 let random_signature =
   let open QCheck2.Gen in

@@ -72,6 +72,94 @@ fn decode_message_opt(bytes: &[u8]) -> Option<[F; MESSAGE_LEN_FE]> {
 }
 
 // ---------------------------------------------------------------------------
+// Fork-safe parallelism.
+//
+// The upstream XMSS and aggregation code parallelises with rayon's *global*
+// thread pool. That pool is incompatible with `fork(2)` in two distinct ways:
+//
+//   1. Its worker threads do not survive a fork. A forked child inherits the
+//      pool's bookkeeping but none of its worker threads, so the first
+//      `par_iter` in the child blocks forever waiting on workers that no
+//      longer exist. Octez's test runner (tezt) spawns its workers with
+//      `fork` and no `exec`, which deadlocked every test on a parallel path.
+//
+//   2. Worker threads left alive in the parent make *any other* `fork(2)` in
+//      the process unsafe, even on a path that never touches rayon. The
+//      smart-rollup node's irmin-pack GC forks a worker process; with live
+//      rayon threads around at fork time that child deadlocks (e.g. the
+//      `lib_smart_rollup_node: Context (Garbage collection)` test).
+//
+// We avoid both by giving each call its own private pool whose worker threads
+// we spawn ourselves (via `spawn_handler`) and *join synchronously* before
+// returning. `install` routes every nested `par_iter` through this pool, so
+// the global pool is never built; dropping the pool signals the workers to
+// terminate, and joining their `JoinHandle`s blocks until every worker has
+// actually exited. No rayon worker thread is alive once `run_in_pool` returns,
+// hence none can be inherited by a later `fork(2)`.
+//
+// The explicit join is the load-bearing part. Neither `ThreadPoolBuilder::build`
+// + drop nor `build_scoped` is sufficient on its own: dropping a pool only
+// *signals* the workers to terminate (`Registry::terminate` sets latches; the
+// threads "gradually terminate"), and `build_scoped`'s `std::thread::scope`
+// join is reached only after teardown so the workers are still winding down for
+// a short window after the call returns. Forking inside that window — as tezt
+// does, running the next test (the smart-rollup-node irmin-pack GC) immediately
+// after — inherits a live-but-doomed worker and deadlocks the child. Spawning
+// the threads ourselves lets us `join()` them and close the window entirely.
+//
+// Every entry point that reaches parallel upstream code MUST go through
+// `run_in_pool`; any path that bypasses it falls back to the global pool and
+// reintroduces the hazard above.
+// ---------------------------------------------------------------------------
+
+/// Run `op` on a private, single-call rayon thread pool whose workers are
+/// joined before this function returns, so that no rayon worker thread outlives
+/// the call. See the section comment above for why fork-safety requires the
+/// synchronous join.
+fn run_in_pool<OP, R>(op: OP) -> R
+where
+    OP: FnOnce() -> R + Send,
+    R: Send,
+{
+    // Collect the worker `JoinHandle`s as rayon spawns them so we can join
+    // them synchronously below. The `spawn_handler` closure only ever runs on
+    // this thread during `build`, so the `Mutex` is uncontended.
+    let handles = std::sync::Mutex::new(Vec::new());
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .spawn_handler(|thread| {
+            let handle = std::thread::Builder::new().spawn(move || thread.run())?;
+            handles.lock().unwrap().push(handle);
+            Ok(())
+        })
+        .build()
+        .expect("failed to build rayon thread pool");
+
+    // Run `op`, capturing a panic so we can still tear the pool down and join
+    // the workers below. Leaving a worker alive on the panic path would
+    // reintroduce the fork deadlock, and `ocaml::func` recovers Rust panics
+    // into OCaml exceptions, so the process keeps running (and may fork) after
+    // one. `AssertUnwindSafe` is sound here: we never observe broken invariants
+    // across the boundary, we re-raise the panic unchanged.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pool.install(op)));
+
+    // Drop the pool to signal the workers to terminate, then join them so that
+    // no rayon worker thread is alive once this function returns.
+    drop(pool);
+    for handle in handles
+        .into_inner()
+        .expect("rayon worker handles mutex poisoned")
+    {
+        handle.join().expect("rayon worker thread panicked");
+    }
+
+    match result {
+        Ok(value) => value,
+        Err(payload) => std::panic::resume_unwind(payload),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Opaque types exposed to OCaml as custom blocks.
 // ---------------------------------------------------------------------------
 
@@ -143,7 +231,7 @@ pub fn octez_lean_multisig_key_gen(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = xmss_key_gen(seed, slot_start, slot_end)
+    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
         .map_err(|e| format!("Key generation failed: {e:?}"))?;
     Ok((
         SecretKey {
@@ -173,7 +261,7 @@ pub fn octez_lean_multisig_key_gen_opt(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = xmss_key_gen(seed, slot_start, slot_end).ok()?;
+    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
     Some((
         SecretKey {
             inner: sk,
@@ -293,7 +381,7 @@ pub fn octez_lean_multisig_secret_key_of_bytes(bytes: &[u8]) -> Result<Pointer<S
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = xmss_key_gen(seed, slot_start, slot_end)
+    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
         .map_err(|e| format!("Secret key reconstruction failed: {e:?}"))?;
     Ok(SecretKey {
         inner,
@@ -314,7 +402,7 @@ pub fn octez_lean_multisig_secret_key_of_bytes_opt(bytes: &[u8]) -> Option<Point
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = xmss_key_gen(seed, slot_start, slot_end).ok()?;
+    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
     Some(
         SecretKey {
             inner,
@@ -420,7 +508,7 @@ pub fn octez_lean_multisig_signature_of_bytes_opt(bytes: &[u8]) -> Option<Pointe
 #[ocaml::func]
 #[ocaml::sig("unit -> unit")]
 pub fn octez_lean_multisig_setup_prover() {
-    lean_multisig::setup_prover();
+    run_in_pool(lean_multisig::setup_prover);
 }
 
 /// Compile the recursive-aggregation bytecode. Safe to call multiple times
@@ -429,7 +517,7 @@ pub fn octez_lean_multisig_setup_prover() {
 #[ocaml::func]
 #[ocaml::sig("unit -> unit")]
 pub fn octez_lean_multisig_setup_verifier() {
-    lean_multisig::setup_verifier();
+    run_in_pool(lean_multisig::setup_verifier);
 }
 
 // ---------------------------------------------------------------------------
@@ -526,7 +614,8 @@ fn aggregate_inner(
         })
         .collect::<Result<_, _>>()?;
 
-    let (pairs, agg) = xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize);
+    let (pairs, agg) =
+        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize));
     // Re-emit (pubkey, bytes) for OCaml. The byte form must be a fixed-size
     // array so the `ocaml-rs` `ToValue` impl writes an OCaml `bytes` value;
     // a `Vec<u8>` would be marshalled as an `int array` instead and break
@@ -628,7 +717,8 @@ pub fn octez_lean_multisig_aggregate_opt(
         .collect();
     let raw_owned = raw_owned?;
 
-    let (pairs, agg) = xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize);
+    let (pairs, agg) =
+        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize));
     let pair_ptrs: Vec<(Pointer<PublicKey>, [u8; MESSAGE_BYTES_LEN])> = pairs
         .into_iter()
         .map(|(pk, msg)| (PublicKey(pk).into(), encode_message(&msg)))
@@ -651,7 +741,11 @@ pub fn octez_lean_multisig_verify_aggregate(
         .iter()
         .map(|(pk, msg)| decode_pk_msg_pair(pk, msg))
         .collect::<Result<_, _>>()?;
-    xmss_verify_aggregation(&pairs_owned, &agg.as_ref().0)
+    // Bind the proof reference before entering the pool: the closure must be
+    // `Send`, and `&AggregatedXMSS` is `Send` whereas the OCaml `Pointer` is
+    // not.
+    let agg = &agg.as_ref().0;
+    run_in_pool(move || xmss_verify_aggregation(&pairs_owned, agg))
         .map(|_details| ())
         .map_err(|e| format!("Aggregated verification failed: {e:?}"))
 }
@@ -671,7 +765,12 @@ pub fn octez_lean_multisig_verify_aggregate_b(
         .collect();
     match pairs_owned {
         None => false,
-        Some(p) => xmss_verify_aggregation(&p, &agg.as_ref().0).is_ok(),
+        Some(p) => {
+            // See `octez_lean_multisig_verify_aggregate`: bind the proof
+            // reference before entering the `Send` pool closure.
+            let agg = &agg.as_ref().0;
+            run_in_pool(move || xmss_verify_aggregation(&p, agg)).is_ok()
+        }
     }
 }
 
@@ -711,4 +810,40 @@ pub fn octez_lean_multisig_aggregated_proof_of_bytes_opt(
     bytes: &[u8],
 ) -> Option<Pointer<AggregatedProof>> {
     AggregatedXMSS::deserialize(bytes).map(|agg| AggregatedProof(agg).into())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod fork_safety_tests {
+    use super::run_in_pool;
+    use rayon::prelude::*;
+
+    /// Number of live threads in this process (one entry per kernel task).
+    fn live_thread_count() -> usize {
+        std::fs::read_dir("/proc/self/task")
+            .expect("read /proc/self/task")
+            .count()
+    }
+
+    /// Fork-safety invariant: no rayon worker thread may outlive a
+    /// `run_in_pool` call (see the section comment on `run_in_pool`). A worker
+    /// left alive across a later `fork(2)` deadlocks the child, which caused
+    /// the `lib_smart_rollup_node: Context (Garbage collection)` tezt hang.
+    ///
+    /// Because `run_in_pool` joins its workers synchronously, the thread count
+    /// is back to baseline immediately on return. A pool that only *signals*
+    /// termination (plain `build` + drop, or `build_scoped`, both of which tear
+    /// down asynchronously) would leave workers winding down here and fail this
+    /// check.
+    #[test]
+    fn run_in_pool_joins_all_workers_before_returning() {
+        let before = live_thread_count();
+        // Real parallel work forces the worker threads to actually spin up.
+        let sum: u64 = run_in_pool(|| (0..1_000_000u64).into_par_iter().sum());
+        assert_eq!(sum, 499_999_500_000);
+        let after = live_thread_count();
+        assert_eq!(
+            after, before,
+            "rayon workers outlived run_in_pool ({before} -> {after} threads)"
+        );
+    }
 }
