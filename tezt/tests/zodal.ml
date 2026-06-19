@@ -134,6 +134,42 @@ let test_node_encodes_and_publishes protocol =
   let* () = check_applied_publish_in_block node in
   Zodal_node.terminate dal_node
 
+(* End-to-end step 6: producer node A encodes and publishes a slot; once the
+   publication is finalized on L1, A broadcasts the slot's proof vectors, which
+   subscriber node B — connected to A and joined to the same topic — receives. *)
+let test_publish_disseminates_proof_vectors protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node ~publish_slot:"hello zoda" in
+  let bundle_seen = Zodal_node.wait_for_slot_encoded dal_a in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment = bundle_seen in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Register the reception waiter, then let the gossip mesh graft before the
+     (single-shot) broadcast happens. *)
+  let received = Zodal_node.wait_for_message dal_b in
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it becomes finalized (head-2). *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = received in
+  Log.info "Node B received node A's proof vectors over gossip" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -168,4 +204,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_node_encodes_and_publishes
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL publish disseminates proof vectors"
+    ~tags:["zodal"; "dal"; "p2p"; "disseminate"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_publish_disseminates_proof_vectors
     protocols
