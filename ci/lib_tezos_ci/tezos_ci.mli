@@ -611,6 +611,8 @@ module Images : sig
     val release_page : Image.t
 
     val alpine_runtime : Image.t
+
+    val alpine_monitoring : Image.t
   end
 
   module Base_images : sig
