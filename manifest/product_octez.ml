@@ -9956,7 +9956,10 @@ let _octez_kzgdal_node =
     ~path:"src/bin_dal_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-kzgdal-node` binary (legacy KZG DAL)"
-    ~release_status:Released
+      (* Experimental, not Released: the legacy KZG node is decommissioned, so it
+         is no longer shipped in release packages. [octez-dal-node] (the ZODA
+         node below) is the released DAL node now. *)
+    ~release_status:Experimental
     ~with_macos_security_framework:true
     ~deps:
       ([
@@ -9981,9 +9984,10 @@ let _octez_dal_node =
     ~path:"src/bin_zodal_node"
     ~internal_name:"main"
     ~synopsis:"Tezos: `octez-dal-node` binary (post-quantum ZODA DAL)"
-      (* Experimental so it is built and copied to the project root, making it
-         available to tezt (e.g. the [compute-publication-commitment] tool). *)
-    ~release_status:Experimental
+      (* Released: this is the DAL node now (external tooling calls
+         [octez-dal-node]), so it is the one shipped in release packages. At M2
+         it is still a skeleton; the data plane lands in M3. *)
+    ~release_status:Released
     ~with_macos_security_framework:true
     ~deps:
       [
