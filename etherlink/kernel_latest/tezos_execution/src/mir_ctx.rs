@@ -1500,6 +1500,7 @@ pub mod tests {
     use mir::ast::big_map::{
         dump_big_map_updates, BigMap, BigMapContent, BigMapFromId, BigMapId,
     };
+    use rpds::RedBlackTreeMap;
     use std::collections::BTreeMap;
     use tezos_evm_runtime::runtime::MockKernelHost;
 
@@ -1523,9 +1524,24 @@ pub mod tests {
         match map.content {
             BigMapContent::InMemory(_) => panic!("Big map has not been dumped"),
             BigMapContent::FromId(map) => {
-                assert_eq!((map.id, map.overlay), (id, BTreeMap::new()))
+                assert_eq!((map.id, map.overlay), (id, RedBlackTreeMap::new()))
             }
         };
+    }
+
+    /// Dump a single standalone big map through [dump_big_map_updates] by
+    /// wrapping it in a value, then unwrap the mutated map back out.
+    fn dump_one<'a, Host: StorageV1, C: Context>(
+        ctx: &mut TcCtx<'a, Host, C>,
+        started: &[BigMapId],
+        map: BigMap<'a>,
+    ) -> BigMap<'a> {
+        let mut root = TypedValue::BigMap(map);
+        dump_big_map_updates(ctx, started, &mut root, false).unwrap();
+        match root {
+            TypedValue::BigMap(m) => m,
+            other => panic!("dump_one: expected BigMap, got {other:?}"),
+        }
     }
 
     pub fn assert_big_map_eq<'a, Host: StorageV1, C: Context>(
@@ -1599,12 +1615,12 @@ pub mod tests {
             (TypedValue::int(2), TypedValue::String("two".into())),
         ]);
 
-        let mut map = BigMap {
-            content: BigMapContent::InMemory(content.clone()),
+        let map = BigMap {
+            content: BigMapContent::InMemory(RedBlackTreeMap::from_iter(content.clone())),
             key_type: Type::Int,
             value_type: Type::String,
         };
-        dump_big_map_updates(&mut storage, &[], &mut [&mut map], false).unwrap();
+        let map = dump_one(&mut storage, &[], map);
 
         check_is_dumped_map(map, 0.into());
 
@@ -1704,12 +1720,12 @@ pub mod tests {
             (TypedValue::int(2), TypedValue::String("two".into())),
         ]);
 
-        let mut map = BigMap {
-            content: BigMapContent::InMemory(content.clone()),
+        let map = BigMap {
+            content: BigMapContent::InMemory(RedBlackTreeMap::from_iter(content.clone())),
             key_type: Type::Int,
             value_type: Type::String,
         };
-        dump_big_map_updates(&mut storage, &[], &mut [&mut map], false).unwrap();
+        let map = dump_one(&mut storage, &[], map);
 
         check_is_dumped_map(map, 0.into());
 
@@ -1847,21 +1863,18 @@ pub mod tests {
             .unwrap();
         let content_diff = BigMapContent::FromId(BigMapFromId {
             id: map_id1.clone(),
-            overlay: BTreeMap::from([(TypedValue::int(1), Some(TypedValue::int(1)))]),
+            overlay: RedBlackTreeMap::from_iter([(
+                TypedValue::int(1),
+                Some(TypedValue::int(1)),
+            )]),
         });
-        let mut map1 = BigMap {
+        let map1 = BigMap {
             content: content_diff,
             key_type: Type::Int,
             value_type: Type::Int,
         };
 
-        dump_big_map_updates(
-            &mut storage,
-            &[map_id1.clone(), map_id2.clone()],
-            &mut [&mut map1],
-            false,
-        )
-        .unwrap();
+        dump_one(&mut storage, &[map_id1.clone(), map_id2.clone()], map1);
 
         let expected_content = BTreeMap::from([
             (TypedValue::int(0), TypedValue::int(0)),

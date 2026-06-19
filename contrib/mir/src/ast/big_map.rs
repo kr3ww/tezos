@@ -6,6 +6,7 @@
 
 use num_bigint::{BigInt, Sign};
 use num_traits::{One, Zero};
+use rpds::RedBlackTreeMap;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Display,
@@ -117,7 +118,7 @@ pub struct BigMapFromId<'a> {
     /// certain key points like the end of the contract execution this diff is
     /// dumped into the storage. Change in storage can be applied in-place or,
     /// if necessary, with copy of the stored map.
-    pub overlay: BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+    pub overlay: RedBlackTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
 }
 
 /// The content of a big map, either backed by a map in the lazy
@@ -126,7 +127,7 @@ pub struct BigMapFromId<'a> {
 pub enum BigMapContent<'a> {
     /// Big map can be backed by no map in the lazy storage and yet
     /// stay fully in memory.
-    InMemory(BTreeMap<TypedValue<'a>, TypedValue<'a>>),
+    InMemory(RedBlackTreeMap<TypedValue<'a>, TypedValue<'a>>),
     /// Otherwise they come from the lazy storage and have both an
     /// identifier and an overlay
     FromId(BigMapFromId<'a>),
@@ -146,11 +147,11 @@ pub struct BigMap<'a> {
 }
 
 impl<'a> BigMap<'a> {
-    /// Create an in-memory big map from a BTreeMap
+    /// Create an in-memory big map from the given entries.
     pub fn new(
         key_type: Type,
         value_type: Type,
-        map: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
+        map: RedBlackTreeMap<TypedValue<'a>, TypedValue<'a>>,
     ) -> Self {
         Self {
             content: BigMapContent::InMemory(map),
@@ -161,7 +162,7 @@ impl<'a> BigMap<'a> {
 
     /// Michelson's `EMPTY_BIG_MAP`
     pub fn empty(key_type: Type, value_type: Type) -> Self {
-        Self::new(key_type, value_type, BTreeMap::new())
+        Self::new(key_type, value_type, RedBlackTreeMap::new())
     }
 
     /// Michelson's `GET`.
@@ -210,14 +211,14 @@ impl<'a> BigMap<'a> {
         match &mut self.content {
             BigMapContent::InMemory(m) => match value {
                 Some(value) => {
-                    m.insert(key, value);
+                    m.insert_mut(key, value);
                 }
                 None => {
-                    m.remove(&key);
+                    m.remove_mut(&key);
                 }
             },
             BigMapContent::FromId(BigMapFromId { id: _, overlay }) => {
-                overlay.insert(key, value);
+                overlay.insert_mut(key, value);
             }
         }
     }
@@ -225,8 +226,8 @@ impl<'a> BigMap<'a> {
     /// Length of the in-memory part of the big map
     pub fn len_for_gas(&self) -> usize {
         match &self.content {
-            BigMapContent::InMemory(m) => m.len(),
-            BigMapContent::FromId(BigMapFromId { id: _, overlay }) => overlay.len(),
+            BigMapContent::InMemory(m) => m.size(),
+            BigMapContent::FromId(BigMapFromId { id: _, overlay }) => overlay.size(),
         }
     }
 }
@@ -371,7 +372,7 @@ impl<'a, T: LazyStorage<'a> + ?Sized> LazyStorageBulkUpdate<'a> for T {}
 /// A `big_map` representation with metadata, used in [InMemoryLazyStorage].
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct MapInfo<'a> {
-    map: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
+    map: RedBlackTreeMap<TypedValue<'a>, TypedValue<'a>>,
     key_type: Type,
     value_type: Type,
 }
@@ -379,7 +380,7 @@ pub(crate) struct MapInfo<'a> {
 impl<'a> MapInfo<'a> {
     /// Construct a new, empty, in-memory storage.
     pub fn new(
-        map: BTreeMap<TypedValue<'a>, TypedValue<'a>>,
+        map: RedBlackTreeMap<TypedValue<'a>, TypedValue<'a>>,
         key_type: Type,
         value_type: Type,
     ) -> Self {
@@ -491,10 +492,10 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         let info = self.access_big_map_mut(id)?;
         match value {
             None => {
-                info.map.remove(&key);
+                info.map.remove_mut(&key);
             }
             Some(value) => {
-                info.map.insert(key, value);
+                info.map.insert_mut(key, value);
             }
         }
         Ok(())
@@ -514,7 +515,7 @@ impl<'a> LazyStorage<'a> for InMemoryLazyStorage<'a> {
         self.big_maps.insert(
             id.clone(),
             MapInfo {
-                map: BTreeMap::new(),
+                map: RedBlackTreeMap::new(),
                 key_type: key_type.clone(),
                 value_type: value_type.clone(),
             },
@@ -586,7 +587,7 @@ mod test_big_map_operations {
         let arena = &Arena::new();
         let storage = &mut InMemoryLazyStorage::new();
         let content =
-            BigMapContent::InMemory(BTreeMap::from([(TypedValue::int(1), TypedValue::int(1))]));
+            BigMapContent::InMemory(RedBlackTreeMap::from_iter([(TypedValue::int(1), TypedValue::int(1))]));
         let map = BigMap {
             content,
             key_type: Type::Int,
@@ -619,7 +620,7 @@ mod test_big_map_operations {
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id,
-            overlay: BTreeMap::from([
+            overlay: RedBlackTreeMap::from_iter([
                 (TypedValue::int(1), Some(TypedValue::int(-1))),
                 (TypedValue::int(2), None),
                 (TypedValue::int(3), Some(TypedValue::int(3))),
@@ -657,9 +658,10 @@ mod test_big_map_operations {
 }
 
 impl<'a> TypedValue<'a> {
-    /// Traverses a `TypedValue` and applies the `put_res` function on all big
-    /// maps inside it.
-    fn collect_big_maps<'b>(&'b mut self, put_res: &mut impl FnMut(&'b mut BigMap<'a>)) {
+    /// Traverses a `TypedValue` in AST pre-order and applies f to every big map
+    /// inside it. Big maps nested in a map value are reached via
+    /// [RedBlackTreeMap::get_mut], which path-copies the node so f's writes stick.
+    fn for_each_big_map_mut(&mut self, f: &mut impl FnMut(&mut BigMap<'a>)) {
         use crate::ast::Or::*;
         use TypedValue::*;
         match self {
@@ -684,29 +686,36 @@ impl<'a> TypedValue<'a> {
             #[cfg(feature = "bls")]
             Bls12381G2(_) => {}
             Pair(l, r) => {
-                Rc::make_mut(l).collect_big_maps(put_res);
-                Rc::make_mut(r).collect_big_maps(put_res);
+                Rc::make_mut(l).for_each_big_map_mut(f);
+                Rc::make_mut(r).for_each_big_map_mut(f);
             }
             Or(p) => match p {
-                Left(l) => Rc::make_mut(l).collect_big_maps(put_res),
-                Right(r) => Rc::make_mut(r).collect_big_maps(put_res),
+                Left(l) => Rc::make_mut(l).for_each_big_map_mut(f),
+                Right(r) => Rc::make_mut(r).for_each_big_map_mut(f),
             },
             Option(p) => {
                 if let Some(x) = p.as_mut() {
-                    Rc::make_mut(x).collect_big_maps(put_res)
+                    Rc::make_mut(x).for_each_big_map_mut(f)
                 }
             }
             List(l) => l
                 .iter_mut()
-                .for_each(|v| Rc::make_mut(v).collect_big_maps(put_res)),
+                .for_each(|v| Rc::make_mut(v).for_each_big_map_mut(f)),
             Set(_) => {
                 // Elements are comparable and so have no big maps
             }
-            Map(m) => m.iter_mut().for_each(|(_k, v)| {
-                // Key is comparable as so has no big map, skipping it
-                Rc::make_mut(v).collect_big_maps(put_res)
-            }),
-            BigMap(m) => put_res(m),
+            Map(m) => {
+                // Keys are comparable (no big maps); visit each value via
+                // get_mut. Collect the keys first so we can call get_mut,
+                // which borrows the map mutably, one at a time.
+                let keys: Vec<Rc<TypedValue<'a>>> = m.keys().cloned().collect();
+                for k in keys {
+                    if let Some(v) = m.get_mut(&k) {
+                        Rc::make_mut(v).for_each_big_map_mut(f)
+                    }
+                }
+            }
+            BigMap(m) => f(m),
             Ticket(_) => {
                 // Value is comparable, has no big map
             }
@@ -714,26 +723,46 @@ impl<'a> TypedValue<'a> {
                 // Can contain only pushable values, thus no big maps
             }
             Operation(op) => match &mut op.as_mut().operation {
-                crate::ast::Operation::TransferTokens(t) => t.param.collect_big_maps(put_res),
+                crate::ast::Operation::TransferTokens(t) => t.param.for_each_big_map_mut(f),
                 crate::ast::Operation::SetDelegate(_) => {}
                 crate::ast::Operation::Emit(_) => {
                     // Can contain only pushable values, thus no big maps
                 }
-                crate::ast::Operation::CreateContract(cc) => cc.storage.collect_big_maps(put_res),
+                crate::ast::Operation::CreateContract(cc) => cc.storage.for_each_big_map_mut(f),
             },
         }
     }
 
-    /// Traverses a `TypedValue` and add a mutable reference to it to the output
-    /// vector.
-    pub fn view_big_maps_mut<'b>(&'b mut self, out: &mut Vec<&'b mut BigMap<'a>>) {
-        self.collect_big_maps(&mut |m| out.push(m));
+    /// Read-only counterpart of [TypedValue::for_each_big_map_mut]: applies
+    /// f to every big map inside self in AST order without mutating it.
+    /// Map values are walked via [RedBlackTreeMap::values].
+    fn for_each_big_map<'b>(&'b self, f: &mut impl FnMut(&'b BigMap<'a>)) {
+        use crate::ast::Or::*;
+        use TypedValue::*;
+        match self {
+            Pair(l, r) => {
+                l.for_each_big_map(f);
+                r.for_each_big_map(f);
+            }
+            Or(p) => match p {
+                Left(x) | Right(x) => x.for_each_big_map(f),
+            },
+            Option(Some(x)) => x.for_each_big_map(f),
+            List(l) => l.iter().for_each(|v| v.for_each_big_map(f)),
+            Map(m) => m.values().for_each(|v| v.for_each_big_map(f)),
+            BigMap(m) => f(m),
+            Operation(op) => match &op.operation {
+                crate::ast::Operation::TransferTokens(t) => t.param.for_each_big_map(f),
+                crate::ast::Operation::CreateContract(cc) => cc.storage.for_each_big_map(f),
+                _ => {}
+            },
+            _ => {}
+        }
     }
 
-    /// Same as [TypedValue::view_big_maps_mut], but only collects `big_map`
-    /// identifiers.
-    pub fn view_big_map_ids(&mut self, out: &mut Vec<BigMapId>) {
-        self.collect_big_maps(&mut |m| {
+    /// Collects the big_map identifiers reachable from self.
+    pub fn view_big_map_ids(&self, out: &mut Vec<BigMapId>) {
+        self.for_each_big_map(&mut |m| {
             if let BigMapContent::FromId(content) = &m.content {
                 out.push(content.id.clone())
             }
@@ -751,15 +780,14 @@ impl<'a> TypedValue<'a> {
 pub fn dump_big_map_updates<'a>(
     storage: &mut (impl LazyStorage<'a> + ?Sized),
     started_with_map_ids: &[BigMapId],
-    finished_with_maps: &mut [&mut BigMap<'a>],
+    root: &mut TypedValue<'a>,
     temporary: bool,
 ) -> Result<(), LazyStorageError> {
     // Note: structurally similar to `extract_lazy_storage_diff` /
     // `extract_lazy_storage_updates` in the L1 protocol implementation
     // (`script_ir_translator.ml`). Like L1, we allocate fresh ids as we
-    // walk the storage in source order — `finished_with_maps` is
-    // already in AST order, courtesy of [TypedValue::view_big_maps_mut]
-    // — so the assigned ids respect that order.
+    // walk the storage in source order; [TypedValue::for_each_big_map_mut]
+    // visits big maps in AST order, so the assigned ids respect that order.
     //
     // After this call, the provided big maps satisfy:
     // * Every [BigMap]'s content is `FromId` with an empty overlay.
@@ -805,48 +833,24 @@ pub fn dump_big_map_updates<'a>(
     let mut seen_source_ids: BTreeSet<BigMapId> = BTreeSet::new();
     let mut deferred_in_place_updates: Vec<(
         BigMapId,
-        BTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+        RedBlackTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
     )> = Vec::new();
-    for map in finished_with_maps.iter_mut() {
-        // the "map" variable has type `&mut &mut BigMap<'_>`, the
-        // following assignment casts it to a single `&mut`.
-        let map: &mut BigMap<'_> = map;
-        match map.content {
-            BigMapContent::FromId(ref mut m) => {
-                let source_id = m.id.clone();
-                let already_seen = !seen_source_ids.insert(source_id);
-                let must_copy = temporary || m.id.is_temporary() || already_seen;
-                if must_copy {
-                    let new_id = storage.big_map_copy(&m.id, temporary)?;
-                    storage.big_map_bulk_update(&new_id, mem::take(&mut m.overlay))?;
-                    m.id = new_id;
-                } else {
-                    // First occurrence of a permanent id with a
-                    // permanent result: keep the id and defer the
-                    // overlay write until later occurrences (if any)
-                    // have completed their copies.
-                    deferred_in_place_updates.push((m.id.clone(), mem::take(&mut m.overlay)));
-                }
-            }
-            BigMapContent::InMemory(ref mut m) => {
-                // The entire big map is still in memory. Allocate a
-                // fresh id and write the data straight away — there is
-                // no source for any later occurrence to read from, so
-                // no need to defer.
-                let id = storage.big_map_new(&map.key_type, &map.value_type, temporary)?;
-                storage.big_map_bulk_update(
-                    &id,
-                    mem::take(m)
-                        .into_iter()
-                        .map(|(key, value)| (key, Some(value))),
-                )?;
-                map.content = BigMapContent::FromId(BigMapFromId {
-                    id,
-                    overlay: BTreeMap::new(),
-                });
-            }
+    // The per-big-map work is fallible, but for_each_big_map_mut takes an
+    // infallible closure, so the first error is captured here and later big
+    // maps are skipped (the tree walk still completes harmlessly).
+    let mut result: Result<(), LazyStorageError> = Ok(());
+    root.for_each_big_map_mut(&mut |map: &mut BigMap<'a>| {
+        if result.is_ok() {
+            result = dump_one_big_map(
+                map,
+                storage,
+                temporary,
+                &mut seen_source_ids,
+                &mut deferred_in_place_updates,
+            );
         }
-    }
+    });
+    result?;
 
     // Remove big maps that started in storage but are no longer
     // referenced by any finished map (neither kept in place nor used
@@ -860,9 +864,63 @@ pub fn dump_big_map_updates<'a>(
     // Apply deferred in-place updates last so that any earlier copies
     // captured the pre-update state of their source.
     for (id, overlay) in deferred_in_place_updates {
-        storage.big_map_bulk_update(&id, overlay)?;
+        storage.big_map_bulk_update(&id, overlay.iter().map(|(k, v)| (k.clone(), v.clone())))?;
     }
 
+    Ok(())
+}
+
+/// Dump a single big map to the lazy storage, threading the dedup state across
+/// maps. Split from [dump_big_map_updates] so the fallible per-map work can use
+/// ? inside the infallible [TypedValue::for_each_big_map_mut] closure.
+fn dump_one_big_map<'a>(
+    map: &mut BigMap<'a>,
+    storage: &mut (impl LazyStorage<'a> + ?Sized),
+    temporary: bool,
+    seen_source_ids: &mut BTreeSet<BigMapId>,
+    deferred_in_place_updates: &mut Vec<(
+        BigMapId,
+        RedBlackTreeMap<TypedValue<'a>, Option<TypedValue<'a>>>,
+    )>,
+) -> Result<(), LazyStorageError> {
+    match map.content {
+        BigMapContent::FromId(ref mut m) => {
+            let source_id = m.id.clone();
+            let already_seen = !seen_source_ids.insert(source_id);
+            let must_copy = temporary || m.id.is_temporary() || already_seen;
+            if must_copy {
+                let new_id = storage.big_map_copy(&m.id, temporary)?;
+                let overlay = mem::take(&mut m.overlay);
+                storage.big_map_bulk_update(
+                    &new_id,
+                    overlay.iter().map(|(k, v)| (k.clone(), v.clone())),
+                )?;
+                m.id = new_id;
+            } else {
+                // First occurrence of a permanent id with a permanent
+                // result: keep the id and defer the overlay write until
+                // later occurrences (if any) have completed their copies.
+                deferred_in_place_updates.push((m.id.clone(), mem::take(&mut m.overlay)));
+            }
+        }
+        BigMapContent::InMemory(ref mut m) => {
+            // The entire big map is still in memory. Allocate a fresh id and
+            // write the data straight away; there is no source for any later
+            // occurrence to read from, so no need to defer.
+            let id = storage.big_map_new(&map.key_type, &map.value_type, temporary)?;
+            let in_memory = mem::take(m);
+            storage.big_map_bulk_update(
+                &id,
+                in_memory
+                    .iter()
+                    .map(|(key, value)| (key.clone(), Some(value.clone()))),
+            )?;
+            map.content = BigMapContent::FromId(BigMapFromId {
+                id,
+                overlay: RedBlackTreeMap::new(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -877,24 +935,60 @@ mod test_big_map_to_storage_update {
         match map.content {
             BigMapContent::InMemory(_) => panic!("Big map has not been dumped"),
             BigMapContent::FromId(map) => {
-                assert_eq!((map.id, map.overlay), (id, BTreeMap::new()))
+                assert_eq!((map.id, map.overlay), (id, RedBlackTreeMap::new()))
             }
         };
+    }
+
+    /// Run [dump_big_map_updates] over a list of big maps by wrapping them in a
+    /// right-nested comb of pairs, visited in AST order by for_each_big_map_mut,
+    /// and unwinding the mutated maps back out in the same order.
+    fn dump_maps<'a>(
+        storage: &mut (impl LazyStorage<'a> + ?Sized),
+        started: &[BigMapId],
+        maps: Vec<BigMap<'a>>,
+        temporary: bool,
+    ) -> Vec<BigMap<'a>> {
+        let mut iter = maps.into_iter().rev();
+        let mut root = TypedValue::BigMap(iter.next().expect("at least one map"));
+        for m in iter {
+            root = TypedValue::new_pair(TypedValue::BigMap(m), root);
+        }
+        dump_big_map_updates(storage, started, &mut root, temporary).unwrap();
+        let mut out = Vec::new();
+        let mut cur = root;
+        loop {
+            match cur {
+                TypedValue::Pair(l, r) => {
+                    match TypedValue::unwrap_rc(l) {
+                        TypedValue::BigMap(m) => out.push(m),
+                        other => panic!("dump_maps: expected BigMap in comb, got {other:?}"),
+                    }
+                    cur = TypedValue::unwrap_rc(r);
+                }
+                TypedValue::BigMap(m) => {
+                    out.push(m);
+                    break;
+                }
+                other => panic!("dump_maps: expected BigMap or Pair, got {other:?}"),
+            }
+        }
+        out
     }
 
     #[test]
     fn test_map_from_memory() {
         let storage = &mut InMemoryLazyStorage::new();
-        let content = BigMapContent::InMemory(BTreeMap::from([
+        let content = BigMapContent::InMemory(RedBlackTreeMap::from_iter([
             (TypedValue::int(1), TypedValue::int(1)),
             (TypedValue::int(2), TypedValue::int(2)),
         ]));
-        let mut map = BigMap {
+        let map = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
-        dump_big_map_updates(storage, &[], &mut [&mut map], false).unwrap();
+        let map = dump_maps(storage, &[], vec![map], false).pop().unwrap();
 
         check_is_dumped_map(map, 0.into());
         assert_eq!(
@@ -902,7 +996,7 @@ mod test_big_map_to_storage_update {
             BTreeMap::from([(
                 0.into(),
                 MapInfo {
-                    map: BTreeMap::from([
+                    map: RedBlackTreeMap::from_iter([
                         (TypedValue::int(1), TypedValue::int(1)),
                         (TypedValue::int(2), TypedValue::int(2))
                     ]),
@@ -925,19 +1019,19 @@ mod test_big_map_to_storage_update {
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id,
-            overlay: BTreeMap::from([
+            overlay: RedBlackTreeMap::from_iter([
                 (TypedValue::int(0), None),
                 (TypedValue::int(1), Some(TypedValue::int(5))),
                 (TypedValue::int(2), None),
                 (TypedValue::int(3), Some(TypedValue::int(3))),
             ]),
         });
-        let mut map = BigMap {
+        let map = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
-        dump_big_map_updates(storage, &[], &mut [&mut map], false).unwrap();
+        let map = dump_maps(storage, &[], vec![map], false).pop().unwrap();
 
         check_is_dumped_map(map, 0.into());
         assert_eq!(
@@ -945,7 +1039,7 @@ mod test_big_map_to_storage_update {
             BTreeMap::from([(
                 0.into(),
                 MapInfo {
-                    map: BTreeMap::from([
+                    map: RedBlackTreeMap::from_iter([
                         (TypedValue::int(1), TypedValue::int(5)),
                         (TypedValue::int(3), TypedValue::int(3))
                     ]),
@@ -963,38 +1057,35 @@ mod test_big_map_to_storage_update {
         let map_id2 = storage.big_map_new(&Type::Int, &Type::Int, false).unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id1.clone(),
-            overlay: BTreeMap::from([(TypedValue::int(11), Some(TypedValue::int(11)))]),
+            overlay: RedBlackTreeMap::from_iter([(TypedValue::int(11), Some(TypedValue::int(11)))]),
         });
-        let mut map1_1 = BigMap {
+        let map1_1 = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id1,
-            overlay: BTreeMap::from([(TypedValue::int(12), Some(TypedValue::int(12)))]),
+            overlay: RedBlackTreeMap::from_iter([(TypedValue::int(12), Some(TypedValue::int(12)))]),
         });
-        let mut map1_2 = BigMap {
+        let map1_2 = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id2,
-            overlay: BTreeMap::from([(TypedValue::int(2), Some(TypedValue::int(2)))]),
+            overlay: RedBlackTreeMap::from_iter([(TypedValue::int(2), Some(TypedValue::int(2)))]),
         });
-        let mut map2 = BigMap {
+        let map2 = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
-        dump_big_map_updates(
-            storage,
-            &[],
-            &mut [&mut map1_1, &mut map1_2, &mut map2],
-            false,
-        )
-        .unwrap();
+        let mut out = dump_maps(storage, &[], vec![map1_1, map1_2, map2], false).into_iter();
+        let map1_1 = out.next().unwrap();
+        let map1_2 = out.next().unwrap();
+        let map2 = out.next().unwrap();
 
         check_is_dumped_map(map1_1, 0.into());
         check_is_dumped_map(map1_2, 2.into()); // newly created map
@@ -1006,7 +1097,7 @@ mod test_big_map_to_storage_update {
                 (
                     0.into(),
                     MapInfo {
-                        map: BTreeMap::from([(TypedValue::int(11), TypedValue::int(11))]),
+                        map: RedBlackTreeMap::from_iter([(TypedValue::int(11), TypedValue::int(11))]),
                         key_type: Type::Int,
                         value_type: Type::Int
                     }
@@ -1014,7 +1105,7 @@ mod test_big_map_to_storage_update {
                 (
                     1.into(),
                     MapInfo {
-                        map: BTreeMap::from([(TypedValue::int(2), TypedValue::int(2))]),
+                        map: RedBlackTreeMap::from_iter([(TypedValue::int(2), TypedValue::int(2))]),
                         key_type: Type::Int,
                         value_type: Type::Int
                     }
@@ -1022,7 +1113,7 @@ mod test_big_map_to_storage_update {
                 (
                     2.into(),
                     MapInfo {
-                        map: BTreeMap::from([(TypedValue::int(12), TypedValue::int(12))]),
+                        map: RedBlackTreeMap::from_iter([(TypedValue::int(12), TypedValue::int(12))]),
                         key_type: Type::Int,
                         value_type: Type::Int
                     }
@@ -1044,21 +1135,21 @@ mod test_big_map_to_storage_update {
             .unwrap();
         let content = BigMapContent::FromId(BigMapFromId {
             id: map_id1.clone(),
-            overlay: BTreeMap::from([(TypedValue::int(1), Some(TypedValue::int(1)))]),
+            overlay: RedBlackTreeMap::from_iter([(TypedValue::int(1), Some(TypedValue::int(1)))]),
         });
-        let mut map1 = BigMap {
+        let map1 = BigMap {
             content,
             key_type: Type::Int,
             value_type: Type::Int,
         };
-        dump_big_map_updates(storage, &[map_id1, map_id2], &mut [&mut map1], false).unwrap();
+        dump_maps(storage, &[map_id1, map_id2], vec![map1], false);
 
         assert_eq!(
             storage.big_maps,
             BTreeMap::from([(
                 0.into(),
                 MapInfo {
-                    map: BTreeMap::from([
+                    map: RedBlackTreeMap::from_iter([
                         (TypedValue::int(0), TypedValue::int(0)),
                         (TypedValue::int(1), TypedValue::int(1))
                     ]),
@@ -1095,26 +1186,26 @@ mod test_big_map_to_storage_update {
         let make_map = |id: BigMapId| BigMap {
             content: BigMapContent::FromId(BigMapFromId {
                 id,
-                overlay: BTreeMap::new(),
+                overlay: RedBlackTreeMap::new(),
             }),
             key_type: Type::Int,
             value_type: Type::Int,
         };
-        let mut map_ast_first = make_map(temp_ids[0].clone());
-        let mut map_ast_second = make_map(temp_ids[1].clone());
-        let mut map_ast_third = make_map(temp_ids[2].clone());
-        dump_big_map_updates(
+        let map_ast_first = make_map(temp_ids[0].clone());
+        let map_ast_second = make_map(temp_ids[1].clone());
+        let map_ast_third = make_map(temp_ids[2].clone());
+        let mut out = dump_maps(
             storage,
             &[],
-            &mut [&mut map_ast_first, &mut map_ast_second, &mut map_ast_third],
+            vec![map_ast_first, map_ast_second, map_ast_third],
             false,
         )
-        .unwrap();
+        .into_iter();
         // Fresh permanent ids start at 0 (no prior permanent
         // allocations on this storage). The leftmost AST occurrence
         // must get the lowest fresh id.
-        check_is_dumped_map(map_ast_first, 0.into());
-        check_is_dumped_map(map_ast_second, 1.into());
-        check_is_dumped_map(map_ast_third, 2.into());
+        check_is_dumped_map(out.next().unwrap(), 0.into());
+        check_is_dumped_map(out.next().unwrap(), 1.into());
+        check_is_dumped_map(out.next().unwrap(), 2.into());
     }
 }

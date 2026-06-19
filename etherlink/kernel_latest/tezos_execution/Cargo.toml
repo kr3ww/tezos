@@ -43,3 +43,4 @@ tezosx-journal.workspace = true
 pretty_assertions = "1.4.0"
 http.workspace = true
 tezosx-interfaces = { workspace = true, features = ["testing"] }
+rpds = "1"

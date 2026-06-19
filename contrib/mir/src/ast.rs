@@ -19,11 +19,9 @@ pub mod overloads;
 
 pub use micheline::Micheline;
 use num_bigint::{BigInt, BigUint};
+use rpds::{RedBlackTreeMap, RedBlackTreeSet};
 use std::collections::HashMap;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    rc::Rc,
-};
+use std::rc::Rc;
 use tezos_crypto_rs::public_key::PublicKey;
 /// Reexported from [tezos_crypto_rs::hash]. Typechecked values of the Michelson
 /// type `chain_id`.
@@ -732,8 +730,8 @@ pub enum TypedValue<'a> {
     Pair(Rc<Self>, Rc<Self>),
     Option(Option<Rc<Self>>),
     List(MichelsonList<Rc<Self>>),
-    Set(BTreeSet<Rc<Self>>),
-    Map(BTreeMap<Rc<Self>, Rc<Self>>),
+    Set(RedBlackTreeSet<Rc<Self>>),
+    Map(RedBlackTreeMap<Rc<Self>, Rc<Self>>),
     BigMap(BigMap<'a>),
     Or(Or<Rc<Self>, Rc<Self>>),
     Address(Address),
@@ -770,7 +768,7 @@ pub enum TypedValue<'a> {
 /// The output intentionally diverges from the derived `Debug`: the
 /// `PairBox` / `SingleBox` / `MichelsonList` indirection wrappers are
 /// elided (they are implementation detail), and `Map` prints `k -> v`
-/// rather than the `BTreeMap`-derived `k: v`. This Debug appears only in
+/// rather than the derived `k: v`. This Debug appears only in
 /// error messages; no consumer parses it.
 impl<'a> std::fmt::Debug for TypedValue<'a> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -793,16 +791,16 @@ pub(crate) enum DebugFrame<'b, 'a: 'b> {
     VisitCl(&'b Closure<'a>),
     Str(&'static str),
     // Iterate over a Map's (key, value) pairs without recursing
-    // into the BTreeMap's auto Debug (which would walk values
+    // into the map's auto Debug (which would walk values
     // recursively).
     // The `bool` is `first`: whether the next entry is the first in
     // the container, so the ", " separator is emitted *before* every
     // non-first entry (no trailing comma).
     MapEntries(
-        std::collections::btree_map::Iter<'b, Rc<TypedValue<'a>>, Rc<TypedValue<'a>>>,
+        std::vec::IntoIter<(&'b Rc<TypedValue<'a>>, &'b Rc<TypedValue<'a>>)>,
         bool,
     ),
-    SetEntries(std::collections::btree_set::Iter<'b, Rc<TypedValue<'a>>>, bool),
+    SetEntries(std::vec::IntoIter<&'b Rc<TypedValue<'a>>>, bool),
     ListEntries(crate::ast::michelson_list::Iter<'b, Rc<TypedValue<'a>>>, bool),
 }
 
@@ -982,12 +980,18 @@ pub(crate) fn debug_fmt_walk<'a, 'b>(
                 TV::Set(set) => {
                     f.write_str("Set({")?;
                     stack.push(DebugFrame::Str("})"));
-                    stack.push(DebugFrame::SetEntries(set.iter(), true));
+                    stack.push(DebugFrame::SetEntries(
+                        set.iter().collect::<Vec<_>>().into_iter(),
+                        true,
+                    ));
                 }
                 TV::Map(map) => {
                     f.write_str("Map({")?;
                     stack.push(DebugFrame::Str("})"));
-                    stack.push(DebugFrame::MapEntries(map.iter(), true));
+                    stack.push(DebugFrame::MapEntries(
+                        map.iter().collect::<Vec<_>>().into_iter(),
+                        true,
+                    ));
                 }
             },
         }
@@ -1203,14 +1207,14 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                     }
                     TV::Set(s) => {
                         let mut elems: Vec<TypedValue<'a>> =
-                            s.into_iter().map(TypedValue::unwrap_rc).collect();
+                            rb_set_into_vec(s).into_iter().map(TypedValue::unwrap_rc).collect();
                         frames.push(TvImFrame::BuildSeqOf { count: elems.len() });
                         while let Some(elem) = elems.pop() {
                             frames.push(TvImFrame::Visit(elem));
                         }
                     }
                     TV::Map(m) => {
-                        let mut entries: Vec<(Rc<Self>, Rc<Self>)> = m.into_iter().collect();
+                        let mut entries: Vec<(Rc<Self>, Rc<Self>)> = rb_map_into_vec(m);
                         frames.push(TvImFrame::BuildSeqOf {
                             count: entries.len(),
                         });
@@ -1222,7 +1226,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                     }
                     TV::BigMap(m) => match m.content {
                         big_map::BigMapContent::InMemory(m) => {
-                            let mut entries: Vec<(Self, Self)> = m.into_iter().collect();
+                            let mut entries: Vec<(Self, Self)> = rb_map_into_vec(m);
                             frames.push(TvImFrame::BuildSeqOf {
                                 count: entries.len(),
                             });
@@ -1238,7 +1242,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                                 results.push(id_part);
                             } else {
                                 let mut overlay: Vec<(Self, Option<Self>)> =
-                                    m.overlay.into_iter().collect();
+                                    rb_map_into_vec(m.overlay);
                                 frames.push(TvImFrame::BuildBigMapFromId {
                                     id_part,
                                     count: overlay.len(),
@@ -1423,6 +1427,18 @@ pub(crate) fn unwrap_ticket(t: Ticket) -> TypedValue {
     )
 }
 
+/// Drain a persistent [RedBlackTreeSet] into a `Vec`. rpds exposes no owning
+/// iterator, so we clone the element handles (cheap `Rc` bumps); when the set
+/// was unique a later [TypedValue::unwrap_rc] then moves rather than clones.
+pub(crate) fn rb_set_into_vec<T: Ord + Clone>(s: RedBlackTreeSet<T>) -> Vec<T> {
+    s.iter().cloned().collect()
+}
+
+/// Drain a persistent [RedBlackTreeMap] into a `Vec`. See [rb_set_into_vec].
+pub(crate) fn rb_map_into_vec<K: Ord + Clone, V: Clone>(m: RedBlackTreeMap<K, V>) -> Vec<(K, V)> {
+    m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
 impl<'a> TypedValue<'a> {
     pub(crate) fn unwrap_rc(rc: Rc<Self>) -> Self {
         Rc::try_unwrap(rc).unwrap_or_else(|rc| (*rc).clone())
@@ -1561,12 +1577,12 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<TypedValue
             }
         }
         TV::Set(s) => {
-            for rc in take(s) {
+            for rc in rb_set_into_vec(take(s)) {
                 push_rc(rc, stack);
             }
         }
         TV::Map(m) => {
-            for (k, v) in take(m) {
+            for (k, v) in rb_map_into_vec(take(m)) {
                 push_rc(k, stack);
                 push_rc(v, stack);
             }
@@ -1613,13 +1629,13 @@ fn extract_tv_children<'a>(node: &mut TypedValue<'a>, stack: &mut Vec<TypedValue
             // owned `TypedValue`s that may be deep; drain them.
             match &mut m.content {
                 big_map::BigMapContent::InMemory(map) => {
-                    for (k, v) in take(map) {
+                    for (k, v) in rb_map_into_vec(take(map)) {
                         stack.push(k);
                         stack.push(v);
                     }
                 }
                 big_map::BigMapContent::FromId(from_id) => {
-                    for (k, v) in take(&mut from_id.overlay) {
+                    for (k, v) in rb_map_into_vec(take(&mut from_id.overlay)) {
                         stack.push(k);
                         if let Some(v) = v {
                             stack.push(v);
@@ -2053,7 +2069,8 @@ pub mod test_strategies {
                 ))
                     .prop_map(|(key_type, value_type, map)|
                               {
-                                  let content = big_map::BigMapContent::InMemory(map);
+                                  let content =
+                                      big_map::BigMapContent::InMemory(map.into_iter().collect());
                                   V::BigMap(BigMap {
                                       content,
                                       key_type,
@@ -2391,8 +2408,8 @@ mod drop_safety {
     fn drain_deep_bigmap_value() {
         // A big_map's in-memory values are owned `TypedValue`s that may be deep.
         on_kernel_stack(|| {
-            let mut map = std::collections::BTreeMap::new();
-            map.insert(TypedValue::Unit, deep_pair(DEPTH));
+            let mut map = RedBlackTreeMap::new();
+            map.insert_mut(TypedValue::Unit, deep_pair(DEPTH));
             let mut tv = TypedValue::BigMap(BigMap::new(Type::Unit, Type::Unit, map));
             drain_deep_typed_value(&mut tv);
         });
