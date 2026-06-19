@@ -8,6 +8,7 @@ crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
 rand = "0.10.0"
+rayon = "1.11.0"
 
 octez-rust-lean-multisig-encoding = { path = "./encoding" }
 # Enable the WHIR proximity-gaps conjecture (CapacityBound) for aggregation
