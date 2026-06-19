@@ -22,7 +22,16 @@ ENV PATH $PATH:/usr/local/gcloud/google-cloud-sdk/bin
 # python3 py3-crcmod are needed to run gcloud
 
 # hadolint ignore=DL3018,DL3019
-RUN apk update && apk add --no-cache curl jq python3 py3-crcmod
+RUN apk update && apk add --no-cache curl jq python3 py3-crcmod bash
+
+# kiss-fetch.sh lets install_datadog_static.sh fetch datadog-ci through the
+# kisscache proxy instead of downloading it from GitHub directly (which is
+# unreliable from the build runners and was timing out). It must be on PATH:
+# the script probes for it with [command -v kiss-fetch.sh]. It is a bash
+# script, hence the [bash] package added above. KISSCACHE points at the
+# in-cluster kisscache server (same setup as in Dockerfile.prebuild).
+COPY --chown=tezos:tezos scripts/kiss-fetch.sh /usr/local/bin/
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
 
 # Install datadog-ci static binary (Alpine/musl-native since v5.18.0).
 # This replaces the previous npm-based installation, removing the need
