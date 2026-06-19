@@ -1,0 +1,88 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Internal events of the post-quantum (ZODA) DAL node daemon. *)
+
+include Internal_event.Simple
+
+let section = ["zodal-node"]
+
+let starting_node =
+  declare_0
+    ~section
+    ~name:"zodal_starting_node"
+    ~msg:"starting the post-quantum (ZODA) DAL node"
+    ~level:Notice
+    ()
+
+let node_is_ready =
+  declare_1
+    ~section
+    ~name:"zodal_node_is_ready"
+    ~msg:"the ZODA DAL node is ready, following Layer 1 at {endpoint}"
+    ~level:Notice
+    ("endpoint", Data_encoding.string)
+
+let p2p_server_ready =
+  declare_1
+    ~section
+    ~name:"zodal_p2p_server_ready"
+    ~msg:"the P2P server is listening on {point}"
+    ~level:Notice
+    ("point", Data_encoding.string)
+
+let joined_topic =
+  declare_1
+    ~section
+    ~name:"zodal_joined_topic"
+    ~msg:"joined gossip topic {topic}"
+    ~level:Notice
+    ("topic", Data_encoding.string)
+
+let slot_encoded =
+  declare_2
+    ~section
+    ~name:"zodal_slot_encoded"
+    ~msg:
+      "encoded slot {slot_index}; publication-commitment bundle (hex): {bundle}"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("bundle", Data_encoding.string)
+
+let published_headers_unavailable =
+  declare_1
+    ~section
+    ~name:"zodal_published_headers_unavailable"
+    ~msg:"no published slot headers readable at level {level} (skipping)"
+    ~level:Debug
+    ("level", Data_encoding.int32)
+
+let broadcast_proof_vecs =
+  declare_2
+    ~section
+    ~name:"zodal_broadcast_proof_vecs"
+    ~msg:
+      "broadcast proof vectors for slot {slot_index} published at level {level}"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
+let layer1_new_head =
+  declare_1
+    ~section
+    ~name:"zodal_layer1_new_head"
+    ~msg:"new Layer 1 head at level {level}"
+    ~level:Info
+    ("level", Data_encoding.int32)
+
+let shutting_down =
+  declare_0
+    ~section
+    ~name:"zodal_shutting_down"
+    ~msg:"shutting down the ZODA DAL node"
+    ~level:Notice
+    ()

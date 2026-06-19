@@ -1,0 +1,208 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Tezt daemon wrapper for the post-quantum (ZODA) DAL node ([octez-dal-node]).
+
+    This is a {b skeleton} mirroring (a small part of) {!Dal_node}, for the ZODA
+    stack at milestone M3 step 6a: the node connects to a Layer 1 node and
+    follows the chain. It has no RPC server / data plane yet, so readiness and
+    head tracking are observed through the node's internal events. *)
+
+module Parameters = struct
+  type persistent_state = {
+    data_dir : string;
+    rpc_addr : string;
+    net_addr : string;
+    peers : string list;
+    publish_slot : string option;
+    l1_node_endpoint : Endpoint.t;
+    mutable pending_ready : unit option Lwt.u list;
+    runner : Runner.t option;
+  }
+
+  type session_state = {mutable ready : bool}
+
+  let base_default_name = "octez-zodal-node"
+
+  let default_colors = Log.Color.[|FG.gray; FG.magenta; FG.yellow; FG.green|]
+end
+
+open Parameters
+include Daemon.Make (Parameters)
+
+let trigger_ready node value =
+  let pending = node.persistent_state.pending_ready in
+  node.persistent_state.pending_ready <- [] ;
+  List.iter (fun pending -> Lwt.wakeup_later pending value) pending
+
+let set_ready node =
+  (match node.status with
+  | Not_running -> ()
+  | Running status -> status.session_state.ready <- true) ;
+  trigger_ready node (Some ())
+
+let check_event ?timeout ?where node name promise =
+  let* result =
+    match timeout with
+    | None -> promise
+    | Some timeout ->
+        Lwt.pick
+          [
+            promise;
+            (let* () = Lwt_unix.sleep timeout in
+             Lwt.return None);
+          ]
+  in
+  match result with
+  | None ->
+      raise (Terminated_before_event {daemon = node.name; event = name; where})
+  | Some x -> return x
+
+let wait_for_ready node =
+  match node.status with
+  | Running {session_state = {ready = true; _}; _} -> unit
+  | Not_running | Running {session_state = {ready = false; _}; _} ->
+      let promise, resolver = Lwt.task () in
+      node.persistent_state.pending_ready <-
+        resolver :: node.persistent_state.pending_ready ;
+      check_event node "zodal_node_is_ready.v0" promise
+
+(** [wait_for_layer1_head node] resolves once the node reports a new Layer 1
+    head, returning its level. *)
+let wait_for_layer1_head node =
+  wait_for node "zodal_layer1_new_head.v0" (fun json -> Some (JSON.as_int json))
+
+(** [wait_for_new_connection node] resolves when the node's gossipsub worker
+    processes a new P2P connection. *)
+let wait_for_new_connection node =
+  wait_for node "new_connection.v0" (fun _json -> Some ())
+
+(** [wait_for_message node] resolves when the node receives an application
+    message (with its header) from a peer over gossip. *)
+let wait_for_message node =
+  wait_for node "message_with_header.v0" (fun _json -> Some ())
+
+(** [point node] is the [host:port] P2P address other nodes can peer with. *)
+let point node = node.persistent_state.net_addr
+
+(** [wait_for_slot_encoded node] resolves once the node encodes its configured
+    slot, returning the hexadecimal of the publication-commitment bundle. *)
+let wait_for_slot_encoded node =
+  wait_for node "zodal_slot_encoded.v0" (fun json ->
+      Some JSON.(json |-> "bundle" |> as_string))
+
+let handle_event node {name; value = _; timestamp = _} =
+  match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
+
+let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
+    ?rpc_addr ?net_addr ?(peers = []) ?publish_slot ~l1_node_endpoint () =
+  let name = match name with None -> fresh_name () | Some name -> name in
+  let data_dir =
+    match data_dir with None -> Temp.dir name | Some dir -> dir
+  in
+  let fresh_local_addr () =
+    Format.sprintf "%s:%d" Constant.default_host (Port.fresh ())
+  in
+  let rpc_addr =
+    match rpc_addr with None -> fresh_local_addr () | Some addr -> addr
+  in
+  let net_addr =
+    match net_addr with None -> fresh_local_addr () | Some addr -> addr
+  in
+  let path = Option.value path ~default:(Uses.path Constant.octez_zodal_node) in
+  let node =
+    create
+      ?runner
+      ~path
+      ~name
+      ?color
+      ?event_pipe
+      {
+        data_dir;
+        rpc_addr;
+        net_addr;
+        peers;
+        publish_slot;
+        l1_node_endpoint;
+        pending_ready = [];
+        runner;
+      }
+  in
+  on_event node (handle_event node) ;
+  node
+
+(** [create_from_l1_node l1_node] builds a ZODA DAL node configured to follow
+    [l1_node]. [peers] lists [host:port] addresses to connect to at startup;
+    [publish_slot] is slot content the node encodes and publishes at startup. *)
+let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
+    ?rpc_addr ?net_addr ?peers ?publish_slot l1_node =
+  let l1_node_endpoint =
+    Node.as_rpc_endpoint ~local:(Node.runner l1_node = runner) l1_node
+  in
+  create_from_endpoint
+    ?runner
+    ?path
+    ?name
+    ?color
+    ?data_dir
+    ?event_pipe
+    ?rpc_addr
+    ?net_addr
+    ?peers
+    ?publish_slot
+    ~l1_node_endpoint
+    ()
+
+let do_runlike_command ?env ?(event_level = `Info) node arguments =
+  if node.status <> Not_running then
+    Test.fail "ZODA DAL node %s is already running" node.name ;
+  let on_terminate _status =
+    trigger_ready node None ;
+    unit
+  in
+  run
+    ?runner:node.persistent_state.runner
+    ?env
+    ~event_level
+    node
+    {ready = false}
+    arguments
+    ~on_terminate
+
+(** [run ?wait_ready node] starts the node daemon. When [wait_ready] (the
+    default), it resolves once the node reports it is ready. *)
+let run ?(wait_ready = true) ?env ?event_level node =
+  let peers_args =
+    List.concat_map (fun peer -> ["--peers"; peer]) node.persistent_state.peers
+  in
+  let publish_slot_args =
+    match node.persistent_state.publish_slot with
+    | None -> []
+    | Some content -> ["--publish-slot"; content]
+  in
+  let* () =
+    do_runlike_command
+      ?env
+      ?event_level
+      node
+      ([
+         "run";
+         "--data-dir";
+         node.persistent_state.data_dir;
+         "--endpoint";
+         Endpoint.as_string node.persistent_state.l1_node_endpoint;
+         "--rpc-addr";
+         node.persistent_state.rpc_addr;
+         "--net-addr";
+         node.persistent_state.net_addr;
+         (* PoW 0 keeps identity generation instant in tests. *)
+         "--expected-pow";
+         "0";
+       ]
+      @ peers_args @ publish_slot_args)
+  in
+  if wait_ready then wait_for_ready node else unit

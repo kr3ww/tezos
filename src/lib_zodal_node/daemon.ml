@@ -1,0 +1,214 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+module Layer_1 = Octez_crawler.Layer_1
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
+(* Initial delay (seconds) before the first reconnection attempt to the L1
+   node; used in an exponential backoff by the crawler. *)
+let initial_l1_crawler_reconnection_delay = 2.0
+
+(* DAL cryptographic parameters used to encode locally produced slots. Fixed for
+   the shownet (rate 1/2); fetching them from L1 is a later refinement. *)
+let dal_parameters =
+  Cryptobox.{redundancy_factor = 2; page_size = 15; slot_size = 1024}
+
+(* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
+   the same name, which is what lets them connect to one another. *)
+let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
+
+(* Broadcast a cached slot's proof vectors on its [Proof_vecs] topic, keyed to
+   the on-chain publication (level + slot index + commitment). *)
+let broadcast_proof_vecs gs_worker (entry : Slot_cache.entry) ~level =
+  let topic =
+    Types.Topic.{slot_index = entry.slot_index; topic_nb = Proof_vecs}
+  in
+  let message = Types.Message.Proof_vecs entry.proof_vectors in
+  let message_id =
+    Types.Message_id.
+      {
+        commitment = entry.publication_commitment.Cryptobox.commitment;
+        level;
+        slot_index = entry.slot_index;
+        content = Proof_vecs_id;
+      }
+  in
+  Gossipsub.Worker.(
+    app_input gs_worker (Publish_message {message; topic; message_id}))
+
+(* Follow the L1 chain. On each new head, inspect the finalized block (head-2)
+   for published ZODA slot headers; for each one this node produced locally
+   (matched in the cache), broadcast its proof vectors — the L1-triggered
+   dissemination of step 6c. *)
+let track_layer1 cctxt gs_worker cache l1 =
+  let open Lwt_result_syntax in
+  Layer_1.iter_heads
+    ~name:"zodal_node"
+    l1
+    (fun (_hash, (header : Block_header.t)) ->
+      let head_level = header.shell.level in
+      let*! () = Event.emit Event.layer1_new_head head_level in
+      let finalized_level = Int32.sub head_level 2l in
+      if finalized_level < 1l then return_unit
+      else
+        (* A level with no DAL activity has no published-headers bucket, so the
+           RPC errors; treat any read failure as "nothing published here". *)
+        let*! result =
+          L1_tracker.get_published_slot_headers cctxt ~level:finalized_level
+        in
+        let*! headers =
+          match result with
+          | Ok headers -> Lwt.return headers
+          | Error _ ->
+              let*! () =
+                Event.emit Event.published_headers_unavailable finalized_level
+              in
+              Lwt.return []
+        in
+        List.iter_es
+          (fun (h : L1_tracker.published_header) ->
+            match Slot_cache.find cache h.commitment with
+            | None -> return_unit
+            | Some entry ->
+                broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
+                let*! () =
+                  Event.emit
+                    Event.broadcast_proof_vecs
+                    (entry.slot_index, finalized_level)
+                in
+                return_unit)
+          headers)
+
+(* Create and start the gossipsub worker over the ZODA data model. The
+   message-validation hook is set permissively here: at step 6b lines are not
+   verified yet — this is an explicit security debt closed at step 8
+   ([verify_line] + proof-digest check). *)
+let make_gs_worker (config : Configuration.t) ~self =
+  let rng =
+    let seed =
+      Random.self_init () ;
+      Random.bits ()
+    in
+    Random.State.make [|seed|]
+  in
+  let gs_worker =
+    Gossipsub.Worker.(
+      make
+        ~events_logging:(Gossipsub.Worker.Logging.event ~verbose:false)
+        ~self
+        rng
+        Worker_parameters.limits
+        Worker_parameters.peer_filter_parameters)
+  in
+  ignore config ;
+  Gossipsub.Worker.start [] gs_worker ;
+  Gossipsub.Worker.Validate_message_hook.set (fun ?message:_ ~message_id:_ () ->
+      `Valid) ;
+  gs_worker
+
+(* If configured, ZODA-encode the slot to publish, cache it (keyed by its
+   commitment), and emit its publication-commitment bundle so an external client
+   can inject the [Publish_commitment] operation. Dissemination of the cached
+   proof vectors happens once the node sees the slot published on L1 (step
+   6c-ii). *)
+let maybe_publish_slot cache (config : Configuration.t) =
+  let open Lwt_result_syntax in
+  match config.publish_slot with
+  | None -> return_unit
+  | Some (slot_index, content) -> (
+      match
+        Slot_production.encode
+          ~parameters:dal_parameters
+          ~padding:'\000'
+          content
+      with
+      | Error (`Fail msg) ->
+          failwith "cannot encode the slot to publish: %s" msg
+      | Ok (encoding, publication_commitment, proof_vectors) ->
+          Slot_cache.add
+            cache
+            {publication_commitment; proof_vectors; encoding; slot_index} ;
+          let bundle =
+            Data_encoding.Binary.to_bytes_exn
+              Cryptobox.publication_commitment_encoding
+              publication_commitment
+            |> Hex.of_bytes |> Hex.show
+          in
+          let*! () = Event.emit Event.slot_encoded (slot_index, bundle) in
+          return_unit)
+
+let run (config : Configuration.t) =
+  let open Lwt_result_syntax in
+  let*! () = Tezos_base_unix.Internal_event_unix.init () in
+  let*! () = Event.emit Event.starting_node () in
+  let cctxt = Rpc_context.make (Uri.of_string config.endpoint) in
+  let*! l1 =
+    Layer_1.start
+      ~name:"zodal_node_crawler"
+      ~chain:`Main
+      ~reconnection_delay:initial_l1_crawler_reconnection_delay
+      cctxt
+  in
+  (* Set up the gossipsub / P2P data plane. *)
+  let* p2p_config = Transport_layer_parameters.p2p_config config in
+  let p2p_limits = Transport_layer_parameters.p2p_limits in
+  let identity = p2p_config.P2p.identity in
+  let self =
+    Types.Peer.
+      {peer_id = identity.peer_id; maybe_reachable_point = config.public_addr}
+  in
+  let gs_worker = make_gs_worker config ~self in
+  let* transport_layer =
+    Gossipsub.Transport_layer.create
+      ~network_name
+      ~public_addr:config.public_addr
+      ~is_bootstrap_peer:false
+      p2p_config
+      p2p_limits
+  in
+  let canceler = Lwt_canceler.create () in
+  let gossip_promise =
+    Gossipsub.Transport_layer_hooks.activate
+      gs_worker
+      transport_layer
+      ~app_out_callback:(fun _message _message_id -> return_unit)
+      ~app_in_callback:(fun _message_id _peer -> return_unit)
+      ~canceler
+      ~verbose:false
+  in
+  let additional_points =
+    List.filter_map
+      (fun s -> Result.to_option (P2p_point.Id.of_string ~default_port:11732 s))
+      config.peers
+  in
+  let*! () =
+    Gossipsub.Transport_layer.activate ~additional_points transport_layer
+  in
+  (* Join the slot-0 proof-vectors topic (a placeholder until publish-driven
+     subscription lands; step 6b only needs the mesh to form). *)
+  let topic = Types.Topic.{slot_index = 0; topic_nb = Proof_vecs} in
+  Gossipsub.Worker.(app_input gs_worker (Join topic)) ;
+  let cache = Slot_cache.create () in
+  let* () = maybe_publish_slot cache config in
+  let (_ : Lwt_exit.clean_up_callback_id) =
+    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
+        let open Lwt_syntax in
+        let* () = Event.emit Event.shutting_down () in
+        let* _ = Lwt_canceler.cancel canceler in
+        Layer_1.shutdown l1)
+  in
+  let*! () =
+    Event.emit
+      Event.p2p_server_ready
+      (P2p_point.Id.to_string config.listen_addr)
+  in
+  let*! () =
+    Event.emit Event.joined_topic (Format.asprintf "%a" Types.Topic.pp topic)
+  in
+  let*! () = Event.emit Event.node_is_ready config.endpoint in
+  (* Run the gossip loops and the L1 tracker concurrently. *)
+  Lwt.pick [gossip_promise; track_layer1 cctxt gs_worker cache l1]
