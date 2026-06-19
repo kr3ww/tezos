@@ -6022,6 +6022,47 @@ let octez_crawler =
         octez_telemetry;
       ]
 
+let octez_zodal_node_services =
+  public_lib
+    "tezos-zodal-node-services"
+    ~internal_name:"tezos_zodal_node_services"
+    ~path:"src/lib_zodal_node_services"
+    ~opam:"tezos-zodal-node-services"
+    ~synopsis:"Tezos: gossip data model of the post-quantum (ZODA) DAL node"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives" |> open_; octez_crypto_zodal]
+
+let _octez_zodal_node_services_tests =
+  tezt
+    ["test_types"]
+    ~path:"src/lib_zodal_node_services/test"
+    ~opam:"tezos-zodal-node-services"
+    ~deps:
+      [
+        octez_zodal_node_services |> open_;
+        octez_crypto_zodal |> open_;
+        data_encoding |> open_;
+        alcotezt;
+        octez_base |> open_ ~m:"TzPervasives";
+      ]
+
+let octez_zodal_node_gossipsub_lib =
+  public_lib
+    "tezos-zodal-node-lib.gossipsub"
+    ~internal_name:"tezos_zodal_node_gossipsub_lib"
+    ~path:"src/lib_zodal_node/gossipsub"
+    ~opam:"tezos-zodal-node-lib"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_crypto_zodal |> open_;
+        octez_gossipsub |> open_;
+        octez_p2p |> open_;
+        octez_p2p_services |> open_;
+        octez_zodal_node_services |> open_;
+        octez_crypto |> open_;
+        octez_workers |> open_;
+      ]
+
 let octez_zodal_node_lib =
   public_lib
     "tezos-zodal-node-lib"
@@ -6035,24 +6076,12 @@ let octez_zodal_node_lib =
         octez_base_unix;
         octez_stdlib_unix |> open_;
         octez_crypto_zodal;
+        octez_zodal_node_services |> open_;
+        octez_zodal_node_gossipsub_lib |> open_;
         octez_crawler |> open_;
         octez_rpc_http;
         octez_rpc_http_client_unix;
         octez_shell_services |> open_;
-      ]
-
-let _octez_zodal_node_lib_tests =
-  tezt
-    ["test_types"]
-    ~path:"src/lib_zodal_node/test"
-    ~opam:"tezos-zodal-node-lib"
-    ~deps:
-      [
-        octez_zodal_node_lib |> open_;
-        octez_crypto_zodal |> open_;
-        data_encoding |> open_;
-        alcotezt;
-        octez_base |> open_ ~m:"TzPervasives";
       ]
 
 let octez_dal_node_lib =
