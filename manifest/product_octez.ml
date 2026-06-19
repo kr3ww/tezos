@@ -6041,6 +6041,20 @@ let octez_zodal_node_lib =
         octez_shell_services |> open_;
       ]
 
+let _octez_zodal_node_lib_tests =
+  tezt
+    ["test_types"]
+    ~path:"src/lib_zodal_node/test"
+    ~opam:"tezos-zodal-node-lib"
+    ~deps:
+      [
+        octez_zodal_node_lib |> open_;
+        octez_crypto_zodal |> open_;
+        data_encoding |> open_;
+        alcotezt;
+        octez_base |> open_ ~m:"TzPervasives";
+      ]
+
 let octez_dal_node_lib =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   public_lib
