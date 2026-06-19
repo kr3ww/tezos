@@ -63,19 +63,70 @@ let rpc_addr_arg =
         ~docv:"ADDR:PORT"
         ~doc:"The node's RPC listening address.")
 
-let config_of_args data_dir endpoint rpc_addr : Configuration.t =
-  {data_dir; endpoint; rpc_addr}
+let default_net_addr = P2p_point.Id.to_string Configuration.default.listen_addr
+
+let net_addr_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt string default_net_addr
+    & info ["net-addr"] ~docv:"ADDR:PORT" ~doc:"The P2P listening address.")
+
+let public_addr_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt string default_net_addr
+    & info
+        ["public-addr"]
+        ~docv:"ADDR:PORT"
+        ~doc:"The P2P address at which this node can be reached by peers.")
+
+let peers_arg =
+  let open Cmdliner in
+  Arg.(
+    value & opt_all string []
+    & info
+        ["peers"]
+        ~docv:"ADDR:PORT"
+        ~doc:"A P2P peer to connect to at startup.")
+
+let expected_pow_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt float Configuration.default.expected_pow
+    & info
+        ["expected-pow"]
+        ~docv:"FLOAT"
+        ~doc:"The expected proof-of-work for the peer identity.")
+
+let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
+    expected_pow : Configuration.t =
+  let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
+  {
+    data_dir;
+    endpoint;
+    rpc_addr;
+    listen_addr = parse_addr net_addr;
+    public_addr = parse_addr public_addr;
+    peers;
+    expected_pow;
+  }
+
+let config_term =
+  let open Cmdliner in
+  Term.(
+    const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
+    $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg)
 
 let run_cmd =
   let open Cmdliner in
-  let run data_dir endpoint rpc_addr =
-    let config = config_of_args data_dir endpoint rpc_addr in
+  let run (config : Configuration.t) =
     let (_ : int) = wrap_action (Daemon.run config) in
     `Ok ()
   in
-  let term =
-    Term.(ret (const run $ data_dir_arg $ endpoint_arg $ rpc_addr_arg))
-  in
+  let term = Term.(ret (const run $ config_term)) in
   let info =
     Cmd.info "run" ~doc:"Run the post-quantum (ZODA) DAL node daemon."
   in
@@ -83,17 +134,16 @@ let run_cmd =
 
 let config_init_cmd =
   let open Cmdliner in
-  let run data_dir endpoint rpc_addr =
-    let config = config_of_args data_dir endpoint rpc_addr in
+  let run (config : Configuration.t) =
     match Lwt_main.run (Configuration.save ~allow_overwrite:false config) with
     | Ok () ->
-        Format.printf "Wrote %s@." (Configuration.config_file ~data_dir) ;
+        Format.printf
+          "Wrote %s@."
+          (Configuration.config_file ~data_dir:config.data_dir) ;
         `Ok ()
     | Error err -> `Error (false, Format.asprintf "%a" pp_print_trace err)
   in
-  let term =
-    Term.(ret (const run $ data_dir_arg $ endpoint_arg $ rpc_addr_arg))
-  in
+  let term = Term.(ret (const run $ config_term)) in
   let info = Cmd.info "init" ~doc:"Initialize the node's configuration file." in
   Cmd.v info term
 

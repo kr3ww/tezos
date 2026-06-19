@@ -92,6 +92,24 @@ let test_node_follows_chain protocol =
   (* The node shuts down cleanly. *)
   Zodal_node.terminate dal_node
 
+(* Two ZODA DAL nodes, following the same L1, connect over the gossipsub/P2P
+   layer and join the same topic — the mesh forms (step 6b). *)
+let test_two_nodes_mesh protocol =
+  let open Lwt.Syntax in
+  let* node, _client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let* () = Zodal_node.run dal_a in
+  (* Register the connection waiter on A before starting B. *)
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  Log.info "ZODA DAL nodes A and B formed a gossip connection" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -110,4 +128,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_node_follows_chain
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL nodes form a gossip mesh"
+    ~tags:["zodal"; "dal"; "p2p"; "gossip"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_two_nodes_mesh
     protocols
