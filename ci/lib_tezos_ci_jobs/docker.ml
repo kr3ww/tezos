@@ -7,9 +7,6 @@
 
 module CI = Cacio.Shared
 
-(* This constant is meant to replace similar constants that are defined elsewhere,
-   in particular the one in [job_docker_authenticated] in [ci/lib_tezos_ci/tezos_ci.ml].
-   During the migration to Cacio however, those other instances will continue to exist. *)
 let version = Tezos_ci.Images.Base_images.docker_version
 
 let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
