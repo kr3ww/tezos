@@ -120,6 +120,10 @@ target "e2etest" {
   inherits   = ["_common"]
   dockerfile = "images/ci/Dockerfile.e2etest"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
+  # The "npm ci" step mounts this secret to authenticate against the private
+  # npm registry. /tmp/npm_token.txt is created by docker_initialize.sh
+  # (-> docker_registry_auth.sh) in the build job's before_script.
+  secret = ["id=npm_token,src=/tmp/npm_token.txt"]
   contexts = {
     monitoring = "target:monitoring"
     build      = "target:build"
