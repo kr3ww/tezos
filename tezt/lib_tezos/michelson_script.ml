@@ -337,4 +337,6 @@ let find_all_ill_typed ?prefix ?maxdepth protocol =
   find_all ?prefix ?maxdepth protocol |> whitelist [["ill_typed"]]
 
 let find_all_tzt_tests ?(prefix = default_tzt_prefix) ?maxdepth protocol =
-  find_all ~prefix ?maxdepth protocol
+  (* [mir_only] holds TZT tests run only by MIR's [tzt_runner]; the L1 TZT
+     runner skips them (see tzt_reference_test_suite/mir_only/README.md). *)
+  find_all ~prefix ?maxdepth protocol |> blacklist [["mir_only"]]

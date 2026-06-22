@@ -266,8 +266,13 @@ let job_mir_tzt =
     ~cargo_cache:true
     ~script:
       [
+        (* Run both the shared top-level suite and the MIR-only suite. The
+           [ls ... 2>/dev/null] keeps the command working while [mir_only/]
+           holds no test yet: the unmatched glob then expands to nothing
+           instead of being passed through to the runner literally. *)
         "cargo run --manifest-path etherlink/kernel_latest/mir/Cargo.toml \
-         --bin tzt_runner tzt_reference_test_suite/*.tzt";
+         --bin tzt_runner $(ls tzt_reference_test_suite/*.tzt \
+         tzt_reference_test_suite/mir_only/*.tzt 2>/dev/null)";
       ]
 
 let job_build_tezt =
