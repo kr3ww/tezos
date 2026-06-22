@@ -1842,16 +1842,15 @@ module Images = struct
        [images.alpine-ci-all] jobs (see {!Tezos_ci_jobs.Base_images}) and
        consumed here as external images.
 
-       The tag is derived from the pipeline that built the images
-       ([${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}]). This is correct once
-       the images are built and consumed in the same pipeline; while the build
-       and use steps live on separate branches, the tag does not resolve and
-       must be overridden (see the [temp] commit pinning it to a known build). *)
+       TODO: the tag is currently pinned to a specific build of the
+       [8281-build-alpine-ci-images] branch. It should be derived from the
+       build that produced the images
+       (e.g. [${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}]). *)
     let mk_alpine_ci_image ~image_name =
       Image.mk_external
         ~image_path:
           (sf
-             "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/%s:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
+             "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/%s:8281-build-alpine-ci-images-7d96bf05"
              image_name)
 
     let alpine_runtime = mk_alpine_ci_image ~image_name:"alpine-runtime"

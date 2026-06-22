@@ -108,7 +108,7 @@ oc.build-keyring_package:
       aud: https://iam.googleapis.com/projects/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID}/locations/global/workloadIdentityPools/${GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID}/providers/${GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID}
 
 oc.build:static-arm64-linux-released-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_arm64
@@ -154,7 +154,7 @@ oc.build:static-arm64-linux-released-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-released-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -512,7 +512,7 @@ docker:promote_to_latest:
   retry: 0
 
 publish:release-page:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -616,7 +616,7 @@ grafazos.build:
     when: on_success
 
 teztale.build-arm64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_arm64
@@ -667,7 +667,7 @@ teztale.build-arm64:
     when: on_success
 
 teztale.build-x86_64:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -718,7 +718,7 @@ teztale.build-x86_64:
     when: on_success
 
 octez-smart-rollup-node.build:static-arm64-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_arm64
@@ -763,7 +763,7 @@ octez-smart-rollup-node.build:static-arm64-binaries:
     - octez-binaries/$ARCH/*
 
 octez-smart-rollup-node.build:static-x86_64-binaries:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-build:8281-build-alpine-ci-images-7d96bf05
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -808,7 +808,7 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
     - octez-binaries/$ARCH/*
 
 grafazos.release_page:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -847,7 +847,7 @@ grafazos.release_page:
   retry: 0
 
 teztale.release_page:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -888,7 +888,7 @@ teztale.release_page:
   retry: 0
 
 octez-smart-rollup-node.release-page:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: publish
   tags:
   - gcp_not_interruptible

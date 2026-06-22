@@ -77,7 +77,7 @@ grafazos.gitlab_release:
   retry: 0
 
 grafazos.release_page:
-  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
+  image: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/alpine-release-page:8281-build-alpine-ci-images-7d96bf05
   stage: publish
   tags:
   - gcp_not_interruptible
