@@ -661,9 +661,14 @@ let job_alpine_ci arch ?storage () =
     [
       (* docker-container driver is required by [docker buildx bake]. *)
       "docker buildx create --driver docker-container --use --name tezos";
+      (* [--allow=fs.read=...] grants the filesystem entitlement that recent
+         [docker buildx bake] versions require to read the npm_token secret
+         (declared on the e2etest target with [src=/tmp/npm_token.txt], a path
+         outside the build context). Without it, such buildx versions abort
+         with "ERROR: additional privileges requested". *)
       Format.sprintf
-        "docker buildx bake --push --set \"*.platform=linux/%s\" -f \
-         images/ci/ci-images.hcl"
+        "docker buildx bake --allow=fs.read=/tmp/npm_token.txt --push --set \
+         \"*.platform=linux/%s\" -f images/ci/ci-images.hcl"
         (Runner.Arch.show_uniform arch);
     ]
 
