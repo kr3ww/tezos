@@ -11,8 +11,14 @@ depends: [
   "dune" { >= "3.11.1" }
   "ocaml" { >= "4.14" }
   "octez-libs" { = version }
-  "octez-crawler" { = version }
   "octez-shell-libs" { = version }
+  "tezos-zodal-node-services" { = version }
+  "octez-crawler" { = version }
+  "hex" { >= "1.3.0" }
+  "octez-rust-deps" { with-test & = version }
+  "tezt" { with-test & >= "4.1.0" & < "5.0.0" }
+  "bls12-381" { with-test & = version }
+  "octez-alcotezt" { with-test & = version }
 ]
 build: [
   ["rm" "-rf" "vendors" "contrib"]

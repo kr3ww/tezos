@@ -1,0 +1,58 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Persistent store for the rows and columns of published ZODA slots.
+
+    A node persists every {!Tezos_crypto_zodal.Cryptobox.line} (a row or a
+    column of the encoded square [Z]) it holds for a published slot, keyed by
+    [(slot_id, kind, index)]. This is the durable counterpart of the producer's
+    in-memory {!module:Slot_cache}: the cache holds the prover handle of a slot
+    {e this node encoded}, whereas this store holds the individual lines a node
+    {e received} on their gossip topics (ZODA step 7).
+
+    {b Lines are stored as received, unverified.} The per-line Merkle/proof-vec
+    check ([verify_line]) is wired in at step 8; until then a stored line is
+    only guaranteed to be well-formed bytes, not the committed line. *)
+
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
+(** The identity of a published slot: the L1 level at which its header was
+    published and the slot index. *)
+type slot_id = {published_level : int32; slot_index : int}
+
+(** A handle on a line store rooted at some directory. *)
+type t
+
+(** [init ~root_dir] opens the line store rooted at [root_dir], creating the
+    directory (and its parents) if needed. *)
+val init : root_dir:string -> t tzresult Lwt.t
+
+(** [root_dir store] is the directory backing [store]. *)
+val root_dir : t -> string
+
+(** [save store slot_id line] persists [line] under
+    [(slot_id, Cryptobox.line_kind line, Cryptobox.line_index line)],
+    overwriting any line already stored at that key. The write is atomic:
+    a reader never observes a partially-written line. *)
+val save : t -> slot_id -> Cryptobox.line -> unit tzresult Lwt.t
+
+(** [find store slot_id ~kind ~index] reads back the line stored at that key,
+    or [None] if none is stored. Fails if a stored line cannot be decoded. *)
+val find :
+  t ->
+  slot_id ->
+  kind:Cryptobox.line_kind ->
+  index:int ->
+  Cryptobox.line option tzresult Lwt.t
+
+(** [mem store slot_id ~kind ~index] is whether a line is stored at that key. *)
+val mem : t -> slot_id -> kind:Cryptobox.line_kind -> index:int -> bool Lwt.t
+
+(** [count store slot_id ~kind] is the number of distinct lines of [kind]
+    persisted for [slot_id] (0 if the slot is unknown). Useful to check
+    whether enough lines are held to reconstruct a dimension. *)
+val count : t -> slot_id -> kind:Cryptobox.line_kind -> int tzresult Lwt.t
