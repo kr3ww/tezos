@@ -95,6 +95,12 @@ let wait_for_slot_encoded node =
   wait_for node "zodal_slot_encoded.v0" (fun json ->
       Some JSON.(json |-> "bundle" |> as_string))
 
+(** [wait_for_broadcast_lines node] resolves once the node broadcasts the rows
+    and columns of a published slot, returning how many lines it broadcast. *)
+let wait_for_broadcast_lines node =
+  wait_for node "zodal_broadcast_lines.v0" (fun json ->
+      Some JSON.(json |-> "count" |> as_int))
+
 let handle_event node {name; value = _; timestamp = _} =
   match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
 

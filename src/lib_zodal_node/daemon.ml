@@ -40,11 +40,51 @@ let broadcast_proof_vecs gs_worker (entry : Slot_cache.entry) ~level =
   Gossipsub.Worker.(
     app_input gs_worker (Publish_message {message; topic; message_id}))
 
+(* Broadcast every row and every column of a cached slot, each on its own
+   [Line {kind; index}] topic (ZODA step 7b). Returns the number of lines
+   published. Lines ship {e unverified}: the per-line Merkle/proof-vec check
+   ([verify_line]) gating is step 8 — until then the validation hook is
+   permissive (see {!make_gs_worker}). *)
+let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
+  let publish ~kind ~index =
+    match Cryptobox.extract_line entry.encoding ~kind ~index with
+    | Error (`Index_out_of_range _) ->
+        (* Unreachable: indices range over the geometry of the very cryptobox
+           that produced [entry.encoding]. *)
+        ()
+    | Ok line ->
+        let topic =
+          Types.Topic.
+            {slot_index = entry.slot_index; topic_nb = Line {kind; index}}
+        in
+        let message = Types.Message.Line line in
+        let message_id =
+          Types.Message_id.
+            {
+              commitment = entry.publication_commitment.Cryptobox.commitment;
+              level;
+              slot_index = entry.slot_index;
+              content = Line_id {kind; index};
+            }
+        in
+        Gossipsub.Worker.(
+          app_input gs_worker (Publish_message {message; topic; message_id}))
+  in
+  let nb_rows = Cryptobox.number_of_rows cryptobox in
+  let nb_cols = Cryptobox.number_of_columns cryptobox in
+  for index = 0 to nb_rows - 1 do
+    publish ~kind:Cryptobox.Row ~index
+  done ;
+  for index = 0 to nb_cols - 1 do
+    publish ~kind:Cryptobox.Col ~index
+  done ;
+  nb_rows + nb_cols
+
 (* Follow the L1 chain. On each new head, inspect the finalized block (head-2)
    for published ZODA slot headers; for each one this node produced locally
-   (matched in the cache), broadcast its proof vectors — the L1-triggered
-   dissemination of step 6c. *)
-let track_layer1 cctxt gs_worker cache l1 =
+   (matched in the cache), broadcast its proof vectors (step 6c-ii) and all of
+   its rows and columns (step 7b) — the L1-triggered dissemination. *)
+let track_layer1 cctxt gs_worker cryptobox cache l1 =
   let open Lwt_result_syntax in
   Layer_1.iter_heads
     ~name:"zodal_node"
@@ -75,10 +115,22 @@ let track_layer1 cctxt gs_worker cache l1 =
             | None -> return_unit
             | Some entry ->
                 broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
+                let nb_lines =
+                  broadcast_lines
+                    gs_worker
+                    cryptobox
+                    entry
+                    ~level:finalized_level
+                in
                 let*! () =
                   Event.emit
                     Event.broadcast_proof_vecs
                     (entry.slot_index, finalized_level)
+                in
+                let*! () =
+                  Event.emit
+                    Event.broadcast_lines
+                    (entry.slot_index, nb_lines, finalized_level)
                 in
                 return_unit)
           headers)
@@ -192,6 +244,11 @@ let run (config : Configuration.t) =
      subscription lands; step 6b only needs the mesh to form). *)
   let topic = Types.Topic.{slot_index = 0; topic_nb = Proof_vecs} in
   Gossipsub.Worker.(app_input gs_worker (Join topic)) ;
+  let* cryptobox =
+    match Cryptobox.make dal_parameters with
+    | Ok cryptobox -> return cryptobox
+    | Error (`Fail msg) -> failwith "invalid DAL parameters: %s" msg
+  in
   let cache = Slot_cache.create () in
   let* () = maybe_publish_slot cache config in
   let (_ : Lwt_exit.clean_up_callback_id) =
@@ -211,4 +268,4 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
-  Lwt.pick [gossip_promise; track_layer1 cctxt gs_worker cache l1]
+  Lwt.pick [gossip_promise; track_layer1 cctxt gs_worker cryptobox cache l1]
