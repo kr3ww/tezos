@@ -6,13 +6,14 @@ set -eu
 # (via docker_initialize.sh --image-names) in 'before_script'.
 . scripts/ci/docker.env
 
-# Note: 'ci_image_name' is set in the variables section
-# of the top-level .gitlab-ci.yml.
-ci_image_name=${ci_image_name:?"ci_image_name: is unset"}
-# Note: 'ci_image_tag' is dynamically set by an incoming
-# dotenv file from the job that produces the CI images
-# (currently: 'oc.docker:ci:*')
-ci_image_version=${ci_image_tag:?"ci_image_tag: is unset"}
+# POC-temp: build the Octez Docker distribution FROM the static "alpine-*"
+# CI images (alpine-build, alpine-runtime; see Tezos_ci.Images.CI).
+ci_image_name="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos"
+# POC-temp: pin to a known build of the alpine-* images (produced by a
+# previous images.alpine-ci-all run on 8281-build-alpine-ci-images), so this
+# resolves while the "build" and "use" steps live on separate stacked
+# branches. Keep in sync with Tezos_ci.Images.CI.mk_alpine_ci_image.
+ci_image_version="8281-build-alpine-ci-images-7d96bf05"
 
 cd "${CI_PROJECT_DIR}" || exit 1
 
@@ -48,11 +49,14 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
 # Test bare image
 REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${DOCKER_IMAGE_NAME}bare:${DOCKER_IMAGE_TAG}" "${CI_COMMIT_SHORT_SHA}" version
 
+# POC-temp: only validate that the distribution images build (and pass the
+# smoke test above) from the static alpine-* images. Skip the publish/sign
+# steps, which need the real release registry and signing infrastructure.
 # Push minimal, bare and debug images
-./scripts/ci/docker_push_all.sh
+# ./scripts/ci/docker_push_all.sh
 
 # Sign images
-./scripts/ci/docker_sign.sh
+# ./scripts/ci/docker_sign.sh
 
 # Verify signature
-./scripts/ci/docker_verify_signature.sh
+# ./scripts/ci/docker_verify_signature.sh
