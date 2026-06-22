@@ -170,6 +170,38 @@ let test_publish_disseminates_proof_vectors protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* A producer node encodes and publishes a slot; once the publication is
+   finalized on L1, it broadcasts every row and every column of the slot on
+   their [Line] topics (step 7b). We observe the producer's own broadcast event:
+   subscribers join the line topics only at step 7c. *)
+let test_publish_broadcasts_lines protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node ~publish_slot:"hello zoda" in
+  let bundle_seen = Zodal_node.wait_for_slot_encoded dal_a in
+  (* Register the broadcast waiter before starting, so it is not missed. *)
+  let lines_seen = Zodal_node.wait_for_broadcast_lines dal_a in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment = bundle_seen in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it becomes finalized (head-2). *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = lines_seen in
+  Log.info "ZODA DAL producer broadcast %d lines" count ;
+  (* The shownet uses fixed parameters (slot_size 1024, rate 1/2) ⇒ a 32×32 data
+     square, so m = m' = 64 and the producer broadcasts 64 rows + 64 columns. *)
+  Check.((count = 128) int)
+    ~error_msg:"expected the producer to broadcast %R lines, got %L" ;
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -212,4 +244,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_publish_disseminates_proof_vectors
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL publish broadcasts every line"
+    ~tags:["zodal"; "dal"; "p2p"; "disseminate"; "lines"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_publish_broadcasts_lines
     protocols

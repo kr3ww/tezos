@@ -71,6 +71,18 @@ let broadcast_proof_vecs =
     ("slot_index", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
+let broadcast_lines =
+  declare_3
+    ~section
+    ~name:"zodal_broadcast_lines"
+    ~msg:
+      "broadcast {count} lines (rows + columns) for slot {slot_index} \
+       published at level {level}"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("count", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
 let layer1_new_head =
   declare_1
     ~section
