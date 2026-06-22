@@ -6,13 +6,17 @@ set -eu
 # (via docker_initialize.sh --image-names) in 'before_script'.
 . scripts/ci/docker.env
 
-# Note: 'ci_image_name' is set in the variables section
-# of the top-level .gitlab-ci.yml.
-ci_image_name=${ci_image_name:?"ci_image_name: is unset"}
-# Note: 'ci_image_tag' is dynamically set by an incoming
-# dotenv file from the job that produces the CI images
-# (currently: 'oc.docker:ci:*')
-ci_image_version=${ci_image_tag:?"ci_image_tag: is unset"}
+# The Octez Docker distribution is built FROM the static "alpine-*" CI
+# images (alpine-build, alpine-runtime; see Tezos_ci.Images.CI). They are
+# built and pushed by the images.alpine-ci-all jobs under this registry path:
+ci_image_name="${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos"
+# and tagged with the ref/short-sha of the pipeline that built them. This
+# resolves when the alpine-* images are (re)built earlier in the same
+# pipeline. NB: while the "build the alpine-* images" and "use them" steps
+# live on separate stacked branches, this tag does not resolve to an existing
+# image; it does once the steps are combined into a single pipeline. It must
+# stay in sync with the tag used by Tezos_ci.Images.CI.mk_alpine_ci_image.
+ci_image_version="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 
 cd "${CI_PROJECT_DIR}" || exit 1
 
