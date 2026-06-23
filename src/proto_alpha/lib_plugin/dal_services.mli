@@ -64,3 +64,42 @@ val topic_assignment :
   level:Alpha_context.Level.t ->
   (Alpha_context.t * (Signature.Public_key_hash.t * int list) list) tzresult
   Lwt.t
+
+(** [topic_permutation commitment ~nb_topics] is the per-slot permutation [pi]
+    derived from the slot [commitment] ([pi] ranks topic indices by
+    [blake2b (commitment || index)]).
+
+    [pi] is a {b self-map of the topic-index space}: domain = codomain =
+    [\[0, nb_topics)] (with [nb_topics = m/B] topics/buckets), a bijection by
+    construction (the rank is the image). It is {b not} a map between a topics set
+    and a differently-sized lines set.
+
+    The full line assignment is the composition [epsilon (pi t)], where
+    [epsilon : \[0, nb_topics) -> size-B subsets of \[0, m)] expands a bucket to
+    its lines. With bucketing off ([B = 1], the default; design.md §4), [nb_topics
+    = m], [epsilon] is the identity, and topic [t] carries line [pi t] — so [pi]
+    {b is} the line permutation, and {!line_assignment} composes it with the
+    implicit identity [epsilon]. Under bucketing ([B > 1]) [pi] permutes buckets
+    and [epsilon] (not yet materialised) maps each to its [B] lines. [pi] is
+    redrawn per slot, so the sampled set is unpredictable until the slot is
+    committed (step 9-b). Out-of-range inputs map to themselves.
+
+    Known debt: [pi = H(commitment)] is grindable by the producer, who chooses
+    the commitment; closing this needs an L1 post-inclusion beacon (design.md
+    section 4). *)
+val topic_permutation :
+  Alpha_context.Dal.Slot.Commitment.t -> nb_topics:int -> int -> int
+
+(** [line_assignment ctxt ~level ~slot_index] returns, for the slot published at
+    [(level, slot_index)], each delegate's physical line indices — the per-cycle
+    topic set {!topic_assignment} mapped through the per-slot permutation
+    {!topic_permutation} and then the bucket-expansion [epsilon]. With bucketing
+    off ([B = 1], the default) [epsilon] is the identity, so the result is
+    [{ pi(t) : t in T_A(pkh) }]. Returns the empty list if no slot is published
+    at [(level, slot_index)]. *)
+val line_assignment :
+  Alpha_context.t ->
+  level:Alpha_context.Level.t ->
+  slot_index:int ->
+  (Alpha_context.t * (Signature.Public_key_hash.t * int list) list) tzresult
+  Lwt.t
