@@ -866,6 +866,8 @@ module Constants : sig
       incentives_enable : bool;
       dynamic_lag_enable : bool;
       number_of_slots : int;
+      nb_topics : int;
+      dal_topic_coverage : int;
       attestation_lag : int;
       attestation_lags : int list;
       attestation_threshold : int;
@@ -1100,6 +1102,10 @@ module Constants : sig
   val dal_number_of_slots : context -> int
 
   val dal_number_of_shards : context -> int
+
+  val dal_nb_topics : context -> int
+
+  val dal_topic_coverage : context -> int
 
   val dal_attestation_lag : context -> int
 

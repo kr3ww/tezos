@@ -159,6 +159,18 @@ let default_dal =
       incentives_enable = true;
       dynamic_lag_enable = true;
       number_of_slots = 160;
+      (* Per-cycle line-topic assignment (ZODA DAL): [nb_topics] virtual
+         topic indices per dimension, each covered by ~[dal_topic_coverage]
+         delegates. [nb_topics] should eventually be derived from the cryptobox
+         parameters (slot geometry). Values chosen so that, on a Mainnet-scale
+         committee (~220 bakers), the assignment is stake-proportional (the
+         floor barely binds) and every topic is covered: with the independent
+         top-ceil ranking per-index coverage is ~Poisson(k), so the uncovered
+         fraction is ~e^-k and k must exceed ~ln(nb_topics); k=8 leaves no
+         uncovered topic at nb_topics=8192 (validated on cycles 1269-1273, see
+         dal-pq-notes/step-9a-topic-assignment.md). *)
+      nb_topics = 8192;
+      dal_topic_coverage = 8;
       attestation_lag = 5;
       attestation_lags = [1; 2; 3; 4; 5];
       (* The list of attestation lags at which an attester can attest a DAL
