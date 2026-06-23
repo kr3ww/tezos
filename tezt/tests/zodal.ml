@@ -202,6 +202,44 @@ let test_publish_broadcasts_lines protocol =
     ~error_msg:"expected the producer to broadcast %R lines, got %L" ;
   Zodal_node.terminate dal_a
 
+(* End-to-end step 7c: producer A publishes a slot and broadcasts its lines;
+   subscriber B — joined to the slot's line topics — receives every row and
+   column and persists them in its line store. We assert B stores all
+   64 + 64 = 128 lines (the fixed shownet 32×32 square). *)
+let test_subscriber_stores_lines protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node ~publish_slot:"hello zoda" in
+  let bundle_seen = Zodal_node.wait_for_slot_encoded dal_a in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment = bundle_seen in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  (* Register the storage waiter before B starts so no event is missed. *)
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Let the mesh graft on every line topic before the single-shot broadcast. *)
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it becomes finalized (head-2). *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = all_stored in
+  Log.info "Subscriber B stored %d lines received over gossip" count ;
+  Check.((count = 128) int) ~error_msg:"expected B to store %R lines, got %L" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -252,4 +290,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_publish_broadcasts_lines
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL subscriber stores received lines"
+    ~tags:["zodal"; "dal"; "p2p"; "disseminate"; "store"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_subscriber_stores_lines
     protocols

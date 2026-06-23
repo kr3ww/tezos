@@ -101,6 +101,20 @@ let wait_for_broadcast_lines node =
   wait_for node "zodal_broadcast_lines.v0" (fun json ->
       Some JSON.(json |-> "count" |> as_int))
 
+(** [wait_for_stored_lines node ~count] resolves once the node has persisted
+    [count] lines received over gossip, returning the number seen. *)
+let wait_for_stored_lines node ~count =
+  let seen = ref 0 in
+  let resolved = ref false in
+  let promise, resolver = Lwt.task () in
+  on_event node (fun {name; _} ->
+      if (not !resolved) && String.equal name "zodal_line_stored.v0" then (
+        incr seen ;
+        if !seen >= count then (
+          resolved := true ;
+          Lwt.wakeup_later resolver !seen))) ;
+  promise
+
 let handle_event node {name; value = _; timestamp = _} =
   match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
 
