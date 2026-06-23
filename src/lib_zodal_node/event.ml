@@ -112,6 +112,19 @@ let line_stored =
     ("kind", Data_encoding.string)
     ("index", Data_encoding.int31)
 
+let attestable_slot =
+  declare_4
+    ~section
+    ~name:"zodal_attestable_slot"
+    ~msg:
+      "slot {slot_index} published at level {level} attestability: row={row}, \
+       col={col}"
+    ~level:Debug
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("row", Data_encoding.bool)
+    ("col", Data_encoding.bool)
+
 let layer1_new_head =
   declare_1
     ~section
