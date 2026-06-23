@@ -42,6 +42,12 @@ module Mock_protocol :
 
   let max_operation_data_length = 33
 
+  (* [Mock_all_unit] derives [max_operation_data_length_of_bytes] from its own
+     [max_operation_data_length] (32); override it too so it tracks the value
+     used here, otherwise the shell's per-operation size gate keeps rejecting
+     33-byte operations. *)
+  let max_operation_data_length_of_bytes _ = max_operation_data_length
+
   let operation_data_encoding : operation_data Data_encoding.t =
     let open Data_encoding in
     union

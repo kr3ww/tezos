@@ -675,6 +675,46 @@ let zk_rollup_operation_publish_tag = zk_rollup_operation_tag_offset + 1
 
 let zk_rollup_operation_update_tag = zk_rollup_operation_tag_offset + 2
 
+let xmss_attestations_aggregate_tag = 33
+
+let xmss_preattestations_aggregate_tag = 34
+
+(** [is_xmss_aggregate_tag tag] holds for the operation-kind tags of the two
+    XMSS aggregate operations ([Xmss_attestations_aggregate] and
+    [Xmss_preattestations_aggregate]). These are the only operations subject to
+    {!Constants_repr.max_xmss_aggregate_operation_data_length} rather than the
+    standard {!Constants_repr.max_operation_data_length}; the shell selects the
+    cap from an operation's leading kind tag (see
+    [Main.max_operation_data_length_of_bytes]). *)
+let is_xmss_aggregate_tag tag =
+  Compare.Int.(
+    tag = xmss_attestations_aggregate_tag
+    || tag = xmss_preattestations_aggregate_tag)
+
+(* Operation-kind tag of [Double_consensus_operation_evidence] (see the
+   corresponding case in [Encoding]). Such a denunciation embeds two consensus
+   operations, which may themselves be XMSS aggregates, so it is granted the
+   same larger size cap as the aggregates. *)
+let double_consensus_operation_evidence_tag = 2
+
+(* [max_operation_data_length_of_bytes proto] is the maximum size in bytes
+   allowed for an operation whose serialised protocol data is [proto]. XMSS
+   (pre)attestation aggregates, and the double-consensus evidence that may embed
+   them, are granted [Constants_repr.max_xmss_aggregate_operation_data_length];
+   every other kind keeps [Constants_repr.max_operation_data_length]. The
+   operation kind is read from the leading tag of [proto], so this is O(1) and
+   tolerates arbitrary, possibly truncated input. *)
+let max_operation_data_length_of_bytes proto =
+  if Compare.Int.(Bytes.length proto = 0) then
+    Constants_repr.max_operation_data_length
+  else
+    let tag = Char.code (Bytes.get proto 0) in
+    if
+      is_xmss_aggregate_tag tag
+      || Compare.Int.(tag = double_consensus_operation_evidence_tag)
+    then Constants_repr.max_xmss_aggregate_operation_data_length
+    else Constants_repr.max_operation_data_length
+
 module Encoding = struct
   open Data_encoding
 
@@ -1324,7 +1364,7 @@ module Encoding = struct
   let xmss_attestations_aggregate_case =
     Case
       {
-        tag = 33;
+        tag = xmss_attestations_aggregate_tag;
         name = "xmss_attestations_aggregate";
         encoding = xmss_attestations_aggregate_encoding;
         select =
@@ -1351,7 +1391,7 @@ module Encoding = struct
   let xmss_preattestations_aggregate_case =
     Case
       {
-        tag = 34;
+        tag = xmss_preattestations_aggregate_tag;
         name = "xmss_preattestations_aggregate";
         encoding = xmss_preattestations_aggregate_encoding;
         select =
@@ -1453,7 +1493,7 @@ module Encoding = struct
       Kind.double_consensus_operation_evidence case =
     Case
       {
-        tag = 2;
+        tag = double_consensus_operation_evidence_tag;
         name = "double_consensus_operation_evidence";
         encoding =
           obj3

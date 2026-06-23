@@ -44,6 +44,12 @@ val max_proposals_per_delegate : int
 
 val max_operation_data_length : int
 
+(** Per-operation size cap applied to XMSS (pre)attestation aggregates instead
+    of {!max_operation_data_length}. Their aggregated STARK proof is far larger
+    than any other operation. The shell selects this cap via
+    {!Main.max_operation_data_length_of_bytes}. *)
+val max_xmss_aggregate_operation_data_length : int
+
 (** A global size limit on the size of Micheline expressions
     after expansion.
 

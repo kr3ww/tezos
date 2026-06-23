@@ -149,6 +149,60 @@ module Test_operation_repr = struct
     test_split_signatures
       "Operation list of length > 1 should only contain manager operations."
     @@ fun op_bytes prefix suffix -> [op_bytes; op_bytes; prefix; suffix]
+
+  (* Tags 33 and 34 are the [Xmss_attestations_aggregate] and
+     [Xmss_preattestations_aggregate] operation kinds (see their encoding
+     [Case]s); [is_xmss_aggregate_tag] holds for these two alone. The set of
+     kinds granted the larger [max_xmss_aggregate_operation_data_length] cap is
+     tested separately in [test_max_operation_data_length_of_bytes]. *)
+  let test_is_xmss_aggregate_tag () =
+    let open Lwt_result_syntax in
+    List.iter_es
+      (fun (tag, expected) ->
+        if Bool.equal (is_xmss_aggregate_tag tag) expected then return_unit
+        else
+          failwith
+            "is_xmss_aggregate_tag %d returned %b, expected %b"
+            tag
+            (not expected)
+            expected)
+      [
+        (33, true);
+        (34, true);
+        (0, false);
+        (32, false);
+        (35, false);
+        (0x6c, false);
+      ]
+
+  (* The shell selects an operation's size cap from the leading kind tag of its
+     serialised protocol data. XMSS (pre)attestation aggregates (tags 33 and 34)
+     and double-consensus evidence (tag 2, which may embed such aggregates) get
+     the larger cap; everything else, and empty input, gets the default. *)
+  let test_max_operation_data_length_of_bytes () =
+    let open Lwt_result_syntax in
+    let xmss =
+      Alpha_context.Constants.max_xmss_aggregate_operation_data_length
+    in
+    let dflt = Alpha_context.Constants.max_operation_data_length in
+    let byte n = Bytes.make 1 (Char.chr n) in
+    let check proto expected =
+      let got = Main.max_operation_data_length_of_bytes proto in
+      if Int.equal got expected then return_unit
+      else
+        failwith
+          "max_operation_data_length_of_bytes returned %d, expected %d"
+          got
+          expected
+    in
+    let* () = check Bytes.empty dflt in
+    let* () = check (byte 33) xmss in
+    let* () = check (byte 34) xmss in
+    let* () = check (byte 2 (* double_consensus_operation_evidence *)) xmss in
+    let* () = check (byte 0x6c (* transaction *)) dflt in
+    let* () = check (byte 32) dflt in
+    (* Only the leading tag matters; trailing bytes are not inspected. *)
+    check (Bytes.cat (byte 33) (Bytes.make 100 '\000')) xmss
 end
 
 let tests =
@@ -185,6 +239,14 @@ let tests =
       "protocol_data_encoding: multiple non manager"
       `Quick
       Test_operation_repr.test_multiple_non_manager;
+    tztest
+      "is_xmss_aggregate_tag"
+      `Quick
+      Test_operation_repr.test_is_xmss_aggregate_tag;
+    tztest
+      "max_operation_data_length_of_bytes"
+      `Quick
+      Test_operation_repr.test_max_operation_data_length_of_bytes;
   ]
 
 let () =

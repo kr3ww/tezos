@@ -69,6 +69,15 @@ let max_block_length = Alpha_context.Block_header.max_header_length
 let max_operation_data_length =
   Alpha_context.Constants.max_operation_data_length
 
+(* The shell calls this on the serialised protocol data of an operation
+   ([Operation.t.proto]) to obtain its per-operation size cap, before paying the
+   cost of fully decoding it. XMSS (pre)attestation aggregates, and the
+   double-consensus evidence that may embed them, carry a large aggregated proof
+   and get a higher cap; every other operation keeps [max_operation_data_length].
+   See [Alpha_context.Operation.max_operation_data_length_of_bytes]. *)
+let max_operation_data_length_of_bytes =
+  Alpha_context.Operation.max_operation_data_length_of_bytes
+
 let validation_passes =
   let open Alpha_context.Constants in
   Updater.

@@ -48,6 +48,19 @@ let max_proposals_per_delegate = 20
 
 let max_operation_data_length = 32 * 1024 (* 32kB *)
 
+(* XMSS (pre)attestation aggregates carry a STARK-based aggregated proof of up
+   to ~300kB (plus the committee and operation overhead), far exceeding the
+   32kB cap that applies to every other operation. They are produced only by
+   bakers, only ever appear in blocks (they are refused from the mempool, see
+   [Aggregate_in_mempool]), and the total size of a block's operations remains
+   bounded per validation pass by [Main.validation_passes]. The shell consults
+   [Main.max_operation_data_length_of_bytes] to apply this higher cap to these
+   two operation kinds, and to the double-consensus evidence that may embed them
+   (see [Operation_repr.max_operation_data_length_of_bytes]). 512kB leaves a
+   comfortable margin for a single aggregate; a denunciation embeds two, but the
+   proofs seen in practice are well under half the cap. *)
+let max_xmss_aggregate_operation_data_length = 512 * 1024 (* 512kB *)
+
 let max_micheline_node_count = 50_000
 
 let max_micheline_bytes_limit = 50_000

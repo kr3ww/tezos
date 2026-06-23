@@ -27,6 +27,8 @@ let max_block_length = 100
 
 let max_operation_data_length = 100
 
+let max_operation_data_length_of_bytes _ = max_operation_data_length
+
 let validation_passes = Updater.[{max_size = 1000; max_op = None}]
 
 let acceptable_pass _op = Some 0
