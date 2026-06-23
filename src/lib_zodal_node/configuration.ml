@@ -5,6 +5,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type publish_slots_regularly = {
+  frequency : int;
+  slot_index : int;
+  secret_key : Signature.Secret_key.t;
+}
+
 type t = {
   data_dir : string;
   rpc_addr : string;
@@ -13,7 +19,7 @@ type t = {
   public_addr : P2p_point.Id.t;
   peers : string list;
   expected_pow : float;
-  publish_slot : (int * string) option;
+  publish_slots_regularly : publish_slots_regularly option;
 }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-dal-node"
@@ -30,8 +36,20 @@ let default =
     public_addr = default_listen_addr;
     peers = [];
     expected_pow = 0.;
-    publish_slot = None;
+    publish_slots_regularly = None;
   }
+
+let publish_slots_regularly_encoding =
+  let open Data_encoding in
+  conv
+    (fun {frequency; slot_index; secret_key} ->
+      (frequency, slot_index, secret_key))
+    (fun (frequency, slot_index, secret_key) ->
+      {frequency; slot_index; secret_key})
+    (obj3
+       (req "frequency" uint16)
+       (req "slot_index" uint16)
+       (req "secret_key" Signature.Secret_key.encoding))
 
 let encoding =
   let open Data_encoding in
@@ -44,7 +62,7 @@ let encoding =
            public_addr;
            peers;
            expected_pow;
-           publish_slot;
+           publish_slots_regularly;
          }
        ->
       ( data_dir,
@@ -54,7 +72,7 @@ let encoding =
         public_addr,
         peers,
         expected_pow,
-        publish_slot ))
+        publish_slots_regularly ))
     (fun ( data_dir,
            rpc_addr,
            endpoint,
@@ -62,7 +80,7 @@ let encoding =
            public_addr,
            peers,
            expected_pow,
-           publish_slot )
+           publish_slots_regularly )
        ->
       {
         data_dir;
@@ -72,7 +90,7 @@ let encoding =
         public_addr;
         peers;
         expected_pow;
-        publish_slot;
+        publish_slots_regularly;
       })
     (obj8
        (req "data_dir" string)
@@ -82,9 +100,7 @@ let encoding =
        (dft "public_addr" P2p_point.Id.encoding default.public_addr)
        (dft "peers" (list string) default.peers)
        (dft "expected_pow" float default.expected_pow)
-       (opt
-          "publish_slot"
-          (obj2 (req "slot_index" int31) (req "content" string))))
+       (opt "publish_slots_regularly" publish_slots_regularly_encoding))
 
 let config_file ~data_dir = Filename.concat data_dir "config.json"
 
