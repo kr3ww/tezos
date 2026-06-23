@@ -12,6 +12,15 @@
     store, profiles and richer settings of the KZG node's
     {!Tezos_dal_node_lib.Configuration_file} are added in later steps. *)
 
+type publish_slots_regularly = {
+  frequency : int;
+      (** Publish a dummy slot once every [frequency] finalized L1 levels. *)
+  slot_index : int;  (** The slot index the dummy slots are published on. *)
+  secret_key : Signature.Secret_key.t;
+      (** The key that signs (and pays for) the [Publish_commitment]
+          operations. *)
+}
+
 type t = {
   data_dir : string;  (** The path to the ZODA DAL node data directory. *)
   rpc_addr : string;
@@ -25,12 +34,12 @@ type t = {
   peers : string list;  (** P2P peers ([host:port]) to connect to at startup. *)
   expected_pow : float;
       (** The expected proof-of-work difficulty for the peer identity. *)
-  publish_slot : (int * string) option;
-      (** When set to [(slot_index, content)], the node ZODA-encodes [content]
-          for [slot_index] at startup and caches it, ready to disseminate once
-          the matching [Publish_commitment] is seen on L1. A config-driven
-          publish path for the shownet; the on-demand [POST /slots] RPC is
-          future work. *)
+  publish_slots_regularly : publish_slots_regularly option;
+      (** When set, the node ZODA-encodes a dummy slot and injects its
+          [Publish_commitment] operation on L1 once every [frequency] finalized
+          levels, caching the slot so its proof vectors are disseminated when
+          the publication is later seen on L1. Mirrors the KZG node's
+          [--publish-slots-regularly]. *)
 }
 
 (** [default_data_dir] is the default data directory ([~/.octez-dal-node]). *)

@@ -51,15 +51,26 @@ let joined_topic =
     ~level:Notice
     ("topic", Data_encoding.string)
 
-let slot_encoded =
-  declare_2
+let published_commitment =
+  declare_3
     ~section
-    ~name:"zodal_slot_encoded"
+    ~name:"zodal_published_commitment"
     ~msg:
-      "encoded slot {slot_index}; publication-commitment bundle (hex): {bundle}"
+      "published slot {slot_index} at level {level}; injected operation \
+       {op_hash}"
     ~level:Notice
     ("slot_index", Data_encoding.int31)
-    ("bundle", Data_encoding.string)
+    ("level", Data_encoding.int32)
+    ("op_hash", Operation_hash.encoding)
+
+let publication_failed =
+  declare_2
+    ~section
+    ~name:"zodal_publication_failed"
+    ~msg:"failed to publish a slot at level {level}: {error}"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
 
 let published_headers_unavailable =
   declare_1

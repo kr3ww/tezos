@@ -101,29 +101,56 @@ let expected_pow_arg =
         ~docv:"FLOAT"
         ~doc:"The expected proof-of-work for the peer identity.")
 
-let publish_slot_arg =
+(* Parses the [--publish-slots-regularly] value, [frequency-slot_index-secret_key],
+   mirroring the KZG node. The secret key is base58check-encoded, whose alphabet
+   excludes ['-'], so splitting on ['-'] is unambiguous. *)
+let publish_slots_regularly_conv =
+  let open Cmdliner in
+  let invalid =
+    `Msg
+      "expected [frequency-slot_index-secret_key], e.g. [4-0-edsk...] (two \
+       ints and a base58check secret key)"
+  in
+  let parse str =
+    match String.split_on_char '-' str with
+    | [frequency; slot_index; secret_key] -> (
+        match
+          ( int_of_string_opt frequency,
+            int_of_string_opt slot_index,
+            Signature.Secret_key.of_b58check_opt secret_key )
+        with
+        | Some frequency, Some slot_index, Some secret_key ->
+            Ok Configuration.{frequency; slot_index; secret_key}
+        | _ -> Error invalid)
+    | _ -> Error invalid
+  in
+  let print fmt {Configuration.frequency; slot_index; secret_key} =
+    Format.fprintf
+      fmt
+      "%d-%d-%a"
+      frequency
+      slot_index
+      Signature.Secret_key.pp
+      secret_key
+  in
+  Arg.conv (parse, print)
+
+let publish_slots_regularly_arg =
   let open Cmdliner in
   Arg.(
     value
-    & opt (some string) None
+    & opt (some publish_slots_regularly_conv) None
     & info
-        ["publish-slot"]
-        ~docv:"CONTENT"
+        ["publish-slots-regularly"]
+        ~docv:"INT-INT-STR"
         ~doc:
-          "Slot content to ZODA-encode and publish at startup (config-driven \
-           producer).")
-
-let publish_slot_index_arg =
-  let open Cmdliner in
-  Arg.(
-    value & opt int 0
-    & info
-        ["publish-slot-index"]
-        ~docv:"N"
-        ~doc:"The slot index for [--publish-slot] (default 0).")
+          "Run as a producer: every [frequency] finalized L1 levels, \
+           ZODA-encode a dummy slot on [slot_index] and inject its \
+           publish-commitment operation, signed with [secret_key]. The value \
+           is [frequency-slot_index-secret_key].")
 
 let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
-    expected_pow publish_slot_content publish_slot_index : Configuration.t =
+    expected_pow publish_slots_regularly : Configuration.t =
   let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
   {
     data_dir;
@@ -133,10 +160,7 @@ let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
     public_addr = parse_addr public_addr;
     peers;
     expected_pow;
-    publish_slot =
-      Option.map
-        (fun content -> (publish_slot_index, content))
-        publish_slot_content;
+    publish_slots_regularly;
   }
 
 let config_term =
@@ -144,7 +168,7 @@ let config_term =
   Term.(
     const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
     $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg
-    $ publish_slot_arg $ publish_slot_index_arg)
+    $ publish_slots_regularly_arg)
 
 let run_cmd =
   let open Cmdliner in

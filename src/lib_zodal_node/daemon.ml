@@ -80,11 +80,47 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
   done ;
   nb_rows + nb_cols
 
+(* Publish a dummy slot: ZODA-encode deterministic content, inject its
+   [Publish_commitment] operation on L1, and — on success — cache the encoding
+   so its proof vectors and lines are disseminated once the publication is seen
+   on L1 (the L1-triggered dissemination in {!track_layer1}). Never fails the
+   head loop: encode/inject errors are logged and swallowed. Mirrors the KZG
+   node's [publish_slots_regularly]. *)
+let publish_dummy_slot cctxt cache ~peer_id ~level
+    {Configuration.frequency = _; slot_index; secret_key} =
+  let open Lwt_syntax in
+  let content = Format.asprintf "%ld:%d:%s" level slot_index peer_id in
+  match
+    Slot_production.encode ~parameters:dal_parameters ~padding:'\000' content
+  with
+  | Error (`Fail msg) ->
+      Event.emit
+        Event.publication_failed
+        (level, [error_of_fmt "cannot encode the slot to publish: %s" msg])
+  | Ok (encoding, publication_commitment, proof_vectors) -> (
+      let* res =
+        Publisher.inject_publish_commitment
+          cctxt
+          ~secret_key
+          ~slot_index
+          ~publication_commitment
+      in
+      match res with
+      | Ok op_hash ->
+          Slot_cache.add
+            cache
+            {publication_commitment; proof_vectors; encoding; slot_index} ;
+          Event.emit Event.published_commitment (slot_index, level, op_hash)
+      | Error trace -> Event.emit Event.publication_failed (level, trace))
+
 (* Follow the L1 chain. On each new head, inspect the finalized block (head-2)
    for published ZODA slot headers; for each one this node produced locally
    (matched in the cache), broadcast its proof vectors (step 6c-ii) and all of
-   its rows and columns (step 7b) — the L1-triggered dissemination. *)
-let track_layer1 cctxt gs_worker cryptobox cache l1 =
+   its rows and columns (step 7b) — the L1-triggered dissemination. When
+   [publish_slots_regularly] is configured, also publish a fresh dummy slot once
+   every [frequency] finalized levels. *)
+let track_layer1 cctxt gs_worker cryptobox cache l1 ~(config : Configuration.t)
+    ~peer_id =
   let open Lwt_result_syntax in
   Layer_1.iter_heads
     ~name:"zodal_node"
@@ -109,31 +145,49 @@ let track_layer1 cctxt gs_worker cryptobox cache l1 =
               in
               Lwt.return []
         in
-        List.iter_es
-          (fun (h : L1_tracker.published_header) ->
-            match Slot_cache.find cache h.commitment with
-            | None -> return_unit
-            | Some entry ->
-                broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
-                let nb_lines =
-                  broadcast_lines
-                    gs_worker
-                    cryptobox
-                    entry
-                    ~level:finalized_level
-                in
-                let*! () =
-                  Event.emit
-                    Event.broadcast_proof_vecs
-                    (entry.slot_index, finalized_level)
-                in
-                let*! () =
-                  Event.emit
-                    Event.broadcast_lines
-                    (entry.slot_index, nb_lines, finalized_level)
-                in
-                return_unit)
-          headers)
+        let* () =
+          List.iter_es
+            (fun (h : L1_tracker.published_header) ->
+              match Slot_cache.find cache h.commitment with
+              | None -> return_unit
+              | Some entry ->
+                  broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
+                  let nb_lines =
+                    broadcast_lines
+                      gs_worker
+                      cryptobox
+                      entry
+                      ~level:finalized_level
+                  in
+                  let*! () =
+                    Event.emit
+                      Event.broadcast_proof_vecs
+                      (entry.slot_index, finalized_level)
+                  in
+                  let*! () =
+                    Event.emit
+                      Event.broadcast_lines
+                      (entry.slot_index, nb_lines, finalized_level)
+                  in
+                  return_unit)
+            headers
+        in
+        (* Config-driven producer: publish a fresh dummy slot every [frequency]
+           finalized levels. *)
+        match config.publish_slots_regularly with
+        | Some ({frequency; _} as params)
+          when frequency > 0
+               && Int32.rem finalized_level (Int32.of_int frequency) = 0l ->
+            let*! () =
+              publish_dummy_slot
+                cctxt
+                cache
+                ~peer_id
+                ~level:finalized_level
+                params
+            in
+            return_unit
+        | Some _ | None -> return_unit)
 
 (* Create and start the gossipsub worker over the ZODA data model. The
    message-validation hook is set permissively here: at step 6b lines are not
@@ -161,37 +215,6 @@ let make_gs_worker (config : Configuration.t) ~self =
   Gossipsub.Worker.Validate_message_hook.set (fun ?message:_ ~message_id:_ () ->
       `Valid) ;
   gs_worker
-
-(* If configured, ZODA-encode the slot to publish, cache it (keyed by its
-   commitment), and emit its publication-commitment bundle so an external client
-   can inject the [Publish_commitment] operation. Dissemination of the cached
-   proof vectors happens once the node sees the slot published on L1 (step
-   6c-ii). *)
-let maybe_publish_slot cache (config : Configuration.t) =
-  let open Lwt_result_syntax in
-  match config.publish_slot with
-  | None -> return_unit
-  | Some (slot_index, content) -> (
-      match
-        Slot_production.encode
-          ~parameters:dal_parameters
-          ~padding:'\000'
-          content
-      with
-      | Error (`Fail msg) ->
-          failwith "cannot encode the slot to publish: %s" msg
-      | Ok (encoding, publication_commitment, proof_vectors) ->
-          Slot_cache.add
-            cache
-            {publication_commitment; proof_vectors; encoding; slot_index} ;
-          let bundle =
-            Data_encoding.Binary.to_bytes_exn
-              Cryptobox.publication_commitment_encoding
-              publication_commitment
-            |> Hex.of_bytes |> Hex.show
-          in
-          let*! () = Event.emit Event.slot_encoded (slot_index, bundle) in
-          return_unit)
 
 (* Persist a message received and validated over gossip (step 7c). Lines are
    stored under their published slot id; proof vectors are not persisted yet.
@@ -295,7 +318,7 @@ let run (config : Configuration.t) =
      {!subscribe_to_slot}. *)
   subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
   let cache = Slot_cache.create () in
-  let* () = maybe_publish_slot cache config in
+  let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
      posted on demand is disseminated like a config-driven one. *)
   let* rpc_server = Rpc_server.start config ~parameters:dal_parameters cache in
@@ -318,4 +341,8 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
-  Lwt.pick [gossip_promise; track_layer1 cctxt gs_worker cryptobox cache l1]
+  Lwt.pick
+    [
+      gossip_promise;
+      track_layer1 cctxt gs_worker cryptobox cache l1 ~config ~peer_id;
+    ]
