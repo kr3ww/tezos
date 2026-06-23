@@ -246,3 +246,64 @@ let () =
    well-formedness" test go red (small bakers fall to zero topics, sizes
    shrink). Exercised manually / in CI, not asserted here, since it requires
    mutating the implementation. *)
+
+(* ----- Step 9-b: the per-slot topic permutation pi = H(commitment) ----- *)
+
+let perm_nb_topics = 64
+
+let commitment_size =
+  Stdlib.Bytes.length
+    (Data_encoding.Binary.to_bytes_exn
+       Alpha_context.Dal.Slot.Commitment.encoding
+       Alpha_context.Dal.Slot.Commitment.zero)
+
+(* A distinct dummy commitment per [seed] (raw bytes of the right size; no valid
+   pre-image needed — pi only hashes the bytes). *)
+let mint_commitment seed =
+  Data_encoding.Binary.of_bytes_exn
+    Alpha_context.Dal.Slot.Commitment.encoding
+    (Stdlib.Bytes.make commitment_size (Char.chr (seed land 0xff)))
+
+let perm_image commitment =
+  let perm =
+    Dal_services.topic_permutation commitment ~nb_topics:perm_nb_topics
+  in
+  Stdlib.List.init perm_nb_topics perm
+
+(* pi is a bijection of [0, nb_topics): its image is exactly that set. *)
+let () =
+  register_test
+    ~title:"topic_permutation is a bijection"
+    ~additional_tags:["topic"; "permutation"]
+  @@ fun () ->
+  let image = perm_image (mint_commitment 1) in
+  let sorted = Stdlib.List.sort Compare.Int.compare image in
+  Check.((sorted = Stdlib.List.init perm_nb_topics (fun i -> i)) (list int))
+    ~error_msg:"image is not a permutation of [0, nb_topics): %L vs %R" ;
+  Lwt.return_unit
+
+(* Same commitment ⇒ same permutation. *)
+let () =
+  register_test
+    ~title:"topic_permutation is deterministic"
+    ~additional_tags:["topic"; "permutation"; "determinism"]
+  @@ fun () ->
+  let c = mint_commitment 7 in
+  Check.((perm_image c = perm_image c) (list int))
+    ~error_msg:"non-deterministic permutation: %L vs %R" ;
+  Lwt.return_unit
+
+(* Different commitments ⇒ different permutation (the per-publication
+   unpredictability: each slot redraws which physical line each topic carries). *)
+let () =
+  register_test
+    ~title:"topic_permutation differs per commitment"
+    ~additional_tags:["topic"; "permutation"; "unpredictability"]
+  @@ fun () ->
+  if
+    Stdlib.List.equal
+      Int.equal
+      (perm_image (mint_commitment 1))
+      (perm_image (mint_commitment 2))
+  then Test.fail "two distinct commitments produced the same permutation" ;
+  Lwt.return_unit
