@@ -159,6 +159,17 @@ let default_dal =
       incentives_enable = true;
       dynamic_lag_enable = true;
       number_of_slots = 160;
+      (* Per-cycle line-topic assignment (ZODA DAL). [lines_per_topic] is the
+         bucket size B (physical lines per topic); the number of topics per
+         dimension is derived as [number_of_rows / lines_per_topic]. B = 1 (no
+         bucketing) for every near-term slot size (design §4). [dal_topic_coverage]
+         is the coverage factor k: with the independent top-ceil ranking per-index
+         coverage is ~Poisson(k), so the uncovered fraction is ~e^-k and k must
+         exceed ~ln(number_of_topics); k=8 leaves no uncovered topic at the
+         default geometry (number_of_topics ~ 1024), validated on Mainnet stake
+         cycles 1269-1273 — see dal-pq-notes/step-9a-topic-assignment.md. *)
+      lines_per_topic = 1;
+      dal_topic_coverage = 8;
       attestation_lag = 5;
       attestation_lags = [1; 2; 3; 4; 5];
       (* The list of attestation lags at which an attester can attest a DAL

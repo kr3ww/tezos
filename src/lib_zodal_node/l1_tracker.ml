@@ -113,15 +113,23 @@ let publish_commitments_of_operation op =
         (fun content ->
           match json_field "kind" content with
           | Some (`String "dal_publish_commitment") -> (
-              match
-                ( json_field "slot_index" content,
-                  json_field "publication_commitment" content )
-              with
-              | Some (`Float slot_index), Some pc_json ->
-                  Option.map
-                    (fun pc -> (int_of_float slot_index, pc))
-                    (publication_commitment_of_json pc_json)
-              | _ -> None)
+              (* [slot_index] and [publication_commitment] are nested under the
+                 operation's [slot_header] field (see [operation_repr]'s
+                 [dal_publish_commitment_case] / [Dal_operations_repr
+                 .Publish_commitment.encoding]), not at the content's top
+                 level. *)
+              match json_field "slot_header" content with
+              | Some slot_header -> (
+                  match
+                    ( json_field "slot_index" slot_header,
+                      json_field "publication_commitment" slot_header )
+                  with
+                  | Some (`Float slot_index), Some pc_json ->
+                      Option.map
+                        (fun pc -> (int_of_float slot_index, pc))
+                        (publication_commitment_of_json pc_json)
+                  | _ -> None)
+              | None -> None)
           | _ -> None)
         contents
   | _ -> []

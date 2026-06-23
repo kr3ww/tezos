@@ -866,6 +866,8 @@ module Constants : sig
       incentives_enable : bool;
       dynamic_lag_enable : bool;
       number_of_slots : int;
+      lines_per_topic : int;
+      dal_topic_coverage : int;
       attestation_lag : int;
       attestation_lags : int list;
       attestation_threshold : int;
@@ -1100,6 +1102,10 @@ module Constants : sig
   val dal_number_of_slots : context -> int
 
   val dal_number_of_shards : context -> int
+
+  val dal_lines_per_topic : context -> int
+
+  val dal_topic_coverage : context -> int
 
   val dal_attestation_lag : context -> int
 
@@ -3360,6 +3366,33 @@ module Dal : sig
   module Past_parameters : sig
     val parameters :
       context -> Raw_level.t -> Constants.Parametric.dal tzresult Lwt.t
+  end
+
+  (** ZODA DAL committee assignment (step 9). See
+      {!Dal_committee_repr} and {!Dal_committee_storage}. *)
+  module Committee : sig
+    val assign_topics :
+      number_of_topics:int ->
+      k:int ->
+      total_stake_weight:int64 ->
+      (Signature.Public_key_hash.t * int64) list ->
+      (Signature.Public_key_hash.t * int list) list
+
+    val topic_permutation :
+      Slot.Commitment.t -> number_of_topics:int -> int -> int
+
+    val number_of_topics : context -> (context * int) tzresult
+
+    val topic_assignment :
+      context ->
+      level:Level.t ->
+      (context * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
+
+    val line_assignment :
+      context ->
+      level:Level.t ->
+      slot_index:int ->
+      (context * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
   end
 end
 

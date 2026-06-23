@@ -61,6 +61,7 @@
         "Dal_attestations_repr",
         "Dal_slot_repr",
         "Zodal_slot_repr",
+        "Dal_committee_repr",
 
         "Michelson_v1_gas_costs_generated",
         "Michelson_v1_gas_costs",
@@ -226,6 +227,7 @@
         "Dal_storage",
         "Dal_attestations_storage",
         "Dal_slot_storage",
+        "Dal_committee_storage",
 
         "Sc_rollup_refutation_storage",
         "Zk_rollup_errors",

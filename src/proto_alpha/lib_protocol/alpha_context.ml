@@ -186,6 +186,11 @@ module Dal = struct
   module Slots_storage = Dal_slot_storage
   module Delegate = Dal_already_denounced_storage
   module Past_parameters = Dal_storage
+
+  module Committee = struct
+    include Dal_committee_repr
+    include Dal_committee_storage
+  end
 end
 
 module Dal_errors = Dal_errors_repr

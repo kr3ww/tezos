@@ -19,6 +19,7 @@
   octez-crawler
   octez-libs.rpc-http
   octez-libs.rpc-http-client-unix
+  octez-libs.rpc-http-server
   octez-shell-libs.shell-services
   hex)
  (flags

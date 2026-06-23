@@ -50,6 +50,15 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
+  lines_per_topic : int;
+      (* Bucket size B: the number of physical lines a single line-topic
+         carries. The number of topics per dimension is then derived as
+         [number_of_topics = number_of_rows / lines_per_topic] (design §4
+         "Topic count & bucketing"). Default 1 (one line per topic; no
+         bucketing) for every near-term slot size. *)
+  dal_topic_coverage : int;
+      (* Coverage / redundancy factor k driving the per-cycle topic
+         assignment size [ceil (k * stake_fraction * number_of_topics)]. *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
@@ -86,6 +95,8 @@ let dal_encoding =
            incentives_enable;
            dynamic_lag_enable;
            number_of_slots;
+           lines_per_topic;
+           dal_topic_coverage;
            attestation_lag;
            attestation_lags;
            attestation_threshold;
@@ -105,7 +116,7 @@ let dal_encoding =
           minimal_participation_ratio,
           rewards_ratio,
           traps_fraction ),
-        cryptobox_parameters ))
+        ((lines_per_topic, dal_topic_coverage), cryptobox_parameters) ))
     (fun ( ( feature_enable,
              incentives_enable,
              dynamic_lag_enable,
@@ -116,13 +127,15 @@ let dal_encoding =
              minimal_participation_ratio,
              rewards_ratio,
              traps_fraction ),
-           cryptobox_parameters )
+           ((lines_per_topic, dal_topic_coverage), cryptobox_parameters) )
        ->
       {
         feature_enable;
         incentives_enable;
         dynamic_lag_enable;
         number_of_slots;
+        lines_per_topic;
+        dal_topic_coverage;
         attestation_lag;
         attestation_lags;
         attestation_threshold;
@@ -145,7 +158,9 @@ let dal_encoding =
              minimal_participation_ratio_encoding)
           (req "rewards_ratio" rewards_ratio_encoding)
           (req "traps_fraction" traps_fraction_encoding))
-       Dal.parameters_encoding)
+       (merge_objs
+          (obj2 (req "lines_per_topic" uint16) (req "dal_topic_coverage" uint8))
+          Dal.parameters_encoding))
 
 let past_dal_parameters_encoding =
   let open Data_encoding in

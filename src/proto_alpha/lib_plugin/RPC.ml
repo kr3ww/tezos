@@ -3479,6 +3479,44 @@ module Dal = struct
         ~output:(Data_encoding.list shards_assignment_encoding)
         RPC_path.(path / "shards")
 
+    type topic_assignment = {
+      delegate : Signature.Public_key_hash.t;
+      topics : int list;
+    }
+
+    let topic_assignment_encoding =
+      let open Data_encoding in
+      conv
+        (fun {delegate; topics} -> (delegate, topics))
+        (fun (delegate, topics) -> {delegate; topics})
+        (obj2
+           (req "delegate" Signature.Public_key_hash.encoding)
+           (req "topics" (list uint16)))
+
+    let topic_assignment =
+      RPC_service.get_service
+        ~description:
+          "Get the per-cycle ZODA line-topic assignment for a given level (the \
+           default is the current level) and given delegates (the default is \
+           all delegates). Each delegate is assigned the virtual line-topic \
+           indices it holds for the level's cycle."
+        ~query:shards_query
+        ~output:(Data_encoding.list topic_assignment_encoding)
+        RPC_path.(path / "topic_assignment")
+
+    let line_assignment =
+      RPC_service.get_service
+        ~description:
+          "Get the per-slot ZODA physical line assignment for the slot \
+           published at the given level (default current) and slot index, for \
+           the given delegates (default all). The returned [topics] are the \
+           physical line indices a delegate holds for that slot: its per-cycle \
+           topic set mapped through the per-slot permutation derived from the \
+           slot's commitment. Empty if no slot is published there."
+        ~query:shards_query
+        ~output:(Data_encoding.list topic_assignment_encoding)
+        RPC_path.(path / "line_assignment" /: RPC_arg.uint)
+
     let past_parameters =
       RPC_service.get_service
         ~description:"Get the DAL parameters to use for a given level"
@@ -3583,6 +3621,65 @@ module Dal = struct
       []
     |> return
 
+  let dal_topic_assignment ctxt block ?level ?(delegates = []) () =
+    RPC_context.make_call0 S.topic_assignment ctxt block {level; delegates} ()
+
+  let register_topic_assignment () =
+    Registration.register0 ~chunked:true S.topic_assignment @@ fun ctxt q () ->
+    let open Lwt_result_syntax in
+    let*? level_opt =
+      Option.map_e (Level.from_raw_with_offset ctxt ~offset:0l) q.level
+    in
+    let level = Option.value level_opt ~default:(Level.current ctxt) in
+    let* _ctxt, assignment = Dal.Committee.topic_assignment ctxt ~level in
+    let query_delegates = Signature.Public_key_hash.Set.of_list q.delegates in
+    let all_delegates =
+      Signature.Public_key_hash.Set.is_empty query_delegates
+    in
+    List.filter_map
+      (fun (delegate, topics) ->
+        if
+          all_delegates
+          || Signature.Public_key_hash.Set.mem delegate query_delegates
+        then Some ({delegate; topics} : S.topic_assignment)
+        else None)
+      assignment
+    |> return
+
+  let dal_line_assignment ctxt block ?level ?(delegates = []) slot_index =
+    RPC_context.make_call1
+      S.line_assignment
+      ctxt
+      block
+      slot_index
+      {level; delegates}
+      ()
+
+  let register_line_assignment () =
+    Registration.register1 ~chunked:true S.line_assignment
+    @@ fun ctxt slot_index q () ->
+    let open Lwt_result_syntax in
+    let*? level_opt =
+      Option.map_e (Level.from_raw_with_offset ctxt ~offset:0l) q.level
+    in
+    let level = Option.value level_opt ~default:(Level.current ctxt) in
+    let* _ctxt, assignment =
+      Dal.Committee.line_assignment ctxt ~level ~slot_index
+    in
+    let query_delegates = Signature.Public_key_hash.Set.of_list q.delegates in
+    let all_delegates =
+      Signature.Public_key_hash.Set.is_empty query_delegates
+    in
+    List.filter_map
+      (fun (delegate, topics) ->
+        if
+          all_delegates
+          || Signature.Public_key_hash.Set.mem delegate query_delegates
+        then Some ({delegate; topics} : S.topic_assignment)
+        else None)
+      assignment
+    |> return
+
   let register_past_parameters () =
     Registration.register1 ~chunked:false S.past_parameters
     @@ fun ctxt level () () -> Dal.Past_parameters.parameters ctxt level
@@ -3662,6 +3759,8 @@ module Dal = struct
   let register () =
     register_dal_commitments_history () ;
     register_shards () ;
+    register_topic_assignment () ;
+    register_line_assignment () ;
     register_past_parameters () ;
     register_published_slot_headers () ;
     register_skip_list_cells_of_level () ;

@@ -5998,6 +5998,7 @@ let octez_zodal_node_lib =
         octez_crawler |> open_;
         octez_rpc_http;
         octez_rpc_http_client_unix;
+        octez_rpc_http_server;
         octez_shell_services |> open_;
         hex;
       ]
@@ -7981,13 +7982,23 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
       opt_map (both plugin test_helpers) @@ fun (plugin, test_helpers) ->
       only_if active @@ fun () ->
       tezt
-        [
-          "helpers";
-          "test_conflict_handler";
-          "test_consensus_filter";
-          "test_fee_needed_to_overtake";
-          "test_fee_needed_to_replace_by_fee";
-        ]
+        ([
+           "helpers";
+           "test_conflict_handler";
+           "test_consensus_filter";
+           "test_fee_needed_to_overtake";
+           "test_fee_needed_to_replace_by_fee";
+         ]
+        (* ZODA per-cycle line-topic assignment (step 9-a); alpha-only, like the
+           ZODA protocol. *)
+        @
+        if String.equal name_underscore "alpha" then
+          [
+            "test_topic_assignment";
+            "test_topic_assignment_mainnet";
+            "topic_assignment_mainnet_data";
+          ]
+        else [])
         ~path:(path // "lib_plugin/test")
         ~with_macos_security_framework:true
         ~opam:(sf "octez-protocol-%s-libs" name_dash)
@@ -8006,6 +8017,10 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             main |> open_ |> open_ ~m:"Protocol";
             parameters |> if_some |> open_;
             test_helpers |> open_;
+            (* ZODA crypto, used by test_topic_assignment_mainnet to derive
+               number_of_topics from the committed cryptobox geometry;
+               alpha-only, like the ZODA protocol. *)
+            octez_crypto_zodal |> if_ (String.equal name_underscore "alpha");
           ]
     in
     let _client_tests =

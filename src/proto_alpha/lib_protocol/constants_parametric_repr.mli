@@ -75,6 +75,13 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
+  lines_per_topic : int;
+      (* bucket size B: physical lines carried by one line-topic. The number of
+         topics per dimension is derived as
+         [number_of_topics = number_of_rows / lines_per_topic]. Default 1. *)
+  dal_topic_coverage : int;
+      (* coverage / redundancy factor k driving the assignment size
+         [ceil (k * stake_fraction * number_of_topics)] *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
@@ -273,7 +280,7 @@ type t = {
 
    Entries are removed by Swrr_sampler.clear_outdated_sampling_data
    after the preserved_cycles window.
-  
+
   *)
   dal : dal;
   sc_rollup : sc_rollup;
@@ -295,7 +302,7 @@ type t = {
      - Smooth protocol upgrade path from alias sampler to deterministic selection
 
      Toggling behavior:
-     - Disabled → Enabled: SWRR is used to compute future cycles instead of alias; 
+     - Disabled → Enabled: SWRR is used to compute future cycles instead of alias;
      already computed cycles with alias are used until then. *)
   swrr_new_baker_lottery_enable : bool;
   (* Tz5 ML-DSA-44 account feature flag *)

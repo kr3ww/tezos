@@ -18,7 +18,7 @@ module Parameters = struct
     rpc_addr : string;
     net_addr : string;
     peers : string list;
-    publish_slot : string option;
+    publish_slots_regularly : string option;
     l1_node_endpoint : Endpoint.t;
     mutable pending_ready : unit option Lwt.u list;
     runner : Runner.t option;
@@ -89,11 +89,54 @@ let wait_for_message node =
 (** [point node] is the [host:port] P2P address other nodes can peer with. *)
 let point node = node.persistent_state.net_addr
 
-(** [wait_for_slot_encoded node] resolves once the node encodes its configured
-    slot, returning the hexadecimal of the publication-commitment bundle. *)
-let wait_for_slot_encoded node =
-  wait_for node "zodal_slot_encoded.v0" (fun json ->
-      Some JSON.(json |-> "bundle" |> as_string))
+(** [wait_for_published_commitment node] resolves once the node injects a
+    [Publish_commitment] operation on L1, returning [(slot_index, op_hash)]. *)
+let wait_for_published_commitment node =
+  wait_for node "zodal_published_commitment.v0" (fun json ->
+      Some
+        JSON.(json |-> "slot_index" |> as_int, json |-> "op_hash" |> as_string))
+
+(** [wait_for_publication_failed node] resolves if the node fails to publish a
+    slot, returning the level at which it failed. *)
+let wait_for_publication_failed node =
+  wait_for node "zodal_publication_failed.v0" (fun json ->
+      Some JSON.(json |-> "level" |> as_int))
+
+(** [as_rpc_endpoint node] is the HTTP endpoint of the node's RPC server. *)
+let as_rpc_endpoint node =
+  let addr = node.persistent_state.rpc_addr in
+  let host, port =
+    match String.rindex_opt addr ':' with
+    | Some i ->
+        ( String.sub addr 0 i,
+          int_of_string (String.sub addr (i + 1) (String.length addr - i - 1))
+        )
+    | None -> Test.fail "invalid ZODA DAL node RPC address %S" addr
+  in
+  Endpoint.make ~scheme:"http" ~host ~port ()
+
+(* Encode a possibly non-UTF-8 string as the JSON [Data_encoding.string] expects
+   (its "unistring" representation), mirroring [Dal_common]'s helper so binary
+   slot content round-trips. *)
+let unistring_to_json s =
+  let bytes =
+    String.to_seq s
+    |> Seq.map (fun c -> `Float (float_of_int (Char.code c)))
+    |> List.of_seq
+  in
+  `O [("invalid_utf8_string", `A bytes)]
+
+(** [post_slot node ?slot_index content] posts [content] to the node's
+    [POST /slots] RPC and returns the hexadecimal of its publication-commitment
+    bundle (ready for [octez-client publish dal commitment]). *)
+let post_slot node ?(slot_index = 0) content =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make
+       ~data:(Data (unistring_to_json content))
+       ~query_string:[("slot_index", string_of_int slot_index)]
+       POST
+       ["slots"]
+       JSON.as_string
 
 (** [wait_for_broadcast_lines node] resolves once the node broadcasts the rows
     and columns of a published slot, returning how many lines it broadcast. *)
@@ -119,8 +162,15 @@ let handle_event node {name; value = _; timestamp = _} =
   match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
 
 let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
-    ?rpc_addr ?net_addr ?(peers = []) ?publish_slot ~l1_node_endpoint () =
+    ?rpc_addr ?net_addr ?(peers = []) ?publish_slots_regularly ~l1_node_endpoint
+    () =
   let name = match name with None -> fresh_name () | Some name -> name in
+  let publish_slots_regularly =
+    Option.map
+      (fun (frequency, slot_index, secret_key) ->
+        Format.sprintf "%d-%d-%s" frequency slot_index secret_key)
+      publish_slots_regularly
+  in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
   in
@@ -146,7 +196,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
         rpc_addr;
         net_addr;
         peers;
-        publish_slot;
+        publish_slots_regularly;
         l1_node_endpoint;
         pending_ready = [];
         runner;
@@ -157,9 +207,10 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
 
 (** [create_from_l1_node l1_node] builds a ZODA DAL node configured to follow
     [l1_node]. [peers] lists [host:port] addresses to connect to at startup;
-    [publish_slot] is slot content the node encodes and publishes at startup. *)
+    [publish_slots_regularly], when set to [(frequency, slot_index, secret_key)],
+    makes the node publish a dummy slot every [frequency] finalized levels. *)
 let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
-    ?rpc_addr ?net_addr ?peers ?publish_slot l1_node =
+    ?rpc_addr ?net_addr ?peers ?publish_slots_regularly l1_node =
   let l1_node_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner l1_node = runner) l1_node
   in
@@ -173,7 +224,7 @@ let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?rpc_addr
     ?net_addr
     ?peers
-    ?publish_slot
+    ?publish_slots_regularly
     ~l1_node_endpoint
     ()
 
@@ -199,10 +250,10 @@ let run ?(wait_ready = true) ?env ?event_level node =
   let peers_args =
     List.concat_map (fun peer -> ["--peers"; peer]) node.persistent_state.peers
   in
-  let publish_slot_args =
-    match node.persistent_state.publish_slot with
+  let publish_slots_regularly_args =
+    match node.persistent_state.publish_slots_regularly with
     | None -> []
-    | Some content -> ["--publish-slot"; content]
+    | Some value -> ["--publish-slots-regularly"; value]
   in
   let* () =
     do_runlike_command
@@ -223,6 +274,6 @@ let run ?(wait_ready = true) ?env ?event_level node =
          "--expected-pow";
          "0";
        ]
-      @ peers_args @ publish_slot_args)
+      @ peers_args @ publish_slots_regularly_args)
   in
   if wait_ready then wait_for_ready node else unit

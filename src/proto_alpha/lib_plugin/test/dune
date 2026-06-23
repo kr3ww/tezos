@@ -18,7 +18,8 @@
   octez-protocol-alpha-libs.plugin
   tezos-protocol-alpha.protocol
   tezos-protocol-alpha.parameters
-  octez-protocol-alpha-libs.test-helpers)
+  octez-protocol-alpha-libs.test-helpers
+  octez-libs.crypto-zodal)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -39,7 +40,10 @@
   test_conflict_handler
   test_consensus_filter
   test_fee_needed_to_overtake
-  test_fee_needed_to_replace_by_fee))
+  test_fee_needed_to_replace_by_fee
+  test_topic_assignment
+  test_topic_assignment_mainnet
+  topic_assignment_mainnet_data))
 
 (executable
  (name main)

@@ -39,6 +39,10 @@ let save_parameters ctxt
       incentives_enable;
       dynamic_lag_enable;
       number_of_slots;
+      (* New ZODA DAL topic-assignment constants, absent from the previous
+         protocol; migrated to defaults. *)
+      lines_per_topic = 1;
+      dal_topic_coverage = 8;
       attestation_lag;
       attestation_lags;
       attestation_threshold;

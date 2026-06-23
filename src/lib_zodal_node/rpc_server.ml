@@ -1,0 +1,121 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+open Tezos_rpc_http
+open Tezos_rpc_http_server
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
+(* Single-character query argument, used for the [padding] byte. *)
+let char_arg =
+  Resto.Arg.make
+    ~name:"char"
+    ~destruct:(fun str ->
+      if String.length str = 1 then Ok (String.get str 0)
+      else Error "a single character is expected")
+    ~construct:(fun c -> String.make 1 c)
+    ()
+
+let slot_query =
+  let open Tezos_rpc.Query in
+  query (fun padding slot_index ->
+      object
+        method padding = padding
+
+        method slot_index = slot_index
+      end)
+  |+ field "padding" char_arg '\000' (fun obj -> obj#padding)
+  |+ field "slot_index" Tezos_rpc.Arg.int 0 (fun obj -> obj#slot_index)
+  |> seal
+
+(* [POST /slots] — ZODA-encode a posted slot, cache it for dissemination, and
+   return the hexadecimal of its on-chain publication-commitment bundle, ready
+   to hand to [octez-client publish dal commitment]. The on-demand counterpart
+   of the [--publish-slots-regularly] producer and of the offline
+   [compute-publication-commitment] tool; mirrors the KZG node's [POST /slots].
+   Unlike there, [slot_index] is not routing-only — it keys the cached entry, so
+   the node disseminates the slot's proof vectors on that index once it sees the
+   matching publication on L1. *)
+let post_slot_service =
+  Tezos_rpc.Service.post_service
+    ~description:
+      "ZODA-encode a slot, cache it, and return the hexadecimal of its \
+       on-chain publication-commitment bundle (row-root, column-root, \
+       proof-vector digest). Data shorter than the slot size is right-padded \
+       with the [padding] query byte (default \\000). The slot is cached under \
+       [slot_index] so its proof vectors are disseminated once the matching \
+       publication is seen on L1."
+    ~query:slot_query
+      (* [Variable.string] keeps the request body to a single length prefix; see
+         the KZG node's [post_slot]. *)
+    ~input:Data_encoding.Variable.string
+    ~output:Data_encoding.string
+    Tezos_rpc.Path.(open_root / "slots")
+
+let directory ~parameters cache =
+  Tezos_rpc.Directory.register0
+    Tezos_rpc.Directory.empty
+    post_slot_service
+    (fun query slot ->
+      let open Lwt_result_syntax in
+      match Slot_production.encode ~parameters ~padding:query#padding slot with
+      | Error (`Fail msg) -> failwith "cannot ZODA-encode the slot: %s" msg
+      | Ok (encoding, publication_commitment, proof_vectors) ->
+          Slot_cache.add
+            cache
+            {
+              publication_commitment;
+              proof_vectors;
+              encoding;
+              slot_index = query#slot_index;
+            } ;
+          let bundle =
+            Data_encoding.Binary.to_bytes_exn
+              Cryptobox.publication_commitment_encoding
+              publication_commitment
+            |> Hex.of_bytes |> Hex.show
+          in
+          return bundle)
+
+(* Split a ["host:port"] address into its host and port parts. *)
+let parse_addr addr =
+  match String.rindex_opt addr ':' with
+  | Some i ->
+      let host = String.sub addr 0 i in
+      let port =
+        int_of_string (String.sub addr (i + 1) (String.length addr - i - 1))
+      in
+      (host, port)
+  | None -> invalid_arg (Format.sprintf "invalid RPC address %S" addr)
+
+let start (config : Configuration.t) ~parameters cache =
+  let open Lwt_result_syntax in
+  let host, port = parse_addr config.rpc_addr in
+  let dir = directory ~parameters cache in
+  let server =
+    RPC_server.init_server
+      dir
+      ~acl:RPC_server.Acl.allow_all
+      ~media_types:Media_type.all_media_types
+  in
+  let*! () =
+    Lwt.catch
+      (fun () ->
+        RPC_server.launch
+          ~host
+          server
+          ~callback:(RPC_server.resto_callback server)
+          (`TCP (`Port port)))
+      (fun exn ->
+        Format.kasprintf
+          Stdlib.failwith
+          "ZODA DAL node RPC server failed to start on %s: %s"
+          config.rpc_addr
+          (Printexc.to_string exn))
+  in
+  return server
+
+let shutdown = RPC_server.shutdown
