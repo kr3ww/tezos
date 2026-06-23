@@ -712,17 +712,19 @@ mod tests {
     /// Parse the `<index> <decimal>` public-witness file into per-scalar
     /// big-endian byte vectors (the wire form a Michelson `list bytes` carries).
     fn fixture_public_scalars() -> Vec<Vec<u8>> {
+        use core::str::FromStr;
         PUBLIC_WITNESS_TXT
             .lines()
             .filter(|l| !l.trim().is_empty())
             .map(|line| {
-                let val: u64 = line
+                let dec = line
                     .split_whitespace()
                     .nth(1)
-                    .expect("`<index> <value>` line")
-                    .parse()
-                    .expect("decimal scalar");
-                val.to_be_bytes().to_vec()
+                    .expect("`<index> <value>` line");
+                // item-D: TreeRoots are full 254-bit BN254 Fr scalars (not
+                // per-byte u64s); parse the decimal as Fr, emit 32-byte BE.
+                let fr = Fr::from_str(dec).expect("decimal Fr scalar");
+                fr.into_bigint().to_bytes_be()
             })
             .collect()
     }
@@ -730,7 +732,7 @@ mod tests {
     #[test]
     fn vk_parses_with_expected_shape() {
         let vk = parse_gnark_vk(VK_BIN).expect("wrap VK must parse");
-        assert_eq!(vk.vk.gamma_abc_g1.len(), 138);
+        assert_eq!(vk.vk.gamma_abc_g1.len(), 14);
         assert_eq!(vk.commitment_keys.len(), 1);
         assert_eq!(vk.public_and_commitment_committed.len(), 1);
     }

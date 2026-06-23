@@ -46,6 +46,7 @@
 pub mod accumulator;
 pub mod groth16_bn254;
 pub mod merkle;
+pub mod poseidon2_bn254;
 
 use http::StatusCode;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -61,6 +62,7 @@ pub const ZK_RUNTIME_HOST: &str = "zk";
 pub const VERIFY_SNARK_PATH: &str = "/verify_snark";
 pub const VERIFY_STARK_PATH: &str = "/verify_stark";
 pub const BLAKE2S_PATH: &str = "/blake2s";
+pub const POSEIDON2_BN254_PATH: &str = "/poseidon2_bn254";
 /// A' accumulator: append leaves (state-mutating) / query a historical root.
 pub const TREE_APPEND_PATH: &str = "/tree_append";
 pub const TREE_KNOWN_ROOT_PATH: &str = "/tree_known_root";
@@ -73,6 +75,7 @@ pub const BLAKE2S_PERSONAL_MAX: usize = 8;
 pub const VERIFY_SNARK_MILLIGAS: u64 = 2_000_000;
 /// Placeholder gas for one personalized BLAKE2S-256.
 pub const BLAKE2S_MILLIGAS: u64 = 50_000;
+pub const POSEIDON2_BN254_MILLIGAS: u64 = 100_000;
 /// Placeholder gas for an A' append (≈ DEPTH·n_leaves hashes + storage).
 pub const TREE_APPEND_MILLIGAS: u64 = 500_000;
 /// Placeholder gas for an A' known-root query.
@@ -184,6 +187,32 @@ fn handle_blake2s(body: &[u8]) -> Result<Vec<u8>, TezosXRuntimeError> {
     Ok(params.hash(data).as_bytes().to_vec())
 }
 
+/// `poseidon2_bn254` (item-D OutHash binding): `root(32) ‖ lane(u32 BE)*n`
+/// → the 8 M31 lanes of `out_hash = POSEIDON2_BN254(root ‖ output_values)`,
+/// emitted as `lane(u32 BE)*8` (32 bytes). The Michelson contract calls this
+/// to recompute the item-D OutHash for the proof↔op binding (the chip's
+/// `outputHash` gadget mirror).
+fn handle_poseidon2_bn254(body: &[u8]) -> Result<Vec<u8>, TezosXRuntimeError> {
+    if body.len() < 32 || (body.len() - 32) % 4 != 0 {
+        return Err(TezosXRuntimeError::BadRequest(format!(
+            "poseidon2_bn254 body must be root(32) ‖ lane(u32)*n, got {} bytes",
+            body.len()
+        )));
+    }
+    let mut root = [0u8; 32];
+    root.copy_from_slice(&body[..32]);
+    let lanes: Vec<u32> = body[32..]
+        .chunks_exact(4)
+        .map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    let out = crate::poseidon2_bn254::out_hash_poseidon2(&root, &lanes);
+    let mut resp = Vec::with_capacity(32);
+    for lane in out {
+        resp.extend_from_slice(&lane.to_be_bytes());
+    }
+    Ok(resp)
+}
+
 /// The owning contract, from the gateway-injected `X-Tezos-Sender` header.
 fn caller_bytes(request: &http::Request<Vec<u8>>) -> Result<Vec<u8>, TezosXRuntimeError> {
     request
@@ -246,6 +275,10 @@ fn handle(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
             build_response(handle_verify_snark(request.body()), VERIFY_SNARK_MILLIGAS)
         }
         BLAKE2S_PATH => build_response(handle_blake2s(request.body()), BLAKE2S_MILLIGAS),
+        POSEIDON2_BN254_PATH => build_response(
+            handle_poseidon2_bn254(request.body()),
+            POSEIDON2_BN254_MILLIGAS,
+        ),
         VERIFY_STARK_PATH => {
             // Exposed but dormant: the stwo verifier is not vendored yet, and a
             // raw STARK proof exceeds the inbox cap (needs DAL transport).
@@ -384,12 +417,20 @@ mod tests {
     const PUBLIC_WITNESS_TXT: &str = include_str!("../testdata/wrap_public_witness.txt");
 
     fn fixture_public_scalars() -> Vec<Vec<u8>> {
+        use ark_bn254::Fr;
+        use ark_ff::{BigInteger, PrimeField};
+        use core::str::FromStr;
         PUBLIC_WITNESS_TXT
             .lines()
             .filter(|l| !l.trim().is_empty())
             .map(|line| {
-                let val: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
-                val.to_be_bytes().to_vec()
+                // item-D: TreeRoots are full 254-bit BN254 Fr scalars (not
+                // per-byte u64s); parse the decimal as Fr, emit 32-byte BE.
+                let dec = line.split_whitespace().nth(1).unwrap();
+                Fr::from_str(dec)
+                    .expect("decimal Fr scalar")
+                    .into_bigint()
+                    .to_bytes_be()
             })
             .collect()
     }
