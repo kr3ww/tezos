@@ -173,8 +173,10 @@ let job_build_ubuntu =
     ~sccache:(Cacio.sccache ())
     ~target:"binaries"
 
-let make_apt_repo_job ~pipeline_type ~build_job ~distribution ~releases =
+let make_apt_repo_job ?only_if_changed ~pipeline_type ~build_job ~distribution
+    ~releases =
   CI.job
+    ?only_if_changed
     ~description:
       (sf "Create the apt repository for %s packages and sign it." distribution)
     ~stage:Publish
@@ -201,6 +203,8 @@ let job_apt_repo_debian =
   Cacio.parameterize @@ fun pipeline_type ->
   make_apt_repo_job
     "apt_repo_debian"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~pipeline_type
     ~build_job:job_build_debian
@@ -219,8 +223,9 @@ let job_apt_repo_ubuntu =
     ~distribution:"ubuntu"
     ~releases:["22.04"; "24.04"; "26.04"]
 
-let make_lintian_job ~distribution ~releases =
+let make_lintian_job ?only_if_changed ~distribution ~releases =
   CI.job
+    ?only_if_changed
     ~stage:Test_publication
     ~description:(sf "Run lintian on %s packages." distribution)
     ~script:
@@ -247,14 +252,17 @@ let job_lintian_debian =
   Cacio.parameterize @@ fun pipeline_type ->
   make_lintian_job
     "oc.lintian_debian"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~needs:[(Artifacts, job_build_debian pipeline_type)]
     ~image:Images.Base_images.debian_bookworm
     ~distribution:"debian"
     ~releases:["bookworm"]
 
-let make_install_bin_job ~distribution ~release =
+let make_install_bin_job ?only_if_changed ~distribution ~release =
   CI.job
+    ?only_if_changed
     ~stage:Test_publication
     ~description:(sf "Check that %s packages can be installed." distribution)
     ~variables:[("PREFIX", "")]
@@ -295,14 +303,17 @@ let job_install_bin_debian_bookworm =
   Cacio.parameterize @@ fun pipeline_type ->
   make_install_bin_job
     "oc.install_bin_debian_bookworm"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~needs:[(Job, job_apt_repo_debian pipeline_type)]
     ~image:Images.Base_images.debian_bookworm
     ~distribution:"debian"
     ~release:"bookworm"
 
-let make_systemd_test_job ~script ~distribution ~release =
+let make_systemd_test_job ?only_if_changed ~script ~distribution ~release =
   CI.job
+    ?only_if_changed
     ~stage:Test_publication
     ~image:Images.Base_images.alpine_docker_ci
     ~services:[{name = Images.Base_images.dind_service}]
@@ -384,6 +395,8 @@ let job_install_bin_debian_bookworm_systemd =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_install_job
     "oc.install_bin_debian_bookworm_systemd"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~needs:[(Job, job_apt_repo_debian pipeline_type)]
     ~distribution:"debian"
@@ -397,6 +410,8 @@ let job_upgrade_bin_debian_bookworm_systemd =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_upgrade_job
     "oc.upgrade_bin_debian_bookworm-systemd"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~needs:[(Job, job_apt_repo_debian pipeline_type)]
     ~distribution:"debian"
@@ -406,6 +421,8 @@ let job_test_keyring_debian_bookworm =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_keyring_test_job
     "oc.test_keyring_debian_bookworm"
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_debian_packages)
     ~__POS__
     ~needs:[(Job, job_apt_repo_debian pipeline_type)]
     ~distribution:"debian"
@@ -448,6 +465,18 @@ let job_test_keyring_ubuntu_26_04 =
     ~release:"26.04"
 
 let () =
+  (* Register the 6 Debian partial jobs directly into before_merging and
+     merge_train pipelines with only_if_changed so they run automatically
+     only when relevant files change. *)
+  Cacio.register_merge_request_jobs
+    [
+      (Auto, job_apt_repo_debian Partial);
+      (Auto, job_lintian_debian Partial);
+      (Auto, job_install_bin_debian_bookworm Partial);
+      (Auto, job_install_bin_debian_bookworm_systemd Partial);
+      (Auto, job_upgrade_bin_debian_bookworm_systemd Partial);
+      (Auto, job_test_keyring_debian_bookworm Partial);
+    ] ;
   (* In merge pipelines we tests only Debian.
      Ubuntu packages are built and tested in the scheduled pipelines. *)
   Cacio.register_jobs
