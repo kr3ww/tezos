@@ -1087,6 +1087,8 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  incentives_enable;
                  dynamic_lag_enable;
                  number_of_slots;
+                 nb_topics;
+                 dal_topic_coverage;
                  attestation_lag;
                  attestation_lags;
                  attestation_threshold;
@@ -1103,6 +1105,8 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             dynamic_lag_enable;
             number_of_slots;
+            nb_topics;
+            dal_topic_coverage;
             attestation_lag;
             attestation_lags;
             attestation_threshold;
@@ -1410,6 +1414,10 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             incentives_enable;
             dynamic_lag_enable;
             number_of_slots;
+            (* New ZODA DAL per-cycle topic-assignment constants, absent from
+               the previous protocol; migrated to defaults. *)
+            nb_topics = 8192;
+            dal_topic_coverage = 8;
             attestation_lag;
             attestation_lags;
             attestation_threshold;

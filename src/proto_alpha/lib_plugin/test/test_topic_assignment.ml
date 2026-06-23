@@ -1,0 +1,248 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Testing
+    -------
+    Component:    Plugin.Dal_services (per-cycle line-topic assignment, step 9-a)
+    Invocation:   dune exec src/proto_alpha/lib_plugin/test/main.exe \
+                  -- --file test_topic_assignment.ml
+    Subject:      Unit tests the pure [Dal_services.assign_topics] core: exact
+                  [ceil] size, the small-baker floor, independence from other
+                  delegates (cross-cycle stability), monotone nesting (minimal
+                  churn when the size ticks), determinism, and coverage ~ k.
+*)
+
+let register_test =
+  Helpers.register_test
+    ~__FILE__
+    ~file_title:"topic_assignment"
+    ~file_tags:["dal"; "topic_assignment"]
+
+(* Reference [ceil (k * sw * nb_topics / total)], capped at [nb_topics], [0] for
+   null stake — recomputed independently of the implementation. *)
+let expected_count ~nb_topics ~k ~total sw =
+  if Compare.Int64.(total <= 0L) || Compare.Int64.(sw <= 0L) then 0
+  else
+    let num = Z.(mul (mul (of_int k) (of_int64 sw)) (of_int nb_topics)) in
+    min nb_topics (Z.to_int (Z.cdiv num (Z.of_int64 total)))
+
+let fresh_pkh () =
+  let pkh, _, _ = Signature.generate_key () in
+  pkh
+
+(* A random list of [n] delegates with positive stake weights, and their total. *)
+let gen_delegates n =
+  let open QCheck2.Gen in
+  let+ stakes = list_repeat n (int_range 1 1_000_000) in
+  let delegates = List.map (fun sw -> (fresh_pkh (), Int64.of_int sw)) stakes in
+  let total =
+    List.fold_left (fun acc (_, sw) -> Int64.add acc sw) 0L delegates
+  in
+  (delegates, total)
+
+let well_formed ~nb_topics topics =
+  (* sorted, distinct, in range *)
+  let sorted = Stdlib.List.sort_uniq Compare.Int.compare topics in
+  List.equal Compare.Int.equal topics sorted
+  && List.for_all (fun j -> Compare.Int.(j >= 0 && j < nb_topics)) topics
+
+(* Exact size + small-baker floor + well-formedness, over random committees. *)
+let () =
+  register_test
+    ~title:"size, floor and well-formedness"
+    ~additional_tags:["size"; "floor"]
+  @@ fun () ->
+  let nb_topics = 64 and k = 4 in
+  List.iter
+    (fun (delegates, total) ->
+      let assignment =
+        Dal_services.assign_topics
+          ~nb_topics
+          ~k
+          ~total_stake_weight:total
+          delegates
+      in
+      Stdlib.List.iter2
+        (fun (_, sw) (_, topics) ->
+          let expected = expected_count ~nb_topics ~k ~total sw in
+          Check.((List.length topics = expected) int)
+            ~error_msg:"size: got %L topics, expected %R" ;
+          (* floor: positive stake always yields at least one topic *)
+          if Compare.Int64.(sw > 0L) then
+            Check.((List.length topics >= 1) int)
+              ~error_msg:"floor: positive stake got %L topics (< %R)" ;
+          if not (well_formed ~nb_topics topics) then
+            Test.fail "topics not sorted/distinct/in-range")
+        delegates
+        assignment)
+    (QCheck2.Gen.generate
+       ~rand:(Random.State.make [|0x9a|])
+       ~n:50
+       (gen_delegates 30)) ;
+  Lwt.return_unit
+
+(* A delegate's set depends only on (pkh, stake, total) — not on the other
+   delegates. Running the assignment on the singleton [(pkh, sw)] with the same
+   total reproduces the delegate's set from the full committee. This is the
+   cross-cycle stability property: another delegate's stake change (which leaves
+   this delegate's stake and the total's effect on its size unchanged) never
+   alters its set. *)
+let () =
+  register_test
+    ~title:"independence from other delegates"
+    ~additional_tags:["stability"]
+  @@ fun () ->
+  let nb_topics = 64 and k = 4 in
+  List.iter
+    (fun (delegates, total) ->
+      let full =
+        Dal_services.assign_topics
+          ~nb_topics
+          ~k
+          ~total_stake_weight:total
+          delegates
+      in
+      List.iter
+        (fun (pkh, sw) ->
+          let solo =
+            Dal_services.assign_topics
+              ~nb_topics
+              ~k
+              ~total_stake_weight:total
+              [(pkh, sw)]
+          in
+          let solo_topics = match solo with [(_, t)] -> t | _ -> [] in
+          let full_topics =
+            List.find_map
+              (fun (p, t) ->
+                if Signature.Public_key_hash.equal p pkh then Some t else None)
+              full
+            |> Option.value ~default:[]
+          in
+          Check.((solo_topics = full_topics) (list int))
+            ~error_msg:"stability: solo set %L differs from committee set %R")
+        delegates)
+    (QCheck2.Gen.generate
+       ~rand:(Random.State.make [|0x5e|])
+       ~n:30
+       (gen_delegates 20)) ;
+  Lwt.return_unit
+
+(* Growing a delegate's size by one adds exactly one index and keeps the rest
+   (monotone nesting) — so a per-cycle size tick churns a single topic. *)
+let () =
+  register_test
+    ~title:"monotone nesting on size tick"
+    ~additional_tags:["stability"; "nesting"]
+  @@ fun () ->
+  let nb_topics = 16 and k = 1 in
+  let pkh = fresh_pkh () in
+  let topics_for sw =
+    match
+      Dal_services.assign_topics
+        ~nb_topics
+        ~k
+        ~total_stake_weight:(Int64.of_int nb_topics)
+        [(pkh, Int64.of_int sw)]
+    with
+    | [(_, t)] -> t
+    | _ -> []
+  in
+  (* total = nb_topics, k = 1 ⇒ count = ceil (sw * 16 / 16) = sw *)
+  for count = 1 to nb_topics - 1 do
+    let smaller = topics_for count and larger = topics_for (count + 1) in
+    Check.((List.length smaller = count) int)
+      ~error_msg:"nesting precondition: count %L <> %R" ;
+    Check.((List.length larger = count + 1) int)
+      ~error_msg:"nesting precondition: count+1 %L <> %R" ;
+    let module S = Set.Make (Int) in
+    let s = S.of_list smaller and l = S.of_list larger in
+    if not (S.subset s l) then
+      Test.fail
+        "nesting: set of size %d is not a subset of size %d"
+        count
+        (count + 1) ;
+    Check.((S.cardinal (S.diff l s) = 1) int)
+      ~error_msg:"nesting: size tick changed %L indices, expected %R"
+  done ;
+  Lwt.return_unit
+
+(* Same inputs produce the same output. *)
+let () =
+  register_test ~title:"determinism" ~additional_tags:["determinism"]
+  @@ fun () ->
+  let nb_topics = 64 and k = 4 in
+  List.iter
+    (fun (delegates, total) ->
+      let run () =
+        Dal_services.assign_topics
+          ~nb_topics
+          ~k
+          ~total_stake_weight:total
+          delegates
+        |> List.map snd
+      in
+      Check.((run () = run ()) (list (list int)))
+        ~error_msg:"determinism: %L <> %R")
+    (QCheck2.Gen.generate
+       ~rand:(Random.State.make [|0xc0|])
+       ~n:20
+       (gen_delegates 25)) ;
+  Lwt.return_unit
+
+(* Per-index mean coverage = (Σ counts) / nb_topics. Since Σ stake_fraction = 1
+   and each count is a ceiling, [k <= mean < k + v/nb_topics]: coverage is always
+   at least [k] (good for soundness) and is inflated above it only by the
+   per-delegate ceiling — by at most one unit per delegate, spread over the
+   topics. In the [v << nb_topics] regime that inflation vanishes and mean ~ k. *)
+let mean_coverage ~nb_topics ~k delegates =
+  let total =
+    List.fold_left (fun acc (_, sw) -> Int64.add acc sw) 0L delegates
+  in
+  let assignment =
+    Dal_services.assign_topics ~nb_topics ~k ~total_stake_weight:total delegates
+  in
+  let sum =
+    List.fold_left
+      (fun acc (_, topics) -> acc + List.length topics)
+      0
+      assignment
+  in
+  float_of_int sum /. float_of_int nb_topics
+
+let () =
+  register_test ~title:"coverage bounds and ~k" ~additional_tags:["coverage"]
+  @@ fun () ->
+  let k = 4 in
+  (* Many small delegates: mean in [k, k + v/nb_topics). *)
+  let nb_topics = 64 and v = 200 in
+  let mean =
+    mean_coverage
+      ~nb_topics
+      ~k
+      (Stdlib.List.init v (fun _ -> (fresh_pkh (), 1L)))
+  in
+  let upper = float_of_int k +. (float_of_int v /. float_of_int nb_topics) in
+  if mean < float_of_int k || mean >= upper then
+    Test.fail "coverage mean %f outside [%d, %f)" mean k upper ;
+  (* v << nb_topics: ceiling inflation vanishes, mean ~ k. *)
+  let nb_topics = 1024 and v = 16 in
+  let mean =
+    mean_coverage
+      ~nb_topics
+      ~k
+      (Stdlib.List.init v (fun _ -> (fresh_pkh (), 1L)))
+  in
+  if Float.abs (mean -. float_of_int k) > 0.5 then
+    Test.fail "coverage mean %f far from k = %d in the v << m regime" mean k ;
+  Lwt.return_unit
+
+(* NOTE — planted-fault ("test the tests"): dropping the [k] factor or the
+   [ceil] in [Dal_services.topics_count] makes the "size, floor and
+   well-formedness" test go red (small bakers fall to zero topics, sizes
+   shrink). Exercised manually / in CI, not asserted here, since it requires
+   mutating the implementation. *)

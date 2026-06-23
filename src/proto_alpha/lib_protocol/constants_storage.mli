@@ -132,6 +132,14 @@ val dal_number_of_slots : Raw_context.t -> int
 
 val dal_number_of_shards : Raw_context.t -> int
 
+(** Number of virtual line-topic indices per dimension (= m) used by the
+    per-cycle DAL topic assignment. *)
+val dal_nb_topics : Raw_context.t -> int
+
+(** Coverage / redundancy factor k driving the per-cycle DAL topic assignment
+    size [ceil (k * stake_fraction * nb_topics)]. *)
+val dal_topic_coverage : Raw_context.t -> int
+
 val dal_attestation_lag : Raw_context.t -> int
 
 val dal_attestation_lags : Raw_context.t -> int list

@@ -50,6 +50,13 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
+  nb_topics : int;
+      (* Number of virtual line-topic indices per dimension (= m). TODO:
+         derive from [cryptobox_parameters] (a function of slot geometry)
+         instead of carrying it as a standalone constant. *)
+  dal_topic_coverage : int;
+      (* Coverage / redundancy factor k driving the per-cycle topic
+         assignment size [ceil (k * stake_fraction * nb_topics)]. *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
@@ -86,6 +93,8 @@ let dal_encoding =
            incentives_enable;
            dynamic_lag_enable;
            number_of_slots;
+           nb_topics;
+           dal_topic_coverage;
            attestation_lag;
            attestation_lags;
            attestation_threshold;
@@ -105,7 +114,7 @@ let dal_encoding =
           minimal_participation_ratio,
           rewards_ratio,
           traps_fraction ),
-        cryptobox_parameters ))
+        ((nb_topics, dal_topic_coverage), cryptobox_parameters) ))
     (fun ( ( feature_enable,
              incentives_enable,
              dynamic_lag_enable,
@@ -116,13 +125,15 @@ let dal_encoding =
              minimal_participation_ratio,
              rewards_ratio,
              traps_fraction ),
-           cryptobox_parameters )
+           ((nb_topics, dal_topic_coverage), cryptobox_parameters) )
        ->
       {
         feature_enable;
         incentives_enable;
         dynamic_lag_enable;
         number_of_slots;
+        nb_topics;
+        dal_topic_coverage;
         attestation_lag;
         attestation_lags;
         attestation_threshold;
@@ -145,7 +156,9 @@ let dal_encoding =
              minimal_participation_ratio_encoding)
           (req "rewards_ratio" rewards_ratio_encoding)
           (req "traps_fraction" traps_fraction_encoding))
-       Dal.parameters_encoding)
+       (merge_objs
+          (obj2 (req "nb_topics" uint16) (req "dal_topic_coverage" uint8))
+          Dal.parameters_encoding))
 
 let past_dal_parameters_encoding =
   let open Data_encoding in

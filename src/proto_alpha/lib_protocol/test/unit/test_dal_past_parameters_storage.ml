@@ -75,6 +75,8 @@ let parameters_for_a_level () =
         incentives_enable;
         dynamic_lag_enable;
         number_of_slots;
+        nb_topics = 8192;
+        dal_topic_coverage = 8;
         attestation_lag;
         attestation_lags;
         attestation_threshold;
