@@ -95,6 +95,42 @@ let wait_for_slot_encoded node =
   wait_for node "zodal_slot_encoded.v0" (fun json ->
       Some JSON.(json |-> "bundle" |> as_string))
 
+(** [as_rpc_endpoint node] is the HTTP endpoint of the node's RPC server. *)
+let as_rpc_endpoint node =
+  let addr = node.persistent_state.rpc_addr in
+  let host, port =
+    match String.rindex_opt addr ':' with
+    | Some i ->
+        ( String.sub addr 0 i,
+          int_of_string (String.sub addr (i + 1) (String.length addr - i - 1))
+        )
+    | None -> Test.fail "invalid ZODA DAL node RPC address %S" addr
+  in
+  Endpoint.make ~scheme:"http" ~host ~port ()
+
+(* Encode a possibly non-UTF-8 string as the JSON [Data_encoding.string] expects
+   (its "unistring" representation), mirroring [Dal_common]'s helper so binary
+   slot content round-trips. *)
+let unistring_to_json s =
+  let bytes =
+    String.to_seq s
+    |> Seq.map (fun c -> `Float (float_of_int (Char.code c)))
+    |> List.of_seq
+  in
+  `O [("invalid_utf8_string", `A bytes)]
+
+(** [post_slot node ?slot_index content] posts [content] to the node's
+    [POST /slots] RPC and returns the hexadecimal of its publication-commitment
+    bundle (ready for [octez-client publish dal commitment]). *)
+let post_slot node ?(slot_index = 0) content =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make
+       ~data:(Data (unistring_to_json content))
+       ~query_string:[("slot_index", string_of_int slot_index)]
+       POST
+       ["slots"]
+       JSON.as_string
+
 (** [wait_for_broadcast_lines node] resolves once the node broadcasts the rows
     and columns of a published slot, returning how many lines it broadcast. *)
 let wait_for_broadcast_lines node =
