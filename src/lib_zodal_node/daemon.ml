@@ -21,6 +21,11 @@ let dal_parameters =
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
 
+(* How many levels of publication bundles to retain for line verification. A
+   bundle is only useful during its slot's attestation window; this is a
+   generous shownet placeholder, comfortably larger than the lag. *)
+let bundle_retention_levels = 256l
+
 (* Broadcast a cached slot's proof vectors on its [Proof_vecs] topic, keyed to
    the on-chain publication (level + slot index + commitment). *)
 let broadcast_proof_vecs gs_worker (entry : Slot_cache.entry) ~level =
@@ -84,7 +89,7 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
    for published ZODA slot headers; for each one this node produced locally
    (matched in the cache), broadcast its proof vectors (step 6c-ii) and all of
    its rows and columns (step 7b) — the L1-triggered dissemination. *)
-let track_layer1 cctxt gs_worker cryptobox cache l1 =
+let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1 =
   let open Lwt_result_syntax in
   Layer_1.iter_heads
     ~name:"zodal_node"
@@ -109,6 +114,37 @@ let track_layer1 cctxt gs_worker cryptobox cache l1 =
               in
               Lwt.return []
         in
+        (* Record the full publication bundles of this level (the transient
+           col-root + proof-digest) so the validation hook can verify received
+           lines (step 8). Keep only bundles whose row-root is an actually
+           registered header, and forget bundles past their attestation
+           window. *)
+        let*! bundles_result =
+          L1_tracker.get_published_commitments json_cctxt ~level:finalized_level
+        in
+        let bundles =
+          match bundles_result with Ok bundles -> bundles | Error _ -> []
+        in
+        let is_registered pc =
+          List.exists
+            (fun (h : L1_tracker.published_header) ->
+              Bytes.equal
+                (Cryptobox.Commitment.to_bytes h.commitment)
+                (Cryptobox.Commitment.to_bytes pc.Cryptobox.commitment))
+            headers
+        in
+        List.iter
+          (fun (slot_index, pc) ->
+            if is_registered pc then
+              Published_commitments.add
+                published
+                ~level:finalized_level
+                ~slot_index
+                pc)
+          bundles ;
+        Published_commitments.gc
+          published
+          ~below_level:(Int32.sub finalized_level bundle_retention_levels) ;
         List.iter_es
           (fun (h : L1_tracker.published_header) ->
             match Slot_cache.find cache h.commitment with
@@ -242,6 +278,9 @@ let run (config : Configuration.t) =
   let*! () = Tezos_base_unix.Internal_event_unix.init () in
   let*! () = Event.emit Event.starting_node () in
   let cctxt = Rpc_context.make (Uri.of_string config.endpoint) in
+  (* A JSON context is needed to read the manager-operation pass, from which the
+     transient publication bundle is recovered (see {!L1_tracker}). *)
+  let json_cctxt = Rpc_context.make_json (Uri.of_string config.endpoint) in
   let*! l1 =
     Layer_1.start
       ~name:"zodal_node_crawler"
@@ -295,6 +334,9 @@ let run (config : Configuration.t) =
      {!subscribe_to_slot}. *)
   subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
   let cache = Slot_cache.create () in
+  (* Bundles of slots published on L1, filled by {!track_layer1}; the step-8
+     validation hook (part c) will read them to verify received lines. *)
+  let published = Published_commitments.create () in
   let* () = maybe_publish_slot cache config in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
@@ -313,4 +355,8 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
-  Lwt.pick [gossip_promise; track_layer1 cctxt gs_worker cryptobox cache l1]
+  Lwt.pick
+    [
+      gossip_promise;
+      track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1;
+    ]
