@@ -137,6 +137,28 @@ Three findings:
 
 ## 3. Files & changes
 
+> **Update — the assignment now lives in the protocol.** The first cut put the
+> computation in `lib_plugin` (mirroring the KZG `shards` precedent); it was then
+> moved into `lib_protocol`, because ZODA's per-dimension attestation accounting
+> (step 10) needs the per-attester line assignment *in consensus*. Current shape:
+> - **`Dal_committee_repr`** (pure): `assign_topics`, `topic_permutation` (9-b),
+>   `topics_count`.
+> - **`Dal_committee_storage`** (context): `number_of_topics`, `topic_assignment`,
+>   `line_assignment` (9-b) — reads the cycle stake (`Delegate_sampler`), the
+>   published commitments (`Dal_slot_storage`), and the cryptobox geometry
+>   (`Raw_context.Dal.make_zodal` + env `Dal_zodal.number_of_rows`).
+> - Re-exported via **`Alpha_context.Dal.Committee`**; the plugin RPC handlers are
+>   thin wrappers calling it.
+> - **`nb_topics` is no longer a constant.** It is derived:
+>   `number_of_topics = number_of_rows / lines_per_topic`, where `number_of_rows`
+>   (= m) comes from the cryptobox (env `Dal_zodal.number_of_rows`, newly exposed)
+>   and **`lines_per_topic`** (= the bucket size B, default 1) is the constant.
+>   So `number_of_topics = m` at B=1 (≈ 1024 for the default mainnet geometry).
+>
+> The original plugin-side §§3.1–3.3 below are kept for the design rationale; read
+> "the `nb_topics` constant" as "the `lines_per_topic` constant + derived
+> `number_of_topics`", and "`Dal_services`" as "`Dal_committee_repr/_storage`".
+
 ### 3.1 Constants — `src/proto_alpha/lib_protocol/constants_parametric_repr.ml`
 
 Add two fields to the `dal` record (`type dal = {...}`, L48):

@@ -8017,6 +8017,10 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             main |> open_ |> open_ ~m:"Protocol";
             parameters |> if_some |> open_;
             test_helpers |> open_;
+            (* ZODA crypto, used by test_topic_assignment_mainnet to derive
+               number_of_topics from the committed cryptobox geometry;
+               alpha-only, like the ZODA protocol. *)
+            octez_crypto_zodal |> if_ (String.equal name_underscore "alpha");
           ]
     in
     let _client_tests =

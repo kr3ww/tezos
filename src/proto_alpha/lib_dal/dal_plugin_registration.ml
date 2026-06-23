@@ -109,7 +109,7 @@ module Plugin = struct
       incentives_enable;
       dynamic_lag_enable;
       number_of_slots;
-      nb_topics = _;
+      lines_per_topic = _;
       dal_topic_coverage = _;
       attestation_lag;
       attestation_lags;

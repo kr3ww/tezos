@@ -18,7 +18,8 @@
   octez-protocol-alpha-libs.plugin
   tezos-protocol-alpha.protocol
   tezos-protocol-alpha.parameters
-  octez-protocol-alpha-libs.test-helpers)
+  octez-protocol-alpha-libs.test-helpers
+  octez-libs.crypto-zodal)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

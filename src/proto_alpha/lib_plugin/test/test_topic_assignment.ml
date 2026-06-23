@@ -7,10 +7,10 @@
 
 (** Testing
     -------
-    Component:    Plugin.Dal_services (per-cycle line-topic assignment, step 9-a)
+    Component:    Protocol.Dal_committee_repr (ZODA committee assignment, step 9)
     Invocation:   dune exec src/proto_alpha/lib_plugin/test/main.exe \
                   -- --file test_topic_assignment.ml
-    Subject:      Unit tests the pure [Dal_services.assign_topics] core: exact
+    Subject:      Unit tests the pure [Dal_committee_repr.assign_topics] core: exact
                   [ceil] size, the small-baker floor, independence from other
                   delegates (cross-cycle stability), monotone nesting (minimal
                   churn when the size ticks), determinism, and coverage ~ k.
@@ -22,13 +22,15 @@ let register_test =
     ~file_title:"topic_assignment"
     ~file_tags:["dal"; "topic_assignment"]
 
-(* Reference [ceil (k * sw * nb_topics / total)], capped at [nb_topics], [0] for
+(* Reference [ceil (k * sw * number_of_topics / total)], capped at [number_of_topics], [0] for
    null stake — recomputed independently of the implementation. *)
-let expected_count ~nb_topics ~k ~total sw =
+let expected_count ~number_of_topics ~k ~total sw =
   if Compare.Int64.(total <= 0L) || Compare.Int64.(sw <= 0L) then 0
   else
-    let num = Z.(mul (mul (of_int k) (of_int64 sw)) (of_int nb_topics)) in
-    min nb_topics (Z.to_int (Z.cdiv num (Z.of_int64 total)))
+    let num =
+      Z.(mul (mul (of_int k) (of_int64 sw)) (of_int number_of_topics))
+    in
+    min number_of_topics (Z.to_int (Z.cdiv num (Z.of_int64 total)))
 
 let fresh_pkh () =
   let pkh, _, _ = Signature.generate_key () in
@@ -44,11 +46,11 @@ let gen_delegates n =
   in
   (delegates, total)
 
-let well_formed ~nb_topics topics =
+let well_formed ~number_of_topics topics =
   (* sorted, distinct, in range *)
   let sorted = Stdlib.List.sort_uniq Compare.Int.compare topics in
   List.equal Compare.Int.equal topics sorted
-  && List.for_all (fun j -> Compare.Int.(j >= 0 && j < nb_topics)) topics
+  && List.for_all (fun j -> Compare.Int.(j >= 0 && j < number_of_topics)) topics
 
 (* Exact size + small-baker floor + well-formedness, over random committees. *)
 let () =
@@ -56,26 +58,26 @@ let () =
     ~title:"size, floor and well-formedness"
     ~additional_tags:["size"; "floor"]
   @@ fun () ->
-  let nb_topics = 64 and k = 4 in
+  let number_of_topics = 64 and k = 4 in
   List.iter
     (fun (delegates, total) ->
       let assignment =
-        Dal_services.assign_topics
-          ~nb_topics
+        Dal_committee_repr.assign_topics
+          ~number_of_topics
           ~k
           ~total_stake_weight:total
           delegates
       in
       Stdlib.List.iter2
         (fun (_, sw) (_, topics) ->
-          let expected = expected_count ~nb_topics ~k ~total sw in
+          let expected = expected_count ~number_of_topics ~k ~total sw in
           Check.((List.length topics = expected) int)
             ~error_msg:"size: got %L topics, expected %R" ;
           (* floor: positive stake always yields at least one topic *)
           if Compare.Int64.(sw > 0L) then
             Check.((List.length topics >= 1) int)
               ~error_msg:"floor: positive stake got %L topics (< %R)" ;
-          if not (well_formed ~nb_topics topics) then
+          if not (well_formed ~number_of_topics topics) then
             Test.fail "topics not sorted/distinct/in-range")
         delegates
         assignment)
@@ -96,12 +98,12 @@ let () =
     ~title:"independence from other delegates"
     ~additional_tags:["stability"]
   @@ fun () ->
-  let nb_topics = 64 and k = 4 in
+  let number_of_topics = 64 and k = 4 in
   List.iter
     (fun (delegates, total) ->
       let full =
-        Dal_services.assign_topics
-          ~nb_topics
+        Dal_committee_repr.assign_topics
+          ~number_of_topics
           ~k
           ~total_stake_weight:total
           delegates
@@ -109,8 +111,8 @@ let () =
       List.iter
         (fun (pkh, sw) ->
           let solo =
-            Dal_services.assign_topics
-              ~nb_topics
+            Dal_committee_repr.assign_topics
+              ~number_of_topics
               ~k
               ~total_stake_weight:total
               [(pkh, sw)]
@@ -139,21 +141,21 @@ let () =
     ~title:"monotone nesting on size tick"
     ~additional_tags:["stability"; "nesting"]
   @@ fun () ->
-  let nb_topics = 16 and k = 1 in
+  let number_of_topics = 16 and k = 1 in
   let pkh = fresh_pkh () in
   let topics_for sw =
     match
-      Dal_services.assign_topics
-        ~nb_topics
+      Dal_committee_repr.assign_topics
+        ~number_of_topics
         ~k
-        ~total_stake_weight:(Int64.of_int nb_topics)
+        ~total_stake_weight:(Int64.of_int number_of_topics)
         [(pkh, Int64.of_int sw)]
     with
     | [(_, t)] -> t
     | _ -> []
   in
-  (* total = nb_topics, k = 1 ⇒ count = ceil (sw * 16 / 16) = sw *)
-  for count = 1 to nb_topics - 1 do
+  (* total = number_of_topics, k = 1 ⇒ count = ceil (sw * 16 / 16) = sw *)
+  for count = 1 to number_of_topics - 1 do
     let smaller = topics_for count and larger = topics_for (count + 1) in
     Check.((List.length smaller = count) int)
       ~error_msg:"nesting precondition: count %L <> %R" ;
@@ -175,12 +177,12 @@ let () =
 let () =
   register_test ~title:"determinism" ~additional_tags:["determinism"]
   @@ fun () ->
-  let nb_topics = 64 and k = 4 in
+  let number_of_topics = 64 and k = 4 in
   List.iter
     (fun (delegates, total) ->
       let run () =
-        Dal_services.assign_topics
-          ~nb_topics
+        Dal_committee_repr.assign_topics
+          ~number_of_topics
           ~k
           ~total_stake_weight:total
           delegates
@@ -194,17 +196,21 @@ let () =
        (gen_delegates 25)) ;
   Lwt.return_unit
 
-(* Per-index mean coverage = (Σ counts) / nb_topics. Since Σ stake_fraction = 1
-   and each count is a ceiling, [k <= mean < k + v/nb_topics]: coverage is always
+(* Per-index mean coverage = (Σ counts) / number_of_topics. Since Σ stake_fraction = 1
+   and each count is a ceiling, [k <= mean < k + v/number_of_topics]: coverage is always
    at least [k] (good for soundness) and is inflated above it only by the
    per-delegate ceiling — by at most one unit per delegate, spread over the
-   topics. In the [v << nb_topics] regime that inflation vanishes and mean ~ k. *)
-let mean_coverage ~nb_topics ~k delegates =
+   topics. In the [v << number_of_topics] regime that inflation vanishes and mean ~ k. *)
+let mean_coverage ~number_of_topics ~k delegates =
   let total =
     List.fold_left (fun acc (_, sw) -> Int64.add acc sw) 0L delegates
   in
   let assignment =
-    Dal_services.assign_topics ~nb_topics ~k ~total_stake_weight:total delegates
+    Dal_committee_repr.assign_topics
+      ~number_of_topics
+      ~k
+      ~total_stake_weight:total
+      delegates
   in
   let sum =
     List.fold_left
@@ -212,28 +218,30 @@ let mean_coverage ~nb_topics ~k delegates =
       0
       assignment
   in
-  float_of_int sum /. float_of_int nb_topics
+  float_of_int sum /. float_of_int number_of_topics
 
 let () =
   register_test ~title:"coverage bounds and ~k" ~additional_tags:["coverage"]
   @@ fun () ->
   let k = 4 in
-  (* Many small delegates: mean in [k, k + v/nb_topics). *)
-  let nb_topics = 64 and v = 200 in
+  (* Many small delegates: mean in [k, k + v/number_of_topics). *)
+  let number_of_topics = 64 and v = 200 in
   let mean =
     mean_coverage
-      ~nb_topics
+      ~number_of_topics
       ~k
       (Stdlib.List.init v (fun _ -> (fresh_pkh (), 1L)))
   in
-  let upper = float_of_int k +. (float_of_int v /. float_of_int nb_topics) in
+  let upper =
+    float_of_int k +. (float_of_int v /. float_of_int number_of_topics)
+  in
   if mean < float_of_int k || mean >= upper then
     Test.fail "coverage mean %f outside [%d, %f)" mean k upper ;
-  (* v << nb_topics: ceiling inflation vanishes, mean ~ k. *)
-  let nb_topics = 1024 and v = 16 in
+  (* v << number_of_topics: ceiling inflation vanishes, mean ~ k. *)
+  let number_of_topics = 1024 and v = 16 in
   let mean =
     mean_coverage
-      ~nb_topics
+      ~number_of_topics
       ~k
       (Stdlib.List.init v (fun _ -> (fresh_pkh (), 1L)))
   in
@@ -242,14 +250,14 @@ let () =
   Lwt.return_unit
 
 (* NOTE — planted-fault ("test the tests"): dropping the [k] factor or the
-   [ceil] in [Dal_services.topics_count] makes the "size, floor and
+   [ceil] in [Dal_committee_repr.topics_count] makes the "size, floor and
    well-formedness" test go red (small bakers fall to zero topics, sizes
    shrink). Exercised manually / in CI, not asserted here, since it requires
    mutating the implementation. *)
 
 (* ----- Step 9-b: the per-slot topic permutation pi = H(commitment) ----- *)
 
-let perm_nb_topics = 64
+let perm_number_of_topics = 64
 
 let commitment_size =
   Stdlib.Bytes.length
@@ -266,11 +274,13 @@ let mint_commitment seed =
 
 let perm_image commitment =
   let perm =
-    Dal_services.topic_permutation commitment ~nb_topics:perm_nb_topics
+    Dal_committee_repr.topic_permutation
+      commitment
+      ~number_of_topics:perm_number_of_topics
   in
-  Stdlib.List.init perm_nb_topics perm
+  Stdlib.List.init perm_number_of_topics perm
 
-(* pi is a bijection of [0, nb_topics): its image is exactly that set. *)
+(* pi is a bijection of [0, number_of_topics): its image is exactly that set. *)
 let () =
   register_test
     ~title:"topic_permutation is a bijection"
@@ -278,8 +288,9 @@ let () =
   @@ fun () ->
   let image = perm_image (mint_commitment 1) in
   let sorted = Stdlib.List.sort Compare.Int.compare image in
-  Check.((sorted = Stdlib.List.init perm_nb_topics (fun i -> i)) (list int))
-    ~error_msg:"image is not a permutation of [0, nb_topics): %L vs %R" ;
+  Check.(
+    (sorted = Stdlib.List.init perm_number_of_topics (fun i -> i)) (list int))
+    ~error_msg:"image is not a permutation of [0, number_of_topics): %L vs %R" ;
   Lwt.return_unit
 
 (* Same commitment ⇒ same permutation. *)

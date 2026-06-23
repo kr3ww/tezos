@@ -240,9 +240,9 @@ let dal_number_of_shards c =
   let constants = Raw_context.constants c in
   constants.dal.cryptobox_parameters.number_of_shards
 
-let dal_nb_topics c =
+let dal_lines_per_topic c =
   let constants = Raw_context.constants c in
-  constants.dal.nb_topics
+  constants.dal.lines_per_topic
 
 let dal_topic_coverage c =
   let constants = Raw_context.constants c in
