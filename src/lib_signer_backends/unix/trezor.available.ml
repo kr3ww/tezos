@@ -194,9 +194,9 @@ module Msg_type = struct
 
   let passphrase_ack = 42
 
-  let tezos_get_public_key = 150
+  let tezos_get_public_key = 154
 
-  let tezos_public_key = 151
+  let tezos_public_key = 155
 
   let tezos_sign_tx = 152
 
