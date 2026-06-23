@@ -12,6 +12,14 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
 
+(* How many finalized levels back the node keeps re-evaluating a published
+   slot's attestability (Seam 1, see {!track_layer1}). A subscriber receives a
+   slot's lines over gossip a few levels {e after} the publication finalizes, so
+   attestability is re-checked over this window until the lines are in the store
+   (or the slot ages out). Seam-1 simplification: a real node would re-evaluate
+   on data arrival rather than poll a bounded window each head. *)
+let attestable_window = 8
+
 (* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
@@ -111,15 +119,45 @@ let publish_dummy_slot cctxt cache cryptobox ~peer_id ~level
           Event.emit Event.published_commitment (slot_index, level, op_hash)
       | Error trace -> Event.emit Event.publication_failed (level, trace))
 
+(* The node-side {!Store.slot_id} and the RPC-services {!Types.slot_id} are
+   structurally identical; convert across the library boundary. *)
+let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
+  {published_level; slot_index}
+
+(* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
+   broadcast an [Attestable_slot] on [attestable_input] (the stream the
+   [monitor/attestable_slots] RPC serves), also logging it for tracing. *)
+let emit_attestable_event attestable_input store cryptobox
+    (slot_id : Store.slot_id) =
+  let open Lwt_result_syntax in
+  let* dimensions = Attestable.attestable_dimensions store cryptobox slot_id in
+  let Types.Attestable_event.{row; col} = dimensions in
+  Lwt_watcher.notify
+    attestable_input
+    (Types.Attestable_event.Attestable_slot
+       {slot_id = to_services_slot_id slot_id; dimensions}) ;
+  let*! () =
+    Event.emit
+      Event.attestable_slot
+      (slot_id.slot_index, slot_id.published_level, row, col)
+  in
+  return_unit
+
 (* Follow the L1 chain. On each new head, inspect the finalized block (head-2)
    for published ZODA slot headers; for each one this node produced locally
    (matched in the cache), broadcast its proof vectors (step 6c-ii) and all of
    its rows and columns (step 7b) — the L1-triggered dissemination. When
    [publish_slots_regularly] is configured, also publish a fresh dummy slot once
-   every [frequency] finalized levels. *)
-let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1
-    ~(config : Configuration.t) ~peer_id =
+   every [frequency] finalized levels.
+
+   Seam 1: on each head it also (re-)evaluates the attestability of the slots
+   published in the last [attestable_window] finalized levels and broadcasts an
+   [Attestable_slot] for each (see {!emit_attestable_event}). *)
+let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
+    ~(config : Configuration.t) ~peer_id ~attestable_input =
   let open Lwt_result_syntax in
+  (* Slots published in the recent window, re-evaluated each head. *)
+  let recent = ref [] in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -198,6 +236,30 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1
                   in
                   return_unit)
             headers
+        in
+        (* Seam 1: fold this level's published slots into the re-evaluation
+           window (pruning those that aged out), then broadcast an
+           [Attestable_slot] for every slot still in the window — so a
+           subscriber that received its lines after the publication level
+           finalized still gets a positive vouch on a later head. *)
+        let window_start =
+          Int32.sub finalized_level (Int32.of_int (attestable_window - 1))
+        in
+        let newly_published =
+          List.map
+            (fun (h : L1_tracker.published_header) ->
+              Store.
+                {published_level = h.published_level; slot_index = h.slot_index})
+            headers
+        in
+        recent :=
+          List.filter
+            (fun (s : Store.slot_id) -> s.published_level >= window_start)
+            (newly_published @ !recent) ;
+        let* () =
+          List.iter_es
+            (emit_attestable_event attestable_input store cryptobox)
+            !recent
         in
         (* Config-driven producer: publish a fresh dummy slot every [frequency]
            finalized levels. *)
@@ -394,6 +456,9 @@ let run (config : Configuration.t) =
   in
   let canceler = Lwt_canceler.create () in
   let* store = Store.init ~root_dir:(Filename.concat config.data_dir "lines") in
+  (* Broadcast input feeding the [monitor/attestable_slots] RPC subscribers: the
+     L1 tracker notifies it (Seam 1), each RPC client gets a stream of it. *)
+  let attestable_input = Lwt_watcher.create_input () in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate
       gs_worker
@@ -419,7 +484,9 @@ let run (config : Configuration.t) =
   let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
      posted on demand is disseminated like a config-driven one. *)
-  let* rpc_server = Rpc_server.start config ~parameters:dal_parameters cache in
+  let* rpc_server =
+    Rpc_server.start config ~parameters:dal_parameters ~attestable_input cache
+  in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
         let open Lwt_syntax in
@@ -447,9 +514,11 @@ let run (config : Configuration.t) =
         json_cctxt
         gs_worker
         cryptobox
+        store
         cache
         published
         l1
         ~config
-        ~peer_id;
+        ~peer_id
+        ~attestable_input;
     ]
