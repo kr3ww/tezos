@@ -83,6 +83,16 @@ let broadcast_lines =
     ("count", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
+let line_stored =
+  declare_3
+    ~section
+    ~name:"zodal_line_stored"
+    ~msg:"stored {kind} line {index} of slot {slot_index} received over gossip"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("kind", Data_encoding.string)
+    ("index", Data_encoding.int31)
+
 let layer1_new_head =
   declare_1
     ~section

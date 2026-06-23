@@ -193,6 +193,50 @@ let maybe_publish_slot cache (config : Configuration.t) =
           let*! () = Event.emit Event.slot_encoded (slot_index, bundle) in
           return_unit)
 
+(* Persist a message received and validated over gossip (step 7c). Lines are
+   stored under their published slot id; proof vectors are not persisted yet.
+   Lines are stored {e unverified} — the per-line [verify_line] check is step 8,
+   so the gossip validation hook stays permissive (see {!make_gs_worker}). *)
+let store_received_message store (message : Types.Message.t)
+    (message_id : Types.Message_id.t) =
+  let open Lwt_result_syntax in
+  match message with
+  | Proof_vecs _ -> return_unit
+  | Line line ->
+      let Types.Message_id.{level; slot_index; _} = message_id in
+      let slot_id = Store.{published_level = level; slot_index} in
+      let* () = Store.save store slot_id line in
+      let*! () =
+        Event.emit
+          Event.line_stored
+          ( slot_index,
+            (match Cryptobox.line_kind line with
+            | Cryptobox.Row -> "row"
+            | Col -> "col"),
+            Cryptobox.line_index line )
+      in
+      return_unit
+
+(* Subscribe to a slot's gossip topics: its proof-vectors topic and every line
+   (row/column) topic, so this node receives them. The slot index is fixed here
+   — an explicit security debt (a knowable subscription lets a coalition stack a
+   topic and beat the [f^k] bound), closed by the protocol-driven subscription
+   of step 9. *)
+let subscribe_to_slot gs_worker cryptobox ~slot_index =
+  let join topic_nb =
+    Gossipsub.Worker.(
+      app_input gs_worker (Join Types.Topic.{slot_index; topic_nb}))
+  in
+  join Types.Topic.Proof_vecs ;
+  let nb_rows = Cryptobox.number_of_rows cryptobox in
+  let nb_cols = Cryptobox.number_of_columns cryptobox in
+  for index = 0 to nb_rows - 1 do
+    join (Types.Topic.Line {kind = Cryptobox.Row; index})
+  done ;
+  for index = 0 to nb_cols - 1 do
+    join (Types.Topic.Line {kind = Cryptobox.Col; index})
+  done
+
 let run (config : Configuration.t) =
   let open Lwt_result_syntax in
   let*! () = Tezos_base_unix.Internal_event_unix.init () in
@@ -214,6 +258,11 @@ let run (config : Configuration.t) =
       {peer_id = identity.peer_id; maybe_reachable_point = config.public_addr}
   in
   let gs_worker = make_gs_worker config ~self in
+  let* cryptobox =
+    match Cryptobox.make dal_parameters with
+    | Ok cryptobox -> return cryptobox
+    | Error (`Fail msg) -> failwith "invalid DAL parameters: %s" msg
+  in
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name
@@ -223,11 +272,12 @@ let run (config : Configuration.t) =
       p2p_limits
   in
   let canceler = Lwt_canceler.create () in
+  let* store = Store.init ~root_dir:(Filename.concat config.data_dir "lines") in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate
       gs_worker
       transport_layer
-      ~app_out_callback:(fun _message _message_id -> return_unit)
+      ~app_out_callback:(store_received_message store)
       ~app_in_callback:(fun _message_id _peer -> return_unit)
       ~canceler
       ~verbose:false
@@ -240,15 +290,10 @@ let run (config : Configuration.t) =
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points transport_layer
   in
-  (* Join the slot-0 proof-vectors topic (a placeholder until publish-driven
-     subscription lands; step 6b only needs the mesh to form). *)
-  let topic = Types.Topic.{slot_index = 0; topic_nb = Proof_vecs} in
-  Gossipsub.Worker.(app_input gs_worker (Join topic)) ;
-  let* cryptobox =
-    match Cryptobox.make dal_parameters with
-    | Ok cryptobox -> return cryptobox
-    | Error (`Fail msg) -> failwith "invalid DAL parameters: %s" msg
-  in
+  (* Subscribe to slot 0's proof-vectors and line topics so this node receives
+     them (step 7c). The fixed slot index is the step-9 debt — see
+     {!subscribe_to_slot}. *)
+  subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
   let cache = Slot_cache.create () in
   let* () = maybe_publish_slot cache config in
   let (_ : Lwt_exit.clean_up_callback_id) =
@@ -264,7 +309,7 @@ let run (config : Configuration.t) =
       (P2p_point.Id.to_string config.listen_addr)
   in
   let*! () =
-    Event.emit Event.joined_topic (Format.asprintf "%a" Types.Topic.pp topic)
+    Event.emit Event.joined_topic "slot 0 (proof-vectors + all line topics)"
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
