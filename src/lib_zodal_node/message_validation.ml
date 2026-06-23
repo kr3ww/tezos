@@ -1,0 +1,63 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
+(* Validate a gossip message against the on-chain publication bundle (ZODA step
+   8). A [Line] must Merkle-prove against the committed row/col root for the
+   coordinates it announces; a [Proof_vecs] must hash to the on-chain
+   [proof_digest]. When the bundle is not known yet — the publish operation may
+   not have been seen — return [`Unknown] so gossipsub re-evaluates later rather
+   than dropping an honest-but-early message. *)
+let validate cryptobox published ?message ~message_id () =
+  let Types.Message_id.{commitment; level; slot_index; content} = message_id in
+  match Published_commitments.find published ~level ~slot_index with
+  | None ->
+      (* The publication has not been seen yet: defer (the message is retried
+         once {!Daemon.track_layer1} caches its bundle) rather than dropped. *)
+      `Unknown
+  | Some pc -> (
+      if not (Cryptobox.Commitment.equal commitment pc.Cryptobox.commitment)
+      then
+        (* The identifier does not even match the published row-root. *)
+        `Invalid
+      else
+        match message with
+        | None ->
+            (* Identifier-only pre-check (an IHave, and the re-evaluation of
+               messages that were Unknown at receive time): the bundle is known
+               and the id matches it, so admit the message. Its payload is then
+               crypto-checked by the [Some _] branch when the full message is
+               processed — gossipsub runs [Message.valid] with the payload before
+               delivering it. *)
+            `Valid
+        | Some (Types.Message.Line line) -> (
+            match content with
+            | Types.Message_id.Line_id {kind; index} ->
+                let coords_match =
+                  (match (kind, Cryptobox.line_kind line) with
+                  | Cryptobox.Row, Cryptobox.Row | Cryptobox.Col, Cryptobox.Col
+                    ->
+                      true
+                  | (Cryptobox.Row | Cryptobox.Col), _ -> false)
+                  && Compare.Int.(index = Cryptobox.line_index line)
+                in
+                if coords_match && Cryptobox.verify_line cryptobox pc line then
+                  `Valid
+                else `Invalid
+            | Types.Message_id.Proof_vecs_id ->
+                (* The message kind disagrees with its identifier's content. *)
+                `Invalid)
+        | Some (Types.Message.Proof_vecs pv) -> (
+            match content with
+            | Types.Message_id.Proof_vecs_id ->
+                if Cryptobox.check_proof_digest pc.Cryptobox.proof_digest pv
+                then `Valid
+                else `Invalid
+            | Types.Message_id.Line_id _ ->
+                (* The message kind disagrees with its identifier's content. *)
+                `Invalid))
