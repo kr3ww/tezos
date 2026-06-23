@@ -8,6 +8,7 @@
   tezt.core
   bls12-381.archive
   tezos-zodal-node-lib
+  tezos-zodal-node-services
   octez-libs.crypto-zodal
   octez-libs.stdlib-unix
   octez-libs.data-encoding
@@ -19,12 +20,13 @@
   -open Tezt_core
   -open Tezt_core.Base
   -open Tezos_zodal_node_lib
+  -open Tezos_zodal_node_services
   -open Tezos_crypto_zodal
   -open Tezos_stdlib_unix
   -open Data_encoding
   -open Octez_alcotezt
   -open Tezos_base.TzPervasives)
- (modules test_store))
+ (modules test_store test_attestable))
 
 (executable
  (name main)

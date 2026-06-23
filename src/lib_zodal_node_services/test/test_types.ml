@@ -92,6 +92,45 @@ let test_message_roundtrip () =
        (Types.Message.Line line))
     "line message round-trip"
 
+let test_attestable_event_roundtrip () =
+  let to_bytes =
+    Data_encoding.Binary.to_bytes_exn Types.Attestable_event.encoding
+  in
+  (* Encoding equality, so we need no structural equality on the event type. *)
+  let equal a b = Bytes.equal (to_bytes a) (to_bytes b) in
+  let events =
+    Types.Attestable_event.
+      [
+        Attestable_slot
+          {
+            slot_id = {published_level = 9l; slot_index = 0};
+            dimensions = {row = true; col = true};
+          };
+        Attestable_slot
+          {
+            slot_id = {published_level = 9l; slot_index = 2};
+            dimensions = {row = true; col = false};
+          };
+        No_assignment {committee_level = 12l};
+        Slot_has_trap {slot_id = {published_level = 3l; slot_index = 1}};
+        Backfill
+          {
+            backfill_payload =
+              {
+                slot_ids = [{published_level = 1l; slot_index = 0}];
+                trap_slot_ids = [];
+                no_assignment_committee_levels = [4l; 5l];
+              };
+          };
+      ]
+  in
+  List.iter
+    (fun event ->
+      check
+        (roundtrips Types.Attestable_event.encoding equal event)
+        "attestable_event encoding round-trip")
+    events
+
 let test_get_topic () =
   let line_mid =
     Types.Message_id.
@@ -127,6 +166,10 @@ let () =
             `Quick
             test_message_id_roundtrip;
           Alcotest.test_case "message round-trip" `Quick test_message_roundtrip;
+          Alcotest.test_case
+            "attestable_event round-trip"
+            `Quick
+            test_attestable_event_roundtrip;
         ] );
       ("get_topic", [Alcotest.test_case "topic of id" `Quick test_get_topic]);
     ]
