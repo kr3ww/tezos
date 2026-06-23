@@ -63,3 +63,84 @@ let published_slot_headers_service =
 let get_published_slot_headers (cctxt : Tezos_rpc.Context.generic) ~level =
   let block = Int32.to_string level in
   cctxt#call_service published_slot_headers_service ((), block) None ()
+
+(* The full publication bundle [{commitment; col_root; proof_digest}] is carried
+   by the [dal_publish_commitment] manager operation and is {b not} kept in
+   durable storage — the header (and the [published_slot_headers] RPC above)
+   retains only the row-root [commitment]. To verify received lines (ZODA step
+   8) a node needs [col_root] and [proof_digest], so it recovers the bundle by
+   reading the block's manager-operation pass. Staying decoupled from
+   [proto_alpha] (cf. the header replica above), the operations are read as raw
+   JSON — the L1 node decodes the protocol operations for us — and only the
+   [publication_commitment] field is decoded, with the cryptobox encoding. *)
+
+(* The manager-operation validation pass index in the shell block structure. *)
+let manager_operation_pass = 3
+
+(* [GET /chains/main/blocks/<block>/operations/<pass>] with a raw-JSON output:
+   we walk the tree by hand rather than replicate the whole operation union.
+   Requires a JSON-media-type context (see {!Rpc_context.make_json}) so the L1
+   node answers in JSON, not its native binary operation encoding. *)
+let block_operations_service =
+  Tezos_rpc.Service.get_service
+    ~description:"Operations in a block's validation pass (raw JSON)."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Data_encoding.(list json)
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "operations" /: Tezos_rpc.Arg.int)
+
+let json_field name : Data_encoding.json -> Data_encoding.json option = function
+  | `O fields -> List.assoc_opt ~equal:String.equal name fields
+  | _ -> None
+
+(* Decode a [publication_commitment] JSON object with the cryptobox encoding;
+   [None] on an unexpected shape (drift is guarded by the e2e tezt). *)
+let publication_commitment_of_json json =
+  try
+    Some
+      (Data_encoding.Json.destruct
+         Cryptobox.publication_commitment_encoding
+         json)
+  with Json_encoding.Cannot_destruct _ -> None
+
+(* The (slot_index, publication_commitment) pairs of every
+   [dal_publish_commitment] content in one operation's JSON. *)
+let publish_commitments_of_operation op =
+  match json_field "contents" op with
+  | Some (`A contents) ->
+      List.filter_map
+        (fun content ->
+          match json_field "kind" content with
+          | Some (`String "dal_publish_commitment") -> (
+              match
+                ( json_field "slot_index" content,
+                  json_field "publication_commitment" content )
+              with
+              | Some (`Float slot_index), Some pc_json ->
+                  Option.map
+                    (fun pc -> (int_of_float slot_index, pc))
+                    (publication_commitment_of_json pc_json)
+              | _ -> None)
+          | _ -> None)
+        contents
+  | _ -> []
+
+(** [get_published_commitments cctxt ~level] reads the manager operations of the
+    block at [level] and returns, for every [dal_publish_commitment] it carries,
+    its slot index paired with the full ZODA publication bundle (row-root,
+    col-root and proof-digest). The transient [col_root]/[proof_digest] are what
+    {!Tezos_crypto_zodal.Cryptobox.verify_line} needs; they are only available
+    during the attestation window. [cctxt] must use the JSON media type (see
+    {!Rpc_context.make_json}). *)
+let get_published_commitments (cctxt : Tezos_rpc.Context.generic) ~level =
+  let open Lwt_result_syntax in
+  let block = Int32.to_string level in
+  let* operations =
+    cctxt#call_service
+      block_operations_service
+      (((), block), manager_operation_pass)
+      ()
+      ()
+  in
+  return (List.concat_map publish_commitments_of_operation operations)
