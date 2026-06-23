@@ -47,9 +47,8 @@ let broadcast_proof_vecs gs_worker (entry : Slot_cache.entry) ~level =
 
 (* Broadcast every row and every column of a cached slot, each on its own
    [Line {kind; index}] topic (ZODA step 7b). Returns the number of lines
-   published. Lines ship {e unverified}: the per-line Merkle/proof-vec check
-   ([verify_line]) gating is step 8 — until then the validation hook is
-   permissive (see {!make_gs_worker}). *)
+   published. Receivers gate each line through {!validate_message} (step 8)
+   before accepting it. *)
 let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
   let publish ~kind ~index =
     match Cryptobox.extract_line entry.encoding ~kind ~index with
@@ -128,9 +127,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1 =
         let is_registered pc =
           List.exists
             (fun (h : L1_tracker.published_header) ->
-              Bytes.equal
-                (Cryptobox.Commitment.to_bytes h.commitment)
-                (Cryptobox.Commitment.to_bytes pc.Cryptobox.commitment))
+              Cryptobox.Commitment.equal h.commitment pc.Cryptobox.commitment)
             headers
         in
         List.iter
@@ -171,11 +168,51 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1 =
                 return_unit)
           headers)
 
-(* Create and start the gossipsub worker over the ZODA data model. The
-   message-validation hook is set permissively here: at step 6b lines are not
-   verified yet — this is an explicit security debt closed at step 8
-   ([verify_line] + proof-digest check). *)
-let make_gs_worker (config : Configuration.t) ~self =
+(* Validate a gossip message against the on-chain publication bundle (ZODA step
+   8). A [Line] must Merkle-prove against the committed row/col root for the
+   coordinates it announces; a [Proof_vecs] must hash to the on-chain
+   [proof_digest]. When the bundle is not known yet — the publish operation may
+   not have been seen — return [`Unknown] so gossipsub re-evaluates later rather
+   than dropping an honest-but-early message. *)
+let validate_message cryptobox published ?message ~message_id () =
+  let Types.Message_id.{commitment; level; slot_index; content} = message_id in
+  match Published_commitments.find published ~level ~slot_index with
+  | None -> `Unknown
+  | Some pc -> (
+      if not (Cryptobox.Commitment.equal commitment pc.Cryptobox.commitment)
+      then
+        (* The identifier does not even match the published row-root. *)
+        `Invalid
+      else
+        match (message, content) with
+        | None, _ ->
+            (* Identifier only (e.g. an IHave): the payload is needed to run the
+               crypto check, so defer. *)
+            `Unknown
+        | Some (Types.Message.Line line), Types.Message_id.Line_id {kind; index}
+          ->
+            let coords_match =
+              (match (kind, Cryptobox.line_kind line) with
+              | Cryptobox.Row, Cryptobox.Row | Cryptobox.Col, Cryptobox.Col ->
+                  true
+              | (Cryptobox.Row | Cryptobox.Col), _ -> false)
+              && Compare.Int.(index = Cryptobox.line_index line)
+            in
+            if coords_match && Cryptobox.verify_line cryptobox pc line then
+              `Valid
+            else `Invalid
+        | Some (Types.Message.Proof_vecs pv), Types.Message_id.Proof_vecs_id ->
+            if Cryptobox.check_proof_digest pc.Cryptobox.proof_digest pv then
+              `Valid
+            else `Invalid
+        | Some _, _ ->
+            (* The message kind disagrees with its identifier's content. *)
+            `Invalid)
+
+(* Create and start the gossipsub worker over the ZODA data model, wiring the
+   step-8 message-validation hook ([verify_line] + proof-digest check) against
+   the [published] bundle cache. *)
+let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published =
   let rng =
     let seed =
       Random.self_init () ;
@@ -194,8 +231,8 @@ let make_gs_worker (config : Configuration.t) ~self =
   in
   ignore config ;
   Gossipsub.Worker.start [] gs_worker ;
-  Gossipsub.Worker.Validate_message_hook.set (fun ?message:_ ~message_id:_ () ->
-      `Valid) ;
+  Gossipsub.Worker.Validate_message_hook.set
+    (validate_message cryptobox published) ;
   gs_worker
 
 (* If configured, ZODA-encode the slot to publish, cache it (keyed by its
@@ -229,10 +266,10 @@ let maybe_publish_slot cache (config : Configuration.t) =
           let*! () = Event.emit Event.slot_encoded (slot_index, bundle) in
           return_unit)
 
-(* Persist a message received and validated over gossip (step 7c). Lines are
-   stored under their published slot id; proof vectors are not persisted yet.
-   Lines are stored {e unverified} — the per-line [verify_line] check is step 8,
-   so the gossip validation hook stays permissive (see {!make_gs_worker}). *)
+(* Persist a message received over gossip (step 7c). Only messages that passed
+   the step-8 validation hook ([verify_line] / proof-digest check) reach here, so
+   stored lines are verified. Lines are stored under their published slot id;
+   proof vectors are not persisted yet. *)
 let store_received_message store (message : Types.Message.t)
     (message_id : Types.Message_id.t) =
   let open Lwt_result_syntax in
@@ -296,12 +333,15 @@ let run (config : Configuration.t) =
     Types.Peer.
       {peer_id = identity.peer_id; maybe_reachable_point = config.public_addr}
   in
-  let gs_worker = make_gs_worker config ~self in
   let* cryptobox =
     match Cryptobox.make dal_parameters with
     | Ok cryptobox -> return cryptobox
     | Error (`Fail msg) -> failwith "invalid DAL parameters: %s" msg
   in
+  (* Bundles of slots published on L1: filled by {!track_layer1} and read by the
+     gossip validation hook to verify received lines (step 8). *)
+  let published = Published_commitments.create () in
+  let gs_worker = make_gs_worker config ~self ~cryptobox ~published in
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name
@@ -334,9 +374,6 @@ let run (config : Configuration.t) =
      {!subscribe_to_slot}. *)
   subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
   let cache = Slot_cache.create () in
-  (* Bundles of slots published on L1, filled by {!track_layer1}; the step-8
-     validation hook (part c) will read them to verify received lines. *)
-  let published = Published_commitments.create () in
   let* () = maybe_publish_slot cache config in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
