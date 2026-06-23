@@ -35,6 +35,14 @@ let p2p_server_ready =
     ~level:Notice
     ("point", Data_encoding.string)
 
+let rpc_server_ready =
+  declare_1
+    ~section
+    ~name:"zodal_rpc_server_ready"
+    ~msg:"the RPC server is listening on {addr}"
+    ~level:Notice
+    ("addr", Data_encoding.string)
+
 let joined_topic =
   declare_1
     ~section

@@ -15,8 +15,8 @@
 type t = {
   data_dir : string;  (** The path to the ZODA DAL node data directory. *)
   rpc_addr : string;
-      (** The [host:port] the node's RPC server will listen to (unused until the
-          RPC server lands; kept here so [config init] persists it). *)
+      (** The [host:port] the node's RPC server listens on (serves
+          [POST /slots]). *)
   endpoint : string;
       (** The URI of a Tezos L1 node, e.g. [http://127.0.0.1:8732]. *)
   listen_addr : P2p_point.Id.t;  (** The TCP address bound by the P2P layer. *)

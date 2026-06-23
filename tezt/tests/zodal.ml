@@ -92,6 +92,40 @@ let test_node_follows_chain protocol =
   (* The node shuts down cleanly. *)
   Zodal_node.terminate dal_node
 
+(* A slot posted to the node's [POST /slots] RPC is ZODA-encoded and the
+   returned publication-commitment bundle is accepted and applied on-chain. *)
+let test_post_slot_rpc protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_node = Zodal_node.create_from_l1_node node in
+  let* () = Zodal_node.run dal_node in
+  let slot_content = "hello zoda" in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_node ~slot_index:0 slot_content
+  in
+  (* Content fidelity: the RPC must encode the posted content exactly as the
+     offline [compute-publication-commitment] tool does (same default rate-1/2
+     parameters and zero padding), so the bundles are byte-identical. *)
+  let* expected =
+    Zodal_common.Helpers.compute_publication_commitment ~slot_content ()
+  in
+  Check.(
+    (publication_commitment = expected)
+      string
+      ~error_msg:
+        "POST /slots returned bundle %L but compute-publication-commitment \
+         produced %R for the same content") ;
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* () = check_applied_publish_in_block node in
+  Zodal_node.terminate dal_node
+
 (* Two ZODA DAL nodes, following the same L1, connect over the gossipsub/P2P
    layer and join the same topic — the mesh forms (step 6b). *)
 let test_two_nodes_mesh protocol =
@@ -258,6 +292,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_node_follows_chain
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node POST /slots RPC"
+    ~tags:["zodal"; "dal"; "node"; "rpc"; "publish"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_post_slot_rpc
     protocols ;
   Protocol.register_test
     ~__FILE__

@@ -389,10 +389,14 @@ let run (config : Configuration.t) =
   subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
   let cache = Slot_cache.create () in
   let* () = maybe_publish_slot cache config in
+  (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
+     posted on demand is disseminated like a config-driven one. *)
+  let* rpc_server = Rpc_server.start config ~parameters:dal_parameters cache in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
         let open Lwt_syntax in
         let* () = Event.emit Event.shutting_down () in
+        let* () = Rpc_server.shutdown rpc_server in
         let* _ = Lwt_canceler.cancel canceler in
         Layer_1.shutdown l1)
   in
@@ -401,6 +405,7 @@ let run (config : Configuration.t) =
       Event.p2p_server_ready
       (P2p_point.Id.to_string config.listen_addr)
   in
+  let*! () = Event.emit Event.rpc_server_ready config.rpc_addr in
   let*! () =
     Event.emit Event.joined_topic "slot 0 (proof-vectors + all line topics)"
   in

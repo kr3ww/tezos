@@ -6085,6 +6085,7 @@ let octez_zodal_node_lib =
         octez_crawler |> open_;
         octez_rpc_http;
         octez_rpc_http_client_unix;
+        octez_rpc_http_server;
         octez_shell_services |> open_;
         hex;
       ]
