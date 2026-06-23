@@ -7,17 +7,17 @@
 
 (** Testing
     -------
-    Component:    Plugin.Dal_services (per-cycle line-topic assignment, step 9-a)
+    Component:    Protocol.Dal_committee (ZODA committee assignment, step 9)
     Invocation:   dune exec src/proto_alpha/lib_plugin/test/main.exe \
                   -- --file test_topic_assignment_mainnet.ml
-    Subject:      Simulate [Dal_services.assign_topics] on real Mainnet stake
+    Subject:      Simulate [Dal_committee_repr.assign_topics] on real Mainnet stake
                   distributions (cycles 1269-1273, fixture
                   topic_assignment_mainnet_data.ml). Logs a sweep over
-                  (nb_topics, k), and asserts that the *current Mainnet
+                  (number_of_topics, k), and asserts that the *current Mainnet
                   parameters* (constants_mainnet) yield good properties — in
                   particular every topic is covered (#zero = 0). This ties the
-                  committed nb_topics/dal_topic_coverage to a soundness check:
-                  lowering k or raising nb_topics past ~ln(nb_topics) would
+                  committed number_of_topics/dal_topic_coverage to a soundness check:
+                  lowering k or raising number_of_topics past ~ln(number_of_topics) would
                   reintroduce uncovered topics and fail this test.
 *)
 
@@ -54,10 +54,10 @@ type stats = {
   cov_zero : int;
 }
 
-let compute ~nb_topics ~k delegates =
+let compute ~number_of_topics ~k delegates =
   let assignment =
-    Dal_services.assign_topics
-      ~nb_topics
+    Dal_committee_repr.assign_topics
+      ~number_of_topics
       ~k
       ~total_stake_weight:(total delegates)
       delegates
@@ -66,7 +66,7 @@ let compute ~nb_topics ~k delegates =
     List.map (fun (_, t) -> List.length t) assignment |> Array.of_list
   in
   Array.sort compare counts ;
-  let coverage = Array.make nb_topics 0 in
+  let coverage = Array.make number_of_topics 0 in
   List.iter
     (fun (_, t) -> List.iter (fun j -> coverage.(j) <- coverage.(j) + 1) t)
     assignment ;
@@ -79,18 +79,18 @@ let compute ~nb_topics ~k delegates =
     count_min = counts.(0);
     count_median = counts.(v / 2);
     count_max = counts.(v - 1);
-    cov_mean = float_of_int sum /. float_of_int nb_topics;
+    cov_mean = float_of_int sum /. float_of_int number_of_topics;
     cov_min = Array.fold_left min max_int coverage;
     cov_max = Array.fold_left max 0 coverage;
     cov_zero =
       Array.to_list coverage |> List.filter (fun c -> c = 0) |> List.length;
   }
 
-let log_stats ~nb_topics ~k ~cycle s =
+let log_stats ~number_of_topics ~k ~cycle s =
   Log.info
-    "  nb_topics=%d k=%d cycle %d: v=%d | count[min %d med %d max %d] | \
+    "  number_of_topics=%d k=%d cycle %d: v=%d | count[min %d med %d max %d] | \
      floor(=1) %d (%.0f%%) | coverage[mean %.2f min %d max %d #zero %d]"
-    nb_topics
+    number_of_topics
     k
     cycle
     s.v
@@ -104,8 +104,8 @@ let log_stats ~nb_topics ~k ~cycle s =
     s.cov_max
     s.cov_zero
 
-(* Informative sweep over (nb_topics, k) — logged, not asserted. Shows the
-   regime transition from floor-dominated (small nb_topics) to proportional, and
+(* Informative sweep over (number_of_topics, k) — logged, not asserted. Shows the
+   regime transition from floor-dominated (small number_of_topics) to proportional, and
    how uncovered topics (#zero) shrink as k grows. Run on a single recent cycle
    (they barely differ) to keep it cheap. *)
 let () =
@@ -115,8 +115,12 @@ let () =
     match List.rev cycles with last :: _ -> last | [] -> assert false
   in
   List.iter
-    (fun (nb_topics, k) ->
-      log_stats ~nb_topics ~k ~cycle (compute ~nb_topics ~k delegates))
+    (fun (number_of_topics, k) ->
+      log_stats
+        ~number_of_topics
+        ~k
+        ~cycle
+        (compute ~number_of_topics ~k delegates))
     [(32, 4); (1024, 4); (8192, 4); (8192, 8); (32768, 8)] ;
   Lwt.return_unit
 
@@ -128,12 +132,36 @@ let () =
     ~additional_tags:["coverage"; "soundness"]
   @@ fun () ->
   let dal = Default_parameters.constants_mainnet.dal in
-  let nb_topics = dal.nb_topics and k = dal.dal_topic_coverage in
-  Log.info "constants_mainnet: nb_topics=%d dal_topic_coverage=%d" nb_topics k ;
+  (* number_of_topics = number_of_rows / lines_per_topic, derived from the
+     committed cryptobox geometry exactly as the protocol does. *)
+  let p = dal.cryptobox_parameters in
+  let cryptobox =
+    match
+      Tezos_crypto_zodal.Cryptobox.make
+        {
+          redundancy_factor = p.redundancy_factor;
+          page_size = p.page_size;
+          slot_size = p.slot_size;
+        }
+    with
+    | Ok t -> t
+    | Error (`Fail msg) -> Test.fail "cannot build cryptobox: %s" msg
+  in
+  let number_of_topics =
+    Tezos_crypto_zodal.Cryptobox.number_of_rows cryptobox / dal.lines_per_topic
+  in
+  let k = dal.dal_topic_coverage in
+  Log.info
+    "constants_mainnet: number_of_topics=%d (= number_of_rows %d / \
+     lines_per_topic %d) k=%d"
+    number_of_topics
+    (Tezos_crypto_zodal.Cryptobox.number_of_rows cryptobox)
+    dal.lines_per_topic
+    k ;
   List.iter
     (fun (cycle, delegates) ->
-      let s = compute ~nb_topics ~k delegates in
-      log_stats ~nb_topics ~k ~cycle s ;
+      let s = compute ~number_of_topics ~k delegates in
+      log_stats ~number_of_topics ~k ~cycle s ;
       (* No uncovered topic: a line on an uncovered topic would be checked by
          nobody. *)
       Check.((s.cov_zero = 0) int)

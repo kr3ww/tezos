@@ -75,13 +75,13 @@ type dal = {
   incentives_enable : bool;
   dynamic_lag_enable : bool;
   number_of_slots : int;
-  nb_topics : int;
-      (* number of virtual line-topic indices per dimension (= m) for the
-         per-cycle ZODA DAL topic assignment. TODO: derive from
-         [cryptobox_parameters] rather than carry it as a standalone constant *)
+  lines_per_topic : int;
+      (* bucket size B: physical lines carried by one line-topic. The number of
+         topics per dimension is derived as
+         [number_of_topics = number_of_rows / lines_per_topic]. Default 1. *)
   dal_topic_coverage : int;
       (* coverage / redundancy factor k driving the assignment size
-         [ceil (k * stake_fraction * nb_topics)] *)
+         [ceil (k * stake_fraction * number_of_topics)] *)
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;

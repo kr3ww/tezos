@@ -41,7 +41,7 @@ let save_parameters ctxt
       number_of_slots;
       (* New ZODA DAL topic-assignment constants, absent from the previous
          protocol; migrated to defaults. *)
-      nb_topics = 8192;
+      lines_per_topic = 1;
       dal_topic_coverage = 8;
       attestation_lag;
       attestation_lags;

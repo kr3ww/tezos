@@ -97,30 +97,29 @@ cost of the assignment not being known until a later block (a timing/liveness
 tradeoff). Deferred, as decided for the shownet; documented in code and in
 design.md §4 ("Randomness source — open"). This debt lives entirely in 9-b.
 
-## 3. Files & changes (all `src/proto_alpha/lib_plugin/`)
+## 3. Files & changes
 
-- **`dal_services.{ml,mli}`** —
-  - `topic_permutation : commitment -> nb_topics:int -> (int -> int)` — `π` as a
-    function `topic index → topic index` (the line index at `B=1`), via the
-    sort-by-hash above (reuses 9-a's
-    `compare_ranked`; serialises the commitment through
-    `Dal.Slot.Commitment.encoding`, since `to_bytes` is not re-exported in
-    `Alpha_context`).
+> Like 9-a, this lives in **`lib_protocol`** (it moved there with 9-a — the
+> on-chain attestation predicate of step 10 needs it). `nb_topics` reads as the
+> derived `number_of_topics` (see the 9-a note's §3 banner).
+
+- **`Dal_committee_repr`** (pure) —
+  - `topic_permutation : Zodal_slot_repr.Commitment.t -> number_of_topics:int ->
+    (int -> int)` — `π` as a function `topic index → topic index` (the line index
+    at `B=1`), via the sort-by-hash above (uses `Zodal_slot_repr.Commitment.to_bytes`).
+- **`Dal_committee_storage`** (context) —
   - `line_assignment ctxt ~level ~slot_index` — looks up the slot's on-chain
-    commitment (`Dal.Slot.find_slot_headers`), computes `π`, and returns each
-    delegate's physical lines `ε(π(t))` over `t ∈ T_A(pkh)` (`T_A` from
+    commitment (`Dal_slot_storage.find_slot_headers`), computes `π`, and returns
+    each delegate's physical lines `ε(π(t))` over `t ∈ T_A(pkh)` (`T_A` from
     `topic_assignment`, 9-a). At `B=1` `ε = id`, so this is `{ π(t) : t ∈ T_A }`;
-    the `ε` expansion is added when `B>1` lands. Empty list if no slot is
-    published there.
+    the `ε` expansion is added when `B>1` lands. Empty if no slot is published.
+- Re-exported via **`Alpha_context.Dal.Committee`**.
 - **`RPC.ml`** — `dal/line_assignment/<slot_index>` GET service (reuses
   `shards_query` for `level`+`delegates`; output reuses the 9-a
   `{delegate; topics}` shape, where `topics` are now **physical line indices**),
-  plus handler and client.
+  handler calling `Dal.Committee.line_assignment`, plus client.
 
 Notes:
-- **Plugin, not protocol** — like 9-a's `assign_topics`. Step 10 (attestation
-  accounting) may relocate `π` into `lib_protocol` if the on-chain attestation
-  predicate needs the physical-line set; deferred until then.
 - **Committee level** — `line_assignment` uses the same `~level` for both the
   slot lookup and `T_A`. Aligning `T_A` to the slot's *committee* level
   (`published_level + attestation_lag − 1`) is an attestation (step 10) concern,

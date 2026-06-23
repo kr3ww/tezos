@@ -12669,6 +12669,15 @@ val make : parameters -> (t, [> `Fail of string]) result
 (** [parameters t] returns the parameters [t] was initialised with. *)
 val parameters : t -> parameters
 
+(** [number_of_rows t] is the number of rows [m = redundancy_factor·n] of the
+    extended square [Z] — the count of row-lines per slot (and, for square data,
+    the topic-index space size per dimension before bucketing). *)
+val number_of_rows : t -> int
+
+(** [number_of_columns t] is the number of columns [m'] of the extended square
+    [Z] — the count of column-lines per slot. *)
+val number_of_columns : t -> int
+
 (** The durable commitment: the row-root of [Z]. This is the only part of a
     published commitment that durable (post-attestation) code retains. *)
 type commitment
