@@ -84,7 +84,7 @@ let wait_for_new_connection node =
 (** [wait_for_message node] resolves when the node receives an application
     message (with its header) from a peer over gossip. *)
 let wait_for_message node =
-  wait_for node "message_with_header.v0" (fun _json -> Some ())
+  wait_for node "dal_gs_message_with_header.v0" (fun _json -> Some ())
 
 (** [point node] is the [host:port] P2P address other nodes can peer with. *)
 let point node = node.persistent_state.net_addr
