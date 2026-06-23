@@ -126,7 +126,7 @@ module Events = struct
       ~msg:
         "Process Message_with_header from {peer} with id {message_id} and \
          topic {topic}"
-      ~level:Debug
+      ~level:Notice
       ~pp1:P2p_peer.Id.pp
       ~pp2:GS.Topic.pp
       ~pp3:GS.Message_id.pp
