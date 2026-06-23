@@ -158,13 +158,26 @@ defence per adversary.*
     committee machinery to the symmetric index set `S_pkh` that drives which
     line topics a delegate holds (`ceil(k · stake_fraction · nb_topics)`);
     new `nb_topics`, `k` constants; assignment unpredictable and fixed only
-    after publication.
+    after publication. Sub-parts:
+    - **9-a / 9-b (protocol)** — the committee emits the per-cycle, then
+      per-slot, line assignment `S_pkh`.
+    - **9-c (node)** — the node consumes `S_pkh` for the delegate(s) it serves
+      and subscribes them to exactly their assigned line topics, replacing the
+      fixed slot-0 subscription. Needs a new **attester profile**
+      (`--attester <pkh>`, currently absent from the ZODA node).
 
 - [ ] **Step 10 — "A slot becomes 'available' once enough of its rows and columns are attested."**
   - **Attestation → available** — two bits/slot (`row_bit`, `col_bit`) set
     independently; split per-dimension threshold
     (`attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`); `History`
     skip-list accounting over rows/columns.
+  - **Node ↔ baker interface** — the two bits originate in the **DAL node**: it
+    runs the proximity test over its assigned lines and exposes per-dimension
+    attestability over an `attestable_slots` RPC. The **baker** is *not* forked
+    — it stays RPC-coupled via `--dal-node-endpoint` — but its per-protocol DAL
+    logic (`proto_alpha/lib_delegate`) must be adapted to the per-dimension RPC
+    and the doubled 2-bit attestation. RPC + bitset contract:
+    [attestation-interface.md](attestation-interface.md).
 
 - [ ] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
   - **Traps (node-side)** — an honest baker holding a trap line
