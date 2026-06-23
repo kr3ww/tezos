@@ -41,9 +41,18 @@ module P2p_message_V1 = struct
          (req "maybe_reachable_point" P2p_point.Id.encoding)
          (req "peer" P2p_peer.Id.encoding))
 
-  (* This ping payload is to be considered as a dummy one, using the
-     proof-vectors topic of slot 0. *)
-  let ping_topic = Types.Topic.{slot_index = 0; topic_nb = Proof_vecs}
+  (* [Ping] has no own p2p encoding yet: it is encoded as a [Subscribe] carrying
+     this dummy [ping_topic], and decoded back to [Ping] by comparing the topic
+     (see the [Subscribe] case below). [ping_topic] must therefore be a sentinel
+     that no node ever genuinely subscribes to — otherwise a real [Subscribe] to
+     that topic is misdecoded as a [Ping], the peer never learns the
+     subscription, and no mesh forms. [slot_index] is a [uint8] (see
+     {!Types.Topic.encoding}), so we reserve its maximum value 255, which is
+     never a real slot index on the shownet (number_of_slots < 256). This
+     mirrors the KZG node, whose [ping_topic] uses the sentinel [pkh = zero].
+     FIXME: https://gitlab.com/tezos/tezos/-/issues/7768 — give [Ping] its own
+     encoding when bumping the p2p message version. *)
+  let ping_topic = Types.Topic.{slot_index = 255; topic_nb = Proof_vecs}
 
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5564
 
