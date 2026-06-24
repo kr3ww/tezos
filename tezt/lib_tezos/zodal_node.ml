@@ -158,6 +158,51 @@ let wait_for_stored_lines node ~count =
           Lwt.wakeup_later resolver !seen))) ;
   promise
 
+(** A live subscription to a node's streamed [monitor/attestable_slots] RPC. *)
+type attestable_monitor = {process : Process.t; stdout : Lwt_io.input_channel}
+
+(** [monitor_attestable_slots node ~pkh] subscribes to the streamed RPC
+    [GET /profiles/<pkh>/monitor/attestable_slots] of [node] (over [curl -N]) and
+    returns a live handle. Subscribe {e before} the slot's publication finalizes
+    so its event is not missed; read events with {!wait_for_attestable_slot} and
+    release the [curl] process with {!stop_attestable_monitor}. *)
+let monitor_attestable_slots node ~pkh =
+  let url =
+    Format.sprintf
+      "%s/profiles/%s/monitor/attestable_slots"
+      (Endpoint.as_string (as_rpc_endpoint node))
+      pkh
+  in
+  let process =
+    Process.spawn
+      ~name:(node.name ^ "-attestable-monitor")
+      ~log_output:false
+      "curl"
+      ["-sN"; url]
+  in
+  {process; stdout = Process.stdout process}
+
+(** [wait_for_attestable_slot monitor f] reads the streamed events (one JSON
+    value per line, see [Media_type.json]) and resolves with the first [x] such
+    that [f json = Some x]; fails if the stream closes first. *)
+let rec wait_for_attestable_slot monitor f =
+  let* line = Lwt_io.read_line_opt monitor.stdout in
+  match line with
+  | None ->
+      Test.fail
+        "the ZODA attestable-slots monitor stream closed before a matching \
+         event"
+  | Some line -> (
+      match JSON.parse_opt ~origin:"monitor_attestable_slots" line with
+      | None -> wait_for_attestable_slot monitor f
+      | Some json -> (
+          match f json with
+          | Some result -> return result
+          | None -> wait_for_attestable_slot monitor f))
+
+(** [stop_attestable_monitor monitor] terminates the underlying [curl] process. *)
+let stop_attestable_monitor monitor = Process.terminate monitor.process
+
 let handle_event node {name; value = _; timestamp = _} =
   match name with "zodal_node_is_ready.v0" -> set_ready node | _ -> ()
 

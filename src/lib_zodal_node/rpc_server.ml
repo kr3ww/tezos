@@ -55,30 +55,50 @@ let post_slot_service =
     ~output:Data_encoding.string
     Tezos_rpc.Path.(open_root / "slots")
 
-let directory ~parameters cache =
-  Tezos_rpc.Directory.register0
-    Tezos_rpc.Directory.empty
-    post_slot_service
-    (fun query slot ->
-      let open Lwt_result_syntax in
-      match Slot_production.encode ~parameters ~padding:query#padding slot with
-      | Error (`Fail msg) -> failwith "cannot ZODA-encode the slot: %s" msg
-      | Ok (encoding, publication_commitment, proof_vectors) ->
-          Slot_cache.add
-            cache
-            {
-              publication_commitment;
-              proof_vectors;
-              encoding;
-              slot_index = query#slot_index;
-            } ;
-          let bundle =
-            Data_encoding.Binary.to_bytes_exn
-              Cryptobox.publication_commitment_encoding
-              publication_commitment
-            |> Hex.of_bytes |> Hex.show
-          in
-          return bundle)
+(* Streaming [GET /profiles/<pkh>/monitor/attestable_slots] (Seam 1): each
+   subscriber gets a fresh broadcast stream of the {!Attestable_event.t} values
+   produced off the L1 tracker loop (see {!Daemon.track_layer1}).
+
+   STUB (step 9-c deferred): [pkh] is ignored — the node streams its node-global
+   hold, not a per-delegate assignment [S_pkh]. *)
+let monitor_attestable_slots_handler attestable_input _pkh () () =
+  let stream, stopper = Lwt_watcher.create_stream attestable_input in
+  let next () = Lwt_stream.get stream in
+  let shutdown () = Lwt_watcher.shutdown stopper in
+  Tezos_rpc.Answer.return_stream {next; shutdown}
+
+let directory ~parameters ~attestable_input cache =
+  let dir =
+    Tezos_rpc.Directory.register0
+      Tezos_rpc.Directory.empty
+      post_slot_service
+      (fun query slot ->
+        let open Lwt_result_syntax in
+        match
+          Slot_production.encode ~parameters ~padding:query#padding slot
+        with
+        | Error (`Fail msg) -> failwith "cannot ZODA-encode the slot: %s" msg
+        | Ok (encoding, publication_commitment, proof_vectors) ->
+            Slot_cache.add
+              cache
+              {
+                publication_commitment;
+                proof_vectors;
+                encoding;
+                slot_index = query#slot_index;
+              } ;
+            let bundle =
+              Data_encoding.Binary.to_bytes_exn
+                Cryptobox.publication_commitment_encoding
+                publication_commitment
+              |> Hex.of_bytes |> Hex.show
+            in
+            return bundle)
+  in
+  Tezos_rpc.Directory.gen_register1
+    dir
+    Services.monitor_attestable_slots
+    (monitor_attestable_slots_handler attestable_input)
 
 (* Split a ["host:port"] address into its host and port parts. *)
 let parse_addr addr =
@@ -91,10 +111,10 @@ let parse_addr addr =
       (host, port)
   | None -> invalid_arg (Format.sprintf "invalid RPC address %S" addr)
 
-let start (config : Configuration.t) ~parameters cache =
+let start (config : Configuration.t) ~parameters ~attestable_input cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
-  let dir = directory ~parameters cache in
+  let dir = directory ~parameters ~attestable_input cache in
   let server =
     RPC_server.init_server
       dir

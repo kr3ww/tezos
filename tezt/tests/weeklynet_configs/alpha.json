@@ -93,7 +93,9 @@
             "numerator": "1",
             "denominator": "10000"
         },
-        "redundancy_factor": 8,
+        "lines_per_topic": 1,
+        "dal_topic_coverage": 8,
+        "redundancy_factor": 2,
         "page_size": 3967,
         "slot_size": 380832,
         "number_of_shards": 512

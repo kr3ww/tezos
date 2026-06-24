@@ -152,3 +152,52 @@ let get_published_commitments (cctxt : Tezos_rpc.Context.generic) ~level =
       ()
   in
   return (List.concat_map publish_commitments_of_operation operations)
+
+(* Protocol constants, fetched as raw JSON so the node need not replica-decode
+   the whole (large, evolving) constants encoding — it only reads the three DAL
+   cryptobox fields, which sit flat under [dal_parametric] (the cryptobox
+   parameters are merged into the [dal] constants object). *)
+let constants_service =
+  Tezos_rpc.Service.get_service
+    ~description:"Protocol constants (raw JSON)."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "context" / "constants")
+
+let json_int_field json name =
+  match json with
+  | `O fields -> (
+      match List.assoc_opt ~equal:String.equal name fields with
+      | Some (`Float f) -> Some (int_of_float f)
+      | _ -> None)
+  | _ -> None
+
+(** [get_cryptobox_parameters cctxt] reads the DAL cryptobox parameters
+    ([redundancy_factor], [page_size], [slot_size]) from L1's protocol constants,
+    so the node's square geometry matches the protocol's. The on-chain DAL
+    constants are KZG-shaped (they also carry [number_of_shards]); ZODA ignores
+    that field. *)
+let get_cryptobox_parameters (cctxt : Tezos_rpc.Context.generic) =
+  let open Lwt_result_syntax in
+  let* json = cctxt#call_service constants_service ((), "head") () () in
+  let dal =
+    match json with
+    | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
+    | _ -> None
+  in
+  match dal with
+  | None -> failwith "L1 constants: missing [dal_parametric]"
+  | Some dal -> (
+      match
+        ( json_int_field dal "redundancy_factor",
+          json_int_field dal "page_size",
+          json_int_field dal "slot_size" )
+      with
+      | Some redundancy_factor, Some page_size, Some slot_size ->
+          return Cryptobox.{redundancy_factor; page_size; slot_size}
+      | _ ->
+          failwith
+            "L1 constants: [dal_parametric] is missing a cryptobox parameter \
+             (redundancy_factor / page_size / slot_size)")

@@ -29,7 +29,16 @@ let init_layer1_with_dal protocol =
   let* parameter_file =
     Protocol.write_parameter_file
       ~base:(Either.right (protocol, None))
-      [(["dal_parametric"; "feature_enable"], `Bool true)]
+      [
+        (["dal_parametric"; "feature_enable"], `Bool true);
+        (* Use the small shownet square (n = 32, so m = m' = 64): the ZODA DAL
+           node builds its cryptobox from these on-chain parameters, and the
+           dissemination tests below assume a 64-row/64-column square. The
+           proto_alpha default slot is mainnet-scale; pin it small here so the
+           tests stay fast and their line counts (128) hold. *)
+        (["dal_parametric"; "slot_size"], `Int 1024);
+        (["dal_parametric"; "page_size"], `Int 15);
+      ]
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ()
 
@@ -104,10 +113,23 @@ let test_post_slot_rpc protocol =
     Zodal_node.post_slot dal_node ~slot_index:0 slot_content
   in
   (* Content fidelity: the RPC must encode the posted content exactly as the
-     offline [compute-publication-commitment] tool does (same default rate-1/2
-     parameters and zero padding), so the bundles are byte-identical. *)
+     offline [compute-publication-commitment] tool does, so the bundles are
+     byte-identical. The node now encodes with the cryptobox parameters it
+     fetched from L1, so the offline tool must be given those same parameters. *)
+  let* constants =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let dal = JSON.(constants |-> "dal_parametric") in
+  let redundancy_factor = JSON.(dal |-> "redundancy_factor" |> as_int) in
+  let page_size = JSON.(dal |-> "page_size" |> as_int) in
+  let slot_size = JSON.(dal |-> "slot_size" |> as_int) in
   let* expected =
-    Zodal_common.Helpers.compute_publication_commitment ~slot_content ()
+    Zodal_common.Helpers.compute_publication_commitment
+      ~slot_content
+      ~redundancy_factor
+      ~page_size
+      ~slot_size
+      ()
   in
   Check.(
     (publication_commitment = expected)
@@ -315,6 +337,87 @@ let test_subscriber_stores_lines protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* End-to-end Seam 1 (dal-pq-notes/attestation-interface.md): subscriber B
+   receives all 128 lines of a published slot over gossip, and its streaming
+   [GET /profiles/<pkh>/monitor/attestable_slots] RPC then reports an
+   [Attestable_slot {row = true; col = true}] for that slot — the node can vouch
+   for both ZODA dimensions.
+
+   Presence-based: holding a dimension's full set of lines stands in for the
+   step-8 proximity test, and the report is node-global, ignoring [pkh] (the
+   step-9-c per-delegate assignment is deferred). The node re-evaluates recently
+   published slots on each head, so the positive vouch arrives a few levels after
+   the publication finalizes, once B has received its lines. *)
+let test_monitor_attestable_slots protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node in
+  let* () = Zodal_node.run dal_a in
+  (* Stage the slot through the [POST /slots] RPC (cached for dissemination). *)
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  (* Register the storage waiter before B starts so no event is missed. *)
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  (* Subscribe to B's attestable-slots stream now its RPC server is up, before
+     the publication finalizes, so the event is not missed. [pkh] is ignored by
+     the node at this milestone (step-9-c stub). *)
+  let monitor =
+    Zodal_node.monitor_attestable_slots
+      dal_b
+      ~pkh:Constant.bootstrap1.public_key_hash
+  in
+  let* () = connected in
+  (* Let the mesh graft on every line topic, and the monitor connection open. *)
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it becomes finalized (head-2) and B
+     receives all the lines. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = all_stored in
+  Log.info "Subscriber B stored %d lines received over gossip" count ;
+  Check.((count = 128) int) ~error_msg:"expected B to store %R lines, got %L" ;
+  (* Bake further heads so B re-evaluates the now-complete slot and streams a
+     positive vouch. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let matched =
+    Zodal_node.wait_for_attestable_slot monitor (fun json ->
+        if
+          String.equal JSON.(json |-> "kind" |> as_string) "attestable_slot"
+          && JSON.(json |-> "slot_id" |-> "slot_index" |> as_int) = 0
+          && JSON.(json |-> "dimensions" |-> "row" |> as_bool)
+          && JSON.(json |-> "dimensions" |-> "col" |> as_bool)
+        then Some ()
+        else None)
+  in
+  let timeout =
+    let* () = Lwt_unix.sleep 60. in
+    Test.fail
+      "no [Attestable_slot {row = true; col = true}] event arrived on the \
+       monitor/attestable_slots stream within 60s"
+  in
+  let* () = Lwt.pick [matched; timeout] in
+  Log.info
+    "Subscriber B's monitor stream reported slot 0 attestable on both \
+     dimensions {row = true; col = true}" ;
+  Zodal_node.stop_attestable_monitor monitor ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -381,4 +484,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_subscriber_stores_lines
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node streams attestable slots"
+    ~tags:["zodal"; "dal"; "node"; "rpc"; "attestable"; "monitor"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_monitor_attestable_slots
     protocols

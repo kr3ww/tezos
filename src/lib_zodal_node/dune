@@ -21,6 +21,7 @@
   octez-libs.rpc-http-client-unix
   octez-libs.rpc-http-server
   octez-shell-libs.shell-services
+  lwt-watcher
   hex)
  (flags
   (:standard)

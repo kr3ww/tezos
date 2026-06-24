@@ -5942,7 +5942,12 @@ let octez_zodal_node_services =
     ~path:"src/lib_zodal_node_services"
     ~opam:"tezos-zodal-node-services"
     ~synopsis:"Tezos: gossip data model of the post-quantum (ZODA) DAL node"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives" |> open_; octez_crypto_zodal]
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives" |> open_;
+        octez_crypto_zodal;
+        octez_rpc;
+      ]
 
 let _octez_zodal_node_services_tests =
   tezt
@@ -6000,12 +6005,13 @@ let octez_zodal_node_lib =
         octez_rpc_http_client_unix;
         octez_rpc_http_server;
         octez_shell_services |> open_;
+        lwt_watcher;
         hex;
       ]
 
 let _octez_zodal_node_lib_tests =
   tezt
-    ["test_store"; "test_message_validation"]
+    ["test_store"; "test_attestable"; "test_message_validation"]
     ~path:"src/lib_zodal_node/test"
     ~opam:"tezos-zodal-node-lib"
     ~deps:

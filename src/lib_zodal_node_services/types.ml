@@ -26,6 +26,20 @@ type level = int32
 
 type slot_index = int
 
+(** The identity of a published slot: the L1 level at which its header was
+    published and the slot index. Structurally the same as the node-side
+    {!Tezos_zodal_node_lib.Store.slot_id}; kept here so this RPC-services library
+    (which the node depends on, not the other way round) can name it in the
+    {!Attestable_event} payload. *)
+type slot_id = {published_level : level; slot_index : slot_index}
+
+let slot_id_encoding =
+  let open Data_encoding in
+  conv
+    (fun {published_level; slot_index} -> (published_level, slot_index))
+    (fun (published_level, slot_index) -> {published_level; slot_index})
+    (obj2 (req "published_level" int32) (req "slot_index" int31))
+
 (* [Cryptobox.line_kind = Row | Col] is a public variant; we add the
    serialisation/ordering glue the gossip layer needs. *)
 let line_kind_encoding : Cryptobox.line_kind Data_encoding.t =
@@ -414,4 +428,104 @@ module P2P = struct
           Metadata.Connection.encoding
     end
   end
+end
+
+(** Events streamed by the node's [GET /profiles/<pkh>/monitor/attestable_slots]
+    RPC (Seam 1 of [dal-pq-notes/attestation-interface.md]). The ZODA sibling of
+    {!Tezos_dal_node_services.Types.Attestable_event}: where KZG streams a single
+    [Attestable_slot {slot_id}], ZODA reports {e which dimensions} the node can
+    vouch for via {!dimension_attestation} (a slot is available iff both the row
+    and the column thresholds clear, design §3).
+
+    Only [Attestable_slot] is emitted at this milestone; the other constructors
+    pin the wire shape for steps 9-c ([No_assignment], [Backfill]) and 11
+    ([Slot_has_trap]). *)
+module Attestable_event = struct
+  (** What this delegate's node can vouch for after the proximity test (design
+      §3) on a published slot. [row] (resp. [col]) is set iff the node holds —
+      and, from step 8, verified — {e all} the rows (resp. columns) it is
+      accountable for. The two dimensions are independent: all-rows but a
+      missing column yields [{row = true; col = false}]. *)
+  type dimension_attestation = {row : bool; col : bool}
+
+  type backfill_payload = {
+    slot_ids : slot_id list;
+    trap_slot_ids : slot_id list;
+    no_assignment_committee_levels : level list;
+  }
+
+  type t =
+    | Attestable_slot of {slot_id : slot_id; dimensions : dimension_attestation}
+    | No_assignment of {committee_level : level}
+    | Slot_has_trap of {slot_id : slot_id}
+    | Backfill of {backfill_payload : backfill_payload}
+
+  let dimension_attestation_encoding =
+    let open Data_encoding in
+    conv
+      (fun {row; col} -> (row, col))
+      (fun (row, col) -> {row; col})
+      (obj2 (req "row" bool) (req "col" bool))
+
+  let backfill_payload_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_ids; trap_slot_ids; no_assignment_committee_levels} ->
+        (slot_ids, trap_slot_ids, no_assignment_committee_levels))
+      (fun (slot_ids, trap_slot_ids, no_assignment_committee_levels) ->
+        {slot_ids; trap_slot_ids; no_assignment_committee_levels})
+      (obj3
+         (req "slot_ids" (list slot_id_encoding))
+         (req "trap_slot_ids" (list slot_id_encoding))
+         (req "no_assignment_committee_levels" (list int32)))
+
+  let encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          ~title:"attestable_slot"
+          (Tag 0)
+          (obj3
+             (req "kind" (constant "attestable_slot"))
+             (req "slot_id" slot_id_encoding)
+             (req "dimensions" dimension_attestation_encoding))
+          (function
+            | Attestable_slot {slot_id; dimensions} ->
+                Some ((), slot_id, dimensions)
+            | _ -> None)
+          (fun ((), slot_id, dimensions) ->
+            Attestable_slot {slot_id; dimensions});
+        case
+          ~title:"no_assignment"
+          (Tag 1)
+          (obj2
+             (req "kind" (constant "no_assignment"))
+             (req "committee_level" int32))
+          (function
+            | No_assignment {committee_level} -> Some ((), committee_level)
+            | _ -> None)
+          (fun ((), committee_level) -> No_assignment {committee_level});
+        case
+          ~title:"slot_has_trap"
+          (Tag 2)
+          (obj2
+             (req "kind" (constant "slot_has_trap"))
+             (req "slot_id" slot_id_encoding))
+          (function Slot_has_trap {slot_id} -> Some ((), slot_id) | _ -> None)
+          (fun ((), slot_id) -> Slot_has_trap {slot_id});
+        case
+          ~title:"backfill"
+          (Tag 3)
+          (obj2
+             (req "kind" (constant "backfill"))
+             (req "backfill_payload" backfill_payload_encoding))
+          (function
+            | Backfill {backfill_payload} -> Some ((), backfill_payload)
+            | _ -> None)
+          (fun ((), backfill_payload) -> Backfill {backfill_payload});
+      ]
+
+  let equal_dimension_attestation a b =
+    Bool.equal a.row b.row && Bool.equal a.col b.col
 end
