@@ -6086,9 +6086,6 @@ let octez_zodal_node_lib =
         octez_p2p_services |> open_;
         octez_base_p2p_identity_file |> open_;
         octez_zodal_node_services |> open_;
-        (* ZODA (HLP step 10, Track C): the node serves the KZG DAL node's
-           health/profiles RPCs so the unforked baker can bootstrap against it. *)
-        octez_dal_node_services;
         octez_zodal_node_gossipsub_lib |> open_;
         octez_crawler |> open_;
         octez_rpc_http;
@@ -8287,9 +8284,11 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_rpc;
             octez_rpc_http |> open_;
             octez_crypto_dal |> open_;
-            octez_dal_node_services |> if_ N.(number >= 017);
-            (* ZODA (HLP step 10, Track C): the alpha baker consumes the ZODA
-               DAL node's per-dimension attestable-slots RPC. *)
+            (* KZG protocols couple to the legacy DAL node's services; alpha
+               (ZODA) uses its own [octez_zodal_node_services] for the whole DAL
+               node contract instead (HLP step 10, Track C). *)
+            octez_dal_node_services
+            |> if_ (N.(number >= 017) && not (String.equal name_dash "alpha"));
             octez_zodal_node_services |> if_ (String.equal name_dash "alpha");
             lwt_canceler;
             lwt_exit;

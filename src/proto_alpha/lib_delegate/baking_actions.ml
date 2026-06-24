@@ -515,7 +515,7 @@ let dal_checks_and_warnings state =
         match health with
         | Ok health -> (
             match health.status with
-            | Tezos_dal_node_services.Types.Health.Up -> return_unit
+            | Tezos_zodal_node_services.Types.Health.Up -> return_unit
             | _ -> Events.(emit unhealthy_dal_node) (ctxt#base, health))
         | Error _ -> Events.(emit unreachable_dal_node) ctxt#base)
   else return_unit

@@ -529,3 +529,83 @@ module Attestable_event = struct
   let equal_dimension_attestation a b =
     Bool.equal a.row b.row && Bool.equal a.col b.col
 end
+
+(* The node's health, mirroring the KZG node's [Types.Health] so the baker's
+   bootstrap health-check is unchanged. The ZODA node always reports [Up]. *)
+module Health = struct
+  type status = Up | Degraded | Down | Ok | Ko | No
+
+  let status_encoding =
+    Data_encoding.string_enum
+      [
+        ("up", Up);
+        ("degraded", Degraded);
+        ("down", Down);
+        ("ok", Ok);
+        ("ko", Ko);
+        ("no", No);
+      ]
+
+  type t = {status : status; checks : (string * status) list}
+
+  let checks_encoding =
+    let open Data_encoding in
+    list (obj2 (req "name" string) (req "status" status_encoding))
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {status; checks} -> (status, checks))
+      (fun (status, checks) -> {status; checks})
+      (obj2 (req "status" status_encoding) (req "checks" checks_encoding))
+
+  let pp_status fmt status =
+    Format.pp_print_string
+      fmt
+      (match status with
+      | Up -> "up"
+      | Degraded -> "degraded"
+      | Down -> "down"
+      | Ok -> "ok"
+      | Ko -> "ko"
+      | No -> "no")
+
+  let pp fmt {status; checks} =
+    Format.fprintf
+      fmt
+      "status: %a; checks: %a"
+      pp_status
+      status
+      (Format.pp_print_list
+         ~pp_sep:Format.pp_print_cut
+         (fun fmt (name, status) ->
+           Format.fprintf fmt "(%s: %a)" name pp_status status))
+      checks
+end
+
+(* The profile a DAL node advertises. Until step 9-c the ZODA node always reports
+   [Bootstrap] and ignores [Controller] registrations, but the type mirrors the
+   KZG node's [profile] so the baker's profile handshake is unchanged. *)
+type profile = Bootstrap | Controller of Controller_profiles.t
+
+let profile_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"Bootstrap node"
+        (Tag 1)
+        (obj1 (req "kind" (constant "bootstrap")))
+        (function Bootstrap -> Some () | _ -> None)
+        (function () -> Bootstrap);
+      case
+        ~title:"Controller"
+        (Tag 2)
+        (obj2
+           (req "kind" (constant "controller"))
+           (req "controller_profiles" Controller_profiles.encoding))
+        (function
+          | Controller controller_profiles -> Some ((), controller_profiles)
+          | _ -> None)
+        (function (), controller_profiles -> Controller controller_profiles);
+    ]

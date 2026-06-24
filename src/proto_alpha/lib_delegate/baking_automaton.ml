@@ -760,10 +760,10 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
     in
     let*! () =
       match profiles with
-      | Tezos_dal_node_services.Types.Bootstrap -> warn ()
+      | Tezos_zodal_node_services.Types.Bootstrap -> warn ()
       | Controller controller_profile ->
           let attesters =
-            Tezos_dal_node_services.Controller_profiles.attesters
+            Tezos_zodal_node_services.Controller_profiles.attesters
               controller_profile
           in
           if Tezos_crypto.Signature.Public_key_hash.Set.is_empty attesters then

@@ -8,7 +8,7 @@
 (** The DAL attestable slots worker keeps per-delegate subscriptions to
     the DAL node's streaming RPC [GET /profiles/<pkh>/monitor/attestable_slots)].
     Each stream emits attestable slots events as soon as they are available from
-    the DAL node. Check {!Tezos_dal_node_services.Types.Attestable_event.t} for
+    the DAL node. Check {!Tezos_zodal_node_services.Types.Attestable_event.t} for
     the possible types of events available.
 
     Incoming events are folded into two caches:
