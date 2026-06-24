@@ -22,6 +22,8 @@
    No DAL node is involved (the client injects straight to L1). Porting more of
    the [dal.ml] scenarios is tracked in [dal-pq-notes/implementation-plan.md]. *)
 
+module Dal = Dal_common
+
 (* Enable the DAL feature in the protocol parameters (the cryptobox uses the
    default rate-1/2 parameters, which the ZODA backend requires). *)
 let init_layer1_with_dal protocol =
@@ -466,10 +468,11 @@ let test_attest_to_available protocol =
   Log.info "Subscriber B stored %d lines received over gossip" count ;
   Check.((count = 128) int) ~error_msg:"expected B to store %R lines, got %L" ;
   (* Now bake with B as the DAL node so the attestations carry the 2-bit DAL
-     content; poll the block metadata for the slot-availability bit. Only slot 0
-     is published, so any non-empty availability bitset means slot 0 became
-     available (the bitset is the protocol's [Slot_availability], unchanged by
-     step 10, so we avoid decoding it). *)
+     content; poll the block metadata for the slot-availability bitset and decode
+     it with the protocol's [decode_dal_slot_availability] RPC. Availability is a
+     single bitset (one bit per slot, distinct from the 2-bit attestation), so we
+     check that slot 0 is reported available in some lag. *)
+  let* parameters = Dal.Parameters.from_client client in
   let dal_node_endpoint =
     Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
   in
@@ -484,12 +487,21 @@ let test_attest_to_available protocol =
       let* metadata = Node.RPC.call node @@ RPC.get_chain_block_metadata () in
       match metadata.RPC.dal_attestation with
       | Some bitset when not (String.equal bitset "0") ->
-          let* level = Client.level client in
-          Log.info
-            "Slot 0 available at level %d (availability bitset %s)"
-            level
-            bitset ;
-          return ()
+          let* decoded =
+            Dal.Slot_availability.decode
+              protocol
+              (Node.as_rpc_endpoint node)
+              parameters
+              bitset
+          in
+          if Array.exists (fun availability -> availability.(0)) decoded then (
+            let* level = Client.level client in
+            Log.info
+              "Slot 0 available at level %d (availability bitset %s)"
+              level
+              bitset ;
+            return ())
+          else drive (n + 1)
       | _ -> drive (n + 1)
   in
   let* () = drive 1 in
