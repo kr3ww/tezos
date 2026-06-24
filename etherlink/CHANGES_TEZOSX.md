@@ -103,6 +103,12 @@
   the configured Michelson runtime chain id from `CHAIN_ID`, matching the
   sequenced and gateway ingress lanes. Previously the delayed path derived
   the chain id from the EVM chain id's low 4 bytes. (!22348)
+- `PACK` of a value containing a lambda now canonicalizes the literals inside
+  the lambda body (combs collapse to right-nested `Pair`s, readable literals
+  such as `address`/`key`/`timestamp` become their optimized form), matching
+  L1. Two logically-equal lambdas written with different surface syntax now
+  `PACK` to identical bytes, so any hash, signature, or `big_map bytes` key
+  derived from `PACK(lambda)` is canonical. (L2-1697)
 - Integer `MUL` is now priced on the product of operand sizes (`~ s1*s2`)
   instead of L1's FFT-shaped `a*log(a)`. The Michelson runtime multiplies with
   num-bigint, which has no FFT (schoolbook/Karatsuba/Toom-3), so the L1 formula

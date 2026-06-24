@@ -489,7 +489,7 @@
   "pack_keyhash_02.tzt": true,
   "pack_keyhash_03.tzt": true,
   "pack_keyhash_04.tzt": true,
-  "pack_lambda_comb_pairs.tzt": false,
+  "pack_lambda_comb_pairs.tzt": true,
   "pack_list-bool_00.tzt": true,
   "pack_list-bool_01.tzt": true,
   "pack_list-list-bool.tzt": true,
