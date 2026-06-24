@@ -8454,7 +8454,9 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             octez_scoru_wasm;
             octez_scoru_wasm_fast;
             octez_smart_rollup_node_dual_lib
-            |> if_ (String.equal short_hash "alpha")
+            |> if_
+                 (String.equal short_hash "alpha"
+                 || String.equal short_hash "PsUshuai")
             |> open_;
             octez_riscv_pvm |> if_ N.(number >= 021);
             octez_crypto_dal |> if_ N.(number >= 016) |> open_;
