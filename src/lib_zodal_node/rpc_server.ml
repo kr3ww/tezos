@@ -56,18 +56,40 @@ let post_slot_service =
     Tezos_rpc.Path.(open_root / "slots")
 
 (* Streaming [GET /profiles/<pkh>/monitor/attestable_slots] (Seam 1): each
-   subscriber gets a fresh broadcast stream of the {!Attestable_event.t} values
-   produced off the L1 tracker loop (see {!Daemon.track_layer1}).
+   subscriber first receives the node's current per-slot verdicts (a backfill
+   replayed from [attestable_state]), then a fresh broadcast stream of live
+   {!Attestable_event.t} values produced off the L1 tracker loop (see
+   {!Daemon.track_layer1}).
+
+   The backfill matters for short-lived subscribers — e.g. a one-shot
+   [octez-client bake]'s DAL worker, which subscribes, reads its cache and
+   forges an attestation in a single shot: without a replay it would see nothing
+   until the next head's re-broadcast and attest empty (this is why the KZG node
+   also backfills on subscribe).
 
    STUB (step 9-c deferred): [pkh] is ignored — the node streams its node-global
    hold, not a per-delegate assignment [S_pkh]. *)
-let monitor_attestable_slots_handler attestable_input _pkh () () =
+let monitor_attestable_slots_handler attestable_input attestable_state _pkh ()
+    () =
+  let backfill =
+    Stdlib.Hashtbl.fold
+      (fun _slot event acc -> event :: acc)
+      attestable_state
+      []
+  in
   let stream, stopper = Lwt_watcher.create_stream attestable_input in
-  let next () = Lwt_stream.get stream in
+  let pending = ref backfill in
+  let next () =
+    match !pending with
+    | event :: rest ->
+        pending := rest ;
+        Lwt.return_some event
+    | [] -> Lwt_stream.get stream
+  in
   let shutdown () = Lwt_watcher.shutdown stopper in
   Tezos_rpc.Answer.return_stream {next; shutdown}
 
-let directory ~parameters ~attestable_input cache =
+let directory ~parameters ~attestable_input ~attestable_state cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -95,10 +117,37 @@ let directory ~parameters ~attestable_input cache =
             in
             return bundle)
   in
+  (* Baker-bootstrap RPCs (HLP step 10, Track C). The unforked octez-baker drives
+     the DAL node through [Tezos_dal_node_services] for health and attester-profile
+     registration before subscribing to [monitor_attestable_slots]. The ZODA node
+     serves attestability node-globally (the [pkh] is ignored, step 9-c deferred),
+     so these are trivial: report healthy, advertise no committed profile, and
+     accept (ignore) profile registration. *)
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Tezos_dal_node_services.Services.health
+      (fun () () ->
+        Lwt.return_ok
+          Tezos_dal_node_services.Types.Health.{status = Up; checks = []})
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Tezos_dal_node_services.Services.get_profiles
+      (fun () () -> Lwt.return_ok Tezos_dal_node_services.Types.Bootstrap)
+  in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      Tezos_dal_node_services.Services.patch_profiles
+      (fun () (_profiles : Tezos_dal_node_services.Controller_profiles.t) ->
+        Lwt.return_ok ())
+  in
   Tezos_rpc.Directory.gen_register1
     dir
     Services.monitor_attestable_slots
-    (monitor_attestable_slots_handler attestable_input)
+    (monitor_attestable_slots_handler attestable_input attestable_state)
 
 (* Split a ["host:port"] address into its host and port parts. *)
 let parse_addr addr =
@@ -111,10 +160,11 @@ let parse_addr addr =
       (host, port)
   | None -> invalid_arg (Format.sprintf "invalid RPC address %S" addr)
 
-let start (config : Configuration.t) ~parameters ~attestable_input cache =
+let start (config : Configuration.t) ~parameters ~attestable_input
+    ~attestable_state cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
-  let dir = directory ~parameters ~attestable_input cache in
+  let dir = directory ~parameters ~attestable_input ~attestable_state cache in
   let server =
     RPC_server.init_server
       dir

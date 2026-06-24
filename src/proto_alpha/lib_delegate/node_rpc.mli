@@ -157,7 +157,7 @@ val forge_double_baking_evidence :
 val monitor_attestable_slots :
   Tezos_rpc.Context.generic ->
   delegate_id:Delegate_id.t ->
-  ( Tezos_dal_node_services.Types.Attestable_event.t Lwt_stream.t
+  ( Tezos_zodal_node_services.Types.Attestable_event.t Lwt_stream.t
     * Tezos_rpc.Context.stopper,
     Error_monad.tztrace )
   result

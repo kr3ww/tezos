@@ -21,14 +21,17 @@
     on L1), and returns the hexadecimal of its publication-commitment bundle —
     ready to pass to [octez-client publish dal commitment].
 
-    [GET /profiles/<pkh>/monitor/attestable_slots] streams the
-    {!Tezos_zodal_node_services.Types.Attestable_event.t} values broadcast on
-    [attestable_input] (fed by {!Daemon.track_layer1}); each subscriber gets its
-    own stream. *)
+    [GET /profiles/<pkh>/monitor/attestable_slots] first replays the node's
+    current per-slot verdicts from [attestable_state] (a backfill, so a
+    short-lived subscriber such as a one-shot [octez-client bake] sees them at
+    once), then streams the live {!Tezos_zodal_node_services.Types.Attestable_event.t}
+    values broadcast on [attestable_input] (both fed by {!Daemon.track_layer1});
+    each subscriber gets its own stream. *)
 val start :
   Configuration.t ->
   parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
   attestable_input:Types.Attestable_event.t Lwt_watcher.input ->
+  attestable_state:(int32 * int, Types.Attestable_event.t) Stdlib.Hashtbl.t ->
   Slot_cache.t ->
   Tezos_rpc_http_server.RPC_server.server tzresult Lwt.t
 
