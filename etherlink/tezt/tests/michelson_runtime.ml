@@ -5519,6 +5519,53 @@ let test_deep_container_lambda_storage =
   let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
   unit
 
+(* L2-1672 reachability probe. The L2-1663 fix makes *typechecking* a deep
+   container-hidden lambda value iterative, so such a value is now ACCEPTED at
+   origination (see [test_deep_container_lambda_storage]) — after which the
+   in-memory typechecked [TypedValue] is dropped (the stored storage is
+   re-encoded to bytes). Dropping it crosses the [TypedValue] <-> [Instruction]
+   boundary by NATIVE recursion (ast.rs [extract_tv_children] Lambda arm lets
+   the [Closure::Lambda] drop into [Drop for Instruction], whose [Push] arm
+   re-enters [drain_deep_typed_value]) — one native frame per nesting level,
+   which the iterative drainers do NOT span. This test originates at a depth
+   just under the 32 KB [max_operation_data_length] prevalidation limit (the
+   deepest reachable through the sequencer) and replays through the small-stack
+   PVM. If the drop overflows the PVM stack, the origination block fails to
+   replay and [bake_until_sync] stalls (test timeout). If it is accepted, the
+   sequencer path is safe up to the size cap and L2-1672 is only reachable (if
+   at all) via a prevalidation-bypassing path. *)
+let deep_container_lambda_drop_depth = 1150
+
+let test_deep_container_lambda_storage_drop =
+  register_tezosx_test
+    ~title:
+      "Deep container-hidden lambda storage value does not overflow on drop"
+    ~tags:["stack_overflow"; "origination"; "typecheck"; "drop"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"deep_container_lambda_drop"
+      ~contents:
+        "parameter unit ; storage (pair unit (lambda unit unit)) ; code { CDR \
+         ; NIL operation ; PAIR }"
+  in
+  let* _alias =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"deep_container_lambda_drop"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:(nested_container_lambda_storage deep_container_lambda_drop_depth)
+      ~prg:path
+      ~burn_cap:(Tez.of_int 20)
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+  unit
+
 (* Originates a contract whose recursive lambda loops via self execution.
    After the conversion the interpreter exhausts gas instead of trapping
    the WASM stack. Script reused by the cross runtime test. *)
@@ -5763,5 +5810,6 @@ let () =
   test_deep_if_code [Alpha] ;
   test_deep_or_param [Alpha] ;
   test_deep_container_lambda_storage [Alpha] ;
+  test_deep_container_lambda_storage_drop [Alpha] ;
   test_recursive_lambda_exhausts_gas [Alpha] ;
   test_deep_type_in_invalid_arg_error [Alpha]
