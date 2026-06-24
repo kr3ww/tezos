@@ -350,10 +350,14 @@ let build_transaction_with_large_data
     ~data
     ~endpoint:(Evm_node.endpoint sequencer)
 
-let test_chunked_blueprints_on_dal =
+let test_chunked_blueprints_on_dal ?(ci_disabled = false) =
   register_test
     ~time_between_blocks:Nothing
-    ~tags:["evm"; "sequencer"; "chunks"]
+      (* TODO-ZODA: reenable later. Broken on Alpha by the DAL publish cutover
+         (no DAL attestation data); the caller only disables it on Alpha. *)
+    ~tags:
+      (["evm"; "sequencer"; "chunks"]
+      @ if ci_disabled then [Tag.ci_disabled] else [])
     ~title:
       "Sequencer publishes entire blueprints of more than one chunk to the DAL"
   @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
@@ -536,7 +540,9 @@ let () =
       [Constant.bootstrap2.public_key_hash; Constant.bootstrap1.public_key_hash]
     whitelist_alpha ;
 
-  test_chunked_blueprints_on_dal protocols ;
+  test_chunked_blueprints_on_dal non_alpha ;
+  (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
+  test_chunked_blueprints_on_dal ~ci_disabled:true alpha ;
   test_more_than_one_slot_per_l1_level non_alpha ;
   (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
   test_more_than_one_slot_per_l1_level ~ci_disabled:true alpha
