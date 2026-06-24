@@ -25,22 +25,31 @@
 module Dal = Dal_common
 
 (* Enable the DAL feature in the protocol parameters (the cryptobox uses the
-   default rate-1/2 parameters, which the ZODA backend requires). *)
-let init_layer1_with_dal protocol =
+   default rate-1/2 parameters, which the ZODA backend requires). When
+   [dal_topic_coverage] is given it overrides the committee coverage factor [k]
+   (used by the step-9-c test to make the bootstrap delegates' assignment a
+   strict subset of all topics — see {!test_committee_driven_subscription}). *)
+let init_layer1_with_dal ?dal_topic_coverage protocol =
   let open Lwt.Syntax in
+  let coverage_param =
+    match dal_topic_coverage with
+    | None -> []
+    | Some k -> [(["dal_parametric"; "dal_topic_coverage"], `Int k)]
+  in
   let* parameter_file =
     Protocol.write_parameter_file
       ~base:(Either.right (protocol, None))
-      [
-        (["dal_parametric"; "feature_enable"], `Bool true);
-        (* Use the small shownet square (n = 32, so m = m' = 64): the ZODA DAL
-           node builds its cryptobox from these on-chain parameters, and the
-           dissemination tests below assume a 64-row/64-column square. The
-           proto_alpha default slot is mainnet-scale; pin it small here so the
-           tests stay fast and their line counts (128) hold. *)
-        (["dal_parametric"; "slot_size"], `Int 1024);
-        (["dal_parametric"; "page_size"], `Int 15);
-      ]
+      ([
+         (["dal_parametric"; "feature_enable"], `Bool true);
+         (* Use the small shownet square (n = 32, so m = m' = 64): the ZODA DAL
+            node builds its cryptobox from these on-chain parameters, and the
+            dissemination tests below assume a 64-row/64-column square. The
+            proto_alpha default slot is mainnet-scale; pin it small here so the
+            tests stay fast and their line counts (128) hold. *)
+         (["dal_parametric"; "slot_size"], `Int 1024);
+         (["dal_parametric"; "page_size"], `Int 15);
+       ]
+      @ coverage_param)
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ()
 
@@ -508,6 +517,117 @@ let test_attest_to_available protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* End-to-end step 9-c (dal-pq-notes/step-9a-topic-assignment.md + step-9b +
+   attestation-interface.md): a node serving a delegate as a DAL attester
+   ([--attester <pkh>]) subscribes to {e exactly} that delegate's
+   protocol-assigned line topics [T_A] — not the fixed full slot.
+
+   We make [T_A] a strict subset by lowering the coverage factor [k] to 4: each
+   of the (equal-stake) bootstrap delegates then has stake fraction below the
+   [1/k = 25%] saturation point, so it is assigned [ceil(k · frac · 64) < 64]
+   topics rather than all 64. The producer A broadcasts all 128 lines, but the
+   attester node B — joined only to its delegate's [2 · |T_A|] line topics
+   (a row and a column per assigned index) — stores exactly those and {e not}
+   the full slot, proving the subscription is committee-driven. *)
+let test_committee_driven_subscription protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal ~dal_topic_coverage:4 protocol in
+  let attester = Constant.bootstrap1.public_key_hash in
+  (* The delegate's per-cycle line-topic assignment, read from L1 — the same
+     [topic_assignment] the node consumes. *)
+  let* assignment_json =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_context_dal_topic_assignment ~delegates:[attester] ()
+  in
+  let topics =
+    match JSON.as_list assignment_json with
+    | [entry] -> JSON.(entry |-> "topics" |> as_list |> List.map as_int)
+    | entries ->
+        Test.fail
+          "expected one topic_assignment entry for %s, got %d"
+          attester
+          (List.length entries)
+  in
+  let nb_topics = List.length topics in
+  Log.info "Attester %s is assigned %d of the 64 line topics" attester nb_topics ;
+  (* The test is only meaningful if the assignment is a strict subset of all 64
+     topics (else committee-driven subscription would coincide with the full
+     one). With k = 4 and equal-stake bootstraps this holds. *)
+  Check.((nb_topics > 0) int)
+    ~error_msg:"expected a non-empty assignment, got %L topics" ;
+  Check.((nb_topics < 64) int)
+    ~error_msg:
+      "expected the assignment (%L topics) to be a strict subset of the 64 \
+       topics — lower dal_topic_coverage" ;
+  let dal_a = Zodal_node.create_from_l1_node node in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:[attester]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  (* B subscribes to both the row and the column line topic of each assigned
+     index, so it should store exactly [2 · |T_A|] lines — and never all 128. *)
+  let expected_lines = 2 * nb_topics in
+  let assigned_stored =
+    Zodal_node.wait_for_stored_lines dal_b ~count:expected_lines
+  in
+  let full_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Advance heads so B processes them, reads its assignment from L1, joins its
+     line topics, and the gossip mesh grafts — all before the broadcast (an
+     attester node only joins once it has seen a head, unlike the
+     full-subscription nodes). Nothing is broadcast yet: the slot is only cached
+     in A, published below. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it finalizes (head-2) and A
+     broadcasts the slot's lines. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = assigned_stored in
+  Log.info
+    "Attester node B stored %d lines (= 2 * %d assigned topics)"
+    count
+    nb_topics ;
+  Check.((count = expected_lines) int)
+    ~error_msg:"expected B to store %R assigned lines, got %L" ;
+  (* The subscription is restricted: B must {e not} go on to store the full 128
+     lines. Give the broadcast ample time to deliver any extra lines; the 128
+     waiter must time out. *)
+  let* overshot =
+    Lwt.pick
+      [
+        (let* (_ : int) = full_stored in
+         Lwt.return_true);
+        (let* () = Lwt_unix.sleep 5. in
+         Lwt.return_false);
+      ]
+  in
+  if overshot then
+    Test.fail
+      "attester node B stored all 128 lines: its subscription was not \
+       restricted to its %d assigned topics"
+      nb_topics ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -590,4 +710,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_attest_to_available
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL committee-driven subscription"
+    ~tags:["zodal"; "dal"; "node"; "subscription"; "committee"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_committee_driven_subscription
     protocols

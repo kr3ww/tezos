@@ -1500,6 +1500,22 @@ val get_chain_block_context_dal_shards :
   unit ->
   JSON.t t
 
+(** RPC: [GET /chains/[chain]/blocks/[block]/context/dal/topic_assignment]
+
+    The per-cycle ZODA line-topic assignment (HLP step 9-a / 9-c). Returns a list
+    of [{delegate; topics}] objects, [topics] being the delegate's virtual
+    line-topic indices.
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_dal_topic_assignment :
+  ?chain:string ->
+  ?block:string ->
+  ?level:int ->
+  ?delegates:string list ->
+  unit ->
+  JSON.t t
+
 (** RPC: [GET /monitor/applied_blocks] *)
 val get_monitor_applied_blocks : JSON.t t
 
