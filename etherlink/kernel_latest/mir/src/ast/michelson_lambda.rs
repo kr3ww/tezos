@@ -239,7 +239,6 @@ mod tests {
         },
         context::Ctx,
         gas::Gas,
-        parser::Parser,
         stack::Stack,
     };
 
@@ -366,14 +365,12 @@ mod tests {
 
     #[test]
     fn apply_micheline() {
-        let parser = Parser::new();
-        let arena = Arena::new();
-        let code = parser.parse("{ LAMBDA (pair int nat unit) unit { DROP; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
+        let code = crate::parser::test_helpers::parse("{ LAMBDA (pair int nat unit) unit { DROP; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
-        code.interpret(&mut Ctx::default(), &arena, &mut stack)
+        code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)
             .unwrap();
         // The value is the lambda produced above; `TypedValue` itself
         // implements `IntoMicheline` (delegating to its `Closure`), so the
@@ -404,14 +401,12 @@ mod tests {
 
     #[test]
     fn apply_micheline_rec() {
-        let parser = Parser::new();
-        let arena = Arena::new();
-        let code = parser.parse("{ LAMBDA_REC (pair int nat unit) unit { DROP 2; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
+        let code = crate::parser::test_helpers::parse("{ LAMBDA_REC (pair int nat unit) unit { DROP 2; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
-        code.interpret(&mut Ctx::default(), &arena, &mut stack)
+        code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)
             .unwrap();
         // The value is the lambda produced above; `TypedValue` itself
         // implements `IntoMicheline` (delegating to its `Closure`), so the
@@ -451,11 +446,8 @@ mod tests {
     fn apply_micheline_rec_pair_linearization() {
         // PACK always encodes pair values as right-combs, and always encodes
         // pair types as a flat sequence. Test we're doing the same.
-        let parser = Parser::new();
-        let arena = Arena::new();
-        let code = parser
-            .parse(
-                r#"
+        let code = crate::parser::test_helpers::parse(
+            r#"
                   {
                     LAMBDA (pair (pair nat nat nat) unit) unit {CDR;};
                     PUSH
@@ -464,13 +456,13 @@ mod tests {
                     APPLY;
                   }
                 "#,
-            )
-            .unwrap();
+        )
+        .unwrap();
         let code = code
             .typecheck_instruction(&mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
-        code.interpret(&mut Ctx::default(), &arena, &mut stack)
+        code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)
             .unwrap();
         // The value is the lambda produced above; `TypedValue` itself
         // implements `IntoMicheline` (delegating to its `Closure`), so the

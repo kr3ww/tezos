@@ -83,15 +83,23 @@ pub(crate) fn spanned_lexer(
 pub mod test_helpers {
     use super::*;
 
-    pub fn parse(s: &str) -> Result<Micheline, ParseError<usize, Tok, ParserError>> {
-        let parser = Box::leak(Box::new(Parser::new()));
+    pub fn parse(
+        s: &str,
+    ) -> Result<Micheline<'static>, ParseError<usize, Tok<'static>, ParserError>> {
+        // Leak both the parser (hence its arena) and the source so the returned
+        // `Micheline` is genuinely `'static`. Tests rely on this: a `'static`
+        // value lets a single `'static` arena thread through the canonicalizing
+        // typecheck path (see `test_arena`). Test-only, so the leak is benign.
+        let parser: &'static Parser<'static> = Box::leak(Box::new(Parser::new()));
+        let s: &'static str = Box::leak(s.to_owned().into_boxed_str());
         parser.parse(s)
     }
 
     pub fn parse_contract_script(
         s: &str,
-    ) -> Result<Micheline, ParseError<usize, Tok, ParserError>> {
-        let parser = Box::leak(Box::new(Parser::new()));
+    ) -> Result<Micheline<'static>, ParseError<usize, Tok<'static>, ParserError>> {
+        let parser: &'static Parser<'static> = Box::leak(Box::new(Parser::new()));
+        let s: &'static str = Box::leak(s.to_owned().into_boxed_str());
         parser.parse_top_level(s)
     }
 }

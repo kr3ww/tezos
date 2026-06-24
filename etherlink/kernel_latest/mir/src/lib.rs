@@ -1659,3 +1659,14 @@ mod multisig_tests {
             PAIR }
         ";
 }
+
+#[cfg(test)]
+/// A leaked, `'static` [`typed_arena::Arena`] for tests. Test [`Micheline`] is
+/// `'static` (parsed via `Box::leak`ed parsers), so a `'static` arena threads
+/// cleanly through the canonicalizing typecheck entry points. `typed_arena`'s
+/// arena is invariant in its element type, hence this is monomorphic at
+/// `'static` rather than generic.
+pub(crate) fn test_arena() -> &'static typed_arena::Arena<crate::ast::Micheline<'static>>
+{
+    Box::leak(Box::new(typed_arena::Arena::new()))
+}
