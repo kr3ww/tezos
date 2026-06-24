@@ -1645,6 +1645,19 @@ type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
 val get_chain_block_helpers_decode_dal_attestation :
   ?chain:string -> ?block:string -> string -> unfolded_lag_attestation list t
 
+(** RPC: [GET /chains/<chain>/blocks/<block>/helpers/decode_dal_slot_availability/<bitset>]
+
+    Decodes a DAL slot-availability bitset (as found in block metadata, a decimal
+    string) into an explicit representation of the available slots per lag.
+    Unlike {!get_chain_block_helpers_decode_dal_attestation}, this is a single
+    bitset (one bit per slot) with no per-dimension split; entries reuse the
+    {!unfolded_lag_attestation} shape ([lag_index] + [slot_indices]).
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_helpers_decode_dal_slot_availability :
+  ?chain:string -> ?block:string -> string -> unfolded_lag_attestation list t
+
 (** RPC: [POST /chains/<chain>/blocks/<block>/helpers/encode_dal_attestation]
 
     Encodes an explicit representation of attested slots per lag into a

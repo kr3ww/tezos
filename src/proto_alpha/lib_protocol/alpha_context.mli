@@ -3146,6 +3146,8 @@ module Dal : sig
 
     val encoding : t Data_encoding.t
 
+    val rpc_arg : t RPC_arg.t
+
     val is_attested :
       t ->
       number_of_slots:int ->
@@ -3161,6 +3163,20 @@ module Dal : sig
       lag_index:int ->
       Slot_index.t ->
       t
+
+    type unfolded_lag_slot_availability = {
+      lag_index : int;
+      slot_indices : int list;
+    }
+
+    val unfolded_lag_slot_availability_encoding :
+      unfolded_lag_slot_availability Data_encoding.t
+
+    val decode :
+      t ->
+      number_of_slots:int ->
+      number_of_lags:int ->
+      unfolded_lag_slot_availability list tzresult
   end
 
   type slot_id = {published_level : Raw_level.t; index : Slot_index.t}

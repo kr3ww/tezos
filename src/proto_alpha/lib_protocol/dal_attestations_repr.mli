@@ -184,6 +184,10 @@ module Slot_availability : sig
   (** [encoding] is the data encoding for slot availability (bitset). *)
   val encoding : t Data_encoding.t
 
+  (** [rpc_arg] parses a slot-availability bitset from a decimal integer in an
+      RPC path. *)
+  val rpc_arg : t RPC_arg.t
+
   (** [is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index]
       returns [true] if the attestation at [lag_index] commits that the slot at
       [slot_index] is available. [lag_index] must satisfy [0 <= lag_index <
@@ -208,6 +212,26 @@ module Slot_availability : sig
     lag_index:int ->
     Dal_slot_index_repr.t ->
     t
+
+  (** The decoded representation of the available slots for a given [lag_index].
+      Unlike {!unfolded_lag_attestation}, availability is a single bitset (one
+      bit per slot), so there is no per-dimension split. *)
+  type unfolded_lag_slot_availability = {
+    lag_index : int;
+    slot_indices : int list;
+  }
+
+  val unfolded_lag_slot_availability_encoding :
+    unfolded_lag_slot_availability Data_encoding.t
+
+  (** [decode t ~number_of_slots ~number_of_lags] decodes the slot-availability
+      bitset into the list of {!unfolded_lag_slot_availability}, one entry per
+      non-empty lag, in increasing lag order. *)
+  val decode :
+    t ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    unfolded_lag_slot_availability list tzresult
 end
 
 (** This module records the per-dimension line attestations (ZODA, design §3).

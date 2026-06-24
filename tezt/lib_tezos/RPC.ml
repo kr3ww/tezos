@@ -2258,6 +2258,28 @@ let get_chain_block_helpers_decode_dal_attestation ?(chain = "main")
          in
          {lag_index; slot_indices})
 
+let get_chain_block_helpers_decode_dal_slot_availability ?(chain = "main")
+    ?(block = "head") bitset =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "decode_dal_slot_availability";
+      bitset;
+    ]
+  @@ fun json ->
+  JSON.as_list json
+  |> List.map (fun entry ->
+         let lag_index = JSON.(entry |-> "lag_index" |> as_int) in
+         let slot_indices =
+           JSON.(entry |-> "slot_indices" |> as_list |> List.map as_int)
+         in
+         {lag_index; slot_indices})
+
 let post_chain_block_helpers_encode_dal_attestation ?(chain = "main")
     ?(block = "head") attestations =
   let data =

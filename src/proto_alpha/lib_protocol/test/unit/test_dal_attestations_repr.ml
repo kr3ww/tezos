@@ -91,6 +91,42 @@ let commit ?(dimension = D.Row) t ~lag_index slot_index =
 
 let decode t = D.decode ~number_of_slots ~number_of_lags t
 
+(** Helpers for the [Slot_availability] bitset (block metadata), which is a
+    separate 1-bit-per-slot encoding with its own decode (no per-dimension
+    split), as opposed to the 2-bit attestation bitset above. *)
+let availability_commit t ~lag_index slot =
+  D.Slot_availability.commit
+    t
+    ~number_of_slots
+    ~number_of_lags
+    ~lag_index
+    (slot_index_of_int slot)
+
+let availability_decode t =
+  D.Slot_availability.decode t ~number_of_slots ~number_of_lags
+
+let assert_equal_decoded_availability ~loc msg expected actual =
+  let open D.Slot_availability in
+  let pp_unfolded fmt {lag_index; slot_indices} =
+    Format.fprintf
+      fmt
+      "{lag = %d; slots = %a}"
+      lag_index
+      pp_int_list
+      slot_indices
+  in
+  let equal a b =
+    Int.equal a.lag_index b.lag_index
+    && List.equal Int.equal a.slot_indices b.slot_indices
+  in
+  Assert.equal
+    ~loc
+    (List.equal equal)
+    msg
+    (Format.pp_print_list pp_unfolded)
+    expected
+    actual
+
 (** Test the example from the interface documentation, on the [Row] dimension. *)
 let test_example_encoding () =
   let open Lwt_result_wrap_syntax in
@@ -690,12 +726,37 @@ let test_distinct_coverage () =
   in
   assert_equal_int ~loc:__LOC__ "no attester covers 0" 0 (covered [])
 
+(** The slot-availability bitset is decoded with its own 1-bit-per-slot decode:
+    committed slots are returned verbatim per lag. The same bit pattern decoded
+    with the 2-bit attestation decode would map to different slot indices, so the
+    two decoders must not be conflated (HLP step 10, design §3). *)
+let test_slot_availability_decode () =
+  let t = D.Slot_availability.empty in
+  let t = availability_commit t ~lag_index:0 1 in
+  let t = availability_commit t ~lag_index:0 3 in
+  let t = availability_commit t ~lag_index:2 10 in
+  match availability_decode t with
+  | Error _ -> Alcotest.fail "Cannot decode DAL slot availability"
+  | Ok decoded ->
+      assert_equal_decoded_availability
+        ~loc:__LOC__
+        ""
+        [
+          {D.Slot_availability.lag_index = 0; slot_indices = [1; 3]};
+          {lag_index = 2; slot_indices = [10]};
+        ]
+        decoded
+
 let tests =
   [
     Tztest.tztest "example encoding from interface" `Quick test_example_encoding;
     Tztest.tztest "empty attestations" `Quick test_empty;
     Tztest.tztest "dimension independence" `Quick test_dimension_independence;
     Tztest.tztest "decode per dimension" `Quick test_decode_per_dimension;
+    Tztest.tztest
+      "slot availability decode (one bitset)"
+      `Quick
+      test_slot_availability_decode;
     Tztest.tztest "commit is idempotent" `Quick test_commit_idempotent;
     Tztest.tztest "encoding roundtrip" `Quick test_encoding_roundtrip;
     Tztest.tztest "complex pattern" `Quick test_complex_pattern;

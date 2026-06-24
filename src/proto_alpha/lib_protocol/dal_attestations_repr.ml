@@ -342,9 +342,12 @@ let split_dimensions data_indices =
   in
   (List.rev rows_rev, List.rev cols_rev)
 
-let decode t ~number_of_slots ~number_of_lags =
+(* Walk the encoded bitset and return, per attested lag, the (ascending) list of
+   set data indices. [number_of_data_bits] is the width of a lag's data section:
+   [2 * number_of_slots] for per-dimension attestations (see {!decode}),
+   [number_of_slots] for slot availability (see {!Slot_availability.decode}). *)
+let decode_raw t ~number_of_data_bits ~number_of_lags =
   let open Result_syntax in
-  let number_of_data_bits = number_of_data_bits ~number_of_slots in
   let max_chunks = max_chunks ~number_of_data_bits in
   let rec decode_chunks ~offset ~chunk_index ~data_rev =
     let* () =
@@ -382,16 +385,27 @@ let decode t ~number_of_slots ~number_of_lags =
       let* data_rev, next_offset =
         decode_chunks ~offset ~chunk_index:0 ~data_rev:[]
       in
-      let row_slot_indices, col_slot_indices =
-        split_dimensions (List.rev data_rev)
-      in
       decode_lags
         (lag_index + 1)
         next_offset
-        ({lag_index; row_slot_indices; col_slot_indices} :: acc_rev)
+        ((lag_index, List.rev data_rev) :: acc_rev)
     else decode_lags (lag_index + 1) offset acc_rev
   in
   decode_lags 0 number_of_lags []
+
+let decode t ~number_of_slots ~number_of_lags =
+  let open Result_syntax in
+  let+ raw =
+    decode_raw
+      t
+      ~number_of_data_bits:(number_of_data_bits ~number_of_slots)
+      ~number_of_lags
+  in
+  List.map
+    (fun (lag_index, data_indices) ->
+      let row_slot_indices, col_slot_indices = split_dimensions data_indices in
+      {lag_index; row_slot_indices; col_slot_indices})
+    raw
 
 (* Set the data bit at [data_index] in a given lag in the encoded bitset.
    [bitset] is the full attestations bitset.
@@ -518,6 +532,8 @@ module Slot_availability = struct
 
   let encoding = encoding
 
+  let rpc_arg = rpc_arg
+
   let is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index =
     let slot = Dal_slot_index_repr.to_int slot_index in
     is_data_index_attested
@@ -535,6 +551,28 @@ module Slot_availability = struct
       ~number_of_lags
       ~lag_index
       slot
+
+  (* The decoded representation of the available slots for a given lag_index.
+     Unlike {!unfolded_lag_attestation}, availability is a single bitset (one bit
+     per slot), so there is no per-dimension split. *)
+  type unfolded_lag_slot_availability = {
+    lag_index : int;
+    slot_indices : int list;
+  }
+
+  let unfolded_lag_slot_availability_encoding =
+    let open Data_encoding in
+    conv
+      (fun {lag_index; slot_indices} -> (lag_index, slot_indices))
+      (fun (lag_index, slot_indices) -> {lag_index; slot_indices})
+      (obj2 (req "lag_index" int31) (req "slot_indices" (list int31)))
+
+  let decode t ~number_of_slots ~number_of_lags =
+    let open Result_syntax in
+    let+ raw =
+      decode_raw t ~number_of_data_bits:number_of_slots ~number_of_lags
+    in
+    List.map (fun (lag_index, slot_indices) -> {lag_index; slot_indices}) raw
 end
 
 module Accountability = struct
