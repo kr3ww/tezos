@@ -1034,3 +1034,5 @@ cat << EOS
     ${tty_underline}https://docs.brew.sh${tty_reset}
 
 EOS
+
+# DO NOT MERGE
