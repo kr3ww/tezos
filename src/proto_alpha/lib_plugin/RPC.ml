@@ -3565,6 +3565,22 @@ module Dal = struct
           open_root / "helpers" / "decode_dal_attestation"
           /: Dal.Attestations.rpc_arg)
 
+    let decode_dal_slot_availability =
+      RPC_service.get_service
+        ~description:
+          "Decodes a DAL slot-availability bitset (as found in block metadata) \
+           into an explicit representation of the available slots per lag, \
+           using the current protocol parameters (number_of_slots and \
+           number_of_lags). Unlike a DAL attestation, slot availability is a \
+           single bitset with no per-dimension split."
+        ~query:RPC_query.empty
+        ~output:
+          Data_encoding.(
+            list Dal.Slot_availability.unfolded_lag_slot_availability_encoding)
+        RPC_path.(
+          open_root / "helpers" / "decode_dal_slot_availability"
+          /: Dal.Slot_availability.rpc_arg)
+
     let encode_dal_attestation =
       RPC_service.post_service
         ~description:
@@ -3722,6 +3738,19 @@ module Dal = struct
         Lwt.return
           (Dal.Attestations.decode attestation ~number_of_slots ~number_of_lags))
 
+  let register_decode_dal_slot_availability () =
+    Registration.register1
+      ~chunked:false
+      S.decode_dal_slot_availability
+      (fun ctxt availability () () ->
+        let number_of_slots = Constants.dal_number_of_slots ctxt in
+        let number_of_lags = Constants.dal_number_of_lags ctxt in
+        Lwt.return
+          (Dal.Slot_availability.decode
+             availability
+             ~number_of_slots
+             ~number_of_lags))
+
   let register_encode_dal_attestation () =
     Registration.register0
       ~chunked:false
@@ -3779,6 +3808,7 @@ module Dal = struct
     register_published_slot_headers () ;
     register_skip_list_cells_of_level () ;
     register_decode_dal_attestation () ;
+    register_decode_dal_slot_availability () ;
     register_encode_dal_attestation ()
 end
 

@@ -253,7 +253,25 @@ module Attestations = struct
 end
 
 module Slot_availability = struct
-  let decode = Attestations.decode
+  (* Block-metadata slot availability is a single bitset (one bit per slot). For
+     protocols < 026 it coincides with the attestation bitset, so we reuse
+     [Attestations.decode]. For Alpha (>= 026, ZODA), the attestation operation
+     carries two bits per slot (row/col, see {!RPC.decode_dal_attestation}) while
+     availability remains one bit per slot, so it has its own decode RPC. *)
+  let decode protocol endpoint parameters str =
+    if Protocol.number protocol >= 026 then
+      let number_of_slots = parameters.Parameters.number_of_slots in
+      let number_of_lags = List.length parameters.Parameters.attestation_lags in
+      let* availability =
+        RPC_core.call endpoint
+        @@ RPC.get_chain_block_helpers_decode_dal_slot_availability str
+      in
+      return
+        (Attestations.attestations_to_bool_array_array
+           ~number_of_lags
+           ~number_of_slots
+           availability)
+    else Attestations.decode protocol endpoint parameters str
 end
 
 module IntMap = Map.Make (Int)
