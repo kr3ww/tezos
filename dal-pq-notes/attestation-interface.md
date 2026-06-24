@@ -1,0 +1,115 @@
+# ZODA attestation interface contract
+
+This pins the two seams that let the **attest** work (HLP steps 9-c + 10) proceed
+on three parallel tracks without colliding:
+
+- **Track A — DAL node** (`src/lib_zodal_node`, `src/lib_zodal_node_services`):
+  verify lines (step 8), subscribe a served delegate to its assigned topics
+  (step 9-c), run the proximity test, and **produce** the `attestable_slots` RPC.
+- **Track B — protocol** (`src/proto_alpha/lib_protocol`): define the **2-bit**
+  `dal_attestations_repr`, the per-dimension accountability, and the split
+  threshold (step 10). Independent of the node.
+- **Track C — baker** (`src/proto_alpha/lib_delegate`): **consume** the RPC and
+  emit the 2-bit attestation. No baker fork — RPC-coupled via
+  `--dal-node-endpoint` — but its DAL logic is adapted to both seams below.
+  Depends on A (RPC shape) and B (attestation type); it is the join point.
+
+Background: [design.md](design.md) §3 ("Bitset encoding — two bits per slot",
+the proximity test), HLP [step 10](HLP-pq-dal-zoda.md).
+
+---
+
+## Seam 1 — `monitor_attestable_slots` RPC (node → baker)
+
+The baker consumes the **streaming** monitor RPC (see
+`proto_alpha/lib_delegate/node_rpc.ml`, `monitor_attestable_slots`):
+
+```
+GET /profiles/<pkh>/monitor/attestable_slots
+```
+
+The per-level pull form
+`GET /profiles/<pkh>/attested_levels/<l>/attestable_slots` is **deprecated**
+(only older protocols use it); the ZODA node need not provide it.
+
+KZG today streams `Types.Attestable_event.t`:
+
+```ocaml
+type t =
+  | Attestable_slot of {slot_id : slot_id}
+  | No_shards_assigned of {committee_level : level}
+  | Slot_has_trap of {slot_id : slot_id}
+  | Backfill of {backfill_payload : backfill_payload}
+```
+
+ZODA: an attestable event reports *which dimensions* the node can vouch for, so
+`Attestable_slot` gains a per-dimension pair (the rest is shards→lines renaming).
+
+```ocaml
+(* What THIS delegate's node can vouch for after the proximity test (design §3).
+   [row] ⇔ it holds and verified *all* rows assigned to [pkh] for the slot
+   (Merkle paths to [row_root] + proof-vector consistency); [col] likewise
+   against [col_root]. Independent: all-rows / missing-a-column ⇒
+   {row = true; col = false}. *)
+type dimension_attestation = {row : bool; col : bool}
+
+type t =
+  | Attestable_slot of {slot_id : slot_id; dimensions : dimension_attestation}
+  | No_assignment of {committee_level : level}  (* was No_shards_assigned *)
+  | Slot_has_trap of {slot_id : slot_id}        (* trap path, step 11 — not in the step-10 happy path *)
+  | Backfill of {backfill_payload : backfill_payload}
+```
+
+- The node emits `Attestable_slot` once it has run the proximity test on the
+  delegate's assignment for a published slot; `dimensions` says whether the row
+  side, the column side, or both cleared.
+- **Inputs the node computes this from:** the per-delegate assignment `S_pkh`
+  from the step-9-a/9-b L1 RPC, the verified lines in its store (step 8), and the
+  proximity test (design §3 steps 2–3). For the **first** e2e, reconstruction of a
+  missing assigned line from the orthogonal dimension (design §3 step 1 / §6
+  repair) is **out of scope** — assume every assigned line arrives over gossip.
+
+---
+
+## Seam 2 — the 2-bit on-chain attestation (`dal_attestations_repr`)
+
+Today one bit per slot per attester; ZODA doubles it.
+
+```
+per attester, per slot:
+  row_bit = 1 ⇔ all my assigned rows of Z verified
+  col_bit = 1 ⇔ all my assigned columns of Z verified   (set independently)
+```
+
+- `dal_attestations_repr.{ml,mli}`: the per-slot bitset width doubles. Keep
+  `row_bit` / `col_bit` adjacent per slot (e.g. bit `2*slot` / `2*slot+1`), or a
+  per-dimension sub-bitset — Track B's call, but the **layout must be documented
+  here once chosen** so Track C encodes to it.
+- **Baker mapping (Track C):** the baker accumulates the streamed
+  `Attestable_slot` events for the attested level and, per slot, sets
+  `row_bit := dimensions.row` and `col_bit := dimensions.col`. No other source.
+- **Accountability + threshold (Track B, protocol):**
+
+  ```
+  attested_rows[slot] = Σ_{a : row_bit set} rows_assigned(a, slot)
+  attested_cols[slot] = Σ_{a : col_bit set} cols_assigned(a, slot)
+  slot_available[slot] ⇔ attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'
+  ```
+
+  `rows_assigned`/`cols_assigned` come from the step-9 committee. New constants
+  `T_row`, `T_col` (defaults ≈ 80% at rate ½; see new-dal-parameters.md);
+  update `Accountability.attestation_status`, `is_threshold_reached` /
+  `is_commitment_attested`. Files: `dal_attestations_repr.{ml,mli}`,
+  `constants_parametric_repr.ml`.
+
+---
+
+## First-e2e shortcut (defer 9-c)
+
+A minimal happy-path test can exercise Seam 1 + Seam 2 **without** step 9-c: run a
+single DAL node serving one attester with the current fixed/full slot-0
+subscription, let every line arrive over gossip, verify (step 8), have the
+proximity test pass, the RPC report `{row = true; col = true}`, the baker emit the
+2-bit attestation, and the protocol count it to `slot_available`. The
+committee-driven subscription (9-c) is then the second e2e, where the assignment —
+not a fixed full subscription — decides which bits a delegate can set.
