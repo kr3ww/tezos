@@ -117,21 +117,22 @@ let remove_old_headers ctxt ~published_level =
   | None -> return ctxt
   | Some level -> Storage.Dal.Slot.Headers.remove ctxt level
 
-(** [merge_attestation_history ~attestation_lag ~threshold
-    ~number_of_shards ~get_shard_count_map
-    current_block_accountability stored_history] merges the current block's
-    accountability data into the stored history.
+(** [merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
+    ~number_of_topics ~get_topics_map current_block_accountability
+    stored_history] merges the current block's accountability data into the
+    stored history.
 
     Data sources:
     - [current_block_accountability]: Data accumulated during THIS block only.
-      For each (level, slot), contains the set of attesters who attested this
-      block.
+      For each (level, slot), contains the per-dimension sets of attesters who
+      attested this block.
     - [stored_history]: Persistent data from PREVIOUS blocks. For each (level,
-      slot), contains the attested shard counts (and their attesters) accumulated
-      over all previous blocks in the current attestation window.
-    - [get_shard_count_map]: Lookup function returning the delegate-to-shard-count
-      map for a given shard assignment level. The map is resolved once per
-      published level rather than once per delegate.
+      slot), contains the per-dimension attester sets (and their distinct
+      covered-topic counts) accumulated over the current attestation window.
+    - [get_topics_map]: Lookup function returning the committee's per-delegate
+      topic sets for a given committee level (used to count distinct covered
+      topics). Resolved once per published level rather than once per delegate.
+    - [number_of_topics]: the per-dimension threshold denominator.
 
     Returns [(updated_history, newly_attested_by_level)] where:
     - [updated_history] is the merged history with the newly finalized level
@@ -139,77 +140,73 @@ let remove_old_headers ctxt ~published_level =
     - [newly_attested_by_level] is a map from published_level to list of
       slot_indices for slots that crossed the attestation threshold during
       this merge *)
-let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
-    ~get_shard_count_map current_block_accountability stored_history =
+let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
+    ~number_of_topics ~get_topics_map current_block_accountability
+    stored_history =
   let open Dal_attestations_repr.Accountability in
-  let number_of_shards_of_delegate shard_count_map delegate =
-    match Implicit_account_repr.Map.find delegate shard_count_map with
-    | None -> 0
-    | Some n -> n
+  (* Accumulate, for one dimension, the new attesters onto the stored dimension
+     status, recomputing the number of *distinct* topics covered by the union
+     (design §3: the committee assigns each topic to ~k delegates, so coverage
+     is a union, not a sum). Returns [(merged_dimension_status, made_progress)]
+     where [made_progress] is [true] iff there was at least one new attester. *)
+  let merge_dimension ~delegate_to_topics ~current_attesters
+      (stored_dimension : dimension_status) =
+    let new_attesters =
+      Implicit_account_repr.Set.diff
+        current_attesters
+        stored_dimension.attesters
+    in
+    if Implicit_account_repr.Set.is_empty new_attesters then
+      (stored_dimension, false)
+    else
+      let attesters =
+        Implicit_account_repr.Set.union stored_dimension.attesters new_attesters
+      in
+      ( {attesters; attested = covered_count ~delegate_to_topics ~attesters},
+        true )
   in
-  (* Merge a single slot's attestation data from the current block into the
-     stored history for that slot.
+  (* Merge a single slot's per-dimension attestation data from the current block
+     into the stored history for that slot.
 
-     - [current_attesters]: delegates who attested this slot in THIS block
-     - [stored_status]: accumulated attestation status from PREVIOUS blocks
-
-     We only add shards from attesters who haven't attested before (to avoid
-     double-counting). For each new attester, we look up their shard count
-     in [shard_count_map]. *)
-  let merge_slot ~shard_count_map slot_index
-      {attesters = current_attesters; attested_shards_count = _}
+     The row and column dimensions are merged independently; a slot becomes
+     [is_proto_attested] only when *both* clear their threshold (design §3). *)
+  let merge_slot ~delegate_to_topics slot_index {row_attesters; col_attesters}
       (level_history, newly_attested_slots) =
     let stored_status =
       match Dal_slot_index_repr.Map.find slot_index level_history with
       | Some status -> status
-      | None ->
-          {
-            total_shards = number_of_shards;
-            attested_shards = 0;
-            attesters = Implicit_account_repr.Set.empty;
-            is_proto_attested = false;
-          }
+      | None -> empty_status ~number_of_topics
     in
-    (* Find attesters who are new (attested this block but not in previous blocks) *)
-    let new_attesters =
-      Implicit_account_repr.Set.diff current_attesters stored_status.attesters
+    let merged_rows, row_progress =
+      merge_dimension
+        ~delegate_to_topics
+        ~current_attesters:row_attesters
+        stored_status.rows
     in
-    if Implicit_account_repr.Set.is_empty new_attesters then
+    let merged_cols, col_progress =
+      merge_dimension
+        ~delegate_to_topics
+        ~current_attesters:col_attesters
+        stored_status.cols
+    in
+    if not (row_progress || col_progress) then
       (* All current attesters already attested before; nothing to add *)
       (level_history, newly_attested_slots)
     else
-      (* Sum up shards from new attesters using the pre-resolved map. *)
-      let shards_to_add =
-        Implicit_account_repr.Set.fold
-          (fun attester acc ->
-            acc + number_of_shards_of_delegate shard_count_map attester)
-          new_attesters
-          0
-      in
-      let merged_shards = stored_status.attested_shards + shards_to_add in
-      let is_attested_now =
-        is_threshold_reached
-          ~threshold
-          ~number_of_shards
-          ~attested_shards:merged_shards
-      in
       let merged_status =
-        {
-          total_shards = number_of_shards;
-          attested_shards = merged_shards;
-          attesters =
-            Implicit_account_repr.Set.union
-              stored_status.attesters
-              new_attesters;
-          is_proto_attested = is_attested_now;
-        }
+        mk_status
+          ~threshold_rows
+          ~threshold_cols
+          ~number_of_topics
+          ~rows:merged_rows
+          ~cols:merged_cols
       in
       let level_history =
         Dal_slot_index_repr.Map.add slot_index merged_status level_history
       in
       let was_attested_before = stored_status.is_proto_attested in
       let newly_attested_slots =
-        if (not was_attested_before) && is_attested_now then
+        if (not was_attested_before) && merged_status.is_proto_attested then
           slot_index :: newly_attested_slots
         else newly_attested_slots
       in
@@ -223,8 +220,8 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
     let committee_level =
       Raw_level_repr.add published_level (attestation_lag - 1)
     in
-    let shard_count_map =
-      match get_shard_count_map ~committee_level with
+    let delegate_to_topics =
+      match get_topics_map ~committee_level with
       | None -> Implicit_account_repr.Map.empty
       | Some map -> map
     in
@@ -235,7 +232,7 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
     in
     let merged_level_history, level_newly_attested_slots =
       Dal_slot_index_repr.Map.fold
-        (merge_slot ~shard_count_map)
+        (merge_slot ~delegate_to_topics)
         current_slot_map
         (stored_level_history, [])
     in
@@ -290,7 +287,7 @@ let newly_attested_to_bitset ~number_of_slots ~attestation_lags ~current_level
     Dal_attestations_repr.Slot_availability.empty
 
 let update_skip_list ctxt ~stored_history ~updated_history newly_attested
-    ~current_level ~attestation_lag ~number_of_slots ~number_of_shards =
+    ~current_level ~attestation_lag ~number_of_slots ~number_of_topics =
   let open Lwt_result_syntax in
   let* slots_history = get_slot_headers_history ctxt in
   (* We expect to put at most [attestation_lag * number_of_slots] cells in the
@@ -356,13 +353,8 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
                       with
                       | None ->
                           Some
-                            Dal_attestations_repr.Accountability.
-                              {
-                                is_proto_attested = false;
-                                attested_shards = 0;
-                                total_shards = number_of_shards;
-                                attesters = Implicit_account_repr.Set.empty;
-                              }
+                            (Dal_attestations_repr.Accountability.empty_status
+                               ~number_of_topics)
                       | Some status -> (
                           if
                             status
@@ -571,6 +563,63 @@ let ordered_delegates_for_levels ctxt ~committee_levels =
     (ctxt, Raw_level_repr.Map.empty)
     committee_levels
 
+(** [number_of_topics ctxt] is the ZODA topic-index space size
+    [number_of_rows / lines_per_topic] (the per-dimension threshold denominator).
+    Inlined here (rather than calling {!Dal_committee_storage}) to avoid a module
+    cycle: {!Dal_committee_storage} depends on this module via
+    {!Dal_committee_storage.line_assignment}. *)
+let number_of_topics ctxt =
+  let open Result_syntax in
+  let* ctxt, cryptobox = Raw_context.Dal.make_zodal ctxt in
+  let number_of_rows = Dal_zodal.number_of_rows cryptobox in
+  let lines_per_topic = Constants_storage.dal_lines_per_topic ctxt in
+  return (ctxt, number_of_rows / Compare.Int.max 1 lines_per_topic)
+
+(** [delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels]
+    retrieves, for each committee level, the ZODA committee's per-delegate topic
+    sets (used to count distinct covered topics in the per-dimension
+    accountability). Returns a map from committee level to its
+    [delegate -> topic indices] map. Computed from the pure
+    {!Dal_committee_repr} core and the cycle stake distribution (again to avoid
+    the {!Dal_committee_storage} cycle). *)
+let delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels =
+  let open Lwt_result_syntax in
+  let k = Constants_storage.dal_topic_coverage ctxt in
+  List.fold_left_es
+    (fun (ctxt, map) committee_level ->
+      let level = Level_storage.from_raw ctxt committee_level in
+      let* ctxt, stake_info = Delegate_sampler.stake_info ctxt level in
+      let total_stake_weight = stake_info.Raw_context.total_stake_weight in
+      let topics_map =
+        List.fold_left
+          (fun acc {Raw_context.consensus_pk; stake_weight} ->
+            let count =
+              Dal_committee_repr.topics_count
+                ~number_of_topics
+                ~k
+                ~total_stake_weight
+                stake_weight
+            in
+            if Compare.Int.(count > 0) then
+              let pkh =
+                Implicit_account_repr.Forbidden.to_pkh
+                  consensus_pk.Raw_context.delegate
+              in
+              Implicit_account_repr.Map.add
+                consensus_pk.Raw_context.delegate
+                (Dal_committee_repr.topics_of_delegate
+                   ~number_of_topics
+                   ~count
+                   pkh)
+                acc
+            else acc)
+          Implicit_account_repr.Map.empty
+          stake_info.Raw_context.delegates
+      in
+      return (ctxt, Raw_level_repr.Map.add committee_level topics_map map))
+    (ctxt, Raw_level_repr.Map.empty)
+    committee_levels
+
 (** [committee_level_of_published_levels ctxt published_levels] computes the
     committee level for each published level in [published_levels], using
     {!Dal_attestations_storage.committee_level_of} (which is protocol-change
@@ -595,7 +644,7 @@ let committee_level_of_published_levels ctxt published_levels =
     - computing committee levels for each published level,
     - fetching ordered delegates and shard counts for each committee level,
     - delegating to {!Dal_attestations_repr.Accountability.unpack_history}. *)
-let unpack_history ctxt ~threshold ~number_of_shards
+let unpack_history ctxt ~threshold_rows ~threshold_cols ~number_of_topics
     (stored_history : Dal_attestations_repr.Accountability.packed_history) :
     (Raw_context.t * Dal_attestations_repr.Accountability.history) tzresult
     Lwt.t =
@@ -612,21 +661,22 @@ let unpack_history ctxt ~threshold ~number_of_shards
       committee_level_map
       []
   in
-  let+ ctxt, ordered_delegates_for_level =
+  let* ctxt, ordered_delegates_for_level =
     ordered_delegates_for_levels ctxt ~committee_levels
   in
-  let delegate_to_shard_count =
-    Raw_context.Consensus.delegate_to_shard_count ctxt
+  let+ ctxt, delegate_to_topics =
+    delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels
   in
   let ordered_delegates_for_level ~committee_level =
     Raw_level_repr.Map.find committee_level ordered_delegates_for_level
   in
   let history =
     Dal_attestations_repr.Accountability.unpack_history
-      ~delegate_to_shard_count
+      ~delegate_to_topics
       ~ordered_delegates_for_level
-      ~threshold
-      ~number_of_shards
+      ~threshold_rows
+      ~threshold_cols
+      ~number_of_topics
       ~committee_level_map
       stored_history
   in
@@ -677,23 +727,61 @@ let finalize_attestation_history ctxt =
   let {Level_repr.level = current_level; _} = Raw_context.current_level ctxt in
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
   let attestation_lag = dal.attestation_lag in
-  let threshold = dal.attestation_threshold in
-  let number_of_shards = dal.cryptobox_parameters.number_of_shards in
+  (* Split per-dimension thresholds (ZODA, design §3). *)
+  let threshold_rows = dal.attestation_threshold_rows in
+  let threshold_cols = dal.attestation_threshold_cols in
+  (* The threshold denominator is the topic-index space size; availability
+     counts distinct covered topics (design §3, not a sum of per-delegate
+     line counts). *)
+  let*? ctxt, number_of_topics = number_of_topics ctxt in
   let current_block_accountability = Raw_context.Dal.get_accountability ctxt in
   let* stored_history_opt = Storage.Dal.AttestationHistory.find ctxt in
   let* ctxt, stored_history =
     match stored_history_opt with
     | None -> return (ctxt, Dal_attestations_repr.Accountability.empty_history)
     | Some stored_history ->
-        unpack_history ctxt ~threshold ~number_of_shards stored_history
+        unpack_history
+          ctxt
+          ~threshold_rows
+          ~threshold_cols
+          ~number_of_topics
+          stored_history
   in
-  let get_shard_count_map = Raw_context.Consensus.shard_count_map ctxt in
+  (* Committee's per-delegate topic sets for every committee level touched by
+     the current block or the stored history — used to count distinct covered
+     topics during the merge. *)
+  let committee_levels =
+    let add m acc =
+      Raw_level_repr.Map.fold
+        (fun published_level _ acc ->
+          Raw_level_repr.Map.add
+            (Raw_level_repr.add published_level (attestation_lag - 1))
+            ()
+            acc)
+        m
+        acc
+    in
+    Raw_level_repr.Map.empty
+    |> add
+         (Dal_attestations_repr.Accountability.get_shard_attestations
+            current_block_accountability)
+    |> add stored_history
+    |> fun set ->
+    Raw_level_repr.Map.fold (fun level () acc -> level :: acc) set []
+  in
+  let* ctxt, topics_by_committee_level =
+    delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels
+  in
+  let get_topics_map ~committee_level =
+    Raw_level_repr.Map.find committee_level topics_by_committee_level
+  in
   let updated_history, newly_attested =
     merge_attestation_history
       ~attestation_lag
-      ~threshold
-      ~number_of_shards
-      ~get_shard_count_map
+      ~threshold_rows
+      ~threshold_cols
+      ~number_of_topics
+      ~get_topics_map
       current_block_accountability
       stored_history
   in
@@ -707,7 +795,7 @@ let finalize_attestation_history ctxt =
       ~current_level
       ~attestation_lag
       ~number_of_slots
-      ~number_of_shards
+      ~number_of_topics
   in
   let finalized_level_opt = Raw_level_repr.sub current_level attestation_lag in
   (* Record participation *)

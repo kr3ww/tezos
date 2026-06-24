@@ -114,6 +114,8 @@ module Plugin = struct
       attestation_lag;
       attestation_lags;
       attestation_threshold;
+      attestation_threshold_rows = _;
+      attestation_threshold_cols = _;
       minimal_participation_ratio = _;
       rewards_ratio = _;
       traps_fraction;
@@ -372,16 +374,32 @@ module Plugin = struct
     match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
     | None -> false
     | Some slot_index ->
-        Dal.Attestations.is_attested
-          attestations
-          ~number_of_slots
-          ~number_of_lags
-          ~lag_index
-          slot_index
+        (* ZODA: a baker "attested" a slot when it vouched for *both* the row
+           and the column dimension (design §3, the AND). *)
+        let is_attested ~dimension =
+          Dal.Attestations.is_attested
+            attestations
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index
+            ~dimension
+            slot_index
+        in
+        is_attested ~dimension:Dal.Attestations.Row
+        && is_attested ~dimension:Dal.Attestations.Col
 
   let decode_baker_attestations attestations ~number_of_slots ~number_of_lags =
     Result.map
-      (List.map (fun Dal.Attestations.{lag_index; slot_indices} ->
+      (List.map
+         (fun
+           Dal.Attestations.{lag_index; row_slot_indices; col_slot_indices} ->
+           (* A slot is reported attested by the baker when both its row and
+              column dimensions are attested (the AND). *)
+           let slot_indices =
+             List.filter
+               (fun slot -> List.mem ~equal:Int.equal slot col_slot_indices)
+               row_slot_indices
+           in
            Dal_plugin.{lag_index; slot_indices}))
     @@ Dal.Attestations.decode attestations ~number_of_slots ~number_of_lags
     |> wrap

@@ -110,11 +110,22 @@ let dal_attestations slot_indexes =
   in
   List.fold_left
     (fun acc slot_index ->
+      (* Attest both dimensions so the slot is fully attested (ZODA step 10). *)
+      let acc =
+        Attestations.commit
+          acc
+          ~number_of_slots
+          ~number_of_lags
+          ~lag_index:(number_of_lags - 1)
+          ~dimension:Attestations.Row
+          slot_index
+      in
       Attestations.commit
         acc
         ~number_of_slots
         ~number_of_lags
         ~lag_index:(number_of_lags - 1)
+        ~dimension:Attestations.Col
         slot_index)
     Attestations.empty
     slot_indexes
@@ -384,11 +395,22 @@ let dal_content_of_int_list
       (fun dal_attestations slot ->
         match Dal.Slot_index.of_int ~number_of_slots slot with
         | Ok slot_index ->
+            (* Attest both dimensions so the slot is fully attested. *)
+            let dal_attestations =
+              Dal.Attestations.commit
+                dal_attestations
+                ~number_of_slots
+                ~number_of_lags
+                ~lag_index:(number_of_lags - 1)
+                ~dimension:Dal.Attestations.Row
+                slot_index
+            in
             Dal.Attestations.commit
               dal_attestations
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~dimension:Dal.Attestations.Col
               slot_index
         | Error err ->
             Test.fail ~__LOC__ "%a" Environment.Error_monad.pp_trace err)

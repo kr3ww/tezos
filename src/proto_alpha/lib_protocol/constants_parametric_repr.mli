@@ -85,6 +85,11 @@ type dal = {
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
+  attestation_threshold_rows : int;
+      (* T_row: per-dimension availability threshold (percentage) for the row
+         dimension of the ZODA square (design §3). Availability is the AND of
+         the row and column dimensions, each accounted independently. *)
+  attestation_threshold_cols : int; (* T_col: column dimension, as above. *)
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
       (* the ratio of the protocol-attested slots that need to be attested by an

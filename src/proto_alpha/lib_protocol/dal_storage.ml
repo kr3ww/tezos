@@ -46,6 +46,10 @@ let save_parameters ctxt
       attestation_lag;
       attestation_lags;
       attestation_threshold;
+      (* Per-dimension thresholds absent from the previous protocol; migrated to
+         the (single) legacy threshold. *)
+      attestation_threshold_rows = attestation_threshold;
+      attestation_threshold_cols = attestation_threshold;
       cryptobox_parameters;
       minimal_participation_ratio;
       rewards_ratio;

@@ -181,13 +181,11 @@ let gen_dal_slots_history () =
     List.rev_map
       (fun (level, slot_index, publisher, is_proto_attested) ->
         let attestation_status =
-          Dal_attestations_repr.Accountability.
-            {
-              attested_shards = (if is_proto_attested then 1 else 0);
-              total_shards = 1;
-              is_proto_attested;
-              attesters = Implicit_account_repr.Set.empty;
-            }
+          Dal_attestations_repr.Internal_for_tests.make_attestation_status
+            ~attested_shards:(if is_proto_attested then 1 else 0)
+            ~total_shards:1
+            ~is_proto_attested
+            ~attesters:Implicit_account_repr.Set.empty
         in
         let published_level =
           Raw_level_repr.(

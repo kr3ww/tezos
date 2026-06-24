@@ -942,7 +942,8 @@ module History = struct
       in
       let mk_published header publisher
           Dal_attestations_repr.Accountability.
-            {is_proto_attested; attested_shards; total_shards; attesters = _} =
+            {is_proto_attested; attested_shards; total_shards; attesters = _; _}
+          =
         Content.(
           Published
             {

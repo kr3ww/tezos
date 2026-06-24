@@ -104,13 +104,11 @@ struct
         List.filter_map
           (fun (slot, slot_publisher, skip_slot) ->
             let attestation_status =
-              Dal_attestations_repr.Accountability.
-                {
-                  attested_shards = (if skip_slot then 0 else 1);
-                  total_shards = 1;
-                  is_proto_attested = not skip_slot;
-                  attesters = Implicit_account_repr.Set.empty;
-                }
+              Dal_attestations_repr.Internal_for_tests.make_attestation_status
+                ~attested_shards:(if skip_slot then 0 else 1)
+                ~total_shards:1
+                ~is_proto_attested:(not skip_slot)
+                ~attesters:Implicit_account_repr.Set.empty
             in
             if skip_slot then None
             else

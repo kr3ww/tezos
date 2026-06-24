@@ -330,17 +330,47 @@ thresholds, below).
 
 ### Threshold — split per dimension
 
-Slot availability requires both dimensions to clear their thresholds:
+Slot availability requires both dimensions to clear their thresholds, counting
+**distinct covered lines** — a line counts once, no matter how many attesters
+hold it:
 
 ```
-attested_rows[slot] = Σ_{a : row_bit set}  rows_assigned(a, slot)
-attested_cols[slot] = Σ_{a : col_bit set}  cols_assigned(a, slot)
+covered_rows[slot] = ⋃_{a : row_bit set}  rows_assigned(a, slot)
+covered_cols[slot] = ⋃_{a : col_bit set}  cols_assigned(a, slot)
 
-slot_available[slot] ⇔  attested_rows ≥ T_row · m
-                    AND attested_cols ≥ T_col · m'
+slot_available[slot] ⇔  |covered_rows| ≥ T_row · m
+                    AND |covered_cols| ≥ T_col · m'
 ```
 
-A combined-threshold design (`(attested_rows + attested_cols)/(m + m') ≥ T`)
+It must be a **union, not a sum**. The committee assigns each line to ≈ `k`
+delegates (coverage factor `k = dal_topic_coverage`, §4) for dissemination
+resilience, so `Σ_a rows_assigned(a) ≈ k · m` over-counts coverage by ≈ `k`×: a
+sum-based `Σ ≥ T_row · m` would declare a slot available at only ≈ `T_row / k` of
+one dimension actually attested. The union deduplicates the `k`-fold overlap, so
+`|covered_rows| / m` is a true coverage fraction in `[0, 1]`.
+
+Computing the union cheaply: a delegate holds the lines of its assigned *topics*
+(a topic is a bucket of `lines_per_topic` consecutive lines, §4), and the
+per-slot line permutation `π` is a bijection on the topic-index space, so
+
+```
+|⋃_a rows_assigned(a)| = |π(⋃_a topics(a))| · lines_per_topic
+                       = |⋃_a topics(a)| · lines_per_topic
+```
+
+and since `m = number_of_topics · lines_per_topic` the predicate reduces to
+
+```
+|⋃_{a : row_bit set} topics(a)| ≥ T_row · number_of_topics
+```
+
+— accumulate a bitset of covered *topic* indices (from the per-cycle topic
+assignment; no per-slot permutation needed) and compare its cardinality to
+`T_row · number_of_topics`. The protocol stores, per slot per dimension, this
+covered-topics bitset, recovered from the attester set and the committee's
+per-delegate topic sets.
+
+A combined-threshold design (`(|covered_rows| + |covered_cols|)/(m + m') ≥ T`)
 would admit 90 %-rows + 10 %-cols as "available" — reconstruction would be fine
 from the rows alone, but the column dimension is then essentially **unverified**
 (the AND, above), so the slot's encoding correctness isn't established. Split

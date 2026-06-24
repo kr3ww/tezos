@@ -79,3 +79,36 @@ let line_assignment ctxt ~level ~slot_index =
           topics
       in
       return (ctxt, assignment)
+
+(* Per-delegate line count per dimension (HLP step 10): the per-cycle topic count
+   ([ceil (k * stake_fraction * number_of_topics)]) times the bucket size
+   [lines_per_topic]. The per-slot permutation is a bijection, so the count is the
+   same for every slot and for both dimensions — hence computed once per cycle from
+   the stake distribution, mirroring the KZG [Baking.delegate_to_shard_count]. *)
+let delegate_to_line_count ctxt ~level =
+  let open Lwt_result_syntax in
+  let*? ctxt, number_of_topics = number_of_topics ctxt in
+  let k = Constants_storage.dal_topic_coverage ctxt in
+  let lines_per_topic = Constants_storage.dal_lines_per_topic ctxt in
+  let* ctxt, stake_info = Delegate_sampler.stake_info ctxt level in
+  let total_stake_weight = stake_info.Raw_context.total_stake_weight in
+  let map =
+    List.fold_left
+      (fun acc {Raw_context.consensus_pk; stake_weight} ->
+        let count =
+          Dal_committee_repr.topics_count
+            ~number_of_topics
+            ~k
+            ~total_stake_weight
+            stake_weight
+        in
+        if Compare.Int.(count > 0) then
+          Implicit_account_repr.Map.add
+            consensus_pk.Raw_context.delegate
+            (count * lines_per_topic)
+            acc
+        else acc)
+      Implicit_account_repr.Map.empty
+      stake_info.Raw_context.delegates
+  in
+  return (ctxt, map)

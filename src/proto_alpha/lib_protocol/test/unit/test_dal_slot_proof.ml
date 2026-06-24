@@ -53,13 +53,11 @@ struct
   end)
 
   let mk_attested =
-    Dal_attestations_repr.Accountability.
-      {
-        total_shards = 1;
-        attested_shards = 1;
-        attesters = Implicit_account_repr.Set.empty;
-        is_proto_attested = true;
-      }
+    Dal_attestations_repr.Internal_for_tests.make_attestation_status
+      ~total_shards:1
+      ~attested_shards:1
+      ~attesters:Implicit_account_repr.Set.empty
+      ~is_proto_attested:true
 
   (* Tests to check insertion of slots in a dal skip list. *)
 

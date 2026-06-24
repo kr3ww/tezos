@@ -580,11 +580,25 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
     (fun slot_index acc' ->
       match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
       | Some index ->
+          (* TODO (HLP step 10, Track C): the DAL node's per-dimension RPC
+             ({row; col}) is not yet consumed here; until then an attestable
+             slot sets *both* the row and the column bit, matching the legacy
+             single-bit "this slot is attestable" semantics. *)
+          let acc' =
+            Dal.Attestations.commit
+              acc'
+              ~number_of_slots
+              ~number_of_lags
+              ~lag_index
+              ~dimension:Dal.Attestations.Row
+              index
+          in
           Dal.Attestations.commit
             acc'
             ~number_of_slots
             ~number_of_lags
             ~lag_index
+            ~dimension:Dal.Attestations.Col
             index
       | None -> acc')
     slots_to_attest

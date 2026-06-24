@@ -656,8 +656,11 @@ let test_two_attestations_with_same_attester () =
   in
   Assert.proto_error ~loc:__LOC__ res error
 
-(* Check that if an attester includes some non-empty DAL content but they have
-   no assigned shards, then an error is returned at block validation.
+(* ZODA (HLP step 10): check that an attester that has no KZG shards is still a
+   valid DAL attester — under ZODA the committee is line-based and the
+   small-baker floor gives every staking delegate at least one line, so its DAL
+   attestation is accepted (whereas under the legacy KZG accounting it would
+   have been rejected as not in the committee).
 
    Note that we change the value of [consensus_committee_size] because with the
    default test parameters, [consensus_committee_size = 25 < 64 =
@@ -714,30 +717,20 @@ let test_attester_with_no_assigned_shards () =
             ~number_of_slots:dal.number_of_slots
             ~number_of_lags
             ~lag_index:(number_of_lags - 1)
+            ~dimension:Row
             slot_index)
       in
       let dal_content = {attestations} in
       let* op = Op.attestation ~manager_pkh:pkh ~dal_content b in
       let* ctxt = Incremental.begin_construction b in
-      let expect_apply_failure = function
-        | [
-            Environment.Ecoproto_error
-              (Alpha_context.Dal_errors
-               .Dal_data_availibility_attester_not_in_committee
-                 {attester; committee_level; attested_level; lag_index});
-          ]
-          when Implicit_account_repr.(attester = pkh)
-               && Raw_level.to_int32 committee_level = b.header.shell.level
-               && attested_level = Raw_level.succ committee_level
-               && lag_index = number_of_lags - 1 ->
-            return_unit
-        | errs ->
-            failwith
-              "Error trace:@, %a does not match the expected one"
-              Error_monad.pp_print_trace
-              errs
-      in
-      Incremental.add_operation ctxt op ~expect_failure:expect_apply_failure
+      (* ZODA (HLP step 10): DAL committee membership is driven by the line
+         assignment, whose small-baker floor gives every delegate with positive
+         stake at least one line. So even a delegate with no KZG shards is a
+         valid DAL (line) attester and its DAL attestation is accepted — the
+         legacy [Dal_data_availibility_attester_not_in_committee] rejection no
+         longer fires for a consensus-committee member. *)
+      let* (_ : Incremental.t) = Incremental.add_operation ctxt op in
+      return_unit
     else
       let* b = Block.bake b in
       if i = 100 then
@@ -753,10 +746,26 @@ let test_attester_with_no_assigned_shards () =
   let* _ = iter b 0 in
   return_unit
 
+(* ZODA (HLP step 10): availability is line-coverage based, not shard based. A
+   slot is available once the attesters together cover [attestation_threshold_rows]%
+   of the row *topics* AND [attestation_threshold_cols]% of the column topics
+   (design §3 — distinct coverage, the union of the attesters' assigned topics,
+   not a sum, since the committee assigns each topic to ~k delegates). Here
+   [Dal_helpers.dal_attestations] sets both dimensions, so the row and column
+   coverages coincide; we check the slot flips to available exactly when the
+   cumulative *distinct* covered topics reach the threshold. We use a large
+   consensus committee so most stake can actually attest at the tested level. *)
 let test_dal_attestation_threshold () =
   let open Lwt_result_wrap_syntax in
+  let module Topic_set = Set.Make (Compare.Int) in
   let n = 100 in
-  let* genesis, contracts = Context.init_n n ~consensus_threshold_size:0 () in
+  let* genesis, contracts =
+    Context.init_n
+      n
+      ~consensus_committee_size:(4 * n)
+      ~consensus_threshold_size:0
+      ()
+  in
   let contract = Stdlib.List.hd contracts in
   let* {
          parametric =
@@ -765,8 +774,7 @@ let test_dal_attestation_threshold () =
                {
                  attestation_lag;
                  attestation_lags;
-                 attestation_threshold;
-                 cryptobox_parameters = {number_of_shards; _};
+                 attestation_threshold_rows;
                  _;
                };
              _;
@@ -783,25 +791,50 @@ let test_dal_attestation_threshold () =
   let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
   let* b = Block.bake genesis ~operation:op in
   let* b = Block.bake_n (attestation_lag - 1) b in
-  let* dal_committee = Context.Dal.shards (B b) () in
+  (* Per-delegate topic sets from the ZODA committee at the (committee) level of
+     [b]. The threshold denominator is the topic-index space size; with the k-fold
+     coverage the whole committee covers every topic, so it equals the union of
+     all committee topics. *)
+  let* topic_assignment = Context.Dal.topic_assignment (B b) () in
+  let topics_of =
+    List.fold_left
+      (fun acc ({delegate; topics} : RPC.Dal.S.topic_assignment) ->
+        Signature.Public_key_hash.Map.add delegate topics acc)
+      Signature.Public_key_hash.Map.empty
+      topic_assignment
+  in
+  let number_of_topics =
+    List.fold_left
+      (fun acc ({topics; _} : RPC.Dal.S.topic_assignment) ->
+        List.fold_left (fun acc t -> Topic_set.add t acc) acc topics)
+      Topic_set.empty
+      topic_assignment
+    |> Topic_set.cardinal
+  in
   let attestations = Dal_helpers.dal_attestations [slot_index] in
   let dal_content = {attestations} in
-  let min_power = attestation_threshold * number_of_shards / 100 in
-  Log.info "Number of minimum required attested shards: %d" min_power ;
+  let min_power = attestation_threshold_rows * number_of_topics / 100 in
+  Log.info
+    "Number of topics: %d; minimum distinct covered topics required: %d"
+    number_of_topics
+    min_power ;
+  (* Only consensus attesters of [b] can actually carry DAL content. *)
+  let* attesters = Context.get_attesters (B b) in
   let* _ =
     List.fold_left_es
-      (fun (acc_ops, acc_power)
-           ({delegate; indexes} : RPC.Dal.S.shards_assignment)
-         ->
-        (* FIXME-PA *)
-        let* op =
-          Op.attestation
-            ~manager_pkh:(Implicit_account_repr.Forbidden.of_pkh delegate)
-            ~dal_content
-            b
+      (fun (acc_ops, covered) ({delegate; _} : RPC.Validators.delegate) ->
+        let pkh = Implicit_account_repr.Forbidden.to_pkh delegate in
+        let topics =
+          Option.value
+            ~default:[]
+            (Signature.Public_key_hash.Map.find pkh topics_of)
         in
+        let* op = Op.attestation ~manager_pkh:delegate ~dal_content b in
         let ops = op :: acc_ops in
-        let power = acc_power + List.length indexes in
+        let covered =
+          List.fold_left (fun acc t -> Topic_set.add t acc) covered topics
+        in
+        let power = Topic_set.cardinal covered in
         let* _b, (metadata, _ops) =
           Block.bake_with_metadata ~operations:ops b
         in
@@ -816,14 +849,17 @@ let test_dal_attestation_threshold () =
             ~lag_index:(number_of_lags - 1)
             slot_index
         in
-        Log.info "With %d power, the slot is attested: %b " power attested ;
+        Log.info
+          "With %d distinct covered topics, the slot is attested: %b "
+          power
+          attested ;
         Check.(attested = attested_expected)
           Check.bool
           ~error_msg:
             "Unexpected attestation status for slot 0: got %L, expected %R " ;
-        return (ops, power))
-      ([], 0)
-      dal_committee
+        return (ops, covered))
+      ([], Topic_set.empty)
+      attesters
   in
   return_unit
 
@@ -876,11 +912,22 @@ let test_dal_attestations_skip_list_insertion_scenario () =
   let* b = Block.bake b_published in
 
   let attestations =
+    (* Attest both dimensions (ZODA step 10): availability is the AND. *)
+    let row =
+      Dal.Attestations.commit
+        Dal.Attestations.empty
+        ~number_of_slots
+        ~number_of_lags
+        ~lag_index:0
+        ~dimension:Dal.Attestations.Row
+        slot_index
+    in
     Dal.Attestations.commit
-      Dal.Attestations.empty
+      row
       ~number_of_slots
       ~number_of_lags
       ~lag_index:0
+      ~dimension:Dal.Attestations.Col
       slot_index
   in
   let dal_content = {attestations} in
@@ -1130,38 +1177,55 @@ let test_dal_rewards () =
   let* b = Block.bake b in
 
   let create_attestation_op block baker ~lag_index =
+    (* Attest both dimensions (ZODA step 10): availability is the AND. *)
     let attestations =
+      let row =
+        Dal.Attestations.commit
+          Dal.Attestations.empty
+          ~number_of_slots
+          ~number_of_lags
+          ~lag_index
+          ~dimension:Dal.Attestations.Row
+          slot_index
+      in
       Dal.Attestations.commit
-        Dal.Attestations.empty
+        row
         ~number_of_slots
         ~number_of_lags
         ~lag_index
+        ~dimension:Dal.Attestations.Col
         slot_index
     in
     let dal_content = {attestations} in
     Op.attestation ~manager_pkh:baker ~dal_content block
   in
 
+  (* ZODA (HLP step 10, option A): availability counts *distinct* covered
+     topics. With this small committee (3 equal-stake delegates and coverage
+     factor k = 8) each delegate is assigned every topic, so a single attester
+     already covers 100% of both dimensions: the slot is attested as soon as
+     [baker1] attests (lag_index 0). [baker2] and [baker3] then attest an
+     already-available slot; all three still earn their DAL rewards (checked
+     below). *)
   Log.info "Attesting at level %ld" b.header.shell.level ;
   let* op = create_attestation_op b baker1 ~lag_index:0 in
-  let* b = Block.bake b ~operations:[op] in
-  Log.info "Attesting at level %ld" b.header.shell.level ;
-  let* op = create_attestation_op b baker2 ~lag_index:1 in
   let* b, (metadata, _) = Block.bake_with_metadata b ~operations:[op] in
-  Log.info "Attesting at level %ld" b.header.shell.level ;
-  let* op = create_attestation_op b baker3 ~lag_index:2 in
-  let* b = Block.bake b ~operations:[op] in
-
   let slot_attested =
     Dal.Slot_availability.is_attested
       metadata.dal_slot_availability
       ~number_of_slots
       ~number_of_lags
-      ~lag_index:1
+      ~lag_index:0
       slot_index
   in
   Check.(
     is_true slot_attested ~__LOC__ ~error_msg:"expected slot to be attested") ;
+  Log.info "Attesting at level %ld" b.header.shell.level ;
+  let* op = create_attestation_op b baker2 ~lag_index:1 in
+  let* b = Block.bake b ~operations:[op] in
+  Log.info "Attesting at level %ld" b.header.shell.level ;
+  let* op = create_attestation_op b baker3 ~lag_index:2 in
+  let* b = Block.bake b ~operations:[op] in
 
   Log.info "Level %ld: Attested" b.header.shell.level ;
 
@@ -1315,7 +1379,7 @@ let tests =
       `Quick
       test_two_attestations_with_same_attester;
     Tztest.tztest
-      "attester without assigned shards"
+      "attester without KZG shards is a valid DAL line attester"
       `Quick
       test_attester_with_no_assigned_shards;
     Tztest.tztest

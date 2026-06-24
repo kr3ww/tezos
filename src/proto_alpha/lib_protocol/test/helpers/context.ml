@@ -399,6 +399,8 @@ let estimated_own_pending_slashed_amount ctxt =
 
 module Dal = struct
   let shards ctxt = Plugin.RPC.Dal.dal_shards rpc_ctxt ctxt
+
+  let topic_assignment ctxt = Plugin.RPC.Dal.dal_topic_assignment rpc_ctxt ctxt
 end
 
 (* Voting *)
