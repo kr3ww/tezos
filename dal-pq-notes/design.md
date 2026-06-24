@@ -548,6 +548,15 @@ same order as today's per-delegate shard count. The proof vectors `(u, u')`
 arrive once per slot and are shared across all of a delegate's assigned
 lines.
 
+**Proportionality regime.** `|S_pkh| = ⌈k · stake_fraction · m⌉`, capped at `m`
+(`k = dal_topic_coverage`). A delegate's line-bandwidth is proportional to its
+stake while `stake_fraction < 1/k`, and saturates at the whole slot above it:
+whales (`stake_fraction ≥ 1/k`, i.e. ≥ 12.5% at `k=8`), and committees with
+`≤ k` delegates, hold *every* line. So proportionality assumes a committee with
+many sub-`1/k` delegates (`committee_size ≫ k`); the cap threshold depends only
+on `k`, not on `m` / `lines_per_topic`. See
+[step-9a-topic-assignment.md](step-9a-topic-assignment.md) §2.
+
 **Doesn't sharing one index set restrict cross-checking to diagonal cells?**
 The premise doesn't bite, twice over. First, nothing is checked at
 intersections at all — the paper's tensor-variant sampler (Appendix E,
