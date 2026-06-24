@@ -1,0 +1,66 @@
+{
+  "lens": "adversarial-economic",
+  "coverage_verdict": "gaps-found",
+  "ordering_verdict": "disagree-see-ranking",
+  "key_disagreements": [
+    "Top priority should be the direct unauthorized-mint and steal/freeze surfaces (bridge-deposit, outbox-withdrawal, value-conservation, revert-atomicity), not the gas-multiplier divergence. The EVM_GAS_TO_MILLIGAS=22-vs-100 issue (crac-depth-gas) is CONFIRMED real (tezosx-constants/src/lib.rs:41 = 22 while gas::convert at tezosx-types/src/lib.rs:387 does gas/22 and enshrined_contracts.rs:1267 + the tezosx-types docstring still say 100), but its primary impact is undercharge/free-gas/DoS, which is one rung below direct mint/steal/freeze. I demote it from rank-1-class to mid-P0.",
+    "bridge-deposit-token-mint-authorization is the single highest fund-safety lever: bridge.rs:293 'amount as u64' is confirmed verbatim ('obviously safe as we deposit CTEZ') and silently truncates a forged ticket >u64 mutez; ticketer/content validation is the gate against arbitrary mint. Ranked #1.",
+    "outbox-withdrawal-l2-to-l1 is co-top: send_outbox_message.rs:286-461 builds the withdrawal purely from the ABI `amount` argument and calls push_withdrawal with NO balance debit/burn inside the precompile (the burn must live in the XTZ/FA bridge caller contracts gated by guard() at :475). The burn<->message atomicity therefore spans two layers and is exactly the kind of interstice that causes double-claim (steal) or burn-without-message (freeze). Ranked #2.",
+    "boundary-replay-and-idempotence deserves P0-class, not P1: synthetic CRAC ops bypass check_and_increment_counter (validate.rs:34) and verify_crac_id is only a 'debug/consistency check' (tezosx_journal.rs:391); a replayed synthetic withdrawal/deposit is a direct double-spend, so I rank it above several index P0/P1 boundary fiches.",
+    "kernel-panics-and-arithmetic-overflow (liveness-only) is correctly P0 but ranks below the fund-safety P0s in my economic lens: a wedged block is recoverable by a fix; a drained bridge or double-claimed withdrawal is not.",
+    "Within P2, vm-arith-ediv-mutez-overflow and the ser-* fiches are genuine consensus-split risks but mir is already covered by the tzt reference suite (tzt_reference_test_suite/) and proptest (contrib/mir/src/tzt.rs) -- confirmed -- so marginal RC yield is low; I keep them mid-pack, consistent with the index rationale."
+  ],
+  "missing_topics": [
+    {
+      "title": "Aggregate per-block state-growth / commitment proof-size bound under undercharged CRAC writes",
+      "why": "Each fiche owns a slice but none owns the cumulative resource invariant. crac-depth-gas covers per-call gas arbitrage; crac-origination-determinism covers KT1 UNIQUENESS not QUANTITY; boundary-inbox-deserialization-dos covers a SINGLE message's bounds; kernel-batch-revert-atomicity covers snapshot coverage. With EVM_GAS_TO_MILLIGAS=22 undercharging cross-runtime work ~4.5x AND Michelson storage cost still unbenchmarked (TODO L2-1316, tezos_execution/src/gas.rs), an attacker can drive a flood of cheap CRAC-originated KT1s / big_map writes in one block. Determinism holds, atomicity holds, each message is bounded -- yet the aggregate durable-storage delta can exceed what the rollup can produce a valid commitment/refutation proof for, permanently wedging the rollup (liveness) or forcing a state too large to agree on (corruption). No fiche asserts 'sum of durable writes per block <= provable size bound', independent of cost.",
+      "impact": "liveness",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/tezosx-constants/src/lib.rs:41; etherlink/kernel_latest/tezos_execution/src/gas.rs:25; etherlink/kernel_latest/michelson_journal.rs:148; etherlink/kernel_latest/revm/src/precompiles/runtime_gateway.rs:287"
+    },
+    {
+      "title": "EVM-payer fee/balance solvency after cross-runtime consumed charge-back (negative effective balance)",
+      "why": "On the return path, the callee-reported X-Tezos-Gas-Consumed is converted (Tezos milligas / 22 -> EVM gas) and charged to the caller, with unwrap_or(u64::MAX) fallbacks (runtime_gateway.rs:345/424/487). crac-depth-gas frames this as undercharge/overcharge arbitrage, but the genuinely missing assertion is solvency: can a deep CRAC chain charge the EVM payer MORE gas than gas.remaining() ever reserved, so the converted cost underflows / is silently capped and the originating EVM tx executes work it never paid for (free execution = economic extraction), or conversely drives an intermediate balance below zero through the residual-burn path (burn_gateway_residual at runtime_gateway.rs:512)? The invariant 'charged_total <= prepaid gas*base_fee AND payer balance never goes negative across the whole CRAC tree' is not owned end-to-end by any single fiche.",
+      "impact": "steal",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/revm/src/precompiles/runtime_gateway.rs:345; etherlink/kernel_latest/revm/src/precompiles/runtime_gateway.rs:512; etherlink/kernel_latest/tezosx-types/src/lib.rs:387"
+    }
+  ],
+  "ranking_order": [
+    "bridge-deposit-token-mint-authorization",
+    "outbox-withdrawal-l2-to-l1",
+    "crac-value-conservation",
+    "kernel-batch-and-crossruntime-revert-atomicity",
+    "boundary-authorization-gap-l1-vs-kernel",
+    "boundary-header-trust",
+    "boundary-address-mapping-and-aliasing",
+    "boundary-replay-and-idempotence",
+    "crac-depth-gas-and-economic-arbitrage",
+    "crac-reentrancy-and-originator",
+    "crac-origination-determinism",
+    "kernel-panics-and-arithmetic-overflow",
+    "kernel-durable-storage-state-root",
+    "crac-receipt-ordering-consensus",
+    "kernel-nondeterminism-iteration-order",
+    "kernel-operation-application-differential",
+    "crac-error-scope-mapping",
+    "vm-arith-ediv-mutez-overflow",
+    "boundary-inbox-deserialization-dos",
+    "ser-zarith-bigint-encoding",
+    "ser-unpack-decode-soundness",
+    "ser-pack-canonical-bytes-and-cost",
+    "ser-blake2b-expr-hash-chain",
+    "vm-total-order-and-iteration",
+    "crac-type-marshalling-boundary",
+    "gas-milligas-arithmetic-model",
+    "gas-cost-composition-model",
+    "gas-instruction-costs-and-formulas",
+    "vm-arith-shift-slice-concat-bounds",
+    "gas-micheline-decode-metering-hole",
+    "vm-pack-unpack-typing",
+    "vm-lambda-apply-self-entrypoints",
+    "vm-instr-gating-and-stack-limits",
+    "vm-type-comparability-wellformedness",
+    "gas-crypto-cost-and-key-coverage"
+  ]
+}

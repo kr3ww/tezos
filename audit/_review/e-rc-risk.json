@@ -1,0 +1,73 @@
+{
+  "lens": "rc-risk-triage",
+  "coverage_verdict": "gaps-found",
+  "ordering_verdict": "disagree-see-ranking",
+  "key_disagreements": [
+    "The index buries crac-origination-determinism (KT1 collision) in P1, but michelson_journal.rs:165 ships a Default impl explicitly documented 'not safe for production: every inbound-CRAC CREATE_CONTRACT will collide on the same KT1'. Whether Default is reachable outside #[cfg(test)] is a 1-hour grep with steal/corruption impact -> I rank it top-tier, not mid-P1.",
+    "boundary-replay-and-idempotence is P1 in the index but is the natural pair of the synthetic-CRAC path (counter:Narith(0)/null_pkh/ZERO_SIGNATURE) that several P0 fiches lean on; double-spend via a bypassable counter is high-probability AND fast to test -> I lift it into the front of the pack.",
+    "kernel-batch-and-crossruntime-revert-atomicity: global_commit/global_revert (tezosx_journal.rs:277-297) commits EVM (infallible) before Michelson commit_frame (fallible) and the code comment asserts the order is 'immaterial'. That implicit assumption is exactly an unproven invariant; I keep it at #1 (agree with index) but flag the comment as the witness to break first.",
+    "The EVM_GAS_TO_MILLIGAS=22-vs-comments-100 lead (crac-depth-gas) is real but is mostly stale comments: gas::convert uses checked_mul + floor division and is conservative round-trip, so the consensus-split probability is lower than the index implies. I keep crac-depth high for the non-benchmarked storage gas (TODO L2-1316) rather than the multiplier mismatch.",
+    "All vm-* / ser-* / gas-formula fiches: I agree with the index that mir is proptest/tzt-mature and these are lower RC yield. I push them to the tail even harder, because their probability is gated on 'if a mir divergence exists at all' and EDIV already uses the well-tested BigUint::div_rem (interpreter.rs:1869).",
+    "bridge-deposit-token-mint-authorization: the 'amount as u64 obviously safe as we deposit CTEZ' (bridge.rs:293) is an UNVERIFIED assumption -> U256::as_u64() panics above u64::MAX. Concrete liveness/mint witness, trivially testable -> I rank it among the very first, slightly above its index slot."
+  ],
+  "missing_topics": [
+    {
+      "title": "Kernel storage migration / upgrade safety (STORAGE_VERSION V61)",
+      "why": "kernel/src/migration.rs (migrate_to, STORAGE_VERSION::V61, failed_migration.wasm) has NO dedicated fiche. An RC almost always ships a storage-version bump; a migration that panics, half-writes, dual-writes, or mis-handles a structure embedding its own path corrupts the durable state on the first post-upgrade block (fork/freeze) and is hard to roll back. AGENTS.md calls out migration discipline as a top domain pitfall. High RC relevance, fully checkable in a few days.",
+      "impact": "corruption",
+      "suggested_priority": "P0",
+      "code_pointers": "etherlink/kernel_latest/kernel/src/migration.rs:340,1187,1204; storage.rs:114"
+    },
+    {
+      "title": "eth_call / simulation paths must not write durable state or emit outbox/withdrawals",
+      "why": "Simulation appears only as a one-line checklist item scattered across fiches 22/34/35, never as its own audit unit. kernel/src/simulation.rs drives a full execution path; if any CRAC/origination/withdrawal/mint side effect commits to durable storage during a read-only eth_call, an attacker mints/burns/forks for free via an RPC. The journaled-vs-post-hoc state question (AGENTS.md: 'don't mutate state after the fact') makes this a real risk, and it is testable end-to-end.",
+      "impact": "mint",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/kernel/src/simulation.rs:690; tezosx-journal/src/tezosx_journal.rs; tezos_execution/src/enshrined_contracts.rs"
+    },
+    {
+      "title": "Reboot / reentrancy after partial block (apply_fee_refund and clear_temporary_big_maps outside the journaled unit)",
+      "why": "fiche 21 mentions apply_fee_refund being run OUTSIDE the transaction (lib.rs:1946) and clear_temporary_big_maps only logging on failure (lib.rs:2079), but no fiche owns the kernel reboot/Too_many_reboots / mid-block-abort replay model end to end. A kernel that reboots mid-block and re-applies must be idempotent; a leaked temp big_map or a double-applied refund corrupts state. Distinct enough from fiche 31 (op-level replay) to merit its own pass.",
+      "impact": "corruption",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/tezos_execution/src/lib.rs:1946,2079; kernel/src/block.rs; kernel/src/stage_one.rs"
+    }
+  ],
+  "ranking_order": [
+    "kernel-batch-and-crossruntime-revert-atomicity",
+    "bridge-deposit-token-mint-authorization",
+    "crac-origination-determinism",
+    "crac-value-conservation",
+    "boundary-replay-and-idempotence",
+    "boundary-header-trust",
+    "outbox-withdrawal-l2-to-l1",
+    "boundary-authorization-gap-l1-vs-kernel",
+    "boundary-address-mapping-and-aliasing",
+    "kernel-panics-and-arithmetic-overflow",
+    "crac-reentrancy-and-originator",
+    "kernel-durable-storage-state-root",
+    "crac-receipt-ordering-consensus",
+    "kernel-nondeterminism-iteration-order",
+    "crac-error-scope-mapping",
+    "kernel-operation-application-differential",
+    "crac-depth-gas-and-economic-arbitrage",
+    "boundary-inbox-deserialization-dos",
+    "crac-type-marshalling-boundary",
+    "ser-zarith-bigint-encoding",
+    "ser-pack-canonical-bytes-and-cost",
+    "ser-blake2b-expr-hash-chain",
+    "ser-unpack-decode-soundness",
+    "vm-total-order-and-iteration",
+    "vm-arith-ediv-mutez-overflow",
+    "gas-milligas-arithmetic-model",
+    "gas-micheline-decode-metering-hole",
+    "gas-instruction-costs-and-formulas",
+    "gas-cost-composition-model",
+    "vm-arith-shift-slice-concat-bounds",
+    "vm-pack-unpack-typing",
+    "vm-type-comparability-wellformedness",
+    "vm-lambda-apply-self-entrypoints",
+    "vm-instr-gating-and-stack-limits",
+    "gas-crypto-cost-and-key-coverage"
+  ]
+}

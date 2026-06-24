@@ -1,0 +1,100 @@
+{
+  "lens": "upgrade kernel / gouvernance / chemins privilégiés / clés d'administration",
+  "new_axes": [
+    {
+      "slug": "seqkey-precompile-signature-replay",
+      "title": "Precompile change_sequencer_key : signature sur la SEULE clé publique (pas de chain_id / nonce / timestamp) → rejeu",
+      "severity": "🔴",
+      "impact": "steal (prise de contrôle du séquenceur via rejeu d'une signature) / liveness",
+      "evidence": [
+        "revm/src/precompiles/change_sequencer_key.rs:133-141 — `sequencer_key.verify_signature(&signature, &call.publicKey)` : le message signé est exactement les octets de la nouvelle clé publique, rien d'autre.",
+        "kernel/src/sequencer_blueprint.rs:137-154 — par contraste, l'UnsignedSequencerBlueprint signé par le séquenceur lie `number` (≈ nonce) ET `chain_id` (optionnel).",
+        "kernel/src/parsing.rs:384-390 — vérification effective de la signature de blueprint sur ces bytes liés."
+      ],
+      "why_uncovered": "kernel-storage-migration-upgrade (G1) couvre la migration de storage ; aucune fiche n'audite la cryptographie d'autorisation de change_sequencer_key. Le précompile est un ajout RC récent (chemin EVM-based sequencer key change).",
+      "attack_sketch": "Une signature `sig = Sign_seq(pk_new)` est valide indépendamment du chain_id, du numéro de bloc et du temps. (a) Rejeu cross-chain : si la même clé séquenceur sert (ou a servi) sur plusieurs réseaux Tezos X / testnet / fork, une signature observée sur l'un autorise le changement sur l'autre. (b) Rejeu temporel : si pk_new redevient un jour la clé courante puis qu'on veut l'écarter, l'ancienne signature reste rejouable. (c) Aucune liaison à l'identité du rollup (smart_rollup_address) ni à l'état courant. À comparer avec le blueprint qui, lui, est protégé par number+chain_id.",
+      "checklist": [
+        "Confirmer que verify_signature ne préfixe AUCUN domaine (watermark) — contrairement aux signatures d'opérations L1 qui ont un magic byte / watermark.",
+        "Vérifier si la même PublicKey séquenceur peut apparaître sur deux déploiements (mainnet/testnet) partageant un opérateur → rejeu cross-chain réel.",
+        "Le log ChangeSequencerKeyEvent (lignes 163-167) ré-émet la signature en clair → facilite la collecte de signatures à rejouer.",
+        "Proposer : signer (chain_id || smart_rollup_address || pk_new || activation_timestamp) ou un nonce monotone séquenceur."
+      ]
+    },
+    {
+      "slug": "admin-omnipotent-vs-split-governance",
+      "title": "Le contrat `admin` peut pousser À LA FOIS kernel upgrade ET sequencer update ; concentration de pouvoir vs gouvernance fractionnée",
+      "severity": "🔴",
+      "impact": "steal-all / backdoor (upgrade kernel arbitraire) ; freeze (séquenceur malveillant)",
+      "evidence": [
+        "kernel/src/parsing.rs:903-916 — `if is_admin(source) { parse_kernel_upgrade else parse_sequencer_update }` : l'admin est un super-utilisateur qui contourne la séparation kernel_governance / sequencer_governance.",
+        "kernel/src/parsing.rs:904-906 — fallback silencieux : si le RLP n'est pas un KernelUpgrade valide, il est RÉINTERPRÉTÉ comme SequencerUpgrade. Même payload, deux interprétations selon le décodage.",
+        "kernel/src/configuration.rs:128-145 — un seul KT1 par rôle, aucune multisig/timelock côté kernel ; toute la confiance repose sur la gouvernance L1 du KT1.",
+        "kernel/src/upgrade.rs:119-144 — upgrade() reveal le préimage et reboot, sans aucune validation du contenu/hash au-delà de KERNEL_ROOT_HASH écrit après coup."
+      ],
+      "why_uncovered": "boundary-authorization-gap-l1-vs-kernel (#9) cible le chemin synthétique counter:0 / ZERO_SIGNATURE, pas le modèle de rôles upgrade/gouvernance ni la double-interprétation du payload admin.",
+      "attack_sketch": "(1) Si `admin` est compromis (ou si la gouvernance L1 du KT1 admin est mal configurée), l'attaquant pousse un préimage kernel arbitraire = backdoor totale (mint/steal-all) après activation_timestamp. (2) Le fallback parse_kernel_upgrade→parse_sequencer_update signifie qu'un payload ambigu envoyé par admin peut produire un effet inattendu (changement de séquenceur) si le décodage KernelUpgrade échoue partiellement — surface de confusion de type.",
+      "checklist": [
+        "Le kernel ne vérifie PAS que le préimage upgrade correspond à un hash gouverné/whitelisté avant reveal : upgrade(host, preimage_hash) fait confiance au KERNEL_UPGRADE stocké (upgrade.rs:134 écrit KERNEL_ROOT_HASH = root_hash APRÈS reveal).",
+        "Vérifier qu'aucune fenêtre n'autorise l'écriture de /base/kernel_upgrade par une source non-admin/non-governance (handle_input ligne 491 fait confiance au parsing).",
+        "Confirmer le besoin de la double-interprétation admin (parsing.rs:904-906) ou la rendre explicite par tag."
+      ]
+    },
+    {
+      "slug": "force-kernel-upgrade-permissionless",
+      "title": "ForceKernelUpgrade (tag externe 0xff) déclenchable par N'IMPORTE QUI, sans contrôle de source",
+      "severity": "🟡",
+      "impact": "liveness (activation forcée prématurée d'un upgrade pendant) / contournement de fenêtre",
+      "evidence": [
+        "kernel/src/parsing.rs:781-784 — `FORCE_KERNEL_UPGRADE_TAG => Input::ForceKernelUpgrade` dans parse_external : aucun check de source/signature, n'importe quel message externe ciblant le rollup le déclenche.",
+        "kernel/src/inbox.rs:392-410 — force_kernel_upgrade() applique l'upgrade pendant si current_timestamp >= activation + 86400 (1 jour).",
+        "kernel/src/parsing.rs:82 — `const FORCE_KERNEL_UPGRADE_TAG: u8 = 0xff;`"
+      ],
+      "why_uncovered": "Aucune fiche n'examine le chemin externe permissionless d'activation. C'est une escape-hatch by-design (anti-censure du séquenceur), mais le garde-fou repose UNIQUEMENT sur la fenêtre de 86400 s et sur l'existence d'un upgrade déjà autorisé.",
+      "attack_sketch": "Surface limitée : ne peut activer QUE le préimage déjà stocké par une source autorisée, et seulement après 24 h. Risque réel : si un upgrade légitime mais buggé/abandonné reste en /base/kernel_upgrade (jamais nettoyé car activation jamais atteinte côté séquenceur), un tiers peut le forcer après 24 h → reboot sur un kernel non désiré. Vérifier que /base/kernel_upgrade est bien supprimé quand un upgrade est annulé/remplacé (upgrade.rs:135 le delete seulement à l'application réussie).",
+      "checklist": [
+        "Existe-t-il un moyen d'ANNULER un kernel_upgrade pendant (autre que pousser un nouveau) ? Sinon un upgrade obsolète reste force-activable 24 h après.",
+        "Le timestamp courant vient de read_last_info_per_level_timestamp (L1) : manipulable ? Borne basse seulement, peu exploitable.",
+        "Confirmer que force_kernel_upgrade est bien inerte en mode séquenceur normal (pas seulement proxy)."
+      ]
+    },
+    {
+      "slug": "governance-removal-and-fallback-authz",
+      "title": "RemoveSequencer / removal de gouvernance : effacement de clés privilégiées sans réautorisation explicite, et défauts dangereux en config",
+      "severity": "🟡",
+      "impact": "freeze (séquenceur supprimé → bascule proxy) ; mauvaise config = pas de garde",
+      "evidence": [
+        "kernel/src/parsing.rs:750-757 — `parse_sequencer_update` : si bytes vides → RemoveSequencer ; donc la même autorité (admin OU sequencer_governance) peut supprimer le séquenceur avec un payload vide.",
+        "kernel/src/storage.rs:1040-1042 — remove_sequencer() = store_delete brut, aucun verrou/timelock.",
+        "kernel/src/configuration.rs:288-322 — séquenceur absent ⇒ retour silencieux en mode Proxy ; et delayed_bridge a un DÉFAUT codé en dur KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT (ligne 294-297) « only to facilitate testing ».",
+        "kernel/src/configuration.rs:317-320 — si DelayedInbox::new échoue, retombe sur Configuration::default() (Proxy, FA bridge off, admin/gov potentiellement None) : Fatal log mais on continue avec une config dégradée."
+      ],
+      "why_uncovered": "predeployed-bridge-contracts-trust (G3) couvre le bytecode des contrats prédéployés, pas l'autorisation/gouvernance. Le défaut delayed_bridge codé en dur et le fallback Proxy silencieux ne sont couverts par aucune fiche.",
+      "attack_sketch": "(1) Le défaut delayed_bridge KT18amZ... : si jamais le delayed_bridge n'est pas écrit en storage sur un déploiement réel, le kernel accepte des transactions delayed depuis ce KT1 de test (parsing.rs:660 `context.delayed_bridge.as_ref() != source.as_ref()`) → contournement du bridge attendu. (2) Le fallback Proxy (config.rs:319) sur erreur DelayedInbox transforme silencieusement un rollup séquencé en proxy : changement de modèle de confiance/censure non journalisé comme événement consensus.",
+      "checklist": [
+        "Vérifier qu'en PRODUCTION read_delayed_transaction_bridge renvoie toujours Some (sinon défaut de test actif) — cf. configuration.rs:290-298.",
+        "Le passage Sequencer→Proxy via Configuration::default() est-il déterministe entre replicas (même erreur DelayedInbox partout) ? Sinon split.",
+        "RemoveSequencer efface aussi /base/sequencer_governance ? Non : seulement SEQUENCER_KEY_PATH. La gouvernance survit, OK, mais vérifier cohérence avec possible_sequencer_upgrade qui clear_all_blueprints."
+      ]
+    },
+    {
+      "slug": "seqkey-dual-pending-race-l1-vs-evm",
+      "title": "Deux mécanismes concurrents de changement de séquenceur (L1 governance vs EVM precompile) : exclusion mutuelle asymétrique",
+      "severity": "🟡",
+      "impact": "corruption d'état de gouvernance / changement de séquenceur écrasé ou inattendu",
+      "evidence": [
+        "revm/src/precompiles/change_sequencer_key.rs:113-124 — le precompile EVM REFUSE si un governance_sequencer_upgrade (L1) existe déjà.",
+        "kernel/src/upgrade.rs:248-261 — possible_sequencer_upgrade (L1) applique l'upgrade et n'examine PAS s'il existe un sequencer_key_change EVM pendant.",
+        "kernel/src/upgrade.rs:230-246 — sequencer_upgrade() appelle delete_sequencer_key_change() : donc l'application L1 EFFACE un key change EVM pendant.",
+        "kernel/src/block.rs:517 (L1) vs kernel/src/block.rs:600 + sub_block.rs:390 (EVM) — les deux appliqués à des moments différents du pipeline."
+      ],
+      "why_uncovered": "Aucune fiche ne traite l'interaction des deux voies de rotation du séquenceur. L'exclusion est gardée dans UN sens (EVM refuse si L1 pendant) mais pas l'autre (L1 efface l'EVM pendant).",
+      "attack_sketch": "Séquence : (1) le séquenceur signe et soumet un change_sequencer_key EVM (pendant, activation +24 h). (2) La gouvernance L1 pousse un sequencer_upgrade. (3) À l'application L1 (possible_sequencer_upgrade), delete_sequencer_key_change efface silencieusement le changement EVM légitime → le changement attendu par le séquenceur disparaît sans trace d'événement dédié. Inversement, un governance upgrade L1 stocké APRÈS le store EVM (entre le check ligne 113 et l'application) n'est pas re-vérifié. Risque de divergence sur QUELLE clé est active selon l'ordre d'application (L1 ligne 517 avant build, EVM ligne 600 après promote).",
+      "checklist": [
+        "Confirmer l'ordre déterministe d'application des deux mécanismes sur tous les replicas (proxy vs sequencer, evm_node vs kernel).",
+        "possible_sequencer_upgrade efface le key change EVM mais clear_all_blueprints : un blueprint signé par l'ancien séquenceur entre les deux est-il rejeté ?",
+        "Vérifier qu'il n'existe pas de fenêtre où sequencer (clé courante) et sequencer_key_change pointent vers des clés différentes lors de la vérif de blueprint (parsing.rs:388)."
+      ]
+    }
+  ],
+  "notes": "Lentille gouvernance/upgrade/chemins privilégiés. Modèle d'autorisation upgrade = comparaison du `source` (KT1 émetteur du transfer interne L1) contre 5 rôles lus en storage : ticketer, admin, sequencer_governance, kernel_governance, kernel_security_governance (configuration.rs:128-171, parsing.rs:903-916). Toute la sécurité de l'upgrade kernel repose sur (a) la gouvernance L1 du KT1 correspondant et (b) l'absence de fallback ouvrant l'autorisation — `contains()` renvoie false si le rôle est None, donc un rôle absent FERME le chemin (bon défaut). Finding LE PLUS grave : le précompile EVM change_sequencer_key signe la SEULE clé publique nouvelle, sans chain_id/nonce/timestamp/rollup_address, alors que les blueprints, eux, lient number+chain_id → asymétrie de protection anti-rejeu (axe 1, 🔴). Points secondaires solides : super-pouvoir admin + double-interprétation du payload (axe 2), force-upgrade permissionless borné à 24 h (axe 3), défaut delayed_bridge de test codé en dur + fallback Proxy silencieux (axe 4), et exclusion mutuelle asymétrique entre rotation L1 et rotation EVM (axe 5). Le mécanisme d'upgrade lui-même (upgrade.rs:119-144) reveal le préimage AVANT d'écrire KERNEL_ROOT_HASH, sans validation de hash whitelisté côté kernel — confiance totale dans la source autorisée. Pointeurs vérifiés : configuration.rs:128-171/288-322, parsing.rs:745-757/903-916, upgrade.rs:119-308, revm/src/precompiles/change_sequencer_key.rs:51-182, inbox.rs:392-410/489-525, sequencer_blueprint.rs:137-176, storage.rs:775-791/1040-1042, migration.rs:888-938. Non re-proposé : la migration de storage (G1) et le bytecode prédéployé (G3) restent hors scope ici (couverts ailleurs)."
+}

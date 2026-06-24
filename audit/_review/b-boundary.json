@@ -1,0 +1,63 @@
+{
+  "lens": "cross-runtime-funds",
+  "coverage_verdict": "gaps-found",
+  "ordering_verdict": "agree",
+  "key_disagreements": [
+    "Within P0, I rank crac-value-conservation and bridge-deposit-token-mint-authorization above crac-depth-gas-and-economic-arbitrage. The 22-vs-100 gas multiplier is a confirmed mispricing (DoS/under-charge, P1-class economic bug) but it does NOT directly mint or steal principal; the wei->mutez residual burn (burn_gateway_residual confirmed at runtime_gateway.rs:512/1248/1371) and the bridge `as_u64()` silent truncation (bridge.rs:293, confirmed) are direct fund-creation/destruction paths and should be confirmed first.",
+    "outbox-withdrawal-l2-to-l1 should be ranked at the very top of P0, not in the middle. Verified: send_outbox_message.rs builds the outbox ticket from the caller-supplied `amount` (calldata) and only `push_withdrawal` onto the in-memory journal; it performs NO balance debit/burn itself. Conservation rests entirely on the predeployed Solidity bridge + the guard() allow-list. That is the single highest steal surface and the precompile is freshly written.",
+    "boundary-inbox-deserialization-dos is correctly P1/yellow: the headline oversized-payload vector is ALREADY fixed (check_outbox_message_size + MAX_OUTPUT_SIZE, with a regression test referencing the reported attack at send_outbox_message.rs:529). Its residual value is the inbox/ticket-bytes path, so it stays mid-pack."
+  ],
+  "missing_topics": [
+    {
+      "title": "Outbox precompile: amount<->burn coupling and guard() allow-list integrity (predeployed bridge trust)",
+      "why": "send_outbox_message_precompile takes `amount` from calldata and queues an L1-claimable ticket WITHOUT debiting any L2 balance itself. Conservation/anti-steal rests entirely on (a) guard() restricting callers to XTZ_BRIDGE_SOL_ADDR/FA_BRIDGE_SOL_ADDR and (b) the predeployed Solidity bridge actually burning msg.value == amount. No fiche audits the predeployed Solidity contract value->amount coupling, nor proves the code-hash of the bridge contract is pinned so it cannot be replaced/forged. If any path reaches the precompile or amount != burned value, that is a direct L1 mint with no L2 burn.",
+      "impact": "steal",
+      "suggested_priority": "P0",
+      "code_pointers": "etherlink/kernel_latest/revm/src/precompiles/send_outbox_message.rs:286-313,464-485; revm/src/precompiles/constants.rs:16,78,231,312 (XTZ_BRIDGE_SOL_CONTRACT, check_code_hash_validity); revm/src/journal.rs:563"
+    },
+    {
+      "title": "Predeployed Solidity contracts (XTZ/FA bridge, internal forwarder) correctness as part of the trusted base",
+      "why": "Several fund-safety invariants (deposit credit, withdrawal burn, value<->amount) are enforced in the predeployed Solidity contracts, not in the audited Rust. These bytecodes are pinned via check_code_hash_validity but their SOURCE is outside the 35 fiches. A bug in the bridge solidity (e.g. forwarding amount != msg.value, missing reentrancy guard at the EVM/Michelson seam) is invisible to this audit set yet is a direct mint/steal surface.",
+      "impact": "mint",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/revm/src/precompiles/constants.rs:16,170,289,312"
+    }
+  ],
+  "ranking_order": [
+    "outbox-withdrawal-l2-to-l1",
+    "crac-value-conservation",
+    "bridge-deposit-token-mint-authorization",
+    "kernel-batch-and-crossruntime-revert-atomicity",
+    "boundary-header-trust",
+    "boundary-authorization-gap-l1-vs-kernel",
+    "boundary-address-mapping-and-aliasing",
+    "crac-depth-gas-and-economic-arbitrage",
+    "kernel-panics-and-arithmetic-overflow",
+    "crac-reentrancy-and-originator",
+    "boundary-replay-and-idempotence",
+    "crac-origination-determinism",
+    "crac-receipt-ordering-consensus",
+    "kernel-nondeterminism-iteration-order",
+    "kernel-durable-storage-state-root",
+    "crac-error-scope-mapping",
+    "kernel-operation-application-differential",
+    "crac-type-marshalling-boundary",
+    "boundary-inbox-deserialization-dos",
+    "vm-arith-ediv-mutez-overflow",
+    "ser-zarith-bigint-encoding",
+    "ser-blake2b-expr-hash-chain",
+    "ser-pack-canonical-bytes-and-cost",
+    "ser-unpack-decode-soundness",
+    "vm-total-order-and-iteration",
+    "gas-milligas-arithmetic-model",
+    "vm-arith-shift-slice-concat-bounds",
+    "gas-instruction-costs-and-formulas",
+    "gas-cost-composition-model",
+    "vm-type-comparability-wellformedness",
+    "vm-lambda-apply-self-entrypoints",
+    "gas-micheline-decode-metering-hole",
+    "vm-pack-unpack-typing",
+    "gas-crypto-cost-and-key-coverage",
+    "vm-instr-gating-and-stack-limits"
+  ]
+}

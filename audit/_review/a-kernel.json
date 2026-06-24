@@ -1,0 +1,73 @@
+{
+  "lens": "kernel-security",
+  "coverage_verdict": "gaps-found",
+  "ordering_verdict": "disagree-see-ranking",
+  "key_disagreements": [
+    "L'index range crac-depth-gas en P0 #1 sur la piste '22 vs 100'. Vérifié: la prod utilise EVM_GAS_TO_MILLIGAS=22 de façon cohérente (gas::convert, tezosx-types/src/lib.rs:382-389); le '×100' n'apparaît que dans des COMMENTAIRES/tests périmés (runtime_gateway.rs:1474). Le vrai bug y est l'asymétrie d'arrondi du round-trip (mul checked vs division entière), borné. A déclasser sous les fiches fund-safety à témoin concret.",
+    "crac-value-conservation et bridge-deposit-mint méritent le top P0: pointeurs vérifiés (parse_tez_to_mutez troncative vs mutez_from_wei strict coexistent réellement; bridge.rs:293 as_u64() tronque silencieusement avec assumption 'obviously safe as we deposit CTEZ' non prouvée). Ce sont les bugs mint/steal les plus probables ET faisables en 1 semaine.",
+    "kernel-batch-and-crossruntime-revert-atomicity: vérifié que global_commit (tezosx_journal.rs:281-282) commit EVM (in-memory) PUIS Michelson (faillible), avec un commentaire affirmant que 'l'ordre est immaterial' — affirmation douteuse sur le chemin d'échec. A garder en haut P0 (corruption/freeze, pilier).",
+    "L'index sur-priorise les gas-* (P2, 4 fiches) vs leur rendement réel: gas model = split de receipt, mais mir est lourdement testé par tzt/proptest et les écarts purement métrologiques sont peu probablement exploitables en fenêtre RC. A regrouper en fin de classement.",
+    "boundary-authorization-gap (P0 dans l'index) est transversal et gate plusieurs crac-* steal: justifié en haut, mais c'est un inventaire large (matrice validate.ml↔validate.rs) — coûteux en 1 semaine, à mener en parallèle de la value-conservation plutôt qu'avant.",
+    "vm-arith-ediv-mutez-overflow est en P2 alors que l'impact est mint/corruption avec une piste chaude (EDIV réécrit à la main, interpreter.rs:1925) — à remonter en tête du bloc VM/ser."
+  ],
+  "missing_topics": [
+    {
+      "title": "Atomicité durable inter-opérations dans apply_batch sur abort mi-batch (persistance partielle)",
+      "why": "Les fiches couvrent l'atomicité d'un CRAC (21) et le revert de frame, mais pas la garantie que l'échec d'une op N>1 d'un batch, ou un BlockAbort entre apply_fee_refund (hors transaction, lib.rs:1946) et le commit du state root, ne laisse pas l'état durable partiellement écrit et re-rejouable au retry. C'est la couche au-dessus du journal de frame.",
+      "impact": "corruption",
+      "suggested_priority": "P0",
+      "code_pointers": "etherlink/kernel_latest/kernel/src/lib.rs:1946,2088; tezosx-journal/src/tezosx_journal.rs:277-297"
+    },
+    {
+      "title": "Crédit de destination sans débit du sender (credit_destination_without_debiting_sender) hors chemin CRAC contrôlé",
+      "why": "La fonction credit_destination_without_debiting_sender (citée fiche 22) crédite Michelson en supposant un débit EVM correspondant. Aucune fiche ne prouve l'invariant 1:1 entre les sites d'appel de cette fonction et un débit symétrique committé dans la MEME unité journalisée — un site mal apparié = mint natif pur.",
+      "impact": "mint",
+      "suggested_priority": "P0",
+      "code_pointers": "etherlink/kernel_latest/kernel/src/lib.rs:512,535,1771"
+    },
+    {
+      "title": "Liveness sous storage host en échec: distinction transient vs permanent sur les écritures durables du gateway",
+      "why": "Les fiches 17 (panics) et 25 (error-scope) couvrent overflow/HTTP scope, mais pas le cas où un store_write host échoue à mi-application (disque/PVM): est-ce traité comme transient (abort propre du bloc, re-rejouable) ou avalé par un ? qui fige un état partiel? AGENTS.md exige cette distinction mais aucune fiche ne l'audite directement.",
+      "impact": "liveness",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/tezosx-journal/src/tezosx_journal.rs:282,296; kernel/src/lib.rs:2079"
+    }
+  ],
+  "ranking_order": [
+    "crac-value-conservation",
+    "bridge-deposit-token-mint-authorization",
+    "kernel-batch-and-crossruntime-revert-atomicity",
+    "boundary-header-trust",
+    "boundary-authorization-gap-l1-vs-kernel",
+    "outbox-withdrawal-l2-to-l1",
+    "crac-depth-gas-and-economic-arbitrage",
+    "kernel-panics-and-arithmetic-overflow",
+    "boundary-replay-and-idempotence",
+    "crac-reentrancy-and-originator",
+    "crac-origination-determinism",
+    "kernel-nondeterminism-iteration-order",
+    "boundary-address-mapping-and-aliasing",
+    "kernel-durable-storage-state-root",
+    "crac-receipt-ordering-consensus",
+    "crac-error-scope-mapping",
+    "kernel-operation-application-differential",
+    "boundary-inbox-deserialization-dos",
+    "crac-type-marshalling-boundary",
+    "vm-arith-ediv-mutez-overflow",
+    "ser-unpack-decode-soundness",
+    "ser-zarith-bigint-encoding",
+    "ser-pack-canonical-bytes-and-cost",
+    "ser-blake2b-expr-hash-chain",
+    "vm-total-order-and-iteration",
+    "vm-arith-shift-slice-concat-bounds",
+    "gas-milligas-arithmetic-model",
+    "gas-instruction-costs-and-formulas",
+    "gas-cost-composition-model",
+    "gas-micheline-decode-metering-hole",
+    "vm-type-comparability-wellformedness",
+    "vm-lambda-apply-self-entrypoints",
+    "vm-pack-unpack-typing",
+    "vm-instr-gating-and-stack-limits",
+    "gas-crypto-cost-and-key-coverage"
+  ]
+}

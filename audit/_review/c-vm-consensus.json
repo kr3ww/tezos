@@ -1,0 +1,66 @@
+{
+  "lens": "vm-gas-serialization-consensus",
+  "coverage_verdict": "gaps-found",
+  "ordering_verdict": "disagree-see-ranking",
+  "key_disagreements": [
+    "FRAMING: the kernel receipt/state-root uses mir's OWN gas and mir's OWN PACK/expr_hash, NOT L1's. Verified: tezos_execution/src/lib.rs:84-137 builds fees from `operation_consumed_milligas` (mir u32 milligas) via michelson_gas_to_mutez(base_fee, multiplier, consumed_gas); mir_ctx.rs:1023-1035 hashes big_map keys with `encode_for_pack` (0x05) + digest_256. Consequence: L1 gas constants are NOT the L2 consensus reference, so the per-instruction gas-vs-L1 differential fiches are mostly non-splits. Only (a) mir-internal determinism and (b) the cross-runtime gas multiplier/conversion are consensus-critical.",
+    "DOWNGRADE gas-instruction-costs-and-formulas (fiche 09) and gas-cost-composition-model (fiche 10) and gas-crypto-cost (fiche 12): these compare mir gas to L1 gas, but L2 consensus is defined by mir's gas, not L1's. Verified DROP=20 (mir gas.rs:351) vs cost_N_IDrop=10 (L1) — this is an intentional re-benchmark on the MIR interpreter, documented as such, and does NOT cause an L2 split. Marginal RC yield is low; index over-rates them at P2.",
+    "ELEVATE ser-pack-canonical-bytes (14), ser-zarith-bigint-encoding (13), ser-unpack-decode-soundness (15), ser-blake2b-expr-hash-chain (16) ABOVE their index P2 slot. These feed durable-storage big_map keys directly (mir_ctx.rs:1023 value_path keyed by ScriptExprHash) -> a one-byte divergence is a silent state-root fork. Crucially this path runs through KERNEL glue code (encode_for_pack, mir_ctx) that is LESS covered by mir's tzt/proptest than the in-memory interpreter, so the 'mir is well-tested' discount the index applies is weaker here.",
+    "ELEVATE gas-milligas-arithmetic-model (08): mir's gas counter is u32 while the kernel sums consumed milligas as u64 and L1 saturates at 2^62. A u32 overflow on a parametric formula yields OutOfGas/CostOverflow at a different point than L1 -> mir-internal determinism is fine cross-node, BUT the panic-after-exhaustion path (gas.rs) is a liveness/abort risk and the u32/u64 boundary at lib.rs:94-96 is real. Higher than index P2-tail.",
+    "KEEP crac-depth-gas (28) near top: EVM_GAS_TO_MILLIGAS=22 (tezosx-constants/src/lib.rs:41) vs the '(100)' comment at tezosx-ethereum-runtime/src/lib.rs:2080 is a confirmed live inconsistency, and convert(Tezos->Ethereum)=gas/22 (tezosx-types/src/lib.rs:387) is LOSSY integer division: convert(A->B->A) != identity, so cross-runtime round trips do not conserve gas. This is THE cross-runtime gas consensus/economic point and outranks every mir-vs-L1 gas fiche.",
+    "vm-total-order-and-iteration (03) stays high: mir uses derive(Ord) on michelson_address.rs and partial_cmp().unwrap() (comparable.rs:104); this order defines big_map/set key order which is serialized into durable storage -> state root. Higher consensus leverage than the typecheck-validity fiches."
+  ],
+  "missing_topics": [
+    {
+      "title": "big_map key: storage-key encoding (0x05 PACK + blake2b) vs big_map_diff receipt encoding (raw Micheline, no 0x05) are TWO distinct consensus-visible encodings of the same key",
+      "why": "mir_ctx.rs:1023-1035 computes the durable-storage key as digest_256(encode_for_pack(key)) (0x05-prefixed), but mir_ctx.rs:1324-1325 emits the big_map_diff RECEIPT key as `micheline_expr.encode()` (raw Micheline, no 0x05 prefix, charged differently). Both the storage path AND the receipt are consensus artefacts. The existing fiches 14/16 only audit the PACK->hash path; nothing audits that the receipt's raw-Micheline key encoding is byte-identical to L1's big_map_diff receipt encoding, nor that the two encodings stay mutually consistent (same key never produces a storage hit under one ordering and a receipt-key mismatch under the other). A divergence in the receipt encoding alone is a direct receipt/state split.",
+      "impact": "corruption",
+      "suggested_priority": "P1",
+      "code_pointers": "etherlink/kernel_latest/tezos_execution/src/mir_ctx.rs:1023-1035,1324-1325 ; L1 src/proto_alpha/lib_protocol/lazy_storage_diff.ml / contract_storage.ml big_map_diff encoding"
+    },
+    {
+      "title": "Zarith negative-zero (0x40) and num-bigint -0 normalization on the UNPACK/storage decode path",
+      "why": "mir decode_int (serializer/decode.rs:392-431) builds the result via BigInt::from_bytes_le(sign, magnitude). For the byte 0x40 (sign=Minus, magnitude=0), num-bigint canonicalizes -0 to BigInt(0), so mir ACCEPTS 0x40 and decodes it to 0. L1's zarith reader treats a negative-zero / non-minimal encoding as non-canonical. If L1 rejects 0x40 while mir accepts->0, that is a classic UNPACK soundness break (mir accepts a binary L1 rejects) and, on the storage decode path, a divergent decode of a persisted value. Fiche 13 lists this as an unverified checklist item but it is a concrete, reachable candidate that deserves its own confirmation slot given the storage-decode reachability (mir_ctx.rs:1282-1298 decodes persisted big_map values).",
+      "impact": "corruption",
+      "suggested_priority": "P2",
+      "code_pointers": "contrib/mir/src/serializer/decode.rs:392-431 (BigInt::from_bytes_le) ; ZarithTrailingZero handling ~decode.rs:412 ; L1 zarith reader Trailing_zero"
+    }
+  ],
+  "ranking_order": [
+    "crac-depth-gas-and-economic-arbitrage",
+    "ser-pack-canonical-bytes-and-cost",
+    "ser-blake2b-expr-hash-chain",
+    "ser-zarith-bigint-encoding",
+    "ser-unpack-decode-soundness",
+    "vm-total-order-and-iteration",
+    "vm-arith-ediv-mutez-overflow",
+    "gas-milligas-arithmetic-model",
+    "crac-type-marshalling-boundary",
+    "gas-micheline-decode-metering-hole",
+    "vm-arith-shift-slice-concat-bounds",
+    "vm-pack-unpack-typing",
+    "vm-instr-gating-and-stack-limits",
+    "vm-type-comparability-wellformedness",
+    "gas-instruction-costs-and-formulas",
+    "gas-cost-composition-model",
+    "vm-lambda-apply-self-entrypoints",
+    "gas-crypto-cost-and-key-coverage",
+    "kernel-batch-and-crossruntime-revert-atomicity",
+    "crac-value-conservation",
+    "bridge-deposit-token-mint-authorization",
+    "outbox-withdrawal-l2-to-l1",
+    "kernel-panics-and-arithmetic-overflow",
+    "kernel-durable-storage-state-root",
+    "kernel-nondeterminism-iteration-order",
+    "crac-receipt-ordering-consensus",
+    "boundary-header-trust",
+    "boundary-authorization-gap-l1-vs-kernel",
+    "boundary-address-mapping-and-aliasing",
+    "crac-origination-determinism",
+    "crac-reentrancy-and-originator",
+    "boundary-replay-and-idempotence",
+    "kernel-operation-application-differential",
+    "crac-error-scope-mapping",
+    "boundary-inbox-deserialization-dos"
+  ]
+}
