@@ -127,15 +127,23 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
    broadcast an [Attestable_slot] on [attestable_input] (the stream the
    [monitor/attestable_slots] RPC serves), also logging it for tracing. *)
-let emit_attestable_event attestable_input store cryptobox
+let emit_attestable_event attestable_input attestable_state store cryptobox
     (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let* dimensions = Attestable.attestable_dimensions store cryptobox slot_id in
   let Types.Attestable_event.{row; col} = dimensions in
-  Lwt_watcher.notify
-    attestable_input
-    (Types.Attestable_event.Attestable_slot
-       {slot_id = to_services_slot_id slot_id; dimensions}) ;
+  let event =
+    Types.Attestable_event.Attestable_slot
+      {slot_id = to_services_slot_id slot_id; dimensions}
+  in
+  (* Remember the latest verdict per slot so a freshly-subscribing client (e.g.
+     a one-shot baker bake) is backfilled with it on connect, not just on the
+     next head's re-broadcast (see {!Rpc_server.monitor_attestable_slots_handler}). *)
+  Stdlib.Hashtbl.replace
+    attestable_state
+    (slot_id.published_level, slot_id.slot_index)
+    event ;
+  Lwt_watcher.notify attestable_input event ;
   let*! () =
     Event.emit
       Event.attestable_slot
@@ -154,7 +162,7 @@ let emit_attestable_event attestable_input store cryptobox
    published in the last [attestable_window] finalized levels and broadcasts an
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
-    ~(config : Configuration.t) ~peer_id ~attestable_input =
+    ~(config : Configuration.t) ~peer_id ~attestable_input ~attestable_state =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
@@ -258,7 +266,11 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
             (newly_published @ !recent) ;
         let* () =
           List.iter_es
-            (emit_attestable_event attestable_input store cryptobox)
+            (emit_attestable_event
+               attestable_input
+               attestable_state
+               store
+               cryptobox)
             !recent
         in
         (* Config-driven producer: publish a fresh dummy slot every [frequency]
@@ -404,6 +416,10 @@ let run (config : Configuration.t) =
   (* Broadcast input feeding the [monitor/attestable_slots] RPC subscribers: the
      L1 tracker notifies it (Seam 1), each RPC client gets a stream of it. *)
   let attestable_input = Lwt_watcher.create_input () in
+  (* Latest per-slot attestability verdict, keyed by (published_level,
+     slot_index); updated by the tracker and replayed to new monitor
+     subscribers as a backfill (Seam 1 / step 10, Track C). *)
+  let attestable_state = Stdlib.Hashtbl.create 16 in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate
       gs_worker
@@ -430,7 +446,12 @@ let run (config : Configuration.t) =
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
      posted on demand is disseminated like a config-driven one. *)
   let* rpc_server =
-    Rpc_server.start config ~parameters:dal_parameters ~attestable_input cache
+    Rpc_server.start
+      config
+      ~parameters:dal_parameters
+      ~attestable_input
+      ~attestable_state
+      cache
   in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
@@ -465,5 +486,6 @@ let run (config : Configuration.t) =
         l1
         ~config
         ~peer_id
-        ~attestable_input;
+        ~attestable_input
+        ~attestable_state;
     ]

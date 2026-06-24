@@ -418,6 +418,84 @@ let test_monitor_attestable_slots protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* End-to-end (HLP step 10): a baker driven by a ZODA DAL node attests a
+   published slot on both dimensions, and the protocol marks the slot available.
+
+   Producer A posts and disseminates the slot; subscriber B receives all 128
+   lines, so its [monitor/attestable_slots] vouches {row = true; col = true}.
+   We then bake with [octez-client bake --dal-node B] (the dal.ml pattern, no
+   baker daemon): each bake's DAL worker subscribes to B, is backfilled with the
+   current verdict, and sets both the row and the column bit (Track C). With the
+   default committee (each delegate assigned every topic at k = 8) the distinct
+   row/column coverage clears the threshold, so the slot's availability bit
+   appears in the block metadata. *)
+let test_attest_to_available protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let dal_a = Zodal_node.create_from_l1_node node in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  (* Register the storage waiter before B starts so no event is missed. *)
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Let the mesh graft on every line topic. *)
+  let* () = Lwt_unix.sleep 2. in
+  (* Publish the slot and bake it in; record its published level. *)
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  Log.info "Slot 0 published at level %d" published_level ;
+  (* Bake a few blocks so A disseminates the slot and B stores all its lines and
+     can vouch for both dimensions. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = all_stored in
+  Log.info "Subscriber B stored %d lines received over gossip" count ;
+  Check.((count = 128) int) ~error_msg:"expected B to store %R lines, got %L" ;
+  (* Now bake with B as the DAL node so the attestations carry the 2-bit DAL
+     content; poll the block metadata for the slot-availability bit. Only slot 0
+     is published, so any non-empty availability bitset means slot 0 became
+     available (the bitset is the protocol's [Slot_availability], unchanged by
+     step 10, so we avoid decoding it). *)
+  let dal_node_endpoint =
+    Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
+  in
+  let max_bakes = 15 in
+  let rec drive n =
+    if n > max_bakes then
+      Test.fail
+        "slot 0 never became available on L1 after %d DAL-attesting bakes"
+        max_bakes
+    else
+      let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+      let* metadata = Node.RPC.call node @@ RPC.get_chain_block_metadata () in
+      match metadata.RPC.dal_attestation with
+      | Some bitset when not (String.equal bitset "0") ->
+          let* level = Client.level client in
+          Log.info
+            "Slot 0 available at level %d (availability bitset %s)"
+            level
+            bitset ;
+          return ()
+      | _ -> drive (n + 1)
+  in
+  let* () = drive 1 in
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -492,4 +570,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_monitor_attestable_slots
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL baker attests a slot to availability"
+    ~tags:["zodal"; "dal"; "baker"; "attest"; "availability"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_attest_to_available
     protocols

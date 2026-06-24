@@ -542,12 +542,14 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
   let number_of_slots =
     state.global_state.constants.parametric.dal.number_of_slots
   in
+  (* Slots the node vouches for in at least one dimension; the precise
+     per-dimension verdict is looked up from [slots] (indexed by slot index)
+     when building the attestation below. *)
   let attestable_slots =
     List.fold_left_i
       (fun i acc status ->
-        match Dal.Slot_index.of_int_opt ~number_of_slots i with
-        | Some _ when status = Dal_attestable_slots_worker.Attestable ->
-            SlotSet.add i acc
+        match (Dal.Slot_index.of_int_opt ~number_of_slots i, status) with
+        | Some _, Dal_attestable_slots_worker.Attestable _ -> SlotSet.add i acc
         | _ -> acc)
       SlotSet.empty
       slots
@@ -576,38 +578,39 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
         in
         return attestable_slots
   in
+  (* ZODA (HLP step 10, Track C): set the row bit and/or the column bit
+     independently, per the node's per-dimension verdict (design §3). *)
   SlotSet.fold
     (fun slot_index acc' ->
-      match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
-      | Some index ->
-          (* TODO (HLP step 10, Track C): the DAL node's per-dimension RPC
-             ({row; col}) is not yet consumed here; until then an attestable
-             slot sets *both* the row and the column bit, matching the legacy
-             single-bit "this slot is attestable" semantics. *)
-          let acc' =
-            Dal.Attestations.commit
-              acc'
-              ~number_of_slots
-              ~number_of_lags
-              ~lag_index
-              ~dimension:Dal.Attestations.Row
-              index
+      match
+        ( Dal.Slot_index.of_int_opt ~number_of_slots slot_index,
+          List.nth_opt slots slot_index )
+      with
+      | Some index, Some (Dal_attestable_slots_worker.Attestable dimensions) ->
+          let commit_if cond dimension acc' =
+            if cond then
+              Dal.Attestations.commit
+                acc'
+                ~number_of_slots
+                ~number_of_lags
+                ~lag_index
+                ~dimension
+                index
+            else acc'
           in
-          Dal.Attestations.commit
-            acc'
-            ~number_of_slots
-            ~number_of_lags
-            ~lag_index
-            ~dimension:Dal.Attestations.Col
-            index
-      | None -> acc')
+          acc'
+          |> commit_if dimensions.row Dal.Attestations.Row
+          |> commit_if dimensions.col Dal.Attestations.Col
+      | _ -> acc')
     slots_to_attest
     acc
 
 let attested_slot_indices slots =
   List.fold_left_i
     (fun i acc status ->
-      if status = Dal_attestable_slots_worker.Attestable then i :: acc else acc)
+      match status with
+      | Dal_attestable_slots_worker.Attestable _ -> i :: acc
+      | Trap | Unknown -> acc)
     []
     slots
   |> List.rev
@@ -615,7 +618,9 @@ let attested_slot_indices slots =
 let trap_slot_indices slots =
   List.fold_left_i
     (fun i acc status ->
-      if status = Dal_attestable_slots_worker.Trap then i :: acc else acc)
+      match status with
+      | Dal_attestable_slots_worker.Trap -> i :: acc
+      | Attestable _ | Unknown -> acc)
     []
     slots
   |> List.rev

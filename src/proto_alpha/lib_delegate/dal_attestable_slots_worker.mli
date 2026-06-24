@@ -42,8 +42,14 @@ val update_streams_subscriptions :
   delegate_ids:Baking_state_types.Delegate_id.t list ->
   unit Lwt.t
 
-(** Status of a single DAL slot for a given delegate and published level. *)
-type slot_attestation_status = Attestable | Trap | Unknown
+(** Status of a single DAL slot for a given delegate and published level. ZODA
+    (HLP step 10): [Attestable] carries the node's per-dimension {row; col}
+    verdict (design §3). *)
+type slot_attestation_status =
+  | Attestable of
+      Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
+  | Trap
+  | Unknown
 
 (** [get_dal_attestable_slots t ctxt ~delegate_id ~published_level]
     returns for [~delegate_id], the current bitset for [~published_level], if

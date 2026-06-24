@@ -28,6 +28,7 @@
   octez-libs.rpc-http
   octez-libs.crypto-dal
   tezos-dal-node-services
+  tezos-zodal-node-services
   lwt-canceler
   lwt-exit
   uri

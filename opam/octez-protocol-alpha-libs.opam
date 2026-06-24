@@ -26,6 +26,7 @@ depends: [
   "octez-version" { = version }
   "octez-node-config" { = version }
   "tezos-dal-node-services" { = version }
+  "tezos-zodal-node-services" { = version }
   "lwt-canceler" { >= "0.3" & < "0.4" }
   "lwt-exit"
   "memtrace"
