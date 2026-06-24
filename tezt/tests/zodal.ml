@@ -29,7 +29,16 @@ let init_layer1_with_dal protocol =
   let* parameter_file =
     Protocol.write_parameter_file
       ~base:(Either.right (protocol, None))
-      [(["dal_parametric"; "feature_enable"], `Bool true)]
+      [
+        (["dal_parametric"; "feature_enable"], `Bool true);
+        (* Use the small shownet square (n = 32, so m = m' = 64): the ZODA DAL
+           node builds its cryptobox from these on-chain parameters, and the
+           dissemination tests below assume a 64-row/64-column square. The
+           proto_alpha default slot is mainnet-scale; pin it small here so the
+           tests stay fast and their line counts (128) hold. *)
+        (["dal_parametric"; "slot_size"], `Int 1024);
+        (["dal_parametric"; "page_size"], `Int 15);
+      ]
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ()
 
@@ -104,10 +113,23 @@ let test_post_slot_rpc protocol =
     Zodal_node.post_slot dal_node ~slot_index:0 slot_content
   in
   (* Content fidelity: the RPC must encode the posted content exactly as the
-     offline [compute-publication-commitment] tool does (same default rate-1/2
-     parameters and zero padding), so the bundles are byte-identical. *)
+     offline [compute-publication-commitment] tool does, so the bundles are
+     byte-identical. The node now encodes with the cryptobox parameters it
+     fetched from L1, so the offline tool must be given those same parameters. *)
+  let* constants =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let dal = JSON.(constants |-> "dal_parametric") in
+  let redundancy_factor = JSON.(dal |-> "redundancy_factor" |> as_int) in
+  let page_size = JSON.(dal |-> "page_size" |> as_int) in
+  let slot_size = JSON.(dal |-> "slot_size" |> as_int) in
   let* expected =
-    Zodal_common.Helpers.compute_publication_commitment ~slot_content ()
+    Zodal_common.Helpers.compute_publication_commitment
+      ~slot_content
+      ~redundancy_factor
+      ~page_size
+      ~slot_size
+      ()
   in
   Check.(
     (publication_commitment = expected)

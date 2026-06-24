@@ -12,11 +12,6 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
 
-(* DAL cryptographic parameters used to encode locally produced slots. Fixed for
-   the shownet (rate 1/2); fetching them from L1 is a later refinement. *)
-let dal_parameters =
-  Cryptobox.{redundancy_factor = 2; page_size = 15; slot_size = 1024}
-
 (* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
@@ -90,13 +85,12 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
    on L1 (the L1-triggered dissemination in {!track_layer1}). Never fails the
    head loop: encode/inject errors are logged and swallowed. Mirrors the KZG
    node's [publish_slots_regularly]. *)
-let publish_dummy_slot cctxt cache ~peer_id ~level
+let publish_dummy_slot cctxt cache cryptobox ~peer_id ~level
     {Configuration.frequency = _; slot_index; secret_key} =
   let open Lwt_syntax in
   let content = Format.asprintf "%ld:%d:%s" level slot_index peer_id in
-  match
-    Slot_production.encode ~parameters:dal_parameters ~padding:'\000' content
-  with
+  let parameters = Cryptobox.parameters cryptobox in
+  match Slot_production.encode ~parameters ~padding:'\000' content with
   | Error (`Fail msg) ->
       Event.emit
         Event.publication_failed
@@ -215,6 +209,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published l1
               publish_dummy_slot
                 cctxt
                 cache
+                cryptobox
                 ~peer_id
                 ~level:finalized_level
                 params
@@ -314,6 +309,16 @@ let run (config : Configuration.t) =
   let self =
     Types.Peer.
       {peer_id = identity.peer_id; maybe_reachable_point = config.public_addr}
+  in
+  (* DAL cryptobox parameters come from L1's protocol constants, so the node's
+     square geometry (number of rows/columns, hence the line-topic space) matches
+     the protocol's by construction — no hardcoded geometry. Read over a JSON
+     context: [cctxt] is binary-only, but the node has no binary-compatible
+     replica of the (large, evolving) constants encoding, so it navigates the raw
+     JSON instead. *)
+  let* dal_parameters =
+    L1_tracker.get_cryptobox_parameters
+      (Rpc_context.make_json (Uri.of_string config.endpoint))
   in
   let* cryptobox =
     match Cryptobox.make dal_parameters with

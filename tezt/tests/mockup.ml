@@ -1217,6 +1217,26 @@ let test_create_mockup_config_show_init_roundtrip protocols =
       @@ distinct_sample parametric_constants parametric_constants_schema
     in
     (* Some constants are very constant. *)
+    let dal_zoda_pinned_constants : (string * JSON.u) list =
+      (* On Alpha the post-quantum (ZODA) DAL only supports
+         [redundancy_factor = 2] (enforced in [Constants_repr]); [distinct_sample]
+         would move it off 2 and break the roundtrip. Pin the whole
+         [dal_parametric] object back to the sampled values but with
+         [redundancy_factor = 2]. Frozen (KZG) protocols are unaffected. *)
+      if Protocol.(number protocol = number Alpha) then
+        let dal_parametric_pinned : JSON.u =
+          `O
+            (List.map
+               (fun (field, value) ->
+                 ( field,
+                   if String.equal field "redundancy_factor" then `Float 2.0
+                   else JSON.unannotate value ))
+               JSON.(
+                 parametric_constants_succ |-> "dal_parametric" |> as_object))
+        in
+        [("dal_parametric", dal_parametric_pinned)]
+      else []
+    in
     let constant_parametric_constants : JSON.t =
       JSON.annotate ~origin:"constant_parametric_constants"
       @@ `O
@@ -1225,13 +1245,14 @@ let test_create_mockup_config_show_init_roundtrip protocols =
                  "consensus_threshold_size"
                else "consensus_threshold"),
               `Float 0.0 )
-           ::
-           (if Protocol.number protocol >= 019 then
-              [
-                (* Constraint: 0 <= max_slashing_per_block <= 10_000 *)
-                ("max_slashing_per_block", `Float 10_000.0);
-              ]
-            else []))
+            ::
+            (if Protocol.number protocol >= 019 then
+               [
+                 (* Constraint: 0 <= max_slashing_per_block <= 10_000 *)
+                 ("max_slashing_per_block", `Float 10_000.0);
+               ]
+             else [])
+           @ dal_zoda_pinned_constants)
     in
     (* These are the mockup specific protocol parameters as per [src/proto_alpha/lib_client/mockup.ml] *)
     let mockup_constants : JSON.t =
