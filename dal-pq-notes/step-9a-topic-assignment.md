@@ -87,6 +87,23 @@ Caveats, documented as known approximations:
   one index moved, and never triggered by *who else* changed. Sizing by fraction
   is correct: it keeps the coverage budget `Σ s_d ≈ k·nb_topics`. Document the
   ±1.
+- **Bandwidth is stake-proportional only below `1/k`.** The `min(nb_topics, …)`
+  in `s_d` saturates exactly when `k · stake_fraction_d ≥ 1`, i.e.
+  `stake_fraction_d ≥ 1/k` (`= 12.5%` at `k=8`): such a delegate is assigned
+  **every** topic and holds the whole slot. So `|T_A(d)| ∝ stake_fraction_d`
+  holds in the regime `stake_fraction_d < 1/k`; above it the size caps at the
+  full slot — which is the delegate's *capped* proportional share, since
+  `k · s ≥ 1` would ask for `≥ 100%` of the lines and you cannot hold more than
+  all of them. Two consequences: **(i)** proportionality needs a committee of
+  many sub-`1/k` delegates (`committee_size ≫ k`); a committee with `≤ k`
+  delegates (or a whale `≥ 1/k`) has everyone at the cap — e.g. 3 equal-stake
+  delegates at `k=8` each hold *all* topics. **(ii)** The cap threshold depends
+  only on `k` and the stake distribution, **not** on `nb_topics` /
+  `lines_per_topic` (the inequality is in stake fractions), so finer granularity
+  does not raise it. The only lever is `k`: lowering it raises the proportional
+  ceiling (`1/k`) but shrinks the coverage margin (`~e^{-k}` uncovered), which
+  then needs per-line repair (HLP steps 13/18) to stay sound. `k = dal_topic_coverage`
+  is already a protocol parameter, so a shownet can tune it without code changes.
 
 ### Empirical — Mainnet simulation (cycles 1269–1273)
 
