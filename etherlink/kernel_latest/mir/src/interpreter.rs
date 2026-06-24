@@ -288,8 +288,12 @@ impl<'a> ContractScript<'a> {
             parameter_allow_forged_lazy_storage_id,
         )?;
         // The contract's own committed storage may reference big_maps it owns.
-        let mut storage =
-            self.typecheck_storage(ctx, storage_in, AllowForgedLazyStorageId::Yes)?;
+        let mut storage = self.typecheck_storage(
+            arena,
+            ctx,
+            storage_in,
+            AllowForgedLazyStorageId::Yes,
+        )?;
         let mut started_with_map_ids = vec![];
         storage.view_big_map_ids(&mut started_with_map_ids);
 
@@ -406,6 +410,7 @@ impl<'a> ContractScript<'a> {
             // Left/Right-wrapped re-typecheck below stays Disabled (already
             // validated here, so the views are not metered twice).
             typecheck_value_with_views(
+                arena,
                 &parameter,
                 ctx,
                 annotation_type,
@@ -424,6 +429,7 @@ impl<'a> ContractScript<'a> {
                 }
             }
             Ok(typecheck_value(
+                arena,
                 &result,
                 ctx,
                 &self.parameter,
@@ -451,11 +457,13 @@ impl<'a> ContractScript<'a> {
     /// Returns a `Result` containing the typechecked `TypedValue` if successful, or a `TcError` if the typechecking fails.
     pub fn typecheck_storage(
         &self,
+        arena: &'a Arena<Micheline<'a>>,
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<TypedValue<'a>, TcError> {
         self.typecheck_storage_with_views(
+            arena,
             ctx,
             storage,
             TypecheckViews::Disabled,
@@ -467,12 +475,14 @@ impl<'a> ContractScript<'a> {
     /// CREATE_CONTRACT in a storage-value lambda at origination (`true` only).
     pub fn typecheck_storage_with_views(
         &self,
+        arena: &'a Arena<Micheline<'a>>,
         ctx: &mut impl TypecheckingCtx<'a>,
         storage: &Micheline<'a>,
         typecheck_views: TypecheckViews,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<TypedValue<'a>, TcError> {
         crate::typechecker::typecheck_value_with_views(
+            arena,
             storage,
             ctx,
             &self.storage,
@@ -1717,6 +1727,7 @@ fn interpret_step<'a, 'b, 'c>(
             // The view's storage is the callee's committed storage and may
             // legitimately reference big_maps it owns.
             let storage = typecheck_value(
+                arena,
                 &storage_value,
                 ctx,
                 &storage_ty,
@@ -1740,6 +1751,7 @@ fn interpret_step<'a, 'b, 'c>(
                 return Ok(StepResult::Done);
             };
             let code = match crate::typechecker::typecheck_view(
+                arena,
                 instrs,
                 ctx.gas(),
                 Type::Pair(PairBox::new(input_type.clone(), storage_ty)),
@@ -3085,6 +3097,7 @@ fn interpret_one<'a>(
                 // UNPACK must not accept forged lazy-storage ids (mirrors L1's
                 // `allow_forged:false`); big_maps are not packable anyway.
                 crate::interpreter::typecheck_value(
+                    arena,
                     &mich,
                     ctx,
                     ty,
@@ -4115,7 +4128,7 @@ mod interpreter_tests {
                ITER { DROP ; PUSH bool True ; IF {} {} } }",
         )
         .unwrap()
-        .typecheck_instruction(&mut Gas::default(), None, &[])
+        .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
         .unwrap();
         let arena = Arena::new();
         let mut stack: IStack = Stack::new();
@@ -4132,7 +4145,7 @@ mod interpreter_tests {
             "{ LAMBDA int int { PUSH bool True ; IF {} {} } ; PUSH int 5 ; EXEC ; DROP }",
         )
         .unwrap()
-        .typecheck_instruction(&mut Gas::default(), None, &[])
+        .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
         .unwrap();
         let arena2 = Arena::new();
         let mut stack2: IStack = Stack::new();
@@ -4159,7 +4172,12 @@ mod interpreter_tests {
         let run = |prog_src: &str| -> usize {
             let prog = parse(prog_src)
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[])
+                .typecheck_instruction(
+                    crate::test_arena(),
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                )
                 .unwrap();
             let arena = Arena::new();
             let mut stack: IStack = Stack::new();
@@ -9965,7 +9983,7 @@ mod interpreter_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(ctx.gas(), true, true)
+            .typecheck_script(crate::test_arena(), ctx.gas(), true, true)
             .unwrap();
         let expected_addr = "KT1UvfyLytrt71jh63YV4Yex5SmbNXpWHxtg";
         let expected_op = TypedValue::new_operation(
@@ -10021,7 +10039,7 @@ mod interpreter_tests {
         .unwrap()
         .split_script()
         .unwrap()
-        .typecheck_script(&mut Gas::default(), true, false)
+        .typecheck_script(crate::test_arena(), &mut Gas::default(), true, false)
         .unwrap();
         let bad = parse(concat!(
             "{ DROP; UNIT; PUSH mutez 0; NONE key_hash;",
@@ -10074,7 +10092,7 @@ mod interpreter_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
             .unwrap();
 
         let expected_entrypoints = HashMap::from([
@@ -10185,7 +10203,7 @@ mod interpreter_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
             .unwrap();
 
         let parsed_entrypoints = cs.annotations;
@@ -10334,7 +10352,7 @@ mod interpreter_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
             .unwrap();
 
         let parsed_entrypoints = cs.annotations;
@@ -10483,7 +10501,7 @@ mod interpreter_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
             .unwrap();
 
         let parsed_entrypoints = cs.annotations;

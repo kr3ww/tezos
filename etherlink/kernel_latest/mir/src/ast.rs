@@ -2565,8 +2565,13 @@ mod test_untypers {
             let untyped = typed.val.clone().into_micheline_optimized_legacy(&arena, &mut ctx.gas).unwrap();
             // The generator produces trusted values that may include forged
             // big_map ids, so allow them when round-tripping.
-            let typed_ =
-                typecheck_value(&untyped, &mut ctx, &typed.ty, AllowForgedLazyStorageId::Yes);
+            let typed_ = typecheck_value(
+                &arena,
+                &untyped,
+                &mut ctx,
+                &typed.ty,
+                AllowForgedLazyStorageId::Yes,
+            );
             assert_eq!(typed_, Ok(typed.val))
         }
 

@@ -136,6 +136,7 @@ fn populate_ctx_with_known_contracts(
 }
 
 fn typecheck_stack<'a>(
+    arena: &'a Arena<Micheline<'a>>,
     stk: Vec<(Micheline<'a>, Micheline<'a>)>,
     self_param: Option<(AddressHash, Option<Entrypoints>)>,
     m_other_contracts: Option<HashMap<AddressHash, Entrypoints>>,
@@ -151,7 +152,7 @@ fn typecheck_stack<'a>(
             // TZT stacks may reference big_maps declared in the test's
             // `big_maps` section by their id.
             let tc_val =
-                typecheck_value(&v, &mut ctx, &t, AllowForgedLazyStorageId::Yes)?;
+                typecheck_value(arena, &v, &mut ctx, &t, AllowForgedLazyStorageId::Yes)?;
             Ok((t, tc_val))
         })
         .collect()
@@ -163,9 +164,9 @@ impl<'a> Parser<'a> {
         &'a self,
         src: &'a str,
     ) -> Result<TztTest<'a>, Box<dyn Error + 'a>> {
-        tztTestEntitiesParser::new()
-            .parse(&self.arena, spanned_lexer(src))?
-            .try_into()
+        let entities =
+            tztTestEntitiesParser::new().parse(&self.arena, spanned_lexer(src))?;
+        TztTest::build(&self.arena, entities)
     }
 }
 
@@ -182,9 +183,11 @@ fn set_tzt_field<T>(field_name: &str, t: &mut Option<T>, v: T) -> Result<(), Str
 }
 
 use std::error::Error;
-impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
-    type Error = Box<dyn Error>;
-    fn try_from(tzt: Vec<TztEntity<'a>>) -> Result<Self, Self::Error> {
+impl<'a> TztTest<'a> {
+    fn build(
+        arena: &'a Arena<Micheline<'a>>,
+        tzt: Vec<TztEntity<'a>>,
+    ) -> Result<Self, Box<dyn Error>> {
         use TestExpectation::*;
         use TztEntity::*;
         use TztOutput::*;
@@ -247,6 +250,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let self_addr = match m_self {
             Some(s) => {
                 let typed = typecheck_value(
+                    arena,
                     &s,
                     &mut Ctx::default(),
                     &Type::Address,
@@ -274,6 +278,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let source = match m_source {
             Some(s) => {
                 let typed = typecheck_value(
+                    arena,
                     &s,
                     &mut Ctx::default(),
                     &Type::KeyHash,
@@ -295,6 +300,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let sender = match m_sender {
             Some(s) => {
                 let typed = typecheck_value(
+                    arena,
                     &s,
                     &mut Ctx::default(),
                     &Type::Address,
@@ -319,6 +325,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 let mut a = HashMap::new();
                 for (ahm, ctm) in oc {
                     let typed_address = typecheck_value(
+                        arena,
                         &ahm,
                         &mut Ctx::default(),
                         &Type::Address,
@@ -355,6 +362,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                 let mut a = BTreeMap::new();
                 for (idx, key_ty, val_ty, elts) in bm {
                     let typed_idx = typecheck_value(
+                        arena,
                         &idx,
                         &mut Ctx::default(),
                         &Type::Int,
@@ -384,8 +392,8 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                                 // pattern match with a condition to ensure length is 2
                                 Micheline::App(Prim::Elt, kv, _) if kv.len() == 2 => {
                                     let (k_raw, v_raw) = (&kv[0], &kv[1]);
-                                    let k = typecheck_value(k_raw, &mut Ctx::default(), &key_ty, AllowForgedLazyStorageId::No)?;
-                                    let v = typecheck_value(v_raw, &mut Ctx::default(), &val_ty, AllowForgedLazyStorageId::No)?;
+                                    let k = typecheck_value(arena, k_raw, &mut Ctx::default(), &key_ty, AllowForgedLazyStorageId::No)?;
+                                    let v = typecheck_value(arena, v_raw, &mut Ctx::default(), &val_ty, AllowForgedLazyStorageId::No)?;
                                     Ok((k, v))
                                 }
                                 _ => Err(
@@ -412,6 +420,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         let m_output = match m_output_inter {
             Some(x) => match x {
                 TztSuccess(stk) => Some(ExpectSuccess(typecheck_stack(
+                    arena,
                     stk,
                     self_addr.clone().map(|x| (x, parameter.clone())),
                     other_contracts.clone(),
@@ -425,6 +434,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
         // Now we can set the input stack.
         let m_input = match input_stk_backup {
             Some(stk) => Some(typecheck_stack(
+                arena,
                 stk,
                 self_addr.clone().map(|x| (x, parameter.clone())),
                 other_contracts.clone(),
@@ -439,6 +449,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                     .into_iter()
                     .map(|(address_raw, storage_type_raw, storage_raw)| {
                         let typed_address = typecheck_value(
+                            arena,
                             &address_raw,
                             &mut Ctx::default(),
                             &Type::Address,
@@ -447,6 +458,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                         let storage_type =
                             parse_ty(Ctx::default().gas(), &storage_type_raw)?;
                         let storage = typecheck_value(
+                            arena,
                             &storage_raw,
                             &mut Ctx::default(),
                             &storage_type,
@@ -460,7 +472,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
 
                         Ok((address, (storage_type, storage)))
                     })
-                    .collect::<Result<HashMap<_, _>, Self::Error>>()?;
+                    .collect::<Result<HashMap<_, _>, Box<dyn Error>>>()?;
 
                 Some(tzt_storages)
             }
@@ -473,6 +485,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                     .into_iter()
                     .map(|(address_raw, views)| {
                         let typed_address = typecheck_value(
+                            arena,
                             &address_raw,
                             &mut Ctx::default(),
                             &Type::Address,
@@ -503,7 +516,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                                     },
                                 ))
                             })
-                            .collect::<Result<HashMap<_, _>, Self::Error>>()?;
+                            .collect::<Result<HashMap<_, _>, Box<dyn Error>>>()?;
 
                         let address = match &mut { typed_address } {
                             TypedValue::Address(addr) => std::mem::take(addr).hash,
@@ -512,7 +525,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
 
                         Ok((address, views))
                     })
-                    .collect::<Result<HashMap<_, _>, Self::Error>>()?;
+                    .collect::<Result<HashMap<_, _>, Box<dyn Error>>>()?;
 
                 Some(tzt_views)
             }
@@ -542,6 +555,7 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
             chain_id: m_chain_id
                 .map(|v| -> Result<crate::ast::ChainId, Box<dyn Error>> {
                     let typed = typecheck_value(
+                        arena,
                         &v,
                         &mut Ctx::default(),
                         &Type::ChainId,
@@ -699,8 +713,14 @@ fn execute_tzt_test_code<'a>(
     // This value along with the test expectation
     // from the test file will be used to decide if
     // the test was a success or a fail.
-    let typechecked_code =
-        typecheck_instruction(&code, ctx.gas(), Some(&parameter), &mut t_stack, false)?;
+    let typechecked_code = typecheck_instruction(
+        arena,
+        &code,
+        ctx.gas(),
+        Some(&parameter),
+        &mut t_stack,
+        false,
+    )?;
     let mut i_stack: IStack = TopIsFirst::from(vals).0;
     typechecked_code.interpret(ctx, arena, &mut i_stack)?;
     Ok((t_stack, i_stack))
@@ -744,5 +764,5 @@ pub fn run_tzt_test<'a>(
 
     let execution_result =
         execute_tzt_test_code(test.code, &mut ctx, arena, test.parameter, test.input);
-    check_expectation(&mut ctx, test.output, execution_result)
+    check_expectation(arena, &mut ctx, test.output, execution_result)
 }

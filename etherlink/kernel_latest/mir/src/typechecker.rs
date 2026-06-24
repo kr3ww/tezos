@@ -590,6 +590,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
     /// typechecked script.
     pub fn typecheck_script(
         self,
+        arena: &'arena typed_arena::Arena<Micheline<'arena>>,
         gas: &mut Gas,
         allow_lazy_storage_in_storage: bool,
         typecheck_views: bool,
@@ -629,6 +630,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
         // `OpenChildScript`), so the native stack does not grow with nesting.
         for view in views_to_validate {
             typecheck_view_with_views(
+                arena,
                 view.body,
                 gas,
                 view.input_pair,
@@ -638,6 +640,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
         }
         let mut stack = tc_stk![Type::new_pair(parameter.clone(), storage.clone())];
         let code = typecheck_instruction_with_views(
+            arena,
             code,
             gas,
             Some(&entrypoints),
@@ -669,12 +672,13 @@ impl<'a> Micheline<'a> {
     /// forged lazy-storage id is accepted; see [AllowForgedLazyStorageId].
     pub fn typecheck_value(
         &self,
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
         ctx: &mut impl TypecheckingCtx<'a>,
         value_type: &Micheline<'a>,
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<TypedValue<'a>, TcError> {
         let ty = parse_ty(ctx.gas(), value_type)?;
-        typecheck_value(self, ctx, &ty, allow_forged_lazy_storage_id)
+        typecheck_value(arena, self, ctx, &ty, allow_forged_lazy_storage_id)
     }
 
     /// Typechecks `Micheline` as an instruction (or a sequence of instruction),
@@ -686,6 +690,7 @@ impl<'a> Micheline<'a> {
     /// in lambdas).
     pub fn typecheck_instruction(
         &self,
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
         gas: &mut Gas,
         self_type: Option<&Micheline<'a>>,
         stack: &[Micheline<'a>],
@@ -703,7 +708,14 @@ impl<'a> Micheline<'a> {
             .map(|ty| parse_ty(gas, ty))
             .collect::<Result<_, TcError>>()?;
         let mut opt_stack = FailingTypeStack::Ok(checked_stack);
-        typecheck_instruction(self, gas, entrypoints.as_ref(), &mut opt_stack, false)
+        typecheck_instruction(
+            arena,
+            self,
+            gas,
+            entrypoints.as_ref(),
+            &mut opt_stack,
+            false,
+        )
     }
 
     /// Parse `Micheline` as a type. Validates the type.
@@ -1723,6 +1735,7 @@ impl DriverSelfEp<'_> {
 /// Iterative driver: typechecks every nested block from one explicit
 /// worklist instead of recursing through `typecheck` / `typecheck_instruction`.
 fn typecheck<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     ast: &'b [Micheline<'a>],
     gas: &mut Gas,
     self_entrypoints: Option<&'b Entrypoints>,
@@ -1766,6 +1779,7 @@ fn typecheck<'a, 'b>(
                     idx: idx + 1,
                 };
                 let step = typecheck_instruction_step(
+                    arena,
                     instr,
                     gas,
                     cur_self_entrypoints.as_opt(),
@@ -2628,6 +2642,7 @@ fn stack_top_mut(stack: &mut TypeStack) -> Result<&mut Type, TcError> {
 }
 
 pub(crate) fn typecheck_instruction<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     i: &Micheline<'a>,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
@@ -2635,6 +2650,7 @@ pub(crate) fn typecheck_instruction<'a>(
     in_view: bool,
 ) -> Result<Instruction<'a>, TcError> {
     typecheck_instruction_with_views(
+        arena,
         i,
         gas,
         self_entrypoints,
@@ -2648,6 +2664,7 @@ pub(crate) fn typecheck_instruction<'a>(
 /// origination validates an embedded `CREATE_CONTRACT`'s child-script views
 /// like L1; re-typecheck and runtime callers pass `false`.
 fn typecheck_instruction_with_views<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     i: &Micheline<'a>,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
@@ -2656,6 +2673,7 @@ fn typecheck_instruction_with_views<'a>(
     typecheck_views: TypecheckViews,
 ) -> Result<Instruction<'a>, TcError> {
     let mut results = typecheck(
+        arena,
         std::slice::from_ref(i),
         gas,
         self_entrypoints,
@@ -2675,6 +2693,7 @@ fn typecheck_instruction_with_views<'a>(
 /// flow arms (IF family, LOOP family, ITER, DIP, SEQ), returns an Open
 /// variant that the driver expands into nested block frames.
 fn typecheck_instruction_step<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     i: &'b Micheline<'a>,
     gas: &mut Gas,
     self_entrypoints: Option<&Entrypoints>,
@@ -3504,6 +3523,7 @@ fn typecheck_instruction_step<'a, 'b>(
                     // policy is irrelevant here
                     let mut ctx = crate::context::PushableTypecheckingContext { gas };
                     let v = typecheck_value_with_views(
+                        arena,
                         v,
                         &mut ctx,
                         &t,
@@ -4714,12 +4734,14 @@ pub enum AllowForgedLazyStorageId {
 /// accepted; see [AllowForgedLazyStorageId]. Pass [AllowForgedLazyStorageId::No]
 /// for values originating from outside the contract's own state.
 pub fn typecheck_value<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     v: &'b Micheline<'a>,
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<TypedValue<'a>, TcError> {
     typecheck_value_with_views(
+        arena,
         v,
         ctx,
         t,
@@ -4732,6 +4754,7 @@ pub fn typecheck_value<'a, 'b>(
 /// embedded in a value-level lambda (a pushed value, or an initial storage
 /// value) at origination. See [typecheck_instruction_with_views].
 pub(crate) fn typecheck_value_with_views<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     v: &'b Micheline<'a>,
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
@@ -4743,6 +4766,7 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
 
     while let Some(frame) = frames.pop() {
         step_typecheck_value(
+            arena,
             frame,
             ctx,
             &mut frames,
@@ -4759,6 +4783,7 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
 }
 
 fn step_typecheck_value<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     frame: TvFrame<'a, 'b>,
     ctx: &mut impl TypecheckingCtx<'a>,
     frames: &mut Vec<TvFrame<'a, 'b>>,
@@ -4772,6 +4797,7 @@ fn step_typecheck_value<'a, 'b>(
 
     match frame {
         TvFrame::Visit { v, t } => visit_value(
+            arena,
             v,
             t,
             ctx,
@@ -5237,6 +5263,7 @@ fn step_typecheck_value<'a, 'b>(
 }
 
 fn visit_value<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     v: &'b Micheline<'a>,
     t: Type,
     ctx: &mut impl TypecheckingCtx<'a>,
@@ -5598,6 +5625,7 @@ fn visit_value<'a, 'b>(
             // RAII guard ensures depth balance even on Err propagation.
             let _depth_guard = TypecheckDepthGuard::enter()?;
             results.push(TV::Lambda(Closure::Lambda(typecheck_lambda(
+                arena,
                 instrs,
                 ctx.gas(),
                 in_ty.clone(),
@@ -5641,6 +5669,7 @@ fn visit_value<'a, 'b>(
             // outer `_ => Err(invalid())` arm. Pushing BuildTicketLegacy
             // afterwards keeps the deconstruction in the worklist.
             let pair = typecheck_value_with_views(
+                arena,
                 m,
                 ctx,
                 &pair_t,
@@ -5721,6 +5750,7 @@ fn visit_map_or_bigmap_inmem<'a, 'b>(
 
 #[allow(missing_docs)]
 pub fn typecheck_lambda<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     instrs: &'a [Micheline<'a>],
     gas: &mut Gas,
     in_ty: Type,
@@ -5735,7 +5765,15 @@ pub fn typecheck_lambda<'a>(
         tc_stk![in_ty.clone()]
     };
     // in_view=false: lambdas create a new scope, view restrictions don't propagate.
-    let code = Rc::from(typecheck(instrs, gas, None, stk, false, typecheck_views)?);
+    let code = Rc::from(typecheck(
+        arena,
+        instrs,
+        gas,
+        None,
+        stk,
+        false,
+        typecheck_views,
+    )?);
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
@@ -5757,18 +5795,20 @@ pub fn typecheck_lambda<'a>(
 /// views: sets the `in_view` flag to forbid side-effectful
 /// instructions.
 pub fn typecheck_view<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     instrs: &'a [Micheline<'a>],
     gas: &mut Gas,
     in_ty: Type,
     out_ty: Type,
 ) -> Result<Rc<[Instruction<'a>]>, TcError> {
-    typecheck_view_with_views(instrs, gas, in_ty, out_ty, TypecheckViews::Disabled)
+    typecheck_view_with_views(arena, instrs, gas, in_ty, out_ty, TypecheckViews::Disabled)
 }
 
 /// [typecheck_view] threading `typecheck_views`. `CREATE_CONTRACT` is forbidden
 /// directly in a view but allowed inside a lambda-in-view, so its child-script
 /// views must still be validated at origination.
 pub(crate) fn typecheck_view_with_views<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     instrs: &'a [Micheline<'a>],
     gas: &mut Gas,
     in_ty: Type,
@@ -5776,7 +5816,15 @@ pub(crate) fn typecheck_view_with_views<'a>(
     typecheck_views: TypecheckViews,
 ) -> Result<Rc<[Instruction<'a>]>, TcError> {
     let stk = &mut tc_stk![in_ty];
-    let code = Rc::from(typecheck(instrs, gas, None, stk, true, typecheck_views)?);
+    let code = Rc::from(typecheck(
+        arena,
+        instrs,
+        gas,
+        None,
+        stk,
+        true,
+        typecheck_views,
+    )?);
     unify_stacks(gas, stk, tc_stk![out_ty])?;
     Ok(code)
 }
@@ -6067,6 +6115,7 @@ mod typecheck_tests {
         let mut gas = Gas::new(u32::MAX);
         let mut stack = tc_stk![];
         let _result = typecheck(
+            &arena,
             program,
             &mut gas,
             None,
@@ -6109,9 +6158,14 @@ mod typecheck_tests {
         }
         let mut ctx = Ctx::default();
         ctx.gas = Gas::new(u32::MAX);
-        let mut tv =
-            typecheck_value(&v_node, &mut ctx, &parsed_ty, AllowForgedLazyStorageId::No)
-                .expect("deep pair value typechecks");
+        let mut tv = super::typecheck_value(
+            &arena,
+            &v_node,
+            &mut ctx,
+            &parsed_ty,
+            AllowForgedLazyStorageId::No,
+        )
+        .expect("deep pair value typechecks");
         crate::ast::drain_deep_typed_value(&mut tv);
     }
 
@@ -6158,13 +6212,25 @@ mod typecheck_tests {
             .expect("pack succeeds");
     }
 
+    use crate::test_arena;
+
     /// hack to simplify syntax in tests
-    fn typecheck_instruction<'a>(
-        i: &Micheline<'a>,
+    fn typecheck_instruction(
+        i: &Micheline<'static>,
         gas: &mut Gas,
         opt_stack: &mut FailingTypeStack,
-    ) -> Result<Instruction<'a>, TcError> {
-        super::typecheck_instruction(i, gas, None, opt_stack, false)
+    ) -> Result<Instruction<'static>, TcError> {
+        super::typecheck_instruction(test_arena(), i, gas, None, opt_stack, false)
+    }
+
+    /// hack to simplify syntax in tests
+    fn typecheck_value(
+        v: &Micheline<'static>,
+        ctx: &mut impl TypecheckingCtx<'static>,
+        t: &Type,
+        allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    ) -> Result<TypedValue<'static>, TcError> {
+        super::typecheck_value(test_arena(), v, ctx, t, allow_forged_lazy_storage_id)
     }
 
     #[test]
@@ -8614,6 +8680,7 @@ mod typecheck_tests {
     fn get_map_incomparable() {
         assert_eq!(
             parse("GET").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -8942,6 +9009,7 @@ mod typecheck_tests {
     fn mem_map_incomparable() {
         assert_eq!(
             parse("MEM").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -9027,6 +9095,7 @@ mod typecheck_tests {
     fn update_set_incomparable() {
         assert_eq!(
             parse("UPDATE").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -9099,6 +9168,7 @@ mod typecheck_tests {
     fn update_map_incomparable() {
         assert_eq!(
             parse("UPDATE").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -9183,6 +9253,7 @@ mod typecheck_tests {
     fn get_and_update_map_incomparable() {
         assert_eq!(
             parse("GET_AND_UPDATE").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -9295,7 +9366,7 @@ mod typecheck_tests {
     }
 
     #[track_caller]
-    fn too_short_test(instr: &Micheline, prim: Prim, len: usize) {
+    fn too_short_test(instr: &Micheline<'static>, prim: Prim, len: usize) {
         for n in 0..len {
             let mut gas = Gas::default();
             assert_eq!(
@@ -9634,7 +9705,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -9654,7 +9725,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::Operation
@@ -9676,7 +9747,7 @@ mod typecheck_tests {
                 .unwrap()
                 .split_script()
                 .unwrap()
-                .typecheck_script(&mut Gas::default(), true, true)
+                .typecheck_script(test_arena(), &mut Gas::default(), true, true)
                 .map(|_| ())
         }
         fn re_typecheck(src: &str) -> Result<(), TcError> {
@@ -9684,7 +9755,7 @@ mod typecheck_tests {
                 .unwrap()
                 .split_script()
                 .unwrap()
-                .typecheck_script(&mut Gas::default(), true, false)
+                .typecheck_script(test_arena(), &mut Gas::default(), true, false)
                 .map(|_| ())
         }
 
@@ -9808,7 +9879,7 @@ mod typecheck_tests {
         .unwrap()
         .split_script()
         .unwrap()
-        .typecheck_script(&mut Gas::default(), true, false)
+        .typecheck_script(test_arena(), &mut Gas::default(), true, false)
         .unwrap();
         let storage_lambda = parse(concat!(
             "{ DROP; UNIT; PUSH mutez 0; NONE key_hash;",
@@ -9821,6 +9892,7 @@ mod typecheck_tests {
         assert_eq!(
             parent
                 .typecheck_storage_with_views(
+                    test_arena(),
                     &mut Ctx::default(),
                     &storage_lambda,
                     TypecheckViews::Enabled,
@@ -9834,6 +9906,7 @@ mod typecheck_tests {
         );
         assert!(parent
             .typecheck_storage(
+                test_arena(),
                 &mut Ctx::default(),
                 &storage_lambda,
                 AllowForgedLazyStorageId::Yes,
@@ -9853,7 +9926,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -9869,6 +9942,7 @@ mod typecheck_tests {
         let mut ctx = Ctx::default();
         assert_eq!(
             Micheline::Seq(&[]).typecheck_value(
+                test_arena(),
                 &mut ctx,
                 &parse("map (list unit) unit").unwrap(),
                 AllowForgedLazyStorageId::No
@@ -9894,7 +9968,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -9914,7 +9988,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -9934,7 +10008,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::BigMapValue,
                 Type::new_contract(Type::Unit)
@@ -9950,6 +10024,7 @@ mod typecheck_tests {
         let mut ctx = Ctx::default();
         assert_eq!(
             Micheline::Seq(&[]).typecheck_value(
+                test_arena(),
                 &mut ctx,
                 &parse("big_map (list unit) unit").unwrap(),
                 AllowForgedLazyStorageId::No,
@@ -10121,7 +10196,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::new_contract(Type::Unit)
@@ -10157,7 +10232,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -10177,7 +10252,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -10204,7 +10279,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -10239,7 +10314,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -10331,7 +10406,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::ViewInput,
                 Type::BigMap(PairBox::new(Type::String, Type::Nat))
@@ -10350,7 +10425,7 @@ mod typecheck_tests {
                 r#"view "big_map_output_view" unit (big_map string nat) { DROP ; EMPTY_BIG_MAP string nat; };"#,
             ))
             .unwrap()
-            .split_script().unwrap().typecheck_script(&mut gas, true, true),
+            .split_script().unwrap().typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::ViewOutput,
                 Type::BigMap(PairBox::new(Type::String, Type::Nat))
@@ -10371,7 +10446,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::MUL,
                 stack: stk![Type::String, Type::Nat],
@@ -10393,7 +10468,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::NonSeqViewInstrs("non_seq_view".into()))
         );
     }
@@ -10408,7 +10483,7 @@ mod typecheck_tests {
                 r#"code { CAR ; NIL operation ; PAIR ; PUSH address "KT1ThEdxfUcWUwqsdergy3QnbCWGHSUHeHJq" ; UNIT ; VIEW "hello_view" string ; DROP ; };"#
             ))
             .unwrap()
-            .split_script().unwrap().typecheck_script(&mut gas, true, true),
+            .split_script().unwrap().typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -10448,7 +10523,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::new_contract(Type::Unit),
                 storage: Type::Unit,
@@ -10474,7 +10549,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::new_contract(Type::Unit)
@@ -10903,6 +10978,7 @@ mod typecheck_tests {
         let stk = &mut tc_stk![Type::new_pair(Type::Int, Type::Unit)];
         assert_eq!(
             super::typecheck_instruction(
+                test_arena(),
                 &parse("PACK").unwrap(),
                 &mut Gas::default(),
                 None,
@@ -10934,6 +11010,7 @@ mod typecheck_tests {
         let stk = &mut tc_stk![];
         assert_eq!(
             super::typecheck_instruction(
+                test_arena(),
                 &parse("SELF").unwrap(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
@@ -10950,6 +11027,7 @@ mod typecheck_tests {
         let stk = &mut tc_stk![];
         assert_eq!(
             super::typecheck_instruction(
+                test_arena(),
                 &parse("SELF %foo").unwrap(),
                 &mut Gas::default(),
                 Some(
@@ -10972,6 +11050,7 @@ mod typecheck_tests {
         let stk = &mut tc_stk![];
         assert_eq!(
             super::typecheck_instruction(
+                test_arena(),
                 &parse("SELF %bar").unwrap(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
@@ -10987,6 +11066,7 @@ mod typecheck_tests {
         let stk = &mut tc_stk![];
         assert_eq!(
             super::typecheck_instruction(
+                test_arena(),
                 &parse("SELF %bar %baz").unwrap(),
                 &mut Gas::default(),
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
@@ -11009,7 +11089,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -11046,7 +11126,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::EntrypointError(ByteReprError::WrongFormat(
                 "entrypoint name must be at most 31 characters long, but it is 32 characters long"
                     .into()
@@ -11068,7 +11148,7 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -11174,7 +11254,7 @@ mod typecheck_tests {
             parse_contract_script(s)
                 .unwrap()
                 .split_script()?
-                .typecheck_script(&mut Gas::default(), true, true)
+                .typecheck_script(test_arena(), &mut Gas::default(), true, true)
         };
 
         // duplicate
@@ -11209,6 +11289,7 @@ mod typecheck_tests {
     fn dip_dup_arg_too_large() {
         assert_eq!(
             parse("DROP 1025").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[]
@@ -11217,6 +11298,7 @@ mod typecheck_tests {
         );
         assert_eq!(
             parse("DIP 1024 {}").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[]
@@ -11225,6 +11307,7 @@ mod typecheck_tests {
         );
         assert_eq!(
             parse("DUP 65536").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[]
@@ -11238,7 +11321,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH bytes 0xdeadf00d")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Bytes(
                 hex::decode("deadf00d").unwrap()
             ))))
@@ -11250,7 +11333,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key \"p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB\"")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Key(
                 "p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB"
                     .try_into()
@@ -11262,7 +11345,7 @@ mod typecheck_tests {
                 "PUSH key 0x01022c380cd1ff286a0a1a7c3aad6e891d237fa82e2a7cdeec08ccb55e90fdef995f"
             )
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Key(
                 "sppk7Ze7NMs6EHF2uB8qq8GrEgJvE9PWYkUijN3LcesafzQuGyniHBD"
                     .try_into()
@@ -11276,7 +11359,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash \"tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw\"")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::KeyHash(
                 "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap()
             ))))
@@ -11284,7 +11367,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash 0x036342f30484dd46b6074373aa6ddca9dfb70083d6")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::KeyHash(
                 "tz4J46gb6DxDFYxkex8k9sKiYZwjuiaoNSqN".try_into().unwrap()
             ))))
@@ -11296,7 +11379,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH signature \"p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v\"")
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Signature(
                         "p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v"
                         .try_into()
@@ -11309,7 +11392,7 @@ mod typecheck_tests {
                 "PUSH signature 0x22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
                 )
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Signature(
                         "sigSTJNiwaPuZXmU2FscxNy9scPjjwpbxpPD5rY1QRBbyb4gHXYU7jN9Wcbs9sE4GMzuiSSG5S2egeyJhUjW1uJEgw4AWAXj"
                         .try_into()
@@ -11322,6 +11405,7 @@ mod typecheck_tests {
     fn check_signature() {
         assert_eq!(
             parse("CHECK_SIGNATURE").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -11338,6 +11422,7 @@ mod typecheck_tests {
     fn check_signature_wrong_type() {
         assert_eq!(
             parse("CHECK_SIGNATURE").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[
@@ -11363,6 +11448,7 @@ mod typecheck_tests {
     fn pairing_check() {
         assert_eq!(
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[parse("list (pair bls12_381_g1 bls12_381_g2)").unwrap()]
@@ -11375,6 +11461,7 @@ mod typecheck_tests {
     fn pairing_check_wrong_type() {
         assert_eq!(
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
+                test_arena(),
                 &mut Gas::default(),
                 None,
                 &[parse("list (pair bls12_381_g1 bls12_381_g1)").unwrap()]
@@ -11470,6 +11557,7 @@ mod typecheck_tests {
         fn wrong_type() {
             assert_eq!(
                 parse("MUL").unwrap().typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     None,
                     &[parse("unit").unwrap(), parse("unit").unwrap()]
@@ -11532,6 +11620,7 @@ mod typecheck_tests {
         fn wrong_type() {
             assert_eq!(
                 parse("NEG").unwrap().typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     None,
                     &[parse("unit").unwrap()]
@@ -11705,7 +11794,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) Unit")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::InvalidValueForType(
                 "App(Unit, [], [])".to_owned(),
                 Type::new_lambda(Type::Unit, Type::Unit)
@@ -11718,7 +11807,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Lambda(Closure::Lambda(
                 Lambda::Lambda {
                     micheline_code: parse("{DROP; UNIT}").unwrap(),
@@ -11729,7 +11818,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit unit { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Lambda(Lambda::Lambda {
                 micheline_code: parse("{DROP; UNIT}").unwrap(),
                 code: vec![Drop(None), Unit].into()
@@ -11742,7 +11831,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit int) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -11752,7 +11841,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit int { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -11766,7 +11855,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -11776,7 +11865,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA int unit { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -11791,6 +11880,7 @@ mod typecheck_tests {
             parse("PUSH (lambda unit unit) { SELF }")
                 .unwrap()
                 .typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     Some(&parse("unit").unwrap()),
                     &[]
@@ -11801,6 +11891,7 @@ mod typecheck_tests {
             parse("LAMBDA unit unit { SELF }")
                 .unwrap()
                 .typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     Some(&parse("unit").unwrap()),
                     &[]
@@ -11815,6 +11906,7 @@ mod typecheck_tests {
             parse("PUSH (lambda unit unit) (Lambda_rec { SELF })")
                 .unwrap()
                 .typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     Some(&parse("unit").unwrap()),
                     &[]
@@ -11825,6 +11917,7 @@ mod typecheck_tests {
             parse("LAMBDA_REC unit unit { SELF }")
                 .unwrap()
                 .typecheck_instruction(
+                    test_arena(),
                     &mut Gas::default(),
                     Some(&parse("unit").unwrap()),
                     &[]
@@ -11838,7 +11931,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { SWAP ; DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Push(Rc::new(TypedValue::Lambda(Closure::Lambda(
                 Lambda::LambdaRec {
                     micheline_code: parse("{SWAP; DROP}").unwrap(),
@@ -11851,7 +11944,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { SWAP ; DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Ok(Lambda(Lambda::LambdaRec {
                 micheline_code: parse("{SWAP; DROP}").unwrap(),
                 code: vec![Swap, Drop(None)].into(),
@@ -11866,7 +11959,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -11877,7 +11970,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -11892,7 +11985,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) (Lambda_rec { IF { UNIT } { UNIT }; DIP { DROP } })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -11902,7 +11995,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC int unit { IF { UNIT } { UNIT }; DIP { DROP } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[]),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -12007,6 +12100,7 @@ mod typecheck_tests {
         let mut gas = Gas::new(u32::MAX);
         let stk = &mut tc_stk![];
         let result = typecheck(
+            arena,
             current_body,
             &mut gas,
             None,
@@ -12129,7 +12223,7 @@ mod typecheck_tests {
         let err =
             crate::parser::test_helpers::parse("PUSH (lambda unit int) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[])
+                .typecheck_instruction(test_arena(), &mut Gas::default(), None, &[])
                 .unwrap_err();
         assert!(
             matches!(err, TcError::StacksNotEqual(..)),
@@ -12218,6 +12312,7 @@ mod typecheck_tests {
                 let mut gas = Gas::new(u32::MAX);
                 let stk = &mut tc_stk![];
                 let result = typecheck(
+                    &arena,
                     current,
                     &mut gas,
                     None,
@@ -12345,7 +12440,7 @@ mod typecheck_tests {
                 let result = script
                     .split_script()
                     .expect("nested script splits")
-                    .typecheck_script(&mut gas, true, true);
+                    .typecheck_script(&arena, &mut gas, true, true);
                 let ts =
                     result.expect("nested CREATE_CONTRACT must typecheck iteratively");
                 // Skip the recursive Drop on the deep result, like the lambda test.
@@ -12404,7 +12499,7 @@ mod typecheck_tests {
         let child_cs = child_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(test_arena(), &mut Gas::default(), true, true)
             .unwrap();
         let stk = &mut tc_stk![Type::Unit, Type::Mutez, Type::new_option(Type::KeyHash)];
         assert_eq!(
@@ -12536,7 +12631,7 @@ mod typecheck_tests {
                 let ts = script
                     .split_script()
                     .expect("splits")
-                    .typecheck_script(&mut gas, true, true)
+                    .typecheck_script(&arena, &mut gas, true, true)
                     .expect("view-nested CREATE_CONTRACT must typecheck iteratively");
                 std::mem::forget(ts);
                 TYPECHECK_RECURSION_DEPTH
@@ -12563,7 +12658,7 @@ code { DROP ;
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(test_arena(), &mut gas, true, true),
             Err(TcError::DuplicateElements(Type::new_set(Type::Signature)))
         );
     }
@@ -13701,7 +13796,7 @@ code { DROP ;
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true)
+            .typecheck_script(test_arena(), &mut gas, true, true)
             .unwrap();
         assert_eq!(
             typecheck_instruction(
@@ -13862,7 +13957,7 @@ code { DROP ;
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)?;
+            .typecheck_script(test_arena(), &mut Gas::default(), true, true)?;
         Ok(())
     }
 

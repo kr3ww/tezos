@@ -367,7 +367,7 @@ mod tests {
     fn apply_micheline() {
         let code = crate::parser::test_helpers::parse("{ LAMBDA (pair int nat unit) unit { DROP; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)
@@ -403,7 +403,7 @@ mod tests {
     fn apply_micheline_rec() {
         let code = crate::parser::test_helpers::parse("{ LAMBDA_REC (pair int nat unit) unit { DROP 2; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)
@@ -459,7 +459,7 @@ mod tests {
         )
         .unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), crate::test_arena(), &mut stack)

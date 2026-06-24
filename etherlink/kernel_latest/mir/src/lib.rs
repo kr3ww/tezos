@@ -100,7 +100,7 @@
 //! let mut ctx = Ctx::default();
 //! // You can change various things about the context here, see [Ctx]
 //! // documentation.
-//! let contract_typechecked = contract_micheline.split_script().unwrap().typecheck_script(ctx.gas(), true, true).unwrap();
+//! let contract_typechecked = contract_micheline.split_script().unwrap().typecheck_script(&parser.arena, ctx.gas(), true, true).unwrap();
 //! // We construct parameter and storage manually, but you'd probably
 //! // parse or deserialize them from some sort of input/storage, so we use
 //! // parser and decoder respectively.
@@ -194,7 +194,12 @@ mod tests {
     fn interpret_test_expect_success() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Gas::default(), None, &[parse("nat").unwrap()])
+            .typecheck_instruction(
+                crate::test_arena(),
+                &mut Gas::default(),
+                None,
+                &[parse("nat").unwrap()],
+            )
             .unwrap();
         let temp = Arena::new();
         let mut istack = stk![TypedValue::nat(10)];
@@ -211,7 +216,9 @@ mod tests {
         let ast = parse("{ PUSH mutez 100; PUSH mutez 500; ADD }").unwrap();
         let temp = Arena::new();
         let mut ctx = Ctx::default();
-        let ast = ast.typecheck_instruction(ctx.gas(), None, &[]).unwrap();
+        let ast = ast
+            .typecheck_instruction(crate::test_arena(), ctx.gas(), None, &[])
+            .unwrap();
         let mut istack: IStack<'_> = Stack::new();
         assert!(ast.interpret(&mut ctx, &temp, &mut istack).is_ok());
         assert_eq!(istack, stk![TypedValue::Mutez(600)]);
@@ -221,7 +228,12 @@ mod tests {
     fn interpret_test_gas_consumption() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Gas::default(), None, &[parse("nat").unwrap()])
+            .typecheck_instruction(
+                crate::test_arena(),
+                &mut Gas::default(),
+                None,
+                &[parse("nat").unwrap()],
+            )
             .unwrap();
         let temp = Arena::new();
         let mut istack = stk![TypedValue::nat(5)];
@@ -247,7 +259,12 @@ mod tests {
     fn interpret_test_gas_out_of_gas() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Gas::default(), None, &[parse("nat").unwrap()])
+            .typecheck_instruction(
+                crate::test_arena(),
+                &mut Gas::default(),
+                None,
+                &[parse("nat").unwrap()],
+            )
             .unwrap();
         let temp = Arena::new();
         let mut istack = stk![TypedValue::nat(5)];
@@ -284,7 +301,7 @@ mod tests {
         let src = "{ LAMBDA_REC int int { EXEC } ; PUSH int 1 ; EXEC }";
         let ast = parse(src).unwrap();
         let ast = ast
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(crate::test_arena(), &mut Gas::default(), None, &[])
             .unwrap();
         let temp = Arena::new();
         let mut istack: IStack<'_> = Stack::new();
@@ -311,6 +328,7 @@ mod tests {
         let ast = parse(MACRO_IF_SOME_SRC).unwrap();
         let ast = ast
             .typecheck_instruction(
+                crate::test_arena(),
                 &mut Gas::default(),
                 None,
                 &[parse("option nat").unwrap()],
@@ -334,6 +352,7 @@ mod tests {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let mut stack = tc_stk![Type::Nat];
         assert!(typechecker::typecheck_instruction(
+            crate::test_arena(),
             &ast,
             &mut Gas::default(),
             None,
@@ -351,7 +370,12 @@ mod tests {
         let start_milligas = ctx.gas.milligas().unwrap();
         report_gas(&mut ctx, |ctx| {
             assert!(ast
-                .typecheck_instruction(ctx.gas(), None, &[parse("nat").unwrap()])
+                .typecheck_instruction(
+                    crate::test_arena(),
+                    ctx.gas(),
+                    None,
+                    &[parse("nat").unwrap()]
+                )
                 .is_ok());
         });
         assert_eq!(start_milligas - ctx.gas.milligas().unwrap(), 12680);
@@ -362,6 +386,7 @@ mod tests {
         let ast = parse(FIBONACCI_SRC).unwrap();
         assert_eq!(
             ast.typecheck_instruction(
+                crate::test_arena(),
                 &mut Gas::new(1000),
                 None,
                 &[parse("nat").unwrap()]
@@ -376,6 +401,7 @@ mod tests {
         let ast = parse(FIBONACCI_ILLTYPED_SRC).unwrap();
         assert_eq!(
             ast.typecheck_instruction(
+                crate::test_arena(),
                 &mut Gas::default(),
                 None,
                 &[parse("nat").unwrap()]
@@ -434,6 +460,7 @@ mod tests {
             parse(FIBONACCI_MALFORMED_SRC)
                 .unwrap()
                 .typecheck_instruction(
+                    crate::test_arena(),
                     &mut Gas::default(),
                     None,
                     &[parse("nat").unwrap()]
@@ -465,7 +492,7 @@ mod tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(ctx.gas(), true, true)
+            .typecheck_script(crate::test_arena(), ctx.gas(), true, true)
             .unwrap()
             .interpret(
                 ctx,
@@ -507,6 +534,7 @@ mod tests {
         let ast = parse(instr).unwrap();
         let mut input_failing_type_stack = FailingTypeStack::Ok(input_type_stack);
         let ast = typecheck_instruction(
+            crate::test_arena(),
             &ast,
             ctx.gas(),
             None,
@@ -1165,7 +1193,7 @@ mod tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)
+            .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
             .unwrap();
         let expected_addr = "KT1UvfyLytrt71jh63YV4Yex5SmbNXpWHxtg";
         let expected_op = TypedValue::new_operation(
@@ -1385,7 +1413,7 @@ mod multisig_tests {
                 .unwrap()
                 .split_script()
                 .unwrap()
-                .typecheck_script(&mut Gas::default(), true, true)
+                .typecheck_script(crate::test_arena(), &mut Gas::default(), true, true)
                 .unwrap()
                 .interpret(
                     &mut ctx,
@@ -1463,7 +1491,7 @@ mod multisig_tests {
                 .unwrap()
                 .split_script()
                 .unwrap()
-                .typecheck_script(ctx.gas(), true, true)
+                .typecheck_script(crate::test_arena(), ctx.gas(), true, true)
                 .unwrap()
                 .interpret(
                     &mut ctx,
@@ -1524,7 +1552,7 @@ mod multisig_tests {
                 .unwrap()
                 .split_script()
                 .unwrap()
-                .typecheck_script(ctx.gas(), true, true)
+                .typecheck_script(crate::test_arena(), ctx.gas(), true, true)
                 .unwrap()
                 .interpret(
                     &mut ctx,

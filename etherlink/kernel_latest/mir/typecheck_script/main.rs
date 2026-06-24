@@ -23,7 +23,12 @@ fn typecheck_script(file: &str) -> Result<(), String> {
     let allow_lazy_storage_in_storage = true;
     let typecheck_views = true;
     let _: ContractScript<'_> = script
-        .typecheck_script(&mut gas, allow_lazy_storage_in_storage, typecheck_views)
+        .typecheck_script(
+            &parser.arena,
+            &mut gas,
+            allow_lazy_storage_in_storage,
+            typecheck_views,
+        )
         .map_err(|e| format!("{e}"))?;
     Ok(())
 }

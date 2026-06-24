@@ -25,6 +25,7 @@ fn tc_is_resource_exhaustion(e: &TcError) -> bool {
 }
 
 fn check_error_expectation<'a>(
+    arena: &'a typed_arena::Arena<crate::ast::Micheline<'a>>,
     ctx: &mut Ctx<'a>,
     err_exp: ErrorExpectation<'a>,
     err: TestError<'a>,
@@ -51,7 +52,7 @@ fn check_error_expectation<'a>(
             Ok(())
         }
         (Ex::InterpreterError(i_error), Er::InterpreterError(res_i_error))
-            if unify_interpreter_error(ctx, &i_error, &res_i_error) =>
+            if unify_interpreter_error(arena, ctx, &i_error, &res_i_error) =>
         {
             Ok(())
         }
@@ -85,6 +86,7 @@ fn compare_typed_stacks(
 }
 
 fn unify_interpreter_error<'a>(
+    arena: &'a typed_arena::Arena<crate::ast::Micheline<'a>>,
     ctx: &mut Ctx<'a>,
     exp: &InterpreterErrorExpectation<'a>,
     err: &InterpretError,
@@ -95,7 +97,7 @@ fn unify_interpreter_error<'a>(
             // Here we typecheck the untyped value from the expectation using the
             // typed of the failed value we get from the interpreter. The
             // expectation may reference a big_map from the test environment.
-            match typecheck_value(value, ctx, typ, AllowForgedLazyStorageId::Yes) {
+            match typecheck_value(arena, value, ctx, typ, AllowForgedLazyStorageId::Yes) {
                 Ok(exp_typed_val) => {
                     compare_typed_values(exp_typed_val, failed_typed_value.clone())
                 }
@@ -132,6 +134,7 @@ fn unify_interpreter_error<'a>(
 }
 
 pub fn check_expectation<'a>(
+    arena: &'a typed_arena::Arena<crate::ast::Micheline<'a>>,
     ctx: &mut Ctx<'a>,
     expected: TestExpectation<'a>,
     real: Result<(FailingTypeStack, IStack<'a>), TestError<'a>>,
@@ -173,7 +176,7 @@ pub fn check_expectation<'a>(
             Err(UnexpectedSuccess(e, i_stack))
         }
         (ExpectError(err_exp), Err(t_error)) => {
-            check_error_expectation(ctx, err_exp, t_error)
+            check_error_expectation(arena, ctx, err_exp, t_error)
         }
     }
 }
@@ -191,6 +194,7 @@ mod tests {
     fn bare_out_of_gas_still_unifies() {
         let mut ctx = Ctx::default();
         assert!(unify_interpreter_error(
+            crate::test_arena(),
             &mut ctx,
             &OutOfGasExp,
             &InterpretError::OutOfGas,
@@ -207,11 +211,13 @@ mod tests {
     fn cost_overflow_unifies_with_out_of_gas() {
         let mut ctx = Ctx::default();
         assert!(unify_interpreter_error(
+            crate::test_arena(),
             &mut ctx,
             &OutOfGasExp,
             &InterpretError::CostOverflow(CostOverflow),
         ));
         assert!(unify_interpreter_error(
+            crate::test_arena(),
             &mut ctx,
             &OutOfGasExp,
             &InterpretError::CompareError(CompareError::Cost(CostOverflow)),
@@ -225,6 +231,7 @@ mod tests {
     fn incomparable_does_not_unify_with_out_of_gas() {
         let mut ctx = Ctx::default();
         assert!(!unify_interpreter_error(
+            crate::test_arena(),
             &mut ctx,
             &OutOfGasExp,
             &InterpretError::CompareError(CompareError::Incomparable),
@@ -252,6 +259,7 @@ mod tests {
 
         // Positive control: a genuine typecheck OOG matches.
         assert!(check_error_expectation(
+            crate::test_arena(),
             &mut ctx,
             oog(),
             TestError::TypecheckerError(TcError::OutOfGas(crate::gas::OutOfGas)),
@@ -261,6 +269,7 @@ mod tests {
         // Resolved: a cost-overflow (kernel-classified as OutOfGas) is now
         // accepted against the out-of-gas typecheck expectation.
         assert!(check_error_expectation(
+            crate::test_arena(),
             &mut ctx,
             oog(),
             TestError::TypecheckerError(TcError::CostOverflow(CostOverflow)),
@@ -270,6 +279,7 @@ mod tests {
         // Negative control: `Incomparable` is a deterministic type failure
         // (kernel → BadRequest), so it must NOT answer the OOG expectation.
         assert!(check_error_expectation(
+            crate::test_arena(),
             &mut ctx,
             oog(),
             TestError::TypecheckerError(TcError::CompareError(
