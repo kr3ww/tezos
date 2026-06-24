@@ -67,24 +67,38 @@ let post_slot_service =
    until the next head's re-broadcast and attest empty (this is why the KZG node
    also backfills on subscribe).
 
-   STUB (step 9-c deferred): [pkh] is ignored — the node streams its node-global
-   hold, not a per-delegate assignment [S_pkh]. *)
-let monitor_attestable_slots_handler attestable_input attestable_state _pkh ()
-    () =
+   Events are tagged with a [pkh option] (see {!Daemon.emit_attestable_event}):
+   [None] is a node-global verdict (legacy full-subscription mode) streamed to
+   every subscriber; [Some served] is a verdict for the served delegate [served]
+   (step 9-c) and is streamed only when [served] is the requested [pkh]. This
+   filter applies to both the backfill and the live stream. *)
+let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
+    =
+  let serves = function
+    | None -> true
+    | Some served -> Signature.Public_key_hash.equal served pkh
+  in
   let backfill =
     Stdlib.Hashtbl.fold
-      (fun _slot event acc -> event :: acc)
+      (fun (tag, _level, _slot_index) event acc ->
+        if serves tag then event :: acc else acc)
       attestable_state
       []
   in
   let stream, stopper = Lwt_watcher.create_stream attestable_input in
   let pending = ref backfill in
-  let next () =
+  let rec next () =
     match !pending with
     | event :: rest ->
         pending := rest ;
         Lwt.return_some event
-    | [] -> Lwt_stream.get stream
+    | [] -> (
+        let open Lwt_syntax in
+        let* item = Lwt_stream.get stream in
+        match item with
+        | None -> Lwt.return_none
+        | Some (tag, event) ->
+            if serves tag then Lwt.return_some event else next ())
   in
   let shutdown () = Lwt_watcher.shutdown stopper in
   Tezos_rpc.Answer.return_stream {next; shutdown}

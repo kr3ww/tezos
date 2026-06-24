@@ -8,6 +8,10 @@
 module Layer_1 = Octez_crawler.Layer_1
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
+(* A set of (virtual line-topic = physical line at B=1) indices, used to track
+   the committee-driven subscription (step 9-c). *)
+module Topic_set = Set.Make (Compare.Int)
+
 (* Initial delay (seconds) before the first reconnection attempt to the L1
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
@@ -126,30 +130,103 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
 
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
    broadcast an [Attestable_slot] on [attestable_input] (the stream the
-   [monitor/attestable_slots] RPC serves), also logging it for tracing. *)
+   [monitor/attestable_slots] RPC serves), also logging it for tracing.
+
+   Events are tagged with a [pkh option]: [None] is a node-global verdict (the
+   legacy full-subscription mode, streamed to every subscriber), [Some pkh] is a
+   verdict for the served delegate [pkh] (step 9-c, streamed only to that pkh's
+   subscriber — see {!Rpc_server.monitor_attestable_slots_handler}).
+
+   In step-9-c mode the verdict is restricted to each served delegate's assigned
+   lines [T_A] (from [assignment]); a served delegate with no assignment this
+   cycle (not in committee) gets no event. *)
 let emit_attestable_event attestable_input attestable_state store cryptobox
-    (slot_id : Store.slot_id) =
+    ~attesters ~assignment (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
-  let* dimensions = Attestable.attestable_dimensions store cryptobox slot_id in
-  let Types.Attestable_event.{row; col} = dimensions in
-  let event =
-    Types.Attestable_event.Attestable_slot
-      {slot_id = to_services_slot_id slot_id; dimensions}
-  in
-  (* Remember the latest verdict per slot so a freshly-subscribing client (e.g.
-     a one-shot baker bake) is backfilled with it on connect, not just on the
-     next head's re-broadcast (see {!Rpc_server.monitor_attestable_slots_handler}). *)
-  Stdlib.Hashtbl.replace
-    attestable_state
-    (slot_id.published_level, slot_id.slot_index)
-    event ;
-  Lwt_watcher.notify attestable_input event ;
-  let*! () =
+  let services_slot_id = to_services_slot_id slot_id in
+  let emit ~tag (dimensions : Types.Attestable_event.dimension_attestation) =
+    let Types.Attestable_event.{row; col} = dimensions in
+    let event =
+      Types.Attestable_event.Attestable_slot
+        {slot_id = services_slot_id; dimensions}
+    in
+    (* Remember the latest verdict per (tag, slot) so a freshly-subscribing
+       client (e.g. a one-shot baker bake) is backfilled with it on connect, not
+       just on the next head's re-broadcast. *)
+    Stdlib.Hashtbl.replace
+      attestable_state
+      (tag, slot_id.published_level, slot_id.slot_index)
+      event ;
+    Lwt_watcher.notify attestable_input (tag, event) ;
     Event.emit
       Event.attestable_slot
       (slot_id.slot_index, slot_id.published_level, row, col)
   in
-  return_unit
+  match attesters with
+  | [] ->
+      let* dimensions =
+        Attestable.attestable_dimensions store cryptobox slot_id
+      in
+      let*! () = emit ~tag:None dimensions in
+      return_unit
+  | _ :: _ ->
+      List.iter_es
+        (fun pkh ->
+          match
+            List.find_opt
+              (fun (a : L1_tracker.topic_assignment) ->
+                Signature.Public_key_hash.equal a.delegate pkh)
+              assignment
+          with
+          | None | Some {topics = []; _} -> return_unit
+          | Some {topics; _} ->
+              let* dimensions =
+                Attestable.attestable_dimensions_for_topics
+                  store
+                  slot_id
+                  ~topics
+              in
+              let*! () = emit ~tag:(Some pkh) dimensions in
+              return_unit)
+        attesters
+
+(* Join the proof-vectors topic of [slot_index]. In step-9-c mode this is the
+   only topic joined at startup; the line topics are joined dynamically from the
+   committee assignment (see {!set_line_subscription}). *)
+let subscribe_proof_vecs gs_worker ~slot_index =
+  Gossipsub.Worker.(
+    app_input gs_worker (Join Types.Topic.{slot_index; topic_nb = Proof_vecs}))
+
+(* Reconcile the line-topic subscription of [slot_index] to exactly the topic
+   indices in [wanted] (a served delegate's assigned lines, step 9-c): [Join] the
+   indices newly assigned, [Leave] those no longer assigned, diffing against the
+   currently-joined set [current]. Each index covers both its row and its column
+   line topic (square data, symmetric assignment — see
+   [dal-pq-notes/step-9b-line-assignment.md]). Returns the new joined set. *)
+let set_line_subscription gs_worker ~slot_index ~current ~wanted =
+  let line t kind =
+    Types.Topic.{slot_index; topic_nb = Line {kind; index = t}}
+  in
+  let join t =
+    Gossipsub.Worker.(app_input gs_worker (Join (line t Cryptobox.Row))) ;
+    Gossipsub.Worker.(app_input gs_worker (Join (line t Cryptobox.Col)))
+  in
+  let leave t =
+    Gossipsub.Worker.(app_input gs_worker (Leave (line t Cryptobox.Row))) ;
+    Gossipsub.Worker.(app_input gs_worker (Leave (line t Cryptobox.Col)))
+  in
+  Topic_set.iter join (Topic_set.diff wanted current) ;
+  Topic_set.iter leave (Topic_set.diff current wanted) ;
+  wanted
+
+(* The union of the assigned line-topic indices over a [topic_assignment] list
+   (the [Join] target for a node serving several delegates). *)
+let topics_union (assignment : L1_tracker.topic_assignment list) =
+  List.fold_left
+    (fun acc (a : L1_tracker.topic_assignment) ->
+      List.fold_left (fun acc t -> Topic_set.add t acc) acc a.topics)
+    Topic_set.empty
+    assignment
 
 (* Follow the L1 chain. On each new head, inspect the finalized block (head-2)
    for published ZODA slot headers; for each one this node produced locally
@@ -166,6 +243,11 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
+  (* Step-9-c state (only used when [config.attesters] is non-empty): the latest
+     per-served-delegate topic assignment [T_A] and the set of line-topic indices
+     currently joined for slot 0. *)
+  let assignment = ref [] in
+  let subscribed = ref Topic_set.empty in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -175,6 +257,33 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
       let finalized_level = Int32.sub head_level 2l in
       if finalized_level < 1l then return_unit
       else
+        (* Step 9-c: refresh the served delegates' line-topic assignment from L1
+           and reconcile the subscription (Join/Leave) to match it. The
+           assignment is cycle-stable, so this only churns at cycle boundaries.
+           A read failure (e.g. the committee is not available yet at very early
+           levels) keeps the current subscription and is retried next head. *)
+        let*! () =
+          match config.attesters with
+          | [] -> Lwt.return_unit
+          | delegates -> (
+              let*! result =
+                L1_tracker.get_topic_assignment
+                  cctxt
+                  ~level:finalized_level
+                  ~delegates
+              in
+              match result with
+              | Error _ -> Lwt.return_unit
+              | Ok new_assignment ->
+                  assignment := new_assignment ;
+                  subscribed :=
+                    set_line_subscription
+                      gs_worker
+                      ~slot_index:0
+                      ~current:!subscribed
+                      ~wanted:(topics_union new_assignment) ;
+                  Lwt.return_unit)
+        in
         (* A level with no DAL activity has no published-headers bucket, so the
            RPC errors; treat any read failure as "nothing published here". *)
         let*! result =
@@ -270,7 +379,9 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
                attestable_input
                attestable_state
                store
-               cryptobox)
+               cryptobox
+               ~attesters:config.attesters
+               ~assignment:!assignment)
             !recent
         in
         (* Config-driven producer: publish a fresh dummy slot every [frequency]
@@ -437,10 +548,15 @@ let run (config : Configuration.t) =
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points transport_layer
   in
-  (* Subscribe to slot 0's proof-vectors and line topics so this node receives
-     them (step 7c). The fixed slot index is the step-9 debt — see
-     {!subscribe_to_slot}. *)
-  subscribe_to_slot gs_worker cryptobox ~slot_index:0 ;
+  (* Subscribe to slot 0's gossip topics so this node receives them (step 7c).
+     Without served attesters, use the fixed full subscription (proof-vectors +
+     every line topic) — the step-9-c "first-e2e shortcut". With attesters, join
+     only the proof-vectors topic now; the line topics are joined from the
+     committee assignment in {!track_layer1} (step 9-c). The fixed slot index is
+     still a shownet simplification. *)
+  (match config.attesters with
+  | [] -> subscribe_to_slot gs_worker cryptobox ~slot_index:0
+  | _ :: _ -> subscribe_proof_vecs gs_worker ~slot_index:0) ;
   let cache = Slot_cache.create () in
   let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
@@ -468,7 +584,12 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.rpc_server_ready config.rpc_addr in
   let*! () =
-    Event.emit Event.joined_topic "slot 0 (proof-vectors + all line topics)"
+    Event.emit
+      Event.joined_topic
+      (match config.attesters with
+      | [] -> "slot 0 (proof-vectors + all line topics)"
+      | _ :: _ ->
+          "slot 0 (proof-vectors; line topics from the committee assignment)")
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)

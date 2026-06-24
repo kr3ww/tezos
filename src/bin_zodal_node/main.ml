@@ -101,6 +101,31 @@ let expected_pow_arg =
         ~docv:"FLOAT"
         ~doc:"The expected proof-of-work for the peer identity.")
 
+(* A delegate public key hash (base58check) the node serves as a DAL attester. *)
+let public_key_hash_conv =
+  let open Cmdliner in
+  let parse str =
+    match Signature.Public_key_hash.of_b58check_opt str with
+    | Some pkh -> Ok pkh
+    | None ->
+        Error (`Msg "expected a base58check public key hash, e.g. [tz1...]")
+  in
+  Arg.conv (parse, Signature.Public_key_hash.pp)
+
+let attesters_arg =
+  let open Cmdliner in
+  Arg.(
+    value
+    & opt_all public_key_hash_conv []
+    & info
+        ["attester"]
+        ~docv:"PKH"
+        ~doc:
+          "Serve this delegate as a DAL attester (HLP step 9-c): subscribe to \
+           exactly its protocol-assigned line topics and report attestability \
+           restricted to its assigned lines. Repeatable. When omitted, the \
+           node uses the fixed full subscription and a node-global verdict.")
+
 (* Parses the [--publish-slots-regularly] value, [frequency-slot_index-secret_key],
    mirroring the KZG node. The secret key is base58check-encoded, whose alphabet
    excludes ['-'], so splitting on ['-'] is unambiguous. *)
@@ -150,7 +175,7 @@ let publish_slots_regularly_arg =
            is [frequency-slot_index-secret_key].")
 
 let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
-    expected_pow publish_slots_regularly : Configuration.t =
+    expected_pow publish_slots_regularly attesters : Configuration.t =
   let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
   {
     data_dir;
@@ -161,6 +186,7 @@ let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
     peers;
     expected_pow;
     publish_slots_regularly;
+    attesters;
   }
 
 let config_term =
@@ -168,7 +194,7 @@ let config_term =
   Term.(
     const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
     $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg
-    $ publish_slots_regularly_arg)
+    $ publish_slots_regularly_arg $ attesters_arg)
 
 let run_cmd =
   let open Cmdliner in
