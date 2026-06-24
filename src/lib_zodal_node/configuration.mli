@@ -40,6 +40,15 @@ type t = {
           levels, caching the slot so its proof vectors are disseminated when
           the publication is later seen on L1. Mirrors the KZG node's
           [--publish-slots-regularly]. *)
+  attesters : Signature.Public_key_hash.t list;
+      (** The delegates this node serves as a DAL attester (HLP step 9-c). When
+          non-empty, the node fetches each delegate's per-cycle line-topic
+          assignment [T_A] from L1 ([topic_assignment]) and subscribes to {e
+          exactly} the union of their assigned line topics, and its
+          [monitor/attestable_slots] verdict for a delegate is restricted to
+          that delegate's assigned lines. When empty, the node falls back to the
+          fixed full subscription and a node-global verdict (the "first-e2e
+          shortcut" of [dal-pq-notes/attestation-interface.md]). *)
 }
 
 (** [default_data_dir] is the default data directory ([~/.octez-dal-node]). *)

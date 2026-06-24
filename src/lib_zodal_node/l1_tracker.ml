@@ -64,6 +64,62 @@ let get_published_slot_headers (cctxt : Tezos_rpc.Context.generic) ~level =
   let block = Int32.to_string level in
   cctxt#call_service published_slot_headers_service ((), block) None ()
 
+(* The per-cycle ZODA line-topic assignment (step 9-a / HLP step 9-c). Like the
+   header replica above, the node reconstructs the protocol RPC
+   [GET /chains/main/blocks/<block>/context/dal/topic_assignment] rather than
+   linking [proto_alpha]. The query and output mirror the plugin's [Dal]
+   [topic_assignment] (query [{level; delegates}], output [{delegate; topics}]
+   with [topics] a [list uint16]); the protocol's [Raw_level.rpc_arg] and the
+   node's [Tezos_rpc.Arg.int32] agree on the wire (a decimal level). *)
+type topic_assignment = {
+  delegate : Signature.Public_key_hash.t;
+  topics : int list;
+}
+
+let topic_assignment_encoding =
+  let open Data_encoding in
+  conv
+    (fun {delegate; topics} -> (delegate, topics))
+    (fun (delegate, topics) -> {delegate; topics})
+    (obj2
+       (req "delegate" Signature.Public_key_hash.encoding)
+       (req "topics" (list uint16)))
+
+type topic_assignment_query = {
+  level : int32 option;
+  delegates : Signature.Public_key_hash.t list;
+}
+
+let topic_assignment_query =
+  let open Tezos_rpc.Query in
+  query (fun level delegates -> {level; delegates})
+  |+ opt_field "level" Tezos_rpc.Arg.int32 (fun q -> q.level)
+  |+ multi_field "delegates" Signature.Public_key_hash.rpc_arg (fun q ->
+         q.delegates)
+  |> seal
+
+let topic_assignment_service =
+  Tezos_rpc.Service.get_service
+    ~description:"ZODA per-cycle line-topic assignment for the given delegates."
+    ~query:topic_assignment_query
+    ~output:(Data_encoding.list topic_assignment_encoding)
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "context" / "dal" / "topic_assignment")
+
+(** [get_topic_assignment cctxt ~level ~delegates] returns the per-cycle
+    line-topic assignment [T_A] of each delegate in [delegates] (all delegates
+    if empty), read from the context of the block at [level]. Each delegate's
+    [topics] are the virtual line-topic indices it holds for that level's cycle
+    (HLP step 9-c). *)
+let get_topic_assignment (cctxt : Tezos_rpc.Context.generic) ~level ~delegates =
+  let block = Int32.to_string level in
+  cctxt#call_service
+    topic_assignment_service
+    ((), block)
+    {level = None; delegates}
+    ()
+
 (* The full publication bundle [{commitment; col_root; proof_digest}] is carried
    by the [dal_publish_commitment] manager operation and is {b not} kept in
    durable storage — the header (and the [published_slot_headers] RPC above)

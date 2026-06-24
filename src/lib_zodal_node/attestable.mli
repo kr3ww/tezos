@@ -31,3 +31,19 @@ val attestable_dimensions :
   Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
   tzresult
   Lwt.t
+
+(** [attestable_dimensions_for_topics store slot_id ~topics] is what the node can
+    vouch for on [slot_id] {e restricted to} the assigned line-topic indices
+    [topics] (a delegate's [T_A], HLP step 9-c): [row] iff the store holds a
+    [Line] of kind [Row] at every [index] in [topics], [col] likewise for [Col]
+    (so the topic index is read as the line index — exact at the [B = 1]
+    default, see [dal-pq-notes/step-9b-line-assignment.md]). Same step-8 presence
+    stub as {!attestable_dimensions}. With [topics = []] both dimensions are
+    vacuously cleared, so callers handle the "no assignment" case separately. *)
+val attestable_dimensions_for_topics :
+  Store.t ->
+  Store.slot_id ->
+  topics:int list ->
+  Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
+  tzresult
+  Lwt.t
