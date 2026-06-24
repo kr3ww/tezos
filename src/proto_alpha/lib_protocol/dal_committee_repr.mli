@@ -25,6 +25,20 @@ val assign_topics :
   (Signature.Public_key_hash.t * int64) list ->
   (Signature.Public_key_hash.t * int list) list
 
+(** [topics_count ~number_of_topics ~k ~total_stake_weight stake_weight] is the
+    number of topic indices assigned to a delegate of the given [stake_weight]:
+    [min (number_of_topics, ceil (k * stake_weight * number_of_topics /
+    total_stake_weight))]. It is [>= 1] whenever [stake_weight > 0] and [0] for
+    null stake. *)
+val topics_count :
+  number_of_topics:int -> k:int -> total_stake_weight:int64 -> int64 -> int
+
+(** [topics_of_delegate ~number_of_topics ~count pkh] returns the [count] topic
+    indices in [\[0, number_of_topics)] with the smallest [blake2b (pkh ‖ index)],
+    in increasing order (the per-cycle assignment of step 9-a). *)
+val topics_of_delegate :
+  number_of_topics:int -> count:int -> Signature.Public_key_hash.t -> int list
+
 (** [topic_permutation commitment ~number_of_topics] is the per-slot permutation
     [pi] of the topic-index space, as a function [topic index -> topic index]
     ([pi] ranks indices by [blake2b (commitment ‖ index)]). A bijection on

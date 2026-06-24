@@ -202,13 +202,19 @@ let extract_attested_pairs ~attestation_lags ~number_of_slots ~number_of_lags
   in
   let attestation_lags_array = Array.of_list attestation_lags in
   List.filter_map
-    (fun Dal.Attestations.{lag_index; slot_indices} ->
+    (fun Dal.Attestations.{lag_index; row_slot_indices; col_slot_indices} ->
       match attestation_lags_array.(lag_index) with
       | attestation_lag ->
           let published_level =
             Int32.(sub attested_level (of_int attestation_lag))
           in
-          let slots = SlotSet.of_list slot_indices in
+          (* For deduplication, a slot counts as already attested if it was
+             attested in *either* dimension (the union). *)
+          let slots =
+            SlotSet.union
+              (SlotSet.of_list row_slot_indices)
+              (SlotSet.of_list col_slot_indices)
+          in
           if SlotSet.is_empty slots then None else Some (published_level, slots)
       | exception Invalid_argument _ -> None)
     decoded

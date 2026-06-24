@@ -235,6 +235,15 @@ module Dal : sig
     ?delegates:Signature.public_key_hash list ->
     unit ->
     Plugin.RPC.Dal.S.shards_output tzresult Lwt.t
+
+  (** The ZODA per-cycle topic assignment: each delegate's assigned line-topic
+      indices (see {!Plugin.RPC.Dal.dal_topic_assignment}). *)
+  val topic_assignment :
+    t ->
+    ?level:Raw_level.t ->
+    ?delegates:Signature.public_key_hash list ->
+    unit ->
+    Plugin.RPC.Dal.S.topic_assignment list tzresult Lwt.t
 end
 
 module Contract : sig

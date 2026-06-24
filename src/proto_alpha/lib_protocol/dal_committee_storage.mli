@@ -30,3 +30,14 @@ val line_assignment :
   level:Level_repr.t ->
   slot_index:int ->
   (Raw_context.t * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
+
+(** [delegate_to_line_count ctxt ~level] maps each delegate of the cycle of
+    [level] to the number of lines it is assigned {e per dimension}
+    ([topics_count * lines_per_topic]). By the symmetric committee assignment
+    this count is the same for the row and the column dimensions; it is the
+    per-delegate weight used by the per-dimension attestation accountability
+    (HLP step 10). Delegates with no assigned line are omitted. *)
+val delegate_to_line_count :
+  Raw_context.t ->
+  level:Level_repr.t ->
+  (Raw_context.t * int Implicit_account_repr.Map.t) tzresult Lwt.t

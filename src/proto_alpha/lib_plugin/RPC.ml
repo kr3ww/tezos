@@ -3733,24 +3733,38 @@ module Dal = struct
         let*? result =
           List.fold_left_e
             (fun acc
-                 (Dal.Attestations.{lag_index; slot_indices} :
+                 (Dal.Attestations.
+                    {lag_index; row_slot_indices; col_slot_indices} :
                    Dal.Attestations.unfolded_lag_attestation)
                ->
-              List.fold_left_e
-                (fun acc slot ->
-                  let open Result_syntax in
-                  let* slot_index =
-                    Dal.Slot_index.of_int ~number_of_slots slot
-                  in
-                  return
-                    (Dal.Attestations.commit
-                       acc
-                       ~number_of_slots
-                       ~number_of_lags
-                       ~lag_index
-                       slot_index))
+              let open Result_syntax in
+              let commit_dimension acc ~dimension slots =
+                List.fold_left_e
+                  (fun acc slot ->
+                    let* slot_index =
+                      Dal.Slot_index.of_int ~number_of_slots slot
+                    in
+                    return
+                      (Dal.Attestations.commit
+                         acc
+                         ~number_of_slots
+                         ~number_of_lags
+                         ~lag_index
+                         ~dimension
+                         slot_index))
+                  acc
+                  slots
+              in
+              let* acc =
+                commit_dimension
+                  acc
+                  ~dimension:Dal.Attestations.Row
+                  row_slot_indices
+              in
+              commit_dimension
                 acc
-                slot_indices)
+                ~dimension:Dal.Attestations.Col
+                col_slot_indices)
             Dal.Attestations.empty
             attestations
         in

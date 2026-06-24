@@ -871,6 +871,8 @@ module Constants : sig
       attestation_lag : int;
       attestation_lags : int list;
       attestation_threshold : int;
+      attestation_threshold_rows : int;
+      attestation_threshold_cols : int;
       cryptobox_parameters : Dal.parameters;
       minimal_participation_ratio : Q.t;
       rewards_ratio : Q.t;
@@ -3013,11 +3015,26 @@ module Dal : sig
   module Attestations : sig
     type t = private Bitset.t
 
-    type attestation_status = {
-      total_shards : int;
-      attested_shards : int;
+    (** See {!Dal_attestations_repr.dimension}. *)
+    type dimension = Row | Col
+
+    val dimension_encoding : dimension Data_encoding.t
+
+    (** See {!Dal_attestations_repr.Accountability.dimension_status}. *)
+    type dimension_status = {
       attesters : Implicit_account_repr.Set.t;
+      attested : int;
+    }
+
+    (** See {!Dal_attestations_repr.Accountability.attestation_status}. *)
+    type attestation_status = {
+      rows : dimension_status;
+      cols : dimension_status;
+      number_of_topics : int;
       is_proto_attested : bool;
+      attesters : Implicit_account_repr.Set.t;
+      attested_shards : int;
+      total_shards : int;
     }
 
     val encoding : t Data_encoding.t
@@ -3035,6 +3052,7 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      dimension:dimension ->
       Slot_index.t ->
       t
 
@@ -3043,10 +3061,15 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      dimension:dimension ->
       Slot_index.t ->
       bool
 
-    type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+    type unfolded_lag_attestation = {
+      lag_index : int;
+      row_slot_indices : int list;
+      col_slot_indices : int list;
+    }
 
     val unfolded_lag_attestation_encoding :
       unfolded_lag_attestation Data_encoding.t
@@ -3109,6 +3132,14 @@ module Dal : sig
     module Internal_for_tests : sig
       (** See {!Dal_attestations_repr.Internal_for_tests.of_z}. *)
       val of_z : Z.t -> t tzresult
+
+      (** See {!Dal_attestations_repr.Internal_for_tests.make_attestation_status}. *)
+      val make_attestation_status :
+        is_proto_attested:bool ->
+        attested_shards:int ->
+        total_shards:int ->
+        attesters:Implicit_account_repr.Set.t ->
+        attestation_status
     end
   end
 
@@ -3393,6 +3424,11 @@ module Dal : sig
       level:Level.t ->
       slot_index:int ->
       (context * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
+
+    val delegate_to_line_count :
+      context ->
+      level:Level.t ->
+      (context * int Implicit_account_repr.Map.t) tzresult Lwt.t
   end
 end
 

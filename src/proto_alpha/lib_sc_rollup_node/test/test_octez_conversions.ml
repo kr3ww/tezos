@@ -239,8 +239,11 @@ let gen_slot_header_with_status =
         (total_shards, Protocol.Implicit_account_repr.Set.singleton attester)
       else (0, Protocol.Implicit_account_repr.Set.empty)
     in
-    Dal.Attestations.
-      {total_shards; attested_shards; is_proto_attested = status; attesters}
+    Dal.Attestations.Internal_for_tests.make_attestation_status
+      ~total_shards
+      ~attested_shards
+      ~is_proto_attested:status
+      ~attesters
   in
   let* publisher = gen_pkh in
   let+ header = gen_slot_header in

@@ -62,6 +62,13 @@ type dal = {
   attestation_lag : int;
   attestation_lags : int list;
   attestation_threshold : int;
+  attestation_threshold_rows : int;
+      (* T_row: the per-dimension availability threshold (percentage) for the
+         row dimension of the ZODA square (design §3). A slot is available IFF
+         the attested row coverage is >= [attestation_threshold_rows]% AND the
+         attested column coverage is >= [attestation_threshold_cols]% — the two
+         dimensions are accounted independently and combined with an AND. *)
+  attestation_threshold_cols : int; (* T_col: as above, column dimension. *)
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;
   rewards_ratio : Q.t;
@@ -100,6 +107,8 @@ let dal_encoding =
            attestation_lag;
            attestation_lags;
            attestation_threshold;
+           attestation_threshold_rows;
+           attestation_threshold_cols;
            cryptobox_parameters;
            minimal_participation_ratio;
            rewards_ratio;
@@ -116,7 +125,11 @@ let dal_encoding =
           minimal_participation_ratio,
           rewards_ratio,
           traps_fraction ),
-        ((lines_per_topic, dal_topic_coverage), cryptobox_parameters) ))
+        ( ( lines_per_topic,
+            dal_topic_coverage,
+            attestation_threshold_rows,
+            attestation_threshold_cols ),
+          cryptobox_parameters ) ))
     (fun ( ( feature_enable,
              incentives_enable,
              dynamic_lag_enable,
@@ -127,7 +140,11 @@ let dal_encoding =
              minimal_participation_ratio,
              rewards_ratio,
              traps_fraction ),
-           ((lines_per_topic, dal_topic_coverage), cryptobox_parameters) )
+           ( ( lines_per_topic,
+               dal_topic_coverage,
+               attestation_threshold_rows,
+               attestation_threshold_cols ),
+             cryptobox_parameters ) )
        ->
       {
         feature_enable;
@@ -139,6 +156,8 @@ let dal_encoding =
         attestation_lag;
         attestation_lags;
         attestation_threshold;
+        attestation_threshold_rows;
+        attestation_threshold_cols;
         cryptobox_parameters;
         minimal_participation_ratio;
         rewards_ratio;
@@ -159,7 +178,11 @@ let dal_encoding =
           (req "rewards_ratio" rewards_ratio_encoding)
           (req "traps_fraction" traps_fraction_encoding))
        (merge_objs
-          (obj2 (req "lines_per_topic" uint16) (req "dal_topic_coverage" uint8))
+          (obj4
+             (req "lines_per_topic" uint16)
+             (req "dal_topic_coverage" uint8)
+             (req "attestation_threshold_rows" uint8)
+             (req "attestation_threshold_cols" uint8))
           Dal.parameters_encoding))
 
 let past_dal_parameters_encoding =
