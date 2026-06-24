@@ -15,7 +15,6 @@
   octez-libs.tezos-p2p-services
   octez-libs.base.p2p-identity-file
   tezos-zodal-node-services
-  tezos-dal-node-services
   tezos-zodal-node-lib.gossipsub
   octez-crawler
   octez-libs.rpc-http

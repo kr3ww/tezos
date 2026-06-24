@@ -35,3 +35,42 @@ let monitor_attestable_slots :
     Tezos_rpc.Path.(
       open_root / "profiles" /: Signature.Public_key_hash.rpc_arg / "monitor"
       / "attestable_slots")
+
+(** Baker-bootstrap RPCs (HLP step 10, Track C). These mirror the KZG node's
+    [health]/[get_profiles]/[patch_profiles] (same paths and wire shapes, see
+    [src/lib_dal_node_services/services.ml]) so the alpha baker bootstraps
+    against the ZODA node without the ZODA stack depending on the KZG services
+    library. The ZODA node serves them trivially until step 9-c. *)
+
+let health :
+    ([`GET], unit, unit, unit, unit, Types.Health.t) Tezos_rpc.Service.service =
+  Tezos_rpc.Service.get_service
+    ~description:"Report the health of the ZODA DAL node."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Types.Health.encoding
+    Tezos_rpc.Path.(open_root / "health")
+
+let get_profiles :
+    ([`GET], unit, unit, unit, unit, Types.profile) Tezos_rpc.Service.service =
+  Tezos_rpc.Service.get_service
+    ~description:"Return the profile tracked by the ZODA DAL node."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Types.profile_encoding
+    Tezos_rpc.Path.(open_root / "profiles")
+
+let patch_profiles :
+    ( [`PATCH],
+      unit,
+      unit,
+      unit,
+      Controller_profiles.t,
+      unit )
+    Tezos_rpc.Service.service =
+  Tezos_rpc.Service.patch_service
+    ~description:
+      "Register profiles with the ZODA DAL node. Ignored until step 9-c (the \
+       node serves attestability node-globally)."
+    ~query:Tezos_rpc.Query.empty
+    ~input:Controller_profiles.encoding
+    ~output:Data_encoding.unit
+    Tezos_rpc.Path.(open_root / "profiles")

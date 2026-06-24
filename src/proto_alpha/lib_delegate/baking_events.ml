@@ -73,8 +73,8 @@ module Commands = struct
          node is configured correctly."
       ~pp1:Uri.pp
       ("endpoint", Tezos_rpc.Encoding.uri_encoding)
-      ~pp2:Tezos_dal_node_services.Types.Health.pp
-      ("health", Tezos_dal_node_services.Types.Health.encoding)
+      ~pp2:Tezos_zodal_node_services.Types.Health.pp
+      ("health", Tezos_zodal_node_services.Types.Health.encoding)
 
   let unreachable_dal_node =
     declare_1

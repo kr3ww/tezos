@@ -537,7 +537,7 @@ let monitor_attestable_slots (dal_node_rpc_ctxt : Tezos_rpc.Context.generic)
 let get_dal_profiles dal_node_rpc_ctxt =
   warn_on_stalling_rpc ~rpc_name:"get_dal_profiles"
   @@ Tezos_rpc.Context.make_call
-       Tezos_dal_node_services.Services.get_profiles
+       Tezos_zodal_node_services.Services.get_profiles
        dal_node_rpc_ctxt
        ()
        ()
@@ -547,7 +547,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
   warn_on_stalling_rpc ~rpc_name:"register_dal_profiles"
   @@
   let profiles =
-    Tezos_dal_node_services.Controller_profiles.make
+    Tezos_zodal_node_services.Controller_profiles.make
       ~attesters:
         (List.map
            (fun pkh ->
@@ -558,7 +558,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
       ()
   in
   Tezos_rpc.Context.make_call
-    Tezos_dal_node_services.Services.patch_profiles
+    Tezos_zodal_node_services.Services.patch_profiles
     dal_node_rpc_ctxt
     ()
     ()
@@ -567,7 +567,7 @@ let register_dal_profiles dal_node_rpc_ctxt delegates =
 let get_dal_health dal_node_rpc_ctxt =
   warn_on_stalling_rpc ~rpc_name:"get_dal_health"
   @@ Tezos_rpc.Context.make_call
-       Tezos_dal_node_services.Services.health
+       Tezos_zodal_node_services.Services.health
        dal_node_rpc_ctxt
        ()
        ()

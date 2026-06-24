@@ -118,31 +118,25 @@ let directory ~parameters ~attestable_input ~attestable_state cache =
             return bundle)
   in
   (* Baker-bootstrap RPCs (HLP step 10, Track C). The unforked octez-baker drives
-     the DAL node through [Tezos_dal_node_services] for health and attester-profile
-     registration before subscribing to [monitor_attestable_slots]. The ZODA node
-     serves attestability node-globally (the [pkh] is ignored, step 9-c deferred),
-     so these are trivial: report healthy, advertise no committed profile, and
-     accept (ignore) profile registration. *)
+     the DAL node through these services for health and attester-profile
+     registration before subscribing to [monitor_attestable_slots]. They are part
+     of the ZODA node's own [Tezos_zodal_node_services] contract (shared with the
+     alpha baker). The ZODA node serves attestability node-globally (the [pkh] is
+     ignored, step 9-c deferred), so these are trivial: report healthy, advertise
+     no committed profile, and accept (ignore) profile registration. *)
   let dir =
-    Tezos_rpc.Directory.register0
-      dir
-      Tezos_dal_node_services.Services.health
-      (fun () () ->
-        Lwt.return_ok
-          Tezos_dal_node_services.Types.Health.{status = Up; checks = []})
+    Tezos_rpc.Directory.register0 dir Services.health (fun () () ->
+        Lwt.return_ok Types.Health.{status = Up; checks = []})
+  in
+  let dir =
+    Tezos_rpc.Directory.register0 dir Services.get_profiles (fun () () ->
+        Lwt.return_ok Types.Bootstrap)
   in
   let dir =
     Tezos_rpc.Directory.register0
       dir
-      Tezos_dal_node_services.Services.get_profiles
-      (fun () () -> Lwt.return_ok Tezos_dal_node_services.Types.Bootstrap)
-  in
-  let dir =
-    Tezos_rpc.Directory.register0
-      dir
-      Tezos_dal_node_services.Services.patch_profiles
-      (fun () (_profiles : Tezos_dal_node_services.Controller_profiles.t) ->
-        Lwt.return_ok ())
+      Services.patch_profiles
+      (fun () (_profiles : Controller_profiles.t) -> Lwt.return_ok ())
   in
   Tezos_rpc.Directory.gen_register1
     dir
