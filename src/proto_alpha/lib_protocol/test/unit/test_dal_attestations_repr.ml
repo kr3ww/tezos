@@ -726,6 +726,144 @@ let test_distinct_coverage () =
   in
   assert_equal_int ~loc:__LOC__ "no attester covers 0" 0 (covered [])
 
+(** [pack_history]/[unpack_history] roundtrip: the doubled accountability storage
+    compression (attester sets <-> per-dimension bitsets indexed by
+    stake-distribution position, with the distinct covered-topic count recomputed
+    on unpack). Builds a history with row != col attester sets over two published
+    levels and asserts [unpack_history (pack_history h) = h]. *)
+let test_pack_unpack_roundtrip () =
+  let open Lwt_result_wrap_syntax in
+  let module A = D.Accountability in
+  let number_of_topics = 16 in
+  let threshold_rows = 50 and threshold_cols = 50 in
+  let d0 = pkh 10 and d1 = pkh 11 and d2 = pkh 12 in
+  let pub1 = Raw_level_repr.of_int32_exn 100l in
+  let pub2 = Raw_level_repr.of_int32_exn 101l in
+  let com1 = Raw_level_repr.of_int32_exn 110l in
+  let com2 = Raw_level_repr.of_int32_exn 111l in
+  let committee_level_map =
+    Raw_level_repr.Map.empty
+    |> Raw_level_repr.Map.add pub1 com1
+    |> Raw_level_repr.Map.add pub2 com2
+  in
+  let ordered = [d0; d1; d2] in
+  let ordered_delegates_for_level ~committee_level =
+    if
+      Raw_level_repr.equal committee_level com1
+      || Raw_level_repr.equal committee_level com2
+    then Some ordered
+    else None
+  in
+  let topics_map l =
+    List.fold_left
+      (fun acc (d, t) -> Implicit_account_repr.Map.add d t acc)
+      Implicit_account_repr.Map.empty
+      l
+  in
+  let dt1 = topics_map [(d0, [0; 1; 2; 3]); (d1, [2; 3; 4; 5]); (d2, [6; 7])] in
+  let dt2 = topics_map [(d0, [0; 1]); (d1, [8; 9; 10]); (d2, [10; 11; 12])] in
+  let delegate_to_topics =
+    Raw_level_repr.Map.empty
+    |> Raw_level_repr.Map.add com1 dt1
+    |> Raw_level_repr.Map.add com2 dt2
+  in
+  (* Build a status whose [attested] is the distinct covered count, so the
+     recompute on unpack reproduces it exactly. *)
+  let mk dt ~row_attesters ~col_attesters =
+    let rs = Implicit_account_repr.Set.of_list row_attesters in
+    let cs = Implicit_account_repr.Set.of_list col_attesters in
+    A.mk_status
+      ~threshold_rows
+      ~threshold_cols
+      ~number_of_topics
+      ~rows:
+        {
+          A.attesters = rs;
+          attested = A.covered_count ~delegate_to_topics:dt ~attesters:rs;
+        }
+      ~cols:
+        {
+          A.attesters = cs;
+          attested = A.covered_count ~delegate_to_topics:dt ~attesters:cs;
+        }
+  in
+  let lvl1 =
+    Dal_slot_index_repr.Map.empty
+    |> Dal_slot_index_repr.Map.add
+         (slot_index_of_int 0)
+         (mk dt1 ~row_attesters:[d0; d1] ~col_attesters:[d2])
+    |> Dal_slot_index_repr.Map.add
+         (slot_index_of_int 3)
+         (mk dt1 ~row_attesters:[d0] ~col_attesters:[d0; d1; d2])
+  in
+  let lvl2 =
+    Dal_slot_index_repr.Map.empty
+    |> Dal_slot_index_repr.Map.add
+         (slot_index_of_int 1)
+         (mk dt2 ~row_attesters:[d1] ~col_attesters:[])
+  in
+  let history =
+    Raw_level_repr.Map.empty
+    |> Raw_level_repr.Map.add pub1 lvl1
+    |> Raw_level_repr.Map.add pub2 lvl2
+  in
+  let packed =
+    A.pack_history ~ordered_delegates_for_level ~committee_level_map history
+  in
+  let unpacked =
+    A.unpack_history
+      ~delegate_to_topics
+      ~ordered_delegates_for_level
+      ~threshold_rows
+      ~threshold_cols
+      ~number_of_topics
+      ~committee_level_map
+      packed
+  in
+  let ds_eq (x : A.dimension_status) (y : A.dimension_status) =
+    Implicit_account_repr.Set.equal x.attesters y.attesters
+    && Int.equal x.attested y.attested
+  in
+  let status_eq (a : A.attestation_status) (b : A.attestation_status) =
+    ds_eq a.rows b.rows && ds_eq a.cols b.cols
+    && Int.equal a.number_of_topics b.number_of_topics
+    && Bool.equal a.is_proto_attested b.is_proto_attested
+    && Implicit_account_repr.Set.equal a.attesters b.attesters
+    && Int.equal a.attested_shards b.attested_shards
+    && Int.equal a.total_shards b.total_shards
+  in
+  let* () =
+    assert_equal_int
+      ~loc:__LOC__
+      "same number of published levels"
+      (Raw_level_repr.Map.cardinal history)
+      (Raw_level_repr.Map.cardinal unpacked)
+  in
+  List.iter_es
+    (fun (pub_level, slot_map) ->
+      match Raw_level_repr.Map.find pub_level unpacked with
+      | None -> Alcotest.failf "missing published level in unpacked history"
+      | Some uslots ->
+          let* () =
+            assert_equal_int
+              ~loc:__LOC__
+              "same number of slots at level"
+              (Dal_slot_index_repr.Map.cardinal slot_map)
+              (Dal_slot_index_repr.Map.cardinal uslots)
+          in
+          List.iter_es
+            (fun (slot_idx, status) ->
+              match Dal_slot_index_repr.Map.find slot_idx uslots with
+              | None -> Alcotest.failf "missing slot in unpacked history"
+              | Some ustatus ->
+                  assert_equal_bool
+                    ~loc:__LOC__
+                    "attestation_status roundtrips through pack/unpack"
+                    true
+                    (status_eq status ustatus))
+            (Dal_slot_index_repr.Map.bindings slot_map))
+    (Raw_level_repr.Map.bindings history)
+
 (** The slot-availability bitset is decoded with its own 1-bit-per-slot decode:
     committed slots are returned verbatim per lag. The same bit pattern decoded
     with the 2-bit attestation decode would map to different slot indices, so the
@@ -776,6 +914,10 @@ let tests =
       "distinct topic coverage (union)"
       `Quick
       test_distinct_coverage;
+    Tztest.tztest
+      "pack/unpack history roundtrip"
+      `Quick
+      test_pack_unpack_roundtrip;
   ]
 
 let () =
