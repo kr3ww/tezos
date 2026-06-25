@@ -28,10 +28,16 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
     [message] is omitted on the identifier-only call (an IHave, or the
     re-evaluation of a previously-[`Unknown] message): once the bundle is known
     and the identifier matches it, the message is admitted as [`Valid] so its
-    payload is then crypto-checked when gossipsub processes the full message. *)
+    payload is then crypto-checked when gossipsub processes the full message.
+
+    [gc_floor] is the level below which publication bundles have been
+    garbage-collected: a message for a publication below it yields [`Outdated]
+    (no bundle will ever be available again, so drop it) rather than [`Unknown]
+    (kept for retry). *)
 val validate :
   Cryptobox.t ->
   Published_commitments.t ->
+  int32 ref ->
   ?message:Types.Message.t ->
   message_id:Types.Message_id.t ->
   unit ->
