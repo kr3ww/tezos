@@ -255,17 +255,19 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
               with
               | None | Some {topics = []; _} ->
                   (* The served delegate is not in this slot's committee (no
-                     assigned topics). The attestation interface defines a
-                     [No_assignment {committee_level}] event for this case
-                     ([dal-pq-notes/attestation-interface.md]), but emitting it is
-                     {b deferred past step 10}: the step-10 happy-path baker
-                     attests only slots the node positively vouches for, so the
-                     absence of an [Attestable_slot] is already "do not attest".
-                     Wiring a clean per-(pkh, committee-level) emission — live
-                     stream {e and} backfill, deduplicated across heads — is left
-                     to the trap/denunciation work (steps 11–12), which is the
-                     first consumer that must tell "not in committee" apart from
-                     "in committee, lines pending". *)
+                     assigned topics), so the node stays silent. That is correct
+                     for the step-10 happy path — the baker attests only slots it
+                     is positively vouched for, so the absence of an
+                     [Attestable_slot] already means "do not attest".
+
+                     TODO: HLP steps 11-12 (traps/denunciation)
+                     Emit the [No_assignment {committee_level}] event the
+                     attestation interface defines for this case
+                     (dal-pq-notes/attestation-interface.md). It needs a clean
+                     per-(pkh, committee-level) emission — live stream {e and}
+                     backfill, deduplicated across heads. The trap/denunciation
+                     work is its first real consumer: it must tell "not in
+                     committee" apart from "in committee, lines pending". *)
                   return_unit
               | Some {topics; _} ->
                   (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
