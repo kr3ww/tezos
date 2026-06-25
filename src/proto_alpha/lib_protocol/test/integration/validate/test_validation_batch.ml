@@ -548,19 +548,13 @@ let () =
     in
     batch_reveal_transaction infos
   in
-  (* TODO-ZODA: reenable later. The ZODA DAL publish cutover changed the
-     semantics of [Dal_publish_commitment], so batches mixing it with other
-     manager operations no longer validate as these tests expect. Disable the
-     [Dal_publish_commitment] combinations in the CI until the batch helpers
-     are updated for ZODA. (This is proto_alpha only.) *)
-  let ci_disabled_kinds = [K_Dal_publish_commitment] in
   List.iter
     (fun (name, f, subjects, info_builder) ->
-      make_test ~ci_disabled_kinds name f subjects info_builder)
+      make_test name f subjects info_builder)
     [("batch two reveals", batch_two_reveals, revealed, mk_default)] ;
   List.iter
     (fun (name, f, subjects, info_builder) ->
-      make_test_batched ~ci_disabled_kinds name f subjects info_builder)
+      make_test_batched name f subjects info_builder)
     [
       ("reveal in the middle", batch_in_the_middle, revealed, mk_default);
       ("batch two sources", batch_two_sources, revealed, mk_default);
