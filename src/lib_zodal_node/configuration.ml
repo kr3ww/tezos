@@ -20,7 +20,7 @@ type t = {
   peers : string list;
   expected_pow : float;
   publish_slots_regularly : publish_slots_regularly option;
-  attesters : Signature.Public_key_hash.t list;
+  profile : Controller_profiles.t;
 }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-dal-node"
@@ -38,8 +38,11 @@ let default =
     peers = [];
     expected_pow = 0.;
     publish_slots_regularly = None;
-    attesters = [];
+    profile = Controller_profiles.empty;
   }
+
+let profile_of_lists ~attesters ~operators ~observers =
+  Controller_profiles.make ~attesters ~operators ~observers ()
 
 let publish_slots_regularly_encoding =
   let open Data_encoding in
@@ -65,7 +68,7 @@ let encoding =
            peers;
            expected_pow;
            publish_slots_regularly;
-           attesters;
+           profile;
          }
        ->
       ( data_dir,
@@ -76,7 +79,7 @@ let encoding =
         peers,
         expected_pow,
         publish_slots_regularly,
-        attesters ))
+        profile ))
     (fun ( data_dir,
            rpc_addr,
            endpoint,
@@ -85,7 +88,7 @@ let encoding =
            peers,
            expected_pow,
            publish_slots_regularly,
-           attesters )
+           profile )
        ->
       {
         data_dir;
@@ -96,7 +99,7 @@ let encoding =
         peers;
         expected_pow;
         publish_slots_regularly;
-        attesters;
+        profile;
       })
     (obj9
        (req "data_dir" string)
@@ -107,10 +110,7 @@ let encoding =
        (dft "peers" (list string) default.peers)
        (dft "expected_pow" float default.expected_pow)
        (opt "publish_slots_regularly" publish_slots_regularly_encoding)
-       (dft
-          "attesters"
-          (list Signature.Public_key_hash.encoding)
-          default.attesters))
+       (dft "profile" Controller_profiles.encoding default.profile))
 
 let config_file ~data_dir = Filename.concat data_dir "config.json"
 

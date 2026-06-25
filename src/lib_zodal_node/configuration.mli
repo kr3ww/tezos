@@ -40,15 +40,23 @@ type t = {
           levels, caching the slot so its proof vectors are disseminated when
           the publication is later seen on L1. Mirrors the KZG node's
           [--publish-slots-regularly]. *)
-  attesters : Signature.Public_key_hash.t list;
-      (** The delegates this node serves as a DAL attester (HLP step 9-c). When
-          non-empty, the node fetches each delegate's per-cycle line-topic
-          assignment [T_A] from L1 ([topic_assignment]) and subscribes to {e
-          exactly} the union of their assigned line topics, and its
-          [monitor/attestable_slots] verdict for a delegate is restricted to
-          that delegate's assigned lines. When empty, the node falls back to the
-          fixed full subscription and a node-global verdict (the "first-e2e
-          shortcut" of [dal-pq-notes/attestation-interface.md]). *)
+  profile : Controller_profiles.t;
+      (** The node's KZG-style profile (operators/observers/attesters), selected
+          at startup. It drives the gossip subscription and the
+          [monitor/attestable_slots] verdict:
+
+          - an [operator]/[observer] of slot index [s] subscribes to {e all} line
+            topics (and the proof-vectors topic) of slot [s] — the whole square,
+            one slot index ([dal-pq-notes/new-dal-parameters.md] §3);
+          - an [attester] for delegate [pkh] subscribes to {e exactly} that
+            delegate's per-cycle line-topic assignment [T_A] (fetched from L1's
+            [topic_assignment]) across {e all} slots, and its verdict for [pkh]
+            is restricted to those lines (HLP step 9-c);
+          - the empty profile is a bootstrap node: it joins no data topics and
+            only relays for peer discovery.
+
+          Verdicts are emitted only for the profile's attesters; operator,
+          observer and bootstrap nodes emit none. *)
 }
 
 (** [default_data_dir] is the default data directory ([~/.octez-dal-node]). *)
@@ -56,6 +64,14 @@ val default_data_dir : string
 
 (** [default] is the default configuration. *)
 val default : t
+
+(** [profile_of_lists ~attesters ~operators ~observers] builds the node profile
+    from the CLI-provided delegate keys and slot indices. *)
+val profile_of_lists :
+  attesters:Signature.Public_key_hash.t list ->
+  operators:int list ->
+  observers:int list ->
+  Controller_profiles.t
 
 val encoding : t Data_encoding.t
 
