@@ -863,6 +863,133 @@ let test_dal_attestation_threshold () =
   in
   return_unit
 
+(* ZODA (HLP step 10): the two per-dimension thresholds are ANDed (design §3) — a
+   slot is available IFF *both* the row and the column dimension clear their
+   threshold. This guards the AND end-to-end: even with the row dimension fully
+   covered (every consensus attester sets its row bit), the slot must stay
+   UNAVAILABLE as long as no column bit is ever set. A regression to an OR, or to
+   a rows-only rule, would flip the slot to available and fail this test. The
+   final non-vacuity check confirms the row dimension actually clears its
+   threshold, so the only reason for unavailability is the missing column
+   dimension. The symmetric column-only case and the both-dimensions-available
+   case are covered by the unit [test_split_threshold] and by
+   [test_dal_attestation_threshold] respectively. *)
+let test_dal_attestation_single_dimension () =
+  let open Lwt_result_wrap_syntax in
+  let module Topic_set = Set.Make (Compare.Int) in
+  let n = 100 in
+  let* genesis, contracts =
+    Context.init_n
+      n
+      ~consensus_committee_size:(4 * n)
+      ~consensus_threshold_size:0
+      ()
+  in
+  let contract = Stdlib.List.hd contracts in
+  let* {
+         parametric =
+           {
+             dal =
+               {
+                 attestation_lag;
+                 attestation_lags;
+                 attestation_threshold_rows;
+                 _;
+               };
+             _;
+           };
+         _;
+       } =
+    Context.get_constants (B genesis)
+  in
+  let slot_index = Dal.Slot_index.zero in
+  let publication_commitment = Dal_helpers.mk_zodal_publication_commitment () in
+  let slot_header =
+    Dal.Operations.Publish_commitment.{slot_index; publication_commitment}
+  in
+  let* op = Op.dal_publish_commitment (B genesis) contract slot_header in
+  let* b = Block.bake genesis ~operation:op in
+  let* b = Block.bake_n (attestation_lag - 1) b in
+  let* topic_assignment = Context.Dal.topic_assignment (B b) () in
+  let topics_of =
+    List.fold_left
+      (fun acc ({delegate; topics} : RPC.Dal.S.topic_assignment) ->
+        Signature.Public_key_hash.Map.add delegate topics acc)
+      Signature.Public_key_hash.Map.empty
+      topic_assignment
+  in
+  let number_of_topics =
+    List.fold_left
+      (fun acc ({topics; _} : RPC.Dal.S.topic_assignment) ->
+        List.fold_left (fun acc t -> Topic_set.add t acc) acc topics)
+      Topic_set.empty
+      topic_assignment
+    |> Topic_set.cardinal
+  in
+  let number_of_slots = genesis.constants.dal.number_of_slots in
+  let number_of_lags = List.length attestation_lags in
+  (* Attest only the ROW dimension; the column bit is never set. *)
+  let row_only =
+    Dal.Attestations.commit
+      Dal.Attestations.empty
+      ~number_of_slots
+      ~number_of_lags
+      ~lag_index:(number_of_lags - 1)
+      ~dimension:Dal.Attestations.Row
+      slot_index
+  in
+  let dal_content = {attestations = row_only} in
+  let min_power = attestation_threshold_rows * number_of_topics / 100 in
+  let* attesters = Context.get_attesters (B b) in
+  let* _ops, covered =
+    List.fold_left_es
+      (fun (acc_ops, covered) ({delegate; _} : RPC.Validators.delegate) ->
+        let pkh = Implicit_account_repr.Forbidden.to_pkh delegate in
+        let topics =
+          Option.value
+            ~default:[]
+            (Signature.Public_key_hash.Map.find pkh topics_of)
+        in
+        let* op = Op.attestation ~manager_pkh:delegate ~dal_content b in
+        let ops = op :: acc_ops in
+        let* _b, (metadata, _ops) =
+          Block.bake_with_metadata ~operations:ops b
+        in
+        let attested =
+          Dal.Slot_availability.is_attested
+            metadata.dal_slot_availability
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index:(number_of_lags - 1)
+            slot_index
+        in
+        Check.(attested = false)
+          Check.bool
+          ~error_msg:
+            "row-only attestation must NOT make slot 0 available (got %L): the \
+             column dimension is never attested" ;
+        let covered =
+          List.fold_left (fun acc t -> Topic_set.add t acc) covered topics
+        in
+        return (ops, covered))
+      ([], Topic_set.empty)
+      attesters
+  in
+  (* Non-vacuity: with the whole committee attesting rows, the row dimension does
+     clear its threshold — so the slot is unavailable solely because the column
+     dimension was never attested (the AND), not because rows fell short. *)
+  let power = Topic_set.cardinal covered in
+  Log.info
+    "Row dimension covered %d distinct topics (threshold %d); slot remained \
+     unavailable as expected (no column attested)."
+    power
+    min_power ;
+  Check.((power >= min_power) int)
+    ~error_msg:
+      "row-only test would be vacuous: row coverage %L is below the threshold \
+       %R, so unavailability is not evidence of the AND" ;
+  return_unit
+
 (** This test would catch a former a bug where a slot that becomes
     protocol-attested would be added to the skip list again when the attestation
     window closes.
@@ -1390,6 +1517,10 @@ let tests =
       "DAL attestation_threshold"
       `Quick
       test_dal_attestation_threshold;
+    Tztest.tztest
+      "DAL attestation single dimension (AND)"
+      `Quick
+      test_dal_attestation_single_dimension;
     Tztest.tztest
       "DAL attestations - skip-list insertion scenario"
       `Quick
