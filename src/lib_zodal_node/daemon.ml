@@ -326,7 +326,7 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
     proof_vecs l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag
-    ~peer_id ~attestable_input ~attestable_state =
+    ~peer_id ~attestable_input ~attestable_state ~gc_floor =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
@@ -477,12 +477,15 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
                 ~slot_index
                 pc)
           bundles ;
-        Published_commitments.gc
-          published
-          ~below_level:(Int32.sub finalized_level bundle_retention_levels) ;
-        Published_proof_vectors.gc
-          proof_vecs
-          ~below_level:(Int32.sub finalized_level bundle_retention_levels) ;
+        let retention_floor =
+          Int32.sub finalized_level bundle_retention_levels
+        in
+        Published_commitments.gc published ~below_level:retention_floor ;
+        Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
+        (* Publish the same floor to the gossip validation hook so a message for
+           an aged-out publication is dropped ([`Outdated]) rather than kept for
+           retry ([`Unknown]); see {!Message_validation.validate}. *)
+        gc_floor := retention_floor ;
         let* () =
           List.iter_es
             (fun (h : L1_tracker.published_header) ->
@@ -613,7 +616,8 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
 (* Create and start the gossipsub worker over the ZODA data model, wiring the
    step-8 message-validation hook ([verify_line] + proof-digest check) against
    the [published] bundle cache (see {!Message_validation}). *)
-let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published =
+let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published
+    ~gc_floor =
   let rng =
     let seed =
       Random.self_init () ;
@@ -633,7 +637,7 @@ let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published =
   ignore config ;
   Gossipsub.Worker.start [] gs_worker ;
   Gossipsub.Worker.Validate_message_hook.set
-    (Message_validation.validate cryptobox published) ;
+    (Message_validation.validate cryptobox published gc_floor) ;
   gs_worker
 
 (* Persist a message received over gossip (step 7c). Only messages that passed
@@ -742,7 +746,12 @@ let run (config : Configuration.t) =
      attestation proximity test (step 10) can fold a slot's held lines against
      them. Filled by {!store_received_message}, read by {!emit_attestable_event}. *)
   let published_proof_vectors = Published_proof_vectors.create () in
-  let gs_worker = make_gs_worker config ~self ~cryptobox ~published in
+  (* Level below which publication bundles have been GC'd; read by the gossip
+     validation hook to drop aged-out messages, updated each head by
+     {!track_layer1}. Starts at [min_int] so nothing is deemed outdated before
+     the first head sets the real floor. *)
+  let gc_floor = ref Int32.min_int in
+  let gs_worker = make_gs_worker config ~self ~cryptobox ~published ~gc_floor in
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name
@@ -844,5 +853,6 @@ let run (config : Configuration.t) =
         ~attestation_lag
         ~peer_id
         ~attestable_input
-        ~attestable_state;
+        ~attestable_state
+        ~gc_floor;
     ]

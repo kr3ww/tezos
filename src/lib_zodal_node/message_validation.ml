@@ -12,14 +12,21 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    coordinates it announces; a [Proof_vecs] must hash to the on-chain
    [proof_digest]. When the bundle is not known yet — the publish operation may
    not have been seen — return [`Unknown] so gossipsub re-evaluates later rather
-   than dropping an honest-but-early message. *)
-let validate cryptobox published ?message ~message_id () =
+   than dropping an honest-but-early message.
+
+   [gc_floor] holds the level below which publication bundles have been
+   garbage-collected (see {!Daemon.bundle_retention_levels}). A message for a
+   publication below it can never be verified again, so it is [`Outdated]
+   (dropped) rather than [`Unknown] (kept for retry) — the gossipsub automaton
+   keeps [`Unknown] messages around expecting them to be from a future level. *)
+let validate cryptobox published gc_floor ?message ~message_id () =
   let Types.Message_id.{commitment; level; slot_index; content} = message_id in
   match Published_commitments.find published ~level ~slot_index with
   | None ->
-      (* The publication has not been seen yet: defer (the message is retried
-         once {!Daemon.track_layer1} caches its bundle) rather than dropped. *)
-      `Unknown
+      (* No bundle cached: either the publication has not been seen yet (defer
+         and retry) or it has aged out below [gc_floor] (its bundle is gone, so
+         drop it). *)
+      if Compare.Int32.(level < !gc_floor) then `Outdated else `Unknown
   | Some pc -> (
       if not (Cryptobox.Commitment.equal commitment pc.Cryptobox.commitment)
       then

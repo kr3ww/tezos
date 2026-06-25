@@ -63,6 +63,10 @@ let verdict_str = function
 let expect msg expected verdict =
   Alcotest.(check string) msg (verdict_str expected) (verdict_str verdict)
 
+(* GC floor for the common case: [min_int], so no message is ever deemed aged-out
+   (the [`Outdated] path is exercised by its own test below). *)
+let floor = ref Int32.min_int
+
 (* The row-root of a publication bundle. *)
 let row_root (pc : Cryptobox.publication_commitment) = pc.Cryptobox.commitment
 
@@ -108,6 +112,7 @@ let test_honest_line_valid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -123,7 +128,7 @@ let test_id_only_bundle_known_valid () =
   expect
     "id-only with known bundle is Valid"
     `Valid
-    (Message_validation.validate t published ~message_id ())
+    (Message_validation.validate t published floor ~message_id ())
 
 (* No bundle cached for the publication: defer (so it is retried), do not reject. *)
 let test_bundle_absent_unknown () =
@@ -139,6 +144,7 @@ let test_bundle_absent_unknown () =
     (Message_validation.validate
        t
        empty
+       floor
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -159,6 +165,7 @@ let test_commitment_mismatch_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -189,6 +196,7 @@ let test_tampered_cell_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line tampered)
        ~message_id
        ())
@@ -220,6 +228,7 @@ let test_forged_path_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line tampered)
        ~message_id
        ())
@@ -241,6 +250,7 @@ let test_wrong_coordinates_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line)
        ~message_id:wrong_index
        ()) ;
@@ -254,6 +264,7 @@ let test_wrong_coordinates_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line)
        ~message_id:wrong_kind
        ())
@@ -279,6 +290,7 @@ let test_cross_slot_bundle_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line_a)
        ~message_id
        ())
@@ -294,6 +306,7 @@ let test_honest_proof_vecs_valid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Proof_vecs pv)
        ~message_id
        ())
@@ -310,6 +323,7 @@ let test_wrong_proof_vecs_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Proof_vecs pv_b)
        ~message_id
        ())
@@ -327,6 +341,7 @@ let test_kind_content_mismatch_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Line line)
        ~message_id:as_proof_vecs
        ()) ;
@@ -340,8 +355,31 @@ let test_kind_content_mismatch_invalid () =
     (Message_validation.validate
        t
        published
+       floor
        ~message:(Types.Message.Proof_vecs pv)
        ~message_id:as_line
+       ())
+
+(* A message for a publication below the GC floor is [`Outdated] (its bundle is
+   gone, so it can never be verified), not [`Unknown] (kept for retry). *)
+let test_aged_out_outdated () =
+  let enc, pc, _pv = encode_ok (random_slot ()) in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
+  let empty = Published_commitments.create () in
+  (* Floor strictly above the message's level [level]. *)
+  let aged = ref (Int32.add level 1l) in
+  let message_id =
+    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+  in
+  expect
+    "aged-out message is Outdated"
+    `Outdated
+    (Message_validation.validate
+       t
+       empty
+       aged
+       ~message:(Types.Message.Line line)
+       ~message_id
        ())
 
 let () =
@@ -392,5 +430,9 @@ let () =
             "kind/content mismatch is invalid"
             `Quick
             test_kind_content_mismatch_invalid;
+          Alcotest.test_case
+            "aged-out message is outdated"
+            `Quick
+            test_aged_out_outdated;
         ] );
     ]
