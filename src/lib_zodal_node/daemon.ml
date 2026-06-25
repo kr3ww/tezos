@@ -278,16 +278,45 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    published in the last [attestable_window] finalized levels and broadcasts an
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
-    ~(config : Configuration.t) ~number_of_slots ~peer_id ~attestable_input
-    ~attestable_state =
+    ~(config : Configuration.t) ~number_of_slots ~attestation_lag ~peer_id
+    ~attestable_input ~attestable_state =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
-  (* Step-9-c state (only used when [config.attesters] is non-empty): the latest
-     per-served-delegate topic assignment [T_A] and the set of line-topic indices
-     currently joined for slot 0. *)
-  let assignment = ref [] in
+  (* Step-9-c subscription state (only used when [config.attesters] is
+     non-empty): the set of line-topic indices currently joined. It tracks the
+     current cycle's assignment [T_A] (per cycle and stable), refreshed each head
+     below. *)
   let subscribed = ref Topic_set.empty in
+  (* Per-committee-level assignment cache for the {e verdict}: a slot published
+     at [L] is attested under the committee at [L + attestation_lag - 1], so its
+     verdict counts that level's assignment — not the latest [assignment] above
+     (they differ only across a cycle boundary). Cached per committee level (the
+     assignment is cycle-stable) and fetched lazily once that level is on-chain. *)
+  let committee_assignments :
+      (int32, L1_tracker.topic_assignment list) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
+  let committee_assignment_for ~delegates committee_level =
+    match Stdlib.Hashtbl.find_opt committee_assignments committee_level with
+    | Some assignment -> Lwt.return_some assignment
+    | None ->
+        let open Lwt_syntax in
+        let* result =
+          L1_tracker.get_topic_assignment
+            cctxt
+            ~level:committee_level
+            ~delegates
+        in
+        (match result with
+        | Ok assignment ->
+            Stdlib.Hashtbl.replace
+              committee_assignments
+              committee_level
+              assignment
+        | Error _ -> ()) ;
+        Lwt.return (Result.to_option result)
+  in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -315,7 +344,6 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
               match result with
               | Error _ -> Lwt.return_unit
               | Ok new_assignment ->
-                  assignment := new_assignment ;
                   subscribed :=
                     set_line_subscription
                       gs_worker
@@ -413,16 +441,56 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
           List.filter
             (fun (s : Store.slot_id) -> s.published_level >= window_start)
             (newly_published @ !recent) ;
+        (* Forget committee assignments for levels that have aged out of the
+           window so the cache does not grow without bound. *)
+        Stdlib.Hashtbl.filter_map_inplace
+          (fun committee_level assignment ->
+            if Compare.Int32.(committee_level < window_start) then None
+            else Some assignment)
+          committee_assignments ;
         let* () =
           List.iter_es
-            (emit_attestable_event
-               attestable_input
-               attestable_state
-               store
-               cryptobox
-               published
-               ~attesters:config.attesters
-               ~assignment:!assignment)
+            (fun (slot_id : Store.slot_id) ->
+              match config.attesters with
+              | [] ->
+                  (* Legacy node-global verdict: no per-delegate assignment. *)
+                  emit_attestable_event
+                    attestable_input
+                    attestable_state
+                    store
+                    cryptobox
+                    published
+                    ~attesters:[]
+                    ~assignment:[]
+                    slot_id
+              | delegates -> (
+                  (* Align the verdict to the slot's committee level. If that
+                     level is not on-chain yet, skip — the slot is re-evaluated
+                     on a later head, in time for its attestation at
+                     [published_level + attestation_lag]. *)
+                  let committee_level =
+                    Int32.add
+                      slot_id.published_level
+                      (Int32.of_int (attestation_lag - 1))
+                  in
+                  if Compare.Int32.(committee_level > head_level) then
+                    return_unit
+                  else
+                    let*! assignment =
+                      committee_assignment_for ~delegates committee_level
+                    in
+                    match assignment with
+                    | None -> return_unit
+                    | Some assignment ->
+                        emit_attestable_event
+                          attestable_input
+                          attestable_state
+                          store
+                          cryptobox
+                          published
+                          ~attesters:delegates
+                          ~assignment
+                          slot_id))
             !recent
         in
         (* Config-driven producer: publish a fresh dummy slot every [frequency]
@@ -552,6 +620,12 @@ let run (config : Configuration.t) =
     L1_tracker.get_number_of_slots
       (Rpc_context.make_json (Uri.of_string config.endpoint))
   in
+  (* Used to align a slot's attestability verdict to its committee level
+     [published_level + attestation_lag - 1] (see {!track_layer1}). *)
+  let* attestation_lag =
+    L1_tracker.get_attestation_lag
+      (Rpc_context.make_json (Uri.of_string config.endpoint))
+  in
   let* cryptobox =
     match Cryptobox.make dal_parameters with
     | Ok cryptobox -> return cryptobox
@@ -658,6 +732,7 @@ let run (config : Configuration.t) =
         l1
         ~config
         ~number_of_slots
+        ~attestation_lag
         ~peer_id
         ~attestable_input
         ~attestable_state;

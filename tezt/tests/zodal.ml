@@ -587,6 +587,9 @@ let test_committee_driven_subscription protocol =
      against the protocol's line_assignment below. *)
   let stored = Zodal_node.collect_stored_lines dal_b in
   let* () = Zodal_node.run dal_b in
+  (* Subscribe to the served delegate's attestable-slots stream to exercise the
+     attester-mode, committee-level-aligned verdict (asserted at the end). *)
+  let monitor = Zodal_node.monitor_attestable_slots dal_b ~pkh:attester in
   let* () = connected in
   (* Advance heads so B processes them, reads its assignment from L1, joins its
      line topics, and the gossip mesh grafts — all before the broadcast (an
@@ -674,6 +677,37 @@ let test_committee_driven_subscription protocol =
     "Node π matches the protocol line_assignment (%d physical lines per \
      dimension)"
     (List.length protocol_lines) ;
+  (* Attester-mode verdict (committee-level aligned, step 9-c): the verdict for a
+     slot published at [L] counts the assignment at [L + attestation_lag - 1], so
+     it is only emitted once that committee level is on-chain. Bake a few more
+     heads to reach it, then assert B's monitor vouches {row = true; col = true}
+     for the served delegate on slot 0 — it holds all its assigned lines. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let matched =
+    Zodal_node.wait_for_attestable_slot monitor (fun json ->
+        if
+          String.equal JSON.(json |-> "kind" |> as_string) "attestable_slot"
+          && JSON.(json |-> "slot_id" |-> "slot_index" |> as_int) = 0
+          && JSON.(json |-> "dimensions" |-> "row" |> as_bool)
+          && JSON.(json |-> "dimensions" |-> "col" |> as_bool)
+        then Some ()
+        else None)
+  in
+  let timeout =
+    let* () = Lwt_unix.sleep 60. in
+    Test.fail
+      "no committee-aligned [Attestable_slot {row = true; col = true}] arrived \
+       for the served delegate within 60s"
+  in
+  let* () = Lwt.pick [matched; timeout] in
+  Log.info
+    "Attester %s monitor reports slot 0 attestable {row = true; col = true} \
+     (committee-level aligned)"
+    attester ;
+  Zodal_node.stop_attestable_monitor monitor ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 

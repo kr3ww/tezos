@@ -273,3 +273,20 @@ let get_number_of_slots (cctxt : Tezos_rpc.Context.generic) =
   match Option.bind dal (fun dal -> json_int_field dal "number_of_slots") with
   | Some number_of_slots -> return number_of_slots
   | None -> failwith "L1 constants: missing [dal_parametric.number_of_slots]"
+
+(** [get_attestation_lag cctxt] reads [dal_parametric.attestation_lag] from L1's
+    protocol constants. The node uses it to align a slot's attestability verdict
+    to that slot's {e committee level} [published_level + attestation_lag - 1] —
+    the level whose cycle's assignment the protocol's step-10 accountability
+    counts (see [Dal_slot_storage.merge_attestation_history]). *)
+let get_attestation_lag (cctxt : Tezos_rpc.Context.generic) =
+  let open Lwt_result_syntax in
+  let* json = cctxt#call_service constants_service ((), "head") () () in
+  let dal =
+    match json with
+    | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
+    | _ -> None
+  in
+  match Option.bind dal (fun dal -> json_int_field dal "attestation_lag") with
+  | Some attestation_lag -> return attestation_lag
+  | None -> failwith "L1 constants: missing [dal_parametric.attestation_lag]"
