@@ -161,14 +161,24 @@ let default_dal =
       number_of_slots = 160;
       (* Per-cycle line-topic assignment (ZODA DAL). [lines_per_topic] is the
          bucket size B (physical lines per topic); the number of topics per
-         dimension is derived as [number_of_rows / lines_per_topic]. B = 1 (no
-         bucketing) for every near-term slot size (design §4). [dal_topic_coverage]
-         is the coverage factor k: with the independent top-ceil ranking per-index
-         coverage is ~Poisson(k), so the uncovered fraction is ~e^-k and k must
-         exceed ~ln(number_of_topics); k=8 leaves no uncovered topic at the
-         default geometry (number_of_topics ~ 1024), validated on Mainnet stake
-         cycles 1269-1273 — see dal-pq-notes/step-9a-topic-assignment.md. *)
+         dimension is then derived as [number_of_topics = number_of_rows /
+         lines_per_topic]. B = 1 (no bucketing) for every near-term slot size
+         (design §4). *)
       lines_per_topic = 1;
+      (* Coverage factor k of the per-cycle line-topic assignment (ZODA DAL,
+         step 9-a). Each delegate is assigned its
+         [s_d = min (number_of_topics, ceil (k * stake_fraction_d *
+         number_of_topics))] best-ranked topics: k times its stake share of the
+         lines, floored at one topic for the smallest baker and capped at the
+         whole slot once [stake_fraction_d >= 1/k] (= 12.5% at k=8). Globally
+         each topic index is then covered by ~Poisson(k) delegates, so the
+         uncovered fraction is ~e^-k and k must exceed ~ln(number_of_topics) to
+         leave no hole (a line on an uncovered topic is checked by nobody — a
+         soundness signal, not cosmetic). At the default geometry
+         ([number_of_topics = number_of_rows = 1024] with B = 1) k = 8 clears
+         that threshold (ln 1024 ~ 6.9), leaving zero uncovered topics —
+         validated on Mainnet stake cycles 1269-1273. See
+         dal-pq-notes/step-9a-topic-assignment.md. *)
       dal_topic_coverage = 8;
       attestation_lag = 5;
       attestation_lags = [1; 2; 3; 4; 5];
