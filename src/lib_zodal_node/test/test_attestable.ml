@@ -7,11 +7,15 @@
 
 (* Testing
    -------
-   Component:    lib_zodal_node — attestable dimensions
+   Component:    lib_zodal_node — attestable dimensions (proximity test)
    Invocation:   dune exec src/lib_zodal_node/test/main.exe
-   Subject:      [Attestable.attestable_dimensions] reports a dimension as
-                 attestable iff the store holds all of its lines (the step-8
-                 presence stub), and the two dimensions are independent. *)
+   Subject:      [Attestable.attestable_dimensions] runs the ZODA proximity test
+                 (design §3) over the held lines: a dimension clears iff the
+                 slot-global cross-check holds and every accountable line is held
+                 and folds correctly against the proof vectors. The two
+                 dimensions are independent; a missing or tampered line, or
+                 mismatched proof vectors, must keep the dimension from clearing
+                 (the planted-fault checks that presence alone could not catch). *)
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 module Attestable_event = Tezos_zodal_node_services.Types.Attestable_event
@@ -25,14 +29,20 @@ let number_of_rows = Cryptobox.number_of_rows t
 
 let number_of_columns = Cryptobox.number_of_columns t
 
-(* A real encoder handle, so the lines we store are genuine rows/columns of a
-   ZODA square. *)
-let encoding =
-  let state = Random.State.make [|1|] in
+let all_rows = Stdlib.List.init number_of_rows Fun.id
+
+let all_cols = Stdlib.List.init number_of_columns Fun.id
+
+(* Encode a slot, returning the prover handle, the on-chain bundle and the proof
+   vectors — everything the proximity test consumes. [seed] picks the slot. *)
+let encode_slot ?(seed = 1) () =
+  let state = Random.State.make [|seed|] in
   let slot = Cryptobox.Internal_for_tests.generate_slot t ~state in
   match Cryptobox.encode t slot with
-  | Ok (encoding, _pc, _pv) -> encoding
+  | Ok (encoding, pc, pv) -> (encoding, pc, pv)
   | Error _ -> assert false
+
+let encoding, pc, pv = encode_slot ()
 
 let extract ~kind ~index =
   match Cryptobox.extract_line encoding ~kind ~index with
@@ -63,32 +73,26 @@ let rec save_lines store ~kind ~count =
     let* () = Store.save store slot_id (extract ~kind ~index:(count - 1)) in
     save_lines store ~kind ~count:(count - 1)
 
-let check_dimensions msg store ~expected_row ~expected_col =
-  let open Lwt_result_syntax in
-  let* dimensions = Attestable.attestable_dimensions store t slot_id in
-  let Attestable_event.{row; col} = dimensions in
-  Alcotest.(check bool) (msg ^ " — row") expected_row row ;
-  Alcotest.(check bool) (msg ^ " — col") expected_col col ;
-  return_unit
-
-(* Save the lines at [indices] of [kind]. *)
-let save_line_indices store ~kind indices =
-  List.iter_es
-    (fun index -> Store.save store slot_id (extract ~kind ~index))
-    indices
-
-let check_dimensions_for_lines msg store ~line_indices ~expected_row
-    ~expected_col =
+let check_dimensions ?(proof_vectors = pv) msg store ~row_indices ~col_indices
+    ~expected_row ~expected_col =
   let open Lwt_result_syntax in
   let* dimensions =
-    Attestable.attestable_dimensions_for_lines store slot_id ~line_indices
+    Attestable.attestable_dimensions
+      store
+      t
+      pc
+      proof_vectors
+      slot_id
+      ~row_indices
+      ~col_indices
   in
   let Attestable_event.{row; col} = dimensions in
   Alcotest.(check bool) (msg ^ " — row") expected_row row ;
   Alcotest.(check bool) (msg ^ " — col") expected_col col ;
   return_unit
 
-(* An empty store can vouch for neither dimension. *)
+(* An empty store can vouch for neither dimension (every accountable line is
+   missing). *)
 let test_empty () =
   with_temp_store (fun root_dir ->
       let open Lwt_result_syntax in
@@ -96,6 +100,8 @@ let test_empty () =
       check_dimensions
         "empty store"
         store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
         ~expected_row:false
         ~expected_col:false)
   |> ok
@@ -110,6 +116,8 @@ let test_all_rows_only () =
       check_dimensions
         "all rows, no columns"
         store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
         ~expected_row:true
         ~expected_col:false)
   |> ok
@@ -122,6 +130,8 @@ let test_all_columns_only () =
       check_dimensions
         "all columns, no rows"
         store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
         ~expected_row:false
         ~expected_col:true)
   |> ok
@@ -137,12 +147,14 @@ let test_all_lines () =
       check_dimensions
         "all rows and columns"
         store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
         ~expected_row:true
         ~expected_col:true)
   |> ok
 
-(* One row short ⇒ the row dimension does not clear: presence requires the
-   {e full} set of a dimension's lines. *)
+(* One row short ⇒ the row dimension does not clear: the proximity test requires
+   the {e full} set of a dimension's accountable lines. *)
 let test_one_row_missing () =
   with_temp_store (fun root_dir ->
       let open Lwt_result_syntax in
@@ -153,87 +165,77 @@ let test_one_row_missing () =
       check_dimensions
         "one row short"
         store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
         ~expected_row:false
         ~expected_col:false)
   |> ok
 
-(* The verdict path used by a served attester (step 9-c): restricted to the
-   delegate's assigned {e physical} line indices, not the full square. A few
-   indices well inside the 64×64 test geometry. *)
-let assigned = [1; 4; 9]
-
-(* Holding exactly the assigned rows and columns clears both dimensions, even
-   though the store holds far fewer than the full square. *)
-let test_for_lines_assigned_held () =
+(* Planted fault: every line is held, but one stored row has a tampered cell.
+   Presence alone would clear the row dimension; the proximity fold must catch
+   it (this is what the presence stub could not). *)
+let test_tampered_line_rejected () =
   with_temp_store (fun root_dir ->
       let open Lwt_result_syntax in
       let* store = Store.init ~root_dir in
-      let* () = save_line_indices store ~kind:Cryptobox.Row assigned in
-      let* () = save_line_indices store ~kind:Cryptobox.Col assigned in
-      check_dimensions_for_lines
-        "assigned rows and columns held"
+      let* () = save_lines store ~kind:Cryptobox.Row ~count:number_of_rows in
+      let* () = save_lines store ~kind:Cryptobox.Col ~count:number_of_columns in
+      (* Overwrite row 0 with a tampered copy (flip a byte of its cells). *)
+      let line = extract ~kind:Cryptobox.Row ~index:0 in
+      let cells, path = Cryptobox.Internal_for_tests.line_parts line in
+      let bad = Bytes.copy cells in
+      Bytes.set bad 0 (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
+      let tampered =
+        Cryptobox.Internal_for_tests.make_line
+          Cryptobox.Row
+          ~index:0
+          ~cells:bad
+          ~path
+      in
+      let* () = Store.save store slot_id tampered in
+      check_dimensions
+        "tampered row line"
         store
-        ~line_indices:assigned
-        ~expected_row:true
+        ~row_indices:all_rows
+        ~col_indices:all_cols
+        ~expected_row:false
         ~expected_col:true)
   |> ok
 
-(* Missing a single assigned column ⇒ only the row dimension clears: the two
-   dimensions are independent, and a dimension needs {e all} its assigned lines. *)
-let test_for_lines_missing_one_col () =
+(* Mismatched proof vectors (from another slot) fail the slot-global cross-check,
+   so neither dimension clears even with every line held. *)
+let test_wrong_proof_vectors_rejected () =
+  let _enc, _pc, pv_other = encode_slot ~seed:2 () in
   with_temp_store (fun root_dir ->
       let open Lwt_result_syntax in
       let* store = Store.init ~root_dir in
-      let* () = save_line_indices store ~kind:Cryptobox.Row assigned in
-      let* () = save_line_indices store ~kind:Cryptobox.Col [1; 4] in
-      check_dimensions_for_lines
-        "assigned column 9 missing"
+      let* () = save_lines store ~kind:Cryptobox.Row ~count:number_of_rows in
+      let* () = save_lines store ~kind:Cryptobox.Col ~count:number_of_columns in
+      check_dimensions
+        ~proof_vectors:pv_other
+        "foreign proof vectors"
         store
-        ~line_indices:assigned
-        ~expected_row:true
+        ~row_indices:all_rows
+        ~col_indices:all_cols
+        ~expected_row:false
         ~expected_col:false)
   |> ok
 
-(* Only the assigned lines matter: a non-assigned line does not clear a
-   dimension, and holding extra (non-assigned) lines alongside the assigned ones
-   does not break it. *)
-let test_for_lines_only_assigned_matter () =
+(* An empty accountable set vouches for neither dimension (a delegate assigned no
+   line cannot vouch), even with the whole square held. *)
+let test_empty_assignment_vacuous () =
   with_temp_store (fun root_dir ->
       let open Lwt_result_syntax in
       let* store = Store.init ~root_dir in
-      (* Hold rows {1; 4}; assigned {1; 4; 9} ⇒ row not cleared (9 missing). *)
-      let* () = save_line_indices store ~kind:Cryptobox.Row [1; 4] in
-      let* () =
-        check_dimensions_for_lines
-          "assigned row 9 missing"
-          store
-          ~line_indices:assigned
-          ~expected_row:false
-          ~expected_col:false
-      in
-      (* Now also hold rows {9; 11}: the assignment {1; 4; 9} is covered and the
-         extra row 11 is ignored. *)
-      let* () = save_line_indices store ~kind:Cryptobox.Row [9; 11] in
-      check_dimensions_for_lines
-        "assigned rows held, extra row 11 ignored"
-        store
-        ~line_indices:assigned
-        ~expected_row:true
-        ~expected_col:false)
-  |> ok
-
-(* An empty assignment clears both dimensions vacuously; callers handle the
-   "no assignment" case separately (see [attestable.mli]). *)
-let test_for_lines_empty () =
-  with_temp_store (fun root_dir ->
-      let open Lwt_result_syntax in
-      let* store = Store.init ~root_dir in
-      check_dimensions_for_lines
+      let* () = save_lines store ~kind:Cryptobox.Row ~count:number_of_rows in
+      let* () = save_lines store ~kind:Cryptobox.Col ~count:number_of_columns in
+      check_dimensions
         "empty assignment"
         store
-        ~line_indices:[]
-        ~expected_row:true
-        ~expected_col:true)
+        ~row_indices:[]
+        ~col_indices:[]
+        ~expected_row:false
+        ~expected_col:false)
   |> ok
 
 let () =
@@ -248,21 +250,17 @@ let () =
           Alcotest.test_case "all columns only" `Quick test_all_columns_only;
           Alcotest.test_case "all lines" `Quick test_all_lines;
           Alcotest.test_case "one row missing" `Quick test_one_row_missing;
-        ] );
-      ( "attestable_dimensions_for_lines",
-        [
           Alcotest.test_case
-            "assigned lines held"
+            "tampered line rejected"
             `Quick
-            test_for_lines_assigned_held;
+            test_tampered_line_rejected;
           Alcotest.test_case
-            "one assigned column missing"
+            "wrong proof vectors rejected"
             `Quick
-            test_for_lines_missing_one_col;
+            test_wrong_proof_vectors_rejected;
           Alcotest.test_case
-            "only assigned lines matter"
+            "empty assignment is vacuous-false"
             `Quick
-            test_for_lines_only_assigned_matter;
-          Alcotest.test_case "empty assignment" `Quick test_for_lines_empty;
+            test_empty_assignment_vacuous;
         ] );
     ]

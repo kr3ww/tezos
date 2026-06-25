@@ -374,6 +374,42 @@ let verify_line t (pc : publication_commitment) (line : line) : bool =
     in
     match r with Ok b -> b | Error _ -> false
 
+let verify_line_proximity t (pc : publication_commitment) (pv : proof_vectors)
+    (line : line) : bool =
+  let bound = match line.kind with Row -> t.m | Col -> t.m_prime in
+  if line.index < 0 || line.index >= bound then false
+  else
+    let r =
+      match line.kind with
+      | Row ->
+          S.starkdal_verify_row_proximity
+            ~root_rows:pc.commitment
+            ~root_cols:pc.col_root
+            ~u:pv.u
+            ~index:line.index
+            ~cells:line.cells
+      | Col ->
+          S.starkdal_verify_col_proximity
+            ~root_rows:pc.commitment
+            ~root_cols:pc.col_root
+            ~u_prime:pv.u'
+            ~index:line.index
+            ~cells:line.cells
+    in
+    match r with Ok b -> b | Error _ -> false
+
+let verify_proof_vectors _t (pc : publication_commitment) (pv : proof_vectors) :
+    bool =
+  match
+    S.starkdal_verify_proof_cross_check
+      ~root_rows:pc.commitment
+      ~root_cols:pc.col_root
+      ~u:pv.u
+      ~u_prime:pv.u'
+  with
+  | Ok b -> b
+  | Error _ -> false
+
 let reconstruct_from_lines t (lines : line list) :
     (slot, [> `Not_enough_lines of string | `Fail of string]) result =
   (* Erasure-decode the slot from any [n] distinct rows of [Z] (systematic or

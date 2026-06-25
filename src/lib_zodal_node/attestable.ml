@@ -6,32 +6,60 @@
 (*****************************************************************************)
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
+module Attestable_event = Tezos_zodal_node_services.Types.Attestable_event
 
-(* See [attestable.mli] for the two stubs (presence in place of the step-8
-   proximity test; node-global hold in place of the step-9-c per-delegate
-   assignment). *)
-let attestable_dimensions store cryptobox (slot_id : Store.slot_id) =
+(* Every index in [indices] of dimension [kind] is held in the store and passes
+   the per-line proximity fold against the proof vectors (design §3). An empty
+   [indices] yields [false]: a delegate accountable for no line of a dimension
+   cannot vouch for it (callers handle "no assignment at all" separately). A
+   missing line also yields [false] — the node only vouches for lines it both
+   holds and has folded. *)
+let dimension_attestable store cryptobox pc pv (slot_id : Store.slot_id) ~kind
+    ~indices =
   let open Lwt_result_syntax in
-  let number_of_rows = Cryptobox.number_of_rows cryptobox in
-  let number_of_columns = Cryptobox.number_of_columns cryptobox in
-  let* held_rows = Store.count store slot_id ~kind:Cryptobox.Row in
-  let* held_columns = Store.count store slot_id ~kind:Cryptobox.Col in
-  let row = Compare.Int.equal held_rows number_of_rows in
-  let col = Compare.Int.equal held_columns number_of_columns in
-  return Tezos_zodal_node_services.Types.Attestable_event.{row; col}
+  match indices with
+  | [] -> return_false
+  | _ ->
+      let rec go = function
+        | [] -> return_true
+        | index :: rest -> (
+            let* line = Store.find store slot_id ~kind ~index in
+            match line with
+            | None -> return_false
+            | Some line ->
+                if Cryptobox.verify_line_proximity cryptobox pc pv line then
+                  go rest
+                else return_false)
+      in
+      go indices
 
-(* See [attestable.mli]: the same presence stub as above, but restricted to a
-   delegate's assigned {e physical} line indices [line_indices] (its
-   [{π(t) : t ∈ T_A}], step 9-c). A dimension clears iff every assigned line of
-   that dimension is held. *)
-let attestable_dimensions_for_lines store (slot_id : Store.slot_id)
-    ~line_indices =
+(* See [attestable.mli]. *)
+let attestable_dimensions store cryptobox pc pv (slot_id : Store.slot_id)
+    ~row_indices ~col_indices =
   let open Lwt_result_syntax in
-  let all_held kind =
-    List.for_all_s
-      (fun index -> Store.mem store slot_id ~kind ~index)
-      line_indices
-  in
-  let*! row = all_held Cryptobox.Row in
-  let*! col = all_held Cryptobox.Col in
-  return Tezos_zodal_node_services.Types.Attestable_event.{row; col}
+  (* The slot-global cross-check binds [(u, u')]; if it fails the encoding is not
+     a genuine tensor codeword, so neither dimension is vouched. *)
+  if not (Cryptobox.verify_proof_vectors cryptobox pc pv) then
+    return Attestable_event.{row = false; col = false}
+  else
+    let* row =
+      dimension_attestable
+        store
+        cryptobox
+        pc
+        pv
+        slot_id
+        ~kind:Cryptobox.Row
+        ~indices:row_indices
+    in
+    let* col =
+      dimension_attestable
+        store
+        cryptobox
+        pc
+        pv
+        slot_id
+        ~kind:Cryptobox.Col
+        ~indices:col_indices
+    in
+    return Attestable_event.{row; col}

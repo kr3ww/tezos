@@ -196,6 +196,30 @@ val line_index : line -> int
     [(u, u')] at attestation). *)
 val verify_line : t -> publication_commitment -> line -> bool
 
+(** {2 Proximity test (attestation; design §3)} — the encoding-correctness check
+    a delegate runs over the lines it holds before vouching for a dimension. It
+    folds whole lines against the proof vectors [(u, u')], distinct from the
+    Merkle-only {!verify_line}: a line can be the committed one yet [Z] still not
+    be a genuine tensor codeword. The Fiat–Shamir random vectors are re-derived
+    from the two roots in [pc] (not trusted from the prover). *)
+
+(** [verify_line_proximity t pc pv line] folds [line]'s cells against the proof
+    vector — [u] for a [Row] (matched against the row-RS-extension at
+    [line_index]), [u'] for a [Col] — and is [true] iff they agree. This is the
+    per-line slice of the proximity test (design §3); it must be combined with
+    {!verify_proof_vectors}, which binds [u] and [u'] together. Returns [false]
+    on an out-of-range index. *)
+val verify_line_proximity :
+  t -> publication_commitment -> proof_vectors -> line -> bool
+
+(** [verify_proof_vectors t pc pv] is the slot-global proof-vector cross-check
+    (design §3): it binds [u] and [u'] to each other and to the roots-derived
+    randomness, catching an encoder that ships mutually-inconsistent proof
+    vectors. Run once per slot; a delegate vouches for a dimension only if this
+    holds {e and} every line it is accountable for passes
+    {!verify_line_proximity}. *)
+val verify_proof_vectors : t -> publication_commitment -> proof_vectors -> bool
+
 (** {2 Pages (rollup refutation) — design §2} *)
 
 (** A page: a contiguous, aligned block of [cells_per_page] [X̃] cells from one
