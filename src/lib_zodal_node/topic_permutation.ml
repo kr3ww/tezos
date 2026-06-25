@@ -33,6 +33,13 @@ let compare_ranked (i1, h1) (i2, h2) =
    indices on every message. *)
 let memo : (bytes, int array) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 16
 
+(* Cap on the number of memoised permutations — one entry per distinct published
+   commitment, so without a bound the table would grow for the node's lifetime.
+   When full it is cleared wholesale: rebuilding a permutation is cheap next to
+   the attestation window, and the working set (the slots currently in flight) is
+   far below the cap, so the common case stays a hit. *)
+let memo_capacity = 256
+
 let build prefix ~number_of_topics =
   (* [pi(i) = rank of i in the hash order] — its image is exactly
      [0, number_of_topics), so it is a bijection by construction. *)
@@ -52,6 +59,8 @@ let permutation commitment ~number_of_topics =
     | Some perm when Compare.Int.(Array.length perm = number_of_topics) -> perm
     | _ ->
         let perm = build prefix ~number_of_topics in
+        if Compare.Int.(Stdlib.Hashtbl.length memo >= memo_capacity) then
+          Stdlib.Hashtbl.reset memo ;
         Stdlib.Hashtbl.replace memo prefix perm ;
         perm
   in
