@@ -257,3 +257,19 @@ let get_cryptobox_parameters (cctxt : Tezos_rpc.Context.generic) =
           failwith
             "L1 constants: [dal_parametric] is missing a cryptobox parameter \
              (redundancy_factor / page_size / slot_size)")
+
+(** [get_number_of_slots cctxt] reads [dal_parametric.number_of_slots] from L1's
+    protocol constants — the range of slot indices the node serves (HLP step 9-c:
+    an attester subscribes to its assigned line topics on {e every} slot, not
+    just slot 0). *)
+let get_number_of_slots (cctxt : Tezos_rpc.Context.generic) =
+  let open Lwt_result_syntax in
+  let* json = cctxt#call_service constants_service ((), "head") () () in
+  let dal =
+    match json with
+    | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
+    | _ -> None
+  in
+  match Option.bind dal (fun dal -> json_int_field dal "number_of_slots") with
+  | Some number_of_slots -> return number_of_slots
+  | None -> failwith "L1 constants: missing [dal_parametric.number_of_slots]"

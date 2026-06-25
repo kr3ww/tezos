@@ -233,24 +233,27 @@ let subscribe_proof_vecs gs_worker ~slot_index =
   Gossipsub.Worker.(
     app_input gs_worker (Join Types.Topic.{slot_index; topic_nb = Proof_vecs}))
 
-(* Reconcile the line-topic subscription of [slot_index] to exactly the topic
-   indices in [wanted] (a served delegate's assigned lines, step 9-c): [Join] the
-   indices newly assigned, [Leave] those no longer assigned, diffing against the
-   currently-joined set [current]. Each index covers both its row and its column
-   line topic (square data, symmetric assignment — see
+(* Reconcile the line-topic subscription to exactly the topic indices in
+   [wanted] (a served delegate's assigned lines, step 9-c): [Join] the indices
+   newly assigned, [Leave] those no longer assigned, diffing against the
+   currently-joined set [current]. The assignment [T_A] is the same for every
+   slot (it is per cycle, not per slot), so each index is (un)subscribed across
+   all [number_of_slots] slot indices, and on both its row and its column line
+   topic (square data, symmetric assignment — see
    [dal-pq-notes/step-9b-line-assignment.md]). Returns the new joined set. *)
-let set_line_subscription gs_worker ~slot_index ~current ~wanted =
-  let line t kind =
+let set_line_subscription gs_worker ~number_of_slots ~current ~wanted =
+  let app input = Gossipsub.Worker.app_input gs_worker input in
+  let line slot_index kind t =
     Types.Topic.{slot_index; topic_nb = Line {kind; index = t}}
   in
-  let join t =
-    Gossipsub.Worker.(app_input gs_worker (Join (line t Cryptobox.Row))) ;
-    Gossipsub.Worker.(app_input gs_worker (Join (line t Cryptobox.Col)))
+  let on_every_slot make t =
+    for slot_index = 0 to number_of_slots - 1 do
+      app (make slot_index Cryptobox.Row t) ;
+      app (make slot_index Cryptobox.Col t)
+    done
   in
-  let leave t =
-    Gossipsub.Worker.(app_input gs_worker (Leave (line t Cryptobox.Row))) ;
-    Gossipsub.Worker.(app_input gs_worker (Leave (line t Cryptobox.Col)))
-  in
+  let join = on_every_slot (fun s kind t -> Join (line s kind t)) in
+  let leave = on_every_slot (fun s kind t -> Leave (line s kind t)) in
   Topic_set.iter join (Topic_set.diff wanted current) ;
   Topic_set.iter leave (Topic_set.diff current wanted) ;
   wanted
@@ -275,7 +278,8 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    published in the last [attestable_window] finalized levels and broadcasts an
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
-    ~(config : Configuration.t) ~peer_id ~attestable_input ~attestable_state =
+    ~(config : Configuration.t) ~number_of_slots ~peer_id ~attestable_input
+    ~attestable_state =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
@@ -315,7 +319,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
                   subscribed :=
                     set_line_subscription
                       gs_worker
-                      ~slot_index:0
+                      ~number_of_slots
                       ~current:!subscribed
                       ~wanted:(topics_union new_assignment) ;
                   Lwt.return_unit)
@@ -542,6 +546,12 @@ let run (config : Configuration.t) =
     L1_tracker.get_cryptobox_parameters
       (Rpc_context.make_json (Uri.of_string config.endpoint))
   in
+  (* The range of slot indices this node serves: an attester subscribes to its
+     assigned line topics on every slot, not just slot 0 (HLP step 9-c). *)
+  let* number_of_slots =
+    L1_tracker.get_number_of_slots
+      (Rpc_context.make_json (Uri.of_string config.endpoint))
+  in
   let* cryptobox =
     match Cryptobox.make dal_parameters with
     | Ok cryptobox -> return cryptobox
@@ -585,15 +595,18 @@ let run (config : Configuration.t) =
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points transport_layer
   in
-  (* Subscribe to slot 0's gossip topics so this node receives them (step 7c).
-     Without served attesters, use the fixed full subscription (proof-vectors +
-     every line topic) — the step-9-c "first-e2e shortcut". With attesters, join
-     only the proof-vectors topic now; the line topics are joined from the
-     committee assignment in {!track_layer1} (step 9-c). The fixed slot index is
-     still a shownet simplification. *)
-  (match config.attesters with
-  | [] -> subscribe_to_slot gs_worker cryptobox ~slot_index:0
-  | _ :: _ -> subscribe_proof_vecs gs_worker ~slot_index:0) ;
+  (* Subscribe to every slot's gossip topics so this node receives them (step
+     7c), across all [number_of_slots] slot indices (an attester serves all
+     slots, not just slot 0). Without served attesters, use the fixed full
+     subscription (proof-vectors + every line topic) — the step-9-c "first-e2e
+     shortcut". With attesters, join only the proof-vectors topics now; the line
+     topics are joined from the committee assignment in {!track_layer1} (step
+     9-c). *)
+  for slot_index = 0 to number_of_slots - 1 do
+    match config.attesters with
+    | [] -> subscribe_to_slot gs_worker cryptobox ~slot_index
+    | _ :: _ -> subscribe_proof_vecs gs_worker ~slot_index
+  done ;
   let cache = Slot_cache.create () in
   let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
@@ -624,9 +637,10 @@ let run (config : Configuration.t) =
     Event.emit
       Event.joined_topic
       (match config.attesters with
-      | [] -> "slot 0 (proof-vectors + all line topics)"
+      | [] -> "every slot (proof-vectors + all line topics)"
       | _ :: _ ->
-          "slot 0 (proof-vectors; line topics from the committee assignment)")
+          "every slot (proof-vectors; line topics from the committee \
+           assignment)")
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
@@ -643,6 +657,7 @@ let run (config : Configuration.t) =
         published
         l1
         ~config
+        ~number_of_slots
         ~peer_id
         ~attestable_input
         ~attestable_state;
