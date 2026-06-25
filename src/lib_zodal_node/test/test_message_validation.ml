@@ -9,9 +9,10 @@
    -------
    Component:    lib_zodal_node — gossip message validation (ZODA step 8)
    Invocation:   dune exec src/lib_zodal_node/test/main.exe
-   Subject:      [Message_validation.validate] accepts an honest line / proof
+   Subject:      [Message_validation.validate] accepts an honest line (carried on
+                 the virtual topic π maps to its physical index, step 9-c) / proof
                  vector against the cached on-chain bundle and rejects every
-                 mismatch (tampered cell, forged Merkle path, wrong coordinates,
+                 mismatch (tampered cell, forged Merkle path, wrong π coordinates,
                  wrong commitment, cross-slot bundle, kind/content disagreement);
                  returns [`Unknown] when the bundle is not cached yet, and admits
                  the identifier-only pre-check once it is. *)
@@ -65,10 +66,38 @@ let expect msg expected verdict =
 (* The row-root of a publication bundle. *)
 let row_root (pc : Cryptobox.publication_commitment) = pc.Cryptobox.commitment
 
-(* An honest row, with a matching identifier and the bundle cached, is valid. *)
+(* The per-slot permutation π (step 9-b): a virtual line topic [t] carries the
+   physical line π(t). The validator (step 9-c) accepts a line announced on
+   virtual topic [index] iff its physical index is π(index). [lines_per_topic = 1]
+   so the number of topics is the number of rows. *)
+let number_of_topics = Cryptobox.number_of_rows t
+
+let pi pc = Topic_permutation.permutation (row_root pc) ~number_of_topics
+
+(* The physical line index carried by virtual topic [topic] of [pc]'s slot. *)
+let physical pc topic = pi pc topic
+
+(* The honest line on virtual topic [topic] of [pc]'s slot: the physical line at
+   π(topic). *)
+let honest_line enc pc ~kind ~topic =
+  extract enc ~kind ~index:(physical pc topic)
+
+(* The virtual topic of [pc]'s slot whose physical line is [phys] (i.e. π⁻¹). *)
+let topic_of_physical pc phys =
+  let pi = pi pc in
+  let rec find t =
+    if t >= number_of_topics then
+      Alcotest.failf "no virtual topic maps to physical line %d" phys
+    else if pi t = phys then t
+    else find (t + 1)
+  in
+  find 0
+
+(* An honest row carried on its assigned virtual topic (the physical line π(0)),
+   with a matching identifier and the bundle cached, is valid. *)
 let test_honest_line_valid () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
-  let line = extract enc ~kind:Cryptobox.Row ~index:0 in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let published = publish pc in
   let message_id =
     line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
@@ -134,17 +163,19 @@ let test_commitment_mismatch_invalid () =
        ~message_id
        ())
 
-(* A corrupted cell makes the Merkle check fail. *)
+(* A corrupted cell makes the Merkle check fail (the coordinates match, so the
+   π check passes and the line reaches [verify_line]). *)
 let test_tampered_cell_invalid () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
-  let line = extract enc ~kind:Cryptobox.Row ~index:0 in
+  let phys = physical pc 0 in
+  let line = extract enc ~kind:Cryptobox.Row ~index:phys in
   let cells, path = Cryptobox.Internal_for_tests.line_parts line in
   let bad = Bytes.copy cells in
   Bytes.set bad 0 (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
   let tampered =
     Cryptobox.Internal_for_tests.make_line
       Cryptobox.Row
-      ~index:0
+      ~index:phys
       ~cells:bad
       ~path
   in
@@ -162,10 +193,12 @@ let test_tampered_cell_invalid () =
        ~message_id
        ())
 
-(* A forged Merkle path makes the inclusion check fail. *)
+(* A forged Merkle path makes the inclusion check fail (coordinates match, so the
+   line reaches [verify_line]). *)
 let test_forged_path_invalid () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
-  let line = extract enc ~kind:Cryptobox.Row ~index:0 in
+  let phys = physical pc 0 in
+  let line = extract enc ~kind:Cryptobox.Row ~index:phys in
   let cells, path = Cryptobox.Internal_for_tests.line_parts line in
   let bad_path = Bytes.copy path in
   if Bytes.length bad_path > 0 then
@@ -173,7 +206,7 @@ let test_forged_path_invalid () =
   let tampered =
     Cryptobox.Internal_for_tests.make_line
       Cryptobox.Row
-      ~index:0
+      ~index:phys
       ~cells
       ~path:bad_path
   in
@@ -191,12 +224,14 @@ let test_forged_path_invalid () =
        ~message_id
        ())
 
-(* The announced coordinates (kind/index) must match the carried line. *)
+(* The carried line must be the one the announced topic maps to under π, and of
+   the announced kind. *)
 let test_wrong_coordinates_invalid () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
-  let line = extract enc ~kind:Cryptobox.Row ~index:0 in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let published = publish pc in
-  (* Same honest row 0, announced under the wrong index. *)
+  (* The honest topic-0 line (physical π(0)) announced under virtual topic 1: π
+     is a bijection, so π(1) ≠ π(0) and the coordinates do not match. *)
   let wrong_index =
     line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:1
   in
@@ -223,15 +258,20 @@ let test_wrong_coordinates_invalid () =
        ~message_id:wrong_kind
        ())
 
-(* An honest line whose identifier matches the cached bundle, but the cached
-   bundle is another slot's: the Merkle check against the wrong roots fails. *)
+(* An honest line of slot A, announced under the virtual topic of slot B that
+   maps to its physical index (so the π coordinate check passes), but verified
+   against slot B's cached bundle: the Merkle check against the wrong roots fails. *)
 let test_cross_slot_bundle_invalid () =
-  let enc_a, _pc_a, _pv_a = encode_ok (random_slot ~seed:1 ()) in
+  let enc_a, pc_a, _pv_a = encode_ok (random_slot ~seed:1 ()) in
   let _enc_b, pc_b, _pv_b = encode_ok (random_slot ~seed:2 ()) in
-  let line_a = extract enc_a ~kind:Cryptobox.Row ~index:0 in
+  let phys_a = physical pc_a 0 in
+  let line_a = extract enc_a ~kind:Cryptobox.Row ~index:phys_a in
   let published = publish pc_b in
+  (* Pick B's virtual topic carrying the same physical index, so the coordinates
+     match and the failure is the Merkle check, not the π check. *)
+  let topic_b = topic_of_physical pc_b phys_a in
   let message_id =
-    line_mid ~commitment:(row_root pc_b) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(row_root pc_b) ~kind:Cryptobox.Row ~index:topic_b
   in
   expect
     "line verified against another slot's bundle is Invalid"
