@@ -112,6 +112,17 @@ let line_stored =
     ("kind", Data_encoding.string)
     ("index", Data_encoding.int31)
 
+let subscription_updated =
+  declare_2
+    ~section
+    ~name:"zodal_subscription_updated"
+    ~msg:
+      "line-topic subscription updated at level {level}: {count} topic indices \
+       joined (per slot)"
+    ~level:Notice
+    ("level", Data_encoding.int32)
+    ("count", Data_encoding.int31)
+
 let attestable_slot =
   declare_4
     ~section

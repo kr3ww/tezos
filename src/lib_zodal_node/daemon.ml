@@ -24,6 +24,16 @@ let initial_l1_crawler_reconnection_delay = 2.0
    on data arrival rather than poll a bounded window each head. *)
 let attestable_window = 8
 
+(* Extra levels, beyond [attestation_lag], by which an attester pre-joins the
+   next cycle's line topics before a cycle boundary (and keeps the previous
+   cycle's after it). A slot published in the last [attestation_lag] levels of a
+   cycle is attested under the {e next} cycle's committee, so its lines —
+   disseminated around publication — must be received while the node is still in
+   the current cycle; subscribing over a [±(attestation_lag + slack)] level band
+   covers that, plus a little slack for dissemination/processing delay (HLP step
+   9-c, cross-cycle subscription). *)
+let subscription_slack = 2
+
 (* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
@@ -317,6 +327,61 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
         | Error _ -> ()) ;
         Lwt.return (Result.to_option result)
   in
+  (* Reconcile the line-topic subscription to the served delegates' assignment,
+     unioned over a band of levels [finalized_level ± (attestation_lag +
+     subscription_slack)]. Since [topic_assignment ~level] resolves to that
+     level's *cycle*, the band pre-joins the next cycle's topics before a
+     boundary (the lookahead probe) and keeps the previous cycle's after it (the
+     lookback probe), so a slot published in the last [attestation_lag] levels of
+     a cycle — attested under the next cycle's committee — still has its lines
+     received. A probe whose read fails is skipped; the set is reconciled again
+     next head. *)
+  let reconcile_subscription ~finalized_level ~delegates =
+    let open Lwt_syntax in
+    let band = Int32.of_int (attestation_lag + subscription_slack) in
+    let probe_levels =
+      List.sort_uniq
+        Int32.compare
+        [
+          Int32.max 1l (Int32.sub finalized_level band);
+          finalized_level;
+          Int32.add finalized_level band;
+        ]
+    in
+    let* probes =
+      List.map_s
+        (fun level ->
+          let* result =
+            L1_tracker.get_topic_assignment cctxt ~level ~delegates
+          in
+          return (Result.to_option result))
+        probe_levels
+    in
+    if not (List.exists Option.is_some probes) then return_unit
+    else
+      let wanted =
+        List.fold_left
+          (fun acc -> function
+            | None -> acc
+            | Some assignment -> Topic_set.union acc (topics_union assignment))
+          Topic_set.empty
+          probes
+      in
+      let* () =
+        if Topic_set.equal wanted !subscribed then return_unit
+        else
+          Event.emit
+            Event.subscription_updated
+            (finalized_level, Topic_set.cardinal wanted)
+      in
+      subscribed :=
+        set_line_subscription
+          gs_worker
+          ~number_of_slots
+          ~current:!subscribed
+          ~wanted ;
+      return_unit
+  in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -326,31 +391,14 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
       let finalized_level = Int32.sub head_level 2l in
       if finalized_level < 1l then return_unit
       else
-        (* Step 9-c: refresh the served delegates' line-topic assignment from L1
-           and reconcile the subscription (Join/Leave) to match it. The
-           assignment is cycle-stable, so this only churns at cycle boundaries.
-           A read failure (e.g. the committee is not available yet at very early
-           levels) keeps the current subscription and is retried next head. *)
+        (* Step 9-c: refresh the served delegates' line-topic subscription from
+           L1 (cross-cycle pre-subscription, see {!reconcile_subscription}). The
+           assignment is cycle-stable, so this only churns around cycle
+           boundaries. *)
         let*! () =
           match config.attesters with
           | [] -> Lwt.return_unit
-          | delegates -> (
-              let*! result =
-                L1_tracker.get_topic_assignment
-                  cctxt
-                  ~level:finalized_level
-                  ~delegates
-              in
-              match result with
-              | Error _ -> Lwt.return_unit
-              | Ok new_assignment ->
-                  subscribed :=
-                    set_line_subscription
-                      gs_worker
-                      ~number_of_slots
-                      ~current:!subscribed
-                      ~wanted:(topics_union new_assignment) ;
-                  Lwt.return_unit)
+          | delegates -> reconcile_subscription ~finalized_level ~delegates
         in
         (* A level with no DAL activity has no published-headers bucket, so the
            RPC errors; treat any read failure as "nothing published here". *)

@@ -159,6 +159,20 @@ let collect_stored_lines node =
         acc := (kind, index) :: !acc) ;
   acc
 
+(** [collect_subscription_updates node] accumulates the [(level, count)] of every
+    line-topic subscription change the node makes (over its
+    [zodal_subscription_updated] events), where [count] is the number of joined
+    topic indices (per slot). Returns a ref to read after the relevant heads have
+    been processed. *)
+let collect_subscription_updates node =
+  let acc = ref [] in
+  on_event node (fun {name; value; _} ->
+      if String.equal name "zodal_subscription_updated.v0" then
+        let level = JSON.(value |-> "level" |> as_int) in
+        let count = JSON.(value |-> "count" |> as_int) in
+        acc := (level, count) :: !acc) ;
+  acc
+
 (** [wait_for_stored_lines node ~count] resolves once the node has persisted
     [count] lines received over gossip, returning the number seen. *)
 let wait_for_stored_lines node ~count =

@@ -109,15 +109,19 @@ let topic_assignment_service =
 
 (** [get_topic_assignment cctxt ~level ~delegates] returns the per-cycle
     line-topic assignment [T_A] of each delegate in [delegates] (all delegates
-    if empty), read from the context of the block at [level]. Each delegate's
-    [topics] are the virtual line-topic indices it holds for that level's cycle
-    (HLP step 9-c). *)
+    if empty) for [level]'s cycle (HLP step 9-c).
+
+    The [level] is passed as the RPC's query parameter against the chain [head]
+    — {b not} as the block — so it also resolves {e future} levels (up to
+    [consensus_rights_delay] cycles ahead, whose selected stake is already
+    determined). This is what lets the node pre-subscribe to the next cycle's
+    topics before a cycle boundary (see {!Daemon.reconcile_subscription}); a
+    [block = <future level>] read would 404 since that block does not exist yet. *)
 let get_topic_assignment (cctxt : Tezos_rpc.Context.generic) ~level ~delegates =
-  let block = Int32.to_string level in
   cctxt#call_service
     topic_assignment_service
-    ((), block)
-    {level = None; delegates}
+    ((), "head")
+    {level = Some level; delegates}
     ()
 
 (* The full publication bundle [{commitment; col_root; proof_digest}] is carried
