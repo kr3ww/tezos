@@ -991,6 +991,133 @@ let test_pre_subscription_across_cycle protocol =
     first_level_in_committee ;
   Zodal_node.terminate dal
 
+(* HLP step 9-b / step 10, cross-cycle: a slot's line assignment must be that of
+   the committee that ATTESTS it — the committee at the committee level
+   [published_level + attestation_lag - 1] — not the publication level's. The two
+   diverge for a slot published in the last [attestation_lag - 1] levels of a cycle
+   whose committee differs from the next one's. We add a fresh baker that only
+   enters the committee at a known cycle boundary, publish a slot at the last level
+   of the previous cycle, and check the protocol's [line_assignment] for that baker
+   is its committee-cycle assignment (non-empty, same cardinality as its
+   committee-level [T_A] since π is a bijection) — never the publication-cycle one
+   (empty, the baker is not yet in the committee). This is purely a protocol-RPC
+   check; no DAL node is involved. *)
+let test_line_assignment_committee_level protocol =
+  let open Lwt.Syntax in
+  let open Runnable.Syntax in
+  let* node, client =
+    init_layer1_with_dal ~dal_topic_coverage:4 ~blocks_per_cycle:16 protocol
+  in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let consensus_rights_delay =
+    JSON.(proto_params |-> "consensus_rights_delay" |> as_int)
+  in
+  let blocks_per_cycle = JSON.(proto_params |-> "blocks_per_cycle" |> as_int) in
+  let attestation_lag =
+    JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+  in
+  let first_level_in_committee =
+    ((1 + consensus_rights_delay) * blocks_per_cycle) + 1
+  in
+  (* Slot published at the last level of the cycle before the new baker joins; its
+     committee level is [attestation_lag - 1] levels later, inside the join cycle. *)
+  let published_level = first_level_in_committee - 1 in
+  let committee_level = published_level + attestation_lag - 1 in
+  (* Fund, reveal, register and stake a fresh delegate (enters the committee at
+     [first_level_in_committee]). *)
+  let* newacc = Client.gen_and_show_keys client in
+  let* balance =
+    Client.get_balance_for ~account:Constant.bootstrap2.alias client
+  in
+  let amount = Tez.(balance /! 2L) in
+  let* () =
+    Client.transfer
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:newacc.alias
+      ~amount
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let*! () = Client.reveal ~fee:Tez.one ~src:newacc.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.register_key newacc.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.stake ~staker:newacc.alias Tez.(amount /! 2L) client in
+  let* () = Client.bake_for_and_wait client in
+  (* Publish a ZODA slot at exactly [published_level]. *)
+  let* publication_commitment =
+    Zodal_common.Helpers.compute_publication_commitment
+      ~slot_content:"cross-cycle line assignment"
+      ()
+  in
+  let* () =
+    Client.bake_until_level ~target_level:(published_level - 1) client
+  in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* lvl = Client.level client in
+  Check.((lvl = published_level) int)
+    ~error_msg:"slot published at level %L, expected %R" ;
+  (* Bake until the committee level is on-chain so its committee is resolvable. *)
+  let* () =
+    Client.bake_until_level ~target_level:(committee_level + 2) client
+  in
+  (* Precondition: the new baker is in the committee at [committee_level] but not
+     at [published_level] — so the two assignments genuinely differ. *)
+  let* at_publication =
+    topic_indices node ~level:published_level ~delegate:newacc.public_key_hash
+  in
+  let* at_committee =
+    topic_indices node ~level:committee_level ~delegate:newacc.public_key_hash
+  in
+  Check.((at_publication = []) (list int))
+    ~error_msg:
+      "precondition: the new baker should have no assignment at the \
+       publication cycle, got %L" ;
+  Check.((List.length at_committee > 0) int)
+    ~error_msg:
+      "precondition: the new baker should be in the committee at the committee \
+       level, got %L topics" ;
+  (* [line_assignment] for the new baker must reflect the committee cycle: a
+     non-empty set of the same cardinality as its committee-level [T_A]. With the
+     publication-cycle assignment it would be empty. *)
+  let* line_json =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_context_dal_line_assignment
+         ~slot_index:0
+         ~level:published_level
+         ~delegates:[newacc.public_key_hash]
+         ()
+  in
+  let line_count =
+    match JSON.as_list line_json with
+    | [] -> 0
+    | [entry] -> JSON.(entry |-> "topics" |> as_list |> List.length)
+    | entries ->
+        Test.fail
+          "expected at most one line_assignment entry, got %d"
+          (List.length entries)
+  in
+  Check.((line_count = List.length at_committee) int)
+    ~error_msg:
+      "line_assignment for the freshly-joined baker has %L lines but its \
+       committee-level assignment has %R topics: line_assignment was computed \
+       for the publication cycle (where the baker is not in the committee) \
+       instead of the committee level" ;
+  Log.info
+    "line_assignment at the cycle boundary uses the committee level (%d lines)"
+    line_count ;
+  unit
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -1115,4 +1242,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_pre_subscription_across_cycle
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL cross-cycle line assignment (committee level)"
+    ~tags:["zodal"; "dal"; "committee"; "cross_cycle"; "line_assignment"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_line_assignment_committee_level
     protocols

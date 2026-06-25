@@ -22,9 +22,12 @@ val topic_assignment :
   (Raw_context.t * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
 
 (** [line_assignment ctxt ~level ~slot_index] returns, for the slot published at
-    [(level, slot_index)], each delegate's physical line indices — the per-cycle
-    topic set mapped through {!Dal_committee_repr.topic_permutation}. Empty if no
-    slot is published there. *)
+    [(level, slot_index)], each delegate's physical line indices — the topic set
+    mapped through {!Dal_committee_repr.topic_permutation}. [level] is the
+    publication level; the topic set is the committee's assignment at the slot's
+    committee level [published_level + attestation_lag - 1], so it agrees with the
+    per-dimension attestation accounting across a cycle boundary. Empty if no slot
+    is published there. *)
 val line_assignment :
   Raw_context.t ->
   level:Level_repr.t ->
