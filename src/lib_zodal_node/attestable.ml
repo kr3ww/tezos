@@ -21,12 +21,16 @@ let attestable_dimensions store cryptobox (slot_id : Store.slot_id) =
   return Tezos_zodal_node_services.Types.Attestable_event.{row; col}
 
 (* See [attestable.mli]: the same presence stub as above, but restricted to a
-   delegate's assigned line-topic indices [topics] (its [T_A], step 9-c). A
-   dimension clears iff every assigned line of that dimension is held. *)
-let attestable_dimensions_for_topics store (slot_id : Store.slot_id) ~topics =
+   delegate's assigned {e physical} line indices [line_indices] (its
+   [{π(t) : t ∈ T_A}], step 9-c). A dimension clears iff every assigned line of
+   that dimension is held. *)
+let attestable_dimensions_for_lines store (slot_id : Store.slot_id)
+    ~line_indices =
   let open Lwt_result_syntax in
   let all_held kind =
-    List.for_all_s (fun index -> Store.mem store slot_id ~kind ~index) topics
+    List.for_all_s
+      (fun index -> Store.mem store slot_id ~kind ~index)
+      line_indices
   in
   let*! row = all_held Cryptobox.Row in
   let*! col = all_held Cryptobox.Col in
