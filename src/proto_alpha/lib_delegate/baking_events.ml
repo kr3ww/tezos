@@ -922,7 +922,9 @@ module Actions = struct
       ~section
       ~name:"not_in_dal_committee"
       ~level:Notice
-      ~msg:"{delegate} has no assigned DAL shards at level {attestation_level}"
+      ~msg:
+        "{delegate} is not in the DAL committee at level {attestation_level} \
+         (no assigned line topics)"
       ("delegate", Delegate_id.encoding)
       ("attestation_level", Data_encoding.int32)
 

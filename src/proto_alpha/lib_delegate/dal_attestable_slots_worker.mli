@@ -27,8 +27,9 @@
     DAL information instantly.
 
     When a consumer asks for attestable slots at level L for a set of delegates,
-    the worker returns an immediate "snapshot" from the cache (defaulting to an all-false
-    bitset if nothing has been observed yet).
+    the worker returns an immediate "snapshot" from the cache (every slot
+    defaulting to [Unknown], treated as not attestable, if nothing has been
+    observed yet).
 *)
 
 type t

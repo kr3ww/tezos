@@ -109,6 +109,13 @@ module Plugin = struct
       incentives_enable;
       dynamic_lag_enable;
       number_of_slots;
+      (* ZODA committee/threshold parameters are not surfaced through this
+         (KZG-shaped) node-services constants type: the node-services
+         [attestation_threshold] is the legacy single threshold, whereas ZODA
+         uses the per-dimension [attestation_threshold_rows]/[_cols] and the
+         [lines_per_topic]/[dal_topic_coverage] committee knobs. The ZODA node
+         reads those from L1 directly (not via this plugin), so they are dropped
+         here. *)
       lines_per_topic = _;
       dal_topic_coverage = _;
       attestation_lag;
