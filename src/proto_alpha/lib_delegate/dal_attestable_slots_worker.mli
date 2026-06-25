@@ -90,3 +90,16 @@ val get_automaton_name : t -> string
 (** [emit_dal_worker_started automaton_name dal_endpoint] emits an event indicating
     the DAL worker has started for the given automaton with the specified endpoint. *)
 val emit_dal_worker_started : string -> string -> unit Lwt.t
+
+module Internal_for_tests : sig
+  (** [update_cache_backfill_payload state ~delegate_id ~backfill_payload] folds a
+      [Backfill] event into the worker's cache exactly as the stream consumer
+      does, so tests can check the per-dimension verdict is recorded verbatim
+      (never promoted to both dimensions). *)
+  val update_cache_backfill_payload :
+    t ->
+    delegate_id:Baking_state_types.Delegate_id.t ->
+    backfill_payload:
+      Tezos_zodal_node_services.Types.Attestable_event.backfill_payload ->
+    unit
+end

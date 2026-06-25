@@ -8383,8 +8383,11 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
       only_if active @@ fun () ->
       tezt
         (["test_scenario"]
+        @ (if N.(number >= 025) then ["test_dal_included_attestations_cache"]
+           else [])
         @
-        if N.(number >= 025) then ["test_dal_included_attestations_cache"]
+        if String.equal name_dash "alpha" then
+          ["test_dal_attestable_slots_worker"]
         else [])
         ~path:(path // "lib_delegate/test")
         ~with_macos_security_framework:true
@@ -8407,6 +8410,7 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_crypto |> if_ N.(number >= 012);
             octez_event_logging_test_helpers |> open_;
             qcheck_tezt |> if_ N.(number >= 025);
+            octez_zodal_node_services |> if_ (String.equal name_dash "alpha");
             uri;
           ]
     in

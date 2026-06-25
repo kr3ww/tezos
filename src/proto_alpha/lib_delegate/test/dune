@@ -19,6 +19,7 @@
   octez-libs.crypto
   octez-libs.event-logging-test-helpers
   octez-libs.qcheck-tezt
+  tezos-zodal-node-services
   uri)
  (library_flags (:standard -linkall))
  (flags
@@ -34,7 +35,10 @@
   -open Tezos_alpha_mockup_simulator
   -open Tezos_baking_alpha
   -open Tezos_event_logging_test_helpers)
- (modules test_scenario test_dal_included_attestations_cache))
+ (modules
+  test_scenario
+  test_dal_included_attestations_cache
+  test_dal_attestable_slots_worker))
 
 (executable
  (name main)
