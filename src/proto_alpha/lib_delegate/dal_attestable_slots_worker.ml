@@ -159,22 +159,21 @@ let update_committee_cache state ~delegate_id ~committee_level =
     merges a DAL [Backfill] event for [~delegate_id] into the in-memory cache. *)
 let update_cache_backfill_payload state ~delegate_id ~backfill_payload =
   let module E = Types.Attestable_event in
-  let E.{slot_ids; trap_slot_ids; no_assignment_committee_levels} =
+  let E.{attestable_slots; trap_slot_ids; no_assignment_committee_levels} =
     backfill_payload
   in
-  (* The backfill carries no per-dimension verdict; a backfilled attestable slot
-     means the node could vouch for it, so we treat it as both dimensions
-     attestable. Live events below carry the precise {row; col}. *)
-  let attestable = Attestable E.{row = true; col = true} in
+  (* The backfill carries the per-dimension verdict for each replayed slot, just
+     like a live [Attestable_slot]; we record it as-is so a slot the node can only
+     vouch for in one dimension is never promoted to both. *)
   List.iter
-    (fun slot_id ->
+    (fun (slot_id, dimensions) ->
       (update_slots_cache
          state
          ~delegate_id
          ~slot_id
-         ~status:attestable
+         ~status:(Attestable dimensions)
        [@profiler.record_f {verbosity = Debug} "update_slots_cache"]))
-    slot_ids ;
+    attestable_slots ;
   List.iter
     (fun slot_id ->
       (update_slots_cache
@@ -341,3 +340,7 @@ let get_automaton_name state = state.automaton_name
 
 let emit_dal_worker_started automaton_name dal_endpoint =
   Events.(emit dal_worker_started (automaton_name, dal_endpoint))
+
+module Internal_for_tests = struct
+  let update_cache_backfill_payload = update_cache_backfill_payload
+end

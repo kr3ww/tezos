@@ -448,8 +448,13 @@ module Attestable_event = struct
       missing column yields [{row = true; col = false}]. *)
   type dimension_attestation = {row : bool; col : bool}
 
+  (** Replays, on a fresh subscription, the verdicts the node already holds for
+      the still-open attestation window. [attestable_slots] carries, per slot, the
+      same per-dimension {!dimension_attestation} a live [Attestable_slot] would —
+      so a backfilled slot the node can only vouch for in one dimension is
+      replayed as such, never promoted to both. *)
   type backfill_payload = {
-    slot_ids : slot_id list;
+    attestable_slots : (slot_id * dimension_attestation) list;
     trap_slot_ids : slot_id list;
     no_assignment_committee_levels : level list;
   }
@@ -470,12 +475,17 @@ module Attestable_event = struct
   let backfill_payload_encoding =
     let open Data_encoding in
     conv
-      (fun {slot_ids; trap_slot_ids; no_assignment_committee_levels} ->
-        (slot_ids, trap_slot_ids, no_assignment_committee_levels))
-      (fun (slot_ids, trap_slot_ids, no_assignment_committee_levels) ->
-        {slot_ids; trap_slot_ids; no_assignment_committee_levels})
+      (fun {attestable_slots; trap_slot_ids; no_assignment_committee_levels} ->
+        (attestable_slots, trap_slot_ids, no_assignment_committee_levels))
+      (fun (attestable_slots, trap_slot_ids, no_assignment_committee_levels) ->
+        {attestable_slots; trap_slot_ids; no_assignment_committee_levels})
       (obj3
-         (req "slot_ids" (list slot_id_encoding))
+         (req
+            "attestable_slots"
+            (list
+               (obj2
+                  (req "slot_id" slot_id_encoding)
+                  (req "dimensions" dimension_attestation_encoding))))
          (req "trap_slot_ids" (list slot_id_encoding))
          (req "no_assignment_committee_levels" (list int32)))
 

@@ -117,7 +117,11 @@ let test_attestable_event_roundtrip () =
           {
             backfill_payload =
               {
-                slot_ids = [{published_level = 1l; slot_index = 0}];
+                attestable_slots =
+                  [
+                    ( {published_level = 1l; slot_index = 0},
+                      {row = true; col = false} );
+                  ];
                 trap_slot_ids = [];
                 no_assignment_committee_levels = [4l; 5l];
               };
