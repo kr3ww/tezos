@@ -90,15 +90,12 @@ let chunk_bytes ?error_on_partial_chunk n b =
         chunk_bytes_strict error_on_partial_chunk n b
     | None -> Ok (chunk_bytes_loose n b)
 
-let has_prefix ~prefix s =
-  let x = String.length prefix in
-  let n = String.length s in
-  n >= x && String.sub s 0 x = prefix
+let has_prefix ~prefix s = String.starts_with ~prefix s
 
 let remove_prefix ~prefix s =
-  let x = String.length prefix in
-  let n = String.length s in
-  if n >= x && String.sub s 0 x = prefix then Some (String.sub s x (n - x))
+  if String.starts_with ~prefix s then
+    let x = String.length prefix in
+    Some (String.sub s x (String.length s - x))
   else None
 
 let remove_suffix ~suffix s =
