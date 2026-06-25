@@ -12,7 +12,19 @@
 
 (* [number_of_topics = number_of_rows / lines_per_topic], where [number_of_rows]
    ([= m]) is the cryptobox square side and [lines_per_topic] ([= B]) is the
-   bucket size. *)
+   bucket size.
+
+   Two assumptions are load-bearing and only hold at the default [B = 1]:
+   - the same [number_of_topics] is used as the threshold denominator for {e
+     both} dimensions, which is correct only because the ZODA square is square
+     ([number_of_rows = number_of_columns]; enforced by the rate-1/2 backend).
+     If a rectangular geometry is ever enabled, the column dimension needs
+     [number_of_columns / lines_per_topic] instead;
+   - the integer division truncates when [lines_per_topic] does not divide
+     [number_of_rows], orphaning the top [number_of_rows mod lines_per_topic]
+     lines (covered by no topic). Both are moot at [B = 1].
+   FIXME #3389: validate divisibility (and the square assumption) in
+   [Constants_repr] before enabling bucketing or a rectangular geometry. *)
 let number_of_topics ctxt =
   let open Result_syntax in
   let* ctxt, cryptobox = Raw_context.Dal.make_zodal ctxt in

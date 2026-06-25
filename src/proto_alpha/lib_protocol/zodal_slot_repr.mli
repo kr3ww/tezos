@@ -318,11 +318,18 @@ module History : sig
       cells per level (one per slot index). For a given slot index in
       [0..number_of_slots-1], the commitment is either [Unpublished] or
       [Published]. In this second case, we attach extra information in addition
-      to the id such as the commitment, the publisher, the number of attested
-      shards and whether the commitment is attested from the point of view of
-      the protocol. In both cases, the content carries the attestation lag used
-      to push the cell into the skip list (as attested, unattested or
-      unpublished ). *)
+      to the id such as the commitment, the publisher, whether the commitment is
+      attested from the point of view of the protocol ([is_proto_attested]) and a
+      coverage summary ([attested_shards]/[total_shards]). In both cases, the
+      content carries the attestation lag used to push the cell into the skip
+      list (as attested, unattested or unpublished ).
+
+      Note (ZODA): [attested_shards]/[total_shards] no longer count KZG shards —
+      the names are kept from the KZG cell for shape parity — but the covered and
+      total line counts {e summed over the row and column dimensions} (so
+      [total_shards = 2 * number_of_topics]). They are informational; the
+      availability decision is the per-dimension AND carried by
+      [is_proto_attested]. *)
   type cell_content = private
     | Unpublished of cell_id
     | Published of {

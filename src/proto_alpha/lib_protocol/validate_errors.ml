@@ -1051,7 +1051,15 @@ module Anonymous = struct
     | Invalid_accusation_of_preattestation
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
-    | Invalid_shard_index of {given : int; min : int; max : int}
+    | (* Unused while DAL entrapment validation is stubbed under ZODA (see
+       [check_dal_entrapment_evidence] in validate.ml): these shard/lag-index
+       checks — like the rest of this DAL-entrapment error cluster — return with
+       the trap-row/column denunciation reshape (FIXME #3389). *)
+        Invalid_shard_index of {
+        given : int;
+        min : int;
+        max : int;
+      }
     | Invalid_lag_index of {given : int; min : int; max : int}
     | Dal_already_denounced of {
         delegate : Implicit_account_repr.t;

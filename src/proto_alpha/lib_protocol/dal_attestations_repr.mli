@@ -313,10 +313,12 @@ module Accountability : sig
 
   (** [record_number_of_attested_shards t ~number_of_slots ~attestation_lag
       ~lags ~attested_level attested_slots line_counts] records, for all slots
-      and dimensions declared available in [attested_slots], that the attester
-      covers a number of lines given by the [line_counts] map (per committee
-      level). This function must be called at most once for a given attester;
-      otherwise the count will be flawed. *)
+      and dimensions declared available in [attested_slots], the attester among
+      that (slot, dimension)'s attesters, gated on the attester having a positive
+      line count at the committee level in [line_counts]. The attesters are
+      accumulated into per-dimension sets, so calling this more than once for the
+      same attester is idempotent; the distinct covered-topic count is computed
+      later from those sets (see {!covered_count}). *)
   val record_number_of_attested_shards :
     t ->
     number_of_slots:int ->
