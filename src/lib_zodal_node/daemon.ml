@@ -156,20 +156,18 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
    broadcast an [Attestable_slot] on [attestable_input] (the stream the
    [monitor/attestable_slots] RPC serves), also logging it for tracing.
 
-   Events are tagged with a [pkh option]: [None] is a node-global verdict (the
-   legacy full-subscription mode, streamed to every subscriber), [Some pkh] is a
-   verdict for the served delegate [pkh] (step 9-c, streamed only to that pkh's
-   subscriber — see {!Rpc_server.monitor_attestable_slots_handler}).
-
-   In step-9-c mode the verdict is restricted to each served delegate's assigned
-   lines [T_A] (from [assignment]); a served delegate with no assignment this
-   cycle (not in committee) gets no event.
+   One event is emitted per served [attester] (a delegate in the node's profile),
+   tagged [Some pkh] and streamed only to that pkh's subscriber (see
+   {!Rpc_server.monitor_attestable_slots_handler}). The verdict is restricted to
+   the delegate's assigned lines [T_A] (from [assignment]); a delegate with no
+   assignment this cycle (not in committee) gets no event. Operator/observer and
+   bootstrap nodes have no attesters and so emit nothing.
 
    The verdict is the ZODA {b proximity test} (design §3): it needs the
    publication bundle (the two roots, from [published]) and the slot's proof
    vectors [(u, u')] (from [proof_vecs], cached when received on the [Proof_vecs]
-   topic). Until both are cached the node cannot vouch — node-global emits an
-   explicit negative verdict (re-evaluated on a later head), per-delegate skips. *)
+   topic). Until both are cached the node cannot vouch and stays silent
+   (re-evaluated on a later head). *)
 let emit_attestable_event attestable_input attestable_state store cryptobox
     published proof_vecs ~attesters ~assignment (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
@@ -205,88 +203,58 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
       ~slot_index:slot_id.slot_index
   in
   match (pc, pv) with
-  | None, _ | _, None -> (
+  | None, _ | _, None ->
       (* The bundle / proof vectors are not both cached yet, so the proximity
-         test cannot run (in step-9-c mode π is also unknown). Re-evaluated on a
-         later head once {!track_layer1} / the gossip hook cache them. *)
-      match attesters with
-      | [] ->
-          let*! () =
-            emit ~tag:None Types.Attestable_event.{row = false; col = false}
-          in
-          return_unit
-      | _ :: _ -> return_unit)
-  | Some pc, Some pv -> (
-      match attesters with
-      | [] ->
-          (* Node-global verdict: accountable for every line of the square. *)
-          let row_indices =
-            Stdlib.List.init (Cryptobox.number_of_rows cryptobox) Fun.id
-          in
-          let col_indices =
-            Stdlib.List.init (Cryptobox.number_of_columns cryptobox) Fun.id
-          in
-          let* dimensions =
-            Attestable.attestable_dimensions
-              store
-              cryptobox
-              pc
-              pv
-              slot_id
-              ~row_indices
-              ~col_indices
-          in
-          let*! () = emit ~tag:None dimensions in
-          return_unit
-      | _ :: _ ->
-          let number_of_topics = Cryptobox.number_of_rows cryptobox in
-          let pi =
-            Topic_permutation.permutation
-              pc.Cryptobox.commitment
-              ~number_of_topics
-          in
-          List.iter_es
-            (fun pkh ->
-              match
-                List.find_opt
-                  (fun (a : L1_tracker.topic_assignment) ->
-                    Signature.Public_key_hash.equal a.delegate pkh)
-                  assignment
-              with
-              | None | Some {topics = []; _} ->
-                  (* The served delegate is not in this slot's committee (no
-                     assigned topics), so the node stays silent. That is correct
-                     for the step-10 happy path — the baker attests only slots it
-                     is positively vouched for, so the absence of an
-                     [Attestable_slot] already means "do not attest".
+         test cannot run (π is also unknown). Re-evaluated on a later head once
+         {!track_layer1} / the gossip hook cache them. *)
+      return_unit
+  | Some pc, Some pv ->
+      let number_of_topics = Cryptobox.number_of_rows cryptobox in
+      let pi =
+        Topic_permutation.permutation pc.Cryptobox.commitment ~number_of_topics
+      in
+      List.iter_es
+        (fun pkh ->
+          match
+            List.find_opt
+              (fun (a : L1_tracker.topic_assignment) ->
+                Signature.Public_key_hash.equal a.delegate pkh)
+              assignment
+          with
+          | None | Some {topics = []; _} ->
+              (* The served delegate is not in this slot's committee (no assigned
+                 topics), so the node stays silent. That is correct for the
+                 step-10 happy path — the baker attests only slots it is
+                 positively vouched for, so the absence of an [Attestable_slot]
+                 already means "do not attest".
 
-                     TODO: HLP steps 11-12 (traps/denunciation)
-                     Emit the [No_assignment {committee_level}] event the
-                     attestation interface defines for this case
-                     (dal-pq-notes/attestation-interface.md). It needs a clean
-                     per-(pkh, committee-level) emission — live stream {e and}
-                     backfill, deduplicated across heads. The trap/denunciation
-                     work is its first real consumer: it must tell "not in
-                     committee" apart from "in committee, lines pending". *)
-                  return_unit
-              | Some {topics; _} ->
-                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
-                     the proximity test counts those physical lines (the same set
-                     on both dimensions for square data). *)
-                  let line_indices = List.map pi topics in
-                  let* dimensions =
-                    Attestable.attestable_dimensions
-                      store
-                      cryptobox
-                      pc
-                      pv
-                      slot_id
-                      ~row_indices:line_indices
-                      ~col_indices:line_indices
-                  in
-                  let*! () = emit ~tag:(Some pkh) dimensions in
-                  return_unit)
-            attesters)
+                 TODO: HLP steps 11-12 (traps/denunciation)
+                 Emit the [No_assignment {committee_level}] event the attestation
+                 interface defines for this case
+                 (dal-pq-notes/attestation-interface.md). It needs a clean
+                 per-(pkh, committee-level) emission — live stream {e and}
+                 backfill, deduplicated across heads. The trap/denunciation work
+                 is its first real consumer: it must tell "not in committee"
+                 apart from "in committee, lines pending". *)
+              return_unit
+          | Some {topics; _} ->
+              (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot; the
+                 proximity test counts those physical lines (the same set on both
+                 dimensions for square data). *)
+              let line_indices = List.map pi topics in
+              let* dimensions =
+                Attestable.attestable_dimensions
+                  store
+                  cryptobox
+                  pc
+                  pv
+                  slot_id
+                  ~row_indices:line_indices
+                  ~col_indices:line_indices
+              in
+              let*! () = emit ~tag:(Some pkh) dimensions in
+              return_unit)
+        attesters
 
 (* Join the proof-vectors topic of [slot_index]. In step-9-c mode this is the
    only topic joined at startup; the line topics are joined dynamically from the
@@ -303,15 +271,20 @@ let subscribe_proof_vecs gs_worker ~slot_index =
    all [number_of_slots] slot indices, and on both its row and its column line
    topic (square data, symmetric assignment — see
    [dal-pq-notes/step-9b-line-assignment.md]). Returns the new joined set. *)
-let set_line_subscription gs_worker ~number_of_slots ~current ~wanted =
+let set_line_subscription gs_worker ~number_of_slots ~skip_slots ~current
+    ~wanted =
   let app input = Gossipsub.Worker.app_input gs_worker input in
   let line slot_index kind t =
     Types.Topic.{slot_index; topic_nb = Line {kind; index = t}}
   in
+  (* [skip_slots] are the operator/observer slots, which already hold {e all}
+     their line topics statically; the attester reconcile must not (un)subscribe
+     their lines, or a [Leave] here would drop a line the operator still needs. *)
   let on_every_slot make t =
     for slot_index = 0 to number_of_slots - 1 do
-      app (make slot_index Cryptobox.Row t) ;
-      app (make slot_index Cryptobox.Col t)
+      if not (Topic_set.mem slot_index skip_slots) then (
+        app (make slot_index Cryptobox.Row t) ;
+        app (make slot_index Cryptobox.Col t))
     done
   in
   let join = on_every_slot (fun s kind t -> Join (line s kind t)) in
@@ -345,11 +318,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
-  (* Step-9-c subscription state (only used when [config.attesters] is
-     non-empty): the set of line-topic indices currently joined. It tracks the
+  (* Step-9-c subscription state (only used when the profile has attesters): the
+     set of line-topic indices currently joined for the attesters. It tracks the
      current cycle's assignment [T_A] (per cycle and stable), refreshed each head
      below. *)
   let subscribed = ref Topic_set.empty in
+  (* Operator/observer slots already hold all their line topics statically; the
+     attester reconcile leaves them alone (see {!set_line_subscription}). *)
+  let skip_slots =
+    Topic_set.of_list (Controller_profiles.get_all_slot_indexes config.profile)
+  in
   (* Per-committee-level assignment cache for the {e verdict}: a slot published
      at [L] is attested under the committee at [L + attestation_lag - 1], so its
      verdict counts that level's assignment — not the latest [assignment] above
@@ -430,6 +408,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
         set_line_subscription
           gs_worker
           ~number_of_slots
+          ~skip_slots
           ~current:!subscribed
           ~wanted ;
       return_unit
@@ -546,22 +525,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
         if Compare.Int32.(published_level < window_start) then None
         else Some event)
       attestable_state ;
-    List.iter_es
-      (fun (slot_id : Store.slot_id) ->
-        match config.attesters with
-        | [] ->
-            (* Legacy node-global verdict: no per-delegate assignment. *)
-            emit_attestable_event
-              attestable_input
-              attestable_state
-              store
-              cryptobox
-              published
-              proof_vecs
-              ~attesters:[]
-              ~assignment:[]
-              slot_id
-        | delegates -> (
+    match
+      Controller_profiles.Pkh_set.elements
+        (Controller_profiles.attesters config.profile)
+    with
+    | [] ->
+        (* No served attesters (operator/observer/bootstrap node): no verdict. *)
+        return_unit
+    | delegates ->
+        List.iter_es
+          (fun (slot_id : Store.slot_id) ->
             (* Align the verdict to the slot's committee level. If that level is
                not on-chain yet, skip — the slot is re-evaluated on a later head,
                in time for its attestation at [published_level +
@@ -588,8 +561,8 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
                     proof_vecs
                     ~attesters:delegates
                     ~assignment
-                    slot_id))
-      !recent
+                    slot_id)
+          !recent
   in
   (* Config-driven producer: publish a fresh dummy slot every [frequency]
      finalized levels. *)
@@ -623,7 +596,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
            L1 (cross-cycle pre-subscription); cycle-stable, so it only churns
            around cycle boundaries. *)
         let*! () =
-          match config.attesters with
+          match
+            Controller_profiles.Pkh_set.elements
+              (Controller_profiles.attesters config.profile)
+          with
           | [] -> Lwt.return_unit
           | delegates -> reconcile_subscription ~finalized_level ~delegates
         in
@@ -779,7 +755,7 @@ let run (config : Configuration.t) =
     Gossipsub.Transport_layer.create
       ~network_name
       ~public_addr:config.public_addr
-      ~is_bootstrap_peer:false
+      ~is_bootstrap_peer:(Controller_profiles.is_empty config.profile)
       p2p_config
       p2p_limits
   in
@@ -809,18 +785,19 @@ let run (config : Configuration.t) =
   let*! () =
     Gossipsub.Transport_layer.activate ~additional_points transport_layer
   in
-  (* Subscribe to every slot's gossip topics so this node receives them (step
-     7c), across all [number_of_slots] slot indices (an attester serves all
-     slots, not just slot 0). Without served attesters, use the fixed full
-     subscription (proof-vectors + every line topic) — the step-9-c "first-e2e
-     shortcut". With attesters, join only the proof-vectors topics now; the line
-     topics are joined from the committee assignment in {!track_layer1} (step
-     9-c). *)
-  for slot_index = 0 to number_of_slots - 1 do
-    match config.attesters with
-    | [] -> subscribe_to_slot gs_worker cryptobox ~slot_index
-    | _ :: _ -> subscribe_proof_vecs gs_worker ~slot_index
-  done ;
+  (* Profile-driven startup subscription (step 7c / 9-c):
+     - an operator/observer of slot [s] takes the fixed full subscription of
+       that slot (proof-vectors + every line topic) — the whole square;
+     - an attester joins only the proof-vectors topic of every slot now; its line
+       topics are joined from the committee assignment in {!track_layer1};
+     - a bootstrap node (empty profile) joins nothing and only relays. *)
+  List.iter
+    (fun slot_index -> subscribe_to_slot gs_worker cryptobox ~slot_index)
+    (Controller_profiles.get_all_slot_indexes config.profile) ;
+  if Controller_profiles.has_attester config.profile then
+    for slot_index = 0 to number_of_slots - 1 do
+      subscribe_proof_vecs gs_worker ~slot_index
+    done ;
   let cache = Slot_cache.create () in
   let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
@@ -848,13 +825,31 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.rpc_server_ready config.rpc_addr in
   let*! () =
-    Event.emit
-      Event.joined_topic
-      (match config.attesters with
-      | [] -> "every slot (proof-vectors + all line topics)"
-      | _ :: _ ->
-          "every slot (proof-vectors; line topics from the committee \
-           assignment)")
+    let profile = config.profile in
+    let descr =
+      if Controller_profiles.is_empty profile then "bootstrap node (no topics)"
+      else
+        let parts =
+          (match Controller_profiles.get_all_slot_indexes profile with
+          | [] -> []
+          | slots ->
+              [
+                Format.asprintf
+                  "operator/observer slots [%s] (proof-vectors + all line \
+                   topics)"
+                  (String.concat "; " (List.map string_of_int slots));
+              ])
+          @
+          if Controller_profiles.has_attester profile then
+            [
+              "attesters (proof-vectors every slot; line topics from the \
+               committee assignment)";
+            ]
+          else []
+        in
+        String.concat " + " parts
+    in
+    Event.emit Event.joined_topic descr
   in
   let*! () = Event.emit Event.node_is_ready config.endpoint in
   (* Run the gossip loops and the L1 tracker concurrently. *)
