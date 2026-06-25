@@ -234,12 +234,21 @@ let json_int_field json name =
       | _ -> None)
   | _ -> None
 
-(** [get_cryptobox_parameters cctxt] reads the DAL cryptobox parameters
-    ([redundancy_factor], [page_size], [slot_size]) from L1's protocol constants,
-    so the node's square geometry matches the protocol's. The on-chain DAL
-    constants are KZG-shaped (they also carry [number_of_shards]); ZODA ignores
-    that field. *)
-let get_cryptobox_parameters (cctxt : Tezos_rpc.Context.generic) =
+(** The DAL constants the node reads from L1 at startup: the cryptobox
+    [parameters] (so the node's square geometry matches the protocol's),
+    [number_of_slots] (the range of slot indices it serves, HLP step 9-c) and
+    [attestation_lag] (to align a slot's verdict to its committee level
+    [published_level + attestation_lag - 1]). *)
+type dal_constants = {
+  parameters : Cryptobox.parameters;
+  number_of_slots : int;
+  attestation_lag : int;
+}
+
+(** [get_dal_constants cctxt] reads all of {!type:dal_constants} from L1's
+    protocol constants in a {e single} RPC. The on-chain DAL constants are
+    KZG-shaped (they also carry [number_of_shards]); ZODA ignores that field. *)
+let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
   let open Lwt_result_syntax in
   let* json = cctxt#call_service constants_service ((), "head") () () in
   let dal =
@@ -250,47 +259,27 @@ let get_cryptobox_parameters (cctxt : Tezos_rpc.Context.generic) =
   match dal with
   | None -> failwith "L1 constants: missing [dal_parametric]"
   | Some dal -> (
+      let field = json_int_field dal in
       match
-        ( json_int_field dal "redundancy_factor",
-          json_int_field dal "page_size",
-          json_int_field dal "slot_size" )
+        ( field "redundancy_factor",
+          field "page_size",
+          field "slot_size",
+          field "number_of_slots",
+          field "attestation_lag" )
       with
-      | Some redundancy_factor, Some page_size, Some slot_size ->
-          return Cryptobox.{redundancy_factor; page_size; slot_size}
+      | ( Some redundancy_factor,
+          Some page_size,
+          Some slot_size,
+          Some number_of_slots,
+          Some attestation_lag ) ->
+          return
+            {
+              parameters = Cryptobox.{redundancy_factor; page_size; slot_size};
+              number_of_slots;
+              attestation_lag;
+            }
       | _ ->
           failwith
-            "L1 constants: [dal_parametric] is missing a cryptobox parameter \
-             (redundancy_factor / page_size / slot_size)")
-
-(** [get_number_of_slots cctxt] reads [dal_parametric.number_of_slots] from L1's
-    protocol constants — the range of slot indices the node serves (HLP step 9-c:
-    an attester subscribes to its assigned line topics on {e every} slot, not
-    just slot 0). *)
-let get_number_of_slots (cctxt : Tezos_rpc.Context.generic) =
-  let open Lwt_result_syntax in
-  let* json = cctxt#call_service constants_service ((), "head") () () in
-  let dal =
-    match json with
-    | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
-    | _ -> None
-  in
-  match Option.bind dal (fun dal -> json_int_field dal "number_of_slots") with
-  | Some number_of_slots -> return number_of_slots
-  | None -> failwith "L1 constants: missing [dal_parametric.number_of_slots]"
-
-(** [get_attestation_lag cctxt] reads [dal_parametric.attestation_lag] from L1's
-    protocol constants. The node uses it to align a slot's attestability verdict
-    to that slot's {e committee level} [published_level + attestation_lag - 1] —
-    the level whose cycle's assignment the protocol's step-10 accountability
-    counts (see [Dal_slot_storage.merge_attestation_history]). *)
-let get_attestation_lag (cctxt : Tezos_rpc.Context.generic) =
-  let open Lwt_result_syntax in
-  let* json = cctxt#call_service constants_service ((), "head") () () in
-  let dal =
-    match json with
-    | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
-    | _ -> None
-  in
-  match Option.bind dal (fun dal -> json_int_field dal "attestation_lag") with
-  | Some attestation_lag -> return attestation_lag
-  | None -> failwith "L1 constants: missing [dal_parametric.attestation_lag]"
+            "L1 constants: [dal_parametric] is missing a required field \
+             (redundancy_factor / page_size / slot_size / number_of_slots / \
+             attestation_lag)")
