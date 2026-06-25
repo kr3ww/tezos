@@ -578,6 +578,9 @@ let test_committee_driven_subscription protocol =
     Zodal_node.wait_for_stored_lines dal_b ~count:expected_lines
   in
   let full_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  (* Record the physical line indices B stores, to cross-check the node's local π
+     against the protocol's line_assignment below. *)
+  let stored = Zodal_node.collect_stored_lines dal_b in
   let* () = Zodal_node.run dal_b in
   let* () = connected in
   (* Advance heads so B processes them, reads its assignment from L1, joins its
@@ -599,6 +602,7 @@ let test_committee_driven_subscription protocol =
   (* Bake the publish block and two more so it finalizes (head-2) and A
      broadcasts the slot's lines. *)
   let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
   let* () = Client.bake_for_and_wait client in
   let* () = Client.bake_for_and_wait client in
   let* count = assigned_stored in
@@ -625,6 +629,46 @@ let test_committee_driven_subscription protocol =
       "attester node B stored all 128 lines: its subscription was not \
        restricted to its %d assigned topics"
       nb_topics ;
+  (* Cross-check the node's local π against the protocol's: the physical line
+     indices B stored must equal the protocol's [line_assignment] for the served
+     delegate (= {π(t) : t ∈ T_A}), on both dimensions. This guards the
+     determinism of the node's π replica (step 9-b) against the protocol. *)
+  let* line_json =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_context_dal_line_assignment
+         ~slot_index:0
+         ~level:published_level
+         ~delegates:[attester]
+         ()
+  in
+  let protocol_lines =
+    match JSON.as_list line_json with
+    | [entry] ->
+        JSON.(entry |-> "topics" |> as_list |> List.map as_int)
+        |> List.sort_uniq Int.compare
+    | entries ->
+        Test.fail
+          "expected one line_assignment entry for %s, got %d"
+          attester
+          (List.length entries)
+  in
+  let stored_of kind =
+    List.filter_map
+      (fun (k, i) -> if String.equal k kind then Some i else None)
+      !stored
+    |> List.sort_uniq Int.compare
+  in
+  Check.((stored_of "row" = protocol_lines) (list int))
+    ~error_msg:
+      "stored row line indices %L disagree with the protocol line_assignment \
+       %R: the node's π does not match the protocol's" ;
+  Check.((stored_of "col" = protocol_lines) (list int))
+    ~error_msg:
+      "stored col line indices %L disagree with the protocol line_assignment %R" ;
+  Log.info
+    "Node π matches the protocol line_assignment (%d physical lines per \
+     dimension)"
+    (List.length protocol_lines) ;
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 

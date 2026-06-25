@@ -145,6 +145,20 @@ let wait_for_broadcast_lines node =
   wait_for node "zodal_broadcast_lines.v0" (fun json ->
       Some JSON.(json |-> "count" |> as_int))
 
+(** [collect_stored_lines node] accumulates the [(kind, index)] of every line the
+    node persists (over its [zodal_line_stored] events), where [kind] is ["row"]
+    or ["col"] and [index] is the {e physical} line index. Returns a ref to read
+    once the lines of interest have been stored (e.g. after
+    {!wait_for_stored_lines}). *)
+let collect_stored_lines node =
+  let acc = ref [] in
+  on_event node (fun {name; value; _} ->
+      if String.equal name "zodal_line_stored.v0" then
+        let kind = JSON.(value |-> "kind" |> as_string) in
+        let index = JSON.(value |-> "index" |> as_int) in
+        acc := (kind, index) :: !acc) ;
+  acc
+
 (** [wait_for_stored_lines node ~count] resolves once the node has persisted
     [count] lines received over gossip, returning the number seen. *)
 let wait_for_stored_lines node ~count =

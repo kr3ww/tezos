@@ -2054,6 +2054,27 @@ let get_chain_block_context_dal_topic_assignment ?(chain = "main")
     ~query_string
     Fun.id
 
+let get_chain_block_context_dal_line_assignment ?(chain = "main")
+    ?(block = "head") ?level ?delegates ~slot_index () =
+  let query_string =
+    Query_arg.opt_list "delegates" (fun x y -> (x, y)) delegates
+    @ Query_arg.opt "level" Int.to_string level
+  in
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "dal";
+      "line_assignment";
+      string_of_int slot_index;
+    ]
+    ~query_string
+    Fun.id
+
 let get_monitor_applied_blocks = make GET ["monitor"; "applied_blocks"] Fun.id
 
 let get_monitor_heads_chain ?(chain = "main") () =
