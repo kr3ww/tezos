@@ -253,7 +253,20 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
                     Signature.Public_key_hash.equal a.delegate pkh)
                   assignment
               with
-              | None | Some {topics = []; _} -> return_unit
+              | None | Some {topics = []; _} ->
+                  (* The served delegate is not in this slot's committee (no
+                     assigned topics). The attestation interface defines a
+                     [No_assignment {committee_level}] event for this case
+                     ([dal-pq-notes/attestation-interface.md]), but emitting it is
+                     {b deferred past step 10}: the step-10 happy-path baker
+                     attests only slots the node positively vouches for, so the
+                     absence of an [Attestable_slot] is already "do not attest".
+                     Wiring a clean per-(pkh, committee-level) emission — live
+                     stream {e and} backfill, deduplicated across heads — is left
+                     to the trap/denunciation work (steps 11–12), which is the
+                     first consumer that must tell "not in committee" apart from
+                     "in committee, lines pending". *)
+                  return_unit
               | Some {topics; _} ->
                   (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
                      the proximity test counts those physical lines (the same set
