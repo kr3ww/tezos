@@ -45,7 +45,9 @@ let topic_assignment ctxt ~level =
   return (ctxt, assignment)
 
 (* Per-slot line assignment (step 9-b): the per-cycle topic set mapped through the
-   per-slot permutation derived from the slot's commitment. Empty if no slot is
+   per-slot permutation derived from the slot's commitment. [level] is the
+   publication level (where the slot is looked up); the topic set [T_A] is read at
+   the slot's committee level (see the [Some] branch). Empty if no slot is
    published at [(level, slot_index)]. *)
 let line_assignment ctxt ~level ~slot_index =
   let open Lwt_result_syntax in
@@ -71,7 +73,20 @@ let line_assignment ctxt ~level ~slot_index =
       let perm =
         Dal_committee_repr.topic_permutation commitment ~number_of_topics
       in
-      let* ctxt, topics = topic_assignment ctxt ~level in
+      (* [T_A] is the committee's per-cycle assignment, and the committee that
+         attests a slot published at [level] is the one at the committee level
+         [published_level + attestation_lag - 1] (see {!Zodal_slot_repr.Header}).
+         Near a cycle boundary that committee level lies in a different cycle than
+         the publication level, so [T_A] is read there — matching the
+         per-dimension attestation accounting (step 10), which keys coverage on
+         the committee level, and the node's committee-level verdict alignment. *)
+      let attestation_lag = Constants_storage.dal_attestation_lag ctxt in
+      let committee_level =
+        Level_storage.from_raw
+          ctxt
+          (Raw_level_repr.add level.Level_repr.level (attestation_lag - 1))
+      in
+      let* ctxt, topics = topic_assignment ctxt ~level:committee_level in
       let assignment =
         List.map
           (fun (pkh, topics) ->
