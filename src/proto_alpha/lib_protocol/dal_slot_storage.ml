@@ -581,44 +581,67 @@ let number_of_topics ctxt =
     accountability). Returns a map from committee level to its
     [delegate -> topic indices] map. Computed from the pure
     {!Dal_committee_repr} core and the cycle stake distribution (again to avoid
-    the {!Dal_committee_storage} cycle). *)
+    the {!Dal_committee_storage} cycle).
+
+    The assignment depends only on the committee level's {e cycle} (the stake
+    distribution is cycle-granular and stable across the cycle's levels), so each
+    distinct cycle's per-delegate topic sets are computed once and reused for
+    every committee level in that cycle. This matters on the block-finalisation
+    hot path: the attestation window spans only a couple of cycles, so the
+    per-delegate [topics_of_delegate] sweep ([O(number_of_topics)] hashes per
+    delegate) runs a couple of times rather than once per level in the window. *)
 let delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels =
   let open Lwt_result_syntax in
   let k = Constants_storage.dal_topic_coverage ctxt in
-  List.fold_left_es
-    (fun (ctxt, map) committee_level ->
-      let level = Level_storage.from_raw ctxt committee_level in
-      let* ctxt, stake_info = Delegate_sampler.stake_info ctxt level in
-      let total_stake_weight = stake_info.Raw_context.total_stake_weight in
-      let topics_map =
-        List.fold_left
-          (fun acc {Raw_context.consensus_pk; stake_weight} ->
-            let count =
-              Dal_committee_repr.topics_count
-                ~number_of_topics
-                ~k
-                ~total_stake_weight
-                stake_weight
-            in
-            if Compare.Int.(count > 0) then
-              let pkh =
-                Implicit_account_repr.Forbidden.to_pkh
-                  consensus_pk.Raw_context.delegate
-              in
-              Implicit_account_repr.Map.add
+  let topics_map_of_level ctxt level =
+    let* ctxt, stake_info = Delegate_sampler.stake_info ctxt level in
+    let total_stake_weight = stake_info.Raw_context.total_stake_weight in
+    let topics_map =
+      List.fold_left
+        (fun acc {Raw_context.consensus_pk; stake_weight} ->
+          let count =
+            Dal_committee_repr.topics_count
+              ~number_of_topics
+              ~k
+              ~total_stake_weight
+              stake_weight
+          in
+          if Compare.Int.(count > 0) then
+            let pkh =
+              Implicit_account_repr.Forbidden.to_pkh
                 consensus_pk.Raw_context.delegate
-                (Dal_committee_repr.topics_of_delegate
-                   ~number_of_topics
-                   ~count
-                   pkh)
-                acc
-            else acc)
-          Implicit_account_repr.Map.empty
-          stake_info.Raw_context.delegates
-      in
-      return (ctxt, Raw_level_repr.Map.add committee_level topics_map map))
-    (ctxt, Raw_level_repr.Map.empty)
-    committee_levels
+            in
+            Implicit_account_repr.Map.add
+              consensus_pk.Raw_context.delegate
+              (Dal_committee_repr.topics_of_delegate
+                 ~number_of_topics
+                 ~count
+                 pkh)
+              acc
+          else acc)
+        Implicit_account_repr.Map.empty
+        stake_info.Raw_context.delegates
+    in
+    return (ctxt, topics_map)
+  in
+  let* ctxt, _by_cycle, map =
+    List.fold_left_es
+      (fun (ctxt, by_cycle, map) committee_level ->
+        let level = Level_storage.from_raw ctxt committee_level in
+        let cycle = level.Level_repr.cycle in
+        let* ctxt, topics_map =
+          match Cycle_repr.Map.find cycle by_cycle with
+          | Some topics_map -> return (ctxt, topics_map)
+          | None -> topics_map_of_level ctxt level
+        in
+        return
+          ( ctxt,
+            Cycle_repr.Map.add cycle topics_map by_cycle,
+            Raw_level_repr.Map.add committee_level topics_map map ))
+      (ctxt, Cycle_repr.Map.empty, Raw_level_repr.Map.empty)
+      committee_levels
+  in
+  return (ctxt, map)
 
 (** [committee_level_of_published_levels ctxt published_levels] computes the
     committee level for each published level in [published_levels], using
