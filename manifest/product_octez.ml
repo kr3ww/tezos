@@ -6011,7 +6011,12 @@ let octez_zodal_node_lib =
 
 let _octez_zodal_node_lib_tests =
   tezt
-    ["test_store"; "test_attestable"; "test_message_validation"]
+    [
+      "test_store";
+      "test_attestable";
+      "test_message_validation";
+      "test_topic_permutation";
+    ]
     ~path:"src/lib_zodal_node/test"
     ~opam:"tezos-zodal-node-lib"
     ~deps:
