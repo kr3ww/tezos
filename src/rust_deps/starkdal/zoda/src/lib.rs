@@ -481,46 +481,85 @@ pub fn encode(data: &[F], n: usize, n_prime: usize, cells_per_page: usize) -> Zo
         cells_per_page.is_power_of_two() && m_prime % cells_per_page == 0,
         "cells_per_page must be a power of two dividing m'"
     );
+    // Rayon's global thread pool does not survive `fork()`, and the tezt test
+    // runner executes tests in forked worker processes: a forked worker inherits
+    // the pool's bookkeeping but none of its worker threads, so any rayon call
+    // deadlocks. Real (node-sized) encodes (n in the hundreds) are worth
+    // parallelizing; the tiny test-sized encodes (n = 32) run serially and stay
+    // fork-safe. (A proper fix would make the FFI/pool fork-safe.)
+    let parallel = n.saturating_mul(n_prime) >= 4096;
+
     let t_total = std::time::Instant::now();
 
     // Step 1: systematic row encode, W = X̃·G'^T (each data row of length n'
     // extended to m'). Systematic ⇒ W[i][0..n'] == X̃[i] verbatim.
     let t0 = std::time::Instant::now();
-    let w_rows: Vec<Vec<F>> = (0..n)
-        .into_par_iter()
-        .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
-        .collect();
+    let w_rows: Vec<Vec<F>> = if parallel {
+        (0..n)
+            .into_par_iter()
+            .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
+            .collect()
+    } else {
+        (0..n)
+            .map(|row| systematic_extend(&data[row * n_prime..(row + 1) * n_prime]))
+            .collect()
+    };
     let row_fft = t0.elapsed();
 
     // Step 2: systematic column encode, Z = G·W (each column of length n
     // extended to m), stored column-major as z_col_vecs[col][row] = Z[row][col].
     // Systematic in both dimensions ⇒ Z[0..n][0..n'] == X̃ (the page quadrant).
     let t0 = std::time::Instant::now();
-    let z_col_vecs: Vec<Vec<F>> = (0..m_prime)
-        .into_par_iter()
-        .map(|col| {
-            let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
-            systematic_extend(&column)
-        })
-        .collect();
+    let z_col_vecs: Vec<Vec<F>> = if parallel {
+        (0..m_prime)
+            .into_par_iter()
+            .map(|col| {
+                let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
+                systematic_extend(&column)
+            })
+            .collect()
+    } else {
+        (0..m_prime)
+            .map(|col| {
+                let column: Vec<F> = (0..n).map(|row| w_rows[row][col]).collect();
+                systematic_extend(&column)
+            })
+            .collect()
+    };
     let col_fft = t0.elapsed();
 
     // Step 3: Commit Z by rows AND by columns (domain-separated hashes)
     let t0 = std::time::Instant::now();
-    let col_leaves: Vec<Hash> = z_col_vecs
-        .par_iter()
-        .map(|col| hash_f_slice_tagged(TAG_COL, col))
-        .collect();
+    let col_leaves: Vec<Hash> = if parallel {
+        z_col_vecs
+            .par_iter()
+            .map(|col| hash_f_slice_tagged(TAG_COL, col))
+            .collect()
+    } else {
+        z_col_vecs
+            .iter()
+            .map(|col| hash_f_slice_tagged(TAG_COL, col))
+            .collect()
+    };
     // Row tree is nested (page-level): each row's outer leaf is the root of its
     // inner page-tree, so the protocol can open sub-row pages (design §2). The
     // column tree stays flat (one whole-column leaf).
-    let row_leaves: Vec<Hash> = (0..m)
-        .into_par_iter()
-        .map(|row| {
-            let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
-            row_inner_root(&row_data, cells_per_page)
-        })
-        .collect();
+    let row_leaves: Vec<Hash> = if parallel {
+        (0..m)
+            .into_par_iter()
+            .map(|row| {
+                let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
+                row_inner_root(&row_data, cells_per_page)
+            })
+            .collect()
+    } else {
+        (0..m)
+            .map(|row| {
+                let row_data: Vec<F> = (0..m_prime).map(|col| z_col_vecs[col][row]).collect();
+                row_inner_root(&row_data, cells_per_page)
+            })
+            .collect()
+    };
     let tree_rows = MerkleTree::from_leaves(row_leaves);
     let tree_cols = MerkleTree::from_leaves(col_leaves);
     let commit = t0.elapsed();
@@ -532,29 +571,53 @@ pub fn encode(data: &[F], n: usize, n_prime: usize, cells_per_page: usize) -> Zo
     let g_bar_prime: Vec<EF> = derive_ef_vector(&seed, m, b"ZODA_G_BAR_PRIME");
 
     // u = W · ḡ_r ∈ EF^n  (W = X̃·G'^T, the systematic row encoding from step 1)
-    let z_r: Vec<EF> = (0..n)
-        .into_par_iter()
-        .map(|row| {
-            let mut acc = EF::ZERO;
-            for j in 0..m_prime {
-                acc += EF::from(w_rows[row][j]) * g_bar[j];
-            }
-            acc
-        })
-        .collect();
+    let z_r: Vec<EF> = if parallel {
+        (0..n)
+            .into_par_iter()
+            .map(|row| {
+                let mut acc = EF::ZERO;
+                for j in 0..m_prime {
+                    acc += EF::from(w_rows[row][j]) * g_bar[j];
+                }
+                acc
+            })
+            .collect()
+    } else {
+        (0..n)
+            .map(|row| {
+                let mut acc = EF::ZERO;
+                for j in 0..m_prime {
+                    acc += EF::from(w_rows[row][j]) * g_bar[j];
+                }
+                acc
+            })
+            .collect()
+    };
 
     // u' = (G·X̃)^T · ḡ'_{r'} ∈ EF^{n'}. The systematic column code gives
     // (G·X̃)[:,col] = Z[:,col] = z_col_vecs[col] for the data columns col < n'.
-    let z_r_prime: Vec<EF> = (0..n_prime)
-        .into_par_iter()
-        .map(|col| {
-            let mut acc = EF::ZERO;
-            for eval in 0..m {
-                acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
-            }
-            acc
-        })
-        .collect();
+    let z_r_prime: Vec<EF> = if parallel {
+        (0..n_prime)
+            .into_par_iter()
+            .map(|col| {
+                let mut acc = EF::ZERO;
+                for eval in 0..m {
+                    acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
+                }
+                acc
+            })
+            .collect()
+    } else {
+        (0..n_prime)
+            .map(|col| {
+                let mut acc = EF::ZERO;
+                for eval in 0..m {
+                    acc += EF::from(z_col_vecs[col][eval]) * g_bar_prime[eval];
+                }
+                acc
+            })
+            .collect()
+    };
 
     let proof_vecs = t0.elapsed();
     let total = t_total.elapsed();

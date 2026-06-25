@@ -1028,7 +1028,7 @@ impl<F: Field> BoundedPowers<F> {
         let shift = self.iter.current;
 
         points_packed
-            .par_chunks_mut(chunk_size)
+            .chunks_mut(chunk_size)
             .enumerate()
             .for_each(|(chunk_idx, chunk_slice)| {
                 // First power in this chunk
