@@ -369,36 +369,45 @@ let test_subscriber_stores_lines protocol =
    for both ZODA dimensions.
 
    Presence-based: holding a dimension's full set of lines stands in for the
-   step-8 proximity test, and the report is node-global, ignoring [pkh] (the
-   step-9-c per-delegate assignment is deferred). The node re-evaluates recently
-   published slots on each head, so the positive vouch arrives a few levels after
-   the publication finalizes, once B has received its lines. *)
+   step-8 proximity test. Producer A is an [observer] of slot 0 (holds and
+   disseminates the whole square); B is an [attester] for [bootstrap1], so its
+   verdict is the per-pkh one streamed to that delegate. At the default committee
+   (k = 8, each delegate assigned all 64 topics) B's assignment is the full slot,
+   so it still stores all 128 lines and vouches for both dimensions. The node
+   re-evaluates recently published slots on each head, so the positive vouch
+   arrives a few levels after the publication finalizes, once B has its lines. *)
 let test_monitor_attestable_slots protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
-  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
   let* () = Zodal_node.run dal_a in
   (* Stage the slot through the [POST /slots] RPC (cached for dissemination). *)
   let* publication_commitment =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
   let dal_b =
-    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:[Constant.bootstrap1.public_key_hash]
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the storage waiter before B starts so no event is missed. *)
   let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
   let* () = Zodal_node.run dal_b in
-  (* Subscribe to B's attestable-slots stream now its RPC server is up, before
-     the publication finalizes, so the event is not missed. [pkh] is ignored by
-     the node at this milestone (step-9-c stub). *)
+  (* Subscribe to B's attestable-slots stream for the served delegate now its RPC
+     server is up, before the publication finalizes, so the event is not missed. *)
   let monitor =
     Zodal_node.monitor_attestable_slots
       dal_b
       ~pkh:Constant.bootstrap1.public_key_hash
   in
   let* () = connected in
-  (* Let the mesh graft on every line topic, and the monitor connection open. *)
+  (* Advance a few heads so the attester reads its assignment from L1 and joins
+     its line topics, and the mesh grafts, before anything is broadcast. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
   let* () = Lwt_unix.sleep 2. in
   let* () =
     Zodal_common.Helpers.publish_commitment
@@ -457,20 +466,41 @@ let test_monitor_attestable_slots protocol =
 let test_attest_to_available protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
-  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
   let* () = Zodal_node.run dal_a in
   let* publication_commitment =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
+  (* B is the baker's DAL node: an attester for every bootstrap delegate, so
+     whichever delegate bakes, its per-pkh verdict is available. At the default
+     committee (k = 8) each is assigned all 64 topics, so B holds the full slot. *)
+  let bootstrap_pkhs =
+    List.map
+      (fun (a : Account.key) -> a.public_key_hash)
+      [
+        Constant.bootstrap1;
+        Constant.bootstrap2;
+        Constant.bootstrap3;
+        Constant.bootstrap4;
+        Constant.bootstrap5;
+      ]
+  in
   let dal_b =
-    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:bootstrap_pkhs
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the storage waiter before B starts so no event is missed. *)
   let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
   let* () = Zodal_node.run dal_b in
   let* () = connected in
-  (* Let the mesh graft on every line topic. *)
+  (* Advance a few heads so the attester reads its assignment and joins its line
+     topics, then let the mesh graft, before the slot is published/broadcast. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
   let* () = Lwt_unix.sleep 2. in
   (* Publish the slot and bake it in; record its published level. *)
   let* () =
