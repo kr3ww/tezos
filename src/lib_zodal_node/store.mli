@@ -14,9 +14,10 @@
     {e this node encoded}, whereas this store holds the individual lines a node
     {e received} on their gossip topics (ZODA step 7).
 
-    {b Lines are stored as received, unverified.} The per-line Merkle/proof-vec
-    check ([verify_line]) is wired in at step 8; until then a stored line is
-    only guaranteed to be well-formed bytes, not the committed line. *)
+    {b Stored lines are verified.} Only messages that pass the step-8 gossip
+    validation hook ([Message_validation.validate]: the per-line Merkle check
+    {!Tezos_crypto_zodal.Cryptobox.verify_line} plus the π-index check) are
+    persisted, so a stored line is the committed one. *)
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 

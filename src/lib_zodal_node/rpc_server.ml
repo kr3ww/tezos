@@ -159,14 +159,16 @@ let directory ~parameters ~attestable_input ~attestable_state cache =
 
 (* Split a ["host:port"] address into its host and port parts. *)
 let parse_addr addr =
+  let invalid () = invalid_arg (Format.sprintf "invalid RPC address %S" addr) in
   match String.rindex_opt addr ':' with
-  | Some i ->
+  | Some i -> (
       let host = String.sub addr 0 i in
-      let port =
-        int_of_string (String.sub addr (i + 1) (String.length addr - i - 1))
-      in
-      (host, port)
-  | None -> invalid_arg (Format.sprintf "invalid RPC address %S" addr)
+      match
+        int_of_string_opt (String.sub addr (i + 1) (String.length addr - i - 1))
+      with
+      | Some port -> (host, port)
+      | None -> invalid ())
+  | None -> invalid ()
 
 let start (config : Configuration.t) ~parameters ~attestable_input
     ~attestable_state cache =
