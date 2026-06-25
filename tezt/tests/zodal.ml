@@ -766,11 +766,14 @@ let test_serves_multiple_slots protocol =
 
 (* The delegate's ZODA virtual topic assignment [T_A] at the chain head, as
    integer indices (empty if the delegate is not in the committee). *)
-let topic_indices node ~delegate =
+let topic_indices ?level node ~delegate =
   let open Lwt.Syntax in
   let* json =
     Node.RPC.call node
-    @@ RPC.get_chain_block_context_dal_topic_assignment ~delegates:[delegate] ()
+    @@ RPC.get_chain_block_context_dal_topic_assignment
+         ?level
+         ~delegates:[delegate]
+         ()
   in
   match JSON.as_list json with
   | [] -> return []
@@ -897,6 +900,97 @@ let test_cross_cycle_assignment variant protocol =
       (List.length t_early) ;
   unit
 
+(* End-to-end (HLP step 9-c, cross-cycle pre-subscription): an attester node
+   joins its delegate's line topics for a cycle {e before} that cycle starts, so
+   it is already subscribed when a slot published in the last [attestation_lag]
+   levels of the previous cycle (attested under this cycle's committee) is
+   disseminated. We serve a freshly-added baker: its assignment is empty until it
+   joins the committee at level [(1 + consensus_rights_delay) * blocks_per_cycle
+   + 1]. With the lookahead band the node joins that baker's topics {e before}
+   that level; without it, only at/after it. *)
+let test_pre_subscription_across_cycle protocol =
+  let open Lwt.Syntax in
+  let open Runnable.Syntax in
+  let* node, client =
+    init_layer1_with_dal ~dal_topic_coverage:4 ~blocks_per_cycle:16 protocol
+  in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let consensus_rights_delay =
+    JSON.(proto_params |-> "consensus_rights_delay" |> as_int)
+  in
+  let blocks_per_cycle = JSON.(proto_params |-> "blocks_per_cycle" |> as_int) in
+  let first_level_in_committee =
+    ((1 + consensus_rights_delay) * blocks_per_cycle) + 1
+  in
+  (* Fund, reveal, register and stake a fresh delegate. *)
+  let* newacc = Client.gen_and_show_keys client in
+  let* balance =
+    Client.get_balance_for ~account:Constant.bootstrap2.alias client
+  in
+  let amount = Tez.(balance /! 2L) in
+  let* () =
+    Client.transfer
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:newacc.alias
+      ~amount
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let*! () = Client.reveal ~fee:Tez.one ~src:newacc.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.register_key newacc.alias client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.stake ~staker:newacc.alias Tez.(amount /! 2L) client in
+  let* () = Client.bake_for_and_wait client in
+  (* Serve the new baker and record its subscription changes. *)
+  let dal =
+    Zodal_node.create_from_l1_node node ~attesters:[newacc.public_key_hash]
+  in
+  let updates = Zodal_node.collect_subscription_updates dal in
+  let* () = Zodal_node.run dal in
+  (* Bake a couple of levels past the new baker's first committee level so the
+     node has processed the pre-boundary heads (its lookahead reaches into that
+     cycle [attestation_lag] levels early). *)
+  let* () =
+    Client.bake_until_level ~target_level:(first_level_in_committee + 3) client
+  in
+  (* The new baker's assignment in its first committee cycle. *)
+  let* in_committee = topic_indices node ~delegate:newacc.public_key_hash in
+  let size = List.length in_committee in
+  Log.info
+    "new baker joins the committee at level %d with %d topics"
+    first_level_in_committee
+    size ;
+  Check.((size > 0) int)
+    ~error_msg:"expected the new baker to have a non-empty assignment (%L)" ;
+  (* The node must have joined those topics BEFORE the baker's first committee
+     level — only possible via the cross-cycle lookahead. *)
+  let pre_boundary_joins =
+    List.filter
+      (fun (level, count) -> count >= size && level < first_level_in_committee)
+      !updates
+  in
+  if pre_boundary_joins = [] then
+    Test.fail
+      "the node never joined the new baker's %d topics before its first \
+       committee level %d: cross-cycle pre-subscription did not happen \
+       (subscription updates: %s)"
+      size
+      first_level_in_committee
+      (String.concat
+         ", "
+         (List.map (fun (l, c) -> Format.sprintf "(lvl %d: %d)" l c) !updates)) ;
+  Log.info
+    "node pre-joined the new baker's %d topics at level %d (< committee level \
+     %d): cross-cycle pre-subscription works"
+    size
+    (fst (List.hd pre_boundary_joins))
+    first_level_in_committee ;
+  Zodal_node.terminate dal
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -1013,4 +1107,12 @@ let register ~protocols =
       ("transfer", `Large_transfer);
       ("add_baker", `Add_baker);
       ("remove_baker", `Remove_baker);
-    ]
+    ] ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL cross-cycle pre-subscription"
+    ~tags:["zodal"; "dal"; "node"; "subscription"; "cross_cycle"; "presub"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_pre_subscription_across_cycle
+    protocols
