@@ -1516,6 +1516,23 @@ val get_chain_block_context_dal_topic_assignment :
   unit ->
   JSON.t t
 
+(** RPC: [GET /chains/[chain]/blocks/[block]/context/dal/line_assignment/[slot_index]]
+
+    The per-slot ZODA physical line assignment (HLP step 9-b): each delegate's
+    [topics] are the physical line indices [{π(t) : t ∈ T_A}] it holds for the
+    slot published at [level] (default current) with [slot_index].
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_dal_line_assignment :
+  ?chain:string ->
+  ?block:string ->
+  ?level:int ->
+  ?delegates:string list ->
+  slot_index:int ->
+  unit ->
+  JSON.t t
+
 (** RPC: [GET /monitor/applied_blocks] *)
 val get_monitor_applied_blocks : JSON.t t
 
