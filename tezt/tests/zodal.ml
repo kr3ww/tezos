@@ -255,7 +255,7 @@ let test_node_publishes_commitment protocol =
 let test_publish_disseminates_proof_vectors protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
-  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_a = Zodal_node.create_from_l1_node node ~operators:[0] in
   let* () = Zodal_node.run dal_a in
   (* Stage the slot through the [POST /slots] RPC; it is cached for
      dissemination and returns the bundle to publish on L1. *)
@@ -263,7 +263,10 @@ let test_publish_disseminates_proof_vectors protocol =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
   let dal_b =
-    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~observers:[0]
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the reception waiter before B starts so no event is missed. *)
@@ -329,14 +332,17 @@ let test_publish_broadcasts_lines protocol =
 let test_subscriber_stores_lines protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
-  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_a = Zodal_node.create_from_l1_node node ~operators:[0] in
   let* () = Zodal_node.run dal_a in
   (* Stage the slot through the [POST /slots] RPC (cached for dissemination). *)
   let* publication_commitment =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
   let dal_b =
-    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~observers:[0]
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Register the storage waiter before B starts so no event is missed. *)
@@ -761,13 +767,17 @@ let test_serves_multiple_slots protocol =
   let* node, client = init_layer1_with_dal protocol in
   (* A non-zero slot index, within the pinned [number_of_slots = 4]. *)
   let slot_index = 3 in
-  let dal_a = Zodal_node.create_from_l1_node node in
+  let dal_a = Zodal_node.create_from_l1_node node ~operators:[slot_index] in
   let* () = Zodal_node.run dal_a in
   let* publication_commitment =
     Zodal_node.post_slot dal_a ~slot_index "hello zoda"
   in
+  (* B is an observer of every slot index, so it serves the non-zero slot too. *)
   let dal_b =
-    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~observers:[0; 1; 2; 3]
   in
   let connected = Zodal_node.wait_for_new_connection dal_a in
   (* Only slot [slot_index] is published, so the 128 stored lines are exactly its
