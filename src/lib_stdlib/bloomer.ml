@@ -242,6 +242,26 @@ let rem {hash; hashes; index_bits; countdown_bits; filter; _} x =
     poke filter (j * countdown_bits) countdown_bits 0
   done
 
+(* Combined peek-and-decrement for a single cell: reads the overlapping
+   bytes once, decrements if non-zero, and writes back in a single pass.
+   Avoids the double byte-level traversal of separate peek + poke calls. *)
+let decrement_cell_unsafe bytes ofs bits =
+  let first = ofs / 8 in
+  let last = first + (((ofs mod 8) + bits + 7) / 8) in
+  let v = ref 0 in
+  for i = last - 1 downto first do
+    v := (!v lsl 8) lor Char.code (Bytes.get bytes i)
+  done ;
+  let shift = ofs mod 8 in
+  let mask = (1 lsl bits) - 1 in
+  let cur = (!v lsr shift) land mask in
+  if cur > 0 then (
+    let cleared = !v land lnot (mask lsl shift) in
+    let new_v = cleared lor ((cur - 1) lsl shift) in
+    for i = first to last - 1 do
+      Bytes.set bytes i (Char.chr ((new_v lsr ((i - first) * 8)) land 0xFF))
+    done)
+
 let countdown {hash = _; hashes = _; index_bits; countdown_bits; filter; count}
     =
   for i = Array.length count - 1 downto 1 do
@@ -249,8 +269,7 @@ let countdown {hash = _; hashes = _; index_bits; countdown_bits; filter; count}
   done ;
   count.(0) <- 0 ;
   for j = 0 to (1 lsl index_bits) - 1 do
-    let cur = peek filter (j * countdown_bits) countdown_bits in
-    if cur > 0 then poke filter (j * countdown_bits) countdown_bits (cur - 1)
+    decrement_cell_unsafe filter (j * countdown_bits) countdown_bits
   done
 
 let clear
@@ -263,7 +282,7 @@ let fill_percentage
   let total = float (1 lsl index_bits) in
   let nonzero = ref 0 in
   for j = 0 to (1 lsl index_bits) - 1 do
-    let cur = peek filter (j * countdown_bits) countdown_bits in
+    let cur = peek_unsafe filter (j * countdown_bits) countdown_bits in
     if cur > 0 then incr nonzero
   done ;
   float !nonzero /. total
@@ -272,7 +291,7 @@ let life_expectancy_histogram
     {hash = _; hashes = _; index_bits; countdown_bits; filter; _} =
   let hist_table = Array.make (1 lsl countdown_bits) 0 in
   for j = 0 to (1 lsl index_bits) - 1 do
-    let cur = peek filter (j * countdown_bits) countdown_bits in
+    let cur = peek_unsafe filter (j * countdown_bits) countdown_bits in
     hist_table.(cur) <- hist_table.(cur) + 1
   done ;
   hist_table
