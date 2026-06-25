@@ -196,18 +196,33 @@ struct
     t.size <- 0
 
   let remove_predicate f (t : t) =
-    let rec aux heap_index acc =
-      if heap_index >= t.size then acc
-      else
-        let value = get_data t.data heap_index in
-        if f value then (
-          let id = E.id value in
-          remove t id ;
-          assert (Hash_map.length t.hash_map = t.size) ;
-          aux heap_index (id :: acc))
-        else aux (heap_index + 1) acc
-    in
-    aux 0 []
+    (* Phase 1: Scan elements, compact non-matching ones to the front
+       of the array, collect removed ids. O(n) single pass. *)
+    let removed_ids = ref [] in
+    let write_idx = ref 0 in
+    for read_idx = 0 to t.size - 1 do
+      let value = get_data t.data read_idx in
+      if f value then (
+        let id = E.id value in
+        removed_ids := id :: !removed_ids ;
+        Hash_map.remove t.hash_map id)
+      else (
+        if !write_idx <> read_idx then
+          t.data.(!write_idx) <- t.data.(read_idx) ;
+        Hash_map.replace t.hash_map (E.id value) !write_idx ;
+        incr write_idx)
+    done ;
+    (* Clear trailing slots *)
+    for i = !write_idx to t.size - 1 do
+      t.data.(i) <- None
+    done ;
+    t.size <- !write_idx ;
+    (* Phase 2: Rebuild heap via Floyd's method - O(n).
+       This restores the heap invariant after the compaction above. *)
+    for i = (t.size / 2) - 1 downto 0 do
+      bubble_down i t
+    done ;
+    !removed_ids
 
   module Internal_for_tests = struct
     let check_heap_invariant ~pp_id ~pp_elt h =
