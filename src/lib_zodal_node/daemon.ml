@@ -432,6 +432,182 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
           ~wanted ;
       return_unit
   in
+  (* Read the ZODA slot headers published at [finalized_level]. A level with no
+     DAL activity has no published-headers bucket, so the RPC errors; treat any
+     read failure as "nothing published here". *)
+  let read_published_headers ~finalized_level =
+    let open Lwt_syntax in
+    let* result =
+      L1_tracker.get_published_slot_headers cctxt ~level:finalized_level
+    in
+    match result with
+    | Ok headers -> return headers
+    | Error _ ->
+        let* () =
+          Event.emit Event.published_headers_unavailable finalized_level
+        in
+        return []
+  in
+  (* Record this level's full publication bundles (the transient col-root +
+     proof-digest) so the validation hook can verify received lines (step 8) —
+     keeping only bundles whose row-root is a registered header — then GC the
+     bundle and proof-vector caches past the retention window and publish the
+     same floor to the gossip hook, so a message for an aged-out publication is
+     dropped ([`Outdated]) rather than kept for retry ([`Unknown]). *)
+  let cache_bundles_and_gc ~finalized_level ~headers =
+    let open Lwt_syntax in
+    let* bundles_result =
+      L1_tracker.get_published_commitments json_cctxt ~level:finalized_level
+    in
+    let bundles =
+      match bundles_result with Ok bundles -> bundles | Error _ -> []
+    in
+    let is_registered pc =
+      List.exists
+        (fun (h : L1_tracker.published_header) ->
+          Cryptobox.Commitment.equal h.commitment pc.Cryptobox.commitment)
+        headers
+    in
+    List.iter
+      (fun (slot_index, pc) ->
+        if is_registered pc then
+          Published_commitments.add
+            published
+            ~level:finalized_level
+            ~slot_index
+            pc)
+      bundles ;
+    let retention_floor = Int32.sub finalized_level bundle_retention_levels in
+    Published_commitments.gc published ~below_level:retention_floor ;
+    Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
+    gc_floor := retention_floor ;
+    return_unit
+  in
+  (* L1-triggered dissemination: for each registered header this node produced
+     locally (matched in the cache), broadcast its proof vectors (step 6c-ii) and
+     all of its rows and columns (step 7b). *)
+  let disseminate_local ~finalized_level ~headers =
+    List.iter_es
+      (fun (h : L1_tracker.published_header) ->
+        match Slot_cache.find cache h.commitment with
+        | None -> return_unit
+        | Some entry ->
+            broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
+            let nb_lines =
+              broadcast_lines gs_worker cryptobox entry ~level:finalized_level
+            in
+            let*! () =
+              Event.emit
+                Event.broadcast_proof_vecs
+                (entry.slot_index, finalized_level)
+            in
+            let*! () =
+              Event.emit
+                Event.broadcast_lines
+                (entry.slot_index, nb_lines, finalized_level)
+            in
+            return_unit)
+      headers
+  in
+  (* Seam 1: fold this level's published slots into the re-evaluation window
+     (pruning those that aged out), GC the per-window caches, then broadcast an
+     [Attestable_slot] for every slot still in the window — so a subscriber that
+     received its lines after the publication level finalized still gets a
+     positive vouch on a later head. *)
+  let reevaluate_attestability ~head_level ~finalized_level ~headers =
+    let window_start =
+      Int32.sub finalized_level (Int32.of_int (attestable_window - 1))
+    in
+    let newly_published =
+      List.map
+        (fun (h : L1_tracker.published_header) ->
+          Store.{published_level = h.published_level; slot_index = h.slot_index})
+        headers
+    in
+    recent :=
+      List.filter
+        (fun (s : Store.slot_id) -> s.published_level >= window_start)
+        (newly_published @ !recent) ;
+    (* Forget committee assignments for levels aged out of the window so the
+       cache does not grow without bound. *)
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun committee_level assignment ->
+        if Compare.Int32.(committee_level < window_start) then None
+        else Some assignment)
+      committee_assignments ;
+    (* Likewise forget the cached attestability verdicts of slots aged out of the
+       window: [attestable_state] is replayed in full to every new
+       [monitor/attestable_slots] subscriber (the backfill), so an unbounded
+       table would grow both memory and per-connect cost without bound. *)
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun (_tag, published_level, _slot_index) event ->
+        if Compare.Int32.(published_level < window_start) then None
+        else Some event)
+      attestable_state ;
+    List.iter_es
+      (fun (slot_id : Store.slot_id) ->
+        match config.attesters with
+        | [] ->
+            (* Legacy node-global verdict: no per-delegate assignment. *)
+            emit_attestable_event
+              attestable_input
+              attestable_state
+              store
+              cryptobox
+              published
+              proof_vecs
+              ~attesters:[]
+              ~assignment:[]
+              slot_id
+        | delegates -> (
+            (* Align the verdict to the slot's committee level. If that level is
+               not on-chain yet, skip — the slot is re-evaluated on a later head,
+               in time for its attestation at [published_level +
+               attestation_lag]. *)
+            let committee_level =
+              Int32.add
+                slot_id.published_level
+                (Int32.of_int (attestation_lag - 1))
+            in
+            if Compare.Int32.(committee_level > head_level) then return_unit
+            else
+              let*! assignment =
+                committee_assignment_for ~delegates committee_level
+              in
+              match assignment with
+              | None -> return_unit
+              | Some assignment ->
+                  emit_attestable_event
+                    attestable_input
+                    attestable_state
+                    store
+                    cryptobox
+                    published
+                    proof_vecs
+                    ~attesters:delegates
+                    ~assignment
+                    slot_id))
+      !recent
+  in
+  (* Config-driven producer: publish a fresh dummy slot every [frequency]
+     finalized levels. *)
+  let maybe_produce ~finalized_level =
+    match config.publish_slots_regularly with
+    | Some ({frequency; _} as params)
+      when frequency > 0
+           && Int32.rem finalized_level (Int32.of_int frequency) = 0l ->
+        let*! () =
+          publish_dummy_slot
+            cctxt
+            cache
+            cryptobox
+            ~peer_id
+            ~level:finalized_level
+            params
+        in
+        return_unit
+    | Some _ | None -> return_unit
+  in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -442,189 +618,20 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
       if finalized_level < 1l then return_unit
       else
         (* Step 9-c: refresh the served delegates' line-topic subscription from
-           L1 (cross-cycle pre-subscription, see {!reconcile_subscription}). The
-           assignment is cycle-stable, so this only churns around cycle
-           boundaries. *)
+           L1 (cross-cycle pre-subscription); cycle-stable, so it only churns
+           around cycle boundaries. *)
         let*! () =
           match config.attesters with
           | [] -> Lwt.return_unit
           | delegates -> reconcile_subscription ~finalized_level ~delegates
         in
-        (* A level with no DAL activity has no published-headers bucket, so the
-           RPC errors; treat any read failure as "nothing published here". *)
-        let*! result =
-          L1_tracker.get_published_slot_headers cctxt ~level:finalized_level
-        in
-        let*! headers =
-          match result with
-          | Ok headers -> Lwt.return headers
-          | Error _ ->
-              let*! () =
-                Event.emit Event.published_headers_unavailable finalized_level
-              in
-              Lwt.return []
-        in
-        (* Record the full publication bundles of this level (the transient
-           col-root + proof-digest) so the validation hook can verify received
-           lines (step 8). Keep only bundles whose row-root is an actually
-           registered header, and forget bundles past their attestation
-           window. *)
-        let*! bundles_result =
-          L1_tracker.get_published_commitments json_cctxt ~level:finalized_level
-        in
-        let bundles =
-          match bundles_result with Ok bundles -> bundles | Error _ -> []
-        in
-        let is_registered pc =
-          List.exists
-            (fun (h : L1_tracker.published_header) ->
-              Cryptobox.Commitment.equal h.commitment pc.Cryptobox.commitment)
-            headers
-        in
-        List.iter
-          (fun (slot_index, pc) ->
-            if is_registered pc then
-              Published_commitments.add
-                published
-                ~level:finalized_level
-                ~slot_index
-                pc)
-          bundles ;
-        let retention_floor =
-          Int32.sub finalized_level bundle_retention_levels
-        in
-        Published_commitments.gc published ~below_level:retention_floor ;
-        Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
-        (* Publish the same floor to the gossip validation hook so a message for
-           an aged-out publication is dropped ([`Outdated]) rather than kept for
-           retry ([`Unknown]); see {!Message_validation.validate}. *)
-        gc_floor := retention_floor ;
+        let*! headers = read_published_headers ~finalized_level in
+        let*! () = cache_bundles_and_gc ~finalized_level ~headers in
+        let* () = disseminate_local ~finalized_level ~headers in
         let* () =
-          List.iter_es
-            (fun (h : L1_tracker.published_header) ->
-              match Slot_cache.find cache h.commitment with
-              | None -> return_unit
-              | Some entry ->
-                  broadcast_proof_vecs gs_worker entry ~level:finalized_level ;
-                  let nb_lines =
-                    broadcast_lines
-                      gs_worker
-                      cryptobox
-                      entry
-                      ~level:finalized_level
-                  in
-                  let*! () =
-                    Event.emit
-                      Event.broadcast_proof_vecs
-                      (entry.slot_index, finalized_level)
-                  in
-                  let*! () =
-                    Event.emit
-                      Event.broadcast_lines
-                      (entry.slot_index, nb_lines, finalized_level)
-                  in
-                  return_unit)
-            headers
+          reevaluate_attestability ~head_level ~finalized_level ~headers
         in
-        (* Seam 1: fold this level's published slots into the re-evaluation
-           window (pruning those that aged out), then broadcast an
-           [Attestable_slot] for every slot still in the window — so a
-           subscriber that received its lines after the publication level
-           finalized still gets a positive vouch on a later head. *)
-        let window_start =
-          Int32.sub finalized_level (Int32.of_int (attestable_window - 1))
-        in
-        let newly_published =
-          List.map
-            (fun (h : L1_tracker.published_header) ->
-              Store.
-                {published_level = h.published_level; slot_index = h.slot_index})
-            headers
-        in
-        recent :=
-          List.filter
-            (fun (s : Store.slot_id) -> s.published_level >= window_start)
-            (newly_published @ !recent) ;
-        (* Forget committee assignments for levels that have aged out of the
-           window so the cache does not grow without bound. *)
-        Stdlib.Hashtbl.filter_map_inplace
-          (fun committee_level assignment ->
-            if Compare.Int32.(committee_level < window_start) then None
-            else Some assignment)
-          committee_assignments ;
-        (* Likewise forget the cached attestability verdicts of slots that aged
-           out of the window: [attestable_state] is replayed in full to every new
-           [monitor/attestable_slots] subscriber (the backfill), so an unbounded
-           table would grow both memory and per-connect cost without bound. *)
-        Stdlib.Hashtbl.filter_map_inplace
-          (fun (_tag, published_level, _slot_index) event ->
-            if Compare.Int32.(published_level < window_start) then None
-            else Some event)
-          attestable_state ;
-        let* () =
-          List.iter_es
-            (fun (slot_id : Store.slot_id) ->
-              match config.attesters with
-              | [] ->
-                  (* Legacy node-global verdict: no per-delegate assignment. *)
-                  emit_attestable_event
-                    attestable_input
-                    attestable_state
-                    store
-                    cryptobox
-                    published
-                    proof_vecs
-                    ~attesters:[]
-                    ~assignment:[]
-                    slot_id
-              | delegates -> (
-                  (* Align the verdict to the slot's committee level. If that
-                     level is not on-chain yet, skip — the slot is re-evaluated
-                     on a later head, in time for its attestation at
-                     [published_level + attestation_lag]. *)
-                  let committee_level =
-                    Int32.add
-                      slot_id.published_level
-                      (Int32.of_int (attestation_lag - 1))
-                  in
-                  if Compare.Int32.(committee_level > head_level) then
-                    return_unit
-                  else
-                    let*! assignment =
-                      committee_assignment_for ~delegates committee_level
-                    in
-                    match assignment with
-                    | None -> return_unit
-                    | Some assignment ->
-                        emit_attestable_event
-                          attestable_input
-                          attestable_state
-                          store
-                          cryptobox
-                          published
-                          proof_vecs
-                          ~attesters:delegates
-                          ~assignment
-                          slot_id))
-            !recent
-        in
-        (* Config-driven producer: publish a fresh dummy slot every [frequency]
-           finalized levels. *)
-        match config.publish_slots_regularly with
-        | Some ({frequency; _} as params)
-          when frequency > 0
-               && Int32.rem finalized_level (Int32.of_int frequency) = 0l ->
-            let*! () =
-              publish_dummy_slot
-                cctxt
-                cache
-                cryptobox
-                ~peer_id
-                ~level:finalized_level
-                params
-            in
-            return_unit
-        | Some _ | None -> return_unit)
+        maybe_produce ~finalized_level)
 
 (* Create and start the gossipsub worker over the ZODA data model, wiring the
    step-8 message-validation hook ([verify_line] + proof-digest check) against
