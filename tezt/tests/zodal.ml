@@ -48,6 +48,11 @@ let init_layer1_with_dal ?dal_topic_coverage protocol =
             tests stay fast and their line counts (128) hold. *)
          (["dal_parametric"; "slot_size"], `Int 1024);
          (["dal_parametric"; "page_size"], `Int 15);
+         (* The node subscribes to its line topics on {e every} slot (step 9-c),
+            so pin a small slot count (default is mainnet-scale, 160) to keep the
+            gossip topic set manageable while still exercising several slots —
+            see {!test_serves_multiple_slots}. *)
+         (["dal_parametric"; "number_of_slots"], `Int 4);
        ]
       @ coverage_param)
   in
@@ -672,6 +677,50 @@ let test_committee_driven_subscription protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* End-to-end (HLP step 9-c, multi-slot): a node subscribes to its line topics on
+   {e every} slot index, not just slot 0. Producer A publishes a slot on a
+   non-zero index; subscriber B receives and stores all 128 of that slot's lines
+   — which it can only do by being subscribed to that slot's topics. With the
+   former slot-0-only subscription B would receive nothing and the storage waiter
+   would time out. *)
+let test_serves_multiple_slots protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  (* A non-zero slot index, within the pinned [number_of_slots = 4]. *)
+  let slot_index = 3 in
+  let dal_a = Zodal_node.create_from_l1_node node in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index "hello zoda"
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node node ~peers:[Zodal_node.point dal_a]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  (* Only slot [slot_index] is published, so the 128 stored lines are exactly its
+     rows and columns — evidence B subscribed to that (non-zero) slot. *)
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Let the mesh graft on every line topic before the single-shot broadcast. *)
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = all_stored in
+  Log.info "Subscriber B stored %d lines of slot %d" count slot_index ;
+  Check.((count = 128) int)
+    ~error_msg:"expected B to store %R lines of the non-zero slot, got %L" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -762,4 +811,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_committee_driven_subscription
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node serves multiple slots"
+    ~tags:["zodal"; "dal"; "node"; "subscription"; "multislot"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_serves_multiple_slots
     protocols
