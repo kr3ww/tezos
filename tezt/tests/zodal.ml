@@ -29,12 +29,21 @@ module Dal = Dal_common
    [dal_topic_coverage] is given it overrides the committee coverage factor [k]
    (used by the step-9-c test to make the bootstrap delegates' assignment a
    strict subset of all topics — see {!test_committee_driven_subscription}). *)
-let init_layer1_with_dal ?dal_topic_coverage protocol =
+let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle protocol =
   let open Lwt.Syntax in
   let coverage_param =
     match dal_topic_coverage with
     | None -> []
     | Some k -> [(["dal_parametric"; "dal_topic_coverage"], `Int k)]
+  in
+  let blocks_per_cycle_param =
+    match blocks_per_cycle with
+    | None -> []
+    | Some n ->
+        (* Shorten cycles so a stake change activates within a short test (the
+           cross-cycle assignment tests). [cycles_per_voting_period] must stay
+           consistent. *)
+        [(["blocks_per_cycle"], `Int n); (["cycles_per_voting_period"], `Int 1)]
   in
   let* parameter_file =
     Protocol.write_parameter_file
@@ -54,7 +63,7 @@ let init_layer1_with_dal ?dal_topic_coverage protocol =
             see {!test_serves_multiple_slots}. *)
          (["dal_parametric"; "number_of_slots"], `Int 4);
        ]
-      @ coverage_param)
+      @ coverage_param @ blocks_per_cycle_param)
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ()
 
@@ -755,6 +764,139 @@ let test_serves_multiple_slots protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* The delegate's ZODA virtual topic assignment [T_A] at the chain head, as
+   integer indices (empty if the delegate is not in the committee). *)
+let topic_indices node ~delegate =
+  let open Lwt.Syntax in
+  let* json =
+    Node.RPC.call node
+    @@ RPC.get_chain_block_context_dal_topic_assignment ~delegates:[delegate] ()
+  in
+  match JSON.as_list json with
+  | [] -> return []
+  | entry :: _ ->
+      return
+        JSON.(
+          entry |-> "topics" |> as_list |> List.map as_int
+          |> List.sort_uniq compare)
+
+(* End-to-end (HLP step 9-a/9-c, cross-cycle): the committee's per-cycle topic
+   assignment [T_A] tracks stake, so it changes across a cycle boundary when the
+   stake distribution changes. This is exactly the divergence the node's
+   committee-level verdict alignment accounts for (the verdict for a slot counts
+   the assignment at [published_level + attestation_lag - 1], not the current
+   head's cycle). We pin short cycles ([blocks_per_cycle = 16]) and a low
+   coverage factor ([k = 4], so delegates sit below the [1/k] saturation cap and
+   [T_A] varies with the stake fraction), apply a stake change, and check the
+   tracked delegate's [T_A] differs between cycle 0 and a cycle past the change's
+   activation ([consensus_rights_delay] later). Three variants exercise the kinds
+   of change. *)
+let test_cross_cycle_assignment variant protocol =
+  let open Lwt.Syntax in
+  let open Runnable.Syntax in
+  let* node, client =
+    init_layer1_with_dal ~dal_topic_coverage:4 ~blocks_per_cycle:16 protocol
+  in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let consensus_rights_delay =
+    JSON.(proto_params |-> "consensus_rights_delay" |> as_int)
+  in
+  (* Apply the stake change and return the delegate whose assignment we track. *)
+  let* tracked =
+    match variant with
+    | `Add_baker ->
+        (* Fund, reveal, register and stake a fresh delegate; track it (its
+           [T_A] goes from empty to non-empty once it joins the committee). *)
+        let* newacc = Client.gen_and_show_keys client in
+        let* balance =
+          Client.get_balance_for ~account:Constant.bootstrap2.alias client
+        in
+        let amount = Tez.(balance /! 2L) in
+        let* () =
+          Client.transfer
+            ~giver:Constant.bootstrap2.alias
+            ~receiver:newacc.alias
+            ~amount
+            ~burn_cap:Tez.one
+            client
+        in
+        let* () = Client.bake_for_and_wait client in
+        let*! () = Client.reveal ~fee:Tez.one ~src:newacc.alias client in
+        let* () = Client.bake_for_and_wait client in
+        let* () = Client.register_key newacc.alias client in
+        let* () = Client.bake_for_and_wait client in
+        let* () = Client.stake ~staker:newacc.alias Tez.(amount /! 2L) client in
+        let* () = Client.bake_for_and_wait client in
+        return newacc.public_key_hash
+    | `Large_transfer ->
+        (* Move most of bootstrap1's balance to bootstrap2, changing both
+           delegates' baking power; track bootstrap1 (its [T_A] shrinks). *)
+        let* balance =
+          Client.get_balance_for ~account:Constant.bootstrap1.alias client
+        in
+        let amount = Tez.(balance - of_int 100_000) in
+        let* () =
+          Client.transfer
+            ~giver:Constant.bootstrap1.alias
+            ~receiver:Constant.bootstrap2.alias
+            ~amount
+            ~burn_cap:Tez.one
+            client
+        in
+        let* () = Client.bake_for_and_wait client in
+        return Constant.bootstrap1.public_key_hash
+    | `Remove_baker ->
+        (* Make bootstrap5 stop being a baker: unstake its frozen stake and drain
+           its spendable balance below [minimal_stake] (6000 tez), so its baking
+           power drops out of the selected stake distribution. Track it: its
+           [T_A] goes to empty. *)
+        let* staked =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_context_contract_staked_balance
+               Constant.bootstrap5.public_key_hash
+        in
+        let* () =
+          Client.unstake
+            (Tez.of_mutez_int staked)
+            ~staker:Constant.bootstrap5.alias
+            client
+        in
+        let* () = Client.bake_for_and_wait client in
+        let* balance =
+          Client.get_balance_for ~account:Constant.bootstrap5.alias client
+        in
+        let* () =
+          Client.transfer
+            ~giver:Constant.bootstrap5.alias
+            ~receiver:Constant.bootstrap1.alias
+            ~amount:Tez.(balance - of_int 1_000)
+            ~burn_cap:Tez.one
+            client
+        in
+        let* () = Client.bake_for_and_wait client in
+        return Constant.bootstrap5.public_key_hash
+  in
+  (* The change is applied in cycle 0 but only activates [consensus_rights_delay]
+     cycles later, so [t_early] (cycle 0) still reflects the genesis stake. *)
+  let* t_early = topic_indices node ~delegate:tracked in
+  let target_cycle = consensus_rights_delay + 2 in
+  let* () = Client.bake_until_cycle ~target_cycle client in
+  let* t_late = topic_indices node ~delegate:tracked in
+  Log.info
+    "tracked delegate T_A: %d topics early (cycle 0), %d topics late (cycle %d)"
+    (List.length t_early)
+    (List.length t_late)
+    target_cycle ;
+  if List.equal Int.equal t_early t_late then
+    Test.fail
+      "the topic assignment did not change across the cycle boundary after the \
+       stake change (%d topics, unchanged): the committee is not tracking the \
+       stake change"
+      (List.length t_early) ;
+  unit
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -853,4 +995,22 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_serves_multiple_slots
-    protocols
+    protocols ;
+  List.iter
+    (fun (label, variant) ->
+      Protocol.register_test
+        ~__FILE__
+        ~title:
+          (Format.sprintf
+             "Testing ZODA DAL cross-cycle topic assignment (%s)"
+             label)
+        ~tags:["zodal"; "dal"; "committee"; "cross_cycle"; label]
+        ~supports:(Protocol.From_protocol 026)
+        ~uses:(fun _protocol -> [])
+        (test_cross_cycle_assignment variant)
+        protocols)
+    [
+      ("transfer", `Large_transfer);
+      ("add_baker", `Add_baker);
+      ("remove_baker", `Remove_baker);
+    ]
