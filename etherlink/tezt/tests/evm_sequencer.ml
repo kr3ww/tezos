@@ -3304,6 +3304,11 @@ let test_self_upgrade_kernel =
       }
       _protocol
     ->
+  (* Arm the pending-upgrade watcher before sending the upgrade so we
+     do not miss the event fired by the sequencer's events follower
+     while the rollup-node processes the upgrade message. *)
+  let wait_for_pending_upgrade = Evm_node.wait_for_pending_upgrade sequencer in
+
   (* Sends the upgrade to L1, but not to the sequencer. *)
   let* _root_hash =
     upgrade
@@ -3324,8 +3329,10 @@ let test_self_upgrade_kernel =
         unit)
   in
 
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer ()
-  and* _upgrade_info = Evm_node.wait_for_pending_upgrade sequencer in
+  let* _upgrade_info =
+    bake_until_event ~sc_rollup_node ~client wait_for_pending_upgrade
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
 
   let* () =
     check_rollup_head_consistency
@@ -3905,21 +3912,22 @@ let test_delayed_inbox_flushing_event =
       ~sc_rollup_address
       raw_transfer
   in
-  (* Bake a new L1 block to force the flush. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* l1_level = Client.level client in
-  (* Wait for the events and finalize the level. *)
-  let wait_for_processed_l1_level =
-    Evm_node.wait_for_processed_l1_level ~level:l1_level sequencer
-  in
+
   let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
 
+  (* Bake a new L1 block to force the flush. *)
+  let* l1_level = Client.level client in
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  (* Wait for the events and finalize the level. *)
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level ~level:(l1_level + 1) sequencer
+  in
 
-  (* Wait until the event is completely processed. Head of sequencer and rollup node
-     should be in sync. *)
-  let* _ = wait_for_flush and* _ = wait_for_processed_l1_level in
+  (* Keep baking L1 blocks until the flush event fires on the sequencer.
+     Continuous L1 activity is needed to keep the sequencer's rollup-node
+     follower stream alive long enough for the event to reach it. *)
+  let* _ = bake_until_event ~sc_rollup_node ~client wait_for_flush
+  and* _ = wait_for_processed_l1_level in
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
   in
@@ -3930,7 +3938,7 @@ let test_flushed_blueprint_reorg =
   register_all
     ~__FILE__
     ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
+    ~delayed_inbox_timeout:4
     ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
@@ -3996,19 +4004,18 @@ let test_flushed_blueprint_reorg =
   let wait_for_add_delayed_inbox =
     Evm_node.wait_for_processed_l1_level ~level:add_delayed_tx_level sequencer
   in
+  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
   (* We mark at which level the delayed inbox was flushed. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* flushed_delayed_inbox_level = Client.level client in
+  let* flushed_delayed_inbox_level =
+    Rollup.next_rollup_node_level ~sc_rollup_node ~client
+  in
   let wait_for_processed_l1_level =
     Evm_node.wait_for_processed_l1_level
       ~level:flushed_delayed_inbox_level
       sequencer
   in
-  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
-  (* A new block will make the {!add_delayed_tx_level} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* _ = wait_for_add_delayed_inbox in
 
+  let* _ = wait_for_add_delayed_inbox in
   (* Produce a bunch of L2 blocks. The sequencer is aware of the delayed inbox
      item but refuses to include it. *)
   let* () =
@@ -4018,14 +4025,14 @@ let test_flushed_blueprint_reorg =
         in
         unit)
   in
+
   let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
 
-  (* A new block will make the {!flushed_delayed_inbox_levle} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
   (* Wait until the event is completely processed. Head of sequencer and rollup node
      should be in sync. *)
-  let* _ = wait_for_flush and* _ = wait_for_processed_l1_level in
+  and* _ = wait_for_flush
+  and* _ = wait_for_processed_l1_level in
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
   in
@@ -4141,18 +4148,8 @@ let test_multiple_flushed_blueprints =
 
   let*@ rollup_head_before_flush = rollup_level sc_rollup_node in
 
-  (* Both delayed transaction added *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  (* Flush of delayed inbox in kernel *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  (* We mark at which level the delayed inbox was flushed. *)
-  let* flushed_delayed_inbox_level = Client.level client in
-
-  let wait_for_processed_l1_level =
-    Evm_node.wait_for_processed_l1_level
-      ~level:flushed_delayed_inbox_level
-      sequencer
-  in
+  (* Arm the flush watchers before baking so the events emitted while the
+     kernel flushes the delayed inbox are not missed. *)
   let wait_for_first_flush =
     Evm_node.wait_for_flush_delayed_inbox ~level:1 sequencer
   in
@@ -4160,10 +4157,22 @@ let test_multiple_flushed_blueprints =
     Evm_node.wait_for_flush_delayed_inbox ~level:2 sequencer
   in
 
-  (* Make the {!flushed_delayed_inbox_level} final and ait until the
-     event is completely processed. Head of sequencer and rollup node should
-     be in sync. *)
+  (* Both delayed transaction added *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  (* Flush of delayed inbox in kernel. We mark at which level the delayed
+     inbox was flushed. *)
+  let* flushed_delayed_inbox_level =
+    Rollup.next_rollup_node_level ~sc_rollup_node ~client
+  in
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:flushed_delayed_inbox_level
+      sequencer
+  in
+
+  (* Make the {!flushed_delayed_inbox_level} final and wait until the events
+     are completely processed. Head of sequencer and rollup node should be in
+     sync. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
   and* _ = wait_for_first_flush
   and* _ = wait_for_second_flush
@@ -4287,12 +4296,9 @@ let test_observer_reorg_on_blueprint_stream =
         unit)
   in
 
-  (* A new block will make the {!flushed_delayed_inbox_level} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-
-  (* Wait until the event is completely processed. Head of sequencer and rollup
-     should be in sync. *)
-  let* _ = wait_for_flush
+  (* Keep baking until the flush event fires on the sequencer and the
+     observer resets. *)
+  let* _ = bake_until_event ~sc_rollup_node ~client wait_for_flush
   and* _ = wait_for_processed_l1_level
   and* () = wait_for_observer_reset in
 
@@ -4318,7 +4324,7 @@ let test_observer_reorg_on_blueprint_catchup =
   register_all
     ~__FILE__
     ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
+    ~delayed_inbox_timeout:4
     ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"; "flush"; "reorg"]
@@ -4377,17 +4383,18 @@ let test_observer_reorg_on_blueprint_catchup =
       ~level:add_delayed_inbox_level
       sequencer
   in
+  (* Arm the flush watcher before any flush-triggering bake so the event
+     is not missed. *)
+  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
   (* We mark at which level the delayed inbox was flushed. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* flushed_delayed_inbox_level = Client.level client in
+  let* flushed_delayed_inbox_level =
+    Rollup.next_rollup_node_level ~sc_rollup_node ~client
+  in
   let wait_for_processed_l1_level =
     Evm_node.wait_for_processed_l1_level
       ~level:flushed_delayed_inbox_level
       sequencer
   in
-  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
-  (* A new block will make the {!add_delayed_inbox_level} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let* _ = wait_for_add_delayed_inbox in
 
   (* Produce a bunch of L2 blocks. The sequencer is aware of the delayed inbox
@@ -4406,12 +4413,11 @@ let test_observer_reorg_on_blueprint_catchup =
   in
   let* () = Evm_node.terminate observer in
 
-  (* A new block will make the {!flushed_delayed_inbox_level} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-
-  (* Wait until the event is completely processed. Head of sequencer and rollup
-     should be in sync. *)
-  let* _ = wait_for_flush and* _ = wait_for_processed_l1_level in
+  (* Make the {!flushed_delayed_inbox_level} final and wait until the flush
+     event is processed. Head of sequencer and rollup node should be in sync. *)
+  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
+  and* _ = wait_for_flush
+  and* _ = wait_for_processed_l1_level in
 
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
@@ -4489,6 +4495,16 @@ let test_flushed_blueprint_reorg_late =
   in
   (* We mark at which level the delayed inbox item was added. *)
   let* add_delayed_tx_level = Client.level client in
+  (* Arm the processed-level watcher now, before the bakes below finalize
+     and process [add_delayed_tx_level]: the rollup node follows finalized
+     heads, so a one-shot watcher armed afterwards would miss the event. *)
+  let wait_for_add_delayed_tx_level =
+    Evm_node.wait_for_processed_l1_level ~level:add_delayed_tx_level sequencer
+  in
+  (* Likewise arm the flush watcher up front. *)
+  let wait_for_flush_delayed_inbox =
+    Evm_node.wait_for_flush_delayed_inbox sequencer
+  in
 
   (* the sequencer produces blocks before seeing the delayed transactions
      (speculative execution). *)
@@ -4500,16 +4516,30 @@ let test_flushed_blueprint_reorg_late =
         unit)
   in
 
+  (* Capture the speculative head now, while the sequencer is provably still
+     on the speculative branch. With the rollup node following finalized
+     heads and [delayed_inbox_min_levels:1], the bakes below finalize and
+     trigger the flush almost immediately, so the reorg can be observed
+     before control returns here; capturing later would read a post-reorg
+     block that survives. *)
+  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
+
   (* We mark at which level the delayed inbox was flushed. *)
   let* flushed_delayed_inbox_level =
     Rollup.next_rollup_node_level ~sc_rollup_node ~client
   in
+  (* Arm the flushed-level watcher now, before the finalising bakes below
+     process it: the rollup node follows finalized heads, so a one-shot
+     watcher armed afterwards would miss the event. *)
+  let wait_for_flushed_delayed_inbox_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:flushed_delayed_inbox_level
+      sequencer
+  in
 
   (* A new block will make the add delayed inbox event final. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
-  and* _ =
-    Evm_node.wait_for_processed_l1_level ~level:add_delayed_tx_level sequencer
-  in
+  and* _ = wait_for_add_delayed_tx_level in
 
   (* Produce a few l2 blocks (speculative execution) after seeing delayed tx *)
   let* () =
@@ -4520,17 +4550,13 @@ let test_flushed_blueprint_reorg_late =
         unit)
   in
 
-  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
-
   (* A new block will make the {!flushed_delayed_inbox_level} final. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
   and* _ =
     (* Wait until the event is completely processed. Head of sequencer and rollup
        should be in sync. *)
-    Evm_node.wait_for_processed_l1_level
-      ~level:flushed_delayed_inbox_level
-      sequencer
-  and* _ = Evm_node.wait_for_flush_delayed_inbox sequencer in
+    wait_for_flushed_delayed_inbox_level
+  and* _ = wait_for_flush_delayed_inbox in
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
   in
@@ -4621,6 +4647,13 @@ let test_flushed_blueprint_reorg_done_late =
   in
   (* We mark at which level the delayed inbox item was added. *)
   let* add_delayed_tx_level = Client.level client in
+  (* Arm the processed-level and flush watchers up front: the rollup node
+     follows finalized heads, so a one-shot watcher armed after the
+     intervening bakes that finalise these levels would miss the event. *)
+  let wait_for_add_delayed_tx_level =
+    Evm_node.wait_for_processed_l1_level ~level:add_delayed_tx_level sequencer
+  in
+  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
 
   (* The sequencer produces blocks before seeing the delayed transactions
      (speculative execution). *)
@@ -4632,16 +4665,27 @@ let test_flushed_blueprint_reorg_done_late =
         unit)
   in
 
+  (* Capture the speculative head from the first speculative batch, while the
+     sequencer is provably still on the speculative branch. With the rollup
+     node following finalized heads and [delayed_inbox_min_levels:1], the
+     bakes below trigger and finalise the flush almost immediately, so the
+     reorg happens before the later batches are produced; capturing the head
+     later would read a post-reorg block that survives the assertion. *)
+  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
+
   (* We mark at which level the delayed inbox was flushed. *)
   let* flushed_delayed_inbox_level =
     Rollup.next_rollup_node_level ~sc_rollup_node ~client
   in
+  let wait_for_flushed_delayed_inbox_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:flushed_delayed_inbox_level
+      sequencer
+  in
 
   (* A new block will make the add delayed event. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
-  and* _ =
-    Evm_node.wait_for_processed_l1_level ~level:add_delayed_tx_level sequencer
-  in
+  and* _ = wait_for_add_delayed_tx_level in
 
   (* Produce a few l2 blocks (speculative execution) after seeing delayed tx *)
   let* () =
@@ -4657,20 +4701,16 @@ let test_flushed_blueprint_reorg_done_late =
         let*@ _ = Rpc.produce_block ~with_delayed_transactions:true sequencer in
         unit)
   in
-  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
 
-  (* A new block will make the {!flushed_delayed_inbox_level} final. *)
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client
-  and* _ =
-    (* Wait until the event is completely processed. Head of sequencer and rollup node
-       should be in sync. *)
-    Evm_node.wait_for_processed_l1_level
-      ~level:flushed_delayed_inbox_level
-      sequencer
-  and* _ = Evm_node.wait_for_flush_delayed_inbox sequencer in
+  (* Keep baking until the flush event fires on the sequencer. *)
+  let* _ = bake_until_event ~sc_rollup_node ~client wait_for_flush
+  and* _ = wait_for_flushed_delayed_inbox_level in
 
-  (* Wait until the event is completely processed. Head of sequencer and rollup node
-     should be in sync. *)
+  (* After the flush event the sequencer reorganises onto the rollup node's
+     forced chain; with the rollup node following finalized heads it needs a
+     few more finalised levels before the two heads are consistent again. *)
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
   in
@@ -4710,7 +4750,7 @@ let test_upgrade_injected_before_flush_level =
     ~kernels:[Latest]
     ~time_between_blocks:Nothing
     ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
-    ~delayed_inbox_timeout:0
+    ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:1
     ~tags:
       [
@@ -4767,8 +4807,6 @@ let test_upgrade_injected_before_flush_level =
       ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
   (* Produces 2 valid blocks and wait until they are synchronized. *)
   let*@ _ = produce_block ~timestamp:genesis_timestamp sequencer in
@@ -4776,7 +4814,7 @@ let test_upgrade_injected_before_flush_level =
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
 
   (* Send a delayed transaction. *)
-  let* _hash =
+  let* () =
     let* tx =
       Cast.craft_tx
         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
@@ -4788,22 +4826,32 @@ let test_upgrade_injected_before_flush_level =
         ~address:Eth_account.bootstrap_accounts.(1).address
         ()
     in
-    send_raw_transaction_to_delayed_inbox
-      ~wait_for_next_level:true
-      ~sc_rollup_node
-      ~client
-      ~l1_contracts
-      ~sc_rollup_address
-      tx
+    let* _hash =
+      send_raw_transaction_to_delayed_inbox
+        ~wait_for_next_level:false
+        ~sc_rollup_node
+        ~client
+        ~l1_contracts
+        ~sc_rollup_address
+        tx
+    in
+    unit
   in
+
   (* Flush the delayed inbox. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let* flush_l1_level = Client.level client in
+  (* Arm the processed-level watcher now, before the bakes below finalize
+     and process [flush_l1_level]: with the rollup node following finalized
+     heads, a one-shot watcher armed afterwards would miss the event. *)
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  in
 
   (* Make the flush final. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
-  let* _ = Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  let* _ = wait_for_processed_l1_level
   and* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
   (* The sequencer should trigger the upgrade *)
@@ -4956,11 +5004,17 @@ let test_upgrade_activated_after_flush_level =
   (* Flush the delayed inbox. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let* flush_l1_level = Client.level client in
+  (* Arm the processed-level watcher now, before the bakes below finalize
+     and process [flush_l1_level]: with the rollup node following finalized
+     heads, a one-shot watcher armed afterwards would miss the event. *)
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  in
 
   (* Make the flush final. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
-  let* _ = Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  let* _ = wait_for_processed_l1_level
   and* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let* () =
     check_rollup_head_consistency ~sc_rollup_node ~evm_node:sequencer ()
@@ -5104,11 +5158,17 @@ let test_upgrade_injected_after_flush_level =
   (* Flush the delayed inbox. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let* flush_l1_level = Client.level client in
+  (* Arm the processed-level watcher now, before the bakes below finalize
+     and process [flush_l1_level]: with the rollup node following finalized
+     heads, a one-shot watcher armed afterwards would miss the event. *)
+  let wait_for_processed_l1_level =
+    Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  in
 
   (* Make the flush final. *)
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
-  let* _ = Evm_node.wait_for_processed_l1_level ~level:flush_l1_level sequencer
+  let* _ = wait_for_processed_l1_level
   and* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
   let* _ =
@@ -5193,6 +5253,16 @@ let test_flushed_blueprint_reorg_upgrade =
   in
   (* We mark at which level the delayed inbox item was added. *)
   let* add_delayed_inbox_level = Client.level client in
+  (* Arm the processed-level, flush and pending-upgrade watchers up front: the
+     rollup node follows finalized heads, so a one-shot watcher armed after the
+     intervening bakes that finalise these levels would miss the event. *)
+  let wait_for_add_delayed_inbox_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:add_delayed_inbox_level
+      sequencer
+  in
+  let wait_for_flush = Evm_node.wait_for_flush_delayed_inbox sequencer in
+  let wait_for_pending_upgrade = Evm_node.wait_for_pending_upgrade sequencer in
 
   (* The sequencer produces a few blocks before seeing the delayed transaction
      (speculative execution) *)
@@ -5207,6 +5277,13 @@ let test_flushed_blueprint_reorg_upgrade =
         unit)
   in
 
+  (* Capture the speculative head from the first speculative batch, while the
+     sequencer is provably still on the speculative branch: under
+     finalized-following the bakes below trigger and finalise the flush almost
+     immediately, so the reorg happens before the later batch is produced;
+     capturing later would read a post-reorg block that survives. *)
+  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
+
   (* upgrade message will also trigger flush*)
   let* _root_hash =
     upgrade
@@ -5218,9 +5295,23 @@ let test_flushed_blueprint_reorg_upgrade =
       ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
+  (* Arm the successful-upgrade watcher now: under finalized-following the
+     flush bakes below finalise and apply the upgrade before the explicit
+     trigger later, so a one-shot watcher armed there would miss the event. *)
+  let wait_for_successful_upgrade =
+    Evm_node.wait_for_successful_upgrade sequencer
+  in
+  let wait_for_observer_successful_upgrade =
+    Evm_node.wait_for_successful_upgrade observer
+  in
 
   (* We mark at which level the delayed inbox was flushed. *)
   let* flushed_delayed_inbox_level = Client.level client in
+  let wait_for_flushed_delayed_inbox_level =
+    Evm_node.wait_for_processed_l1_level
+      ~level:flushed_delayed_inbox_level
+      sequencer
+  in
 
   (* produce a few l2 blocks (speculative execution) after seeing delayed tx *)
   let* () =
@@ -5234,21 +5325,14 @@ let test_flushed_blueprint_reorg_upgrade =
         unit)
   in
 
-  let* _ =
-    Evm_node.wait_for_processed_l1_level
-      ~level:add_delayed_inbox_level
-      sequencer
+  let* _ = wait_for_add_delayed_inbox_level
   and* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-  let*@ speculative_head = Rpc.get_block_by_number ~block:"latest" sequencer in
 
   (* Wait until the event is completely processed. Head of sequencer and rollup
      should be in sync. *)
-  let* _ =
-    Evm_node.wait_for_processed_l1_level
-      ~level:flushed_delayed_inbox_level
-      sequencer
-  and* _ = Evm_node.wait_for_flush_delayed_inbox sequencer
-  and* _ = Evm_node.wait_for_pending_upgrade sequencer
+  let* _ = wait_for_flushed_delayed_inbox_level
+  and* _ = wait_for_flush
+  and* _ = wait_for_pending_upgrade
   (* A new block will make the {!flushed_delayed_inbox_level} final. *)
   and* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
@@ -5265,8 +5349,10 @@ let test_flushed_blueprint_reorg_upgrade =
   Check.(err.message =~ rex "Block .* not found")
     ~error_msg:"Expected error to match %R, got %L" ;
 
-  (* The sequencer should trigger the upgrade *)
-  let* rh_seq, lvl_seq = Evm_node.wait_for_successful_upgrade sequencer
+  (* The sequencer should trigger the upgrade. The watcher was armed before
+     the flush bakes above, which finalise and apply the upgrade under
+     finalized-following before control reaches here. *)
+  let* rh_seq, lvl_seq = wait_for_successful_upgrade
   and* _ =
     repeat 2 (fun () ->
         let* _ = produce_block ~timestamp:after_timestamp sequencer in
@@ -5278,7 +5364,7 @@ let test_flushed_blueprint_reorg_upgrade =
   (* The observer should follow the reorg and reach the same head *)
   let* () =
     Evm_node.wait_for_blueprint_applied observer (Int32.to_int sequencer_head)
-  and* rh_obs, lvl_obs = Evm_node.wait_for_successful_upgrade observer in
+  and* rh_obs, lvl_obs = wait_for_observer_successful_upgrade in
   Check.((rh_seq = rh_obs) string) ~error_msg:"Root hash should be the same" ;
   Check.((lvl_seq = lvl_obs) int)
     ~error_msg:"Level of upgrade should be the same" ;
@@ -5445,19 +5531,37 @@ let test_forced_blueprint_takes_l1_timestamp =
       ~sc_rollup_address
       raw_transfer
   in
-  let* l1_timestamp = l1_timestamp client in
   let* () =
     bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
   in
+  let* l1_timestamp_after = l1_timestamp client in
 
   let*@ sequencer_head = Rpc.get_block_by_number ~block:"latest" sequencer in
-  (* The forced block will have a timestamp of l1_timestamp. *)
-  Check.(
-    (Tezos_base.Time.Protocol.to_notation sequencer_head.timestamp
-    = Tezos_base.Time.Protocol.to_notation l1_timestamp)
-      string)
+  let*@ predecessor =
+    Rpc.get_block_by_number ~block:(Int32.to_string 1l) sequencer
+  in
+  (* The forced block uses [max(last_info_per_level_ts, predecessor_ts)].
+     Here the predecessor's timestamp is the genesis (0), so the forced
+     block must take its timestamp from the L1 instead. We only check
+     that the forced timestamp is strictly greater than the predecessor's
+     and does not exceed the current L1 head; the exact value depends on
+     the L1 level at which forcing fires and is sensitive to how many
+     L1 blocks per call the helpers bake. *)
+  let forced_ts =
+    Tezos_base.Time.Protocol.to_seconds sequencer_head.timestamp
+  in
+  let predecessor_ts =
+    Tezos_base.Time.Protocol.to_seconds predecessor.timestamp
+  in
+  let l1_after_secs = Tezos_base.Time.Protocol.to_seconds l1_timestamp_after in
+  Check.((forced_ts > predecessor_ts) int64)
     ~error_msg:
-      "Forced blueprint should have timestamp of L1. (proxy has %L, l1 has %R)" ;
+      "Forced blueprint should take an L1 timestamp (proxy has %L, predecessor \
+       had %R)" ;
+  Check.((forced_ts <= l1_after_secs) int64)
+    ~error_msg:
+      "Forced blueprint timestamp should not exceed current L1 (proxy has %L, \
+       L1 had %R)" ;
   unit
 
 let test_delayed_transfer_timeout_fails_l1_levels =
@@ -10008,12 +10112,16 @@ let test_finalized_view =
   Check.((sequencer_head = 4l) int32)
     ~error_msg:"Sequencer head should be %R, but is %L instead" ;
 
-  (* By default the stateful node assume the block 0 is finalized *)
+  (* The stateful node should never report a block beyond the sequencer
+     head as finalized. With the rollup node following finalized L1
+     heads by default, by the time [bake_until_sync] returns the L2
+     blocks may already be finalized — so we only check the upper
+     bound here and rely on the next assertion to verify the
+     finalized observer catches up to the sequencer head. *)
   let*@ finalized_block = Rpc.block_number finalized_observer in
-  Check.((finalized_block = 0l) int32)
+  Check.((finalized_block <= sequencer_head) int32)
     ~error_msg:
-      "The stateful node should assume the block 0 is finalized, but %L is \
-       returned" ;
+      "Finalized observer block (%L) should not exceed sequencer head (%R)" ;
 
   (* We produce more L1 blocks to finalize the L2 blocks and to give some time
      to the EVM nodes to catch-up. *)
@@ -10170,8 +10278,15 @@ let test_finalized_block_param =
 
   Check.((sequencer_new_head.number = 6l) int32)
     ~error_msg:"Sequencer head should be %R, but is %L instead" ;
-  Check.((sequencer_finalized_head.number = 4l) int32)
-    ~error_msg:"Sequencer finalized head should be %R, but is %L instead" ;
+  (* The finalized head must lag the current head — it cannot include blocks
+     whose L1 posting is not finalized yet — and must have caught up to at
+     least the first batch of four blocks posted before the finalizing L1
+     blocks. The exact value depends on how many L1 levels are baked, which
+     varies now that the rollup node follows finalized heads. *)
+  Check.((sequencer_finalized_head.number >= 4l) int32)
+    ~error_msg:"Sequencer finalized head should be at least %R, but is %L" ;
+  Check.((sequencer_finalized_head.number <= sequencer_new_head.number) int32)
+    ~error_msg:"Sequencer finalized head %L should not exceed the head %R" ;
 
   let* () =
     check_rollup_head_consistency ~evm_node:sequencer ~sc_rollup_node ()
@@ -11705,8 +11820,11 @@ let test_node_correctly_uses_batcher_heap =
   let wait_for_level_processed =
     Lwt.join
       [
-        (* l1_level + 2 is seen, so l1_level is finalized *)
-        (let* _ = Sc_rollup_node.wait_for_level sc_rollup_node (l1_level + 2) in
+        (* The rollup node follows finalized heads: after baking 2, the head is
+           l1_level + 2, so l1_level is finalized and the rollup node's daemon
+           loop processes it (its [loop_process_finished] reports the finalized
+           level, which lags the head by 2). *)
+        (let* _ = Sc_rollup_node.wait_for_level sc_rollup_node l1_level in
          unit);
         (* l1_level is finalized and processed. *)
         (let* _ =
@@ -12630,7 +12748,7 @@ let test_tx_queue_clear =
         tx_per_addr_limit = 100000;
       }
     ~time_between_blocks:Nothing
-    ~delayed_inbox_timeout:0
+    ~delayed_inbox_timeout:8
     ~delayed_inbox_min_levels:1
     ~kernels:[Latest]
     ~use_dal:Register_without_feature
@@ -13136,10 +13254,14 @@ let test_observer_periodic_snapshot =
     let* () = Evm_node.wait_for_blueprint_applied observer 1 in
     Log.info "Produce blocks while snapshot is exporting." ;
     (* There were cases in the CI where the default [timeout_in_blocks] was reached.
-       So we double both timeouts. *)
+       So we double both timeouts. The rollup node now follows finalized heads by
+       default, so the observer reaches the GC trigger later (its finalized view
+       lags) and the export only starts near the end of the budget; give the
+       block budget extra headroom so the export can finish. The 60s wall-clock
+       timeout remains the real backstop. *)
     bake_until
       ~__LOC__
-      ~timeout_in_blocks:40
+      ~timeout_in_blocks:100
       ~timeout:60.
       ~bake:(fun () ->
         let*@ _ = produce_block sequencer in

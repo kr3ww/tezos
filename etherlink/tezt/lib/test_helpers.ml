@@ -346,6 +346,29 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 20) ?(timeout = 30.) ~bake
   | Some x -> return x
   | None -> Test.fail ?__LOC__ "Bake until failed with a timeout"
 
+(** [bake_until_event ~sc_rollup_node ~client event] keeps baking L1
+    blocks via {!Rollup.next_rollup_node_level} until the Lwt promise
+    [event] resolves, then returns its value. Used to wait for an EVM
+    node event (e.g. [wait_for_pending_upgrade],
+    [wait_for_flush_delayed_inbox]) when the EVM node's rollup-node
+    follower needs continuous L1 activity to stay connected long
+    enough for the event to fire. [event] must be created before the
+    L1 activity that triggers it so the watcher is armed in time. *)
+let bake_until_event ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node
+    ~client event =
+  let result = ref None in
+  let _ =
+    let* v = event in
+    result := Some v ;
+    Lwt.return_unit
+  in
+  let bake () =
+    let* _l1_lvl = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+    unit
+  in
+  let result_f () = Lwt.return !result in
+  bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
+
 let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node
     ~sequencer ~client () =
   let bake () =
@@ -380,36 +403,23 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node
 
 let bake_until_blueprint_forced ?__LOC__ ?timeout_in_blocks ?timeout
     ~sc_rollup_node ~evm_node ~client () =
-  let bake () =
-    let* _l1_lvl = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-    unit
-  in
-  let result_f () =
-    let open Rpc.Syntax in
-    let* sc_rollup_node_block_number_opt = rollup_level_opt sc_rollup_node in
-    let*@ evm_level = Rpc.generic_block_number evm_node in
-    match sc_rollup_node_block_number_opt with
-    | None -> Lwt.return_none
-    | Some rollup_level ->
-        if evm_level > rollup_level then
-          (* Not all sequencer blueprints were propagated to the
-             rollup yet, continue baking. *)
-          Lwt.return_none
-        else if evm_level = rollup_level then Lwt.return_none
-        else Lwt.return_some ()
-  in
-  let* () =
-    bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
-  in
-  let* evm_level =
-    let open Rpc.Syntax in
-    let*@ evm_level = Rpc.generic_block_number evm_node in
-    return evm_level
-  in
+  let open Rpc.Syntax in
+  let*@ evm_level = Rpc.generic_block_number evm_node in
+  (* Arm the watcher for the next blueprint application before baking
+     so we don't miss the event the rollup-node's forced blueprint
+     triggers on the sequencer. *)
   let forced_blueprint_applied =
     Evm_node.wait_for_blueprint_applied evm_node (Int32.to_int evm_level + 1)
   in
-  let* _ = repeat 3 bake and* _ = forced_blueprint_applied in
+  let* _ =
+    bake_until_event
+      ?__LOC__
+      ?timeout_in_blocks
+      ?timeout
+      ~sc_rollup_node
+      ~client
+      forced_blueprint_applied
+  in
   unit
 
 (** [wait_for_transaction_receipt ~evm_node ~transaction_hash] takes an

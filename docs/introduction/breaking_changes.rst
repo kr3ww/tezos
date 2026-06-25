@@ -418,7 +418,21 @@ Upcoming Octez Release
      "N/A" (unless there are already changes planned for the version
      after the newly released one, of course)
 
-N/A
+Smart rollup node follows finalized heads by default
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The rollup node now follows the *finalized* head of the attached
+octez-node by default (i.e. the ``--l1-monitor-finalized`` flag is
+on by default). The reorganisation-aware mode that follows
+non-finalized heads can be re-enabled by passing
+``--l1-monitor-finalized false`` (the flag now accepts an optional
+``true|false`` argument; without an argument it is equivalent to
+``--l1-monitor-finalized true``), or by setting
+``"l1_monitor_finalized": false`` in the JSON configuration.
+
+Operators should expect a 2 block lag (one Tenderbake finality
+interval) on observed L2 state versus the previous best-effort
+head-following.
 
 
 .. _alpha_breaking_changes:

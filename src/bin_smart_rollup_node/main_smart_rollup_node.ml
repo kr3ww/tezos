@@ -77,7 +77,7 @@ let config_init_command =
           slow_vm_fallback_switch
           profiling_arg
           etherlink_switch
-          l1_monitor_finalized_switch))
+          l1_monitor_finalized_arg))
     (prefix "init" @@ mode_param
     @@ prefixes ["config"; "for"]
     @@ sc_rollup_address_param
@@ -193,7 +193,7 @@ let legacy_run_command =
           metrics_addr_arg
           enable_performance_metrics_arg
           disable_performance_metrics_arg
-          l1_monitor_finalized_switch)
+          l1_monitor_finalized_arg)
        (args23
           loser_mode_arg
           reconnection_delay_arg
@@ -328,7 +328,7 @@ let run_command =
           enable_performance_metrics_arg
           disable_performance_metrics_arg
           loser_mode_arg
-          l1_monitor_finalized_switch
+          l1_monitor_finalized_arg
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)

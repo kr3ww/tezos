@@ -265,7 +265,7 @@ let default_l1_rpc_timeout = 60. (* seconds *)
 
 let default_dal_slot_status_max_fetch_attempts = 15 (* 15 * 1 sec*)
 
-let default_l1_monitor_finalized = false
+let default_l1_monitor_finalized = true
 
 let default_loop_retry_delay = 10. (* seconds *)
 

@@ -195,6 +195,24 @@ val bake_until :
   unit ->
   'b Lwt.t
 
+(** [bake_until_event ?timeout_in_blocks ?timeout ~sc_rollup_node ~client
+    event] keeps baking L1 blocks via {!Rollup.next_rollup_node_level}
+    until the Lwt promise [event] resolves, and returns its value. Use
+    it to wait on an EVM-node event (e.g.
+    [Evm_node.wait_for_pending_upgrade],
+    [Evm_node.wait_for_flush_delayed_inbox]) whose EVM-side follower
+    needs continuous L1 activity to stay connected long enough for the
+    event to fire. [event] must be created before the L1 activity that
+    triggers it so the watcher is armed in time. *)
+val bake_until_event :
+  ?__LOC__:string ->
+  ?timeout_in_blocks:int ->
+  ?timeout:float ->
+  sc_rollup_node:Sc_rollup_node.t ->
+  client:Client.t ->
+  'a Lwt.t ->
+  'a Lwt.t
+
 (** [bake_until_sync ?timeout_in_blocks ?timeout ~sc_rollup_node ~sequencer
     ~client] bakes blocks until the rollup node is synced with
     evm_node. Uses {!bake_until}. [timeout] also bounds the wait for the

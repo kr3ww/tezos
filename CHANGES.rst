@@ -81,6 +81,18 @@ Packaging
 Smart Rollup node
 -----------------
 
+- **Default behaviour change**: the rollup node now follows the
+  *finalized* head of the attached octez-node by default
+  (``--l1-monitor-finalized`` is on by default). The
+  reorganisation-aware mode that follows non-finalized heads can be
+  re-enabled by passing ``--l1-monitor-finalized false`` (the flag
+  now accepts an optional ``true|false`` argument; without an
+  argument it is equivalent to ``--l1-monitor-finalized true``), or
+  by setting ``"l1_monitor_finalized": false`` in the JSON
+  configuration. Observers should expect a 2 block lag (one
+  Tenderbake finality interval) versus the previous best-effort
+  head-following.
+
 Smart Rollup WASM Debugger
 --------------------------
 

@@ -10,4 +10,9 @@ let evm_type =
 
 let next_rollup_node_level ~sc_rollup_node ~client =
   let* l1_level = Client.bake_for_and_wait_level ~keys:[] client in
+  let* () =
+    repeat 2 @@ fun () ->
+    let* _lvl = Client.bake_for_and_wait_level ~keys:[] client in
+    unit
+  in
   Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node l1_level
