@@ -69,6 +69,17 @@ type t =
   missing assigned line from the orthogonal dimension (design §3 step 1 / §6
   repair) is **out of scope** — assume every assigned line arrives over gossip.
 
+> **`No_assignment` is deferred past step 10.** The node emits only
+> `Attestable_slot` (the per-dimension verdict). When a served delegate is not in
+> a slot's committee, the node stays silent rather than emitting
+> `No_assignment {committee_level}`: the step-10 happy-path baker attests only
+> slots it is positively vouched for, so silence already means "do not attest".
+> The event is wired (its constructor pins the wire shape) but not produced; a
+> clean per-`(pkh, committee_level)` emission — live stream and backfill,
+> deduplicated across heads — lands with the trap/denunciation work
+> (steps 11–12), the first consumer that must distinguish "not in committee"
+> from "in committee, lines pending".
+
 ---
 
 ## Seam 2 — the 2-bit on-chain attestation (`dal_attestations_repr`)
