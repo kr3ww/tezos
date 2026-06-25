@@ -536,6 +536,15 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
             if Compare.Int32.(committee_level < window_start) then None
             else Some assignment)
           committee_assignments ;
+        (* Likewise forget the cached attestability verdicts of slots that aged
+           out of the window: [attestable_state] is replayed in full to every new
+           [monitor/attestable_slots] subscriber (the backfill), so an unbounded
+           table would grow both memory and per-connect cost without bound. *)
+        Stdlib.Hashtbl.filter_map_inplace
+          (fun (_tag, published_level, _slot_index) event ->
+            if Compare.Int32.(published_level < window_start) then None
+            else Some event)
+          attestable_state ;
         let* () =
           List.iter_es
             (fun (slot_id : Store.slot_id) ->
