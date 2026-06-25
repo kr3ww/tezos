@@ -38,13 +38,25 @@ let validate cryptobox published ?message ~message_id () =
         | Some (Types.Message.Line line) -> (
             match content with
             | Types.Message_id.Line_id {kind; index} ->
+                (* The line is announced on the {e virtual} topic [index]; under
+                   the per-slot permutation π (step 9-b) that topic carries the
+                   physical line π(index), so the received line's physical index
+                   must equal π(index). π is recomputed from the published
+                   commitment exactly as the protocol does it. *)
+                let number_of_topics = Cryptobox.number_of_rows cryptobox in
+                let expected_index =
+                  Topic_permutation.permutation
+                    pc.Cryptobox.commitment
+                    ~number_of_topics
+                    index
+                in
                 let coords_match =
                   (match (kind, Cryptobox.line_kind line) with
                   | Cryptobox.Row, Cryptobox.Row | Cryptobox.Col, Cryptobox.Col
                     ->
                       true
                   | (Cryptobox.Row | Cryptobox.Col), _ -> false)
-                  && Compare.Int.(index = Cryptobox.line_index line)
+                  && Compare.Int.(Cryptobox.line_index line = expected_index)
                 in
                 if coords_match && Cryptobox.verify_line cryptobox pc line then
                   `Valid

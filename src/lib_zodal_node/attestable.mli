@@ -32,18 +32,18 @@ val attestable_dimensions :
   tzresult
   Lwt.t
 
-(** [attestable_dimensions_for_topics store slot_id ~topics] is what the node can
-    vouch for on [slot_id] {e restricted to} the assigned line-topic indices
-    [topics] (a delegate's [T_A], HLP step 9-c): [row] iff the store holds a
-    [Line] of kind [Row] at every [index] in [topics], [col] likewise for [Col]
-    (so the topic index is read as the line index — exact at the [B = 1]
-    default, see [dal-pq-notes/step-9b-line-assignment.md]). Same step-8 presence
-    stub as {!attestable_dimensions}. With [topics = []] both dimensions are
+(** [attestable_dimensions_for_lines store slot_id ~line_indices] is what the
+    node can vouch for on [slot_id] {e restricted to} the assigned {e physical}
+    line indices [line_indices] (a delegate's [{π(t) : t ∈ T_A}], the per-slot
+    image of its topic set under the step-9-b permutation, HLP step 9-c): [row]
+    iff the store holds a [Line] of kind [Row] at every [index] in
+    [line_indices], [col] likewise for [Col]. Same step-8 presence stub as
+    {!attestable_dimensions}. With [line_indices = []] both dimensions are
     vacuously cleared, so callers handle the "no assignment" case separately. *)
-val attestable_dimensions_for_topics :
+val attestable_dimensions_for_lines :
   Store.t ->
   Store.slot_id ->
-  topics:int list ->
+  line_indices:int list ->
   Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
   tzresult
   Lwt.t

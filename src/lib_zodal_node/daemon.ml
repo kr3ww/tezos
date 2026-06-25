@@ -52,13 +52,28 @@ let broadcast_proof_vecs gs_worker (entry : Slot_cache.entry) ~level =
   Gossipsub.Worker.(
     app_input gs_worker (Publish_message {message; topic; message_id}))
 
-(* Broadcast every row and every column of a cached slot, each on its own
-   [Line {kind; index}] topic (ZODA step 7b). Returns the number of lines
-   published. Receivers gate each line through {!validate_message} (step 8)
-   before accepting it. *)
+(* Broadcast every row and every column of a cached slot (ZODA step 7b),
+   routed by the per-slot permutation π (step 9-b): virtual line topic [t]
+   carries the physical line π(t), so a subscriber to [t] receives the line the
+   committee assigns to that topic for this slot. Returns the number of lines
+   published. Receivers gate each line through {!Message_validation.validate}
+   (step 8 + the π-index check) before accepting it.
+
+   Square data (m = m'), so the topic-index space [0, number_of_topics) is
+   shared by rows and columns; at [lines_per_topic = 1] it equals the number of
+   rows. *)
 let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
-  let publish ~kind ~index =
-    match Cryptobox.extract_line entry.encoding ~kind ~index with
+  let number_of_topics = Cryptobox.number_of_rows cryptobox in
+  let pi =
+    Topic_permutation.permutation
+      entry.publication_commitment.Cryptobox.commitment
+      ~number_of_topics
+  in
+  let publish ~kind ~topic_index =
+    (* Topic [topic_index] carries physical line [pi topic_index]. *)
+    match
+      Cryptobox.extract_line entry.encoding ~kind ~index:(pi topic_index)
+    with
     | Error (`Index_out_of_range _) ->
         (* Unreachable: indices range over the geometry of the very cryptobox
            that produced [entry.encoding]. *)
@@ -66,7 +81,10 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
     | Ok line ->
         let topic =
           Types.Topic.
-            {slot_index = entry.slot_index; topic_nb = Line {kind; index}}
+            {
+              slot_index = entry.slot_index;
+              topic_nb = Line {kind; index = topic_index};
+            }
         in
         let message = Types.Message.Line line in
         let message_id =
@@ -75,21 +93,17 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
               commitment = entry.publication_commitment.Cryptobox.commitment;
               level;
               slot_index = entry.slot_index;
-              content = Line_id {kind; index};
+              content = Line_id {kind; index = topic_index};
             }
         in
         Gossipsub.Worker.(
           app_input gs_worker (Publish_message {message; topic; message_id}))
   in
-  let nb_rows = Cryptobox.number_of_rows cryptobox in
-  let nb_cols = Cryptobox.number_of_columns cryptobox in
-  for index = 0 to nb_rows - 1 do
-    publish ~kind:Cryptobox.Row ~index
+  for topic_index = 0 to number_of_topics - 1 do
+    publish ~kind:Cryptobox.Row ~topic_index ;
+    publish ~kind:Cryptobox.Col ~topic_index
   done ;
-  for index = 0 to nb_cols - 1 do
-    publish ~kind:Cryptobox.Col ~index
-  done ;
-  nb_rows + nb_cols
+  2 * number_of_topics
 
 (* Publish a dummy slot: ZODA-encode deterministic content, inject its
    [Publish_commitment] operation on L1, and — on success — cache the encoding
@@ -141,7 +155,7 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
    lines [T_A] (from [assignment]); a served delegate with no assignment this
    cycle (not in committee) gets no event. *)
 let emit_attestable_event attestable_input attestable_state store cryptobox
-    ~attesters ~assignment (slot_id : Store.slot_id) =
+    published ~attesters ~assignment (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let services_slot_id = to_services_slot_id slot_id in
   let emit ~tag (dimensions : Types.Attestable_event.dimension_attestation) =
@@ -169,26 +183,48 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
       in
       let*! () = emit ~tag:None dimensions in
       return_unit
-  | _ :: _ ->
-      List.iter_es
-        (fun pkh ->
-          match
-            List.find_opt
-              (fun (a : L1_tracker.topic_assignment) ->
-                Signature.Public_key_hash.equal a.delegate pkh)
-              assignment
-          with
-          | None | Some {topics = []; _} -> return_unit
-          | Some {topics; _} ->
-              let* dimensions =
-                Attestable.attestable_dimensions_for_topics
-                  store
-                  slot_id
-                  ~topics
-              in
-              let*! () = emit ~tag:(Some pkh) dimensions in
-              return_unit)
-        attesters
+  | _ :: _ -> (
+      let number_of_topics = Cryptobox.number_of_rows cryptobox in
+      match
+        Published_commitments.find
+          published
+          ~level:slot_id.published_level
+          ~slot_index:slot_id.slot_index
+      with
+      | None ->
+          (* The publication bundle is not known yet, so π — hence each
+             delegate's physical assigned lines — cannot be computed. Skip; the
+             slot is re-evaluated on a later head once {!track_layer1} caches
+             its bundle. *)
+          return_unit
+      | Some pc ->
+          let pi =
+            Topic_permutation.permutation
+              pc.Cryptobox.commitment
+              ~number_of_topics
+          in
+          List.iter_es
+            (fun pkh ->
+              match
+                List.find_opt
+                  (fun (a : L1_tracker.topic_assignment) ->
+                    Signature.Public_key_hash.equal a.delegate pkh)
+                  assignment
+              with
+              | None | Some {topics = []; _} -> return_unit
+              | Some {topics; _} ->
+                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this
+                     slot; the verdict counts those physical lines. *)
+                  let line_indices = List.map pi topics in
+                  let* dimensions =
+                    Attestable.attestable_dimensions_for_lines
+                      store
+                      slot_id
+                      ~line_indices
+                  in
+                  let*! () = emit ~tag:(Some pkh) dimensions in
+                  return_unit)
+            attesters)
 
 (* Join the proof-vectors topic of [slot_index]. In step-9-c mode this is the
    only topic joined at startup; the line topics are joined dynamically from the
@@ -380,6 +416,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
                attestable_state
                store
                cryptobox
+               published
                ~attesters:config.attesters
                ~assignment:!assignment)
             !recent
