@@ -629,8 +629,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
 (* Create and start the gossipsub worker over the ZODA data model, wiring the
    step-8 message-validation hook ([verify_line] + proof-digest check) against
    the [published] bundle cache (see {!Message_validation}). *)
-let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published
-    ~gc_floor =
+let make_gs_worker ~self ~cryptobox ~published ~gc_floor =
   let rng =
     let seed =
       Random.self_init () ;
@@ -647,7 +646,6 @@ let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published
         Worker_parameters.limits
         Worker_parameters.peer_filter_parameters)
   in
-  ignore config ;
   Gossipsub.Worker.start [] gs_worker ;
   let validate = Message_validation.validate cryptobox published gc_floor in
   Gossipsub.Worker.Validate_message_hook.set validate ;
@@ -767,7 +765,7 @@ let run (config : Configuration.t) =
      {!track_layer1}. Starts at [min_int] so nothing is deemed outdated before
      the first head sets the real floor. *)
   let gc_floor = ref Int32.min_int in
-  let gs_worker = make_gs_worker config ~self ~cryptobox ~published ~gc_floor in
+  let gs_worker = make_gs_worker ~self ~cryptobox ~published ~gc_floor in
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name

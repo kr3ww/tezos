@@ -49,7 +49,10 @@ let validate cryptobox published gc_floor ?message ~message_id () =
                    the per-slot permutation π (step 9-b) that topic carries the
                    physical line π(index), so the received line's physical index
                    must equal π(index). π is recomputed from the published
-                   commitment exactly as the protocol does it. *)
+                   commitment exactly as the protocol does it. The data square is
+                   square (m = m', guaranteed by {!Cryptobox.make}), so the row
+                   and column topic-index spaces coincide and one [number_of_rows]
+                   serves both kinds. *)
                 let number_of_topics = Cryptobox.number_of_rows cryptobox in
                 let expected_index =
                   Topic_permutation.permutation
