@@ -773,6 +773,144 @@ let test_golden_vectors () =
     (Cryptobox.Proof_digest.to_bytes pc.Cryptobox.proof_digest)
     golden_proof_digest
 
+(* ───────────────────────────── Benchmark ─────────────────────────────────
+   A dependency-free microbenchmark of the cryptobox primitives — the
+   library-local sibling of [tezt/tests/dal.ml]'s [dal_crypto_benchmark] (the
+   KZG one). It lives beside the unit tests because it needs nothing beyond the
+   cryptobox itself: no node, no client, no SRS, no profiler. It times the 2-D
+   tensor path: the prover [encode] (RS-encode both dimensions, build the two
+   Merkle trees and the proof vectors), line extraction, the two per-line
+   verifier checks ([verify_line] Merkle membership + [verify_line_proximity]
+   encoding test), slot reconstruction from one dimension, and the rollup page
+   open/verify.
+
+   Unlike the rest of the file (which runs at the tiny {!Internal_for_tests}
+   geometry), the benchmark defaults to the mainnet-scale square (n = 512);
+   override with the [ZODAL_BENCH_{SLOT_SIZE,PAGE_SIZE,REDUNDANCY}] environment
+   variables. Timings go to [Log.report]. It is registered under a [ci_disabled]
+   tag so the standard test run skips it; run it on demand with e.g.
+
+     dune exec src/lib_crypto_zodal/test/main.exe -- benchmark
+     ZODAL_BENCH_SLOT_SIZE=1024 ZODAL_BENCH_PAGE_SIZE=15 \
+       dune exec src/lib_crypto_zodal/test/main.exe -- benchmark *)
+
+let bench_int_env name default =
+  match Sys.getenv_opt name with Some s -> int_of_string s | None -> default
+
+let test_benchmark () =
+  let slot_size = bench_int_env "ZODAL_BENCH_SLOT_SIZE" 380_832 in
+  let page_size = bench_int_env "ZODAL_BENCH_PAGE_SIZE" 3967 in
+  let redundancy_factor = bench_int_env "ZODAL_BENCH_REDUNDANCY" 2 in
+  let t =
+    match Cryptobox.make {redundancy_factor; page_size; slot_size} with
+    | Ok t -> t
+    | Error (`Fail msg) -> Alcotest.failf "make: %s" msg
+  in
+  let n = Cryptobox.data_rows t in
+  let m = Cryptobox.number_of_rows t in
+  let m' = Cryptobox.number_of_columns t in
+  Log.report
+    "ZODA benchmark: slot_size=%d page_size=%d r=%d  ->  n=%d m=%d m'=%d \
+     pages/slot=%d"
+    slot_size
+    page_size
+    redundancy_factor
+    n
+    m
+    m'
+    (Cryptobox.pages_per_slot t) ;
+  (* time [f ()], log [label] with the elapsed CPU time, return the result *)
+  let timed label f =
+    let t0 = Sys.time () in
+    let r = f () in
+    Log.report "  %-32s %9.3f ms" label ((Sys.time () -. t0) *. 1000.) ;
+    r
+  in
+  let ok = function
+    | Ok v -> v
+    | Error (`Fail s) -> Alcotest.failf "Fail: %s" s
+    | Error (`Slot_wrong_size s) -> Alcotest.failf "Slot_wrong_size: %s" s
+    | Error (`Index_out_of_range s) -> Alcotest.failf "Index_out_of_range: %s" s
+    | Error (`Not_enough_lines s) -> Alcotest.failf "Not_enough_lines: %s" s
+    | Error `Page_index_out_of_range -> Alcotest.fail "Page_index_out_of_range"
+  in
+  let state = Random.State.make [|0x5eed|] in
+  let slot =
+    timed "slot generation" (fun () ->
+        Cryptobox.Internal_for_tests.generate_slot t ~state)
+  in
+  let matrix =
+    ok (timed "matrix_from_slot" (fun () -> Cryptobox.matrix_from_slot t slot))
+  in
+  let _slot =
+    timed "slot_from_matrix" (fun () -> Cryptobox.slot_from_matrix t matrix)
+  in
+  let enc, pc, pv =
+    ok (timed "encode (prover)" (fun () -> Cryptobox.encode t slot))
+  in
+  let _digest =
+    timed "proof_digest_of_vectors" (fun () ->
+        Cryptobox.proof_digest_of_vectors pv)
+  in
+  let extract_all kind count label =
+    timed (sf "extract %d %s lines" count label) (fun () ->
+        Stdlib.List.init count (fun index ->
+            ok (Cryptobox.extract_line enc ~kind ~index)))
+  in
+  let rows = extract_all Cryptobox.Row m "row" in
+  let cols = extract_all Cryptobox.Col m' "col" in
+  check
+    (timed "verify_publication_commitment" (fun () ->
+         Cryptobox.verify_publication_commitment t pc))
+    "publication commitment must verify" ;
+  check
+    (timed "verify_proof_vectors" (fun () ->
+         Cryptobox.verify_proof_vectors t pc pv))
+    "proof vectors must verify" ;
+  let verify_merkle label lines =
+    timed
+      (sf "verify %d %s (Merkle)" (List.length lines) label)
+      (fun () ->
+        List.iter
+          (fun line -> check (Cryptobox.verify_line t pc line) "verify_line")
+          lines)
+  in
+  verify_merkle "rows" rows ;
+  verify_merkle "cols" cols ;
+  let verify_proximity label lines =
+    timed
+      (sf "verify %d %s (proximity)" (List.length lines) label)
+      (fun () ->
+        List.iter
+          (fun line ->
+            check
+              (Cryptobox.verify_line_proximity t pc pv line)
+              "verify_line_proximity")
+          lines)
+  in
+  verify_proximity "rows" rows ;
+  verify_proximity "cols" cols ;
+  let n_rows = Stdlib.List.filteri (fun i _ -> i < n) rows in
+  let reconstructed =
+    ok
+      (timed (sf "reconstruct from %d rows" n) (fun () ->
+           Cryptobox.reconstruct_from_lines t n_rows))
+  in
+  check (Bytes.equal reconstructed slot) "reconstruction must match original" ;
+  let page, page_proof =
+    ok (timed "open_page" (fun () -> Cryptobox.open_page enc ~page_index:0))
+  in
+  check
+    (timed "verify_page" (fun () ->
+         Cryptobox.verify_page
+           t
+           pc.Cryptobox.commitment
+           ~page_index:0
+           page
+           page_proof)
+    = Ok ())
+    "page must verify"
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -867,3 +1005,12 @@ let () =
         ] );
       ("pbt", Tezos_test_helpers.Qcheck2_helpers.qcheck_wrap pbt);
     ]
+
+(* Registered separately so the [ci_disabled] tag keeps the benchmark out of the
+   standard [runtest] run (which selects [/ci_disabled]); see {!test_benchmark}. *)
+let () =
+  Alcotest.run
+    ~__FILE__
+    ~tags:["ci_disabled"]
+    "ZODA cryptobox"
+    [("benchmark", [Alcotest.test_case "primitives" `Slow test_benchmark])]
