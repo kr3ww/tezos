@@ -182,6 +182,10 @@ defence per adversary.*
 - [ ] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
   - **Traps (node-side)** — an honest baker holding a trap line
     (`hash(pkh‖line) < traps_fraction·2^|hash|`) abstains from attesting.
+  - **Carry-over from step 10:** wire the deferred `No_assignment {committee_level}`
+    emission (a served delegate not in the committee). Step 10 left a `TODO` in
+    `lib_zodal_node/daemon.ml` (`emit_attestable_event`); the trap path is the
+    first consumer that must tell "not in committee" from "lines still pending".
 
 - [ ] **Step 12 — "One can denounce a baker that attested while holding a trap line."**
   - **Denounce a trap-attester** — protocol denunciation reusing the
