@@ -734,27 +734,21 @@ let run (config : Configuration.t) =
     Types.Peer.
       {peer_id = identity.peer_id; maybe_reachable_point = config.public_addr}
   in
-  (* DAL cryptobox parameters come from L1's protocol constants, so the node's
-     square geometry (number of rows/columns, hence the line-topic space) matches
-     the protocol's by construction — no hardcoded geometry. Read over a JSON
-     context: [cctxt] is binary-only, but the node has no binary-compatible
-     replica of the (large, evolving) constants encoding, so it navigates the raw
-     JSON instead. *)
-  let* dal_parameters =
-    L1_tracker.get_cryptobox_parameters
-      (Rpc_context.make_json (Uri.of_string config.endpoint))
-  in
-  (* The range of slot indices this node serves: an attester subscribes to its
-     assigned line topics on every slot, not just slot 0 (HLP step 9-c). *)
-  let* number_of_slots =
-    L1_tracker.get_number_of_slots
-      (Rpc_context.make_json (Uri.of_string config.endpoint))
-  in
-  (* Used to align a slot's attestability verdict to its committee level
-     [published_level + attestation_lag - 1] (see {!track_layer1}). *)
-  let* attestation_lag =
-    L1_tracker.get_attestation_lag
-      (Rpc_context.make_json (Uri.of_string config.endpoint))
+  (* The DAL constants come from L1's protocol constants, in a single RPC over
+     the JSON context already opened above ([cctxt] is binary-only, but the node
+     has no binary-compatible replica of the large, evolving constants encoding,
+     so it navigates the raw JSON instead): the cryptobox [parameters], so the
+     node's square geometry (rows/columns, hence the line-topic space) matches
+     the protocol's by construction — no hardcoded geometry; [number_of_slots],
+     since an attester serves every slot, not just slot 0 (HLP step 9-c); and
+     [attestation_lag], to align a slot's verdict to its committee level
+     [published_level + attestation_lag - 1]. *)
+  let* {
+         L1_tracker.parameters = dal_parameters;
+         number_of_slots;
+         attestation_lag;
+       } =
+    L1_tracker.get_dal_constants json_cctxt
   in
   let* cryptobox =
     match Cryptobox.make dal_parameters with
