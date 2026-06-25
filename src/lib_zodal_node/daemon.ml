@@ -636,8 +636,17 @@ let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published
   in
   ignore config ;
   Gossipsub.Worker.start [] gs_worker ;
-  Gossipsub.Worker.Validate_message_hook.set
-    (Message_validation.validate cryptobox published gc_floor) ;
+  let validate = Message_validation.validate cryptobox published gc_floor in
+  Gossipsub.Worker.Validate_message_hook.set validate ;
+  (* Also wire the batch hook: the worker uses it instead of the single hook when
+     run with batched message handling. Its default is permissive ([`Unknown] for
+     everything), which would silently bypass step-8 validation, so set it to the
+     same check applied per message. *)
+  Gossipsub.Worker.Validate_message_hook.set_batch (fun batch ->
+      List.map
+        (fun (_peer, _topic, message_id, message, _peers) ->
+          validate ~message ~message_id ())
+        batch) ;
   gs_worker
 
 (* Persist a message received over gossip (step 7c). Only messages that passed
