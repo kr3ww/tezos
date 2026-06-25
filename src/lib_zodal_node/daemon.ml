@@ -163,9 +163,15 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
 
    In step-9-c mode the verdict is restricted to each served delegate's assigned
    lines [T_A] (from [assignment]); a served delegate with no assignment this
-   cycle (not in committee) gets no event. *)
+   cycle (not in committee) gets no event.
+
+   The verdict is the ZODA {b proximity test} (design §3): it needs the
+   publication bundle (the two roots, from [published]) and the slot's proof
+   vectors [(u, u')] (from [proof_vecs], cached when received on the [Proof_vecs]
+   topic). Until both are cached the node cannot vouch — node-global emits an
+   explicit negative verdict (re-evaluated on a later head), per-delegate skips. *)
 let emit_attestable_event attestable_input attestable_state store cryptobox
-    published ~attesters ~assignment (slot_id : Store.slot_id) =
+    published proof_vecs ~attesters ~assignment (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let services_slot_id = to_services_slot_id slot_id in
   let emit ~tag (dimensions : Types.Attestable_event.dimension_attestation) =
@@ -186,28 +192,54 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
       Event.attestable_slot
       (slot_id.slot_index, slot_id.published_level, row, col)
   in
-  match attesters with
-  | [] ->
-      let* dimensions =
-        Attestable.attestable_dimensions store cryptobox slot_id
-      in
-      let*! () = emit ~tag:None dimensions in
-      return_unit
-  | _ :: _ -> (
-      let number_of_topics = Cryptobox.number_of_rows cryptobox in
-      match
-        Published_commitments.find
-          published
-          ~level:slot_id.published_level
-          ~slot_index:slot_id.slot_index
-      with
-      | None ->
-          (* The publication bundle is not known yet, so π — hence each
-             delegate's physical assigned lines — cannot be computed. Skip; the
-             slot is re-evaluated on a later head once {!track_layer1} caches
-             its bundle. *)
+  let pc =
+    Published_commitments.find
+      published
+      ~level:slot_id.published_level
+      ~slot_index:slot_id.slot_index
+  in
+  let pv =
+    Published_proof_vectors.find
+      proof_vecs
+      ~level:slot_id.published_level
+      ~slot_index:slot_id.slot_index
+  in
+  match (pc, pv) with
+  | None, _ | _, None -> (
+      (* The bundle / proof vectors are not both cached yet, so the proximity
+         test cannot run (in step-9-c mode π is also unknown). Re-evaluated on a
+         later head once {!track_layer1} / the gossip hook cache them. *)
+      match attesters with
+      | [] ->
+          let*! () =
+            emit ~tag:None Types.Attestable_event.{row = false; col = false}
+          in
           return_unit
-      | Some pc ->
+      | _ :: _ -> return_unit)
+  | Some pc, Some pv -> (
+      match attesters with
+      | [] ->
+          (* Node-global verdict: accountable for every line of the square. *)
+          let row_indices =
+            Stdlib.List.init (Cryptobox.number_of_rows cryptobox) Fun.id
+          in
+          let col_indices =
+            Stdlib.List.init (Cryptobox.number_of_columns cryptobox) Fun.id
+          in
+          let* dimensions =
+            Attestable.attestable_dimensions
+              store
+              cryptobox
+              pc
+              pv
+              slot_id
+              ~row_indices
+              ~col_indices
+          in
+          let*! () = emit ~tag:None dimensions in
+          return_unit
+      | _ :: _ ->
+          let number_of_topics = Cryptobox.number_of_rows cryptobox in
           let pi =
             Topic_permutation.permutation
               pc.Cryptobox.commitment
@@ -223,14 +255,19 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
               with
               | None | Some {topics = []; _} -> return_unit
               | Some {topics; _} ->
-                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this
-                     slot; the verdict counts those physical lines. *)
+                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
+                     the proximity test counts those physical lines (the same set
+                     on both dimensions for square data). *)
                   let line_indices = List.map pi topics in
                   let* dimensions =
-                    Attestable.attestable_dimensions_for_lines
+                    Attestable.attestable_dimensions
                       store
+                      cryptobox
+                      pc
+                      pv
                       slot_id
-                      ~line_indices
+                      ~row_indices:line_indices
+                      ~col_indices:line_indices
                   in
                   let*! () = emit ~tag:(Some pkh) dimensions in
                   return_unit)
@@ -287,9 +324,9 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    Seam 1: on each head it also (re-)evaluates the attestability of the slots
    published in the last [attestable_window] finalized levels and broadcasts an
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
-let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
-    ~(config : Configuration.t) ~number_of_slots ~attestation_lag ~peer_id
-    ~attestable_input ~attestable_state =
+let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
+    proof_vecs l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag
+    ~peer_id ~attestable_input ~attestable_state =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
@@ -443,6 +480,9 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
         Published_commitments.gc
           published
           ~below_level:(Int32.sub finalized_level bundle_retention_levels) ;
+        Published_proof_vectors.gc
+          proof_vecs
+          ~below_level:(Int32.sub finalized_level bundle_retention_levels) ;
         let* () =
           List.iter_es
             (fun (h : L1_tracker.published_header) ->
@@ -508,6 +548,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
                     store
                     cryptobox
                     published
+                    proof_vecs
                     ~attesters:[]
                     ~assignment:[]
                     slot_id
@@ -536,6 +577,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published l1
                           store
                           cryptobox
                           published
+                          proof_vecs
                           ~attesters:delegates
                           ~assignment
                           slot_id))
@@ -587,13 +629,18 @@ let make_gs_worker (config : Configuration.t) ~self ~cryptobox ~published =
 
 (* Persist a message received over gossip (step 7c). Only messages that passed
    the step-8 validation hook ([verify_line] / proof-digest check) reach here, so
-   stored lines are verified. Lines are stored under their published slot id;
-   proof vectors are not persisted yet. *)
-let store_received_message store (message : Types.Message.t)
+   stored lines are verified and a cached [Proof_vecs] is the committed [(u, u')].
+   Lines are stored under their published slot id; proof vectors are cached in
+   memory (not persisted) so the attestation proximity test (step 10, see
+   {!Attestable}) can fold a slot's held lines against them. *)
+let store_received_message store proof_vecs (message : Types.Message.t)
     (message_id : Types.Message_id.t) =
   let open Lwt_result_syntax in
   match message with
-  | Proof_vecs _ -> return_unit
+  | Proof_vecs pv ->
+      let Types.Message_id.{level; slot_index; _} = message_id in
+      Published_proof_vectors.add proof_vecs ~level ~slot_index pv ;
+      return_unit
   | Line line ->
       let Types.Message_id.{level; slot_index; _} = message_id in
       let slot_id = Store.{published_level = level; slot_index} in
@@ -682,6 +729,10 @@ let run (config : Configuration.t) =
   (* Bundles of slots published on L1: filled by {!track_layer1} and read by the
      gossip validation hook to verify received lines (step 8). *)
   let published = Published_commitments.create () in
+  (* Proof vectors [(u, u')] received on the [Proof_vecs] topic, kept so the
+     attestation proximity test (step 10) can fold a slot's held lines against
+     them. Filled by {!store_received_message}, read by {!emit_attestable_event}. *)
+  let published_proof_vectors = Published_proof_vectors.create () in
   let gs_worker = make_gs_worker config ~self ~cryptobox ~published in
   let* transport_layer =
     Gossipsub.Transport_layer.create
@@ -704,7 +755,7 @@ let run (config : Configuration.t) =
     Gossipsub.Transport_layer_hooks.activate
       gs_worker
       transport_layer
-      ~app_out_callback:(store_received_message store)
+      ~app_out_callback:(store_received_message store published_proof_vectors)
       ~app_in_callback:(fun _message_id _peer -> return_unit)
       ~canceler
       ~verbose:false
@@ -777,6 +828,7 @@ let run (config : Configuration.t) =
         store
         cache
         published
+        published_proof_vectors
         l1
         ~config
         ~number_of_slots
