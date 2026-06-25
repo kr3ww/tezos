@@ -249,11 +249,95 @@ let () =
     Test.fail "coverage mean %f far from k = %d in the v << m regime" mean k ;
   Lwt.return_unit
 
-(* NOTE — planted-fault ("test the tests"): dropping the [k] factor or the
-   [ceil] in [Dal_committee_repr.topics_count] makes the "size, floor and
-   well-formedness" test go red (small bakers fall to zero topics, sizes
-   shrink). Exercised manually / in CI, not asserted here, since it requires
-   mutating the implementation. *)
+(* Literal [topics_count] expectations, computed by hand and independent of the
+   implementation's (and [expected_count]'s) shared [Z.cdiv] formula — so a
+   mis-transcription of the size formula in BOTH places (which the property tests
+   above would not catch, since their oracle duplicates the formula) cannot hide
+   here. *)
+let () =
+  register_test
+    ~title:"topics_count: hand-computed literal values"
+    ~additional_tags:["size"; "literal"]
+  @@ fun () ->
+  let check ~number_of_topics ~k ~total sw ~expected =
+    Check.(
+      (Dal_committee_repr.topics_count
+         ~number_of_topics
+         ~k
+         ~total_stake_weight:(Int64.of_int total)
+         (Int64.of_int sw)
+      = expected)
+        int)
+      ~error_msg:"topics_count: got %L, expected %R"
+  in
+  (* ceil (4 * 10 * 64 / 100) = ceil 25.6 = 26 *)
+  check ~number_of_topics:64 ~k:4 ~total:100 10 ~expected:26 ;
+  (* ceil (4 * 50 * 64 / 100) = 128, capped at number_of_topics = 64 *)
+  check ~number_of_topics:64 ~k:4 ~total:100 50 ~expected:64 ;
+  (* floor: ceil (4 * 1 * 64 / 1_000_000) = ceil 0.000256 = 1 *)
+  check ~number_of_topics:64 ~k:4 ~total:1_000_000 1 ~expected:1 ;
+  (* exact, no rounding: ceil (1 * 50 * 10 / 100) = 5 *)
+  check ~number_of_topics:10 ~k:1 ~total:100 50 ~expected:5 ;
+  (* ceiling kicks in: ceil (1 * 51 * 10 / 100) = ceil 5.1 = 6 *)
+  check ~number_of_topics:10 ~k:1 ~total:100 51 ~expected:6 ;
+  (* null stake => 0 (no floor) *)
+  check ~number_of_topics:64 ~k:4 ~total:100 0 ~expected:0 ;
+  (* zero total => 0 (guard) *)
+  check ~number_of_topics:64 ~k:4 ~total:0 10 ~expected:0 ;
+  Lwt.return_unit
+
+(* Planted fault ("test the tests"): confirm the "size, floor" assertions above
+   actually have teeth, by checking that two deliberately-wrong cost formulas
+   produce DIFFERENT sizes than the real [topics_count] — so an implementation
+   regressed to either mutant WOULD make that test go red. We assert the mutants
+   differ on chosen probe inputs, rather than mutating the implementation in
+   place. *)
+let () =
+  register_test
+    ~title:"planted fault: size/floor assertions have teeth"
+    ~additional_tags:["planted_fault"; "size"; "floor"]
+  @@ fun () ->
+  let number_of_topics = 64 and k = 4 in
+  let real ~total sw =
+    Dal_committee_repr.topics_count
+      ~number_of_topics
+      ~k
+      ~total_stake_weight:(Int64.of_int total)
+      (Int64.of_int sw)
+  in
+  (* Mutant (a): drop the [k] factor — ceil (sw * N / total). *)
+  let mutant_drop_k ~total sw =
+    if Compare.Int.(total <= 0) || Compare.Int.(sw <= 0) then 0
+    else
+      let num = Z.(mul (of_int sw) (of_int number_of_topics)) in
+      min number_of_topics (Z.to_int (Z.cdiv num (Z.of_int total)))
+  in
+  (* Mutant (b): floor instead of ceil — kills the small-baker floor. *)
+  let mutant_floor ~total sw =
+    if Compare.Int.(total <= 0) || Compare.Int.(sw <= 0) then 0
+    else
+      let num =
+        Z.(mul (mul (of_int k) (of_int sw)) (of_int number_of_topics))
+      in
+      min number_of_topics (Z.to_int (Z.div num (Z.of_int total)))
+  in
+  (* (a) On a mid-stake delegate, dropping [k] shrinks the size (real 26 vs 7),
+     so the "size" assertion would catch the mutant. *)
+  if Compare.Int.(real ~total:100 10 = mutant_drop_k ~total:100 10) then
+    Test.fail
+      "planted fault (drop k): mutant size indistinguishable from real (the \
+       size assertion would not catch it)" ;
+  Check.((real ~total:100 10 = 26) int) ~error_msg:"drop-k probe: real %L <> %R" ;
+  Check.((mutant_drop_k ~total:100 10 = 7) int)
+    ~error_msg:"drop-k probe: mutant %L <> %R" ;
+  (* (b) On a tiny baker, the floor gives 1 but the floor-mutant drops to 0 —
+     i.e. the "floor: ... >= 1" assertion would go red under this mutant. *)
+  Check.((real ~total:1_000_000 1 = 1) int)
+    ~error_msg:"floor probe: real %L <> %R" ;
+  Check.((mutant_floor ~total:1_000_000 1 = 0) int)
+    ~error_msg:
+      "floor probe: floor-mutant should drop the small baker to %R, got %L" ;
+  Lwt.return_unit
 
 (* ----- Step 9-b: the per-slot topic permutation pi = H(commitment) ----- *)
 
