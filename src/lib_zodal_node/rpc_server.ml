@@ -103,7 +103,7 @@ let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
   let shutdown () = Lwt_watcher.shutdown stopper in
   Tezos_rpc.Answer.return_stream {next; shutdown}
 
-let directory ~parameters ~attestable_input ~attestable_state cache =
+let directory ~profile ~parameters ~attestable_input ~attestable_state cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -135,16 +135,23 @@ let directory ~parameters ~attestable_input ~attestable_state cache =
      the DAL node through these services for health and attester-profile
      registration before subscribing to [monitor_attestable_slots]. They are part
      of the ZODA node's own [Tezos_zodal_node_services] contract (shared with the
-     alpha baker). The ZODA node serves attestability node-globally (the [pkh] is
-     ignored, step 9-c deferred), so these are trivial: report healthy, advertise
-     no committed profile, and accept (ignore) profile registration. *)
+     alpha baker). [health] reports healthy; [get_profiles] reflects the node's
+     CLI-configured profile (so a baker started against [--attester <its-pkh>]
+     sees its delegate registered); [patch_profiles] remains a no-op stub —
+     runtime registration is not supported, the node must be started with the
+     right profile. *)
   let dir =
     Tezos_rpc.Directory.register0 dir Services.health (fun () () ->
         Lwt.return_ok Types.Health.{status = Up; checks = []})
   in
   let dir =
     Tezos_rpc.Directory.register0 dir Services.get_profiles (fun () () ->
-        Lwt.return_ok Types.Bootstrap)
+        (* Report the node's CLI-configured profile so the baker sees its
+           delegate registered (no "no attester profile" warning). Runtime
+           registration via [patch_profiles] is still a no-op stub below. *)
+        Lwt.return_ok
+          (if Controller_profiles.is_empty profile then Types.Bootstrap
+           else Types.Controller profile))
   in
   let dir =
     Tezos_rpc.Directory.register0
@@ -174,7 +181,14 @@ let start (config : Configuration.t) ~parameters ~attestable_input
     ~attestable_state cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
-  let dir = directory ~parameters ~attestable_input ~attestable_state cache in
+  let dir =
+    directory
+      ~profile:config.profile
+      ~parameters
+      ~attestable_input
+      ~attestable_state
+      cache
+  in
   let server =
     RPC_server.init_server
       dir
