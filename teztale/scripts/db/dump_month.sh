@@ -294,6 +294,14 @@ while IFS= read -r t; do
   TABLE_ARGS+=("--table=$t")
 done < <(psql -At "$CONN_STRING" -c \
   "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'temp_monthly_view_%' ORDER BY 1")
+
+# Guard: an empty list would make pg_dump --data-only dump EVERY table in the
+# database (no --table restriction), silently producing a huge wrong artifact.
+# This can happen if the query above fails transiently, so refuse to continue.
+if [ "${#TABLE_ARGS[@]}" -eq 0 ]; then
+  echo "Error: no temp_monthly_view_* tables found to dump [$DATABASE]"
+  exit 1
+fi
 echo "Dumping ${#TABLE_ARGS[@]} tables: ${TABLE_ARGS[*]}"
 
 echo "Dump the views, streamed into $BZIP_BIN (no uncompressed file is ever written) [$DATABASE]"
@@ -363,14 +371,19 @@ set +o pipefail
 
 echo "Publishing to $OUTPUT_DIR"
 for f in "$F_TMP" "$F_DUMP" "$F_SCHEMA"; do
+  # On any failure, remove the partial destination file: a non-empty truncated
+  # file would otherwise be treated as a complete export by the idempotency
+  # check above and silently skipped on the next run.
   if ! cp "$LOCAL_DIR/$f" "$OUTPUT_DIR/$f"; then
     echo "Error: copy of $f to $OUTPUT_DIR failed"
+    rm -f "$OUTPUT_DIR/$f"
     exit 1
   fi
   src_size=$(wc -c < "$LOCAL_DIR/$f")
   dst_size=$(wc -c < "$OUTPUT_DIR/$f")
   if [ "$src_size" -ne "$dst_size" ]; then
     echo "Error: size mismatch for $f (local $src_size vs destination $dst_size)"
+    rm -f "$OUTPUT_DIR/$f"
     exit 1
   fi
   echo "  $f : $dst_size bytes OK"
