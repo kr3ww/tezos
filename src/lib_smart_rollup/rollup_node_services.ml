@@ -1396,3 +1396,96 @@ module Admin = struct
       ~output:Data_encoding.unit
       (path / "batcher" / "queue")
 end
+
+module Sandbox = struct
+  open Tezos_rpc.Path
+
+  include Make_services (struct
+    type prefix = unit
+
+    let prefix = open_root / "sandbox"
+  end)
+
+  (** A message to inject into the inbox of the next forged block. *)
+  type message =
+    | External of string
+        (** A raw external message payload, serialized to its protocol
+            representation by the node before being added to the inbox. *)
+    | Serialized of string
+        (** An already-serialized inbox message (of any kind, external or
+            internal), added to the inbox as-is. *)
+
+  let message_encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          (Tag 0)
+          ~title:"external"
+          (obj1 (req "external" (string' Hex)))
+          (function External s -> Some s | _ -> None)
+          (fun s -> External s);
+        case
+          (Tag 1)
+          ~title:"serialized"
+          (obj1 (req "serialized" (string' Hex)))
+          (function Serialized s -> Some s | _ -> None)
+          (fun s -> Serialized s);
+      ]
+
+  (** Information about a block forged by the sandbox. *)
+  type forged_block = {
+    level : int32;
+    block_hash : Block_hash.t;
+    num_messages : int;
+  }
+
+  let forged_block_encoding =
+    let open Data_encoding in
+    conv
+      (fun {level; block_hash; num_messages} ->
+        (level, block_hash, num_messages))
+      (fun (level, block_hash, num_messages) ->
+        {level; block_hash; num_messages})
+      (obj3
+         (req "level" int32)
+         (req "block_hash" Block_hash.encoding)
+         (req "num_messages" int31))
+
+  let inject_inbox_message =
+    Tezos_rpc.Service.post_service
+      ~description:
+        "Inject messages into the inbox buffer of the next block to be forged \
+         (sandbox mode only)."
+      ~query:Tezos_rpc.Query.empty
+      ~input:
+        Data_encoding.(
+          def
+            "messages"
+            ~description:"Messages to inject"
+            (list message_encoding))
+      ~output:
+        Data_encoding.(
+          def
+            "pending"
+            ~description:"Number of messages now buffered for the next block"
+            int31)
+      (path / "inbox" / "injection")
+
+  let forge_l1_block =
+    Tezos_rpc.Service.post_service
+      ~description:
+        "Forge the next Layer 1 block, building its inbox from the buffered \
+         messages and advancing the rollup node state (sandbox mode only)."
+      ~query:Tezos_rpc.Query.empty
+      ~input:
+        Data_encoding.(
+          def
+            "timestamp"
+            ~description:
+              "Optional explicit timestamp for the forged block. Defaults to \
+               the predecessor timestamp plus the configured block time."
+            (option Time.Protocol.encoding))
+      ~output:forged_block_encoding
+      (path / "block" / "forge")
+end
