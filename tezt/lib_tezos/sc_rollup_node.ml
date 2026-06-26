@@ -681,6 +681,38 @@ let create ?runner ?path ?name ?color ?data_dir ?config_file ~base_dir ~kind
     mode
     (Node node)
 
+(* A sandbox rollup node has no Layer 1 connection: [run_sandbox] never uses the
+   stored endpoint, but the node record still requires one, so we point it at an
+   unreachable placeholder. This keeps that detail out of the tests. *)
+let create_sandbox ?runner ?path ?name ?color ?data_dir ?config_file ?base_dir
+    ~kind ?event_pipe ?rpc_host ?rpc_port () =
+  let base_dir =
+    match base_dir with
+    | Some dir -> dir
+    | None -> Temp.dir "rollup-node-sandbox"
+  in
+  let dummy_endpoint =
+    Client.Foreign_endpoint
+      (Endpoint.make ~host:Constant.default_host ~scheme:"http" ~port:1 ())
+  in
+  (* A sandbox node always runs as [Observer]; the Layer-1-only creation
+     arguments (operators, DAL, degraded, signing, metrics, GC/history) are left
+     at their defaults. *)
+  create_with_endpoint
+    ?runner
+    ?path
+    ?name
+    ?color
+    ?data_dir
+    ?config_file
+    ~base_dir
+    ~kind
+    ?event_pipe
+    ?rpc_host
+    ?rpc_port
+    Observer
+    dummy_endpoint
+
 let do_runlike_command ?env ?endpoint ?event_level ?event_sections_levels
     ?password_file node arguments =
   if node.status <> Not_running then
@@ -728,6 +760,34 @@ let run ?env ?endpoint ?(legacy = false) ?(restart = false) ?mode ?event_level
       ?password_file
       node
       cmd
+  in
+  if wait_ready then wait_for_ready node else unit
+
+let run_sandbox ?env ?event_level ?event_sections_levels ?(wait_ready = true)
+    ?pvm_kind ?block_time ?genesis_timestamp ?protocol ~boot_sector_file node
+    rollup_address extra_arguments =
+  let cmd =
+    [
+      "sandbox";
+      "--rollup";
+      rollup_address;
+      "--boot-sector-file";
+      boot_sector_file;
+      "--data-dir";
+      data_dir node;
+      "--rpc-addr";
+      rpc_host node;
+      "--rpc-port";
+      string_of_int (rpc_port node);
+    ]
+    @ Cli_arg.optional_arg "pvm-kind" Fun.id pvm_kind
+    @ Cli_arg.optional_arg "block-time" string_of_int block_time
+    @ Cli_arg.optional_arg "genesis-timestamp" Fun.id genesis_timestamp
+    @ Cli_arg.optional_arg "protocol" Fun.id protocol
+    @ make_arguments extra_arguments
+  in
+  let* () =
+    do_runlike_command ?env ?event_level ?event_sections_levels node cmd
   in
   if wait_ready then wait_for_ready node else unit
 

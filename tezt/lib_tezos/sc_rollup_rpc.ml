@@ -300,6 +300,20 @@ let post_local_batcher_injection ?order ?drop_duplicate ~messages () =
     ~data
     JSON.(fun json -> as_list json |> List.map as_string)
 
+(* Sandbox mode RPCs. *)
+let post_sandbox_inbox_injection messages =
+  let data =
+    Data (`A (List.map (fun m -> `O [("external", `String m)]) messages))
+  in
+  make ~data POST ["sandbox"; "inbox"; "injection"] JSON.as_int
+
+let post_sandbox_block_forge ?timestamp () =
+  let data =
+    Data (match timestamp with None -> `Null | Some t -> `String t)
+  in
+  make ~data POST ["sandbox"; "block"; "forge"] (fun json ->
+      JSON.(json |-> "level" |> as_int, json |-> "num_messages" |> as_int))
+
 let as_empty_object_or_fail t =
   match JSON.as_object t with
   | [] -> ()

@@ -189,6 +189,16 @@ val post_local_batcher_injection :
   unit ->
   string list RPC_core.t
 
+(** RPC: [POST sandbox/inbox/injection] injects the given external [messages]
+    into a sandbox rollup node's inbox and returns the number of pending messages
+    buffered for the next forged block. *)
+val post_sandbox_inbox_injection : string list -> int RPC_core.t
+
+(** RPC: [POST sandbox/block/forge] forges the next block of a sandbox rollup
+    node (optionally at [timestamp]) and returns its [(level, num_messages)]. *)
+val post_sandbox_block_forge :
+  ?timestamp:string -> unit -> (int * int) RPC_core.t
+
 (** RPC: [POST local/dal/batcher/injection] injects the given
     [messages] in the rollup node's DAL queue. *)
 val post_local_dal_batcher_injection : messages:string list -> unit RPC_core.t

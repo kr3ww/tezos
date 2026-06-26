@@ -183,6 +183,27 @@ val create_with_endpoint :
   Client.endpoint ->
   t
 
+(** [create_sandbox ~kind ()] creates a sandbox rollup node, which has no Layer 1
+    connection. Unlike {!create_with_endpoint} it takes no endpoint (an
+    unreachable placeholder is used internally) and no [mode] (a sandbox node
+    always runs as [Observer]). Arguments that only make sense with a Layer 1 —
+    operators, DAL, refutation/degraded mode, signing, metrics, GC/history — are
+    omitted. [base_dir] defaults to a fresh temporary directory. *)
+val create_sandbox :
+  ?runner:Runner.t ->
+  ?path:string ->
+  ?name:string ->
+  ?color:Log.Color.t ->
+  ?data_dir:string ->
+  ?config_file:string ->
+  ?base_dir:string ->
+  kind:string ->
+  ?event_pipe:string ->
+  ?rpc_host:string ->
+  ?rpc_port:int ->
+  unit ->
+  t
+
 (** [write_in_stdin rollup_node str] write str into the stdin of the
     rollup node process. *)
 val write_in_stdin : t -> string -> unit Lwt.t
@@ -257,6 +278,27 @@ val run :
   ?event_sections_levels:(string * Daemon.Level.level) list ->
   ?wait_ready:bool ->
   ?password_file:string ->
+  t ->
+  string ->
+  argument list ->
+  unit Lwt.t
+
+(** [run_sandbox ?pvm_kind ?block_time ?genesis_timestamp ?protocol
+    ~boot_sector_file node rollup_address extra_arguments] runs the rollup node
+    in sandbox mode (the [sandbox] subcommand): no Layer 1 connection, inbox
+    built from the [/sandbox/inbox/injection] RPC and blocks forged with the
+    [/sandbox/block/forge] RPC. The node's data directory, RPC address and port
+    come from [node]. *)
+val run_sandbox :
+  ?env:string String_map.t ->
+  ?event_level:Daemon.Level.default_level ->
+  ?event_sections_levels:(string * Daemon.Level.level) list ->
+  ?wait_ready:bool ->
+  ?pvm_kind:string ->
+  ?block_time:int ->
+  ?genesis_timestamp:string ->
+  ?protocol:string ->
+  boot_sector_file:string ->
   t ->
   string ->
   argument list ->
