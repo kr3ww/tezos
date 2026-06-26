@@ -158,7 +158,10 @@ let default_dal =
       feature_enable = true;
       incentives_enable = true;
       dynamic_lag_enable = true;
-      number_of_slots = 160;
+      (* Small ZODA shownet default: a handful of slots keeps the gossip topic
+         set and the attestation accounting easy to follow while debugging the
+         post-quantum DAL. (Mainnet-scale was 160.) *)
+      number_of_slots = 4;
       (* Per-cycle line-topic assignment (ZODA DAL). [lines_per_topic] is the
          bucket size B (physical lines per topic); the number of topics per
          dimension is then derived as [number_of_topics = number_of_rows /
