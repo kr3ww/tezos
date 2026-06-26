@@ -129,20 +129,34 @@ module Aggregated_proof : sig
   val pp : Format.formatter -> t -> unit
 end
 
-(** [aggregate ?watermark pk_sig_msg_list] folds the per-signer XMSS signatures
-    in [pk_sig_msg_list] into a single aggregated proof. Each entry is a triple
-    [(public_key, signature, message)]: [signature] must be [public_key]'s XMSS
-    signature of [message]. Signers may sign distinct messages at distinct slots
-    — each signer's slot is read from its own signature. The [watermark] (if
-    any) must match the one used at signing and is applied to every message. The
-    prover is set up on first use and the WHIR rate is fixed internally.
+(** [aggregate ?watermark ?children pk_sig_msg_list] folds the per-signer XMSS
+    signatures in [pk_sig_msg_list] into a single aggregated proof. Each entry is
+    a triple [(public_key, signature, message)]: [signature] must be
+    [public_key]'s XMSS signature of [message]. Signers may sign distinct
+    messages at distinct slots — each signer's slot is read from its own
+    signature. The [watermark] (if any) must match the one used at signing and is
+    applied to every message. The prover is set up on first use and the WHIR rate
+    is fixed internally.
 
-    @return the aggregated proof, or [None] if [pk_sig_msg_list] is empty, if
-    any signature is malformed, or if aggregation fails. The matching
-    [(public_key, message)] pairs are not returned: {!verify_aggregate}
-    re-derives the order it needs from the pairs the caller already holds. *)
+    [children] holds previously-aggregated proofs to fold into the result via
+    recursive aggregation, each given as [(pubkeys_msgs, proof)] where
+    [pubkeys_msgs] are the [(public_key, message)] pairs [proof] attests — the
+    same shape {!verify_aggregate} takes. As there, the pairs may be given in
+    any order: messages are hashed and the canonical, deduplicated ordering the
+    child proof commits to is recovered internally with the same [watermark].
+    This lets a caller extend an existing aggregate with fresh signatures
+    without holding the original individual signatures (which a finished [proof]
+    no longer carries). Children and fresh signers may overlap; the proof
+    commits to the deduplicated union.
+
+    @return the aggregated proof, or [None] if both [pk_sig_msg_list] and
+    [children] are empty, if any signature is malformed, or if aggregation
+    fails. The matching [(public_key, message)] pairs are not returned:
+    {!verify_aggregate} re-derives the order it needs from the pairs the caller
+    already holds. *)
 val aggregate :
   ?watermark:watermark ->
+  ?children:((Public_key.t * bytes) list * Aggregated_proof.t) list ->
   (Public_key.t * t * bytes) list ->
   Aggregated_proof.t option
 

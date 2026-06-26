@@ -168,6 +168,57 @@ let test_verify_rejects_duplicate_pairs () =
     false
     (Xmss.verify_aggregate with_duplicate proof)
 
+(* Recursive aggregation: a fresh signature is folded into a pre-existing
+   aggregate supplied as a [child]. Recursive aggregation requires each child's
+   (pubkey, message) pairs in the canonical (pubkey, message) order the child
+   proof commits to — leanMultisig [assert!]s [child_pairs.is_sorted()] and
+   panics otherwise — so [aggregate] must reorder caller-supplied pairs itself.
+   Here several signers are passed in reversed order (reliably non-canonical for
+   this many distinct keys) to exercise that internal canonicalisation; the
+   merged proof must verify over the union of all signers and only that union. *)
+let test_aggregate_with_children () =
+  let child_signers =
+    Stdlib.List.init 5 (fun i ->
+        signer
+          ~i
+          ~slot:(Int32.of_int (1 + i))
+          ~slot_start:0l
+          ~slot_end:15l
+          (Bytes.make 16 (Char.chr (Char.code 'a' + i))))
+  in
+  let child_proof =
+    match Xmss.aggregate child_signers with
+    | Some p -> p
+    | None -> Alcotest.failf "child aggregate failed on valid signatures"
+  in
+  let child_pairs = List.map (fun (pk, _sig, msg) -> (pk, msg)) child_signers in
+  let fresh_signers =
+    [signer ~i:5 ~slot:9l ~slot_start:0l ~slot_end:15l (Bytes.make 24 'z')]
+  in
+  (* Pass the child pairs reversed, i.e. not in the canonical order the proof
+     commits to: [aggregate] must reorder them itself. *)
+  let merged_proof =
+    match
+      Xmss.aggregate
+        ~children:[(List.rev child_pairs, child_proof)]
+        fresh_signers
+    with
+    | Some p -> p
+    | None -> Alcotest.failf "recursive aggregate with a child failed"
+  in
+  let all_pairs =
+    child_pairs @ List.map (fun (pk, _sig, msg) -> (pk, msg)) fresh_signers
+  in
+  Alcotest.(check bool)
+    "merged proof verifies over the union of child and fresh signers"
+    true
+    (Xmss.verify_aggregate all_pairs merged_proof) ;
+  (* The child signers alone are not the full set the merged proof commits to. *)
+  Alcotest.(check bool)
+    "merged proof does not verify over the child signers only"
+    false
+    (Xmss.verify_aggregate child_pairs merged_proof)
+
 let tests =
   [
     ( "xmss_aggregate",
@@ -181,5 +232,6 @@ let tests =
         ( "verify_rejects_duplicate_pairs",
           `Slow,
           test_verify_rejects_duplicate_pairs );
+        ("aggregate_with_children", `Slow, test_aggregate_with_children);
       ] );
   ]
