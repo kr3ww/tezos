@@ -67,6 +67,74 @@ module Events = struct
          {dal_endpoint}"
       ("automaton_name", Data_encoding.string)
       ("dal_endpoint", Data_encoding.string)
+
+  (* Debug observability for the attestable-slots stream (mirrors what the
+     [dal_slots_worker] profiler records, but as Internal_events so it is visible
+     with [TEZOS_LOG] without activating the profiler). *)
+
+  let dal_stream_attestable_slot_received =
+    declare_5
+      ~section
+      ~name:"dal_stream_attestable_slot_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: attestable_slot received for {delegate_id} at \
+         published_level {published_level}, slot_index {slot_index} \
+         (row={row}, col={col})"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+      ("row", Data_encoding.bool)
+      ("col", Data_encoding.bool)
+
+  let dal_stream_no_assignment_received =
+    declare_2
+      ~section
+      ~name:"dal_stream_no_assignment_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: no_assignment received for {delegate_id} at \
+         committee_level {committee_level}"
+      ("delegate_id", Delegate_id.encoding)
+      ("committee_level", Data_encoding.int32)
+
+  let dal_stream_trap_received =
+    declare_3
+      ~section
+      ~name:"dal_stream_trap_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: slot_has_trap received for {delegate_id} at \
+         published_level {published_level}, slot_index {slot_index}"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+
+  let dal_stream_backfill_received =
+    declare_4
+      ~section
+      ~name:"dal_stream_backfill_received"
+      ~level:Debug
+      ~msg:
+        "DAL stream: backfill received for {delegate_id} ({attestable_slots} \
+         attestable slots, {trap_slots} traps, {no_assignment_levels} \
+         no-assignment levels)"
+      ("delegate_id", Delegate_id.encoding)
+      ("attestable_slots", Data_encoding.int31)
+      ("trap_slots", Data_encoding.int31)
+      ("no_assignment_levels", Data_encoding.int31)
+
+  let dal_attestable_slots_lookup =
+    declare_3
+      ~section
+      ~name:"dal_attestable_slots_lookup"
+      ~level:Debug
+      ~msg:
+        "DAL cache lookup for {delegate_id} at published_level \
+         {published_level}: {result}"
+      ("delegate_id", Delegate_id.encoding)
+      ("published_level", Data_encoding.int32)
+      ("result", Data_encoding.string)
 end
 
 module DelegateSet = Set.Make (Delegate_id)
@@ -210,12 +278,31 @@ let rec consume_stream state stream_handle ~delegate_id =
         ~slot_id
         ~status:(Attestable dimensions)
       [@profiler.aggregate_f {verbosity = Debug} "update_slots_cache"] ;
+      let Types.{published_level; slot_index} = slot_id in
+      let E.{row; col} = dimensions in
+      let* () =
+        Events.(
+          emit
+            dal_stream_attestable_slot_received
+            (delegate_id, published_level, slot_index, row, col))
+      in
       consume_stream state ~delegate_id stream_handle
   | Some (No_assignment {committee_level}) ->
       update_committee_cache state ~delegate_id ~committee_level ;
+      let* () =
+        Events.(
+          emit dal_stream_no_assignment_received (delegate_id, committee_level))
+      in
       consume_stream state ~delegate_id stream_handle
   | Some (Slot_has_trap {slot_id}) ->
       update_slots_cache state ~delegate_id ~slot_id ~status:Trap ;
+      let Types.{published_level; slot_index} = slot_id in
+      let* () =
+        Events.(
+          emit
+            dal_stream_trap_received
+            (delegate_id, published_level, slot_index))
+      in
       consume_stream state ~delegate_id stream_handle
   | Some (Backfill {backfill_payload}) ->
       (* The ZODA node does not (yet) prepend a [Backfill] to a fresh
@@ -223,6 +310,18 @@ let rec consume_stream state stream_handle ~delegate_id =
          KZG worker, we handle a [Backfill] wherever it appears rather than
          requiring it first. *)
       update_cache_backfill_payload state ~delegate_id ~backfill_payload ;
+      let E.{attestable_slots; trap_slot_ids; no_assignment_committee_levels} =
+        backfill_payload
+      in
+      let* () =
+        Events.(
+          emit
+            dal_stream_backfill_received
+            ( delegate_id,
+              List.length attestable_slots,
+              List.length trap_slot_ids,
+              List.length no_assignment_committee_levels ))
+      in
       let* () = Events.(emit consumed_backfill_stream delegate_id) in
       consume_stream state ~delegate_id stream_handle
 
@@ -295,11 +394,48 @@ let get_dal_attestable_slots state ~delegate_id ~published_level =
     {verbosity = Notice}
       (Format.sprintf "published_level : %ld" published_level)] ;
   match Level_map.find_opt state.slots_cache published_level with
-  | None -> return_none
+  | None ->
+      let* () =
+        Events.(
+          emit
+            dal_attestable_slots_lookup
+            ( delegate_id,
+              published_level,
+              "miss: no cache entry for this published_level" ))
+      in
+      return_none
   | Some slots_by_delegate -> (
       match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
-      | None -> return_none
-      | Some slots -> return_some @@ Array.to_list slots)
+      | None ->
+          let* () =
+            Events.(
+              emit
+                dal_attestable_slots_lookup
+                ( delegate_id,
+                  published_level,
+                  "miss: published_level present but no entry for this delegate"
+                ))
+          in
+          return_none
+      | Some slots ->
+          let attestable_count =
+            Array.fold_left
+              (fun acc s -> match s with Attestable _ -> acc + 1 | _ -> acc)
+              0
+              slots
+          in
+          let* () =
+            Events.(
+              emit
+                dal_attestable_slots_lookup
+                ( delegate_id,
+                  published_level,
+                  Format.asprintf
+                    "hit: %d attestable of %d slots"
+                    attestable_count
+                    (Array.length slots) ))
+          in
+          return_some @@ Array.to_list slots)
 
 let is_not_in_committee state ~delegate_id ~committee_level =
   match Delegate_id.Table.find_opt state.committee_cache delegate_id with
