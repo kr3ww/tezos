@@ -294,6 +294,14 @@ while IFS= read -r t; do
   TABLE_ARGS+=("--table=$t")
 done < <(psql -At "$CONN_STRING" -c \
   "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'temp_monthly_view_%' ORDER BY 1")
+
+# Guard: an empty list would make pg_dump --data-only dump EVERY table in the
+# database (no --table restriction), silently producing a huge wrong artifact.
+# This can happen if the query above fails transiently, so refuse to continue.
+if [ "${#TABLE_ARGS[@]}" -eq 0 ]; then
+  echo "Error: no temp_monthly_view_* tables found to dump [$DATABASE]"
+  exit 1
+fi
 echo "Dumping ${#TABLE_ARGS[@]} tables: ${TABLE_ARGS[*]}"
 
 echo "Dump the views, streamed into $BZIP_BIN (no uncompressed file is ever written) [$DATABASE]"
