@@ -22,6 +22,7 @@ module Parameters = struct
     attesters : string list;
     operators : int list;
     observers : int list;
+    bootstrap : bool;
     l1_node_endpoint : Endpoint.t;
     mutable pending_ready : unit option Lwt.u list;
     runner : Runner.t option;
@@ -239,7 +240,8 @@ let handle_event node {name; value = _; timestamp = _} =
 
 let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?rpc_addr ?net_addr ?(peers = []) ?publish_slots_regularly ?(attesters = [])
-    ?(operators = []) ?(observers = []) ~l1_node_endpoint () =
+    ?(operators = []) ?(observers = []) ?(bootstrap = false) ~l1_node_endpoint
+    () =
   let name = match name with None -> fresh_name () | Some name -> name in
   let publish_slots_regularly =
     Option.map
@@ -276,6 +278,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
         attesters;
         operators;
         observers;
+        bootstrap;
         l1_node_endpoint;
         pending_ready = [];
         runner;
@@ -290,7 +293,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     makes the node publish a dummy slot every [frequency] finalized levels. *)
 let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?rpc_addr ?net_addr ?peers ?publish_slots_regularly ?attesters ?operators
-    ?observers l1_node =
+    ?observers ?bootstrap l1_node =
   let l1_node_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner l1_node = runner) l1_node
   in
@@ -308,6 +311,7 @@ let create_from_l1_node ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?attesters
     ?operators
     ?observers
+    ?bootstrap
     ~l1_node_endpoint
     ()
 
@@ -353,6 +357,9 @@ let run ?(wait_ready = true) ?env ?event_level node =
       (fun s -> ["--observer"; string_of_int s])
       node.persistent_state.observers
   in
+  let bootstrap_args =
+    if node.persistent_state.bootstrap then ["--bootstrap"] else []
+  in
   let* () =
     do_runlike_command
       ?env
@@ -373,6 +380,6 @@ let run ?(wait_ready = true) ?env ?event_level node =
          "0";
        ]
       @ peers_args @ publish_slots_regularly_args @ attesters_args
-      @ operators_args @ observers_args)
+      @ operators_args @ observers_args @ bootstrap_args)
   in
   if wait_ready then wait_for_ready node else unit

@@ -326,7 +326,9 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
   (* Operator/observer slots already hold all their line topics statically; the
      attester reconcile leaves them alone (see {!set_line_subscription}). *)
   let skip_slots =
-    Topic_set.of_list (Controller_profiles.get_all_slot_indexes config.profile)
+    Topic_set.of_list
+      (Controller_profiles.get_all_slot_indexes
+         (Configuration.controller_profile config))
   in
   (* Per-committee-level assignment cache for the {e verdict}: a slot published
      at [L] is attested under the committee at [L + attestation_lag - 1], so its
@@ -527,7 +529,8 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
       attestable_state ;
     match
       Controller_profiles.Pkh_set.elements
-        (Controller_profiles.attesters config.profile)
+        (Controller_profiles.attesters
+           (Configuration.controller_profile config))
     with
     | [] ->
         (* No served attesters (operator/observer/bootstrap node): no verdict. *)
@@ -598,7 +601,8 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
         let*! () =
           match
             Controller_profiles.Pkh_set.elements
-              (Controller_profiles.attesters config.profile)
+              (Controller_profiles.attesters
+                 (Configuration.controller_profile config))
           with
           | [] -> Lwt.return_unit
           | delegates -> reconcile_subscription ~finalized_level ~delegates
@@ -611,10 +615,30 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
         in
         maybe_produce ~finalized_level)
 
+(* Gossipsub limits for a bootstrap node: every mesh degree is forced to 0 so the
+   node never keeps a mesh and answers each received [Graft] with a [Prune]
+   carrying PX (the [Mesh_full] case in {!Gossipsub.Worker}), and
+   [max_sent_iwant_per_heartbeat = 0] so it downloads no data via IHave/IWant. A
+   short [prune_backoff] lets reconnecting peers obtain PX again quickly. Mirrors
+   the KZG node (see [src/lib_dal_node/daemon.ml]). *)
+let bootstrap_limits =
+  let open Worker_parameters in
+  {
+    limits with
+    degree_low = 0;
+    degree_high = 0;
+    degree_out = 0;
+    degree_optimal = 0;
+    degree_score = 0;
+    max_sent_iwant_per_heartbeat = 0;
+    prune_backoff = Types.Span.of_int_s 10;
+  }
+
 (* Create and start the gossipsub worker over the ZODA data model, wiring the
    step-8 message-validation hook ([verify_line] + proof-digest check) against
-   the [published] bundle cache (see {!Message_validation}). *)
-let make_gs_worker ~self ~cryptobox ~published ~gc_floor =
+   the [published] bundle cache (see {!Message_validation}). A [bootstrap] worker
+   uses {!bootstrap_limits} so it behaves as a PX hub. *)
+let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~gc_floor =
   let rng =
     let seed =
       Random.self_init () ;
@@ -622,13 +646,16 @@ let make_gs_worker ~self ~cryptobox ~published ~gc_floor =
     in
     Random.State.make [|seed|]
   in
+  let limits =
+    if bootstrap then bootstrap_limits else Worker_parameters.limits
+  in
   let gs_worker =
     Gossipsub.Worker.(
       make
         ~events_logging:(Gossipsub.Worker.Logging.event ~verbose:false)
         ~self
         rng
-        Worker_parameters.limits
+        limits
         Worker_parameters.peer_filter_parameters)
   in
   Gossipsub.Worker.start [] gs_worker ;
@@ -750,12 +777,15 @@ let run (config : Configuration.t) =
      {!track_layer1}. Starts at [min_int] so nothing is deemed outdated before
      the first head sets the real floor. *)
   let gc_floor = ref Int32.min_int in
-  let gs_worker = make_gs_worker ~self ~cryptobox ~published ~gc_floor in
+  let bootstrap = Configuration.is_bootstrap config in
+  let gs_worker =
+    make_gs_worker ~bootstrap ~self ~cryptobox ~published ~gc_floor
+  in
   let* transport_layer =
     Gossipsub.Transport_layer.create
       ~network_name
       ~public_addr:config.public_addr
-      ~is_bootstrap_peer:(Controller_profiles.is_empty config.profile)
+      ~is_bootstrap_peer:bootstrap
       p2p_config
       p2p_limits
   in
@@ -786,18 +816,29 @@ let run (config : Configuration.t) =
     Gossipsub.Transport_layer.activate ~additional_points transport_layer
   in
   (* Profile-driven startup subscription (step 7c / 9-c):
+     - a bootstrap node joins {e all} topics of {e every} slot (proof-vectors +
+       every line topic), so it is graftable on any topic; with zero mesh degree
+       (see {!bootstrap_limits}) it keeps no mesh and answers each graft with a
+       PX prune, acting as a peer-discovery hub;
      - an operator/observer of slot [s] takes the fixed full subscription of
        that slot (proof-vectors + every line topic) — the whole square;
      - an attester joins only the proof-vectors topic of every slot now; its line
-       topics are joined from the committee assignment in {!track_layer1};
-     - a bootstrap node (empty profile) joins nothing and only relays. *)
-  List.iter
-    (fun slot_index -> subscribe_to_slot gs_worker cryptobox ~slot_index)
-    (Controller_profiles.get_all_slot_indexes config.profile) ;
-  if Controller_profiles.has_attester config.profile then
+       topics are joined from the committee assignment in {!track_layer1}. *)
+  if bootstrap then
     for slot_index = 0 to number_of_slots - 1 do
-      subscribe_proof_vecs gs_worker ~slot_index
-    done ;
+      subscribe_to_slot gs_worker cryptobox ~slot_index
+    done
+  else (
+    List.iter
+      (fun slot_index -> subscribe_to_slot gs_worker cryptobox ~slot_index)
+      (Controller_profiles.get_all_slot_indexes
+         (Configuration.controller_profile config)) ;
+    if
+      Controller_profiles.has_attester (Configuration.controller_profile config)
+    then
+      for slot_index = 0 to number_of_slots - 1 do
+        subscribe_proof_vecs gs_worker ~slot_index
+      done) ;
   let cache = Slot_cache.create () in
   let peer_id = Format.asprintf "%a" P2p_peer.Id.pp identity.peer_id in
   (* Start the RPC server (serves [POST /slots]); it shares [cache] so a slot
@@ -825,10 +866,11 @@ let run (config : Configuration.t) =
   in
   let*! () = Event.emit Event.rpc_server_ready config.rpc_addr in
   let*! () =
-    let profile = config.profile in
     let descr =
-      if Controller_profiles.is_empty profile then "bootstrap node (no topics)"
+      if bootstrap then
+        "bootstrap node (all topics, zero mesh degree — peer-exchange hub)"
       else
+        let profile = Configuration.controller_profile config in
         let parts =
           (match Controller_profiles.get_all_slot_indexes profile with
           | [] -> []

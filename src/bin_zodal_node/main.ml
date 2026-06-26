@@ -147,6 +147,19 @@ let observers_arg =
           "Serve slot index SLOT_INDEX as an observer: subscribe to all of its \
            line topics (the whole square for that slot). Repeatable.")
 
+let bootstrap_arg =
+  let open Cmdliner in
+  Arg.(
+    value & flag
+    & info
+        ["bootstrap"]
+        ~doc:
+          "Run as a bootstrap node: a peer-discovery (peer-exchange) hub. It \
+           joins all topics but keeps every gossipsub mesh degree at 0, so it \
+           relays no data and answers each graft with a prune carrying PX \
+           peers, letting producers and attesters discover one another. \
+           Incompatible with --attester/--operator/--observer.")
+
 (* Parses the [--publish-slots-regularly] value, [frequency-slot_index-secret_key],
    mirroring the KZG node. The secret key is base58check-encoded, whose alphabet
    excludes ['-'], so splitting on ['-'] is unambiguous. *)
@@ -196,20 +209,35 @@ let publish_slots_regularly_arg =
            is [frequency-slot_index-secret_key].")
 
 let config_of_args data_dir endpoint rpc_addr net_addr public_addr peers
-    expected_pow publish_slots_regularly operators observers attesters :
-    Configuration.t =
+    expected_pow publish_slots_regularly operators observers attesters bootstrap
+    : (Configuration.t, string) result =
+  let open Result_syntax in
   let parse_addr = P2p_point.Id.of_string_exn ~default_port:11732 in
-  {
-    data_dir;
-    endpoint;
-    rpc_addr;
-    listen_addr = parse_addr net_addr;
-    public_addr = parse_addr public_addr;
-    peers;
-    expected_pow;
-    publish_slots_regularly;
-    profile = Configuration.profile_of_lists ~attesters ~operators ~observers;
-  }
+  let* profile =
+    if bootstrap then
+      (* A bootstrap node is a peer-discovery hub with zero mesh degree; it
+         cannot also serve controller (sub)profiles. Mirrors the KZG node. *)
+      if attesters <> [] || operators <> [] || observers <> [] then
+        Error
+          "--bootstrap is incompatible with --attester/--operator/--observer."
+      else Ok Configuration.Bootstrap
+    else
+      Ok
+        (Configuration.Controller
+           (Configuration.profile_of_lists ~attesters ~operators ~observers))
+  in
+  Ok
+    {
+      Configuration.data_dir;
+      endpoint;
+      rpc_addr;
+      listen_addr = parse_addr net_addr;
+      public_addr = parse_addr public_addr;
+      peers;
+      expected_pow;
+      publish_slots_regularly;
+      profile;
+    }
 
 let config_term =
   let open Cmdliner in
@@ -217,13 +245,15 @@ let config_term =
     const config_of_args $ data_dir_arg $ endpoint_arg $ rpc_addr_arg
     $ net_addr_arg $ public_addr_arg $ peers_arg $ expected_pow_arg
     $ publish_slots_regularly_arg $ operators_arg $ observers_arg
-    $ attesters_arg)
+    $ attesters_arg $ bootstrap_arg)
 
 let run_cmd =
   let open Cmdliner in
-  let run (config : Configuration.t) =
-    let (_ : int) = wrap_action (Daemon.run config) in
-    `Ok ()
+  let run = function
+    | Error msg -> `Error (false, msg)
+    | Ok (config : Configuration.t) ->
+        let (_ : int) = wrap_action (Daemon.run config) in
+        `Ok ()
   in
   let term = Term.(ret (const run $ config_term)) in
   let info =
@@ -233,14 +263,18 @@ let run_cmd =
 
 let config_init_cmd =
   let open Cmdliner in
-  let run (config : Configuration.t) =
-    match Lwt_main.run (Configuration.save ~allow_overwrite:false config) with
-    | Ok () ->
-        Format.printf
-          "Wrote %s@."
-          (Configuration.config_file ~data_dir:config.data_dir) ;
-        `Ok ()
-    | Error err -> `Error (false, Format.asprintf "%a" pp_print_trace err)
+  let run = function
+    | Error msg -> `Error (false, msg)
+    | Ok (config : Configuration.t) -> (
+        match
+          Lwt_main.run (Configuration.save ~allow_overwrite:false config)
+        with
+        | Ok () ->
+            Format.printf
+              "Wrote %s@."
+              (Configuration.config_file ~data_dir:config.data_dir) ;
+            `Ok ()
+        | Error err -> `Error (false, Format.asprintf "%a" pp_print_trace err))
   in
   let term = Term.(ret (const run $ config_term)) in
   let info = Cmd.info "init" ~doc:"Initialize the node's configuration file." in
