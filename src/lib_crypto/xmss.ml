@@ -425,20 +425,39 @@ let raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list =
     pk_sig_msg_list
   |> Result.to_option
 
-let aggregate ?watermark pk_sig_msg_list =
+let aggregate ?watermark ?(children = []) pk_sig_msg_list =
   (* An empty aggregate attests to no signer and is never a useful proof, so
      reject it up front rather than handing leanMultisig a degenerate
-     zero-signer batch. *)
-  match pk_sig_msg_list with
-  | [] -> None
-  | _ :: _ -> (
+     zero-signer batch. With [children], the fresh-signer list may be empty as
+     long as some child proof is folded in. *)
+  match (pk_sig_msg_list, children) with
+  | [], [] -> None
+  | _ -> (
       match raw_of_pk_sig_msg_list ?watermark pk_sig_msg_list with
       | None -> None
       | Some raw -> (
+          (* Each child's [(public_key, message)] pairs are hashed and then
+             reordered into the canonical, deduplicated order the child proof
+             commits to — exactly as {!verify_aggregate} does. The caller may
+             pass them in any order (e.g. committee order); [sort_pairs] recovers
+             the field-element ordering recursive aggregation expects, which the
+             byte encodings do not preserve. *)
+          let children =
+            List.map
+              (fun (pubkeys_msgs, proof) ->
+                let pairs =
+                  List.map
+                    (fun (pk, msg) -> (pk, hash_message ?watermark msg))
+                    pubkeys_msgs
+                  |> Lean_multisig.sort_pairs
+                in
+                (pairs, proof))
+              children
+          in
           Lean_multisig.setup_prover () ;
           match
             Lean_multisig.aggregate_opt
-              ~children:[]
+              ~children
               ~raw
               ~log_inv_rate:aggregate_log_inv_rate
           with
