@@ -64,6 +64,10 @@ type fetch_block_rpc =
 (** Returns the raw L1 connection to allow for monitoring by others. *)
 val raw_l1_connection : t -> Layer_1.t
 
+(** [is_sandbox t] is [true] when [t] is a synthetic sandbox head source (no
+    real Layer 1 connection). *)
+val is_sandbox : t -> bool
+
 (** [start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols cctxt]
     connects to a Tezos node and starts monitoring new heads. One can iterate on
     the heads by calling {!iter_heads} on its result. [reconnection_delay] gives
@@ -89,6 +93,22 @@ val create :
   ?prefetch_blocks:int ->
   #Client_context.full ->
   t tzresult
+
+(** [create_sandbox ~chain_id ~l1_blocks_cache_size cctxt] creates a synthetic
+    Layer 1 context that does not connect to any Tezos node. Heads are not
+    monitored from a real chain but forged manually with {!push_sandbox_head}.
+    Used by the sandbox mode of the rollup node. *)
+val create_sandbox :
+  chain_id:Chain_id.t ->
+  l1_blocks_cache_size:int ->
+  ?prefetch_blocks:int ->
+  #Client_context.full ->
+  t tzresult
+
+(** [push_sandbox_head t header] records a synthetically forged [header] as the
+    sandbox's latest head (see {!get_latest_head}) and caches its shell header.
+    Returns an error if [t] is not a sandbox context. *)
+val push_sandbox_head : t -> header -> unit tzresult
 
 (** [shutdown t] properly shuts the layer 1 down. *)
 val shutdown : t -> unit Lwt.t

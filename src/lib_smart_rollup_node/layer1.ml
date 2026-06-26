@@ -102,8 +102,21 @@ type blocks_cache = (block, tztrace) Blocks_cache.t
 
 open Octez_crawler.Layer_1
 
+(** Synthetic in-memory head source for the sandbox mode. Heads are forged
+    manually with {!push_sandbox_head}; the sandbox daemon processes them
+    directly (it does not run the crawler loop), so this source only records the
+    last forged head for {!get_latest_head}. *)
+type sandbox_source = {
+  chain_id : Chain_id.t;
+  mutable last : header option;  (** Last forged head, if any. *)
+}
+
+(** Source of layer 1 heads: either a real connection to a Tezos node through the
+    crawler, or a synthetic in-memory source for the sandbox mode. *)
+type source = L1_node of Layer_1.t | Sandbox of sandbox_source
+
 type nonrec t = {
-  l1 : t;
+  source : source;
   cctxt : Client_context.full;
   blocks_cache : blocks_cache;
       (** Global blocks cache for the smart rollup node. *)
@@ -112,7 +125,14 @@ type nonrec t = {
   prefetch_blocks : int;  (** Number of blocks to prefetch by default. *)
 }
 
-let raw_l1_connection {l1; _} = l1
+let raw_l1_connection {source; _} =
+  match source with
+  | L1_node l1 -> l1
+  | Sandbox _ ->
+      invalid_arg "Layer1.raw_l1_connection: not available in sandbox mode"
+
+let is_sandbox {source; _} =
+  match source with L1_node _ -> false | Sandbox _ -> true
 
 let start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
     ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
@@ -136,7 +156,8 @@ let start ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
   let cctxt = (cctxt :> Client_context.full) in
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  return
+    {source = L1_node l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
 
 let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
     ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
@@ -160,48 +181,118 @@ let create ~name ~reconnection_delay ~l1_blocks_cache_size ?protocols
   let cctxt = (cctxt :> Client_context.full) in
   let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
   let headers_cache = Blocks_cache.create l1_blocks_cache_size in
-  return {l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
+  return
+    {source = L1_node l1; cctxt; blocks_cache; headers_cache; prefetch_blocks}
 
-let shutdown {l1; _} = shutdown l1
+let create_sandbox ~chain_id ~l1_blocks_cache_size
+    ?(prefetch_blocks = l1_blocks_cache_size) cctxt =
+  let open Result_syntax in
+  let* () =
+    if prefetch_blocks > l1_blocks_cache_size then
+      error_with
+        "Blocks to prefetch must be less than the cache size: %d"
+        l1_blocks_cache_size
+    else Ok ()
+  in
+  let cctxt = (cctxt :> Client_context.full) in
+  let blocks_cache = Blocks_cache.create l1_blocks_cache_size in
+  let headers_cache = Blocks_cache.create l1_blocks_cache_size in
+  let source = Sandbox {chain_id; last = None} in
+  return {source; cctxt; blocks_cache; headers_cache; prefetch_blocks}
 
-let get_chain_id {l1; _} = Layer_1.get_chain_id l1
+let shutdown {source; _} =
+  match source with L1_node l1 -> shutdown l1 | Sandbox _ -> Lwt.return_unit
+
+let get_chain_id {source; _} =
+  match source with
+  | L1_node l1 -> Layer_1.get_chain_id l1
+  | Sandbox {chain_id; _} -> Lwt_result_syntax.return chain_id
 
 let cache_shell_header {headers_cache; _} hash header =
   Blocks_cache.put headers_cache hash (Lwt.return_ok header)
 
 let client_context {cctxt; _} = cctxt
 
+(** [push_sandbox_head t header] records a synthetically forged [header] as the
+    sandbox's latest head and caches its shell header. Fails if [t] is not a
+    sandbox context. *)
+let push_sandbox_head t (header : header) =
+  let open Result_syntax in
+  match t.source with
+  | L1_node _ ->
+      error_with "Layer1.push_sandbox_head: only available in sandbox mode"
+  | Sandbox s ->
+      cache_shell_header t header.hash header.header ;
+      s.last <- Some header ;
+      return_unit
+
 let iter_heads ?name l1_ctxt f =
-  iter_heads ?name l1_ctxt.l1
-  @@ fun (hash, {shell = {level; _} as header; _}) ->
-  cache_shell_header l1_ctxt hash header ;
-  f {hash; level; header}
+  match l1_ctxt.source with
+  | L1_node l1 ->
+      iter_heads ?name l1 @@ fun (hash, {shell = {level; _} as header; _}) ->
+      cache_shell_header l1_ctxt hash header ;
+      f {hash; level; header}
+  | Sandbox _ ->
+      (* The sandbox daemon forges and processes heads directly; it never runs
+         the head-iteration loop. *)
+      invalid_arg "Layer1.iter_heads: not available in sandbox mode"
 
 let wait_first l1_ctxt =
-  let open Lwt_syntax in
-  let+ hash, {shell = {level; _} as header; _} = wait_first l1_ctxt.l1 in
-  {hash; level; header}
+  match l1_ctxt.source with
+  | L1_node l1 ->
+      let open Lwt_syntax in
+      let+ hash, {shell = {level; _} as header; _} = wait_first l1 in
+      {hash; level; header}
+  | Sandbox _ -> invalid_arg "Layer1.wait_first: not available in sandbox mode"
 
 let get_latest_head l1_ctxt =
-  Option.map
-    (fun (hash, {Tezos_base.Block_header.shell = {level; _} as header; _}) ->
-      {hash; level; header})
-    (get_latest_head l1_ctxt.l1)
+  match l1_ctxt.source with
+  | L1_node l1 ->
+      Option.map
+        (fun (hash, {Tezos_base.Block_header.shell = {level; _} as header; _})
+           -> {hash; level; header})
+        (get_latest_head l1)
+  | Sandbox {last; _} -> last
 
-let get_status l1_ctxt = get_status l1_ctxt.l1
+let get_status l1_ctxt =
+  match l1_ctxt.source with
+  | L1_node l1 -> get_status l1
+  | Sandbox _ -> `Connected
 
-let get_predecessor_opt ?max_read {l1; _} = get_predecessor_opt ?max_read l1
+let get_predecessor_opt ?max_read {source; _} =
+  match source with
+  | L1_node l1 -> get_predecessor_opt ?max_read l1
+  | Sandbox _ ->
+      (* Reachable from read-only RPCs querying the predecessor of a block that
+         is not in the L2 store (see [Node_context.get_predecessor_opt]). Return
+         a clean error rather than letting an exception escape to the RPC. *)
+      fun _block ->
+        failwith "Layer1.get_predecessor_opt: not available in sandbox mode"
 
-let get_predecessor ?max_read {l1; _} = get_predecessor ?max_read l1
+let get_predecessor ?max_read {source; _} =
+  match source with
+  | L1_node l1 -> get_predecessor ?max_read l1
+  | Sandbox _ ->
+      (* Reachable from read-only RPCs querying the predecessor of a block that
+         is not in the L2 store (see [Node_context.get_predecessor]). Return a
+         clean error rather than letting an exception escape to the RPC. *)
+      fun _block ->
+        failwith "Layer1.get_predecessor: not available in sandbox mode"
 
-let get_tezos_reorg_for_new_head {l1; _} ?get_old_predecessor old_head new_head
-    =
-  get_tezos_reorg_for_new_head l1 ?get_old_predecessor old_head new_head
+let get_tezos_reorg_for_new_head {source; _} ?get_old_predecessor old_head
+    new_head =
+  match source with
+  | L1_node l1 ->
+      get_tezos_reorg_for_new_head l1 ?get_old_predecessor old_head new_head
+  | Sandbox _ ->
+      failwith
+        "Layer1.get_tezos_reorg_for_new_head: not available in sandbox mode"
 
 module Internal_for_tests = struct
   let dummy cctxt =
     {
-      l1 = Internal_for_tests.dummy (cctxt :> Tezos_rpc.Context.generic);
+      source =
+        L1_node (Internal_for_tests.dummy (cctxt :> Tezos_rpc.Context.generic));
       cctxt :> Client_context.full;
       blocks_cache = Blocks_cache.create 1;
       headers_cache = Blocks_cache.create 1;
