@@ -39,6 +39,10 @@ fi
 DATABASE=$(echo "${CONN_STRING}" | awk -F'/' '{print $NF}' | awk -F'\\?' '{print $1}')
 
 DATE=$1
+if ! [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}$ ]]; then
+  echo "Error: invalid month '$DATE', expected YYYY-MM"
+  exit 1
+fi
 OUTPUT_DIR=$2
 LOCAL_DIR="${LOCAL_DIR:-$HOME/teztale_exports/staging}"
 mkdir -p "$OUTPUT_DIR" "$LOCAL_DIR"
@@ -57,7 +61,11 @@ fi
 # Disk guard on the LOCAL staging dir (largest month so far stages ~11GB)
 REQUIRED_GB="${REQUIRED_GB:-30}"
 AVAIL_GB=$(df -Pk "$LOCAL_DIR" | awk 'NR==2 {print int($4/1048576)}')
-if [ -n "$AVAIL_GB" ] && [ "$AVAIL_GB" -lt "$REQUIRED_GB" ]; then
+if [ -z "$AVAIL_GB" ]; then
+  echo "Error: could not determine free space in $LOCAL_DIR"
+  exit 1
+fi
+if [ "$AVAIL_GB" -lt "$REQUIRED_GB" ]; then
   echo "Error: need ${REQUIRED_GB}G free in $LOCAL_DIR, have ${AVAIL_GB}G"
   exit 1
 fi
@@ -108,6 +116,13 @@ if [ "$HAS_DAL_SHARDS" = "t" ]; then
 fi
 ACTUAL_TABLES=$(psql -At "$CONN_STRING" -c \
   "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'temp_monthly_view_%' ORDER BY 1")
+# An empty result means the query failed (connection/permission issue): a real
+# teztale DB always has base tables. Without this check, comm below would find
+# nothing uncovered and the guard would pass silently, defeating its purpose.
+if [ -z "$ACTUAL_TABLES" ]; then
+  echo "Error: could not list public tables in $DATABASE (empty result)"
+  exit 1
+fi
 UNCOVERED=$(comm -23 <(echo "$ACTUAL_TABLES" | sort) <(printf '%s\n' "${COVERED_TABLES[@]}" | sort))
 if [ -n "$UNCOVERED" ]; then
   echo "ERROR: tables present in the DB but NOT covered by the monthly views:"
@@ -127,7 +142,7 @@ else
 fi
 
 echo "Create views for the month's data and related records  [$DATABASE]"
-psql -q "$CONN_STRING" << EOF
+psql -q -v ON_ERROR_STOP=1 "$CONN_STRING" << EOF
 BEGIN;
 
 -- Drop any existing views
@@ -225,7 +240,7 @@ fi
 
 echo "Create materialized tables from views [$DATABASE]"
 
-psql -q "$CONN_STRING" << EOF
+psql -q -v ON_ERROR_STOP=1 "$CONN_STRING" << EOF
 BEGIN;
 
 -- Create materialized tables from views
