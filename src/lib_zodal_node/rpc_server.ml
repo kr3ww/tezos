@@ -150,8 +150,9 @@ let directory ~profile ~parameters ~attestable_input ~attestable_state cache =
            delegate registered (no "no attester profile" warning). Runtime
            registration via [patch_profiles] is still a no-op stub below. *)
         Lwt.return_ok
-          (if Controller_profiles.is_empty profile then Types.Bootstrap
-           else Types.Controller profile))
+          (match profile with
+          | Configuration.Bootstrap -> Types.Bootstrap
+          | Configuration.Controller controller -> Types.Controller controller))
   in
   let dir =
     Tezos_rpc.Directory.register0

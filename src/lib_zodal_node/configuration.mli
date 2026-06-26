@@ -21,6 +21,19 @@ type publish_slots_regularly = {
           operations. *)
 }
 
+(** A ZODA DAL node runs in one of two modes, mirroring the KZG node's
+    {!Tezos_dal_node_services.Types.profile}:
+
+    - {!Bootstrap}: a peer-discovery hub. It joins {e all} topics so it is
+      graftable, but keeps every gossipsub mesh degree at 0, so each [Graft] it
+      receives is answered with a [Prune] carrying PX (peer-exchange) entries. It
+      downloads no data and serves no verdict — it only helps producers and
+      attesters discover one another. Incompatible with the controller
+      (sub)profiles below.
+    - {!Controller}: an operator/observer/attester node, configured with a
+      {!Controller_profiles.t}. *)
+type profile = Bootstrap | Controller of Controller_profiles.t
+
 type t = {
   data_dir : string;  (** The path to the ZODA DAL node data directory. *)
   rpc_addr : string;
@@ -40,10 +53,9 @@ type t = {
           levels, caching the slot so its proof vectors are disseminated when
           the publication is later seen on L1. Mirrors the KZG node's
           [--publish-slots-regularly]. *)
-  profile : Controller_profiles.t;
-      (** The node's KZG-style profile (operators/observers/attesters), selected
-          at startup. It drives the gossip subscription and the
-          [monitor/attestable_slots] verdict:
+  profile : profile;
+      (** The node's mode, selected at startup. It drives the gossip
+          subscription and the [monitor/attestable_slots] verdict:
 
           - an [operator]/[observer] of slot index [s] subscribes to {e all} line
             topics (and the proof-vectors topic) of slot [s] — the whole square,
@@ -52,8 +64,8 @@ type t = {
             delegate's per-cycle line-topic assignment [T_A] (fetched from L1's
             [topic_assignment]) across {e all} slots, and its verdict for [pkh]
             is restricted to those lines (HLP step 9-c);
-          - the empty profile is a bootstrap node: it joins no data topics and
-            only relays for peer discovery.
+          - a {!Bootstrap} node joins {e all} topics but with zero mesh degree, so
+            it relays no data and only answers grafts with PX for peer discovery.
 
           Verdicts are emitted only for the profile's attesters; operator,
           observer and bootstrap nodes emit none. *)
@@ -65,13 +77,22 @@ val default_data_dir : string
 (** [default] is the default configuration. *)
 val default : t
 
-(** [profile_of_lists ~attesters ~operators ~observers] builds the node profile
-    from the CLI-provided delegate keys and slot indices. *)
+(** [profile_of_lists ~attesters ~operators ~observers] builds the controller
+    (sub)profile from the CLI-provided delegate keys and slot indices. *)
 val profile_of_lists :
   attesters:Signature.Public_key_hash.t list ->
   operators:int list ->
   observers:int list ->
   Controller_profiles.t
+
+(** [is_bootstrap config] is [true] iff the node runs as a {!Bootstrap}
+    peer-discovery hub. *)
+val is_bootstrap : t -> bool
+
+(** [controller_profile config] is the node's {!Controller_profiles.t}, or the
+    empty profile for a {!Bootstrap} node (which serves no operator/observer slot
+    and no attester). *)
+val controller_profile : t -> Controller_profiles.t
 
 val encoding : t Data_encoding.t
 

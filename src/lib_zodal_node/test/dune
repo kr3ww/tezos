@@ -30,7 +30,8 @@
   test_store
   test_attestable
   test_message_validation
-  test_topic_permutation))
+  test_topic_permutation
+  test_configuration))
 
 (executable
  (name main)

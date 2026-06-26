@@ -11,6 +11,8 @@ type publish_slots_regularly = {
   secret_key : Signature.Secret_key.t;
 }
 
+type profile = Bootstrap | Controller of Controller_profiles.t
+
 type t = {
   data_dir : string;
   rpc_addr : string;
@@ -20,7 +22,7 @@ type t = {
   peers : string list;
   expected_pow : float;
   publish_slots_regularly : publish_slots_regularly option;
-  profile : Controller_profiles.t;
+  profile : profile;
 }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".octez-dal-node"
@@ -38,11 +40,43 @@ let default =
     peers = [];
     expected_pow = 0.;
     publish_slots_regularly = None;
-    profile = Controller_profiles.empty;
+    profile = Controller Controller_profiles.empty;
   }
 
 let profile_of_lists ~attesters ~operators ~observers =
   Controller_profiles.make ~attesters ~operators ~observers ()
+
+let is_bootstrap config =
+  match config.profile with Bootstrap -> true | Controller _ -> false
+
+let controller_profile config =
+  match config.profile with
+  | Bootstrap -> Controller_profiles.empty
+  | Controller profile -> profile
+
+(* Mirrors {!Tezos_dal_node_services.Types.profile_encoding} so the persisted
+   ZODA config is shaped like the KZG one. *)
+let profile_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"Bootstrap node"
+        (Tag 1)
+        (obj1 (req "kind" (constant "bootstrap")))
+        (function Bootstrap -> Some () | _ -> None)
+        (function () -> Bootstrap);
+      case
+        ~title:"Controller"
+        (Tag 2)
+        (obj2
+           (req "kind" (constant "controller"))
+           (req "controller_profiles" Controller_profiles.encoding))
+        (function
+          | Controller controller_profiles -> Some ((), controller_profiles)
+          | _ -> None)
+        (function (), controller_profiles -> Controller controller_profiles);
+    ]
 
 let publish_slots_regularly_encoding =
   let open Data_encoding in
@@ -110,7 +144,7 @@ let encoding =
        (dft "peers" (list string) default.peers)
        (dft "expected_pow" float default.expected_pow)
        (opt "publish_slots_regularly" publish_slots_regularly_encoding)
-       (dft "profile" Controller_profiles.encoding default.profile))
+       (dft "profile" profile_encoding default.profile))
 
 let config_file ~data_dir = Filename.concat data_dir "config.json"
 
