@@ -371,14 +371,19 @@ set +o pipefail
 
 echo "Publishing to $OUTPUT_DIR"
 for f in "$F_TMP" "$F_DUMP" "$F_SCHEMA"; do
+  # On any failure, remove the partial destination file: a non-empty truncated
+  # file would otherwise be treated as a complete export by the idempotency
+  # check above and silently skipped on the next run.
   if ! cp "$LOCAL_DIR/$f" "$OUTPUT_DIR/$f"; then
     echo "Error: copy of $f to $OUTPUT_DIR failed"
+    rm -f "$OUTPUT_DIR/$f"
     exit 1
   fi
   src_size=$(wc -c < "$LOCAL_DIR/$f")
   dst_size=$(wc -c < "$OUTPUT_DIR/$f")
   if [ "$src_size" -ne "$dst_size" ]; then
     echo "Error: size mismatch for $f (local $src_size vs destination $dst_size)"
+    rm -f "$OUTPUT_DIR/$f"
     exit 1
   fi
   echo "  $f : $dst_size bytes OK"
