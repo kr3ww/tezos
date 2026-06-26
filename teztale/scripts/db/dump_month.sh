@@ -142,7 +142,7 @@ else
 fi
 
 echo "Create views for the month's data and related records  [$DATABASE]"
-psql -q "$CONN_STRING" << EOF
+psql -q -v ON_ERROR_STOP=1 "$CONN_STRING" << EOF
 BEGIN;
 
 -- Drop any existing views
@@ -240,7 +240,7 @@ fi
 
 echo "Create materialized tables from views [$DATABASE]"
 
-psql -q "$CONN_STRING" << EOF
+psql -q -v ON_ERROR_STOP=1 "$CONN_STRING" << EOF
 BEGIN;
 
 -- Create materialized tables from views
