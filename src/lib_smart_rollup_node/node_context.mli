@@ -589,6 +589,16 @@ val save_protocol_info :
   predecessor:Layer1.header ->
   unit tzresult Lwt.t
 
+(** [save_protocol node_ctxt ~protocol ~proto_level ~level] records [protocol]
+    as the first known protocol at [level] (used to bootstrap the protocol
+    history without a Layer 1 connection, e.g. in sandbox mode). *)
+val save_protocol :
+  _ rw_store ->
+  protocol:Protocol_hash.t ->
+  proto_level:int ->
+  level:int32 ->
+  unit tzresult Lwt.t
+
 (** Save the protocol activation levels from L1 if possible. *)
 val save_protocols_from_l1 : _ rw_store -> unit tzresult Lwt.t
 

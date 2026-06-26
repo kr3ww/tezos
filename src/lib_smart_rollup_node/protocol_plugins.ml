@@ -119,8 +119,14 @@ let get_constants_of_protocol ?level (node_ctxt : _ Node_context.t)
     protocol_hash =
   let open Lwt_result_syntax in
   let current_protocol = Reference.get node_ctxt.current_protocol in
-  if Protocol_hash.(protocol_hash = current_protocol.hash) then
-    return current_protocol.constants
+  (* In sandbox mode the node runs a single, fixed protocol and has no Layer 1
+     to fetch constants from. The protocol stored for a given level may differ
+     (e.g. when resuming a data directory built by a real node), so always use
+     the sandbox protocol's constants. *)
+  if
+    Protocol_hash.(protocol_hash = current_protocol.hash)
+    || Layer1.is_sandbox node_ctxt.l1_ctxt
+  then return current_protocol.constants
   else
     let retrieve protocol_hash =
       let*? plugin = proto_plugin_for_protocol protocol_hash in

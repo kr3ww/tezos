@@ -951,6 +951,11 @@ let save_protocol_info node_ctxt (block : Layer1.header)
         in
         Store.Protocols.store node_ctxt.store proto_info
 
+let save_protocol {store; _} ~protocol ~proto_level ~level =
+  Store.Protocols.store
+    store
+    {Store.Protocols.protocol; proto_level; level = First_known level}
+
 let save_protocols_from_l1 {cctxt; store; _} =
   let open Lwt_result_syntax in
   let open Tezos_shell_services.Chain_services in

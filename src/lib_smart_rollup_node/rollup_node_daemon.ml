@@ -31,6 +31,9 @@ type state = {
   configuration : Configuration.t;
   node_ctxt : Node_context.rw;
   current_ctxt : Node_context.context_state option Reference.rw;
+  sandbox : Sandbox.t option;
+      (** When set, the node runs in sandbox mode: it has no Layer 1 connection
+          and builds its inbox from messages injected through RPCs. *)
 }
 
 let is_before_origination (node_ctxt : _ Node_context.t)
@@ -155,14 +158,39 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
         ("rollup_node.block_hash", `String (Block_hash.to_b58check head.hash));
         ("rollup_node.block_level", `Int (Int32.to_int level));
       ]) ;
-  let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
-  let* () = handle_protocol_migration ~catching_up state head in
+  let* () =
+    match state.sandbox with
+    | Some _ ->
+        (* In sandbox mode there is a single, fixed protocol known at startup
+           and no Layer 1 to query for protocol activations or migrations. The
+           protocol history holds a single [First_known 0] entry (seeded at
+           bootstrap), which [Store.Protocols.proto_of_level] returns for every
+           level; so [protocol_of_level] answers correctly for all forged levels
+           without ever calling [save_protocol_info] here. *)
+        return_unit
+    | None ->
+        let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
+        handle_protocol_migration ~catching_up state head
+  in
   let* ctxt = context_of_block ~set_current:true state predecessor in
   start_block_evaluation state head ctxt ;
   let module Plugin = (val state.plugin) in
   let start_timestamp = Time.System.now () in
   let* inbox_hash, inbox, inbox_witness, messages =
-    Plugin.Inbox.process_head node_ctxt ~predecessor head
+    match state.sandbox with
+    | None -> Plugin.Inbox.process_head node_ctxt ~predecessor head
+    | Some sandbox ->
+        (* In sandbox mode, the inbox is built from the messages injected
+           through RPCs rather than collected from a Layer 1 block. *)
+        let messages = Sandbox.take_messages sandbox in
+        let is_first_block =
+          head.level = Int32.succ node_ctxt.genesis_info.level
+        in
+        Plugin.Inbox.Internal_for_tests.process_messages
+          node_ctxt
+          ~is_first_block
+          ~predecessor
+          messages
   in
   let fetch_timestamp = Time.System.now () in
   Metrics.wrap (fun () ->
@@ -174,7 +202,14 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
     Plugin.Dal_slots_tracker.process_head node_ctxt (Layer1.head_of_header head)
   in
   let* () =
-    Plugin.L1_processing.process_l1_block_operations ~catching_up node_ctxt head
+    (* No Layer 1 operations to process in sandbox mode. *)
+    match state.sandbox with
+    | Some _ -> return_unit
+    | None ->
+        Plugin.L1_processing.process_l1_block_operations
+          ~catching_up
+          node_ctxt
+          head
   in
   let* {num_ticks; initial_tick; state_hash; _} =
     Interpreter.process_head
@@ -1089,13 +1124,316 @@ let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
       ~cors:configuration.cors
       dir
   in
-  let state = {node_ctxt; rpc_server; configuration; plugin; current_ctxt} in
+  let state =
+    {node_ctxt; rpc_server; configuration; plugin; current_ctxt; sandbox = None}
+  in
   let* () = check_operator_balance state in
   let* () = Node_context.save_protocols_from_l1 node_ctxt in
   let (_ : Lwt_exit.clean_up_callback_id) =
     install_finalizer state ~telemetry_cleanup
   in
   run state
+
+(* Sandbox mode
+   ============
+
+   In sandbox mode the node has no Layer 1 connection. The genesis block is
+   bootstrapped explicitly below (it cannot go through [process_unseen_head]
+   since it has no predecessor), and subsequent blocks are forged on demand by
+   the [/sandbox/block/forge] RPC, each consuming the messages injected through
+   [/sandbox/inbox/injection]. *)
+
+let bootstrap_sandbox_genesis ({node_ctxt; _} as state) sandbox =
+  let open Lwt_result_syntax in
+  let module Plugin = (val state.plugin) in
+  let params = Sandbox.params sandbox in
+  let genesis =
+    Sandbox.genesis_header ~timestamp:params.genesis_timestamp ~proto_level:0
+  in
+  let*? () = Layer1.push_sandbox_head node_ctxt.l1_ctxt genesis in
+  let* () =
+    Node_context.save_level
+      node_ctxt
+      {hash = genesis.hash; level = genesis.level}
+  in
+  (* Genesis starts from an empty context. *)
+  let ctxt = Context.empty node_ctxt.context in
+  start_block_evaluation state genesis ctxt ;
+  (* Build the genesis inbox without Layer 1. *)
+  let inbox =
+    Plugin.Inbox.init
+      ~predecessor_timestamp:params.genesis_timestamp
+      ~predecessor:Block_hash.zero
+      ~level:genesis.level
+  in
+  let inbox_witness = Octez_smart_rollup.Inbox.current_witness inbox in
+  let* () =
+    Node_context.save_messages node_ctxt inbox_witness ~level:genesis.level []
+  in
+  let* inbox_hash = Node_context.save_inbox node_ctxt inbox in
+  let* {num_ticks; initial_tick; state_hash; _} =
+    Interpreter.process_head
+      (module Plugin)
+      node_ctxt
+      ctxt
+      ~predecessor:(Layer1.head_of_header genesis)
+      (Layer1.head_of_header genesis)
+      (inbox, [])
+  in
+  finish_block_evaluation state genesis ctxt ;
+  (* Build and store the genesis commitment from the genesis state, and use it as
+     the last cemented commitment. Unlike the normal node we do not check it
+     against [genesis_info.commitment_hash] (there is no Layer 1 to define the
+     "real" one): in sandbox mode the genesis commitment is whatever the boot
+     sector produces. Subsequent blocks reference it. *)
+  let commitment =
+    Octez_smart_rollup.Commitment.
+      {
+        predecessor = Hash.zero;
+        inbox_level = genesis.level;
+        number_of_ticks = 0L;
+        compressed_state = state_hash;
+      }
+  in
+  let* commitment_hash = Node_context.save_commitment node_ctxt commitment in
+  let* () =
+    Node_context.set_lcc
+      node_ctxt
+      {commitment = commitment_hash; level = genesis.level}
+  in
+  let* context_hash =
+    Node_context.commit_context
+      node_ctxt
+      ~level:genesis.level
+      ~commitment:true
+      ctxt
+  in
+  let header =
+    Sc_rollup_block.
+      {
+        block_hash = genesis.hash;
+        level = genesis.level;
+        predecessor = Block_hash.zero;
+        commitment_hash = Some commitment_hash;
+        previous_commitment_hash = node_ctxt.genesis_info.commitment_hash;
+        context_hash;
+        inbox_witness;
+        inbox_hash;
+      }
+  in
+  let l2_block =
+    Sc_rollup_block.
+      {
+        header;
+        content = ();
+        num_ticks;
+        initial_tick;
+        state_hash = Some state_hash;
+        pvm_status = None;
+      }
+  in
+  let* () = Node_context.save_l2_block node_ctxt l2_block in
+  let* () = Node_context.set_l2_head node_ctxt l2_block in
+  Sandbox.set_last_timestamp sandbox params.genesis_timestamp
+
+let forge_sandbox_block ({node_ctxt; _} as state) sandbox timestamp =
+  let open Lwt_result_syntax in
+  Sandbox.with_forge_lock sandbox @@ fun () ->
+  let params = Sandbox.params sandbox in
+  let* last = Node_context.last_processed_head_opt node_ctxt in
+  let* (predecessor : Layer1.header) =
+    match last with
+    | None -> failwith "Sandbox: genesis block has not been bootstrapped yet"
+    | Some {header = {block_hash; level; _}; _} ->
+        (* Reconstruct the predecessor header from the stored L2 block and the
+           persisted timestamp, without relying on a (possibly cold) cache or a
+           Layer 1 node. Only [hash], [level], [timestamp] and [proto_level] are
+           used downstream in sandbox mode. *)
+        let predecessor_timestamp =
+          Option.value
+            (Sandbox.last_timestamp sandbox)
+            ~default:params.genesis_timestamp
+        in
+        let shell =
+          Sandbox.make_shell
+            ~level
+            ~proto_level:0
+            ~predecessor:Block_hash.zero
+            ~timestamp:predecessor_timestamp
+        in
+        return {Layer1.hash = block_hash; level; header = shell}
+  in
+  let timestamp =
+    match timestamp with
+    | Some t -> t
+    | None -> Time.Protocol.add predecessor.header.timestamp params.block_time
+  in
+  let head = Sandbox.synthetic_header ~predecessor ~timestamp ~proto_level:0 in
+  let*? () = Layer1.push_sandbox_head node_ctxt.l1_ctxt head in
+  let* () =
+    Node_context.save_level node_ctxt {hash = head.hash; level = head.level}
+  in
+  let num_messages = Sandbox.pending_count sandbox in
+  (* Persist the new block's timestamp before durably saving the block. A crash
+     between the two can then only leave the persisted timestamp [ahead] of the
+     stored head — a benign one-[block_time] gap on the next forge — never
+     behind it, which would otherwise make the next block reuse this block's
+     timestamp (non-monotonic L1 timestamps). *)
+  let* () = Sandbox.set_last_timestamp sandbox timestamp in
+  let* l2_block =
+    process_unseen_head
+      state
+      ~catching_up:false
+      ~predecessor
+      ~finalized:true
+      head
+  in
+  let* () = Node_context.set_l2_head node_ctxt l2_block in
+  return
+    {
+      Rollup_node_services.Sandbox.level = head.level;
+      block_hash = head.hash;
+      num_messages;
+    }
+
+let run_sandbox ~data_dir ~irmin_cache_size (configuration : Configuration.t)
+    ~protocol ~kind ~(sandbox_params : Sandbox.params) cctxt =
+  let open Lwt_result_syntax in
+  let* telemetry_cleanup = setup_opentelemetry ~data_dir configuration in
+  let*? (module Plugin : Protocol_plugin_sig.S) =
+    Protocol_plugins.proto_plugin_for_protocol protocol
+  in
+  let chain_id = Chain_id.hash_string ["sandbox"] in
+  let*? l1_ctxt =
+    Layer1.create_sandbox
+      ~chain_id
+      ~l1_blocks_cache_size:configuration.l1_blocks_cache_size
+      ?prefetch_blocks:configuration.prefetch_blocks
+      cctxt
+  in
+  let genesis_info =
+    Node_context.{level = 0l; commitment_hash = Commitment.Hash.zero}
+  in
+  let lcc = Node_context.{commitment = Commitment.Hash.zero; level = 0l} in
+  let current_protocol =
+    {
+      Node_context.hash = protocol;
+      proto_level = 0;
+      constants = sandbox_params.constants;
+    }
+  in
+  let* node_ctxt =
+    Node_context_loader.init
+      cctxt
+      ~data_dir
+      ~irmin_cache_size
+      ~store_access:Read_write
+      ~context_access:Read_write
+      l1_ctxt
+      genesis_info
+      ~lcc
+      ~lpc:None
+      kind
+      current_protocol
+      configuration
+  in
+  let* sandbox = Sandbox.create ~data_dir sandbox_params in
+  let current_ctxt = Reference.new_ None in
+  let inject messages =
+    let*? serialized =
+      List.map_e
+        (function
+          | Rollup_node_services.Sandbox.External payload ->
+              Plugin.Inbox.serialize_external_message payload
+          | Rollup_node_services.Sandbox.Serialized s -> Ok s)
+        messages
+    in
+    (* Hold the forge lock while appending: this serializes injection against
+       [forge_sandbox_block], which drains the whole buffer. Without it, an
+       injection landing mid-forge would be swept into the block being forged
+       and skew its reported message count. *)
+    Sandbox.with_forge_lock sandbox @@ fun () ->
+    Sandbox.add_messages sandbox serialized ;
+    return (Sandbox.pending_count sandbox)
+  in
+  (* The forge handler needs the daemon [state], which is built below, and must
+     not run before genesis is bootstrapped; route it through a reference that
+     starts as a well-defined "not ready" response and is set to the real
+     handler only once bootstrap has completed. *)
+  let forge_ref =
+    ref (fun _timestamp ->
+        failwith
+          "Sandbox node is still initializing (genesis not bootstrapped yet); \
+           retry shortly.")
+  in
+  let forge timestamp = !forge_ref timestamp in
+  let dir =
+    Tezos_rpc.Directory.merge
+      (Rpc_directory.directory node_ctxt)
+      (Rpc_directory.sandbox_directory ~inject ~forge)
+  in
+  let* rpc_server =
+    Rpc_server.start
+      ~rpc_addr:configuration.rpc_addr
+      ~rpc_port:configuration.rpc_port
+      ~acl:configuration.acl
+      ~cors:configuration.cors
+      dir
+  in
+  let state =
+    {
+      node_ctxt;
+      rpc_server;
+      configuration;
+      plugin = (module Plugin);
+      current_ctxt;
+      sandbox = Some sandbox;
+    }
+  in
+  let* last = Node_context.last_processed_head_opt node_ctxt in
+  let* () =
+    match last with
+    | Some _ ->
+        (* Resuming an existing sandbox data directory: the protocol history and
+           genesis block are already stored. *)
+        return_unit
+    | None ->
+        (* Fresh data directory: seed the protocol history (so
+           [save_protocol_info] never queries L1) and bootstrap genesis. The
+           boot sector is only needed here, to build the genesis state; when
+           resuming an existing data directory it is already committed. *)
+        let* () =
+          when_ (Option.is_none configuration.boot_sector_file) @@ fun () ->
+          failwith
+            "A boot sector file is required to bootstrap a fresh sandbox data \
+             directory: pass --boot-sector-file or set it in the configuration \
+             file."
+        in
+        let* () =
+          Node_context.save_protocol
+            node_ctxt
+            ~protocol
+            ~proto_level:0
+            ~level:0l
+        in
+        bootstrap_sandbox_genesis state sandbox
+  in
+  (* Genesis is now bootstrapped (or was already present): expose the real forge
+     handler. Until this point a forge RPC gets the "still initializing"
+     response set on [forge_ref] above. *)
+  (forge_ref := fun timestamp -> forge_sandbox_block state sandbox timestamp) ;
+  let (_ : Lwt_exit.clean_up_callback_id) =
+    install_finalizer state ~telemetry_cleanup
+  in
+  let*! () =
+    Event.node_is_ready
+      ~rpc_addr:configuration.rpc_addr
+      ~rpc_port:configuration.rpc_port
+  in
+  (* Keep the node alive serving sandbox RPCs. *)
+  let forever, _ = Lwt.wait () in
+  let*! () = forever in
+  return_unit
 
 module Replay = struct
   let preload_wasmer node_ctxt (l2_block : Sc_rollup_block.full) =

@@ -30,6 +30,17 @@ val top_directory : Node_context.rw -> unit Tezos_rpc.Directory.t
 (** The full RPC directory for the protocol agnostic rollup node. *)
 val directory : Node_context.rw -> unit Tezos_rpc.Directory.t
 
+(** [sandbox_directory ~inject ~forge] is the directory for the sandbox-only
+    RPCs. [inject] buffers the given messages and returns the new number of
+    pending messages; [forge] forges the next block from an optional explicit
+    timestamp. *)
+val sandbox_directory :
+  inject:(Rollup_node_services.Sandbox.message list -> int tzresult Lwt.t) ->
+  forge:
+    (Time.Protocol.t option ->
+    Rollup_node_services.Sandbox.forged_block tzresult Lwt.t) ->
+  unit Tezos_rpc.Directory.t
+
 (** Generate the OpenAPI description for the RPC API of the node. If [protocol]
     is not specified, the API will be generated for the newest protocol. *)
 val generate_openapi :

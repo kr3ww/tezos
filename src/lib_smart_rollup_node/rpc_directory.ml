@@ -1011,6 +1011,28 @@ let directory node_ctxt =
   in
   add_describe dir
 
+(** Directory for the sandbox-only RPCs. [inject] buffers messages for the next
+    block and returns the new pending count; [forge] forges the next block from
+    an optional explicit timestamp. *)
+let sandbox_directory ~inject ~forge =
+  (* The services are defined relative to [open_root]; the [/sandbox] prefix is
+     applied here at registration time (as the [Make_directory] functor does for
+     the other directories). *)
+  let with_prefix s =
+    Tezos_rpc.Service.prefix Rollup_node_services.Sandbox.prefix s
+  in
+  let dir = Tezos_rpc.Directory.empty in
+  let dir =
+    Tezos_rpc.Directory.register0
+      dir
+      (with_prefix Rollup_node_services.Sandbox.inject_inbox_message)
+      (fun () messages -> inject messages)
+  in
+  Tezos_rpc.Directory.register0
+    dir
+    (with_prefix Rollup_node_services.Sandbox.forge_l1_block)
+    (fun () timestamp -> forge timestamp)
+
 let generate_openapi ?protocol cctxt =
   let open Lwt_result_syntax in
   let protocol =
