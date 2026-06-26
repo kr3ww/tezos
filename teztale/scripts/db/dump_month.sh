@@ -61,7 +61,11 @@ fi
 # Disk guard on the LOCAL staging dir (largest month so far stages ~11GB)
 REQUIRED_GB="${REQUIRED_GB:-30}"
 AVAIL_GB=$(df -Pk "$LOCAL_DIR" | awk 'NR==2 {print int($4/1048576)}')
-if [ -n "$AVAIL_GB" ] && [ "$AVAIL_GB" -lt "$REQUIRED_GB" ]; then
+if [ -z "$AVAIL_GB" ]; then
+  echo "Error: could not determine free space in $LOCAL_DIR"
+  exit 1
+fi
+if [ "$AVAIL_GB" -lt "$REQUIRED_GB" ]; then
   echo "Error: need ${REQUIRED_GB}G free in $LOCAL_DIR, have ${AVAIL_GB}G"
   exit 1
 fi
