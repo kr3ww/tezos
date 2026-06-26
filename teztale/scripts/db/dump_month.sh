@@ -116,6 +116,13 @@ if [ "$HAS_DAL_SHARDS" = "t" ]; then
 fi
 ACTUAL_TABLES=$(psql -At "$CONN_STRING" -c \
   "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'temp_monthly_view_%' ORDER BY 1")
+# An empty result means the query failed (connection/permission issue): a real
+# teztale DB always has base tables. Without this check, comm below would find
+# nothing uncovered and the guard would pass silently, defeating its purpose.
+if [ -z "$ACTUAL_TABLES" ]; then
+  echo "Error: could not list public tables in $DATABASE (empty result)"
+  exit 1
+fi
 UNCOVERED=$(comm -23 <(echo "$ACTUAL_TABLES" | sort) <(printf '%s\n' "${COVERED_TABLES[@]}" | sort))
 if [ -n "$UNCOVERED" ]; then
   echo "ERROR: tables present in the DB but NOT covered by the monthly views:"
