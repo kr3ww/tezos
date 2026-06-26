@@ -445,6 +445,149 @@ let run_command =
         configuration
         cctxt)
 
+let pvm_kind_arg =
+  Tezos_clic.default_arg
+    ~long:"pvm-kind"
+    ~placeholder:"kind"
+    ~doc:
+      "PVM kind of the sandbox rollup: wasm_2_0_0, arith or riscv. Default \
+       wasm_2_0_0."
+    ~default:"wasm_2_0_0"
+    (Tezos_clic.parameter (fun (_ : Client_context.full) s ->
+         match Octez_smart_rollup.Kind.of_string s with
+         | Some k -> Lwt_result.return k
+         | None -> failwith "Invalid PVM kind: %s" s))
+
+let block_time_arg =
+  Tezos_clic.default_arg
+    ~long:"block-time"
+    ~placeholder:"seconds"
+    ~doc:"Number of seconds between two forged blocks. Default 1."
+    ~default:"1"
+    (Tezos_clic.parameter (fun (_ : Client_context.full) s ->
+         match Int64.of_string_opt s with
+         | Some t when Compare.Int64.(t >= 0L) -> Lwt_result.return t
+         | _ -> failwith "Invalid block time: %s" s))
+
+let genesis_timestamp_arg =
+  Tezos_clic.arg
+    ~long:"genesis-timestamp"
+    ~placeholder:"date"
+    ~doc:
+      "Timestamp (RFC3339) of the genesis block. Defaults to the current time."
+    (Tezos_clic.parameter (fun (_ : Client_context.full) s ->
+         match Time.Protocol.of_notation s with
+         | Some t -> Lwt_result.return t
+         | None -> failwith "Invalid genesis timestamp: %s" s))
+
+let sandbox_protocol_arg =
+  Tezos_clic.arg
+    ~long:"protocol"
+    ~placeholder:"protocol-hash"
+    ~doc:"Protocol to run the sandbox with. Defaults to the latest known one."
+    (Tezos_clic.parameter (fun (_ : Client_context.full) s ->
+         match Protocol_hash.of_b58check_opt s with
+         | Some h -> Lwt_result.return h
+         | None -> failwith "Invalid protocol hash: %s" s))
+
+let sandbox_command =
+  let open Tezos_clic in
+  let open Lwt_result_syntax in
+  command
+    ~group
+    ~desc:
+      "Run the rollup node in sandbox mode: it does not connect to any Layer 1 \
+       node, builds its inbox from messages injected through the \
+       /sandbox/inbox/injection RPC, and forges blocks through the \
+       /sandbox/block/forge RPC."
+    (args11
+       data_dir_arg
+       rpc_addr_arg
+       rpc_port_arg
+       boot_sector_file_arg
+       Cli.sc_rollup_address_arg
+       pvm_kind_arg
+       block_time_arg
+       genesis_timestamp_arg
+       sandbox_protocol_arg
+       Cli.log_kernel_debug_arg
+       Cli.log_kernel_debug_file_arg)
+    (prefixes ["sandbox"] @@ stop)
+    (fun ( data_dir,
+           rpc_addr,
+           rpc_port,
+           boot_sector_file,
+           sc_rollup_address,
+           pvm_kind,
+           block_time,
+           genesis_timestamp,
+           protocol,
+           log_kernel_debug,
+           log_kernel_debug_file )
+         cctxt
+       ->
+      let config_file = Configuration.config_filename ~data_dir None in
+      let* configuration =
+        Configuration.Cli.create_or_read_config
+          ~config_file
+          ~rpc_addr
+          ~rpc_port
+          ~acl_override:None
+          ~metrics_addr:None
+          ~disable_performance_metrics:true
+          ~loser_mode:None
+          ~reconnection_delay:None
+          ~dal_node_endpoint:None
+          ~pre_images_endpoint:None
+          ~injector_retention_period:None
+          ~injector_attempts:None
+          ~injection_ttl:None
+          ~mode:(Some Configuration.Observer)
+          ~sc_rollup_address
+          ~boot_sector_file
+          ~operators:[]
+          ~index_buffer_size:None
+          ~irmin_cache_size:None
+          ~log_kernel_debug
+          ~log_kernel_debug_file
+          ~no_degraded:false
+          ~gc_frequency:None
+          ~history_mode:None
+          ~allowed_origins:None
+          ~allowed_headers:None
+          ~apply_unsafe_patches:false
+          ~unsafe_disable_wasm_kernel_checks:false
+          ~bail_on_disagree:false
+          ~slow_vm_fallback:false
+          ~commit_on:None
+          ~profiling:None
+          ~force_etherlink:false
+          ~l1_monitor_finalized:None
+      in
+      let protocol =
+        Option.value protocol ~default:(Protocol_plugins.last_registered ())
+      in
+      let genesis_timestamp =
+        Option.value
+          genesis_timestamp
+          ~default:(Time.System.to_protocol (Time.System.now ()))
+      in
+      let sandbox_params =
+        {
+          Sandbox.block_time;
+          genesis_timestamp;
+          constants = Sandbox.default_constants;
+        }
+      in
+      Rollup_node_daemon.run_sandbox
+        ~data_dir
+        ~irmin_cache_size:Configuration.default_irmin_cache_size
+        configuration
+        ~protocol
+        ~kind:pvm_kind
+        ~sandbox_params
+        cctxt)
+
 let protocols_command =
   let open Tezos_clic in
   let open Lwt_result_syntax in
@@ -759,6 +902,7 @@ let sc_rollup_commands () =
     config_init_command;
     run_command;
     legacy_run_command;
+    sandbox_command;
     protocols_command;
     dump_metrics;
     dump_durable_storage;
