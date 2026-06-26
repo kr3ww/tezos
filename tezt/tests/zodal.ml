@@ -29,24 +29,12 @@ module Dal = Dal_common
    [dal_topic_coverage] is given it overrides the committee coverage factor [k]
    (used by the step-9-c test to make the bootstrap delegates' assignment a
    strict subset of all topics — see {!test_committee_driven_subscription}). *)
-let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
-    ?minimal_block_delay protocol =
+let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle protocol =
   let open Lwt.Syntax in
   let coverage_param =
     match dal_topic_coverage with
     | None -> []
     | Some k -> [(["dal_parametric"; "dal_topic_coverage"], `Int k)]
-  in
-  (* Fast block production for the daemon-driven tests (the bake_for tests ignore
-     it). *)
-  let block_delay_param =
-    match minimal_block_delay with
-    | None -> []
-    | Some d ->
-        [
-          (["minimal_block_delay"], `String (string_of_int d));
-          (["delay_increment_per_round"], `String (string_of_int d));
-        ]
   in
   let blocks_per_cycle_param =
     match blocks_per_cycle with
@@ -75,7 +63,7 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
             see {!test_serves_multiple_slots}. *)
          (["dal_parametric"; "number_of_slots"], `Int 4);
        ]
-      @ coverage_param @ blocks_per_cycle_param @ block_delay_param)
+      @ coverage_param @ blocks_per_cycle_param)
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ()
 
@@ -1170,41 +1158,48 @@ let test_line_assignment_committee_level protocol =
     line_count ;
   unit
 
-(* End-to-end (HLP step 10, multi-baker): two "small" bakers, each driven by its
-   own baker daemon and its own ZODA DAL node in [attester] profile, together
-   make every published slot protocol-attested — while neither can alone.
+(* End-to-end (HLP step 10, multi-baker): two "small" bakers together make a
+   published slot protocol-attested — while neither can alone.
 
-   Topology — four DAL nodes:
-   - a [bootstrap] DAL node is the peer-discovery hub; the other three only know
-     its address ([--peer]) and discover one another through it;
-   - a [producer] (operator of slot 0) publishes a slot on slot 0 every level;
-   - one [attester] node per small baker, serving that baker's delegate.
+   No baker daemon. We follow the KZG dal.ml attestation pattern (see
+   [test_attest_to_available] here and [test_new_attester_attests] in
+   tezt/tests/dal_attestation.ml) and drive everything with synchronous
+   [octez-client bake --dal-node B]: the client, baking for all its delegates,
+   queries node B and forges each small baker's 2-bit DAL attestation from B's
+   per-pkh verdict (Track C). B is an attester for {e both} small bakers and only
+   them, so the five bootstraps bake and attest with no DAL content — only the two
+   small bakers cast a DAL vouch. The small bakers' stake is sized (low coverage
+   [k = 4]) so that, at the per-dimension line-coverage threshold, each one alone
+   covers fewer than the threshold of the 64 line topics but the union of the two
+   clears it (asserted as a precondition): the slot's availability bit appears
+   only because both vouch.
 
-   The five genesis bootstraps are baked by a single daemon with {e no} DAL node,
-   so they cast no DAL vouch — only the two small bakers' attester nodes do. The
-   small bakers' stake is sized so that, at the per-dimension line-coverage
-   threshold, each one alone covers fewer than the threshold of the 64 topics but
-   the union of the two clears it (asserted as a precondition): it takes both. We
-   then let the daemons run and check that, after a warm-up, every block attests
-   the slot 0 published [attestation_lag] levels earlier. *)
+   Why no daemon: a real-time baker daemon derives its round from wall-clock vs.
+   the head timestamp, but the sandbox genesis is anchored a year in the past
+   (tezt's [Ago] default), so a daemon jumps to an astronomical round and stalls.
+   Synchronous client baking ([--minimal-timestamp]) ignores wall-clock and is
+   immune — which is why every KZG DAL attestation test uses it. *)
 let test_two_small_bakers_attest protocol =
   let open Lwt.Syntax in
   let open Runnable.Syntax in
-  (* Short cycles so the fresh bakers' rights activate quickly; a low coverage
-     factor [k = 4] (delegates sit below the [1/k = 25%] saturation cap, so [T_A]
-     tracks the stake fraction and stays a strict subset of all 64 topics). *)
+  (* A low coverage factor [k = 4] keeps each delegate below the [1/k = 25%]
+     saturation cap, so [T_A] tracks the stake fraction and stays a strict subset
+     of all 64 topics. [blocks_per_cycle = 16] gives enough room that the publish,
+     its committee level ([published_level + attestation_lag - 1]) and the
+     availability all land inside one cycle, so the per-cycle topic permutation
+     [π] — hence each baker's assigned index set — does not rotate between the
+     precondition snapshot and the verdict (cross-checked at the end). *)
   let* node, client =
-    init_layer1_with_dal
-      ~dal_topic_coverage:4
-      ~blocks_per_cycle:12
-      ~minimal_block_delay:1
-      protocol
+    init_layer1_with_dal ~dal_topic_coverage:4 ~blocks_per_cycle:16 protocol
   in
   let* proto_params =
     Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
   in
   let consensus_rights_delay =
     JSON.(proto_params |-> "consensus_rights_delay" |> as_int)
+  in
+  let attestation_lag =
+    JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
   in
   let threshold_rows =
     JSON.(
@@ -1215,7 +1210,7 @@ let test_two_small_bakers_attest protocol =
      per-dimension availability needs [threshold_rows%] of them covered. *)
   let number_of_topics = 64 in
   let threshold_count = threshold_rows * number_of_topics / 100 in
-  (* --- 1. Two fresh "small" delegates, each staking half of a bootstrap's
+  (* --- 1. Two fresh "small" delegates, each staking a quarter of a bootstrap's
      balance (smaller than a bootstrap, but enough to sit in the committee). --- *)
   let make_small_baker ~giver =
     let* acc = Client.gen_and_show_keys client in
@@ -1244,8 +1239,9 @@ let test_two_small_bakers_attest protocol =
   let* () =
     Client.bake_until_cycle ~target_cycle:(consensus_rights_delay + 2) client
   in
-  (* --- 2. Precondition (line coverage): each small baker alone covers fewer than
-     the threshold of the 64 topics, but their union clears it. --- *)
+  (* --- 2. Precondition (line coverage), read at the current head: each small
+     baker alone covers fewer than the threshold of the 64 topics, but their
+     union clears it. --- *)
   let* ta_a = topic_indices node ~delegate:small_a.public_key_hash in
   let* ta_b = topic_indices node ~delegate:small_b.public_key_hash in
   let union = List.sort_uniq compare (ta_a @ ta_b) |> List.length in
@@ -1266,134 +1262,124 @@ let test_two_small_bakers_attest protocol =
     ~error_msg:
       "the two bakers together cover only %L topics < threshold %R: raise \
        their stake so together they can attest" ;
-  (* --- 3. The four DAL nodes: bootstrap hub + producer + one attester each, all
-     peered only to the hub. --- *)
-  let dal_boot = Zodal_node.create_from_l1_node node in
-  let* () = Zodal_node.run dal_boot in
-  let peers = [Zodal_node.point dal_boot] in
-  let producer_sk =
-    Account.require_unencrypted_secret_key
-      ~__LOC__
-      Constant.bootstrap3.secret_key
+  (* --- 3. Two DAL nodes (no daemon): a producer that observes slot 0 (holds and
+     disseminates the whole square), and the baker's attester node B serving BOTH
+     small bakers. B subscribes to the union of the two bakers' assigned line
+     topics, so it stores [2 * union] lines (a row and a column per index). --- *)
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 "two small bakers zoda"
   in
-  let dal_producer =
+  let dal_b =
     Zodal_node.create_from_l1_node
       node
-      ~peers
-      ~operators:[0]
-      ~publish_slots_regularly:(1, 0, producer_sk)
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:[small_a.public_key_hash; small_b.public_key_hash]
   in
-  let dal_att_a =
-    Zodal_node.create_from_l1_node
-      node
-      ~peers
-      ~attesters:[small_a.public_key_hash]
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let expected_lines = 2 * union in
+  let assigned_stored =
+    Zodal_node.wait_for_stored_lines dal_b ~count:expected_lines
   in
-  let dal_att_b =
-    Zodal_node.create_from_l1_node
-      node
-      ~peers
-      ~attesters:[small_b.public_key_hash]
-  in
-  let* () = Zodal_node.run dal_producer in
-  let* () = Zodal_node.run dal_att_a in
-  let* () = Zodal_node.run dal_att_b in
-  (* --- 4. Baker daemons: one for the five bootstraps (no DAL node, to keep the
-     chain live), one per small baker linked to its attester DAL node. --- *)
-  let bootstrap_aliases =
-    List.map
-      (fun (a : Account.key) -> a.alias)
-      [
-        Constant.bootstrap1;
-        Constant.bootstrap2;
-        Constant.bootstrap3;
-        Constant.bootstrap4;
-        Constant.bootstrap5;
-      ]
-  in
-  let* _baker_bootstraps =
-    Agnostic_baker.init ~delegates:bootstrap_aliases node client
-  in
-  let* _baker_a =
-    Agnostic_baker.init
-      ~delegates:[small_a.alias]
-      ~dal_node_rpc_endpoint:(Zodal_node.as_rpc_endpoint dal_att_a)
-      node
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Warm-up: let B read its assignment, join its line topics, and the mesh graft
+     before the slot is published/broadcast. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Lwt_unix.sleep 2. in
+  (* --- 4. Publish slot 0 and bake it in; record the published and committee
+     levels. --- *)
+  let* () =
+    Zodal_common.Helpers.publish_commitment
       client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
   in
-  let* _baker_b =
-    Agnostic_baker.init
-      ~delegates:[small_b.alias]
-      ~dal_node_rpc_endpoint:(Zodal_node.as_rpc_endpoint dal_att_b)
-      node
-      client
-  in
-  (* --- 5. With the daemons advancing the chain and the producer publishing slot
-     0 every level, check that after a warm-up every block newly-attests the slot
-     0 published [attestation_lag] levels earlier. --- *)
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  let committee_level = published_level + attestation_lag - 1 in
+  Log.info
+    "Slot 0 published at level %d (committee level %d)"
+    published_level
+    committee_level ;
+  (* Bake a couple of blocks so A disseminates the slot and B stores its assigned
+     lines on both dimensions. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* count = assigned_stored in
+  Log.info "Attester node B stored %d lines (= 2 * %d union topics)" count union ;
+  Check.((count = expected_lines) int)
+    ~error_msg:"expected B to store %R lines (2 * union), got %L" ;
+  (* --- 5. Drive attestation with B as the DAL node, baking for ALL delegates
+     ([~keys:[]]) so the two small bakers' attestations are injected too: each
+     bake forges their 2-bit DAL attestation from B's verdict, while the five
+     bootstraps (whom B does not serve) attest with no DAL content. Poll the block
+     metadata until slot 0's availability bit appears. --- *)
   let* parameters = Dal.Parameters.from_client client in
-  let slot0_attested_at ~level =
-    let* metadata =
-      Node.RPC.call node
-      @@ RPC.get_chain_block_metadata ~block:(string_of_int level) ()
-    in
-    match metadata.RPC.dal_attestation with
-    | Some bitset when not (String.equal bitset "0") ->
-        let* decoded =
-          Dal.Slot_availability.decode
-            protocol
-            (Node.as_rpc_endpoint node)
-            parameters
-            bitset
-        in
-        return (Array.exists (fun availability -> availability.(0)) decoded)
-    | _ -> return false
+  let dal_node_endpoint =
+    Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
   in
-  (* Warm-up: let the daemons bake and the DAL mesh / attester subscriptions
-     settle so the producer's slots start being disseminated and vouched. *)
-  let* level = Node.get_level node in
-  let warmup = 8 in
-  let* (_ : int) = Node.wait_for_level node (level + warmup) in
-  let window = 6 in
-  let* start = Node.get_level node in
-  let rec scan level attested =
-    if level > start + window then return attested
+  let max_bakes = 15 in
+  let rec drive n =
+    if n > max_bakes then
+      Test.fail
+        "slot 0 never became available after %d DAL-attesting bakes: the two \
+         small bakers' union did not clear the per-dimension threshold"
+        max_bakes
     else
-      let* (_ : int) = Node.wait_for_level node level in
-      let* ok = slot0_attested_at ~level in
-      scan (level + 1) (if ok then attested + 1 else attested)
+      let* () = Client.bake_for_and_wait client ~keys:[] ~dal_node_endpoint in
+      let* metadata = Node.RPC.call node @@ RPC.get_chain_block_metadata () in
+      match metadata.RPC.dal_attestation with
+      | Some bitset when not (String.equal bitset "0") ->
+          let* decoded =
+            Dal.Slot_availability.decode
+              protocol
+              (Node.as_rpc_endpoint node)
+              parameters
+              bitset
+          in
+          if Array.exists (fun availability -> availability.(0)) decoded then (
+            let* level = Client.level client in
+            Log.info
+              "Slot 0 available at level %d (availability bitset %s)"
+              level
+              bitset ;
+            return ())
+          else drive (n + 1)
+      | _ -> drive (n + 1)
   in
-  let* attested = scan (start + 1) 0 in
-  Log.info "%d of %d steady-state blocks newly-attested slot 0" attested window ;
-  (* Allow a couple of boundary misses (the very first/last in-flight slots). *)
-  Check.((attested >= window - 2) int)
+  let* () = drive 1 in
+  (* Same-cycle sanity: the committee level the verdict used shares the snapshot's
+     per-cycle permutation, so each baker's assigned index set is unchanged. If
+     this ever fails, the publish crossed a cycle boundary — raise
+     [blocks_per_cycle]. *)
+  let* ta_a' =
+    topic_indices node ~level:committee_level ~delegate:small_a.public_key_hash
+  in
+  let* ta_b' =
+    topic_indices node ~level:committee_level ~delegate:small_b.public_key_hash
+  in
+  Check.((ta_a' = ta_a) (list int))
     ~error_msg:
-      "only %L of %R steady-state blocks attested slot 0: the two small bakers \
-       are not making every published slot available" ;
-  unit
+      "baker A's committee-level assignment %L differs from the snapshot %R: \
+       the publish crossed a cycle boundary — raise blocks_per_cycle" ;
+  Check.((ta_b' = ta_b) (list int))
+    ~error_msg:
+      "baker B's committee-level assignment %L differs from the snapshot %R" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
 
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL two small bakers attest a slot to availability"
-      (* [ci_disabled]: the stake-coverage precondition is validated, but the
-         multi-daemon steady-state phase is slow and pending final validation; it
-         is kept out of the default CI run for now. Run explicitly with the title
-         filter. *)
-    ~tags:
-      [
-        "zodal";
-        "dal";
-        "baker";
-        "attest";
-        "availability";
-        "multibaker";
-        "ci_disabled";
-        Tag.slow;
-      ]
+    ~tags:["zodal"; "dal"; "baker"; "attest"; "availability"; "multibaker"]
     ~supports:(Protocol.From_protocol 026)
-    ~uses:(fun _protocol ->
-      [Constant.octez_zodal_node; Constant.octez_agnostic_baker])
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_two_small_bakers_attest
     protocols ;
   Protocol.register_test
