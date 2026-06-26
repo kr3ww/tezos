@@ -1349,6 +1349,169 @@ let commands_rw () =
             return_unit);
     command
       ~group
+      ~desc:
+        "Set the baker of a contract (alias for 'set delegate for ... to ...')."
+      (args6
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         simulate_switch
+         fee_parameter_args
+         initial_stake_arg)
+      (prefixes ["set"; "baker"; "for"]
+      @@ Contract_alias.destination_param ~name:"src" ~desc:"source contract"
+      @@ prefix "to"
+      @@ Public_key_hash.source_param
+           ~name:"dlgt"
+           ~desc:"new delegate of the contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, simulation, fee_parameter, amount)
+           contract
+           delegate
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        match contract with
+        | Originated contract ->
+            let* source =
+              Managed_contract.get_contract_manager cctxt contract
+            in
+            (* FIXME-PA *)
+            let* _, src_pk, src_sk =
+              Client_keys.get_key
+                cctxt
+                (Implicit_account_repr.Forbidden.to_pkh source)
+            in
+            let*! errors =
+              Managed_contract.set_delegate
+                cctxt
+                ~chain:cctxt#chain
+                ~block:cctxt#block
+                ?confirmations:cctxt#confirmations
+                ~dry_run
+                ~verbose_signing
+                ~simulation
+                ~fee_parameter
+                ?fee
+                ~source
+                ~src_pk
+                ~src_sk
+                contract
+                (* FIXME-PA *)
+                (Some (Protocol.Implicit_account_repr.Forbidden.of_pkh delegate))
+            in
+            let*! (_ :
+                    (Operation_hash.t
+                    * _ contents
+                    * _ Apply_results.contents_result)
+                    option) =
+              report_michelson_errors
+                ~no_print_source:true
+                ~msg:"Setting delegate through entrypoints failed."
+                cctxt
+                errors
+            in
+            return_unit
+        | Implicit mgr ->
+            (* FIXME-PA *)
+            let* _, src_pk, manager_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh mgr)
+            in
+            let* _ =
+              set_delegate
+                cctxt
+                ~chain:cctxt#chain
+                ~block:cctxt#block
+                ?confirmations:cctxt#confirmations
+                ~dry_run
+                ~verbose_signing
+                ~simulation
+                ~fee_parameter
+                ?fee
+                ?amount
+                mgr
+                (* FIXME-PA *)
+                (Some (Protocol.Implicit_account_repr.Forbidden.of_pkh delegate))
+                ~src_pk
+                ~manager_sk
+            in
+            return_unit);
+    command
+      ~group
+      ~desc:
+        "Withdraw the baker from a contract (alias for 'withdraw delegate \
+         from ...')."
+      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (prefixes ["withdraw"; "baker"; "from"]
+      @@ Contract_alias.destination_param ~name:"src" ~desc:"source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter)
+           contract
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        match contract with
+        | Originated contract ->
+            let* source =
+              Managed_contract.get_contract_manager cctxt contract
+            in
+            (* FIXME-PA *)
+            let* _, src_pk, src_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh source)
+            in
+            let*! errors =
+              Managed_contract.set_delegate
+                cctxt
+                ~chain:cctxt#chain
+                ~block:cctxt#block
+                ?confirmations:cctxt#confirmations
+                ~dry_run
+                ~verbose_signing
+                ~fee_parameter
+                ?fee
+                ~source
+                ~src_pk
+                ~src_sk
+                contract
+                None
+            in
+            let*! (_ : _ Injection.result option) =
+              report_michelson_errors
+                ~no_print_source:true
+                ~msg:"Withdrawing delegate through entrypoints failed."
+                cctxt
+                errors
+            in
+            return_unit
+        | Implicit mgr ->
+            (* FIXME-PA *)
+            let* _, src_pk, manager_sk =
+              Client_keys.get_key
+                cctxt
+                (Protocol.Implicit_account_repr.Forbidden.to_pkh mgr)
+            in
+            let*! _ =
+              set_delegate
+                cctxt
+                ~chain:cctxt#chain
+                ~block:cctxt#block
+                ?confirmations:cctxt#confirmations
+                ~dry_run
+                ~verbose_signing
+                ~fee_parameter
+                mgr
+                None
+                ?fee
+                ~src_pk
+                ~manager_sk
+            in
+            return_unit);
+    command
+      ~group
       ~desc:"Launch a smart contract on the blockchain."
       (args11
          fee_arg
@@ -2835,6 +2998,185 @@ let commands_rw () =
       (prefixes ["register"; "key"]
       @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
       @@ prefixes ["as"; "delegate"; "with"; "consensus"; "key"]
+      @@ Public_key.source_param ~name:"key" ~desc:"the consensus key"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, consensus_key_pop)
+           src_pkh
+           (name_pk, public_key)
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* consensus_keys =
+          let* public_key =
+            match public_key with
+            | Some pk -> return pk
+            | None -> Client_keys.public_key name_pk
+          in
+          let* pop_material =
+            match consensus_key_pop with
+            | Some pop -> return_some @@ Either.left pop
+            | None -> (
+                match public_key with
+                | Bls _ ->
+                    let pkh = Signature.Public_key.hash public_key in
+                    let* _, _, secret_key_uri = Client_keys.get_key cctxt pkh in
+                    return_some @@ Either.right secret_key_uri
+                | _ -> return_none)
+          in
+          return (public_key, pop_material)
+        in
+        let*! r =
+          register_as_delegate
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~dry_run
+            ~fee_parameter
+            ~verbose_signing
+            ?fee
+            ~manager_sk:src_sk
+            ~consensus_keys
+            src_pk
+        in
+        match r with
+        | Ok _ -> return_unit
+        | Error
+            [
+              Environment.Ecoproto_error
+                Delegate_storage.Contract.Active_delegate;
+            ] ->
+            let*! () = cctxt#message "Delegate already activated." in
+            return_unit
+        | Error el -> Lwt.return_error el);
+    command
+      ~group
+      ~desc:"Register the public key hash as a baker (alias for 'register key as delegate')."
+      (args9
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         (Public_key.source_arg
+            ~long:"consensus-key"
+            ~placeholder:"consensus_key"
+            ~doc:"Register the consensus key for the delegate"
+            ())
+         (Public_key.source_arg
+            ~long:"companion-key"
+            ~placeholder:"companion_key"
+            ~doc:"Register the companion key for the delegate"
+            ())
+         consensus_key_pop_arg
+         companion_key_pop_arg
+         initial_stake_arg)
+      (prefixes ["register"; "key"]
+      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ prefixes ["as"; "baker"]
+      @@ stop)
+      (fun ( fee,
+             dry_run,
+             verbose_signing,
+             fee_parameter,
+             consensus_key,
+             companion_key,
+             consensus_key_pop,
+             companion_key_pop,
+             amount )
+           src_pkh
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* consensus_keys =
+          match consensus_key with
+          | None -> return None
+          | Some (name_pk_consensus, public_key_consensus) ->
+              let* public_key =
+                match public_key_consensus with
+                | Some pk -> return pk
+                | None -> Client_keys.public_key name_pk_consensus
+              in
+              let* pop_material =
+                match consensus_key_pop with
+                | Some pop -> return_some @@ Either.left pop
+                | None -> (
+                    match public_key with
+                    | Bls _ ->
+                        let pkh = Signature.Public_key.hash public_key in
+                        let* _, _, secret_key_uri =
+                          Client_keys.get_key cctxt pkh
+                        in
+                        return_some @@ Either.right secret_key_uri
+                    | _ -> return_none)
+              in
+              return @@ Some (public_key, pop_material)
+        in
+        let* companion_keys =
+          match companion_key with
+          | None -> return None
+          | Some (name_pk_companion, public_key_companion) ->
+              let* public_key =
+                match public_key_companion with
+                | Some pk -> return pk
+                | None -> Client_keys.public_key name_pk_companion
+              in
+              let* pop_material =
+                match companion_key_pop with
+                | Some pop -> return_some @@ Either.left pop
+                | None -> (
+                    match public_key with
+                    | Bls _ ->
+                        let pkh = Signature.Public_key.hash public_key in
+                        let* _, _, secret_key_uri =
+                          Client_keys.get_key cctxt pkh
+                        in
+                        return_some @@ Either.right secret_key_uri
+                    | _ -> return_none)
+              in
+              return @@ Some (public_key, pop_material)
+        in
+        let*! r =
+          register_as_delegate
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~dry_run
+            ~fee_parameter
+            ~verbose_signing
+            ?fee
+            ~manager_sk:src_sk
+            ?consensus_keys
+            ?companion_keys
+            ?amount
+            src_pk
+        in
+        match r with
+        | Ok _ -> return_unit
+        | Error
+            [
+              Environment.Ecoproto_error
+                Delegate_storage.Contract.Active_delegate;
+            ] ->
+            let*! () = cctxt#message "Delegate already activated." in
+            return_unit
+        | Error el -> Lwt.return_error el);
+    command
+      ~group
+      ~desc:
+        "Register the public key hash as a baker with a consensus key (alias \
+         for 'register key as delegate with consensus key')."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         consensus_key_pop_arg)
+      (prefixes ["register"; "key"]
+      @@ Public_key_hash.source_param ~name:"mgr" ~desc:"the delegate key"
+      @@ prefixes ["as"; "baker"; "with"; "consensus"; "key"]
       @@ Public_key.source_param ~name:"key" ~desc:"the consensus key"
       @@ stop)
       (fun (fee, dry_run, verbose_signing, fee_parameter, consensus_key_pop)
