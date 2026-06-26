@@ -39,6 +39,10 @@ fi
 DATABASE=$(echo "${CONN_STRING}" | awk -F'/' '{print $NF}' | awk -F'\\?' '{print $1}')
 
 DATE=$1
+if ! [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}$ ]]; then
+  echo "Error: invalid month '$DATE', expected YYYY-MM"
+  exit 1
+fi
 OUTPUT_DIR=$2
 LOCAL_DIR="${LOCAL_DIR:-$HOME/teztale_exports/staging}"
 mkdir -p "$OUTPUT_DIR" "$LOCAL_DIR"
