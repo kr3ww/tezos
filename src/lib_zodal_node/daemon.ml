@@ -538,16 +538,32 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
     | delegates ->
         List.iter_es
           (fun (slot_id : Store.slot_id) ->
-            (* Align the verdict to the slot's committee level. If that level is
-               not on-chain yet, skip — the slot is re-evaluated on a later head,
-               in time for its attestation at [published_level +
-               attestation_lag]. *)
+            (* The verdict is anchored to the slot's committee level
+               [published_level + attestation_lag - 1] — a function of
+               [published_level] alone (cf. the protocol's [committee_level_of],
+               [raw_context.ml]): the same committee validates the slot whatever
+               the (dynamic) lag, hence the level, at which the attestation is
+               included. So a single verdict per [(published_level, delegate)] is
+               correct across the whole lag range.
+
+               Emit as soon as the slot itself is on-chain — NOT once its
+               (future) committee level is reached. With dynamic lags [1..n] the
+               baker queries a slot from its lowest lag (attestation at
+               [published_level + 1]); gating on [committee_level <= head] would
+               only make the verdict available at the highest lag, missing every
+               earlier attestation window. [committee_assignment_for] resolves a
+               future [committee_level] (the assignment RPC reads future levels,
+               cf. [L1_tracker.get_topic_assignment]), and [emit_attestable_event]
+               already no-ops until the publication bundle and proof vectors are
+               cached, so emitting early never produces a premature/empty
+               verdict. *)
             let committee_level =
               Int32.add
                 slot_id.published_level
                 (Int32.of_int (attestation_lag - 1))
             in
-            if Compare.Int32.(committee_level > head_level) then return_unit
+            if Compare.Int32.(slot_id.published_level > head_level) then
+              return_unit
             else
               let*! assignment =
                 committee_assignment_for ~delegates committee_level
