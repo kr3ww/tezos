@@ -499,6 +499,20 @@ module Block = struct
         Some ushuaia_ascii_art
     | _ -> None
 
+  (* Message printed to stdout once the block that activated a protocol is
+     finalized (irreversible). Distinct from [activation_banner], which fires at
+     activation. *)
+  let ushuaia_finalized_message =
+    "\n✅ Protocol Ushuaia activation is now FINAL (irreversible).\n"
+
+  (* Returns the finalization message for a given protocol, if any. Protocols
+     without a defined message finalize silently. *)
+  let activation_finalized_message protocol_hash =
+    match Protocol_hash.to_b58check protocol_hash with
+    | "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY" ->
+        Some ushuaia_finalized_message
+    | _ -> None
+
   let set_protocol_level chain_store ~protocol_level
       (block, protocol_hash, expect_predecessor_context) =
     let open Lwt_result_syntax in
@@ -709,11 +723,12 @@ module Block = struct
          let*! () =
            Store_events.(emit store_block) (hash, block_header.shell.level)
          in
-         let* () =
+         let* prev_lfbl =
            Shared.update_with chain_store.chain_state (fun chain_state ->
                Block_lru_cache.remove chain_state.validated_blocks hash ;
+               let prev_lfbl = chain_state.last_finalized_block_level in
                let new_last_finalized_block_level =
-                 match chain_state.last_finalized_block_level with
+                 match prev_lfbl with
                  | None -> Some last_finalized_block_level
                  | Some prev_lfbl ->
                      Some (Int32.max last_finalized_block_level prev_lfbl)
@@ -724,7 +739,40 @@ module Block = struct
                    last_finalized_block_level = new_last_finalized_block_level;
                  }
                in
-               return (Some new_chain_state, ()))
+               return (Some new_chain_state, prev_lfbl))
+         in
+         (* When the last-finalized level advances past a protocol's activation
+            block, print that protocol's finalization message (if any). The
+            half-open range (prev, last_finalized_block_level] makes this fire
+            exactly once per activation; a [None] baseline (fresh run / restart)
+            is skipped, so already-finalized activations are not re-announced. *)
+         let* () =
+           match prev_lfbl with
+           | Some prev when Compare.Int32.(prev < last_finalized_block_level) ->
+               let*! protocol_levels =
+                 Shared.use
+                   chain_store.chain_state
+                   (fun {protocol_levels_data; _} ->
+                     Stored_data.get protocol_levels_data)
+               in
+               Protocol_levels.iter
+                 (fun _proto_level
+                      {Protocol_levels.protocol; activation_block; _}
+                    ->
+                   let activation_level = snd activation_block in
+                   if
+                     Compare.Int32.(
+                       prev < activation_level
+                       && activation_level <= last_finalized_block_level)
+                   then
+                     Option.iter
+                       (fun msg ->
+                         print_endline msg ;
+                         Stdlib.flush Stdlib.stdout)
+                       (activation_finalized_message protocol))
+                 protocol_levels ;
+               return_unit
+           | _ -> return_unit
          in
          Lwt_watcher.notify
            chain_store.global_store.global_block_watcher
