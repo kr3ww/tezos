@@ -477,6 +477,28 @@ module Block = struct
                operations_data_lengths = to_string ops_metadata;
              } ))
 
+  (* ASCII-art banner printed to stdout when a protocol activates. Selected by
+     protocol hash in [set_protocol_level]; see [activation_banner]. *)
+  let ushuaia_ascii_art =
+    {|
+██╗   ██╗███████╗██╗  ██╗██╗   ██╗ █████╗ ██╗ █████╗
+██║   ██║██╔════╝██║  ██║██║   ██║██╔══██╗██║██╔══██╗
+██║   ██║███████╗███████║██║   ██║███████║██║███████║
+██║   ██║╚════██║██╔══██║██║   ██║██╔══██║██║██╔══██║
+╚██████╔╝███████║██║  ██║╚██████╔╝██║  ██║██║██║  ██║
+ ╚═════╝ ╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝╚═╝╚═╝  ╚═╝
+
+    ✨ Protocol Ushuaia Activated!! ✨
+|}
+
+  (* Returns the activation banner for a given protocol, if any. Protocols
+     without a defined banner activate silently. *)
+  let activation_banner protocol_hash =
+    match Protocol_hash.to_b58check protocol_hash with
+    | "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY" ->
+        Some ushuaia_ascii_art
+    | _ -> None
+
   let set_protocol_level chain_store ~protocol_level
       (block, protocol_hash, expect_predecessor_context) =
     let open Lwt_result_syntax in
@@ -504,6 +526,13 @@ module Block = struct
                 Block_repr.hash block,
                 Block_repr.level block ))
         in
+        Option.iter
+          (fun banner ->
+            (* The node's stdout is fully buffered when piped (e.g. under a
+               service manager), so flush to surface the banner promptly. *)
+            print_endline banner ;
+            Stdlib.flush Stdlib.stdout)
+          (activation_banner protocol_hash) ;
         return_unit)
 
   let store_block chain_store ~block_header ~operations validation_result =
