@@ -278,13 +278,9 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
           Regression.capture
             (Tezos_regression.replace_variables (JSON.as_string value))) ;
   let* () = maybe_setup_preimages_dir rollup_node kind preimages_dir in
-  let* () =
-    if Sc_rollup_node.monitors_finalized rollup_node then
-      (* For rollup nodes that only monitor finalized blocks we start by baking
-         two blocks so that they can see the origination block. *)
-      repeat 2 (fun () -> Client.bake_for_and_wait tezos_client)
-    else unit
-  in
+  (* Rollup nodes only monitor finalized blocks, so we start by baking two
+     blocks so that they can see the origination block. *)
+  let* () = repeat 2 (fun () -> Client.bake_for_and_wait tezos_client) in
   scenario protocol rollup_node sc_rollup tezos_node tezos_client
 
 (*
@@ -584,6 +580,68 @@ let test_store_schema_regression =
   Regression.capture ~eol:false schema ;
   unit
 
+(** Asserts that the rollup node follows the finalized head of the L1 node:
+    the rollup-node head lags the L1 head by exactly the Tenderbake finality
+    interval (2 blocks), at start-up and across subsequent baking.
+
+    This is the user-visible signature of the finalized-only follow model.
+    Reorg-immunity is a corollary: since Tenderbake guarantees no L1 reorg
+    of depth >= 2, any block the rollup node has observed is on the
+    canonical chain by construction.
+
+    Pinning this invariant in a test guards against accidental
+    reintroduction of [Layer1.iter_heads] in the daemon loop.
+
+    Architectural note: the rollup node subscribes to L1's standard
+    [GET /monitor/heads] stream and applies the finalization filter
+    client-side in [Layer1.iter_finalized_heads]. A dedicated
+    finalized-heads subscription RPC on octez-node would be a cleaner
+    architecture; out of scope for this branch. *)
+let test_rollup_node_follows_finalized_head =
+  test_full_scenario
+    {
+      variant = None;
+      tags = ["finality"; "head"];
+      description =
+        "Rollup node head lags L1 head by exactly the finality interval";
+    }
+    ~kind:"wasm_2_0_0"
+  @@ fun _protocol sc_rollup_node sc_rollup node client ->
+  let finality_lag = 2 in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let check_lag context =
+    let* () = repeat 4 (fun () -> Client.bake_for_and_wait client) in
+    let* (_ : int) = Sc_rollup_node.wait_sync sc_rollup_node ~timeout:30. in
+    let* l1_level = Node.get_level node in
+    let* rollup_level_json =
+      Sc_rollup_node.RPC.call sc_rollup_node
+      @@ Sc_rollup_rpc.get_global_tezos_level ()
+    in
+    let rollup_level = JSON.as_int rollup_level_json in
+    let actual_lag = l1_level - rollup_level in
+    Check.((actual_lag = finality_lag) int)
+      ~error_msg:
+        ("[" ^ context ^ "] expected lag = %R, actual lag = %L (L1 level was "
+       ^ string_of_int l1_level ^ ", rollup node level was "
+       ^ string_of_int rollup_level ^ ")") ;
+    unit
+  in
+  let* () = check_lag "initial" in
+  let* () = check_lag "after additional baking" in
+  let* head_hash =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_hash ~block:"head" ()
+  in
+  let* finalized_hash =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_hash ~block:"finalized" ()
+  in
+  Check.((JSON.as_string head_hash = JSON.as_string finalized_hash) string)
+    ~error_msg:
+      "/head and /finalized should resolve identically under finalized-only \
+       follow; got %L vs %R" ;
+  unit
+
 (* Synchronizing the inbox in the rollup node
    ------------------------------------------
 
@@ -823,138 +881,6 @@ let test_rollup_node_l1_unavailable_at_startup ~kind =
   let* () = Client.bake_for_and_wait client in
   let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
   Log.info "Rollup node synced after recovery" ;
-  unit
-
-let setup_reorg node client =
-  let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
-  in
-  let* node2, client2 = Client.init_with_node ~nodes_args `Client () in
-  let* () = Client.Admin.trust_address client ~peer:node2
-  and* () = Client.Admin.trust_address client2 ~peer:node in
-  let* () = Client.Admin.connect_address client ~peer:node2 in
-  let divergence ~branch1 ~branch2 =
-    let* identity2 = Node.wait_for_identity node2 in
-    let* () = Client.Admin.kick_peer client ~peer:identity2 in
-    let* () = branch1 client in
-    let* () = branch2 client2 in
-    let* head1 = Client.RPC.call client @@ RPC.get_chain_block_hash ()
-    and* head2 = Client.RPC.call client2 @@ RPC.get_chain_block_hash () in
-    Check.((head1 <> head2) string)
-      ~error_msg:
-        "The two nodes should have diverged but didn't. Check definitions of \
-         ~branch1 and ~branch2 in your call to divergence from setup_reorg." ;
-    (* One extra block in branch2 *)
-    let* () = Client.bake_for_and_wait client2 in
-    unit
-  in
-  let trigger_reorg () =
-    let* level2 = Node.get_level node2 in
-    let* () = Client.Admin.connect_address client ~peer:node2 in
-    let* _ = Node.wait_for_level node level2 in
-    Log.info "Node 1 has switched to second branch." ;
-    let* head1 = Client.RPC.call client @@ RPC.get_chain_block_hash ()
-    and* head2 = Client.RPC.call client2 @@ RPC.get_chain_block_hash () in
-    Check.((head1 = head2) string)
-      ~error_msg:"Node1 should have reorged to %R but is still on %L." ;
-    unit
-  in
-  return (divergence, trigger_reorg)
-
-let setup_double_reorg node client =
-  let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
-  in
-  let* node2, client2 = Client.init_with_node ~nodes_args `Client ()
-  and* node3, client3 = Client.init_with_node ~nodes_args `Client () in
-  let* () = Client.Admin.trust_address client ~peer:node2
-  and* () = Client.Admin.trust_address client2 ~peer:node
-  and* () = Client.Admin.trust_address client ~peer:node3
-  and* () = Client.Admin.trust_address client3 ~peer:node
-  and* () = Client.Admin.trust_address client2 ~peer:node3
-  and* () = Client.Admin.trust_address client3 ~peer:node2 in
-  let* () = Client.Admin.connect_address client ~peer:node2
-  and* () = Client.Admin.connect_address client ~peer:node3
-  and* () = Client.Admin.connect_address client2 ~peer:node3 in
-  let divergence ~branch1 ~branch2 =
-    let* identity2 = Node.wait_for_identity node2
-    and* identity3 = Node.wait_for_identity node3 in
-    let* () = Client.Admin.kick_peer client ~peer:identity2
-    and* () = Client.Admin.kick_peer client2 ~peer:identity3 in
-    let* () = branch1 client in
-    let* level = Node.get_level node in
-    let* _ = Node.wait_for_level node3 level in
-    Log.info "Nodes 1 and 3 have branch1." ;
-    let* () = Client.Admin.kick_peer client ~peer:identity3 in
-    let* () = branch2 client2 in
-    (* One extra block in branch2 *)
-    let* () = Client.bake_for_and_wait client2 in
-    Log.info "Nodes 1 and 2 are following distinct branches." ;
-    (* Two extra blocks in node3 *)
-    let* () = Client.bake_for_and_wait client3 in
-    let* () = Client.bake_for_and_wait client3 in
-    Log.info "Nodes 1 and 2 and 3 are following distinct branches." ;
-    unit
-  in
-  let trigger_reorg () =
-    let* level2 = Node.get_level node2 in
-    let* level3 = Node.get_level node3 in
-    let* () = Client.Admin.connect_address client ~peer:node2 in
-    let* _ = Node.wait_for_level node level2 in
-    Log.info "Node 1 has switched to second branch." ;
-    let* () = Client.Admin.connect_address client ~peer:node3 in
-    let* _ = Node.wait_for_level node level3 in
-    Log.info "Node 1 has switched back to its first branch (with extra blocks)." ;
-    unit
-  in
-  return (divergence, trigger_reorg)
-
-let sc_rollup_node_handles_chain_reorg sc_rollup_node sc_rollup node client =
-  let num_messages = 1 in
-  let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
-  in
-  let* node', client' = Client.init_with_node ~nodes_args `Client () in
-  let* () = Client.Admin.trust_address client ~peer:node'
-  and* () = Client.Admin.trust_address client' ~peer:node in
-  let* () = Client.Admin.connect_address client ~peer:node' in
-
-  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
-  let* () = send_messages num_messages client in
-  (* Since we start at level 2, sending 1 message (which also bakes a block) must cause the nodes to
-     observe level 3. *)
-  let* _ = Node.wait_for_level node 3 in
-  let* _ = Node.wait_for_level node' 3 in
-  let* _ = Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node 3 in
-  Log.info "Nodes are synchronized." ;
-
-  let divergence () =
-    let* identity' = Node.wait_for_identity node' in
-    let* () = Client.Admin.kick_peer client ~peer:identity' in
-    let* () = send_messages num_messages client in
-    (* +1 block for [node] *)
-    let* _ = Node.wait_for_level node 4 in
-
-    let* () = send_messages num_messages client' in
-    let* () = send_messages num_messages client' in
-    (* +2 blocks for [node'] *)
-    let* _ = Node.wait_for_level node' 5 in
-    Log.info "Nodes are following distinct branches." ;
-    unit
-  in
-
-  let trigger_reorg () =
-    let* () = Client.Admin.connect_address client ~peer:node' in
-    let* _ = Node.wait_for_level node 5 in
-    Log.info "Nodes are synchronized again." ;
-    unit
-  in
-
-  let* () = divergence () in
-  let* () = trigger_reorg () in
-  (* After bringing [node'] back, our SCORU node should see that there is a more attractive head at
-     level 5. *)
-  let* _ = Sc_rollup_node.wait_for_level ~timeout:3. sc_rollup_node 5 in
   unit
 
 let bake_levels ?hook n client =
@@ -1784,12 +1710,11 @@ let test_advances_state_with_kernel ~title ~boot_sector ~kind ~inbox_file =
     unit
   in
   let* () = Lwt_list.iter_s test_message (read_riscv_test_inbox inbox_file) in
-  if Sc_rollup_node.monitors_finalized sc_rollup_node then
-    (* Allow RISC-V rollup node to see latest messages for regression *)
-    let* () = bake_levels 2 client in
-    let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-    unit
-  else unit
+  (* Allow rollup node to see latest messages for regression (rollup nodes
+     follow finalized heads only). *)
+  let* () = bake_levels 2 client in
+  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
+  unit
 
 let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
     ?boot_sector ~internal ~kind ?preimages_dir ?(node_args = []) =
@@ -1845,11 +1770,9 @@ let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
           in
           Client.bake_for_and_wait client
     in
-    let* () =
-      if Sc_rollup_node.monitors_finalized sc_rollup_node then
-        bake_levels 2 client
-      else unit
-    in
+    (* Rollup nodes follow finalized heads only, so bake two extra blocks
+       before waiting for sync. *)
+    let* () = bake_levels 2 client in
     let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
 
     (* specific per kind PVM checks *)
@@ -2402,278 +2325,6 @@ let commitment_stored_robust_to_failures _protocol sc_rollup_node sc_rollup node
   check_commitment_eq
     (stored_commitment, "stored in first node")
     (stored_commitment', "stored in second node") ;
-  unit
-
-let commitments_reorgs ~switch_l1_node ~kind _ sc_rollup_node sc_rollup node
-    client =
-  (* No messages are published after origination, for
-     `sc_rollup_commitment_period_in_blocks - 1` levels. Then a divergence
-     occurs:  in the first branch one message is published for
-     `block_finality_time - 1` blocks. In the second branch no messages are
-     published for `block_finality_time` blocks. The second branch is
-     the more attractive one, and will be chosen when a reorganisation occurs.
-     One more level is baked to ensure that the rollup node stores and
-     publishes the commitment. The final commitment should have
-     no messages and no ticks.
-  *)
-  let* genesis_info =
-    Client.RPC.call ~hooks client
-    @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_genesis_info
-         sc_rollup
-  in
-  let init_level = JSON.(genesis_info |-> "level" |> as_int) in
-
-  let* levels_to_commitment =
-    get_sc_rollup_commitment_period_in_blocks client
-  in
-  let num_empty_blocks = block_finality_time in
-  let num_messages = 1 in
-  let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
-  in
-  let* node', client' = Client.init_with_node ~nodes_args `Client () in
-  let* () = Client.Admin.trust_address client ~peer:node'
-  and* () = Client.Admin.trust_address client' ~peer:node in
-  let* () = Client.Admin.connect_address client ~peer:node' in
-
-  let* () =
-    Sc_rollup_node.run sc_rollup_node ~event_level:`Debug sc_rollup []
-  in
-  (* We bake `sc_rollup_commitment_period_in_blocks - 1` levels, which
-     should cause both nodes to observe level
-     `sc_rollup_commitment_period_in_blocks + init_level - 1 . *)
-  let* () = bake_levels (levels_to_commitment - 1) client in
-  let* _ = Node.wait_for_level node (init_level + levels_to_commitment - 1) in
-  let* _ = Node.wait_for_level node' (init_level + levels_to_commitment - 1) in
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (init_level + levels_to_commitment - 1)
-  in
-  Log.info "Nodes are synchronized." ;
-
-  let divergence () =
-    let* identity' = Node.wait_for_identity node' in
-    let* () = Client.Admin.kick_peer client ~peer:identity' in
-    let* () = send_messages num_messages client in
-    (* `block_finality_time - 1` blocks with message for [node] *)
-    let* _ =
-      Node.wait_for_level
-        node
-        (init_level + levels_to_commitment - 1 + num_messages)
-    in
-
-    let* () = bake_levels num_empty_blocks client' in
-    (* `block_finality_time` blocks with no messages for [node'] *)
-    let* _ =
-      Node.wait_for_level
-        node'
-        (init_level + levels_to_commitment - 1 + num_empty_blocks)
-    in
-    Log.info "Nodes are following distinct branches." ;
-    unit
-  in
-
-  let trigger_reorg () =
-    let* () = Client.Admin.connect_address client ~peer:node' in
-    let* _ =
-      Node.wait_for_level
-        node
-        (init_level + levels_to_commitment - 1 + num_empty_blocks)
-    in
-    Log.info "Nodes are synchronized again." ;
-    unit
-  in
-
-  let* () = divergence () in
-  let* client =
-    if switch_l1_node then (
-      (* Switch the L1 node of a rollup node so that reverted blocks are not *)
-      (* available in the new L1 node. *)
-      Log.info "Changing L1 node for rollup node" ;
-      let* () =
-        Sc_rollup_node.change_node_and_restart
-          ~event_level:`Debug
-          sc_rollup_node
-          sc_rollup
-          node'
-      in
-      return client')
-    else
-      let* () = trigger_reorg () in
-      return client
-  in
-  (* After triggering a reorganisation the node should see that there is a more
-     attractive head at level `init_level +
-     sc_rollup_commitment_period_in_blocks + block_finality_time - 1`.
-  *)
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (init_level + levels_to_commitment - 1 + num_empty_blocks)
-  in
-  (* exactly one level left to finalize the commitment in the node. *)
-  let* () = bake_levels (block_finality_time - num_empty_blocks + 1) client in
-  let* _ =
-    Sc_rollup_node.wait_for_level
-      ~timeout:3.
-      sc_rollup_node
-      (init_level + levels_to_commitment + block_finality_time)
-  in
-  let* {
-         commitment =
-           {
-             inbox_level = stored_inbox_level;
-             number_of_ticks = stored_number_of_ticks;
-             _;
-           } as stored_commitment;
-         hash = _;
-       } =
-    Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.get_global_last_stored_commitment ()
-  in
-  Check.(stored_inbox_level = init_level + levels_to_commitment)
-    Check.int
-    ~error_msg:
-      "Commitment has been stored at a level different than expected (%L = %R)" ;
-  let () = Log.info "init_level: %d" init_level in
-  (let expected_number_of_ticks =
-     match kind with
-     | "arith" ->
-         1 (* boot sector *) + 1 (* metadata *) + (3 * levels_to_commitment)
-         (* input ticks *)
-     | "wasm_2_0_0" ->
-         (* Number of ticks per snapshot,
-            see Lib_scoru_wasm.Constants.wasm_max_tick *)
-         let snapshot_ticks = max_nb_ticks in
-         snapshot_ticks * 4
-         (* 1 snapshot for collecting messages, 3 snapshots for SOL,
-            Info_per_level and SOL *)
-         * levels_to_commitment
-         (* Number of inbox that are actually processed process *)
-     | _ -> assert false
-   in
-   Check.(stored_number_of_ticks = expected_number_of_ticks)
-     Check.int
-     ~error_msg:
-       "Number of ticks processed by commitment is different from the number \
-        of ticks expected (%L = %R)") ;
-  let* _ = bake_until_lpc_updated client sc_rollup_node in
-  let* published_commitment =
-    Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.get_local_last_published_commitment ()
-  in
-  check_commitment_eq
-    (stored_commitment, "stored")
-    (published_commitment.commitment_and_hash.commitment, "published") ;
-  check_published_commitment_in_l1 sc_rollup client published_commitment
-
-(* This test simulate a reorganisation where a block is reproposed, and ensures
-   that the correct commitment is published. *)
-let commitments_reproposal _protocol sc_rollup_node sc_rollup node1 client1 =
-  let* genesis_info =
-    Client.RPC.call ~hooks client1
-    @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_genesis_info
-         sc_rollup
-  in
-  let init_level = JSON.(genesis_info |-> "level" |> as_int) in
-  let* levels_to_commitment =
-    get_sc_rollup_commitment_period_in_blocks client1
-  in
-  let nodes_args =
-    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
-  in
-  let* node2, client2 = Client.init_with_node ~nodes_args `Client () in
-  let* () = Client.Admin.trust_address client1 ~peer:node2
-  and* () = Client.Admin.trust_address client2 ~peer:node1 in
-  let* () = Client.Admin.connect_address client1 ~peer:node2 in
-  let* () =
-    Sc_rollup_node.run sc_rollup_node ~event_level:`Debug sc_rollup []
-  in
-  (* We bake `sc_rollup_commitment_period_in_blocks - 1` levels, which
-     should cause both nodes to observe level
-     `sc_rollup_commitment_period_in_blocks + init_level - 1 . *)
-  let* () = bake_levels (levels_to_commitment - 1) client1 in
-  let* _ = Node.wait_for_level node2 (init_level + levels_to_commitment - 1) in
-  let* _ = Sc_rollup_node.wait_sync ~timeout:3. sc_rollup_node in
-  Log.info "Nodes are synchronized." ;
-  Log.info "Forking." ;
-  let* identity2 = Node.wait_for_identity node2 in
-  let* () = Client.Admin.kick_peer client1 ~peer:identity2 in
-  let* () = send_text_messages client1 ["message1"]
-  and* () = send_text_messages client2 ["message2"] in
-  let* header1 = Client.RPC.call client1 @@ RPC.get_chain_block_header ()
-  and* header2 = Client.RPC.call client2 @@ RPC.get_chain_block_header () in
-  let level1 = JSON.(header1 |-> "level" |> as_int) in
-  let level2 = JSON.(header2 |-> "level" |> as_int) in
-  let hash1 = JSON.(header1 |-> "hash" |> as_string) in
-  let hash2 = JSON.(header2 |-> "hash" |> as_string) in
-  Check.((level1 = level2) int)
-    ~error_msg:"Heads levels should be identical but %L <> %R" ;
-  Check.((JSON.encode header1 <> JSON.encode header2) string)
-    ~error_msg:"Heads should be distinct: %L and %R" ;
-  Log.info "Nodes are following distinct branches." ;
-  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-  let check_sc_head hash =
-    let* sc_head =
-      Sc_rollup_node.RPC.call ~rpc_hooks sc_rollup_node
-      @@ Sc_rollup_rpc.get_global_block_hash ()
-    in
-    let sc_head = JSON.as_string sc_head in
-    Check.((sc_head = hash) string)
-      ~error_msg:"Head of rollup node %L should be one of node %R" ;
-    unit
-  in
-  let* () = check_sc_head hash1 in
-  let* state_hash1 =
-    Sc_rollup_node.RPC.call ~rpc_hooks sc_rollup_node
-    @@ Sc_rollup_rpc.get_global_block_state_hash ~block:hash1 ()
-  in
-  Log.info "Changing L1 node for rollup node (1st reorg)" ;
-  let* () =
-    Sc_rollup_node.change_node_and_restart
-      ~event_level:`Debug
-      sc_rollup_node
-      sc_rollup
-      node2
-  in
-  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-  let* () = check_sc_head hash2 in
-  let* state_hash2 =
-    Sc_rollup_node.RPC.call ~rpc_hooks sc_rollup_node
-    @@ Sc_rollup_rpc.get_global_block_state_hash ~block:hash2 ()
-  in
-  Log.info
-    "Changing L1 node for rollup node (2nd reorg), back to first node to \
-     simulate reproposal of round 0" ;
-  let* () =
-    Sc_rollup_node.change_node_and_restart
-      ~event_level:`Debug
-      sc_rollup_node
-      sc_rollup
-      node1
-  in
-  let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-  let* () = check_sc_head hash1 in
-  Check.((state_hash1 <> state_hash2) string)
-    ~error_msg:"States should be distinct" ;
-  let state_hash_to_commit = state_hash1 in
-  (* exactly one level left to finalize the commitment in the node. *)
-  let* () = bake_levels (block_finality_time + 2) client1 in
-  let* commitment =
-    Client.RPC.call client1
-    @@ RPC
-       .get_chain_block_context_smart_rollups_smart_rollup_staker_staked_on_commitment
-         ~sc_rollup
-         Constant.bootstrap1.public_key_hash
-  in
-  let commitment_state_hash =
-    JSON.(commitment |-> "compressed_state" |> as_string)
-  in
-  Check.((commitment_state_hash = state_hash_to_commit) string)
-    ~error_msg:"Safety error: committed state %L instead of state %R" ;
   unit
 
 type balances = {liquid : int; frozen : int}
@@ -5369,8 +5020,8 @@ let originate_outbox_target_contract ~storage_ty ~init_storage ~sc_rollup
 *)
 let test_outbox_message_generic ?supports ?regression ?expected_error
     ?expected_l1_error ~earliness ?entrypoint ~init_storage ~storage_ty
-    ?outbox_parameters_ty ?boot_sector ?(reorg = false) ~input_message
-    ~expected_storage ~kind ~message_kind ~auto_execute_outbox () =
+    ?outbox_parameters_ty ?boot_sector ~input_message ~expected_storage ~kind
+    ~message_kind ~auto_execute_outbox () =
   let commitment_period = 2 and challenge_window = 5 in
   let _outbox_level = 5 in
   let message_index = 0 in
@@ -5382,7 +5033,6 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
     Option.value ~default:"no_parameters_ty" outbox_parameters_ty
   in
   let auto_s = if auto_execute_outbox then ", auto_execute_outbox" else "" in
-  let reorg_s = if reorg then ", reorg" else "" in
   test_full_scenario
     ?supports
     ?regression
@@ -5393,30 +5043,21 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
     ~commitment_period
     ~challenge_window
     {
-      tags =
-        (["outbox"; message_kind_s; entrypoint_s; outbox_parameters_ty_s]
-        @ if reorg then ["reorg"] else []);
+      tags = ["outbox"; message_kind_s; entrypoint_s; outbox_parameters_ty_s];
       variant =
         Some
           (Format.sprintf
-             "%s, entrypoint: %%%s, eager: %d, %s, %s%s%s"
+             "%s, entrypoint: %%%s, eager: %d, %s, %s%s"
              init_storage
              entrypoint_s
              earliness
              message_kind_s
              outbox_parameters_ty_s
-             auto_s
-             reorg_s);
+             auto_s);
       description = "output exec";
     }
     ~uses:(fun _protocol -> [Constant.octez_codec])
   @@ fun protocol rollup_node sc_rollup node client ->
-  let* reorg =
-    if reorg then
-      let* actions = setup_double_reorg node client in
-      return (Some actions)
-    else return None
-  in
   let src = Constant.bootstrap1.public_key_hash in
   let src2 = Constant.bootstrap2.public_key_hash in
   let* () =
@@ -5486,17 +5127,12 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
   in
   let perform_rollup_execution_and_cement source_address target_address =
     Log.info "Perform rollup execution and cement" ;
-    let trigger_output_message ?(extra_empty_messages = 0) client =
+    let trigger_output_message client =
       let* payload = input_message protocol target_address in
       let* () =
         match payload with
         | `External payload ->
-            let extra = List.init extra_empty_messages (fun _ -> "") in
-            send_text_messages
-              ~hooks
-              ~input_format:`Hex
-              client
-              (extra @ [payload])
+            send_text_messages ~hooks ~input_format:`Hex client [payload]
         | `Internal payload ->
             let payload = "0x" ^ payload in
             let* () =
@@ -5522,14 +5158,7 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
         Client.bake_for_and_wait client
       else unit
     in
-    let* () =
-      match reorg with
-      | None -> trigger_output_message client
-      | Some (divergence, _) ->
-          divergence
-            ~branch1:trigger_output_message
-            ~branch2:(trigger_output_message ~extra_empty_messages:2)
-    in
+    let* () = trigger_output_message client in
     let* outbox_level =
       let* () =
         if kind = "riscv" then
@@ -5541,14 +5170,6 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
         else Lwt.return_unit
       in
       Sc_rollup_node.wait_sync rollup_node ~timeout:10.
-    in
-    let* () =
-      match reorg with
-      | None -> unit
-      | Some (_, trigger_reorg) ->
-          let* () = trigger_reorg () in
-          let* _ = Sc_rollup_node.wait_sync rollup_node ~timeout:10. in
-          unit
     in
     let* {outbox; _} =
       Sc_rollup_node.RPC.call rollup_node
@@ -5727,7 +5348,7 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
 
 let test_outbox_message ?supports ?regression ?expected_error ?expected_l1_error
     ~earliness ?entrypoint ?(init_storage = "0") ?(storage_ty = "int")
-    ?(outbox_parameters = "37") ?outbox_parameters_ty ?reorg ~kind ~message_kind
+    ?(outbox_parameters = "37") ?outbox_parameters_ty ~kind ~message_kind
     ~auto_execute_outbox =
   let wrap payload =
     match message_kind with
@@ -5791,7 +5412,6 @@ let test_outbox_message ?supports ?regression ?expected_error ?expected_l1_error
     ?entrypoint
     ?outbox_parameters_ty
     ?boot_sector
-    ?reorg
     ~init_storage
     ~storage_ty
     ~input_message
@@ -5800,96 +5420,6 @@ let test_outbox_message ?supports ?regression ?expected_error ?expected_l1_error
     ~kind
     ~auto_execute_outbox
     ()
-
-let test_outbox_message_reorg protocols ~kind =
-  test_outbox_message
-    ~earliness:0
-    ~message_kind:`External
-    ~kind
-    ~auto_execute_outbox:true
-    ~reorg:true
-    protocols
-
-let test_outbox_message_reorg_disappear ~kind =
-  let commitment_period = 2 and challenge_window = 2 in
-  let boot_sector = make_read_outbox_echo_kernel kind in
-  test_full_scenario
-    ~parameters_ty:"bytes"
-    ~kind
-    ~commitment_period
-    ~challenge_window
-    ~boot_sector
-    {
-      tags = ["outbox"; "reorg"];
-      variant = None;
-      description =
-        "Outbox execution when reorg without message should not crash";
-    }
-    ~uses:(fun _protocol -> [Constant.octez_codec])
-  @@ fun protocol rollup_node sc_rollup node client ->
-  let src = Constant.bootstrap1.public_key_hash in
-  let executor = Constant.bootstrap2.public_key_hash in
-  Sc_rollup_node.change_operators rollup_node [(Executing_outbox, executor)] ;
-  let* () =
-    Process.check @@ Sc_rollup_node.spawn_config_init rollup_node sc_rollup
-  in
-  Sc_rollup_node.Config_file.update
-    rollup_node
-    Sc_rollup_node.patch_config_execute_outbox ;
-  Log.info "config updated" ;
-  let* () =
-    Sc_rollup_node.run ~event_level:`Debug rollup_node sc_rollup [No_degraded]
-  in
-  let* _level = Sc_rollup_node.wait_sync ~timeout:30. rollup_node in
-  let* target_contract_address =
-    originate_outbox_target_contract
-      ~storage_ty:"int"
-      ~init_storage:"0"
-      ~sc_rollup
-      ~executor
-      ~originator:src
-      client
-  in
-  Log.info "Perform rollup execution and cement" ;
-  let trigger_output_message client =
-    let parameters_json = `O [("int", `String "37")] in
-    let transaction =
-      Sc_rollup_helpers.
-        {
-          destination = target_contract_address;
-          entrypoint = None;
-          parameters = parameters_json;
-          parameters_ty = None;
-        }
-    in
-    let* answer =
-      Codec.encode
-        ~name:
-          (Protocol.encoding_prefix protocol ^ ".smart_rollup.outbox.message")
-        (Sc_rollup_helpers.json_of_output_tx_batch [transaction])
-    in
-    let payload = String.trim answer in
-    send_text_messages ~input_format:`Hex client [payload]
-  in
-  let* divergence, trigger_reorg = setup_reorg node client in
-  let* () =
-    (* First branch triggers an output message, while second branch has no
-       message on the rollup. *)
-    divergence ~branch1:trigger_output_message ~branch2:Client.bake_for_and_wait
-  in
-  let* outbox_level =
-    let* () =
-      if kind = "riscv" then bake_levels 2 client else Lwt.return_unit
-    in
-    Sc_rollup_node.wait_sync rollup_node ~timeout:10.
-  in
-  let* () = trigger_reorg () in
-  let* _ =
-    bake_until_lcc_updated ~timeout:100. client rollup_node ~level:outbox_level
-  in
-  let* () = Client.bake_for_and_wait client in
-  let* _level = Sc_rollup_node.wait_sync ~timeout:10. rollup_node in
-  unit
 
 let test_outbox_message protocols ~kind =
   let test
@@ -6010,7 +5540,6 @@ let test_rpcs ~kind
   (* Head block hash endpoint test *)
   let* level = Node.get_level node in
   let* _ = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
-  let* l1_block_hash = Client.RPC.call client @@ RPC.get_chain_block_hash () in
   let* l1_finalized_block_hash =
     Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"head~2" ()
   in
@@ -6019,12 +5548,9 @@ let test_rpcs ~kind
     @@ Sc_rollup_rpc.get_global_block_hash ()
   in
   let l2_block_hash = JSON.as_string l2_block_hash in
-  if Sc_rollup_node.monitors_finalized sc_rollup_node then
-    Check.((l1_finalized_block_hash = l2_block_hash) string)
-      ~error_msg:"Finalized head on L1 is %L where as head on L2 is %R"
-  else
-    Check.((l1_block_hash = l2_block_hash) string)
-      ~error_msg:"Head on L1 is %L where as on L2 it is %R" ;
+  (* Rollup nodes follow finalized heads only. *)
+  Check.((l1_finalized_block_hash = l2_block_hash) string)
+    ~error_msg:"Finalized head on L1 is %L where as head on L2 is %R" ;
   let* l1_block_hash_5 =
     Client.RPC.call client @@ RPC.get_chain_block_hash ~block:"5" ()
   in
@@ -8568,23 +8094,6 @@ let register ~kind ~protocols =
     protocols
     ~kind ;
   test_commitment_scenario
-    ~variant:"handles_chain_reorgs"
-    (commitments_reorgs ~kind ~switch_l1_node:false)
-    protocols
-    ~kind ;
-  test_commitment_scenario
-    ~variant:"handles_chain_reorgs_missing_blocks"
-    (commitments_reorgs ~kind ~switch_l1_node:true)
-    protocols
-    ~kind ;
-  test_commitment_scenario
-    ~commitment_period:3
-    ~variant:"correct_commitment_in_reproposal_reorg"
-    ~extra_tags:["reproposal"]
-    commitments_reproposal
-    protocols
-    ~kind ;
-  test_commitment_scenario
     ~challenge_window:1
     ~variant:"no_commitment_publish_before_lcc"
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/2976
@@ -8673,6 +8182,7 @@ let register_protocol_independent () =
   test_list_metrics_command_regression ~disable_performance_metrics:true () ;
   test_list_metrics_command_regression ~disable_performance_metrics:false () ;
   test_store_schema_regression protocols ;
+  test_rollup_node_follows_finalized_head protocols ;
   let with_kind kind =
     test_rollup_node_running ~kind protocols ;
     test_rollup_node_boots_into_initial_state protocols ~kind ;
@@ -8718,18 +8228,11 @@ let register_protocol_independent () =
   test_rollup_node_l1_unavailable_at_startup ~kind protocols ;
   test_rollup_node_inbox
     ~kind
-    ~variant:"handles_chain_reorg"
-    sc_rollup_node_handles_chain_reorg
-    protocols ;
-  test_rollup_node_inbox
-    ~kind
     ~variant:"batcher"
     ~extra_tags:["batcher"; Tag.flaky]
     sc_rollup_node_batcher
     protocols ;
   test_rollup_node_inbox ~kind ~variant:"basic" basic_scenario protocols ;
-  test_outbox_message_reorg ~kind protocols ;
-  test_outbox_message_reorg_disappear ~kind protocols ;
   test_gc
     "many_gc"
     ~kind

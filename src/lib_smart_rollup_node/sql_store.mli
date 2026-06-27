@@ -448,6 +448,4 @@ module State : sig
   module Last_context_split : S with type value = int32
 
   module History_mode : S with type value = history_mode
-
-  module L2_head : S with type value = Block_hash.t * int32
 end

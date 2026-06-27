@@ -98,7 +98,7 @@ let dump_durable_storage ~block ~data_dir ~file =
         Store.L2_blocks.find store h)
   in
   let get_l2_head () =
-    get "Processed L2 head" (fun () -> Store.State.L2_head.get store)
+    get "Processed L2 head" (fun () -> Store.State.Finalized_level.get store)
   in
   let* block_hash, block_level =
     match block with

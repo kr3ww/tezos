@@ -702,17 +702,14 @@ let etherlink_switch : (bool, Client_context.full) Tezos_clic.arg =
     ~doc:"Force this rollup to be detected as an Etherlink rollup"
     ()
 
-let l1_monitor_finalized_switch :
-    (bool option, Client_context.full) Tezos_clic.arg =
+let l1_monitor_finalized_switch : (bool, Client_context.full) Tezos_clic.arg =
   Tezos_clic.switch
     ~long:"l1-monitor-finalized"
     ~doc:
-      "The rollup node will only monitor finalized blocks of the L1 node. This \
-       option has no effect for RISC-V rollups."
+      "Deprecated, no-op: the rollup node now always follows finalized L1 \
+       heads. The flag is accepted for backward compatibility but has no \
+       effect."
     ()
-  |> Tezos_clic.map_arg ~f:(fun _ -> function
-       | true -> Lwt_result_syntax.return_some true
-       | false -> Lwt_result_syntax.return_none)
 
 let commit_on_arg :
     ( Configuration.commit_on_strategy option,

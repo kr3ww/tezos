@@ -291,6 +291,11 @@ let missing_commitments (node_ctxt : _ Node_context.t) =
               Int32.sub next_head_level first_published_at_level
               > sc_rollup_challenge_window_int32
         in
+        (* TODO: this finality check is now redundant — the rollup node only
+           observes finalized L1 heads, so every commitment computed from a
+           processed head is finalized by construction. The check is left in
+           place to keep this phase's diff minimal; simplification of the
+           publisher's gathering logic is tracked as a follow-up. *)
         let is_finalized = commitment.inbox_level <= finalized_level in
         (* Only publish commitments whose inbox level is finalized on L1 and
            that are not past the curfew.

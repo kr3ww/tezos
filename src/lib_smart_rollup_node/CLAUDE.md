@@ -159,7 +159,7 @@ fail [error]    (* Error [error] |> Lwt.return *)
 **File: `rollup_node_daemon.ml`**
 
 ```
-Layer1.iter_heads  ->  on_layer_1_head  ->  process_l1_block  ->  process_unseen_head
+Layer1.iter_finalized_heads  ->  on_layer_1_head  ->  process_l1_block  ->  process_unseen_head
 ```
 
 `process_unseen_head` for each L1 block:

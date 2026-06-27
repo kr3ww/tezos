@@ -143,11 +143,10 @@ type 'a t = {
   current_protocol : current_protocol Reference.rw;
       (** Information about the current protocol. This value is changed in place
           on protocol upgrades. *)
-  global_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
+  block_watcher : Sc_rollup_block.t Lwt_watcher.input;
       (** Watcher for the L2 chain, which enables RPC services to access
-          a stream of L2 blocks. *)
-  finalized_block_watcher : Sc_rollup_block.t Lwt_watcher.input;
-      (** Watcher for the finalized L2 blocks. *)
+          a stream of L2 blocks. With finalized-only follow, every L2 block
+          observed by this watcher is also finalized by construction. *)
   sync : sync_info;  (** Synchronization status with respect to the L1 node.  *)
 }
   constraint 'a = < store : 'store ; context : 'context >
@@ -336,15 +335,14 @@ val get_l2_blocks_by_level_range :
   to_level:int32 ->
   Sc_rollup_block.t list tzresult Lwt.t
 
-(** [mark_finalized_head store hash level] remembers that the block with [hash]
-    at [level] is finalized. By construction, every block whose level is smaller
-    than [level] is also finalized. *)
-val set_finalized : _ rw_store -> Block_hash.t -> int32 -> unit tzresult Lwt.t
-
-(** [get_finalized_level t] returns the last finalized level. *)
+(** [get_finalized_level t] returns the last finalized level. With
+    finalized-only follow this equals the last processed level. *)
 val get_finalized_level : _ t -> int32 tzresult Lwt.t
 
-(** [get_finalized_head_opt store] returns the last finalized head if it exists. *)
+(** [get_finalized_head_opt store] returns the last finalized head if it
+    exists. With finalized-only follow this is the same cursor as
+    {!last_processed_head_opt}; the function is preserved for backward
+    compatibility of RPC consumers. *)
 val get_finalized_head_opt : _ t -> Sc_rollup_block.t option tzresult Lwt.t
 
 (** [hash_of_level node_ctxt level] returns the current block hash for a given
@@ -373,14 +371,6 @@ val get_predecessor : _ t -> Layer1.head -> Layer1.head tzresult Lwt.t
 (** Same as {!get_predecessor} with headers. *)
 val get_predecessor_header :
   _ t -> Layer1.header -> Layer1.header tzresult Lwt.t
-
-(** [get_tezos_reorg_for_new_head node_ctxt old_head new_head] returns the L1
-    reorganization between [old_head] and [new_head]. *)
-val get_tezos_reorg_for_new_head :
-  _ t ->
-  [`Head of Layer1.head | `Level of int32] ->
-  Layer1.head ->
-  Layer1.head Reorg.t tzresult Lwt.t
 
 (** [block_with_tick store ?min_level ~max_level tick] returns [Some b] where
     [b] is the last layer 2 block which contains the [tick] before

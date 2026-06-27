@@ -1121,6 +1121,9 @@ module L2_blocks = struct
       WHERE block_hash = ?
       |sql}
 
+    (* The rollup node follows only finalized L1 heads, so the L2 head and
+       the finalized L2 head are always the same. Both are persisted as the
+       [finalized_level] row in [rollup_node_state]. *)
     let select_head =
       (unit ->? l2_block) ~name:__FUNCTION__ ~table
       @@ {sql|
@@ -1130,7 +1133,7 @@ module L2_blocks = struct
        b.inbox_hash, b.initial_tick, b.num_ticks, b.state_hash, b.pvm_status
       FROM l2_blocks as b
       INNER JOIN rollup_node_state as s
-      ON s.name = "l2_head" AND s.value = b.block_hash
+      ON s.name = "finalized_level" AND s.value = b.block_hash
       |sql}
 
     let select_last_committed =
@@ -1186,18 +1189,6 @@ module L2_blocks = struct
       ON l.block_hash = b.block_hash
       AND b.context IS NOT NULL
       ORDER BY l.level DESC LIMIT 1
-      |sql}
-
-    let select_finalized =
-      (unit ->? l2_block) ~name:__FUNCTION__ ~table
-      @@ {sql|
-      SELECT
-       b.block_hash, b.level, b.predecessor, b.commitment_hash,
-       b.previous_commitment_hash, b.context, b.inbox_witness,
-       b.inbox_hash, b.initial_tick, b.num_ticks, b.state_hash, b.pvm_status
-      FROM l2_blocks AS b
-      INNER JOIN rollup_node_state as s
-      ON s.name = "finalized_level" AND s.value = b.block_hash
       |sql}
 
     let select_last_committed_finalized =
@@ -1313,9 +1304,9 @@ module L2_blocks = struct
     with_connection store conn @@ fun conn ->
     Sqlite.Db.find_opt conn Q.select_last_committed_hash_level ()
 
-  let find_finalized ?conn store =
-    with_connection store conn @@ fun conn ->
-    Sqlite.Db.find_opt conn Q.select_finalized ()
+  (* With finalized-only follow, the L2 head and finalized head coincide; this
+     function is a backward-compatible alias for {!find_head}. *)
+  let find_finalized = find_head
 
   let find_last_committed_finalized ?conn store =
     with_connection store conn @@ fun conn ->
@@ -1554,14 +1545,6 @@ module State = struct
 
     let type_ = history_mode_type
   end)
-
-  module L2_head = Make_both (struct
-    let name = "l2_head"
-
-    type value = Block_hash.t
-
-    let type_ = Types.block_hash
-  end)
 end
 
 let gc store ~level =
@@ -1587,7 +1570,9 @@ let reset_to_level store ~level =
   let open Lwt_result_syntax in
   Sqlite.use store @@ fun conn ->
   Sqlite.with_transaction conn @@ fun conn ->
-  (* Update head to point to the block at the target level *)
+  (* Update head to point to the block at the target level. With
+     finalized-only follow, the L2 head and finalized head are the same
+     cursor. *)
   let* block = L2_blocks.find_by_level ~conn store level in
   let* block =
     match block with
@@ -1595,15 +1580,10 @@ let reset_to_level store ~level =
     | None -> failwith "No block found at level %ld." level
   in
   let* () =
-    State.L2_head.set ~conn store (block.header.block_hash, block.header.level)
-  in
-  let* () =
-    (* Set finalized level to target if it's after it *)
-    let* finalized = State.Finalized_level.get ~conn store in
-    match finalized with
-    | Some (_, finalized_level) when finalized_level > level ->
-        State.Finalized_level.set ~conn store (block.header.block_hash, level)
-    | _ -> return_unit
+    State.Finalized_level.set
+      ~conn
+      store
+      (block.header.block_hash, block.header.level)
   in
   let most_recent_commitment_hash =
     Sc_rollup_block.most_recent_commitment block.header
@@ -1673,7 +1653,7 @@ let export_store ~data_dir ~output_db_file ?at_level () =
   let* () =
     match at_level with
     | Some level ->
-        let* head = State.L2_head.get store in
+        let* head = State.Finalized_level.get store in
         let is_head =
           match head with
           | Some (_, head_level) -> head_level = level

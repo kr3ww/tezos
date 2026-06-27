@@ -418,7 +418,21 @@ Upcoming Octez Release
      "N/A" (unless there are already changes planned for the version
      after the newly released one, of course)
 
-N/A
+Smart rollup node follows finalized heads only
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The rollup node now follows the finalized head of the attached
+octez-node exclusively. The ``--l1-monitor-finalized`` CLI flag and
+the matching ``l1_monitor_finalized`` configuration field are kept
+as deprecated no-ops for backward compatibility; both are accepted
+and ignored. The ``/global/monitor_finalized_blocks`` RPC route and
+the ``finalized`` block identifier (``/global/block/finalized``) are
+likewise deprecated aliases for ``/global/monitor_blocks`` and
+``/global/block/head`` respectively; the ``finalized`` boolean field
+on message-status payloads is preserved on the wire but is always
+``true``. Observers will see a ~20s lag (one Tenderbake finality
+interval) versus the previous best-effort head-following; this
+removes the need for any state rollback on L1 reorganisations.
 
 
 .. _alpha_breaking_changes:

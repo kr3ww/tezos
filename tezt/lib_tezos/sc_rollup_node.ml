@@ -316,14 +316,6 @@ let base_dir sc_node = sc_node.persistent_state.base_dir
 
 let kind sc_node = sc_node.persistent_state.kind
 
-let monitors_finalized sc_node =
-  (* Rollup nodes that monitors finalized L1 heads are the ones for RISC-V
-     rollups. *)
-  (* TODO: TZX-59
-     Add an argument to pass `--l1-monitor-finalized` and also use this as
-     a condition here. *)
-  kind sc_node = "riscv"
-
 let string_of_purpose = function
   | Operating -> "operating"
   | Batching -> "batching"
@@ -575,13 +567,9 @@ let unsafe_wait_sync ?timeout sc_node =
         in
         return level.level
   in
-  let level =
-    if monitors_finalized sc_node then
-      (* Rollup nodes that only monitors finalized blocks are synchronized when
-         they're at head - 2. *)
-      node_level - 2
-    else node_level
-  in
+  (* Rollup nodes only monitor finalized blocks, so they are synchronized
+     when they're at head - 2. *)
+  let level = node_level - 2 in
   wait_for_level ?timeout sc_node level
 
 let wait_sync sc_node ~timeout = unsafe_wait_sync sc_node ~timeout
