@@ -686,6 +686,9 @@ type event = {name : string; value : JSON.t; timestamp : float}
 (** See [Daemon.Make.on_event]. *)
 val on_event : t -> (event -> unit) -> unit
 
+(** See [Daemon.Make.on_stdout]. *)
+val on_stdout : t -> (string -> unit) -> unit
+
 (** See [Daemon.Make.log_events]. *)
 val log_events : ?max_length:int -> t -> unit
 

@@ -2004,7 +2004,66 @@ let test_tz4_manager_operation ~with_empty_mempool =
           "Reveal of tz4 account is not included in the block: %s"
           receipt
 
+(* Checks the two stdout messages emitted around a protocol activation, both
+   defined in src/lib_store/unix/store.ml:
+   - the activation banner ([activation_banner]), printed when the protocol
+     activates;
+   - the finalization message ([activation_finalized_message]), printed once the
+     activation block is finalized, which must come after the banner. *)
+let test_activation_banner () =
+  let migrate_to = Protocol.U025 in
+  let migrate_from = Option.get (Protocol.previous_protocol migrate_to) in
+  Test.register
+    ~__FILE__
+    ~title:"protocol activation banner is printed to stdout"
+    ~tags:[team; "protocol"; "migration"; "sandbox"; "banner"]
+  @@ fun () ->
+  let parameters = JSON.parse_file (Protocol.parameter_file migrate_to) in
+  let blocks_per_cycle = JSON.(get "blocks_per_cycle" parameters |> as_int) in
+  let migration_level = blocks_per_cycle in
+  (* Record banner/finalization sightings on the node's raw stdout, in order. *)
+  let events = ref [] in
+  let banners = ref 0 and finals = ref 0 in
+  let* client, node =
+    user_migratable_node_init ~migration_level ~migrate_to ()
+  in
+  Node.on_stdout node (fun line ->
+      if line =~ rex "Ushuaia Activated" then (
+        incr banners ;
+        events := `Banner :: !events)
+      else if line =~ rex "activation is now FINAL" then (
+        incr finals ;
+        events := `Finalized :: !events)) ;
+  let* () = Client.activate_protocol ~protocol:migrate_from client in
+  (* Bake past the migration so the activation block is first recorded (banner)
+     and then finalized (finalization message); give the node time to flush. *)
+  let* () =
+    repeat (migration_level + 6) (fun () -> Client.bake_for_and_wait client)
+  in
+  let* () = Lwt_unix.sleep 1. in
+  (* Activation banner (feature 8334) was printed. *)
+  if !banners < 1 then
+    Test.fail "Expected the Ushuaia activation banner on the node's stdout." ;
+  (* Finalization message (feature 8335) was printed exactly once. *)
+  if !finals <> 1 then
+    Test.fail
+      "Expected the Ushuaia finalization message exactly once on stdout, got \
+       %d."
+      !finals ;
+  (* The banner is printed before the finalization message. *)
+  (match List.rev !events with
+  | `Banner :: rest when List.mem `Finalized rest -> ()
+  | _ ->
+      Test.fail
+        "Expected the activation banner to be printed before the finalization \
+         message.") ;
+  Log.info
+    "Found the activation banner then the finalization message on the node's \
+     stdout." ;
+  unit
+
 let register ~migrate_from ~migrate_to =
+  test_activation_banner () ;
   test_migration_for_whole_cycle ~migrate_from ~migrate_to ;
   test_migration_with_bakers ~migrate_from ~migrate_to () ;
   test_forked_migration_bakers ~migrate_from ~migrate_to ;
