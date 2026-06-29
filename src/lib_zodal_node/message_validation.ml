@@ -15,10 +15,11 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    than dropping an honest-but-early message.
 
    [gc_floor] holds the level below which publication bundles have been
-   garbage-collected (see {!Daemon.bundle_retention_levels}). A message for a
-   publication below it can never be verified again, so it is [`Outdated]
-   (dropped) rather than [`Unknown] (kept for retry) — the gossipsub automaton
-   keeps [`Unknown] messages around expecting them to be from a future level. *)
+   garbage-collected (see {!Daemon.Internal_for_tests.bundle_retention}). A
+   message for a publication below it can never be verified again, so it is
+   [`Outdated] (dropped) rather than [`Unknown] (kept for retry) — the gossipsub
+   automaton keeps [`Unknown] messages around expecting them to be from a future
+   level. *)
 let validate cryptobox published gc_floor ?message ~message_id () =
   let Types.Message_id.{commitment; level; slot_index; content} = message_id in
   match Published_commitments.find published ~level ~slot_index with

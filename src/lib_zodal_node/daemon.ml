@@ -16,32 +16,38 @@ module Topic_set = Set.Make (Compare.Int)
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
 
-(* How many finalized levels back the node keeps re-evaluating a published
-   slot's attestability (Seam 1, see {!track_layer1}). A subscriber receives a
-   slot's lines over gossip a few levels {e after} the publication finalizes, so
-   attestability is re-checked over this window until the lines are in the store
-   (or the slot ages out). Seam-1 simplification: a real node would re-evaluate
-   on data arrival rather than poll a bounded window each head. *)
-let attestable_window = 8
+(* Dissemination/safety slack added to [attestation_lag] when sizing every
+   retention window below. A slot's lines arrive a few levels {e after} its
+   publication finalizes, and its verdict must stay available across the whole
+   [1..attestation_lag] dynamic-lag attestation range, so each window is
+   [attestation_lag + attestation_slack] — never a hardcoded level count. The KZG
+   node sizes its equivalent windows the same way ([attestation_lag + 2], see
+   [src/lib_dal_node/attestable_slots_watcher_table.ml] and
+   [Attestable_slots.get_backfill_payload]). *)
+let attestation_slack = 2
 
-(* Extra levels, beyond [attestation_lag], by which an attester pre-joins the
-   next cycle's line topics before a cycle boundary (and keeps the previous
-   cycle's after it). A slot published in the last [attestation_lag] levels of a
-   cycle is attested under the {e next} cycle's committee, so its lines —
-   disseminated around publication — must be received while the node is still in
-   the current cycle; subscribing over a [±(attestation_lag + slack)] level band
-   covers that, plus a little slack for dissemination/processing delay (HLP step
-   9-c, cross-cycle subscription). *)
-let subscription_slack = 2
+(* How many finalized levels back the node keeps a published slot's attestability
+   verdict (and its committee assignment) cached, for the backfill served to a
+   freshly-subscribing [monitor/attestable_slots] client. The verdict itself is
+   now computed event-driven, on each data arrival (see {!store_received_message}
+   wired into the gossip hook, and the per-header bundle-arrival pass in
+   {!track_layer1}); this only bounds the backfill/cache retention. Also used as
+   the cross-cycle subscription band [±(attestation_lag + attestation_slack)]
+   (see {!track_layer1}'s [reconcile_subscription]). *)
+let attestable_window ~attestation_lag = attestation_lag + attestation_slack
 
 (* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
 
 (* How many levels of publication bundles to retain for line verification. A
-   bundle is only useful during its slot's attestation window; this is a
-   generous shownet placeholder, comfortably larger than the lag. *)
-let bundle_retention_levels = 256l
+   bundle is only useful during its slot's attestation window, so retention is
+   sized to it ([attestation_lag + attestation_slack]). A line or proof-vec for a
+   slot older than this can no longer be attested, so
+   {!Message_validation.validate} drops it ([`Outdated]) rather than keeping it
+   for retry. *)
+let bundle_retention ~attestation_lag =
+  Int32.of_int (attestation_lag + attestation_slack)
 
 (* Broadcast a cached slot's proof vectors on its [Proof_vecs] topic, keyed to
    the on-chain publication (level + slot index + commitment). *)
@@ -179,17 +185,23 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
       Types.Attestable_event.Attestable_slot
         {slot_id = services_slot_id; dimensions}
     in
-    (* Remember the latest verdict per (tag, slot) so a freshly-subscribing
-       client (e.g. a one-shot baker bake) is backfilled with it on connect, not
-       just on the next head's re-broadcast. *)
-    Stdlib.Hashtbl.replace
-      attestable_state
-      (tag, slot_id.published_level, slot_id.slot_index)
-      event ;
-    Lwt_watcher.notify attestable_input (tag, event) ;
-    Event.emit
-      Event.attestable_slot
-      (slot_id.slot_index, slot_id.published_level, row, col)
+    let key = (tag, slot_id.published_level, slot_id.slot_index) in
+    match Stdlib.Hashtbl.find_opt attestable_state key with
+    | Some previous when previous = event ->
+        (* Verdict unchanged since the last evaluation: do not re-notify. The
+           node now evaluates on every data arrival (not once per head), so
+           without this guard a slot would be re-streamed on each of its line
+           arrivals. Mirrors the KZG node's notify-once ([notified_slots] LRU,
+           [src/lib_dal_node/attestable_slots_watcher_table.ml]). *)
+        Lwt.return_unit
+    | _ ->
+        (* Remember the latest verdict per (tag, slot) so a freshly-subscribing
+           client (e.g. a one-shot baker bake) is backfilled with it on connect. *)
+        Stdlib.Hashtbl.replace attestable_state key event ;
+        Lwt_watcher.notify attestable_input (tag, event) ;
+        Event.emit
+          Event.attestable_slot
+          (slot_id.slot_index, slot_id.published_level, row, col)
   in
   let pc =
     Published_commitments.find
@@ -238,25 +250,37 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
                  is its first real consumer: it must tell "not in committee"
                  apart from "in committee, lines pending". *)
               return_unit
-          | Some {topics; _} ->
-              (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot; the
-                 proximity test counts those physical lines (the same set on both
-                 dimensions for square data). *)
-              let line_indices = List.map pi topics in
-              let* dimensions =
-                Attestable.attestable_dimensions
-                  store
-                  cryptobox
-                  pc
-                  pv
-                  slot_id
-                  ~row_indices:line_indices
-                  ~col_indices:line_indices
-                  ~pkh
-                  ~traps_fraction
-              in
-              let*! () = emit ~tag:(Some pkh) dimensions in
-              return_unit)
+          | Some {topics; _} -> (
+              match
+                Stdlib.Hashtbl.find_opt
+                  attestable_state
+                  (Some pkh, slot_id.published_level, slot_id.slot_index)
+              with
+              | Some
+                  (Types.Attestable_event.Attestable_slot
+                     {dimensions = {row = true; col = true}; _}) ->
+                  (* Already fully vouched for this delegate: a later line cannot
+                     retract a [true], so skip the (heavy) proximity test. *)
+                  return_unit
+              | _ ->
+                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
+                     the proximity test counts those physical lines (the same set
+                     on both dimensions for square data). *)
+                  let line_indices = List.map pi topics in
+                  let* dimensions =
+                    Attestable.attestable_dimensions
+                      store
+                      cryptobox
+                      pc
+                      pv
+                      slot_id
+                      ~row_indices:line_indices
+                      ~col_indices:line_indices
+                      ~pkh
+                      ~traps_fraction
+                  in
+                  let*! () = emit ~tag:(Some pkh) dimensions in
+                  return_unit))
         attesters
 
 (* Join the proof-vectors topic of [slot_index]. In step-9-c mode this is the
@@ -312,15 +336,17 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [publish_slots_regularly] is configured, also publish a fresh dummy slot once
    every [frequency] finalized levels.
 
-   Seam 1: on each head it also (re-)evaluates the attestability of the slots
-   published in the last [attestable_window] finalized levels and broadcasts an
-   [Attestable_slot] for each (see {!emit_attestable_event}). *)
-let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
-    proof_vecs l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag
-    ~traps_fraction ~peer_id ~attestable_input ~attestable_state ~gc_floor =
+   Seam 1: attestability is evaluated event-driven, not polled over a window. On
+   each head this only re-checks the slots whose publication bundle just became
+   available here — the one verdict input that arrives via L1 rather than gossip
+   — by calling [notify_attestable]; a slot's lines and proof vectors re-trigger
+   [notify_attestable] from the gossip hook as they arrive (see {!run}'s
+   [app_out_callback]). It also GCs the verdict/assignment caches past the
+   retention window ([gc_attestability]). *)
+let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
+    l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag ~peer_id
+    ~notify_attestable ~gc_attestability ~gc_floor =
   let open Lwt_result_syntax in
-  (* Slots published in the recent window, re-evaluated each head. *)
-  let recent = ref [] in
   (* Step-9-c subscription state (only used when the profile has attesters): the
      set of line-topic indices currently joined for the attesters. It tracks the
      current cycle's assignment [T_A] (per cycle and stable), refreshed each head
@@ -333,38 +359,9 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
       (Controller_profiles.get_all_slot_indexes
          (Configuration.controller_profile config))
   in
-  (* Per-committee-level assignment cache for the {e verdict}: a slot published
-     at [L] is attested under the committee at [L + attestation_lag - 1], so its
-     verdict counts that level's assignment — not the latest [assignment] above
-     (they differ only across a cycle boundary). Cached per committee level (the
-     assignment is cycle-stable) and fetched lazily once that level is on-chain. *)
-  let committee_assignments :
-      (int32, L1_tracker.topic_assignment list) Stdlib.Hashtbl.t =
-    Stdlib.Hashtbl.create 16
-  in
-  let committee_assignment_for ~delegates committee_level =
-    match Stdlib.Hashtbl.find_opt committee_assignments committee_level with
-    | Some assignment -> Lwt.return_some assignment
-    | None ->
-        let open Lwt_syntax in
-        let* result =
-          L1_tracker.get_topic_assignment
-            cctxt
-            ~level:committee_level
-            ~delegates
-        in
-        (match result with
-        | Ok assignment ->
-            Stdlib.Hashtbl.replace
-              committee_assignments
-              committee_level
-              assignment
-        | Error _ -> ()) ;
-        Lwt.return (Result.to_option result)
-  in
   (* Reconcile the line-topic subscription to the served delegates' assignment,
      unioned over a band of levels [finalized_level ± (attestation_lag +
-     subscription_slack)]. Since [topic_assignment ~level] resolves to that
+     attestation_slack)]. Since [topic_assignment ~level] resolves to that
      level's *cycle*, the band pre-joins the next cycle's topics before a
      boundary (the lookahead probe) and keeps the previous cycle's after it (the
      lookback probe), so a slot published in the last [attestation_lag] levels of
@@ -373,7 +370,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
      next head. *)
   let reconcile_subscription ~finalized_level ~delegates =
     let open Lwt_syntax in
-    let band = Int32.of_int (attestation_lag + subscription_slack) in
+    let band = Int32.of_int (attestation_lag + attestation_slack) in
     let probe_levels =
       List.sort_uniq
         Int32.compare
@@ -463,7 +460,9 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
             ~slot_index
             pc)
       bundles ;
-    let retention_floor = Int32.sub finalized_level bundle_retention_levels in
+    let retention_floor =
+      Int32.sub finalized_level (bundle_retention ~attestation_lag)
+    in
     Published_commitments.gc published ~below_level:retention_floor ;
     Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
     gc_floor := retention_floor ;
@@ -494,98 +493,6 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
             in
             return_unit)
       headers
-  in
-  (* Seam 1: fold this level's published slots into the re-evaluation window
-     (pruning those that aged out), GC the per-window caches, then broadcast an
-     [Attestable_slot] for every slot still in the window — so a subscriber that
-     received its lines after the publication level finalized still gets a
-     positive vouch on a later head. *)
-  let reevaluate_attestability ~head_level ~finalized_level ~headers =
-    let window_start =
-      Int32.sub finalized_level (Int32.of_int (attestable_window - 1))
-    in
-    let newly_published =
-      List.map
-        (fun (h : L1_tracker.published_header) ->
-          Store.{published_level = h.published_level; slot_index = h.slot_index})
-        headers
-    in
-    recent :=
-      List.filter
-        (fun (s : Store.slot_id) -> s.published_level >= window_start)
-        (newly_published @ !recent) ;
-    (* Forget committee assignments for levels aged out of the window so the
-       cache does not grow without bound. *)
-    Stdlib.Hashtbl.filter_map_inplace
-      (fun committee_level assignment ->
-        if Compare.Int32.(committee_level < window_start) then None
-        else Some assignment)
-      committee_assignments ;
-    (* Likewise forget the cached attestability verdicts of slots aged out of the
-       window: [attestable_state] is replayed in full to every new
-       [monitor/attestable_slots] subscriber (the backfill), so an unbounded
-       table would grow both memory and per-connect cost without bound. *)
-    Stdlib.Hashtbl.filter_map_inplace
-      (fun (_tag, published_level, _slot_index) event ->
-        if Compare.Int32.(published_level < window_start) then None
-        else Some event)
-      attestable_state ;
-    match
-      Controller_profiles.Pkh_set.elements
-        (Controller_profiles.attesters
-           (Configuration.controller_profile config))
-    with
-    | [] ->
-        (* No served attesters (operator/observer/bootstrap node): no verdict. *)
-        return_unit
-    | delegates ->
-        List.iter_es
-          (fun (slot_id : Store.slot_id) ->
-            (* The verdict is anchored to the slot's committee level
-               [published_level + attestation_lag - 1] — a function of
-               [published_level] alone (cf. the protocol's [committee_level_of],
-               [raw_context.ml]): the same committee validates the slot whatever
-               the (dynamic) lag, hence the level, at which the attestation is
-               included. So a single verdict per [(published_level, delegate)] is
-               correct across the whole lag range.
-
-               Emit as soon as the slot itself is on-chain — NOT once its
-               (future) committee level is reached. With dynamic lags [1..n] the
-               baker queries a slot from its lowest lag (attestation at
-               [published_level + 1]); gating on [committee_level <= head] would
-               only make the verdict available at the highest lag, missing every
-               earlier attestation window. [committee_assignment_for] resolves a
-               future [committee_level] (the assignment RPC reads future levels,
-               cf. [L1_tracker.get_topic_assignment]), and [emit_attestable_event]
-               already no-ops until the publication bundle and proof vectors are
-               cached, so emitting early never produces a premature/empty
-               verdict. *)
-            let committee_level =
-              Int32.add
-                slot_id.published_level
-                (Int32.of_int (attestation_lag - 1))
-            in
-            if Compare.Int32.(slot_id.published_level > head_level) then
-              return_unit
-            else
-              let*! assignment =
-                committee_assignment_for ~delegates committee_level
-              in
-              match assignment with
-              | None -> return_unit
-              | Some assignment ->
-                  emit_attestable_event
-                    attestable_input
-                    attestable_state
-                    store
-                    cryptobox
-                    published
-                    proof_vecs
-                    ~attesters:delegates
-                    ~assignment
-                    ~traps_fraction
-                    slot_id)
-          !recent
   in
   (* Config-driven producer: publish a fresh dummy slot every [frequency]
      finalized levels. *)
@@ -630,8 +537,28 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
         let*! headers = read_published_headers ~finalized_level in
         let*! () = cache_bundles_and_gc ~finalized_level ~headers in
         let* () = disseminate_local ~finalized_level ~headers in
+        (* Event-driven attestability replaces the per-head poll: the gossip
+           [app_out_callback] re-evaluates a slot the moment its data arrives;
+           here we evaluate the slots whose publication bundle just became
+           available this head (the one verdict input that arrives via L1, not
+           gossip), and GC the verdict/assignment caches past the retention
+           window. *)
+        let window_start =
+          Int32.sub
+            finalized_level
+            (Int32.of_int (attestable_window ~attestation_lag - 1))
+        in
+        gc_attestability ~below_level:window_start ;
         let* () =
-          reevaluate_attestability ~head_level ~finalized_level ~headers
+          List.iter_es
+            (fun (h : L1_tracker.published_header) ->
+              notify_attestable
+                Store.
+                  {
+                    published_level = h.published_level;
+                    slot_index = h.slot_index;
+                  })
+            headers
         in
         maybe_produce ~finalized_level)
 
@@ -825,11 +752,113 @@ let run (config : Configuration.t) =
      slot_index); updated by the tracker and replayed to new monitor
      subscribers as a backfill (Seam 1 / step 10, Track C). *)
   let attestable_state = Stdlib.Hashtbl.create 16 in
+  (* Served delegates (empty unless the profile has attesters); the attestability
+     verdict is computed only for these. *)
+  let attester_delegates =
+    Controller_profiles.Pkh_set.elements
+      (Controller_profiles.attesters (Configuration.controller_profile config))
+  in
+  (* Per-committee-level assignment cache for the verdict: a slot published at [L]
+     is attested under the committee at [L + attestation_lag - 1], whose
+     assignment is cycle-stable. Fetched lazily once that level is on-chain and
+     GC'd by [gc_attestability]. *)
+  let committee_assignments :
+      (int32, L1_tracker.topic_assignment list) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
+  let committee_assignment_for ~delegates committee_level =
+    match Stdlib.Hashtbl.find_opt committee_assignments committee_level with
+    | Some assignment -> Lwt.return_some assignment
+    | None ->
+        let open Lwt_syntax in
+        let* result =
+          L1_tracker.get_topic_assignment
+            cctxt
+            ~level:committee_level
+            ~delegates
+        in
+        (match result with
+        | Ok assignment ->
+            Stdlib.Hashtbl.replace
+              committee_assignments
+              committee_level
+              assignment
+        | Error _ -> ()) ;
+        Lwt.return (Result.to_option result)
+  in
+  (* Re-run the proximity-test verdict for [slot_id] and notify subscribers. A
+     no-op when this node serves no attesters; [emit_attestable_event] stays
+     silent until the publication bundle and proof vectors are both cached, so it
+     is safe to call eagerly. This is the event-driven evaluation: invoked on each
+     gossip data arrival (the [app_out_callback] below) and on bundle arrival each
+     head ({!track_layer1}), mirroring the KZG node's
+     [Attestable_slots.may_notify_attestable_slot_or_trap]
+     (src/lib_dal_node/daemon.ml).
+
+     The verdict is anchored to the slot's committee level [published_level +
+     attestation_lag - 1] — a function of [published_level] alone (the same
+     committee validates the slot whatever the dynamic lag at which it is
+     attested), so a single verdict per [(published_level, delegate)] is correct
+     across the whole [1..attestation_lag] range. *)
+  let notify_attestable (slot_id : Store.slot_id) =
+    let open Lwt_result_syntax in
+    match attester_delegates with
+    | [] -> return_unit
+    | delegates -> (
+        let committee_level =
+          Int32.add slot_id.published_level (Int32.of_int (attestation_lag - 1))
+        in
+        let*! assignment =
+          committee_assignment_for ~delegates committee_level
+        in
+        match assignment with
+        | None -> return_unit
+        | Some assignment ->
+            emit_attestable_event
+              attestable_input
+              attestable_state
+              store
+              cryptobox
+              published
+              published_proof_vectors
+              ~attesters:delegates
+              ~assignment
+              ~traps_fraction
+              slot_id)
+  in
+  (* Drop the per-window verdict and committee-assignment caches below
+     [below_level] (called each head by {!track_layer1}); [attestable_state] is
+     replayed in full to every new [monitor/attestable_slots] subscriber, so it
+     must stay bounded. *)
+  let gc_attestability ~below_level =
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun committee_level assignment ->
+        if Compare.Int32.(committee_level < below_level) then None
+        else Some assignment)
+      committee_assignments ;
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun (_tag, published_level, _slot_index) event ->
+        if Compare.Int32.(published_level < below_level) then None
+        else Some event)
+      attestable_state
+  in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate
       gs_worker
       transport_layer
-      ~app_out_callback:(store_received_message store published_proof_vectors)
+      ~app_out_callback:(fun message message_id ->
+        let* () =
+          store_received_message
+            store
+            published_proof_vectors
+            message
+            message_id
+        in
+        (* Event-driven attestability: re-evaluate the slot the moment its data
+           lands, instead of polling a window each head (the KZG node does the
+           same from its shards-received handler, src/lib_dal_node/daemon.ml). *)
+        let Types.Message_id.{level; slot_index; _} = message_id in
+        notify_attestable Store.{published_level = level; slot_index})
       ~app_in_callback:(fun _message_id _peer -> return_unit)
       ~canceler
       ~verbose:false
@@ -930,7 +959,6 @@ let run (config : Configuration.t) =
         json_cctxt
         gs_worker
         cryptobox
-        store
         cache
         published
         published_proof_vectors
@@ -938,9 +966,8 @@ let run (config : Configuration.t) =
         ~config
         ~number_of_slots
         ~attestation_lag
-        ~traps_fraction
         ~peer_id
-        ~attestable_input
-        ~attestable_state
+        ~notify_attestable
+        ~gc_attestability
         ~gc_floor;
     ]
