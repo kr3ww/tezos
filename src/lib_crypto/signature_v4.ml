@@ -1155,6 +1155,12 @@ let generate_key ?(algo = Ed25519) ?seed () =
       in
       (Public_key_hash.Xmss pkh, Public_key.Xmss pk, Secret_key.Xmss (sk, 0l))
 
+let generate_key_xmss ?seed ?(slot_start = 0l) ?(slot_end = 1023l) () =
+  let pkh, pk, sk = Xmss.generate_key ~slot_start ~slot_end ?seed () in
+  ( Public_key_hash.Xmss pkh,
+    Public_key.Xmss pk,
+    Secret_key.Xmss (sk, slot_start) )
+
 let fake_generate_key ?(algo = Ed25519) ?seed () =
   match algo with
   | Xmss ->
