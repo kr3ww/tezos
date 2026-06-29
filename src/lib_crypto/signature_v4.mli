@@ -121,6 +121,17 @@ val generate_key :
   unit ->
   public_key_hash * public_key * secret_key
 
+(** [generate_key_xmss ~seed ~slot_start ~slot_end ()] generates a fresh XMSS key
+    pair valid for the signing slots [slot_start..slot_end] (inclusive).
+    [slot_start] and [slot_end] default to [0l] and [1023l] respectively. The
+    returned secret key is positioned at its first usable slot [slot_start]. *)
+val generate_key_xmss :
+  ?seed:Bytes.t ->
+  ?slot_start:int32 ->
+  ?slot_end:int32 ->
+  unit ->
+  public_key_hash * public_key * secret_key
+
 (** This module provides conversion functions for values (of keys and
     signatures) of the module {!Signature_V0}. Note that these functions are
     total because [Signature_v4] supports more signature kinds than
