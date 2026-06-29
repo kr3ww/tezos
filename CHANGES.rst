@@ -45,6 +45,10 @@ General
 Node
 ----
 
+- Fixed a leak in the RPC process: a leftover internal subscription to
+  ``/monitor/applied_blocks`` kept a connection to the node open and
+  accumulated every applied block in memory without ever consuming them.
+
 Client
 ------
 
