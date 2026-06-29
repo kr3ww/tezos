@@ -782,6 +782,12 @@ module Make (Signature : Signature_S) :
      reuse breaks the underlying WOTS key, and nothing downstream re-checks
      freshness, so this counter is the only protection.
 
+     Every XMSS key gets an entry when it is generated or imported (see
+     [init_xmss_slot] and the import path in [client_keys_commands]), so a
+     missing entry means the [xmss_slots] file was lost or truncated, not that
+     this key is fresh. Guessing [slot_start] there would re-sign slots already
+     consumed, so we fail instead.
+
      [wallet_locked] tells that the caller already holds [cctxt#with_lock]
      (e.g. the signer's high-watermark check): the lock is not reentrant, so
      taking it again would deadlock. *)
@@ -792,17 +798,19 @@ module Make (Signature : Signature_S) :
     let with_lock f = if wallet_locked then f () else cctxt#with_lock f in
     with_lock @@ fun () ->
     let* slots = cctxt#load "xmss_slot" ~default:[] xmss_slots_encoding in
-    let slot =
-      Option.value
-        ~default:0l
-        (List.assoc_opt ~equal:String.equal uri_str slots)
-    in
-    let updated =
-      (uri_str, Int32.succ slot)
-      :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
-    in
-    let* () = cctxt#write "xmss_slot" updated xmss_slots_encoding in
-    return slot
+    match List.assoc_opt ~equal:String.equal uri_str slots with
+    | None ->
+        failwith
+          "Corrupted XMSS signing state: no slot counter recorded for this \
+           key. The xmss_slots wallet file may be corrupted or missing; \
+           re-import the key with an explicit xmss_slot before signing again."
+    | Some slot ->
+        let updated =
+          (uri_str, Int32.succ slot)
+          :: List.filter (fun (u, _) -> not (String.equal u uri_str)) slots
+        in
+        let* () = cctxt#write "xmss_slot" updated xmss_slots_encoding in
+        return slot
 
   (* Locked for the same reason as [claim_xmss_slot]: this read-modify-write
      shares the [xmss_slots] file with every other key, so an unlocked write
