@@ -9362,6 +9362,7 @@ let _octez_node =
          octez_store |> open_;
          octez_store_unix_reconstruction |> open_;
          octez_store_unix_snapshots |> open_;
+         octez_context_ops |> open_;
          octez_validation |> open_;
          octez_workers |> open_;
          octez_protocol_updater |> open_;

@@ -27,6 +27,7 @@
   octez-shell-libs.store
   octez-shell-libs.store.unix-reconstruction
   octez-shell-libs.store.unix-snapshots
+  octez-shell-libs.context-ops
   octez-shell-libs.validation
   octez-libs.tezos-workers
   octez-shell-libs.protocol-updater
@@ -213,6 +214,7 @@
   -open Tezos_store
   -open Tezos_store_unix_reconstruction
   -open Tezos_store_unix_snapshots
+  -open Tezos_context_ops
   -open Tezos_validation
   -open Tezos_workers
   -open Tezos_protocol_updater
