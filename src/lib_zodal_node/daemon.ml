@@ -445,6 +445,29 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
                 vouched ~verified:st.verified_cols ~kind:Cryptobox.Col
               in
               let dimensions = Types.Attestable_event.{row; col} in
+              (* Coverage trace (Debug): how many of this delegate's [t = |T_A|]
+                 assigned lines are verified on each dimension. Its count reaching
+                 [t] is necessary (though, with traps, no longer sufficient) for a
+                 [true] verdict; a count that stalls below [t] is the signature of
+                 assigned lines that never arrived. *)
+              let total = List.length indices in
+              let verified_count verified =
+                List.fold_left
+                  (fun n index ->
+                    if Attestable.Index_set.mem index verified then n + 1 else n)
+                  0
+                  indices
+              in
+              let*! () =
+                Event.emit
+                  Event.attestable_progress
+                  ( pkh,
+                    slot_id.slot_index,
+                    slot_id.published_level,
+                    verified_count st.verified_rows,
+                    verified_count st.verified_cols,
+                    total )
+              in
               let*! () = emit ~tag:(Some pkh) dimensions in
               return_unit)
         attesters

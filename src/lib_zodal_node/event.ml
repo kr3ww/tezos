@@ -183,6 +183,29 @@ let trap_check_failure =
     ("line_index", Data_encoding.int31)
     ("delegate", Data_encoding.string)
 
+let attestable_progress =
+  (* Per-delegate, per-slot coverage trace: how many of a delegate's assigned
+     lines have been received and proximity-verified so far, out of its total
+     assignment on each dimension. The verdict ({!attestable_slot}) only flips to
+     [true] once a dimension reaches [t/t]; this Debug line shows the approach
+     (and, when it stalls below [t], that some assigned lines never arrived). Per
+     evaluation, so Debug, not Notice. *)
+  declare_6
+    ~section
+    ~name:"zodal_attestable_progress"
+    ~msg:
+      "attestability progress for {delegate} slot {slot_index} published at \
+       level {published_level}: {rows}/{total} rows, {cols}/{total} cols \
+       verified"
+    ~level:Debug
+    ~pp1:Signature.Public_key_hash.pp_short
+    ("delegate", Signature.Public_key_hash.encoding)
+    ("slot_index", Data_encoding.int31)
+    ("published_level", Data_encoding.int32)
+    ("rows", Data_encoding.int31)
+    ("cols", Data_encoding.int31)
+    ("total", Data_encoding.int31)
+
 let layer1_new_head =
   declare_1
     ~section
