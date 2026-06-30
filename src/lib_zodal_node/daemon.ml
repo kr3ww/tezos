@@ -706,6 +706,7 @@ let run (config : Configuration.t) =
          attestation_lag;
          incentives_enable;
          traps_fraction;
+         minimal_block_delay;
        } =
     L1_tracker.get_dal_constants json_cctxt
   in
@@ -718,6 +719,35 @@ let run (config : Configuration.t) =
     match Cryptobox.make dal_parameters with
     | Ok cryptobox -> return cryptobox
     | Error (`Fail msg) -> failwith "invalid DAL parameters: %s" msg
+  in
+  (* Startup sanity check (best-effort): the gossipsub "seen" cache dedups a
+     message-id for [seen_history_length] heartbeats; once it lapses a re-delivered
+     stale line is re-validated and, if accepted, re-amplified. For that copy to be
+     dropped ([`Outdated]) instead, a slot's publication-bundle retention must
+     expire before its seen-window does — i.e. [bundle_retention] (in levels) must
+     stay below the seen-window measured in levels [seen_history_length *
+     heartbeat_s / block_delay_s]. Warn if the live constants violate it; this
+     pins, at runtime against the real constants, what the seen-window regression
+     in [test/test_message_validation.ml] pins against assumed values. Skipped
+     when the block delay was unreadable (the check is non-critical). *)
+  let*! () =
+    match minimal_block_delay with
+    | Some block_delay_s when block_delay_s > 0 ->
+        let open Gs_default_parameters.Limits in
+        let seen_window_levels =
+          seen_history_length
+          * Types.Span.to_int_s heartbeat_interval
+          / block_delay_s
+        in
+        let retention_levels =
+          Int32.to_int (bundle_retention ~attestation_lag)
+        in
+        if seen_window_levels <= retention_levels then
+          Event.emit
+            Event.seen_window_too_short
+            (seen_window_levels, retention_levels)
+        else Lwt.return_unit
+    | _ -> Lwt.return_unit
   in
   (* Bundles of slots published on L1: filled by {!track_layer1} and read by the
      gossip validation hook to verify received lines (step 8). *)

@@ -72,6 +72,19 @@ let publication_failed =
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
+let seen_window_too_short =
+  declare_2
+    ~section
+    ~name:"zodal_seen_window_too_short"
+    ~msg:
+      "gossip seen-window (~{seen_window_levels} levels) does not outlast the \
+       publication-bundle retention ({retention_levels} levels): a stale line \
+       re-delivered after the seen-cache lapses could be re-validated and \
+       re-amplified"
+    ~level:Warning
+    ("seen_window_levels", Data_encoding.int31)
+    ("retention_levels", Data_encoding.int31)
+
 let published_headers_unavailable =
   declare_1
     ~section

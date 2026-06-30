@@ -263,6 +263,16 @@ let json_q_field json name =
       | _ -> None)
   | _ -> None
 
+(* [Period_repr]-encoded constants (e.g. [minimal_block_delay]) appear as a JSON
+   string of seconds (e.g. ["6"]), not a number. *)
+let json_seconds_field json name =
+  match json with
+  | `O fields -> (
+      match List.assoc_opt ~equal:String.equal name fields with
+      | Some (`String s) -> int_of_string_opt s
+      | _ -> None)
+  | _ -> None
+
 (** The DAL constants the node reads from L1 at startup: the cryptobox
     [parameters] (so the node's square geometry matches the protocol's),
     [number_of_slots] (the range of slot indices it serves, HLP step 9-c),
@@ -276,6 +286,10 @@ type dal_constants = {
   attestation_lag : int;
   incentives_enable : bool;
   traps_fraction : Q.t;
+  minimal_block_delay : int option;
+      (* Seconds per block ([minimal_block_delay]); [None] if unreadable. Used
+         only for a best-effort startup sanity check (see {!Daemon.run}), never
+         on a hot path, so its absence must not block startup. *)
 }
 
 (** [get_dal_constants cctxt] reads all of {!type:dal_constants} from L1's
@@ -284,6 +298,9 @@ type dal_constants = {
 let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
   let open Lwt_result_syntax in
   let* json = cctxt#call_service constants_service ((), "head") () () in
+  (* Best-effort, top-level (not under [dal_parametric]); kept out of the
+     required-field match below so an unreadable value never blocks startup. *)
+  let minimal_block_delay = json_seconds_field json "minimal_block_delay" in
   let dal =
     match json with
     | `O fields -> List.assoc_opt ~equal:String.equal "dal_parametric" fields
@@ -321,6 +338,7 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
                   attestation_lag;
                   incentives_enable;
                   traps_fraction;
+                  minimal_block_delay;
                 }
           | _ ->
               failwith
