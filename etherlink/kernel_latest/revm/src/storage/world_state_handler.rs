@@ -962,4 +962,105 @@ mod test {
             assert_eq!(read_back, origin);
         }
     }
+
+    // Regression: a self-destruct must clear the *whole* account
+    // subtree so a later occupant of the address (CREATE2 redeploy)
+    // reads EVM-clean state — storage zeroed, code released, and the
+    // classification reset to `Unclassified`.
+    #[test]
+    fn selfdestruct_clears_storage_code_and_origin() {
+        use crate::storage::world_state_handler::{
+            AccountInfo, AccountOrigin, StorageAccount,
+        };
+        use revm::primitives::{Address, U256};
+
+        let mut host = MockKernelHost::default();
+        let addr = Address::from_slice(&[0x11; 20]);
+
+        // Store a code blob and bind it to the account, classified
+        // Native, with a non-default balance/nonce and one storage slot.
+        let code: Vec<u8> = (1..50).collect();
+        let code_hash = CodeStorage::add(&mut host, &code, None).unwrap();
+        let mut account = StorageAccount::from_address(&addr).unwrap();
+        account
+            .set_info_without_code(
+                &mut host,
+                AccountInfo {
+                    balance: U256::from(100),
+                    nonce: 7,
+                    code_hash,
+                    origin: AccountOrigin::Native,
+                    code: None,
+                },
+            )
+            .unwrap();
+        let slot = U256::from(42);
+        account
+            .set_storage(&mut host, &slot, &U256::from(1234))
+            .unwrap();
+
+        // Sanity: everything is present before the self-destruct.
+        assert_eq!(account.get_storage(&host, &slot).unwrap(), U256::from(1234));
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_some());
+
+        account.selfdestruct(&mut host).unwrap();
+
+        // Residue 1: the storage slot reads back as zero.
+        assert_eq!(account.get_storage(&host, &slot).unwrap(), U256::ZERO);
+        // Residue 3: the (sole) code blob is released.
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_none());
+        // Residue 2 (+ general state): the account reads back as the
+        // default — empty code, zero balance/nonce, and crucially
+        // `Unclassified`, not the stale `Native`.
+        let info = account.info(&mut host).unwrap();
+        assert_eq!(info, AccountInfo::default());
+        assert_eq!(info.origin, AccountOrigin::Unclassified);
+    }
+
+    // A code blob shared by another live account must survive the
+    // self-destruct: the ref-counted delete only drops it at zero.
+    #[test]
+    fn selfdestruct_keeps_shared_code_blob() {
+        use crate::storage::world_state_handler::{
+            AccountInfo, AccountOrigin, StorageAccount,
+        };
+        use revm::primitives::Address;
+
+        let mut host = MockKernelHost::default();
+        let code: Vec<u8> = (1..50).collect();
+
+        // Two accounts share the same code blob (ref_count == 2).
+        let code_hash = CodeStorage::add(&mut host, &code, None).unwrap();
+        let _ = CodeStorage::add(&mut host, &code, None).unwrap();
+
+        let info = AccountInfo {
+            code_hash,
+            origin: AccountOrigin::Native,
+            ..AccountInfo::default()
+        };
+        let mut a =
+            StorageAccount::from_address(&Address::from_slice(&[0xa1; 20])).unwrap();
+        let mut b =
+            StorageAccount::from_address(&Address::from_slice(&[0xb2; 20])).unwrap();
+        a.set_info_without_code(&mut host, info.clone()).unwrap();
+        b.set_info_without_code(&mut host, info).unwrap();
+
+        a.selfdestruct(&mut host).unwrap();
+
+        // The blob still backs account B.
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_some());
+        assert_eq!(b.info(&mut host).unwrap().code_hash, code_hash);
+    }
 }
