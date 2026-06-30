@@ -48,6 +48,25 @@ let dimension_vouched ~verified ~indices =
   | [] -> false
   | _ -> List.for_all (fun index -> Index_set.mem index verified) indices
 
+(* [verify_arrived cryptobox pc pv ~candidates ~verified line] folds a single
+   just-arrived [line] {e in hand}, the per-arrival counterpart of
+   {!collect_verified}'s one-shot store scan. If [line]'s physical index is one of
+   the [candidates] (a physical line some served delegate is accountable for) and
+   not already in [verified], it is proximity-checked
+   ([Cryptobox.verify_line_proximity], design §3) and, on success, added. A line
+   of no interest (not a candidate) or already verified is returned unchanged, and
+   the costly fold is skipped. As for {!collect_verified}, the slot-global
+   [verify_proof_vectors] must have been established first. No [Store] read: this
+   is what makes accumulating a slot's verdict cost O(1) per gossip arrival rather
+   than re-scanning the whole candidate set against the store every time. *)
+let verify_arrived cryptobox pc pv ~candidates ~verified line =
+  let index = Cryptobox.line_index line in
+  if Index_set.mem index verified || not (Index_set.mem index candidates) then
+    verified
+  else if Cryptobox.verify_line_proximity cryptobox pc pv line then
+    Index_set.add index verified
+  else verified
+
 let dimension_name = function Cryptobox.Row -> "row" | Cryptobox.Col -> "col"
 
 (* [dimension_has_trap store slot_id ~kind ~indices ~pkh ~traps_fraction] is

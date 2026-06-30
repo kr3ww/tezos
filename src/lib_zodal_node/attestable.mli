@@ -41,6 +41,26 @@ val collect_verified :
     [indices] is [false] (a delegate accountable for no line cannot vouch). *)
 val dimension_vouched : verified:Index_set.t -> indices:int list -> bool
 
+(** [verify_arrived cryptobox pc pv ~candidates ~verified line] folds a single
+    just-arrived [line] in hand — no [Store] read — adding its physical index to
+    [verified] iff [line] is one of the [candidates] (a physical line some served
+    delegate is accountable for) and passes
+    {!Cryptobox.verify_line_proximity}. Already-verified or non-candidate lines
+    are returned unchanged, skipping the fold. This is the per-arrival path: it
+    keeps a slot's verdict accumulating in {e O(1)} per gossip line instead of
+    re-scanning the whole candidate set against the store on every arrival;
+    {!collect_verified} remains for the one-shot catch-up of lines that arrived
+    before the slot's proof vectors did. As for {!collect_verified},
+    {!Cryptobox.verify_proof_vectors} must hold first. *)
+val verify_arrived :
+  Cryptobox.t ->
+  Cryptobox.publication_commitment ->
+  Cryptobox.proof_vectors ->
+  candidates:Index_set.t ->
+  verified:Index_set.t ->
+  Cryptobox.line ->
+  Index_set.t
+
 (** [dimension_has_trap store slot_id ~kind ~indices ~pkh ~traps_fraction] is
     [true] iff some line of [indices] on dimension [kind], held in [store], is a
     trap for [pkh] (HLP step 11). An honest baker holding a trap line must

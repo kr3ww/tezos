@@ -420,6 +420,60 @@ let test_concurrent_accumulation_no_lost_update () =
       return_unit)
   |> ok
 
+(* The in-hand per-arrival path ([verify_arrived], the daemon's steady state): a
+   just-arrived candidate line that folds correctly is added to the verified set;
+   a non-candidate line, an already-verified one and a tampered candidate are all
+   left out. Pure, no [Store] read — this is what lets the daemon accumulate a
+   slot's verdict in O(1) per gossip line instead of re-scanning the candidate set
+   against the store on every arrival. *)
+let test_verify_arrived () =
+  let candidates = Attestable.Index_set.of_list [0; 1; 2] in
+  let row i = extract ~kind:Cryptobox.Row ~index:i in
+  let verify ~verified line =
+    Attestable.verify_arrived t pc pv ~candidates ~verified line
+  in
+  (* An honest candidate (row 0) folds in. *)
+  let v0 = verify ~verified:Attestable.Index_set.empty (row 0) in
+  Alcotest.(check bool)
+    "candidate folded in"
+    true
+    (Attestable.Index_set.mem 0 v0) ;
+  Alcotest.(check int) "exactly one added" 1 (Attestable.Index_set.cardinal v0) ;
+  (* A non-candidate line (index 3 ∉ candidates) is ignored. *)
+  let v1 = verify ~verified:v0 (row 3) in
+  Alcotest.(check bool)
+    "non-candidate ignored"
+    true
+    (Attestable.Index_set.equal v0 v1) ;
+  (* Re-arrival of an already-verified line is a no-op. *)
+  let v2 = verify ~verified:v0 (row 0) in
+  Alcotest.(check bool)
+    "already-verified unchanged"
+    true
+    (Attestable.Index_set.equal v0 v2) ;
+  (* A tampered candidate (flip a byte of row 1's cells) fails the fold and is not
+     added — presence alone would have admitted it. *)
+  let line = row 1 in
+  let cells, path = Cryptobox.Internal_for_tests.line_parts line in
+  let bad = Bytes.copy cells in
+  Bytes.set bad 0 (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
+  let tampered =
+    Cryptobox.Internal_for_tests.make_line
+      Cryptobox.Row
+      ~index:1
+      ~cells:bad
+      ~path
+  in
+  let v3 = verify ~verified:v0 tampered in
+  Alcotest.(check bool)
+    "tampered candidate rejected"
+    false
+    (Attestable.Index_set.mem 1 v3) ;
+  Alcotest.(check bool)
+    "verified set unchanged by tampered line"
+    true
+    (Attestable.Index_set.equal v0 v3)
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -456,5 +510,9 @@ let () =
             "concurrent accumulation does not lose updates"
             `Quick
             test_concurrent_accumulation_no_lost_update;
+          Alcotest.test_case
+            "verify_arrived folds a single in-hand line"
+            `Quick
+            test_verify_arrived;
         ] );
     ]

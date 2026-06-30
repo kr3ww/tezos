@@ -170,6 +170,18 @@ type attest_verif = {
   mutable proof_vectors_valid : bool option;
   mutable verified_rows : Attestable.Index_set.t;
   mutable verified_cols : Attestable.Index_set.t;
+  mutable candidates : Attestable.Index_set.t option;
+      (* The served delegates' physical candidate lines [π(T_A)] (the same set on
+         both dimensions for square data), built once from [assignment] — both are
+         a function of (published_level, slot_index), so memoising here is sound.
+         Used for the O(1)-per-arrival in-hand membership test. *)
+  mutable caught_up : bool;
+      (* Whether the one-shot [Store] scan ({!Attestable.collect_verified}) that
+         picks up candidate lines received {e before} the proof vectors became
+         available here has run. Once set, later arrivals are folded in hand by
+         {!Attestable.verify_arrived} — so the per-arrival [Store.find] re-scan
+         (the former O(n²) over a slot's ~n line arrivals) runs once, not n
+         times. *)
 }
 
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
@@ -189,7 +201,7 @@ type attest_verif = {
    topic). Until both are cached the node cannot vouch and stays silent
    (re-evaluated on a later head). *)
 let emit_attestable_event attestable_input attestable_state verif store cryptobox
-    published proof_vecs ~attesters ~assignment ~traps_fraction
+    published proof_vecs ~attesters ~assignment ~traps_fraction ~just_arrived
     (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let services_slot_id = to_services_slot_id slot_id in
@@ -256,6 +268,8 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
                 proof_vectors_valid = None;
                 verified_rows = Attestable.Index_set.empty;
                 verified_cols = Attestable.Index_set.empty;
+                candidates = None;
+                caught_up = false;
               }
             in
             Stdlib.Hashtbl.replace verif key st ;
@@ -270,58 +284,103 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
             b
       in
       (* Candidate lines = the served delegates' physical lines [π(T_A)] (the same
-         set on both dimensions for square data). Nothing to fold if the proof
-         vectors are invalid — no line can then be vouched. Duplicates (delegates
-         sharing a topic) are harmless: [collect_verified] skips an index already
-         in the accumulated set, so each line still folds at most once — no need to
-         pre-dedup into a set here. *)
+         set on both dimensions for square data), as a set: built once and memoised
+         in [st] for the O(1) membership test below. Nothing to fold if the proof
+         vectors are invalid — no line can then be vouched. *)
       let* () =
         if not proof_vectors_valid then return_unit
         else
           let candidates =
-            List.concat_map
-              (fun (a : L1_tracker.topic_assignment) -> List.map pi a.topics)
-              assignment
+            match st.candidates with
+            | Some candidates -> candidates
+            | None ->
+                let candidates =
+                  List.fold_left
+                    (fun acc (a : L1_tracker.topic_assignment) ->
+                      List.fold_left
+                        (fun acc t -> Attestable.Index_set.add (pi t) acc)
+                        acc
+                        a.topics)
+                    Attestable.Index_set.empty
+                    assignment
+                in
+                st.candidates <- Some candidates ;
+                candidates
           in
-          (* Merge by UNION, not overwrite. [collect_verified] runs [Store.find]
-             (which suspends in [Lwt_utils_unix.read_file]), and the gossip
-             [app_out_callback] and {!track_layer1} are concurrent [Lwt.pick]
-             fibers that can both evaluate this same slot. So between reading
-             [st.verified_rows] (passed as [~verified] above) and writing it back,
-             a sibling fiber may have folded and recorded another line; overwriting
-             with this fiber's stale-snapshot result would drop it — losing the
-             ~0.67 ms fold and, worse, transiently retracting a [true] verdict
-             (the comment below relies on "a later line cannot retract a true").
-             Union is monotone and both sets only ever hold genuinely-verified
-             indices, so merging can neither lose a concurrent addition nor admit
-             a false positive. *)
-          let* verified_rows =
-            Attestable.collect_verified
-              store
-              cryptobox
-              pc
-              pv
-              slot_id
-              ~kind:Cryptobox.Row
-              ~candidates
-              ~verified:st.verified_rows
-          in
-          st.verified_rows <-
-            Attestable.Index_set.union st.verified_rows verified_rows ;
-          let* verified_cols =
-            Attestable.collect_verified
-              store
-              cryptobox
-              pc
-              pv
-              slot_id
-              ~kind:Cryptobox.Col
-              ~candidates
-              ~verified:st.verified_cols
-          in
-          st.verified_cols <-
-            Attestable.Index_set.union st.verified_cols verified_cols ;
-          return_unit
+          (* Merge by UNION, not overwrite — and never retract. Both this path and
+             {!track_layer1} are concurrent [Lwt.pick] fibers that can evaluate the
+             same slot, so between reading [st.verified_*] and writing it back a
+             sibling fiber may have recorded another line; union is monotone and
+             both sets only ever hold genuinely-verified indices, so merging can
+             neither lose a concurrent addition nor admit a false positive (the
+             per-delegate verdict below relies on "a later line cannot retract a
+             [true]"). *)
+          if not st.caught_up then (
+            (* One-shot catch-up: pick up candidate lines stored {e before} the
+               proof vectors became available here (a line can arrive on gossip
+               before its slot's [Proof_vecs]). [collect_verified] suspends in
+               [Store.find]/[Lwt_utils_unix.read_file], so this scan is the costly
+               part — it runs once per slot, then later arrivals fold in hand via
+               [verify_arrived], instead of re-scanning all candidates against the
+               store on every one of the slot's ~n arrivals (the former O(n²)). *)
+            let candidate_list = Attestable.Index_set.elements candidates in
+            let* verified_rows =
+              Attestable.collect_verified
+                store
+                cryptobox
+                pc
+                pv
+                slot_id
+                ~kind:Cryptobox.Row
+                ~candidates:candidate_list
+                ~verified:st.verified_rows
+            in
+            st.verified_rows <-
+              Attestable.Index_set.union st.verified_rows verified_rows ;
+            let* verified_cols =
+              Attestable.collect_verified
+                store
+                cryptobox
+                pc
+                pv
+                slot_id
+                ~kind:Cryptobox.Col
+                ~candidates:candidate_list
+                ~verified:st.verified_cols
+            in
+            st.verified_cols <-
+              Attestable.Index_set.union st.verified_cols verified_cols ;
+            st.caught_up <- true ;
+            return_unit)
+          else
+            (* Steady state: fold only the line that triggered this evaluation, in
+               hand (no [Store] read). [notify_attestable] passes [Some line] from
+               the gossip arrival; bundle-/proof-vec re-evaluations pass [None] and
+               rely on the catch-up above having run. *)
+            match just_arrived with
+            | None -> return_unit
+            | Some line ->
+                let fold verified =
+                  Attestable.verify_arrived
+                    cryptobox
+                    pc
+                    pv
+                    ~candidates
+                    ~verified
+                    line
+                in
+                (match Cryptobox.line_kind line with
+                | Cryptobox.Row ->
+                    st.verified_rows <-
+                      Attestable.Index_set.union
+                        st.verified_rows
+                        (fold st.verified_rows)
+                | Cryptobox.Col ->
+                    st.verified_cols <-
+                      Attestable.Index_set.union
+                        st.verified_cols
+                        (fold st.verified_cols)) ;
+                return_unit
       in
       List.iter_es
         (fun pkh ->
@@ -659,7 +718,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         let* () =
           List.iter_es
             (fun (h : L1_tracker.published_header) ->
+              (* Bundle-arrival re-evaluation: no specific line arrived, so this
+                 relies on the per-slot catch-up scan in [emit_attestable_event]. *)
               notify_attestable
+                ~just_arrived:None
                 Store.
                   {
                     published_level = h.published_level;
@@ -943,7 +1005,7 @@ let run (config : Configuration.t) =
      committee validates the slot whatever the dynamic lag at which it is
      attested), so a single verdict per [(published_level, delegate)] is correct
      across the whole [1..attestation_lag] range. *)
-  let notify_attestable (slot_id : Store.slot_id) =
+  let notify_attestable ~just_arrived (slot_id : Store.slot_id) =
     let open Lwt_result_syntax in
     match attester_delegates with
     | [] -> return_unit
@@ -968,6 +1030,7 @@ let run (config : Configuration.t) =
               ~attesters:delegates
               ~assignment
               ~traps_fraction
+              ~just_arrived
               slot_id)
   in
   (* Drop the per-window verdict and committee-assignment caches below
@@ -1015,9 +1078,19 @@ let run (config : Configuration.t) =
         in
         (* Event-driven attestability: re-evaluate the slot the moment its data
            lands, instead of polling a window each head (the KZG node does the
-           same from its shards-received handler, src/lib_dal_node/daemon.ml). *)
+           same from its shards-received handler, src/lib_dal_node/daemon.ml). A
+           [Line] arrival is folded in hand (no store read); a [Proof_vecs]
+           arrival ([just_arrived = None]) instead triggers the one-shot catch-up
+           scan of lines already held. *)
         let Types.Message_id.{level; slot_index; _} = message_id in
-        notify_attestable Store.{published_level = level; slot_index})
+        let just_arrived =
+          match message with
+          | Types.Message.Line line -> Some line
+          | Types.Message.Proof_vecs _ -> None
+        in
+        notify_attestable
+          ~just_arrived
+          Store.{published_level = level; slot_index})
       ~app_in_callback:(fun _message_id _peer -> return_unit)
       ~canceler
       ~verbose:false
