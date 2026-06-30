@@ -295,6 +295,8 @@ let line_kind {kind; _} = kind
 
 let line_index {index; _} = index
 
+let line_cells {cells; _} = cells
+
 (* ── pages ────────────────────────────────────────────────────────────────*)
 
 type page = bytes

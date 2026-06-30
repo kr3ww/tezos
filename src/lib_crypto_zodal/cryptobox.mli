@@ -189,6 +189,11 @@ val line_kind : line -> line_kind
 
 val line_index : line -> int
 
+(** [line_cells line] is [line]'s data payload — the base-field cells of the
+    row/column, {b without} the Merkle [path]. The trap predicate hashes these
+    cells {e together with} the line position; see {!Trap.line_preimage}. *)
+val line_cells : line -> bytes
+
 (** [verify_line t pc line] checks [line]'s cells against [row_root] (a [Row]) or
     [col_root] (a [Col]) via its Merkle path. This is the per-line
     gossip-validation check (design §4): it confirms the line is the {e committed}

@@ -2367,6 +2367,8 @@ let octez_crypto_zodal =
         data_encoding |> open_;
         octez_dal_config_zodal |> open_;
         octez_rust_starkdal;
+        octez_crypto;
+        zarith;
       ]
 
 (* Post-quantum (ZODA) DAL node library. At M2 this is the publish/inject slice
@@ -2374,7 +2376,7 @@ let octez_crypto_zodal =
    reusing [octez_gossipsub]/[octez_p2p] is built out in M3. *)
 let _octez_crypto_zodal_tests =
   tezt
-    ["test_cryptobox"]
+    ["test_cryptobox"; "test_trap"]
     ~path:"src/lib_crypto_zodal/test"
     ~opam:"octez-libs"
     ~deps:
