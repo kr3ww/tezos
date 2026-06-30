@@ -8,6 +8,7 @@
   tezt.core
   bls12-381.archive
   tezos-zodal-node-lib
+  tezos-zodal-node-lib.gossipsub
   tezos-zodal-node-services
   octez-libs.crypto-zodal
   octez-libs.stdlib-unix

@@ -15,7 +15,11 @@
                  mismatch (tampered cell, forged Merkle path, wrong π coordinates,
                  wrong commitment, cross-slot bundle, kind/content disagreement);
                  returns [`Unknown] when the bundle is not cached yet, and admits
-                 the identifier-only pre-check once it is. *)
+                 the identifier-only pre-check once it is. Also pins the
+                 gossip-retention relationship: the publication-bundle retention
+                 window covers a slot's attestation window yet expires within the
+                 gossipsub seen-message window, so a re-delivered stale line is
+                 dropped ([`Outdated]) rather than re-amplified. *)
 
 module Cryptobox = Tezos_crypto_zodal.Cryptobox
 
@@ -383,6 +387,122 @@ let test_aged_out_outdated () =
        ~message_id
        ())
 
+(* ----- Gossip-retention regression (seen-window vs bundle retention) --------
+
+   The gossipsub automaton dedups a message-id in its "seen" cache for
+   [seen_history_length] heartbeat ticks (gs_default_parameters.ml). Once the id
+   is evicted, a re-delivered copy is treated as new and re-validated — and, if
+   accepted, re-stored and re-broadcast (the automaton's [Route_message] path).
+   The node must therefore have aged the slot past its publication-bundle
+   retention by the time the seen-cache lapses, so [Message_validation.validate]
+   returns [`Outdated] and drops the copy instead of re-amplifying it (the gossip
+   storm seen with the former 256-level retention). The tests below pin that
+   relationship by exercising the real validator at the head where the seen-cache
+   lapses; they fail if [bundle_retention] is made too large, or
+   [seen_history_length] too small. *)
+
+(* The gossip "seen" window, in heartbeat ticks; read live so shrinking it trips
+   the test. *)
+let seen_history_length =
+  Tezos_zodal_node_gossipsub_lib.Gs_default_parameters.Limits
+  .seen_history_length
+
+(* The gossip heartbeat interval, in seconds, read live from the node's gossipsub
+   defaults so a change there trips this test. A level spans
+   [block_delay_s / heartbeat_s] heartbeats, so the seen window covers
+   [seen_window_levels] levels of chain progress. *)
+let heartbeat_s =
+  Types.Span.to_int_s
+    Tezos_zodal_node_gossipsub_lib.Gs_default_parameters.Limits
+    .heartbeat_interval
+
+(* The shownet block delay ([minimal_block_delay]) and [attestation_lag] (below)
+   are protocol parameters the node only learns at runtime via RPC; a unit test
+   cannot read them without depending on the protocol, so they are hardcoded as
+   the shownet's current values. They are assumptions, not live values: a drift
+   in either (e.g. much slower blocks, or a larger lag, eroding the margin) is
+   not caught here. *)
+let block_delay_s = 6
+
+let seen_window_levels = seen_history_length * heartbeat_s / block_delay_s
+
+(* The shownet's [dal_attestation_lag]; the node serves attesters at this lag. *)
+let attestation_lag = 5
+
+(* The live retention window the daemon uses (= [attestation_lag + slack]). *)
+let bundle_retention =
+  Int32.to_int (Daemon.Internal_for_tests.bundle_retention ~attestation_lag)
+
+(* The verdict the node returns for [line]/[message_id] when the chain's finalized
+   level is [finalized], with the bundle cache and GC floor set exactly as
+   {!Daemon}'s per-head [cache_bundles_and_gc] leaves them: the bundle is retained
+   iff the slot is within [bundle_retention] of [finalized], and the floor is the
+   same value the validator reads. *)
+let verdict_at pc line message_id ~finalized =
+  let gc_floor = Int32.sub finalized (Int32.of_int bundle_retention) in
+  let published = publish pc in
+  Published_commitments.gc published ~below_level:gc_floor ;
+  Message_validation.validate
+    t
+    published
+    (ref gc_floor)
+    ~message:(Types.Message.Line line)
+    ~message_id
+    ()
+
+(* A line first received when its publication finalizes (head [L+2], so
+   [finalized = L]) is accepted; by the time a duplicate could escape the gossip
+   seen-cache — [seen_window_levels] levels later — the slot has aged past
+   [bundle_retention], so the same line is now [`Outdated] (dropped). The second
+   verdict is the one that, were it [`Valid]/[`Unknown], would let the node
+   re-store and re-broadcast the stale line and re-seed the gossip storm. *)
+let test_seen_window_outlasts_retention () =
+  let enc, pc, _pv = encode_ok (random_slot ()) in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
+  let message_id =
+    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+  in
+  expect
+    "first delivery (publication just finalized) is accepted"
+    `Valid
+    (verdict_at pc line message_id ~finalized:level) ;
+  let redelivery_finalized =
+    Int32.add level (Int32.of_int seen_window_levels)
+  in
+  expect
+    "re-delivery after the seen-cache lapses is Outdated (dropped, not \
+     re-amplified)"
+    `Outdated
+    (verdict_at pc line message_id ~finalized:redelivery_finalized)
+
+(* The retention window must (i) cover a slot's whole attestation window — else
+   lines still needed to attest are dropped — and (ii) end shortly after, so
+   stale lines do not linger. Both checks are independent of block time. *)
+let test_retention_window_bounds () =
+  let enc, pc, _pv = encode_ok (random_slot ()) in
+  let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
+  let message_id =
+    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+  in
+  (* Still within the attestation window ([L + attestation_lag]): accepted. *)
+  expect
+    "line is still accepted at the latest attestation level"
+    `Valid
+    (verdict_at
+       pc
+       line
+       message_id
+       ~finalized:(Int32.add level (Int32.of_int attestation_lag))) ;
+  (* One level past the retention window: aged out. *)
+  expect
+    "line is Outdated one level past the retention window"
+    `Outdated
+    (verdict_at
+       pc
+       line
+       message_id
+       ~finalized:(Int32.add level (Int32.of_int (bundle_retention + 1))))
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -435,5 +555,13 @@ let () =
             "aged-out message is outdated"
             `Quick
             test_aged_out_outdated;
+          Alcotest.test_case
+            "seen-window outlasts bundle retention"
+            `Quick
+            test_seen_window_outlasts_retention;
+          Alcotest.test_case
+            "retention window covers attestation, drops after"
+            `Quick
+            test_retention_window_bounds;
         ] );
     ]

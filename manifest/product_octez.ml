@@ -6113,6 +6113,7 @@ let _octez_zodal_node_lib_tests =
     ~deps:
       [
         octez_zodal_node_lib |> open_;
+        octez_zodal_node_gossipsub_lib;
         octez_zodal_node_services |> open_;
         octez_crypto_zodal |> open_;
         octez_stdlib_unix |> open_;

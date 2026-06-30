@@ -971,3 +971,12 @@ let run (config : Configuration.t) =
         ~gc_attestability
         ~gc_floor;
     ]
+
+module Internal_for_tests = struct
+  (* The publication-bundle / gossip-acceptance retention window, exposed so the
+     gossip-retention regression test can assert the node's behaviour against the
+     very value the daemon uses (rather than a copy that could drift). *)
+  let bundle_retention = bundle_retention
+
+  let attestation_slack = attestation_slack
+end
