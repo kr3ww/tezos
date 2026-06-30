@@ -34,7 +34,7 @@ inline void assertions() {
                 "incompatible pointer type");
 }
 
-typedef char byte_t;
+typedef uint8_t byte_t;
 typedef float float32_t;
 typedef double float64_t;
 
@@ -107,13 +107,13 @@ typedef wasm_byte_vec_t wasm_name_t;
 static inline void wasm_name_new_from_string(
   own wasm_name_t* out, own const char* s
 ) {
-  wasm_name_new(out, strlen(s), s);
+  wasm_name_new(out, strlen(s), (const byte_t*)s);
 }
 
 static inline void wasm_name_new_from_string_nt(
   own wasm_name_t* out, own const char* s
 ) {
-  wasm_name_new(out, strlen(s) + 1, s);
+  wasm_name_new(out, strlen(s) + 1, (const byte_t*)s);
 }
 
 
