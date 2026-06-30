@@ -137,13 +137,18 @@ let subscription_updated =
     ("count", Data_encoding.int31)
 
 let attestable_slot =
+  (* Notice, not Debug: this is the node's per-slot verdict — the one observable
+     line that tells whether an attester can vouch a slot's dimensions — and it is
+     emitted only when the verdict {e changes} (see {!Daemon}'s [emit], which
+     de-dups against [attestable_state]), so it stays low-volume at the default
+     log level. *)
   declare_4
     ~section
     ~name:"zodal_attestable_slot"
     ~msg:
       "slot {slot_index} published at level {level} attestability: row={row}, \
        col={col}"
-    ~level:Debug
+    ~level:Notice
     ("slot_index", Data_encoding.int31)
     ("level", Data_encoding.int32)
     ("row", Data_encoding.bool)
