@@ -231,7 +231,20 @@ let default_dal =
          [issuance_weights.dal_rewards_weight]. When computing the actual
          rewards, [dal_rewards_weight] is ignored when [incentives_enable =
          false]. *)
-      traps_fraction = Q.(5 // 10000);
+      (* Trap rate (ZODA). A line a baker holds is a trap for it with
+         probability [traps_fraction] (see {!Tezos_crypto_zodal.Trap}); an
+         honest baker holding a trap line abstains from attesting that
+         dimension. We size it so that, per dimension, about one slot in four
+         carries a trap across the whole network — matching the aggregate trap
+         tax of the KZG DAL. Per dimension a baker holds ~[k * stake *
+         number_of_rows] lines, so the network holds ~[k * number_of_rows]
+         baker-line pairs ([k = dal_topic_coverage], [number_of_rows = m]);
+         hence the target is
+         [traps_fraction ~= 1 / (4 * dal_topic_coverage * number_of_rows)].
+         With [dal_topic_coverage = 8] and [number_of_rows = 1024] (the default
+         geometry) that is ~1/32768, rounded here to 1/30000. Recompute if [k]
+         or the slot geometry (hence [m]) changes. *)
+      traps_fraction = Q.(1 // 30000);
     }
 
 let constants_mainnet : Constants.Parametric.t =
