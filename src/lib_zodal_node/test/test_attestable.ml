@@ -51,6 +51,11 @@ let extract ~kind ~index =
 
 let slot_id : Store.slot_id = {published_level = 7l; slot_index = 1}
 
+(* A fixed delegate for the trap checks (HLP step 11). *)
+let pkh =
+  Tezos_crypto.Signature.Public_key_hash.of_b58check_exn
+    "tz1irJKkXS2DBWkU1NnmFQx1c1L7pbGg4yhk"
+
 (* Run an [Lwt + result] body against a fresh temporary store directory, then
    clean it up. *)
 let with_temp_store f =
@@ -73,8 +78,8 @@ let rec save_lines store ~kind ~count =
     let* () = Store.save store slot_id (extract ~kind ~index:(count - 1)) in
     save_lines store ~kind ~count:(count - 1)
 
-let check_dimensions ?(proof_vectors = pv) msg store ~row_indices ~col_indices
-    ~expected_row ~expected_col =
+let check_dimensions ?(proof_vectors = pv) ?(traps_fraction = None) msg store
+    ~row_indices ~col_indices ~expected_row ~expected_col =
   let open Lwt_result_syntax in
   let* dimensions =
     Attestable.attestable_dimensions
@@ -85,6 +90,8 @@ let check_dimensions ?(proof_vectors = pv) msg store ~row_indices ~col_indices
       slot_id
       ~row_indices
       ~col_indices
+      ~pkh
+      ~traps_fraction
   in
   let Attestable_event.{row; col} = dimensions in
   Alcotest.(check bool) (msg ^ " — row") expected_row row ;
@@ -238,6 +245,37 @@ let test_empty_assignment_vacuous () =
         ~expected_col:false)
   |> ok
 
+(* Traps (HLP step 11): with the trap check enabled, a held, folding line that is
+   a trap for [pkh] makes its dimension abstain. [traps_fraction = Q.one] marks
+   every line a trap (both dimensions drop even with the full square held);
+   [Q.zero] marks none (identical to the gate being off). The two dimensions are
+   checked independently. *)
+let test_traps () =
+  with_temp_store (fun root_dir ->
+      let open Lwt_result_syntax in
+      let* store = Store.init ~root_dir in
+      let* () = save_lines store ~kind:Cryptobox.Row ~count:number_of_rows in
+      let* () = save_lines store ~kind:Cryptobox.Col ~count:number_of_columns in
+      let* () =
+        check_dimensions
+          ~traps_fraction:(Some Q.one)
+          "every line is a trap"
+          store
+          ~row_indices:all_rows
+          ~col_indices:all_cols
+          ~expected_row:false
+          ~expected_col:false
+      in
+      check_dimensions
+        ~traps_fraction:(Some Q.zero)
+        "no line is a trap"
+        store
+        ~row_indices:all_rows
+        ~col_indices:all_cols
+        ~expected_row:true
+        ~expected_col:true)
+  |> ok
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -262,5 +300,6 @@ let () =
             "empty assignment is vacuous-false"
             `Quick
             test_empty_assignment_vacuous;
+          Alcotest.test_case "traps make a dimension abstain" `Quick test_traps;
         ] );
     ]

@@ -169,7 +169,8 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
    topic). Until both are cached the node cannot vouch and stays silent
    (re-evaluated on a later head). *)
 let emit_attestable_event attestable_input attestable_state store cryptobox
-    published proof_vecs ~attesters ~assignment (slot_id : Store.slot_id) =
+    published proof_vecs ~attesters ~assignment ~traps_fraction
+    (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let services_slot_id = to_services_slot_id slot_id in
   let emit ~tag (dimensions : Types.Attestable_event.dimension_attestation) =
@@ -251,6 +252,8 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
                   slot_id
                   ~row_indices:line_indices
                   ~col_indices:line_indices
+                  ~pkh
+                  ~traps_fraction
               in
               let*! () = emit ~tag:(Some pkh) dimensions in
               return_unit)
@@ -314,7 +317,7 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [Attestable_slot] for each (see {!emit_attestable_event}). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
     proof_vecs l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag
-    ~peer_id ~attestable_input ~attestable_state ~gc_floor =
+    ~traps_fraction ~peer_id ~attestable_input ~attestable_state ~gc_floor =
   let open Lwt_result_syntax in
   (* Slots published in the recent window, re-evaluated each head. *)
   let recent = ref [] in
@@ -580,6 +583,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox store cache published
                     proof_vecs
                     ~attesters:delegates
                     ~assignment
+                    ~traps_fraction
                     slot_id)
           !recent
   in
@@ -773,8 +777,15 @@ let run (config : Configuration.t) =
          L1_tracker.parameters = dal_parameters;
          number_of_slots;
          attestation_lag;
+         incentives_enable;
+         traps_fraction;
        } =
     L1_tracker.get_dal_constants json_cctxt
+  in
+  (* Traps (HLP step 11) only bite when DAL incentives are enabled; otherwise the
+     node never abstains on a trap line. *)
+  let traps_fraction =
+    if incentives_enable then Some traps_fraction else None
   in
   let* cryptobox =
     match Cryptobox.make dal_parameters with
@@ -927,6 +938,7 @@ let run (config : Configuration.t) =
         ~config
         ~number_of_slots
         ~attestation_lag
+        ~traps_fraction
         ~peer_id
         ~attestable_input
         ~attestable_state

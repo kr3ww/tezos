@@ -136,6 +136,35 @@ let attestable_slot =
     ("row", Data_encoding.bool)
     ("col", Data_encoding.bool)
 
+let cannot_attest_because_of_trap =
+  declare_5
+    ~section
+    ~name:"zodal_cannot_attest_because_of_trap"
+    ~msg:
+      "not attesting the {dimension} dimension of slot {slot_index} at level \
+       {level} for {delegate}: line {line_index} is a trap"
+    ~level:Info
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("dimension", Data_encoding.string)
+    ("line_index", Data_encoding.int31)
+    ("delegate", Data_encoding.string)
+
+let trap_check_failure =
+  declare_5
+    ~section
+    ~name:"zodal_trap_check_failure"
+    ~msg:
+      "trap check failed (assuming the worst: a trap) for the {dimension} \
+       dimension of slot {slot_index} at level {level}, line {line_index}, \
+       delegate {delegate}"
+    ~level:Warning
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("dimension", Data_encoding.string)
+    ("line_index", Data_encoding.int31)
+    ("delegate", Data_encoding.string)
+
 let layer1_new_head =
   declare_1
     ~section

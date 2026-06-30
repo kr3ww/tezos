@@ -35,7 +35,14 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
     A dimension with an empty index list is reported [false] (a delegate
     accountable for no line cannot vouch); callers detect "no assignment at all"
     before calling. A missing or non-folding line also yields [false] on its
-    dimension. *)
+    dimension.
+
+    Traps (HLP step 11): [pkh] is the delegate the verdict is for, and
+    [traps_fraction] gates the trap check — [Some f] (incentives enabled) makes
+    a held, folding line that is a trap for [pkh] yield [false] on its dimension
+    (an honest baker holding a trap line abstains from that dimension), while
+    [None] (incentives disabled) runs no trap check. The check is per dimension,
+    so a trap on a row does not prevent vouching for the columns. *)
 val attestable_dimensions :
   Store.t ->
   Cryptobox.t ->
@@ -44,6 +51,8 @@ val attestable_dimensions :
   Store.slot_id ->
   row_indices:int list ->
   col_indices:int list ->
+  pkh:Tezos_crypto.Signature.Public_key_hash.t ->
+  traps_fraction:Q.t option ->
   Tezos_zodal_node_services.Types.Attestable_event.dimension_attestation
   tzresult
   Lwt.t

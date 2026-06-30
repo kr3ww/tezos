@@ -234,15 +234,47 @@ let json_int_field json name =
       | _ -> None)
   | _ -> None
 
+let json_bool_field json name =
+  match json with
+  | `O fields -> (
+      match List.assoc_opt ~equal:String.equal name fields with
+      | Some (`Bool b) -> Some b
+      | _ -> None)
+  | _ -> None
+
+(* [traps_fraction] is encoded as a rational object {numerator; denominator}
+   with string-encoded integers (see [Data_encoding]'s [Q.t] encoding). *)
+let json_q_field json name =
+  match json with
+  | `O fields -> (
+      match List.assoc_opt ~equal:String.equal name fields with
+      | Some (`O q) -> (
+          let string_field f =
+            match List.assoc_opt ~equal:String.equal f q with
+            | Some (`String s) -> Some s
+            | _ -> None
+          in
+          match (string_field "numerator", string_field "denominator") with
+          | Some num, Some den -> (
+              try Some (Q.make (Z.of_string num) (Z.of_string den))
+              with _ -> None)
+          | _ -> None)
+      | _ -> None)
+  | _ -> None
+
 (** The DAL constants the node reads from L1 at startup: the cryptobox
     [parameters] (so the node's square geometry matches the protocol's),
-    [number_of_slots] (the range of slot indices it serves, HLP step 9-c) and
+    [number_of_slots] (the range of slot indices it serves, HLP step 9-c),
     [attestation_lag] (to align a slot's verdict to its committee level
-    [published_level + attestation_lag - 1]). *)
+    [published_level + attestation_lag - 1]), [incentives_enable] (whether the
+    trap mechanism is active) and [traps_fraction] (the per-line trap
+    probability, HLP step 11). *)
 type dal_constants = {
   parameters : Cryptobox.parameters;
   number_of_slots : int;
   attestation_lag : int;
+  incentives_enable : bool;
+  traps_fraction : Q.t;
 }
 
 (** [get_dal_constants cctxt] reads all of {!type:dal_constants} from L1's
@@ -271,13 +303,28 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
           Some page_size,
           Some slot_size,
           Some number_of_slots,
-          Some attestation_lag ) ->
-          return
-            {
-              parameters = Cryptobox.{redundancy_factor; page_size; slot_size};
-              number_of_slots;
-              attestation_lag;
-            }
+          Some attestation_lag ) -> (
+          (* [incentives_enable] gates the trap mechanism (HLP step 11) and
+             [traps_fraction] is the per-line trap probability the node feeds to
+             {!Tezos_crypto_zodal.Trap}. *)
+          match
+            ( json_bool_field dal "incentives_enable",
+              json_q_field dal "traps_fraction" )
+          with
+          | Some incentives_enable, Some traps_fraction ->
+              return
+                {
+                  parameters =
+                    Cryptobox.{redundancy_factor; page_size; slot_size};
+                  number_of_slots;
+                  attestation_lag;
+                  incentives_enable;
+                  traps_fraction;
+                }
+          | _ ->
+              failwith
+                "L1 constants: [dal_parametric] is missing [incentives_enable] \
+                 or [traps_fraction]")
       | _ ->
           failwith
             "L1 constants: [dal_parametric] is missing a required field \

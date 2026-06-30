@@ -6096,6 +6096,7 @@ let octez_zodal_node_lib =
         octez_shell_services |> open_;
         lwt_watcher;
         hex;
+        zarith;
       ]
 
 let _octez_zodal_node_lib_tests =
