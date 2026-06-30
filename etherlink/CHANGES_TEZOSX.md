@@ -4,6 +4,16 @@
 
 ### EVM Runtime
 
+- A self-destruct now clears the whole account subtree — its `/storage`
+  slots, its code blob (released through the ref-counted code storage),
+  and its `/info` record — instead of only zeroing the info while
+  preserving the origin classification. Previously a `CREATE2` redeploy
+  to a self-destructed address read the old contract's storage slots and
+  inherited its stale `Native` classification, diverging from the
+  EVM-required clean state; the released code blob and its ref-count also
+  leaked. The same code-blob release now also runs when a `Touched`
+  commit overwrites an account's code with a different hash. (!22354)
+
 - **Breaking change (requires a previewnet reset):** the address origin
   classification — alias payload included — now lives inside the
   account info record (`/info`, fourth RLP field); the sibling

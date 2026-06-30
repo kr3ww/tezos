@@ -498,6 +498,36 @@ impl StorageAccount {
         Ok(())
     }
 
+    /// Delete the whole `/storage` subtree of this account.
+    pub fn clear_storage(&mut self, host: &mut impl StorageV1) -> Result<(), EvmDbError> {
+        let path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+        match host.store_delete(&path) {
+            Ok(()) | Err(RuntimeError::PathNotFound) => (),
+            Err(err) => return Err(EvmDbError::Runtime(err)),
+        };
+        Ok(())
+    }
+
+    /// Fully clear an account on self-destruct so a later occupant of
+    /// the same address starts from EVM-clean state: release the code
+    /// blob (ref-count aware), drop the `/storage` subtree, and delete
+    /// the `/info` record. A subsequent read then returns the default
+    /// account, whose origin is [`AccountOrigin::Unclassified`], so the
+    /// stale classification cannot survive either.
+    ///
+    /// Reads its own code hash from the durable record rather than a
+    /// caller-supplied snapshot, so it stays correct for cross-runtime
+    /// commits that never went through `basic` on this instance.
+    pub fn selfdestruct(&mut self, host: &mut impl StorageV1) -> Result<(), EvmDbError> {
+        if let Some(info) = self.info_without_migration(host)? {
+            if info.code_hash != KECCAK_EMPTY {
+                CodeStorage::delete(host, &info.code_hash)?;
+            }
+        }
+        self.clear_storage(host)?;
+        self.delete_info(host)
+    }
+
     // In the future we might want to optimize reading to not use `info`.
     pub fn add_balance(
         &mut self,
@@ -931,5 +961,106 @@ mod test {
             let read_back = account.info(&mut host).unwrap().origin;
             assert_eq!(read_back, origin);
         }
+    }
+
+    // Regression: a self-destruct must clear the *whole* account
+    // subtree so a later occupant of the address (CREATE2 redeploy)
+    // reads EVM-clean state — storage zeroed, code released, and the
+    // classification reset to `Unclassified`.
+    #[test]
+    fn selfdestruct_clears_storage_code_and_origin() {
+        use crate::storage::world_state_handler::{
+            AccountInfo, AccountOrigin, StorageAccount,
+        };
+        use revm::primitives::{Address, U256};
+
+        let mut host = MockKernelHost::default();
+        let addr = Address::from_slice(&[0x11; 20]);
+
+        // Store a code blob and bind it to the account, classified
+        // Native, with a non-default balance/nonce and one storage slot.
+        let code: Vec<u8> = (1..50).collect();
+        let code_hash = CodeStorage::add(&mut host, &code, None).unwrap();
+        let mut account = StorageAccount::from_address(&addr).unwrap();
+        account
+            .set_info_without_code(
+                &mut host,
+                AccountInfo {
+                    balance: U256::from(100),
+                    nonce: 7,
+                    code_hash,
+                    origin: AccountOrigin::Native,
+                    code: None,
+                },
+            )
+            .unwrap();
+        let slot = U256::from(42);
+        account
+            .set_storage(&mut host, &slot, &U256::from(1234))
+            .unwrap();
+
+        // Sanity: everything is present before the self-destruct.
+        assert_eq!(account.get_storage(&host, &slot).unwrap(), U256::from(1234));
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_some());
+
+        account.selfdestruct(&mut host).unwrap();
+
+        // Residue 1: the storage slot reads back as zero.
+        assert_eq!(account.get_storage(&host, &slot).unwrap(), U256::ZERO);
+        // Residue 3: the (sole) code blob is released.
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_none());
+        // Residue 2 (+ general state): the account reads back as the
+        // default — empty code, zero balance/nonce, and crucially
+        // `Unclassified`, not the stale `Native`.
+        let info = account.info(&mut host).unwrap();
+        assert_eq!(info, AccountInfo::default());
+        assert_eq!(info.origin, AccountOrigin::Unclassified);
+    }
+
+    // A code blob shared by another live account must survive the
+    // self-destruct: the ref-counted delete only drops it at zero.
+    #[test]
+    fn selfdestruct_keeps_shared_code_blob() {
+        use crate::storage::world_state_handler::{
+            AccountInfo, AccountOrigin, StorageAccount,
+        };
+        use revm::primitives::Address;
+
+        let mut host = MockKernelHost::default();
+        let code: Vec<u8> = (1..50).collect();
+
+        // Two accounts share the same code blob (ref_count == 2).
+        let code_hash = CodeStorage::add(&mut host, &code, None).unwrap();
+        let _ = CodeStorage::add(&mut host, &code, None).unwrap();
+
+        let info = AccountInfo {
+            code_hash,
+            origin: AccountOrigin::Native,
+            ..AccountInfo::default()
+        };
+        let mut a =
+            StorageAccount::from_address(&Address::from_slice(&[0xa1; 20])).unwrap();
+        let mut b =
+            StorageAccount::from_address(&Address::from_slice(&[0xb2; 20])).unwrap();
+        a.set_info_without_code(&mut host, info.clone()).unwrap();
+        b.set_info_without_code(&mut host, info).unwrap();
+
+        a.selfdestruct(&mut host).unwrap();
+
+        // The blob still backs account B.
+        assert!(CodeStorage::new(&code_hash)
+            .unwrap()
+            .get_code(&host)
+            .unwrap()
+            .is_some());
+        assert_eq!(b.info(&mut host).unwrap().code_hash, code_hash);
     }
 }

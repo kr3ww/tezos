@@ -150,21 +150,38 @@ where
     }
 
     fn update_account(&mut self, address: Address, account_state: AccountState) {
-        let existing_origin = match self.existing_origin(&address) {
-            Ok(origin) => origin,
-            Err(err) => {
-                self.abort();
-                log!(
-                    Level::Error,
-                    "DatabaseCommit `existing_origin` error: {err:?}"
-                );
-                return;
-            }
-        };
         match StorageAccount::from_address(&address) {
             Ok(mut storage_account) => match account_state {
                 AccountState::Touched((mut info, storage)) => {
+                    let existing_origin = match self.existing_origin(&address) {
+                        Ok(origin) => origin,
+                        Err(err) => {
+                            self.abort();
+                            log!(
+                                Level::Error,
+                                "DatabaseCommit `existing_origin` error: {err:?}"
+                            );
+                            return;
+                        }
+                    };
                     if let Some(code) = info.code.take() {
+                        // Release the previous code blob if this commit
+                        // replaces it with a different one, otherwise its
+                        // ref_count (and the blob) leak forever. Copy the
+                        // hash out before the mutable host borrow below.
+                        let old_code_hash = self
+                            .original_account_infos
+                            .get(&address)
+                            .map(|old| old.code_hash);
+                        if let Some(old_hash) = old_code_hash {
+                            if old_hash != KECCAK_EMPTY && old_hash != info.code_hash {
+                                abort_on_error!(
+                                    self,
+                                    CodeStorage::delete(self.host, &old_hash),
+                                    "DatabaseCommit `CodeStorage::delete` (overwrite)"
+                                );
+                            }
+                        }
                         abort_on_error!(
                             self,
                             CodeStorage::add(
@@ -232,17 +249,15 @@ where
                     }
                 }
                 AccountState::SelfDestructed => {
-                    // The classification survives a selfdestruct.
+                    // Clear the whole account subtree (storage + code +
+                    // info), not just the info: a later occupant of this
+                    // address (CREATE2 redeploy) must read EVM-clean
+                    // state, and the stale classification must not
+                    // survive. See `StorageAccount::selfdestruct`.
                     abort_on_error!(
                         self,
-                        storage_account.set_info_without_code(
-                            self.host,
-                            AccountInfo {
-                                origin: existing_origin,
-                                ..AccountInfo::default()
-                            },
-                        ),
-                        "DatabaseCommit `set_info_without_code`"
+                        storage_account.selfdestruct(self.host),
+                        "DatabaseCommit `selfdestruct`"
                     );
                 }
             },
