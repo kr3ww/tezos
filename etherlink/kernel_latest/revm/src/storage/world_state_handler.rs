@@ -498,6 +498,36 @@ impl StorageAccount {
         Ok(())
     }
 
+    /// Delete the whole `/storage` subtree of this account.
+    pub fn clear_storage(&mut self, host: &mut impl StorageV1) -> Result<(), EvmDbError> {
+        let path = concat(&self.path, &STORAGE_ROOT_PATH)?;
+        match host.store_delete(&path) {
+            Ok(()) | Err(RuntimeError::PathNotFound) => (),
+            Err(err) => return Err(EvmDbError::Runtime(err)),
+        };
+        Ok(())
+    }
+
+    /// Fully clear an account on self-destruct so a later occupant of
+    /// the same address starts from EVM-clean state: release the code
+    /// blob (ref-count aware), drop the `/storage` subtree, and delete
+    /// the `/info` record. A subsequent read then returns the default
+    /// account, whose origin is [`AccountOrigin::Unclassified`], so the
+    /// stale classification cannot survive either.
+    ///
+    /// Reads its own code hash from the durable record rather than a
+    /// caller-supplied snapshot, so it stays correct for cross-runtime
+    /// commits that never went through `basic` on this instance.
+    pub fn selfdestruct(&mut self, host: &mut impl StorageV1) -> Result<(), EvmDbError> {
+        if let Some(info) = self.info_without_migration(host)? {
+            if info.code_hash != KECCAK_EMPTY {
+                CodeStorage::delete(host, &info.code_hash)?;
+            }
+        }
+        self.clear_storage(host)?;
+        self.delete_info(host)
+    }
+
     // In the future we might want to optimize reading to not use `info`.
     pub fn add_balance(
         &mut self,
