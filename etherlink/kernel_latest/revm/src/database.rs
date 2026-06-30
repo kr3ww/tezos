@@ -165,6 +165,23 @@ where
                         }
                     };
                     if let Some(code) = info.code.take() {
+                        // Release the previous code blob if this commit
+                        // replaces it with a different one, otherwise its
+                        // ref_count (and the blob) leak forever. Copy the
+                        // hash out before the mutable host borrow below.
+                        let old_code_hash = self
+                            .original_account_infos
+                            .get(&address)
+                            .map(|old| old.code_hash);
+                        if let Some(old_hash) = old_code_hash {
+                            if old_hash != KECCAK_EMPTY && old_hash != info.code_hash {
+                                abort_on_error!(
+                                    self,
+                                    CodeStorage::delete(self.host, &old_hash),
+                                    "DatabaseCommit `CodeStorage::delete` (overwrite)"
+                                );
+                            }
+                        }
                         abort_on_error!(
                             self,
                             CodeStorage::add(
