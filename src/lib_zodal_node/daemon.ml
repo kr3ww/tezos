@@ -158,6 +158,20 @@ let publish_dummy_slot cctxt cache cryptobox ~peer_id ~level
 let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
   {published_level; slot_index}
 
+(* Per-slot attestation-verification cache (option (a) + proof-vector memo): the
+   slot-global [verify_proof_vectors] verdict, computed once; and the sets of row
+   / column line indices whose per-line proximity proof has been checked and
+   passed. Persisting these across a slot's incremental gossip arrivals means each
+   line folds at most once — and the slot-global check runs once — instead of
+   re-folding every held line on every arrival (the costly primitive; see the
+   benchmark in [src/lib_crypto_zodal/test/test_cryptobox.ml]). Keyed by
+   (published_level, slot_index) in {!run}'s table and GC'd by [gc_attestability]. *)
+type attest_verif = {
+  mutable proof_vectors_valid : bool option;
+  mutable verified_rows : Attestable.Index_set.t;
+  mutable verified_cols : Attestable.Index_set.t;
+}
+
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
    broadcast an [Attestable_slot] on [attestable_input] (the stream the
    [monitor/attestable_slots] RPC serves), also logging it for tracing.
@@ -174,7 +188,7 @@ let to_services_slot_id Store.{published_level; slot_index} : Types.slot_id =
    vectors [(u, u')] (from [proof_vecs], cached when received on the [Proof_vecs]
    topic). Until both are cached the node cannot vouch and stays silent
    (re-evaluated on a later head). *)
-let emit_attestable_event attestable_input attestable_state store cryptobox
+let emit_attestable_event attestable_input attestable_state verif store cryptobox
     published proof_vecs ~attesters ~assignment ~traps_fraction
     (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
@@ -226,6 +240,89 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
       let pi =
         Topic_permutation.permutation pc.Cryptobox.commitment ~number_of_topics
       in
+      (* Option (a) + proof-vector memo: fetch (or create) this slot's
+         verification cache, run the slot-global [verify_proof_vectors] once, then
+         fold its not-yet-verified, now-present accountable lines into the
+         verified sets. Each line's proximity proof is thus checked at most once
+         across its arrivals (the costly primitive), and a delegate's verdict
+         below is a cheap subset test rather than a per-arrival re-fold. *)
+      let key = (slot_id.published_level, slot_id.slot_index) in
+      let st =
+        match Stdlib.Hashtbl.find_opt verif key with
+        | Some st -> st
+        | None ->
+            let st =
+              {
+                proof_vectors_valid = None;
+                verified_rows = Attestable.Index_set.empty;
+                verified_cols = Attestable.Index_set.empty;
+              }
+            in
+            Stdlib.Hashtbl.replace verif key st ;
+            st
+      in
+      let proof_vectors_valid =
+        match st.proof_vectors_valid with
+        | Some b -> b
+        | None ->
+            let b = Cryptobox.verify_proof_vectors cryptobox pc pv in
+            st.proof_vectors_valid <- Some b ;
+            b
+      in
+      (* Candidate lines = the served delegates' physical lines [π(T_A)] (the same
+         set on both dimensions for square data). Nothing to fold if the proof
+         vectors are invalid — no line can then be vouched. Duplicates (delegates
+         sharing a topic) are harmless: [collect_verified] skips an index already
+         in the accumulated set, so each line still folds at most once — no need to
+         pre-dedup into a set here. *)
+      let* () =
+        if not proof_vectors_valid then return_unit
+        else
+          let candidates =
+            List.concat_map
+              (fun (a : L1_tracker.topic_assignment) -> List.map pi a.topics)
+              assignment
+          in
+          (* Merge by UNION, not overwrite. [collect_verified] runs [Store.find]
+             (which suspends in [Lwt_utils_unix.read_file]), and the gossip
+             [app_out_callback] and {!track_layer1} are concurrent [Lwt.pick]
+             fibers that can both evaluate this same slot. So between reading
+             [st.verified_rows] (passed as [~verified] above) and writing it back,
+             a sibling fiber may have folded and recorded another line; overwriting
+             with this fiber's stale-snapshot result would drop it — losing the
+             ~0.67 ms fold and, worse, transiently retracting a [true] verdict
+             (the comment below relies on "a later line cannot retract a true").
+             Union is monotone and both sets only ever hold genuinely-verified
+             indices, so merging can neither lose a concurrent addition nor admit
+             a false positive. *)
+          let* verified_rows =
+            Attestable.collect_verified
+              store
+              cryptobox
+              pc
+              pv
+              slot_id
+              ~kind:Cryptobox.Row
+              ~candidates
+              ~verified:st.verified_rows
+          in
+          st.verified_rows <-
+            Attestable.Index_set.union st.verified_rows verified_rows ;
+          let* verified_cols =
+            Attestable.collect_verified
+              store
+              cryptobox
+              pc
+              pv
+              slot_id
+              ~kind:Cryptobox.Col
+              ~candidates
+              ~verified:st.verified_cols
+          in
+          st.verified_cols <-
+            Attestable.Index_set.union st.verified_cols verified_cols ;
+          return_unit
+      in
       List.iter_es
         (fun pkh ->
           match
@@ -250,37 +347,47 @@ let emit_attestable_event attestable_input attestable_state store cryptobox
                  is its first real consumer: it must tell "not in committee"
                  apart from "in committee, lines pending". *)
               return_unit
-          | Some {topics; _} -> (
-              match
-                Stdlib.Hashtbl.find_opt
-                  attestable_state
-                  (Some pkh, slot_id.published_level, slot_id.slot_index)
-              with
-              | Some
-                  (Types.Attestable_event.Attestable_slot
-                     {dimensions = {row = true; col = true}; _}) ->
-                  (* Already fully vouched for this delegate: a later line cannot
-                     retract a [true], so skip the (heavy) proximity test. *)
-                  return_unit
-              | _ ->
-                  (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot;
-                     the proximity test counts those physical lines (the same set
-                     on both dimensions for square data). *)
-                  let line_indices = List.map pi topics in
-                  let* dimensions =
-                    Attestable.attestable_dimensions
-                      store
-                      cryptobox
-                      pc
-                      pv
-                      slot_id
-                      ~row_indices:line_indices
-                      ~col_indices:line_indices
-                      ~pkh
-                      ~traps_fraction
-                  in
-                  let*! () = emit ~tag:(Some pkh) dimensions in
-                  return_unit))
+          | Some {topics; _} ->
+              (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot; the
+                 verdict is whether every such line (the same set on both
+                 dimensions for square data) is in the verified set — a subset
+                 test, no crypto. A later line cannot retract a [true], and [emit]
+                 below de-dups unchanged verdicts.
+
+                 Traps (HLP step 11): with incentives enabled an honest baker
+                 holding a trap line abstains from that dimension, so a dimension
+                 otherwise vouched is downgraded to [false] when any of its held
+                 lines is a trap for [pkh]. The trap check re-reads the held lines
+                 (a cheap hash), never the proximity fold, so the O(1)-per-arrival
+                 fold accounting is preserved. *)
+              let indices = List.map pi topics in
+              let vouched ~verified ~kind =
+                if not (Attestable.dimension_vouched ~verified ~indices) then
+                  return_false
+                else
+                  match traps_fraction with
+                  | None -> return_true
+                  | Some traps_fraction ->
+                      let* has_trap =
+                        Attestable.dimension_has_trap
+                          store
+                          slot_id
+                          ~kind
+                          ~indices
+                          ~pkh
+                          ~traps_fraction
+                      in
+                      return (not has_trap)
+              in
+              let* row =
+                vouched ~verified:st.verified_rows ~kind:Cryptobox.Row
+              in
+              let* col =
+                vouched ~verified:st.verified_cols ~kind:Cryptobox.Col
+              in
+              let dimensions = Types.Attestable_event.{row; col} in
+              let*! () = emit ~tag:(Some pkh) dimensions in
+              return_unit)
         attesters
 
 (* Join the proof-vectors topic of [slot_index]. In step-9-c mode this is the
@@ -782,6 +889,12 @@ let run (config : Configuration.t) =
      slot_index); updated by the tracker and replayed to new monitor
      subscribers as a backfill (Seam 1 / step 10, Track C). *)
   let attestable_state = Stdlib.Hashtbl.create 16 in
+  (* Per-slot proof-vector memo + proximity-verified line sets (option (a), see
+     {!attest_verif}), keyed by (published_level, slot_index). GC'd by
+     [gc_attestability] alongside [attestable_state]. *)
+  let verif : (int32 * int, attest_verif) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
   (* Served delegates (empty unless the profile has attesters); the attestability
      verdict is computed only for these. *)
   let attester_delegates =
@@ -847,6 +960,7 @@ let run (config : Configuration.t) =
             emit_attestable_event
               attestable_input
               attestable_state
+              verif
               store
               cryptobox
               published
@@ -859,7 +973,18 @@ let run (config : Configuration.t) =
   (* Drop the per-window verdict and committee-assignment caches below
      [below_level] (called each head by {!track_layer1}); [attestable_state] is
      replayed in full to every new [monitor/attestable_slots] subscriber, so it
-     must stay bounded. *)
+     must stay bounded.
+
+     TODO (tech debt, not urgent): there are now three per-slot caches —
+     [committee_assignments], [attestable_state] and [verif] — each created
+     on-miss inline and aged out here by an all-but-identical
+     [filter_map_inplace] keyed on the level. The right depth is a single
+     "per-slot-window cache" abstraction (one creation + one GC keyed by
+     [(published_level, slot_index)]) that all three instantiate, instead of
+     three hand-rolled tables and three copy-pasted GC blocks that must be kept in
+     lockstep (a forgotten block silently leaks memory or evicts live state).
+     Deferred until the next such cache lands (e.g. the [No_assignment] state the
+     traps/denunciation work will need, see {!emit_attestable_event}'s TODO). *)
   let gc_attestability ~below_level =
     Stdlib.Hashtbl.filter_map_inplace
       (fun committee_level assignment ->
@@ -870,7 +995,11 @@ let run (config : Configuration.t) =
       (fun (_tag, published_level, _slot_index) event ->
         if Compare.Int32.(published_level < below_level) then None
         else Some event)
-      attestable_state
+      attestable_state ;
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun (published_level, _slot_index) st ->
+        if Compare.Int32.(published_level < below_level) then None else Some st)
+      verif
   in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate
