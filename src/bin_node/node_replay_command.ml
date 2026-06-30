@@ -833,7 +833,8 @@ let check_data_dir dir =
 
 let process verbosity singleprocess strict repeat blocks stats_output
     dump_context_flag dump_context_path dump_context_depth
-    dump_context_output_dir data_dir config_file operation_metadata_size_limit =
+    dump_context_output_dir dump_cache_dir data_dir config_file
+    operation_metadata_size_limit =
   let verbosity =
     let open Internal_event in
     match verbosity with [] -> None | [_] -> Some Info | _ -> Some Debug
@@ -848,6 +849,29 @@ let process verbosity singleprocess strict repeat blocks stats_output
       Some {output_dir = dump_context_output_dir; path; depth}
     else None
   in
+  (* Enable the per-block cache dump performed by [Block_validation] (see
+     [OCTEZ_DUMP_CACHE_DIR]). The cache lives in the validator that applies the
+     block, so single-process validation is forced to guarantee the dump runs
+     in this process, where the environment variable and the working directory
+     are set. The output directory is created and resolved to an absolute path
+     so the files land at a predictable, discoverable location. *)
+  let singleprocess = singleprocess || Option.is_some dump_cache_dir in
+  Option.iter
+    (fun dir ->
+      let dir =
+        if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir
+        else dir
+      in
+      let rec mkdir_p d =
+        if d = "" || d = "." || d = "/" || Sys.file_exists d then ()
+        else (
+          mkdir_p (Filename.dirname d) ;
+          try Unix.mkdir d 0o755
+          with Unix.Unix_error (Unix.EEXIST, _, _) -> ())
+      in
+      mkdir_p dir ;
+      Unix.putenv "OCTEZ_DUMP_CACHE_DIR" dir)
+    dump_cache_dir ;
 
   let run () =
     let open Lwt_result_syntax in
@@ -1030,12 +1054,28 @@ module Term = struct
           ~doc
           ["dump-context-output-dir"])
 
+  let dump_cache_dir =
+    let open Cmdliner in
+    let doc =
+      "Dump a JSON snapshot of the protocol cache content after each replayed \
+       block to $(i,<dir>/<level>_cache.json). Useful to observe cache \
+       mutations across blocks (insertions, evictions, size and LRU-rank \
+       changes, originating block nonce). Only the entries' metadata is dumped \
+       (the cached values themselves are opaque). Unlike $(b,--dump-context), \
+       this does not require committing the context and works with the default \
+       read-only single- or multi-process replay."
+    in
+    Arg.(
+      value
+      & opt (some string) None
+      & info ~docs:Shared_arg.Manpage.misc_section ~doc ["dump-cache-dir"])
+
   let term =
     Cmdliner.Term.(
       ret
         (const process $ verbosity $ singleprocess $ strict $ repeat $ blocks
        $ stats_output $ dump_context $ dump_context_path $ dump_context_depth
-       $ dump_context_output_dir $ Shared_arg.Term.data_dir
+       $ dump_context_output_dir $ dump_cache_dir $ Shared_arg.Term.data_dir
        $ Shared_arg.Term.config_file
        $ Shared_arg.Term.operation_metadata_size_limit))
 end

@@ -648,6 +648,69 @@ module Context = struct
     end
   end
 
+  (* Debug introspection: a snapshot of the in-memory cache content.
+
+     The cached values themselves are opaque (they are lazily rebuilt by
+     the economic protocol, see {!cache_value}), so only the metadata is
+     exposed: per-entry identifier, size, [birth] (age counter), the
+     [cache_nonce] of the block that introduced the entry, and the LRU
+     [rank]. This is meant for debugging cache mutations across blocks. *)
+  type cache_entry_snapshot = {
+    identifier : string;
+    size : int;
+    birth : int64;
+    cache_nonce : Bytes.t;
+    rank : int option;
+  }
+
+  type subcache_snapshot = {
+    index : int;
+    size : int;
+    limit : int;
+    entries : cache_entry_snapshot list;
+  }
+
+  let cache_snapshot (cache : cache) =
+    let snapshot_of_index index =
+      let size =
+        Option.value
+          ~default:0
+          (Environment_cache.cache_size cache ~cache_index:index)
+      in
+      let limit =
+        Option.value
+          ~default:0
+          (Environment_cache.cache_size_limit cache ~cache_index:index)
+      in
+      let keys =
+        Option.value
+          ~default:[]
+          (Environment_cache.list_keys cache ~cache_index:index)
+      in
+      let entries =
+        List.map
+          (fun (key, size) ->
+            let identifier = Environment_cache.identifier_of_key key in
+            let rank = Environment_cache.key_rank cache key in
+            let birth, cache_nonce =
+              match Environment_cache.lookup cache key with
+              | Some (_value, metadata) ->
+                  Environment_cache.(metadata.birth, metadata.cache_nonce)
+              | None -> (0L, Bytes.empty)
+            in
+            ({identifier; size; birth; cache_nonce; rank}
+              : cache_entry_snapshot))
+          keys
+      in
+      ({index; size; limit; entries} : subcache_snapshot)
+    in
+    let number_of_caches = Environment_cache.number_of_caches cache in
+    let rec loop index acc =
+      if index < 0 then acc
+      else loop (index - 1) (snapshot_of_index index :: acc)
+    in
+    loop (number_of_caches - 1) []
+
   let load_cache (Context ctxt) mode builder =
     let open Lwt_syntax in
     match mode with

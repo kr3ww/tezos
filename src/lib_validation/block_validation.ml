@@ -368,6 +368,82 @@ let may_patch_protocol ~user_activated_upgrades
     in
     return {validation_result with context}
 
+(* Debug facility. When the environment variable [OCTEZ_DUMP_CACHE_DIR] is
+   set to a (writable) directory, a JSON snapshot of the protocol cache
+   content is dumped after each block application, as
+   [<dir>/<level>_cache.json]. This makes it possible to observe cache
+   mutations across blocks (insertions, evictions, size and LRU-rank
+   changes, originating block nonce).
+
+   The cached values are opaque (they are lazily rebuilt by the protocol),
+   so only the metadata is dumped. Dumping is best-effort: any failure is
+   swallowed and never interferes with validation. The variable being unset
+   makes this a complete no-op. *)
+module Cache_dump = struct
+  open Tezos_protocol_environment.Context
+
+  let entry_encoding =
+    let open Data_encoding in
+    conv
+      (fun ({identifier; size; birth; cache_nonce; rank} : cache_entry_snapshot)
+         -> (identifier, size, birth, cache_nonce, rank))
+      (fun (identifier, size, birth, cache_nonce, rank) ->
+        {identifier; size; birth; cache_nonce; rank})
+      (obj5
+         (req "identifier" string)
+         (req "size" int31)
+         (req "birth" int64)
+         (req "cache_nonce" bytes)
+         (opt "rank" int31))
+
+  let subcache_encoding =
+    let open Data_encoding in
+    conv
+      (fun ({index; size; limit; entries} : subcache_snapshot) ->
+        (index, size, limit, entries))
+      (fun (index, size, limit, entries) -> {index; size; limit; entries})
+      (obj4
+         (req "index" int31)
+         (req "size" int31)
+         (req "limit" int31)
+         (req "entries" (list entry_encoding)))
+
+  let snapshot_encoding = Data_encoding.list subcache_encoding
+
+  let maybe_dump cache ~level =
+    match Sys.getenv_opt "OCTEZ_DUMP_CACHE_DIR" with
+    | None | Some "" -> Lwt.return_unit
+    | Some dir ->
+        Lwt.catch
+          (fun () ->
+            let snapshot = cache_snapshot cache in
+            let json =
+              Data_encoding.Json.construct snapshot_encoding snapshot
+            in
+            let filename =
+              Filename.concat dir (Format.sprintf "%ld_cache.json" level)
+            in
+            let oc = open_out filename in
+            Fun.protect
+              ~finally:(fun () -> close_out_noerr oc)
+              (fun () ->
+                output_string
+                  oc
+                  (Data_encoding.Json.to_string
+                     ~newline:true
+                     ~minify:false
+                     json)) ;
+            Lwt.return_unit)
+          (fun exn ->
+            (* Best-effort: never let a dump failure abort validation, but make
+               it visible (e.g. a non-existent or non-writable directory). *)
+            Printf.eprintf
+              "OCTEZ_DUMP_CACHE_DIR: failed to dump cache for level %ld: %s\n%!"
+              level
+              (Printexc.to_string exn) ;
+            Lwt.return_unit)
+end
+
 module Make (Proto : Protocol_plugin.T) = struct
   type 'operation_data preapplied_operation = {
     hash : Operation_hash.t;
@@ -940,6 +1016,9 @@ module Make (Proto : Protocol_plugin.T) = struct
               last_preserved_block_level =
                 validation_result.last_preserved_block_level;
             }
+          in
+          let*! () =
+            Cache_dump.maybe_dump cache ~level:block_header.shell.level
           in
           return
             {
