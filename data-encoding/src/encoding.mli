@@ -132,6 +132,7 @@ type 'a desc =
       title : string option;
       description : string option;
       fix : 'a t -> 'a t;
+      max_depth : int option;
     }
       -> 'a desc
   | Conv : {
@@ -586,10 +587,25 @@ val conv_with_guard :
 val with_decoding_guard :
   ('a -> (unit, string) result) -> 'a encoding -> 'a encoding
 
+(** Combinator for recursive encodings. Binary decoding of the resulting
+    encoding is unbounded in nesting depth; use {!mu_with_max_depth} to bound
+    it. *)
 val mu :
   string ->
   ?title:string ->
   ?description:string ->
+  ('a encoding -> 'a encoding) ->
+  'a encoding
+
+(** Like {!mu}, but binary decoding of the resulting recursive encoding is
+    bounded to nesting depth [max_depth]: a value nested more deeply fails
+    decoding with [Read_error Size_limit_exceeded] rather than overflowing the
+    native stack. The wire format is identical to the unbounded {!mu}. *)
+val mu_with_max_depth :
+  string ->
+  ?title:string ->
+  ?description:string ->
+  max_depth:int ->
   ('a encoding -> 'a encoding) ->
   'a encoding
 

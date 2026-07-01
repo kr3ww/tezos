@@ -44,6 +44,10 @@ type state = {
   total_read : int;
       (** Total number of bytes that has been read from [stream] since the
       beginning. *)
+  mu_depth : int;
+      (** Current nesting depth through recursive [Mu] encodings that opted into
+      a [max_depth] bound. Only [Mu] nodes carrying [max_depth = Some _] read or
+      update this field. *)
 }
 
 (** Return type for the function [read_rec]. See [Data_encoding] for its
@@ -93,6 +97,7 @@ let read_atom resume size conv state k =
         allowed_bytes;
         stream;
         total_read = state.total_read + size;
+        mu_depth = state.mu_depth;
       } )
   with
   | exception Local_read_error error -> Error error
@@ -471,9 +476,21 @@ let rec read_rec : type next ret.
         k
   | Describe {encoding = e; _} -> read_rec whole e state k
   | Splitted {encoding = e; _} -> read_rec whole e state k
-  | Mu {fix; _} ->
+  | Mu {fix; max_depth; _} -> (
       let e = fix e in
-      read_rec whole e state k
+      match max_depth with
+      | None -> read_rec whole e state k
+      | Some d ->
+          (* Mirror the depth bound of the one-shot reader (see
+             [Binary_reader]). The depth counter lives in the persistent state
+             so it survives resumption across buffer chunks, and is restored
+             through the continuation so the bound measures depth along a single
+             root-to-leaf path, not the total number of nodes. *)
+          if state.mu_depth >= d then raise_read_error Size_limit_exceeded
+          else
+            let state = {state with mu_depth = state.mu_depth + 1} in
+            read_rec whole e state (fun (v, state) ->
+                k (v, {state with mu_depth = state.mu_depth - 1})))
   | Delayed f ->
       let e = f () in
       read_rec whole e state k
@@ -607,6 +624,7 @@ let read_stream ?(init = Binary_stream.empty) encoding =
           allowed_bytes = None;
           stream = init;
           total_read = 0;
+          mu_depth = 0;
         }
       in
       read_rec encoding state success

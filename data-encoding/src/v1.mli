@@ -1223,11 +1223,25 @@ let expr_encoding =
      time it is used. Caching the encoding generation when the state
      has not changed is then the responsability of the client.
 
+     Binary decoding of the resulting encoding is unbounded in nesting
+     depth; use {!mu_with_max_depth} to bound it.
   *)
   val mu :
     string ->
     ?title:string ->
     ?description:string ->
+    ('a encoding -> 'a encoding) ->
+    'a encoding
+
+  (** Like {!mu}, but binary decoding of the recursive encoding is bounded to
+      nesting depth [max_depth]: a value nested more deeply fails with
+      [Read_error Size_limit_exceeded] rather than overflowing the native
+      stack. The wire format is identical to the unbounded {!mu}. *)
+  val mu_with_max_depth :
+    string ->
+    ?title:string ->
+    ?description:string ->
+    max_depth:int ->
     ('a encoding -> 'a encoding) ->
     'a encoding
 
