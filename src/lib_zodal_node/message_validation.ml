@@ -15,7 +15,7 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    than dropping an honest-but-early message.
 
    [gc_floor] holds the level below which publication bundles have been
-   garbage-collected (see {!Daemon.Internal_for_tests.bundle_retention}). A
+   garbage-collected (see {!Window.bundle_retention}). A
    message for a publication below it can never be verified again, so it is
    [`Outdated] (dropped) rather than [`Unknown] (kept for retry) — the gossipsub
    automaton keeps [`Unknown] messages around expecting them to be from a future

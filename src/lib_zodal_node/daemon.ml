@@ -16,38 +16,14 @@ module Topic_set = Set.Make (Compare.Int)
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
 
-(* Dissemination/safety slack added to [attestation_lag] when sizing every
-   retention window below. A slot's lines arrive a few levels {e after} its
-   publication finalizes, and its verdict must stay available across the whole
-   [1..attestation_lag] dynamic-lag attestation range, so each window is
-   [attestation_lag + attestation_slack] — never a hardcoded level count. The KZG
-   node sizes its equivalent windows the same way ([attestation_lag + 2], see
-   [src/lib_dal_node/attestable_slots_watcher_table.ml] and
-   [Attestable_slots.get_backfill_payload]). *)
-let attestation_slack = 2
-
-(* How many finalized levels back the node keeps a published slot's attestability
-   verdict (and its committee assignment) cached, for the backfill served to a
-   freshly-subscribing [monitor/attestable_slots] client. The verdict itself is
-   now computed event-driven, on each data arrival (see {!store_received_message}
-   wired into the gossip hook, and the per-header bundle-arrival pass in
-   {!track_layer1}); this only bounds the backfill/cache retention. Also used as
-   the cross-cycle subscription band [±(attestation_lag + attestation_slack)]
-   (see {!track_layer1}'s [reconcile_subscription]). *)
-let attestable_window ~attestation_lag = attestation_lag + attestation_slack
+(* Level-window sizing (slack, retention, attestability cache) lives in the leaf
+   {!module:Window} module — no gossipsub dependency — so the gossip-retention
+   regression test can read the very values the daemon uses without linking the
+   node's gossip stack into the test binary. *)
 
 (* The P2P network name of the post-quantum DAL shownet. All ZODA DAL nodes use
    the same name, which is what lets them connect to one another. *)
 let network_name = Distributed_db_version.Name.of_string "ZODA-DAL-SHOWNET"
-
-(* How many levels of publication bundles to retain for line verification. A
-   bundle is only useful during its slot's attestation window, so retention is
-   sized to it ([attestation_lag + attestation_slack]). A line or proof-vec for a
-   slot older than this can no longer be attested, so
-   {!Message_validation.validate} drops it ([`Outdated]) rather than keeping it
-   for retry. *)
-let bundle_retention ~attestation_lag =
-  Int32.of_int (attestation_lag + attestation_slack)
 
 (* Broadcast a cached slot's proof vectors on its [Proof_vecs] topic, keyed to
    the on-chain publication (level + slot index + commitment). *)
@@ -559,7 +535,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
      next head. *)
   let reconcile_subscription ~finalized_level ~delegates =
     let open Lwt_syntax in
-    let band = Int32.of_int (attestation_lag + attestation_slack) in
+    let band = Int32.of_int (attestation_lag + Window.attestation_slack) in
     let probe_levels =
       List.sort_uniq
         Int32.compare
@@ -650,7 +626,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
             pc)
       bundles ;
     let retention_floor =
-      Int32.sub finalized_level (bundle_retention ~attestation_lag)
+      Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
     in
     Published_commitments.gc published ~below_level:retention_floor ;
     Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
@@ -735,7 +711,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         let window_start =
           Int32.sub
             finalized_level
-            (Int32.of_int (attestable_window ~attestation_lag - 1))
+            (Int32.of_int (Window.attestable_window ~attestation_lag - 1))
         in
         gc_attestability ~below_level:window_start ;
         let* () =
@@ -932,7 +908,7 @@ let run (config : Configuration.t) =
           / block_delay_s
         in
         let retention_levels =
-          Int32.to_int (bundle_retention ~attestation_lag)
+          Int32.to_int (Window.bundle_retention ~attestation_lag)
         in
         if seen_window_levels <= retention_levels then
           Event.emit
@@ -1226,12 +1202,3 @@ let run (config : Configuration.t) =
         ~gc_attestability
         ~gc_floor;
     ]
-
-module Internal_for_tests = struct
-  (* The publication-bundle / gossip-acceptance retention window, exposed so the
-     gossip-retention regression test can assert the node's behaviour against the
-     very value the daemon uses (rather than a copy that could drift). *)
-  let bundle_retention = bundle_retention
-
-  let attestation_slack = attestation_slack
-end

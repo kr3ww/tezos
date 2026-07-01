@@ -429,9 +429,12 @@ let seen_window_levels = seen_history_length * heartbeat_s / block_delay_s
 (* The shownet's [dal_attestation_lag]; the node serves attesters at this lag. *)
 let attestation_lag = 5
 
-(* The live retention window the daemon uses (= [attestation_lag + slack]). *)
-let bundle_retention =
-  Int32.to_int (Daemon.Internal_for_tests.bundle_retention ~attestation_lag)
+(* The live retention window the daemon uses (= [attestation_lag + slack]).
+   Read from the leaf {!Window} module rather than {!Daemon}: pulling [Daemon]
+   into the unified tezt runner would link the node's gossip stack (and its
+   [dal.gs] event / [dal_p2p_message] encoding registrations), clashing with the
+   KZG node's identical registrations. *)
+let bundle_retention = Int32.to_int (Window.bundle_retention ~attestation_lag)
 
 (* The verdict the node returns for [line]/[message_id] when the chain's finalized
    level is [finalized], with the bundle cache and GC floor set exactly as
