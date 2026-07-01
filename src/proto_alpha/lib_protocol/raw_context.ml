@@ -1617,7 +1617,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
                  all_bakers_attest_activation_threshold;
                  native_contracts_enable;
                  swrr_new_baker_lottery_enable;
-                 tz5_account_enable;
+                 tz5_account_enable = _;
                }
                 : Previous.t) =
             c
@@ -1672,7 +1672,7 @@ let prepare_first_block ~level ~timestamp chain_id ctxt =
             all_bakers_attest_activation_threshold;
             native_contracts_enable;
             swrr_new_baker_lottery_enable;
-            tz5_account_enable;
+            tz5_account_enable = true;
           }
         in
         let*! ctxt = add_constants ctxt constants in

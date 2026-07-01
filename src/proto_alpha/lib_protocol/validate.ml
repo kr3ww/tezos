@@ -3683,7 +3683,6 @@ module Manager = struct
       (public_key : Signature.Public_key.t) proof
       (kind : Operation_repr.consensus_key_kind) =
     let open Result_syntax in
-    let* () = Delegate.Consensus_key.check_not_tz5 kind public_key in
     match (public_key, proof, kind) with
     | Bls _bls_public_key, None, kind ->
         result_error
@@ -3797,13 +3796,10 @@ module Manager = struct
     | Register_global_constant {value} ->
         let*? (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas value in
         return_unit
-    | Delegation (Some pkh) ->
-        let*? () = Delegate.check_not_tz5 pkh in
-        return_unit
     | Update_consensus_key {public_key; proof; kind} ->
         check_update_consensus_key vi remaining_gas source public_key proof kind
         |> Lwt.return
-    | Delegation None | Set_deposits_limit _ | Increase_paid_storage _ ->
+    | Delegation _ | Set_deposits_limit _ | Increase_paid_storage _ ->
         return_unit
     | Transfer_ticket {contents; ty; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in

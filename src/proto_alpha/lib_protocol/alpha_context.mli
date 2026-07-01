@@ -2402,8 +2402,6 @@ end
    {!Delegate_slashed_deposits_storage}, {!Delegate_cycles},
    {!Delegate_rewards}, and {!Forbidden_delegates_storage}. *)
 module Delegate : sig
-  val check_not_tz5 : Implicit_account_repr.t -> unit tzresult
-
   val frozen_deposits_limit :
     context -> Implicit_account_repr.t -> Tez.t option tzresult Lwt.t
 
@@ -2497,9 +2495,6 @@ module Delegate : sig
     context -> Implicit_account_repr.t -> Cycle.t tzresult Lwt.t
 
   module Consensus_key : sig
-    val check_not_tz5 :
-      Operation_repr.consensus_key_kind -> Signature.public_key -> unit tzresult
-
     val active_pubkey :
       context -> Implicit_account_repr.t -> Consensus_key.pk tzresult Lwt.t
 
