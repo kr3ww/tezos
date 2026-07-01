@@ -16,6 +16,26 @@ module Topic_set = Set.Make (Compare.Int)
    node; used in an exponential backoff by the crawler. *)
 let initial_l1_crawler_reconnection_delay = 2.0
 
+let trace_contains needle trace =
+  let msg = Format.asprintf "%a" Error_monad.pp_print_trace trace in
+  let nl = String.length needle and ml = String.length msg in
+  let rec search i =
+    i + nl <= ml && (String.equal (String.sub msg i nl) needle || search (i + 1))
+  in
+  search 0
+
+(* A level with no DAL publications makes the protocol answer
+   [published_slot_headers] with the [published_slot_headers_not_initialized]
+   error — the common, non-failure case. The node does not link [proto_alpha], so
+   it cannot pattern-match that error type: it recognises it in the formatted
+   trace either by the error id (the [Unregistered_error] JSON path, which is what
+   the un-linked node actually sees) or by the human-readable message (belt and
+   braces, should the error ever decode to its registered variant). Any other
+   error is a genuine Layer 1 RPC/transport failure worth a warning. *)
+let is_no_publications_error trace =
+  trace_contains "published_slot_headers_not_initialized" trace
+  || trace_contains "published slot headers bucket is not initialized" trace
+
 (* Level-window sizing (slack, retention, attestability cache) lives in the leaf
    {!module:Window} module — no gossipsub dependency — so the gossip-retention
    regression test can read the very values the daemon uses without linking the
@@ -176,8 +196,9 @@ type attest_verif = {
    vectors [(u, u')] (from [proof_vecs], cached when received on the [Proof_vecs]
    topic). Until both are cached the node cannot vouch and stays silent
    (re-evaluated on a later head). *)
-let emit_attestable_event attestable_input attestable_state verif store cryptobox
-    published proof_vecs ~attesters ~assignment ~traps_fraction ~just_arrived
+let emit_attestable_event attestable_input attestable_state verif
+    no_assignment_notified store cryptobox published proof_vecs ~attesters
+    ~assignment ~committee_level ~traps_fraction ~just_arrived
     (slot_id : Store.slot_id) =
   let open Lwt_result_syntax in
   let services_slot_id = to_services_slot_id slot_id in
@@ -251,13 +272,23 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
             Stdlib.Hashtbl.replace verif key st ;
             st
       in
-      let proof_vectors_valid =
+      let* proof_vectors_valid =
         match st.proof_vectors_valid with
-        | Some b -> b
+        | Some b -> return b
         | None ->
             let b = Cryptobox.verify_proof_vectors cryptobox pc pv in
             st.proof_vectors_valid <- Some b ;
-            b
+            (* Cross-check runs once per slot; warn once if it fails (a mis-encoded
+               or malicious producer), since the {false;false} verdict it forces is
+               otherwise indistinguishable from "lines not yet arrived". *)
+            let*! () =
+              if b then Lwt.return_unit
+              else
+                Event.emit
+                  Event.invalid_proof_vectors
+                  (slot_id.slot_index, slot_id.published_level)
+            in
+            return b
       in
       (* Candidate lines = the served delegates' physical lines [π(T_A)] (the same
          set on both dimensions for square data), as a set: built once and memoised
@@ -368,20 +399,25 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
           with
           | None | Some {topics = []; _} ->
               (* The served delegate is not in this slot's committee (no assigned
-                 topics), so the node stays silent. That is correct for the
-                 step-10 happy path — the baker attests only slots it is
-                 positively vouched for, so the absence of an [Attestable_slot]
-                 already means "do not attest".
+                 topics), so the node vouches nothing — correct for the step-10
+                 happy path (the baker attests only positively-vouched slots).
+                 Log it once per (pkh, committee level) so it is distinguishable
+                 from "in committee, lines pending"; the dedup keeps it to one line
+                 per committee level rather than one per slot/arrival.
 
-                 TODO: HLP steps 11-12 (traps/denunciation)
-                 Emit the [No_assignment {committee_level}] event the attestation
-                 interface defines for this case
-                 (dal-pq-notes/attestation-interface.md). It needs a clean
-                 per-(pkh, committee-level) emission — live stream {e and}
-                 backfill, deduplicated across heads. The trap/denunciation work
-                 is its first real consumer: it must tell "not in committee"
-                 apart from "in committee, lines pending". *)
-              return_unit
+                 TODO: HLP steps 11-12 (traps/denunciation) will additionally need
+                 this over the monitor stream (live + backfill), see
+                 dal-pq-notes/attestation-interface.md. *)
+              let key =
+                (Signature.Public_key_hash.to_b58check pkh, committee_level)
+              in
+              if Stdlib.Hashtbl.mem no_assignment_notified key then return_unit
+              else (
+                Stdlib.Hashtbl.replace no_assignment_notified key () ;
+                let*! () =
+                  Event.emit Event.no_assignment (pkh, committee_level)
+                in
+                return_unit)
           | Some {topics; _} ->
               (* Virtual topics [T_A] ride physical lines [π(T_A)] this slot; the
                  verdict is whether every such line (the same set on both
@@ -421,7 +457,7 @@ let emit_attestable_event attestable_input attestable_state verif store cryptobo
                 vouched ~verified:st.verified_cols ~kind:Cryptobox.Col
               in
               let dimensions = Types.Attestable_event.{row; col} in
-              (* Coverage trace (Debug): how many of this delegate's [t = |T_A|]
+              (* Coverage trace (Info): how many of this delegate's [t = |T_A|]
                  assigned lines are verified on each dimension. Its count reaching
                  [t] is necessary (though, with traps, no longer sufficient) for a
                  [true] verdict; a count that stalls below [t] is the signature of
@@ -554,7 +590,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
           return (Result.to_option result))
         probe_levels
     in
-    if not (List.exists Option.is_some probes) then return_unit
+    if not (List.exists Option.is_some probes) then
+      (* Every probe errored: the assignment RPC is unreachable/failing, so the
+         subscription can't be refreshed this head. *)
+      Event.emit Event.topic_assignment_unavailable finalized_level
     else
       let wanted =
         List.fold_left
@@ -581,8 +620,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
       return_unit
   in
   (* Read the ZODA slot headers published at [finalized_level]. A level with no
-     DAL activity has no published-headers bucket, so the RPC errors; treat any
-     read failure as "nothing published here". *)
+     DAL activity has no published-headers bucket, so the RPC returns
+     [published_slot_headers_not_initialized] — not a failure, so stay silent;
+     any other error is a genuine Layer 1 RPC problem and is warned about. Either
+     way the head is processed as "nothing published here". *)
   let read_published_headers ~finalized_level =
     let open Lwt_syntax in
     let* result =
@@ -590,9 +631,13 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     in
     match result with
     | Ok headers -> return headers
-    | Error _ ->
+    | Error trace ->
         let* () =
-          Event.emit Event.published_headers_unavailable finalized_level
+          if is_no_publications_error trace then return_unit
+          else
+            Event.emit
+              Event.published_headers_rpc_failed
+              (finalized_level, trace)
         in
         return []
   in
@@ -607,8 +652,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     let* bundles_result =
       L1_tracker.get_published_commitments json_cctxt ~level:finalized_level
     in
-    let bundles =
-      match bundles_result with Ok bundles -> bundles | Error _ -> []
+    let* bundles =
+      match bundles_result with
+      | Ok bundles -> return bundles
+      | Error trace ->
+          let* () =
+            Event.emit
+              Event.published_commitments_unavailable
+              (finalized_level, trace)
+          in
+          return []
     in
     let is_registered pc =
       List.exists
@@ -800,6 +853,7 @@ let store_received_message store proof_vecs (message : Types.Message.t)
   | Proof_vecs pv ->
       let Types.Message_id.{level; slot_index; _} = message_id in
       Published_proof_vectors.add proof_vecs ~level ~slot_index pv ;
+      let*! () = Event.emit Event.proof_vecs_stored (slot_index, level) in
       return_unit
   | Line line ->
       let Types.Message_id.{level; slot_index; _} = message_id in
@@ -956,6 +1010,12 @@ let run (config : Configuration.t) =
   let verif : (int32 * int, attest_verif) Stdlib.Hashtbl.t =
     Stdlib.Hashtbl.create 16
   in
+  (* De-dup for the [no_assignment] event, keyed by (delegate b58, committee
+     level): emit once per served delegate per committee level it is out of, not
+     once per slot/arrival. GC'd by [gc_attestability]. *)
+  let no_assignment_notified : (string * int32, unit) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
   (* Served delegates (empty unless the profile has attesters); the attestability
      verdict is computed only for these. *)
   let attester_delegates =
@@ -1022,12 +1082,14 @@ let run (config : Configuration.t) =
               attestable_input
               attestable_state
               verif
+              no_assignment_notified
               store
               cryptobox
               published
               published_proof_vectors
               ~attesters:delegates
               ~assignment
+              ~committee_level
               ~traps_fraction
               ~just_arrived
               slot_id)
@@ -1061,7 +1123,11 @@ let run (config : Configuration.t) =
     Stdlib.Hashtbl.filter_map_inplace
       (fun (published_level, _slot_index) st ->
         if Compare.Int32.(published_level < below_level) then None else Some st)
-      verif
+      verif ;
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun (_delegate, committee_level) () ->
+        if Compare.Int32.(committee_level < below_level) then None else Some ())
+      no_assignment_notified
   in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate

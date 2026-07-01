@@ -85,12 +85,54 @@ let seen_window_too_short =
     ("seen_window_levels", Data_encoding.int31)
     ("retention_levels", Data_encoding.int31)
 
-let published_headers_unavailable =
+let published_headers_rpc_failed =
+  declare_2
+    ~section
+    ~name:"zodal_published_headers_rpc_failed"
+    ~msg:
+      "reading the published slot headers at level {level} failed with a Layer \
+       1 RPC error: {error}"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
+(* One of the three per-slot attestability inputs failed to load. Each is fetched
+   from Layer 1 (topic assignment, publication bundle) or checked locally (proof
+   vectors); a silent failure of any of them was the live-shownet empty-bitset
+   trap, so they are surfaced at Warning. *)
+
+let topic_assignment_unavailable =
   declare_1
     ~section
-    ~name:"zodal_published_headers_unavailable"
-    ~msg:"no published slot headers readable at level {level} (skipping)"
-    ~level:Debug
+    ~name:"zodal_topic_assignment_unavailable"
+    ~msg:
+      "could not read the DAL line-topic assignment around level {level}: the \
+       Layer 1 RPC failed; the attester's line-topic subscription was left \
+       unchanged this head"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+
+let published_commitments_unavailable =
+  declare_2
+    ~section
+    ~name:"zodal_published_commitments_unavailable"
+    ~msg:
+      "could not recover the publication bundles at level {level}: {error}; \
+       lines received for slots published here cannot be verified"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
+let invalid_proof_vectors =
+  declare_2
+    ~section
+    ~name:"zodal_invalid_proof_vectors"
+    ~msg:
+      "slot {slot_index} published at level {level}: proof vectors fail the \
+       slot-global cross-check (a mis-encoded or malicious producer); the node \
+       vouches for neither dimension"
+    ~level:Warning
+    ("slot_index", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
 let broadcast_proof_vecs =
@@ -124,6 +166,17 @@ let line_stored =
     ("slot_index", Data_encoding.int31)
     ("kind", Data_encoding.string)
     ("index", Data_encoding.int31)
+
+let proof_vecs_stored =
+  declare_2
+    ~section
+    ~name:"zodal_proof_vecs_stored"
+    ~msg:
+      "cached proof vectors of slot {slot_index} published at level {level} \
+       received over gossip"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
 
 let subscription_updated =
   declare_2
@@ -187,9 +240,8 @@ let attestable_progress =
   (* Per-delegate, per-slot coverage trace: how many of a delegate's assigned
      lines have been received and proximity-verified so far, out of its total
      assignment on each dimension. The verdict ({!attestable_slot}) only flips to
-     [true] once a dimension reaches [t/t]; this Debug line shows the approach
-     (and, when it stalls below [t], that some assigned lines never arrived). Per
-     evaluation, so Debug, not Notice. *)
+     [true] once a dimension reaches [t/t]; this line shows the approach (and,
+     when it stalls below [t], pinpoints that some assigned lines never arrived). *)
   declare_6
     ~section
     ~name:"zodal_attestable_progress"
@@ -197,7 +249,7 @@ let attestable_progress =
       "attestability progress for {delegate} slot {slot_index} published at \
        level {published_level}: {rows}/{total} rows, {cols}/{total} cols \
        verified"
-    ~level:Debug
+    ~level:Info
     ~pp1:Signature.Public_key_hash.pp_short
     ("delegate", Signature.Public_key_hash.encoding)
     ("slot_index", Data_encoding.int31)
@@ -205,6 +257,19 @@ let attestable_progress =
     ("rows", Data_encoding.int31)
     ("cols", Data_encoding.int31)
     ("total", Data_encoding.int31)
+
+let no_assignment =
+  declare_2
+    ~section
+    ~name:"zodal_no_assignment"
+    ~msg:
+      "delegate {delegate} is not in the DAL committee at level \
+       {committee_level}: it attests no slot for that committee (distinct from \
+       \"in committee, lines still pending\")"
+    ~level:Info
+    ~pp1:Signature.Public_key_hash.pp_short
+    ("delegate", Signature.Public_key_hash.encoding)
+    ("committee_level", Data_encoding.int32)
 
 let layer1_new_head =
   declare_1
