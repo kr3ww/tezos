@@ -1,0 +1,7 @@
+# L2-1697: PACK of a lambda whose body pushes a *readable* `address`
+# literal. L1 re-unparses every pushed value in optimized form, and
+# TezosX/MIR now canonicalizes lambda bodies at construction, so both
+# emit the optimized address bytes (not the base58 string).
+code { PACK } ;
+input { Stack_elt (lambda unit unit) { PUSH address "KT1Q36KWPSba7dHsH5E4ZsQHehrChc51e19d" ; DROP } } ;
+output { Stack_elt bytes 0x0502000000210743036e0a0000001601a9845b61ac052cdd0428af72a35bf75151dc7548000320 } ;

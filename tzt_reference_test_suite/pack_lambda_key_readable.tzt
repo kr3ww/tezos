@@ -1,0 +1,6 @@
+# L2-1697: PACK of a lambda whose body pushes a *readable* `key` literal.
+# The base58 key canonicalizes to its optimized byte form on both L1 and
+# TezosX/MIR, so the two implementations PACK to identical bytes.
+code { PACK } ;
+input { Stack_elt (lambda unit unit) { PUSH key "edpkuRdpy8Bwwf9Zmk5QChYaioJKBw6f2sgSC5HDe9f8e4PebB5LtU" ; DROP } } ;
+output { Stack_elt bytes 0x05020000002c0743035c0a0000002100671d017cfd178748559c7b550853dee14c55f69a7b5039de79789f07e513d9070320 } ;

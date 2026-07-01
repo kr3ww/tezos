@@ -1,0 +1,7 @@
+# L2-1697: PACK of a lambda whose body pushes an RFC3339 `timestamp`
+# string. The literal canonicalizes to its optimized unix-integer form on
+# both L1 and TezosX/MIR, so a lambda written with the RFC3339 spelling
+# PACKs to the same bytes as one written with the integer spelling.
+code { PACK } ;
+input { Stack_elt (lambda unit unit) { PUSH timestamp "2019-09-09T08:35:33Z" ; DROP } } ;
+output { Stack_elt bytes 0x05020000000c0743036b0095bbb0d70b0320 } ;

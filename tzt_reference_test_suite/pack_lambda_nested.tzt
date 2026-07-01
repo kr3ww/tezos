@@ -1,0 +1,7 @@
+# L2-1697: PACK of a lambda whose body pushes a value containing a *nested*
+# lambda, itself pushing an n-ary comb. Canonicalization descends into the
+# nested lambda body (collapsing the comb to right-nested `Pair`s), so L1
+# and TezosX/MIR emit identical bytes for the whole nested structure.
+code { PACK } ;
+input { Stack_elt (lambda unit (pair nat (lambda unit (pair int int int)))) { DROP ; PUSH (pair nat (lambda unit (pair int int int))) (Pair 0 { DROP ; PUSH (pair int int int) (Pair 1 2 3) }) } } ;
+output { Stack_elt bytes 0x0502000000430320074307650362075e036c096500000006035b035b035b0000000007070000020000001e03200743096500000006035b035b035b0000000007070001070700020003 } ;
