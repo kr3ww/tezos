@@ -35,10 +35,14 @@ fn run_contract(parameter: Micheline, storage: Micheline) {
     // The contract is only lazily parsed once.
     let contract_micheline = contract();
     let mut ctx = Ctx::default();
+    // The contract is `'static`, so typechecking it needs a `'static` arena for
+    // the canonicalizing entry point; leak one, matching `contract()`'s pattern.
+    let arena: &'static typed_arena::Arena<Micheline<'static>> =
+        Box::leak(Box::new(typed_arena::Arena::new()));
     let contract_typechecked = contract_micheline
         .split_script()
         .unwrap()
-        .typecheck_script(ctx.gas(), true, true)
+        .typecheck_script(arena, ctx.gas(), true, true)
         .unwrap();
 
     let (_, new_storage) = contract_typechecked

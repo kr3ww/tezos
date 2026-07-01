@@ -37,7 +37,7 @@ fn run_contract(parameter: Micheline) {
     let contract_typechecked = contract_micheline
         .split_script()
         .unwrap()
-        .typecheck_script(ctx.gas(), true, true)
+        .typecheck_script(&parser.arena, ctx.gas(), true, true)
         .unwrap();
     STORAGE.with(|storage| {
         storage.replace_with(|storage| {
