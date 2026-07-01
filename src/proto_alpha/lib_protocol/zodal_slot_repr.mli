@@ -64,35 +64,33 @@ end
    portion of the initial slot. *)
 
 module Commitment : sig
-  (** The durable slot commitment: the row-root of the extended square [Z]
-      (ZODA, design §1), provided via the environment. *)
-  type t = Dal_zodal.commitment
+  (** The durable slot commitment: both Merkle roots of the extended square [Z]
+      (ZODA, design §1) — the [row_root] and the [col_root]. Both are retained
+      on-chain so page proofs (against the row-root) and column-line trap
+      denunciations (against the column-root) can verify against durable,
+      trusted state during the attestation and denunciation windows. *)
+  type t = {row_root : Dal_zodal.commitment; col_root : Dal_zodal.col_root}
 
   val encoding : t Data_encoding.t
 
-  (** A dummy value for a commitment. This commitment does not
-     correspond to any valid pre-image. *)
+  (** A dummy value (both roots zero); it does not correspond to any valid
+      pre-image. *)
   val zero : t
+
+  val equal : t -> t -> bool
 
   (** pretty-printer for values of type {!t}. *)
   val pp : Format.formatter -> t -> unit
-
-  (** Attempt to read a commitment from its byte representation. ZODA
-      commitments are raw Merkle roots (no Base58 prefix). *)
-  val of_bytes_opt : bytes -> t option
-
-  (** The byte representation of a commitment. *)
-  val to_bytes : t -> bytes
 end
 
-(** The transient on-chain publication bundle (design §1): the durable
-    {!Commitment.t} (row-root) together with the column-root and the digest
-    pinning the off-chain proof vectors. Carried by the [Publish_commitment]
-    operation during the attestation window; durable code retains only the
-    {!Commitment.t}. *)
+(** The transient on-chain publication bundle (design §1): the row-root
+    [commitment], the [col_root] and the [proof_digest] pinning the off-chain
+    proof vectors. Carried by the [Publish_commitment] operation during the
+    attestation window; the durable header keeps the two roots (as a
+    {!Commitment.t}), dropping the digest. *)
 module Publication_commitment : sig
   type t = Dal_zodal.publication_commitment = {
-    commitment : Commitment.t;
+    commitment : Dal_zodal.commitment;
     col_root : Dal_zodal.col_root;
     proof_digest : Dal_zodal.proof_digest;
   }
@@ -131,8 +129,8 @@ module Header : sig
       and the slot's index. *)
   type id = {published_level : Raw_level_repr.t; index : Dal_slot_index_repr.t}
 
-  (** For Layer-1, a slot is described by its slot {!type-id} and the
-     slot's commitment. *)
+  (** For Layer-1, a slot is described by its slot {!type-id} and its
+      {!Commitment.t} (both durable roots). *)
   type t = {id : id; commitment : Commitment.t}
 
   (** encoding for values of type {!type-id}. *)

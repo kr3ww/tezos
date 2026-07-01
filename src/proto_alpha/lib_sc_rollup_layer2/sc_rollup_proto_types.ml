@@ -179,13 +179,14 @@ module Dal = struct
     type t = Dal.Slot.Header.t
 
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
-       ZODA migration (M2): the protocol slot commitment is now a ZODA row-root,
-       whereas [Octez_smart_rollup.Dal.Commitment] is still the KZG commitment.
-       The two byte formats differ, so the round-trip below does not actually
-       bridge them; wiring the rollup node's DAL slot tracking to ZODA is the
-       node migration milestone (M3) and is not exercised by the M2 publish
-       path. The conversion mirrors {!Slot_history} (encoding round-trip) to keep
-       the layer-2 types compiling. *)
+       ZODA migration (M2): the protocol slot commitment is now a ZODA record of
+       two roots (row-root and column-root), whereas [Octez_smart_rollup.Dal
+       .Commitment] is still the single KZG commitment. The byte formats differ,
+       so the round-trip below does not actually bridge them; wiring the rollup
+       node's DAL slot tracking to ZODA is the node migration milestone (M3) and
+       is not exercised by the M2 publish path. The conversion mirrors
+       {!Slot_history} (encoding round-trip) to keep the layer-2 types
+       compiling. *)
     let commitment_of_octez (c : Octez_smart_rollup.Dal.Commitment.t) :
         Dal.Slot.Commitment.t =
       c

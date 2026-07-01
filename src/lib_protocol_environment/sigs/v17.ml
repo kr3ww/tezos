@@ -12699,16 +12699,35 @@ module Commitment : sig
   val pp : Format.formatter -> commitment -> unit
 end
 
-(** The column-root of [Z] (transient; attestation window only). *)
+(** The column-root of [Z]. Retained on-chain in the durable slot header (with
+    the row-root) so column-line trap denunciations can verify a column against
+    it during the denunciation window. *)
 type col_root
+
+module Col_root : sig
+  (** An encoding for a column-root. *)
+  val encoding : col_root Data_encoding.t
+
+  val to_bytes : col_root -> bytes
+
+  val of_bytes_opt : bytes -> col_root option
+
+  val zero : col_root
+
+  val equal : col_root -> col_root -> bool
+
+  val compare : col_root -> col_root -> int
+
+  val pp : Format.formatter -> col_root -> unit
+end
 
 (** [proof_digest = H(u ‖ u')], pinning the off-chain proof vectors on-chain so
     the encoder cannot equivocate (transient; attestation window only). *)
 type proof_digest
 
 (** The on-chain bundle carried by the publish operation during the attestation
-    window. Durable code never holds this; only its [commitment] field (the
-    row-root) survives. *)
+    window. Durable code never holds the bundle itself; only its [commitment]
+    (row-root) and [col_root] fields survive, copied into the slot header. *)
 type publication_commitment = {
   commitment : commitment;  (** the durable row-root *)
   col_root : col_root;

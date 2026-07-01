@@ -225,7 +225,9 @@ end
 
 type col_root = bytes
 
-module Col_root : DIGEST with type t = col_root = Digest ()
+module Col_root = struct
+  include Digest ()
+end
 
 type proof_digest = bytes
 

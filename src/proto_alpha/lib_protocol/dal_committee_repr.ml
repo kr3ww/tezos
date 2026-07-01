@@ -85,7 +85,10 @@ let assign_topics ~number_of_topics ~k ~total_stake_weight delegates =
    Known debt: [pi = H(commitment)] is grindable by the producer (it picks the
    commitment); closing this needs an L1 post-inclusion beacon (design.md §4). *)
 let topic_permutation commitment ~number_of_topics =
-  let prefix = Zodal_slot_repr.Commitment.to_bytes commitment in
+  (* Seeded by the row-root only, matching the DAL node's permutation. *)
+  let prefix =
+    Dal_zodal.Commitment.to_bytes commitment.Zodal_slot_repr.Commitment.row_root
+  in
   let rec topics acc i =
     if Compare.Int.(i < 0) then acc
     else topics ((i, rank_key prefix i) :: acc) (i - 1)

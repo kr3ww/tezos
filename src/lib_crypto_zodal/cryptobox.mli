@@ -130,7 +130,11 @@ end
 (** The column-root of [Z] (transient; attestation window only). *)
 type col_root
 
-module Col_root : DIGEST with type t = col_root
+module Col_root : sig
+  include DIGEST with type t = col_root
+
+  val zero : col_root
+end
 
 (** [proof_digest = H(len(u) ‖ u ‖ len(u') ‖ u')], pinning the off-chain proof
     vectors on-chain so the encoder cannot equivocate different [(u, u')] to
