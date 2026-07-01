@@ -1231,6 +1231,18 @@ let expr_encoding =
     ('a encoding -> 'a encoding) ->
     'a encoding
 
+  (** Like {!mu}, but binary decoding of the recursive encoding is bounded to
+      nesting depth [max_depth]: a value nested more deeply fails with
+      [Read_error Size_limit_exceeded] rather than overflowing the native
+      stack. The wire format is identical to the unbounded {!mu}. *)
+  val mu_with_max_depth :
+    string ->
+    ?title:string ->
+    ?description:string ->
+    max_depth:int ->
+    ('a encoding -> 'a encoding) ->
+    'a encoding
+
   (** {3 Documenting descriptors} *)
 
   (** Give a name to an encoding and optionally
