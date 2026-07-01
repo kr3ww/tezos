@@ -59,6 +59,87 @@ let sig_algo_arg =
     ~default:"ed25519"
     (algo_param ())
 
+let non_negative_int32_parameter =
+  Tezos_clic.parameter (fun _ s ->
+      let open Lwt_result_syntax in
+      match Int32.of_string_opt s with
+      | Some i when Compare.Int32.(i >= 0l) -> return i
+      | Some _ -> failwith "expected a non-negative 32-bit integer, got '%s'" s
+      | None -> failwith "expected a 32-bit integer, got '%s'" s)
+
+let slot_start_arg =
+  Tezos_clic.arg
+    ~doc:
+      "(XMSS only) first one-time signing slot the generated key is valid for \
+       (default: 0). Ignored for other signature algorithms."
+    ~long:"slot-start"
+    ~placeholder:"INT"
+    non_negative_int32_parameter
+
+let slot_end_arg =
+  Tezos_clic.arg
+    ~doc:
+      "(XMSS only) last one-time signing slot (inclusive) the generated key is \
+       valid for (default: slot-start + 1023, i.e. a 1024-slot window). A \
+       wider range increases key-generation time. Ignored for other signature \
+       algorithms."
+    ~long:"slot-end"
+    ~placeholder:"INT"
+    non_negative_int32_parameter
+
+(* Generate a key pair, honouring the optional XMSS slot range.  Returns the
+   triple together with the initial signing slot to record in the wallet: for
+   an XMSS key the wallet counter must start at [slot_start], otherwise the
+   first signature would target a slot outside the key's range.  [None] means
+   no counter needs to be written (non-XMSS keys, or the default
+   [slot_start = 0]).  [--slot-start]/[--slot-end] only make sense for XMSS
+   keys; supplying them with any other algorithm is rejected rather than
+   silently ignored. *)
+let generate_key_with_slots ~algo ~slot_start ~slot_end =
+  let open Lwt_result_syntax in
+  match algo with
+  | Signature.Xmss ->
+      let slot_start = Option.value ~default:0l slot_start in
+      let slot_end =
+        match slot_end with
+        | Some slot_end -> slot_end
+        | None ->
+            (* Default to a 1024-slot window anchored at [slot_start], so that
+               passing only [--slot-start] never collides with a fixed default
+               [slot_end].  Clamp to [Int32.max_int] rather than overflowing. *)
+            let default_end = Int64.add (Int64.of_int32 slot_start) 1023L in
+            if Compare.Int64.(default_end > Int64.of_int32 Int32.max_int) then
+              Int32.max_int
+            else Int64.to_int32 default_end
+      in
+      let* () =
+        fail_unless
+          Compare.Int32.(slot_start <= slot_end)
+          (error_of_fmt
+             "--slot-start (%ld) must not be greater than --slot-end (%ld)."
+             slot_start
+             slot_end)
+      in
+      let pkh, pk, sk = Signature.Xmss.generate_key ~slot_start ~slot_end () in
+      let keys :
+          Signature.public_key_hash
+          * Signature.public_key
+          * Signature.secret_key =
+        (Signature.Xmss pkh, Signature.Xmss pk, Signature.Xmss (sk, 0l))
+      in
+      let initial_slot =
+        if Compare.Int32.(slot_start > 0l) then Some slot_start else None
+      in
+      return (keys, initial_slot)
+  | _ ->
+      let* () =
+        fail_unless
+          (Option.is_none slot_start && Option.is_none slot_end)
+          (error_of_fmt
+             "--slot-start and --slot-end only apply to XMSS keys (--sig xmss).")
+      in
+      return (Signature.generate_key ~algo (), None)
+
 let algo_to_prefix algo =
   let open Signature in
   match algo with
@@ -455,16 +536,23 @@ let commands network : Client_context.full Tezos_clic.command list =
         command
           ~group
           ~desc:"Generate a pair of keys."
-          (args3
+          (args5
              (Secret_key.force_switch ())
              sig_algo_arg
+             slot_start_arg
+             slot_end_arg
              (unencrypted_switch ()))
           (prefixes ["gen"; "keys"] @@ Secret_key.fresh_alias_param @@ stop)
-          (fun (force, algo, unencrypted) name (cctxt : Client_context.full) ->
+          (fun (force, algo, slot_start, slot_end, unencrypted)
+               name
+               (cctxt : Client_context.full)
+             ->
             let* name =
               Secret_key.of_fresh ~show_existing_key:false cctxt force name
             in
-            let pkh, pk, sk = Signature.generate_key ~algo () in
+            let* (pkh, pk, sk), initial_slot =
+              generate_key_with_slots ~algo ~slot_start ~slot_end
+            in
             let*? pk_uri = Tezos_signer_backends.Unencrypted.make_pk pk in
             let* sk_uri =
               if unencrypted then
@@ -474,21 +562,31 @@ let commands network : Client_context.full Tezos_clic.command list =
                   cctxt
                   sk
             in
-            register_key cctxt ~force (pkh, pk_uri, sk_uri) name)
+            let* () = register_key cctxt ~force (pkh, pk_uri, sk_uri) name in
+            match initial_slot with
+            | None -> return_unit
+            | Some slot -> write_xmss_slot cctxt sk_uri slot)
     | Some `Testnet | None ->
         command
           ~group
           ~desc:"Generate a pair of keys."
-          (args3
+          (args5
              (Secret_key.force_switch ())
              sig_algo_arg
+             slot_start_arg
+             slot_end_arg
              (encrypted_switch ()))
           (prefixes ["gen"; "keys"] @@ Secret_key.fresh_alias_param @@ stop)
-          (fun (force, algo, encrypted) name (cctxt : Client_context.full) ->
+          (fun (force, algo, slot_start, slot_end, encrypted)
+               name
+               (cctxt : Client_context.full)
+             ->
             let* name =
               Secret_key.of_fresh ~show_existing_key:false cctxt force name
             in
-            let pkh, pk, sk = Signature.generate_key ~algo () in
+            let* (pkh, pk, sk), initial_slot =
+              generate_key_with_slots ~algo ~slot_start ~slot_end
+            in
             let*? pk_uri = Tezos_signer_backends.Unencrypted.make_pk pk in
             let* sk_uri =
               if encrypted then
@@ -497,7 +595,10 @@ let commands network : Client_context.full Tezos_clic.command list =
                   sk
               else Lwt.return (Tezos_signer_backends.Unencrypted.make_sk sk)
             in
-            register_key cctxt ~force (pkh, pk_uri, sk_uri) name));
+            let* () = register_key cctxt ~force (pkh, pk_uri, sk_uri) name in
+            match initial_slot with
+            | None -> return_unit
+            | Some slot -> write_xmss_slot cctxt sk_uri slot));
     (match network with
     | Some `Mainnet ->
         command

@@ -48,6 +48,12 @@ Node
 Client
 ------
 
+- Added optional ``--slot-start`` and ``--slot-end`` arguments to the ``gen
+  keys`` command to set the one-time signing slot range of a generated XMSS
+  key (``--sig xmss``). They default to ``0`` and ``slot-start + 1023``, are
+  rejected for other signature algorithms, and the wallet signing counter is
+  initialised to ``slot-start`` so the key is immediately usable.
+
 Signer
 ------
 

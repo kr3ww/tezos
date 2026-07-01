@@ -846,11 +846,17 @@ type key_encryption =
 
 (** Run [octez-client gen keys] and return the key alias.
 
-    The default value for [alias] is a fresh alias of the form [tezt_<n>]. *)
+    The default value for [alias] is a fresh alias of the form [tezt_<n>].
+
+    [slot_start] and [slot_end] map to the [--slot-start]/[--slot-end] options,
+    which bound the one-time signing slot range of an XMSS key ([sig_alg:"xmss"]).
+    They are rejected by [octez-client] for other signature algorithms. *)
 val gen_keys :
   ?force:bool ->
   ?alias:string ->
   ?sig_alg:string ->
+  ?slot_start:int ->
+  ?slot_end:int ->
   ?key_encryption:key_encryption ->
   t ->
   string Lwt.t

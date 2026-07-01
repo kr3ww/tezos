@@ -175,6 +175,130 @@ let test_same_message_signed_twice_yields_different_signatures =
   unit
 
 (* ---------------------------------------------------------------------------
+   Customizable slot range at key generation (--slot-start / --slot-end)
+   --------------------------------------------------------------------------- *)
+
+(** Read the public key hash registered for [alias]. *)
+let read_pkh client alias =
+  let* key = Client.show_address ~alias client in
+  Lwt.return key.Account.public_key_hash
+
+(** Generating an XMSS key with an explicit slot range succeeds and yields a
+    [tz6] key. *)
+let test_gen_keys_custom_slot_range =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS slot: gen keys with explicit --slot-start/--slot-end"
+    ~tags:["xmss"; "slot"; "crypto"]
+    ~supports:Protocol.Any_protocol
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  let* _ =
+    Client.gen_keys ~alias:"k" ~sig_alg:"xmss" ~slot_start:0 ~slot_end:7 client
+  in
+  let* pkh = read_pkh client "k" in
+  Check.(
+    (String.sub pkh 0 3 = "tz6")
+      string
+      ~error_msg:"Expected an XMSS (tz6) key, got %L") ;
+  unit
+
+(** The slot range is genuinely baked into the key: a key generated for slots
+    [0..1] can be used for exactly two signings; the third signing requests
+    slot 2, which is outside the range, and must fail. *)
+let test_slot_end_bounds_signing =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS slot: signing past --slot-end fails"
+    ~tags:["xmss"; "slot"; "crypto"]
+    ~supports:Protocol.Any_protocol
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  let* _ =
+    Client.gen_keys ~alias:"k" ~sig_alg:"xmss" ~slot_start:0 ~slot_end:1 client
+  in
+  (* Slots 0 and 1 are valid. *)
+  let* _ = Client.sign_message client ~src:"k" "message 0" in
+  let* _ = Client.sign_message client ~src:"k" "message 1" in
+  let* slot = read_xmss_slot client "k" in
+  Check.(
+    (slot = 2l) int32 ~error_msg:"Expected slot 2 after two signings, got %L") ;
+  (* Slot 2 is outside [0, 1]: signing must fail. *)
+  let p = Client.spawn_sign_message client ~src:"k" "message 2" in
+  Process.check_error p
+
+(** A key generated with [slot_start > 0] must be immediately usable: the
+    wallet signing counter is seeded to [slot_start] at generation time, so the
+    first signature targets a slot within the key's range and succeeds. *)
+let test_slot_start_seeds_counter =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS slot: slot-start > 0 seeds the wallet counter"
+    ~tags:["xmss"; "slot"; "crypto"]
+    ~supports:Protocol.Any_protocol
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  let* _ =
+    Client.gen_keys ~alias:"k" ~sig_alg:"xmss" ~slot_start:5 ~slot_end:20 client
+  in
+  (* Counter must start at slot_start (5), not 0. *)
+  let* slot = read_xmss_slot client "k" in
+  Check.(
+    (slot = 5l)
+      int32
+      ~error_msg:"Expected counter seeded to slot-start 5, got %L") ;
+  (* And the key must actually be signable from that slot. *)
+  let* _sig = Client.sign_message client ~src:"k" "message" in
+  let* slot = read_xmss_slot client "k" in
+  Check.(
+    (slot = 6l) int32 ~error_msg:"Expected slot 6 after one signing, got %L") ;
+  unit
+
+(** Inverting the range (slot-start > slot-end) is rejected with a clear
+    error. *)
+let test_slot_range_inverted_rejected =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS slot: inverted --slot-start/--slot-end is rejected"
+    ~tags:["xmss"; "slot"; "crypto"]
+    ~supports:Protocol.Any_protocol
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  let p =
+    Client.spawn_command
+      client
+      [
+        "gen";
+        "keys";
+        "k";
+        "--sig";
+        "xmss";
+        "--slot-start";
+        "9";
+        "--slot-end";
+        "4";
+      ]
+  in
+  Process.check_error ~msg:(rex "must not be greater than") p
+
+(** The slot options only apply to XMSS keys; supplying them with another
+    algorithm is rejected rather than silently ignored. *)
+let test_slot_flags_rejected_for_non_xmss =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS slot: --slot-* rejected for non-XMSS algorithms"
+    ~tags:["xmss"; "slot"; "crypto"]
+    ~supports:Protocol.Any_protocol
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  let p =
+    Client.spawn_command
+      client
+      ["gen"; "keys"; "k"; "--sig"; "ed25519"; "--slot-end"; "4"]
+  in
+  Process.check_error ~msg:(rex "only apply to XMSS keys") p
+
+(* ---------------------------------------------------------------------------
    Registration
    --------------------------------------------------------------------------- *)
 
@@ -184,4 +308,9 @@ let register_protocol_independent () =
   test_slot_increments_on_each_sign [Protocol.Alpha] ;
   test_slot_persists_across_process_restarts [Protocol.Alpha] ;
   test_non_canonical_signing_consumes_slot [Protocol.Alpha] ;
-  test_same_message_signed_twice_yields_different_signatures [Protocol.Alpha]
+  test_same_message_signed_twice_yields_different_signatures [Protocol.Alpha] ;
+  test_gen_keys_custom_slot_range Protocol.all ;
+  test_slot_range_inverted_rejected Protocol.all ;
+  test_slot_flags_rejected_for_non_xmss Protocol.all ;
+  test_slot_end_bounds_signing [Protocol.Alpha] ;
+  test_slot_start_seeds_counter [Protocol.Alpha]
