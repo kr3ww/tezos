@@ -1787,27 +1787,7 @@ let test_mldsa44_account_self_delegate () =
   let* b = Block.bake ~operation b in
   let* operation = Op.delegation (B b) tz5_contract (Some tz5_pkh_impl) in
   let* inc = Incremental.begin_construction b in
-  let tz5_pkh =
-    match tz5_pkh_sig with Mldsa44 pkh -> pkh | _ -> assert false
-  in
-  let expect_failure = function
-    | [
-        Environment.Ecoproto_error
-          (Delegate_storage.Contract.Tz5_cannot_be_a_delegate pkh);
-      ]
-      when Signature.Mldsa44.Public_key_hash.(pkh = tz5_pkh) ->
-        return_unit
-    | err ->
-        failwith
-          "Error trace:@,\
-           %a does not match the \
-           [Contract_delegate_storage.Forbidden_tz5_delegate] error"
-          Error_monad.pp_print_trace
-          err
-  in
-  let* (_i : Incremental.t) =
-    Incremental.validate_operation ~expect_failure inc operation
-  in
+  let* (_i : Incremental.t) = Incremental.validate_operation inc operation in
   return_unit
 
 let tests_delegate_registration =
@@ -1977,7 +1957,7 @@ let tests_delegate_registration =
       `Quick
       (test_emptying_delegated_implicit_contract_fails Tez.one_mutez);
     Tztest.tztest
-      "failed ML-DSA-44 self delegation"
+      "valid ML-DSA-44 self delegation"
       `Quick
       test_mldsa44_account_self_delegate;
     (*** valid registration ***)

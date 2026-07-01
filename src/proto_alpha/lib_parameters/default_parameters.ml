@@ -452,7 +452,7 @@ let constants_mainnet : Constants.Parametric.t =
     (* Native contracts feature flag *)
     native_contracts_enable = false;
     swrr_new_baker_lottery_enable = false;
-    tz5_account_enable = false;
+    tz5_account_enable = true;
   }
 
 let constants_sandbox =

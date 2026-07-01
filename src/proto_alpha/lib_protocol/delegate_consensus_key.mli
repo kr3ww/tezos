@@ -36,8 +36,6 @@ type error +=
       (Cycle_repr.t * Operation_repr.consensus_key_kind)
   | Invalid_consensus_key_update_active of
       (Signature.Public_key_hash.t * Operation_repr.consensus_key_kind)
-  | Invalid_consensus_key_update_tz5 of
-      (Mldsa44.Public_key.t * Operation_repr.consensus_key_kind)
   | Invalid_consensus_key_update_another_delegate of
       (Signature.Public_key_hash.t * Operation_repr.consensus_key_kind)
 
@@ -69,10 +67,6 @@ val zero : t
 val pp : Format.formatter -> t -> unit
 
 val pkh : pk -> t
-
-(** [check_not_tz5 pk] checks that [pk] is not a ML-DSA-44 address. *)
-val check_not_tz5 :
-  Operation_repr.consensus_key_kind -> Signature.public_key -> unit tzresult
 
 (** Initialize the consensus key when registering a delegate. *)
 val init :
