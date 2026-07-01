@@ -1712,6 +1712,39 @@ impl TypecheckViews {
     }
 }
 
+/// Controls how freshly typechecked lambda bodies are stored in
+/// [`Lambda::micheline_code`].
+///
+/// Normal construction canonicalizes lambda bodies once. The lambda
+/// canonicalizer's own re-typechecking pass keeps nested lambda bodies verbatim
+/// so the outer iterative walk can canonicalize every reachable `PUSH` without
+/// recursive re-entry.
+#[derive(Clone, Copy)]
+enum LambdaBodyStorage {
+    Canonicalize,
+    KeepVerbatim,
+}
+
+#[derive(Clone, Copy)]
+struct TypecheckPolicy {
+    views: TypecheckViews,
+    lambda_body_storage: LambdaBodyStorage,
+}
+
+impl TypecheckPolicy {
+    fn canonicalizing(views: TypecheckViews) -> Self {
+        Self {
+            views,
+            lambda_body_storage: LambdaBodyStorage::Canonicalize,
+        }
+    }
+}
+
+struct ValueWork<'r, 'a, 'b> {
+    frames: &'r mut Vec<TvFrame<'a, 'b>>,
+    results: &'r mut Vec<TypedValue<'a>>,
+}
+
 /// `self_entrypoints` carried by the iterative driver. A top-level script
 /// borrows the caller's entrypoints (`Borrowed`); an embedded `CREATE_CONTRACT`
 /// child owns its own (`Owned`, so they outlive the body's iterative
@@ -1741,7 +1774,7 @@ fn typecheck<'a, 'b>(
     self_entrypoints: Option<&'b Entrypoints>,
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
-    typecheck_views: TypecheckViews,
+    policy: TypecheckPolicy,
 ) -> Result<Vec<Instruction<'a>>, TcError> {
     let mut frames: Vec<TcIFrame<'a, 'b>> =
         vec![TcIFrame::NextInstr { block: ast, idx: 0 }];
@@ -1754,7 +1787,7 @@ fn typecheck<'a, 'b>(
     // frames when an embedded child script's code body is entered (fresh scope
     // with the child's own entrypoints). MAP_BLOCK does NOT switch these — it
     // inherits the outer context.
-    // `typecheck_views` is intentionally NOT in this set (unlike in_view): it
+    // `policy.views` is intentionally NOT in this set (unlike in_view): it
     // is an origination-wide constant, so a CREATE_CONTRACT in a lambda body
     // stays origination-validated. Resetting it here would reopen L2-1635.
     let mut cur_self_entrypoints = match self_entrypoints {
@@ -1785,7 +1818,7 @@ fn typecheck<'a, 'b>(
                     cur_self_entrypoints.as_opt(),
                     opt_stack,
                     cur_in_view,
-                    typecheck_views,
+                    policy,
                 )?;
                 match step {
                     StepResult::Done(typed) => {
@@ -2679,7 +2712,7 @@ fn typecheck_instruction_with_views<'a>(
         self_entrypoints,
         opt_stack,
         in_view,
-        typecheck_views,
+        TypecheckPolicy::canonicalizing(typecheck_views),
     )?;
     results
         .pop()
@@ -2699,7 +2732,7 @@ fn typecheck_instruction_step<'a, 'b>(
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
-    typecheck_views: TypecheckViews,
+    policy: TypecheckPolicy,
 ) -> Result<StepResult<'a, 'b>, TcError> {
     use Instruction as I;
     use NoMatchingOverloadReason as NMOR;
@@ -3522,13 +3555,13 @@ fn typecheck_instruction_step<'a, 'b>(
                     // contracts and big maps are not pushable so the forged-id
                     // policy is irrelevant here
                     let mut ctx = crate::context::PushableTypecheckingContext { gas };
-                    let v = typecheck_value_with_views(
+                    let v = typecheck_value_with_policy(
                         arena,
                         v,
                         &mut ctx,
                         &t,
-                        typecheck_views,
                         AllowForgedLazyStorageId::No,
+                        policy,
                     )?;
                     stack.push(t);
                     I::Push(Rc::new(v))
@@ -4421,7 +4454,7 @@ fn typecheck_instruction_step<'a, 'b>(
                 storage_ty,
                 mich_views,
                 allow_lazy_storage_in_storage,
-                typecheck_views,
+                policy.views,
             )?;
             return Ok(StepResult::OpenChildScript {
                 body: std::slice::from_ref(child_code),
@@ -4761,6 +4794,24 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
     typecheck_views: TypecheckViews,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<TypedValue<'a>, TcError> {
+    typecheck_value_with_policy(
+        arena,
+        v,
+        ctx,
+        t,
+        allow_forged_lazy_storage_id,
+        TypecheckPolicy::canonicalizing(typecheck_views),
+    )
+}
+
+fn typecheck_value_with_policy<'a, 'b>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
+    v: &'b Micheline<'a>,
+    ctx: &mut impl TypecheckingCtx<'a>,
+    t: &Type,
+    allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
+    policy: TypecheckPolicy,
+) -> Result<TypedValue<'a>, TcError> {
     let mut frames: Vec<TvFrame<'a, 'b>> = vec![TvFrame::Visit { v, t: t.clone() }];
     let mut results: Vec<TypedValue<'a>> = Vec::new();
 
@@ -4771,7 +4822,7 @@ pub(crate) fn typecheck_value_with_views<'a, 'b>(
             ctx,
             &mut frames,
             &mut results,
-            typecheck_views,
+            policy,
             allow_forged_lazy_storage_id,
         )?;
     }
@@ -4788,7 +4839,7 @@ fn step_typecheck_value<'a, 'b>(
     ctx: &mut impl TypecheckingCtx<'a>,
     frames: &mut Vec<TvFrame<'a, 'b>>,
     results: &mut Vec<TypedValue<'a>>,
-    typecheck_views: TypecheckViews,
+    policy: TypecheckPolicy,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<(), TcError> {
     use Micheline as V;
@@ -4801,9 +4852,8 @@ fn step_typecheck_value<'a, 'b>(
             v,
             t,
             ctx,
-            frames,
-            results,
-            typecheck_views,
+            ValueWork { frames, results },
+            policy,
             allow_forged_lazy_storage_id,
         ),
         TvFrame::VisitPairTail { vs, t } => {
@@ -5267,15 +5317,15 @@ fn visit_value<'a, 'b>(
     v: &'b Micheline<'a>,
     t: Type,
     ctx: &mut impl TypecheckingCtx<'a>,
-    frames: &mut Vec<TvFrame<'a, 'b>>,
-    results: &mut Vec<TypedValue<'a>>,
-    typecheck_views: TypecheckViews,
+    work: ValueWork<'_, 'a, 'b>,
+    policy: TypecheckPolicy,
     allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
 ) -> Result<(), TcError> {
     use Micheline as V;
     use Type as T;
     use TypedValue as TV;
 
+    let ValueWork { frames, results } = work;
     ctx.gas().consume(gas::tc_cost::VALUE_STEP)?;
     let invalid = || TcError::InvalidValueForType(format!("{v:?}"), t.clone());
 
@@ -5624,14 +5674,14 @@ fn visit_value<'a, 'b>(
             // check that returns `Typechecking_too_many_recursive_calls`.
             // RAII guard ensures depth balance even on Err propagation.
             let _depth_guard = TypecheckDepthGuard::enter()?;
-            results.push(TV::Lambda(Closure::Lambda(typecheck_lambda(
+            results.push(TV::Lambda(Closure::Lambda(typecheck_lambda_with_policy(
                 arena,
                 instrs,
                 ctx.gas(),
                 in_ty.clone(),
                 out_ty.clone(),
                 matches!(raw, V::App(Prim::Lambda_rec, ..)),
-                typecheck_views,
+                policy,
             )?)));
         }
         (
@@ -5668,13 +5718,13 @@ fn visit_value<'a, 'b>(
             // against the ticket type, matching the recursive form's
             // outer `_ => Err(invalid())` arm. Pushing BuildTicketLegacy
             // afterwards keeps the deconstruction in the worklist.
-            let pair = typecheck_value_with_views(
+            let pair = typecheck_value_with_policy(
                 arena,
                 m,
                 ctx,
                 &pair_t,
-                typecheck_views,
                 allow_forged_lazy_storage_id,
+                policy,
             )
             .map_err(|_| invalid())?;
             results.push(pair);
@@ -5758,6 +5808,26 @@ pub fn typecheck_lambda<'a>(
     recursive: bool,
     typecheck_views: TypecheckViews,
 ) -> Result<Lambda<'a>, TcError> {
+    typecheck_lambda_with_policy(
+        arena,
+        instrs,
+        gas,
+        in_ty,
+        out_ty,
+        recursive,
+        TypecheckPolicy::canonicalizing(typecheck_views),
+    )
+}
+
+fn typecheck_lambda_with_policy<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
+    instrs: &'a [Micheline<'a>],
+    gas: &mut Gas,
+    in_ty: Type,
+    out_ty: Type,
+    recursive: bool,
+    policy: TypecheckPolicy,
+) -> Result<Lambda<'a>, TcError> {
     let stk = &mut if recursive {
         let self_ty = Type::new_lambda(in_ty.clone(), out_ty.clone());
         tc_stk![self_ty, in_ty.clone()]
@@ -5765,15 +5835,7 @@ pub fn typecheck_lambda<'a>(
         tc_stk![in_ty.clone()]
     };
     // in_view=false: lambdas create a new scope, view restrictions don't propagate.
-    let code = Rc::from(typecheck(
-        arena,
-        instrs,
-        gas,
-        None,
-        stk,
-        false,
-        typecheck_views,
-    )?);
+    let code = Rc::from(typecheck(arena, instrs, gas, None, stk, false, policy)?);
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
@@ -5789,6 +5851,167 @@ pub fn typecheck_lambda<'a>(
             code,
         }
     })
+}
+
+/// Canonicalize a freshly-typechecked lambda body before it is stored in
+/// [`Lambda::micheline_code`], so `PACK` — which emits it verbatim — matches
+/// L1's re-unparsed form byte-for-byte (L2-1697). `PUSH` operands are always
+/// pushable, so a gas-only typechecking context suffices, mirroring how the
+/// `PUSH` instruction arm typechecks them.
+///
+/// Both lambda-construction sites (the recursive [`typecheck_lambda`] and the
+/// iterative `AfterLambda` finalizer) route through here. During the
+/// canonicalizer's own re-typechecking pass, nested lambda bodies are stored
+/// verbatim and the outer iterative walk canonicalizes their `PUSH`es.
+fn canonicalize_lambda_body<'a>(
+    body: Micheline<'a>,
+    gas: &mut Gas,
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
+    lambda_body_storage: LambdaBodyStorage,
+) -> Result<Micheline<'a>, TcError> {
+    match lambda_body_storage {
+        LambdaBodyStorage::Canonicalize => canonicalize_pushed_data(
+            body,
+            &mut crate::context::PushableTypecheckingContext { gas },
+            arena,
+        ),
+        LambdaBodyStorage::KeepVerbatim => Ok(body),
+    }
+}
+
+/// Re-canonicalize the `data` operand of every `PUSH` reachable in an unparsed
+/// value `root`, mirroring L1's `unparse_code_rec`, which re-parses and
+/// re-unparses each pushed value when (un)parsing lambda code.
+///
+/// MIR stores lambda bodies as raw [`Micheline`] and emits them verbatim (see
+/// `Lambda::micheline_code`), so a comb or readable literal written in a
+/// non-canonical surface form — a comb as `{a; b; c}` instead of
+/// `Pair a (Pair b c)`, or an `address` as a base58 string instead of
+/// optimized bytes — would otherwise `PACK` to different bytes than L1, and
+/// even to different bytes for two logically equal lambdas on MIR itself
+/// (L2-1697). Canonicalizing the body once at construction keeps `PACK`
+/// allocation-free and the stored value canonical for every later consumer.
+///
+/// `PUSH` only occurs in code (lambda) positions, so walking the whole value
+/// and acting solely on `App(PUSH, [ty, data], _)` leaves plain (non-lambda)
+/// values byte-unchanged. The type node is kept as-is (L1 does not rewrite
+/// it); the canonicalized `data` is revisited so `PUSH`es nested inside any
+/// lambda value it carries are canonicalized too. The walk is iterative
+/// (worklist + result stack) to stay within the WASM call stack on deeply
+/// nested lambda bodies.
+pub(crate) fn canonicalize_pushed_data<'a>(
+    root: Micheline<'a>,
+    ctx: &mut impl TypecheckingCtx<'a>,
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
+) -> Result<Micheline<'a>, TcError> {
+    // Fast path: `PUSH` only appears inside lambda bodies, so a value with no
+    // `PUSH` anywhere (the common case — any non-lambda value) is already
+    // canonical. Skip the rebuild entirely to avoid re-allocating the whole
+    // tree. The scan borrows and allocates nothing.
+    fn contains_push(root: &Micheline) -> bool {
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            match node {
+                Micheline::App(Prim::PUSH, ..) => return true,
+                Micheline::App(_, args, _) => stack.extend(args.iter()),
+                Micheline::Seq(elems) => stack.extend(elems.iter()),
+                _ => {}
+            }
+        }
+        false
+    }
+    if !contains_push(&root) {
+        return Ok(root);
+    }
+
+    enum Frame<'a> {
+        Visit(Micheline<'a>),
+        BuildApp {
+            prim: Prim,
+            anns: Annotations<'a>,
+            n: usize,
+        },
+        BuildSeq {
+            n: usize,
+        },
+    }
+    let mut frames = vec![Frame::Visit(root)];
+    let mut results: Vec<Micheline<'a>> = Vec::new();
+    while let Some(frame) = frames.pop() {
+        match frame {
+            Frame::Visit(Micheline::App(Prim::PUSH, args, anns)) if args.len() == 2 => {
+                let ty = &args[0];
+                let data = &args[1];
+                let t = ty.parse_ty(ctx.gas())?;
+                let canon_data = if matches!(t, Type::Lambda(_)) {
+                    // The operand is lambda code, not a flat value. Re-typechecking
+                    // it would only re-emit the body verbatim while materializing a
+                    // (possibly very deeply nested) typed lambda whose recursive
+                    // `drop` blows the stack. Instead descend into the body so this
+                    // same walk canonicalizes its inner `PUSH`es iteratively — which
+                    // is exactly what the re-typecheck-then-revisit would achieve,
+                    // mirroring L1's `unparse_code_rec` recursing over the code.
+                    data.clone()
+                } else {
+                    let tv = typecheck_value_with_policy(
+                        arena,
+                        data,
+                        ctx,
+                        &t,
+                        AllowForgedLazyStorageId::No,
+                        TypecheckPolicy {
+                            views: TypecheckViews::Disabled,
+                            lambda_body_storage: LambdaBodyStorage::KeepVerbatim,
+                        },
+                    )?;
+                    tv.into_micheline_optimized_legacy(arena, ctx.gas())?
+                };
+                frames.push(Frame::BuildApp {
+                    prim: Prim::PUSH,
+                    anns,
+                    n: 2,
+                });
+                frames.push(Frame::Visit(canon_data));
+                frames.push(Frame::Visit(ty.clone()));
+            }
+            Frame::Visit(Micheline::App(prim, args, anns)) => {
+                frames.push(Frame::BuildApp {
+                    prim,
+                    anns,
+                    n: args.len(),
+                });
+                for arg in args.iter().rev() {
+                    frames.push(Frame::Visit(arg.clone()));
+                }
+            }
+            Frame::Visit(Micheline::Seq(elems)) => {
+                frames.push(Frame::BuildSeq { n: elems.len() });
+                for elem in elems.iter().rev() {
+                    frames.push(Frame::Visit(elem.clone()));
+                }
+            }
+            Frame::Visit(leaf) => results.push(leaf),
+            Frame::BuildApp { prim, anns, n } => {
+                let args: Vec<Micheline<'a>> = results.split_off(results.len() - n);
+                // Safe: a `Vec`'s iterator does not allocate in the arena
+                // during iteration. See Note: alloc_extend.
+                #[allow(clippy::disallowed_methods)]
+                let args = arena.alloc_extend(args);
+                results.push(Micheline::App(prim, args, anns));
+            }
+            Frame::BuildSeq { n } => {
+                let elems: Vec<Micheline<'a>> = results.split_off(results.len() - n);
+                // Safe: a `Vec`'s iterator does not allocate in the arena
+                // during iteration. See Note: alloc_extend.
+                #[allow(clippy::disallowed_methods)]
+                let elems = arena.alloc_extend(elems);
+                results.push(Micheline::Seq(elems));
+            }
+        }
+    }
+    Ok(results
+        .pop()
+        .expect("canonicalize_pushed_data: worklist must leave exactly one result"))
 }
 
 /// Typecheck a view body. Similar to [typecheck_lambda] but specialized for
@@ -5823,7 +6046,7 @@ pub(crate) fn typecheck_view_with_views<'a>(
         None,
         stk,
         true,
-        typecheck_views,
+        TypecheckPolicy::canonicalizing(typecheck_views),
     )?);
     unify_stacks(gas, stk, tc_stk![out_ty])?;
     Ok(code)
@@ -6121,7 +6344,7 @@ mod typecheck_tests {
             None,
             &mut stack,
             false,
-            TypecheckViews::Disabled,
+            TypecheckPolicy::canonicalizing(TypecheckViews::Disabled),
         )
         .expect("deep IF typechecks");
     }
@@ -12106,7 +12329,7 @@ mod typecheck_tests {
             None,
             stk,
             false,
-            TypecheckViews::Disabled,
+            TypecheckPolicy::canonicalizing(TypecheckViews::Disabled),
         );
         std::mem::forget(std::mem::replace(stk, tc_stk![]));
         match result {
@@ -12318,7 +12541,7 @@ mod typecheck_tests {
                     None,
                     stk,
                     false,
-                    TypecheckViews::Disabled,
+                    TypecheckPolicy::canonicalizing(TypecheckViews::Disabled),
                 );
                 std::mem::forget(std::mem::replace(stk, tc_stk![]));
                 let body = result.expect("deep lambda nesting must typecheck");
