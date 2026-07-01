@@ -1462,4 +1462,48 @@ mod tests {
         .expect_err("insufficient balance must surface CannotPayStorageFee");
         assert!(matches!(err, ApplyOperationError::CannotPayStorageFee(_)));
     }
+
+    /// The mutez→byte reconstruction rounds **up**: a non-multiple cost
+    /// at `cost_per_bytes > 1` corresponds to a whole extra byte, so the
+    /// quota is never charged for fewer bytes than the burn pays for.
+    /// Floor division — the pre-fix behaviour — would under-charge here
+    /// (`251 / 250 == 1`), letting a semi-trusted cross-runtime cost
+    /// header consume storage beyond the operation's declared limit.
+    #[test]
+    fn consumed_bytes_rounds_up_for_non_multiple_cost() {
+        // 251 mutez at 250/byte is 2 bytes of allocation, not 1.
+        assert_eq!(consumed_bytes_from_cost(251, 250), 2);
+        // Exact multiples are unchanged.
+        assert_eq!(consumed_bytes_from_cost(500, 250), 2);
+        assert_eq!(consumed_bytes_from_cost(250, 250), 1);
+        // Any positive sub-byte cost still consumes a full byte.
+        assert_eq!(consumed_bytes_from_cost(1, 250), 1);
+        // At the production constant the reconstruction is the identity.
+        assert_eq!(consumed_bytes_from_cost(251, 1), 251);
+    }
+
+    /// At the production constant (`COST_PER_BYTES == 1`) the byte-quota
+    /// decrement equals the mutez burned, with no truncation in either
+    /// direction — the fix is behaviour-preserving today.
+    #[test]
+    fn burn_storage_cost_consumes_exact_bytes_no_truncation() {
+        let mut host = MockKernelHost::default();
+        let payer = init_payer(&mut host, 1_000_000);
+        let mutez_cost = 251_u64;
+        let mut storage_limit_remaining = BigUint::from(1_000_u64);
+
+        burn_storage_cost(&mut host, &payer, &mut storage_limit_remaining, mutez_cost)
+            .expect("burn must succeed within limit and balance");
+
+        assert_eq!(
+            storage_limit_remaining,
+            BigUint::from(1_000_u64 - mutez_cost),
+            "quota must drop by exactly the byte-equivalent of the burn"
+        );
+        assert_eq!(
+            payer.balance(&host).unwrap(),
+            (1_000_000_u64 - mutez_cost).into(),
+            "payer must be debited the full mutez cost"
+        );
+    }
 }
