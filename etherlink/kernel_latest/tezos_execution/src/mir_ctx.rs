@@ -1330,6 +1330,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         // The value comes from the contract's own committed big_map, so it may
         // legitimately reference lazy-storage ids it owns.
         Ok(Some(typecheck_value(
+            arena,
             &value,
             self,
             value_type,

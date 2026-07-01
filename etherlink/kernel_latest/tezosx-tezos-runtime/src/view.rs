@@ -363,6 +363,7 @@ where
         // The storage is the target contract's own committed state, so it may
         // legitimately reference big_maps it owns by id.
         let storage = typecheck_value(
+            &parser.arena,
             &storage_mich,
             &mut mir_ctx,
             &storage_ty,
@@ -374,6 +375,7 @@ where
         // type. The input comes from outside the contract's own state, so
         // forged lazy-storage ids are rejected.
         let input = typecheck_value(
+            &parser.arena,
             &input_mich,
             &mut mir_ctx,
             &input_ty,
@@ -397,6 +399,7 @@ where
             }
         };
         let code = typecheck_view(
+            &parser.arena,
             instrs,
             mir_ctx.gas(),
             Type::new_pair(input_ty, storage_ty),

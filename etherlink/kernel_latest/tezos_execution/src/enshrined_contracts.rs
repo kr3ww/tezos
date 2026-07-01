@@ -199,6 +199,7 @@ macro_rules! take_payload {
 /// enshrined contract entrypoint. Returns the typed value, or an error
 /// if the entrypoint is unknown or the value doesn't match the type.
 fn typecheck_entrypoint_value<'a>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     contract: EnshrinedContracts,
     entrypoint: &Entrypoint,
     value: &Micheline<'a>,
@@ -212,11 +213,12 @@ fn typecheck_entrypoint_value<'a>(
     })?;
     // Enshrined-contract parameters are externally supplied, so forged
     // lazy-storage ids must be rejected.
-    typecheck_value(value, ctx, ty, AllowForgedLazyStorageId::No)
+    typecheck_value(arena, value, ctx, ty, AllowForgedLazyStorageId::No)
         .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
 }
 
 pub(crate) fn execute_enshrined_contract<'a, Host>(
+    arena: &'a typed_arena::Arena<Micheline<'a>>,
     contract: EnshrinedContracts,
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
@@ -233,7 +235,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
 where
     Host: StorageV1,
 {
-    let typed = typecheck_entrypoint_value(contract, entrypoint, &value, ctx)?;
+    let typed = typecheck_entrypoint_value(arena, contract, entrypoint, &value, ctx)?;
     match contract {
         EnshrinedContracts::TezosXGateway => {
             if entrypoint.as_str() == Some("call_evm") {
@@ -2692,6 +2694,7 @@ pub(crate) mod tests {
     /// trait bounds, not the values, so they're scoped to this call
     /// and dropped before the result returns.
     fn typecheck_call<'a>(
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
         value: &Micheline<'a>,
         host: &mut MockKernelHost,
     ) -> Result<TypedValue<'a>, TransferError> {
@@ -2704,6 +2707,7 @@ pub(crate) mod tests {
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let mut ctx = MockCtx::new(host, &mut journal, &registry, source, 0);
         typecheck_entrypoint_value(
+            arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("call").unwrap(),
             value,
@@ -2722,7 +2726,7 @@ pub(crate) mod tests {
             1,
         );
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         assert_eq!(request.uri(), "http://michelson/KT1abc/transfer");
         assert_eq!(request.method(), http::Method::POST);
@@ -2739,7 +2743,7 @@ pub(crate) mod tests {
         let value =
             build_http_call_micheline(&arena, "http://michelson/KT1abc", &[], &[], 0);
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         assert_eq!(request.uri(), "http://michelson/KT1abc");
         assert_eq!(request.method(), http::Method::GET);
@@ -2761,7 +2765,7 @@ pub(crate) mod tests {
             42,
         );
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         // Unknown method defaults to POST
         assert_eq!(request.method(), http::Method::POST);
@@ -2775,8 +2779,10 @@ pub(crate) mod tests {
 
     #[test]
     fn test_http_call_malformed_parameters() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let result = typecheck_call(
+            &arena,
             &Micheline::String("not a valid http_call".to_string()),
             &mut host,
         );
@@ -2876,7 +2882,7 @@ pub(crate) mod tests {
             0,
         );
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let result = extract_http_call_request(typed);
         assert!(result.is_err());
         let err = result.unwrap_err();
@@ -2897,7 +2903,7 @@ pub(crate) mod tests {
             0,
         );
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let result = extract_http_call_request(typed);
         assert!(result.is_err());
     }
@@ -2998,6 +3004,7 @@ pub(crate) mod tests {
         );
 
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &entrypoint,
             value,
@@ -3021,6 +3028,7 @@ pub(crate) mod tests {
     /// dispatching it must fail with an unknown-entrypoint error.
     #[test]
     fn test_default_entrypoint_is_rejected() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -3039,6 +3047,7 @@ pub(crate) mod tests {
             MockCtx::new(&mut host, &mut journal, &registry, source, 100_000_000);
 
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::default(),
             Micheline::String("0x1234567890123456789012345678901234567890".into()),
@@ -3105,6 +3114,7 @@ pub(crate) mod tests {
 
         let entrypoint = Entrypoint::try_from("call_evm").unwrap();
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &entrypoint,
             value,
@@ -3880,7 +3890,7 @@ pub(crate) mod tests {
         let value =
             build_http_call_micheline(&arena, "http://michelson/KT1abc", &[], &[], 0);
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         assert_eq!(request.method(), http::Method::GET);
     }
@@ -3891,7 +3901,7 @@ pub(crate) mod tests {
         let value =
             build_http_call_micheline(&arena, "http://michelson/KT1abc", &[], &[], 1);
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         assert_eq!(request.method(), http::Method::POST);
     }
@@ -3902,7 +3912,7 @@ pub(crate) mod tests {
         let value =
             build_http_call_micheline(&arena, "http://michelson/KT1abc", &[], &[], 99);
         let mut host = MockKernelHost::default();
-        let typed = typecheck_call(&value, &mut host).unwrap();
+        let typed = typecheck_call(&arena, &value, &mut host).unwrap();
         let (request, _) = extract_http_call_request(typed).unwrap();
         assert_eq!(request.method(), http::Method::POST);
     }
@@ -3972,6 +3982,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_typecheck_unknown_entrypoint_returns_error() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
@@ -3983,6 +3994,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::String("hello".to_string());
         let result = typecheck_entrypoint_value(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("nonexistent").unwrap(),
             &value,
@@ -3998,6 +4010,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_typecheck_default_entrypoint_is_unknown() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
@@ -4011,6 +4024,7 @@ pub(crate) mod tests {
         // it no longer typechecks against any parameter.
         let value = Micheline::String("0xabc".into());
         let result = typecheck_entrypoint_value(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::default(),
             &value,
@@ -4037,6 +4051,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_typechecks_bytes() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
@@ -4048,6 +4063,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::Bytes(vec![0xDE, 0xAD, 0xBE, 0xEF]);
         let result = typecheck_entrypoint_value(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             &value,
@@ -4058,6 +4074,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_rejects_non_bytes() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
         let mut journal = TezosXJournal::new(
@@ -4069,6 +4086,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::String("not bytes".to_string());
         let result = typecheck_entrypoint_value(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             &value,
@@ -4079,6 +4097,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_execute_succeeds() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -4099,6 +4118,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::Bytes(vec![0xCA, 0xFE]);
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             value,
@@ -4116,6 +4136,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_execute_empty_bytes() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -4136,6 +4157,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::Bytes(vec![]);
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             value,
@@ -4147,6 +4169,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_execute_without_frame_fails() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -4167,6 +4190,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         let value = Micheline::Bytes(vec![0xCA, 0xFE]);
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             value,
@@ -4183,6 +4207,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_execute_already_set_fails() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -4203,6 +4228,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 0);
         // First dispatch deposits the payload.
         let first = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0xCA, 0xFE]),
@@ -4213,6 +4239,7 @@ pub(crate) mod tests {
         // write-once per dispatch, and a retry signals a misbehaving
         // adapter.
         let second = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0xBE, 0xEF]),
@@ -4235,6 +4262,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_collect_result_rejects_nonzero_amount() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
 
@@ -4257,6 +4285,7 @@ pub(crate) mod tests {
         let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, source, 1);
         let value = Micheline::Bytes(vec![0xCA, 0xFE]);
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             value,
@@ -4286,6 +4315,7 @@ pub(crate) mod tests {
     // (460) + 1.5 * 256 (384) = 944 mgas total consumed.
     #[test]
     fn test_collect_result_charges_size_dependent() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
@@ -4299,6 +4329,7 @@ pub(crate) mod tests {
         ctx.operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(100_000).unwrap();
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0u8; 256]),
@@ -4312,6 +4343,7 @@ pub(crate) mod tests {
     // base (460). Remaining gas must be zero after a successful deposit.
     #[test]
     fn test_collect_result_charges_exact_budget_zero_bytes() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
@@ -4327,6 +4359,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![]),
@@ -4341,6 +4374,7 @@ pub(crate) mod tests {
     // dispatch slot stays empty.
     #[test]
     fn test_collect_result_out_of_gas_on_size_charge() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
@@ -4358,6 +4392,7 @@ pub(crate) mod tests {
         // Empty payload: the size term contributes nothing, so only the
         // base charge (460 mgas) fires — which alone exceeds the budget.
         let err = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![]),
@@ -4394,6 +4429,7 @@ pub(crate) mod tests {
     // kernel did the validation work and the caller pays for it.
     #[test]
     fn test_collect_result_charges_gas_when_no_frame() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
@@ -4407,6 +4443,7 @@ pub(crate) mod tests {
         ctx.operation_gas =
             crate::gas::TezlinkOperationGas::start_milligas(100_000).unwrap();
         let result = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0u8; 256]),
@@ -4426,6 +4463,7 @@ pub(crate) mod tests {
     // `AlreadySet` branch of `set_dispatch_result` is reached.
     #[test]
     fn test_collect_result_charges_gas_when_already_set() {
+        let arena = typed_arena::Arena::new();
         let mut host = MockKernelHost::default();
         let registry = MockRegistry::new("KT1_mock_alias".to_string());
         let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
@@ -4441,6 +4479,7 @@ pub(crate) mod tests {
         // First deposit succeeds. 2-byte payload:
         // typecheck (100) + size base (460) + 1.5 * 2 (3) = 563.
         let first = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0xCA, 0xFE]),
@@ -4452,6 +4491,7 @@ pub(crate) mod tests {
         // Second deposit fails on `AlreadySet` but its size charge is
         // consumed anyway: another 944 mgas for the 256-byte payload.
         let second = execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &Entrypoint::try_from("collect_result").unwrap(),
             Micheline::Bytes(vec![0u8; 256]),
@@ -4622,6 +4662,7 @@ pub(crate) mod tests {
         );
         let dest_a = "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &entrypoint,
             build_http_call_micheline(
@@ -4639,6 +4680,7 @@ pub(crate) mod tests {
             MockCtx::new(&mut host, &mut journal, &registry, source, 10_000_000);
         let dest_b = "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
         execute_enshrined_contract(
+            &arena,
             EnshrinedContracts::TezosXGateway,
             &entrypoint,
             build_http_call_micheline(

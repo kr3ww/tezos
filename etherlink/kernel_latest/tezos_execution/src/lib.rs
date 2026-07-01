@@ -1071,7 +1071,11 @@ where
                     }
                     Code::Enshrined(contract) => {
                         let ops = enshrined_contracts::execute_enshrined_contract(
-                            contract, entrypoint, param, &mut ctx,
+                            &parser.arena,
+                            contract,
+                            entrypoint,
+                            param,
+                            &mut ctx,
                         )?;
                         (ops, vec![])
                     }
@@ -1222,7 +1226,7 @@ fn typecheck_originated_script(
     let typechecked = micheline
         .split_script()
         .ok()?
-        .typecheck_script(gas, true, false)
+        .typecheck_script(&parser.arena, gas, true, false)
         .ok()?;
     // `typechecked` is only used afterwards via `.annotations`, so the
     // (recursive, non-trivial) storage type can be moved out instead of cloned.
@@ -1688,7 +1692,12 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
                 bounded_tc_error(&e)
             ))
         })?
-        .typecheck_script(ctx.gas(), allow_lazy_storage_in_storage, true)
+        .typecheck_script(
+            &parser.arena,
+            ctx.gas(),
+            allow_lazy_storage_in_storage,
+            true,
+        )
         .map_err(|e| {
             OriginationError::MirTypecheckingError(format!(
                 "Script : {}",
@@ -1709,6 +1718,7 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
     contract_typechecked
         // Origination: validate storage-value lambda child views (L2-1635).
         .typecheck_storage_with_views(
+            &parser.arena,
             ctx,
             &storage_micheline,
             TypecheckViews::Enabled,
@@ -1955,10 +1965,12 @@ fn execute_smart_contract_originated<'a>(
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code, ctx.gas())??;
-    let contract_typechecked =
-        contract_micheline
-            .split_script()?
-            .typecheck_script(ctx.gas(), true, false)?;
+    let contract_typechecked = contract_micheline.split_script()?.typecheck_script(
+        &parser.arena,
+        ctx.gas(),
+        true,
+        false,
+    )?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage, ctx.gas())??;
 
     // Execute the contract
@@ -8322,6 +8334,7 @@ mod tests {
                     .unwrap()
                     .expect("Coudln't decode storage.");
             let big_map_id = typecheck_value(
+                &parser.arena,
                 &mich_storage,
                 &mut ctx,
                 &Type::Int,
@@ -8654,6 +8667,7 @@ mod tests {
         .unwrap()
         .expect("Couldn't decode storage.");
         let big_map_id_originator = typecheck_value(
+            &parser.arena,
             &mich_storage_originator,
             &mut ctx,
             &Type::Int,
@@ -8685,6 +8699,7 @@ mod tests {
                 .unwrap()
                 .expect("Couldn't decode storage.");
         let big_map_id_0 = typecheck_value(
+            &parser.arena,
             &mich_storage_0,
             &mut ctx,
             &Type::Int,
@@ -8716,6 +8731,7 @@ mod tests {
                 .unwrap()
                 .expect("Coudln't decode storage.");
         let big_map_id_1 = typecheck_value(
+            &parser.arena,
             &mich_storage_1,
             &mut ctx,
             &Type::Int,
@@ -8747,6 +8763,7 @@ mod tests {
                 .unwrap()
                 .expect("Coudln't decode storage.");
         let big_map_id_2 = typecheck_value(
+            &parser.arena,
             &mich_storage_2,
             &mut ctx,
             &Type::Int,
@@ -9050,6 +9067,7 @@ mod tests {
             .unwrap()
             .expect("Micheline should be decodable");
         let typed_storage = typecheck_value(
+            &parser.arena,
             &storage,
             &mut ctx,
             &Type::Bool,
@@ -9123,6 +9141,7 @@ mod tests {
             .unwrap()
             .expect("Micheline should be decodable");
         let typed_storage = typecheck_value(
+            &parser.arena,
             &storage,
             &mut ctx,
             &Type::Bool,
