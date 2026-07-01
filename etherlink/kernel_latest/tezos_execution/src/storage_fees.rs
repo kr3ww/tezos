@@ -171,9 +171,27 @@ fn storage_fee_for_bytes(nb_consumed_bytes: &Zarith) -> Result<BigUint, Transfer
     Ok(BigUint::from(COST_PER_BYTES) * bytes)
 }
 
+/// Bytes charged against the storage quota for a `mutez_cost` storage
+/// fee: `ceil(mutez_cost / cost_per_bytes)`.
+///
+/// The delegated-storage accumulator is a mutez fee (see
+/// [`crate::mir_ctx::OperationCtx::delegated_storage_cost`]), whereas the
+/// quota is a byte count, so the byte figure has to be reconstructed by
+/// dividing out the per-byte price. Every well-formed contribution is an
+/// exact multiple of `cost_per_bytes` (each is `bytes × cost_per_bytes`),
+/// so the division is lossless in the honest case. But a cross-runtime
+/// cost arrives over a semi-trusted `X-Tezos-Storage-Cost` header: a
+/// non-multiple value would floor-truncate to *fewer* bytes than the burn
+/// actually pays for, under-charging the quota. Rounding up keeps the
+/// decrement conservative — never below the bytes the burn corresponds to.
+fn consumed_bytes_from_cost(mutez_cost: u64, cost_per_bytes: u64) -> u64 {
+    mutez_cost.div_ceil(cost_per_bytes)
+}
+
 /// Charge `mutez_cost` against the payer.
 ///
-/// - Deducts `mutez_cost / COST_PER_BYTES` from `storage_limit_remaining`;
+/// - Deducts `ceil(mutez_cost / COST_PER_BYTES)` bytes from
+///   `storage_limit_remaining` (see [`consumed_bytes_from_cost`]);
 ///   overshoot raises `OperationQuotaExceeded`.
 /// - Burns the mutez against the payer's balance; insufficient balance raises
 ///   `CannotPayStorageFee`.
@@ -189,7 +207,8 @@ pub fn burn_storage_cost<Host: StorageV1>(
         return Ok(());
     }
 
-    let nb_consumed_bytes = BigUint::from(mutez_cost / COST_PER_BYTES);
+    let nb_consumed_bytes =
+        BigUint::from(consumed_bytes_from_cost(mutez_cost, COST_PER_BYTES));
 
     *storage_limit_remaining = storage_limit_remaining
         .checked_sub(&nb_consumed_bytes)
