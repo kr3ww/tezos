@@ -2362,6 +2362,15 @@ fn typecheck<'a, 'b>(
                 // implicit via `Drop for TypecheckDepthGuard`. None for
                 // the instruction-level path is a no-op drop.
                 let _depth_guard = depth_guard;
+                // Canonicalize the body's literals at construction so the stored
+                // `micheline_code` matches L1's re-unparsed form (see
+                // [canonicalize_lambda_body]).
+                let micheline_code = canonicalize_lambda_body(
+                    micheline_code,
+                    gas,
+                    arena,
+                    policy.lambda_body_storage,
+                )?;
                 let body_instrs = block_results.pop().ok_or(TcError::InternalError(
                     TcInvariant::EmptyResultStack {
                         expected: "lambda body",
@@ -5837,7 +5846,15 @@ fn typecheck_lambda_with_policy<'a>(
     // in_view=false: lambdas create a new scope, view restrictions don't propagate.
     let code = Rc::from(typecheck(arena, instrs, gas, None, stk, false, policy)?);
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
-    let micheline_code = Micheline::Seq(instrs);
+    // Canonicalize the body's literals at construction so the stored
+    // `micheline_code` is already in L1's canonical form (see
+    // [canonicalize_lambda_body]).
+    let micheline_code = canonicalize_lambda_body(
+        Micheline::Seq(instrs),
+        gas,
+        arena,
+        policy.lambda_body_storage,
+    )?;
     Ok(if recursive {
         Lambda::LambdaRec {
             micheline_code,
@@ -6454,6 +6471,85 @@ mod typecheck_tests {
         allow_forged_lazy_storage_id: AllowForgedLazyStorageId,
     ) -> Result<TypedValue<'static>, TcError> {
         super::typecheck_value(test_arena(), v, ctx, t, allow_forged_lazy_storage_id)
+    }
+
+    /// L2-1697: a lambda value must store an already-canonical `micheline_code`
+    /// at construction, so two logically-equal lambdas written with different
+    /// surface syntax (a flat comb vs a nested `Pair` vs a sequence; a
+    /// `timestamp` as an RFC3339 string vs a unix integer) `PACK` to identical
+    /// bytes — matching L1, which re-unparses every pushed value. Reverting the
+    /// `canonicalize_lambda_body` calls in `typecheck_lambda` / `AfterLambda`
+    /// makes the `assert_eq!`s below fail.
+    #[test]
+    fn lambda_value_stores_canonical_micheline_code() {
+        // PACK the lambda value pushed by `src` (a single `PUSH (lambda …) {…}`).
+        fn pack_pushed_lambda(src: &str) -> Vec<u8> {
+            let mut gas = Gas::new(u32::MAX);
+            let instr = parse(src)
+                .unwrap()
+                .typecheck_instruction(test_arena(), &mut gas, None, &[])
+                .expect("lambda typechecks");
+            let Instruction::Push(v) = &instr else {
+                panic!("expected PUSH, got {instr:?}");
+            };
+            TypedValue::unwrap_rc(v.clone())
+                .into_micheline_optimized_legacy(test_arena(), &mut gas)
+                .unwrap()
+                .encode_for_pack()
+                .unwrap()
+                .unwrap()
+        }
+
+        // Three surface forms of the *value* `(Pair 1 2 3)`, all with the same
+        // operand type (L1 canonicalizes the pushed value, not the type node):
+        // an n-ary comb, an explicit right-nesting, and a sequence. The lambda
+        // drops its `unit` input then pushes the comb.
+        let comb = pack_pushed_lambda(
+            "PUSH (lambda unit (pair int int int)) { DROP ; PUSH (pair int int int) (Pair 1 2 3) }",
+        );
+        let nested = pack_pushed_lambda(
+            "PUSH (lambda unit (pair int int int)) { DROP ; PUSH (pair int int int) (Pair 1 (Pair 2 3)) }",
+        );
+        let seq = pack_pushed_lambda(
+            "PUSH (lambda unit (pair int int int)) { DROP ; PUSH (pair int int int) { 1 ; 2 ; 3 } }",
+        );
+        assert_eq!(
+            comb, nested,
+            "comb vs nested Pair value must PACK identically"
+        );
+        assert_eq!(comb, seq, "comb vs sequence value must PACK identically");
+
+        // A readable `timestamp` literal must canonicalize to its optimized
+        // (unix-integer) form, so the RFC3339 string and the integer agree.
+        let ts_str = pack_pushed_lambda(
+            "PUSH (lambda unit timestamp) { DROP ; PUSH timestamp \"1970-01-01T00:00:00Z\" }",
+        );
+        let ts_int = pack_pushed_lambda(
+            "PUSH (lambda unit timestamp) { DROP ; PUSH timestamp 0 }",
+        );
+        assert_eq!(
+            ts_str, ts_int,
+            "RFC3339 vs unix timestamp must PACK identically"
+        );
+
+        // The canonicalizer's re-typecheck path for a non-lambda PUSH operand
+        // can still construct lambdas nested inside the value. Those nested
+        // bodies must be left for the outer iterative walk, not recursively
+        // canonicalized by the constructor.
+        let nested_lambda_comb = pack_pushed_lambda(
+            "PUSH (lambda unit (pair nat (lambda unit (pair int int int)))) \
+             { DROP ; PUSH (pair nat (lambda unit (pair int int int))) \
+             (Pair 0 { DROP ; PUSH (pair int int int) (Pair 1 2 3) }) }",
+        );
+        let nested_lambda_pair = pack_pushed_lambda(
+            "PUSH (lambda unit (pair nat (lambda unit (pair int int int)))) \
+             { DROP ; PUSH (pair nat (lambda unit (pair int int int))) \
+             (Pair 0 { DROP ; PUSH (pair int int int) (Pair 1 (Pair 2 3)) }) }",
+        );
+        assert_eq!(
+            nested_lambda_comb, nested_lambda_pair,
+            "lambda nested in a non-lambda PUSH value must be canonicalized"
+        );
     }
 
     #[test]
