@@ -178,6 +178,13 @@ type attest_verif = {
          {!Attestable.verify_arrived} — so the per-arrival [Store.find] re-scan
          (the former O(n²) over a slot's ~n line arrivals) runs once, not n
          times. *)
+  mutable progress_logged : (string * (int * int)) list;
+      (* Per-served-delegate (b58 pkh -> last surfaced [(rows, cols)] verified
+         counts) throttle for {!Event.attestable_progress}: the coverage trace is
+         emitted at milestones (first line, each ~1/8-of-assignment step, and the
+         moment a dimension becomes fully verified) rather than on every one of a
+         slot's ~n line arrivals — that per-line volume is both log spam and, at
+         [Info] in the gossip hot path, self-inflicted latency. *)
 }
 
 (* Seam 1: compute the dimensions this node can vouch for on [slot_id] and
@@ -267,6 +274,7 @@ let emit_attestable_event attestable_input attestable_state verif
                 verified_cols = Attestable.Index_set.empty;
                 candidates = None;
                 caught_up = false;
+                progress_logged = [];
               }
             in
             Stdlib.Hashtbl.replace verif key st ;
@@ -461,7 +469,14 @@ let emit_attestable_event attestable_input attestable_state verif
                  assigned lines are verified on each dimension. Its count reaching
                  [t] is necessary (though, with traps, no longer sufficient) for a
                  [true] verdict; a count that stalls below [t] is the signature of
-                 assigned lines that never arrived. *)
+                 assigned lines that never arrived.
+
+                 Throttled to milestones — the first verified line, each
+                 ~1/8-of-assignment step, and the transition where a dimension
+                 becomes fully verified ([t/t]) — using the last counts surfaced
+                 for this delegate ([st.progress_logged]). Emitting on every one of
+                 a slot's ~n arrivals is log spam, and at [Info] in the gossip hot
+                 path it is itself part of the per-line latency. *)
               let total = List.length indices in
               let verified_count verified =
                 List.fold_left
@@ -470,15 +485,37 @@ let emit_attestable_event attestable_input attestable_state verif
                   0
                   indices
               in
+              let rows = verified_count st.verified_rows in
+              let cols = verified_count st.verified_cols in
+              let key = Signature.Public_key_hash.to_b58check pkh in
+              let last_rows, last_cols =
+                Option.value
+                  ~default:(0, 0)
+                  (List.assoc_opt ~equal:String.equal key st.progress_logged)
+              in
+              let step = if total < 8 then 1 else total / 8 in
+              let first = last_rows = 0 && last_cols = 0 && rows + cols > 0 in
+              let stepped = rows - last_rows + (cols - last_cols) >= step in
+              let dimension_completed =
+                (rows = total && last_rows < total)
+                || (cols = total && last_cols < total)
+              in
               let*! () =
-                Event.emit
-                  Event.attestable_progress
-                  ( pkh,
-                    slot_id.slot_index,
-                    slot_id.published_level,
-                    verified_count st.verified_rows,
-                    verified_count st.verified_cols,
-                    total )
+                if first || stepped || dimension_completed then (
+                  st.progress_logged <-
+                    (key, (rows, cols))
+                    :: List.filter
+                         (fun (k, _) -> not (String.equal k key))
+                         st.progress_logged ;
+                  Event.emit
+                    Event.attestable_progress
+                    ( pkh,
+                      slot_id.slot_index,
+                      slot_id.published_level,
+                      rows,
+                      cols,
+                      total ))
+                else Lwt.return_unit
               in
               let*! () = emit ~tag:(Some pkh) dimensions in
               return_unit)
