@@ -56,6 +56,19 @@ and beyond.
 > diffs; the cost is a **mechanical,
 > greppable cutover** (repoint the thin wiring `Dal_* → Zodal_*`) — which step 5
 > showed is broader than "thin wiring" (see step 5).
+>
+> **This applies to the node's *operational model*, not just types.** The
+> `octez-zodal-node` is a **faithful sibling of `src/lib_dal_node`** — profiles
+> (`Controller_profiles`, Bootstrap default), arrival-driven verdicts, window
+> sizing (`attestation_lag + slack`) — and the same holds for the remaining
+> hardening steps: traps/denunciation reuse the KZG `Dal_entrapment_evidence`
+> path (steps 11–12), amplification the KZG observer/reconstruction path
+> (step 13), page proofs the KZG `Dal_page_proof`/refutation path (steps 14–15).
+> Before building a capability, locate the KZG equivalent and either mirror it or
+> **name the divergence**. Re-inventing a mechanism the KZG side already has, in a
+> subtly different way, is what cost ~20 commits on the profile / subscription /
+> window-sizing path (the node had been treated as greenfield rather than a
+> sibling — "diverges from the KZG node" was the smell every time).
 
 > **Demo net — breaking changes are free.** The target is a standalone shownet
 > (`proto_alpha`): **no migration and no backwards-compatibility** with today's
@@ -295,7 +308,19 @@ Step 19 (sampling-readiness) reuses the same commitment & message format.
 > - **Stub ledger.** The day-1 stub table is tracked: each step must *remove* its
 >   named stub, checked mechanically (the `NotYetImplemented` / permissive marker
 >   is gone from the active path), so a passing test cannot hide a real path left
->   stubbed elsewhere.
+>   stubbed elsewhere. **The ledger also covers *permissive defaults*** — any
+>   behavior simpler or more permissive than production that passes only because
+>   the test setup is easy. These are more dangerous than `NotYetImplemented`
+>   because tests stay green: the "first-e2e shortcut" (full slot-0 subscription +
+>   node-global verdict, see attestation-interface.md) survived ~20 commits because
+>   at the default `dal_topic_coverage = 8` every delegate holds the *full* topic
+>   set, so a subscribe-to-everything node was indistinguishable from a correctly
+>   profiled attester. Each permissive default names the step that removes it, and
+>   — where possible — a test uses parameters under which the shortcut would
+>   **fail** if still active (e.g. low `dal_topic_coverage` so an assignment is a
+>   strict subset), driven through the **real** production path (the baker daemon
+>   worker, not synchronous `bake --dal-node-endpoint`, which bypasses it) whenever
+>   feasible.
 >
 
 - **Step 1 — (a).** `encode`, `extract_line`, the two roots and `(u,u')`: run the
