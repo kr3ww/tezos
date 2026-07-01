@@ -25,6 +25,22 @@
 
 open Micheline
 
+(* Maximum nesting depth accepted when decoding a Micheline expression from its
+   binary form. Beyond this depth, decoding fails with a normal decode error
+   ([Read_error Size_limit_exceeded] -> [of_string_opt] returns [None]) instead
+   of overflowing the native OCaml stack (the recursive binary decoder uses one
+   native frame per nesting level). See L2-1767.
+
+   The value equals [Constants_repr.max_micheline_node_count] (50_000), which is
+   identical across every economic protocol: any value that typechecks has at
+   most that many nodes, hence a nesting depth of at most that value, so this
+   bound rejects no expression that any protocol would accept — it only turns a
+   stack-size-dependent crash into a deterministic decode failure, requiring no
+   protocol upgrade. 50_000 is also far below the overflow threshold on the
+   smallest supported stack (~1 byte of C stack per level; ~8 MB stack floor),
+   leaving a large safety margin. *)
+let max_decode_depth = 50_000
+
 let canonical_location_encoding =
   let open Data_encoding in
   def
@@ -140,8 +156,9 @@ let internal_canonical_encoding ~semantics ~variant prim_encoding =
       (fun (prim, args, annots) -> Prim (0, prim, args, annots))
   in
   let node_encoding =
-    mu
+    mu_with_max_depth
       ("micheline." ^ variant ^ ".expression")
+      ~max_depth:max_decode_depth
       (fun expr_encoding ->
         splitted
           ~json:
