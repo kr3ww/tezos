@@ -1,284 +1,356 @@
 # The availability predicate: counting attestations under Byzantine attesters
 
 Once encoding-validity is established only at attestation ([design.md](design.md)
-§1, §3), the `slot_available` predicate carries the whole safety burden: a slot
-it marks available must be *reconstructible by honest parties*, even when a
-Byzantine coalition lies. This note fixes **how attestation bits are counted into
-that predicate**, and shows the counting rule — not just the threshold value — is
-what decides soundness. The upshot: the value `T ≈ 80 %` in
-[design.md](design.md) §3 is right, but only under a counting rule that keeps the
-per-line coverage factor `k` out of the count. The **distinct-union** rule
-written in [design.md](design.md) §3 is *not* such a rule; the `Σ` rule in
-[attestation-interface.md](attestation-interface.md) Track B is, but with a
-mis-scaled threshold.
+§1, §3), the `slot_available` predicate carries the whole safety burden: a slot it
+marks available must be *reconstructible by honest parties*, even when a Byzantine
+coalition lies. The predicate has the shape
 
-Background: [design.md](design.md) §3 (the two-threshold, two-bit predicate),
-[appendix-e-soundness.md](appendix-e-soundness.md) (what a passed proximity test
-certifies), [current-dal.md](current-dal.md) (KZG assigns each shard to exactly
-one attester — the property we recover here). The KZG side of this analysis lives
-in two notes:
-[*A Data-Availability Layer (DAL) without sampling (temporary for a PoC or a v1)*](https://hackmd.io/g8l2M47eR1eN2WNB-m_6Rg)
-(the trust model and the threshold `t` for the 1-D KZG DAL) and
+```
+slot_available  ⇔  count(A) ≥ T        (per dimension)
+```
+
+where `A` is the set of delegates that attested and `count : 2^V → [0,1]` is a
+normalised tally. **`count` is the object to be designed** — the whole question of
+this note is *which function `count` (and threshold `T`) makes the predicate both
+sound and live*:
+
+- **safety / soundness:** `count(A) ≥ T ⟹ the slot is reconstructible from honest
+  holders`, for *any* Byzantine coalition;
+- **completeness / liveness:** honest data delivered `⟹ count(A) ≥ T`.
+
+The headline result: the natural "**distinct union**" tally of
+[design.md](design.md) §3 is **not** a good `count` — a *single* large staker can
+drive it past any `T` alone. The fix is a tally in which each delegate contributes
+**≈ its stake** (a *stake-weighted sum*, or the KZG-style *single-accountable*
+rule); then `T ≈ 80 %` works, as in the KZG era. The coverage factor `k` stays valuable for
+dissemination, for honest liveness, and for fault *detection* (§4) — it must just
+not enter the availability tally.
+
+> This is the third cut. The first dismissed the union with a loose additive
+> bound; the second over-corrected, "rehabilitating" it at a high `T` using the
+> *diffuse* coverage `1−(1−β)^k`. Both missed the real point (below): the
+> adversary **concentrates**, and a single delegate's coverage is `k·stake`, not
+> `1−(1−stake)^k`.
+
+Background: [design.md](design.md) §3 (the two-threshold, two-bit predicate) and
+§4 (the `f^k` detection margin), [appendix-e-soundness.md](appendix-e-soundness.md)
+(what a passed proximity test certifies), [current-dal.md](current-dal.md) (KZG
+assigns each shard to exactly one attester — the rule we land on). The KZG analysis
+lives in
+[*A Data-Availability Layer (DAL) without sampling*](https://hackmd.io/g8l2M47eR1eN2WNB-m_6Rg)
+(trust model, threshold `t`) and
 [*Estimating the number of honest attesters*](https://hackmd.io/TbiSNGg9SJiq-x5fU_yg4w)
-(the binomial over the committee assignment this note generalises).
+(the binomial).
 
 ## Setup and notation
 
-Work per dimension (rows; columns are symmetric under `n = n'`, `m = m'`). Reuse
-from [design.md](design.md)/[appendix-e-soundness.md](appendix-e-soundness.md):
+Work per dimension (rows; columns symmetric under `n = n'`, `m = m'`). Reuse from
+[design.md](design.md)/[appendix-e-soundness.md](appendix-e-soundness.md):
 
 | symbol | meaning |
 |---|---|
 | `m` | lines in the dimension (`m = 2n` at rate ½) |
-| `ρ` | RS rate `= n/m`; **reconstruction floor** — any `ρ·m = n` lines of one dimension rebuild `Z` (the OR of §3). `ρ = ½` at rate ½ |
-| `k` | `dal_topic_coverage` — each line sits in ≈ `k` delegates' assigned sets; `|S_pkh| = ⌈k · stake · m⌉` (design §4) |
+| `ρ` | RS rate `= n/m`; **reconstruction floor** — any `ρ·m = n` lines rebuild `Z` (§3 OR). `ρ = ½` at rate ½ |
+| `k` | `dal_topic_coverage` — a delegate of stake `σ` is assigned `\|S_pkh\| = ⌈k·σ·m⌉` lines (design §4) |
 | `T` | per-dimension threshold (`T_row`, `T_col`) |
 
-New notation for this note:
+New notation:
 
 | symbol | meaning |
 |---|---|
-| `V = H ⊔ B` | the DAL committee, partitioned into honest (`H`) and Byzantine (`B`) delegates |
-| `f, β` | honest stake fraction `f = stake(H)` (the KZG notes' `f`), and Byzantine `β := stake(B) = 1 − f` |
-| `assigned(a) ⊆ {1..m}` | delegate `a`'s assigned lines (`rows_assigned(a)` of §3) |
-| `M := Σ_{a∈V} \|assigned(a)\|` | total committee assignment `≈ k·m` (design §4) |
-| `A ⊆ V` | delegates that set the (row) bit for the slot |
-| `count(A) ∈ [0,1]` | the **accounting functional** — a rule's normalised tally; `slot_available ⇔ count(A) ≥ T` for each dimension |
-| `λ` | committee-assignment soundness parameter (bits); we require the failure probability `≤ 2⁻λ`. Target e.g. `2⁻³⁰ ≈ 10⁻⁹` (the KZG notes' target), raisable. **Independent of `k`**; driven arbitrarily small by large `m` (below) |
+| `V = H ⊔ B` | committee, honest `H` ⊔ Byzantine `B` |
+| `f, β` | honest stake `f = stake(H)`; Byzantine `β := stake(B) = 1 − f`. **Beware:** design.md §4's `f` is the *colluder* fraction — that `f` is our `β` |
+| `assigned(a) ⊆ {1..m}` | `a`'s assigned lines (`rows_assigned(a)`, §3); `\|assigned(a)\| = ⌈k·stake(a)·m⌉` |
+| `A ⊆ V` | delegates that set the (row) bit |
+| `count(A) ∈ [0,1]` | the tally to be designed; `slot_available ⇔ count(A) ≥ T` |
+| `cov(g)` | `= 1 − (1−g)^k`: distinct-line coverage of a cohort of stake `g` **spread over many small delegates** (used for honest liveness only) |
+| `λ` | soundness parameter (bits), where a *random* assignment gives a tail; see Toward a theorem |
 
-The KZG correspondence (its notation → ours; comparing with the two notes above,
-chiefly *Estimating the number of honest attesters*): shards `s ↔ m`, erasure
-factor `α ↔ 1/ρ` (so reconstruction floor `1/α ↔ ρ`), threshold `t ↔ T`, honest
-fraction `f` unchanged, "min malicious shards" `c ↔ (1−T+ρ)·m`. The only
-parameter that changes going KZG→ZODA is the reconstruction floor, `1/8 → ½`.
+KZG correspondence: shards `s ↔ m`, erasure factor `α ↔ 1/ρ` (floor `1/α ↔ ρ`),
+threshold `t ↔ T`, honest fraction `f` unchanged, "min malicious shards"
+`c ↔ (1−T+ρ)·m`. The one parameter that moves KZG→ZODA is the floor, `1/8 → ½`.
+
+## The crux: a delegate's coverage is `k ×` its stake
+
+`|assigned(a)| = ⌈k·stake(a)·m⌉`, so a delegate of stake `σ` is assigned a line
+**fraction `min(1, k·σ)`** — *all* lines once `σ ≥ 1/k` (12.5 % at `k = 8`: the
+§4 "whale"). This single fact cuts two ways, and the asymmetry is the whole story:
+
+- **Liveness (many small honest delegates).** A diffuse honest cohort of stake `g`
+  covers `cov(g) = 1 − (1−g)^k` distinct lines, so covering `ρ` needs honest stake
+  only `g* = 1 − (1−ρ)^{1/k} ≈ ρ/k` (the naive `ρ/k`, nudged up for the
+  collisions among its `k` assignments). Cheap — good.
+- **Safety (worst-case adversary concentrates).** The adversary does *not* spread:
+  a *single* Byzantine delegate of stake `σ` already covers `min(1, k·σ)`. A
+  **whale** (`σ ≥ 1/k`, i.e. ≥ 12.5 % at `k = 8`, §4) is assigned **every** line,
+  so its lone attestation covers **100 %**; a large sub-cap staker still covers
+  `k·σ` (e.g. 96 % at `σ = 12 %`). The diffuse `cov(β)` (e.g. 0.64 at `β = 0.12`)
+  is the adversary's *best-case* dispersion and is irrelevant; the operative forge
+  is set by the *largest* Byzantine delegate.
+
+A `count` is sound only if it does **not** let a delegate's contribution grow with
+`k` like its coverage does.
 
 ## The property
 
-> **Availability soundness (safety).** For *any* Byzantine coalition of stake
-> `β`: if `slot_available` holds, then honest delegates collectively hold
-> `≥ ρ·m` distinct lines of some dimension — hence an observer can pull them and
-> reconstruct `Z` — except on a `≤ 2⁻λ` fraction of line assignments.
+> **Availability soundness (safety).** For *any* Byzantine coalition of stake `β`:
+> if `slot_available` holds, then honest delegates collectively hold `≥ ρ·m`
+> distinct lines of some dimension — hence an observer can pull them and
+> reconstruct `Z` — except on a `≤ 2⁻λ` fraction of line assignments (the `2⁻λ`
+> is deterministically 0 for the stake-sum in the grinding-robust corner; see
+> Toward a theorem for exactly when it is needed).
 >
 > **Availability liveness (completeness).** If the data is honestly distributed
 > (every honest delegate receives its assigned lines), then `slot_available`
 > holds.
 
-The *line assignment* is which lines each delegate is accountable for — the
-per-cycle topic assignment ([step-9a](step-9a-topic-assignment.md), §4) composed
-with the per-slot line permutation ([step-9b](step-9b-line-assignment.md)). It is
-not literally random but *pseudorandom* in the on-chain seed, which the adversary
-cannot predict or bias (§4 "assignment unpredictability"), so the bound models it
-as a stake-proportional draw. A `≤ 2⁻λ` fraction of draws are "bad" — they hand
-the coalition enough lines to push the count past `T` on non-reconstructible
-data; `λ` is fixed independently of the assignment, and large `m` drives that
-fraction below any target (below).
+The *line assignment* — which lines each delegate is accountable for
+([step-9a](step-9a-topic-assignment.md) ∘ [step-9b](step-9b-line-assignment.md),
+§4) — is pseudorandom in the on-chain seed, unpredictable/unbiasable by the
+adversary (§4 "assignment unpredictability"). That unpredictability is
+load-bearing and shared with the detection axis (below).
 
-Two remarks tie this to the rest of the design:
+Two framing remarks:
 
-- **The reconstruction floor is high under ZODA, so `T` has little room.** The
-  *reconstruction floor* is the fraction of one dimension needed to rebuild the
-  data — the code rate `ρ`. `T` must sit **above** it: soundness has to force
-  enough *honest* lines into the count to reconstruct (`≥ ρ·m`), and a coalition
-  can forge a `β`-fraction of the count (below), so the honest part is only
-  `T − β` — hence `T ≥ ρ + β`. KZG's floor is `1/8` (`redundancy_factor = 8`),
-  leaving wide margin; ZODA's is `½`, so already at `β = 0.2` soundness needs
-  `T ≥ 0.7`, close to the ceiling `1` and to the liveness bound `f` (honest
-  delegates cover only their own stake share, so `T ≤ f`; below). That
-  tightness (`½` vs `1/8`) is the sole reason the threshold is a real
-  sub-decision (§3 "tighter under ZODA than today").
-
+- **The floor is high, so `T` is high either way.** The reconstruction floor is
+  the code rate `ρ`; `T` must clear it by a margin (below). KZG's floor is `1/8`,
+  leaving wide room; ZODA's is `½`, so `T` lands around `0.8` (§3 "tighter under
+  ZODA than today").
 - **Availability is the AND; soundness only needs the OR.** `slot_available`
-  requires *both* dimensions to reach their threshold `T` (§3), which certifies
-  both are *verified*. The soundness statement above only claims *one* dimension
-  reconstructs — which the AND grants a fortiori.
-  Moreover, for encoding verification the [appendix-e](appendix-e-soundness.md)
-  bound needs only `|S| ≈ 193` honestly-verified lines per dimension for its
-  crypto-soundness target of `2⁻⁸⁰`, where for availability soundness needs (by
-  definition) `≥ ρ·m` honestly-held, verified lines. As `ρ·m ≫ 193` (take for
-  instance `n = 16 384`), the binding constraint is the reconstruction floor
-  `ρ`, not the verification sample size `|S|`.
-
+  needs *both* dimensions ≥ `T` (§3, so both *verified*); soundness claims only
+  *one* reconstructs, which the AND grants a fortiori. Verification is slack next
+  to reconstruction: [appendix-e](appendix-e-soundness.md) needs only `|S| ≈ 193`
+  verified lines/dimension for `2⁻⁸⁰`, whereas clearing `T` already leaves
+  `≥ ρ·m = n` honest verified lines (e.g. `16 384`), `≫ 193`.
 
 ## What an attestation bit certifies
 
 - **Honest** `a`, `row_bit = 1` ⟹ `a` holds and verified *all* of `assigned(a)`
   (§3's all-or-nothing bit) ⟹ each of those lines is retrievable from an honest
   node.
-- **Byzantine** `a`'s bit ⟹ nothing: it may set `1` on lines it never fetched.
+- **Byzantine** `a`'s bit ⟹ nothing.
 
-So the only lines *known* available are `⋃_{a∈H∩A} assigned(a)`. The protocol
-cannot see the `H`/`B` split, so `count(A)` is computed over the whole `A ⊇ H∩A`.
-Soundness is therefore entirely a question of **how much a coalition of stake `β`
-can push `count` up on its own**, and liveness of **how far honest delegates can
-push it net of Byzantine interference.**
+So the only lines *known* available are `⋃_{a∈H∩A} assigned(a)`; the protocol
+cannot see the `H`/`B` split, so `count(A)` is over all of `A`. For any candidate,
+write **forge** `φ = max_B count(B)` (no honest data) and **reach**
+`γ = min_B count(H)` (honest data delivered): safety needs `T ≥ ρ + φ`,
+liveness needs `T ≤ γ`, feasible iff `ρ + φ ≤ γ`.
 
-## The accounting must be adversary-proportional
-
-Define two quantities of a counting rule `count` — its **forge** `φ` (what a
-Byzantine coalition can fake on its own) and its **reach** `γ` (what honest
-delegates alone attain):
+## Why the distinct union fails: one big staker
 
 ```
-φ := max over Byzantine strategies of count(B)      (no honest data at all)
-γ := min over Byzantine strategies of count(H)      (honest data fully delivered)
+count_∪(A) = |⋃_{a∈A} assigned(a)| / m
 ```
 
-The two properties then reduce to two inequalities on `T`, per dimension:
+A lone delegate `a` already makes `count_∪({a}) = |assigned(a)|/m = min(1, k·σ)`.
+So its **forge is `min(1, k·σ_max)`**, `σ_max` the largest Byzantine stake: a
+single Byzantine **whale** (`σ ≥ 1/k`) drives `count_∪ = 1` with **zero honest
+data** (a large sub-cap staker reaches `k·σ`, e.g. 0.96 at `σ = 12 %`). It can
+therefore declare *any* slot — even one it never received — available. **No
+`T < 1` is safe**, and raising `k` only lowers the `1/k` whale bar, making it
+worse. (This one-line refutation dominates the diffuse-coalition `1−(1−β)^k`
+argument the earlier cuts fussed over — `cov(β)` is the *least* coverage a stake
+`β` can have, not the most.)
+
+The defect is structural: `count_∪` credits a delegate its *whole* assigned set,
+which is `k·σ` — so it is not bounded by stake. Any sound rule must cap a
+delegate's contribution at `≈ σ`.
+
+## The fix: count each delegate at its stake
+
+Two rules do this; both give `φ = β`, `γ = f`, hence
 
 ```
-soundness :  T ≥ ρ + φ      (Byzantine can fake φ; honest must be forced to supply the rest, ≥ ρ)
-liveness  :  T ≤ γ          (honest alone must clear the bar)
+ρ + (1−f) ≤ T ≤ f      feasible ⇔ f ≥ (1+ρ)/2   (⇔ β ≤ (1−ρ)/2).
 ```
 
-feasible ⇔ `ρ + φ ≤ γ`. The **obvious** coalition strategy — every Byzantine
-delegate sets all its bits — already contributes its full stake share, so
-`φ ≥ β`; honest delegates alone cover their share, so `γ ≤ f`. A counting rule is
-**usable** exactly when the coalition can do no *better* than that obvious
-strategy — `φ = β` (and `γ = f`): a coalition of stake `β` moves the normalised
-count by `≈ β` and no more (a `β`-Lipschitz functional). `φ`, `γ` are defined as
-a max/min over *all* strategies precisely because a badly-chosen rule lets a
-cleverer strategy inflate `φ` well past `β` (the distinct-union rule below:
-`φ = 1−(1−β)ᵏ ≫ β`). With `φ = β`, `γ = f`, the general `T ≥ ρ+φ`, `T ≤ γ`
-specialise to the earlier `T ≥ ρ+β`, `T ≤ f`:
+At **rate ½**: `f ≥ 75 %` (`β ≤ 25 %`), and e.g. `f = 0.8 ⇒ T ∈ [0.70, 0.80]` —
+the `0.80` endpoint is [design.md](design.md) §3's default (margin `T − ρ = 30 pp`
+over the floor; sits at the liveness edge `T = f`). Rate ⅓ relaxes the bar to
+`f ≥ 66.7 %`.
+
+**Stake-weighted count.** Weight each attesting delegate by its **stake** `σ_a`
+(the committee weight the protocol already holds), *not* by its (capped)
+assigned-line count:
 
 ```
-                ρ + (1−f) ≤ T ≤ f            feasible ⇔ f ≥ (1+ρ)/2.
+count_σ(A) = Σ_{a∈A} σ_a ,    slot_available ⇔ count_σ ≥ T
 ```
 
-At **rate ½ (ρ = ½)** the window is `T ∈ [ρ+β, f] = [1.5−f, f]`, non-empty iff
-`f ≥ 75 %` (equivalently `β ≤ 25 %`). E.g. `f = 0.8` (`β = 0.2`) gives
-`T ∈ [0.70, 0.80]`; its upper end `T = 0.80` is [design.md](design.md) §3's
-default — the soundness margin over the floor is then `T − ρ = 30 pp` (§3's
-"~30 pp margin at 80 %"), and it sits at the liveness edge `T = f`, so it needs
-the honest cohort at ~80 %. Rate ⅓ (`ρ = ⅓`) relaxes the feasibility bar to
-`f ≥ 66.7 %` (§3's rate-⅓ option), at a wider square.
+Then `φ = Σ_{a∈B} σ = β` and `γ = f` hold **exactly**, whales included — a whale
+counts for its stake `σ`, not for the `min(1, k·σ)` lines the union credits it.
+Reconstruction follows from `g_H := ` honest attesting stake `≥ T − β`: honest
+delegates hold their *full* assigned sets, so honest-held distinct lines are
+`cov(g_H)·m` if the assignment spreads (un-grindable) or `≥ g_H·m` in the
+worst case (adversarial clustering). This gives **two thresholds** —
+`T ≥ β + g*` with `g* = 1−(1−ρ)^{1/k} ≈ ρ/k` (tight, needs un-grindability + a
+`λ`), or the grinding-robust `T ≥ ρ + β` (conservative, `λ`-free) — the ends of a
+determinism-vs-tightness trade (see the theorem).
 
-**Pick `T` in the interior**, not at an edge. The exact `2⁻λ` constraint is a
-binomial tail: with owner-honesty i.i.d., the honest line count `X ~ Binomial(m,
-f)`, soundness fails iff `X ≤ (1−T+ρ)m` and liveness iff `X < T·m` — the KZG
-*Estimating…* note's `Σ_{i≤c} fⁱ(1−f)^{m−i}\binom{m}{i}` with `c = (1−T+ρ)m`, set
-`≤ 2⁻λ`. This is where `λ` (not `k`) enters: it is the committee-assignment
-security parameter, and it is *cheap* because `m` is large. For real `m`
-(`m = 2n`, `n ≥ 32`; `m = 32 K` at `n = 16 K`) the standard deviation
-`√(mf(1−f)) ≈ 72` is sub-percent of `m`, so pushing each tail below `2⁻λ` costs
-only ~1 pp of inward margin on `T`, and the mean-field window `[ρ+β, f]` governs.
-A midpoint `T ≈ (ρ + 1)/2` (e.g. `0.75` at rate ½) sits ~20 σ inside both tails
-— astronomically below any sane `λ` — while `T = 0.80` favours soundness but sits
-at the liveness edge for `f = 0.8` (needs honest strictly above 80 %), which is
-why §3 says "revisit if the honest cohort is routinely under 80 %."
-
-## Two rules that satisfy it
-
-**Volume-sum (normalise by the total assignment `M`).**
-
-```
-count_Σ(A) = ( Σ_{a∈A} |assigned(a)| ) / M          ,   slot_available ⇔ count_Σ ≥ T
-```
-
-Byzantine contribute at most their share of `M`: `count_Σ(B) ≤ β`, so `φ = β`.
-The soundness bound is not merely "distinct union ≥ T" — it is tighter. Since a
-line has `≤ k` assignees, `Σ_{a∈A}|assigned(a)| ≤ k · |covered(A)|`, but more
-usefully the *honest* volume lower-bounds the *honest distinct* coverage:
-
-```
-count_Σ(A) ≥ T  and  count_Σ(B) ≤ β
-  ⟹  honest volume ≥ (T−β)·M      ⟹  |⋃_{a∈H∩A} assigned(a)| ≥ (T−β)·m
-```
-
-(each honest-covered distinct line contributes `≤ k` to the honest volume, and
-`M ≈ km`, so dividing by `k` turns the volume bound into the distinct bound).
-Thus `T ≥ ρ + β ⟹` honest distinct coverage `≥ ρ·m ⟹` reconstructible. `γ = f`
-(all honest attest ⟹ `count_Σ = f`). This is the [attestation-interface.md](attestation-interface.md)
-Track B `Σ`, **fixed**: its threshold must be `T·M` (≈ `T·k·m`), not the `T·m`
-written there — otherwise it fires at `T/k` of the volume (the mis-scaling
-[design.md](design.md) §3 rightly flags).
+*As `Σ|assigned|` (Track B).* [attestation-interface.md](attestation-interface.md)
+tallies `Σ_a |assigned(a)|`, which **equals** `count_σ` below the whale cap
+(`|assigned|/M = kσm/km = σ`, `M := Σ|assigned|`). Two fixes make it correct:
+normalise by `M` with threshold `T·M` (the written `T·m` fires at `T/k` of the
+volume); and stay **below the cap**, `σ_max ≤ 1/k` — above it a capped *honest*
+whale shrinks `M` and inflates the Byzantine share (honest `σ = 0.8` capped to `m`,
+Byzantine smalls at `σ = 0.2` uncapped ⇒ share `≈ 0.62 ≫ β`). Weighting by `σ_a`
+directly removes the second fix.
 
 **Single-accountable (multiplicity 1).** Designate one *owner* per line,
-`own : {1..m} → V`, and count only owners' bits:
+`own : {1..m} → V`, and count only owners:
 
 ```
 count_1(A) = |{ ℓ : own(ℓ) ∈ A }| / m
 ```
 
-`φ = β` (Byzantine own `β·m` lines), `γ = f`. This is *exactly today's KZG
-accounting* — [current-dal.md](current-dal.md): "each shard … is assigned to only
-one endorser" — and is the `k = 1` / `M = m` instance of the volume-sum. The
-`k − 1` other holders of each line still gossip and repair it (§4, §6); they just
-do not vote on it.
+Exactly today's KZG accounting ([current-dal.md](current-dal.md)); the tally
+*equals* the distinct owned-coverage. `φ = β`, `γ = f` hold only if `own`
+(i) picks each line's owner from its actual assignees `{a : ℓ ∈ assigned(a)}`,
+(ii) is **stake-balanced**, `|own⁻¹(a)| ≈ stake(a)·m` (so a whale owns `≈ σ·m`
+lines, its stake share, not all `m` — no cap issue since `σ·m ≤ m`), and (iii) is
+unpredictable — a pseudorandom pick among `ℓ`'s assignees gives
+all three. The degenerate map (all lines → one delegate) is the failure to avoid:
+a Byzantine owner forges everything (`φ = 1`), an offline honest one sinks it
+(`γ = 0`) — the same concentration hazard as the union, now a design constraint on
+`own`. Cost: each line's vote rests on that single owner (the `k−1` other holders
+gossip/repair it, §4/§6, but do not vote).
 
-Both reduce to the same object — a stake-weighted tally of the attesting
-delegates compared to the threshold — and give the same window `[ρ+β, f]`. They
-differ in what feeds the tally and how tightly it tracks *distinct* coverage:
+Both count a delegate at `≈ σ`; the difference is the stake-sum needs no owner map
+(just the committee weights) while single-accountable's tally is exactly the
+distinct coverage.
 
-- **Volume-sum** reuses the committee's existing `|assigned(a)|`, so no new state
-  ([attestation-interface.md](attestation-interface.md) Track B with the
-  corrected `T·M` threshold). It recovers distinct honest coverage only through
-  `distinct ≥ volume / (max per-line coverage)`, so soundness in fact needs
-  `T ≥ ρ·(max/avg coverage) + β` — a minor caveat when coverage is near-uniform
-  (whales cover every line), a real one if it is skewed.
-- **Single-accountable** makes the tally *equal* the distinct coverage
-  (multiplicity 1, no coverage-skew slack), at the cost of a per-slot **owner
-  map** `own`. `φ = β`, `γ = f` hold only if `own` (i) picks each line's owner
-  from its actual assignees `{a : ℓ ∈ assigned(a)}` (so the owner can verify and
-  vote), (ii) is **stake-balanced**, `|own⁻¹(a)| ≈ stake(a)·m`, and (iii) is as
-  unpredictable/unbiasable as the assignment itself — a pseudorandom pick among
-  `ℓ`'s assignees gives all three. The degenerate map is exactly the failure
-  mode you'd expect: send every line to one delegate and a Byzantine owner forges
-  the whole slot (`φ = 1`), while an offline honest one sinks it (`γ = 0`).
-  Structural cost: each line's vote rests on that single owner — the `k−1` other
-  holders still gossip and repair it (§4, §6) but do not vote — so owner
-  unavailability bites liveness harder than a volume rule does.
+## Toward a theorem
 
-## Rules that do not
+The claims are stated at the level of `φ`, `γ`, and *mean* coverage. Pinning a
+theorem for a **forge-safe** count (stake-sum `Σσ_a`, or single-accountable) needs
+explicit hypotheses. Common ones first:
 
-Placed here for completeness — the point above is the fix, not these.
+- **(H-model)** a `k`-layer assignment: each line sits in *exactly* `k` delegates'
+  sets (`κ := max_ℓ coverage(ℓ) = k`, `M = km`), and `|assigned(a)| = ⌈k·σ_a·m⌉`.
+  This is the model under which (H-nocap) and the regularity `κ = k` coexist.
+- **(H-trust)** the window is non-empty (exact form per corner, below).
+- **(H-serve)** honest attesting delegates hold and serve their *full* assigned
+  sets — so a line is available **if** *any* honest assignee attests it (the ⟸
+  direction is all the bridge uses; the converse fails — a held line whose holder
+  didn't attest, e.g. because it lacks some *other* assigned line, may still be
+  available). This is what makes the reconstruction harvest **rule-independent**
+  (it accrues to single-accountable too, not just the multiplicity-`k` tally: an
+  owned line's `k−1` non-owner honest holders still serve it).
+- **(H-recon, H-valid)** [appendix-e](appendix-e-soundness.md): any `≥ n = ρm`
+  distinct lines rebuild `Z` (adversarial decoding, the OR); an honest
+  `row_bit = 1` certifies genuine symbols of the *unique* `X̃` (unique-decoding).
 
-At `f = 0.8` (`β = 0.2`), `k = 8`, `ρ = ½`, per dimension:
+The **forge** is `φ = β`: exact for `Σσ_a`; for `Σ|assigned|` it is `β ± e` with
+ceiling slack `e = O(|V|/km)` (≈ 0.2 % at `|V| ≈ 500`, `m = 2¹⁵`) and needs
+**(H-nocap)** `σ_max ≤ 1/k` (else a capped honest whale distorts it, above); for
+single-accountable the random `own` gives `φ = β + δ_λ`, `δ_λ ≈ √(2λ ln2·β(1−β)/m)`
+(≈ 1.4 pp at `m = 2¹⁵`, `β = 0.2`, `λ = 30`).
 
-| rule | `count` | forge `φ` | reach `γ` | window `[ρ+φ, γ]` |
-|---|---|---|---|---|
-| **single-accountable** | distinct owned, `÷ m` | `β = 0.20` | `f = 0.80` | `[0.70, 0.80]` ✓ |
-| **volume-sum** | Σ`\|assigned\|`, `÷ M` | `β = 0.20` | `f = 0.80` | `[0.70, 0.80]` ✓ |
-| **distinct-union** (design §3) | `\|⋃ assigned(a)\| ÷ m` | `1−(1−β)ᵏ = 0.83` | `1−(1−f)ᵏ ≈ 1.0` | `[1.33, 1.0]` ∅ |
-| **unanimity** ("all `k`") | all-`k`-attested, `÷ m` | `βᵏ ≈ 0` | `(1−f)`… `= fᵏ = 0.17` | `[0.50, 0.17]` ∅ |
-| **under-scaled Σ** (interface Track B) | Σ`\|assigned\|`, `÷ m` cmp `T` | fires at `T/k` volume | — | degenerate |
+The **reconstruction bridge** — honest attesting stake `g_H ≥ T − β` ⟹ how many
+distinct lines honest hold — has two bounds, and this is the real lever:
 
-- **Distinct-union counts each line once, and one Byzantine assignee suffices to
-  count it.** A coalition of stake `β = 0.2` owning a place in `1−(1−β)⁸ ≈ 83 %`
-  of lines drives `count_∪ ≈ 0.83 > T = 0.8` **with zero honest data** — a
-  non-reconstructible slot certified available. The functional is not
-  `β`-Lipschitz (`0.2` of stake moves it by `0.83`); no `T < 1` rescues it at
-  `k = 8`. Contrast the volume-sum on the same input: `count_Σ = β = 0.2 < 0.8`,
-  correctly rejected. The distinction is **distinct-vs-volume counting** — union
-  credits a whole line to a single attester; volume caps a coalition at its
-  stake.
-- **Unanimity** inverts the failure: `φ = βᵏ ≈ 0` (great soundness) but any one
-  Byzantine-or-offline assignee among the `k` suppresses a line, so
-  `γ = (1−β)ᵏ ≈ 0.17` — liveness dies. (This is the direction one reaches for on
-  a pure "require the `k`" intuition; it over-corrects.)
-- A `q`-of-`k` middle rule needs a per-line honest *majority among `k` random
-  assignees* — high variance at `k = 8`, and dominated by `k = 1`
-  (single-accountable).
+- **Deterministic corner** (any assignment, incl. adversarial clustering):
+  `distinct_H ≥ volume_H/κ = g_H·m`. Window `[ρ+β, f]`, tolerates
+  `β ≤ (1−ρ)/2 = 25 %`, **no `λ`**, robust even to a grindable `π`.
+- **Un-grindable corner** (adds **(H-ungrind)**: `π` un-grindable, §4 ⚠️): honest
+  hold spreads, `distinct_H ≥ cov(g_H)·m` w.h.p. (concentration `λ`), so covering
+  `ρ` needs only `g_H ≥ g* = 1−(1−ρ)^{1/k} ≈ ρ/k`. Window `[β+g*, f]`, tolerates
+  `β ≤ (1−g*)/2 ≈ 46 %`. This *is* the KZG-style `λ` analysis, and it **harvests
+  the `ρ/k` coverage** — the honest cohort needs far less stake.
+
+> **Theorem (informal).** Under (H-model, H-serve, H-recon, H-valid) with a
+> forge-safe count, the predicate is **sound** (`slot_available ⟹` honest hold
+> `≥ ρm` genuine distinct lines `⟹` reconstructible) and **complete** for
+> `T` in — the *deterministic* window `[ρ+β, f]` unconditionally, or the *tight*
+> window `[β+g*, f]` additionally assuming (H-ungrind) and paying a `2⁻λ`
+> concentration tail. `Σσ_a` attains these exactly; `Σ|assigned|` shifts them to
+> `[ρ+β+e, f−e]` (so (H-trust) tightens to `β ≤ (1−ρ)/2 − e`); single-accountable
+> adds `δ_λ` to the forge from a *second, independent* randomness source — the
+> owner map `own` (constraints ii/iii), distinct from (H-ungrind) on `π` that the
+> `cov` harvest uses — so its tight window is `[β + δ_λ + g*, f]`: **two `λ`s, not
+> one** (`δ_λ` from `own`, `g*`'s tail from `π`), where `Σσ_a`'s tight window
+> `[β + g*, f]` rests on `π` alone.
+
+**Determinism vs. tightness is a choice, not one-allowed-one-forbidden.** "Is
+`T ≥ ρ+β` necessary?" — **no**: the `cov` bound disproves it (`T ≥ β+g* ≈ β+0.08`
+suffices under un-grindability). `ρ+β` is *sufficient* and grinding-robust but
+conservative (needs `≈ 100 %` of honest stake to attest); `β+g*` is tight,
+`β ≤ 46 %`, tolerates wide honest dropout, but leans on (H-ungrind) + `λ`. Commit
+to one and label it; both beat the (fatally forgeable) union.
+
+**Reconciling `λ`.** Deterministic corner: `Σσ_a` is fully `λ`-free (so drop the
+Property box's `2⁻λ` for it); single-accountable still carries `δ_λ` on the forge.
+Tight corner: both rules additionally pay the `cov` concentration `λ`. The whale
+bar `1/k = 12.5 %` is **binding** for realistic large stakers, so (H-nocap) is a
+real constraint on `Σ|assigned|` — prefer `Σσ_a` or single-accountable.
+
+## `k` still helps — just not in the tally
+
+Keeping `k` out of `count` does **not** waste it; `k` earns its place elsewhere,
+all via the "**∃ honest assignee suffices**" structure:
+
+- **Reconstruction — via holding, under un-grindability.** Honest attesting
+  delegates hold their *full* assigned sets, so `≈ ρ/k` honest stake already makes
+  `ρ` of the lines available (`cov(g)` above). This is a *holding* property, not a
+  *tally* property — so the forge-safe rules **do** harvest it (`T ≥ β+g* ≈ β+0.08`,
+  `β ≤ 46 %`), for both stake-sum *and* single-accountable, and it is orthogonal
+  to the forge concentration that kills the union. It is not free: it needs
+  (H-ungrind) and a `λ`; the grinding-robust alternative is the conservative
+  `T ≥ ρ+β`. And `k` further aids liveness through **dissemination/repair** (`k`
+  holders per line ⇒ more honest delegates complete their all-or-nothing bit).
+- **Fault detection (design §4).** A corrupted line is caught unless *every* one of
+  its `k` checkers colludes — one honest assignee fold-checks it against `(u,u')`
+  and refuses/denounces — so a corruption survives with prob `≈ f^k` per line
+  (§4's `f` = colluder = our `β`), `≈ q·f^k` over `q` corruptions, *smaller* as
+  `k` grows.
+
+The per-line events:
+
+| event | bad case | prob | `k` |
+|---|---|---|---|
+| hide a corrupted line (§4) | all `k` collude | `β^k` | helps |
+| suppress an honest line | all `k` collude/decline | `β^k` | helps |
+| **forge availability via `count_∪`** | **one big staker's set** | `min(1, k·σ_max)` | **hurts — fatal** |
+
+So `k` helps every "∃ honest" guarantee and hurts exactly one thing: a tally that
+credits a delegate its whole `k·σ` set. **Both the detection margin and the
+availability soundness rest on the same prerequisite** — an unpredictable,
+un-grindable assignment (§4's "commit before you see the sample"). §4's open ⚠️
+(a grindable `π = H(commitment)`, needing `k ≈ 50` or a post-commit beacon) thus
+bounds the availability argument too, not detection alone.
+
+## Rules that do not work
+
+- **Unanimity** ("count a line iff *all* `k` attest"): `φ = β^k ≈ 0` (great
+  soundness) but reach `γ = f^k ≈ 0.17` — one Byzantine/offline assignee suppresses
+  a line, so liveness dies. The over-correction of a "require the `k`" intuition.
+- **Distinct union** — above: `φ = min(1, k·σ_max)`, no `T < 1` safe.
+- **Under-scaled `Σ`** ([attestation-interface.md](attestation-interface.md)
+  Track B with `T·m` instead of `T·M`): fires at `T/k` of the volume — a scaling
+  bug, fixed by normalising to `M`.
 
 ## Consequences
 
-- **The threshold arithmetic (`T ≈ 80 %`, `f ≥ 75 %`) is valid only after the
-  count is made adversary-proportional.** Either scale
-  [attestation-interface.md](attestation-interface.md) Track B's sum threshold to
-  `T·M` (`≈ T·k·m`), or replace [design.md](design.md) §3's distinct-union with a
-  single-accountable owner map. Until then the two documents disagree, and the
-  union version is unsound at `k > 1`.
-- **`k` is a dissemination/repair device, not an accountability one.** Keep it in
-  the gossip mesh and per-line repair (§4, §6); keep it out of `count`.
-- **Reach `γ = f` assumes honest delegates can actually set their bit.** The bit
-  is all-or-nothing per delegate (§3): one missing assigned line ⟹ `row_bit = 0`
-  ⟹ that delegate's whole volume drops from the count. So gossip gaps depress `γ`
-  below `f` — this is the empty-bitset failure — and per-line repair (§6) is what
-  lets a lagging delegate reconstruct its missing line and restore its
-  contribution, i.e. what makes the AND-availability track the OR-recoverability.
-- **Re-audit target.** Since encoding-validity rests entirely on this quorum (§1,
-  §3 "Encoding-validity is established here, not at publish"), the counting
-  functional and its threshold are the load-bearing safety check and should be
-  reviewed as such — including the whale cap (`stake ≥ 1/k` saturates at `m`,
-  §4), which makes assignment sub-proportional and slightly perturbs `φ`, `γ`
-  away from `β`, `f` for whale-heavy coalitions.
+- **Design §3's union is unsound and unfixable by threshold.** A single whale
+  (`σ ≥ 1/k`) vouches every line alone. Replace the tally with a **stake-weighted**
+  one — `Σσ_a` (or `Σ|assigned|` normalised by `M` below the cap), or
+  single-accountable — which counts each delegate at ≈ its stake; then `T ≈ 0.8`
+  (`β ≤ 25 %`) as in the KZG era. [attestation-interface.md](attestation-interface.md)
+  Track B is the `Σ|assigned|` realisation: re-scale to `T·M` and keep it below the
+  whale cap (or weight by `σ_a` directly).
+- **Keep `k` for dissemination, liveness, and detection (§4 `f^k`); keep it out of
+  the tally.** The one thing `k` must not do is amplify a delegate's *vouching
+  weight* beyond its stake.
+- **`λ`:** deterministic for the stake-sum; the KZG binomial tail (small margin
+  `δ_λ`) for single-accountable.
+- **Reach depends on honest delegates completing their all-or-nothing bit** (one
+  missing assigned line ⟹ `row_bit = 0` ⟹ whole contribution drops — the
+  empty-bitset failure); per-line repair (§6) restores it, making AND-availability
+  track OR-recoverability.
+- **Shared prerequisite:** an unpredictable, un-grindable assignment underpins both
+  the availability tally and §4 detection.
+- **Re-audit target.** Encoding-validity rests entirely on this quorum (§1, §3
+  "established here, not at publish"); the tally and threshold are the load-bearing
+  safety check. The **whale cap** is a hazard for the `Σ|assigned|` form (a capped
+  *honest* whale inflates the Byzantine share, above) — weight by `σ_a` to avoid
+  it — and a design constraint on any `own` map.
