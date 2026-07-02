@@ -236,6 +236,26 @@ let trap_check_failure =
     ("line_index", Data_encoding.int31)
     ("delegate", Data_encoding.string)
 
+let trap_check =
+  (* Fires once per invocation of {!Attestable.dimension_has_trap}, i.e. every
+     time a vouched dimension is re-scanned for traps (all [t = |T_A|] assigned
+     lines re-read + re-hashed). The verdict cannot change once the accountable
+     set is complete, so a high rate here is redundant work — the signal that the
+     per-arrival trap re-check should be memoized per [(slot, dimension, pkh)]
+     (see {!Daemon.emit_attestable_event}). Info so it is observable without
+     debug logging. *)
+  declare_4
+    ~section
+    ~name:"zodal_trap_check"
+    ~msg:
+      "checking traps on the {dimension} dimension of slot {slot_index} at \
+       level {level} for {delegate}"
+    ~level:Info
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("dimension", Data_encoding.string)
+    ("delegate", Data_encoding.string)
+
 let attestable_progress =
   (* Per-delegate, per-slot coverage trace: how many of a delegate's assigned
      lines have been received and proximity-verified so far, out of its total

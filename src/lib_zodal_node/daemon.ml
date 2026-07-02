@@ -438,7 +438,20 @@ let emit_attestable_event attestable_input attestable_state verif
                  otherwise vouched is downgraded to [false] when any of its held
                  lines is a trap for [pkh]. The trap check re-reads the held lines
                  (a cheap hash), never the proximity fold, so the O(1)-per-arrival
-                 fold accounting is preserved. *)
+                 fold accounting is preserved.
+
+                 Note: unlike the proximity fold, the trap check is NOT memoized.
+                 Once [dimension_vouched] holds, [dimension_has_trap] re-scans all
+                 [t = |T_A|] of this delegate's assigned lines (a store read + hash
+                 each, both dimensions) on every later evaluation of this slot —
+                 any [Line]/[Proof_vecs] arrival and each head's bundle re-eval,
+                 and once per served delegate since this loop runs over all
+                 [attesters] — even though the verdict cannot change once the
+                 accountable set is complete. Bounded and cheap (the hash is
+                 ~1/100 of a proximity fold, [t] small, one delegate in the common
+                 case), so left as is; memoize the verdict per [(slot, kind, pkh)]
+                 if it ever shows up in profiling. {!Event.trap_check} (Info)
+                 fires once per re-scan, so a high rate is the cue to do so. *)
               let indices = List.map pi topics in
               let vouched ~verified ~kind =
                 if not (Attestable.dimension_vouched ~verified ~indices) then

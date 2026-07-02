@@ -78,10 +78,20 @@ let dimension_name = function Cryptobox.Row -> "row" | Cryptobox.Col -> "col"
    it is consulted only once [dimension_vouched] already holds (every accountable
    line held and folded), so a missing line is treated as "no trap here". A line
    whose trap preimage cannot be built is assumed to be a trap (fail closed).
-   Emits {!Event.cannot_attest_because_of_trap} / {!Event.trap_check_failure}. *)
+   Emits {!Event.trap_check} once per call (so the re-scan rate is observable —
+   see {!Daemon.emit_attestable_event}), and {!Event.cannot_attest_because_of_trap}
+   / {!Event.trap_check_failure} per offending line. *)
 let dimension_has_trap store (slot_id : Store.slot_id) ~kind ~indices ~pkh
     ~traps_fraction =
   let open Lwt_result_syntax in
+  let*! () =
+    Event.emit
+      Event.trap_check
+      ( slot_id.slot_index,
+        slot_id.published_level,
+        dimension_name kind,
+        Signature.Public_key_hash.to_b58check pkh )
+  in
   let line_is_trap line =
     let trap_event event =
       Event.emit

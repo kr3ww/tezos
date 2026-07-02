@@ -70,7 +70,9 @@ val verify_arrived :
     {!collect_verified}'s fold accounting; a line absent from [store] is treated
     as "no trap here" (a caller consults it only once [dimension_vouched] already
     holds, i.e. every accountable line is held and folded). A line whose trap
-    preimage cannot be built is assumed to be a trap (fail closed). *)
+    preimage cannot be built is assumed to be a trap (fail closed). Emits
+    {!Event.trap_check} once per call, so the (un-memoized) per-arrival re-scan
+    rate is observable. *)
 val dimension_has_trap :
   Store.t ->
   Store.slot_id ->
