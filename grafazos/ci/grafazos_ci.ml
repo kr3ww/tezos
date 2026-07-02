@@ -15,7 +15,9 @@ end)
    BASE_IMG_DEBIAN_JSONNET_* variables, with the image build job's
    dotenv taking precedence when the image is rebuilt in the same
    pipeline (in pipelines where the image build job is not registered,
-   the [Optional] need is dropped and the resolved values are used). *)
+   the [Optional] need is dropped and the resolved values are used).
+   The changeset includes the image inputs so that a change to the
+   image definition is tested against the rebuilt image by this job. *)
 let job_build =
   Cacio.parameterize @@ fun stage ->
   CI.job
@@ -23,6 +25,9 @@ let job_build =
     ~__POS__
     ~image:Tezos_ci.Images.Base_images.debian_jsonnet_trixie
     ~stage
+    ~only_if_changed:
+      ("grafazos/**/*"
+      :: Tezos_ci_jobs.Base_images.Files.(debian_jsonnet @ debian_base))
     ~needs:
       [
         (Cacio.Artifacts, Tezos_ci_jobs.Base_images.job_resolve_base_image_tags);

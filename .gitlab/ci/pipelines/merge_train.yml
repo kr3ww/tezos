@@ -1972,17 +1972,9 @@ check_jsonnet:
   rules:
   - changes:
     - '**/*.jsonnet'
-    - images/base-images/Dockerfile.debian
-    - images/base-images/Dockerfile.debian-jsonnet
-    - images/scripts/install-gcloud.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/ci/build-base-images.sh
-    - scripts/kiss-fetch.sh
     when: on_success
   needs:
-  - job: resolve-base-image-tags
-  - job: images.debian-jsonnet
-    optional: true
+  - resolve-base-image-tags
   dependencies:
   - resolve-base-image-tags
   timeout: 60 minutes
@@ -4186,6 +4178,12 @@ grafazos.build:
   rules:
   - changes:
     - grafazos/**/*
+    - images/base-images/Dockerfile.debian
+    - images/base-images/Dockerfile.debian-jsonnet
+    - images/scripts/install-gcloud.sh
+    - images/scripts/install_datadog_static.sh
+    - scripts/ci/build-base-images.sh
+    - scripts/kiss-fetch.sh
     when: on_success
   needs:
   - job: resolve-base-image-tags
@@ -4193,6 +4191,7 @@ grafazos.build:
     optional: true
   dependencies:
   - resolve-base-image-tags
+  - images.debian-jsonnet
   timeout: 60 minutes
   interruptible: true
   before_script:
