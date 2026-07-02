@@ -101,64 +101,116 @@ let expected_pow_arg =
         ~docv:"FLOAT"
         ~doc:"The expected proof-of-work for the peer identity.")
 
-(* A delegate public key hash (base58check) the node serves as a DAL attester. *)
-let public_key_hash_conv =
-  let open Cmdliner in
-  let parse str =
-    match Signature.Public_key_hash.of_b58check_opt str with
-    | Some pkh -> Ok pkh
-    | None ->
-        Error (`Msg "expected a base58check public key hash, e.g. [tz1...]")
-  in
-  Arg.conv (parse, Signature.Public_key_hash.pp)
+(* Parse a base58check delegate public key hash. *)
+let public_key_hash_parse str =
+  match Signature.Public_key_hash.of_b58check_opt str with
+  | Some pkh -> Ok pkh
+  | None -> Error (`Msg "expected a base58check public key hash, e.g. [tz1...]")
 
+(* Parse a (non-negative) slot index. *)
+let slot_index_parse str =
+  match int_of_string_opt str with
+  | Some i when i >= 0 -> Ok i
+  | _ ->
+      Error
+        (`Msg (Format.asprintf "expected a non-negative slot index, got %S" str))
+
+(* [comma_separated_conv ~parse ~pp] lifts a single-value parser into a Cmdliner
+   converter that also accepts a comma-separated list of values in one flag.
+   Combined with [opt_all] below, each profile option then accepts both the ZODA
+   one-value-per-flag form ([--attester tz1a --attester tz1b]) and the KZG DAL
+   node's comma-separated form ([--attester-profiles tz1a,tz1b]) that the
+   full-node Tezt template emits. Mirrors [Cli.Term.arg_list] in the KZG node. *)
+let comma_separated_conv ~parse ~pp =
+  let open Cmdliner in
+  let parse_list str =
+    let rec traverse acc = function
+      | [] -> Ok (List.rev acc)
+      | x :: xs -> (
+          match parse x with
+          | Ok v -> traverse (v :: acc) xs
+          | Error _ as e -> e)
+    in
+    traverse [] (String.split_on_char ',' str)
+  in
+  let pp_list =
+    Format.pp_print_list ~pp_sep:(fun fmt () -> Format.pp_print_char fmt ',') pp
+  in
+  Arg.conv (parse_list, pp_list)
+
+let attester_list_conv =
+  comma_separated_conv
+    ~parse:public_key_hash_parse
+    ~pp:Signature.Public_key_hash.pp
+
+let slot_list_conv =
+  comma_separated_conv ~parse:slot_index_parse ~pp:Format.pp_print_int
+
+(* Each occurrence contributes a (possibly comma-separated) list of values, so
+   [opt_all] yields a list of lists that we flatten with [List.concat]. *)
 let attesters_arg =
   let open Cmdliner in
-  Arg.(
-    value
-    & opt_all public_key_hash_conv []
-    & info
-        ["attester"]
-        ~docv:"PKH"
-        ~doc:
-          "Serve this delegate as a DAL attester (HLP step 9-c): subscribe to \
-           exactly its protocol-assigned line topics (across all slots) and \
-           report attestability restricted to its assigned lines. Repeatable.")
+  Term.(
+    const List.concat
+    $ Arg.(
+        value
+        & opt_all attester_list_conv []
+        & info
+            ["attester"; "attester-profiles"]
+            ~docv:"PKH[,PKH...]"
+            ~doc:
+              "Serve this delegate as a DAL attester (HLP step 9-c): subscribe \
+               to exactly its protocol-assigned line topics (across all slots) \
+               and report attestability restricted to its assigned lines. \
+               Repeatable; each occurrence may also be a comma-separated list. \
+               [--attester-profiles] is an alias, accepting the KZG node's \
+               comma-separated syntax."))
 
 let operators_arg =
   let open Cmdliner in
-  Arg.(
-    value & opt_all int []
-    & info
-        ["operator"]
-        ~docv:"SLOT_INDEX"
-        ~doc:
-          "Serve slot index SLOT_INDEX as an operator: subscribe to all of its \
-           line topics (the whole square for that slot). Repeatable.")
+  Term.(
+    const List.concat
+    $ Arg.(
+        value & opt_all slot_list_conv []
+        & info
+            ["operator"; "operator-profiles"]
+            ~docv:"SLOT_INDEX[,SLOT_INDEX...]"
+            ~doc:
+              "Serve slot index SLOT_INDEX as an operator: subscribe to all of \
+               its line topics (the whole square for that slot). Repeatable; \
+               each occurrence may also be a comma-separated list. \
+               [--operator-profiles] is an alias, accepting the KZG node's \
+               comma-separated syntax."))
 
 let observers_arg =
   let open Cmdliner in
-  Arg.(
-    value & opt_all int []
-    & info
-        ["observer"]
-        ~docv:"SLOT_INDEX"
-        ~doc:
-          "Serve slot index SLOT_INDEX as an observer: subscribe to all of its \
-           line topics (the whole square for that slot). Repeatable.")
+  Term.(
+    const List.concat
+    $ Arg.(
+        value & opt_all slot_list_conv []
+        & info
+            ["observer"; "observer-profiles"]
+            ~docv:"SLOT_INDEX[,SLOT_INDEX...]"
+            ~doc:
+              "Serve slot index SLOT_INDEX as an observer: subscribe to all of \
+               its line topics (the whole square for that slot). Repeatable; \
+               each occurrence may also be a comma-separated list. \
+               [--observer-profiles] is an alias, accepting the KZG node's \
+               comma-separated syntax."))
 
 let bootstrap_arg =
   let open Cmdliner in
   Arg.(
     value & flag
     & info
-        ["bootstrap"]
+        ["bootstrap"; "bootstrap-profile"]
         ~doc:
           "Run as a bootstrap node: a peer-discovery (peer-exchange) hub. It \
            joins all topics but keeps every gossipsub mesh degree at 0, so it \
            relays no data and answers each graft with a prune carrying PX \
            peers, letting producers and attesters discover one another. \
-           Incompatible with --attester/--operator/--observer.")
+           [--bootstrap-profile] is an alias. Incompatible with \
+           --attester/--operator/--observer.")
 
 (* Parses the [--publish-slots-regularly] value, [frequency-slot_index-secret_key],
    mirroring the KZG node. The secret key is base58check-encoded, whose alphabet
