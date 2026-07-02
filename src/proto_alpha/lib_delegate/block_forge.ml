@@ -1321,6 +1321,40 @@ let aggregate_consensus_operations_on_reproposal ~chain_id ~xmss_pk_of_slot
     @@ prepend_opt preattestations_aggregate_opt
     @@ xmss_attestations_ops @ xmss_preattestations_ops @ other_operations)
 
+(* Cache of the per-level [attestation_slot -> consensus_pk] map used to resolve
+   XMSS committee members when aggregating individual (pre)attestations.
+
+   On an XMSS network every forged block calls [get_validators] to fetch the
+   full committee (up to [consensus_committee_size] delegates) for the attested
+   and block levels — a heavy RPC on the block-production critical path.
+   Attesting rights are a deterministic function of the cycle's seed and stake
+   snapshot, both fixed for the whole cycle, so the map for a given level never
+   changes and is safe to reuse across blocks (this is the correctness argument
+   for caching — it does not bound the cache size).
+
+   The capacity does NOT need to scale with [blocks_per_cycle]: each forge only
+   ever looks up the attested level and the block level (predecessor and
+   predecessor + 1), which advance by one per block, so the working set is a
+   handful of adjacent levels. Capacity 8 leaves ample headroom for
+   reorgs/reproposals around the head; a miss merely triggers a refetch, so
+   under-sizing costs an RPC but is never incorrect. *)
+module Xmss_committee_cache =
+  Aches.Vache.Map (Aches.Vache.FIFO_Precise) (Aches.Vache.Strong)
+    (struct
+      (* Keyed by the raw level as [int32]: [Raw_level.to_int32] is total, so we
+         avoid threading the protocol error monad through [forge] just to build
+         [Raw_level.t] keys. *)
+      type t = int32
+
+      let equal = Int32.equal
+
+      let hash = Hashtbl.hash
+    end)
+
+let xmss_committee_cache : Signature.public_key SlotMap.t Xmss_committee_cache.t
+    =
+  Xmss_committee_cache.create 8
+
 (* [forge] a new [unsigned_block] in accordance with [simulation_kind] and
    [simulation_mode] *)
 let forge (cctxt : #Protocol_client_context.full) ~chain_id
@@ -1378,40 +1412,57 @@ let forge (cctxt : #Protocol_client_context.full) ~chain_id
     else
       let attested_level = pred_info.shell.level in
       let block_level = Int32.succ attested_level in
-      let*! validators_res =
-        Node_rpc.get_validators
-          cctxt
-          ~chain:(`Hash chain_id)
-          ~levels:[attested_level; block_level]
-          ()
+      (* Fetch only the levels not already cached; the committee for a level is
+         immutable within its cycle, so a hit is always valid. *)
+      let missing_levels =
+        List.filter
+          (fun level ->
+            Option.is_none
+              (Xmss_committee_cache.find_opt xmss_committee_cache level))
+          [attested_level; block_level]
       in
-      match validators_res with
-      | Error errs ->
-          let*! () =
-            Baking_events.Forge_worker.(
-              emit xmss_aggregation_disabled_fetch_failed errs)
+      let*! () =
+        if missing_levels = [] then Lwt.return_unit
+        else
+          let*! validators_res =
+            Node_rpc.get_validators
+              cctxt
+              ~chain:(`Hash chain_id)
+              ~levels:missing_levels
+              ()
           in
-          return (fun (_ : Raw_level.t) (_ : Slot.t) -> None)
-      | Ok validators ->
-          let by_level =
-            List.map
-              (fun (v : Plugin.RPC.Validators.t) ->
-                let map =
-                  List.fold_left
-                    (fun acc (d : Plugin.RPC.Validators.delegate) ->
-                      SlotMap.add d.attestation_slot d.consensus_pk acc)
-                    SlotMap.empty
-                    v.delegates
-                in
-                (v.level, map))
-              validators
-          in
-          return (fun level slot ->
-              match
-                List.find_opt (fun (l, _) -> Raw_level.equal l level) by_level
-              with
-              | Some (_, map) -> SlotMap.find slot map
-              | None -> None)
+          match validators_res with
+          | Error errs ->
+              (* Non-fatal: uncached levels resolve to no committee below, so
+                 the affected (pre)attestations are dropped and the block is
+                 still forged. *)
+              Baking_events.Forge_worker.(
+                emit xmss_aggregation_disabled_fetch_failed errs)
+          | Ok validators ->
+              List.iter
+                (fun (v : Plugin.RPC.Validators.t) ->
+                  let map =
+                    List.fold_left
+                      (fun acc (d : Plugin.RPC.Validators.delegate) ->
+                        SlotMap.add d.attestation_slot d.consensus_pk acc)
+                      SlotMap.empty
+                      v.delegates
+                  in
+                  Xmss_committee_cache.replace
+                    xmss_committee_cache
+                    (Raw_level.to_int32 v.level)
+                    map)
+                validators ;
+              Lwt.return_unit
+      in
+      return (fun level slot ->
+          match
+            Xmss_committee_cache.find_opt
+              xmss_committee_cache
+              (Raw_level.to_int32 level)
+          with
+          | Some map -> SlotMap.find slot map
+          | None -> None)
   in
   let* simulation_kind =
     match simulation_kind with
