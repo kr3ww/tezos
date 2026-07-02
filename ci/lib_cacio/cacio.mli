@@ -49,8 +49,18 @@ type stage = Build | Test | Publish | Test_publication
       A typical use case is to prevent [Publish] jobs from running
       before some [Test] jobs succeed, without losing time downloading test reports.
 
-    - [Artifacts]: download artifacts of the dependency. *)
-type need = Job | Artifacts
+    - [Artifacts]: download artifacts of the dependency.
+
+    - [Optional]: like [Artifacts], but the dependency is not
+      automatically added to pipelines, does not inherit the trigger
+      conditions of the jobs that depend on it, and may be absent from
+      the pipeline entirely (the corresponding GitLab [needs:] entry is
+      marked [optional: true], and is omitted from pipelines in which
+      the dependency is not registered at all). A typical use case is
+      to depend on a conditional job that overrides a dotenv variable
+      when it runs, while falling back to another dependency's value
+      when it does not (e.g. base image build jobs). *)
+type need = Job | Artifacts | Optional
 
 (** Configuration of sccache. *)
 type sccache_config

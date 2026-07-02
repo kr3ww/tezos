@@ -276,13 +276,15 @@ module Pipeline = struct
         | Job {needs; _} -> needs
         | Trigger_job {needs; _} -> needs
       in
-      (* The mandatory set of needs *)
+      (* The set of needs, optional ones included: a [dependencies:]
+         entry may refer to an optional need (see
+         {!Optional_artifacts}) — GitLab ignores [dependencies:]
+         entries whose job is not in the pipeline. *)
       match needs with
       | Some needs ->
           Some
             (needs
-            |> List.filter_map (fun Gitlab_ci.Types.{job; optional} ->
-                   if not optional then Some job else None)
+            |> List.map (fun Gitlab_ci.Types.{job; optional = _} -> job)
             |> String_set.of_list)
       | None -> None
     in
@@ -763,6 +765,7 @@ end
 type dependency =
   | Job of tezos_job
   | Optional of tezos_job
+  | Optional_artifacts of tezos_job
   | Artifacts of tezos_job
 
 type dependencies = Staged of tezos_job list | Dependent of dependency list
@@ -782,7 +785,9 @@ let resolve_dependencies job_name dependencies =
         let rec loop (needs, dependencies) = function
           | dep :: deps ->
               let dep_name =
-                match dep with Job j | Optional j | Artifacts j -> name j
+                match dep with
+                | Job j | Optional j | Optional_artifacts j | Artifacts j ->
+                    name j
               in
               let needs ~optional =
                 Gitlab_ci.Types.{job = dep_name; optional} :: needs
@@ -791,6 +796,16 @@ let resolve_dependencies job_name dependencies =
                 match dep with
                 | Job _ -> (needs ~optional:false, dependencies)
                 | Optional _ -> (needs ~optional:true, dependencies)
+                | Optional_artifacts _ ->
+                    (* The job must also be listed in [dependencies:]:
+                       when a job defines [dependencies:], that list
+                       overrides the [needs:] artifact selection, so a
+                       needs-only entry would not have its artifacts
+                       (nor its dotenv variables) downloaded. GitLab
+                       ignores [dependencies:] entries that are not in
+                       the pipeline, so this is safe for optional
+                       jobs. *)
+                    (needs ~optional:true, dep_name :: dependencies)
                 | Artifacts _ ->
                     (needs ~optional:false, dep_name :: dependencies)
               in

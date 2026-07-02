@@ -35,7 +35,7 @@ let show_stage = function
   | Publish -> "publish"
   | Test_publication -> "publishing_tests"
 
-type need = Job | Artifacts
+type need = Job | Artifacts | Optional
 
 type sccache_config = {
   error_log : string option;
@@ -307,7 +307,11 @@ let make_graph (jobs : (trigger * job) list) : job_graph =
      - [Some _] if the trigger was specified by the user, from the [jobs] list;
      - [None] if the job was added automatically as a dependency.*)
   let rec add_job ~explicit ~trigger ~rev_deps acc job =
-    (* Add dependencies of [job], with at least [job] as reverse dependency. *)
+    (* Add dependencies of [job], with at least [job] as reverse dependency.
+       [Optional] dependencies are skipped: they must not be added to the
+       pipeline (nor inherit triggers and conditions) just because a job
+       depends on them; they are only referenced by the jobs that depend
+       on them if they happen to be registered in the same pipeline. *)
     let acc : job_graph_node UID_map.t =
       List.fold_left
         (add_job
@@ -315,7 +319,9 @@ let make_graph (jobs : (trigger * job) list) : job_graph =
            ~trigger:None
            ~rev_deps:(UID_set.singleton job.uid))
         acc
-        (List.map snd job.needs)
+        (List.filter_map
+           (function (Job | Artifacts), dep -> Some dep | Optional, _ -> None)
+           job.needs)
     in
     (* Add [job], with at least [rev_deps] as reverse dependency. *)
     let update = function
@@ -592,18 +598,29 @@ let convert_graph ?(interruptible_pipeline = true)
                 only_if;
                 explicit = _;
               } ->
-              (* Convert dependencies recursively. *)
+              (* Convert dependencies recursively.
+                 [Optional] dependencies are not part of the transitive
+                 closure computed by [make_graph]: they are kept only if
+                 they were registered in the same pipeline, and dropped
+                 otherwise. *)
               let dependencies =
                 let needs =
                   needs_legacy
-                  @ List.map
-                      (fun (need, dep) -> (need, convert_uid dep.uid))
+                  @ List.filter_map
+                      (fun (need, dep) ->
+                        match need with
+                        | Job | Artifacts -> Some (need, convert_uid dep.uid)
+                        | Optional ->
+                            if UID_map.mem dep.uid graph then
+                              Some (need, convert_uid dep.uid)
+                            else None)
                       needs
                 in
                 Fun.flip List.map needs @@ fun (need, dep) ->
                 match need with
                 | Job -> Tezos_ci.Job dep
                 | Artifacts -> Tezos_ci.Artifacts dep
+                | Optional -> Tezos_ci.Optional_artifacts dep
               in
               (* Compute [rules] from on the job's fixed changeset,
                  whether we actually want the condition ([with_condition]),

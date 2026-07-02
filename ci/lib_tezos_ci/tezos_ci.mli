@@ -289,11 +289,16 @@ end
     see
     {{:https://docs.gitlab.com/ee/ci/yaml/#needsoptional}needs:optional}.
 
+    - A job that depends on [Optional_artifacts j] behaves like
+      [Optional j], but additionally has the artifacts (and dotenv
+      variables) of [j] available when [j] is present in the pipeline.
+
     - A job that depends on [Artefacts j] will not start until [j] finishes
       and will also have the artefacts of [j] available. *)
 type dependency =
   | Job of tezos_job
   | Optional of tezos_job
+  | Optional_artifacts of tezos_job
   | Artifacts of tezos_job
 
 (** Job dependency sets.
