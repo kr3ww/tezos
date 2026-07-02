@@ -217,16 +217,45 @@ end = struct
   let zero = Bytes.make root_bytes '\000'
 end
 
-type commitment = bytes
+type line_root = bytes
 
-module Commitment = struct
+module Line_root = struct
   include Digest ()
 end
 
-type col_root = bytes
+type commitment = {row_root : line_root; col_root : line_root}
 
-module Col_root = struct
-  include Digest ()
+module Commitment = struct
+  type t = commitment
+
+  let encoding =
+    let open Data_encoding in
+    conv
+      (fun {row_root; col_root} -> (row_root, col_root))
+      (fun (row_root, col_root) -> {row_root; col_root})
+      (obj2
+         (req "row_root" Line_root.encoding)
+         (req "col_root" Line_root.encoding))
+
+  let equal c1 c2 =
+    Line_root.equal c1.row_root c2.row_root
+    && Line_root.equal c1.col_root c2.col_root
+
+  let compare c1 c2 =
+    match Line_root.compare c1.row_root c2.row_root with
+    | 0 -> Line_root.compare c1.col_root c2.col_root
+    | c -> c
+
+  let zero = {row_root = Line_root.zero; col_root = Line_root.zero}
+
+  let pp fmt {row_root; col_root} =
+    Format.fprintf
+      fmt
+      "row_root: %a, col_root: %a"
+      Line_root.pp
+      row_root
+      Line_root.pp
+      col_root
 end
 
 type proof_digest = bytes
@@ -235,26 +264,22 @@ module Proof_digest : DIGEST with type t = proof_digest = Digest ()
 
 type publication_commitment = {
   commitment : commitment;
-  col_root : col_root;
   proof_digest : proof_digest;
 }
 
 let publication_commitment_encoding =
   let open Data_encoding in
   conv
-    (fun {commitment; col_root; proof_digest} ->
-      (commitment, col_root, proof_digest))
-    (fun (commitment, col_root, proof_digest) ->
-      {commitment; col_root; proof_digest})
-    (obj3
+    (fun {commitment; proof_digest} -> (commitment, proof_digest))
+    (fun (commitment, proof_digest) -> {commitment; proof_digest})
+    (obj2
        (req "commitment" Commitment.encoding)
-       (req "col_root" Col_root.encoding)
        (req "proof_digest" Proof_digest.encoding))
 
 let verify_publication_commitment _t (pc : publication_commitment) =
   (* structural only (design §1): three well-sized digests. *)
-  Bytes.length pc.commitment = root_bytes
-  && Bytes.length pc.col_root = root_bytes
+  Bytes.length pc.commitment.row_root = root_bytes
+  && Bytes.length pc.commitment.col_root = root_bytes
   && Bytes.length pc.proof_digest = root_bytes
 
 (* ── proof vectors ────────────────────────────────────────────────────────*)
@@ -327,13 +352,14 @@ let encode t (slot : slot) :
       match S.starkdal_encode matrix t.n t.n_prime t.cells_per_page with
       | Error e -> Error (`Fail e)
       | Ok handle ->
-          let commitment = S.starkdal_row_root handle in
+          let row_root = S.starkdal_row_root handle in
           let col_root = S.starkdal_col_root handle in
+          let commitment = {row_root; col_root} in
           let u = S.starkdal_proof_u handle in
           let u' = S.starkdal_proof_u_prime handle in
           let proof_vectors = {u; u'} in
           let proof_digest = proof_digest_of_vectors proof_vectors in
-          let pc = {commitment; col_root; proof_digest} in
+          let pc = {commitment; proof_digest} in
           Ok ({handle; geom = t}, pc, proof_vectors))
 
 let extract_line {handle; geom} ~kind ~index :
@@ -364,14 +390,14 @@ let verify_line t (pc : publication_commitment) (line : line) : bool =
       match line.kind with
       | Row ->
           S.starkdal_verify_row_line
-            ~row_root:pc.commitment
+            ~row_root:pc.commitment.row_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
             ~cells_per_page:t.cells_per_page
       | Col ->
           S.starkdal_verify_col_line
-            ~col_root:pc.col_root
+            ~col_root:pc.commitment.col_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
@@ -387,15 +413,15 @@ let verify_line_proximity t (pc : publication_commitment) (pv : proof_vectors)
       match line.kind with
       | Row ->
           S.starkdal_verify_row_proximity
-            ~root_rows:pc.commitment
-            ~root_cols:pc.col_root
+            ~root_rows:pc.commitment.row_root
+            ~root_cols:pc.commitment.col_root
             ~u:pv.u
             ~index:line.index
             ~cells:line.cells
       | Col ->
           S.starkdal_verify_col_proximity
-            ~root_rows:pc.commitment
-            ~root_cols:pc.col_root
+            ~root_rows:pc.commitment.row_root
+            ~root_cols:pc.commitment.col_root
             ~u_prime:pv.u'
             ~index:line.index
             ~cells:line.cells
@@ -406,8 +432,8 @@ let verify_proof_vectors _t (pc : publication_commitment) (pv : proof_vectors) :
     bool =
   match
     S.starkdal_verify_proof_cross_check
-      ~root_rows:pc.commitment
-      ~root_cols:pc.col_root
+      ~root_rows:pc.commitment.row_root
+      ~root_cols:pc.commitment.col_root
       ~u:pv.u
       ~u_prime:pv.u'
   with
@@ -514,7 +540,7 @@ let verify_page t commitment ~page_index (page : page) (proof : page_proof) :
     let block = page_index mod t.blocks_per_row in
     match
       S.starkdal_verify_page
-        ~row_root:commitment
+        ~row_root:commitment.row_root
         ~row
         ~page_index:block
         ~cells_per_page:t.cells_per_page
@@ -552,8 +578,11 @@ module Internal_for_tests = struct
     Bytes.init t.parameters.slot_size (fun _ ->
         Char.chr (Char.code 'a' + Random.State.int state 26))
 
-  let dummy_commitment ~state () =
+  let dummy_root ~state =
     Bytes.init root_bytes (fun _ -> Char.chr (Random.State.int state 256))
+
+  let dummy_commitment ~state () =
+    {row_root = dummy_root ~state; col_root = dummy_root ~state}
 
   let dummy_page_proof ~state () =
     {

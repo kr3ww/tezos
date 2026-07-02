@@ -3221,8 +3221,8 @@ module Dal : sig
     (** This module re-exports definitions from {!Zodal_slot_repr.Header}. *)
     module Commitment : sig
       type t = Zodal_slot_repr.Commitment.t = {
-        row_root : Dal_zodal.commitment;
-        col_root : Dal_zodal.col_root;
+        row_root : Dal_zodal.line_root;
+        col_root : Dal_zodal.line_root;
       }
 
       val encoding : t Data_encoding.t
@@ -3237,7 +3237,6 @@ module Dal : sig
     module Publication_commitment : sig
       type t = Dal_zodal.publication_commitment = {
         commitment : Dal_zodal.commitment;
-        col_root : Dal_zodal.col_root;
         proof_digest : Dal_zodal.proof_digest;
       }
 

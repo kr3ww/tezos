@@ -718,9 +718,9 @@ let pbt =
               pc1.Cryptobox.commitment
               pc2.Cryptobox.commitment))
         && (not
-              (Cryptobox.Col_root.equal
-                 pc1.Cryptobox.col_root
-                 pc2.Cryptobox.col_root))
+              (Cryptobox.Line_root.equal
+                 pc1.Cryptobox.commitment.Cryptobox.col_root
+                 pc2.Cryptobox.commitment.Cryptobox.col_root))
         && not
              (Cryptobox.Proof_digest.equal
                 pc1.Cryptobox.proof_digest
@@ -762,11 +762,11 @@ let test_golden_vectors () =
   let eq label got want = Alcotest.(check string) label want (hex got) in
   eq
     "row_root"
-    (Cryptobox.Commitment.to_bytes pc.Cryptobox.commitment)
+    (Cryptobox.Line_root.to_bytes pc.Cryptobox.commitment.Cryptobox.row_root)
     golden_row_root ;
   eq
     "col_root"
-    (Cryptobox.Col_root.to_bytes pc.Cryptobox.col_root)
+    (Cryptobox.Line_root.to_bytes pc.Cryptobox.commitment.Cryptobox.col_root)
     golden_col_root ;
   eq
     "proof_digest"

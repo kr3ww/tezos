@@ -45,30 +45,22 @@ module Publish_commitment = struct
   let pp fmt {slot_index; publication_commitment} =
     Format.fprintf
       fmt
-      "slot_index: %a, row_root: %a"
+      "slot_index: %a, commitment: %a"
       Dal_slot_index_repr.pp
       slot_index
       Dal_zodal.Commitment.pp
       publication_commitment.Zodal_slot_repr.Publication_commitment.commitment
 
   (* The on-chain check is purely structural (design §1: no encoding proof at
-     publish); the durable header keeps the row-root [commitment] and the
-     [col_root] (needed for column-line trap denunciations), dropping the
+     publish); the durable header keeps the [commitment] (both roots, the
+     [col_root] being needed for column-line trap denunciations), dropping the
      transient [proof_digest]. *)
   let slot_header ~cryptobox ~number_of_slots ~current_level
       ({slot_index; publication_commitment} : t) =
     let open Result_syntax in
-    (* The durable commitment bundles both roots retained on-chain. *)
+    (* The durable commitment already bundles both roots retained on-chain. *)
     let commitment =
-      Zodal_slot_repr.Commitment.
-        {
-          row_root =
-            publication_commitment
-              .Zodal_slot_repr.Publication_commitment.commitment;
-          col_root =
-            publication_commitment
-              .Zodal_slot_repr.Publication_commitment.col_root;
-        }
+      publication_commitment.Zodal_slot_repr.Publication_commitment.commitment
     in
     let* max_slot_index =
       Dal_slot_index_repr.of_int ~number_of_slots (number_of_slots - 1)

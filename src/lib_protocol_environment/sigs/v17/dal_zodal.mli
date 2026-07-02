@@ -65,47 +65,41 @@ val number_of_rows : t -> int
     [Z] — the count of column-lines per slot. *)
 val number_of_columns : t -> int
 
-(** The durable commitment: the row-root of [Z]. This is the only part of a
-    published commitment that durable (post-attestation) code retains. *)
-type commitment
+(** A Merkle root of [Z] — the row-root or the column-root. *)
+type line_root
+
+module Line_root : sig
+  (** An encoding for a line-root. *)
+  val encoding : line_root Data_encoding.t
+
+  val to_bytes : line_root -> bytes
+
+  val of_bytes_opt : bytes -> line_root option
+
+  val zero : line_root
+
+  val equal : line_root -> line_root -> bool
+
+  val compare : line_root -> line_root -> int
+
+  val pp : Format.formatter -> line_root -> unit
+end
+
+(** The durable commitment: both Merkle roots of [Z], the [row_root] and the
+    [col_root]. Both are retained on-chain so page proofs (against [row_root])
+    and column-line trap denunciations (against [col_root]) verify against
+    durable state during the attestation and denunciation windows. *)
+type commitment = {row_root : line_root; col_root : line_root}
 
 module Commitment : sig
   (** An encoding for a commitment. *)
   val encoding : commitment Data_encoding.t
 
-  val to_bytes : commitment -> bytes
-
-  val of_bytes_opt : bytes -> commitment option
-
   val zero : commitment
 
   val equal : commitment -> commitment -> bool
 
-  val compare : commitment -> commitment -> int
-
   val pp : Format.formatter -> commitment -> unit
-end
-
-(** The column-root of [Z]. Retained on-chain in the durable slot header (with
-    the row-root) so column-line trap denunciations can verify a column against
-    it during the denunciation window. *)
-type col_root
-
-module Col_root : sig
-  (** An encoding for a column-root. *)
-  val encoding : col_root Data_encoding.t
-
-  val to_bytes : col_root -> bytes
-
-  val of_bytes_opt : bytes -> col_root option
-
-  val zero : col_root
-
-  val equal : col_root -> col_root -> bool
-
-  val compare : col_root -> col_root -> int
-
-  val pp : Format.formatter -> col_root -> unit
 end
 
 (** [proof_digest = H(u ‖ u')], pinning the off-chain proof vectors on-chain so
@@ -114,10 +108,9 @@ type proof_digest
 
 (** The on-chain bundle carried by the publish operation during the attestation
     window. Durable code never holds the bundle itself; only its [commitment]
-    (row-root) and [col_root] fields survive, copied into the slot header. *)
+    (both roots) survives, copied into the slot header. *)
 type publication_commitment = {
-  commitment : commitment;  (** the durable row-root *)
-  col_root : col_root;
+  commitment : commitment;
   proof_digest : proof_digest;
 }
 

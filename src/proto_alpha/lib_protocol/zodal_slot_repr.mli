@@ -69,7 +69,10 @@ module Commitment : sig
       on-chain so page proofs (against the row-root) and column-line trap
       denunciations (against the column-root) can verify against durable,
       trusted state during the attestation and denunciation windows. *)
-  type t = {row_root : Dal_zodal.commitment; col_root : Dal_zodal.col_root}
+  type t = Dal_zodal.commitment = {
+    row_root : Dal_zodal.line_root;
+    col_root : Dal_zodal.line_root;
+  }
 
   val encoding : t Data_encoding.t
 
@@ -83,15 +86,14 @@ module Commitment : sig
   val pp : Format.formatter -> t -> unit
 end
 
-(** The transient on-chain publication bundle (design §1): the row-root
-    [commitment], the [col_root] and the [proof_digest] pinning the off-chain
-    proof vectors. Carried by the [Publish_commitment] operation during the
-    attestation window; the durable header keeps the two roots (as a
-    {!Commitment.t}), dropping the digest. *)
+(** The transient on-chain publication bundle (design §1): the durable
+    [commitment] (both roots) and the [proof_digest] pinning the off-chain proof
+    vectors. Carried by the [Publish_commitment] operation during the
+    attestation window; the durable header keeps the [commitment], dropping the
+    digest. *)
 module Publication_commitment : sig
   type t = Dal_zodal.publication_commitment = {
     commitment : Dal_zodal.commitment;
-    col_root : Dal_zodal.col_root;
     proof_digest : Dal_zodal.proof_digest;
   }
 

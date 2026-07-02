@@ -67,8 +67,9 @@ let expect msg expected verdict =
    (the [`Outdated] path is exercised by its own test below). *)
 let floor = ref Int32.min_int
 
-(* The row-root of a publication bundle. *)
-let row_root (pc : Cryptobox.publication_commitment) = pc.Cryptobox.commitment
+(* The commitment (both roots) of a publication bundle. *)
+let commitment_of (pc : Cryptobox.publication_commitment) =
+  pc.Cryptobox.commitment
 
 (* The per-slot permutation π (step 9-b): a virtual line topic [t] carries the
    physical line π(t). The validator (step 9-c) accepts a line announced on
@@ -76,7 +77,7 @@ let row_root (pc : Cryptobox.publication_commitment) = pc.Cryptobox.commitment
    so the number of topics is the number of rows. *)
 let number_of_topics = Cryptobox.number_of_rows t
 
-let pi pc = Topic_permutation.permutation (row_root pc) ~number_of_topics
+let pi pc = Topic_permutation.permutation (commitment_of pc) ~number_of_topics
 
 (* The physical line index carried by virtual topic [topic] of [pc]'s slot. *)
 let physical pc topic = pi pc topic
@@ -104,7 +105,7 @@ let test_honest_line_valid () =
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let published = publish pc in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "honest line is Valid"
@@ -123,7 +124,7 @@ let test_id_only_bundle_known_valid () =
   let _enc, pc, _pv = encode_ok (random_slot ()) in
   let published = publish pc in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "id-only with known bundle is Valid"
@@ -136,7 +137,7 @@ let test_bundle_absent_unknown () =
   let line = extract enc ~kind:Cryptobox.Row ~index:0 in
   let empty = Published_commitments.create () in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "absent bundle is Unknown"
@@ -157,7 +158,7 @@ let test_commitment_mismatch_invalid () =
   let published = publish pc_a in
   (* Identifier announces slot B's row-root, but the cache holds slot A's. *)
   let message_id =
-    line_mid ~commitment:(row_root pc_b) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc_b) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "commitment mismatch is Invalid"
@@ -188,7 +189,7 @@ let test_tampered_cell_invalid () =
   in
   let published = publish pc in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "tampered cell is Invalid"
@@ -220,7 +221,7 @@ let test_forged_path_invalid () =
   in
   let published = publish pc in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "forged path is Invalid"
@@ -242,7 +243,7 @@ let test_wrong_coordinates_invalid () =
   (* The honest topic-0 line (physical π(0)) announced under virtual topic 1: π
      is a bijection, so π(1) ≠ π(0) and the coordinates do not match. *)
   let wrong_index =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:1
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:1
   in
   expect
     "wrong index is Invalid"
@@ -256,7 +257,7 @@ let test_wrong_coordinates_invalid () =
        ()) ;
   (* ... and under the wrong kind. *)
   let wrong_kind =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Col ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Col ~index:0
   in
   expect
     "wrong kind is Invalid"
@@ -282,7 +283,7 @@ let test_cross_slot_bundle_invalid () =
      match and the failure is the Merkle check, not the π check. *)
   let topic_b = topic_of_physical pc_b phys_a in
   let message_id =
-    line_mid ~commitment:(row_root pc_b) ~kind:Cryptobox.Row ~index:topic_b
+    line_mid ~commitment:(commitment_of pc_b) ~kind:Cryptobox.Row ~index:topic_b
   in
   expect
     "line verified against another slot's bundle is Invalid"
@@ -299,7 +300,7 @@ let test_cross_slot_bundle_invalid () =
 let test_honest_proof_vecs_valid () =
   let _enc, pc, pv = encode_ok (random_slot ()) in
   let published = publish pc in
-  let message_id = proof_vecs_mid ~commitment:(row_root pc) in
+  let message_id = proof_vecs_mid ~commitment:(commitment_of pc) in
   expect
     "honest proof vectors are Valid"
     `Valid
@@ -316,7 +317,7 @@ let test_wrong_proof_vecs_invalid () =
   let _enc_a, pc_a, _pv_a = encode_ok (random_slot ~seed:1 ()) in
   let _enc_b, _pc_b, pv_b = encode_ok (random_slot ~seed:2 ()) in
   let published = publish pc_a in
-  let message_id = proof_vecs_mid ~commitment:(row_root pc_a) in
+  let message_id = proof_vecs_mid ~commitment:(commitment_of pc_a) in
   expect
     "foreign proof vectors are Invalid"
     `Invalid
@@ -334,7 +335,7 @@ let test_kind_content_mismatch_invalid () =
   let line = extract enc ~kind:Cryptobox.Row ~index:0 in
   let published = publish pc in
   (* A line carried under a proof-vectors identifier. *)
-  let as_proof_vecs = proof_vecs_mid ~commitment:(row_root pc) in
+  let as_proof_vecs = proof_vecs_mid ~commitment:(commitment_of pc) in
   expect
     "line under a Proof_vecs id is Invalid"
     `Invalid
@@ -347,7 +348,7 @@ let test_kind_content_mismatch_invalid () =
        ()) ;
   (* Proof vectors carried under a line identifier. *)
   let as_line =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "proof vectors under a Line id are Invalid"
@@ -369,7 +370,7 @@ let test_aged_out_outdated () =
   (* Floor strictly above the message's level [level]. *)
   let aged = ref (Int32.add level 1l) in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "aged-out message is Outdated"

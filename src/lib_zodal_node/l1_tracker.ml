@@ -24,7 +24,8 @@ type published_header = {
 
 (* Binary-compatible replica of proto_alpha's [Dal.Slot.Header.encoding]:
    [union [Tag 0 -> merge_objs (version "0") (merge_objs (level,index) commitment)]].
-   The commitment is the ZODA row-root, so we reuse the cryptobox encoding. *)
+   The commitment carries both Merkle roots ([row_root] and [col_root]), so we
+   reuse the cryptobox commitment encoding. *)
 let published_header_encoding =
   let open Data_encoding in
   union

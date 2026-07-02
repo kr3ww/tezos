@@ -87,7 +87,7 @@ let assign_topics ~number_of_topics ~k ~total_stake_weight delegates =
 let topic_permutation commitment ~number_of_topics =
   (* Seeded by the row-root only, matching the DAL node's permutation. *)
   let prefix =
-    Dal_zodal.Commitment.to_bytes commitment.Zodal_slot_repr.Commitment.row_root
+    Dal_zodal.Line_root.to_bytes commitment.Zodal_slot_repr.Commitment.row_root
   in
   let rec topics acc i =
     if Compare.Int.(i < 0) then acc

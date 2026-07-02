@@ -26,15 +26,14 @@
     is the vendored [starkdal]/[zoda] crate, reached over FFI
     ([Tezos_starkdal], i.e. [octez-starkdal]).
 
-    {2 The commitment split}
+    {2 The commitment}
 
-    The commitment has two lifecycles ({!section:design} §1). The {b durable}
-    identity of a slot is the row-root alone ({!type:commitment}); the transient
-    on-chain {!type:publication_commitment} additionally carries [col_root] and
-    the {!type:proof_digest} for the attestation window only. The type system
-    enforces this: durable code (block header, skip list, rollup page proof) can
-    only obtain a {!type:commitment}, never [col_root]/[proof_digest], which no
-    longer exist post-attestation. *)
+    The durable {!type:commitment} bundles both Merkle roots of [Z] (the
+    [row_root] and the [col_root]); both are retained on-chain so page proofs
+    (against [row_root]) and column-line trap denunciations (against [col_root])
+    verify against durable state. Only the {!type:proof_digest} is transient: it
+    lives in the on-chain {!type:publication_commitment} for the attestation
+    window and is dropped from the durable header afterwards. *)
 
 type parameters = Dal_config.parameters = {
   redundancy_factor : int;
@@ -116,24 +115,39 @@ module type DIGEST = sig
   val compare : t -> t -> int
 end
 
-(** The {b durable} slot commitment: the row-root of [Z] ([Commitment.t =
-    Merkle.root]). This — and only this — is what the block header, skip-list
-    cells, and the rollup {!type:page_proof} carry. *)
-type commitment
+(** A Merkle root of the extended square [Z] — the row-root or the column-root.
+    Both are 32-byte BLAKE3 digests. *)
+type line_root
 
-module Commitment : sig
-  include DIGEST with type t = commitment
+module Line_root : sig
+  include DIGEST with type t = line_root
 
-  val zero : commitment
+  val zero : line_root
 end
 
-(** The column-root of [Z] (transient; attestation window only). *)
-type col_root
+(** The slot commitment: both Merkle roots of [Z], the [row_root] and the
+    [col_root]. Both are durable — retained on-chain past the structural publish
+    check — so page proofs (against [row_root]) and column-line trap
+    denunciations (against [col_root]) verify against trusted state during the
+    attestation and denunciation windows. This is what the block header and the
+    skip-list cells carry; the rollup {!type:page_proof} opens against
+    [row_root]. *)
+type commitment = {row_root : line_root; col_root : line_root}
 
-module Col_root : sig
-  include DIGEST with type t = col_root
+module Commitment : sig
+  type t = commitment
 
-  val zero : col_root
+  val encoding : t Data_encoding.t
+
+  (** A dummy value (both roots zero); it does not correspond to any valid
+      pre-image. *)
+  val zero : t
+
+  val equal : t -> t -> bool
+
+  val compare : t -> t -> int
+
+  val pp : Format.formatter -> t -> unit
 end
 
 (** [proof_digest = H(len(u) ‖ u ‖ len(u') ‖ u')], pinning the off-chain proof
@@ -145,11 +159,10 @@ type proof_digest
 module Proof_digest : DIGEST with type t = proof_digest
 
 (** The on-chain bundle carried by the [Publish_commitment] operation during the
-    attestation window. Durable code never holds this — only its [commitment]
-    field survives. *)
+    attestation window: the durable {!type:commitment} (both roots) plus the
+    transient [proof_digest]. Durable code keeps only the {!type:commitment}. *)
 type publication_commitment = {
-  commitment : commitment;  (** = [row_root] *)
-  col_root : col_root;
+  commitment : commitment;
   proof_digest : proof_digest;
 }
 

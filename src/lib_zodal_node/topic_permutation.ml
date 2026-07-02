@@ -53,7 +53,9 @@ let build prefix ~number_of_topics =
   perm
 
 let permutation commitment ~number_of_topics =
-  let prefix = Cryptobox.Commitment.to_bytes commitment in
+  (* Seeded by the row-root only, matching the protocol's
+     [Dal_committee_repr.topic_permutation]. *)
+  let prefix = Cryptobox.Line_root.to_bytes commitment.Cryptobox.row_root in
   let perm =
     match Stdlib.Hashtbl.find_opt memo prefix with
     | Some perm when Compare.Int.(Array.length perm = number_of_topics) -> perm

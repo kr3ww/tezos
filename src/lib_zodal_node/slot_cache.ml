@@ -14,13 +14,14 @@ type entry = {
   slot_index : int;
 }
 
-(* Keyed by the row-root bytes (the commitment is abstract; its bytes are a
-   stable, hashable key). *)
+(* Keyed by the commitment's serialised bytes (both roots); the binary encoding
+   of the two fixed-size roots is a stable, hashable key. *)
 type t = (bytes, entry) Stdlib.Hashtbl.t
 
 let create () : t = Stdlib.Hashtbl.create 16
 
-let key commitment = Cryptobox.Commitment.to_bytes commitment
+let key commitment =
+  Data_encoding.Binary.to_bytes_exn Cryptobox.Commitment.encoding commitment
 
 let add cache entry =
   Stdlib.Hashtbl.replace

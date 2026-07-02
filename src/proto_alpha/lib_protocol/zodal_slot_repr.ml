@@ -53,43 +53,27 @@ module Commitment = struct
      structural publish check) so page proofs (against the row-root) and
      column-line trap denunciations (against the column-root) can verify against
      durable, trusted state during the attestation and denunciation windows. *)
-  type t = {row_root : Dal_zodal.commitment; col_root : Dal_zodal.col_root}
+  type t = Dal_zodal.commitment = {
+    row_root : Dal_zodal.line_root;
+    col_root : Dal_zodal.line_root;
+  }
 
-  let equal {row_root; col_root} c2 =
-    Dal_zodal.Commitment.equal row_root c2.row_root
-    && Dal_zodal.Col_root.equal col_root c2.col_root
+  let equal = Dal_zodal.Commitment.equal
 
-  let encoding =
-    let open Data_encoding in
-    conv
-      (fun {row_root; col_root} -> (row_root, col_root))
-      (fun (row_root, col_root) -> {row_root; col_root})
-      (obj2
-         (req "row_root" Dal_zodal.Commitment.encoding)
-         (req "col_root" Dal_zodal.Col_root.encoding))
+  let encoding = Dal_zodal.Commitment.encoding
 
-  let pp fmt {row_root; col_root} =
-    Format.fprintf
-      fmt
-      "row_root: %a, col_root: %a"
-      Dal_zodal.Commitment.pp
-      row_root
-      Dal_zodal.Col_root.pp
-      col_root
+  let pp = Dal_zodal.Commitment.pp
 
-  let zero =
-    {row_root = Dal_zodal.Commitment.zero; col_root = Dal_zodal.Col_root.zero}
+  let zero = Dal_zodal.Commitment.zero
 end
 
-(* The transient on-chain publication bundle (design §1): the row-root
-   [commitment], the [col_root] and the [proof_digest] pinning the off-chain
-   proof vectors. Carried by the [Publish_commitment] operation during the
-   attestation window; the durable header keeps the two roots (as a
-   {!Commitment.t}), dropping the digest. *)
+(* The transient on-chain publication bundle (design §1): the durable
+   [commitment] (both roots) and the [proof_digest] pinning the off-chain proof
+   vectors. Carried by the [Publish_commitment] operation during the attestation
+   window; the durable header keeps the [commitment], dropping the digest. *)
 module Publication_commitment = struct
   type t = Dal_zodal.publication_commitment = {
     commitment : Dal_zodal.commitment;
-    col_root : Dal_zodal.col_root;
     proof_digest : Dal_zodal.proof_digest;
   }
 
@@ -1596,13 +1580,14 @@ module History = struct
                     (* The case where the slot to which the page is supposed to belong
                  is found and the page's information are given. *)
                     let*? () =
-                      (* We check the page's proof against the row-root. *)
+                      (* We check the page's proof against the row-root (inside
+                         the commitment). *)
                       check_page_proof
                         dal_params
                         page_proof
                         page_data
                         page_id
-                        commitment.row_root
+                        commitment
                     in
                     (* All checks succeeded. We return a `Page_confirmed` proof. *)
                     return
@@ -1808,7 +1793,7 @@ module History = struct
                       page_proof
                       page_data
                       page_id
-                      commitment.row_root
+                      commitment
                   in
                   return_some page_data
             | Invalid_page_id _, _ ->
