@@ -85,15 +85,34 @@ let produce_commitment_and_proof =
   let slots_cache =
     Injected_slots_cache.create Constants.not_yet_published_cache_size
   in
-  fun ctxt padding slot ->
+  fun ?(on_commitment_ready =
+        fun ~commitment:_ ~commitment_proof:_ -> Lwt.return_unit)
+      ctxt
+      padding
+      slot
+    ->
     let open Lwt_result_syntax in
     let store = Node_context.get_store ctxt in
+    (* Treat [on_commitment_ready] as a best-effort side-effect: a producer uses
+       it to inject its publication operation as soon as the commitment and proof
+       are ready. It must never abort shard production, so any exception it raises
+       is caught here (the callback is responsible for reporting its own
+       failures). It is awaited rather than fired asynchronously because
+       [add_commitment_shards] below is CPU-bound and never yields to the Lwt
+       scheduler, which would otherwise starve the injection RPC and delay it
+       until after the shard proofs -- defeating the point of injecting early. *)
+    let on_commitment_ready ~commitment ~commitment_proof =
+      Lwt.catch
+        (fun () -> on_commitment_ready ~commitment ~commitment_proof)
+        (fun _exn -> Lwt.return_unit)
+    in
     match Injected_slots_cache.find_opt slots_cache slot with
     | Some (commitment, commitment_proof)
       when Option.is_some
              (Store.Commitment_indexed_cache.find_opt
                 (Store.not_yet_published_cache store)
                 commitment) ->
+        let*! () = on_commitment_ready ~commitment ~commitment_proof in
         return (commitment, commitment_proof)
     | _ ->
         let l1_level = Node_context.get_l1_current_head_level ctxt in
@@ -166,6 +185,13 @@ let produce_commitment_and_proof =
                   ~slot
                   ~name:"computing_commitment_proof")])
         in
+        (* Inject (via [on_commitment_ready]) as soon as the commitment and its
+           proof are ready, before the expensive per-shard proof computation
+           below. [add_commitment_shards] is only needed to serve the shards to
+           attesters later (they have until attestation_lag to fetch them), so
+           deferring it lets a regular publisher land its operation in the target
+           block instead of waiting for the shard-proof computation. *)
+        let*! () = on_commitment_ready ~commitment ~commitment_proof in
         let* () =
           (Slot_manager.add_commitment_shards
              ~shards_proofs_precomputation
@@ -232,28 +258,39 @@ module Tests = struct
     in
     if should_skip then return_unit
     else
-      let* commitment, commitment_proof =
-        produce_commitment_and_proof ctxt '\000' slot_content
-      in
       let source =
         Signature.Public_key.hash
         @@ Signature.Secret_key.to_public_key secret_key
       in
-      let*! res =
-        Plugin.publish
-          cctxt
-          ~block_level
-          ~source
-          ~slot_index
-          ~commitment
-          ~commitment_proof
-          ~src_sk:secret_key
-          ()
-      in
-      let*! () =
+      (* Inject the publication as soon as the commitment and its proof are
+         ready, before the shard proofs are computed (see
+         [produce_commitment_and_proof]). Injection is best-effort: [protect]
+         turns a raised exception into an error trace, so any failure is logged
+         (not propagated) and shard production still proceeds. *)
+      let on_commitment_ready ~commitment ~commitment_proof =
+        let open Lwt_syntax in
+        let* res =
+          protect (fun () ->
+              Plugin.publish
+                cctxt
+                ~block_level
+                ~source
+                ~slot_index
+                ~commitment
+                ~commitment_proof
+                ~src_sk:secret_key
+                ())
+        in
         match res with
         | Ok op_hash -> Event.emit_publication ~block_level ~op_hash
         | Error error -> Event.emit_publication_failed ~block_level ~error
+      in
+      let* _commitment, _commitment_proof =
+        produce_commitment_and_proof
+          ~on_commitment_ready
+          ctxt
+          '\000'
+          slot_content
       in
       return_unit
 end

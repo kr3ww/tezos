@@ -12,8 +12,18 @@ type error +=
 
 (** [produce_commitment_and_proof ctxt padding msg] computes the commitment and
     proof associated to the slot containing [msg] padded with character
-    [padding]. *)
+    [padding].
+
+    [on_commitment_ready] (default: no-op) is called with the commitment and its
+    proof as soon as they are computed, {e before} the (expensive) per-shard
+    proof computation. A producer uses it to inject the publication operation off
+    the shard-proof critical path. It is invoked best-effort: any exception it
+    raises is caught and never aborts shard production. *)
 val produce_commitment_and_proof :
+  ?on_commitment_ready:
+    (commitment:Cryptobox.commitment ->
+    commitment_proof:Cryptobox.commitment_proof ->
+    unit Lwt.t) ->
   Node_context.t ->
   char ->
   string ->
