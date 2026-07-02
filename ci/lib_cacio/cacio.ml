@@ -511,6 +511,15 @@ let add_dependency_on_job_trigger (job_trigger : Tezos_ci.tezos_job)
 
 let convert_stage (trigger : trigger) (stage : stage) : Tezos_ci.Stage.t =
   match (stage, trigger) with
+  | Build, Immediate ->
+      (* Immediate build jobs run before the manual [trigger] job, like
+         the internal image builders of the [images] stage. They are
+         placed in that stage rather than [build] so that immediate test
+         jobs — which live in the earlier [sanity] stage — can list them
+         in [dependencies:], which GitLab restricts to
+         current-or-prior-stage jobs. Typical use: pipeline plumbing
+         such as [resolve-base-image-tags]. *)
+      Tezos_ci.Stages.images
   | Build, _ -> Tezos_ci.Stages.build
   | Test, Immediate ->
       (* In the future, we plan to remove the sanity stage.

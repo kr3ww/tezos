@@ -611,7 +611,7 @@ oc.build_x86_64-released:
 
 resolve-base-image-tags:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
-  stage: build
+  stage: images
   tags:
   - gcp
   needs: []
