@@ -111,6 +111,35 @@ oc.create-homebrew-formula:
     - public/homebrew/*
     when: on_success
 
+resolve-base-image-tags:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
+  stage: build
+  tags:
+  - gcp
+  rules:
+  - when: manual
+    allow_failure: true
+  needs: []
+  dependencies: []
+  timeout: 10 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/resolve-base-image-tags.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    expire_in: 90 days
+    paths:
+    - base_image_tag.env
+    reports:
+      dotenv: base_image_tag.env
+  retry: 2
+
 oc.build-data_packages:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-100afa6d
   stage: build
@@ -625,15 +654,17 @@ gitlab:release:
   retry: 0
 
 grafazos.build:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-jsonnet:trixie-master-d70f7d37
+  image: ${BASE_IMG_DEBIAN_JSONNET_REPO}:trixie-${BASE_IMG_DEBIAN_JSONNET_TAG}
   stage: build
   tags:
   - gcp
   rules:
   - when: manual
     allow_failure: true
-  needs: []
-  dependencies: []
+  needs:
+  - resolve-base-image-tags
+  dependencies:
+  - resolve-base-image-tags
   timeout: 60 minutes
   interruptible: true
   before_script:

@@ -11,6 +11,11 @@ module CI = Cacio.Make (struct
   let paths = ["grafazos/**/*"]
 end)
 
+(* The image has a dynamic tag: the [needs] below provide the
+   BASE_IMG_DEBIAN_JSONNET_* variables, with the image build job's
+   dotenv taking precedence when the image is rebuilt in the same
+   pipeline (in pipelines where the image build job is not registered,
+   the [Optional] need is dropped and the resolved values are used). *)
 let job_build =
   Cacio.parameterize @@ fun stage ->
   CI.job
@@ -18,6 +23,11 @@ let job_build =
     ~__POS__
     ~image:Tezos_ci.Images.Base_images.debian_jsonnet_trixie
     ~stage
+    ~needs:
+      [
+        (Cacio.Artifacts, Tezos_ci_jobs.Base_images.job_resolve_base_image_tags);
+        (Cacio.Optional, Tezos_ci_jobs.Base_images.job_jsonnet_based_images);
+      ]
     ~description:"Build the Grafazos dashboards."
     ~artifacts:
       (Gitlab_ci.Util.artifacts

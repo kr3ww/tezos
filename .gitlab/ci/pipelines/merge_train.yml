@@ -926,6 +926,43 @@ oc.build_x86_64-released:
     - src/proto_*/parameters/*.json
     when: on_success
 
+resolve-base-image-tags:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
+  stage: build
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/*.jsonnet'
+    - grafazos/**/*
+    - images/base-images/Dockerfile.debian
+    - images/base-images/Dockerfile.debian-jsonnet
+    - images/scripts/install-gcloud.sh
+    - images/scripts/install_datadog_static.sh
+    - scripts/ci/build-base-images.sh
+    - scripts/kiss-fetch.sh
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 10 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/resolve-base-image-tags.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  artifacts:
+    expire_in: 90 days
+    paths:
+    - base_image_tag.env
+    reports:
+      dotenv: base_image_tag.env
+  retry: 2
+
 images.debian:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
@@ -1605,6 +1642,9 @@ images.debian-jsonnet:
     DISTRIBUTION: debian-jsonnet
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
+  artifacts:
+    reports:
+      dotenv: base_image_tag.env
   parallel:
     matrix:
     - RELEASE:
@@ -1925,16 +1965,26 @@ oc.semgrep:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 check_jsonnet:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-jsonnet:trixie-master-d70f7d37
+  image: ${BASE_IMG_DEBIAN_JSONNET_REPO}:trixie-${BASE_IMG_DEBIAN_JSONNET_TAG}
   stage: sanity
   tags:
   - gcp
   rules:
   - changes:
     - '**/*.jsonnet'
+    - images/base-images/Dockerfile.debian
+    - images/base-images/Dockerfile.debian-jsonnet
+    - images/scripts/install-gcloud.sh
+    - images/scripts/install_datadog_static.sh
+    - scripts/ci/build-base-images.sh
+    - scripts/kiss-fetch.sh
     when: on_success
-  needs: []
-  dependencies: []
+  needs:
+  - job: resolve-base-image-tags
+  - job: images.debian-jsonnet
+    optional: true
+  dependencies:
+  - resolve-base-image-tags
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -4129,7 +4179,7 @@ documentation.docgen:
     - docs/shell/p2p_api.rst
 
 grafazos.build:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-jsonnet:trixie-master-d70f7d37
+  image: ${BASE_IMG_DEBIAN_JSONNET_REPO}:trixie-${BASE_IMG_DEBIAN_JSONNET_TAG}
   stage: test
   tags:
   - gcp
@@ -4137,8 +4187,12 @@ grafazos.build:
   - changes:
     - grafazos/**/*
     when: on_success
-  needs: []
-  dependencies: []
+  needs:
+  - job: resolve-base-image-tags
+  - job: images.debian-jsonnet
+    optional: true
+  dependencies:
+  - resolve-base-image-tags
   timeout: 60 minutes
   interruptible: true
   before_script:

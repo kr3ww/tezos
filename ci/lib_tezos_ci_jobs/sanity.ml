@@ -138,6 +138,11 @@ let job_oc_misc_checks =
          ])
 
 (* Note: this job's script includes a copy-paste of the script of [grafazos.build]. *)
+(* The image has a dynamic tag: the [needs] below provide the
+   BASE_IMG_DEBIAN_JSONNET_* variables, with the build job's dotenv
+   taking precedence when the image is rebuilt in the same pipeline.
+   The changeset includes the image inputs so that this job also runs
+   (against the fresh image) when the image definition changes. *)
 let job_check_jsonnet =
   CI.job
     "check_jsonnet"
@@ -145,7 +150,13 @@ let job_check_jsonnet =
     ~image:Tezos_ci.Images.Base_images.debian_jsonnet_trixie
     ~description:"Check jsonnet format and lint."
     ~stage:Test
-    ~only_if_changed:["**/*.jsonnet"]
+    ~only_if_changed:
+      ("**/*.jsonnet" :: Base_images.Files.(debian_jsonnet @ debian_base))
+    ~needs:
+      [
+        (Cacio.Artifacts, Base_images.job_resolve_base_image_tags);
+        (Cacio.Optional, Base_images.job_jsonnet_based_images);
+      ]
     ~script:
       [
         "cd grafazos/";

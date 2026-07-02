@@ -228,6 +228,39 @@ let base_image_job ~image_name ?(base_name = Upstream image_name) ~matrix
     ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
     ~parallel:(Matrix [matrix @ extra_tags])
 
+(* ── Cacio: resolve-base-image-tags ──────────────────────────────────────── *)
+
+(* Resolve the tags of the base images published on the protected registry
+   into the [base_image_tag.env] dotenv report.
+
+   Jobs that use a base image with a dynamic tag must depend on this job
+   with [Cacio.Artifacts], and on the corresponding image build job with
+   [Cacio.Optional], listed after this job so that the build job's dotenv
+   takes precedence when the image is rebuilt in the same pipeline.
+
+   This job is not registered in any pipeline explicitly: Cacio adds it
+   automatically to the pipelines of the jobs that depend on it. *)
+let job_resolve_base_image_tags =
+  CI.job
+    "resolve-base-image-tags"
+    ~__POS__
+    ~description:"Resolve the tags of the base images"
+    ~stage:Cacio.Build
+    ~image:Images.Base_images.alpine_docker_ci
+      (* Trivial but pipeline-wide dependency: retry on failure and fail
+         fast rather than letting consumers wait on a wedged resolver. *)
+    ~retry:{max = 2; when_ = []}
+    ~timeout:(Minutes 10)
+      (* The dotenv must outlive late job retries, hence the long
+         expiration. The env file is also exposed as a plain artifact for
+         observability: it records which image tags the pipeline used. *)
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ~expire_in:(Duration (Days 90))
+         ~reports:(Gitlab_ci.Util.reports ~dotenv:"base_image_tag.env" ())
+         ["base_image_tag.env"])
+    ~script:["./scripts/ci/resolve-base-image-tags.sh"]
+
 (* ── Base distribution jobs ─────────────────────────────────────────────── *)
 
 (* ── Cacio: debian ───────────────────────────────────────────────────────── *)
@@ -464,6 +497,10 @@ let job_ubuntu_systemd_based_images =
 
 (* ── Cacio: debian-jsonnet ───────────────────────────────────────────────── *)
 
+(* The dotenv report overrides the BASE_IMG_DEBIAN_JSONNET_* variables
+   resolved by [job_resolve_base_image_tags], so that jobs using this
+   image in the same pipeline use the freshly built one (see
+   scripts/ci/build-base-images.sh). *)
 let job_jsonnet_based_images =
   base_image_job
     ~image_name:"debian-jsonnet"
@@ -475,6 +512,10 @@ let job_jsonnet_based_images =
     ~description:"Build debian-jsonnet base images"
     ~only_if_changed:Files.(debian_jsonnet @ debian_base)
     ~needs:[(Cacio.Job, job_debian_based_images)]
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ~reports:(Gitlab_ci.Util.reports ~dotenv:"base_image_tag.env" ())
+         [])
     "images.debian-jsonnet"
 
 (* ── rust-sdk-bindings ───────────────────────────────────────────────────── *)

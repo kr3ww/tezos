@@ -482,6 +482,9 @@ images.debian-jsonnet:
     DISTRIBUTION: debian-jsonnet
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
+  artifacts:
+    reports:
+      dotenv: base_image_tag.env
   parallel:
     matrix:
     - RELEASE:

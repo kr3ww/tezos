@@ -1529,9 +1529,16 @@ module Base_images = struct
   let ubuntu_26_04 = make_img "ubuntu:26.04" debian_version
 
   (* [debian-jsonnet-trixie] *)
-  (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2439598666
-     after https://gitlab.com/tezos/tezos/-/merge_requests/21554 was merged *)
-  let debian_jsonnet_trixie = make_img "debian-jsonnet:trixie" "master-d70f7d37"
+  (* The repository and tag are resolved at pipeline run time: the
+     [resolve-base-image-tags] job emits the latest published values as
+     a dotenv report, and the [images.debian-jsonnet] job overrides them
+     when the image is rebuilt in the same pipeline. Consumers of this
+     image must depend on both jobs; see
+     [job_resolve_base_image_tags] in base_images.ml. *)
+  let debian_jsonnet_trixie =
+    Image.mk_external
+      ~image_path:
+        "${BASE_IMG_DEBIAN_JSONNET_REPO}:trixie-${BASE_IMG_DEBIAN_JSONNET_TAG}"
 
   (* [debian-homebrew-trixie] *)
   (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2566178052

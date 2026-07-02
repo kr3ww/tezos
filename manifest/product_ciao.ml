@@ -130,7 +130,15 @@ let ci_grafazos =
     ~opam:""
     ~path:"grafazos/ci"
     ~bisect_ppx:No
-    ~deps:[ci_lib_gitlab_ci_main; ci_lib_tezos_ci; ci_lib_cacio]
+      (* [ci_lib_tezos_ci_jobs] gives access to the base image jobs
+         (resolver and builders) that the grafazos jobs depend on. *)
+    ~deps:
+      [
+        ci_lib_gitlab_ci_main;
+        ci_lib_tezos_ci;
+        ci_lib_cacio;
+        ci_lib_tezos_ci_jobs;
+      ]
     ~release_status:Unreleased
 
 let ci_teztale =
