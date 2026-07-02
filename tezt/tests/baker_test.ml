@@ -949,6 +949,135 @@ let xmss_attestation_aggregation_remote_node =
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol -> xmss_attestation_aggregation ~remote_mode:true protocol
 
+(* Regression test for the XMSS signing-latency fix.
+
+   An XMSS secret key is stored compactly (seed + slot range); using it to sign
+   requires reconstructing the whole Merkle tree, whose cost grows with the
+   slot range. Before the fix the baker reconstructed the key synchronously on
+   every signature (twice per consensus signature, via [sign] and
+   [neuterize]), blocking the Lwt event loop for seconds at a time. With a
+   large slot range this made consensus signatures overrun their round, so the
+   baker emitted "stalling_signature" warnings and fell behind. The fix
+   reconstructs the key once at baker startup (off the consensus critical
+   path), caches it, and runs the reconstruction off the main thread.
+
+   This test drives a baker whose consensus keys have a large slot range and
+   checks that it (1) never emits a [stalling_signature] warning and (2) keeps
+   producing XMSS attestation aggregates while advancing levels. Run against
+   the pre-fix baker, the large-range reconstruction overruns the round and the
+   stalling guard trips (or the aggregate/level checks time out). *)
+let xmss_large_slot_range_no_signing_stall ~remote_mode protocol =
+  log_step 1 "Initialize a node and a client with protocol" ;
+  let consensus_rights_delay = 1 in
+  let block_time = 6 in
+  (* Reconstructing a key with this range takes a few seconds — comfortably
+     above the threshold that triggers the first stalling warning
+     ([round_duration / 3] times the 1.2 growth factor, i.e. 0.4 *
+     [round_duration]), and above [block_time], when paid twice per
+     signature, so the pre-fix baker stalls; small enough that the one-off
+     startup warm-up stays fast in CI. *)
+  let xmss_slot_end = 32767 in
+  let* parameter_file =
+    Protocol.write_parameter_file
+      ~base:(Right (protocol, None))
+      ([
+         (["blocks_per_cycle"], `Int 4);
+         (["nonce_revelation_threshold"], `Int 1);
+         (["minimal_block_delay"], `String (string_of_int block_time));
+         (["delay_increment_per_round"], `String "0");
+       ]
+      |> Protocol.parameters_with_custom_consensus_rights_delay
+           ~protocol
+           ~consensus_rights_delay)
+  in
+  let* node, client =
+    Client.init_with_protocol
+      `Client
+      ~protocol
+      ~parameter_file
+      ()
+      ~timestamp:Now
+  in
+  log_step 2 "Wait for level 1" ;
+  let* _ = Node.wait_for_level node 1 in
+  log_step
+    3
+    "Set large-range (slot_end=%d) XMSS consensus keys for bootstrap1 to \
+     bootstrap3"
+    xmss_slot_end ;
+  let update_fresh_large_xmss_consensus_key (delegate : Account.key) =
+    let* alias = Client.gen_keys ~sig_alg:"xmss" ~xmss_slot_end client in
+    let* key = Client.show_address ~alias client in
+    let* () =
+      Client.update_consensus_key ~src:delegate.alias ~pk:alias client
+    in
+    return key
+  in
+  let* x1 = update_fresh_large_xmss_consensus_key bootstrap1 in
+  let* x2 = update_fresh_large_xmss_consensus_key bootstrap2 in
+  let* x3 = update_fresh_large_xmss_consensus_key bootstrap3 in
+  let delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.append [x1; x2; x3]
+    |> List.map (fun (account : Account.key) -> account.Account.alias)
+  in
+  log_step 4 "Bake until level 10 to activate the XMSS consensus keys" ;
+  let* () = Client.bake_for_and_wait ~count:9 ~keys:delegates client in
+  log_step 5 "Check that an XMSS attestations aggregate was produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  log_step 6 "Start a baker; fail if it ever reports a stalling signature" ;
+  let* baker =
+    Agnostic_baker.init ~remote_mode ~event_level:`Notice ~delegates node client
+  in
+  Agnostic_baker.on_event baker (fun {name; value; _} ->
+      (* Internal-event names reach tezt with a version suffix (e.g.
+         [stalling_signature.v0]); match the base name exactly so the sibling
+         [stalling_signature_resolved] / [stalling_signature_abandoned] events
+         (whose base name shares this prefix) are not mistaken for the warning. *)
+      if
+        name = "stalling_signature"
+        || String.starts_with ~prefix:"stalling_signature." name
+      then
+        Test.fail
+          "Baker emitted a stalling_signature warning, XMSS signing is \
+           blocking the event loop: %s"
+          (JSON.encode value)) ;
+  log_step 7 "Wait until level 14 with the baker signing via XMSS keys" ;
+  let* _ = Node.wait_for_level node 14 in
+  log_step 8 "Check that an XMSS attestations aggregate was still produced" ;
+  let* () =
+    check_consensus_operation_kind_present
+      ~kind:"xmss_attestations_aggregate"
+      client
+  in
+  unit
+
+let xmss_large_slot_range_no_signing_stall_local_context =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS large slot range no signing stall local context"
+    ~tags:
+      [team; "baker"; "attestation"; "aggregation"; "xmss"; "stall"; "local"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_large_slot_range_no_signing_stall ~remote_mode:false protocol
+
+let xmss_large_slot_range_no_signing_stall_remote_node =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"XMSS large slot range no signing stall remote node"
+    ~tags:
+      [team; "baker"; "attestation"; "aggregation"; "xmss"; "stall"; "remote"]
+    ~supports:Protocol.(From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  xmss_large_slot_range_no_signing_stall ~remote_mode:true protocol
+
 let prequorum_check_levels ~abaab =
   Protocol.register_test
     ~__FILE__
@@ -2704,6 +2833,8 @@ let register ~protocols =
   register_with_abaab ~abaab:true ~protocols ;
   xmss_attestation_aggregation_local_context protocols ;
   xmss_attestation_aggregation_remote_node protocols ;
+  xmss_large_slot_range_no_signing_stall_local_context protocols ;
+  xmss_large_slot_range_no_signing_stall_remote_node protocols ;
   xmss_attestations_aggregation_on_reproposal_local_context protocols ;
   xmss_attestations_aggregation_on_reproposal_remote_node protocols ;
   baker_shutdown_on_node_shutdown protocols ;
