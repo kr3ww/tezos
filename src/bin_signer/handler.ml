@@ -317,6 +317,18 @@ let sign ?signing_version ?magic_bytes ~check_high_watermark ~require_auth
   let* () = check_magic_byte name magic_bytes data in
   let* () = check_authorization cctxt pkh data require_auth signature in
   let*! () = Events.(emit signing_data) name in
+  (* Rebuilding a cold XMSS secret key takes seconds to tens of seconds. Do
+     it here, before the high-watermark check takes the wallet lock, so that
+     it does not hold up every other delegate's requests meanwhile: inside
+     the lock, signing then finds the key in the backend's cache. Only
+     claiming the slot, signing and recording the high watermark need the
+     lock. *)
+  let* () =
+    if Client_keys.is_xmss_sk_uri sk_uri then
+      let* (_ : Client_keys.pk_uri) = Client_keys.neuterize sk_uri in
+      return_unit
+    else return_unit
+  in
   (* [wallet_locked] is [true] when called from inside the high-watermark
      check, which already holds [cctxt#with_lock]; XMSS slot claiming must
      then not take it again. *)

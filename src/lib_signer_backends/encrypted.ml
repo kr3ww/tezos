@@ -183,11 +183,20 @@ module Raw = struct
               "Corrupted wallet, deciphered key is not a valid ML-DSA-44 \
                secret key")
     | Some bytes, Encrypted_sk Signature.Xmss -> (
-        match
-          Data_encoding.Binary.of_bytes_opt
-            Signature.Xmss.Secret_key.encoding
-            bytes
-        with
+        (* Decoding an XMSS secret key rebuilds its whole Merkle tree, a long
+           CPU-bound FFI call. Run it on a preemptive worker thread so the Lwt
+           event loop keeps making progress instead of freezing for the whole
+           reconstruction; the Rust FFI releases the OCaml runtime lock during
+           the heavy compute (see [run_unlocked] in rust_leanvm). *)
+        let*! sk_opt =
+          Lwt_preemptive.detach
+            (fun () ->
+              Data_encoding.Binary.of_bytes_opt
+                Signature.Xmss.Secret_key.encoding
+                bytes)
+            ()
+        in
+        match sk_opt with
         | Some sk ->
             return_some
               (Decrypted_sk
@@ -392,11 +401,29 @@ let decrypt_payload cctxt ?name encrypted_sk =
       let retries_left = if cctxt#multiple_password_retries then 3 else 1 in
       interactive_decrypt_loop cctxt ?name ~retries_left ~encrypted_sk algo
 
+(* Cache of decrypted+reconstructed XMSS secret keys, keyed by their (encrypted)
+   Base58 payload. Reconstructing an XMSS key rebuilds its whole Merkle tree,
+   which is expensive and would otherwise happen on every signing operation
+   (and twice per baker signature, via [sign] and [neuterize]). The encrypted
+   payload immutably determines the key material, so caching the reconstructed
+   key lets repeated signings reuse it — also avoiding a repeated password
+   prompt. The mutable signing slot is never cached: it is applied afresh by
+   [sign]. Only XMSS keys are cached; other schemes decode cheaply and are
+   deliberately not kept decrypted in memory. *)
+let xmss_secret_key_cache : Signature.Secret_key.t String.Hashtbl.t =
+  String.Hashtbl.create 13
+
 let internal_decrypt_simple (cctxt : #Client_context.prompter) ?name sk_uri =
   let open Lwt_result_syntax in
   let payload = Uri.path (sk_uri : sk_uri :> Uri.t) in
-  let* decrypted_sk = decrypt_payload cctxt ?name payload in
-  match decrypted_sk with Decrypted_sk sk -> return sk
+  match String.Hashtbl.find_opt xmss_secret_key_cache payload with
+  | Some sk -> return sk
+  | None ->
+      let* (Decrypted_sk sk) = decrypt_payload cctxt ?name payload in
+      (match (sk : Signature.Secret_key.t) with
+      | Xmss _ -> String.Hashtbl.replace xmss_secret_key_cache payload sk
+      | _ -> ()) ;
+      return sk
 
 let decrypt (cctxt : #Client_context.prompter) ?name sk_uri =
   let open Lwt_result_syntax in
