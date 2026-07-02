@@ -97,7 +97,7 @@
         "dal_topic_coverage": 8,
         "redundancy_factor": 2,
         "page_size": 3967,
-        "slot_size": 380832,
+        "slot_size": 245760,
         "number_of_shards": 512
     },
     "smart_rollup_arith_pvm_enable": true,

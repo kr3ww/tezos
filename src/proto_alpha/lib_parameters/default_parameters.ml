@@ -145,7 +145,7 @@ let make_sc_rollup_parameter ?canonical_rollup ~dal_activation_level
 let default_cryptobox_parameters =
   {
     Dal.Parameters.page_size = 3967;
-    slot_size = 380_832;
+    slot_size = 245_760;
     (* The post-quantum (ZODA) DAL encodes at rate 1/2 only, so the protocol
        requires [redundancy_factor = 2] (checked in [Constants_repr]). *)
     redundancy_factor = 2;
