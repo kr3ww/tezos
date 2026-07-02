@@ -64,7 +64,7 @@ New notation:
 | `A ⊆ V` | delegates that set the (row) bit |
 | `count(A) ∈ [0,1]` | the tally to be designed; `slot_available ⇔ count(A) ≥ T` |
 | `cov(g)` | `= 1 − (1−g)^k`: distinct-line coverage of a cohort of stake `g` **spread over many small delegates** (used for honest liveness only) |
-| `λ` | soundness parameter (bits), where a *random* assignment gives a tail; see Toward a theorem |
+| `λ` | soundness parameter (bits), where a *random* assignment gives a tail; see the appendix (*Toward a theorem*) |
 
 KZG correspondence: shards `s ↔ m`, erasure factor `α ↔ 1/ρ` (floor `1/α ↔ ρ`),
 threshold `t ↔ T`, honest fraction `f` unchanged, "min malicious shards"
@@ -98,7 +98,7 @@ A `count` is sound only if it does **not** let a delegate's contribution grow wi
 > distinct lines of some dimension — hence an observer can pull them and
 > reconstruct `Z` — except on a `≤ 2⁻λ` fraction of line assignments (the `2⁻λ`
 > is deterministically 0 for the stake-sum in the grinding-robust corner; see
-> Toward a theorem for exactly when it is needed).
+> the appendix for exactly when it is needed).
 >
 > **Availability liveness (completeness).** If the data is honestly distributed
 > (every honest delegate receives its assigned lines), then `slot_available`
@@ -185,16 +185,22 @@ delegates hold their *full* assigned sets, so honest-held distinct lines are
 worst case (adversarial clustering). This gives **two thresholds** —
 `T ≥ β + g*` with `g* = 1−(1−ρ)^{1/k} ≈ ρ/k` (tight, needs un-grindability + a
 `λ`), or the grinding-robust `T ≥ ρ + β` (conservative, `λ`-free) — the ends of a
-determinism-vs-tightness trade (see the theorem).
+determinism-vs-tightness trade (see the appendix).
 
 *As `Σ|assigned|` (Track B).* [attestation-interface.md](attestation-interface.md)
 tallies `Σ_a |assigned(a)|`, which **equals** `count_σ` below the whale cap
 (`|assigned|/M = kσm/km = σ`, `M := Σ|assigned|`). Two fixes make it correct:
 normalise by `M` with threshold `T·M` (the written `T·m` fires at `T/k` of the
 volume); and stay **below the cap**, `σ_max ≤ 1/k` — above it a capped *honest*
-whale shrinks `M` and inflates the Byzantine share (honest `σ = 0.8` capped to `m`,
-Byzantine smalls at `σ = 0.2` uncapped ⇒ share `≈ 0.62 ≫ β`). Weighting by `σ_a`
-directly removes the second fix.
+whale shrinks `M` and inflates the Byzantine *volume* share to `k·β/(1+k·β)`
+(`≈ 0.62` at `k=8, β=0.2`, vs. `β = 0.2`). Whether that inflation actually forges
+availability is **rate-dependent**, though: it fires only when the share clears the
+safety window `ρ+β` — not merely `β`. At rate ½ (`β ≤ ¼`) it does *not* —
+`0.62 < 0.70` — so the whale cap is belt-and-suspenders there; near rate ⅓ it does
+— `k·β/(1+k·β) ≈ 0.73 > 0.67` — so the cap is load-bearing at lower rates. (Both
+machine-checked in the Lean formalization; the bare `≫ β` framing overstates the
+hazard at the shownet rate.) Weighting by `σ_a` directly removes the second fix at
+any rate.
 
 **Single-accountable (multiplicity 1).** Designate one *owner* per line,
 `own : {1..m} → V`, and count only owners:
@@ -219,71 +225,6 @@ Both count a delegate at `≈ σ`; the difference is the stake-sum needs no owne
 (just the committee weights) while single-accountable's tally is exactly the
 distinct coverage.
 
-## Toward a theorem
-
-The claims are stated at the level of `φ`, `γ`, and *mean* coverage. Pinning a
-theorem for a **forge-safe** count (stake-sum `Σσ_a`, or single-accountable) needs
-explicit hypotheses. Common ones first:
-
-- **(H-model)** a `k`-layer assignment: each line sits in *exactly* `k` delegates'
-  sets (`κ := max_ℓ coverage(ℓ) = k`, `M = km`), and `|assigned(a)| = ⌈k·σ_a·m⌉`.
-  This is the model under which (H-nocap) and the regularity `κ = k` coexist.
-- **(H-trust)** the window is non-empty (exact form per corner, below).
-- **(H-serve)** honest attesting delegates hold and serve their *full* assigned
-  sets — so a line is available **if** *any* honest assignee attests it (the ⟸
-  direction is all the bridge uses; the converse fails — a held line whose holder
-  didn't attest, e.g. because it lacks some *other* assigned line, may still be
-  available). This is what makes the reconstruction harvest **rule-independent**
-  (it accrues to single-accountable too, not just the multiplicity-`k` tally: an
-  owned line's `k−1` non-owner honest holders still serve it).
-- **(H-recon, H-valid)** [appendix-e](appendix-e-soundness.md): any `≥ n = ρm`
-  distinct lines rebuild `Z` (adversarial decoding, the OR); an honest
-  `row_bit = 1` certifies genuine symbols of the *unique* `X̃` (unique-decoding).
-
-The **forge** is `φ = β`: exact for `Σσ_a`; for `Σ|assigned|` it is `β ± e` with
-ceiling slack `e = O(|V|/km)` (≈ 0.2 % at `|V| ≈ 500`, `m = 2¹⁵`) and needs
-**(H-nocap)** `σ_max ≤ 1/k` (else a capped honest whale distorts it, above); for
-single-accountable the random `own` gives `φ = β + δ_λ`, `δ_λ ≈ √(2λ ln2·β(1−β)/m)`
-(≈ 1.4 pp at `m = 2¹⁵`, `β = 0.2`, `λ = 30`).
-
-The **reconstruction bridge** — honest attesting stake `g_H ≥ T − β` ⟹ how many
-distinct lines honest hold — has two bounds, and this is the real lever:
-
-- **Deterministic corner** (any assignment, incl. adversarial clustering):
-  `distinct_H ≥ volume_H/κ = g_H·m`. Window `[ρ+β, f]`, tolerates
-  `β ≤ (1−ρ)/2 = 25 %`, **no `λ`**, robust even to a grindable `π`.
-- **Un-grindable corner** (adds **(H-ungrind)**: `π` un-grindable, §4 ⚠️): honest
-  hold spreads, `distinct_H ≥ cov(g_H)·m` w.h.p. (concentration `λ`), so covering
-  `ρ` needs only `g_H ≥ g* = 1−(1−ρ)^{1/k} ≈ ρ/k`. Window `[β+g*, f]`, tolerates
-  `β ≤ (1−g*)/2 ≈ 46 %`. This *is* the KZG-style `λ` analysis, and it **harvests
-  the `ρ/k` coverage** — the honest cohort needs far less stake.
-
-> **Theorem (informal).** Under (H-model, H-serve, H-recon, H-valid) with a
-> forge-safe count, the predicate is **sound** (`slot_available ⟹` honest hold
-> `≥ ρm` genuine distinct lines `⟹` reconstructible) and **complete** for
-> `T` in — the *deterministic* window `[ρ+β, f]` unconditionally, or the *tight*
-> window `[β+g*, f]` additionally assuming (H-ungrind) and paying a `2⁻λ`
-> concentration tail. `Σσ_a` attains these exactly; `Σ|assigned|` shifts them to
-> `[ρ+β+e, f−e]` (so (H-trust) tightens to `β ≤ (1−ρ)/2 − e`); single-accountable
-> adds `δ_λ` to the forge from a *second, independent* randomness source — the
-> owner map `own` (constraints ii/iii), distinct from (H-ungrind) on `π` that the
-> `cov` harvest uses — so its tight window is `[β + δ_λ + g*, f]`: **two `λ`s, not
-> one** (`δ_λ` from `own`, `g*`'s tail from `π`), where `Σσ_a`'s tight window
-> `[β + g*, f]` rests on `π` alone.
-
-**Determinism vs. tightness is a choice, not one-allowed-one-forbidden.** "Is
-`T ≥ ρ+β` necessary?" — **no**: the `cov` bound disproves it (`T ≥ β+g* ≈ β+0.08`
-suffices under un-grindability). `ρ+β` is *sufficient* and grinding-robust but
-conservative (needs `≈ 100 %` of honest stake to attest); `β+g*` is tight,
-`β ≤ 46 %`, tolerates wide honest dropout, but leans on (H-ungrind) + `λ`. Commit
-to one and label it; both beat the (fatally forgeable) union.
-
-**Reconciling `λ`.** Deterministic corner: `Σσ_a` is fully `λ`-free (so drop the
-Property box's `2⁻λ` for it); single-accountable still carries `δ_λ` on the forge.
-Tight corner: both rules additionally pay the `cov` concentration `λ`. The whale
-bar `1/k = 12.5 %` is **binding** for realistic large stakers, so (H-nocap) is a
-real constraint on `Σ|assigned|` — prefer `Σσ_a` or single-accountable.
-
 ## `k` still helps — just not in the tally
 
 Keeping `k` out of `count` does **not** waste it; `k` earns its place elsewhere,
@@ -295,7 +236,8 @@ all via the "**∃ honest assignee suffices**" structure:
   *tally* property — so the forge-safe rules **do** harvest it (`T ≥ β+g* ≈ β+0.08`,
   `β ≤ 46 %`), for both stake-sum *and* single-accountable, and it is orthogonal
   to the forge concentration that kills the union. It is not free: it needs
-  (H-ungrind) and a `λ`; the grinding-robust alternative is the conservative
+  an un-grindable assignment (**(H-ungrind)**, appendix) and a `λ`; the
+  grinding-robust alternative is the conservative
   `T ≥ ρ+β`. And `k` further aids liveness through **dissemination/repair** (`k`
   holders per line ⇒ more honest delegates complete their all-or-nothing bit).
 - **Fault detection (design §4).** A corrupted line is caught unless *every* one of
@@ -354,3 +296,89 @@ bounds the availability argument too, not detection alone.
   safety check. The **whale cap** is a hazard for the `Σ|assigned|` form (a capped
   *honest* whale inflates the Byzantine share, above) — weight by `σ_a` to avoid
   it — and a design constraint on any `own` map.
+
+## Toward a theorem
+
+*Technical appendix — the explicit hypotheses and formal statement behind the
+thresholds and `(H-*)` labels used above; skippable on a first read. The stake-sum
+results here are machine-checked in Lean (`safety_card`, `safety_card_real`,
+`union_unsound`).*
+
+The claims are stated at the level of `φ`, `γ`, and *mean* coverage. Pinning a
+theorem for a **forge-safe** count (stake-sum `Σσ_a`, or single-accountable) needs
+explicit hypotheses. Common ones first:
+
+- **(H-model)** a `k`-layer assignment: each line sits in *exactly* `k` delegates'
+  sets (`κ := max_ℓ coverage(ℓ) = k`, `M = km`), and `|assigned(a)| = ⌈k·σ_a·m⌉`.
+  This is the **baseline** under which (H-nocap) and the regularity `κ = k` coexist;
+  the deterministic corner below **relaxes `κ = k`** to a skew bound `κ ≥ k` (at a
+  quantified cost, see there).
+- **(H-trust)** the window is non-empty (exact form per corner, below).
+- **(H-serve)** honest attesting delegates hold and serve their *full* assigned
+  sets — so a line is available **if** *any* honest assignee attests it (the ⟸
+  direction is all the bridge uses; the converse fails — a held line whose holder
+  didn't attest, e.g. because it lacks some *other* assigned line, may still be
+  available). This is what makes the reconstruction harvest **rule-independent**
+  (it accrues to single-accountable too, not just the multiplicity-`k` tally: an
+  owned line's `k−1` non-owner honest holders still serve it).
+- **(H-recon, H-valid)** [appendix-e](appendix-e-soundness.md): any `≥ n = ρm`
+  distinct lines rebuild `Z` (adversarial decoding, the OR); an honest
+  `row_bit = 1` certifies genuine symbols of the *unique* `X̃` (unique-decoding).
+
+The **forge** is `φ = β`: exact for `Σσ_a`; for `Σ|assigned|` it is `β ± e` with
+ceiling slack `e = O(|V|/km)` (≈ 0.2 % at `|V| ≈ 500`, `m = 2¹⁵`) and needs
+**(H-nocap)** `σ_max ≤ 1/k` (else a capped honest whale distorts it, above); for
+single-accountable the random `own` gives `φ = β + δ_λ`, `δ_λ ≈ √(2λ ln2·β(1−β)/m)`
+(≈ 1.4 pp at `m = 2¹⁵`, `β = 0.2`, `λ = 30`).
+
+The **reconstruction bridge** — honest attesting stake `g_H ≥ T − β` ⟹ how many
+distinct lines honest hold — has two bounds, and this is the real lever:
+
+- **Deterministic corner** (any assignment, incl. adversarial clustering):
+  `distinct_H ≥ volume_H/κ`. At exactly-`k` coverage (`κ = k`) this is `g_H·m`,
+  giving window `[ρ+β, f]`, tolerating `β ≤ (1−ρ)/2 = 25 %`, **no `λ`**, robust even
+  to a grindable `π`. Coverage need not be *exactly* regular, though: for a skew
+  bound `κ ≥ k` (some lines held by more than `k` delegates) the same bound gives
+  threshold `T ≥ β + ρ·(κ/k)`, so `(H-model)`'s `κ = k` relaxes to a *parameter*.
+  This is not free — the window `[β+ρ·κ/k, f]` is non-empty only while
+  `β + ρ·κ/k ≤ f = 1−β`, i.e. `κ/k ≤ (1−2β)/ρ`. **Coverage regularity and Byzantine
+  tolerance therefore trade off against each other**: the higher the Byzantine stake
+  `β` you want to survive, the tighter your assignment's coverage must be to
+  exactly-`k`, because a larger skew `κ/k` pushes the safety threshold up until it
+  crosses the honest stake `f` and no valid `T` remains. At rate ½ the skew budget
+  is `κ/k ≤ 2(1−2β)` — about `1.2` (≤ 20 % skew) at `β = 0.2`, shrinking to exactly
+  `1` (**zero skew: `κ = k` forced**) at the maximal `β = ¼`. So the integral model's
+  exact-`k` was *not* eliminated outright; it re-emerges as a hard requirement
+  precisely at worst-case `β`. (Lean: `safety_card_real`, threshold `β + ρ·κ/k`.)
+- **Un-grindable corner** (adds **(H-ungrind)**: `π` un-grindable, §4 ⚠️): honest
+  hold spreads, `distinct_H ≥ cov(g_H)·m` w.h.p. (concentration `λ`), so covering
+  `ρ` needs only `g_H ≥ g* = 1−(1−ρ)^{1/k} ≈ ρ/k`. Window `[β+g*, f]`, tolerates
+  `β ≤ (1−g*)/2 ≈ 46 %`. This *is* the KZG-style `λ` analysis, and it **harvests
+  the `ρ/k` coverage** — the honest cohort needs far less stake.
+
+> **Theorem (informal).** Under (H-model, H-serve, H-recon, H-valid) with a
+> forge-safe count, the predicate is **sound** (`slot_available ⟹` honest hold
+> `≥ ρm` genuine distinct lines `⟹` reconstructible) and **complete** for
+> `T` in — the *deterministic* window `[ρ+β, f]` unconditionally (widening to
+> `[β+ρ·κ/k, f]` under coverage skew `κ ≥ k`), or the *tight* window `[β+g*, f]`
+> additionally assuming (H-ungrind) and paying a `2⁻λ`
+> concentration tail. `Σσ_a` attains these exactly; `Σ|assigned|` shifts them to
+> `[ρ+β+e, f−e]` (so (H-trust) tightens to `β ≤ (1−ρ)/2 − e`); single-accountable
+> adds `δ_λ` to the forge from a *second, independent* randomness source — the
+> owner map `own` (constraints ii/iii), distinct from (H-ungrind) on `π` that the
+> `cov` harvest uses — so its tight window is `[β + δ_λ + g*, f]`: **two `λ`s, not
+> one** (`δ_λ` from `own`, `g*`'s tail from `π`), where `Σσ_a`'s tight window
+> `[β + g*, f]` rests on `π` alone.
+
+**Determinism vs. tightness is a choice, not one-allowed-one-forbidden.** "Is
+`T ≥ ρ+β` necessary?" — **no**: the `cov` bound disproves it (`T ≥ β+g* ≈ β+0.08`
+suffices under un-grindability). `ρ+β` is *sufficient* and grinding-robust but
+conservative (needs `≈ 100 %` of honest stake to attest); `β+g*` is tight,
+`β ≤ 46 %`, tolerates wide honest dropout, but leans on (H-ungrind) + `λ`. Commit
+to one and label it; both beat the (fatally forgeable) union.
+
+**Reconciling `λ`.** Deterministic corner: `Σσ_a` is fully `λ`-free (so drop the
+Property box's `2⁻λ` for it); single-accountable still carries `δ_λ` on the forge.
+Tight corner: both rules additionally pay the `cov` concentration `λ`. The whale
+bar `1/k = 12.5 %` is **binding** for realistic large stakers, so (H-nocap) is a
+real constraint on `Σ|assigned|` — prefer `Σσ_a` or single-accountable.
