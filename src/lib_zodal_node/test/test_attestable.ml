@@ -51,6 +51,11 @@ let extract ~kind ~index =
 
 let slot_id : Store.slot_id = {published_level = 7l; slot_index = 1}
 
+(* A fixed delegate for the trap checks (HLP step 11). *)
+let pkh =
+  Tezos_crypto.Signature.Public_key_hash.of_b58check_exn
+    "tz1irJKkXS2DBWkU1NnmFQx1c1L7pbGg4yhk"
+
 (* Run an [Lwt + result] body against a fresh temporary store directory, then
    clean it up. *)
 let with_temp_store f =
@@ -474,6 +479,36 @@ let test_verify_arrived () =
     true
     (Attestable.Index_set.equal v0 v3)
 
+(* Traps (HLP step 11): the daemon downgrades an otherwise-vouched dimension when
+   any of the delegate's held, folding lines is a trap for [pkh]
+   ({!Attestable.dimension_has_trap}). With the full square held (every line
+   folds), [traps_fraction = Q.one] marks every line a trap — so a non-empty
+   dimension has one and the caller must abstain — while [Q.zero] marks none (no
+   abstention, identical to the gate being off). An empty accountable set has no
+   line to be a trap. *)
+let test_dimension_has_trap () =
+  with_temp_store (fun root_dir ->
+      let open Lwt_result_syntax in
+      let* store = Store.init ~root_dir in
+      let* () = save_lines store ~kind:Cryptobox.Row ~count:number_of_rows in
+      let has_trap ~traps_fraction ~indices =
+        Attestable.dimension_has_trap
+          store
+          slot_id
+          ~kind:Cryptobox.Row
+          ~indices
+          ~pkh
+          ~traps_fraction
+      in
+      let* every = has_trap ~traps_fraction:Q.one ~indices:all_rows in
+      Alcotest.(check bool) "every line is a trap" true every ;
+      let* none = has_trap ~traps_fraction:Q.zero ~indices:all_rows in
+      Alcotest.(check bool) "no line is a trap" false none ;
+      let* empty = has_trap ~traps_fraction:Q.one ~indices:[] in
+      Alcotest.(check bool) "no accountable line, no trap" false empty ;
+      return_unit)
+  |> ok
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -514,5 +549,9 @@ let () =
             "verify_arrived folds a single in-hand line"
             `Quick
             test_verify_arrived;
+          Alcotest.test_case
+            "traps make a dimension abstain"
+            `Quick
+            test_dimension_has_trap;
         ] );
     ]
