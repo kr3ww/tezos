@@ -223,6 +223,37 @@ let node_version_allowed_arg =
        or a prefix of at least 8 characters long."
     string_parameter
 
+(* Warm the signer's XMSS secret-key cache before the daemon starts.
+
+   Reconstructing an XMSS secret key rebuilds its whole Merkle tree, an
+   expensive computation the signer backend otherwise performs lazily on the
+   first signature -- which could make the baker miss its first round. Trigger
+   the reconstruction now, before the daemon signs anything and off the
+   consensus critical path, so the first (pre)attestation signs against an
+   already-warm cache. The keys are warmed one at a time, so the peak memory
+   of the warm-up does not grow with the number of keys. [neuterize] forces
+   the backend to reconstruct (and cache) the key; non-XMSS keys reconstruct
+   cheaply and are skipped, and encrypted keys have typically already been
+   cached by [decrypt_list] in [get_delegates]. Warming is best-effort: a
+   failure here is logged rather than fatal, since the genuine signing path
+   will surface any real key error. *)
+let warm_xmss_keys (cctxt : Protocol_client_context.full)
+    (delegates : Baking_state_types.Key.t list) =
+  let open Lwt_syntax in
+  List.iter_s
+    (fun (key : Baking_state_types.Key.t) ->
+      if Client_keys.is_xmss_sk_uri key.secret_key_uri then
+        let* r = Client_keys.neuterize key.secret_key_uri in
+        match r with
+        | Ok _ -> return_unit
+        | Error _ ->
+            cctxt#warning
+              "Could not pre-load XMSS key %s; it will be reconstructed on \
+               first use."
+              key.alias
+      else return_unit)
+    delegates
+
 let get_delegates (cctxt : Protocol_client_context.full)
     (pkhs : Signature.public_key_hash list) =
   let open Lwt_result_syntax in
@@ -261,6 +292,32 @@ let get_delegates (cctxt : Protocol_client_context.full)
     else Lwt.return_unit
   in
   return delegates_no_duplicates
+
+(* Set up the XMSS aggregation prover before the daemon starts, so that the
+   first block it forges does not pay for it. Any baker may have to aggregate
+   XMSS attestations when it forges, whatever its own keys, so this does not
+   depend on [delegates]. It runs on a preemptive worker, like the proving in
+   [Block_forge], since it blocks its thread for the duration. Like the key
+   warm-up it is best-effort: the binding reports a failed setup as [Failure],
+   and the first aggregation retries it. *)
+let setup_xmss_prover (cctxt : Protocol_client_context.full) =
+  Lwt.catch
+    (fun () -> Lwt_preemptive.detach Signature.Xmss.setup_prover ())
+    (function
+      | Failure msg ->
+          cctxt#warning
+            "Could not set up the XMSS prover (%s); it will be set up on first \
+             use."
+            msg
+      | exn -> Lwt.reraise exn)
+
+let get_daemon_delegates (cctxt : Protocol_client_context.full)
+    (pkhs : Signature.public_key_hash list) =
+  let open Lwt_result_syntax in
+  let* delegates = get_delegates cctxt pkhs in
+  let*! () = warm_xmss_keys cctxt delegates in
+  let*! () = setup_xmss_prover cctxt in
+  return delegates
 
 let sources_param =
   Tezos_clic.seq_of_param
@@ -728,7 +785,7 @@ let run_baker
     Option.map create_dal_node_rpc_ctxt dal_node_endpoint
   in
   let* () = Command_run.check_dal_node without_dal dal_node_rpc_ctxt in
-  let* delegates = get_delegates cctxt sources in
+  let* delegates = get_daemon_delegates cctxt sources in
   let data_dir =
     match baking_mode with
     | Local {local_data_dir_path} -> Some local_data_dir_path

@@ -30,6 +30,15 @@ val get_delegates :
   Environment.Signature.public_key_hash trace ->
   Baking_state_types.Key.t list tzresult Lwt.t
 
+(** [get_daemon_delegates cctxt pkhs] is {!get_delegates}, followed by the
+    start-up work of a baker daemon: it rebuilds the delegates' XMSS secret
+    keys one at a time and sets up the XMSS aggregation prover, so that the
+    first round does not pay for either. *)
+val get_daemon_delegates :
+  Protocol_client_context.full ->
+  Environment.Signature.public_key_hash trace ->
+  Baking_state_types.Key.t list tzresult Lwt.t
+
 val run_baker :
   string option
   * bool

@@ -225,6 +225,25 @@ let sign ?timeout ?watermark ~signing_request cctxt secret_key_uri msg =
       Lwt.return (Error errs)
   | `Signature_result (Ok res) -> Lwt.return (Ok res)
 
+(* Terminal outcome of a signature call that had stalled long enough to trip
+   [stalling_signature]. Wired as [event_on_stalling_promise]'s [on_resolved],
+   so it fires only after at least one stall warning: a Notice when the
+   signature finally lands, a Warning when it ends in failure (a signer error,
+   or the baker's own [remote_calls_timeout] elapsed). Together they give every
+   stall warning a matching terminal line, unless the call raises, so a
+   slow-but-recovered signature is distinguishable from one still pending. *)
+let emit_stalling_signature_outcome ~signing_request ~level ~round result
+    elapsed =
+  match result with
+  | Ok _ ->
+      Events.(
+        emit stalling_signature_resolved (signing_request, level, round, elapsed))
+  | Error _ ->
+      Events.(
+        emit
+          stalling_signature_abandoned
+          (signing_request, level, round, elapsed))
+
 let sign_block_header (cctxt : Protocol_client_context.full) round_duration
     global_state proposer unsigned_block_header =
   let open Lwt_result_syntax in
@@ -288,6 +307,11 @@ let sign_block_header (cctxt : Protocol_client_context.full) round_duration
           ~initial_delay:delay_between_stall_events
           ~event:(fun sum ->
             Events.(emit stalling_signature (`Block_header, level, round, sum)))
+          ~on_resolved:
+            (emit_stalling_signature_outcome
+               ~signing_request:`Block_header
+               ~level
+               ~round)
           (sign
              ?timeout:global_state.config.remote_calls_timeout
              ~signing_request:`Block_header
@@ -967,6 +991,11 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
           emit
             stalling_signature
             (signing_request, Raw_level.to_int32 level, round, sum)))
+      ~on_resolved:
+        (emit_stalling_signature_outcome
+           ~signing_request
+           ~level:(Raw_level.to_int32 level)
+           ~round)
     @@ sign
          ?timeout:global_state.config.remote_calls_timeout
          ~signing_request
@@ -995,6 +1024,11 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
                 emit
                   stalling_signature
                   (signing_request, Raw_level.to_int32 level, round, sum)))
+            ~on_resolved:
+              (emit_stalling_signature_outcome
+                 ~signing_request
+                 ~level:(Raw_level.to_int32 level)
+                 ~round)
           @@ sign
                ?timeout:global_state.config.remote_calls_timeout
                ~signing_request

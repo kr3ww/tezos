@@ -1155,6 +1155,37 @@ module Actions = struct
       ~msg:
         "Signature call of {kind} for level {level} at round {round} has not \
          resolved in the last {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
+  let stalling_signature_resolved =
+    declare_4
+      ~section
+      ~name:"stalling_signature_resolved"
+      ~level:Notice
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} resolved \
+         after {seconds} seconds"
+      ~pp1:Baking_errors.pp_signing_request
+      ("kind", Baking_errors.signing_request_encoding)
+      ("level", Data_encoding.int32)
+      ("round", Round.encoding)
+      ("seconds", Data_encoding.float)
+
+  let stalling_signature_abandoned =
+    declare_4
+      ~section
+      ~name:"stalling_signature_abandoned"
+      ~level:Warning
+      ~msg:
+        "Signature call of {kind} for level {level} at round {round} failed \
+         after {seconds} seconds, with a signer error or a timeout (if this \
+         was a signing timeout, the baker is no longer waiting on it and the \
+         underlying computation may still be running in the background)"
+      ~pp1:Baking_errors.pp_signing_request
       ("kind", Baking_errors.signing_request_encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
