@@ -132,17 +132,34 @@ Three findings:
    spread). **This is the concrete argument for the `nb_topics`-from-`m` TODO** —
    a small constant silently degenerates into "everyone gets one line".
 
-2. **Soundness hole: at `k=4` and realistic `nb_topics`, some topics are covered
-   by *nobody* (coverage 0).** 100 uncovered topics at `nb_topics=8192`, 381 at
-   32768. Independent ranking makes per-index coverage ≈ `Poisson(k)`, so the
-   fraction of uncovered topics ≈ `e^{-k}` — `k` must exceed `≈ ln(nb_topics)`
-   (coupon-collector) to avoid holes. **`k=8` closes them** (min coverage 1, zero
-   uncovered at `nb_topics=8192`). A line on an uncovered topic is checked by no
-   one, so this is a real soundness signal, not cosmetic. It **promotes the §6
-   rendezvous + floor-patch (C3) from "optional" to the right answer at Mainnet
-   scale** — rendezvous gives *exactly* `k` per index (no holes, no `ln(m)`
-   dependence) while the floor patch keeps the small-baker guarantee. Short of
-   that, `k ≳ ln(nb_topics)` is mandatory, not a tuning preference.
+2. **At `k=4` and realistic `nb_topics`, some topics are covered by *nobody*
+   (coverage 0)** — 100 uncovered topics at `nb_topics=8192`, 381 at 32768.
+   **`k=8` closes them** (min coverage 1, zero uncovered at `nb_topics=8192`).
+
+   ⚠️ **This column conflates two independent things, and only one is a real
+   constraint on `k` — the deciding one is scheme-dependent:**
+
+   - **(a) Coverage holes (`#zero`, the `k ≳ ln(nb_topics)` rule) are an artifact
+     of the stateless independent-`ceil` ranking, not of `k`.** Because each
+     delegate draws its topics independently, per-index coverage is a *random*
+     `≈ Poisson(k)`, so the uncovered fraction is `≈ e^{-k}` and `k` must exceed
+     `≈ ln(nb_topics)` (coupon-collector) merely to plug the holes. Any
+     **exact-`k`** assignment removes this entirely: rendezvous + floor (§6-C3),
+     or the **stateful min-churn rebalance (Option B, §6-B)**, gives *exactly* `k`
+     distinct owners on *every* topic by construction, so `#zero = 0` for **any**
+     `k` and the `ln(nb_topics)` dependence disappears. Under such a scheme this
+     whole column says nothing about `k`.
+   - **(b) The `f^k` soundness margin is the scheme-independent constraint.** A
+     corrupted line is "safe" for a producer only if *all* `k` of its checkers
+     collude, prob `≈ f^k` (design.md §4). This is the *actual* lower bound on `k`
+     (`f=⅓ ⇒ f^4 ≈ 1.2%`, `f^8 ≈ 1.5e-4`), and it holds regardless of the
+     assignment scheme — it is **not** what this table measures.
+
+   So "`k` must exceed `ln(nb_topics)`" is a **stateless-only** requirement, not a
+   law of the mechanism. Under exact-`k` (Option B / C3), `k` is chosen purely
+   from the `f^k` target and a **smaller `k` (e.g. 4) may suffice** at the same
+   soundness — one of the concrete motivations for Option B over the stateless
+   scheme.
 
 3. **Stability holds on real stake drift.** Quiet cycle transitions
    (1269→1270, 1271→1272) move ~0 topics total across all bakers, even at
