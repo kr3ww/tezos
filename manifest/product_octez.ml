@@ -5110,6 +5110,7 @@ let octez_signer_backends =
         octez_rpc_http_client |> open_;
         octez_signer_services |> open_;
         octez_shell_services |> open_;
+        lwt_unix;
         uri;
       ]
 
