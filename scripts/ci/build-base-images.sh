@@ -89,3 +89,16 @@ docker buildx build --push \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \
   $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi) \
   -f "$DOCKERFILE" .
+
+# Emit the dotenv override consumed by jobs that use this base image in
+# the same pipeline (see scripts/ci/resolve-base-image-tags.sh). Not
+# emitted for per-arch builds: their tags are arch-suffixed and only
+# valid for one architecture (the multi-arch manifest is assembled by a
+# later merge job).
+if [ -z "${ARCHITECTURE:-}" ]; then
+  var_prefix="BASE_IMG_$(echo "$DISTRIBUTION" | tr '[:lower:]' '[:upper:]' | tr '-' '_')"
+  {
+    echo "${var_prefix}_REPO=${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/${DISTRIBUTION}"
+    echo "${var_prefix}_TAG=${LATEST_TAG}"
+  } > base_image_tag.env
+fi
