@@ -159,6 +159,43 @@ where
     }
 }
 
+/// Run `op` with the OCaml runtime lock released, then reacquire it before
+/// returning.
+///
+/// XMSS reconstruction, key generation and aggregation are long,
+/// CPU-bound computations. Because `#[ocaml::func]` does not release the
+/// runtime lock, running them inline freezes every other OCaml thread —
+/// in particular a baker's Lwt event loop — for the whole call, which
+/// shows up as signature/RPC calls stalling for minutes. Releasing the
+/// lock lets those threads make progress; callers that additionally want
+/// the *calling* thread to yield should invoke this via
+/// `Lwt_preemptive.detach` on the OCaml side.
+///
+/// SAFETY: `op` MUST NOT touch any OCaml value. While the lock is released
+/// the GC (including compaction, which moves major-heap blocks) may run on
+/// another thread, so any `Pointer<_>` or borrowed OCaml memory dereferenced
+/// inside `op` could dangle. Every call site below passes a closure over
+/// owned Rust data only (seeds/slots are `Copy`; aggregation clones its
+/// pubkeys/signatures into owned Rust values before calling this).
+///
+/// The lock is reacquired on the panic path as well: `run_in_pool` recovers
+/// worker panics and re-raises them here, and the `#[ocaml::func]` epilogue
+/// (raising that panic as an OCaml exception) requires the lock held.
+fn run_unlocked<OP, R>(gc: &ocaml::Runtime, op: OP) -> R
+where
+    OP: FnOnce() -> R,
+{
+    struct Reacquire<'a>(&'a ocaml::Runtime);
+    impl Drop for Reacquire<'_> {
+        fn drop(&mut self) {
+            self.0.leave_blocking_section();
+        }
+    }
+    gc.enter_blocking_section();
+    let _guard = Reacquire(gc);
+    op()
+}
+
 // ---------------------------------------------------------------------------
 // Opaque types exposed to OCaml as custom blocks.
 // ---------------------------------------------------------------------------
@@ -231,8 +268,10 @@ pub fn octez_lean_multisig_key_gen(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
-        .map_err(|e| format!("Key generation failed: {e:?}"))?;
+    let (sk, pk) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
+    })
+    .map_err(|e| format!("Key generation failed: {e:?}"))?;
     Ok((
         SecretKey {
             inner: sk,
@@ -261,7 +300,10 @@ pub fn octez_lean_multisig_key_gen_opt(
     }
     let slot_start = slot_start as u32;
     let slot_end = slot_end as u32;
-    let (sk, pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
+    let (sk, pk) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
+    })
+    .ok()?;
     Some((
         SecretKey {
             inner: sk,
@@ -381,8 +423,10 @@ pub fn octez_lean_multisig_secret_key_of_bytes(bytes: &[u8]) -> Result<Pointer<S
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
-        .map_err(|e| format!("Secret key reconstruction failed: {e:?}"))?;
+    let (inner, _pk) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
+    })
+    .map_err(|e| format!("Secret key reconstruction failed: {e:?}"))?;
     Ok(SecretKey {
         inner,
         seed,
@@ -402,7 +446,10 @@ pub fn octez_lean_multisig_secret_key_of_bytes_opt(bytes: &[u8]) -> Option<Point
     seed.copy_from_slice(&arr[..SEED_LEN]);
     let slot_start = u32::from_le_bytes(arr[SEED_LEN..SEED_LEN + 4].try_into().unwrap());
     let slot_end = u32::from_le_bytes(arr[SEED_LEN + 4..].try_into().unwrap());
-    let (inner, _pk) = run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end)).ok()?;
+    let (inner, _pk) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_key_gen(seed, slot_start, slot_end))
+    })
+    .ok()?;
     Some(
         SecretKey {
             inner,
@@ -508,7 +555,7 @@ pub fn octez_lean_multisig_signature_of_bytes_opt(bytes: &[u8]) -> Option<Pointe
 #[ocaml::func]
 #[ocaml::sig("unit -> unit")]
 pub fn octez_lean_multisig_setup_prover() {
-    run_in_pool(lean_multisig::setup_prover);
+    run_unlocked(gc, || run_in_pool(lean_multisig::setup_prover));
 }
 
 /// Compile the recursive-aggregation bytecode. Safe to call multiple times
@@ -517,7 +564,7 @@ pub fn octez_lean_multisig_setup_prover() {
 #[ocaml::func]
 #[ocaml::sig("unit -> unit")]
 pub fn octez_lean_multisig_setup_verifier() {
-    run_in_pool(lean_multisig::setup_verifier);
+    run_unlocked(gc, || run_in_pool(lean_multisig::setup_verifier));
 }
 
 // ---------------------------------------------------------------------------
@@ -559,6 +606,7 @@ fn encode_message(msg: &[F; MESSAGE_LEN_FE]) -> [u8; MESSAGE_BYTES_LEN] {
 /// them from a successful aggregation. The upstream `xmss_aggregate`
 /// itself has no `Result` return.
 fn aggregate_inner(
+    gc: &ocaml::Runtime,
     children: ocaml::List<(
         ocaml::List<(Pointer<PublicKey>, &[u8])>,
         Pointer<AggregatedProof>,
@@ -614,8 +662,9 @@ fn aggregate_inner(
         })
         .collect::<Result<_, _>>()?;
 
-    let (pairs, agg) =
-        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize));
+    let (pairs, agg) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize))
+    });
     // Re-emit (pubkey, bytes) for OCaml. The byte form must be a fixed-size
     // array so the `ocaml-rs` `ToValue` impl writes an OCaml `bytes` value;
     // a `Vec<u8>` would be marshalled as an `int array` instead and break
@@ -659,7 +708,7 @@ pub fn octez_lean_multisig_aggregate(
             "Invalid log_inv_rate: {log_inv_rate} must be non-negative"
         ));
     }
-    aggregate_inner(children, raw, log_inv_rate)
+    aggregate_inner(gc, children, raw, log_inv_rate)
 }
 
 /// Same as [`octez_lean_multisig_aggregate`] but collapses an invalid
@@ -717,8 +766,9 @@ pub fn octez_lean_multisig_aggregate_opt(
         .collect();
     let raw_owned = raw_owned?;
 
-    let (pairs, agg) =
-        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize));
+    let (pairs, agg) = run_unlocked(gc, || {
+        run_in_pool(move || xmss_aggregate(&children_borrowed, raw_owned, log_inv_rate as usize))
+    });
     let pair_ptrs: Vec<(Pointer<PublicKey>, [u8; MESSAGE_BYTES_LEN])> = pairs
         .into_iter()
         .map(|(pk, msg)| (PublicKey(pk).into(), encode_message(&msg)))
