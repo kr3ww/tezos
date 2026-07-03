@@ -1246,4 +1246,132 @@ mod tests {
             assert!(depths.contains(&d), "depth {d} missing — not contiguous");
         }
     }
+
+    /// Block⇄tx callTracer consistency guard for multi-CRAC blocks (L2-1783).
+    ///
+    /// In block mode the tracer's `transaction_hash` is `None`, so every op's
+    /// synthetic tree is appended into the SAME flat `/base/trace/call_trace`
+    /// array (there is exactly one block-level `promote_trace`). This holds
+    /// only because the CRAC EVM leaf uses a journal-sink callTracer that
+    /// buffers frames in memory rather than a storage-sink tracer that would
+    /// run a per-op `promote_trace` (`store_move`, which REPLACES not merges)
+    /// inside the per-op nested SafeStorage and clobber earlier ops.
+    ///
+    /// Register two distinct Michelson-originated CRAC ops (distinct
+    /// `crac_id`s → distinct fake-tx hashes) through the same block-mode path
+    /// the render test uses, and assert BOTH survive: the flat array holds
+    /// both trees back-to-back with two depth-0 roots (op A's before op B's),
+    /// proving the second registration did not clobber the first. If a future
+    /// change routed the CRAC leaf to a storage-sink tracer, this array would
+    /// hold only op B's tree and the assertion would fail.
+    #[test]
+    fn test_two_crac_fake_txs_both_survive_block_mode() {
+        use revm_etherlink::inspectors::call_tracer::{
+            CallTracerConfig, CallTracerInput, CallTracerSink,
+        };
+        use revm_etherlink::inspectors::storage::call_trace_path;
+        use revm_etherlink::inspectors::TracerInput;
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_indexable_storage::IndexableStorage;
+
+        let mut host = MockKernelHost::default();
+        let mut bip =
+            BlockInProgress::new(U256::from(1), Default::default(), U256::one());
+
+        // Block-mode tracer: `transaction_hash = None` traces every tx in the
+        // block into the single flat `/base/trace/call_trace` array. Reused
+        // verbatim for both ops — one block-level tracer, not one per op.
+        let block_tracer = || {
+            TracerInput::CallTracer(CallTracerInput {
+                config: CallTracerConfig {
+                    only_top_call: false,
+                    with_logs: false,
+                },
+                transaction_hash: None,
+                sink: CallTracerSink::Storage,
+            })
+        };
+
+        // Op A (crac_id "0"): a single leaf crossing → tree depths [1, 0].
+        let effect_a = crac_effect_with_frames(
+            "0",
+            42,
+            vec![tezosx_journal::CallFrameGroup {
+                frames: vec![crac_frame(0)],
+                inner: vec![],
+                log_span: (0, 0),
+            }],
+        );
+        // Op B (crac_id "1"): a leaf crossing plus a nested-child crossing →
+        // tree depths [1, 2, 1, 0].
+        let effect_b = crac_effect_with_frames(
+            "1",
+            42,
+            vec![
+                tezosx_journal::CallFrameGroup {
+                    frames: vec![crac_frame(0)],
+                    inner: vec![],
+                    log_span: (0, 0),
+                },
+                tezosx_journal::CallFrameGroup {
+                    frames: vec![crac_frame(1), crac_frame(0)],
+                    inner: vec![],
+                    log_span: (0, 0),
+                },
+            ],
+        );
+
+        // Distinct crac_ids → distinct fake-tx hashes: two genuinely
+        // different ops, not the same op registered twice.
+        let hash_a = super::compute_crac_fake_tx_hash(bip.number, &effect_a.crac_id);
+        let hash_b = super::compute_crac_fake_tx_hash(bip.number, &effect_b.crac_id);
+        assert_ne!(
+            hash_a, hash_b,
+            "the two ops must have distinct fake-tx hashes"
+        );
+
+        bip.register_crac_evm_transaction(&mut host, effect_a, Some(block_tracer()))
+            .expect("first CRAC registration should succeed under block-mode callTracer");
+        bip.register_crac_evm_transaction(&mut host, effect_b, Some(block_tracer()))
+            .expect(
+                "second CRAC registration should succeed under block-mode callTracer",
+            );
+
+        // Both ops registered as distinct block transactions, in order.
+        assert_eq!(bip.valid_txs, vec![hash_a, hash_b]);
+
+        // Read back the SINGLE flat block-level array (hash = None) and decode
+        // each entry's `depth` (item 10 of the 11-item CallTrace RLP list,
+        // u16 little-endian), exactly as the render test does.
+        let storage =
+            IndexableStorage::new_owned_path(call_trace_path(&None).expect("trace path"));
+        let n = storage.length(&host).expect("length") as usize;
+        // Op A: 1 frame + 1 root = 2. Op B: 3 frames + 1 root = 4. Both survive.
+        assert_eq!(n, 6, "both ops' trees must coexist in the flat block array");
+
+        let depths: Vec<u16> = (0..n)
+            .map(|i| {
+                let bytes = storage.get_value(&host, i as u64).expect("entry");
+                let rlp = Rlp::new(&bytes);
+                assert_eq!(rlp.item_count().unwrap(), 11, "CallTrace is 11 items");
+                let d = rlp.at(10).unwrap().data().unwrap();
+                d.iter().rev().fold(0u16, |acc, b| (acc << 8) | *b as u16)
+            })
+            .collect();
+
+        // Op A's tree ([1, 0]) followed by op B's tree ([1, 2, 1, 0]),
+        // back-to-back — the append (not overwrite) that block mode relies on.
+        assert_eq!(depths, vec![1, 0, 1, 2, 1, 0]);
+
+        // The load-bearing invariant: TWO depth-0 roots survive (one per op).
+        // A storage-sink CRAC leaf would `store_move`-clobber op A, leaving one.
+        assert_eq!(
+            depths.iter().filter(|d| **d == 0).count(),
+            2,
+            "both ops' depth-0 roots must survive — the second must not clobber the first"
+        );
+        // Op A's root precedes op B's root (indices 1 and 5), confirming order.
+        assert_eq!(depths[1], 0, "op A's root");
+        assert_eq!(depths[5], 0, "op B's root");
+    }
 }
