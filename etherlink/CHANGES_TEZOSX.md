@@ -4,6 +4,13 @@
 
 ### EVM Runtime
 
+- `debug_traceTransaction` / `debug_traceBlockByNumber` with `callTracer` now
+  show the real EVM executions under the synthetic ("fake") transaction that
+  mirrors an incoming Michelson-originated cross-runtime call. The trace root
+  is exactly that transaction's envelope, each mutating Michelson → EVM
+  crossing appears as a child frame (nested crossings embedded recursively),
+  and the synthetic cross-runtime call-ID event is the root's first log, with
+  the flat union of trace logs matching `eth_getLogs`. (L2-1782)
 - `debug_traceTransaction` with `callTracer` now shows cross-runtime children
   for EVM-originated transactions: a Michelson-runtime crossing appears as a
   gateway call frame whose re-entrant EVM executions (and any nested crossings)
