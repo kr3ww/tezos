@@ -138,6 +138,7 @@ module type T = sig
        and type Dal_zodal.publication_commitment =
         Tezos_crypto_zodal.Cryptobox.publication_commitment
        and type Dal_zodal.page_proof = Tezos_crypto_zodal.Cryptobox.page_proof
+       and type Dal_zodal.line = Tezos_crypto_zodal.Cryptobox.line
        and type Bounded.Non_negative_int32.t =
         Tezos_base.Bounded.Non_negative_int32.t
        and type Wasm_2_0_0.version = Tezos_scoru_wasm.Wasm_pvm_state.version
@@ -1741,9 +1742,21 @@ struct
      above (which is untouched). The protocol does not use this yet; it is wired
      in so the DAL can be migrated onto ZODA in later milestones. The exposed
      [dal_zodal.mli] surface restricts [Cryptobox] to its verifier-side API
-     (commitment split, publication-commitment structural check, page proofs). *)
+     (commitment split, publication-commitment structural check, page proofs,
+     line Merkle-verification and the trap predicate for denunciations). *)
   module Dal_zodal = struct
     include Tezos_crypto_zodal.Cryptobox
+
+    (* The trap predicate lives in [Tezos_crypto_zodal.Trap], not [Cryptobox];
+       expose it here, mirroring the KZG [Dal.share_is_trap] wrapper above, so
+       the protocol denunciation path can check whether a denounced line is a
+       trap for the attester (step 12). *)
+    let line_is_trap delegate line ~traps_fraction =
+      match
+        Tezos_crypto_zodal.Trap.line_is_trap delegate line ~traps_fraction
+      with
+      | Error _e -> Error `Decoding_error
+      | Ok b -> Ok b
   end
 
   module Skip_list = Skip_list

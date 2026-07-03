@@ -69,8 +69,13 @@ let validate cryptobox published gc_floor ?message ~message_id () =
                   | (Cryptobox.Row | Cryptobox.Col), _ -> false)
                   && Compare.Int.(Cryptobox.line_index line = expected_index)
                 in
-                if coords_match && Cryptobox.verify_line cryptobox pc line then
-                  `Valid
+                if
+                  coords_match
+                  && Cryptobox.verify_line
+                       cryptobox
+                       pc.Cryptobox.commitment
+                       line
+                then `Valid
                 else `Invalid
             | Types.Message_id.Proof_vecs_id ->
                 (* The message kind disagrees with its identifier's content. *)

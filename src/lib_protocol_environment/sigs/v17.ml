@@ -12765,6 +12765,48 @@ val verify_page :
   ( unit,
     [> `Invalid_page | `Page_index_out_of_range | `Page_length_mismatch] )
   result
+
+(** {2 Lines & trap denunciation (design §3)} — the sibling of the KZG
+    [verify_shard] / [share_is_trap] pair, substituting a whole row/column of
+    [Z] for a shard. This is the verifier subset the protocol needs to slash a
+    baker that attested a slot one of whose assigned lines is a trap for it
+    (step 12): given the durable on-chain {!type:commitment}, confirm the
+    denounced line is the committed one and that it is a trap for the attester. *)
+
+(** Whether a {!type:line} is a row or a column of [Z]. *)
+type line_kind = Row | Col
+
+(** A whole row or column of [Z] with the Merkle path to the corresponding root
+    in the {!type:commitment} — the on-the-wire unit (design §4) and the payload
+    of a trap denunciation. *)
+type line
+
+(** An encoding for a {!type:line} (used by the denunciation operation). *)
+val line_encoding : line Data_encoding.t
+
+(** [line_kind line] is whether [line] is a [Row] or a [Col]. *)
+val line_kind : line -> line_kind
+
+(** [line_index line] is [line]'s index within its dimension. *)
+val line_index : line -> int
+
+(** [verify_line t commitment line] is [true] iff [line]'s cells verify against
+    [commitment]'s [row_root] (for a [Row]) or [col_root] (for a [Col]) via its
+    Merkle path — the Merkle-inclusion check confirming [line] is the committed
+    one. Not the proximity test (which needs the off-chain proof vectors and is
+    established at attestation, design §3). Mirrors the KZG [verify_shard]. *)
+val verify_line : t -> commitment -> line -> bool
+
+(** [line_is_trap delegate line ~traps_fraction] is [true] iff [line] is a trap
+    for [delegate], i.e. [Blake2B(delegate ‖ line_preimage line)] read as a
+    big-endian natural is [<= traps_fraction * 2 ^ |hash|]. Byte-for-byte the
+    predicate the node uses to abstain (step 11), so the protocol slashes on
+    exactly the traps a baker can see. Mirrors the KZG [share_is_trap]. *)
+val line_is_trap :
+  Signature.Public_key_hash.t ->
+  line ->
+  traps_fraction:Q.t ->
+  (bool, [> `Decoding_error]) result
 end
 # 144 "v17.in.ml"
 

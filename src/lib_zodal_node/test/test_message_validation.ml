@@ -463,7 +463,7 @@ let test_seen_window_outlasts_retention () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   expect
     "first delivery (publication just finalized) is accepted"
@@ -485,7 +485,7 @@ let test_retention_window_bounds () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let message_id =
-    line_mid ~commitment:(row_root pc) ~kind:Cryptobox.Row ~index:0
+    line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
   (* Still within the attestation window ([L + attestation_lag]): accepted. *)
   expect

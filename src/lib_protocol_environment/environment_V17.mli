@@ -138,6 +138,7 @@ module type T = sig
        and type Dal_zodal.publication_commitment =
         Tezos_crypto_zodal.Cryptobox.publication_commitment
        and type Dal_zodal.page_proof = Tezos_crypto_zodal.Cryptobox.page_proof
+       and type Dal_zodal.line = Tezos_crypto_zodal.Cryptobox.line
        and type Bounded.Non_negative_int32.t =
         Tezos_base.Bounded.Non_negative_int32.t
        and type Wasm_2_0_0.version = Tezos_scoru_wasm.Wasm_pvm_state.version

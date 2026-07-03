@@ -83,7 +83,10 @@ let test_encode_verify_line () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let verify kind index =
     match Cryptobox.extract_line enc ~kind ~index with
-    | Ok line -> check (Cryptobox.verify_line t pc line) "line should verify"
+    | Ok line ->
+        check
+          (Cryptobox.verify_line t pc.Cryptobox.commitment line)
+          "line should verify"
     | Error _ -> Alcotest.fail "extract_line"
   in
   verify Cryptobox.Row 0 ;
@@ -196,7 +199,9 @@ let test_soundness_tamper_line () =
   | Error _ -> Alcotest.fail "extract"
   | Ok line ->
       let cells, path = Cryptobox.Internal_for_tests.line_parts line in
-      check (Cryptobox.verify_line t pc line) "honest line verifies" ;
+      check
+        (Cryptobox.verify_line t pc.Cryptobox.commitment line)
+        "honest line verifies" ;
       let bad = Bytes.copy cells in
       Bytes.set bad 0 (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
       let tampered =
@@ -207,7 +212,7 @@ let test_soundness_tamper_line () =
           ~path
       in
       check
-        (not (Cryptobox.verify_line t pc tampered))
+        (not (Cryptobox.verify_line t pc.Cryptobox.commitment tampered))
         "tampered line must be rejected"
 
 (* A line presented under a different index than the one it was opened at must
@@ -223,7 +228,7 @@ let test_line_index_binding () =
         let at index =
           Cryptobox.verify_line
             t
-            pc
+            pc.Cryptobox.commitment
             (Cryptobox.Internal_for_tests.make_line kind ~index ~cells ~path)
         in
         check (at 0) "honest index verifies" ;
@@ -244,9 +249,11 @@ let test_line_wrong_commitment () =
       match Cryptobox.extract_line enc_a ~kind ~index:0 with
       | Error _ -> Alcotest.fail "extract_line"
       | Ok line ->
-          check (Cryptobox.verify_line t pc_a line) "verifies under own pc" ;
           check
-            (not (Cryptobox.verify_line t pc_b line))
+            (Cryptobox.verify_line t pc_a.Cryptobox.commitment line)
+            "verifies under own pc" ;
+          check
+            (not (Cryptobox.verify_line t pc_b.Cryptobox.commitment line))
             "must not verify under another slot's pc")
     [Cryptobox.Row; Cryptobox.Col]
 
@@ -264,7 +271,7 @@ let test_soundness_tamper_path () =
               (not
                  (Cryptobox.verify_line
                     t
-                    pc
+                    pc.Cryptobox.commitment
                     (Cryptobox.Internal_for_tests.make_line
                        kind
                        ~index:2
@@ -528,7 +535,11 @@ let test_malformed_verify_line () =
                   in
                   no_raise "verify_line" (fun () ->
                       check
-                        (not (Cryptobox.verify_line t pc line))
+                        (not
+                           (Cryptobox.verify_line
+                              t
+                              pc.Cryptobox.commitment
+                              line))
                         "malformed line must not verify"))
                 [0; 1; 1_000_000])
             [Bytes.empty; Bytes.make 32 'p'; Bytes.make 100 'p'])
@@ -585,7 +596,7 @@ let pbt =
         let all kind n =
           Stdlib.List.init n (fun i ->
               match Cryptobox.extract_line enc ~kind ~index:i with
-              | Ok l -> Cryptobox.verify_line t pc l
+              | Ok l -> Cryptobox.verify_line t pc.Cryptobox.commitment l
               | Error _ -> false)
           |> List.for_all Fun.id
         in
@@ -656,7 +667,8 @@ let pbt =
         let line =
           Cryptobox.Internal_for_tests.make_line kind ~index ~cells ~path
         in
-        match Cryptobox.verify_line t pc line with _ -> true);
+        match Cryptobox.verify_line t pc.Cryptobox.commitment line with
+        | _ -> true);
     Q.Test.make
       ~name:"make derives consistent geometry for any positive sizes"
       ~count:100
@@ -872,7 +884,10 @@ let test_benchmark () =
       (sf "verify %d %s (Merkle)" (List.length lines) label)
       (fun () ->
         List.iter
-          (fun line -> check (Cryptobox.verify_line t pc line) "verify_line")
+          (fun line ->
+            check
+              (Cryptobox.verify_line t pc.Cryptobox.commitment line)
+              "verify_line")
           lines)
   in
   verify_merkle "rows" rows ;

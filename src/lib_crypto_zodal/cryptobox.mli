@@ -211,12 +211,18 @@ val line_index : line -> int
     cells {e together with} the line position; see {!Trap.line_preimage}. *)
 val line_cells : line -> bytes
 
-(** [verify_line t pc line] checks [line]'s cells against [row_root] (a [Row]) or
-    [col_root] (a [Col]) via its Merkle path. This is the per-line
-    gossip-validation check (design §4): it confirms the line is the {e committed}
-    one — it is {b not} the proximity test (which folds whole lines against
-    [(u, u')] at attestation). *)
-val verify_line : t -> publication_commitment -> line -> bool
+(** [verify_line t commitment line] checks [line]'s cells against [row_root]
+    (a [Row]) or [col_root] (a [Col]) of [commitment] via its Merkle path. This
+    is the per-line gossip-validation check (design §4): it confirms the line is
+    the {e committed} one — it is {b not} the proximity test (which folds whole
+    lines against [(u, u')] at attestation).
+
+    Takes the durable {!type:commitment} (both roots), not the transient
+    {!type:publication_commitment}: the proof digest is irrelevant to a Merkle
+    inclusion, and the on-chain state a trap denunciation checks against is the
+    commitment alone (design §3). Mirrors the KZG [verify_shard], which likewise
+    takes the durable commitment. *)
+val verify_line : t -> commitment -> line -> bool
 
 (** {2 Proximity test (attestation; design §3)} — the encoding-correctness check
     a delegate runs over the lines it holds before vouching for a dimension. It

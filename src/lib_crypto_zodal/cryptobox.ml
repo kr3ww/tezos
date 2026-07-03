@@ -379,7 +379,7 @@ let extract_line {handle; geom} ~kind ~index :
     | Error e -> Error (`Index_out_of_range e)
     | Ok (cells, path) -> Ok {kind; index; cells; path}
 
-let verify_line t (pc : publication_commitment) (line : line) : bool =
+let verify_line t (commitment : commitment) (line : line) : bool =
   (* Reject out-of-range indices here: the Merkle fold alone does not bind the
      index beyond the tree depth (a line valid at [i] would also fold to the
      root at [i + m], [i + 2m], ...). *)
@@ -390,14 +390,14 @@ let verify_line t (pc : publication_commitment) (line : line) : bool =
       match line.kind with
       | Row ->
           S.starkdal_verify_row_line
-            ~row_root:pc.commitment.row_root
+            ~row_root:commitment.row_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
             ~cells_per_page:t.cells_per_page
       | Col ->
           S.starkdal_verify_col_line
-            ~col_root:pc.commitment.col_root
+            ~col_root:commitment.col_root
             ~index:line.index
             ~cells:line.cells
             ~path:line.path
