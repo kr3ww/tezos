@@ -125,6 +125,35 @@ let get_topic_assignment (cctxt : Tezos_rpc.Context.generic) ~level ~delegates =
     {level = Some level; delegates}
     ()
 
+(* Per-slot physical line assignment (step 9-b): the delegate's per-cycle topics
+   mapped through the slot's commitment permutation [π]. Reuses the
+   [topic_assignment] wire shape ([{delegate; topics}], [topics] now the physical
+   line indices) and query. The trap accuser (step 12, part 5b) fetches this
+   rather than recomputing [π(topics)] locally, so its notion of "delegate D is
+   assigned line i" is exactly the protocol's [Dal.Committee.line_assignment] —
+   the same source the denunciation validator checks against (no divergence). *)
+let line_assignment_service =
+  Tezos_rpc.Service.get_service
+    ~description:
+      "ZODA per-slot physical line assignment for the given delegates."
+    ~query:topic_assignment_query
+    ~output:(Data_encoding.list topic_assignment_encoding)
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "context" / "dal" / "line_assignment" /: Tezos_rpc.Arg.int)
+
+(** [get_line_assignment cctxt ~level ~slot_index ~delegates] returns, for each
+    delegate in [delegates] (all if empty), the physical line indices it is
+    assigned for the slot published at [(level, slot_index)] — its [topics] are
+    line indices here. Empty if no slot is published there. *)
+let get_line_assignment (cctxt : Tezos_rpc.Context.generic) ~level ~slot_index
+    ~delegates =
+  cctxt#call_service
+    line_assignment_service
+    (((), "head"), slot_index)
+    {level = Some level; delegates}
+    ()
+
 (* The full publication bundle [{commitment; col_root; proof_digest}] is carried
    by the [dal_publish_commitment] manager operation and is {b not} kept in
    durable storage — the header (and the [published_slot_headers] RPC above)
