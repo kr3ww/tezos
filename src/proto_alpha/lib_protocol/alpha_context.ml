@@ -146,12 +146,6 @@ module Dal = struct
   include Zodal_slot_repr
   include Raw_context.Dal
 
-  (* The durable DAL types are ZODA (publish/refutation, the active path); the
-     KZG [Dal_slot_repr] leaf is dead but compiling. Its [Shard_with_proof] is
-     re-exported here so the (M4-deferred) [Dal_entrapment_evidence] operation
-     still serialises against the same type [operation_repr] uses. *)
-  module Shard_with_proof = Dal_slot_repr.Shard_with_proof
-
   module Slot_index = struct
     include Dal_slot_index_repr
   end

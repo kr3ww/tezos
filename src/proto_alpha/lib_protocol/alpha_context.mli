@@ -3275,13 +3275,6 @@ module Dal : sig
       context -> (context * Slot_availability.t) tzresult Lwt.t
   end
 
-  module Shard_with_proof : sig
-    type t = {shard : Dal.shard; proof : Dal.shard_proof}
-    (* The shard-based verification/trap checks are removed with the entrapment
-       denunciation path (ZODA migration, M2); the type is kept so the
-       [Dal_entrapment_evidence] operation still serialises. *)
-  end
-
   module Operations : sig
     module Publish_commitment : sig
       type t = {
@@ -5268,7 +5261,7 @@ and _ contents =
       consensus_slot : Slot.t;
       slot_index : Dal.Slot_index.t;
       lag_index_opt : int option;
-      shard_with_proof : Dal.Shard_with_proof.t;
+      line : Dal_zodal.line;
     }
       -> Kind.dal_entrapment_evidence contents
   | Activate_account : {

@@ -164,47 +164,19 @@ module Plugin = struct
     if Compare.Int32.(level_with_offset >= 0l) then return (`Head offset)
     else return (`Head 0)
 
-  let inject_entrapment_evidence cctxt ~attested_level
-      (Op attestation : attestation_operation) ~slot_index ~lag_index ~shard
-      ~proof ~tb_slot =
-    let open Lwt_result_syntax in
-    let cpctxt = new Protocol_client_context.wrap_rpc_context cctxt in
-    let chain = `Main in
-    let*? attested_level =
-      Raw_level.of_int32 attested_level |> Environment.wrap_tzresult
-    in
-    let*! block = get_block_offset ~offset:5 attested_level in
-    let* {dal = {number_of_slots; _}; _} =
-      (* Let's use Head. In practice the number of slots of `Head will
-         be greater. If the slot index is not valid, in any case it
-         will be caught by the forge or during the injection. *)
-      Plugin.Constants_services.parametric cpctxt (chain, `Head 0)
-    in
-    (* If the number of slots changes between two protocol, the call
-       could fail while it should succeed. This is a corner case to
-       solve in the future (or just apply a retry policy). *)
-    let*? slot_index =
-      Dal.Slot_index.of_int ~number_of_slots slot_index
-      |> Environment.wrap_tzresult
-    in
-    let* block_hash =
-      Protocol_client_context.Alpha_block_services.hash cctxt ~chain ~block ()
-    in
-    let shard_with_proof = Dal.Shard_with_proof.{shard; proof} in
-    let* bytes =
-      Plugin.RPC.Forge.dal_entrapment_evidence
-        cpctxt
-        (chain, block)
-        ~branch:block_hash
-        ~consensus_slot:tb_slot
-        ~attestation
-        ~slot_index
-        ~lag_index
-        ~shard_with_proof
-    in
-    let bytes = Signature.concat bytes Signature.zero in
-    let* _op_hash = Shell_services.Injection.operation cctxt ~chain bytes in
-    return_unit
+  (* ZODA migration (M3/M4): the entrapment denunciation now carries a ZODA
+     trap [line] (row/column of [Z] with its Merkle path), but this KZG
+     dal-node plugin's [inject_entrapment_evidence] signature (from the
+     untouched [Dal_plugin.T]) provides a KZG [shard]/[proof] from which the
+     ZODA line cannot be reconstructed. The ZODA accuser lives in
+     [octez-zodal-node] (step 12); this KZG entry is disabled. *)
+  let inject_entrapment_evidence _cctxt ~attested_level:_
+      (Op _ : attestation_operation) ~slot_index:_ ~lag_index:_ ~shard:_
+      ~proof:_ ~tb_slot:_ =
+    failwith
+      "DAL entrapment denunciation via the KZG dal-node plugin is disabled on \
+       this protocol (ZODA migration): the ZODA accuser lives in \
+       octez-zodal-node."
 
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
      ZODA migration (M2): the on-chain [Dal_publish_commitment] operation now

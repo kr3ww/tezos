@@ -1170,7 +1170,7 @@ let pp_contents_and_result : type kind.
             consensus_slot = _;
             slot_index = _;
             lag_index_opt = _;
-            shard_with_proof = _;
+            line = _;
           },
         Dal_entrapment_evidence_result {balance_updates} ) ->
         Format.fprintf

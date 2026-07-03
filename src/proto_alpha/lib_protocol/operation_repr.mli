@@ -372,7 +372,7 @@ and _ contents =
       consensus_slot : Slot_repr.t;
       slot_index : Dal_slot_index_repr.t;
       lag_index_opt : int option;
-      shard_with_proof : Dal_slot_repr.Shard_with_proof.t;
+      line : Dal_zodal.line;
     }
       -> Kind.dal_entrapment_evidence contents
   (* Activate_account: Account activation allows to register a public

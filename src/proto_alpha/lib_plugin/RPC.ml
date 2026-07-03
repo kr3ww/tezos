@@ -4055,7 +4055,7 @@ module Forge = struct
       (Double_consensus_operation_evidence {slot; op1; op2})
 
   let dal_entrapment_evidence ctxt block ~branch ~attestation ~consensus_slot
-      ~slot_index ~lag_index ~shard_with_proof =
+      ~slot_index ~lag_index ~line =
     operation
       ctxt
       block
@@ -4066,7 +4066,7 @@ module Forge = struct
            consensus_slot;
            slot_index;
            lag_index_opt = Some lag_index;
-           shard_with_proof;
+           line;
          })
 
   let empty_proof_of_work_nonce =

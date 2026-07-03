@@ -377,7 +377,11 @@ and _ contents =
       lag_index_opt : int option;
           (* TODO: https://gitlab.com/tezos/tezos/-/issues/8238
              Introduce [Dal_lag_index_repr] module *)
-      shard_with_proof : Dal_slot_repr.Shard_with_proof.t;
+      line : Dal_zodal.line;
+          (* ZODA (step 12): the denounced row/column of [Z] with its Merkle
+             path — the sibling of the KZG [shard_with_proof]. The line carries
+             its own kind and index; [verify_line] checks it against the slot's
+             on-chain commitment and [line_is_trap] whether it is a trap. *)
     }
       -> Kind.dal_entrapment_evidence contents
   | Activate_account : {
@@ -1602,41 +1606,29 @@ module Encoding = struct
             (req "consensus_slot" Slot_repr.encoding)
             (req "slot_index" Dal_slot_index_repr.encoding)
             (opt "lag_index" Data_encoding.uint8)
-            (req "shard_with_proof" Dal_slot_repr.Shard_with_proof.encoding);
+            (req "line" Dal_zodal.line_encoding);
         select =
           (function
           | Contents (Dal_entrapment_evidence _ as op) -> Some op
           | _ -> None);
         proj =
           (fun (Dal_entrapment_evidence
-                  {
-                    attestation;
-                    consensus_slot;
-                    slot_index;
-                    lag_index_opt;
-                    shard_with_proof;
-                  })
+                  {attestation; consensus_slot; slot_index; lag_index_opt; line})
              ->
             ( Consensus_op attestation,
               consensus_slot,
               slot_index,
               lag_index_opt,
-              shard_with_proof ));
+              line ));
         inj =
           (function
           | ( Consensus_op attestation,
               consensus_slot,
               slot_index,
               lag_index_opt,
-              shard_with_proof ) ->
+              line ) ->
               Dal_entrapment_evidence
-                {
-                  attestation;
-                  consensus_slot;
-                  slot_index;
-                  lag_index_opt;
-                  shard_with_proof;
-                });
+                {attestation; consensus_slot; slot_index; lag_index_opt; line});
       }
 
   let manager_encoding =
