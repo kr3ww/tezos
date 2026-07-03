@@ -12,6 +12,10 @@ use http::StatusCode;
 use primitive_types::U256;
 use revm::context::result::{EVMError, ExecutionResult, HaltReason, Output};
 use revm::primitives::KECCAK_EMPTY;
+use revm_etherlink::inspectors::call_tracer::{
+    CallTracerConfig, CallTracerInput, CallTracerSink,
+};
+use revm_etherlink::inspectors::TracerInput;
 use revm_etherlink::precompiles::constants::RUNTIME_GATEWAY_PRECOMPILE_ADDRESS;
 use revm_etherlink::{
     precompiles::constants::{
@@ -300,6 +304,32 @@ sol! {
     );
 }
 
+/// Build a recording [`TracerInput`] for a re-entrant cross-runtime EVM
+/// leaf when the journal carries an active whole-tree `callTracer`.
+///
+/// Returns `None` in the common (untraced) case, so the hot path is
+/// untouched. When a handle is present the leaf runs with a
+/// [`CallTracerSink::Journal`] inspector: no depth-0 storage flush, the
+/// frames are drained by `run_transaction` into the journal's current
+/// pending frame group. `transaction_hash` is `None` — a recording leaf is
+/// not keyed by any stored trace path. `only_top_call` is re-checked
+/// (handles are only installed for whole-tree traces, but a leaf below the
+/// user's top call must still never be recorded on its own).
+fn recording_tracer_input(journal: &TezosXJournal) -> Option<TracerInput> {
+    let rec = journal.active_call_tracer()?;
+    if rec.only_top_call {
+        return None;
+    }
+    Some(TracerInput::CallTracer(CallTracerInput {
+        config: CallTracerConfig {
+            only_top_call: false,
+            with_logs: rec.with_logs,
+        },
+        transaction_hash: None,
+        sink: CallTracerSink::Journal,
+    }))
+}
+
 /// Dispatch a cross-runtime request on the HTTP method:
 ///
 /// - `POST` → [`execute_call`] (state-mutating).
@@ -466,6 +496,9 @@ where
     // `TxEnv.caller`, observably flipping `tx.origin` mid-frame.
     let saved_cross_runtime_originator = journal.evm.cross_runtime_originator();
     journal.evm.set_cross_runtime_originator(hdrs.source);
+    // If the current tx is being whole-tree traced, attach a recording
+    // inspector to this leaf so its frames are captured into the journal.
+    let tracer_input = recording_tracer_input(journal);
     let outcome = run_transaction(
         host,
         registry,
@@ -479,7 +512,7 @@ where
         gas_data,
         hdrs.amount,
         None,
-        None,
+        tracer_input,
         // Disable EIP-3607 (via `is_simulation = true`): an inbound CRAC
         // caller is not a user-signed EVM transaction but a trusted,
         // gateway-supplied address. A same-runtime EVM-to-EVM round-trip
@@ -575,6 +608,9 @@ where
     // nested-frame rationale. See L2-1363 / L2-1441.
     let saved_cross_runtime_originator = journal.evm.cross_runtime_originator();
     journal.evm.set_cross_runtime_originator(hdrs.source);
+    // Same recording attachment as the POST path: a read-only crossing
+    // still records a STATICCALL-rooted frame group when tracing is active.
+    let tracer_input = recording_tracer_input(journal);
     let outcome = run_transaction(
         host,
         registry,
@@ -588,7 +624,7 @@ where
         gas_data,
         revm::primitives::U256::ZERO,
         None,
-        None,
+        tracer_input,
         // `is_simulation = true` disables EIP-3607 so a contract-aliased
         // caller (e.g. a Michelson contract's deterministic EVM alias,
         // which we expect to have code deployed for forwarder usage)

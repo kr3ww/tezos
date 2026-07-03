@@ -45,7 +45,7 @@ use tezos_tezlink::operation_result::{
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CracId, TezosXJournal};
+use tezosx_journal::{CallTraceRecording, CracId, TezosXJournal};
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
 use crate::chains::{DebugFeatures, EvmLimits};
@@ -564,6 +564,52 @@ fn log_transaction_type(to: Option<H160>, data: &[u8]) {
     }
 }
 
+/// Route an active tracer toward a Michelson-originated cross-runtime EVM
+/// leaf by installing a recording handle on `journal`.
+///
+/// A Michelson operation's EVM leaf is keyed by the deterministic CRAC
+/// fake tx hash (see [`crate::block_in_progress::compute_crac_fake_tx_hash`]),
+/// not the outer operation hash. The standard per-tx filter
+/// ([`get_tracer_configuration`]) keys on the OUTER tx hash and would
+/// discard a tracer targeting the fake hash, so the UNFILTERED tracer is
+/// re-filtered here against the fake hash. On a match — or a block-level
+/// tracer with no specific target — a primitive [`CallTraceRecording`] is
+/// installed so the cross-runtime EVM leaf attaches a `Journal`-sink
+/// inspector and records its frames into the journal's frame groups.
+///
+/// Only `callTracer` participates in cross-runtime frame recording;
+/// `structLogger` and `only_top_call` traces install nothing. Shared by
+/// both Michelson-side entry points: the delayed-inbox `TezosDelayed`
+/// branch ([`apply_transaction`]) and the native Tezos operation path
+/// ([`crate::chains::TezosXChainConfig::apply_transaction`]).
+pub fn route_crac_tracer_to_journal(
+    journal: &mut TezosXJournal,
+    unfiltered_tracer_input: Option<TracerInput>,
+    block_number: U256,
+    crac_id: &CracId,
+) {
+    let Some(unfiltered) = unfiltered_tracer_input else {
+        return;
+    };
+    if !matches!(unfiltered, TracerInput::CallTracer(_)) {
+        return;
+    }
+    let crac_fake_tx_hash = crate::block_in_progress::compute_crac_fake_tx_hash(
+        block_number,
+        &crac_id.to_string(),
+    );
+    if let Some(TracerInput::CallTracer(input)) =
+        get_tracer_configuration(B256::from(crac_fake_tx_hash), Some(unfiltered))
+    {
+        if !input.config.only_top_call {
+            journal.set_active_call_tracer(CallTraceRecording {
+                with_logs: input.config.with_logs,
+                only_top_call: false,
+            });
+        }
+    }
+}
+
 #[trace_kernel]
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
@@ -631,6 +677,7 @@ where
             TracerInput::CallTracer(CallTracerInput {
                 transaction_hash,
                 config,
+                sink,
             }) => revm_etherlink::inspectors::TracerInput::CallTracer(
                 revm_etherlink::inspectors::call_tracer::CallTracerInput {
                     config: revm_etherlink::inspectors::call_tracer::CallTracerConfig {
@@ -638,6 +685,7 @@ where
                         with_logs: config.with_logs,
                     },
                     transaction_hash: transaction_hash.map(|hash| B256::from(hash.0)),
+                    sink,
                 },
             ),
             TracerInput::StructLogger(StructLoggerInput {

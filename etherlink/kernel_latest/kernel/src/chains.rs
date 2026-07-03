@@ -788,6 +788,18 @@ impl TezosXChainConfig {
             block_constants.evm_runtime_block_constants.clone(),
         );
         journal.set_http_trace_enabled(http_trace_enabled);
+        // Michelson path (native + delayed): `tracer_input` here is unfiltered
+        // (the outer-hash filter runs inside `crate::apply::apply_transaction`,
+        // used by the EVM path, which this path bypasses). If it targets this
+        // op's CRAC fake tx (or traces the whole block), install a recording
+        // handle so the cross-runtime EVM leaf records its frames into the
+        // journal.
+        crate::apply::route_crac_tracer_to_journal(
+            &mut journal,
+            tracer_input,
+            block_in_progress.number,
+            &crac_id,
+        );
         let result = apply_tezos_operation(
             &self.michelson_chain_id,
             block_in_progress,

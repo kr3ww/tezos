@@ -236,11 +236,13 @@ where
         TracerInput::CallTracer(CallTracerInput {
             config,
             transaction_hash,
+            sink,
         }) => Box::new(CallTracer::new(
             config,
             precompiles,
             spec_id,
             transaction_hash,
+            sink,
         )) as Box<dyn EtherlinkInspector<'a, Host, R>>,
         TracerInput::StructLogger(StructLoggerInput {
             config,
@@ -607,6 +609,27 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
     if let Some(tracer_input) = tracer_input {
+        // If this top-level run carries a whole-tree `callTracer`, publish a
+        // recording handle on the journal so re-entrant cross-runtime EVM
+        // leaves — which themselves run with `tracer_input = None` and would
+        // otherwise be unobserved — record their frames into the journal's
+        // frame groups. Never clobber an already-set handle: a nested run
+        // (a leaf serviced below a gateway crossing) inherits the outer
+        // tracer rather than restarting one. `only_top_call` traces exclude
+        // sub-calls, so they install no handle.
+        let installed_call_tracer_handle = matches!(
+            &tracer_input,
+            TracerInput::CallTracer(input) if !input.config.only_top_call
+        ) && journal.active_call_tracer().is_none();
+        if installed_call_tracer_handle {
+            if let TracerInput::CallTracer(input) = &tracer_input {
+                journal.set_active_call_tracer(tezosx_journal::CallTraceRecording {
+                    with_logs: input.config.with_logs,
+                    only_top_call: false,
+                });
+            }
+        }
+
         let mut evm_context = build_evm_inspector_context(
             db,
             journal,
@@ -652,7 +675,40 @@ where
                 EtherlinkHandler::default()
             }
             .with_call_depth(call_depth);
-        let result = handler.inspect_run(&mut evm_context)?;
+        // The run is over once `inspect_run` returns; the `&mut evm_context`
+        // borrow ends here, and on `Err` the context is still live. Drain the
+        // recorded frames and release the handle *before* propagating any
+        // error or hitting the fallible steps below, so no exit path can leak
+        // the installed handle into a sibling transaction.
+        let inspect_result = handler.inspect_run(&mut evm_context);
+
+        // Cross-runtime recording: a `Journal`-sink `callTracer` buffered its
+        // frames instead of flushing to storage. Drain them (already
+        // normalized to `rel_depth`) into the journal's current pending frame
+        // group. This runs regardless of success or error, so a reverted
+        // crossing keeps its frames (geth policy). No-op for a storage-sink
+        // tracer or the struct logger. `inspector` and `ctx` are disjoint
+        // fields, so this is two independent mutable borrows.
+        if let Some(frames) = evm_context.inspector.take_journal_call_frames() {
+            evm_context
+                .ctx
+                .journaled_state
+                .journal
+                .record_call_frames(frames);
+        }
+        // Release the recording handle we installed once this top-level run
+        // is done, so it cannot leak into a sibling transaction. A nested
+        // run that inherited the outer handle leaves it in place.
+        if installed_call_tracer_handle {
+            evm_context
+                .ctx
+                .journaled_state
+                .journal
+                .clear_active_call_tracer();
+        }
+
+        // Handle is now released on every subsequent exit path.
+        let result = inspect_result?;
 
         if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
             return Err(EvmKernelError::Runtime(err).into());

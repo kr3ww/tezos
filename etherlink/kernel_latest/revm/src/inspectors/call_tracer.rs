@@ -34,6 +34,7 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::Debug};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
+use tezosx_journal::CallFrameRecord;
 
 const CALL_TRACER_CONFIG_SIZE: usize = 3;
 
@@ -43,10 +44,30 @@ pub struct CallTracerConfig {
     pub with_logs: bool,
 }
 
+/// Where a [`CallTracer`] delivers the frames it records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallTracerSink {
+    /// Default (user `debug_traceTransaction`): at REVM depth 0 the
+    /// buffered frames are flushed to durable storage under
+    /// `/base/trace[/<hash>]/call_trace`.
+    Storage,
+    /// Cross-runtime recording: the buffered frames are NOT flushed to
+    /// storage. Instead `run_transaction` drains them (normalizing depth to
+    /// `rel_depth`) and hands them to the journal's current pending frame
+    /// group. Used for re-entrant EVM leaves serviced below a gateway
+    /// crossing (see [`CallTracer::take_journal_call_frames`]).
+    Journal,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct CallTracerInput {
     pub config: CallTracerConfig,
     pub transaction_hash: Option<B256>,
+    /// Where recorded frames go. Wire-decoded inputs are always
+    /// [`CallTracerSink::Storage`]; the [`CallTracerSink::Journal`] sink is
+    /// only constructed in-kernel when attaching a recording tracer to a
+    /// cross-runtime EVM leaf.
+    pub sink: CallTracerSink,
 }
 
 impl Decodable for CallTracerInput {
@@ -65,6 +86,9 @@ impl Decodable for CallTracerInput {
                 only_top_call,
                 with_logs,
             },
+            // A user-decoded tracer always flushes to storage; the Journal
+            // sink is only ever built in-kernel.
+            sink: CallTracerSink::Storage,
         })
     }
 }
@@ -163,6 +187,10 @@ where
 
     fn get_transaction_hash(&self) -> Option<B256> {
         self.transaction_hash
+    }
+
+    fn take_journal_call_frames(&mut self) -> Option<Vec<CallFrameRecord>> {
+        CallTracer::take_journal_call_frames(self)
     }
 }
 
@@ -284,6 +312,8 @@ pub struct CallTracer {
     pub transaction_hash: Option<B256>,
     initial_gas: u64,
     spec_id: SpecId,
+    /// Where recorded frames are delivered (see [`CallTracerSink`]).
+    sink: CallTracerSink,
 }
 
 impl CallTracer {
@@ -292,6 +322,7 @@ impl CallTracer {
         precompiles: EtherlinkPrecompiles,
         spec_id: SpecId,
         transaction_hash: Option<B256>,
+        sink: CallTracerSink,
     ) -> Self {
         Self {
             config,
@@ -301,7 +332,52 @@ impl CallTracer {
             transaction_hash,
             initial_gas: 0,
             spec_id,
+            sink,
         }
+    }
+
+    /// Drain the buffered frames of a [`CallTracerSink::Journal`] tracer,
+    /// converting each [`CallTrace`] into a primitive [`CallFrameRecord`]
+    /// and normalizing depth to `rel_depth`.
+    ///
+    /// Returns `None` for a [`CallTracerSink::Storage`] tracer (its frames
+    /// are flushed to storage at depth 0 instead — see
+    /// [`Self::end_transaction_layer`]).
+    ///
+    /// Depth normalization: the frames carry the absolute
+    /// `JournalInner.depth`, which does not restart at 0 for a re-entrant
+    /// cross-runtime run — the run's top frame sits at whatever depth the
+    /// enclosing execution reached (plus one if the
+    /// `TransactionOrigin::CrossRuntime` credit checkpoint bumped it).
+    /// The run has exactly one top-level frame, so the shallowest recorded
+    /// depth *is* that top frame's journal depth; subtracting it yields a
+    /// contiguous `rel_depth` starting at 0. Frame-building (types, gas,
+    /// `"Reverted"` error sentinel, per-frame log attribution) is shared
+    /// with the storage path — only the delivery differs.
+    pub fn take_journal_call_frames(&mut self) -> Option<Vec<CallFrameRecord>> {
+        if !matches!(self.sink, CallTracerSink::Journal) {
+            return None;
+        }
+        let traces = std::mem::take(&mut self.pending_traces);
+        let base_depth = traces.iter().map(|t| t.depth).min().unwrap_or(0);
+        Some(
+            traces
+                .into_iter()
+                .map(|t| CallFrameRecord {
+                    rel_depth: t.depth.saturating_sub(base_depth),
+                    type_: t.type_,
+                    from: t.from,
+                    to: t.to,
+                    value: t.value,
+                    gas: t.gas,
+                    gas_used: t.gas_used,
+                    input: t.input,
+                    output: t.output,
+                    error: t.error,
+                    logs: t.logs,
+                })
+                .collect(),
+        )
     }
 
     #[inline]
@@ -364,8 +440,16 @@ impl CallTracer {
         }
 
         // At depth 0 (end of top-level transaction), flush all buffered
-        // traces to storage in a single batch operation.
-        if depth == 0 && !self.pending_traces.is_empty() {
+        // traces to storage in a single batch operation. Only the `Storage`
+        // sink flushes here; a `Journal`-sink tracer keeps its buffered
+        // frames so `run_transaction` can drain them after the run (see
+        // [`Self::take_journal_call_frames`]). A cross-runtime leaf never
+        // runs at REVM depth 0 anyway, but gating on the sink keeps the two
+        // deliveries mutually exclusive and explicit.
+        if matches!(self.sink, CallTracerSink::Storage)
+            && depth == 0
+            && !self.pending_traces.is_empty()
+        {
             let traces = std::mem::take(&mut self.pending_traces);
             flush_call_traces(context.db_mut().host, &traces, &self.transaction_hash)
                 .inspect_err(|err| {

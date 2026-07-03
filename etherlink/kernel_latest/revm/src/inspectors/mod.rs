@@ -261,6 +261,18 @@ where
 {
     fn is_struct_logger(&self) -> bool;
     fn get_transaction_hash(&self) -> Option<B256>;
+
+    /// Drain the cross-runtime call frames buffered by a
+    /// [`CallTracerSink::Journal`](call_tracer::CallTracerSink::Journal)
+    /// `callTracer`, normalized to `rel_depth`. Returns `None` for every
+    /// other inspector (struct logger, or a storage-sink call tracer whose
+    /// frames were flushed at depth 0). Called by `run_transaction` after a
+    /// re-entrant cross-runtime EVM leaf completes.
+    fn take_journal_call_frames(
+        &mut self,
+    ) -> Option<Vec<tezosx_journal::CallFrameRecord>> {
+        None
+    }
 }
 
 impl<'a, Host, R> EtherlinkInspector<'a, Host, R>
@@ -275,6 +287,12 @@ where
 
     fn get_transaction_hash(&self) -> Option<B256> {
         self.as_ref().get_transaction_hash()
+    }
+
+    fn take_journal_call_frames(
+        &mut self,
+    ) -> Option<Vec<tezosx_journal::CallFrameRecord>> {
+        self.as_mut().take_journal_call_frames()
     }
 }
 
