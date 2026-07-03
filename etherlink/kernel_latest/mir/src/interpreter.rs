@@ -113,6 +113,28 @@ pub enum InterpretError<'a> {
     /// `InterpretError` without detouring through `TcError`.
     #[error("internal interpreter error: {0}")]
     InternalError(InterpretInvariant),
+    /// Non-recoverable. Aborts contract execution. Produced by kernel
+    /// storage I/O failures; only ever carries
+    /// [`AddressRegistryError::HostError`] — the `OutOfGas` variant is
+    /// routed to [`InterpretError::OutOfGas`] by the `From` impl below.
+    ///
+    /// [`AddressRegistryError::HostError`]: crate::context::AddressRegistryError::HostError
+    #[error("address registry error: {0}")]
+    AddressRegistryError(crate::context::AddressRegistryError),
+}
+
+impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
+    fn from(e: crate::context::AddressRegistryError) -> Self {
+        use crate::context::AddressRegistryError;
+        match e {
+            // Gas exhaustion while charging registry storage costs is an
+            // ordinary out-of-gas failure, not a storage-consistency abort.
+            AddressRegistryError::OutOfGas(_) => InterpretError::OutOfGas,
+            e @ AddressRegistryError::HostError(_) => {
+                InterpretError::AddressRegistryError(e)
+            }
+        }
+    }
 }
 
 /// `FAILWITH` embeds its popped argument directly in
