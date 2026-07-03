@@ -4,6 +4,11 @@
 
 ### EVM Runtime
 
+- `debug_traceTransaction` with `callTracer` now shows cross-runtime children
+  for EVM-originated transactions: a Michelson-runtime crossing appears as a
+  gateway call frame whose re-entrant EVM executions (and any nested crossings)
+  are its child frames, with logs attributed per frame and the flat union of
+  trace logs matching `eth_getLogs`. (L2-1781)
 - Cross-runtime calls: re-entrant EVM executions serviced below a gateway
   crossing (Michelson → EVM) are now recorded as call frames in the journal
   when the transaction is traced with `callTracer`. This is internal recording
