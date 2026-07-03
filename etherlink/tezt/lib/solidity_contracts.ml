@@ -562,6 +562,12 @@ let cross_runtime_run_tez =
     ~label:"cross_runtime_run_tez"
     ~contract:"CrossRuntimeRunTez"
 
+let crac_michelson_view_staticcall =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_michelson_view_staticcall.sol")
+    ~label:"crac_michelson_view_staticcall"
+    ~contract:"CracMichelsonViewStaticcall"
+
 let crac_http_call =
   compile_contract
     ~source:(solidity_contracts_path ^ "/crac_http_call.sol")
