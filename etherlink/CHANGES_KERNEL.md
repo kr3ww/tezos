@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Michelson runtime: cross-runtime view execution is transactional. The
+  Michelson state root is snapshotted before a view runs and restored
+  unconditionally afterwards, so a durable-storage write smuggled into a
+  view — e.g. `INDEX_ADDRESS` inside a lambda `EXEC`'d by the view body,
+  which the typechecker's view restriction cannot see — can never
+  persist. This upholds the EVM `STATICCALL` invariant for view calls
+  bridged through the gateway precompile. (!21592)
 - Michelson runtime: support the `INDEX_ADDRESS` and `GET_ADDRESS_INDEX`
   instructions. `INDEX_ADDRESS` registers an address in the global address
   registry and returns its unique index (idempotently); `GET_ADDRESS_INDEX`
