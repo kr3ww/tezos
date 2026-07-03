@@ -33,6 +33,7 @@ module Trap = Tezos_crypto_zodal.Trap
    protocol's [verify_line] / [line_is_trap] re-checks (step 12 validation). *)
 type candidate = {
   delegate : Signature.Public_key_hash.t;
+  published_level : int32;
   slot_index : int;
   line : Cryptobox.line;
   lag_index : int;
@@ -123,6 +124,8 @@ let candidate_of_attester store ~slot_id ~lag_index ~number_of_slots
                                 (Some
                                    {
                                      delegate = attester.delegate;
+                                     published_level =
+                                       slot_id.Store.published_level;
                                      slot_index;
                                      line;
                                      lag_index;
@@ -157,3 +160,157 @@ let candidates store ~slot_id ~lag_index ~number_of_slots ~number_of_lags
       attesters
   in
   return (List.filter_map Fun.id candidates)
+
+(* ── Forge + inject (part 5c) ─────────────────────────────────────────────────
+
+   A [Dal_entrapment_evidence] is an anonymous-pass operation with no manager /
+   signer: it is injected with a zero signature (self-authenticating via the
+   embedded, already-signed attestation), exactly as the KZG node does. Staying
+   decoupled from [proto_alpha], the node forges through the L1
+   [helpers/forge/operations] RPC (JSON in, hex bytes out) rather than replicating
+   the operation encoding — reusing the attestation JSON kept verbatim in part
+   5a. *)
+
+let forge_operations_service =
+  Tezos_rpc.Service.post_service
+    ~description:"Forge an operation (raw JSON in, hex bytes out)."
+    ~query:Tezos_rpc.Query.empty
+    ~input:Data_encoding.json
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "helpers" / "forge" / "operations")
+
+(* The observed attestation operation JSON [{branch; contents:[c]; signature}]
+   as the inlined form the evidence embeds: [{branch; operations:c; signature}]
+   (attestations — standalone or aggregate — carry a single content). Preserves
+   the attestation's own branch and signature verbatim (its signature is over
+   them). [None] on an unexpected shape. *)
+let inline_attestation op =
+  match
+    ( L1_tracker.json_field "branch" op,
+      L1_tracker.json_field "contents" op,
+      L1_tracker.json_field "signature" op )
+  with
+  | Some branch, Some (`A (content :: _)), Some signature ->
+      Some
+        (`O
+           [
+             ("branch", branch);
+             ("operations", content);
+             ("signature", signature);
+           ])
+  | _ -> None
+
+(* The unsigned [{branch; contents:[dal_entrapment_evidence]}] JSON the forge RPC
+   consumes. The [line] is serialised with the cryptobox line encoding — the same
+   wire format as the protocol's [Dal_zodal.line_encoding] the operation expects.
+   [None] if the attestation JSON cannot be inlined. *)
+let build_entrapment_json ~branch candidate =
+  match inline_attestation candidate.attestation_op with
+  | None -> None
+  | Some inlined ->
+      let line_json =
+        Data_encoding.Json.construct Cryptobox.line_encoding candidate.line
+      in
+      let content =
+        `O
+          [
+            ("kind", `String "dal_entrapment_evidence");
+            ("attestation", inlined);
+            ("consensus_slot", `Float (float_of_int candidate.tb_slot));
+            ("slot_index", `Float (float_of_int candidate.slot_index));
+            ("lag_index", `Float (float_of_int candidate.lag_index));
+            ("line", line_json);
+          ]
+      in
+      Some (`O [("branch", `String branch); ("contents", `A [content])])
+
+type error += Cannot_forge_entrapment | Unexpected_forge_output
+
+let () =
+  register_error_kind
+    `Temporary
+    ~id:"zodal.accuser.cannot_forge_entrapment"
+    ~title:"Cannot build the trap denunciation operation"
+    ~description:"The observed attestation JSON could not be inlined."
+    ~pp:(fun ppf () ->
+      Format.fprintf ppf "cannot build the trap denunciation operation")
+    Data_encoding.unit
+    (function Cannot_forge_entrapment -> Some () | _ -> None)
+    (fun () -> Cannot_forge_entrapment) ;
+  register_error_kind
+    `Temporary
+    ~id:"zodal.accuser.unexpected_forge_output"
+    ~title:"Unexpected forge RPC output"
+    ~description:"The forge RPC did not return a hex string."
+    ~pp:(fun ppf () -> Format.fprintf ppf "unexpected forge RPC output")
+    Data_encoding.unit
+    (function Unexpected_forge_output -> Some () | _ -> None)
+    (fun () -> Unexpected_forge_output)
+
+(* Forge, zero-sign and inject one candidate; returns the injected op hash. *)
+let forge_and_inject (cctxt : Tezos_rpc.Context.generic) candidate =
+  let open Lwt_result_syntax in
+  let* branch =
+    Shell_services.Blocks.hash cctxt ~chain:`Main ~block:(`Head 0) ()
+  in
+  let*? op_json =
+    match
+      build_entrapment_json ~branch:(Block_hash.to_b58check branch) candidate
+    with
+    | Some j -> Ok j
+    | None -> Result_syntax.tzfail Cannot_forge_entrapment
+  in
+  let* forged =
+    cctxt#call_service forge_operations_service ((), "head") () op_json
+  in
+  let*? unsigned =
+    match forged with
+    | `String hex -> (
+        match Hex.to_bytes (`Hex hex) with
+        | Some b -> Ok b
+        | None -> Result_syntax.tzfail Unexpected_forge_output)
+    | _ -> Result_syntax.tzfail Unexpected_forge_output
+  in
+  (* Denunciations carry no signature; a zero signature is appended, as the KZG
+     node does. *)
+  let signed = Signature.concat unsigned Signature.zero in
+  Shell_services.Injection.operation cctxt ~chain:`Main signed
+
+(** [inject cctxt ~own_delegates candidates] forges and injects a denunciation
+    for each candidate, except against the node's own registered attesters in
+    [own_delegates] (surfaced at Notice, left to other nodes). Injection failures
+    are logged, not raised, so one bad candidate does not stop the rest. *)
+let inject (cctxt : Tezos_rpc.Context.generic) ~own_delegates candidates =
+  let open Lwt_result_syntax in
+  List.iter_es
+    (fun candidate ->
+      if Signature.Public_key_hash.Set.mem candidate.delegate own_delegates then
+        let*! () =
+          Event.emit
+            Event.own_attester_attested_trap
+            (candidate.delegate, candidate.slot_index)
+        in
+        return_unit
+      else
+        let*! res = forge_and_inject cctxt candidate in
+        match res with
+        | Ok op_hash ->
+            let*! () =
+              Event.emit
+                Event.trap_denunciation_injected
+                ( candidate.delegate,
+                  candidate.slot_index,
+                  candidate.published_level,
+                  op_hash )
+            in
+            return_unit
+        | Error error ->
+            let*! () =
+              Event.emit
+                Event.trap_denunciation_failed
+                (candidate.delegate, candidate.slot_index, error)
+            in
+            return_unit)
+    candidates

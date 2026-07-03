@@ -72,6 +72,51 @@ let publication_failed =
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
+(* ── Trap denunciations (HLP step 12) ────────────────────────────────────── *)
+
+(* The network-visible verdict of the accuser, logged at Notice (a step
+   deliverable — ZODA agent rules §4). *)
+let trap_denunciation_injected =
+  declare_4
+    ~section
+    ~name:"zodal_trap_denunciation_injected"
+    ~msg:
+      "injected trap denunciation against {delegate} for slot {slot_index} \
+       published at {published_level} (op {op_hash})"
+    ~level:Notice
+    ("delegate", Signature.Public_key_hash.encoding)
+    ("slot_index", Data_encoding.int31)
+    ("published_level", Data_encoding.int32)
+    ("op_hash", Operation_hash.encoding)
+
+let trap_denunciation_failed =
+  declare_3
+    ~section
+    ~name:"zodal_trap_denunciation_failed"
+    ~msg:
+      "failed to inject trap denunciation against {delegate} for slot \
+       {slot_index}: {error}"
+    ~level:Warning
+    ("delegate", Signature.Public_key_hash.encoding)
+    ("slot_index", Data_encoding.int31)
+    ("error", Error_monad.trace_encoding)
+
+(* Self-accusation: one of our own registered attesters attested a slot for
+   which the node holds a trap line it was assigned. Either the node surfaced a
+   trapped slot as attestable, or the baker attested without consulting it — a
+   bug worth surfacing. We do not denounce our own delegate (other nodes'
+   accusers will); logged at Notice. *)
+let own_attester_attested_trap =
+  declare_2
+    ~section
+    ~name:"zodal_own_attester_attested_trap"
+    ~msg:
+      "our registered attester {delegate} attested slot {slot_index} while \
+       holding a trap line for it; not self-denouncing (other nodes will)"
+    ~level:Notice
+    ("delegate", Signature.Public_key_hash.encoding)
+    ("slot_index", Data_encoding.int31)
+
 let seen_window_too_short =
   declare_2
     ~section

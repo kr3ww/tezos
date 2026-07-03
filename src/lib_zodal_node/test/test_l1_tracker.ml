@@ -305,6 +305,76 @@ let test_no_candidate_when_not_trap () =
     0
     (List.length (run_candidates ~traps_fraction:Q.zero))
 
+(* The forge JSON embeds the observed attestation in the *inlined* form
+   ([operations], a single content — not [contents]), keeps its branch and
+   signature, and carries the ZODA [line]. This pins the shape the L1
+   forge/operations RPC (hence the protocol operation encoding) expects. *)
+let test_build_entrapment_json () =
+  let attestation_op =
+    json_of_string
+      {|{ "branch": "BLbranch",
+          "contents": [
+            { "kind": "attestation_with_dal", "level": 1331,
+              "block_payload_hash": "h", "dal_attestation": "13",
+              "round": 0, "slot": 5 } ],
+          "signature": "sigABC" }|}
+  in
+  let candidate =
+    Accuser.
+      {
+        delegate;
+        published_level = 7l;
+        slot_index = 0;
+        line = extract ~kind:Cryptobox.Row ~index:0;
+        lag_index = 0;
+        tb_slot = 5;
+        attestation_op;
+      }
+  in
+  match Accuser.build_entrapment_json ~branch:"BLhead" candidate with
+  | None -> Alcotest.fail "expected an entrapment JSON"
+  | Some (`O top) -> (
+      let field k l = List.assoc_opt ~equal:String.equal k l in
+      match field "contents" top with
+      | Some (`A [`O content]) ->
+          Alcotest.(check (option string))
+            "kind"
+            (Some "dal_entrapment_evidence")
+            (match field "kind" content with
+            | Some (`String s) -> Some s
+            | _ -> None) ;
+          (* attestation is inlined: has [operations] (single content), no
+             [contents]. *)
+          (match field "attestation" content with
+          | Some (`O att) ->
+              Alcotest.(check bool)
+                "inlined attestation has [operations]"
+                true
+                (Option.is_some (field "operations" att)) ;
+              Alcotest.(check bool)
+                "inlined attestation drops [contents]"
+                true
+                (Option.is_none (field "contents" att)) ;
+              Alcotest.(check bool)
+                "inlined attestation keeps its own branch"
+                true
+                (match field "branch" att with
+                | Some (`String "BLbranch") -> true
+                | _ -> false)
+          | _ -> Alcotest.fail "attestation not inlined") ;
+          Alcotest.(check bool)
+            "consensus_slot = tb_slot"
+            true
+            (match field "consensus_slot" content with
+            | Some (`Float f) -> Compare.Int.(int_of_float f = 5)
+            | _ -> false) ;
+          Alcotest.(check bool)
+            "line present"
+            true
+            (Option.is_some (field "line" content))
+      | _ -> Alcotest.fail "unexpected contents shape")
+  | Some _ -> Alcotest.fail "unexpected top-level shape"
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -320,6 +390,10 @@ let () =
             "non-trap -> no candidate"
             `Quick
             test_no_candidate_when_not_trap;
+          Alcotest.test_case
+            "build entrapment JSON (inlined attestation)"
+            `Quick
+            test_build_entrapment_json;
         ] );
       ( "dal attestation bitset",
         [
