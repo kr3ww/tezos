@@ -4,6 +4,10 @@
 
 ### EVM Runtime
 
+- Cross-runtime calls: re-entrant EVM executions serviced below a gateway
+  crossing (Michelson → EVM) are now recorded as call frames in the journal
+  when the transaction is traced with `callTracer`. This is internal recording
+  infrastructure only — the frames are not yet surfaced via any RPC. (L2-1780)
 - `callTracer` logs now carry geth's per-log `position`: the index in the
   emitting frame's `calls` array at which the log was emitted. The per-log RLP
   gains a trailing little-endian `u32` `position` field (4-item list). Storage

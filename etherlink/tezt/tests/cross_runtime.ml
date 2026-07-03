@@ -4207,6 +4207,63 @@ let test_crac_debug_trace_transaction () =
         err.Rpc.message) ;
   unit
 
+(** L2-1780 smoke test: recording cross-runtime EVM call frames.
+ *
+ *  This MR only RECORDS re-entrant EVM call frames into the journal; the
+ *  frames are not yet surfaced via any RPC (deferred to MR3/MR4). So this
+ *  test deliberately does NOT assert the recorded frame-group shape. It
+ *  proves the recording path runs end-to-end without disturbing
+ *  execution: a TEZ→EVM CRAC traced with callTracer installs a recording
+ *  handle (route_crac_tracer_to_journal), attaches a Journal-sink
+ *  inspector to the re-entrant EVM leaf, and drains its frames into the
+ *  journal — and the CRAC still commits its state and the existing
+ *  synthetic trace is still produced.
+ *)
+let test_crac_call_tracer_records_reentrant_frames () =
+  register_crac_runner_test
+    ~title:"CRAC: callTracer records re-entrant EVM frames (smoke)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "recording"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-REC" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM) under trace" ;
+  let* () = TezRunner.call_run tez_runner in
+  (* The recording path (handle install + Journal-sink attach + drain)
+     must not disturb execution: the CRAC still commits its state. *)
+  Log.debug ~prefix "Verify CRAC committed under active recording" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  Log.debug ~prefix "Fetch CRAC fake tx hash" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  (match trace_result with
+  | Ok t ->
+      (* Frame-group surfacing is deferred to MR3/MR4, so we only
+         smoke-check that tracing a recording crossing succeeds and the
+         existing synthetic top-level frame is still produced. *)
+      let type_ = JSON.(t |-> "type" |> as_string) in
+      Check.(
+        (type_ = "CALL")
+          string
+          ~error_msg:"Expected CALL type for recorded CRAC trace, got %L")
+  | Error err ->
+      Test.fail
+        "callTracer failed on a recording CRAC crossing: %s"
+        err.Rpc.message) ;
+  unit
+
 (** debug_traceBlockByNumber on a mixed block containing BOTH a normal
  *  EVM transaction AND a CRAC fake tx.
  *
@@ -15954,6 +16011,7 @@ let () =
   test_crac_http_call_evm_to_evm_return_value () ;
   test_crac_http_call_tez_to_tez_collect_result () ;
   test_crac_debug_trace_transaction () ;
+  test_crac_call_tracer_records_reentrant_frames () ;
   test_crac_debug_trace_block () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;
   test_http_trace_nested_crac () ;
