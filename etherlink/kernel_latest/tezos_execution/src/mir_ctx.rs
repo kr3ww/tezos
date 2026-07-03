@@ -12,7 +12,8 @@ use crate::address::OriginationNonce;
 use crate::context::{address_registry, big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use crate::{
-    consume_storage_read_milligas, consume_storage_write_milligas, COUNTER_SIZE,
+    consume_storage_read_milligas, consume_storage_write_milligas, contract_from_address,
+    COUNTER_SIZE,
 };
 use mir::parser::Parser;
 use mir::typechecker::{
@@ -41,7 +42,7 @@ use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
     Alloc, BigMapDiff, Copy, LazyStorageDiff, LazyStorageDiffList, StorageDiff, Update,
 };
-use tezos_tezlink::operation_result::TransferError;
+use tezos_tezlink::operation_result::{AddressRegistry, TransferError};
 use typed_arena::Arena;
 
 pub struct InterpretContext {
@@ -143,6 +144,13 @@ pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
     /// Accumulator (in mutez) of storage costs delegated to this
     /// frame by the CRACs it called.
     pub delegated_storage_cost: u64,
+    /// New (address, index) pairs registered by INDEX_ADDRESS, in
+    /// registration order. Each frame (top-level or internal operation)
+    /// splits off the entries its own script execution pushed — before its
+    /// internal operations run — into its TransferSuccess receipt,
+    /// mirroring L1's address_registry_diff_rev / get_diffs mechanism
+    /// (proto_024_PtTALLiN/raw_context.ml).
+    pub address_registry_diff: Vec<AddressRegistry>,
 }
 
 pub struct ExecCtx {
@@ -584,6 +592,21 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
             .map_err(registry_error)?;
         store_bin(&Narith(&counter + 1u32), self.tc_ctx.host, &counter_path)
             .map_err(registry_error)?;
+        // Emit the (address, index) pair on the frame's receipt, mirroring
+        // L1's address_registry_diff (L2-1459).
+        // TODO: https://linear.app/tezos/issue/L2-1459
+        // Sr1 (smart-rollup) addresses consume a registry index but are
+        // skipped here because the receipt's `AddressRegistry.address` is a
+        // `Contract`; L1 types the diff with `Destination_repr.t`, which has
+        // a smart-rollup case, so L1 receipts do report them.
+        if let Ok(address) = contract_from_address(address.clone()) {
+            self.operation_ctx
+                .address_registry_diff
+                .push(AddressRegistry {
+                    address,
+                    index: Zarith(counter.clone().into()),
+                });
+        }
         Ok(counter)
     }
 
@@ -2565,6 +2588,7 @@ pub mod tests {
             crac_chain_depth: 0,
             crac_origin: None,
             delegated_storage_cost: 0,
+            address_registry_diff: Vec::new(),
         };
 
         let exec_ctx = ExecCtx {
@@ -3187,6 +3211,7 @@ pub mod tests {
             crac_chain_depth: 0,
             crac_origin: None,
             delegated_storage_cost: 0,
+            address_registry_diff: Vec::new(),
         };
 
         let exec_ctx = ExecCtx {

@@ -790,6 +790,7 @@ where
         // only for a top-level Michelson tx (absent `X-Tezos-Source`).
         crac_origin: hdrs.crac_origin_contract.clone(),
         delegated_storage_cost: 0,
+        address_registry_diff: Vec::new(),
     };
     let parser = mir::parser::Parser::new();
 
