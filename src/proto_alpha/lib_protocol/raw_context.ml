@@ -2296,6 +2296,20 @@ module Dal = struct
 
   type cryptobox_zodal = Dal_zodal.t
 
+  (* The ZODA verifier from explicit parameters — sibling of [make_cryptobox]
+     for the KZG verifier. Used to rebuild the verifier for a {e past} level's
+     parameters (e.g. a trap denunciation that must verify a line against the
+     parameters in force when the slot was published). *)
+  let make_cryptobox_zodal params =
+    let open Result_syntax in
+    let {Dal.redundancy_factor; page_size; slot_size; number_of_shards = _} =
+      params
+    in
+    match Dal_zodal.make {redundancy_factor; page_size; slot_size} with
+    | Ok cryptobox -> return cryptobox
+    | Error (`Fail explanation) ->
+        tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation})
+
   (* The ZODA verifier is built from the same stored parameters as the KZG
      [cryptobox], minus [number_of_shards] (ZODA disseminates rows/columns).
      The parameters-shape flip in the protocol constants is a later milestone;

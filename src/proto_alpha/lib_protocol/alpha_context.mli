@@ -2954,8 +2954,14 @@ module Dal : sig
 
   (** The post-quantum (ZODA) verifier, derived from the same stored parameters
       as {!make} (minus [number_of_shards]). Used by the ZODA publish and
-      refutation checks while the legacy KZG verifier coexists. *)
-  type cryptobox_zodal
+      refutation checks while the legacy KZG verifier coexists.
+
+      Revealed as {!Dal_zodal.t} (unlike the abstract KZG {!cryptobox}) so the
+      protocol can call the ZODA env verifier primitives ([verify_line],
+      [number_of_rows], …) directly on it — e.g. in the trap denunciation. *)
+  type cryptobox_zodal = Dal_zodal.t
+
+  val make_cryptobox_zodal : Parameters.t -> cryptobox_zodal tzresult
 
   val make_zodal : context -> (context * cryptobox_zodal) tzresult
 
@@ -3213,6 +3219,19 @@ module Dal : sig
     val pp : Format.formatter -> t -> unit
 
     val equal : t -> t -> bool
+  end
+
+  (** This module re-exports definitions from {!Zodal_slot_repr.Trap} — the ZODA
+      trap predicate over whole rows/columns (sibling of the KZG
+      [Shard_with_proof.share_is_trap]). *)
+  module Trap : sig
+    type error += Dal_encoding_error_in_line_is_trap
+
+    val line_is_trap :
+      Signature.Public_key_hash.t ->
+      Dal_zodal.line ->
+      traps_fraction:Q.t ->
+      bool tzresult
   end
 
   (** This module re-exports definitions from {!Zodal_slot_repr},

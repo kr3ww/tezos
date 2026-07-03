@@ -162,10 +162,22 @@ module Header : sig
     Dal_zodal.t -> Publication_commitment.t -> bool tzresult
 end
 
-(* ZODA omits the shard-based [Shard_with_proof] entirely (design §1: no shard
-   vocabulary). The KZG [Dal_slot_repr.Shard_with_proof] is kept (dead but
-   compiling) so the [Dal_entrapment_evidence] operation still serialises; the
-   trap mechanism is reshaped to trap-rows/columns at M4 (Phase 5). *)
+(** ZODA omits the shard-based [Shard_with_proof] entirely (design §1: no shard
+    vocabulary); its trap predicate is reshaped to whole rows/columns. Sibling of
+    the KZG [Dal_slot_repr.Shard_with_proof.share_is_trap]. *)
+module Trap : sig
+  type error += Dal_encoding_error_in_line_is_trap
+
+  (** [line_is_trap delegate line ~traps_fraction] is [true] iff [line] is a trap
+      for [delegate] — the on-chain counterpart of the node's per-dimension
+      abstention predicate (step 11). Errors only on the (practically
+      impossible) failure to encode [delegate]. *)
+  val line_is_trap :
+    Signature.Public_key_hash.t ->
+    Dal_zodal.line ->
+    traps_fraction:Q.t ->
+    bool tzresult
+end
 
 (** A DAL slot is decomposed to a successive list of pages with fixed content
    size. The size is chosen so that it's possible to inject a page in a Tezos

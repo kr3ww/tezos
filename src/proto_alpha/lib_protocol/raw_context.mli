@@ -496,6 +496,11 @@ module Dal : sig
 
   type cryptobox_zodal = Dal_zodal.t
 
+  (** [make_cryptobox_zodal params] builds the post-quantum ZODA verifier from
+      explicit [params] (sibling of {!make_cryptobox}). Used to rebuild the
+      verifier for a past level's parameters, e.g. a trap denunciation. *)
+  val make_cryptobox_zodal : Dal.parameters -> cryptobox_zodal tzresult
+
   (** [make_zodal ctxt] builds (and memoizes in [ctxt]) the post-quantum ZODA
       verifier, derived from the same stored cryptobox parameters as {!make}
       (minus [number_of_shards]). Used by the ZODA publish/refutation checks

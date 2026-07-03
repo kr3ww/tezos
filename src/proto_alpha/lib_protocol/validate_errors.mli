@@ -177,7 +177,7 @@ module Anonymous : sig
     | Invalid_accusation_of_preattestation
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
-    | Invalid_shard_index of {given : int; min : int; max : int}
+    | Invalid_line_index of {given : int; min : int; max : int}
     | Invalid_lag_index of {given : int; min : int; max : int}
     | Dal_already_denounced of {
         delegate : Implicit_account_repr.t;
@@ -201,20 +201,26 @@ module Anonymous : sig
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
       }
-    | Invalid_accusation_shard_is_not_trap of {
+    | Invalid_accusation_line_is_not_trap of {
         delegate : Implicit_account_repr.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
-        shard_index : int;
+        line_index : int;
       }
-    | Invalid_accusation_wrong_shard_owner of {
+    | Invalid_accusation_line_not_committed of {
         delegate : Implicit_account_repr.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         lag_index_opt : int option;
-        shard_index : int;
-        shard_owner : Implicit_account_repr.t;
+        line_index : int;
+      }
+    | Invalid_accusation_delegate_not_assigned_line of {
+        delegate : Implicit_account_repr.t;
+        level : Raw_level.t;
+        slot_index : Dal.Slot_index.t;
+        lag_index_opt : int option;
+        line_index : int;
       }
     | Invalid_accusation_slot_not_published of {
         delegate : Implicit_account_repr.t;

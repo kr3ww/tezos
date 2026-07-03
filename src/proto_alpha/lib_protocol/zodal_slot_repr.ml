@@ -146,9 +146,39 @@ end
 module Slot_index = Dal_slot_index_repr
 
 (* ZODA omits the shard-based [Shard_with_proof] entirely (design §1: no shard
-   vocabulary). The KZG [Dal_slot_repr.Shard_with_proof] is kept (dead but
-   compiling) so the [Dal_entrapment_evidence] operation still serialises; the
-   trap mechanism is reshaped to trap-rows/columns at M4 (Phase 5). *)
+   vocabulary). Its trap predicate is reshaped to whole rows/columns: a line is
+   the on-the-wire unit, verified against the commitment with [Dal_zodal.verify_line]
+   and tested for trap-ness here. Sibling of the KZG
+   [Dal_slot_repr.Shard_with_proof.share_is_trap]. *)
+module Trap = struct
+  type error += Dal_encoding_error_in_line_is_trap
+
+  let () =
+    let open Data_encoding in
+    let description =
+      "An encoding error occurred while checking whether a line is a trap."
+    in
+    register_error_kind
+      `Permanent
+      ~id:"zodal_slot_repr.trap.line_is_trap_error"
+      ~title:"encoding error in Dal_zodal.line_is_trap"
+      ~description
+      ~pp:(fun ppf () -> Format.fprintf ppf "%s" description)
+      unit
+      (function Dal_encoding_error_in_line_is_trap -> Some () | _ -> None)
+      (fun () -> Dal_encoding_error_in_line_is_trap)
+
+  (* [line_is_trap delegate line ~traps_fraction] is the on-chain counterpart of
+     the node's abstention predicate (step 11): the denounced [line] is a trap
+     for [delegate] iff [Blake2B(delegate ‖ line_preimage line)] falls under
+     [traps_fraction]. Converts the env's [`Decoding_error] into a protocol
+     error (as the KZG [share_is_trap] wrapper does). *)
+  let line_is_trap delegate line ~traps_fraction =
+    let open Result_syntax in
+    match Dal_zodal.line_is_trap delegate line ~traps_fraction with
+    | Ok res -> return res
+    | Error `Decoding_error -> error Dal_encoding_error_in_line_is_trap
+end
 
 module Page = struct
   type content = Bytes.t
