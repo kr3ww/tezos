@@ -3474,6 +3474,18 @@ fn interpret_one<'a>(
                 _ => None,
             }));
         }
+        I::IndexAddress => {
+            ctx.gas().consume(interpret_cost::INDEX_ADDRESS)?;
+            let addr = pop!(V::Address);
+            let index = ctx.index_address(&addr.hash)?;
+            stack.push(TypedValue::Nat(index));
+        }
+        I::GetAddressIndex => {
+            ctx.gas().consume(interpret_cost::GET_ADDRESS_INDEX)?;
+            let addr = pop!(V::Address);
+            let result = ctx.get_address_index(&addr.hash)?;
+            stack.push(TypedValue::new_option(result.map(TypedValue::Nat)));
+        }
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
             let keyhash = pop!(V::KeyHash);
