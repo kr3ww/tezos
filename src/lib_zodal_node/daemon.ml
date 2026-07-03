@@ -595,8 +595,9 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [app_out_callback]). It also GCs the verdict/assignment caches past the
    retention window ([gc_attestability]). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
-    l1 ~(config : Configuration.t) ~number_of_slots ~attestation_lag ~peer_id
-    ~notify_attestable ~gc_attestability ~gc_floor =
+    l1 store ~(config : Configuration.t) ~number_of_slots ~attestation_lag
+    ~attestation_lags ~traps_fraction ~peer_id ~notify_attestable
+    ~gc_attestability ~gc_floor =
   let open Lwt_result_syntax in
   (* Step-9-c subscription state (only used when the profile has attesters): the
      set of line-topic indices currently joined for the attesters. It tracks the
@@ -781,6 +782,93 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         return_unit
     | Some _ | None -> return_unit
   in
+  (* HLP step 12: on each finalized block, denounce delegates that attested a
+     slot while holding a trap line the node also holds. Only runs with incentives
+     enabled ([traps_fraction = Some]). Best-effort: every input is read from L1,
+     and per-level/per-slot read failures (e.g. a level with no publications)
+     collapse to "nothing to denounce" rather than aborting the pass; only a
+     failure to read the block's attestations is surfaced (at Warning) and
+     retried next block. *)
+  let run_accuser ~finalized_level ~own_delegates =
+    let open Lwt_syntax in
+    match traps_fraction with
+    | None -> return_unit
+    | Some traps_fraction -> (
+        let number_of_lags = List.length attestation_lags in
+        let* attesters =
+          L1_tracker.get_dal_attesters
+            json_cctxt
+            ~attested_level:finalized_level
+        in
+        match attesters with
+        | Error trace -> Event.emit Event.accuser_failed (finalized_level, trace)
+        | Ok [] -> return_unit
+        | Ok attesters -> (
+            (* The trap lines a delegate held are those it was assigned for a
+               slot published [lag] levels ago; iterate every dynamic lag. *)
+            let collect_slot ~published_level ~lag_index slot_index =
+              let* line_assignment =
+                L1_tracker.get_line_assignment
+                  json_cctxt
+                  ~level:published_level
+                  ~slot_index
+                  ~delegates:[]
+              in
+              match line_assignment with
+              | Error _ -> return []
+              | Ok line_assignment -> (
+                  let slot_id = Store.{published_level; slot_index} in
+                  let* candidates =
+                    Accuser.candidates
+                      store
+                      ~slot_id
+                      ~lag_index
+                      ~number_of_slots
+                      ~number_of_lags
+                      ~traps_fraction
+                      ~line_assignment
+                      ~attesters
+                  in
+                  match candidates with
+                  | Ok cs -> return cs
+                  | Error _ -> return [])
+            in
+            let collect_lag lag_index lag =
+              let published_level =
+                Int32.sub finalized_level (Int32.of_int lag)
+              in
+              if published_level < 1l then return []
+              else
+                let* headers =
+                  L1_tracker.get_published_slot_headers
+                    json_cctxt
+                    ~level:published_level
+                in
+                match headers with
+                | Error _ -> return []
+                | Ok headers ->
+                    let* per_slot =
+                      List.map_s
+                        (fun (h : L1_tracker.published_header) ->
+                          collect_slot ~published_level ~lag_index h.slot_index)
+                        headers
+                    in
+                    return (List.concat per_slot)
+            in
+            let* per_lag =
+              List.mapi_s
+                (fun lag_index lag -> collect_lag lag_index lag)
+                attestation_lags
+            in
+            let candidates = List.concat per_lag in
+            if List.is_empty candidates then return_unit
+            else
+              let* res = Accuser.inject cctxt ~own_delegates candidates in
+              match res with
+              | Ok () -> return_unit
+              | Error trace ->
+                  Event.emit Event.accuser_failed (finalized_level, trace)))
+  in
   Layer_1.iter_heads
     ~name:"zodal_node"
     l1
@@ -790,15 +878,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
       let finalized_level = Int32.sub head_level 2l in
       if finalized_level < 1l then return_unit
       else
+        let own_attesters =
+          Controller_profiles.Pkh_set.elements
+            (Controller_profiles.attesters
+               (Configuration.controller_profile config))
+        in
         (* Step 9-c: refresh the served delegates' line-topic subscription from
            L1 (cross-cycle pre-subscription); cycle-stable, so it only churns
            around cycle boundaries. *)
         let*! () =
-          match
-            Controller_profiles.Pkh_set.elements
-              (Controller_profiles.attesters
-                 (Configuration.controller_profile config))
-          with
+          match own_attesters with
           | [] -> Lwt.return_unit
           | delegates -> reconcile_subscription ~finalized_level ~delegates
         in
@@ -830,6 +919,12 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
                     slot_index = h.slot_index;
                   })
             headers
+        in
+        let*! () =
+          let own_delegates =
+            Signature.Public_key_hash.Set.of_list own_attesters
+          in
+          run_accuser ~finalized_level ~own_delegates
         in
         maybe_produce ~finalized_level)
 
@@ -976,6 +1071,7 @@ let run (config : Configuration.t) =
          L1_tracker.parameters = dal_parameters;
          number_of_slots;
          attestation_lag;
+         attestation_lags;
          incentives_enable;
          traps_fraction;
          minimal_block_delay;
@@ -1310,9 +1406,12 @@ let run (config : Configuration.t) =
         published
         published_proof_vectors
         l1
+        store
         ~config
         ~number_of_slots
         ~attestation_lag
+        ~attestation_lags
+        ~traps_fraction
         ~peer_id
         ~notify_attestable
         ~gc_attestability

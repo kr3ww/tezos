@@ -117,6 +117,17 @@ let own_attester_attested_trap =
     ("delegate", Signature.Public_key_hash.encoding)
     ("slot_index", Data_encoding.int31)
 
+(* The accuser pass for a finalized block could not read its inputs from L1
+   (attestations / rights). Best-effort: the pass is retried next block. *)
+let accuser_failed =
+  declare_2
+    ~section
+    ~name:"zodal_accuser_failed"
+    ~msg:"the trap accuser could not run for finalized level {level}: {error}"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
 let seen_window_too_short =
   declare_2
     ~section

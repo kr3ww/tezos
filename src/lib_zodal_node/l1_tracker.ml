@@ -416,6 +416,18 @@ let json_bool_field json name =
       | _ -> None)
   | _ -> None
 
+let json_int_list_field json name =
+  match json with
+  | `O fields -> (
+      match List.assoc_opt ~equal:String.equal name fields with
+      | Some (`A items) ->
+          Some
+            (List.filter_map
+               (function `Float f -> Some (int_of_float f) | _ -> None)
+               items)
+      | _ -> None)
+  | _ -> None
+
 (* [traps_fraction] is encoded as a rational object {numerator; denominator}
    with string-encoded integers (see [Data_encoding]'s [Q.t] encoding). *)
 let json_q_field json name =
@@ -457,6 +469,12 @@ type dal_constants = {
   parameters : Cryptobox.parameters;
   number_of_slots : int;
   attestation_lag : int;
+  attestation_lags : int list;
+      (* The dynamic-lag values [\[1; …; attestation_lag\]]: a slot published at
+         [P] may be attested at any [P + lag]. The trap accuser (HLP step 12)
+         iterates them to find, per attested block, the published levels whose
+         attestations it can denounce, and their [lag_index]. Defaults to the
+         single [\[attestation_lag\]] if the list is absent. *)
   incentives_enable : bool;
   traps_fraction : Q.t;
   minimal_block_delay : int option;
@@ -503,12 +521,18 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
               json_q_field dal "traps_fraction" )
           with
           | Some incentives_enable, Some traps_fraction ->
+              let attestation_lags =
+                match json_int_list_field dal "attestation_lags" with
+                | Some (_ :: _ as lags) -> lags
+                | _ -> [attestation_lag]
+              in
               return
                 {
                   parameters =
                     Cryptobox.{redundancy_factor; page_size; slot_size};
                   number_of_slots;
                   attestation_lag;
+                  attestation_lags;
                   incentives_enable;
                   traps_fraction;
                   minimal_block_delay;
