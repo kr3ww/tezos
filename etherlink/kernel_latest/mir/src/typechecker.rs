@@ -13914,7 +13914,23 @@ code { DROP ;
         );
     }
 
+    #[test]
+    fn index_address_forbidden_in_view() {
+        assert_eq!(
+            typecheck_script_with_view("INDEX_ADDRESS"),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
     // -- Allowed in view body --
+
+    #[test]
+    fn get_address_index_allowed_in_view() {
+        assert!(typecheck_script_with_view(
+            "CAR; PUSH address \"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"; GET_ADDRESS_INDEX; DROP; DROP; UNIT"
+        )
+        .is_ok());
+    }
 
     #[test]
     fn balance_allowed_in_view() {
@@ -13932,6 +13948,14 @@ code { DROP ;
     fn set_delegate_in_lambda_in_view_ok() {
         assert!(typecheck_script_with_view(
             "DROP; LAMBDA (option key_hash) operation { SET_DELEGATE }; DROP; UNIT"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn index_address_in_lambda_in_view_ok() {
+        assert!(typecheck_script_with_view(
+            "DROP; LAMBDA address nat { INDEX_ADDRESS }; DROP; UNIT"
         )
         .is_ok());
     }
@@ -13958,6 +13982,89 @@ code { DROP ;
             ),
             Err(TcError::ForbiddenInView(Prim::SET_DELEGATE))
         );
+    }
+
+    #[test]
+    fn index_address_in_map_in_view_forbidden() {
+        // INDEX_ADDRESS nested inside MAP { } in a view must still be rejected.
+        // The in_view flag propagates into instruction sequences within MAP/ITER.
+        assert_eq!(
+            typecheck_script_with_view(
+                "DROP; \
+                 PUSH (list address) {}; \
+                 MAP { INDEX_ADDRESS }; \
+                 DROP; UNIT"
+            ),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
+    #[test]
+    fn index_address_in_if_in_view_forbidden() {
+        // INDEX_ADDRESS inside an IF branch in a view must be rejected.
+        // The in_view flag propagates into both branches.
+        assert_eq!(
+            typecheck_script_with_view(
+                "DROP; PUSH bool True; IF { INDEX_ADDRESS } { UNIT }"
+            ),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
+    #[test]
+    fn index_address_in_loop_in_view_forbidden() {
+        // INDEX_ADDRESS inside a LOOP body in a view must be rejected.
+        // The in_view flag propagates into LOOP bodies.
+        assert_eq!(
+            typecheck_script_with_view(
+                "DROP; \
+                 PUSH address \"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"; \
+                 PUSH bool False; \
+                 LOOP { INDEX_ADDRESS; DROP; PUSH bool False }; \
+                 DROP; UNIT"
+            ),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
+    #[test]
+    fn index_address_in_iter_in_view_forbidden() {
+        // INDEX_ADDRESS inside an ITER body in a view must be rejected.
+        // The in_view flag propagates into ITER bodies.
+        assert_eq!(
+            typecheck_script_with_view(
+                "DROP; \
+                 PUSH (list address) {}; \
+                 ITER { INDEX_ADDRESS; DROP }; \
+                 UNIT"
+            ),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
+    // -- GET_ADDRESS_INDEX is read-only: allowed in all nested view contexts --
+
+    #[test]
+    fn get_address_index_in_map_in_view_allowed() {
+        // GET_ADDRESS_INDEX is read-only and must be accepted inside MAP { }
+        // within a view, where INDEX_ADDRESS would be rejected.
+        assert!(typecheck_script_with_view(
+            "DROP; \
+             PUSH (list address) {}; \
+             MAP { GET_ADDRESS_INDEX }; \
+             DROP; UNIT"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn get_address_index_wrong_input_type() {
+        // GET_ADDRESS_INDEX expects address; passing nat yields NoMatchingOverload,
+        // not ForbiddenInView — the type error is distinct from the view restriction.
+        assert!(matches!(
+            typecheck_script_with_view("DROP; PUSH nat 0; GET_ADDRESS_INDEX; DROP; UNIT"),
+            Err(TcError::NoMatchingOverload { .. })
+        ));
     }
 
     // -- Code after lambda in view still has restriction --
