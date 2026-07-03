@@ -6352,6 +6352,196 @@ let test_michelson_address_registry =
   in
   unit
 
+(** A durable-storage write smuggled into a Michelson view through a
+    lambda must not survive the view call, even when the view is reached
+    from an EVM [STATICCALL] through the gateway precompile.
+
+    The typechecker bans [INDEX_ADDRESS] in view bodies, but a lambda is
+    typechecked as data, so [LAMBDA address nat { INDEX_ADDRESS }; EXEC]
+    executes the write inside the view (L1 shares this loophole for its
+    on-chain views). The kernel snapshots the Michelson state root around
+    cross-runtime view execution and restores it unconditionally, so:
+    - the view observes its own write while it runs (it returns [Some 0],
+      the index the lambda just allocated),
+    - nothing persists afterwards, on the [eth_call] path, the direct
+      transaction path, and the STATICCALL-forwarder path alike. *)
+let test_michelson_view_write_smuggling_reverted =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Michelson view write-smuggling is reverted on Tezos X"
+    ~tags:["michelson"; "address_registry"; "view"; "cross_runtime"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+  (* Step 1: Originate the smuggler. Its view indexes the address it
+     receives (through the lambda loophole) and reads the index back. *)
+  let smuggler_code =
+    "parameter unit ; storage unit ; code { CDR ; NIL operation ; PAIR } ; \
+     view \"smuggle\" address (option nat) { CAR ; DUP ; LAMBDA address nat { \
+     INDEX_ADDRESS } ; SWAP ; EXEC ; DROP ; GET_ADDRESS_INDEX }"
+  in
+  let* code = Client.convert_script_to_json ~script:smuggler_code client in
+  let* _smuggler_hex, smuggler_kt1 =
+    originate_michelson_code_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~code
+      ~init_storage_data:"Unit"
+      ()
+  in
+  Log.info "Originated smuggler contract: %s" smuggler_kt1 ;
+  (* The address the view will try to register. *)
+  let smuggled_pkh = Constant.bootstrap4.public_key_hash in
+  (* Micheline binary encoding of the address as a string literal:
+     0x01 (string tag), 4-byte big-endian length, then the raw chars. *)
+  let micheline_address =
+    let hex =
+      String.concat
+        ""
+        (List.map
+           (fun c -> sf "%02x" (Char.code c))
+           (List.init (String.length smuggled_pkh) (String.get smuggled_pkh)))
+    in
+    sf "0x01%08x%s" (String.length smuggled_pkh) hex
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* calldata =
+    Cast.calldata
+      ~args:[smuggler_kt1; "smuggle"; micheline_address]
+      "callMichelsonView(string,string,bytes)"
+  in
+  (* Same explicit-gas eth_call as
+     [test_cross_runtime_view_call_from_evm_to_michelson]: the default
+     30M eth_call gas would exceed the Michelson per-operation limit. *)
+  let eth_call_with_gas ~to_ ~data =
+    let* response =
+      Evm_node.(
+        call_evm_rpc
+          sequencer
+          {
+            method_ = "eth_call";
+            parameters =
+              `A
+                [
+                  `O
+                    [
+                      ("to", `String to_);
+                      ("data", `String data);
+                      ("gas", `String "0xf4240");
+                    ];
+                  `String "latest";
+                ];
+          })
+    in
+    return (response |> Evm_node.extract_result |> JSON.as_string)
+  in
+  (* Decode the precompile's `(bytes,)` ABI return and check the view
+     returned `Some 0`: it observed the write it just made. *)
+  let assert_view_returns_some_zero raw_return =
+    let hex = String.sub raw_return 2 (String.length raw_return - 2) in
+    let len = int_of_string ("0x" ^ String.sub hex 64 64) in
+    let body_hex = String.sub hex 128 (2 * len) in
+    let decoded = decode_micheline_storage body_hex in
+    let expected =
+      JSON.annotate
+        ~origin:"assert_view_returns_some_zero"
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      |> Option.some
+    in
+    Check.(
+      (decoded = expected)
+        (option json)
+        ~error_msg:"Expected view to return Michelson value %R but got %L")
+  in
+  (* Step 2: simulate via eth_call. *)
+  let* call_return =
+    eth_call_with_gas ~to_:evm_gateway_address ~data:calldata
+  in
+  assert_view_returns_some_zero call_return ;
+  (* Step 3: real transaction through the gateway (CALL path). *)
+  let* _receipt =
+    craft_and_send_evm_transaction
+      ~sequencer
+      ~sender
+      ~nonce:0
+      ~value:Wei.zero
+      ~address:evm_gateway_address
+      ~abi_signature:"callMichelsonView(string,string,bytes)"
+      ~arguments:[smuggler_kt1; "smuggle"; micheline_address]
+      ()
+  in
+  (* Step 4: real transaction through the STATICCALL forwarder — a true
+     EVM static context. *)
+  let* forwarder_address =
+    deploy_evm_contract
+      ~sequencer
+      ~sender
+      ~nonce:1
+      ~init_code:evm_gateway_staticcall_forwarder_init_code
+      ()
+  in
+  let* forwarder_return =
+    eth_call_with_gas ~to_:forwarder_address ~data:calldata
+  in
+  assert_view_returns_some_zero forwarder_return ;
+  let* _receipt =
+    craft_and_send_evm_transaction
+      ~sequencer
+      ~sender
+      ~nonce:2
+      ~value:Wei.zero
+      ~address:forwarder_address
+      ~abi_signature:"callMichelsonView(string,string,bytes)"
+      ~arguments:[smuggler_kt1; "smuggle"; micheline_address]
+      ()
+  in
+  (* Step 5: no write persisted — the address is still unregistered.
+     (Had any of the calls above leaked its write, the registry would
+     hold index 0 for it and GET_ADDRESS_INDEX would return Some 0.) *)
+  let* get_hex, get_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:2
+      ~script_name:["opcodes"; "get_address_index"]
+      ~init_storage_data:"None"
+      protocol
+  in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:3
+      ~dest:get_kt1
+      ~arg_data:(sf {|"%s"|} smuggled_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:get_hex
+      ~expected:(`O [("prim", `String "None")])
+      ()
+  in
+  Log.info "GET %s -> None (smuggled view write did not persist)" smuggled_pkh ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -6433,4 +6623,5 @@ let () =
   test_eip1271_wrong_signature_rejected [Alpha] ;
   test_meta_block_rpcs ~runtime:Tezos () ;
   test_meta_block_rpcs_without_michelson_runtime () ;
-  test_michelson_address_registry [Alpha]
+  test_michelson_address_registry [Alpha] ;
+  test_michelson_view_write_smuggling_reverted [Alpha]
