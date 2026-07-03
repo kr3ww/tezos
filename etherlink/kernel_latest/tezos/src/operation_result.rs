@@ -187,6 +187,15 @@ pub enum TransferError {
     /// already classifies the same brokenness on the entrypoint path.
     #[error("Enshrined view dispatch reported peer-runtime failure: {0}")]
     EnshrinedViewDispatchAbort(String),
+    /// A kernel storage I/O failure (path encoding, host I/O, decode)
+    /// surfaced through MIR's `INDEX_ADDRESS` / `GET_ADDRESS_INDEX` as
+    /// `InterpretError::AddressRegistryError`. Like the `FailedTo*`
+    /// storage-layer variants, this is a non-recoverable kernel-internal
+    /// failure, so it routes to `CracError::BlockAbort` rather than the
+    /// catchable `MichelsonContractInterpretError` operation lane — a
+    /// `try/catch` must not swallow a storage-consistency failure.
+    #[error("Address registry reported a storage I/O failure: {0}")]
+    AddressRegistryAbort(String),
 }
 
 #[derive(Error, Clone, Debug, PartialEq, Eq, NomReader)]
@@ -243,6 +252,18 @@ impl From<mir::interpreter::ContractInterpretError<'_>> for TransferError {
             if !matches!(inner, EnshrinedViewDispatchError::InvalidDestination { .. }) {
                 return Self::EnshrinedViewDispatchAbort(inner.to_string());
             }
+        }
+        // Address-registry I/O failures (`INDEX_ADDRESS` /
+        // `GET_ADDRESS_INDEX`) are kernel-internal storage failures, not
+        // script-level faults. They must reach the block-abort lane
+        // instead of the catchable `MichelsonContractInterpretError`
+        // string, otherwise a Solidity `try/catch` could swallow a
+        // storage-consistency failure (see `MR_REVIEW_PATTERNS.md` §4.4).
+        if let ContractInterpretError::InterpretError(
+            InterpretError::AddressRegistryError(ref inner),
+        ) = err
+        {
+            return Self::AddressRegistryAbort(inner.to_string());
         }
         Self::MichelsonContractInterpretError(mir::bounded_fmt::display_bounded(
             &err,
@@ -1021,6 +1042,37 @@ mod tests {
     use pretty_assertions::assert_eq;
     use std::borrow::Cow;
     use typed_arena::Arena;
+
+    /// A kernel storage I/O failure surfaced through MIR's address-registry
+    /// instructions must not collapse onto the catchable
+    /// `MichelsonContractInterpretError` lane (which a Solidity `try/catch`
+    /// could swallow); it must reach the dedicated block-abort variant.
+    #[test]
+    fn address_registry_io_failure_routes_to_block_abort_lane() {
+        use mir::context::AddressRegistryError;
+        use mir::interpreter::{ContractInterpretError, InterpretError};
+
+        let err: ContractInterpretError = ContractInterpretError::InterpretError(
+            InterpretError::AddressRegistryError(AddressRegistryError::HostError(
+                "simulated host I/O failure on /address_registry/counter".into(),
+            )),
+        );
+
+        let transfer_err: TransferError = err.into();
+
+        match transfer_err {
+            TransferError::AddressRegistryAbort(msg) => {
+                assert!(
+                    msg.contains("address registry"),
+                    "block-abort variant should carry the underlying I/O cause \
+                     (msg={msg:?})"
+                );
+            }
+            other => panic!(
+                "AddressRegistryError must route to the block-abort lane, got {other:?}"
+            ),
+        }
+    }
 
     fn dummy_failed_operation() -> OperationDataAndMetadata {
         OperationDataAndMetadata::OperationWithMetadata (

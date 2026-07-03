@@ -237,6 +237,35 @@ pub mod big_maps {
     }
 }
 
+pub mod address_registry {
+    use mir::ast::{AddressHash, ByteReprTrait};
+
+    use super::*;
+
+    const ROOT: RefPath = RefPath::assert_from(b"/address_registry");
+
+    const COUNTER: RefPath = RefPath::assert_from(b"/counter");
+
+    fn root<C: Context>(context: &C) -> Result<OwnedPath, PathError> {
+        concat(&context.path(), &ROOT)
+    }
+
+    pub fn entry_path<C: Context>(
+        context: &C,
+        address: &AddressHash,
+    ) -> Result<OwnedPath, PathError> {
+        let addr_hex = hex::encode(address.to_bytes_vec());
+        concat(
+            &root(context)?,
+            &OwnedPath::try_from(format!("/{addr_hex}"))?,
+        )
+    }
+
+    pub fn counter_path<C: Context>(context: &C) -> Result<OwnedPath, PathError> {
+        concat(&root(context)?, &COUNTER)
+    }
+}
+
 pub mod code {
     use crate::account_storage::TezosOriginatedAccount;
 
