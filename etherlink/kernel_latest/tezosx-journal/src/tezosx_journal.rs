@@ -62,6 +62,18 @@ pub struct CallFrameGroup {
     /// Groups from crossings nested inside this one (mirrors
     /// [`HttpTrace::inner_traces`]).
     pub inner: Vec<CallFrameGroup>,
+    /// Half-open range `[start, end)` of shared `JournalInner.logs`
+    /// indices spanning this crossing, captured at
+    /// [`TezosXJournal::record_request`] (start) and
+    /// [`TezosXJournal::record_response`] (end). Lets the outgoing-NAC
+    /// splice separate the gateway frame's own sentinel logs
+    /// (`CrossRuntimeCallReceived`, emitted at the start of an inbound
+    /// crossing) from the re-entrant child frames' own logs: the leading
+    /// `end - start - <child recorded log count>` logs of a crossing's
+    /// span are the gateway's, the rest are the child's. Both indices are
+    /// `0` for a crossing recorded while HTTP tracing is off (spans are
+    /// only meaningful under an active call tracer).
+    pub log_span: (usize, usize),
 }
 
 /// Primitive-only description of an active `callTracer`, carried on the
@@ -440,7 +452,14 @@ impl TezosXJournal {
         // `http_trace_enabled` flag, which a call tracer forces on (see
         // [`Self::set_active_call_tracer`]) — so whenever frames could be
         // recorded, the matching group has already been pushed here.
-        self.pending_frame_groups.push(CallFrameGroup::default());
+        // Stamp the crossing's log-span start with the current shared EVM
+        // log count so the outgoing-NAC splice can later attribute the
+        // leading gateway sentinel logs (see [`CallFrameGroup::log_span`]).
+        let log_start = self.evm.inner.logs.len();
+        self.pending_frame_groups.push(CallFrameGroup {
+            log_span: (log_start, log_start),
+            ..CallFrameGroup::default()
+        });
     }
 
     /// Attach the response to the most recent pending trace and finalize it.
@@ -464,7 +483,10 @@ impl TezosXJournal {
         // under its parent group (mirroring `inner_traces`) or, at the
         // root, joins `finalized_frame_groups` at the same index as its
         // finalized `HttpTrace` root.
-        if let Some(group) = self.pending_frame_groups.pop() {
+        if let Some(mut group) = self.pending_frame_groups.pop() {
+            // Close the crossing's log span at the current shared EVM log
+            // count (see [`CallFrameGroup::log_span`]).
+            group.log_span.1 = self.evm.inner.logs.len();
             match self.pending_frame_groups.last_mut() {
                 Some(parent) => parent.inner.push(group),
                 None => self.finalized_frame_groups.push(group),
@@ -509,6 +531,29 @@ impl TezosXJournal {
     /// All completed cross-runtime frame groups, 1:1 with [`Self::http_traces`].
     pub fn finalized_frame_groups(&self) -> &[CallFrameGroup] {
         &self.finalized_frame_groups
+    }
+
+    /// Completed cross-runtime frame groups visible at the *current scope*,
+    /// i.e. the crossings that have already returned within the frame the
+    /// caller is currently in:
+    ///
+    /// - when no crossing is in progress (`pending_frame_groups` empty), the
+    ///   top-level [`Self::finalized_frame_groups`] — this is the scope of the
+    ///   outer, storage-sink `callTracer` tracing an EVM-originated tx;
+    /// - when a crossing is on the stack, the innermost pending crossing's
+    ///   already-completed sub-groups (`pending_frame_groups.last().inner`) —
+    ///   the scope of a re-entrant journal-sink `callTracer` recording a leaf.
+    ///
+    /// A `callTracer` at either scope splices a gateway frame's re-entrant
+    /// children from the groups newly appended to this list across the frame
+    /// (detected by a count delta, since one gateway POST/GET finalizes
+    /// exactly one group and `resolveAddress`/`originOf` finalize none). See
+    /// [`CallFrameGroup`].
+    pub fn completed_groups_in_scope(&self) -> &[CallFrameGroup] {
+        match self.pending_frame_groups.last() {
+            Some(group) => &group.inner,
+            None => &self.finalized_frame_groups,
+        }
     }
 
     /// Drain the completed cross-runtime frame groups, leaving the journal
@@ -1024,6 +1069,66 @@ mod tests {
         let drained = journal.take_finalized_frame_groups();
         assert_eq!(drained.len(), 1);
         assert!(journal.finalized_frame_groups().is_empty());
+    }
+
+    /// Each crossing records a `[start, end)` log span, and
+    /// `completed_groups_in_scope` returns the innermost pending crossing's
+    /// completed sub-groups while a crossing is on the stack, then the
+    /// top-level finalized groups once it returns. This is what the
+    /// outgoing-NAC splice keys on to separate a gateway frame's sentinel
+    /// logs from its re-entrant children's own logs.
+    #[test]
+    fn test_frame_group_log_span_and_scope() {
+        use revm::primitives::{Bytes, LogData};
+        let mut journal = fresh_journal();
+        journal.set_http_trace_enabled(true);
+        let dummy_log = || Log {
+            address: Address::from([0x33; 20]),
+            data: LogData::new_unchecked(vec![], Bytes::new()),
+        };
+
+        // No crossing in progress: scope is the (empty) finalized list.
+        assert!(journal.completed_groups_in_scope().is_empty());
+
+        // Outer crossing opens at log index 0.
+        let req = http::Request::builder()
+            .uri("http://tezos/KT1/x")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req);
+        // Inside the outer crossing, scope is the outer group's inner list.
+        assert!(journal.completed_groups_in_scope().is_empty());
+
+        // A gateway sentinel log emitted before the inner crossing.
+        journal.evm.inner.logs.push(dummy_log());
+        // Inner crossing opens at log index 1.
+        let req2 = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req2);
+        journal.record_call_frames(vec![frame(0)]);
+        // A child log emitted during the inner crossing.
+        journal.evm.inner.logs.push(dummy_log());
+        let resp = http::Response::builder().status(200).body(vec![]).unwrap();
+        journal.record_response(&resp);
+
+        // The inner crossing's completed group is now visible in scope with
+        // span [1, 2): index 1 = the child log emitted inside it.
+        let scope = journal.completed_groups_in_scope();
+        assert_eq!(scope.len(), 1);
+        assert_eq!(scope[0].log_span, (1, 2));
+
+        // A trailing gateway sentinel, then the outer crossing returns.
+        journal.evm.inner.logs.push(dummy_log());
+        journal.record_response(&resp);
+
+        // No crossing in progress: scope is the finalized top-level group.
+        let finalized = journal.completed_groups_in_scope();
+        assert_eq!(finalized.len(), 1);
+        assert_eq!(finalized[0].log_span, (0, 3));
+        assert_eq!(finalized[0].inner.len(), 1);
+        assert_eq!(finalized[0].inner[0].log_span, (1, 2));
     }
 
     #[test]
