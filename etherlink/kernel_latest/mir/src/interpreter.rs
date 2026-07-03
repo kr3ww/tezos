@@ -10671,4 +10671,289 @@ mod interpreter_tests {
         // The small-order key/signature is rejected in MIR.
         assert_eq!(stack, stk![V::Bool(false)]);
     }
+
+    mod address_registry {
+        use super::*;
+        use crate::ast::byte_repr_trait::ByteReprTrait;
+        use crate::gas::interpret_cost;
+
+        fn tz1() -> addr::Address {
+            addr::Address::from_base58_check("tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw")
+                .unwrap()
+        }
+
+        fn kt1() -> addr::Address {
+            addr::Address::from_base58_check("KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi")
+                .unwrap()
+        }
+
+        fn sr1() -> addr::Address {
+            addr::Address::from_base58_check("sr1RYurGZtN8KNSpkMcCt9CgWeUaNkzsAfXf")
+                .unwrap()
+        }
+
+        fn nat(n: u32) -> V<'static> {
+            V::Nat(BigUint::from(n))
+        }
+
+        fn some_nat(n: u32) -> V<'static> {
+            V::new_option(Some(nat(n)))
+        }
+
+        fn none_nat() -> V<'static> {
+            V::new_option(None)
+        }
+
+        #[test]
+        fn index_first_is_one() {
+            // Index 0 is reserved for the pre-registered null address (as on
+            // L1), so the first user-registered address gets index 1.
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
+
+        #[test]
+        fn index_second_is_two() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(2)]);
+        }
+
+        #[test]
+        fn index_idempotent() {
+            let mut ctx = Ctx::default();
+            let mut s1 = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s1).unwrap();
+            let mut s2 = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s2).unwrap();
+            assert_eq!(s1, s2);
+        }
+
+        #[test]
+        fn get_returns_option_nat_type() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn get_unregistered_returns_none() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+        }
+
+        #[test]
+        fn get_does_not_write() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
+
+        #[test]
+        fn entrypoint_stripped() {
+            // The registry key is the AddressHash without the entrypoint.
+            // Two addresses differing only in entrypoint (e.g. %do vs %other) map to
+            // the same contract hash and must receive the same index, because the
+            // registry tracks contract identity, not call paths.
+            let mut ctx = Ctx::default();
+            let a_do = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%do",
+            )
+            .unwrap();
+            let a_other = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%other",
+            )
+            .unwrap();
+            let mut s1 = stk![V::Address(a_do)];
+            interpret_one(&IndexAddress, &mut ctx, &mut s1).unwrap();
+            let mut s2 = stk![V::Address(a_other)];
+            interpret_one(&IndexAddress, &mut ctx, &mut s2).unwrap();
+            assert_eq!(s1, s2);
+        }
+
+        #[test]
+        fn index_gas_exact_new_address() {
+            // Exact flat budget covers a first registration.
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS);
+            assert!(
+                interpret_one(&IndexAddress, &mut ctx, &mut stk![V::Address(tz1())])
+                    .is_ok()
+            );
+        }
+
+        #[test]
+        fn index_gas_exact_repeat_registration() {
+            // Registration cost is flat, so a repeat lookup also fits in
+            // exactly INDEX_ADDRESS.
+            let mut ctx = Ctx::default();
+            interpret_one(&IndexAddress, &mut ctx, &mut stk![V::Address(tz1())]).unwrap();
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS);
+            assert!(
+                interpret_one(&IndexAddress, &mut ctx, &mut stk![V::Address(tz1())])
+                    .is_ok()
+            );
+        }
+
+        #[test]
+        fn index_gas_insufficient() {
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS - 1);
+            let mut s = stk![V::Address(tz1())];
+            let before = s.clone();
+            let result = interpret_one(&IndexAddress, &mut ctx, &mut s);
+            assert!(matches!(result, Err(InterpretError::OutOfGas)));
+            assert_eq!(s, before);
+        }
+
+        #[test]
+        fn get_gas_exact() {
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::GET_ADDRESS_INDEX);
+            let mut s = stk![V::Address(tz1())];
+            assert!(interpret_one(&GetAddressIndex, &mut ctx, &mut s).is_ok());
+        }
+
+        #[test]
+        fn get_gas_insufficient() {
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::GET_ADDRESS_INDEX - 1);
+            let mut s = stk![V::Address(tz1())];
+            let before = s.clone();
+            let result = interpret_one(&GetAddressIndex, &mut ctx, &mut s);
+            assert!(matches!(result, Err(InterpretError::OutOfGas)));
+            assert_eq!(s, before);
+        }
+
+        /// Pin the `AddressRegistryError` → `InterpretError` routing: gas
+        /// exhaustion while a host charges registry storage costs is an
+        /// ordinary out-of-gas failure, while host I/O failures keep the
+        /// dedicated (non-catchable) variant.
+        #[test]
+        fn registry_error_routing_into_interpret_error() {
+            use crate::context::AddressRegistryError;
+            use crate::gas::OutOfGas;
+            assert!(matches!(
+                InterpretError::from(AddressRegistryError::OutOfGas(OutOfGas)),
+                InterpretError::OutOfGas
+            ));
+            assert!(matches!(
+                InterpretError::from(AddressRegistryError::HostError("io".into())),
+                InterpretError::AddressRegistryError(_)
+            ));
+        }
+
+        #[test]
+        fn interleaved_index_get() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(2)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn sr1_address_works() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(sr1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
+
+        #[test]
+        fn get_registered_twice_is_stable() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn get_unregistered_twice_is_stable() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+        }
+
+        #[test]
+        fn cross_entrypoint_index_get() {
+            let mut ctx = Ctx::default();
+            let a_do = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%do",
+            )
+            .unwrap();
+            let a_other = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%other",
+            )
+            .unwrap();
+            let mut s = stk![V::Address(a_do)];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(a_other)];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn index_bare_get_with_entrypoint() {
+            let mut ctx = Ctx::default();
+            let bare = kt1();
+            let with_ep = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%do",
+            )
+            .unwrap();
+            let mut s = stk![V::Address(bare)];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(with_ep)];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn new_index_does_not_alter_existing() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(2)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+    }
 }
