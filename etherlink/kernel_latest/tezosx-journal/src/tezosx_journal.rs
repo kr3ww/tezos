@@ -5,11 +5,77 @@
 use std::fmt;
 
 use crate::{EvmJournal, MichelsonJournal};
+use revm::primitives::{Address, Log, U256};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use tezos_ethereum::block::BlockConstants;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_types::{OriginalSource, RuntimeId};
+
+/// A single EVM call frame recorded during a cross-runtime (re-entrant)
+/// EVM execution.
+///
+/// Mirror of `revm-etherlink`'s `CallTrace`, but carrying a **relative**
+/// depth (`rel_depth`): the top frame of each recorded run is `0` and its
+/// sub-frames follow contiguously. The absolute `JournalInner.depth` does
+/// not restart at 0 for inner runs, so the recording side normalizes it
+/// (see the inspector's `Journal` sink).
+///
+/// Unlike `CallTrace`, this is a plain primitive record — it is consumed
+/// within the same kernel run (spliced into an outgoing trace by a later
+/// MR) and is **never persisted**, so it deliberately has no RLP wire
+/// format. It uses only `revm::primitives` types, so `tezosx-journal`
+/// needs no dependency on `revm-etherlink` (which would cycle).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallFrameRecord {
+    pub type_: Vec<u8>,
+    pub from: Address,
+    /// `to` is the created contract address for CREATE / CREATE2.
+    pub to: Option<Address>,
+    pub value: U256,
+    /// `None` when no gas limit was provided for the frame.
+    pub gas: Option<u64>,
+    pub gas_used: u64,
+    pub input: Vec<u8>,
+    /// Also holds the revert reason, if any.
+    pub output: Option<Vec<u8>>,
+    pub error: Option<Vec<u8>>,
+    /// Logs emitted directly by this frame, each paired with its geth-style
+    /// `position` (identical semantics to `CallTrace.logs`, MR L2-1822).
+    pub logs: Option<Vec<(Log, u32)>>,
+    /// Depth relative to the top frame of the recorded run (top frame = 0).
+    pub rel_depth: u16,
+}
+
+/// One crossing's worth of recorded EVM frames, plus the groups of any
+/// crossings nested inside it.
+///
+/// Structurally parallels [`HttpTrace`] / [`HttpTrace::inner_traces`]: the
+/// group stack is pushed and popped in lockstep with `pending_http_traces`,
+/// so a finalized group is 1:1 (same index) with a finalized `HttpTrace`
+/// root. A crossing served by the Tezos runtime records no EVM frames and
+/// simply yields an empty group.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallFrameGroup {
+    /// EVM frames recorded during this crossing's leaf EVM run(s).
+    pub frames: Vec<CallFrameRecord>,
+    /// Groups from crossings nested inside this one (mirrors
+    /// [`HttpTrace::inner_traces`]).
+    pub inner: Vec<CallFrameGroup>,
+}
+
+/// Primitive-only description of an active `callTracer`, carried on the
+/// journal so a re-entrant cross-runtime EVM leaf can rebuild a matching
+/// `revm-etherlink` recording `TracerInput` without `tezosx-journal`
+/// depending on `revm-etherlink` (which would form a dependency cycle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallTraceRecording {
+    pub with_logs: bool,
+    /// Always `false` in practice: a recording handle is only installed
+    /// for a whole-tree trace (see the routing in `kernel::apply`). Kept
+    /// as a field so the recording side can assert the invariant.
+    pub only_top_call: bool,
+}
 
 /// Unique identifier for a cross-runtime call chain within a block.
 ///
@@ -207,6 +273,25 @@ pub struct TezosXJournal {
     /// When `false` (the default), [`record_request`] / [`record_response`]
     /// skip the request/response clones so a normal block pays nothing.
     http_trace_enabled: bool,
+    /// Completed cross-runtime frame groups, one per finalized
+    /// [`HttpTrace`] root and in the same order — `finalized_frame_groups`
+    /// stays 1:1 with `finalized_http_traces`. Follows the exact same
+    /// lifetime policy as `finalized_http_traces`: it lives on the
+    /// (per-operation) [`TezosXJournal`], is never touched by
+    /// [`Self::global_revert`] or [`EvmJournal::clear`], and so keeps the
+    /// frames of reverted crossings — matching geth, which keeps reverted
+    /// frames in the call tree.
+    finalized_frame_groups: Vec<CallFrameGroup>,
+    /// Stack of in-progress frame groups, one per pending crossing,
+    /// maintained in lockstep with `pending_http_traces` (pushed by
+    /// [`Self::record_request`], popped by [`Self::record_response`]).
+    pending_frame_groups: Vec<CallFrameGroup>,
+    /// Active `callTracer`, set when the current top-level transaction is
+    /// being whole-tree traced. Set once per top-level tx (via
+    /// [`Self::set_active_call_tracer`]) and cleared with it; re-entrant
+    /// cross-runtime EVM leaves read it (to record their frames) but never
+    /// overwrite it.
+    active_call_tracer: Option<CallTraceRecording>,
 }
 
 impl TezosXJournal {
@@ -240,6 +325,9 @@ impl TezosXJournal {
             crac_id,
             original_source: None,
             http_trace_enabled: false,
+            finalized_frame_groups: Vec::new(),
+            pending_frame_groups: Vec::new(),
+            active_call_tracer: None,
         }
     }
 
@@ -346,6 +434,13 @@ impl TezosXJournal {
         }
         self.pending_http_traces
             .push(HttpTrace::from_request(request));
+        // Push the crossing's frame group in lockstep with the HttpTrace
+        // stack, so a finalized frame group stays 1:1 (same index) with a
+        // finalized `HttpTrace` root. Both stacks are gated by the single
+        // `http_trace_enabled` flag, which a call tracer forces on (see
+        // [`Self::set_active_call_tracer`]) — so whenever frames could be
+        // recorded, the matching group has already been pushed here.
+        self.pending_frame_groups.push(CallFrameGroup::default());
     }
 
     /// Attach the response to the most recent pending trace and finalize it.
@@ -364,11 +459,63 @@ impl TezosXJournal {
                 None => self.finalized_http_traces.push(trace),
             }
         }
+        // Pop the frame group pushed by the matching `record_request`, in
+        // lockstep with the HttpTrace stack above. A completed group nests
+        // under its parent group (mirroring `inner_traces`) or, at the
+        // root, joins `finalized_frame_groups` at the same index as its
+        // finalized `HttpTrace` root.
+        if let Some(group) = self.pending_frame_groups.pop() {
+            match self.pending_frame_groups.last_mut() {
+                Some(parent) => parent.inner.push(group),
+                None => self.finalized_frame_groups.push(group),
+            }
+        }
+        // The two stacks are driven by the same `http_trace_enabled` guard
+        // and push/pop together, so they must always be the same depth. A
+        // pop with no matching push is a lockstep bug.
+        debug_assert_eq!(
+            self.pending_frame_groups.len(),
+            self.pending_http_traces.len(),
+            "frame-group stack must stay in lockstep with the HttpTrace stack"
+        );
     }
 
     /// Return a reference to all recorded HTTP traces.
     pub fn http_traces(&self) -> &[HttpTrace] {
         &self.finalized_http_traces
+    }
+
+    /// Append EVM frames recorded during the current crossing's leaf EVM
+    /// run to that crossing's pending frame group. Called from
+    /// `run_transaction` after draining a `Journal`-sink `callTracer`.
+    ///
+    /// A crossing is always in progress here: the enclosing gateway
+    /// `serve` called [`Self::record_request`] (which pushed the group)
+    /// before dispatching, and installing a call tracer forces
+    /// `http_trace_enabled` on, so that push cannot have been skipped. The
+    /// `debug_assert` guards the invariant; in release builds frames with
+    /// no open group are dropped rather than panicking on non-static
+    /// input.
+    pub fn record_call_frames(&mut self, frames: Vec<CallFrameRecord>) {
+        debug_assert!(
+            !self.pending_frame_groups.is_empty(),
+            "record_call_frames called with no crossing in progress"
+        );
+        if let Some(group) = self.pending_frame_groups.last_mut() {
+            group.frames.extend(frames);
+        }
+    }
+
+    /// All completed cross-runtime frame groups, 1:1 with [`Self::http_traces`].
+    pub fn finalized_frame_groups(&self) -> &[CallFrameGroup] {
+        &self.finalized_frame_groups
+    }
+
+    /// Drain the completed cross-runtime frame groups, leaving the journal
+    /// with none. Used by the consumer that splices them into an outgoing
+    /// trace.
+    pub fn take_finalized_frame_groups(&mut self) -> Vec<CallFrameGroup> {
+        std::mem::take(&mut self.finalized_frame_groups)
     }
 
     /// Consume the journal and return the HTTP traces.
@@ -391,6 +538,40 @@ impl TezosXJournal {
     /// `http_trace_enabled` flag at apply sites, `true` on trace journals.
     pub fn set_http_trace_enabled(&mut self, enabled: bool) {
         self.http_trace_enabled = enabled;
+    }
+
+    /// Publish the active `callTracer` so re-entrant cross-runtime EVM
+    /// leaves record their frames into the current pending frame group.
+    ///
+    /// This **forces `http_trace_enabled` on**. The frame-group stack is
+    /// maintained strictly in lockstep with the HttpTrace stack (see
+    /// [`Self::record_request`] / [`Self::record_response`]), and the
+    /// recording design correlates *one gateway POST/GET ⇄ one newly
+    /// finalized group ⇄ one `finalized_http_traces` root*. That
+    /// correspondence only holds if HttpTrace recording is live whenever a
+    /// tracer is: otherwise `record_request` would early-return and no
+    /// group would be pushed for a crossing whose leaf then tries to
+    /// record frames. Driving both stacks from the single
+    /// `http_trace_enabled` flag — and turning it on here — keeps them
+    /// symmetric with no separate gating. It is cheap: a handle is only
+    /// installed under `debug_trace*` / simulation, never on the
+    /// block-production hot path (where no tracer is present).
+    pub fn set_active_call_tracer(&mut self, recording: CallTraceRecording) {
+        self.active_call_tracer = Some(recording);
+        self.http_trace_enabled = true;
+    }
+
+    /// The active `callTracer`, or `None` when the current transaction is
+    /// not being whole-tree traced.
+    pub fn active_call_tracer(&self) -> Option<CallTraceRecording> {
+        self.active_call_tracer
+    }
+
+    /// Clear the active `callTracer` when its top-level run finishes.
+    /// Leaves `http_trace_enabled` untouched: it may have been legitimately
+    /// enabled for the block / trace journal independently of this handle.
+    pub fn clear_active_call_tracer(&mut self) {
+        self.active_call_tracer = None;
     }
 
     /// First call captures; subsequent calls are no-ops so re-entrant
@@ -428,6 +609,7 @@ impl TezosXJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use revm::primitives::{Address, U256};
     use tezosx_types::RuntimeId;
 
     fn test_crac_id() -> CracId {
@@ -685,6 +867,163 @@ mod tests {
         journal.record_response(&response);
 
         assert_eq!(journal.http_traces().len(), 0);
+    }
+
+    // ── cross-runtime frame-group recording ──────────────────────────────
+
+    fn frame(rel_depth: u16) -> CallFrameRecord {
+        CallFrameRecord {
+            type_: b"CALL".to_vec(),
+            from: Address::from([0x11; 20]),
+            to: Some(Address::from([0x22; 20])),
+            value: U256::ZERO,
+            gas: Some(100),
+            gas_used: 50,
+            input: vec![1, 2, 3],
+            output: Some(vec![4]),
+            error: None,
+            logs: None,
+            rel_depth,
+        }
+    }
+
+    /// The frame-group stack pushes/pops in lockstep with the HttpTrace
+    /// stack, so a finalized group is 1:1 with a finalized `HttpTrace`
+    /// root and nested crossings nest their groups under `inner`
+    /// (mirroring `inner_traces`). `rel_depth` is preserved verbatim.
+    #[test]
+    fn test_frame_groups_mirror_http_trace_nesting() {
+        let mut journal = fresh_journal();
+        journal.set_http_trace_enabled(true);
+
+        // Outer crossing.
+        let req1 = http::Request::builder()
+            .uri("http://tezos/KT1/x")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req1);
+        journal.record_call_frames(vec![frame(0)]);
+
+        // Inner crossing, nested inside the outer one.
+        let req2 = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req2);
+        journal.record_call_frames(vec![frame(0), frame(1)]);
+
+        let resp = http::Response::builder().status(200).body(vec![]).unwrap();
+        // Inner response first (stack order), then outer.
+        journal.record_response(&resp);
+        journal.record_response(&resp);
+
+        // One finalized root group, 1:1 with the single finalized HttpTrace.
+        assert_eq!(journal.http_traces().len(), 1);
+        let groups = journal.finalized_frame_groups();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].frames.len(), 1);
+        assert_eq!(groups[0].frames[0].rel_depth, 0);
+        assert_eq!(groups[0].inner.len(), 1);
+        assert_eq!(groups[0].inner[0].frames.len(), 2);
+        assert_eq!(groups[0].inner[0].frames[1].rel_depth, 1);
+    }
+
+    /// With HTTP tracing off and no tracer, neither stack records — so a
+    /// normal block pays nothing and the two stacks stay symmetric.
+    #[test]
+    fn test_no_frame_group_when_http_trace_disabled() {
+        let mut journal = fresh_journal();
+        let req = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req);
+        let resp = http::Response::builder().status(200).body(vec![]).unwrap();
+        journal.record_response(&resp);
+        assert!(journal.finalized_frame_groups().is_empty());
+        assert!(journal.http_traces().is_empty());
+    }
+
+    /// Policy check: cross-runtime frame groups follow `HttpTrace` — they
+    /// live on the `TezosXJournal` and are NOT cleared by
+    /// [`EvmJournal::clear`] (nor by `global_revert`, which only rolls back
+    /// per-runtime durable overlays). A reverted crossing (400 response)
+    /// keeps its recorded frames, matching geth's treatment of reverted
+    /// frames in the call tree.
+    #[test]
+    fn test_frame_groups_survive_evm_journal_clear() {
+        let mut journal = fresh_journal();
+        journal.set_http_trace_enabled(true);
+        let req = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req);
+        journal.record_call_frames(vec![frame(0)]);
+        // A reverting crossing still finalizes its (kept) frames.
+        let resp = http::Response::builder().status(400).body(vec![]).unwrap();
+        journal.record_response(&resp);
+        assert_eq!(journal.finalized_frame_groups().len(), 1);
+
+        journal.evm.clear();
+        assert_eq!(
+            journal.finalized_frame_groups().len(),
+            1,
+            "frame groups must survive EvmJournal::clear"
+        );
+        assert_eq!(journal.finalized_frame_groups()[0].frames.len(), 1);
+    }
+
+    /// `active_call_tracer` set/clear lifecycle, and the invariant that
+    /// installing a handle forces HTTP-trace recording live (so the
+    /// frame-group stack is maintained).
+    #[test]
+    fn test_active_call_tracer_lifecycle() {
+        let mut journal = fresh_journal();
+        assert_eq!(journal.active_call_tracer(), None);
+
+        journal.set_active_call_tracer(CallTraceRecording {
+            with_logs: true,
+            only_top_call: false,
+        });
+        let rec = journal.active_call_tracer().unwrap();
+        assert!(rec.with_logs);
+        assert!(!rec.only_top_call);
+
+        // The handle forced `http_trace_enabled` on: a crossing now records
+        // an HttpTrace (and a paired frame group) even though
+        // `set_http_trace_enabled` was never called.
+        let req = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req);
+        let resp = http::Response::builder().status(200).body(vec![]).unwrap();
+        journal.record_response(&resp);
+        assert_eq!(journal.http_traces().len(), 1);
+        assert_eq!(journal.finalized_frame_groups().len(), 1);
+
+        journal.clear_active_call_tracer();
+        assert_eq!(journal.active_call_tracer(), None);
+    }
+
+    /// `take_finalized_frame_groups` drains the groups and leaves none.
+    #[test]
+    fn test_take_finalized_frame_groups_drains() {
+        let mut journal = fresh_journal();
+        journal.set_http_trace_enabled(true);
+        let req = http::Request::builder()
+            .uri("http://ethereum/0xabc")
+            .body(vec![])
+            .unwrap();
+        journal.record_request(&req);
+        journal.record_call_frames(vec![frame(0)]);
+        let resp = http::Response::builder().status(200).body(vec![]).unwrap();
+        journal.record_response(&resp);
+
+        let drained = journal.take_finalized_frame_groups();
+        assert_eq!(drained.len(), 1);
+        assert!(journal.finalized_frame_groups().is_empty());
     }
 
     #[test]
