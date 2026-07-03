@@ -32,7 +32,8 @@
   test_message_validation
   test_attestable
   test_topic_permutation
-  test_configuration))
+  test_configuration
+  test_l1_tracker))
 
 (executable
  (name main)

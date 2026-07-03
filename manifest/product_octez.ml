@@ -6107,6 +6107,7 @@ let _octez_zodal_node_lib_tests =
       "test_attestable";
       "test_topic_permutation";
       "test_configuration";
+      "test_l1_tracker";
     ]
     ~path:"src/lib_zodal_node/test"
     ~opam:"tezos-zodal-node-lib"

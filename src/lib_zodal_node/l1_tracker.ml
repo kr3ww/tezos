@@ -214,6 +214,150 @@ let get_published_commitments (cctxt : Tezos_rpc.Context.generic) ~level =
   in
   return (List.concat_map publish_commitments_of_operation operations)
 
+(* ── ZODA accuser input: on-chain attestations (HLP step 12, part 5a) ─────────
+
+   The trap-denunciation accuser (step 12) observes, at a finalized block, which
+   delegates DAL-attested which slots, so it can later denounce any that vouched
+   a dimension while holding a trap line. This is the decoupled analogue of the
+   KZG node's [Plugin.get_attestations] + [get_committees] ([lib_dal_node
+   /accuser.ml] + [block_handler.ml]): attestations are read from the consensus
+   operation pass as raw JSON, and the Tenderbake-slot -> delegate mapping from
+   the [attestation_rights] RPC.
+
+   Divergence from the KZG node (forced by design §4 dropping [pkh] from topics):
+   a received line carries no delegate, so the node cannot pre-compute a
+   per-delegate trap store at gossip time (the KZG [maybe_register_trap] /
+   [Store.Traps]). The (delegate, trap line) association is reconstructed at
+   denunciation time (part 5b) from the committee line assignment and the lines
+   the node holds. This function only produces the raw per-delegate attestation
+   view. *)
+
+(* The consensus-operation validation pass index (attestations/preattestations),
+   as opposed to the manager pass ([manager_operation_pass = 3]) read above. *)
+let consensus_operation_pass = 0
+
+module Tb_slot_map = Map.Make (Compare.Int)
+
+(* One committee member's DAL attestation at a finalized block: the delegate that
+   signed it, its Tenderbake slot, the on-chain DAL bitset (kept as the raw
+   string; decoded per dimension/lag/slot at part 5b), and the full operation
+   JSON kept verbatim for re-inclusion in the entrapment evidence (part 5c). *)
+type dal_attester = {
+  delegate : Signature.Public_key_hash.t;
+  tb_slot : int;
+  dal_attestation : string option;
+  attestation_op : Data_encoding.json;
+}
+
+(* [GET /chains/main/blocks/<block>/helpers/attestation_rights?level=<l>], raw
+   JSON. A Tenderbake attestation is signed with its delegate's smallest ("first")
+   slot, so an attestation's [slot] field equals some delegate's [first_slot];
+   the returned [delegates] list is thus the tb_slot -> delegate map. *)
+let attestation_rights_service =
+  Tezos_rpc.Service.get_service
+    ~description:"Attestation rights at a level (raw JSON)."
+    ~query:level_query
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "helpers" / "attestation_rights")
+
+(* first_slot -> delegate, from the [attestation_rights] JSON
+   [ { "level": _; "delegates": [ { "delegate": "tz1…"; "first_slot": n; … } ] } ]
+   (a single-element list, one level queried). Entries with an unparsable pkh are
+   dropped (drift is guarded by the e2e tezt). *)
+let first_slot_to_delegate_of_json json =
+  let delegates =
+    match json with
+    | `A (level_obj :: _) -> (
+        match json_field "delegates" level_obj with
+        | Some (`A delegates) -> delegates
+        | _ -> [])
+    | _ -> []
+  in
+  List.fold_left
+    (fun map d ->
+      match (json_field "delegate" d, json_field "first_slot" d) with
+      | Some (`String pkh), Some (`Float first_slot) -> (
+          match Signature.Public_key_hash.of_b58check_opt pkh with
+          | Some pkh -> Tb_slot_map.add (int_of_float first_slot) pkh map
+          | None -> map)
+      | _ -> map)
+    Tb_slot_map.empty
+    delegates
+
+(* The (tb_slot, dal_attestation, op) entries of one consensus operation's JSON.
+   A standalone [attestation]/[attestation_with_dal] yields one; an
+   [attestations_aggregate] yields one per committee member. Preattestations and
+   other kinds are skipped. The delegate is resolved by the caller from the
+   tb_slot. *)
+let attesters_of_operation op =
+  let dal_of content =
+    match json_field "dal_attestation" content with
+    | Some (`String s) -> Some s
+    | _ -> None
+  in
+  match json_field "contents" op with
+  | Some (`A contents) ->
+      List.concat_map
+        (fun content ->
+          match json_field "kind" content with
+          | Some (`String ("attestation" | "attestation_with_dal")) -> (
+              match json_field "slot" content with
+              | Some (`Float slot) -> [(int_of_float slot, dal_of content, op)]
+              | _ -> [])
+          | Some (`String "attestations_aggregate") -> (
+              match json_field "committee" content with
+              | Some (`A members) ->
+                  List.filter_map
+                    (fun m ->
+                      match json_field "slot" m with
+                      | Some (`Float slot) ->
+                          Some (int_of_float slot, dal_of m, op)
+                      | _ -> None)
+                    members
+              | _ -> [])
+          | _ -> [])
+        contents
+  | _ -> []
+
+(** [get_dal_attesters cctxt ~attested_level] reads the consensus operations of
+    the block at [attested_level] and returns, for every committee member that
+    included a DAL attestation, a {!dal_attester}. The committee is resolved at
+    [attested_level - 1] (the level the block's attestations are for), mirroring
+    the KZG [block_handler]'s [committee_level = pred block_level]. Attesters
+    whose Tenderbake slot has no delegate in the committee, or that carry no DAL
+    attestation, are dropped. [cctxt] must use the JSON media type. *)
+let get_dal_attesters (cctxt : Tezos_rpc.Context.generic) ~attested_level =
+  let open Lwt_result_syntax in
+  let block = Int32.to_string attested_level in
+  let* operations =
+    cctxt#call_service
+      block_operations_service
+      (((), block), consensus_operation_pass)
+      ()
+      ()
+  in
+  let committee_level = Int32.pred attested_level in
+  let* rights_json =
+    cctxt#call_service
+      attestation_rights_service
+      ((), block)
+      (Some committee_level)
+      ()
+  in
+  let first_slot_to_delegate = first_slot_to_delegate_of_json rights_json in
+  List.concat_map attesters_of_operation operations
+  |> List.filter_map (fun (tb_slot, dal_attestation, attestation_op) ->
+         match Tb_slot_map.find tb_slot first_slot_to_delegate with
+         | None ->
+             (* tb_slot not a committee member's first slot (e.g. a
+                preattestation slot, or committee drift). *)
+             None
+         | Some delegate ->
+             Some {delegate; tb_slot; dal_attestation; attestation_op})
+  |> return
+
 (* Protocol constants, fetched as raw JSON so the node need not replica-decode
    the whole (large, evolving) constants encoding — it only reads the three DAL
    cryptobox fields, which sit flat under [dal_parametric] (the cryptobox
