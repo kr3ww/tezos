@@ -1211,6 +1211,12 @@ where
             }
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V63 => {
+            // No-op: marks the activation of the 4-item `callTracer` per-log
+            // wire format. Traces are computed at request time and never
+            // persisted, so there is no data to migrate.
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
