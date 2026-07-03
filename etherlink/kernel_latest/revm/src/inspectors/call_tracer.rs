@@ -11,7 +11,10 @@ use crate::{
         append_u64_le,
     },
     inspectors::EtherlinkInspector,
-    precompiles::provider::EtherlinkPrecompiles,
+    journal::Journal,
+    precompiles::{
+        constants::RUNTIME_GATEWAY_PRECOMPILE_ADDRESS, provider::EtherlinkPrecompiles,
+    },
 };
 
 use revm::{
@@ -124,6 +127,20 @@ pub struct CallTrace {
     /// already-closed descendants) are dropped. Inspector bookkeeping, not
     /// encoded.
     log_watermark: usize,
+    /// Number of completed cross-runtime frame groups visible at the current
+    /// scope (`TezosXJournal::completed_groups_in_scope`) when this frame
+    /// opened. A gateway frame's re-entrant children are the groups that
+    /// appear beyond this watermark by `call_end` (the group-count delta —
+    /// exactly one crossing per gateway POST/GET, none for
+    /// `resolveAddress`/`originOf`). Inspector bookkeeping, not encoded.
+    group_watermark: usize,
+    /// Length of the shared `JournalInner.logs` when this frame opened. For a
+    /// gateway frame, the logs in `[log_journal_watermark, len)` at `call_end`
+    /// are everything emitted during the crossing; the sentinel logs
+    /// (`CrossRuntimeCallReceived` / `CrossRuntimeCallSent`) are the ones not
+    /// claimed by any recorded child frame. Inspector bookkeeping, not
+    /// encoded.
+    log_journal_watermark: usize,
 }
 
 impl Encodable for CallTrace {
@@ -216,6 +233,34 @@ impl CallTrace {
             depth,
             closed_children: 0,
             log_watermark: 0,
+            group_watermark: 0,
+            log_journal_watermark: 0,
+        }
+    }
+
+    /// Rebuild a `CallTrace` from a primitive [`CallFrameRecord`] recorded by
+    /// a re-entrant cross-runtime EVM leaf, placing it at
+    /// `base_depth + rel_depth` (the child slot below a gateway frame). Only
+    /// the wire-encoded fields are carried over; the inspector bookkeeping
+    /// (`closed_children`, watermarks) is irrelevant for an already-closed
+    /// spliced frame and left at zero.
+    fn from_record(rec: &CallFrameRecord, base_depth: u16) -> Self {
+        Self {
+            type_: rec.type_.clone(),
+            from: rec.from,
+            to: rec.to,
+            value: rec.value,
+            gas: rec.gas,
+            gas_used: rec.gas_used,
+            input: rec.input.clone(),
+            output: rec.output.clone(),
+            error: rec.error.clone(),
+            logs: rec.logs.clone(),
+            depth: base_depth.saturating_add(rec.rel_depth),
+            closed_children: 0,
+            log_watermark: 0,
+            group_watermark: 0,
+            log_journal_watermark: 0,
         }
     }
 
@@ -406,7 +451,7 @@ impl CallTracer {
     ) where
         Host: StorageV1 + 'a,
         R: Registry + 'a,
-        CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
+        CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>, Journal = Journal<'a, Host, R>>,
     {
         let depth = context.journal().depth() as u16;
 
@@ -420,6 +465,21 @@ impl CallTracer {
             call_trace.add_gas_used(gas_spent + self.initial_gas);
             call_trace.add_output(Some(output.to_vec()));
             call_trace.add_error_from_instruction_result(instruction_result);
+
+            // Outgoing NAC: a gateway crossing appears as a leaf frame today;
+            // splice the re-entrant EVM frames recorded during it as its
+            // children (and attach the crossing's sentinel logs to it), before
+            // the gateway frame's own `pending_traces` entry is pushed below.
+            // Shared by both the storage-sink tracer (outer EVM-originated tx)
+            // and the journal-sink tracer (a re-entrant leaf that itself
+            // crosses again — nested NACs), so nested crossings embed
+            // recursively. No-op for a non-gateway frame or a gateway call
+            // that dispatched no crossing (`resolveAddress`/`originOf`).
+            if call_trace.to == Some(RUNTIME_GATEWAY_PRECOMPILE_ADDRESS) {
+                let gateway_success =
+                    CallTrace::is_success_instruction_result(instruction_result);
+                self.splice_gateway_children(context, &mut call_trace, gateway_success);
+            }
 
             // On revert/halt, drop the logs of the reverting frame and of its
             // whole already-closed subtree (see [drop_reverted_subtree_logs]).
@@ -458,13 +518,183 @@ impl CallTracer {
                 .ok();
         }
     }
+
+    /// Splice the re-entrant EVM frames recorded during a gateway crossing
+    /// into `pending_traces` as children of `gateway_frame`, and attach the
+    /// crossing's sentinel logs to the gateway frame itself.
+    ///
+    /// Children come from the frame groups newly completed within this frame
+    /// (the count delta over `group_watermark` — one group per gateway
+    /// POST/GET, none for `resolveAddress`/`originOf`). A gateway can cross to
+    /// either runtime, and the group layout differs by target:
+    ///   - EVM→Michelson (the common case; Examples B/C of the cross-runtime
+    ///     tracing RFC:
+    ///     <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>):
+    ///     the Michelson runtime
+    ///     records no EVM frames at its own level, so a group's own `frames` are
+    ///     empty and the re-entrant EVM frames live one crossing down in each
+    ///     `inner` group (a Michelson→EVM callback).
+    ///   - EVM→EVM (a gateway `httpCall`/`call` to `http://ethereum/…`): the EVM
+    ///     runtime records the re-entrant subtree directly into the group's own
+    ///     `frames`, and `inner` is already embedded there (so it is not walked
+    ///     again).
+    ///
+    /// Either way each contributing sub-group's `frames` is a complete EVM
+    /// subtree in flat post-order with `rel_depth` starting at 0 — a nested
+    /// gateway inside it already had its own children embedded by the
+    /// journal-sink tracer that recorded it (uniform recursion) — so we rebase
+    /// each frame to `gateway_depth + 1 + rel_depth` and push in order,
+    /// yielding a valid flat post-order for the node's reverse-read tree
+    /// rebuild.
+    ///
+    /// Log attribution (only on a successful crossing with `with_logs`): the
+    /// gateway frame keeps only the sentinel logs — the ones in its shared
+    /// `JournalInner.logs` range not claimed by any recorded child. Using the
+    /// per-crossing `log_span` recorded on each sub-group, the child's own
+    /// logs are its recorded `logs` (which already include any nested
+    /// sentinels), and the leading remainder of each span plus any log outside
+    /// the child spans are the gateway's, geth-positioned by how many children
+    /// had returned at that point (`CrossRuntimeCallReceived` before child i →
+    /// position i; `CrossRuntimeCallSent` after the last child → position N).
+    /// On a failed (4xx) crossing the gateway subtree's logs are dropped by the
+    /// caller's revert path, so no sentinel is attached here.
+    fn splice_gateway_children<'a, Host, R, CTX>(
+        &mut self,
+        context: &CTX,
+        gateway_frame: &mut CallTrace,
+        gateway_success: bool,
+    ) where
+        Host: StorageV1 + 'a,
+        R: Registry + 'a,
+        CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>, Journal = Journal<'a, Host, R>>,
+    {
+        // A whole-tree recording handle is never installed under
+        // `only_top_call` (see `recording_tracer_input` and the routing in
+        // `kernel::apply`), so no re-entrant frames are ever recorded and a
+        // gateway call is always a bare leaf in that mode. Short-circuit
+        // explicitly rather than leaning on that implicit coupling — the
+        // trace must expose only the top call regardless of what the journal
+        // happens to carry.
+        if self.config.only_top_call {
+            return;
+        }
+
+        let scope = context.journal().journal.completed_groups_in_scope();
+        let watermark = gateway_frame.group_watermark.min(scope.len());
+        let new_groups = &scope[watermark..];
+        if new_groups.is_empty() {
+            // No crossing dispatched (e.g. `resolveAddress`/`originOf`); the
+            // gateway frame stays a leaf.
+            return;
+        }
+
+        let child_base = gateway_frame.depth.saturating_add(1);
+        let attach_logs = self.config.with_logs && gateway_success;
+        let journal_logs = context.journal().logs();
+        let l1 = journal_logs.len();
+
+        // Build the gateway's direct-child crossings in execution order, each
+        // as a `(log_span, frames)` pair where `frames` is a complete EVM
+        // subtree in flat post-order (`rel_depth` starting at 0) and `log_span`
+        // the half-open shared-log range spanning that crossing. A gateway
+        // dispatches exactly one crossing per POST/GET; where it lands decides
+        // the layout, and the two shapes are unified into one child list so log
+        // accounting runs once over every direct child (fixes the EVM→EVM path
+        // where `group.frames` children were previously spliced with no
+        // sentinel/position accounting):
+        //
+        //   - EVM→EVM: the crossing is serviced by the EVM runtime, which
+        //     records the whole re-entrant subtree directly into `group.frames`
+        //     with span `group.log_span`. Any crossing nested inside the leaf
+        //     was already embedded into those frames by the journal-sink tracer
+        //     that recorded it (uniform recursion), so `group.inner` is
+        //     redundant here and must NOT be walked — doing so would
+        //     double-count. The whole `group` is a single direct child.
+        //   - EVM→Michelson: the Michelson runtime records no EVM frames at its
+        //     own level (`group.frames` empty); each Michelson→EVM callback is
+        //     one direct child, living in `group.inner[i]` with its own
+        //     `log_span`. (Examples B/C of the cross-runtime tracing RFC:
+        //     <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>)
+        let mut direct_children: Vec<(&(usize, usize), &[CallFrameRecord])> = Vec::new();
+        for group in new_groups {
+            if group.frames.is_empty() {
+                for inner in &group.inner {
+                    direct_children.push((&inner.log_span, &inner.frames));
+                }
+            } else {
+                direct_children.push((&group.log_span, &group.frames));
+            }
+        }
+
+        let mut children: Vec<CallTrace> = Vec::new();
+        let mut gateway_logs: Vec<(Log, u32)> = Vec::new();
+        let mut children_returned: u32 = 0;
+        // Walk position in the shared log vector; only meaningful when
+        // attaching logs.
+        let mut pos = gateway_frame.log_journal_watermark.min(l1);
+
+        for (span, frames) in &direct_children {
+            if attach_logs {
+                let (s, e) = **span;
+                let s = s.clamp(pos, l1);
+                let e = e.clamp(s, l1);
+                // The child's own logs (LOG-opcode logs + already-embedded
+                // nested sentinels) are exactly its recorded `logs`; the
+                // leading remainder of the span is the gateway's own
+                // sentinel(s) (`CrossRuntimeCallReceived`).
+                let child_log_count: usize = frames
+                    .iter()
+                    .map(|f| f.logs.as_ref().map_or(0, |l| l.len()))
+                    .sum();
+                let span_len = e - s;
+                let leading = span_len.saturating_sub(child_log_count);
+                // Gateway logs emitted before this crossing's span, then the
+                // leading sentinel(s) inside it, positioned by how many direct
+                // children had already returned (`CrossRuntimeCallReceived`
+                // before child i → position i).
+                for jlog in &journal_logs[pos..s + leading] {
+                    gateway_logs.push((jlog.clone(), children_returned));
+                }
+                pos = e;
+            }
+            for rec in frames.iter() {
+                children.push(CallTrace::from_record(rec, child_base));
+            }
+            // Every direct child — whether it came from `group.frames`
+            // (EVM→EVM) or a `group.inner[i]` crossing (EVM→Michelson) —
+            // advances the returned-children count, so a later gateway
+            // sentinel (`CrossRuntimeCallSent`) is positioned at N.
+            children_returned = children_returned.saturating_add(1);
+        }
+
+        if attach_logs {
+            // Trailing gateway logs after the last child returned
+            // (`CrossRuntimeCallSent`).
+            for jlog in &journal_logs[pos..l1] {
+                gateway_logs.push((jlog.clone(), children_returned));
+            }
+            if !gateway_logs.is_empty() {
+                gateway_frame.logs = Some(gateway_logs);
+            }
+        }
+
+        // Children first (post-order), gateway frame pushed by the caller
+        // right after — children before parent, as the node's reverse-read
+        // tree rebuild requires.
+        self.pending_traces.extend(children);
+    }
 }
 
 impl<'a, Host, R, CTX, INTR> Inspector<CTX, INTR> for CallTracer
 where
     Host: StorageV1 + 'a,
     R: Registry + 'a,
-    CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
+    // Tightened to the concrete `Journal` (the `EVMInnerContext`'s journal
+    // type) so the hooks can read the recorded cross-runtime frame groups and
+    // shared logs to splice a gateway frame's re-entrant children. Every
+    // `CallTracer` use runs over `EVMInnerContext`, whose `Journal` is exactly
+    // this type, so no existing call site is affected.
+    CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>, Journal = Journal<'a, Host, R>>,
     INTR: InterpreterTypes<Stack: StackTr, ReturnData = ReturnDataImpl>,
 {
     fn log(&mut self, context: &mut CTX, log: Log) {
@@ -531,6 +761,14 @@ where
         call_trace.add_to(Some(inputs.bytecode_address));
         call_trace.add_gas(Some(inputs.gas_limit + self.initial_gas));
         call_trace.log_watermark = self.pending_traces.len();
+        // Watermarks for the outgoing-NAC splice: the cross-runtime frame
+        // groups and shared logs completed before this frame opened. Only
+        // consulted when this turns out to be a gateway frame (see
+        // [`Self::splice_gateway_children`]); cheap enough to record for every
+        // call frame.
+        call_trace.group_watermark =
+            context.journal().journal.completed_groups_in_scope().len();
+        call_trace.log_journal_watermark = context.journal().logs().len();
 
         self.set_call_trace(depth, call_trace);
 
