@@ -401,6 +401,14 @@ module Dal = struct
   let shards ctxt = Plugin.RPC.Dal.dal_shards rpc_ctxt ctxt
 
   let topic_assignment ctxt = Plugin.RPC.Dal.dal_topic_assignment rpc_ctxt ctxt
+
+  let line_assignment ctxt ?level ?delegates ~slot_index () =
+    Plugin.RPC.Dal.dal_line_assignment
+      rpc_ctxt
+      ctxt
+      ?level
+      ?delegates
+      slot_index
 end
 
 (* Voting *)

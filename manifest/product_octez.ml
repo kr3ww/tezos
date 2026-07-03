@@ -6994,11 +6994,9 @@ end = struct
           ("test_preendorsement", N.(number <= 017));
           ("test_seed", true);
           ("test_aggregate", N.(number >= 022));
-          (* Disabled on alpha: the post-quantum (ZODA) migration disables
-             shard-based entrapment denunciation until M4, so the accusation
-             tests cannot pass. Frozen (KZG) protocols keep running it. *)
-          ( "test_dal_entrapment",
-            N.(number >= 022) && not (String.equal name_dash "alpha") );
+          (* Frozen (KZG) protocols run the shard-based accusation test; alpha
+             runs the ZODA line-based rewrite (HLP step 12). *)
+          ("test_dal_entrapment", N.(number >= 022));
           ("test_companion_key", N.(number >= 023));
           ("test_scenario_attestation", N.(number >= 023));
           ("test_all_bakers_attest", N.(number >= 024));
@@ -7024,6 +7022,7 @@ end = struct
               octez_base_test_helpers |> open_;
               parameters |> if_some |> open_;
               plugin |> if_some |> open_;
+              octez_crypto_zodal;
             ]
       in
       let _integration_gas =

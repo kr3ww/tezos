@@ -245,6 +245,17 @@ module Dal : sig
     ?delegates:Signature.public_key_hash list ->
     unit ->
     Plugin.RPC.Dal.S.topic_assignment list tzresult Lwt.t
+
+  (** The ZODA per-slot physical line assignment: each delegate's assigned
+      physical line indices for the slot published at [(level, slot_index)]
+      (see {!Plugin.RPC.Dal.dal_line_assignment}). *)
+  val line_assignment :
+    t ->
+    ?level:Raw_level.t ->
+    ?delegates:Signature.public_key_hash list ->
+    slot_index:int ->
+    unit ->
+    Plugin.RPC.Dal.S.topic_assignment list tzresult Lwt.t
 end
 
 module Contract : sig
