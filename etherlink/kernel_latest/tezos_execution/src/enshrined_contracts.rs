@@ -110,6 +110,14 @@ impl From<TransferError> for CracError {
             TransferError::EnshrinedViewDispatchAbort(_) => {
                 CracError::BlockAbort(format!("enshrined view dispatch: {e}"))
             }
+            // Address-registry I/O failures surfaced via MIR
+            // `INDEX_ADDRESS` / `GET_ADDRESS_INDEX` are kernel-internal
+            // storage failures (path encoding, host I/O, decode), same
+            // class as the `FailedTo*` variants above — abort the block
+            // rather than letting a `try/catch` swallow them.
+            TransferError::AddressRegistryAbort(_) => {
+                CracError::BlockAbort(format!("address registry: {e}"))
+            }
             _ => CracError::Operation(e),
         }
     }
@@ -2358,6 +2366,19 @@ pub(crate) mod tests {
         // keccak256("transfer(address,uint256)") starts with 0xa9059cbb
         let selector = compute_selector("transfer(address,uint256)");
         assert_eq!(selector, [0xa9, 0x05, 0x9c, 0xbb]);
+    }
+
+    /// A storage I/O failure from the address registry is kernel-internal,
+    /// not a script fault: the `TransferError -> CracError` classifier must
+    /// route it to `BlockAbort`, never to the catchable `Operation` lane.
+    #[test]
+    fn address_registry_abort_classifies_as_block_abort() {
+        let crac: CracError =
+            TransferError::AddressRegistryAbort("host I/O on /counter".into()).into();
+        assert!(
+            matches!(crac, CracError::BlockAbort(_)),
+            "address-registry storage I/O failure must abort the block, got {crac:?}"
+        );
     }
 
     #[test]

@@ -8,9 +8,11 @@ use crate::account_storage::{
     Code, TezosAccount, TezosImplicitAccount, TezosOriginatedAccount,
 };
 use crate::address::OriginationNonce;
-use crate::context::big_maps::*;
+use crate::context::{address_registry, big_maps::*};
 use crate::get_contract_entrypoint;
-use crate::{consume_storage_read_milligas, consume_storage_write_milligas};
+use crate::{
+    consume_storage_read_milligas, consume_storage_write_milligas, COUNTER_SIZE,
+};
 use mir::parser::Parser;
 use mir::typechecker::{
     typecheck_value, AllowForgedLazyStorageId, MichelineContractScript, MichelineView,
@@ -20,7 +22,7 @@ use mir::{
         big_map::{BigMapId, LazyStorage, LazyStorageError},
         AddressHash, IntoMicheline, Micheline, PublicKeyHash, Type, TypedValue,
     },
-    context::{CtxTrait, TypecheckingCtx},
+    context::{AddressRegistryError, CtxTrait, TypecheckingCtx},
     gas::{interpret_cost, Gas, OutOfGas},
 };
 use num_bigint::{BigInt, BigUint};
@@ -288,6 +290,53 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> TypecheckingCtx<'a>
     }
 }
 
+/// Collapse path-encoding and storage errors into the non-recoverable
+/// [`AddressRegistryError::HostError`] that MIR propagates out of the
+/// interpreter.
+fn registry_error(e: impl std::fmt::Display) -> AddressRegistryError {
+    AddressRegistryError::HostError(e.to_string())
+}
+
+/// The null implicit account (`tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU`), L1's
+/// `Contract_repr.zero`. Reserved at address-registry index 0.
+fn null_address() -> AddressHash {
+    // `NULL_PKH` is a compile-time-valid base58 literal, so decoding it never
+    // fails; the `expect` documents that static invariant.
+    AddressHash::Implicit(
+        PublicKeyHash::from_b58check(crate::NULL_PKH)
+            .expect("NULL_PKH is a valid implicit account"),
+    )
+}
+
+/// Lazily mirror L1's `address_registry_storage.init`, which pre-registers the
+/// null implicit account (`Contract_repr.zero`) at index 0 during protocol
+/// initialization, so the first user-registered address gets index 1. The
+/// kernel registry lives on durable storage and starts empty, so we seed the
+/// same entry on first access.
+///
+/// Like L1's init — which runs at migration, outside any operation and on a
+/// non-carbonated storage — these writes are neither charged to the operation
+/// nor reported on the receipt's `address_registry_diff`. Idempotent: the
+/// presence of the counter (which init sets to 1) marks the registry as
+/// already initialized.
+fn ensure_registry_initialized<Host: StorageV1>(
+    host: &mut Host,
+) -> Result<(), AddressRegistryError> {
+    let counter_path = address_registry::counter_path().map_err(registry_error)?;
+    if read_optional_nom_value::<Narith>(host, &counter_path)
+        .map_err(registry_error)?
+        .is_some()
+    {
+        return Ok(());
+    }
+    let zero_entry =
+        address_registry::entry_path(&null_address()).map_err(registry_error)?;
+    store_bin(&Narith(BigUint::from(0u32)), host, &zero_entry).map_err(registry_error)?;
+    store_bin(&Narith(BigUint::from(1u32)), host, &counter_path)
+        .map_err(registry_error)?;
+    Ok(())
+}
+
 impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
     for Ctx<'_, 'a, Host, R>
 {
@@ -515,6 +564,73 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
                  try_dispatch_enshrined_view"
             ),
         }
+    }
+
+    /// Register an address or return its existing index from durable storage.
+    ///
+    /// Invariants maintained:
+    /// - Each `AddressHash` receives exactly one index (no duplicates).
+    /// - Indices are assigned sequentially starting at `0` (no gaps).
+    ///
+    /// The method performs two writes (address entry + counter). They are not
+    /// individually atomic, but `SafeStorage` reverts the entire transaction
+    /// batch on any error, so partial writes cannot persist. A caller that
+    /// detects an error must abort the enclosing batch to preserve the
+    /// invariants above.
+    fn index_address(
+        &mut self,
+        address: &AddressHash,
+    ) -> Result<BigUint, AddressRegistryError> {
+        // The typed read behind get_address_index distinguishes PathNotFound
+        // (→ None) from genuine I/O errors (→ Err), ensuring a read failure
+        // can never be mistaken for "unregistered" and assign a duplicate
+        // index. It also charges the carbonated read for the entry lookup, and
+        // seeds the null address at index 0 (mirroring L1's registry init) on
+        // first access, so the counter read below is always initialized.
+        if let Some(index) = self.get_address_index(address)? {
+            return Ok(index);
+        }
+
+        let entry = address_registry::entry_path(address).map_err(registry_error)?;
+        let counter_path = address_registry::counter_path().map_err(registry_error)?;
+        // The counter accesses are deliberately not charged: L1's registry
+        // counter (`Storage.Address_registry.Next`) is non-carbonated
+        // (`Make_single_data_storage`); only the entry find/add are.
+        // The counter is initialized to 1 by the registry seeding above (index
+        // 0 belongs to the null address), so the default branch is unreachable.
+        let counter: BigUint =
+            read_optional_nom_value::<Narith>(self.tc_ctx.host, &counter_path)
+                .map_err(registry_error)?
+                .map_or_else(BigUint::default, |n| n.0);
+        // Mirrors L1's carbonated registry add for the entry write, charged
+        // on top of MIR's flat INDEX_ADDRESS cost.
+        consume_storage_write_milligas(self.tc_ctx.operation_gas, 1, COUNTER_SIZE)?;
+        store_bin(&Narith(counter.clone()), self.tc_ctx.host, &entry)
+            .map_err(registry_error)?;
+        store_bin(&Narith(&counter + 1u32), self.tc_ctx.host, &counter_path)
+            .map_err(registry_error)?;
+        Ok(counter)
+    }
+
+    fn get_address_index(
+        &mut self,
+        address: &AddressHash,
+    ) -> Result<Option<BigUint>, AddressRegistryError> {
+        // Seed the null address at index 0 on first access, mirroring L1's
+        // registry init so lookups (and, via `index_address`, registrations)
+        // start from the same state as L1.
+        ensure_registry_initialized(self.tc_ctx.host)?;
+        let entry = address_registry::entry_path(address).map_err(registry_error)?;
+        // Mirrors L1's carbonated registry find (`Storage.Address_registry`
+        // is `Make_indexed_carbonated_data_storage`): charge a storage read
+        // on top of MIR's flat instruction cost. [COUNTER_SIZE] is the upper
+        // bound used for counter-like values.
+        consume_storage_read_milligas(self.tc_ctx.operation_gas, 1, COUNTER_SIZE)?;
+        // read_optional_nom_value checks for ValueType::Value specifically,
+        // so subtrees don't produce false positives.
+        Ok(read_optional_nom_value::<Narith>(self.tc_ctx.host, &entry)
+            .map_err(registry_error)?
+            .map(|n| n.0))
     }
 }
 
@@ -3306,6 +3422,128 @@ pub mod tests {
         let second = ctx.interpret_context.take_lazy_storage_size_diff();
         assert_eq!(second, Zarith(BigInt::from(0)));
     }
+
+    // -- Address registry: durable storage tests --
+
+    #[test]
+    fn test_address_registry_entry_path_roundtrip() {
+        // Verify that address_registry::entry_path produces a path that
+        // store_bin / read_optional_nom_value can write and read back correctly.
+        let mut host = MockKernelHost::default();
+        let addr: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+
+        let entry = super::address_registry::entry_path(&addr).unwrap();
+        let counter_path = super::address_registry::counter_path().unwrap();
+
+        // Initially absent.
+        assert!(read_optional_nom_value::<Narith>(&host, &entry)
+            .unwrap()
+            .is_none());
+        assert!(read_optional_nom_value::<Narith>(&host, &counter_path)
+            .unwrap()
+            .is_none());
+
+        // Simulate first registration: write index 0, advance counter to 1.
+        store_bin(&Narith(BigUint::from(0u32)), &mut host, &entry).unwrap();
+        store_bin(&Narith(BigUint::from(1u32)), &mut host, &counter_path).unwrap();
+
+        // Both values survive the round-trip.
+        let stored = read_optional_nom_value::<Narith>(&host, &entry)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.0, BigUint::from(0u32));
+        let counter = read_optional_nom_value::<Narith>(&host, &counter_path)
+            .unwrap()
+            .unwrap();
+        assert_eq!(counter.0, BigUint::from(1u32));
+
+        // A second distinct address gets a different path.
+        let addr2: AddressHash =
+            "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap();
+        let entry2 = super::address_registry::entry_path(&addr2).unwrap();
+        assert_ne!(entry, entry2);
+        assert!(read_optional_nom_value::<Narith>(&host, &entry2)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn ensure_registry_initialized_seeds_null_at_zero() {
+        // Mirrors L1's registry init: the null address is pre-registered at
+        // index 0 and the counter starts at 1, so the first user-registered
+        // address gets index 1.
+        let mut host = MockKernelHost::default();
+        let counter_path = super::address_registry::counter_path().unwrap();
+        let zero_entry =
+            super::address_registry::entry_path(&super::null_address()).unwrap();
+
+        // Fresh registry: nothing stored yet.
+        assert!(read_optional_nom_value::<Narith>(&host, &counter_path)
+            .unwrap()
+            .is_none());
+
+        super::ensure_registry_initialized(&mut host).unwrap();
+
+        // The null address occupies index 0 and the counter is now 1.
+        assert_eq!(
+            read_optional_nom_value::<Narith>(&host, &zero_entry)
+                .unwrap()
+                .unwrap()
+                .0,
+            BigUint::from(0u32)
+        );
+        assert_eq!(
+            read_optional_nom_value::<Narith>(&host, &counter_path)
+                .unwrap()
+                .unwrap()
+                .0,
+            BigUint::from(1u32)
+        );
+
+        // A user address is still unregistered — it will receive index 1 next.
+        let user: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+        let user_entry = super::address_registry::entry_path(&user).unwrap();
+        assert!(read_optional_nom_value::<Narith>(&host, &user_entry)
+            .unwrap()
+            .is_none());
+
+        // Idempotent: seeding again leaves the counter untouched.
+        super::ensure_registry_initialized(&mut host).unwrap();
+        assert_eq!(
+            read_optional_nom_value::<Narith>(&host, &counter_path)
+                .unwrap()
+                .unwrap()
+                .0,
+            BigUint::from(1u32)
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "MockCtx does not support address registry")]
+    fn mock_ctx_panics_on_index_address() {
+        // MockCtx is used exclusively for enshrined (pre-deployed) contracts.
+        // Enshrined contracts cannot call INDEX_ADDRESS: the typechecker rejects
+        // it in views, and enshrined contract code does not contain the instruction.
+        // This test documents the unimplemented!() panic so the behaviour is explicit.
+        use super::mock::MockCtx;
+        use crate::test_utils::MockRegistry;
+        use tezosx_journal::{CracId, TezosXJournal};
+        let mut host = MockKernelHost::default();
+        let mut journal = TezosXJournal::new(
+            CracId::new(1, 0),
+            OperationHash::default(),
+            tezos_ethereum::block::BlockConstants::dummy(),
+        );
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let sender: AddressHash =
+            "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx".try_into().unwrap();
+        let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, sender, 0);
+        let addr: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+        let _ = ctx.index_address(&addr);
+    }
 }
 
 #[cfg(test)]
@@ -3580,6 +3818,28 @@ pub(crate) mod mock {
             _balance: i64,
         ) {
             // MockCtx does not support views
+        }
+
+        /// Not implemented: `MockCtx` is used only for enshrined (pre-deployed)
+        /// contracts, whose bytecode does not contain `INDEX_ADDRESS` or
+        /// `GET_ADDRESS_INDEX`. Panics if called.
+        ///
+        /// If a future test needs to execute user-supplied code through `MockCtx`
+        /// that calls these instructions, implement using a
+        /// `HashMap<AddressHash, BigUint>`.
+        fn index_address(
+            &mut self,
+            _address: &AddressHash,
+        ) -> Result<BigUint, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
+        }
+
+        /// Not implemented for the same reason as `index_address`. Panics if called.
+        fn get_address_index(
+            &mut self,
+            _address: &AddressHash,
+        ) -> Result<Option<BigUint>, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
         }
     }
 }
