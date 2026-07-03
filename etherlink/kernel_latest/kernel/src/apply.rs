@@ -45,7 +45,7 @@ use tezos_tezlink::operation_result::{
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CallTraceRecording, CracId, TezosXJournal};
+use tezosx_journal::{CallFrameGroup, CallTraceRecording, CracId, TezosXJournal};
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
 use crate::chains::{DebugFeatures, EvmLimits};
@@ -288,6 +288,13 @@ pub fn extract_cross_runtime_effects(
         let mut logs = vec![crac_id_log];
         logs.extend(journal.evm.inner.logs.iter().cloned());
 
+        // Capture the recorded per-crossing EVM frame groups NOW: they live on
+        // the journal only until `commit_evm_journal_from_external` drains it,
+        // and are needed later (during derived-block assembly) to render the
+        // callTracer children of the synthetic fake tx. Empty unless a
+        // whole-tree callTracer recording handle was installed for this op.
+        let frame_groups = journal.take_finalized_frame_groups();
+
         effects.push(CrossRuntimeEffect::Evm(EvmCracEffect {
             crac_id,
             logs,
@@ -300,6 +307,7 @@ pub fn extract_cross_runtime_effects(
                 )
                 .unwrap_or(0),
             ),
+            frame_groups,
         }));
     }
 
@@ -1157,13 +1165,25 @@ pub enum CrossRuntimeEffect {
 pub struct EvmCracEffect {
     /// CRAC-ID shared by all CRACs in this transaction.
     pub crac_id: String,
-    /// Logs accumulated from all `serve()` calls.
+    /// Logs accumulated from all `serve()` calls. `logs[0]` is the synthetic
+    /// `CrossRuntimeCallIdEvent` (prepended by `extract_cross_runtime_effects`);
+    /// `logs[1..]` is the op's shared `JournalInner.logs` in emission order,
+    /// which the per-crossing `frame_groups` `log_span`s index into.
     pub logs: Vec<revm::primitives::Log>,
     /// EVM address (alias) of the top-level originator (from
     /// X-Tezos-Source). Invariant across all crossings in the op.
     pub source: H160,
     /// Cumulative gas used across all CRAC executions.
     pub gas_used: U256,
+    /// One recorded [`CallFrameGroup`] per mutating M→EVM crossing, in
+    /// execution order (nested NACs already embedded). Non-empty only when a
+    /// whole-tree `callTracer` recording handle was installed for the op (see
+    /// `route_crac_tracer_to_journal`); used by the callTracer render in
+    /// [`crate::block_in_progress::BlockInProgress::register_crac_evm_transaction`]
+    /// to splice the real EVM executions as children of the synthetic fake-tx
+    /// root. Must be captured here, before `commit_evm_journal_from_external`
+    /// drains the journal.
+    pub frame_groups: Vec<CallFrameGroup>,
 }
 
 /// Enum distinguishing between Ethereum and Tezos execution info.

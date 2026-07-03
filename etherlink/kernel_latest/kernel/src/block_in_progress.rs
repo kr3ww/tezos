@@ -27,7 +27,7 @@ use alloy_consensus::EMPTY_ROOT_HASH;
 use anyhow::Context;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::helpers::legacy::alloy_to_log;
-use revm_etherlink::inspectors::call_tracer::CallTrace;
+use revm_etherlink::inspectors::call_tracer::build_incoming_nac_trace;
 use revm_etherlink::inspectors::storage::{
     flush_call_traces, store_return_value, store_trace_failed, store_trace_gas,
 };
@@ -758,23 +758,32 @@ impl BlockInProgress {
                     let alloy_to = to.map(|addr| {
                         revm::primitives::Address::from_slice(addr.as_bytes())
                     });
-                    // Envelope carries no value (see `from`/`to` above).
-                    let alloy_value = revm::primitives::U256::ZERO;
-                    let mut trace = CallTrace::new_minimal_trace(
-                        b"CALL".to_vec(),
+                    // Build the full trace tree: a depth-0 root mirroring the
+                    // block's tx envelope (mirrors `from`/`to`/gas above and the
+                    // receipt/tx-object below), with each mutating M→EVM
+                    // crossing's real EVM execution spliced in as a child, and
+                    // the synthetic NAC-ID event (`effect.logs[0]`) as the root's
+                    // first log. `effect.logs[1..]` is the op's shared EVM log
+                    // vector that the per-crossing spans index into. The whole
+                    // tree is flushed in ONE post-order batch (children first,
+                    // root last) with exactly one depth-0 entry, so the node's
+                    // reverse-read tree rebuild and the block-mode trace-zip
+                    // invariant both hold.
+                    let (crac_id_log, evm_logs) = match effect.logs.split_first() {
+                        Some((first, rest)) => (Some(first.clone()), rest),
+                        None => (None, [].as_slice()),
+                    };
+                    let traces = build_incoming_nac_trace(
+                        &effect.frame_groups,
                         alloy_from,
-                        alloy_value,
-                        Vec::new(), // CRAC fake txs have empty input
-                        0,          // depth 0 = top-level call
+                        alloy_to,
+                        gas_used_u64,
+                        crac_id_log,
+                        evm_logs,
+                        input.config.with_logs,
+                        input.config.only_top_call,
                     );
-                    trace.add_to(alloy_to);
-                    trace.add_gas(Some(gas_used_u64));
-                    trace.add_gas_used(gas_used_u64);
-                    trace.add_output(Some(Vec::new()));
-                    if input.config.with_logs {
-                        trace.add_logs(Some(effect.logs.clone()));
-                    }
-                    if let Err(e) = flush_call_traces(host, &[trace], &trace_hash) {
+                    if let Err(e) = flush_call_traces(host, &traces, &trace_hash) {
                         log!(
                             Debug,
                             "Failed to flush call traces for cross-runtime call tx: {:?}",
@@ -1083,6 +1092,7 @@ mod tests {
             logs: Vec::new(),
             source: H160::zero(),
             gas_used: U256::from(gas_used),
+            frame_groups: Vec::new(),
         }
     }
 
@@ -1122,5 +1132,119 @@ mod tests {
         );
 
         assert_eq!(bip.cumulative_gas, U256::from(120u64));
+    }
+
+    /// An `EvmCracEffect` carrying `frame_groups`, plus a `CallTracer` input
+    /// targeting its fake-tx hash. Recorded frames within a group are in flat
+    /// post-order (deepest first; the top frame's `rel_depth` 0 is last).
+    fn crac_effect_with_frames(
+        crac_id: &str,
+        gas_used: u64,
+        frame_groups: Vec<tezosx_journal::CallFrameGroup>,
+    ) -> crate::apply::EvmCracEffect {
+        crate::apply::EvmCracEffect {
+            crac_id: crac_id.to_string(),
+            logs: Vec::new(),
+            source: H160::zero(),
+            gas_used: U256::from(gas_used),
+            frame_groups,
+        }
+    }
+
+    fn crac_frame(rel_depth: u16) -> tezosx_journal::CallFrameRecord {
+        tezosx_journal::CallFrameRecord {
+            type_: b"CALL".to_vec(),
+            from: revm::primitives::Address::ZERO,
+            to: Some(revm::primitives::Address::ZERO),
+            value: revm::primitives::U256::ZERO,
+            gas: Some(10),
+            gas_used: 5,
+            input: vec![],
+            output: Some(vec![]),
+            error: None,
+            logs: None,
+            rel_depth,
+        }
+    }
+
+    /// The callTracer arm of `register_crac_evm_transaction` must flush the
+    /// whole trace tree — one child per recorded frame plus the synthetic
+    /// root — in a single post-order batch: exactly one depth-0 entry (the
+    /// root, mirroring the envelope), flushed LAST, with contiguous depths.
+    #[test]
+    fn test_crac_fake_tx_call_tracer_renders_tree() {
+        use revm::primitives::B256;
+        use revm_etherlink::inspectors::call_tracer::{
+            CallTracerConfig, CallTracerInput, CallTracerSink,
+        };
+        use revm_etherlink::inspectors::storage::call_trace_path;
+        use revm_etherlink::inspectors::TracerInput;
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_indexable_storage::IndexableStorage;
+
+        let mut host = MockKernelHost::default();
+        let mut bip =
+            BlockInProgress::new(U256::from(1), Default::default(), U256::one());
+
+        // Crossing 0: a single leaf. Crossing 1: a top frame with one nested
+        // child (post-order → child `rel_depth` 1 before parent `rel_depth` 0).
+        let g0 = tezosx_journal::CallFrameGroup {
+            frames: vec![crac_frame(0)],
+            inner: vec![],
+            log_span: (0, 0),
+        };
+        let g1 = tezosx_journal::CallFrameGroup {
+            frames: vec![crac_frame(1), crac_frame(0)],
+            inner: vec![],
+            log_span: (0, 0),
+        };
+        let effect = crac_effect_with_frames("0", 42, vec![g0, g1]);
+
+        let hash_bytes = super::compute_crac_fake_tx_hash(bip.number, &effect.crac_id);
+        let target = Some(B256::from_slice(&hash_bytes));
+        let tracer = TracerInput::CallTracer(CallTracerInput {
+            config: CallTracerConfig {
+                only_top_call: false,
+                with_logs: false,
+            },
+            transaction_hash: target,
+            sink: CallTracerSink::Storage,
+        });
+
+        bip.register_crac_evm_transaction(&mut host, effect, Some(tracer))
+            .expect("CRAC registration should succeed under callTracer");
+
+        // Read the flushed trace entries back and decode each `depth`
+        // (item index 10 in the 11-item CallTrace RLP list, u16 little-endian).
+        let storage = IndexableStorage::new_owned_path(
+            call_trace_path(&target).expect("trace path"),
+        );
+        let n = storage.length(&host).expect("length") as usize;
+        // 1 (g0) + 2 (g1) frames + 1 root.
+        assert_eq!(n, 4, "expected one entry per frame plus the root");
+
+        let depths: Vec<u16> = (0..n)
+            .map(|i| {
+                let bytes = storage.get_value(&host, i as u64).expect("entry");
+                let rlp = Rlp::new(&bytes);
+                assert_eq!(rlp.item_count().unwrap(), 11, "CallTrace is 11 items");
+                let d = rlp.at(10).unwrap().data().unwrap();
+                // RLP encodes 0 as empty bytes; otherwise little-endian bytes.
+                d.iter().rev().fold(0u16, |acc, b| (acc << 8) | *b as u16)
+            })
+            .collect();
+
+        // Post-order: children first, the single depth-0 root LAST.
+        assert_eq!(depths, vec![1, 2, 1, 0]);
+        assert_eq!(
+            depths.iter().filter(|d| **d == 0).count(),
+            1,
+            "exactly one depth-0 entry (the block-mode zip invariant)"
+        );
+        // Contiguous depths in unit steps.
+        let max_depth = depths.iter().copied().max().unwrap();
+        for d in 0..=max_depth {
+            assert!(depths.contains(&d), "depth {d} missing — not contiguous");
+        }
     }
 }
