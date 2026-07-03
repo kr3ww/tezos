@@ -5967,6 +5967,83 @@ let test_meta_block_rpcs_without_michelson_runtime () =
        runtime is not activated" ;
   unit
 
+let test_michelson_address_registry =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Michelson INDEX_ADDRESS and GET_ADDRESS_INDEX on Tezos X"
+    ~tags:["michelson"; "address_registry"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+  let originate ~counter ~script_name =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter
+      ~script_name
+      ~init_storage_data:"None"
+      protocol
+  in
+  let call ~counter ~dest pkh =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter
+      ~dest
+      ~arg_data:(sf {|"%s"|} pkh)
+      ()
+  in
+  let check_storage ~contract_hex expected =
+    check_michelson_storage_value ~sc_rollup_node ~contract_hex ~expected ()
+  in
+  let some_index n =
+    `O [("prim", `String "Some"); ("args", `A [`O [("int", `String n)]])]
+  in
+  (* Originate a contract that stores the result of INDEX_ADDRESS on its
+     parameter. *)
+  let* idx_hex, idx_kt1 =
+    originate ~counter:1 ~script_name:["opcodes"; "index_address"]
+  in
+  Log.info "Originated index_address contract: %s" idx_kt1 ;
+  (* Index 0 is reserved for the pre-registered null address (as on L1), so the
+     first user-registered address gets index 1. *)
+  let bootstrap1_pkh = Constant.bootstrap1.public_key_hash in
+  let* () = call ~counter:2 ~dest:idx_kt1 bootstrap1_pkh in
+  let* () = check_storage ~contract_hex:idx_hex (some_index "1") in
+  (* Registering the same address again is idempotent. *)
+  let* () = call ~counter:3 ~dest:idx_kt1 bootstrap1_pkh in
+  let* () = check_storage ~contract_hex:idx_hex (some_index "1") in
+  (* A distinct address gets the next index. *)
+  let* () = call ~counter:4 ~dest:idx_kt1 Constant.bootstrap2.public_key_hash in
+  let* () = check_storage ~contract_hex:idx_hex (some_index "2") in
+  (* Originate a contract that stores the result of GET_ADDRESS_INDEX on its
+     parameter. *)
+  let* get_hex, get_kt1 =
+    originate ~counter:5 ~script_name:["opcodes"; "get_address_index"]
+  in
+  Log.info "Originated get_address_index contract: %s" get_kt1 ;
+  (* The registry is shared: an address registered through the index_address
+     contract is visible from the get_address_index contract. *)
+  let* () = call ~counter:6 ~dest:get_kt1 bootstrap1_pkh in
+  let* () = check_storage ~contract_hex:get_hex (some_index "1") in
+  (* An address that was never registered yields None. *)
+  let* () = call ~counter:7 ~dest:get_kt1 Constant.bootstrap3.public_key_hash in
+  let* () =
+    check_storage ~contract_hex:get_hex (`O [("prim", `String "None")])
+  in
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_low_fee_op_refused_by_sequencer_accepted_via_delayed_inbox [Alpha] ;
@@ -6048,4 +6125,5 @@ let () =
   test_eip1271_signature_verification () ;
   test_eip1271_wrong_signature_rejected () ;
   test_meta_block_rpcs ~runtime:Tezos () ;
-  test_meta_block_rpcs_without_michelson_runtime ()
+  test_meta_block_rpcs_without_michelson_runtime () ;
+  test_michelson_address_registry [Alpha]
