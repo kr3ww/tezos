@@ -36,6 +36,13 @@ pub fn trace_tx_path(
     Ok(concat(&trace_tx_path, field)?)
 }
 
+/// Durable-storage path under which [`flush_call_traces`] stores the RLP
+/// entries of a transaction's callTracer trace. Exposed so consumers (and
+/// tests) can read the flushed entries back without duplicating the layout.
+pub fn call_trace_path(hash: &Option<B256>) -> Result<OwnedPath, EvmKernelError> {
+    trace_tx_path(hash, &CALL_TRACE)
+}
+
 pub fn flush_call_traces(
     host: &mut impl StorageV1,
     traces: &[impl rlp::Encodable],

@@ -37,7 +37,7 @@ use tezos_ethereum::{
 use tezos_evm_logging::{log, Level::Debug};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
-use tezosx_journal::CallFrameRecord;
+use tezosx_journal::{CallFrameGroup, CallFrameRecord};
 
 const CALL_TRACER_CONFIG_SIZE: usize = 3;
 
@@ -324,13 +324,6 @@ impl CallTrace {
         }
     }
 
-    /// Attach a batch of logs to this frame, all at `position` 0. Used for
-    /// synthetic cross-runtime traces whose single top-level frame has no
-    /// sub-calls, so every log's geth `position` is 0.
-    pub fn add_logs(&mut self, logs: Option<Vec<Log>>) {
-        self.logs = logs.map(|logs| logs.into_iter().map(|log| (log, 0)).collect());
-    }
-
     /// Drop every log collected by this frame (used on revert/halt).
     fn drop_logs(&mut self) {
         self.logs = None;
@@ -596,105 +589,19 @@ impl CallTracer {
         let child_base = gateway_frame.depth.saturating_add(1);
         let attach_logs = self.config.with_logs && gateway_success;
         let journal_logs = context.journal().logs();
-        let l1 = journal_logs.len();
 
-        // Build the gateway's direct-child crossings in execution order, each
-        // as a `(log_span, frames)` pair where `frames` is a complete EVM
-        // subtree in flat post-order (`rel_depth` starting at 0) and `log_span`
-        // the half-open shared-log range spanning that crossing. A gateway
-        // dispatches exactly one crossing per POST/GET; where it lands decides
-        // the layout, and the two shapes are unified into one child list so log
-        // accounting runs once over every direct child (fixes the EVM→EVM path
-        // where `group.frames` children were previously spliced with no
-        // sentinel/position accounting):
-        //
-        //   - EVM→EVM: the crossing is serviced by the EVM runtime, which
-        //     records the whole re-entrant subtree directly into `group.frames`
-        //     with span `group.log_span`. Any crossing nested inside the leaf
-        //     was already embedded into those frames by the journal-sink tracer
-        //     that recorded it (uniform recursion), so `group.inner` is
-        //     redundant here and must NOT be walked — doing so would
-        //     double-count. The whole `group` is a single direct child.
-        //   - EVM→Michelson: the Michelson runtime records no EVM frames at its
-        //     own level (`group.frames` empty); each Michelson→EVM callback is
-        //     one direct child, living in `group.inner[i]` with its own
-        //     `log_span`. (Examples B/C of the cross-runtime tracing RFC:
-        //     <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>)
-        let mut direct_children: Vec<(&(usize, usize), &[CallFrameRecord])> = Vec::new();
-        for group in new_groups {
-            if group.frames.is_empty() {
-                for inner in &group.inner {
-                    direct_children.push((&inner.log_span, &inner.frames));
-                }
-            } else {
-                direct_children.push((&group.log_span, &group.frames));
-            }
-        }
-
-        let mut children: Vec<CallTrace> = Vec::new();
-        let mut gateway_logs: Vec<(Log, u32)> = Vec::new();
-        let mut children_returned: u32 = 0;
-        // Walk position in the shared log vector; only meaningful when
-        // attaching logs.
-        let mut pos = gateway_frame.log_journal_watermark.min(l1);
-
-        for (span, frames) in &direct_children {
-            if attach_logs {
-                let (s, e) = **span;
-                let s = s.clamp(pos, l1);
-                let e = e.clamp(s, l1);
-                // The child's own logs (LOG-opcode logs + already-embedded
-                // nested sentinels) are exactly its recorded `logs`; the
-                // leading remainder of the span is the gateway's own
-                // sentinel(s) (`CrossRuntimeCallReceived`). INVARIANT: this
-                // count-based split assumes every `JournalInner.logs` push
-                // inside a re-entrant child went through the recording
-                // inspector's `log` hook. Code that pushes a journal log
-                // directly (bypassing the interpreter's LOG dispatch) inside
-                // a re-entrant run would inflate `leading` and misattribute
-                // the first span logs to the gateway frame.
-                let child_log_count: usize = frames
-                    .iter()
-                    .map(|f| f.logs.as_ref().map_or(0, |l| l.len()))
-                    .sum();
-                let span_len = e - s;
-                let leading = span_len.saturating_sub(child_log_count);
-                // Gateway logs emitted before this crossing's span, then the
-                // leading sentinel(s) inside it, positioned by how many direct
-                // children had already returned (`CrossRuntimeCallReceived`
-                // before child i → position i).
-                for jlog in &journal_logs[pos..s + leading] {
-                    gateway_logs.push((jlog.clone(), children_returned));
-                }
-                pos = e;
-            }
-            for rec in frames.iter() {
-                children.push(CallTrace::from_record(rec, child_base));
-            }
-            // A direct child — whether it came from `group.frames` (EVM→EVM)
-            // or a `group.inner[i]` crossing (EVM→Michelson) — advances the
-            // returned-children count, so a later gateway sentinel
-            // (`CrossRuntimeCallSent`) is positioned at N. Only children that
-            // actually rendered a frame count: a crossing whose EVM run failed
-            // before any frame opened (e.g. below intrinsic gas) contributes
-            // nothing to `calls`, and advancing past it would position every
-            // later log outside the frame's `calls` array (its surviving
-            // sentinel logs are folded into the gateway's at the current
-            // count by the span walk above).
-            if !frames.is_empty() {
-                children_returned = children_returned.saturating_add(1);
-            }
-        }
-
-        if attach_logs {
-            // Trailing gateway logs after the last child returned
-            // (`CrossRuntimeCallSent`).
-            for jlog in &journal_logs[pos..l1] {
-                gateway_logs.push((jlog.clone(), children_returned));
-            }
-            if !gateway_logs.is_empty() {
-                gateway_frame.logs = Some(gateway_logs);
-            }
+        // Flatten the crossings recorded within this frame into its direct
+        // children, and compute the gateway's own (sentinel) logs. Shared with
+        // the incoming-NAC render (`build_incoming_nac_trace`).
+        let (children, gateway_logs) = flatten_frame_groups(
+            new_groups,
+            child_base,
+            journal_logs,
+            attach_logs,
+            gateway_frame.log_journal_watermark,
+        );
+        if !gateway_logs.is_empty() {
+            gateway_frame.logs = Some(gateway_logs);
         }
 
         // Children first (post-order), gateway frame pushed by the caller
@@ -702,6 +609,208 @@ impl CallTracer {
         // tree rebuild requires.
         self.pending_traces.extend(children);
     }
+}
+
+/// Flatten completed cross-runtime frame groups into a parent frame's direct
+/// children (post-order, each frame's `rel_depth` rebased to `child_base`),
+/// returning those children together with the parent frame's own non-child
+/// ("sentinel") logs, each positioned by how many direct children had already
+/// returned when it was emitted.
+///
+/// `journal_logs` is the shared EVM `JournalInner.logs` slice covering the
+/// parent frame's scope; `start_pos` is the log index at which the parent
+/// frame opened (its `log_journal_watermark`; `0` for the whole-op synthetic
+/// root of an incoming NAC). `attach_logs` gates the log accounting: when
+/// `false`, an empty sentinel vec is returned.
+///
+/// Shared by the outgoing-NAC gateway splice
+/// ([`CallTracer::splice_gateway_children`], where the parent is a recorded
+/// gateway frame) and the incoming-NAC synthetic-root render
+/// ([`build_incoming_nac_trace`], where the parent is a synthetic depth-0
+/// envelope).
+///
+/// A parent dispatches one crossing per group; where it lands decides the
+/// layout, and the two shapes are unified into one child list so log
+/// accounting runs once over every direct child:
+///
+///   - target-runtime records the whole re-entrant subtree directly into
+///     `group.frames` with span `group.log_span`. Any crossing nested inside
+///     was already embedded into those frames by the journal-sink tracer that
+///     recorded it (uniform recursion), so `group.inner` is redundant here and
+///     must NOT be walked — doing so would double-count. The whole `group` is a
+///     single direct child. This is the EVM→EVM outgoing case and every
+///     Michelson→EVM incoming crossing.
+///   - the intermediate runtime records no EVM frames at its own level
+///     (`group.frames` empty); each callback is one direct child, living in
+///     `group.inner[i]` with its own `log_span`. This is the EVM→Michelson
+///     outgoing case (Examples B/C of the cross-runtime tracing RFC:
+///     <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>).
+///
+/// See [`CallFrameGroup`] for the group layout.
+fn flatten_frame_groups(
+    new_groups: &[CallFrameGroup],
+    child_base: u16,
+    journal_logs: &[Log],
+    attach_logs: bool,
+    start_pos: usize,
+) -> (Vec<CallTrace>, Vec<(Log, u32)>) {
+    let l1 = journal_logs.len();
+
+    let mut direct_children: Vec<(&(usize, usize), &[CallFrameRecord])> = Vec::new();
+    for group in new_groups {
+        if group.frames.is_empty() {
+            for inner in &group.inner {
+                direct_children.push((&inner.log_span, &inner.frames));
+            }
+        } else {
+            direct_children.push((&group.log_span, &group.frames));
+        }
+    }
+
+    let mut children: Vec<CallTrace> = Vec::new();
+    let mut parent_logs: Vec<(Log, u32)> = Vec::new();
+    let mut children_returned: u32 = 0;
+    // Walk position in the shared log vector; only meaningful when attaching
+    // logs.
+    let mut pos = start_pos.min(l1);
+
+    for (span, frames) in &direct_children {
+        if attach_logs {
+            let (s, e) = **span;
+            let s = s.clamp(pos, l1);
+            let e = e.clamp(s, l1);
+            // The child's own logs (LOG-opcode logs + already-embedded nested
+            // sentinels) are exactly its recorded `logs`; the leading remainder
+            // of the span is the parent's own sentinel(s)
+            // (`CrossRuntimeCallReceived`). Any logs the parent emitted between
+            // crossings (e.g. a first-materialization `Initialized`/`Forwarded`
+            // pair outside every child span) fall in `journal_logs[pos..s]` and
+            // are attributed to the parent here too, so the flat union of the
+            // tree stays equal to the receipt's logs. INVARIANT: this
+            // count-based split assumes every `JournalInner.logs` push inside
+            // a re-entrant child went through the recording inspector's `log`
+            // hook. Code that pushes a journal log directly (bypassing the
+            // interpreter's LOG dispatch) inside a re-entrant run would
+            // inflate `leading` and misattribute the first span logs to the
+            // parent frame.
+            let child_log_count: usize = frames
+                .iter()
+                .map(|f| f.logs.as_ref().map_or(0, |l| l.len()))
+                .sum();
+            let span_len = e - s;
+            let leading = span_len.saturating_sub(child_log_count);
+            for jlog in &journal_logs[pos..s + leading] {
+                parent_logs.push((jlog.clone(), children_returned));
+            }
+            pos = e;
+        }
+        for rec in frames.iter() {
+            children.push(CallTrace::from_record(rec, child_base));
+        }
+        // A direct child advances the returned-children count, so a later
+        // parent sentinel (`CrossRuntimeCallSent`) is positioned at N. Only
+        // children that actually rendered a frame count: a crossing whose EVM
+        // run failed before any frame opened (e.g. below intrinsic gas)
+        // contributes nothing to `calls`, and advancing past it would
+        // position every later log outside the parent's `calls` array (its
+        // surviving span logs are folded into the parent's at the current
+        // count by the span walk above).
+        if !frames.is_empty() {
+            children_returned = children_returned.saturating_add(1);
+        }
+    }
+
+    if attach_logs {
+        // Trailing parent logs after the last child returned.
+        for jlog in &journal_logs[pos..l1] {
+            parent_logs.push((jlog.clone(), children_returned));
+        }
+    }
+
+    (children, parent_logs)
+}
+
+/// Build the full `callTracer` trace tree for the synthetic ("fake") tx that
+/// mirrors one Michelson-originated operation's incoming NAC crossings
+/// (`register_crac_evm_transaction`).
+///
+/// Per the cross-runtime tracing RFC (Example F and settled decision #1:
+/// <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>)
+/// the trace ROOT is *exactly* the
+/// block's tx envelope: a depth-0 `CALL` with `from == to == envelope_from`,
+/// no value, empty input/output, and `gas == gas_used == envelope_gas_used`.
+/// That gas is the whole-op gas (it includes pure-Michelson work), so the
+/// EVM-side children's `gasUsed` do NOT sum to the root's — only sanity bounds
+/// hold. Every mutating M→EVM crossing's recorded EVM execution is spliced in
+/// as a direct child at depth `1 + rel_depth` (nested NACs already embedded via
+/// the journal-sink recursion), and the synthetic `CrossRuntimeCallIdEvent`
+/// (`crac_id_log`) is the root's FIRST log at position 0, followed by each
+/// crossing's leading sentinel (`CrossRuntimeCallReceived`) positioned by the
+/// crossing's index. Child frames carry their own logs, so the flat union of
+/// the whole tree equals the fake receipt's logs (`eth_getLogs`).
+///
+/// Returns the traces in post-order (all children first, root LAST), ready for
+/// a single [`flush_call_traces`] batch: the EVM node reads the flat list
+/// backwards and rebuilds nesting from `depth`, and there is exactly one
+/// depth-0 entry (the root) so the block-mode trace-zip invariant holds.
+///
+/// `evm_logs` is the op's shared `JournalInner.logs` (WITHOUT the prepended
+/// synthetic id event); the per-crossing `log_span`s index into it.
+#[allow(clippy::too_many_arguments)]
+pub fn build_incoming_nac_trace(
+    frame_groups: &[CallFrameGroup],
+    envelope_from: Address,
+    envelope_to: Option<Address>,
+    envelope_gas_used: u64,
+    crac_id_log: Option<Log>,
+    evm_logs: &[Log],
+    with_logs: bool,
+    only_top_call: bool,
+) -> Vec<CallTrace> {
+    let mut root = CallTrace::new_minimal_trace(
+        b"CALL".to_vec(),
+        envelope_from,
+        // Neutral envelope: no value (see the receipt/tx-object in
+        // `register_crac_evm_transaction`).
+        U256::ZERO,
+        // CRAC fake txs have empty input.
+        Vec::new(),
+        // depth 0 = the block's top-level tx envelope.
+        0,
+    );
+    root.add_to(envelope_to);
+    root.add_gas(Some(envelope_gas_used));
+    root.add_gas_used(envelope_gas_used);
+    root.add_output(Some(Vec::new()));
+
+    // A whole-tree recording handle is never installed under `only_top_call`
+    // (see `route_crac_tracer_to_journal`), so `frame_groups` is empty in that
+    // mode anyway; short-circuit explicitly to expose only the top call
+    // regardless of what the journal happened to carry.
+    let (children, sentinels) = if only_top_call {
+        (Vec::new(), Vec::new())
+    } else {
+        flatten_frame_groups(frame_groups, 1, evm_logs, with_logs, 0)
+    };
+
+    if with_logs {
+        // The NAC-ID event is synthetic (never emitted by any EVM execution)
+        // and must be the root's first log at position 0, ahead of the
+        // per-crossing sentinels; this is what makes flatten(tree) equal the
+        // fake receipt's logs (`eth_getLogs`).
+        let mut logs = Vec::with_capacity(1 + sentinels.len());
+        if let Some(crac_id_log) = crac_id_log {
+            logs.push((crac_id_log, 0));
+        }
+        logs.extend(sentinels);
+        if !logs.is_empty() {
+            root.logs = Some(logs);
+        }
+    }
+
+    let mut traces = children;
+    traces.push(root);
+    traces
 }
 
 impl<'a, Host, R, CTX, INTR> Inspector<CTX, INTR> for CallTracer
@@ -937,8 +1046,8 @@ mod tests {
             vec![],
             0,
         );
-        // Set the (log, position) pair directly: `add_logs` would force position
-        // to 0, but we want to exercise a distinctive non-zero position.
+        // Set the (log, position) pair directly so we exercise a distinctive
+        // non-zero position on the wire.
         trace.logs = Some(vec![(log, position)]);
 
         let mut stream = RlpStream::new();
@@ -1009,5 +1118,328 @@ mod tests {
         assert!(reverting.logs.is_none());
         assert!(pending_traces[0].logs.is_some());
         assert!(pending_traces[1].logs.is_none());
+    }
+
+    // ── incoming-NAC synthetic-root render (`build_incoming_nac_trace`) ──────
+
+    fn log_at(addr: u8, tag: u8) -> Log {
+        Log {
+            address: Address::from([addr; 20]),
+            data: LogData::new_unchecked(vec![B256::from([tag; 32])], Bytes::new()),
+        }
+    }
+
+    fn frame(
+        rel_depth: u16,
+        from: u8,
+        to: u8,
+        logs: Option<Vec<(Log, u32)>>,
+    ) -> CallFrameRecord {
+        CallFrameRecord {
+            type_: b"CALL".to_vec(),
+            from: Address::from([from; 20]),
+            to: Some(Address::from([to; 20])),
+            value: U256::ZERO,
+            gas: Some(10),
+            gas_used: 5,
+            input: vec![],
+            output: Some(vec![]),
+            error: None,
+            logs,
+            rel_depth,
+        }
+    }
+
+    /// Like [`frame`] but with an explicit call `type_` (e.g. `STATICCALL` for
+    /// a read-only GET crossing vs. `CALL` for a POST crossing).
+    fn frame_typed(
+        type_: &[u8],
+        rel_depth: u16,
+        from: u8,
+        to: u8,
+        logs: Option<Vec<(Log, u32)>>,
+    ) -> CallFrameRecord {
+        CallFrameRecord {
+            type_: type_.to_vec(),
+            ..frame(rel_depth, from, to, logs)
+        }
+    }
+
+    /// The synthetic root must mirror the envelope exactly, sit alone at
+    /// depth 0 as the LAST (post-order) entry, and the whole flat list must
+    /// have contiguous depths in steps of 1. Frames within a group are
+    /// recorded in flat post-order (deepest first, top frame `rel_depth` 0
+    /// last), rebased to `1 + rel_depth` under the depth-0 root.
+    #[test]
+    fn build_incoming_nac_trace_post_order_and_root_mirror() {
+        let source = Address::from([0xAB; 20]);
+        // Crossing 0: a single leaf (top frame `rel_depth` 0).
+        let g0 = CallFrameGroup {
+            frames: vec![frame(0, 0x11, 0x22, None)],
+            inner: vec![],
+            log_span: (0, 0),
+        };
+        // Crossing 1: a top frame with one nested child — post-order means the
+        // child (`rel_depth` 1) is recorded before its parent (`rel_depth` 0).
+        let g1 = CallFrameGroup {
+            frames: vec![frame(1, 0x33, 0x44, None), frame(0, 0x55, 0x33, None)],
+            inner: vec![],
+            log_span: (0, 0),
+        };
+
+        let traces = build_incoming_nac_trace(
+            &[g0, g1],
+            source,
+            Some(source),
+            999,
+            None,
+            &[],
+            false,
+            false,
+        );
+
+        // 1 (g0) + 2 (g1) frames + 1 root.
+        assert_eq!(traces.len(), 4);
+
+        // Exactly one depth-0 entry, and it is the LAST (root last, post-order).
+        let depth0: Vec<usize> = traces
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.depth == 0)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(depth0, vec![traces.len() - 1]);
+
+        // Depth sequence: g0 leaf @1, g1 child @2, g1 parent @1, root @0.
+        let depths: Vec<u16> = traces.iter().map(|t| t.depth).collect();
+        assert_eq!(depths, vec![1, 2, 1, 0]);
+
+        // Every present depth is reachable from a parent one shallower (the
+        // node rebuilds nesting from `depth` in unit steps).
+        let max_depth = depths.iter().copied().max().unwrap();
+        for d in 0..=max_depth {
+            assert!(depths.contains(&d), "depth {d} missing — not contiguous");
+        }
+
+        // Root mirrors the envelope exactly.
+        let root = traces.last().unwrap();
+        assert_eq!(root.type_, b"CALL".to_vec());
+        assert_eq!(root.from, source);
+        assert_eq!(root.to, Some(source));
+        assert_eq!(root.value, U256::ZERO);
+        assert_eq!(root.input, Vec::<u8>::new());
+        assert_eq!(root.output, Some(vec![]));
+        assert_eq!(root.gas, Some(999));
+        assert_eq!(root.gas_used, 999);
+        assert!(root.logs.is_none(), "withLog:false attaches no logs");
+
+        // Children keep the recorded `from`/`to`; the top frame of crossing 1
+        // (`from = 0x55`) differs from the root's `to` (`source`) — the
+        // parent-to ≠ child-from border break documented in §6 of the
+        // cross-runtime tracing RFC:
+        // <https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1>.
+        assert_eq!(traces[0].from, Address::from([0x11; 20]));
+        assert_eq!(traces[2].from, Address::from([0x55; 20]));
+        assert_ne!(traces[2].from, root.to.unwrap());
+    }
+
+    /// With `withLog`, the root's FIRST log is the synthetic NAC-ID event at
+    /// position 0, followed by each POST crossing's `CrossRuntimeCallReceived`
+    /// sentinel positioned by its crossing index; a GET crossing contributes
+    /// none. Child frames carry their own logs, and the flat multiset of the
+    /// whole tree equals the fake receipt's logs (`[id] ++ evm_logs`).
+    #[test]
+    fn build_incoming_nac_trace_root_logs_and_parity() {
+        let source = Address::from([0xAB; 20]);
+        let crac_id = log_at(0xEE, 0x01); // synthetic NAC-ID event
+        let received0 = log_at(0xEE, 0x02); // CrossRuntimeCallReceived (crossing 0)
+        let child_log0 = log_at(0x22, 0x03); // LOG emitted by crossing 0's frame
+        let received1 = log_at(0xEE, 0x04); // CrossRuntimeCallReceived (crossing 1)
+        let child_log1 = log_at(0x44, 0x05); // LOG emitted by crossing 1's frame
+
+        // Shared EVM log vector (WITHOUT the prepended synthetic id event):
+        // [received0, child_log0, received1, child_log1].
+        let evm_logs = vec![
+            received0.clone(),
+            child_log0.clone(),
+            received1.clone(),
+            child_log1.clone(),
+        ];
+
+        // Crossing 0 (POST): span [0,2), its frame owns child_log0 (1 log) → the
+        // leading log of the span (received0) is the root's sentinel.
+        let g0 = CallFrameGroup {
+            frames: vec![frame(0, 0x11, 0x22, Some(vec![(child_log0.clone(), 0)]))],
+            inner: vec![],
+            log_span: (0, 2),
+        };
+        // Crossing 1 (POST): span [2,4), frame owns child_log1.
+        let g1 = CallFrameGroup {
+            frames: vec![frame(0, 0x33, 0x44, Some(vec![(child_log1.clone(), 0)]))],
+            inner: vec![],
+            log_span: (2, 4),
+        };
+
+        let traces = build_incoming_nac_trace(
+            &[g0, g1],
+            source,
+            Some(source),
+            999,
+            Some(crac_id.clone()),
+            &evm_logs,
+            true,
+            false,
+        );
+
+        let root = traces.last().unwrap();
+        let root_logs = root.logs.as_ref().expect("root must carry logs");
+        // NAC-ID event first at position 0, then the two Received sentinels
+        // positioned by crossing index.
+        assert_eq!(
+            root_logs,
+            &vec![
+                (crac_id.clone(), 0),
+                (received0.clone(), 0),
+                (received1.clone(), 1),
+            ]
+        );
+
+        // Flat union of every trace node's logs == the fake receipt's logs
+        // ([id] ++ evm_logs), in count and as a multiset.
+        let mut flat: Vec<Log> = Vec::new();
+        for t in &traces {
+            if let Some(logs) = &t.logs {
+                flat.extend(logs.iter().map(|(l, _)| l.clone()));
+            }
+        }
+        let mut expected = vec![crac_id];
+        expected.extend(evm_logs);
+        assert_eq!(flat.len(), expected.len());
+        for l in &expected {
+            let n_flat = flat.iter().filter(|x| *x == l).count();
+            let n_exp = expected.iter().filter(|x| *x == l).count();
+            assert_eq!(n_flat, n_exp, "log parity mismatch for {l:?}");
+        }
+    }
+
+    /// A mixed incoming NAC that does BOTH a GET crossing (STATICCALL-rooted,
+    /// read-only, so it emits NO `CrossRuntimeCallReceived` sentinel and no
+    /// logs, with an empty `log_span`) and a POST crossing (one
+    /// `CrossRuntimeCallReceived` sentinel followed by a LOG). The GET is
+    /// crossing 0, the POST crossing 1, so: the two children keep their
+    /// recorded call `type`s (STATICCALL vs CALL); the GET contributes no root
+    /// sentinel; the POST's `Received` lands on the root at position 1 (the GET
+    /// child had already returned when it was emitted). An incoming NAC has no
+    /// trailing `CrossRuntimeCallSent`, so there is no position-N sentinel. The
+    /// flat union of the whole tree still equals `[NAC-ID] ++ evm_logs`.
+    #[test]
+    fn build_incoming_nac_trace_mixed_get_and_post() {
+        let source = Address::from([0xAB; 20]);
+        let crac_id = log_at(0xEE, 0x01); // synthetic NAC-ID event
+        let received = log_at(0xEE, 0x02); // POST crossing's Received sentinel
+        let post_child_log = log_at(0x44, 0x03); // LOG emitted by the POST frame
+
+        // Shared EVM log vector (WITHOUT the prepended synthetic id event). The
+        // GET crossing emits nothing; the POST crossing emits
+        // [received, post_child_log].
+        let evm_logs = vec![received.clone(), post_child_log.clone()];
+
+        // Crossing 0 (GET): a STATICCALL-rooted frame with no logs and an empty
+        // log span — a static call cannot emit LOG opcodes and produces no
+        // Received sentinel.
+        let g_get = CallFrameGroup {
+            frames: vec![frame_typed(b"STATICCALL", 0, 0x11, 0x22, None)],
+            inner: vec![],
+            log_span: (0, 0),
+        };
+        // Crossing 1 (POST): a CALL-rooted frame owning post_child_log; the
+        // leading log of its span (received) is the root's sentinel.
+        let g_post = CallFrameGroup {
+            frames: vec![frame_typed(
+                b"CALL",
+                0,
+                0x33,
+                0x44,
+                Some(vec![(post_child_log.clone(), 0)]),
+            )],
+            inner: vec![],
+            log_span: (0, 2),
+        };
+
+        let traces = build_incoming_nac_trace(
+            &[g_get, g_post],
+            source,
+            Some(source),
+            999,
+            Some(crac_id.clone()),
+            &evm_logs,
+            true,
+            false,
+        );
+
+        // Two direct children (GET frame, then POST frame) + the synthetic root.
+        assert_eq!(traces.len(), 3);
+
+        // Children keep their recorded call types and sit at depth 1: crossing
+        // 0 is the STATICCALL child, crossing 1 the CALL child.
+        assert_eq!(traces[0].type_, b"STATICCALL".to_vec());
+        assert_eq!(traces[0].depth, 1);
+        assert_eq!(traces[1].type_, b"CALL".to_vec());
+        assert_eq!(traces[1].depth, 1);
+
+        // Root sentinels: NAC-ID event first at position 0; the GET contributes
+        // none; the POST's Received sits at position 1 (one child returned).
+        let root = traces.last().unwrap();
+        let root_logs = root.logs.as_ref().expect("root must carry logs");
+        assert_eq!(
+            root_logs,
+            &vec![(crac_id.clone(), 0), (received.clone(), 1)]
+        );
+
+        // Flat union of every node's logs == [NAC-ID] ++ evm_logs, as a
+        // multiset (count-exact).
+        let mut flat: Vec<Log> = Vec::new();
+        for t in &traces {
+            if let Some(logs) = &t.logs {
+                flat.extend(logs.iter().map(|(l, _)| l.clone()));
+            }
+        }
+        let mut expected = vec![crac_id];
+        expected.extend(evm_logs);
+        assert_eq!(flat.len(), expected.len());
+        for l in &expected {
+            let n_flat = flat.iter().filter(|x| *x == l).count();
+            let n_exp = expected.iter().filter(|x| *x == l).count();
+            assert_eq!(n_flat, n_exp, "log parity mismatch for {l:?}");
+        }
+    }
+
+    /// `onlyTopCall` returns the root alone (no children); with `withLog` the
+    /// root still carries the NAC-ID event as its first log.
+    #[test]
+    fn build_incoming_nac_trace_only_top_call() {
+        let source = Address::from([0xAB; 20]);
+        let crac_id = log_at(0xEE, 0x01);
+        let g0 = CallFrameGroup {
+            frames: vec![frame(0, 0x11, 0x22, Some(vec![(log_at(0x22, 0x03), 0)]))],
+            inner: vec![],
+            log_span: (0, 1),
+        };
+
+        let traces = build_incoming_nac_trace(
+            &[g0],
+            source,
+            Some(source),
+            999,
+            Some(crac_id.clone()),
+            &[log_at(0x22, 0x03)],
+            true,
+            true, // only_top_call
+        );
+
+        assert_eq!(traces.len(), 1, "onlyTopCall must return the root alone");
+        let root = &traces[0];
+        assert_eq!(root.depth, 0);
+        assert_eq!(root.logs.as_ref().unwrap(), &vec![(crac_id, 0)]);
     }
 }
