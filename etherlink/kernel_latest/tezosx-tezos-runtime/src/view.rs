@@ -14,7 +14,17 @@
 //!
 //! Views are read-only: no value transfer is accepted, no CRAC receipt is
 //! produced, and MIR rejects side-effectful instructions inside view code
-//! at typechecking time.
+//! at typechecking time. The typechecker ban alone is not airtight — a
+//! lambda is typechecked as *data*, where the `in_view` restriction does
+//! not apply, so `LAMBDA address nat { INDEX_ADDRESS }; EXEC` inside a
+//! view body performs a real durable-storage write (L1 shares this
+//! loophole for its on-chain views). Because this entry point is
+//! reachable from an EVM `STATICCALL` through the gateway, whose
+//! static-context invariant forbids any persisted state change,
+//! [`execute_view_call`] snapshots the Michelson state root before
+//! execution and restores it unconditionally afterwards: writes stay
+//! visible to the view itself while it runs and are always discarded on
+//! exit.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -183,6 +193,99 @@ fn classify_interpret_error(e: InterpretError) -> TezosXRuntimeError {
 /// `consumed_milligas` is updated with the gas consumed during
 /// typechecking and interpretation, so the caller can report it back
 /// in `X-Tezos-Gas-Consumed`.
+/// Root of the per-call durable-storage snapshots taken by
+/// [`execute_view_call`]. Lives under `/tmp`, so a block abort discards
+/// any leftover snapshot together with the rest of the transactional
+/// state.
+const VIEW_SNAPSHOT_ROOT_FMT: &str = "/tmp/__view_snapshot";
+
+/// Copy the Michelson state root aside so [`restore_michelson_state`]
+/// can discard everything a view execution wrote. The snapshot is a
+/// kernel-side tree copy — the same mechanism as the per-operation
+/// `SafeStorage` — and, like it, is not charged to the caller's gas.
+///
+/// Slots are depth-probed rather than fixed: a view can `staticcall` the
+/// EVM, whose code can call back into another Michelson view, so
+/// snapshots nest. Nesting is strictly stacked (the inner call restores
+/// and frees its slot before the outer one resumes), so probing upward
+/// for the first free slot is race-free.
+fn snapshot_michelson_state<Host: StorageV1>(
+    host: &mut Host,
+) -> Result<Option<tezos_smart_rollup_host::path::OwnedPath>, TezosXRuntimeError> {
+    use tezos_smart_rollup_host::path::OwnedPath;
+    // A pristine state may not have the root at all — an empty snapshot;
+    // [`restore_michelson_state`] then deletes whatever the view created.
+    match host.store_has(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH) {
+        Ok(None) => return Ok(None),
+        Ok(Some(_)) => {}
+        Err(e) => {
+            return Err(TezosXRuntimeError::Custom(format!(
+                "view snapshot root probe failed: {e}"
+            )))
+        }
+    }
+    let mut depth = 0u32;
+    let slot = loop {
+        let candidate = OwnedPath::try_from(format!("{VIEW_SNAPSHOT_ROOT_FMT}/{depth}"))
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!("view snapshot path: {e}"))
+            })?;
+        match host.store_has(&candidate) {
+            Ok(None) => break candidate,
+            Ok(Some(_)) => depth += 1,
+            Err(e) => {
+                return Err(TezosXRuntimeError::Custom(format!(
+                    "view snapshot slot probe failed: {e}"
+                )))
+            }
+        }
+    };
+    host.store_copy(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH, &slot)
+        .map_err(|e| {
+            TezosXRuntimeError::Custom(format!(
+                "failed to snapshot Michelson state for view execution: {e}"
+            ))
+        })?;
+    Ok(Some(slot))
+}
+
+/// Discard every durable write the view made under the Michelson state
+/// root by moving the pre-execution snapshot back over it (or deleting
+/// the root outright when the snapshot was empty). Failures are
+/// kernel-internal ([`TezosXRuntimeError::Custom`] → 5xx): reporting
+/// success with a possibly-dirty state root is not an option.
+fn restore_michelson_state<Host: StorageV1>(
+    host: &mut Host,
+    snapshot: Option<&tezos_smart_rollup_host::path::OwnedPath>,
+) -> Result<(), TezosXRuntimeError> {
+    let root_exists = host
+        .store_has(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
+        .map_err(|e| {
+            TezosXRuntimeError::Custom(format!("view restore root probe failed: {e}"))
+        })?
+        .is_some();
+    if root_exists {
+        host.store_delete(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "failed to clear Michelson state after view execution: {e}"
+                ))
+            })?;
+    }
+    match snapshot {
+        Some(slot) => host
+            .store_move(slot, &TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "failed to restore Michelson state after view execution: {e}"
+                ))
+            }),
+        // The root did not exist before the view ran; deleting whatever
+        // the view created (done above) is the whole restore.
+        None => Ok(()),
+    }
+}
+
 pub fn execute_view_call<Host>(
     chain_id: &tezos_crypto_rs::hash::ChainId,
     registry: &impl tezosx_interfaces::Registry,
@@ -194,6 +297,9 @@ pub fn execute_view_call<Host>(
 where
     Host: StorageV1,
 {
+    // Parse and validate the request before taking the snapshot, so
+    // malformed requests keep their catchable statuses (404/400) and
+    // cost no tree copy.
     let parsed = url::parse_tezos_view_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
 
@@ -204,6 +310,43 @@ where
         ));
     }
 
+    // Views must not persist durable-storage writes, but the
+    // typechecker-level write ban can be bypassed by a lambda (see the
+    // module doc): snapshot the Michelson state root, execute, and
+    // restore unconditionally — on success and on failure alike. The
+    // view's result is unaffected: it travels through the in-memory
+    // journal dispatch slot, not through durable storage.
+    let snapshot = snapshot_michelson_state(host)?;
+    let result = execute_view_call_inner(
+        chain_id,
+        registry,
+        host,
+        journal,
+        parsed,
+        hdrs,
+        request.into_body(),
+        consumed_milligas,
+    );
+    // A restore failure takes precedence over the execution result: a
+    // possibly-dirty state root must never be reported as success.
+    restore_michelson_state(host, snapshot.as_ref())?;
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_view_call_inner<Host>(
+    chain_id: &tezos_crypto_rs::hash::ChainId,
+    registry: &impl tezosx_interfaces::Registry,
+    host: &mut Host,
+    journal: &mut TezosXJournal,
+    parsed: url::ParsedViewUrl,
+    hdrs: headers::MichelsonHeaders,
+    body: Vec<u8>,
+    consumed_milligas: &mut u64,
+) -> Result<(), TezosXRuntimeError>
+where
+    Host: StorageV1,
+{
     let destination_kt1 = parsed.destination;
     let view_name = parsed.view_name;
 
@@ -287,7 +430,6 @@ where
     // which matches the typechecked view code's `'a`.
     let parser = Parser::new();
 
-    let body = request.into_body();
     let input_mich = if body.is_empty() {
         Micheline::from(())
     } else {
@@ -671,5 +813,83 @@ mod tests {
             )),
             TezosXRuntimeError::Custom(_)
         ));
+    }
+
+    /// Exercise the snapshot/restore mechanism directly, including the
+    /// nested case the depth-probing loop exists for (view →
+    /// staticcall_evm → EVM → back into a Michelson view). A fixed slot
+    /// or a wrong restore target would corrupt state only when two view
+    /// frames are live at once, which the full-`serve` regression tests
+    /// (single frame) cannot reach.
+    #[test]
+    fn nested_snapshots_use_distinct_slots_and_unwind_cleanly() {
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+
+        // A distinct sub-path under the state root, so the marker
+        // survives the store_copy/store_move of the whole subtree.
+        const MARKER: RefPath = RefPath::assert_from(b"/tez/tez_accounts/marker");
+        let slot0: OwnedPath = format!("{VIEW_SNAPSHOT_ROOT_FMT}/0").try_into().unwrap();
+        let slot1: OwnedPath = format!("{VIEW_SNAPSHOT_ROOT_FMT}/1").try_into().unwrap();
+
+        let mut host = MockKernelHost::default();
+        host.store_write_all(&MARKER, b"outer-base").unwrap();
+
+        // Outer view takes slot /0.
+        let outer = snapshot_michelson_state(&mut host).unwrap();
+        assert_eq!(outer.as_ref(), Some(&slot0));
+
+        // Outer view writes before dispatching a nested call.
+        host.store_write_all(&MARKER, b"outer-wrote").unwrap();
+
+        // Nested view: /0 is occupied, so it must take /1 (the assertion
+        // that fails if the probe is ever reverted to a fixed slot).
+        let inner = snapshot_michelson_state(&mut host).unwrap();
+        assert_eq!(inner.as_ref(), Some(&slot1));
+
+        // Nested view writes, then unwinds first.
+        host.store_write_all(&MARKER, b"inner-wrote").unwrap();
+        restore_michelson_state(&mut host, inner.as_ref()).unwrap();
+
+        // The inner restore rolled back to the outer's intervening
+        // write, freed its own slot, and left the outer slot intact.
+        assert_eq!(host.store_read_all(&MARKER).unwrap(), b"outer-wrote");
+        assert!(host.store_has(&slot1).unwrap().is_none());
+        assert!(host.store_has(&slot0).unwrap().is_some());
+
+        // The outer restore returns the root to its pre-outer state and
+        // frees the last slot.
+        restore_michelson_state(&mut host, outer.as_ref()).unwrap();
+        assert_eq!(host.store_read_all(&MARKER).unwrap(), b"outer-base");
+        assert!(host.store_has(&slot0).unwrap().is_none());
+    }
+
+    /// A pristine state root (absent before the view runs) is snapshotted
+    /// as `None`; the restore then deletes whatever the view created,
+    /// leaving the root absent again.
+    #[test]
+    fn snapshot_of_absent_root_restores_to_absent() {
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_smart_rollup_host::path::RefPath;
+
+        const WRITTEN: RefPath = RefPath::assert_from(b"/tez/tez_accounts/created");
+
+        let mut host = MockKernelHost::default();
+        assert!(host
+            .store_has(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
+            .unwrap()
+            .is_none());
+
+        let snapshot = snapshot_michelson_state(&mut host).unwrap();
+        assert_eq!(snapshot, None);
+
+        // The view creates state under the root.
+        host.store_write_all(&WRITTEN, b"leaked").unwrap();
+
+        restore_michelson_state(&mut host, snapshot.as_ref()).unwrap();
+        assert!(host
+            .store_has(&TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH)
+            .unwrap()
+            .is_none());
     }
 }

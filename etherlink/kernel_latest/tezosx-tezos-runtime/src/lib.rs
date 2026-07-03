@@ -2852,6 +2852,153 @@ mod tests {
         );
     }
 
+    /// Address indexed by the smuggled lambda in the view tests below.
+    const SMUGGLED_ADDRESS: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
+
+    /// Originate a contract whose view `smuggle` EXECs a lambda
+    /// containing a write instruction, then drive the view through
+    /// `serve` (the same path an EVM `STATICCALL` reaches through the
+    /// gateway) with `SMUGGLED_ADDRESS` as input. Returns the host and
+    /// the response.
+    fn drive_smuggling_view(
+        view_body: &str,
+        output_ty: &str,
+    ) -> (MockKernelHost, http::Response<Vec<u8>>) {
+        use crate::headers::{
+            X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER,
+            X_TEZOS_TIMESTAMP,
+        };
+
+        let mut host = MockKernelHost::default();
+        let runtime = test_runtime();
+        let registry = NotWiredRegistry;
+        let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
+
+        let context = crate::context::TezosRuntimeContext::from_root(
+            &TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+        )
+        .unwrap();
+        let parser = mir::parser::Parser::new();
+
+        let dest_kt1 = ContractKt1Hash::from(blake2b::digest_160(b"view-write-smuggler"));
+        let dest = context.originated_from_kt1(&dest_kt1).unwrap();
+        let script_src = format!(
+            r#"
+            parameter unit;
+            storage unit;
+            code {{ CDR; NIL operation; PAIR }};
+            view "smuggle" address {output_ty} {{ {view_body} }}
+            "#
+        );
+        let script = parser.parse_top_level(&script_src).unwrap();
+        dest.init(
+            &mut host,
+            Some(&script.encode(&mut Gas::default()).unwrap().unwrap()),
+            &mir::ast::Micheline::from(())
+                .encode(&mut Gas::default())
+                .unwrap()
+                .unwrap(),
+            0.into(),
+        )
+        .unwrap();
+
+        let body = parser
+            .parse(&format!("\"{SMUGGLED_ADDRESS}\""))
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        let request = http::Request::builder()
+            .method(http::Method::GET)
+            .uri(format!(
+                "http://tezos/{}/smuggle",
+                dest_kt1.to_base58_check()
+            ))
+            .header(X_TEZOS_AMOUNT, "0")
+            .header(X_TEZOS_GAS_LIMIT, "10000000")
+            .header(X_TEZOS_TIMESTAMP, "0")
+            .header(X_TEZOS_BLOCK_NUMBER, "1")
+            .header(X_TEZOS_SENDER, "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
+            .body(body)
+            .unwrap();
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        (host, resp)
+    }
+
+    /// Assert that no trace of the smuggled `INDEX_ADDRESS` write
+    /// survived the view call: neither the registry entry nor the
+    /// counter.
+    fn assert_registry_untouched(host: &MockKernelHost) {
+        use tezos_execution::context::address_registry;
+        let context = crate::context::TezosRuntimeContext::from_root(
+            &TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+        )
+        .unwrap();
+        let hash: mir::ast::AddressHash = SMUGGLED_ADDRESS.try_into().unwrap();
+        let entry = address_registry::entry_path(&context, &hash).unwrap();
+        assert!(
+            host.store_has(&entry).unwrap().is_none(),
+            "registry write smuggled through a view lambda must not persist"
+        );
+        let counter = address_registry::counter_path(&context).unwrap();
+        assert!(
+            host.store_has(&counter).unwrap().is_none(),
+            "registry counter written during a view must not persist"
+        );
+    }
+
+    /// A durable-storage write smuggled into a view through a lambda
+    /// (`LAMBDA address nat { INDEX_ADDRESS }; EXEC` — lambdas are
+    /// typechecked as data, so the `in_view` ban does not apply) must
+    /// never persist: the view path is reachable from an EVM
+    /// `STATICCALL`, whose static-context invariant forbids persisted
+    /// state changes. The write *is* visible to the view while it runs —
+    /// the trailing `GET_ADDRESS_INDEX` reads the index the lambda just
+    /// allocated, matching L1's during-execution semantics — but the
+    /// state root is restored after the call.
+    #[test]
+    fn view_lambda_smuggled_index_address_write_does_not_persist() {
+        let (host, resp) = drive_smuggling_view(
+            "CAR; DUP; LAMBDA address nat { INDEX_ADDRESS }; SWAP; EXEC; DROP; \
+             GET_ADDRESS_INDEX",
+            "(option nat)",
+        );
+        assert_eq!(resp.status(), StatusCode::OK, "body: {:?}", resp.body());
+        // The view observed its own write: GET_ADDRESS_INDEX returned the
+        // index the smuggled INDEX_ADDRESS allocated.
+        let parser = mir::parser::Parser::new();
+        let expected = parser
+            .parse("Some 0")
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            resp.body(),
+            &expected,
+            "view must see the smuggled write while it runs"
+        );
+        assert_registry_untouched(&host);
+    }
+
+    /// The state root is restored on the failure path too: a view that
+    /// writes through a smuggled lambda and then FAILWITHs must leave no
+    /// registry residue behind the catchable error.
+    #[test]
+    fn view_lambda_smuggled_write_reverted_on_view_failure() {
+        let (host, resp) = drive_smuggling_view(
+            "CAR; LAMBDA address nat { INDEX_ADDRESS }; SWAP; EXEC; DROP; \
+             PUSH string \"boom\"; FAILWITH",
+            "nat",
+        );
+        assert_eq!(
+            resp.status(),
+            StatusCode::BAD_REQUEST,
+            "a FAILWITH view is a catchable failure"
+        );
+        assert_registry_untouched(&host);
+    }
+
     /// Regression test for L2-1464: a gas-tight failed CRAC must still
     /// record its failed receipt for indexers / call-graph
     /// reconstruction.
