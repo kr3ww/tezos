@@ -14,6 +14,12 @@
    Invocation:   dune exec etherlink/tezt/tests/main.exe -- --file cross_runtime.ml
  *)
 
+(* Several tests below cite worked examples ("Example B", "Example F", ...),
+   principles and section numbers of the cross-runtime tracing RFC:
+   https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1
+   Citing comments also describe the exercised call shape inline; the RFC is
+   the source of the naming and of the normative expectations. *)
+
 open Rpc.Syntax
 
 (** Base-fee floor for the CRAC test setups.  Mirrors the production
@@ -4262,6 +4268,975 @@ let test_crac_call_tracer_records_reentrant_frames () =
       Test.fail
         "callTracer failed on a recording CRAC crossing: %s"
         err.Rpc.message) ;
+  unit
+
+(* ── outgoing-NAC callTracer helpers (L2-1781) ─────────────────────────── *)
+
+(** The runtime gateway precompile address (lowercase hex, as it appears in
+    callTracer JSON). *)
+let gateway_precompile_address = "0xff00000000000000000000000000000000000007"
+
+(** First 4 bytes of `keccak256(signature)` as a `0x…` hex string — the
+    Solidity function selector. *)
+let solidity_selector signature =
+  let digest =
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest (Bytes.of_string signature)
+  in
+  "0x" ^ (Hex.of_bytes (Bytes.sub digest 0 4) |> Hex.show)
+
+(** The deterministic EVM alias of a Michelson contract: the first 20 bytes of
+    `keccak256(utf8(KT1…))`, matching the kernel's `compute_alias`
+    (tezosx-ethereum-runtime). This is the [from] of a re-entrant EVM frame
+    entered from Michelson. *)
+let evm_alias_of_kt1 kt1 =
+  let digest = Tezos_crypto.Hacl.Hash.Keccak_256.digest (Bytes.of_string kt1) in
+  String.lowercase_ascii
+    ("0x" ^ (Hex.of_bytes (Bytes.sub digest 0 20) |> Hex.show))
+
+(** Direct sub-calls of a callTracer frame, [] when absent. *)
+let trace_subcalls frame =
+  match JSON.(frame |-> "calls" |> as_opt) with
+  | None -> []
+  | Some j -> JSON.as_list j
+
+let trace_field_lc frame field =
+  String.lowercase_ascii JSON.(frame |-> field |> as_string)
+
+(* Geth [position] of a trace log. *)
+let crac_trace_log_position log =
+  JSON.(log |-> "position" |> as_string |> int_of_string)
+
+(* The (address, topics, data) triple of a trace log, lowercased for parity
+   comparison against [eth_getLogs]. *)
+let crac_trace_log_body log =
+  let open JSON in
+  ( String.lowercase_ascii (log |-> "address" |> as_string),
+    List.map
+      (fun t -> String.lowercase_ascii (as_string t))
+      (log |-> "topics" |> as_list),
+    String.lowercase_ascii (log |-> "data" |> as_string) )
+
+(* Flatten every log of a callTracer tree into execution order: within a frame,
+   a log with [position] p was emitted after p of that frame's sub-calls had
+   returned, so logs and sub-calls interleave by position. Mirrors the helper
+   in evm_sequencer.ml. *)
+let rec flatten_crac_trace_logs frame =
+  let open JSON in
+  let logs =
+    match frame |-> "logs" |> as_opt with None -> [] | Some j -> as_list j
+  in
+  let calls = trace_subcalls frame in
+  let num_calls = List.length calls in
+  let logs_at p = List.filter (fun l -> crac_trace_log_position l = p) logs in
+  let rec build i acc =
+    if i > num_calls then List.rev acc
+    else
+      let acc = List.rev_append (logs_at i) acc in
+      let acc =
+        if i < num_calls then
+          List.rev_append (flatten_crac_trace_logs (List.nth calls i)) acc
+        else acc
+      in
+      build (i + 1) acc
+  in
+  build 0 []
+
+(* Depth of the deepest sub-call chain of a callTracer frame (leaf = 0). *)
+let rec trace_tree_depth frame =
+  match trace_subcalls frame with
+  | [] -> 0
+  | calls -> 1 + List.fold_left (fun m c -> max m (trace_tree_depth c)) 0 calls
+
+(* Depth of the deepest [innerTraces] chain of an http_trace node (leaf = 0). *)
+let rec http_trace_inner_depth node =
+  match JSON.(node |-> "innerTraces" |> as_opt) with
+  | None -> 0
+  | Some j -> (
+      match JSON.as_list j with
+      | [] -> 0
+      | inner ->
+          1
+          + List.fold_left (fun m c -> max m (http_trace_inner_depth c)) 0 inner
+      )
+
+(* Assert the flat union of a callTracer tree's logs equals [eth_getLogs] for
+   the block (same logs, same execution order). This is the log-parity
+   invariant of the cross-runtime tracing RFC:
+   https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1 *)
+let assert_crac_trace_log_parity ~sequencer ~prefix ~block_number trace =
+  let flattened =
+    List.map crac_trace_log_body (flatten_crac_trace_logs trace)
+  in
+  let*@ receipt_logs =
+    Rpc.get_logs
+      ~from_block:(Number block_number)
+      ~to_block:(Number block_number)
+      sequencer
+  in
+  let receipt =
+    List.map
+      (fun (l : Transaction.tx_log) ->
+        ( String.lowercase_ascii l.address,
+          List.map String.lowercase_ascii l.topics,
+          String.lowercase_ascii l.data ))
+      receipt_logs
+  in
+  Check.(
+    (flattened = receipt)
+      (list (tuple3 string (list string) string))
+      ~error_msg:(prefix ^ ": flattened trace logs %L must equal eth_getLogs %R")) ;
+  unit
+
+(* Fetch a callTracer trace for [tx_hash], failing the test on an RPC error. *)
+let get_call_trace ?(tracer_config = []) ~prefix ~tx_hash sequencer =
+  let* r =
+    Rpc.trace_transaction
+      ~transaction_hash:tx_hash
+      ~tracer:"callTracer"
+      ~tracer_config
+      sequencer
+  in
+  match r with
+  | Ok t -> return t
+  | Error e -> Test.fail "%s: callTracer failed: %s" prefix e.Rpc.message
+
+let latest_block ~sequencer = Rpc.get_block_by_number ~block:"latest" sequencer
+
+let first_tx_hash ~prefix (block : Block.t) =
+  match block.transactions with
+  | Block.Hash (h :: _) -> h
+  | _ -> Test.fail "%s: expected a tx hash in the latest EVM block" prefix
+
+(** Example B of the cross-runtime tracing RFC
+    (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1)
+    — a traced EVM tx that calls [callMichelson] on a Michelson
+    leaf. The gateway crossing appears as a child frame with [to = GW_E], its
+    [input] the exact ABI calldata, and (for [callMichelson], which discards
+    the response body) an empty [output]. The leaf never calls back, so the
+    gateway frame has no children. *)
+let test_crac_call_tracer_outgoing_leaf () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: outgoing EVM->M gateway leaf frame (Example B)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-B" in
+  let* tez_leaf = TezMultiRunCaller.originate () in
+  let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
+  let (`Evm_runner bridge_addr) = evm_bridge in
+  let* (_ : int64) = EvmRunner.call_run evm_bridge in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* Root: the user's CALL into the EVM bridge contract. *)
+  Check.(
+    (trace_field_lc trace "type" = "call")
+      string
+      ~error_msg:(prefix ^ ": root type %L, expected %R")) ;
+  Check.(
+    (trace_field_lc trace "to" = String.lowercase_ascii bridge_addr)
+      string
+      ~error_msg:(prefix ^ ": root to %L, expected the EVM bridge %R")) ;
+  (* Exactly one child: the gateway crossing. *)
+  let calls = trace_subcalls trace in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 gateway child, got %L")) ;
+  let gw = List.hd calls in
+  Check.(
+    (trace_field_lc gw "to" = gateway_precompile_address)
+      string
+      ~error_msg:(prefix ^ ": gateway frame to %L, expected GW_E %R")) ;
+  Check.(
+    (trace_field_lc gw "from" = String.lowercase_ascii bridge_addr)
+      string
+      ~error_msg:(prefix ^ ": gateway frame from %L, expected the bridge %R")) ;
+  Check.(
+    (trace_field_lc gw "type" = "call")
+      string
+      ~error_msg:(prefix ^ ": gateway frame type %L, expected %R")) ;
+  (* [input] is the exact callMichelson(string,string,bytes) ABI calldata. *)
+  let selector = solidity_selector "callMichelson(string,string,bytes)" in
+  let gw_input = trace_field_lc gw "input" in
+  let input_has_selector =
+    String.length gw_input >= String.length selector
+    && String.sub gw_input 0 (String.length selector) = selector
+  in
+  Check.(
+    (input_has_selector = true)
+      bool
+      ~error_msg:
+        (prefix ^ ": gateway input must start with the callMichelson selector")) ;
+  (* callMichelson discards the response body → empty output. *)
+  Check.(
+    (trace_field_lc gw "output" = "0x")
+      string
+      ~error_msg:(prefix ^ ": gateway output %L, expected empty %R")) ;
+  (* The Michelson leaf never re-enters EVM → the gateway frame is a leaf. *)
+  Check.(
+    (List.length (trace_subcalls gw) = 0)
+      int
+      ~error_msg:(prefix ^ ": expected no re-entrant children, got %L")) ;
+  (* The gateway frame carries the CrossRuntimeCallSent sentinel; log parity. *)
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** Example C of the cross-runtime tracing RFC
+    (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1)
+    — EVM → M → EVM → M. The gateway crossing gets a re-entrant
+    EVM child frame [alias(M_1) → E_2], which itself makes a nested gateway
+    crossing [E_2 → GW_E]. Asserts the exact frame chain, the
+    [from = compute_alias(KT1)] of the re-entrant frame, the parent-to ≠
+    child-from break across the runtime border, and log parity. *)
+let test_crac_call_tracer_outgoing_nested () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: outgoing nested EVM->M->EVM->M (Example C)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "nested"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-C" in
+  let* tez_leaf = TezMultiRunCaller.originate () in
+  let* evm_inner = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
+  let (`Evm_runner inner_addr) = evm_inner in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_inner in
+  let (`Tez_runner (_, tez_bridge_kt1)) = tez_bridge in
+  let* evm_outer = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
+  let (`Evm_runner outer_addr) = evm_outer in
+  let* (_ : int64) = EvmRunner.call_run evm_outer in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* Root E_1 → outer gateway → re-entrant E_2 → nested gateway. *)
+  Check.(
+    (trace_field_lc trace "to" = String.lowercase_ascii outer_addr)
+      string
+      ~error_msg:(prefix ^ ": root to %L, expected E_1 %R")) ;
+  let calls = trace_subcalls trace in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:(prefix ^ ": expected the outer gateway frame, got %L children")) ;
+  let outer_gw = List.hd calls in
+  Check.(
+    (trace_field_lc outer_gw "to" = gateway_precompile_address)
+      string
+      ~error_msg:(prefix ^ ": outer gateway to %L, expected GW_E %R")) ;
+  (* The re-entrant child: from = alias(M_1), to = E_2. *)
+  let reentrant = trace_subcalls outer_gw in
+  Check.(
+    (List.length reentrant = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 re-entrant EVM child, got %L")) ;
+  let e2 = List.hd reentrant in
+  let expected_alias = evm_alias_of_kt1 tez_bridge_kt1 in
+  Check.(
+    (trace_field_lc e2 "from" = expected_alias)
+      string
+      ~error_msg:
+        (prefix ^ ": re-entrant from %L, expected compute_alias(KT1) %R")) ;
+  Check.(
+    (trace_field_lc e2 "to" = String.lowercase_ascii inner_addr)
+      string
+      ~error_msg:(prefix ^ ": re-entrant to %L, expected E_2 %R")) ;
+  (* Parent-to (GW_E) ≠ child-from (alias) — the cross-runtime border break. *)
+  Check.(
+    (trace_field_lc e2 "from" <> trace_field_lc outer_gw "to")
+      string
+      ~error_msg:(prefix ^ ": expected the parent-to ≠ child-from border break")) ;
+  (* E_2 makes a nested gateway crossing to the leaf. *)
+  let nested = trace_subcalls e2 in
+  Check.(
+    (List.length nested = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 nested gateway frame, got %L")) ;
+  let nested_gw = List.hd nested in
+  Check.(
+    (trace_field_lc nested_gw "to" = gateway_precompile_address)
+      string
+      ~error_msg:(prefix ^ ": nested gateway to %L, expected GW_E %R")) ;
+  Check.(
+    (trace_field_lc nested_gw "from" = String.lowercase_ascii inner_addr)
+      string
+      ~error_msg:(prefix ^ ": nested gateway from %L, expected E_2 %R")) ;
+  Check.(
+    (List.length (trace_subcalls nested_gw) = 0)
+      int
+      ~error_msg:(prefix ^ ": leaf gateway must have no children, got %L")) ;
+  (* Structural cross-check vs http_traceTransaction: one gateway frame per
+     top-level HTTP trace, and equal nesting depth. *)
+  let*@ http_trace = Rpc.Tezosx.http_traceTransaction ~tx_hash sequencer in
+  let http_traces = JSON.(http_trace |-> "traces" |> as_list) in
+  Check.(
+    (List.length http_traces = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 top-level HTTP trace, got %L")) ;
+  (* Each HTTP crossing maps 1:1 to a callTracer frame (a gateway frame for an
+     EVM→M hop, a re-entrant EVM frame for an M→EVM hop), so the gateway
+     subtree's depth equals the outer HTTP trace's innerTraces depth. *)
+  Check.(
+    (trace_tree_depth outer_gw = http_trace_inner_depth (List.hd http_traces))
+      int
+      ~error_msg:
+        (prefix
+       ^ ": gateway subtree depth %L must match http_trace inner depth %R")) ;
+  (* Log parity for the whole tree (sentinels + children). *)
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** [onlyTopCall: true] on the Example-C NAC tx returns exactly the top frame,
+    with no gateway/re-entrant children. *)
+let test_crac_call_tracer_outgoing_only_top_call () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: outgoing NAC onlyTopCall returns only the root"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "only_top_call"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-TOP" in
+  let* tez_leaf = TezMultiRunCaller.originate () in
+  let* evm_inner = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_inner in
+  let* evm_outer = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge in
+  let* (_ : int64) = EvmRunner.call_run evm_outer in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("onlyTopCall", `Bool true); ("withLog", `Bool true)]
+      sequencer
+  in
+  Check.(
+    (trace_field_lc trace "type" = "call")
+      string
+      ~error_msg:(prefix ^ ": root type %L, expected %R")) ;
+  Check.(
+    (List.length (trace_subcalls trace) = 0)
+      int
+      ~error_msg:(prefix ^ ": onlyTopCall must suppress all children, got %L")) ;
+  unit
+
+(** A single traced EVM tx that makes two independent crossings yields two
+    sibling gateway frames — the recorded groups are not conflated. *)
+let test_crac_call_tracer_outgoing_multi_crossing () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: two independent crossings -> two sibling gateways"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "multi"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-MULTI" in
+  let* tez_leaf_1 = TezMultiRunCaller.originate () in
+  let* tez_leaf_2 = TezMultiRunCaller.originate () in
+  let* evm_bridge_1 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf_1 in
+  let* evm_bridge_2 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf_2 in
+  let* evm_main =
+    EvmMultiRunCaller.deploy_and_init
+      ~callees:[(evm_bridge_1, false); (evm_bridge_2, false)]
+      ()
+  in
+  let* (_ : int64) = EvmRunner.call_run evm_main in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* Collect every gateway frame anywhere in the tree. *)
+  let rec gateway_frames frame =
+    let here =
+      if trace_field_lc frame "to" = gateway_precompile_address then [frame]
+      else []
+    in
+    List.concat_map gateway_frames (trace_subcalls frame) @ here
+  in
+  let gws = gateway_frames trace in
+  Check.(
+    (List.length gws = 2)
+      int
+      ~error_msg:
+        (prefix ^ ": expected 2 gateway frames (one per crossing), got %L")) ;
+  (* Each is a leaf (both cross to Michelson leaves), so neither borrowed the
+     other's recorded frames. *)
+  List.iter
+    (fun gw ->
+      Check.(
+        (List.length (trace_subcalls gw) = 0)
+          int
+          ~error_msg:(prefix ^ ": gateway frame should have no children, got %L")))
+    gws ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** Negative case: [withLog: false] attaches no logs anywhere in the tree. *)
+let test_crac_call_tracer_outgoing_withlog_off () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: withLog:false emits no logs on the NAC tree"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "with_logs"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-NOLOG" in
+  let* tez_leaf = TezMultiRunCaller.originate () in
+  let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
+  let* (_ : int64) = EvmRunner.call_run evm_bridge in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool false)]
+      sequencer
+  in
+  let flattened = flatten_crac_trace_logs trace in
+  Check.(
+    (List.length flattened = 0)
+      int
+      ~error_msg:(prefix ^ ": withLog:false must yield no trace logs, got %L")) ;
+  unit
+
+(** Failure case: a crossing that fails 4xx (the Michelson target reverts) is
+    caught by the outer Solidity via try/catch. The gateway frame surfaces as
+    reverting — [error] starts with the raw ["Cross-runtime call failed with
+    status 400…"] gateway failure string (NOT geth's usual ["execution
+    reverted"]), that same payload stays in [output], and [revertReason] is
+    absent (the payload is not ABI-decodable). This is a DELIBERATE deviation
+    from the parent settled-decision #2: the node surfaces the raw gateway
+    failure string verbatim in [error] because the revert payload is raw UTF-8,
+    not an ABI [Error(string)], so the generic pre-existing node revert-decoding
+    (tracer_types.ml [revert_reason_bytes_decoding]) leaves it as-is; we
+    intentionally do not special-case it. The failed crossing contributes no
+    logs (they are absent from the receipt), so the flat trace-log union is
+    still exactly [eth_getLogs] (empty here). *)
+let test_crac_call_tracer_outgoing_caught_4xx () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: caught 4xx renders a reverting gateway frame"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "revert"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-4XX" in
+  let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
+  let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_reverter in
+  (* evm_main calls evm_bridge inside try/catch (callee flag [true]). *)
+  let* evm_main =
+    EvmMultiRunCaller.deploy_and_init ~callees:[(evm_bridge, true)] ()
+  in
+  (* The catch keeps the outer tx successful. *)
+  let* (_ : int64) = EvmRunner.call_run evm_main in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* Locate the (single) gateway frame anywhere in the tree. *)
+  let rec gateway_frames frame =
+    let here =
+      if trace_field_lc frame "to" = gateway_precompile_address then [frame]
+      else []
+    in
+    List.concat_map gateway_frames (trace_subcalls frame) @ here
+  in
+  let gws = gateway_frames trace in
+  Check.(
+    (List.length gws = 1)
+      int
+      ~error_msg:(prefix ^ ": expected exactly 1 gateway frame, got %L")) ;
+  let gw = List.hd gws in
+  (* The gateway frame reverted (4xx). The kernel inspector writes the
+     "Reverted" sentinel with the raw ["Cross-runtime call failed with status
+     …"] bytes as output; since that payload is not a Solidity [Error(string)]
+     ABI revert, the node surfaces it verbatim in [error] and leaves
+     [revertReason] absent (tracer_types.ml revert_reason_bytes_decoding). *)
+  let gw_error = JSON.(gw |-> "error" |> as_string) in
+  let expected_prefix = "Cross-runtime call failed with status 400" in
+  let error_reports_4xx =
+    String.length gw_error >= String.length expected_prefix
+    && String.sub gw_error 0 (String.length expected_prefix) = expected_prefix
+  in
+  Check.(
+    (error_reports_4xx = true)
+      bool
+      ~error_msg:
+        (prefix ^ ": gateway error must report the 4xx failure, got: "
+       ^ gw_error)) ;
+  Check.(
+    (JSON.(gw |-> "revertReason" |> as_opt) = None)
+      (option json)
+      ~error_msg:
+        (prefix ^ ": revertReason must be absent for a non-ABI 4xx payload")) ;
+  (* No successful crossing → no re-entrant children and no sentinel logs. *)
+  Check.(
+    (List.length (trace_subcalls gw) = 0)
+      int
+      ~error_msg:
+        (prefix ^ ": failed leaf crossing must have no children, got %L")) ;
+  (* The reverted crossing's logs are dropped, matching eth_getLogs (empty). *)
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(* Collect every gateway frame anywhere in a callTracer tree. *)
+let rec gateway_frames_of frame =
+  let here =
+    if trace_field_lc frame "to" = gateway_precompile_address then [frame]
+    else []
+  in
+  List.concat_map gateway_frames_of (trace_subcalls frame) @ here
+
+(* The (address, topics, data) triple of a raw trace-log JSON node, lowercased
+   — same shape as [crac_trace_log_body]. *)
+let trace_frame_logs frame =
+  match JSON.(frame |-> "logs" |> as_opt) with
+  | None -> []
+  | Some j -> JSON.as_list j
+
+(** Fix-1 regression — an outgoing EVM→EVM gateway crossing (a gateway POST to
+    [http://ethereum/…], serviced back by the EVM runtime). Unlike an
+    EVM→Michelson crossing (Examples B/C), the re-entrant EVM leaf
+    ([EmitRunner.run]) is recorded directly into the crossing's own
+    [group.frames] rather than one crossing down in [group.inner]. The splice
+    must therefore account for a [group.frames] child exactly like a
+    [group.inner] one: the leaf's own log stays on the leaf frame and the
+    gateway frame keeps ONLY its [CrossRuntimeCallSent] sentinel, geth-positioned
+    after the single returned child. Before the accounting was unified the
+    leaf's log was also folded onto the gateway frame (a duplicate) and the
+    sentinel was mis-positioned at 0 — both caught by the log-parity assertion
+    below and the explicit checks. *)
+let test_crac_call_tracer_outgoing_evm_to_evm () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: outgoing EVM->EVM crossing log accounting (Fix 1)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "evm_to_evm"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-EVM2EVM" in
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
+  (* Re-entrant EVM leaf: run() emits one log and returns, no sub-calls. *)
+  let* emit_runner_addr =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_call_tracer_emit_runner
+      ()
+  in
+  (* EVM caller reaching EmitRunner.run() through the gateway (POST). *)
+  let* evm_caller =
+    EvmCracHttpCallEvm.deploy_and_init (`Evm_runner emit_runner_addr)
+  in
+  let* (_ : int64) = EvmCracHttpCallEvm.call_run_catch evm_caller in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  let gws = gateway_frames_of trace in
+  Check.(
+    (List.length gws = 1)
+      int
+      ~error_msg:(prefix ^ ": expected exactly 1 gateway frame, got %L")) ;
+  let gw = List.hd gws in
+  (* Successful crossing → exactly one re-entrant EVM child (EmitRunner.run). *)
+  let children = trace_subcalls gw in
+  Check.(
+    (List.length children = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 re-entrant EVM child, got %L")) ;
+  let child = List.hd children in
+  Check.(
+    (trace_field_lc child "to" = String.lowercase_ascii emit_runner_addr)
+      string
+      ~error_msg:(prefix ^ ": re-entrant child to %L, expected EmitRunner %R")) ;
+  (* The gateway frame's own logs are ONLY its own sentinels (address = the
+     gateway precompile): the generic gateway `call` POST path emits a request
+     event before the crossing and a `CrossRuntimeCallSent` after it. The
+     leaf's Ping log must NOT appear here — if the unified accounting
+     regressed, the leaf's log would leak onto the gateway frame. *)
+  let gw_logs = trace_frame_logs gw in
+  List.iter
+    (fun l ->
+      let addr, _, _ = crac_trace_log_body l in
+      Check.(
+        (addr = gateway_precompile_address)
+          string
+          ~error_msg:
+            (prefix
+           ^ ": gateway log address %L must be the gateway precompile %R (a \
+              leaf log leaked onto the gateway frame)")))
+    gw_logs ;
+  (* The two gateway sentinels straddle the single returned child: the leading
+     one at position 0 (before the child returned), the trailing
+     [CrossRuntimeCallSent] at position 1 (after). *)
+  let gw_positions =
+    List.sort compare (List.map crac_trace_log_position gw_logs)
+  in
+  Check.(
+    (gw_positions = [0; 1])
+      (list int)
+      ~error_msg:
+        (prefix
+       ^ ": gateway sentinel positions %L, expected [0; 1] (straddling the \
+          returned child)")) ;
+  (* The leaf's own log stays attributed to the child frame (position 0). *)
+  let child_logs = trace_frame_logs child in
+  Check.(
+    (List.length child_logs = 1)
+      int
+      ~error_msg:
+        (prefix ^ ": expected the leaf's own log on the child frame, got %L")) ;
+  Check.(
+    (crac_trace_log_position (List.hd child_logs) = 0)
+      int
+      ~error_msg:(prefix ^ ": leaf log position %L, expected 0")) ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** The re-entrant EVM leaf of a crossing performs an internal DELEGATECALL
+    (resp. STATICCALL); the spliced subtree must preserve the exact frame
+    [type] for each. Uses [DelegateRunner]/[DelegateLib] and
+    [StaticRunner]/[StaticView] reached over the same-runtime EVM→EVM gateway
+    path, one crossing per inner-call type. This also covers the "view path"
+    STATICCALL shape (Example B's static variant) of the cross-runtime tracing
+    RFC:
+    https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1 *)
+let test_crac_call_tracer_reentrant_child_frame_types () =
+  register_crac_runner_test
+    ~title:
+      "CRAC callTracer: re-entrant child DELEGATECALL/STATICCALL frame types"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "frame_types"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-FRAMETYPE" in
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
+  let deploy contract =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract
+      ()
+  in
+  let init ~address arguments =
+    let* _receipt =
+      EvmContract.craft_and_send_transaction
+        ~sequencer
+        ~sender
+        ~nonce:(evm_nonce ())
+        ~value:Wei.zero
+        ~address
+        ~abi_signature:"initialize(address)"
+        ~arguments
+        ()
+    in
+    unit
+  in
+  (* DELEGATECALL leaf: DelegateRunner.run() delegatecalls DelegateLib.inc(). *)
+  let* delegate_lib = deploy Solidity_contracts.crac_call_tracer_delegate_lib in
+  let* delegate_runner =
+    deploy Solidity_contracts.crac_call_tracer_delegate_runner
+  in
+  let* () = init ~address:delegate_runner [delegate_lib] in
+  (* STATICCALL leaf: StaticRunner.run() staticcalls StaticView.readOne(). *)
+  let* static_view = deploy Solidity_contracts.crac_call_tracer_static_view in
+  let* static_runner =
+    deploy Solidity_contracts.crac_call_tracer_static_runner
+  in
+  let* () = init ~address:static_runner [static_view] in
+  (* One EVM→EVM gateway crossing per leaf. *)
+  let* caller_d =
+    EvmCracHttpCallEvm.deploy_and_init (`Evm_runner delegate_runner)
+  in
+  let* caller_s =
+    EvmCracHttpCallEvm.deploy_and_init (`Evm_runner static_runner)
+  in
+  (* All frame [type]s in a gateway's re-entrant subtree. *)
+  let rec subtree_types frame =
+    trace_field_lc frame "type"
+    :: List.concat_map subtree_types (trace_subcalls frame)
+  in
+  let gateway_subtree_types trace =
+    match gateway_frames_of trace with
+    | [gw] -> List.concat_map subtree_types (trace_subcalls gw)
+    | gws ->
+        Test.fail
+          "%s: expected exactly 1 gateway frame, got %d"
+          prefix
+          (List.length gws)
+  in
+  (* DELEGATECALL crossing. *)
+  let* (_ : int64) = EvmCracHttpCallEvm.call_run_catch caller_d in
+  let*@ block_d = latest_block ~sequencer in
+  let* trace_d =
+    get_call_trace
+      ~prefix
+      ~tx_hash:(first_tx_hash ~prefix block_d)
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  Check.(
+    (List.mem "delegatecall" (gateway_subtree_types trace_d) = true)
+      bool
+      ~error_msg:
+        (prefix ^ ": expected a DELEGATECALL frame in the re-entrant subtree")) ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block_d.number)
+      trace_d
+  in
+  (* STATICCALL crossing. *)
+  let* (_ : int64) = EvmCracHttpCallEvm.call_run_catch caller_s in
+  let*@ block_s = latest_block ~sequencer in
+  let* trace_s =
+    get_call_trace
+      ~prefix
+      ~tx_hash:(first_tx_hash ~prefix block_s)
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  Check.(
+    (List.mem "staticcall" (gateway_subtree_types trace_s) = true)
+      bool
+      ~error_msg:
+        (prefix ^ ": expected a STATICCALL frame in the re-entrant subtree")) ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block_s.number)
+      trace_s
+  in
+  unit
+
+(** The re-entrant EVM leaf reverts AFTER an already-closed child emitted a
+    log ([CracReverter.run] drives [CracReverterChild.emitAndReturn], which
+    emits and returns, then reverts). geth keeps reverted frames in the tree
+    but drops the logs of the reverting frame AND its whole (already-closed)
+    subtree — the descendant [drop_logs] path (call_tracer.rs). Asserts: both
+    reverted frames remain, the reverting leaf carries an [error], no log
+    survives anywhere under the gateway, and log parity holds (the reverted
+    crossing contributes nothing, and [eth_getLogs] is empty). The outer EVM
+    caller wraps the crossing in try/catch so the top-level tx still commits. *)
+let test_crac_call_tracer_reentrant_child_revert_drops_logs () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: reverted re-entrant child keeps frame, drops logs"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "revert"; "drop_logs"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-DROPLOGS" in
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
+  let* child_addr =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_trace_reverter_child
+      ()
+  in
+  let* reverter_addr =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_trace_reverter
+      ()
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:reverter_addr
+      ~abi_signature:"initialize(address)"
+      ~arguments:[child_addr]
+      ()
+  in
+  let* evm_caller =
+    EvmCracHttpCallEvm.deploy_and_init (`Evm_runner reverter_addr)
+  in
+  (* runCatch swallows the failed crossing so the outer tx still commits. *)
+  let* (_ : int64) = EvmCracHttpCallEvm.call_run_catch evm_caller in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  let gws = gateway_frames_of trace in
+  Check.(
+    (List.length gws = 1)
+      int
+      ~error_msg:(prefix ^ ": expected exactly 1 gateway frame, got %L")) ;
+  let gw = List.hd gws in
+  (* Depth-first frames under (and including) the gateway. *)
+  let rec subtree frame =
+    frame :: List.concat_map subtree (trace_subcalls frame)
+  in
+  let under_gw = List.concat_map subtree (trace_subcalls gw) in
+  (* The reverting leaf frame is present and carries an error. *)
+  let reverter_frame =
+    List.find_opt
+      (fun f -> trace_field_lc f "to" = String.lowercase_ascii reverter_addr)
+      under_gw
+  in
+  (match reverter_frame with
+  | None ->
+      Test.fail
+        "%s: reverted re-entrant leaf frame is missing from the tree"
+        prefix
+  | Some f ->
+      Check.(
+        (JSON.(f |-> "error" |> as_opt) <> None)
+          (option json)
+          ~error_msg:
+            (prefix ^ ": reverted re-entrant leaf must carry an [error]"))) ;
+  (* The already-closed child frame is retained too. *)
+  let child_present =
+    List.exists
+      (fun f -> trace_field_lc f "to" = String.lowercase_ascii child_addr)
+      under_gw
+  in
+  Check.(
+    (child_present = true)
+      bool
+      ~error_msg:(prefix ^ ": the reverted subtree's child frame must remain")) ;
+  (* No log survives anywhere under the gateway (whole subtree dropped). *)
+  let all_logs_dropped =
+    List.for_all (fun f -> trace_frame_logs f = []) (gw :: under_gw)
+  in
+  Check.(
+    (all_logs_dropped = true)
+      bool
+      ~error_msg:
+        (prefix
+       ^ ": every frame under the reverted crossing must have its logs dropped"
+        )) ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** Contrast to {!test_crac_call_tracer_outgoing_caught_4xx}: an uncaught 4xx
+    crossing is NOT wrapped in try/catch, so the whole EVM transaction reverts.
+    The trace surfaces a reverting root and the same raw "Cross-runtime call
+    failed with status 400…" gateway [error]. *)
+let test_crac_call_tracer_outgoing_uncaught_4xx () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: uncaught 4xx reverts the whole tx"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "outgoing"; "revert"; "uncaught"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-4XX-UNCAUGHT" in
+  let* tez_reverter = TezMultiRunCaller.originate ~revert:true () in
+  let* evm_bridge = EvmCrossRuntimeRunnerTez.deploy_and_init tez_reverter in
+  (* No try/catch: the gateway revert propagates and fails the whole tx. *)
+  let* (_ : int64) = EvmRunner.call_run ~expected_status:false evm_bridge in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* The whole tx reverted (uncaught): the root frame carries an error. *)
+  Check.(
+    (JSON.(trace |-> "error" |> as_opt) <> None)
+      (option json)
+      ~error_msg:
+        (prefix
+       ^ ": expected the root frame to carry an error (uncaught revert)")) ;
+  let gws = gateway_frames_of trace in
+  Check.(
+    (List.length gws = 1)
+      int
+      ~error_msg:(prefix ^ ": expected exactly 1 gateway frame, got %L")) ;
+  let gw = List.hd gws in
+  let gw_error = JSON.(gw |-> "error" |> as_string) in
+  let expected_prefix = "Cross-runtime call failed with status 400" in
+  let error_reports_4xx =
+    String.length gw_error >= String.length expected_prefix
+    && String.sub gw_error 0 (String.length expected_prefix) = expected_prefix
+  in
+  Check.(
+    (error_reports_4xx = true)
+      bool
+      ~error_msg:
+        (prefix ^ ": gateway error must report the 4xx failure, got: "
+       ^ gw_error)) ;
+  (* The failed crossing contributes no logs. *)
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
   unit
 
 (** debug_traceBlockByNumber on a mixed block containing BOTH a normal
@@ -16012,6 +16987,16 @@ let () =
   test_crac_http_call_tez_to_tez_collect_result () ;
   test_crac_debug_trace_transaction () ;
   test_crac_call_tracer_records_reentrant_frames () ;
+  test_crac_call_tracer_outgoing_leaf () ;
+  test_crac_call_tracer_outgoing_nested () ;
+  test_crac_call_tracer_outgoing_only_top_call () ;
+  test_crac_call_tracer_outgoing_multi_crossing () ;
+  test_crac_call_tracer_outgoing_withlog_off () ;
+  test_crac_call_tracer_outgoing_caught_4xx () ;
+  test_crac_call_tracer_outgoing_evm_to_evm () ;
+  test_crac_call_tracer_reentrant_child_frame_types () ;
+  test_crac_call_tracer_reentrant_child_revert_drops_logs () ;
+  test_crac_call_tracer_outgoing_uncaught_4xx () ;
   test_crac_debug_trace_block () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;
   test_http_trace_nested_crac () ;

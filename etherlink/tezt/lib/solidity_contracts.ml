@@ -604,6 +604,57 @@ let crac_identity_recorder =
     ~label:"crac_identity_recorder"
     ~contract:"IdentityRecorder"
 
+(* Re-entrant EVM leaves whose [run()] performs a single inner call of a
+   given type (DELEGATECALL / STATICCALL), so the callTracer tree captured
+   under a cross-runtime crossing exercises those frame types. Used by the
+   [crac_trace] outgoing-NAC tezt suite (cross_runtime.ml). *)
+let crac_call_tracer_delegate_lib =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_delegate_lib"
+    ~contract:"DelegateLib"
+
+let crac_call_tracer_delegate_runner =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_delegate_runner"
+    ~contract:"DelegateRunner"
+
+let crac_call_tracer_static_view =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_static_view"
+    ~contract:"StaticView"
+
+let crac_call_tracer_static_runner =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_static_runner"
+    ~contract:"StaticRunner"
+
+(* Re-entrant EVM leaf whose [run()] emits a single log and returns; used to
+   exercise the EVM→EVM gateway-crossing log accounting (cross_runtime.ml). *)
+let crac_call_tracer_emit_runner =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_call_tracer_runners.sol")
+    ~label:"crac_call_tracer_emit_runner"
+    ~contract:"EmitRunner"
+
+(* Re-entrant EVM leaf whose [run()] drives a log-emitting child then reverts
+   with a known string; used by the [crac_trace] failure-matrix tezts to
+   exercise the reverted-subtree descendant [drop_logs] path (cross_runtime.ml). *)
+let crac_trace_reverter =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_trace_revert_runners.sol")
+    ~label:"crac_trace_reverter"
+    ~contract:"CracReverter"
+
+let crac_trace_reverter_child =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_trace_revert_runners.sol")
+    ~label:"crac_trace_reverter_child"
+    ~contract:"CracReverterChild"
+
 let gas_burner =
   compile_contract
     ~source:(solidity_contracts_path ^ "/gas_burner.sol")
