@@ -38,6 +38,12 @@ module Topic = struct
 
   type topic = t
 
+  let rendezvous = {slot_index = 0xFF; pkh = Signature.Public_key_hash.zero}
+
+  let is_rendezvous t =
+    t.slot_index = 0xFF
+    && Signature.Public_key_hash.equal t.pkh Signature.Public_key_hash.zero
+
   let compare topic {slot_index; pkh} =
     let c = Int.compare topic.slot_index slot_index in
     if c <> 0 then c else Signature.Public_key_hash.compare topic.pkh pkh
@@ -52,13 +58,15 @@ module Topic = struct
   module Set = Set.Make (Cmp)
   module Map = Map.Make (Cmp)
 
-  let pp fmt {pkh; slot_index} =
-    Format.fprintf
-      fmt
-      "{ pkh=%a; slot_index=%d }"
-      Signature.Public_key_hash.pp
-      pkh
-      slot_index
+  let pp fmt t =
+    if is_rendezvous t then Format.fprintf fmt "{ rendezvous }"
+    else
+      Format.fprintf
+        fmt
+        "{ pkh=%a; slot_index=%d }"
+        Signature.Public_key_hash.pp
+        t.pkh
+        t.slot_index
 
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/5607
 
