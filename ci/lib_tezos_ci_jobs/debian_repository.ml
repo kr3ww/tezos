@@ -168,7 +168,7 @@ let job_build_debian =
     "oc.build-debian"
     ~__POS__
     ~description:"Build the Debian packages for Debian."
-    ~variables:[("DISTRIBUTION", "debian"); ("DUNE_BUILD_JOBS", "-j 12")]
+    ~variables:[("DISTRIBUTION", "debian"); Cacio.dune_build_jobs 12]
     ~parallel:(Matrix (debian_package_release_matrix ~ramfs:true pipeline_type))
     ~sccache:(Cacio.sccache ())
     ~target:"binaries"
@@ -179,7 +179,7 @@ let job_build_ubuntu =
     "oc.build-ubuntu"
     ~__POS__
     ~description:"Build the Debian packages for Ubuntu."
-    ~variables:[("DISTRIBUTION", "ubuntu"); ("DUNE_BUILD_JOBS", "-j 12")]
+    ~variables:[("DISTRIBUTION", "ubuntu"); Cacio.dune_build_jobs 12]
     ~parallel:(Matrix (ubuntu_package_release_matrix ~ramfs:true pipeline_type))
     ~sccache:(Cacio.sccache ())
     ~target:"binaries"
@@ -302,7 +302,7 @@ let job_reproducibility_debian =
         ("DISTRIBUTION", "debian");
         ("RELEASE", "trixie");
         ("TAGS", tag_amd64 ~ramfs:true);
-        ("DUNE_BUILD_JOBS", "-j 12");
+        Cacio.dune_build_jobs 12;
       ]
       (* The rebuild includes the keyring package, whose build sources
          repository-keys.sh to fetch the production public signing key(s) from

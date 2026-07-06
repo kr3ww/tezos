@@ -44,7 +44,7 @@ let job_build_homebrew_formula =
     ~only_if_changed:(Tezos_ci.Changeset.encode changeset_homebrew)
     ~variables:
       [
-        ("DUNE_BUILD_JOBS", "-j 12");
+        Cacio.dune_build_jobs 12;
         ("HOMEBREW_KISSCACHE", "http://kisscache.kisscache.svc.cluster.local");
         ("HOMEBREW_OPAMFETCH", "scripts/kiss-fetch.sh");
         ("CARGO_NET_OFFLINE", "false");

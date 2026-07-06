@@ -65,6 +65,16 @@ val sccache :
   unit ->
   sccache_config
 
+(** [dune_build_jobs n] is the [DUNE_BUILD_JOBS] job variable set to ["-j n"].
+
+    It caps dune's global build parallelism (passed as [dune build $DUNE_BUILD_JOBS]
+    by the [build]/[static] Makefile targets). The purpose is to bound the number
+    of concurrent memory-heavy link steps so that build jobs do not run out of
+    memory on high-core runners; dune has no per-action-class limit, so the global
+    [-j] is used as a proxy. Add it to a job's [~variables] where linking the full
+    executable set would otherwise exhaust memory. *)
+val dune_build_jobs : int -> string * string
+
 (** Pipeline jobs.
 
     Jobs are basically code to run in a given pipeline stage. *)

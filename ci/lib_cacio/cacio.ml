@@ -45,6 +45,8 @@ type sccache_config = {
 
 let sccache ?error_log ?log ?policy () = {error_log; log; policy}
 
+let dune_build_jobs n = ("DUNE_BUILD_JOBS", Format.sprintf "-j %d" n)
+
 (* The [Condition] module provides an interface that makes it look like Cacio
    supports generic predicates for job rules,
    because predicates are easier to reason with than GitLab's rules.

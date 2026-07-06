@@ -24,7 +24,7 @@ let build_octez_source =
     ~image:Tezos_ci.Images.CI.build
     ~cpu:Very_high
     ~storage:Ramfs
-    ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
+    ~variables:[Cacio.dune_build_jobs 12]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     ~script:
@@ -207,7 +207,7 @@ let job_build_static_linux_released_binaries =
       [
         ("ARCH", arch_string);
         ("EXECUTABLE_FILES", "script-inputs/octez-released-executables");
-        ("DUNE_BUILD_JOBS", "-j 12");
+        Cacio.dune_build_jobs 12;
       ]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -244,7 +244,7 @@ let job_build_static_linux_experimental_binaries =
         ("ARCH", arch_string);
         ("EXECUTABLE_FILES", "script-inputs/octez-experimental-executables");
         ("VERSION_EXECUTABLE", "octez-baker-alpha");
-        ("DUNE_BUILD_JOBS", "-j 12");
+        Cacio.dune_build_jobs 12;
       ]
     ~artifacts:(Gitlab_ci.Util.artifacts ["octez-binaries/$ARCH/*"])
     ~cargo_cache:true

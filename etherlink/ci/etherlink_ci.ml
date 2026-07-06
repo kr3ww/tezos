@@ -128,7 +128,7 @@ let job_build_evm_node_static =
       match purpose with
       | Release ->
           [
-            ("DUNE_BUILD_JOBS", "-j 12");
+            Cacio.dune_build_jobs 12;
             ("EXECUTABLE_FILES", "script-inputs/octez-evm-node-executable");
           ]
       | Test ->

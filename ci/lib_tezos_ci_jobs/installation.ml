@@ -54,7 +54,7 @@ let compile_sources_doc_job ~name_suffix ~project ~branch ~image =
     ~storage:Ramfs
     ~only_if_changed:["docs/introduction/compile-sources.sh"]
     ~image
-    ~variables:[("DUNE_BUILD_JOBS", "-j 12"); ("CARGO_NET_OFFLINE", "false")]
+    ~variables:[Cacio.dune_build_jobs 12; ("CARGO_NET_OFFLINE", "false")]
     ~sccache:(Cacio.sccache ())
     ~script:[sf "./docs/introduction/compile-sources.sh %s %s" project branch]
 
