@@ -382,6 +382,84 @@ let test_subscriber_stores_lines protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
+(* The line store is bounded. On each finalized head the node prunes the lines
+   of every slot published before its retention floor
+   ([finalized_level - (attestation_lag + attestation_slack)], the same floor as
+   the in-memory bundle GC): a slot older than that can no longer be attested, so
+   retaining its lines only wastes disk. Producer A publishes a slot and
+   subscriber B stores its 128 lines (as in {!test_subscriber_stores_lines}); we
+   then bake past the retention window and observe B prune the slot, emptying its
+   store — the on-disk counterpart of {!test_subscriber_stores_lines}. *)
+let test_prune_old_lines protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal protocol in
+  let* proto_params =
+    Node.RPC.call node @@ RPC.get_chain_block_context_constants ()
+  in
+  let attestation_lag =
+    JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+  in
+  let dal_a = Zodal_node.create_from_l1_node node ~operators:[0] in
+  let* () = Zodal_node.run dal_a in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~observers:[0]
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  (* Let the mesh graft on every line topic before the single-shot broadcast. *)
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it becomes finalized (head-2). *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* (_ : int) = all_stored in
+  (* B now holds exactly one slot directory: the slot it just received. *)
+  let lines_dir = Filename.concat (Zodal_node.data_dir dal_b) "lines" in
+  let slot_dir_count () =
+    if Sys.file_exists lines_dir then Array.length (Sys.readdir lines_dir)
+    else 0
+  in
+  Check.((slot_dir_count () = 1) int)
+    ~error_msg:"expected B to hold %R stored slot dir, got %L" ;
+  (* Bake past the retention window. A slot published at level [P] is dropped
+     once [finalized_level - (attestation_lag + attestation_slack) > P]; with
+     [attestation_slack = 2] and three heads already baked since publication,
+     [attestation_lag + 7] more heads clears it with margin. Wait for the prune
+     event rather than a fixed count, so this stays correct if the arithmetic
+     shifts. *)
+  let pruned = Zodal_node.wait_for_lines_pruned dal_b in
+  let rec bake = function
+    | 0 -> Lwt.return_unit
+    | n ->
+        let* () = Client.bake_for_and_wait client in
+        bake (n - 1)
+  in
+  let* () = bake (attestation_lag + 7) in
+  let* pruned_count, _floor = pruned in
+  Log.info "Subscriber B pruned %d slot dir(s) from its line store" pruned_count ;
+  Check.((pruned_count >= 1) int)
+    ~error_msg:"expected B to prune at least %R slot dir, got %L" ;
+  (* The only stored slot fell below the floor, so the store is now empty. *)
+  Check.((slot_dir_count () = 0) int)
+    ~error_msg:"expected B's line store to be empty after pruning, got %L dirs" ;
+  let* () = Zodal_node.terminate dal_b in
+  Zodal_node.terminate dal_a
+
 (* End-to-end Seam 1 (dal-pq-notes/attestation-interface.md): subscriber B
    receives all 128 lines of a published slot over gossip, and its streaming
    [GET /profiles/<pkh>/monitor/attestable_slots] RPC then reports an
@@ -1701,6 +1779,14 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_subscriber_stores_lines
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node prunes old lines from its store"
+    ~tags:["zodal"; "dal"; "store"; "prune"; "gc"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_prune_old_lines
     protocols ;
   Protocol.register_test
     ~__FILE__

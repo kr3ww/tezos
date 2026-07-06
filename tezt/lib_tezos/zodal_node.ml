@@ -148,6 +148,18 @@ let wait_for_broadcast_lines node =
   wait_for node "zodal_broadcast_lines.v0" (fun json ->
       Some JSON.(json |-> "count" |> as_int))
 
+(** [wait_for_lines_pruned node] resolves once the node prunes at least one
+    slot's lines from its store, returning the [(count, level)] of that sweep:
+    how many slot directories were removed, and the retention floor they fell
+    below. *)
+let wait_for_lines_pruned node =
+  wait_for node "zodal_lines_pruned.v0" (fun json ->
+      Some JSON.(json |-> "count" |> as_int, json |-> "level" |> as_int))
+
+(** [data_dir node] is the directory backing [node]; the line store lives under
+    [data_dir/lines]. *)
+let data_dir node = node.persistent_state.data_dir
+
 (** [collect_stored_lines node] accumulates the [(kind, index)] of every line the
     node persists (over its [zodal_line_stored] events), where [kind] is ["row"]
     or ["col"] and [index] is the {e physical} line index. Returns a ref to read
