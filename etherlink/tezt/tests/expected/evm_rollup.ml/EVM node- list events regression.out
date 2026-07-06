@@ -1259,6 +1259,14 @@ flush_delayed_inbox:
          byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
   
+forced_flush_delayed_inbox:
+  description: manual flush of the delayed inbox led to an invalid blueprint which will be published anyway
+  level: warning
+  section: evm_node
+  json format:
+    { /* forced_flush_delayed_inbox version 0 */
+      "forced_flush_delayed_inbox.v0": any }
+  
 gcp_kms_is_ready:
   description: GCP KMS handler for {public_key} is ready
   level: notice
