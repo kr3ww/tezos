@@ -735,7 +735,29 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     Published_commitments.gc published ~below_level:retention_floor ;
     Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
     gc_floor := retention_floor ;
-    return_unit
+    (* On-disk counterpart of the two in-memory GCs above: drop the lines of
+       slots published before [retention_floor]. Best-effort — a failed sweep is
+       logged and retried on the next head rather than aborting head
+       processing. Runs before [run_accuser] this head, but the accuser only
+       reads slots published at [finalized_level - lag] (lag ≤ attestation_lag),
+       which is [attestation_slack] levels above the floor, so its inputs are
+       never pruned.
+
+       TODO (ZODA PoC steps 13 and 14-15): make this floor profile-dependent.
+       Every profile currently prunes at the same [bundle_retention] floor —
+       a permissive default. The KZG node keeps an operator's attested slots far
+       longer (see [operator_slot_storage_period] in
+       [src/lib_dal_node/node_context.ml], the refutation window). Once
+       amplification/reconstruction (step 13, an observer must retain enough
+       lines to reconstruct) and page proofs / refutation (steps 14-15, an
+       operator must serve pages during a challenge) land, observer and operator
+       profiles will need a longer retention floor than an attester. *)
+    let* prune_result = Store.gc store ~below_level:retention_floor in
+    match prune_result with
+    | Ok 0 -> return_unit
+    | Ok count -> Event.emit Event.lines_pruned (count, retention_floor)
+    | Error trace ->
+        Event.emit Event.lines_pruned_failed (retention_floor, trace)
   in
   (* L1-triggered dissemination: for each registered header this node produced
      locally (matched in the cache), broadcast its proof vectors (step 6c-ii) and

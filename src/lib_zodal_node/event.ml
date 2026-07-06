@@ -223,6 +223,31 @@ let line_stored =
     ("kind", Data_encoding.string)
     ("index", Data_encoding.int31)
 
+(* On-disk retention of the line store, logged at Notice: it is
+   network-visible operational state (how much disk the node holds), pruned
+   on each finalized head at the same floor as the in-memory bundle GC. *)
+let lines_pruned =
+  declare_2
+    ~section
+    ~name:"zodal_lines_pruned"
+    ~msg:
+      "pruned {count} slot(s) with published level below {level} from the line \
+       store"
+    ~level:Notice
+    ("count", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
+let lines_pruned_failed =
+  declare_2
+    ~section
+    ~name:"zodal_lines_pruned_failed"
+    ~msg:
+      "could not prune the line store below level {level}: {error}; disk usage \
+       may keep growing until the next successful pass"
+    ~level:Warning
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
 let proof_vecs_stored =
   declare_2
     ~section

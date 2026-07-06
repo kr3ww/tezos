@@ -141,6 +141,40 @@ let test_persist_across_reopen () =
       | None -> Alcotest.fail "line lost after reopen")
   |> ok
 
+let test_gc () =
+  with_temp_store (fun root_dir ->
+      let open Lwt_result_syntax in
+      let* store = Store.init ~root_dir in
+      let row = extract ~kind:Cryptobox.Row ~index:0 in
+      let sid published_level slot_index : Store.slot_id =
+        {published_level; slot_index}
+      in
+      (* Populate slots across a span of published levels, with two slots at the
+         same level to check whole-level removal. *)
+      let* () = Store.save store (sid 10l 0) row in
+      let* () = Store.save store (sid 10l 1) row in
+      let* () = Store.save store (sid 20l 0) row in
+      let* () = Store.save store (sid 30l 0) row in
+      (* Floor strictly between the populated levels, so a proper subset is
+         removed: the prune is observable, not a no-op that any floor satisfies.
+         Levels 10 and 20 (< 25) go; level 30 (>= 25) stays. *)
+      let* pruned = Store.gc store ~below_level:25l in
+      Alcotest.(check int) "prunes every slot dir below the floor" 3 pruned ;
+      let count sid = Store.count store sid ~kind:Cryptobox.Row in
+      let* n10_0 = count (sid 10l 0) in
+      let* n10_1 = count (sid 10l 1) in
+      let* n20 = count (sid 20l 0) in
+      let* n30 = count (sid 30l 0) in
+      Alcotest.(check int) "level 10 slot 0 pruned" 0 n10_0 ;
+      Alcotest.(check int) "level 10 slot 1 pruned" 0 n10_1 ;
+      Alcotest.(check int) "level 20 pruned" 0 n20 ;
+      Alcotest.(check int) "level 30 above floor is kept" 1 n30 ;
+      (* Idempotent: a second pass at the same floor removes nothing. *)
+      let* pruned_again = Store.gc store ~below_level:25l in
+      Alcotest.(check int) "re-running gc is a no-op" 0 pruned_again ;
+      return_unit)
+  |> ok
+
 let () =
   Alcotest.run
     ~__FILE__
@@ -156,5 +190,6 @@ let () =
             "persist across reopen"
             `Quick
             test_persist_across_reopen;
+          Alcotest.test_case "gc prunes below the floor" `Quick test_gc;
         ] );
     ]

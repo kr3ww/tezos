@@ -140,3 +140,28 @@ let count t slot_id ~kind =
          (fun acc name -> if has_prefix ~prefix name then acc + 1 else acc)
          0
          entries)
+
+(* Recover the published level a slot directory name encodes. Names are
+   [{published_level}_{slot_index}] (see [slot_dir]); an entry that does not
+   parse (e.g. some stray file) is ignored by [gc]. *)
+let level_of_slot_dir name =
+  match String.split_on_char '_' name with
+  | level :: _ -> Int32.of_string_opt level
+  | [] -> None
+
+let gc t ~below_level =
+  let open Lwt_result_syntax in
+  if not (Sys.file_exists t.root_dir && Sys.is_directory t.root_dir) then
+    return 0
+  else
+    List.fold_left_es
+      (fun removed name ->
+        match level_of_slot_dir name with
+        | Some level when level < below_level ->
+            let*! () =
+              Lwt_utils_unix.remove_dir (Filename.concat t.root_dir name)
+            in
+            return (removed + 1)
+        | Some _ | None -> return removed)
+      0
+      (Array.to_list (Sys.readdir t.root_dir))
