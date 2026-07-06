@@ -847,13 +847,10 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
                 match headers with
                 | Error _ -> return []
                 | Ok headers ->
-                    let* per_slot =
-                      List.map_s
-                        (fun (h : L1_tracker.published_header) ->
-                          collect_slot ~published_level ~lag_index h.slot_index)
-                        headers
-                    in
-                    return (List.concat per_slot)
+                    List.concat_map_s
+                      (fun (h : L1_tracker.published_header) ->
+                        collect_slot ~published_level ~lag_index h.slot_index)
+                      headers
             in
             let* per_lag =
               List.mapi_s
