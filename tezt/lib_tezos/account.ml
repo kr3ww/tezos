@@ -110,7 +110,7 @@ module Wallet : sig
   val write : key list -> base_dir:string -> unit
 end = struct
   let path_of_kind = function
-    | `Public_key_hash -> "public_key_hashs"
+    | `Public_key_hash -> "implicit_account_reprs"
     | `Public_key -> "public_keys"
     | `Secret_key -> "secret_keys"
 

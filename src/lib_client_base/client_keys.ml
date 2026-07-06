@@ -542,7 +542,7 @@ module Make (Signature : Signature_S) :
 
       let to_source p = Lwt.return_ok (Signature.Public_key_hash.to_b58check p)
 
-      let name = "public key hash"
+      let name = "implicit account repr"
     end)
   end
 

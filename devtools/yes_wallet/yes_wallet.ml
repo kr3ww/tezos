@@ -100,7 +100,9 @@ let try_copy ~replace source target =
     else Error (File_not_found source)
 
 let convert_wallet ~replace wallet_dir target_dir =
-  let pkh_filename = "Implicit_account_repr.ts" in
+  let pkh_filename = "implicit_account_reprs" in
+  (* Legacy name of the implicit-account file, still used by older wallets. *)
+  let legacy_pkh_filename = "public_key_hashs" in
   let pk_filename = "public_keys" in
   let sk_filename = "secret_keys" in
   if not (Sys.file_exists wallet_dir) then
@@ -109,7 +111,11 @@ let convert_wallet ~replace wallet_dir target_dir =
     let pkh_target = Filename.concat target_dir pkh_filename in
     let pk_target = Filename.concat target_dir pk_filename in
     let sk_target = Filename.concat target_dir sk_filename in
-    let pkh_source = Filename.concat wallet_dir pkh_filename in
+    let pkh_source =
+      let f = Filename.concat wallet_dir pkh_filename in
+      if Sys.file_exists f then f
+      else Filename.concat wallet_dir legacy_pkh_filename
+    in
     let pk_source = Filename.concat wallet_dir pk_filename in
     if
       (Sys.file_exists pkh_target || Sys.file_exists pk_target
@@ -144,9 +150,7 @@ let convert_wallet ~replace wallet_dir target_dir =
         pk_source
 
 let populate_wallet ~replace yes_wallet_dir alias_pkh_pk_list =
-  let pkh_filename =
-    Filename.concat yes_wallet_dir "Implicit_account_repr.ts"
-  in
+  let pkh_filename = Filename.concat yes_wallet_dir "implicit_account_reprs" in
   let pk_filename = Filename.concat yes_wallet_dir "public_keys" in
   let sk_filename = Filename.concat yes_wallet_dir "secret_keys" in
   if not (Sys.file_exists yes_wallet_dir) then Unix.mkdir yes_wallet_dir 0o750 ;

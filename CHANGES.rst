@@ -56,6 +56,13 @@ Node
 Client
 ------
 
+- The wallet file storing implicit-account aliases has been renamed from
+  ``public_key_hashs`` to ``implicit_account_reprs``. Existing wallets keep
+  working: the file is still read under its old name when the new one is
+  absent, and is migrated to the new name the next time the wallet is written.
+  Scripts that read this file directly should be updated accordingly. This also
+  applies to the signer wallet (e.g. ``~/.octez-signer/``).
+
 Signer
 ------
 

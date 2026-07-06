@@ -184,7 +184,7 @@ of the signer.
 ::
 
    home~$ octez-signer gen keys alice
-   home~$ cat ~/.octez-signer/public_key_hashs
+   home~$ cat ~/.octez-signer/implicit_account_reprs
    [ { "name": "alice", "value": "tz1abc..." } ]
    home~$ octez-signer launch socket signer -a home
 
