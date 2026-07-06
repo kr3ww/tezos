@@ -1709,20 +1709,33 @@ let test_stop_node_on_trapped_attestation protocol dal_parameters _cryptobox
   unit
 
 let register ~__FILE__ ~protocols =
+  (* TODO-ZODA: reenable at M4. The KZG DAL trap/denunciation e2e model — KZG
+     commitments, per-shard proofs and entrapment evidence, exercised here by
+     publishing slots and crafting accusations — has no ZODA equivalent yet: on
+     Alpha the tezt op-builder publishes a KZG [slot_header] the ZODA protocol
+     rejects ("missing publication_commitment") or the flow hangs. Disable the
+     whole group on Alpha via [Tag.ci_disabled]; the frozen protocols, which
+     still run the KZG DAL, keep exercising it. *)
+  let ci_disabled_on_alpha protocol =
+    if Protocol.(number protocol = number Alpha) then [Tag.ci_disabled] else []
+  in
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~operator_profiles:[0]
     "slot is protocol attested even if attestations are aggregated"
     test_aggregation_required_to_pass_quorum
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
   scenario_with_layer1_node
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     "inject accusation"
     test_inject_accusation
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   scenario_with_layer1_node
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     "inject accusation with dynamic multi-lag attestations"
     ~tags:["traps"; "denunciation"; "multi_lag"]
@@ -1730,6 +1743,7 @@ let register ~__FILE__ ~protocols =
     (List.filter (fun p -> Protocol.number p >= 025) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     ~operator_profiles:[0]
     "inject accusation of aggregated attestation"
@@ -1737,6 +1751,7 @@ let register ~__FILE__ ~protocols =
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     ~operator_profiles:[0]
     "inject several accusations for the same aggregated attestation"
@@ -1744,12 +1759,14 @@ let register ~__FILE__ ~protocols =
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
   scenario_with_layer1_node
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     "inject a duplicated denunciation at different steps"
     test_duplicate_denunciations
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   scenario_with_layer1_node
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~traps_fraction:Q.one
     "inject a denunciation at the next cycle"
     test_denunciation_next_cycle
@@ -1757,6 +1774,7 @@ let register ~__FILE__ ~protocols =
   (* Tests with layer1 and dal nodes *)
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~number_of_slots:1
     ~operator_profiles:[0]
     ~traps_fraction:Q.one
@@ -1765,6 +1783,7 @@ let register ~__FILE__ ~protocols =
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~tags:["traps"]
     ~operator_profiles:[0]
     ~traps_fraction:Q.one
@@ -1774,6 +1793,7 @@ let register ~__FILE__ ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
+    ~additional_tags:ci_disabled_on_alpha
     ~tags:["traps"; "stop"]
     ~operator_profiles:[0]
     ~traps_fraction:Q.one

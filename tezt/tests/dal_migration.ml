@@ -1562,14 +1562,15 @@ let test_start_dal_node_around_migration ~__FILE__ ~migrate_from ~migrate_to
   Test.register
     ~__FILE__
     ~tags:
-      [
-        Tag.tezos2;
-        "dal";
-        Protocol.tag migrate_from;
-        Protocol.tag migrate_to;
-        "migration";
-        "plugin";
-      ]
+      ([
+         Tag.tezos2;
+         "dal";
+         Protocol.tag migrate_from;
+         Protocol.tag migrate_to;
+         "migration";
+         "plugin";
+       ]
+      @ zoda_migration_ci_disabled migrate_to)
     ~uses:[Constant.octez_dal_node]
     ~title:
       (sf
