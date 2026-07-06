@@ -41,6 +41,7 @@
   test_contract_event
   test_global_constants_storage
   test_interpretation
+  test_unpack_deep
   test_lazy_storage_diff
   test_patched_contracts
   test_sapling

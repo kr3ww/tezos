@@ -6801,6 +6801,7 @@ end = struct
             ("test_contract_event", true);
             ("test_global_constants_storage", true);
             ("test_interpretation", true);
+            ("test_unpack_deep", N.(number >= 026));
             ("test_lazy_storage_diff", true);
             ("test_patched_contracts", true);
             ("test_sapling", true);
