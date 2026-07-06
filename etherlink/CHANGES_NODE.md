@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+This release will apply migrations to the node’s store (version 25), meaning it
+is not possible to downgrade to previous versions.
+
 ### Breaking changes
 
 ### Configuration changes
