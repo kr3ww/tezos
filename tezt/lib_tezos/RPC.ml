@@ -2286,9 +2286,15 @@ let get_chain_block_helpers_decode_dal_attestation ?(chain = "main")
   JSON.as_list json
   |> List.map (fun entry ->
          let lag_index = JSON.(entry |-> "lag_index" |> as_int) in
-         let slot_indices =
-           JSON.(entry |-> "slot_indices" |> as_list |> List.map as_int)
+         (* The ZODA DAL attestation carries two bits per slot (a [row] and a
+            [col] dimension). Fold them back to the single "attested slot" view
+            used by the tezt helpers: a slot is attested iff it is attested in
+            both dimensions. *)
+         let ints field =
+           JSON.(entry |-> field |> as_list |> List.map as_int)
          in
+         let row = ints "row_slot_indices" and col = ints "col_slot_indices" in
+         let slot_indices = List.filter (fun s -> List.mem s col) row in
          {lag_index; slot_indices})
 
 let get_chain_block_helpers_decode_dal_slot_availability ?(chain = "main")
@@ -2320,13 +2326,16 @@ let post_chain_block_helpers_encode_dal_attestation ?(chain = "main")
       (`A
          (List.map
             (fun {lag_index; slot_indices} ->
+              (* The ZODA DAL attestation is per-dimension (row/col). A tezt
+                 attestation attests each slot fully, i.e. in both dimensions. *)
+              let indices =
+                `A (List.map (fun i -> `Float (Float.of_int i)) slot_indices)
+              in
               `O
                 [
                   ("lag_index", `Float (Float.of_int lag_index));
-                  ( "slot_indices",
-                    `A
-                      (List.map (fun i -> `Float (Float.of_int i)) slot_indices)
-                  );
+                  ("row_slot_indices", indices);
+                  ("col_slot_indices", indices);
                 ])
             attestations))
   in
