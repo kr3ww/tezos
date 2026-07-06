@@ -192,7 +192,7 @@ defence per adversary.*
     and the doubled 2-bit attestation. RPC + bitset contract:
     [attestation-interface.md](attestation-interface.md).
 
-- [ ] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
+- [x] **Step 11 — "An honest baker holding a trap line abstains from attesting that slot."**
   - **Traps (node-side)** — an honest baker holding a trap line
     (`hash(pkh‖line) < traps_fraction·2^|hash|`) abstains from attesting.
   - **Carry-over from step 10:** wire the deferred `No_assignment {committee_level}`
@@ -200,7 +200,7 @@ defence per adversary.*
     `lib_zodal_node/daemon.ml` (`emit_attestable_event`); the trap path is the
     first consumer that must tell "not in committee" from "lines still pending".
 
-- [ ] **Step 12 — "One can denounce a baker that attested while holding a trap line."**
+- [x] **Step 12 — "One can denounce a baker that attested while holding a trap line."**
   - **Denounce a trap-attester** — protocol denunciation reusing the
     `Dal_entrapment_evidence` path (lines for shards); lifts the step-5
     `validate.ml` stub. Encoding correctness now rests on the quorum + this
@@ -416,7 +416,8 @@ The duplicate cutover is broader than "thin wiring" (step-5 finding)
   `Header`/`Commitment`/`Page`/`History` type must be repointed to
   `Zodal_slot_repr` (`dal_slot_storage`, `storage`, `raw_context`, the
   `sc_rollup_*` modules, `alpha_context`); the shard-based entrapment path is
-  stubbed in `validate.ml` until step 12; duplicated error-kinds are renamed. Mitigate
+  stubbed in `validate.ml` until step 12 (lifted there — `check_dal_entrapment_evidence`
+  is now a full line-based validation, not a stub); duplicated error-kinds are renamed. Mitigate
   with one mechanical, greppable cutover commit, then confirm the KZG leaf is
   unreferenced by the active path.
 

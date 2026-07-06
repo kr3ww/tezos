@@ -69,16 +69,19 @@ type t =
   missing assigned line from the orthogonal dimension (design §3 step 1 / §6
   repair) is **out of scope** — assume every assigned line arrives over gossip.
 
-> **`No_assignment` is deferred past step 10.** The node emits only
-> `Attestable_slot` (the per-dimension verdict). When a served delegate is not in
-> a slot's committee, the node stays silent rather than emitting
-> `No_assignment {committee_level}`: the step-10 happy-path baker attests only
-> slots it is positively vouched for, so silence already means "do not attest".
-> The event is wired (its constructor pins the wire shape) but not produced; a
-> clean per-`(pkh, committee_level)` emission — live stream and backfill,
-> deduplicated across heads — lands with the trap/denunciation work
-> (steps 11–12), the first consumer that must distinguish "not in committee"
-> from "in committee, lines pending".
+> **`No_assignment` is log-only (as of step 11).** The node emits only
+> `Attestable_slot` (the per-dimension verdict) on the monitor stream. When a
+> served delegate is not in a slot's committee, the node stays **silent on the
+> stream** rather than emitting a `No_assignment {committee_level}` verdict: the
+> happy-path baker attests only slots it is positively vouched for, so stream
+> silence already means "do not attest". Since step 11 the node additionally
+> **logs** the condition once per `(pkh, committee_level)` (deduplicated, in
+> `daemon.ml`'s `emit_attestable_event`) so operators can distinguish "not in
+> committee" from "in committee, lines pending". The `No_assignment` constructor
+> is wired (it pins the wire shape) but is **not produced on the stream**;
+> promoting it to a first-class stream verdict with live+backfill dedup is a
+> possible future improvement, not required for the PoC — see
+> [backlog.md](backlog.md).
 
 ---
 

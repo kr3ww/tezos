@@ -427,8 +427,9 @@ History).
    `is_commitment_attested`.
 4. **Trap mechanism → trap rows/columns (design §3):** same predicate as
    today's trap shards (`src/lib_crypto_dal/trap.ml`), lines substituted for
-   shards — `hash(pkh ‖ line) < traps_fraction · 2^|hash|`; denounced via the
-   same `Dal_entrapment_evidence` path.
+   shards — `hash(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (the serialized `line`
+   in the preimage is position-bound `kind ‖ index ‖ cells`, see design §3 "Trap
+   mechanism"); denounced via the same `Dal_entrapment_evidence` path.
 5. **Encoding-correctness now lives at attestation** — note in the MR that the
    quorum + slashing path carries more weight than today (design §3 final note).
 
@@ -768,6 +769,8 @@ Two claims above proved over-optimistic when the duplicate M2 was actually built
   `Shard_with_proof.verify`) no longer type-checks. The KZG `Shard_with_proof`
   code stays physically in `Dal_slot_repr`, but the *validation* must be stubbed
   in `validate.ml` (returns via the incentives gate, like the spike) until M4.
+  (**Lifted at step 12 / M4:** `check_dal_entrapment_evidence` is now a full
+  line-based validation.)
   `alpha_context.Dal` re-exports `Dal_slot_repr.Shard_with_proof` so the
   `Dal_entrapment_evidence` operation still serialises.
 
