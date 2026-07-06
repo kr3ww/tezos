@@ -110,7 +110,11 @@ SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
  && apk add --no-cache git file websocat gcc clang lld \
- && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng npm pandoc
+ && apk add --no-cache ca-certificates build-base musl-dev libusb-dev linux-headers procps-ng npm pandoc \
+ # gcompat provides the glibc dynamic loader shim so glibc-linked binaries
+ # (e.g. the external Signatory remote signer used by Tezt tests) can run on
+ # this musl/Alpine-based image.
+ && apk add --no-cache gcompat
 # Install desync from edge repo as its not yet available in alpine 3.20
 # hadolint ignore=DL3018,DL3019
 RUN apk add --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing --no-cache desync

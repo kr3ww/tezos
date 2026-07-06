@@ -390,6 +390,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
                    account;
                    active = true;
                    log_payloads = true;
+                   allow_proof_of_possession = false;
                    restrictions =
                      [
                        `Generic

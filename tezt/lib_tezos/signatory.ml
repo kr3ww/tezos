@@ -48,16 +48,13 @@ type generic =
   | `Zk_rollup_update ]
 
 type restriction =
-  [ `Block
-  | `Endorsement
-  | `Failing_noop
-  | `Preendorsement
-  | `Generic of generic list ]
+  [`Block | `Attestation | `Preattestation | `Generic of generic list]
 
 type key = {
   account : Account.key;
   active : bool;
   log_payloads : bool;
+  allow_proof_of_possession : bool;
   restrictions : restriction list;
 }
 
@@ -206,16 +203,16 @@ let json_of_generic = function
   | `Vdf_revelation -> `String "vdf_revelation"
   | `Zk_rollup_origination -> `String "zk_rollup_origination"
   | `Zk_rollup_publish -> `String "zk_rollup_publish"
-  | `Zk_rollup_update -> `String "zk_rollup_update "
+  | `Zk_rollup_update -> `String "zk_rollup_update"
 
 let json_of_restriction = function
   | `Block -> ("block", `A [])
-  | `Endorsement -> ("endorsement", `A [])
-  | `Failing_noop -> ("failing_noop", `A [])
-  | `Preendorsement -> ("preendorsement", `A [])
+  | `Attestation -> ("attestation", `A [])
+  | `Preattestation -> ("preattestation", `A [])
   | `Generic generics -> ("generic", `A (List.map json_of_generic generics))
 
-let json_of_key {account; active; log_payloads; restrictions} :
+let json_of_key
+    {account; active; log_payloads; allow_proof_of_possession; restrictions} :
     (string * Yaml.value) option =
   if not active then None
   else
@@ -223,6 +220,9 @@ let json_of_key {account; active; log_payloads; restrictions} :
       ( account.public_key_hash,
         `O
           ([("log_payloads", `Bool log_payloads)]
+          @ (if allow_proof_of_possession then
+               [("allow_proof_of_possession", `Bool true)]
+             else [])
           @
           if restrictions = [] then []
           else [("allow", `O (List.map json_of_restriction restrictions))]) )
@@ -261,7 +261,16 @@ let write_config signer =
   in
   Base.write_file signer.persistent_state.config_file ~contents
 
-let create ?name ?color ?base_dir ?port ?runner ?config_file ?vault_name keys =
+(* The signatory binary is not built as part of Octez; it is an external
+   release (https://github.com/ecadlabs/signatory). For local runs, point
+   [SIGNATORY_BIN] at the downloaded binary; otherwise we expect [signatory]
+   on [$PATH]. *)
+let default_path () =
+  match Sys.getenv_opt "SIGNATORY_BIN" with None -> "signatory" | Some p -> p
+
+let create ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
+    keys =
+  let path = match path with None -> default_path () | Some p -> p in
   let name = match name with None -> fresh_name () | Some name -> name in
   let color =
     match color with None -> get_next_color () | Some color -> color
@@ -282,7 +291,7 @@ let create ?name ?color ?base_dir ?port ?runner ?config_file ?vault_name keys =
     {
       name;
       color;
-      path = "signatory";
+      path;
       persistent_state =
         {
           runner;
@@ -339,3 +348,146 @@ let terminate ?(timeout = 30.) signer =
 let restart signer =
   terminate signer ;
   run signer
+
+let uri signer =
+  Uri.of_string (Format.sprintf "http://localhost:%d" (port signer))
+
+let init ?name ?color ?path ?base_dir ?port ?runner ?config_file ?vault_name
+    keys =
+  let* signer =
+    create
+      ?name
+      ?color
+      ?path
+      ?base_dir
+      ?port
+      ?runner
+      ?config_file
+      ?vault_name
+      keys
+  in
+  let* () = run signer in
+  return signer
+
+(* A policy permissive enough for a baker and its wallet: every request kind
+   and every generic operation. The goal of signatory-backed baker tests is to
+   test the baker against signatory, not signatory's policy engine, so we do
+   not want a too-narrow policy to mask anything. *)
+let permissive_restrictions : restriction list =
+  [
+    `Block;
+    `Attestation;
+    `Preattestation;
+    `Generic
+      [
+        (* Only operation kinds accepted by signatory v1.4.0's [generic] policy
+           (see [signatory-cli list-ops]). The consensus kinds (attestation,
+           preattestation, attestation_with_dal) are top-level requests, not
+           generic ops, and the double-* evidences were renamed, so they are
+           intentionally absent here. *)
+        `Activate_account;
+        `Ballot;
+        `Dal_publish_commitment;
+        `Delegation;
+        `Double_baking_evidence;
+        `Drain_delegate;
+        `Failing_noop;
+        `Finalize_unstake;
+        `Increase_paid_storage;
+        `Origination;
+        `Proposals;
+        `Register_global_constant;
+        `Reveal;
+        `Seed_nonce_revelation;
+        `Set_delegate_parameters;
+        `Set_deposits_limit;
+        `Signature_prefix;
+        `Smart_rollup_add_messages;
+        `Smart_rollup_cement;
+        `Smart_rollup_execute_outbox_message;
+        `Smart_rollup_originate;
+        `Smart_rollup_publish;
+        `Smart_rollup_recover_bond;
+        `Smart_rollup_refute;
+        `Smart_rollup_timeout;
+        `Stake;
+        `Transaction;
+        `Transfer_ticket;
+        `Unstake;
+        `Update_consensus_key;
+        `Vdf_revelation;
+        `Zk_rollup_origination;
+        `Zk_rollup_publish;
+        `Zk_rollup_update;
+      ];
+  ]
+
+let signing_key ?(allow_proof_of_possession = true)
+    ?(restrictions = permissive_restrictions) account =
+  {
+    account;
+    active = true;
+    log_payloads = true;
+    allow_proof_of_possession;
+    restrictions;
+  }
+
+let back_client ?name ?port ?allow_proof_of_possession ?restrictions client keys
+    =
+  let* signatory =
+    init
+      ?name
+      ?port
+      (List.map (signing_key ?allow_proof_of_possession ?restrictions) keys)
+  in
+  let signer = uri signatory in
+  let* () =
+    Lwt_list.iter_s
+      (fun (account : Account.key) ->
+        Client.import_signer_key
+          client
+          ~force:true
+          ~alias:account.alias
+          ~public_key_hash:account.public_key_hash
+          ~signer)
+      keys
+  in
+  return signatory
+
+let back_client_wallet ?name ?port ?allow_proof_of_possession ?restrictions
+    client =
+  (* Back every unencrypted key in [client]'s wallet with signatory. Encrypted
+     and already-remote keys are skipped (their secret cannot be served by the
+     file vault). Returns [None] if there is nothing to back. *)
+  let secret_keys_file =
+    Filename.concat (Client.base_dir client) "secret_keys"
+  in
+  if not (Sys.file_exists secret_keys_file) then return None
+  else
+    let aliases =
+      JSON.parse_file secret_keys_file
+      |> JSON.as_list
+      |> List.filter_map (fun entry ->
+             let value = JSON.(entry |-> "value" |> as_string) in
+             if String.starts_with ~prefix:"unencrypted:" value then
+               Some JSON.(entry |-> "name" |> as_string)
+             else None)
+    in
+    match aliases with
+    | [] -> return None
+    | _ ->
+        let* keys =
+          Lwt_list.map_s
+            (fun alias -> Client.show_address ~alias client)
+            aliases
+        in
+        let* signatory =
+          back_client
+            ?name
+            ?port
+            ?allow_proof_of_possession
+            ?restrictions
+            client
+            keys
+        in
+        return (Some signatory)

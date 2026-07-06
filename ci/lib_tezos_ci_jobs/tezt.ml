@@ -48,12 +48,63 @@ let tests_tag_selector ?(time_sensitive = false) ?(slow = false)
     @ List.map (fun tag -> TSL_AST.Not (Has_tag tag)) negative
     @ and_)
 
+(* Signatory is an external remote signer (https://github.com/ecadlabs/signatory),
+   it is NOT built by Octez. Tezt tests that use the [Signatory] module spawn it
+   from the path given by the [SIGNATORY_BIN] environment variable. We download a
+   pinned release binary in a dedicated job and expose it as an artifact, then
+   make the Tezt jobs depend on it and point [SIGNATORY_BIN] at it. *)
+let signatory_version = "1.4.0"
+
+(* sha256 of [signatory_<version>_linux_amd64.tar.gz], taken from the release
+   [checksums.txt]. Bump together with [signatory_version]. *)
+let signatory_sha256 =
+  "318a8878c8d42622c5aa3cd7ce5d2e543fef79b0e825d10510e0a4ff23e9a598"
+
+let job_download_signatory =
+  CI.job
+    "oc.download_signatory"
+    ~__POS__
+    ~stage:Build
+    ~description:
+      "Download the external Signatory remote signer release binary used by \
+       Tezt tests."
+    ~image:Tezos_ci.Images.CI.e2etest
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ~name:"signatory-$CI_COMMIT_REF_SLUG"
+         ~expire_in:(Duration (Days 1))
+         ~when_:On_success
+         ["signatory"])
+    ~script:
+      [
+        Printf.sprintf
+          "curl -fsSL -o signatory.tar.gz \
+           https://github.com/ecadlabs/signatory/releases/download/v%s/signatory_%s_linux_amd64.tar.gz"
+          signatory_version
+          signatory_version;
+        Printf.sprintf
+          "echo '%s  signatory.tar.gz' | sha256sum -c -"
+          signatory_sha256;
+        "tar xzf signatory.tar.gz signatory";
+        "chmod +x signatory";
+      ]
+
+(* Prepended to the [before_script] of every Tezt job: point [SIGNATORY_BIN] at
+   the downloaded binary when present. Guarded so that jobs which do not depend
+   on [job_download_signatory] (e.g. the static-binaries job) do not fail. *)
+let signatory_before_script =
+  [
+    "if [ -f signatory ]; then chmod +x signatory && export \
+     SIGNATORY_BIN=\"$(pwd)/signatory\"; fi";
+  ]
+
 let common_needs =
   [
     (Cacio.Artifacts, Kernels.job_build_kernels);
     (Cacio.Artifacts, Build.job_build_released Amd64);
     (Cacio.Artifacts, Build.job_build_extra_dev Amd64);
     (Cacio.Artifacts, Build.job_build_exp Amd64);
+    (Cacio.Artifacts, job_download_signatory);
   ]
 
 (* Note: before the migration to Cacio, some jobs had a job timeout of 60 minutes.
@@ -66,12 +117,14 @@ let common_needs =
 
 (* Specialization of Cacio's [tezt_job] with defaults that are specific
    to Tezt jobs defined in this module / the [Shared] component. *)
-let tezt_job ?(retry_tests = 1) ?(needs = common_needs) ?(needs_legacy = []) =
+let tezt_job ?(retry_tests = 1) ?(needs = common_needs) ?(needs_legacy = [])
+    ?(before_script = []) =
   CI.tezt_job
     ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
     ~needs
     ~needs_legacy
     ~retry_tests
+    ~before_script:(signatory_before_script @ before_script)
 
 let job_tezt =
   Cacio.parameterize @@ fun pipeline ->
@@ -168,10 +221,33 @@ let job_tezt_static_binaries =
     ~parallel_tests:3
     ~before_script:["mv octez-binaries/x86_64/octez-* ."]
 
+(* Exploratory job: run the baker Tezt tests with the external Signatory remote
+   signer as the signing backend (via TEZT_BAKER_SIGNATORY, handled in
+   Agnostic_baker.init). The goal is to surface signatory compatibility issues,
+   so it is allowed to fail and does not block the pipeline. *)
+let job_tezt_baker_signatory =
+  Cacio.parameterize @@ fun pipeline ->
+  tezt_job
+    "baker-signatory"
+    ~__POS__
+    ~pipeline
+    ~description:
+      "Run baker Tezt tests with the Signatory remote signer backend to \
+       surface compatibility issues."
+    ~allow_failure:Yes
+    ~test_selection:(tests_tag_selector [Has_tag "baker"; Not (Has_tag "flaky")])
+    ~before_script:["export TEZT_BAKER_SIGNATORY=1"]
+      (* Run the whole baker set regardless of the diff, so the exploration is
+         thorough rather than narrowed by manifezt. *)
+    ~select_tezts:false
+    ~parallel_jobs:4
+    ~retry_jobs:1
+
 let register () =
   Cacio.register_merge_request_jobs
     [
       (Auto, job_tezt `merge_request);
+      (Auto, job_tezt_baker_signatory `merge_request);
       (Auto, job_tezt_time_sensitive `merge_request);
       (Manual, job_tezt_riscv_slow `merge_request);
       (Manual, job_tezt_slow `merge_request);
