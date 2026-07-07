@@ -634,6 +634,11 @@ let test_slots_attestation_operation_dal_committee_membership_check protocol
 let register ~__FILE__ ~protocols =
   scenario_with_layer1_node
     ~__FILE__
+      (* TODO-ZODA: reenable when the tezt KZG publish path is ported to ZODA.
+         This test publishes via [Dal.Commitment.dummy_commitment] (KZG), whose
+         slot_header lacks the ZODA [publication_commitment]; the protocol
+         rejects it on Alpha. ZODA publish is covered by zodal.ml. *)
+    ~additional_tags:ci_disabled_on_alpha
     ~additional_bootstrap_accounts:1
     ~slot_size:190_416
     "dal basic logic"

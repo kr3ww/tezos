@@ -40,6 +40,16 @@ end
 let zoda_migration_ci_disabled migrate_to =
   if Protocol.(number migrate_to = number Alpha) then [Tag.ci_disabled] else []
 
+(* [ci_disabled_on_alpha protocol] tags a test [Tag.ci_disabled] on Alpha only.
+   Used for KZG-DAL tests that the ZODA cutover breaks on Alpha — typically the
+   KZG publish path (a slot published via [Dal.Commitment.dummy_commitment] /
+   [publish_and_store_slot] emits a slot_header without the ZODA
+   [publication_commitment], which the protocol rejects) — while the frozen
+   protocols still run the KZG DAL. ZODA-native coverage lives in [zodal.ml].
+   Callers add a TODO-ZODA note with the specific reason. *)
+let ci_disabled_on_alpha protocol =
+  if Protocol.(number protocol = number Alpha) then [Tag.ci_disabled] else []
+
 (* --- Logging and utilities --- *)
 
 type logger = {log_step : 'a. ('a, Format.formatter, unit, unit) format4 -> 'a}
