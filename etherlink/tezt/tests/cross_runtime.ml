@@ -902,6 +902,35 @@ module TezCrossRuntimeRunnerEvm = struct
     unit
 end
 
+(** Tezos contract whose [%run] issues BOTH a read-only GET
+ *  ([VIEW "staticcall_evm"] with [count()] calldata) and a mutating POST
+ *  (gateway [%call_evm] of [run()]) against the same EVM target, in a
+ *  single operation — the mixed sub-shape of Example F of the cross-runtime
+ *  tracing RFC:
+ *  https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1 *)
+module TezMixedGetPostEvm = struct
+  open TezContract
+  include TezRunner
+
+  (** Originates the contract. [evm_contract_target_address] is the EVM
+   *  address that will be static-called then called on [%run]; it must
+   *  expose [count()] and [run()] (e.g. multi_run_caller.sol). *)
+  let originate ~client ~client_tezlink ~sequencer ~source ~counter ~protocol
+      ?init_balance ~evm_contract_target_address () =
+    let script_name = ["mini_scenarios"; "mixed_get_post_evm"] in
+    let init_storage_data = sf {|Pair None "%s"|} evm_contract_target_address in
+    originate_contract_via_tezlink
+      ~client
+      ~client_tezlink
+      ~sequencer
+      ~source
+      ~counter
+      ~script_name
+      ~init_storage_data
+      ?init_balance
+      protocol
+end
+
 let multi_run_caller_init_storage ~revert ~callees =
   let pp_bool fmt b =
     if b then Format.fprintf fmt "True" else Format.fprintf fmt "False"
@@ -1966,6 +1995,10 @@ module CracRunnerWrapper = struct
       val check_storage : expected_counter:int -> tez_runner -> unit Lwt.t
     end
 
+    module TezMixedGetPostEvm : sig
+      val originate : ?init_balance:int -> evm_runner -> tez_runner Lwt.t
+    end
+
     module TezCrossRuntimeHttpCallEvm : sig
       val originate : ?init_balance:int -> evm_runner -> tez_runner Lwt.t
 
@@ -2528,6 +2561,23 @@ module CracRunnerWrapper = struct
             ~sequencer
             ~expected_counter
             (runner_hex, runner_address)
+      end
+
+      module TezMixedGetPostEvm = struct
+        let originate ?init_balance (`Evm_runner address) =
+          let* contract_hex, address =
+            TezMixedGetPostEvm.originate
+              ~client
+              ~client_tezlink
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ?init_balance
+              ~evm_contract_target_address:address
+              ()
+          in
+          return (`Tez_runner (contract_hex, address))
       end
 
       module TezCrossRuntimeHttpCallEvm = struct
@@ -4208,6 +4258,30 @@ let solidity_selector signature =
   in
   "0x" ^ (Hex.of_bytes (Bytes.sub digest 0 4) |> Hex.show)
 
+(** Minimal Solidity ABI encoder for the gateway's
+    [(string, string, bytes)] argument triple (three dynamic arguments:
+    head = three offset words, tail = length word + right-padded payload
+    each), as produced by [abi.encodeWithSignature]. Returns lowercase hex
+    WITHOUT the selector or 0x prefix. *)
+let abi_encode_string_string_bytes s1 s2 bytes_hex =
+  let pad_right_32 hex =
+    let rem = String.length hex mod 64 in
+    if rem = 0 then hex else hex ^ String.make (64 - rem) '0'
+  in
+  let word_of_int n = Format.sprintf "%064x" n in
+  let tail_of_hex payload_hex =
+    word_of_int (String.length payload_hex / 2) ^ pad_right_32 payload_hex
+  in
+  let hex_of_string s = Hex.of_string s |> Hex.show in
+  let t1 = tail_of_hex (hex_of_string s1) in
+  let t2 = tail_of_hex (hex_of_string s2) in
+  let t3 = tail_of_hex (String.lowercase_ascii bytes_hex) in
+  let o1 = 3 * 32 in
+  let o2 = o1 + (String.length t1 / 2) in
+  let o3 = o2 + (String.length t2 / 2) in
+  String.lowercase_ascii
+    (word_of_int o1 ^ word_of_int o2 ^ word_of_int o3 ^ t1 ^ t2 ^ t3)
+
 (** The deterministic EVM alias of a Michelson contract: the first 20 bytes of
     `keccak256(utf8(KT1…))`, matching the kernel's `compute_alias`
     (tezosx-ethereum-runtime). This is the [from] of a re-entrant EVM frame
@@ -4524,16 +4598,27 @@ let assert_nac_id_first_log ~prefix ~crac_id root =
     (topic0 = crac_id_event_topic)
       string
       ~error_msg:(prefix ^ ": NAC-ID event topic0 %L, expected %R")) ;
-  (* ABI string encoding places the crac_id's UTF-8 bytes in the data tail. *)
+  (* The data is the exact ABI encoding of the (string crac_id) argument:
+     [offset = 0x20][length][utf8 bytes right-padded with zeros]. *)
   let data = String.lowercase_ascii JSON.(first |-> "data" |> as_string) in
-  let crac_id_hex =
-    String.lowercase_ascii (Hex.of_string crac_id |> Hex.show)
+  let expected_data =
+    let id_hex = String.lowercase_ascii (Hex.of_string crac_id |> Hex.show) in
+    let padded =
+      let rem = String.length id_hex mod 64 in
+      if rem = 0 then id_hex else id_hex ^ String.make (64 - rem) '0'
+    in
+    "0x"
+    ^ Format.sprintf "%064x" 0x20
+    ^ Format.sprintf "%064x" (String.length crac_id)
+    ^ padded
   in
   Check.(
-    (string_contains data crac_id_hex = true)
-      bool
+    (data = expected_data)
+      string
       ~error_msg:
-        (prefix ^ ": NAC-ID event data must ABI-encode the crac_id " ^ crac_id)) ;
+        (prefix
+       ^ ": NAC-ID event data %L, expected the exact ABI string encoding %R of \
+          the crac_id " ^ crac_id)) ;
   unit
 
 (** debug_traceTransaction on a CRAC fake transaction (TEZ→EVM).
@@ -4648,20 +4733,11 @@ let test_crac_debug_trace_transaction () =
         err.Rpc.message) ;
   unit
 
-(* NOTE (L2-1782 / deferred to MR5): the mixed GET+POST incoming-NAC case — a
-   single Michelson-originated op that does BOTH a read-only `staticcall_evm`
-   (GET, STATICCALL child, no `CrossRuntimeCallReceived` sentinel) AND a
-   mutating `call_evm` (POST, CALL child, one Received) — is currently covered
-   only at the unit level, by `build_incoming_nac_trace_mixed_get_and_post` in
-   `etherlink/kernel_latest/revm/src/inspectors/call_tracer.rs`. That unit test
-   pins the correctness-critical position accounting exactly (GET contributes no
-   root sentinel; the POST's Received lands at the correct child index; the
-   STATICCALL vs CALL child types; and `[NAC-ID] ++ evm_logs` parity). No
-   existing Michelson fixture issues both a GET (`VIEW "staticcall_evm"`, cf.
-   `staticcall_evm_on_chain.tz`) and a POST (`call_evm`, cf. `multi_run_caller`)
-   in one op, and adding a new `.tz` fixture (plus regenerating its Michelson
-   regression snapshots) is disproportionate here; the e2e mixed GET+POST is
-   deferred to the example-matrix MR (L2-1783). *)
+(* The mixed GET+POST incoming-NAC case is covered end-to-end by
+   {!test_crac_call_tracer_incoming_mixed_get_post} (fixture
+   `mixed_get_post_evm.tz`), and its position accounting is additionally
+   pinned at the unit level by `build_incoming_nac_trace_mixed_get_and_post`
+   in `etherlink/kernel_latest/revm/src/inspectors/call_tracer.rs`. *)
 
 (** Example F of the cross-runtime tracing RFC
     (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1)
@@ -4792,6 +4868,149 @@ let test_crac_call_tracer_incoming_only_top_call () =
   let* () = assert_nac_id_first_log ~prefix ~crac_id:"0-0" trace in
   unit
 
+(** Example F of the cross-runtime tracing RFC
+    (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1),
+    mixed sub-shape, end-to-end: one Michelson op issuing BOTH
+    a read-only GET ([VIEW "staticcall_evm"] with [count()] calldata) and a
+    mutating POST (gateway [%call_evm] of [run()]) against the same EVM
+    contract (fixture [mixed_get_post_evm.tz]). The fake tx's trace carries a
+    STATICCALL child (the GET, executed inline) followed by a CALL child (the
+    POST, an internal op); the GET emits no [CrossRuntimeCallReceived]
+    sentinel, so the root's logs are exactly [NAC-ID @0; Received @1]. *)
+let test_crac_call_tracer_incoming_mixed_get_post () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: incoming mixed GET+POST in one op"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "incoming"; "get"; "post"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-MIXED" in
+  let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
+  let (`Evm_runner runner_addr) = evm_runner in
+  let* mixed = TezMixedGetPostEvm.originate evm_runner in
+  let* () = TezRunner.call_run mixed in
+  (* The POST ran [run()]: the EVM counter incremented. *)
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  let* () = assert_root_mirrors_tx_object ~sequencer ~prefix ~tx_hash trace in
+  let calls = trace_subcalls trace in
+  Check.(
+    (List.length calls = 2)
+      int
+      ~error_msg:(prefix ^ ": expected the GET and POST children, got %L")) ;
+  (* GET first (the VIEW executes inline), POST second (internal op). *)
+  let get_child = List.nth calls 0 and post_child = List.nth calls 1 in
+  Check.(
+    (trace_field_lc get_child "type" = "staticcall")
+      string
+      ~error_msg:(prefix ^ ": first child type %L, expected %R (the GET)")) ;
+  Check.(
+    (JSON.(get_child |-> "input" |> as_string) = "0x06661abd")
+      string
+      ~error_msg:
+        (prefix ^ ": GET child input %L, expected the count() selector %R")) ;
+  Check.(
+    (trace_field_lc post_child "type" = "call")
+      string
+      ~error_msg:(prefix ^ ": second child type %L, expected %R (the POST)")) ;
+  (* %call_evm calldata is exactly selector("run()") ++ abi_params (empty). *)
+  Check.(
+    (trace_field_lc post_child "input" = solidity_selector "run()")
+      string
+      ~error_msg:
+        (prefix ^ ": POST child input %L, expected the run() selector %R")) ;
+  (* Both children target the runner, entered from the KT1's exact alias. *)
+  let (`Tez_runner (_, mixed_kt1)) = mixed in
+  List.iter
+    (fun c ->
+      Check.(
+        (trace_field_lc c "to" = String.lowercase_ascii runner_addr)
+          string
+          ~error_msg:(prefix ^ ": child to %L, expected the runner %R")) ;
+      Check.(
+        (trace_field_lc c "from" = evm_alias_of_kt1 mixed_kt1)
+          string
+          ~error_msg:(prefix ^ ": child from %L, expected the KT1 alias %R")))
+    calls ;
+  (* Root logs: the NAC-ID event first; the POST's single Received sentinel
+     at position 1 (after the GET child returned — the GET contributes no
+     sentinel). The root also carries this op's first-materialization
+     [Initialized] logs (KT1 + source tz1 aliases, non-gateway addresses),
+     covered by the exact log-parity check below, so pin the
+     gateway-addressed logs specifically. *)
+  let* () = assert_nac_id_first_log ~prefix ~crac_id:"0-0" trace in
+  let root_logs = JSON.(trace |-> "logs" |> as_list) in
+  let gateway_logs =
+    List.filter
+      (fun l -> trace_field_lc l "address" = gateway_precompile_address)
+      root_logs
+  in
+  Check.(
+    (List.length gateway_logs = 2)
+      int
+      ~error_msg:
+        (prefix ^ ": root must carry exactly [NAC-ID; Received] at GW_E, got %L")) ;
+  let received = List.nth gateway_logs 1 in
+  Check.(
+    (crac_trace_log_position received = 1)
+      int
+      ~error_msg:
+        (prefix ^ ": Received position %L, expected 1 (after the GET child)")) ;
+  let* () =
+    assert_crac_trace_log_parity
+      ~sequencer
+      ~prefix
+      ~block_number:(Int32.to_int block.number)
+      trace
+  in
+  unit
+
+(** [withLog: false] on an incoming NAC fake tx: the children are still
+    rendered but NO frame carries logs — not even the synthetic NAC-ID event
+    (geth omits the [logs] field entirely without [withLog]). *)
+let test_crac_call_tracer_incoming_withlog_off () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: incoming NAC withLog:false carries no logs"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "incoming"; "with_logs"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-TRACE-F-NOLOG" in
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  let* () = TezRunner.call_run tez_runner in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let*@ block = latest_block ~sequencer in
+  let tx_hash = first_tx_hash ~prefix block in
+  let* trace =
+    get_call_trace
+      ~prefix
+      ~tx_hash
+      ~tracer_config:[("withLog", `Bool false)]
+      sequencer
+  in
+  (* The tree shape is unaffected: the real EVM child is still there. *)
+  Check.(
+    (List.length (trace_subcalls trace) = 1)
+      int
+      ~error_msg:(prefix ^ ": expected 1 EVM child under the fake tx, got %L")) ;
+  (* No frame anywhere in the tree carries logs — including the root's
+     synthetic NAC-ID event. *)
+  let rec assert_no_logs frame =
+    Check.(
+      (JSON.(frame |-> "logs" |> as_opt) = None)
+        (option json)
+        ~error_msg:(prefix ^ ": no frame may carry logs under withLog:false")) ;
+    List.iter assert_no_logs (trace_subcalls frame)
+  in
+  assert_no_logs trace ;
+  unit
+
 (** Failure regime (current master): a Tez op whose mutating TEZ→EVM crossing
     is rolled back because the operation backtracks (EVM reverter) emits NO
     fake tx — [EvmJournal::clear] drops the CRAC identity on a backtracked op,
@@ -4896,18 +5115,20 @@ let test_crac_call_tracer_outgoing_leaf () =
     (trace_field_lc gw "type" = "call")
       string
       ~error_msg:(prefix ^ ": gateway frame type %L, expected %R")) ;
-  (* [input] is the exact callMichelson(string,string,bytes) ABI calldata. *)
-  let selector = solidity_selector "callMichelson(string,string,bytes)" in
-  let gw_input = trace_field_lc gw "input" in
-  let input_has_selector =
-    String.length gw_input >= String.length selector
-    && String.sub gw_input 0 (String.length selector) = selector
+  (* [input] is the exact callMichelson(string,string,bytes) ABI calldata,
+     recomputed here byte-for-byte: the fixture calls
+     [callMichelson(destination, "run", hex"030b")]. *)
+  let (`Tez_runner (_, leaf_kt1)) = tez_leaf in
+  let expected_input =
+    solidity_selector "callMichelson(string,string,bytes)"
+    ^ abi_encode_string_string_bytes leaf_kt1 "run" "030b"
   in
   Check.(
-    (input_has_selector = true)
-      bool
+    (trace_field_lc gw "input" = expected_input)
+      string
       ~error_msg:
-        (prefix ^ ": gateway input must start with the callMichelson selector")) ;
+        (prefix
+       ^ ": gateway input %L, expected the exact callMichelson calldata %R")) ;
   (* callMichelson discards the response body → empty output. *)
   Check.(
     (trace_field_lc gw "output" = "0x")
@@ -5042,21 +5263,48 @@ let test_crac_call_tracer_outgoing_view_staticcall () =
         (prefix
        ^ ": gateway input must start with the callMichelsonView selector")) ;
   (* The VIEW returns its response: output = ABI-encoded (bytes) carrying the
-     Micheline serialization of the view's bytes (contains 0xdeadbeef). *)
+     Micheline serialization of the view's bytes. Pin the exact ABI framing —
+     [offset = 0x20][length][payload right-padded with zeros] — and require
+     the payload (whose Micheline framing ends with the raw view bytes) to
+     end with 0xdeadbeef. *)
   let gw_output = trace_field_lc gw "output" in
+  let out_hex = String.sub gw_output 2 (String.length gw_output - 2) in
   Check.(
-    (gw_output <> "0x")
-      string
+    (String.length out_hex mod 64 = 0)
+      int
       ~error_msg:
-        (prefix
-       ^ ": gateway view output must be the ABI-encoded (bytes) response, got \
-          %L")) ;
+        (prefix ^ ": ABI (bytes) output must be whole 32-byte words, got %L")) ;
+  let word i = String.sub out_hex (i * 64) 64 in
   Check.(
-    (string_contains gw_output "deadbeef" = true)
+    (word 0 = Format.sprintf "%064x" 0x20)
+      string
+      ~error_msg:(prefix ^ ": ABI (bytes) offset word %L, expected %R")) ;
+  let payload_len = int_of_string ("0x" ^ word 1) in
+  let padded_len = (payload_len + 31) / 32 * 32 in
+  Check.(
+    (String.length out_hex = 128 + (2 * padded_len))
+      int
+      ~error_msg:
+        (prefix ^ ": ABI (bytes) total hex length %L, expected %R (padded)")) ;
+  let payload = String.sub out_hex 128 (2 * payload_len) in
+  let padding =
+    String.sub out_hex (128 + (2 * payload_len)) (2 * (padded_len - payload_len))
+  in
+  let padding_is_zeros = String.for_all (fun c -> Char.equal c '0') padding in
+  Check.(
+    (padding_is_zeros = true)
+      bool
+      ~error_msg:(prefix ^ ": ABI (bytes) padding must be zeros")) ;
+  let payload_ends_with_view_bytes =
+    String.length payload >= 8
+    && String.sub payload (String.length payload - 8) 8 = "deadbeef"
+  in
+  Check.(
+    (payload_ends_with_view_bytes = true)
       bool
       ~error_msg:
         (prefix
-       ^ ": gateway view output must ABI-encode the view's bytes 0xdeadbeef")) ;
+       ^ ": ABI (bytes) payload must end with the view's raw bytes deadbeef")) ;
   (* A read-only crossing re-enters no EVM: the frame is a leaf. *)
   Check.(
     (List.length (trace_subcalls gw) = 0)
@@ -5920,19 +6168,7 @@ let test_crac_debug_trace_block () =
      identify it structurally, then pin its envelope + children + NAC-ID log.
      This also proves block-mode tracing keeps exactly one trace per tx
      (the [List.combine] zip in the node never sees a mismatched arity). *)
-  let has_nac_id t =
-    match JSON.(t |-> "result" |-> "logs" |> as_opt) with
-    | Some j -> (
-        match JSON.as_list j with
-        | first :: _ -> (
-            match JSON.(first |-> "topics" |> as_list) with
-            | t0 :: _ ->
-                String.lowercase_ascii (JSON.as_string t0) = crac_id_event_topic
-            | [] -> false)
-        | [] -> false)
-    | None -> false
-  in
-  let crac_traces, _ = List.partition has_nac_id trace_results in
+  let crac_traces, _ = List.partition block_entry_has_nac_id trace_results in
   Check.(
     (List.length crac_traces = 1)
       int
@@ -5948,11 +6184,12 @@ let test_crac_debug_trace_block () =
       crac_root
   in
   let crac_children = trace_subcalls crac_root in
+  (* One crossing in this topology → exactly one EVM child. *)
   Check.(
-    (List.length crac_children >= 1)
+    (List.length crac_children = 1)
       int
       ~error_msg:
-        (prefix ^ ": CRAC fake-tx trace must expose EVM children, got %L")) ;
+        (prefix ^ ": CRAC fake-tx trace must expose exactly 1 EVM child, got %L")) ;
   (* The SSTORE-ing EVM leaf surfaces as a child frame targeting the runner
      whose counter we just observed flip to exactly 1 on-chain (via
      [check_storage ~expected_counter:1] above, an [eth_getStorageAt] read):
@@ -6027,10 +6264,12 @@ let test_crac_debug_trace_normal_tx_in_crac_block () =
       ~error_msg:
         (prefix ^ ": CRAC fake-tx hash must differ from the normal tx hash")) ;
   let* crac_trace = get_call_trace ~prefix ~tx_hash:crac_hash sequencer in
+  (* One crossing in this topology → exactly one EVM child. *)
   Check.(
-    (List.length (trace_subcalls crac_trace) >= 1)
+    (List.length (trace_subcalls crac_trace) = 1)
       int
-      ~error_msg:(prefix ^ ": CRAC fake tx must expose EVM children, got %L")) ;
+      ~error_msg:
+        (prefix ^ ": CRAC fake tx must expose exactly 1 EVM child, got %L")) ;
   Log.info "Normal tx and CRAC fake tx both trace correctly in the mixed block" ;
   unit
 
@@ -6125,11 +6364,12 @@ let test_crac_l2_1212_multi_michelson_block () =
         let* () =
           assert_root_mirrors_tx_object ~sequencer ~prefix ~tx_hash root
         in
+        (* Each CRAC op in this topology makes one crossing → one child. *)
         Check.(
-          (List.length (trace_subcalls root) >= 1)
+          (List.length (trace_subcalls root) = 1)
             int
             ~error_msg:
-              (prefix ^ ": CRAC fake tx must expose EVM children, got %L")) ;
+              (prefix ^ ": CRAC fake tx must expose exactly 1 EVM child, got %L")) ;
         unit)
       crac_entries
   in
@@ -17960,6 +18200,8 @@ let () =
   test_crac_call_tracer_outgoing_uncaught_4xx () ;
   test_crac_call_tracer_incoming_example_f () ;
   test_crac_call_tracer_incoming_only_top_call () ;
+  test_crac_call_tracer_incoming_mixed_get_post () ;
+  test_crac_call_tracer_incoming_withlog_off () ;
   test_crac_call_tracer_incoming_backtrack_no_fake_tx () ;
   test_crac_debug_trace_block () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;

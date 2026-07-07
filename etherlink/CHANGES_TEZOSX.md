@@ -4,15 +4,17 @@
 
 ### EVM Runtime
 
-- `debug_traceBlockByNumber` and `debug_traceCall` with `callTracer` are now
-  guaranteed consistent with `debug_traceTransaction` on cross-runtime blocks:
-  a block mixing plain transfers, EVM-originated cross-runtime calls and
-  incoming Michelson-originated (synthetic) transactions returns exactly one
-  entry per transaction whose `result` matches that transaction's
-  `debug_traceTransaction` byte-for-byte, and a read-only `callMichelsonView`
-  crossing renders as a gateway `STATICCALL` frame whose `output` is the view's
-  Micheline response ABI-encoded as `(bytes)` (unlike the state-mutating
-  `callMichelson`, which discards the body). (L2-1783, closes L2-1212)
+- `debug_traceBlockByNumber` with `callTracer` is now tested consistent with
+  `debug_traceTransaction` on cross-runtime blocks: a block mixing plain
+  transfers, EVM-originated cross-runtime calls and incoming
+  Michelson-originated (synthetic) transactions returns exactly one entry per
+  transaction whose `result` is JSON-equal (up to object-key order) to that
+  transaction's `debug_traceTransaction`; `debug_traceCall` returns the same
+  gateway frames and re-entrant children for cross-runtime calls; and a
+  read-only `callMichelsonView` crossing renders as a gateway `STATICCALL`
+  frame whose `output` is the view's Micheline response ABI-encoded as
+  `(bytes)` (unlike the state-mutating `callMichelson`, which discards the
+  body). (L2-1783, closes L2-1212)
 - `debug_traceTransaction` / `debug_traceBlockByNumber` with `callTracer` now
   show the real EVM executions under the synthetic ("fake") transaction that
   mirrors an incoming Michelson-originated cross-runtime call. The trace root

@@ -1,0 +1,72 @@
+parameter (unit %run) ;
+storage (pair (option %last bytes) (string %destination)) ;
+# Michelson-to-EVM bridge issuing BOTH cross-runtime directions' GET and
+# POST in a single operation, for NAC callTracer testing (the mixed sub-shape
+# of Example F of the cross-runtime tracing RFC:
+# https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1):
+# the synthetic EVM transaction derived from one call to
+# %run must carry a STATICCALL child (the GET) followed by a CALL child
+# (the POST).
+#
+# %run first issues the read-only `VIEW "staticcall_evm"` (GET) against
+# `destination` with calldata `count()` and stashes the response bytes
+# under `%last`, then emits a gateway `%call_evm` internal operation
+# (POST) invoking `run()` on the same destination. The VIEW executes
+# inline (first crossing); the TRANSFER_TOKENS operation executes after
+# the entrypoint returns (second crossing).
+#
+# The gateway address (KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw) is the
+# enshrined CRAC contract with a deterministic address. The destination
+# contract must expose `count()` (0x06661abd) and `run()` — e.g.
+# multi_run_caller.sol.
+#
+# Composes with cross_runtime_run_evm.tz / staticcall_evm_on_chain.tz,
+# which exercise the two crossings separately.
+code
+  { UNPAIR ; DROP ;
+    # -- GET: VIEW "staticcall_evm" (count() on destination) --
+    DUP ; CDR ;
+    # destination : storage
+    PUSH bytes 0x06661abd ; # calldata: count() selector
+    SWAP ;
+    PAIR ;
+    # (Pair destination calldata) : storage
+    PUSH address "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw" ;
+    SWAP ;
+    # input : gateway : storage
+    VIEW "staticcall_evm" bytes ;
+    # option bytes : storage
+    IF_NONE
+      { PUSH string "staticcall_evm failed" ; FAILWITH }
+      { } ;
+    # bytes : storage
+    DIP { CDR } ;
+    SOME ;
+    PAIR ;
+    # storage' (response stashed under %last)
+    # -- POST: gateway %call_evm (run() on destination) --
+    DUP ; CDR ;
+    # destination : storage'
+    DIP { PUSH @gateway address "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw" ;
+          CONTRACT %call_evm (pair string (pair string (pair bytes (option (contract bytes))))) ;
+          ASSERT_SOME } ;
+    # destination : (contract %call_evm ...) : storage'
+    NONE (contract bytes) ;
+    PUSH bytes 0x ;
+    PAIR ;
+    # (Pair 0x None) : destination : (contract ...) : storage'
+    PUSH string "run()" ;
+    PAIR ;
+    # (Pair "run()" (Pair 0x None)) : destination : (contract ...) : storage'
+    SWAP ;
+    PAIR ;
+    # Pair destination (Pair "run()" (Pair 0x None)) : (contract ...) : storage'
+    PUSH mutez 0 ;
+    SWAP ;
+    # param : mutez : (contract ...) : storage'
+    TRANSFER_TOKENS ;
+    # gateway_op : storage'
+    NIL operation ; SWAP ; CONS ;
+    # [gateway_op] : storage'
+    PAIR
+  } ;
