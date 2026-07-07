@@ -70,9 +70,9 @@ pub struct CallFrameGroup {
     /// (`CrossRuntimeCallReceived`, emitted at the start of an inbound
     /// crossing) from the re-entrant child frames' own logs: the leading
     /// `end - start - <child recorded log count>` logs of a crossing's
-    /// span are the gateway's, the rest are the child's. Both indices are
-    /// `0` for a crossing recorded while HTTP tracing is off (spans are
-    /// only meaningful under an active call tracer).
+    /// span are the gateway's, the rest are the child's. (Groups — and thus
+    /// spans — only exist while HTTP tracing is on: `record_request` returns
+    /// early otherwise.)
     pub log_span: (usize, usize),
 }
 
@@ -557,8 +557,11 @@ impl TezosXJournal {
     }
 
     /// Drain the completed cross-runtime frame groups, leaving the journal
-    /// with none. Used by the consumer that splices them into an outgoing
-    /// trace.
+    /// with none. NOTE: the outgoing-NAC gateway splice deliberately does
+    /// NOT drain — it reads [`Self::completed_groups_in_scope`] against a
+    /// per-frame watermark, so sibling gateway frames each see only their
+    /// own crossings. This drain is for whole-journal consumers that take
+    /// the operation's groups exactly once (the incoming-NAC path).
     pub fn take_finalized_frame_groups(&mut self) -> Vec<CallFrameGroup> {
         std::mem::take(&mut self.finalized_frame_groups)
     }

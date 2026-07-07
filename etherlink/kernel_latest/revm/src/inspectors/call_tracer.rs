@@ -256,6 +256,11 @@ impl CallTrace {
             output: rec.output.clone(),
             error: rec.error.clone(),
             logs: rec.logs.clone(),
+            // Saturation is a structural safety net only: a chain deep enough
+            // to hit u16::MAX would collapse two frames to the same depth and
+            // the node's depth-contiguous tree rebuild would reject the trace.
+            // Cross-runtime nesting is bounded far below this (MAX_CRAC_DEPTH)
+            // and EVM depth is capped at 1024.
             depth: base_depth.saturating_add(rec.rel_depth),
             closed_children: 0,
             log_watermark: 0,
@@ -641,7 +646,13 @@ impl CallTracer {
                 // The child's own logs (LOG-opcode logs + already-embedded
                 // nested sentinels) are exactly its recorded `logs`; the
                 // leading remainder of the span is the gateway's own
-                // sentinel(s) (`CrossRuntimeCallReceived`).
+                // sentinel(s) (`CrossRuntimeCallReceived`). INVARIANT: this
+                // count-based split assumes every `JournalInner.logs` push
+                // inside a re-entrant child went through the recording
+                // inspector's `log` hook. Code that pushes a journal log
+                // directly (bypassing the interpreter's LOG dispatch) inside
+                // a re-entrant run would inflate `leading` and misattribute
+                // the first span logs to the gateway frame.
                 let child_log_count: usize = frames
                     .iter()
                     .map(|f| f.logs.as_ref().map_or(0, |l| l.len()))
@@ -660,11 +671,19 @@ impl CallTracer {
             for rec in frames.iter() {
                 children.push(CallTrace::from_record(rec, child_base));
             }
-            // Every direct child — whether it came from `group.frames`
-            // (EVM→EVM) or a `group.inner[i]` crossing (EVM→Michelson) —
-            // advances the returned-children count, so a later gateway
-            // sentinel (`CrossRuntimeCallSent`) is positioned at N.
-            children_returned = children_returned.saturating_add(1);
+            // A direct child — whether it came from `group.frames` (EVM→EVM)
+            // or a `group.inner[i]` crossing (EVM→Michelson) — advances the
+            // returned-children count, so a later gateway sentinel
+            // (`CrossRuntimeCallSent`) is positioned at N. Only children that
+            // actually rendered a frame count: a crossing whose EVM run failed
+            // before any frame opened (e.g. below intrinsic gas) contributes
+            // nothing to `calls`, and advancing past it would position every
+            // later log outside the frame's `calls` array (its surviving
+            // sentinel logs are folded into the gateway's at the current
+            // count by the span walk above).
+            if !frames.is_empty() {
+                children_returned = children_returned.saturating_add(1);
+            }
         }
 
         if attach_logs {
