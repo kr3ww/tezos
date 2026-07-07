@@ -4401,15 +4401,24 @@ let assert_root_mirrors_tx_object ~sequencer ~prefix ~tx_hash root =
       string
       ~error_msg:
         (prefix ^ ": root from %L must equal to %R (self-addressed envelope)")) ;
+  (* Pin the value against the tx object (root ≡ envelope), not a literal:
+     a derived-block model change must carry the trace along. The neutral
+     envelope currently makes both 0. *)
   Check.(
-    (trace_qty root "value" = 0)
+    (trace_qty root "value"
+    = int_of_string (Wei.to_string obj.Transaction.value))
       int
-      ~error_msg:(prefix ^ ": root value %L, expected 0")) ;
+      ~error_msg:(prefix ^ ": root value %L, expected the tx-object value %R")) ;
   Check.(
     (JSON.(root |-> "input" |> as_string)
     = Option.value ~default:"0x" obj.Transaction.input)
       string
       ~error_msg:(prefix ^ ": root input %L, expected the tx-object input %R")) ;
+  (* The neutral envelope's output is empty. *)
+  Check.(
+    (JSON.(root |-> "output" |> as_string) = "0x")
+      string
+      ~error_msg:(prefix ^ ": root output %L, expected %R")) ;
   (* Envelope gas mirrors the block: gas == gasUsed == the tx object's gas
      (the whole-op gas, which includes pure-Michelson work — so the EVM-side
      children's gasUsed need NOT sum to this). *)
@@ -4483,7 +4492,12 @@ let test_crac_debug_trace_transaction () =
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "TRACE-CRAC" in
-  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  (* Inline [setup_crac_pipeline] so the bridge KT1 — the IMMEDIATE Michelson
+     caller of the EVM leaf, whose alias is the child's [from] — is in
+     scope for the exact-alias pin below. *)
+  let* evm_runner = EvmMultiRunCaller.deploy_and_init () in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
   let (`Evm_runner runner_addr) = evm_runner in
   let* () = TezRunner.call_run tez_runner in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
@@ -4523,8 +4537,18 @@ let test_crac_debug_trace_transaction () =
     (trace_field_lc child "to" = String.lowercase_ascii runner_addr)
       string
       ~error_msg:(prefix ^ ": child to %L, expected the EVM runner %R")) ;
-  (* The child's [from] is the Michelson sender alias — distinct from the
-     self-addressed root envelope (the parent-to ≠ child-from border break). *)
+  (* The child's [from] is the EXACT alias of the immediate Michelson caller
+     (the bridge KT1 that issued [call_evm] — NOT the top-level
+     TezMultiRunCaller), recomputed OCaml-side — distinct from the
+     self-addressed root envelope (the parent-to ≠ child-from border
+     break). *)
+  let (`Tez_runner (_, bridge_kt1)) = tez_bridge in
+  Check.(
+    (trace_field_lc child "from" = evm_alias_of_kt1 bridge_kt1)
+      string
+      ~error_msg:
+        (prefix
+       ^ ": child from %L, expected the Michelson caller's exact alias %R")) ;
   Check.(
     (trace_field_lc child "from" <> trace_field_lc trace "to")
       string
@@ -4633,8 +4657,27 @@ let test_crac_call_tracer_incoming_example_f () =
         [String.lowercase_ascii addr_0; String.lowercase_ascii addr_1])
       (list string)
       ~error_msg:(prefix ^ ": children must target the two EVM leaves, got %L")) ;
-  (* Each crossing is entered from a Michelson sender alias, distinct from the
-     self-addressed root envelope — the parent-to ≠ child-from break. *)
+  (* Each crossing is entered from the EXACT alias of its immediate Michelson
+     caller (the bridge that issued [call_evm]) — recomputed OCaml-side from
+     the KT1 — and is distinct from the self-addressed root envelope (the
+     parent-to ≠ child-from break). *)
+  let (`Tez_runner (_, bridge_kt1_0)) = bridge_0 in
+  let (`Tez_runner (_, bridge_kt1_1)) = bridge_1 in
+  let child_froms =
+    List.sort compare (List.map (fun c -> trace_field_lc c "from") calls)
+  in
+  let expected_froms =
+    List.sort
+      compare
+      [evm_alias_of_kt1 bridge_kt1_0; evm_alias_of_kt1 bridge_kt1_1]
+  in
+  Check.(
+    (child_froms = expected_froms)
+      (list string)
+      ~error_msg:
+        (prefix
+       ^ ": children from must be the bridges' exact aliases, expected %R but \
+          got %L")) ;
   List.iter
     (fun c ->
       Check.(
@@ -5651,7 +5694,12 @@ let test_crac_debug_trace_block () =
       ~error_msg:"Expected 2 transactions (1 normal + 1 CRAC) but got %L") ;
   Log.debug ~prefix "debug_traceBlockByNumber with callTracer" ;
   let*@ trace_results =
-    Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
+    (* [withLog] explicitly: identifying the fake tx below relies on the
+       NAC-ID log being present, so don't depend on the node's default. *)
+    Rpc.trace_block
+      ~block:(Number (Int32.to_int block.number))
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
   in
   Check.(
     (List.length trace_results = tx_count)
