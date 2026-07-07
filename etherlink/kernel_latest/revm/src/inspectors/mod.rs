@@ -20,7 +20,7 @@ use revm::{
     interpreter::{
         interpreter::EthInterpreter,
         interpreter_action::{FrameInit, FrameInput},
-        SharedMemory, Stack,
+        CallScheme, SharedMemory, Stack,
     },
     primitives::B256,
     state::{Bytecode, EvmState},
@@ -180,9 +180,16 @@ where
 
         if self.is_static_top_frame {
             // `Create` is incompatible with static (code write); only
-            // the `Call` shape carries the flag.
+            // the `Call` shape carries the flag. Also mark the scheme
+            // STATICCALL: after frame creation revm never consults a
+            // Call-shaped input's scheme (semantics ride on `is_static`
+            // and the already-resolved caller/target/value fields), but
+            // inspectors type frames by it — a read-only incoming
+            // crossing (Michelson GET) must render as the STATICCALL it
+            // semantically is, like an outgoing view crossing does.
             if let FrameInput::Call(ref mut call_inputs) = frame_input {
                 call_inputs.is_static = true;
+                call_inputs.scheme = CallScheme::StaticCall;
             }
         }
 
