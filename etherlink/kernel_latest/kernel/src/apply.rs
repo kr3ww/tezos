@@ -582,7 +582,11 @@ fn log_transaction_type(to: Option<H160>, data: &[u8]) {
 /// both Michelson-side entry points: the delayed-inbox `TezosDelayed`
 /// branch ([`apply_transaction`]) and the native Tezos operation path
 /// ([`crate::chains::TezosXChainConfig::apply_transaction`]).
-pub fn route_crac_tracer_to_journal(
+///
+/// Unlike the EVM path (`run_transaction`), the handle installed here is
+/// never explicitly cleared: `journal` lives for exactly one Michelson
+/// operation, and the handle dies with it at the end of the op.
+pub(crate) fn route_crac_tracer_to_journal(
     journal: &mut TezosXJournal,
     unfiltered_tracer_input: Option<TracerInput>,
     block_number: U256,

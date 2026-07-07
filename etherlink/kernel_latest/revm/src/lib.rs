@@ -609,26 +609,21 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
     if let Some(tracer_input) = tracer_input {
-        // If this top-level run carries a whole-tree `callTracer`, publish a
-        // recording handle on the journal so re-entrant cross-runtime EVM
-        // leaves — which themselves run with `tracer_input = None` and would
-        // otherwise be unobserved — record their frames into the journal's
-        // frame groups. Never clobber an already-set handle: a nested run
-        // (a leaf serviced below a gateway crossing) inherits the outer
-        // tracer rather than restarting one. `only_top_call` traces exclude
-        // sub-calls, so they install no handle.
-        let installed_call_tracer_handle = matches!(
-            &tracer_input,
-            TracerInput::CallTracer(input) if !input.config.only_top_call
-        ) && journal.active_call_tracer().is_none();
-        if installed_call_tracer_handle {
-            if let TracerInput::CallTracer(input) = &tracer_input {
-                journal.set_active_call_tracer(tezosx_journal::CallTraceRecording {
+        // If this top-level run carries a whole-tree `callTracer`, a recording
+        // handle is published on the journal (below, right before
+        // `inspect_run`) so re-entrant cross-runtime EVM leaves — which
+        // themselves run with `tracer_input = None` and would otherwise be
+        // unobserved — record their frames into the journal's frame groups.
+        // `only_top_call` traces exclude sub-calls, so they install no handle.
+        let recording_handle = match &tracer_input {
+            TracerInput::CallTracer(input) if !input.config.only_top_call => {
+                Some(tezosx_journal::CallTraceRecording {
                     with_logs: input.config.with_logs,
                     only_top_call: false,
-                });
+                })
             }
-        }
+            _ => None,
+        };
 
         let mut evm_context = build_evm_inspector_context(
             db,
@@ -675,11 +670,38 @@ where
                 EtherlinkHandler::default()
             }
             .with_call_depth(call_depth);
+
+        // Install the recording handle at the last possible moment: there is
+        // no fallible step (`?`) between here and the drain/release below, so
+        // no exit path can leave the handle installed — the guarantee holds by
+        // construction, not by the journal's per-transaction lifetime. Never
+        // clobber an already-set handle: a nested run (a leaf serviced below a
+        // gateway crossing) inherits the outer tracer rather than restarting
+        // one.
+        let installed_call_tracer_handle = match recording_handle {
+            Some(handle)
+                if evm_context
+                    .ctx
+                    .journaled_state
+                    .journal
+                    .active_call_tracer()
+                    .is_none() =>
+            {
+                evm_context
+                    .ctx
+                    .journaled_state
+                    .journal
+                    .set_active_call_tracer(handle);
+                true
+            }
+            _ => false,
+        };
+
         // The run is over once `inspect_run` returns; the `&mut evm_context`
         // borrow ends here, and on `Err` the context is still live. Drain the
         // recorded frames and release the handle *before* propagating any
-        // error or hitting the fallible steps below, so no exit path can leak
-        // the installed handle into a sibling transaction.
+        // error, so no exit path can leak the installed handle into a sibling
+        // transaction.
         let inspect_result = handler.inspect_run(&mut evm_context);
 
         // Cross-runtime recording: a `Journal`-sink `callTracer` buffered its
