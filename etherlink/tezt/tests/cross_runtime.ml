@@ -4801,6 +4801,25 @@ let test_crac_call_tracer_outgoing_caught_4xx () =
       (option json)
       ~error_msg:
         (prefix ^ ": revertReason must be absent for a non-ABI 4xx payload")) ;
+  (* The raw revert payload also rides in the frame's [output] (hex of the
+     UTF-8 failure string), per the settled 4xx representation. *)
+  let gw_output = JSON.(gw |-> "output" |> as_string) in
+  let expected_output_prefix =
+    "0x" ^ Hex.show (Hex.of_string expected_prefix)
+  in
+  let output_carries_raw_string =
+    String.length gw_output >= String.length expected_output_prefix
+    && String.lowercase_ascii
+         (String.sub gw_output 0 (String.length expected_output_prefix))
+       = expected_output_prefix
+  in
+  Check.(
+    (output_carries_raw_string = true)
+      bool
+      ~error_msg:
+        (prefix
+       ^ ": gateway output must carry the raw 4xx failure string, got: "
+       ^ gw_output)) ;
   (* No successful crossing → no re-entrant children and no sentinel logs. *)
   Check.(
     (List.length (trace_subcalls gw) = 0)
@@ -5204,13 +5223,30 @@ let test_crac_call_tracer_outgoing_uncaught_4xx () =
       ~tracer_config:[("withLog", `Bool true)]
       sequencer
   in
-  (* The whole tx reverted (uncaught): the root frame carries an error. *)
+  (* The whole tx reverted (uncaught): the root frame carries the fixture's
+     custom-error payload [CrossRuntimeRunTezFailed()] — a 4-byte selector
+     that is not a Solidity [Error(string)], which the node renders verbatim
+     via [try_to_string] (raw bytes if valid UTF-8, hex otherwise). Recompute
+     the expected rendering here so the pin survives selector changes. *)
+  let expected_root_error =
+    let selector_hex = solidity_selector "CrossRuntimeRunTezFailed()" in
+    let selector_bytes = Hex.to_bytes (`Hex (String.sub selector_hex 2 8)) in
+    if Bytes.is_valid_utf_8 selector_bytes then
+      Bytes.unsafe_to_string selector_bytes
+    else Hex.(of_bytes selector_bytes |> show)
+  in
   Check.(
-    (JSON.(trace |-> "error" |> as_opt) <> None)
-      (option json)
+    (JSON.(trace |-> "error" |> as_string) = expected_root_error)
+      string
       ~error_msg:
         (prefix
-       ^ ": expected the root frame to carry an error (uncaught revert)")) ;
+       ^ ": root error must be the rendered custom-error payload, expected %R \
+          but got %L")) ;
+  Check.(
+    (JSON.(trace |-> "revertReason" |> as_opt) = None)
+      (option json)
+      ~error_msg:
+        (prefix ^ ": revertReason must be absent for a custom-error payload")) ;
   let gws = gateway_frames_of trace in
   Check.(
     (List.length gws = 1)
