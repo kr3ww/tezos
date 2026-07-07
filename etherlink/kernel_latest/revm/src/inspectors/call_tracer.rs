@@ -756,7 +756,15 @@ fn flatten_frame_groups(
 ///
 /// `evm_logs` is the op's shared `JournalInner.logs` (WITHOUT the prepended
 /// synthetic id event); the per-crossing `log_span`s index into it.
-#[allow(clippy::too_many_arguments)]
+///
+/// `onlyTopCall` divergence: under `only_top_call` no recording handle is ever
+/// installed, so no frame groups and no per-crossing `log_span`s exist — the
+/// root then carries ONLY the synthetic NAC-ID event (`withLog`), not the
+/// per-crossing `CrossRuntimeCallReceived` sentinels or out-of-span receipt
+/// logs the full render attributes to it. geth's `onlyTopCall` keeps the top
+/// frame's own logs entirely; here the split between "the root's own logs"
+/// and "children's logs" is only computable from the spans, so the trimmed
+/// root log set is the faithful subset we can produce without recording.
 pub fn build_incoming_nac_trace(
     frame_groups: &[CallFrameGroup],
     envelope_from: Address,
@@ -764,8 +772,7 @@ pub fn build_incoming_nac_trace(
     envelope_gas_used: u64,
     crac_id_log: Option<Log>,
     evm_logs: &[Log],
-    with_logs: bool,
-    only_top_call: bool,
+    config: &CallTracerConfig,
 ) -> Vec<CallTrace> {
     let mut root = CallTrace::new_minimal_trace(
         b"CALL".to_vec(),
@@ -787,13 +794,13 @@ pub fn build_incoming_nac_trace(
     // (see `route_crac_tracer_to_journal`), so `frame_groups` is empty in that
     // mode anyway; short-circuit explicitly to expose only the top call
     // regardless of what the journal happened to carry.
-    let (children, sentinels) = if only_top_call {
+    let (children, sentinels) = if config.only_top_call {
         (Vec::new(), Vec::new())
     } else {
-        flatten_frame_groups(frame_groups, 1, evm_logs, with_logs, 0)
+        flatten_frame_groups(frame_groups, 1, evm_logs, config.with_logs, 0)
     };
 
-    if with_logs {
+    if config.with_logs {
         // The NAC-ID event is synthetic (never emitted by any EVM execution)
         // and must be the root's first log at position 0, ahead of the
         // per-crossing sentinels; this is what makes flatten(tree) equal the
@@ -1194,8 +1201,10 @@ mod tests {
             999,
             None,
             &[],
-            false,
-            false,
+            &CallTracerConfig {
+                with_logs: false,
+                only_top_call: false,
+            },
         );
 
         // 1 (g0) + 2 (g1) frames + 1 root.
@@ -1287,8 +1296,10 @@ mod tests {
             999,
             Some(crac_id.clone()),
             &evm_logs,
-            true,
-            false,
+            &CallTracerConfig {
+                with_logs: true,
+                only_top_call: false,
+            },
         );
 
         let root = traces.last().unwrap();
@@ -1373,8 +1384,10 @@ mod tests {
             999,
             Some(crac_id.clone()),
             &evm_logs,
-            true,
-            false,
+            &CallTracerConfig {
+                with_logs: true,
+                only_top_call: false,
+            },
         );
 
         // Two direct children (GET frame, then POST frame) + the synthetic root.
@@ -1433,13 +1446,83 @@ mod tests {
             999,
             Some(crac_id.clone()),
             &[log_at(0x22, 0x03)],
-            true,
-            true, // only_top_call
+            &CallTracerConfig {
+                with_logs: true,
+                only_top_call: true,
+            },
         );
 
         assert_eq!(traces.len(), 1, "onlyTopCall must return the root alone");
         let root = &traces[0];
         assert_eq!(root.depth, 0);
         assert_eq!(root.logs.as_ref().unwrap(), &vec![(crac_id, 0)]);
+    }
+
+    /// A crossing whose EVM run failed before any frame opened (e.g. below
+    /// intrinsic gas, a catchable 400) finalizes an inner group with ZERO
+    /// recorded frames. It renders nothing into the parent's `calls`, so it
+    /// must NOT advance the returned-children count: its surviving span log
+    /// (the pre-run `CrossRuntimeCallReceived`) and every later sentinel are
+    /// positioned by the number of frames actually rendered. Regression test
+    /// for the phantom-child position skew.
+    #[test]
+    fn flatten_skips_empty_frame_children_in_positions() {
+        // Shared journal logs: [Received(empty crossing), Received(real
+        // crossing), real child's own log, trailing Sent].
+        let received_0 = log_at(0x07, 0x01);
+        let received_1 = log_at(0x07, 0x02);
+        let child_log = log_at(0x22, 0x03);
+        let sent = log_at(0x07, 0x04);
+        let journal_logs = vec![
+            received_0.clone(),
+            received_1.clone(),
+            child_log.clone(),
+            sent.clone(),
+        ];
+
+        // EVM→Michelson gateway shape: the group's own `frames` is empty and
+        // each Michelson→EVM callback is one `inner` entry. Callback 0 failed
+        // pre-frame (no frames, span covers only its Received); callback 1
+        // succeeded with one frame carrying its own log.
+        let group = CallFrameGroup {
+            frames: vec![],
+            inner: vec![
+                CallFrameGroup {
+                    frames: vec![],
+                    inner: vec![],
+                    log_span: (0, 1),
+                },
+                CallFrameGroup {
+                    frames: vec![frame(0, 0x33, 0x22, Some(vec![(child_log, 0)]))],
+                    inner: vec![],
+                    log_span: (1, 3),
+                },
+            ],
+            log_span: (0, 4),
+        };
+
+        let (children, parent_logs) =
+            flatten_frame_groups(&[group], 1, &journal_logs, true, 0);
+
+        // Only the successful callback renders a frame.
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].depth, 1);
+
+        // All parent sentinels are positioned by RENDERED children: both
+        // Received logs precede the single rendered child (position 0) and
+        // the trailing Sent follows it (position 1) — never 2, which would
+        // point outside the one-element `calls` array.
+        let positions: Vec<(Address, u32)> = parent_logs
+            .iter()
+            .map(|(log, pos)| (log.address, *pos))
+            .collect();
+        assert_eq!(
+            positions,
+            vec![
+                (received_0.address, 0),
+                (received_1.address, 0),
+                (sent.address, 1)
+            ]
+        );
     }
 }

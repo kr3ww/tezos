@@ -780,8 +780,7 @@ impl BlockInProgress {
                         gas_used_u64,
                         crac_id_log,
                         evm_logs,
-                        input.config.with_logs,
-                        input.config.only_top_call,
+                        &input.config,
                     );
                     if let Err(e) = flush_call_traces(host, &traces, &trace_hash) {
                         log!(
