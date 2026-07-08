@@ -1179,6 +1179,45 @@ where
                 Ok(MigrationStatus::None)
             }
         }
+        StorageVersion::V62 => {
+            // L2-1308 / L1 parity: pre-register the null implicit account
+            // (`Contract_repr.zero`, tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU) at
+            // address-registry index 0 for networks that already activated the
+            // Michelson runtime (the activation-time seeding in `block` only
+            // fires on fresh activations). Mirrors L1's
+            // `Address_registry_storage.init`, so the first user-registered
+            // address gets index 1. Idempotent, and a semantic no-op for the
+            // registry's users; it just gives `get_address_index` the same
+            // pre-seeded state as L1 without ever having to write on the read
+            // path.
+            //
+            // Paths and values are frozen as literals rather than read from the
+            // live `context::address_registry` helpers / value encoders: a
+            // migration can run long after it was written, so it must keep
+            // writing these exact bytes even if those helpers change later
+            // (migration discipline). The bytes are pinned equal to
+            // `tezos_execution::mir_ctx::init_address_registry`'s output by
+            // `frozen_v62_seed_matches_init_address_registry` in that module.
+            //
+            // The entry path is `<registry_root>/<null_addr_hex>` where the
+            // 22-byte null `AddressHash` (implicit / ed25519 / 20 zero bytes) is
+            // all zeros; the values are the `Narith` encodings of 0 and 1
+            // (single bytes 0x00 and 0x01).
+            const REGISTRY_NULL_ENTRY_PATH: RefPath = RefPath::assert_from(
+                b"/tez/tez_accounts/address_registry/00000000000000000000000000000000000000000000",
+            );
+            const REGISTRY_COUNTER_PATH: RefPath =
+                RefPath::assert_from(b"/tez/tez_accounts/address_registry/counter");
+            if crate::storage::enable_tezos_runtime(host) {
+                if host.store_has(&REGISTRY_COUNTER_PATH)?.is_none() {
+                    host.store_write_all(&REGISTRY_NULL_ENTRY_PATH, &[0x00])?;
+                    host.store_write_all(&REGISTRY_COUNTER_PATH, &[0x01])?;
+                }
+                Ok(MigrationStatus::Done)
+            } else {
+                Ok(MigrationStatus::None)
+            }
+        }
     }
 }
 
@@ -1356,6 +1395,58 @@ mod tests {
         assert!(matches!(status, MigrationStatus::None));
         assert!(matches!(
             host.store_read_all(&ALIAS_IMPLEMENTATION_PATH),
+            Err(RuntimeError::PathNotFound)
+        ));
+    }
+
+    /// L2-1308: the V62 migration pre-registers the null address at
+    /// address-registry index 0 (counter := 1) on networks that already
+    /// activated the Michelson runtime. Paths/values are spelled out as
+    /// literals on purpose (migration discipline).
+    #[test]
+    fn v62_migration_seeds_address_registry_on_tezosx_networks() {
+        const REGISTRY_NULL_ENTRY_PATH: RefPath = RefPath::assert_from(
+            b"/tez/tez_accounts/address_registry/00000000000000000000000000000000000000000000",
+        );
+        const REGISTRY_COUNTER_PATH: RefPath =
+            RefPath::assert_from(b"/tez/tez_accounts/address_registry/counter");
+
+        let mut host = MockKernelHost::default();
+        host.store_write_all(&crate::storage::ENABLE_TEZOS_RUNTIME, &[1u8])
+            .unwrap();
+
+        // Absent before the migration.
+        assert!(matches!(
+            host.store_read_all(&REGISTRY_COUNTER_PATH),
+            Err(RuntimeError::PathNotFound)
+        ));
+
+        let status = migrate_to(&mut host, StorageVersion::V62).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+
+        // Null address at index 0, counter advanced to 1.
+        assert_eq!(
+            host.store_read_all(&REGISTRY_NULL_ENTRY_PATH).unwrap(),
+            [0x00]
+        );
+        assert_eq!(host.store_read_all(&REGISTRY_COUNTER_PATH).unwrap(), [0x01]);
+    }
+
+    /// L2-1308: the V62 migration is a no-op on non-TezosX networks — it must
+    /// not write the registry (activation-time seeding covers those networks if
+    /// they ever enable the runtime).
+    #[test]
+    fn v62_migration_is_a_no_op_on_non_tezosx_networks() {
+        const REGISTRY_COUNTER_PATH: RefPath =
+            RefPath::assert_from(b"/tez/tez_accounts/address_registry/counter");
+
+        let mut host = MockKernelHost::default();
+        // Do NOT enable the Michelson runtime.
+
+        let status = migrate_to(&mut host, StorageVersion::V62).unwrap();
+        assert!(matches!(status, MigrationStatus::None));
+        assert!(matches!(
+            host.store_read_all(&REGISTRY_COUNTER_PATH),
             Err(RuntimeError::PathNotFound)
         ));
     }
