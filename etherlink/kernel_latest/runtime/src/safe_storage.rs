@@ -222,7 +222,16 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
     }
 
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
-        self.host.store_delete(&TMP_PATH)
+        match self.host.store_delete(&TMP_PATH) {
+            Ok(()) => Ok(()),
+            // No `/tmp` working copy to discard: an operation with no
+            // SafeStorage `world_states` (e.g. an account-only operation, whose
+            // state is isolated by its `Snapshot` rather than the `/tmp` scheme)
+            // never creates one. Deleting a missing path is a no-op, matching
+            // the idempotent `/tmp` cleanup `start` performs.
+            Err(RuntimeError::PathNotFound) => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 }
 
