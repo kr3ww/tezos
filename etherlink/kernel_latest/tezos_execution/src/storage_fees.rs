@@ -515,6 +515,7 @@ mod tests {
     use tezos_crypto_rs::hash::ContractKt1Hash;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup::types::PublicKeyHash;
+    use tezos_smart_rollup_keyspace::KeySpaceLoader;
     use tezos_tezlink::operation::{
         OriginationContent, Parameters, Script, TransferContent,
     };
@@ -550,11 +551,19 @@ mod tests {
         ContentResult::Applied(success)
     }
 
+    /// Load a fresh `tez_accounts` keyspace handle for a test read/write.
+    /// The handle is host-independent and dropped at the end of the enclosing
+    /// statement, so back-to-back calls never trip the per-name load guard.
+    fn accts(host: &mut MockKernelHost) -> impl KeySpace + '_ {
+        host.load_or_create(context::tez_accounts_name()).unwrap()
+    }
+
     fn init_payer(host: &mut MockKernelHost, balance: u64) -> TezosImplicitAccount {
+        let mut accounts = host.load_or_create(context::tez_accounts_name()).unwrap();
         let pkh = PublicKeyHash::from_b58check(SOURCE_PKH).unwrap();
         let account = context::implicit_from_public_key_hash(&pkh).unwrap();
-        account.allocate(host).unwrap();
-        account.set_balance(host, &balance.into()).unwrap();
+        account.allocate(&mut accounts).unwrap();
+        account.set_balance(&mut accounts, &balance.into()).unwrap();
         account
     }
 
@@ -566,21 +575,28 @@ mod tests {
         storage_limit: u64,
         content: &mut ContentResult<M>,
     ) -> Result<(), ApplyOperationError> {
+        let mut accounts = host.load_or_create(context::tez_accounts_name()).unwrap();
         let mut storage_limit_remaining = BigUint::from(storage_limit);
-        burn_content_storage_fees(host, payer, &mut storage_limit_remaining, content)
+        burn_content_storage_fees(
+            &mut accounts,
+            payer,
+            &mut storage_limit_remaining,
+            content,
+        )
     }
 
     /// Test wrapper that exercises the byte-level primitive
     /// [`burn_bytes`] and converts the resulting [`StorageFee`] into
     /// the legacy `Vec<BalanceUpdate>` shape these tests assert on.
-    fn burn_storage_fee<Host: StorageV1 + KeySpaceLoader>(
-        host: &mut Host,
+    fn burn_storage_fee(
+        host: &mut MockKernelHost,
         payer: &impl TezosAccount,
         storage_limit_remaining: &mut BigUint,
         nb_consumed_bytes: &Zarith,
     ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
+        let mut accounts = host.load_or_create(context::tez_accounts_name()).unwrap();
         let fee = super::burn_storage_fee(
-            host,
+            &mut accounts,
             payer,
             storage_limit_remaining,
             nb_consumed_bytes,
@@ -600,8 +616,14 @@ mod tests {
         storage_limit: u64,
         op: &mut InternalOperationSum,
     ) -> Result<(), ApplyOperationError> {
+        let mut accounts = host.load_or_create(context::tez_accounts_name()).unwrap();
         let mut storage_limit_remaining = BigUint::from(storage_limit);
-        burn_internal_op_storage_fees(host, payer, &mut storage_limit_remaining, op)
+        burn_internal_op_storage_fees(
+            &mut accounts,
+            payer,
+            &mut storage_limit_remaining,
+            op,
+        )
     }
 
     /// On a zero-byte input, `burn_storage_fee` returns no balance
@@ -618,7 +640,7 @@ mod tests {
 
         assert!(updates.is_empty(), "zero-byte burn must emit no updates");
         assert_eq!(
-            payer.balance(&host).expect("read balance"),
+            payer.balance(&accts(&mut host)).expect("read balance"),
             initial_balance.into(),
             "payer balance must be unchanged",
         );
@@ -649,7 +671,7 @@ mod tests {
         assert_eq!(updates[1].balance, Balance::StorageFees);
         assert_eq!(updates[1].changes, expected_to_burn as i64);
         assert_eq!(
-            payer.balance(&host).expect("read balance"),
+            payer.balance(&accts(&mut host)).expect("read balance"),
             (initial_balance - expected_to_burn).into(),
             "payer balance must drop by the burn amount",
         );
@@ -700,7 +722,7 @@ mod tests {
                 consumed_milligas: 0_u64.into(),
             });
         burn_content(&mut host, &payer, u64::MAX, &mut content).unwrap();
-        assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
+        assert_eq!(payer.balance(&accts(&mut host)).unwrap(), 1_000_u64.into());
     }
 
     /// A Transfer with `paid_storage_size_diff > 0` debits the payer
@@ -720,7 +742,7 @@ mod tests {
 
         let burn = 10 * COST_PER_BYTES;
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             (100_000 - burn).into(),
             "payer must drop by the burn amount"
         );
@@ -753,7 +775,7 @@ mod tests {
         let payer = init_payer(&mut host, 1_000);
         let mut content = applied_transfer(TransferSuccess::default());
         burn_content(&mut host, &payer, u64::MAX, &mut content).unwrap();
-        assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
+        assert_eq!(payer.balance(&accts(&mut host)).unwrap(), 1_000_u64.into());
         let ContentResult::Applied(TransferTarget::ToContrat(success)) = &content else {
             panic!("expected Applied target");
         };
@@ -769,7 +791,7 @@ mod tests {
         let mut content: ContentResult<TransferContent> =
             ContentResult::Failed(ApplyOperationErrors { errors: vec![] });
         burn_content(&mut host, &payer, u64::MAX, &mut content).unwrap();
-        assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
+        assert_eq!(payer.balance(&accts(&mut host)).unwrap(), 1_000_u64.into());
     }
 
     /// Insolvent payer for the top-level burn: returns a single
@@ -821,7 +843,10 @@ mod tests {
         burn_internal_op(&mut host, &payer, u64::MAX, &mut op).unwrap();
 
         let burn = 4 * COST_PER_BYTES;
-        assert_eq!(payer.balance(&host).unwrap(), (100_000 - burn).into());
+        assert_eq!(
+            payer.balance(&accts(&mut host)).unwrap(),
+            (100_000 - burn).into()
+        );
 
         let InternalOperationSum::Transfer(inner) = &op else {
             panic!("expected internal Transfer");
@@ -861,7 +886,10 @@ mod tests {
 
         let variable = 38 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
-        assert_eq!(payer.balance(&host).unwrap(), (1_000_000 - total).into());
+        assert_eq!(
+            payer.balance(&accts(&mut host)).unwrap(),
+            (1_000_000 - total).into()
+        );
         let ContentResult::Applied(success) = &content else {
             panic!("expected Applied origination");
         };
@@ -905,7 +933,7 @@ mod tests {
         burn_content(&mut host, &payer, u64::MAX, &mut content).unwrap();
 
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             (1_000_000 - SLOT_BURN).into()
         );
         let ContentResult::Applied(success) = &content else {
@@ -992,7 +1020,10 @@ mod tests {
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
-        assert_eq!(payer.balance(&host).unwrap(), (1_000_000 - total).into());
+        assert_eq!(
+            payer.balance(&accts(&mut host)).unwrap(),
+            (1_000_000 - total).into()
+        );
 
         let InternalOperationSum::Origination(inner) = &op else {
             panic!("expected internal Origination");
@@ -1046,7 +1077,7 @@ mod tests {
         burn_content(&mut host, &payer, u64::MAX, &mut content).unwrap();
 
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             (1_000_000 - SLOT_BURN).into()
         );
         let ContentResult::Applied(TransferTarget::ToContrat(success)) = &content else {
@@ -1087,7 +1118,10 @@ mod tests {
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
-        assert_eq!(payer.balance(&host).unwrap(), (1_000_000 - total).into());
+        assert_eq!(
+            payer.balance(&accts(&mut host)).unwrap(),
+            (1_000_000 - total).into()
+        );
         let ContentResult::Applied(TransferTarget::ToContrat(success)) = &content else {
             panic!("expected Applied target");
         };
@@ -1186,7 +1220,7 @@ mod tests {
         burn_internal_op(&mut host, &payer, u64::MAX, &mut op).unwrap();
 
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             (1_000_000 - SLOT_BURN).into()
         );
         let InternalOperationSum::Transfer(inner) = &op else {
@@ -1232,7 +1266,7 @@ mod tests {
 
         assert_eq!(trace, ApplyOperationError::OperationQuotaExceeded);
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             1_000_000_u64.into(),
             "payer balance must be untouched on quota failure",
         );
@@ -1383,9 +1417,18 @@ mod tests {
         let mut host = MockKernelHost::default();
         let payer = init_payer(&mut host, 1_000_000);
         let mut storage_limit_remaining = BigUint::from(100u64);
-        burn_storage_cost(&mut host, &payer, &mut storage_limit_remaining, 0).unwrap();
+        burn_storage_cost(
+            &mut accts(&mut host),
+            &payer,
+            &mut storage_limit_remaining,
+            0,
+        )
+        .unwrap();
         assert_eq!(storage_limit_remaining, BigUint::from(100u64));
-        assert_eq!(payer.balance(&host).unwrap(), 1_000_000_u64.into());
+        assert_eq!(
+            payer.balance(&accts(&mut host)).unwrap(),
+            1_000_000_u64.into()
+        );
     }
 
     #[test]
@@ -1395,11 +1438,16 @@ mod tests {
         // Pick V = 10 × COST_PER_BYTES to land exactly on 10 bytes.
         let mutez_cost: u64 = 10 * COST_PER_BYTES;
         let mut storage_limit_remaining = BigUint::from(100u64);
-        burn_storage_cost(&mut host, &payer, &mut storage_limit_remaining, mutez_cost)
-            .expect("absorption must succeed when limit and balance suffice");
+        burn_storage_cost(
+            &mut accts(&mut host),
+            &payer,
+            &mut storage_limit_remaining,
+            mutez_cost,
+        )
+        .expect("absorption must succeed when limit and balance suffice");
         assert_eq!(storage_limit_remaining, BigUint::from(90u64));
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             (1_000_000_u64 - mutez_cost).into()
         );
     }
@@ -1412,7 +1460,7 @@ mod tests {
         let mutez_cost: u64 = 10 * COST_PER_BYTES;
         let mut storage_limit_remaining = BigUint::from(9u64);
         let err = burn_storage_cost(
-            &mut host,
+            &mut accts(&mut host),
             &payer,
             &mut storage_limit_remaining,
             mutez_cost,
@@ -1420,7 +1468,7 @@ mod tests {
         .expect_err("overshoot must surface OperationQuotaExceeded");
         assert!(matches!(err, ApplyOperationError::OperationQuotaExceeded));
         assert_eq!(
-            payer.balance(&host).unwrap(),
+            payer.balance(&accts(&mut host)).unwrap(),
             1_000_000_u64.into(),
             "payer balance must be untouched when the limit check rejects the burn"
         );
@@ -1433,7 +1481,7 @@ mod tests {
         let mutez_cost: u64 = 10 * COST_PER_BYTES;
         let mut storage_limit_remaining = BigUint::from(100u64);
         let err = burn_storage_cost(
-            &mut host,
+            &mut accts(&mut host),
             &payer,
             &mut storage_limit_remaining,
             mutez_cost,

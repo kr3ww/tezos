@@ -4652,6 +4652,11 @@ pub(crate) mod tests {
         )
         .unwrap();
 
+        // Release `ctx1`'s `tez_accounts` handle before opening `ctx2`, which
+        // reloads the same keyspace (the per-name load guard forbids holding
+        // two handles at once).
+        drop(ctx1);
+
         let mut ctx2 =
             MockCtx::new(&mut host, &mut journal, &registry, source, 10_000_000);
         let dest_b = "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
