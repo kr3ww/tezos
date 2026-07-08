@@ -29,10 +29,11 @@ use tezos_data_encoding::types::Narith;
 use tezos_ethereum::wei::michelson_gas_to_mutez;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 use tezos_storage::error::Error as StorageError;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -264,19 +265,18 @@ fn finalize_statuses<M: OperationKind>(
 /// balance_updates survive. Host-side debits applied by `burn_tez`
 /// are rolled back out-of-band by the caller's `SafeStorage`
 /// transaction.
-fn burn_pass<Host, M, A>(
-    host: &mut Host,
+fn burn_pass<M, A>(
+    host: &mut impl KeySpace,
     payer: &A,
     storage_limit_remaining: &mut BigUint,
     content: &mut ContentResult<M>,
     internal_operation_results: Vec<TaggedInternalOp>,
 ) -> (Vec<InternalOperationSum>, Result<(), ApplyOperationError>)
 where
-    Host: StorageV1 + KeySpaceLoader,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
-    let parent_outcome = storage_fees::burn_content_storage_fees::<_, M>(
+    let parent_outcome = storage_fees::burn_content_storage_fees::<M>(
         host,
         payer,
         storage_limit_remaining,
@@ -327,8 +327,8 @@ where
 /// internal) to `BackTracked`, with the burn errors attached to
 /// the parent.
 #[allow(clippy::too_many_arguments)]
-fn finalize_and_burn<Host, M, A>(
-    host: &mut Host,
+fn finalize_and_burn<M, A>(
+    host: &mut impl KeySpace,
     payer: &A,
     storage_limit: &Narith,
     balance_updates: Vec<BalanceUpdate>,
@@ -338,7 +338,6 @@ fn finalize_and_burn<Host, M, A>(
     mut internal_operation_results: Vec<TaggedInternalOp>,
 ) -> OperationResult<M>
 where
-    Host: StorageV1 + KeySpaceLoader,
     M: storage_fees::OperationStorageFees,
     A: TezosAccount,
 {
@@ -426,17 +425,14 @@ pub(crate) fn consume_storage_read_milligas(
 /// charging gas for these operations, we use an upper-bound of their size.
 const COUNTER_SIZE: u64 = 32;
 
-fn reveal<Host>(
-    tc_ctx: &mut TcCtx<'_, Host>,
+fn reveal(
+    tc_ctx: &mut TcCtx<'_, impl KeySpace>,
     source_account: &TezosImplicitAccount,
     public_key: &PublicKey,
-) -> Result<RevealSuccess, RevealError>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> Result<RevealSuccess, RevealError> {
     log!(Debug, "Applying a reveal operation");
     let manager = source_account
-        .manager(tc_ctx.host)
+        .manager(tc_ctx.accounts())
         .map_err(|_| RevealError::UnretrievableManager)?;
 
     let expected_hash = match manager {
@@ -457,7 +453,7 @@ where
 
     // Set the public key as the manager
     source_account
-        .set_manager_public_key(tc_ctx.host, public_key)
+        .set_manager_public_key(tc_ctx.accounts(), public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
 
     log!(Debug, "Reveal operation succeed");
@@ -478,15 +474,12 @@ fn contract_from_address(address: AddressHash) -> Result<Contract, TransferError
     }
 }
 
-fn transfer_tez<Host>(
-    host: &mut Host,
+fn transfer_tez(
+    host: &mut impl KeySpace,
     giver_account: &impl TezosAccount,
     amount: &Narith,
     receiver_account: &impl TezosAccount,
-) -> Result<TransferSuccess, TransferError>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> Result<TransferSuccess, TransferError> {
     let balance_updates =
         compute_balance_updates(giver_account, receiver_account, amount)
             .map_err(|e| TransferError::FailedToComputeBalanceUpdate(e.to_string()))?;
@@ -513,7 +506,7 @@ where
 /// Assumption: this path is enabled from a foreign calling runtime,
 /// and the sender was already debited in that runtime.
 fn credit_destination_without_debiting_sender(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpace,
     amount: &Narith,
     receiver_account: &impl TezosAccount,
 ) -> Result<TransferSuccess, TransferError> {
@@ -564,7 +557,7 @@ fn credit_destination_without_debiting_sender(
 }
 
 fn burn_tez(
-    host: &mut impl StorageV1,
+    host: &mut impl KeySpace,
     account: &impl TezosAccount,
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
@@ -609,7 +602,8 @@ enum Disposition {
 
 #[allow(clippy::too_many_arguments)]
 fn execute_internal_operations<'a, Host>(
-    tc_ctx: &mut TcCtx<'a, Host>,
+    tc_ctx: &mut TcCtx<'a, Host::KeySpace>,
+    host: &mut Host,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry,
     journal: &mut TezosXJournal,
@@ -711,6 +705,7 @@ where
                         let allow_forged_lazy_storage_id = AllowForgedLazyStorageId::Yes;
                         let receipt = transfer(
                             tc_ctx,
+                            host,
                             operation_ctx,
                             registry,
                             journal,
@@ -933,7 +928,8 @@ where
 /// where the sender's balance was already debited by the calling runtime.
 #[allow(clippy::too_many_arguments)]
 fn transfer<'a, Host>(
-    tc_ctx: &mut TcCtx<'a, Host>,
+    tc_ctx: &mut TcCtx<'a, Host::KeySpace>,
+    host: &mut Host,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry,
     journal: &mut TezosXJournal,
@@ -978,16 +974,16 @@ where
             let dest_account = context::implicit_from_public_key_hash(pkh)
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
             let already_allocated = dest_account
-                .allocate(tc_ctx.host)
+                .allocate(tc_ctx.accounts())
                 .map_err(|_| TransferError::FailedToAllocateDestination)?;
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
-                    tc_ctx.host,
+                    tc_ctx.accounts(),
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?
+                transfer_tez(tc_ctx.accounts(), sender_account, amount, &dest_account)?
             };
             Ok((
                 TransferSuccess {
@@ -1012,7 +1008,7 @@ where
             // — a user-controllable block-abort handle. Mirrors Tezos's
             // `Contract.Non_existing_contract`.
             if !dest_account
-                .exists(tc_ctx.host)
+                .exists(tc_ctx.accounts())
                 .map_err(|_| TransferError::FailedToFetchDestinationAccount)?
             {
                 return Err(TransferError::ContractDoesNotExist(Contract::Originated(
@@ -1022,15 +1018,15 @@ where
             }
             let receipt = if skip_sender_debit {
                 credit_destination_without_debiting_sender(
-                    tc_ctx.host,
+                    tc_ctx.accounts(),
                     amount,
                     &dest_account,
                 )?
             } else {
-                transfer_tez(tc_ctx.host, sender_account, amount, &dest_account)?
+                transfer_tez(tc_ctx.accounts(), sender_account, amount, &dest_account)?
             };
             let code = dest_account
-                .code(tc_ctx.host)
+                .code(tc_ctx.accounts())
                 .map_err(|_| TransferError::FailedToFetchContractCode)?;
             let (code_read_count, code_size) = match &code {
                 Code::Code(code_bytes) => (1, code_bytes.len() as u64),
@@ -1043,17 +1039,22 @@ where
             )
             .map_err(TransferError::OutOfGas)?;
             let storage = dest_account
-                .storage(tc_ctx.host)
+                .storage(tc_ctx.accounts())
                 .map_err(|_| TransferError::FailedToFetchContractStorage)?;
             consume_storage_read_milligas(tc_ctx.operation_gas, 1, storage.len() as u64)
                 .map_err(TransferError::OutOfGas)?;
-            let exec_ctx =
-                ExecCtx::create(tc_ctx.host, sender_account, &dest_account, amount)?;
+            let exec_ctx = ExecCtx::create(
+                tc_ctx.accounts(),
+                sender_account,
+                &dest_account,
+                amount,
+            )?;
 
             let delegated_storage_cost_before = operation_ctx.delegated_storage_cost;
             let (internal_operations, new_storage): (Vec<OperationInfo<'a>>, Vec<u8>) = {
                 let mut ctx = Ctx {
                     tc_ctx: &mut *tc_ctx,
+                    host: &mut *host,
                     exec_ctx,
                     operation_ctx: &mut *operation_ctx,
                     journal: &mut *journal,
@@ -1116,7 +1117,7 @@ where
                     )
                 } else {
                     let (prev_info, info_bytes_read) = dest_account
-                        .read_info_with_len(tc_ctx.host)
+                        .read_info_with_len(tc_ctx.accounts())
                         .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
                     let (new_info, space) = prev_info.with_storage_size(
                         new_storage.len() as u64,
@@ -1165,7 +1166,7 @@ where
             // their gas has been charged (no-op for enshrined contracts).
             if let Some(info) = &info_to_write {
                 dest_account
-                    .write_storage_and_info(tc_ctx.host, &new_storage, info)
+                    .write_storage_and_info(tc_ctx.accounts(), &new_storage, info)
                     .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
             }
             let StorageSpace {
@@ -1175,6 +1176,7 @@ where
 
             match execute_internal_operations(
                 tc_ctx,
+                host,
                 operation_ctx,
                 registry,
                 journal,
@@ -1253,7 +1255,7 @@ fn get_originated_contract_entrypoint(
 }
 
 pub fn get_contract_entrypoint(
-    host: &impl StorageV1,
+    host: &impl KeySpace,
     address: &AddressHash,
     gas: &mut Gas,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
@@ -1324,8 +1326,8 @@ impl From<StorageError> for AliasUpgradeError {
 // governance decision reaches the kernel is out of scope for L2-1528. When a
 // metered caller is wired, revisit gas accounting and distinguishing
 // out-of-gas from a genuinely invalid script.
-pub fn upgrade_alias_implementation<Host: StorageV1>(
-    host: &mut Host,
+pub fn upgrade_alias_implementation(
+    host: &mut impl KeySpace,
     new_code: &[u8],
     gas: &mut Gas,
 ) -> Result<(), AliasUpgradeError> {
@@ -1379,7 +1381,7 @@ pub fn upgrade_alias_implementation<Host: StorageV1>(
 /// [`crate::mir_ctx::enshrined_synthetic_views`] for the source of
 /// truth.
 pub fn get_enshrined_contract_views(
-    host: &impl StorageV1,
+    host: &impl KeySpace,
     address: &AddressHash,
 ) -> Option<Vec<(&'static str, mir::ast::Type, mir::ast::Type)>> {
     let contract = contract_from_address(address.clone()).ok()?;
@@ -1396,7 +1398,8 @@ pub fn get_enshrined_contract_views(
 // Handles manager transfer operations.
 #[allow(clippy::too_many_arguments)]
 fn transfer_external<'a, Host>(
-    tc_ctx: &mut TcCtx<'a, Host>,
+    tc_ctx: &mut TcCtx<'a, Host::KeySpace>,
+    host: &mut Host,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry,
     journal: &mut TezosXJournal,
@@ -1421,6 +1424,7 @@ where
 
     transfer(
         tc_ctx,
+        host,
         operation_ctx,
         registry,
         journal,
@@ -1500,7 +1504,8 @@ impl From<TransferError> for CracTransferError {
 // TODO: L2-888 replace the low level revert mechanism by more general one
 #[allow(clippy::too_many_arguments)]
 pub fn cross_runtime_transfer<'a, Host>(
-    tc_ctx: &mut TcCtx<'a, Host>,
+    tc_ctx: &mut TcCtx<'a, Host::KeySpace>,
+    host: &mut Host,
     operation_ctx: &mut OperationCtx<'a>,
     registry: &impl Registry,
     journal: &mut TezosXJournal,
@@ -1523,12 +1528,13 @@ where
         tezos_smart_rollup_host::path::OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
     let checkpoint_index = journal
         .michelson
-        .checkpoint(tc_ctx.host, &world_state)
+        .checkpoint(host, &world_state)
         .map_err(|e| CracTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
     match transfer(
         tc_ctx,
+        host,
         operation_ctx,
         registry,
         journal,
@@ -1556,7 +1562,7 @@ where
                 // promote: discard the snapshot, keep changes
                 journal
                     .michelson
-                    .checkpoint_commit(tc_ctx.host, checkpoint_index)
+                    .checkpoint_commit(host, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
 
                 let target: TransferTarget = success.into();
@@ -1579,7 +1585,7 @@ where
                 // revert: restore the snapshot
                 journal
                     .michelson
-                    .checkpoint_revert(tc_ctx.host, checkpoint_index)
+                    .checkpoint_revert(host, checkpoint_index)
                     .map_err(|e| CracTransferError::from(gw(e)))?;
                 internal_receipts
                     .iter_mut()
@@ -1618,7 +1624,7 @@ where
         Err(e) => {
             journal
                 .michelson
-                .checkpoint_revert(tc_ctx.host, checkpoint_index)
+                .checkpoint_revert(host, checkpoint_index)
                 .map_err(|e| CracTransferError::from(gw(e)))?;
             internal_receipts
                 .iter_mut()
@@ -1669,8 +1675,8 @@ fn bounded_tc_error(e: &mir::typechecker::TcError) -> String {
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-pub fn typecheck_code_and_storage<'a, Host: StorageV1 + KeySpaceLoader>(
-    ctx: &mut TcCtx<'a, Host>,
+pub fn typecheck_code_and_storage<'a>(
+    ctx: &mut TcCtx<'a, impl KeySpace>,
     parser: &'a Parser<'a>,
     script: &Script,
 ) -> Result<TypedValue<'a>, OriginationError> {
@@ -1727,8 +1733,8 @@ pub fn typecheck_code_and_storage<'a, Host: StorageV1 + KeySpaceLoader>(
         })
 }
 
-fn handle_storage_with_big_maps<'a, Host: StorageV1 + KeySpaceLoader>(
-    ctx: &mut TcCtx<'a, Host>,
+fn handle_storage_with_big_maps<'a>(
+    ctx: &mut TcCtx<'a, impl KeySpace>,
     mut storage: TypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
     let parser = Parser::new();
@@ -1758,18 +1764,15 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1 + KeySpaceLoader>(
 /// success body that the post-execution burn pass will charge. User-
 /// issued and internal MIR originations pass [`Origin::Native`]; the
 /// alias-forwarder materialization path passes [`Origin::Alias`].
-pub fn originate_contract<'a, Host>(
-    ctx: &mut TcCtx<'a, Host>,
+pub fn originate_contract<'a>(
+    ctx: &mut TcCtx<'a, impl KeySpace>,
     contract: ContractKt1Hash,
     sender_account: &impl TezosAccount,
     initial_balance: &Narith,
     script_code: Option<&[u8]>,
     script_storage: TypedValue<'a>,
     origin: &Origin,
-) -> Result<OriginationSuccess, OriginationError>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> Result<OriginationSuccess, OriginationError> {
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
 
@@ -1823,7 +1826,12 @@ where
         used_bytes: total_size,
         allocated_bytes: paid_storage_size_diff,
     } = smart_contract
-        .init(ctx.host, script_code, &new_storage, lazy_storage_size_diff)
+        .init(
+            ctx.accounts(),
+            script_code,
+            &new_storage,
+            lazy_storage_size_diff,
+        )
         .map_err(|_| OriginationError::CantInitContract)?;
 
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
@@ -1854,7 +1862,7 @@ where
 
     // Apply the initial-balance transfer (sender → smart_contract).
     apply_balance_changes(
-        ctx.host,
+        ctx.accounts(),
         sender_account,
         &smart_contract,
         &initial_balance.0,
@@ -1865,7 +1873,7 @@ where
     // writer of the origin path for a freshly created KT1, so write it
     // unconditionally.
     smart_contract
-        .set_origin(ctx.host, origin)
+        .set_origin(ctx.accounts(), origin)
         .map_err(|_| OriginationError::CantInitContract)?;
 
     let origination_success = OriginationSuccess {
@@ -1908,15 +1916,12 @@ fn compute_balance_updates(
 }
 
 /// Applies balance changes by updating both source and destination accounts.
-fn apply_balance_changes<Host>(
-    host: &mut Host,
+fn apply_balance_changes(
+    host: &mut impl KeySpace,
     giver_account: &impl TezosAccount,
     receiver_account: &impl TezosAccount,
     amount: &num_bigint::BigUint,
-) -> Result<(), TransferError>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> Result<(), TransferError> {
     let giver_balance = giver_account
         .balance(host)
         .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
@@ -2045,27 +2050,65 @@ where
         live_roots: vec![],
     };
 
+    // `/tez/tez_accounts` left the `SafeStorage` `/tmp` roots: its
+    // per-operation isolation is now a `Snapshot` savepoint on the block-level
+    // snapshot. Inside a block, `block::produce` already opened that snapshot,
+    // so we `resume` it; outside a block window (simulation / view) there is no
+    // marker, so the operation owns a transient snapshot it commits at the end.
+    let tez_name = context::tez_accounts_name();
+    let (mut tez_snapshot, owns_tez_snapshot) =
+        match Snapshot::resume(&mut safe_host, &tez_name) {
+            Ok(snapshot) => (snapshot, false),
+            Err(SnapshotError::NothingToResume) => (
+                Snapshot::start(&mut safe_host, &tez_name).map_err(|e| {
+                    OperationError::BlockAbort(format!(
+                        "tez_accounts snapshot start: {e:?}"
+                    ))
+                })?,
+                true,
+            ),
+            Err(e) => {
+                return Err(OperationError::BlockAbort(format!(
+                    "tez_accounts snapshot resume: {e:?}"
+                )))
+            }
+        };
+
     safe_host.start()?;
+    savepoint(&mut tez_snapshot, &mut safe_host)?;
 
     log!(Debug, "Verifying that the batch is valid");
 
-    let validation_info = match validate::execute_validation(
-        &mut safe_host,
-        operation,
-        skip_signature_check,
-        required_fees,
-    ) {
-        Ok(validation_info) => validation_info,
+    // The tez_accounts handle must not be held across the savepoint/release
+    // boundary (RootHeldAcrossBoundary), so it is loaded here and dropped
+    // before `release`/`rollback` below.
+    let validation_result = {
+        let mut accounts = load_tez_accounts(&mut safe_host)?;
+        validate::execute_validation(
+            &mut accounts,
+            operation,
+            skip_signature_check,
+            required_fees,
+        )
+    };
+
+    let validation_info = match validation_result {
+        Ok(validation_info) => {
+            safe_host.promote()?;
+            tez_snapshot.release();
+            validation_info
+        }
         Err(validity_err) => {
             log!(Debug, "Reverting the changes because the batch is invalid.");
             safe_host.revert()?;
+            rollback(&mut tez_snapshot, &mut safe_host)?;
+            finish_tez_snapshot(tez_snapshot, owns_tez_snapshot);
             return Err(OperationError::Validation(validity_err));
         }
     };
 
     log!(Debug, "Batch is valid!");
 
-    safe_host.promote()?;
     // Skip trace promotion (and its store_has probe) when the tracer is off:
     // no trace data was written, so there is nothing to move out of /tmp.
     if block_ctx.tracing_enabled {
@@ -2075,6 +2118,7 @@ where
         safe_host.promote_http_trace()?;
     }
     safe_host.start()?;
+    savepoint(&mut tez_snapshot, &mut safe_host)?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
     // assigned at block finalization by renumber_nonces().
@@ -2082,6 +2126,9 @@ where
     let mut origination_nonce = OriginationNonce::initial(hash);
     // We use `mut` here because apply_batch does not handle fee refund,
     // so we append the refund balance updates to processed_ops afterwards.
+    // apply_batch loads the /tez/tez_accounts handle itself (per operation,
+    // so `TcCtx` can own it and drop/reload it around a nested cross-runtime
+    // call); no handle is held here across the savepoint boundary.
     let (mut processed_ops, applied) = apply_batch(
         &mut safe_host,
         registry,
@@ -2099,6 +2146,7 @@ where
             "Committing the changes because the batch was successfully applied."
         );
         safe_host.promote()?;
+        tez_snapshot.release();
         if block_ctx.tracing_enabled {
             safe_host.promote_trace()?;
         }
@@ -2112,6 +2160,7 @@ where
         );
         log!(Debug, "Processed operations: {processed_ops:#?}");
         safe_host.revert()?;
+        rollback(&mut tez_snapshot, &mut safe_host)?;
         // Clear the in-memory EVM journal: safe_host.revert() only rolls
         // back Tezos durable storage but cannot affect the in-memory REVM
         // JournalInner. Without this, commit_evm_journal_from_external()
@@ -2123,30 +2172,75 @@ where
         journal.reset_original_source();
     }
 
-    // Apply fee refund after all transactional work is done.
-    // This runs outside the SafeStorage transaction (after promote/revert)
-    // so that the refund applies in both cases: applied and failed operations.
-    // Uses safe_host.host directly since the transactional phase is complete.
+    // Apply fee refund after all transactional work is done. It runs after the
+    // savepoint has been released/rolled back so the refund applies in both the
+    // applied and failed cases, on the live `/tez/tez_accounts` root (covered
+    // by the block-level snapshot, or the transient one when standalone).
     if let Some((config, total_fees)) = fee_refund_config {
         let fee_refund = compute_fee_refund(total_fees, &processed_ops, &config);
-        apply_fee_refund(safe_host.host, &mut processed_ops, fee_refund)
+        let mut accounts = load_tez_accounts(&mut safe_host)?;
+        apply_fee_refund(&mut accounts, &mut processed_ops, fee_refund)
             .map_err(|e| OperationError::BlockAbort(format!("Fee refund: {e}")))?;
     }
 
+    finish_tez_snapshot(tez_snapshot, owns_tez_snapshot);
+
     Ok(processed_ops)
+}
+
+/// Load the `/tez/tez_accounts` keyspace handle for an operation phase. The
+/// handle bypasses the `SafeStorage` `/tmp` redirection (its `KeySpaceLoader`
+/// delegates to the raw host), so it must never be held across a `Snapshot`
+/// savepoint/release/rollback boundary on this root.
+fn load_tez_accounts<L: KeySpaceLoader>(
+    loader: &mut L,
+) -> Result<L::KeySpace, OperationError> {
+    loader
+        .load_or_create(context::tez_accounts_name())
+        .map_err(|e| OperationError::BlockAbort(format!("load tez_accounts: {e:?}")))
+}
+
+/// Open a per-operation savepoint on the `/tez/tez_accounts` snapshot.
+fn savepoint<KS: KeySpace>(
+    snapshot: &mut Snapshot<KS>,
+    loader: &mut impl KeySpaceLoader<KeySpace = KS>,
+) -> Result<(), OperationError> {
+    snapshot
+        .savepoint(loader)
+        .map_err(|e| OperationError::BlockAbort(format!("tez_accounts savepoint: {e:?}")))
+}
+
+/// Roll back the top per-operation savepoint on the `/tez/tez_accounts`
+/// snapshot, restoring the account state to the pre-phase point.
+fn rollback<KS: KeySpace>(
+    snapshot: &mut Snapshot<KS>,
+    loader: &mut impl KeySpaceLoader<KeySpace = KS>,
+) -> Result<(), OperationError> {
+    snapshot
+        .rollback(loader)
+        .map_err(|e| OperationError::BlockAbort(format!("tez_accounts rollback: {e:?}")))
+}
+
+/// Close the `/tez/tez_accounts` snapshot at the end of an operation: commit
+/// it (discarding the block backup and clearing the marker) when the operation
+/// owns a transient snapshot outside a block window; otherwise drop it,
+/// leaving the block-level frame and marker in place for `block::produce`.
+fn finish_tez_snapshot<KS: KeySpace>(snapshot: Snapshot<KS>, owned: bool) {
+    if owned {
+        snapshot.commit();
+    } else {
+        drop(snapshot);
+    }
 }
 
 /// Credit the source with a fee refund and record balance updates in the receipt.
 ///
 /// Returns Ok(()) with no effect when `fee_refund == 0`.
-fn apply_fee_refund<Host>(
-    host: &mut Host,
+fn apply_fee_refund(
+    accounts: &mut impl KeySpace,
     processed_operations: &mut [ProcessedOperation],
     fee_refund: u64,
-) -> Result<(), anyhow::Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> Result<(), anyhow::Error> {
     if fee_refund == 0 {
         return Ok(());
     }
@@ -2164,7 +2258,7 @@ where
 
     // Credit source account with the refund.
     let source_account = context::implicit_from_public_key_hash(&source_pkh)?;
-    source_account.add_balance(host, fee_refund)?;
+    source_account.add_balance(accounts, fee_refund)?;
 
     log!(
         Debug,
@@ -2255,8 +2349,21 @@ where
         processed_ops.push(processed);
     }
 
-    // Clear all the temporaries big_map after the application of the batch
-    let cleared = clear_temporary_big_maps(host, &mut next_temporary_id);
+    // Clear all the temporaries big_map after the application of the batch.
+    // Loaded on its own handle here: no operation is running, so nothing else
+    // holds the tez_accounts keyspace.
+    let cleared = match host.load_or_create(context::tez_accounts_name()) {
+        Ok(mut accounts) => {
+            clear_temporary_big_maps(&mut accounts, &mut next_temporary_id)
+        }
+        Err(e) => {
+            log!(
+                Error,
+                "Failed to load tez_accounts to clear temporary big_maps: {e:?}"
+            );
+            Ok(())
+        }
+    };
 
     if let Err(lazy_storage_err) = cleared {
         log!(
@@ -2306,8 +2413,11 @@ where
 {
     let mut internal_operations_receipts: Vec<TaggedInternalOp> = Vec::new();
     let mut gas = validated_operation.gas;
+    let tez_accounts_handle = host
+        .load_or_create(crate::context::tez_accounts_name())
+        .map_err(|e| format!("Failed to load tez_accounts keyspace: {e:?}"))?;
     let mut tc_ctx = TcCtx {
-        host,
+        tez_accounts: Some(tez_accounts_handle),
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         interpret_context: InterpretContext::new(),
@@ -2326,8 +2436,8 @@ where
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(&mut tc_ctx, source_account, pk);
             log_on_operation_failure("Reveal", &reveal_result);
-            OperationResultSum::Reveal(finalize_and_burn::<_, RevealContent, _>(
-                tc_ctx.host,
+            OperationResultSum::Reveal(finalize_and_burn::<RevealContent, _>(
+                tc_ctx.accounts(),
                 source_account,
                 storage_limit,
                 balance_updates,
@@ -2372,6 +2482,7 @@ where
                 journal.michelson.backtracked_crac_receipts.len();
             let (transfer_result, top_level_delegated_delta) = match transfer_external(
                 &mut tc_ctx,
+                host,
                 &mut operation_ctx,
                 registry,
                 journal,
@@ -2409,8 +2520,8 @@ where
                     Err(e)
                 }
             };
-            OperationResultSum::Transfer(finalize_and_burn::<_, TransferContent, _>(
-                tc_ctx.host,
+            OperationResultSum::Transfer(finalize_and_burn::<TransferContent, _>(
+                tc_ctx.accounts(),
                 source_account,
                 storage_limit,
                 balance_updates,
@@ -2441,18 +2552,16 @@ where
                 Err(err) => Err(err),
             };
             log_on_operation_failure("Origination", &origination_result);
-            OperationResultSum::Origination(
-                finalize_and_burn::<_, OriginationContent, _>(
-                    tc_ctx.host,
-                    source_account,
-                    storage_limit,
-                    balance_updates,
-                    0,
-                    0,
-                    origination_result.map_err(|e| e.into()),
-                    internal_operations_receipts,
-                ),
-            )
+            OperationResultSum::Origination(finalize_and_burn::<OriginationContent, _>(
+                tc_ctx.accounts(),
+                source_account,
+                storage_limit,
+                balance_updates,
+                0,
+                0,
+                origination_result.map_err(|e| e.into()),
+                internal_operations_receipts,
+            ))
         }
     };
 

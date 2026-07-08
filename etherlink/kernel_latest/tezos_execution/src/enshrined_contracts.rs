@@ -40,8 +40,9 @@ use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezosAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCracChainDepth, HasCrossRuntime, HasDelegatedStorageCost,
-    HasHost, HasOperationGas, HasOriginLookup, HasSourcePublicKey,
+    HasAccounts, HasContractAccount, HasCracChainDepth, HasCrossRuntime,
+    HasDelegatedStorageCost, HasHost, HasOperationGas, HasOriginLookup,
+    HasSourcePublicKey,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -223,6 +224,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
     value: Micheline<'a>,
     ctx: &mut (impl CtxTrait<'a>
               + HasHost<Host>
+              + HasAccounts
               + HasContractAccount
               + HasOperationGas
               + HasSourcePublicKey
@@ -232,7 +234,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
               + HasDelegatedStorageCost),
 ) -> Result<Vec<OperationInfo<'a>>, CracError>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let typed = typecheck_entrypoint_value(contract, entrypoint, &value, ctx)?;
     match contract {
@@ -1010,6 +1012,7 @@ fn inject_context_headers<'a, Host>(
     mut request: http::Request<Vec<u8>>,
     ctx: &mut (impl CtxTrait<'a>
               + HasHost<Host>
+              + HasAccounts
               + HasOperationGas
               + HasSourcePublicKey
               + HasOriginLookup
@@ -1018,7 +1021,7 @@ fn inject_context_headers<'a, Host>(
               + HasDelegatedStorageCost),
 ) -> Result<http::Request<Vec<u8>>, TransferError>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let target_host = request.uri().host().map(str::to_string);
     let target_runtime = target_host
@@ -1386,7 +1389,7 @@ fn cross_runtime_ctx_from_ctx<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host>),
 ) -> Result<CrossRuntimeContext, TransferError>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Remaining milligas is the gas budget for the cross-runtime call, in Tezos
     // milligas. `inject_context_headers` converts to the target runtime's units
@@ -1426,6 +1429,7 @@ fn build_ethereum_request(
 fn dispatch_crac_call<'a, Host>(
     ctx: &mut (impl CtxTrait<'a>
               + HasHost<Host>
+              + HasAccounts
               + HasContractAccount
               + HasOperationGas
               + HasSourcePublicKey
@@ -1436,7 +1440,7 @@ fn dispatch_crac_call<'a, Host>(
     request: http::Request<Vec<u8>>,
 ) -> Result<Vec<u8>, CracError>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
 {
     if ctx.amount() < 0 {
         return Err(TransferError::GatewayError("Negative amount".into()).into());
@@ -1458,18 +1462,18 @@ where
     // when the balance is already zero — no state change will occur.
     let account = ctx.contract_account().clone();
     let current = {
-        let host = ctx.host();
+        let accounts = ctx.accounts();
         account
-            .balance(host)
+            .balance(accounts)
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
     };
     if !current.0.is_zero() {
         ctx.operation_gas()
             .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
             .map_err(TransferError::OutOfGas)?;
-        let host = ctx.host();
+        let accounts = ctx.accounts();
         account
-            .set_balance(host, &0u64.into())
+            .set_balance(accounts, &0u64.into())
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
     }
     Ok(response_body)
@@ -1515,7 +1519,7 @@ fn classify_origin_for_view<'a, Host, R>(
     addr_str: &str,
 ) -> Result<Classification, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // Convert available milligas to source_runtime's native unit and pass as budget.
@@ -1562,7 +1566,7 @@ fn derive_alias_for_view<'a, Host, R>(
     basis: Vec<u8>,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     operation_gas
@@ -1621,7 +1625,7 @@ pub fn dispatch_origin_of_get<'a, Host, R>(
     source_runtime_nat: &num_bigint::BigUint,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // ── Runtime ID validation ────────────────────────────────────────────
@@ -1657,7 +1661,7 @@ pub fn dispatch_resolve_address_get<'a, Host, R>(
     target_runtime_nat: &num_bigint::BigUint,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
     R: tezosx_interfaces::Registry,
 {
     // Reusing `EnshrinedViewDispatchError::AliasResolution` for all three
@@ -1907,23 +1911,26 @@ pub fn dispatch_staticcall_evm_get<'a, Host, R>(
     calldata: &[u8],
 ) -> Result<Option<Vec<u8>>, mir::interpreter::InterpretError<'a>>
 where
-    Host: StorageV1 + KeySpaceLoader + KeySpaceLoader,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry,
 {
     // Minimal `HasOriginLookup` adapter for the read-only alias
-    // resolution path: needs only an immutable host, no operation gas / no
-    // source public key. Defined locally so the helper has no extra
+    // resolution path: reads classifications through the `tez_accounts`
+    // keyspace handle (never the raw host, which a `SafeStorage` wrap would
+    // redirect to `/tmp`). Defined locally so the helper has no extra
     // preconditions on its callers.
-    struct ViewOriginLookup<'a, H> {
-        host: &'a H,
+    struct ViewOriginLookup<'a, KS> {
+        accounts: &'a KS,
     }
-    impl<H: StorageV1> HasOriginLookup for ViewOriginLookup<'_, H> {
+    impl<KS: tezos_smart_rollup_keyspace::KeySpace> HasOriginLookup
+        for ViewOriginLookup<'_, KS>
+    {
         fn read_origin_for_address(
             &self,
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(self.host, address)
+            crate::context::read_origin_for_address(self.accounts, address)
         }
     }
 
@@ -1939,7 +1946,22 @@ where
     // reads (`ALIAS_LOOKUP_MILLIGAS`); the read-only path skips only the
     // alias *generation* (write) cost. The target is always Ethereum here,
     // so the read always happens (no Tezos short-circuit to skip).
-    let lookup = ViewOriginLookup { host: &*host };
+    // Transient `tez_accounts` handle for classification reads. The
+    // cross-runtime dispatch that reached this view already released the
+    // Michelson keyspace, so this load does not collide with the per-name
+    // load guard; it is dropped before the inner EVM dispatch below.
+    let view_accounts = host
+        .load_or_create(crate::context::tez_accounts_name())
+        .map_err(|e| {
+            mir::interpreter::InterpretError::LazyStorageError(
+                mir::ast::big_map::LazyStorageError::NomReadError(format!(
+                    "load tez_accounts: {e:?}"
+                )),
+            )
+        })?;
+    let lookup = ViewOriginLookup {
+        accounts: &view_accounts,
+    };
     operation_gas
         .cast_and_consume_milligas(ALIAS_LOOKUP_MILLIGAS)
         .map_err(|_| mir::interpreter::InterpretError::OutOfGas)?;
@@ -1983,6 +2005,12 @@ where
             .map_err(|_| mir::interpreter::EnshrinedViewDispatchError::AliasResolution)?
         }
     };
+
+    // Alias resolution done; release the `tez_accounts` handle so the inner
+    // EVM dispatch (which may re-enter Michelson and re-load it) is free of
+    // the per-name load guard. `lookup` only borrows `view_accounts`, so
+    // dropping the handle (whose `Drop` frees the guard) is what matters.
+    drop(view_accounts);
 
     // Inner EVM gas budget derived from the view's remaining
     // milligas. Out-of-gas surfaces as `OutOfGas`; a conversion
