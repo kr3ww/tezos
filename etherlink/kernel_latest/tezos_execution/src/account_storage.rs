@@ -6,7 +6,7 @@
 
 //! Tezos account state and storage
 
-use crate::context::{self, code, contracts};
+use crate::context::{code, contracts};
 use crate::enshrined_contracts::{self, EnshrinedContracts};
 use num_bigint::BigInt;
 use primitive_types::U256;
@@ -22,42 +22,29 @@ use tezos_ethereum::rlp_helpers::{
 };
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::{
-    host::{RuntimeError, ValueType},
+    host::RuntimeError,
     types::{PublicKey, PublicKeyHash},
 };
-use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::{
-    read_optional_nom_value, read_optional_nom_value_bounded,
-    read_optional_nom_value_bounded_with_len, store_bin,
+    ks_read_optional_nom_value, ks_read_optional_nom_value_with_len, ks_store_bin,
 };
 use tezosx_interfaces::{Origin, TezosXRuntimeError};
+
+/// Convert a relative account path (built by the [`crate::context`]
+/// path-builders, with the `/tez/tez_accounts` root already stripped) into a
+/// keyspace [`Key`]. Every segment is base58/hex/`__system__`-shaped, so the
+/// conversion cannot fail in practice; a failure is a programming error.
+pub(crate) fn account_key(path: &impl Path) -> Result<Key, tezos_storage::error::Error> {
+    Key::from_bytes(path.as_bytes()).map_err(|e| {
+        tezos_storage::error::Error::NomReadError(format!("invalid key: {e:?}"))
+    })
+}
 
 // Path where all the infos of a Tezos contract are stored under the same key.
 // This path must contains balance, nonce and optionally a revealed public key.
 const INFO_PATH: RefPath = RefPath::assert_from(b"/info");
-
-/// Upper bound, in bytes, on a `Narith`-encoded balance or counter.
-/// Both hold values that fit in a `u64` in practice — balance is bounded
-/// by total supply, counters by the operation count — and a `Narith` of
-/// a `u64` is at most 10 bytes. 32 leaves generous headroom and matches
-/// the gas upper-bound convention (see `COUNTER_SIZE` in `lib.rs`).
-///
-/// Used to read each field in a single `store_read` host call instead of
-/// the `store_value_size` + `store_read` pair that `store_read_all`
-/// performs. See [`read_optional_nom_value_bounded`].
-const NARITH_FIELD_MAX_BYTES: usize = 32;
-
-/// Upper bound, in bytes, on an encoded [`OriginatedContractInfo`]. The
-/// record is `tup4(n, n, z, z)`: `code_size` and `storage_size` as
-/// `Narith` and `used_bytes`/`paid_bytes` as `Zarith`. Each field holds a
-/// byte count that fits in a `u64` in practice — bounded by the contract
-/// size and storage limits — so each encodes to at most ~10/11 bytes,
-/// roughly 42 bytes for the whole record. 64 leaves generous headroom and
-/// lets the record be read with a single bounded `store_read` host call
-/// instead of the `store_value_size` + `store_read` pair `store_read_all`
-/// performs. See [`read_optional_nom_value_bounded`].
-const INFO_MAX_BYTES: usize = 64;
 
 // This enum is inspired of `src/proto_alpha/lib_protocol/manager_repr.ml`
 // A manager can be:
@@ -85,13 +72,13 @@ pub trait TezosAccount {
     /// there is no shared default.
     fn balance(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Narith, tezos_storage::error::Error>;
 
     /// Set the **balance** of an account in Mutez held by the account.
     fn set_balance(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         balance: &Narith,
     ) -> Result<(), tezos_storage::error::Error>;
 
@@ -107,11 +94,11 @@ pub trait TezosAccount {
     /// read-modify-write on the RLP blob.
     fn add_balance(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         amount: u64,
     ) -> Result<(), tezos_storage::error::Error> {
-        let current = self.balance(host)?;
-        self.set_balance(host, &Narith(current.0 + amount))
+        let current = self.balance(accounts)?;
+        self.set_balance(accounts, &Narith(current.0 + amount))
     }
 }
 
@@ -132,22 +119,19 @@ impl TezosAccount for TezosOriginatedAccount {
 
     fn balance(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Narith, tezos_storage::error::Error> {
-        let path = contracts::balance_path(self)?;
-        Ok(
-            read_optional_nom_value_bounded(host, &path, NARITH_FIELD_MAX_BYTES)?
-                .unwrap_or(0_u64.into()),
-        )
+        let key = account_key(&contracts::balance_path(self)?)?;
+        Ok(ks_read_optional_nom_value(accounts, &key)?.unwrap_or(0_u64.into()))
     }
 
     fn set_balance(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         balance: &Narith,
     ) -> Result<(), tezos_storage::error::Error> {
-        let path = contracts::balance_path(self)?;
-        store_bin(balance, host, &path)
+        let key = account_key(&contracts::balance_path(self)?)?;
+        ks_store_bin(balance, accounts, &key)
     }
 }
 #[derive(Debug, PartialEq)]
@@ -167,29 +151,25 @@ pub enum Code {
 /// is covered by the Michelson state-hash commitment `h(/tez/tez_accounts)`:
 /// replicas that disagree on the implementation diverge on the Michelson block
 /// `state_root`.
-pub(crate) const ALIAS_IMPLEMENTATION_PATH: RefPath =
-    RefPath::assert_from(b"/tez/tez_accounts/tezosx/__system__/alias_implementation");
+pub(crate) const ALIAS_IMPLEMENTATION_KEY: &Key =
+    &Key::from_static(b"/tezosx/__system__/alias_implementation");
 
 /// Read the shared alias implementation. Returns `None` when the slot has not
 /// been seeded yet.
 pub fn read_alias_implementation(
-    host: &impl StorageV1,
+    accounts: &impl KeySpace,
 ) -> Result<Option<Vec<u8>>, tezos_storage::error::Error> {
-    match host.store_read_all(&ALIAS_IMPLEMENTATION_PATH) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(RuntimeError::PathNotFound) => Ok(None),
-        Err(err) => Err(err.into()),
-    }
+    Ok(accounts.get(ALIAS_IMPLEMENTATION_KEY))
 }
 
 /// Overwrite the shared alias implementation with `code`. A single write here
 /// changes the behaviour of every existing and future alias at once — the O(1)
 /// upgrade primitive.
 pub fn write_alias_implementation(
-    host: &mut impl StorageV1,
+    accounts: &mut impl KeySpace,
     code: &[u8],
 ) -> Result<(), tezos_storage::error::Error> {
-    host.store_write_all(&ALIAS_IMPLEMENTATION_PATH, code)?;
+    accounts.set(ALIAS_IMPLEMENTATION_KEY, code)?;
     Ok(())
 }
 
@@ -325,14 +305,14 @@ impl TezosOriginatedAccount {
 
     pub fn code(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Code, tezos_storage::error::Error> {
         if let Some(c) = enshrined_contracts::from_kt1(self.kt1()) {
             return Ok(Code::Enshrined(c));
         }
-        let code_path = code::code_path(self)?;
-        match host.store_read_all(&code_path) {
-            Ok(code) => Ok(Code::Code(code)),
+        let code_key = account_key(&code::code_path(self)?)?;
+        match accounts.get(&code_key) {
+            Some(code) => Ok(Code::Code(code)),
             // A KT1 with no `/data/code` is either a Tezos X alias — whose
             // script is the single shared implementation — or a genuinely
             // missing contract. Resolving on the code-miss keeps the common
@@ -340,15 +320,15 @@ impl TezosOriginatedAccount {
             // contracts; the gate on `is_alias` also means implicit `tz1`
             // accounts (which are never `TezosOriginatedAccount` values) are
             // untouched.
-            Err(RuntimeError::PathNotFound) => {
-                if self.is_alias(host)? {
+            None => {
+                if self.is_alias(accounts)? {
                     // The slot is guaranteed seeded before any code-less alias
                     // can exist: `ensure_alias` seeds it before materializing
                     // an alias (L2-1529), and migration / runtime activation
                     // seed it on existing networks. So an unseeded slot here is
                     // a should-never-happen invariant violation, surfaced as an
                     // internal error rather than silently substituting code.
-                    read_alias_implementation(host)?
+                    read_alias_implementation(accounts)?
                         .map(Code::Code)
                         .ok_or_else(|| {
                             tezos_storage::error::Error::Internal(
@@ -359,38 +339,37 @@ impl TezosOriginatedAccount {
                     Err(RuntimeError::PathNotFound.into())
                 }
             }
-            Err(err) => Err(err.into()),
         }
     }
 
     /// Read the classification record (`Origin`) at the account's `/origin`
     /// path. `None` when the account carries no classification.
-    /// `read_optional_nom_value` maps a missing path to `None` and rejects
+    /// `ks_read_optional_nom_value` maps a missing key to `None` and rejects
     /// incomplete / trailing bytes.
     pub fn origin(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Option<Origin>, tezos_storage::error::Error> {
-        read_optional_nom_value(host, &code::origin_path(self)?)
+        ks_read_optional_nom_value(accounts, &account_key(&code::origin_path(self)?)?)
     }
 
     /// Write the classification record (`Origin`) at the account's `/origin`
     /// path.
     pub fn set_origin(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         origin: &Origin,
     ) -> Result<(), tezos_storage::error::Error> {
-        store_bin(origin, host, &code::origin_path(self)?)
+        ks_store_bin(origin, accounts, &account_key(&code::origin_path(self)?)?)
     }
 
     /// Whether this originated account is a Tezos X alias (classified
     /// [`Origin::Alias`]), whose script resolves to the shared implementation.
     pub fn is_alias(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<bool, tezos_storage::error::Error> {
-        Ok(matches!(self.origin(host)?, Some(Origin::Alias(_))))
+        Ok(matches!(self.origin(accounts)?, Some(Origin::Alias(_))))
     }
 
     /// Whether the originated contract exists in durable storage. A regular
@@ -405,17 +384,17 @@ impl TezosOriginatedAccount {
     /// `code()` failure.
     pub fn exists(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<bool, tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
             return Ok(true);
         }
-        let code_path = code::code_path(self)?;
-        if Some(ValueType::Value) == host.store_has(&code_path)? {
+        let code_key = account_key(&code::code_path(self)?)?;
+        if accounts.contains(&code_key) {
             return Ok(true);
         }
         // A code-less KT1 exists iff it is an alias.
-        self.is_alias(host)
+        self.is_alias(accounts)
     }
 
     /// Read the aggregated [OriginatedContractInfo] for this contract. The
@@ -425,9 +404,9 @@ impl TezosOriginatedAccount {
     /// keep their `&self, &host` signature and can run on read-only hosts.
     pub fn read_info(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<OriginatedContractInfo, tezos_storage::error::Error> {
-        Ok(self.read_info_with_len(host)?.0)
+        Ok(self.read_info_with_len(accounts)?.0)
     }
 
     /// Like [Self::read_info], but also returns the number of bytes read
@@ -437,36 +416,35 @@ impl TezosOriginatedAccount {
     /// of length `0`.
     pub fn read_info_with_len(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<(OriginatedContractInfo, u64), tezos_storage::error::Error> {
-        let info_path = code::info_path(self)?;
+        let info_key = account_key(&code::info_path(self)?)?;
         Ok(
-            read_optional_nom_value_bounded_with_len(host, &info_path, INFO_MAX_BYTES)?
-                .map_or_else(
-                    || {
-                        (
-                            OriginatedContractInfo {
-                                code_size: 0u64.into(),
-                                storage_size: 0u64.into(),
-                                used_bytes: Zarith::from(0u64),
-                                paid_bytes: Zarith::from(0u64),
-                            },
-                            0,
-                        )
-                    },
-                    |(info, len)| (info, len as u64),
-                ),
+            ks_read_optional_nom_value_with_len(accounts, &info_key)?.map_or_else(
+                || {
+                    (
+                        OriginatedContractInfo {
+                            code_size: 0u64.into(),
+                            storage_size: 0u64.into(),
+                            used_bytes: Zarith::from(0u64),
+                            paid_bytes: Zarith::from(0u64),
+                        },
+                        0,
+                    )
+                },
+                |(info, len)| (info, len as u64),
+            ),
         )
     }
 
     /// Persist the aggregated record in a single host write.
     pub fn write_info(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         info: &OriginatedContractInfo,
     ) -> Result<(), tezos_storage::error::Error> {
-        let info_path = code::info_path(self)?;
-        store_bin(info, host, &info_path)
+        let info_key = account_key(&code::info_path(self)?)?;
+        ks_store_bin(info, accounts, &info_key)
     }
 
     /// Only the test suite writes the code blob in isolation: `init`
@@ -476,60 +454,61 @@ impl TezosOriginatedAccount {
     #[cfg(test)]
     pub fn set_code(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         data: &[u8],
     ) -> Result<Zarith, tezos_storage::error::Error> {
-        let path = code::code_path(self)?;
-        host.store_write_all(&path, data)?;
+        let key = account_key(&code::code_path(self)?)?;
+        accounts.set(&key, data)?;
         let code_size = data.len() as u64;
-        let mut info = self.read_info(host)?;
+        let mut info = self.read_info(accounts)?;
         info.code_size = code_size.into();
-        self.write_info(host, &info)?;
+        self.write_info(accounts, &info)?;
         Ok(code_size.into())
     }
 
     pub fn storage(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Vec<u8>, tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
             return Ok(vec![]);
         }
-        let storage_path = code::storage_path(self)?;
-        let storage = host.store_read_all(&storage_path)?;
-        Ok(storage)
+        let storage_key = account_key(&code::storage_path(self)?)?;
+        accounts
+            .get(&storage_key)
+            .ok_or_else(|| RuntimeError::PathNotFound.into())
     }
 
     pub fn code_size(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Zarith, tezos_storage::error::Error> {
-        Ok(self.read_info(host)?.code_size.into())
+        Ok(self.read_info(accounts)?.code_size.into())
     }
 
     pub fn storage_size(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Narith, tezos_storage::error::Error> {
-        Ok(self.read_info(host)?.storage_size)
+        Ok(self.read_info(accounts)?.storage_size)
     }
 
     /// Returns the contract's `used_bytes` watermark, or `0` if nothing
     /// has been written yet.
     pub fn used_bytes(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Zarith, tezos_storage::error::Error> {
-        Ok(self.read_info(host)?.used_bytes)
+        Ok(self.read_info(accounts)?.used_bytes)
     }
 
     /// Returns the contract's `paid_bytes` watermark, or `0` if nothing
     /// has been written yet.
     pub fn paid_bytes(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Zarith, tezos_storage::error::Error> {
-        Ok(self.read_info(host)?.paid_bytes)
+        Ok(self.read_info(accounts)?.paid_bytes)
     }
 
     /// Persists `data` as the contract's main storage and refreshes the
@@ -548,19 +527,19 @@ impl TezosOriginatedAccount {
     #[cfg(test)]
     pub fn set_storage(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         data: &[u8],
     ) -> Result<StorageDelta, tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
             return Ok(0.into());
         }
-        let path = code::storage_path(self)?;
-        host.store_write_all(&path, data)?;
-        let mut info = self.read_info(host)?;
+        let key = account_key(&code::storage_path(self)?)?;
+        accounts.set(&key, data)?;
+        let mut info = self.read_info(accounts)?;
         let new_storage_size = data.len() as u64;
         let prev_storage_size = Zarith::from(info.storage_size.clone()).0;
         info.storage_size = new_storage_size.into();
-        self.write_info(host, &info)?;
+        self.write_info(accounts, &info)?;
         Ok((BigInt::from(new_storage_size) - prev_storage_size).into())
     }
 
@@ -574,7 +553,7 @@ impl TezosOriginatedAccount {
     /// definite code size of `0` — the shared code is not charged per alias.
     pub fn init(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         code: Option<&[u8]>,
         storage: &[u8],
         lazy_storage_size_diff: Zarith,
@@ -596,21 +575,19 @@ impl TezosOriginatedAccount {
         // charged per alias.
         let code_size = match code {
             Some(code) => {
-                let code_path = code::code_path(self)?;
-                host.store_write_all(&code_path, code)?;
+                accounts.set(&account_key(&code::code_path(self)?)?, code)?;
                 code.len() as u64
             }
             None => 0,
         };
-        let storage_path = code::storage_path(self)?;
-        host.store_write_all(&storage_path, storage)?;
+        accounts.set(&account_key(&code::storage_path(self)?)?, storage)?;
         let storage_size = storage.len() as u64;
         let info = OriginatedContractInfo::for_new_contract(
             code_size,
             storage_size,
             lazy_storage_size_diff,
         );
-        self.write_info(host, &info)?;
+        self.write_info(accounts, &info)?;
         Ok(StorageSpace {
             used_bytes: info.used_bytes.clone(),
             allocated_bytes: info.used_bytes,
@@ -633,7 +610,7 @@ impl TezosOriginatedAccount {
     #[cfg(test)]
     pub fn update_storage_space(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         storage_size_diff: StorageDelta,
         lazy_storage_size_diff: Zarith,
     ) -> Result<StorageSpace, tezos_storage::error::Error> {
@@ -643,7 +620,7 @@ impl TezosOriginatedAccount {
                 allocated_bytes: 0.into(),
             });
         }
-        let mut info = self.read_info(host)?;
+        let mut info = self.read_info(accounts)?;
         let used_bytes = Zarith(
             info.used_bytes.0.clone() + storage_size_diff.0 .0 + lazy_storage_size_diff.0,
         );
@@ -656,7 +633,7 @@ impl TezosOriginatedAccount {
             Zarith::from(0u64)
         };
         info.used_bytes = used_bytes.clone();
-        self.write_info(host, &info)?;
+        self.write_info(accounts, &info)?;
         Ok(StorageSpace {
             used_bytes,
             allocated_bytes,
@@ -673,16 +650,15 @@ impl TezosOriginatedAccount {
     /// happen only once their cost is secured.
     pub fn write_storage_and_info(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         data: &[u8],
         info: &OriginatedContractInfo,
     ) -> Result<(), tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
             return Ok(());
         }
-        let path = code::storage_path(self)?;
-        host.store_write_all(&path, data)?;
-        self.write_info(host, info)
+        accounts.set(&account_key(&code::storage_path(self)?)?, data)?;
+        self.write_info(accounts, info)
     }
 }
 
@@ -766,10 +742,11 @@ impl Decodable for TezosAccountInfo {
 pub fn path_to_implicit_account_prefix(
     pub_key_hash: &PublicKeyHash,
 ) -> Result<OwnedPath, TezosXRuntimeError> {
+    // Relative to the `/tez/tez_accounts` keyspace: the account state is
+    // addressed by relative keys, so the root is no longer prepended.
     let address_path: Vec<u8> = format!("/tezosx/{pub_key_hash}").into();
-    let address_path = OwnedPath::try_from(address_path)
-        .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
-    Ok(concat(&context::TEZOS_ACCOUNTS_ROOT, &address_path)?)
+    OwnedPath::try_from(address_path)
+        .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))
 }
 
 pub fn path_to_tezos_account(
@@ -780,41 +757,43 @@ pub fn path_to_tezos_account(
 }
 
 pub fn get_tezos_account_info(
-    host: &impl StorageV1,
+    accounts: &impl KeySpace,
     pub_key_hash: &PublicKeyHash,
 ) -> Result<Option<TezosAccountInfo>, TezosXRuntimeError> {
     let path =
         path_to_tezos_account(pub_key_hash).map_err(|_| RuntimeError::PathNotFound)?;
-    match host.store_read_all(&path) {
-        Ok(bytes) => {
+    let key = account_key(&path).map_err(|_| RuntimeError::DecodingError)?;
+    match accounts.get(&key) {
+        Some(bytes) => {
             let account_info = TezosAccountInfo::decode(&Rlp::new(&bytes))
                 .map_err(|_| RuntimeError::DecodingError)?;
             Ok(Some(account_info))
         }
-        Err(RuntimeError::PathNotFound) => Ok(None),
-        Err(err) => Err(TezosXRuntimeError::Runtime(err)),
+        None => Ok(None),
     }
 }
 
 pub fn get_tezos_account_info_or_init(
-    host: &mut impl StorageV1,
+    accounts: &impl KeySpace,
     pub_key_hash: &PublicKeyHash,
 ) -> Result<TezosAccountInfo, TezosXRuntimeError> {
-    match get_tezos_account_info(host, pub_key_hash)? {
+    match get_tezos_account_info(accounts, pub_key_hash)? {
         Some(info) => Ok(info),
         None => Ok(TezosAccountInfo::default()),
     }
 }
 
 pub fn set_tezos_account_info(
-    host: &mut impl StorageV1,
+    accounts: &mut impl KeySpace,
     pub_key_hash: &PublicKeyHash,
     info: TezosAccountInfo,
 ) -> Result<(), TezosXRuntimeError> {
     let path =
         path_to_tezos_account(pub_key_hash).map_err(|_| RuntimeError::PathNotFound)?;
-    let value = &info.rlp_bytes();
-    Ok(host.store_write(&path, value, 0)?)
+    let key = account_key(&path).map_err(|_| RuntimeError::DecodingError)?;
+    accounts
+        .set(&key, info.rlp_bytes())
+        .map_err(|e| TezosXRuntimeError::Custom(format!("{e:?}")))
 }
 
 pub struct TezosImplicitAccount {
@@ -833,9 +812,9 @@ impl TezosAccount for TezosImplicitAccount {
 
     fn balance(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Narith, tezos_storage::error::Error> {
-        match get_tezos_account_info(host, &self.pkh) {
+        match get_tezos_account_info(accounts, &self.pkh) {
             Ok(Some(info)) => Ok(u256_to_narith(&info.balance)),
             Ok(None) => Ok(Narith::from(0u64)),
             Err(e) => Err(tezos_storage::error::Error::TcError(format!("{e}"))),
@@ -844,14 +823,14 @@ impl TezosAccount for TezosImplicitAccount {
 
     fn set_balance(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         balance: &Narith,
     ) -> Result<(), tezos_storage::error::Error> {
-        let mut info = get_tezos_account_info_or_init(host, &self.pkh)
+        let mut info = get_tezos_account_info_or_init(accounts, &self.pkh)
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))?;
         info.balance = narith_to_u256(balance)
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))?;
-        set_tezos_account_info(host, &self.pkh, info)
+        set_tezos_account_info(accounts, &self.pkh, info)
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))
     }
 }
@@ -863,9 +842,9 @@ impl TezosImplicitAccount {
 
     pub fn counter(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Narith, tezos_storage::error::Error> {
-        match get_tezos_account_info(host, &self.pkh) {
+        match get_tezos_account_info(accounts, &self.pkh) {
             Ok(Some(info)) => Ok(Narith::from(info.nonce)),
             Ok(None) => Ok(Narith::from(0u64)),
             Err(e) => Err(tezos_storage::error::Error::NomReadError(format!("{e}"))),
@@ -874,25 +853,25 @@ impl TezosImplicitAccount {
 
     pub fn set_counter(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         counter: &Narith,
     ) -> Result<(), tezos_storage::error::Error> {
-        let mut info = get_tezos_account_info_or_init(host, &self.pkh)
+        let mut info = get_tezos_account_info_or_init(accounts, &self.pkh)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
         info.nonce = counter
             .0
             .clone()
             .try_into()
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
-        set_tezos_account_info(host, &self.pkh, info)
+        set_tezos_account_info(accounts, &self.pkh, info)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))
     }
 
     pub fn manager(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<Manager, tezos_storage::error::Error> {
-        let info = get_tezos_account_info(host, &self.pkh)
+        let info = get_tezos_account_info(accounts, &self.pkh)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
         match info {
             Some(info) => match info.pub_key {
@@ -905,7 +884,7 @@ impl TezosImplicitAccount {
 
     pub fn set_manager_pk_hash_internal(
         &self,
-        _host: &mut impl StorageV1,
+        _accounts: &mut impl KeySpace,
         _public_key_hash: &PublicKeyHash,
     ) -> Result<(), tezos_storage::error::Error> {
         // In TezosX, we do not need this function which is used in Tezlink
@@ -915,22 +894,22 @@ impl TezosImplicitAccount {
 
     pub fn set_manager_public_key(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         public_key: &tezos_smart_rollup::types::PublicKey,
     ) -> Result<(), tezos_storage::error::Error> {
-        let mut info = get_tezos_account_info_or_init(host, &self.pkh)
+        let mut info = get_tezos_account_info_or_init(accounts, &self.pkh)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
         info.pub_key = Some(public_key.clone());
-        set_tezos_account_info(host, &self.pkh, info)
+        set_tezos_account_info(accounts, &self.pkh, info)
             .map_err(|e| tezos_storage::error::Error::NomReadError(format!("{e}")))?;
         Ok(())
     }
 
     pub fn allocated(
         &self,
-        host: &impl StorageV1,
+        accounts: &impl KeySpace,
     ) -> Result<bool, tezos_storage::error::Error> {
-        match get_tezos_account_info(host, &self.pkh) {
+        match get_tezos_account_info(accounts, &self.pkh) {
             Ok(Some(_)) => Ok(true),
             Ok(None) => Ok(false),
             Err(e) => Err(tezos_storage::error::Error::NomReadError(format!("{e}"))),
@@ -940,20 +919,20 @@ impl TezosImplicitAccount {
     /// Set the **counter** for the Tezos account to the successor of the current value.
     pub fn increment_counter(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         validated_operations_count: usize,
     ) -> Result<(), tezos_storage::error::Error> {
         self.set_counter(
-            host,
-            &Narith(self.counter(host)?.0 + validated_operations_count),
+            accounts,
+            &Narith(self.counter(accounts)?.0 + validated_operations_count),
         )
     }
 
     pub fn set_manager_public_key_hash(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
     ) -> Result<(), tezos_storage::error::Error> {
-        self.set_manager_pk_hash_internal(host, self.pkh())
+        self.set_manager_pk_hash_internal(accounts, self.pkh())
     }
 
     /// This function is used to test a situation in which we have an
@@ -961,25 +940,25 @@ impl TezosImplicitAccount {
     #[cfg(test)]
     pub fn force_set_manager_public_key_hash(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
         pkh: &PublicKeyHash,
     ) -> Result<(), tezos_storage::error::Error> {
-        self.set_manager_pk_hash_internal(host, pkh)
+        self.set_manager_pk_hash_internal(accounts, pkh)
     }
 
     /// Allocate an account in the durable storage. Does nothing if account was
     /// already allocated.
     pub fn allocate(
         &self,
-        host: &mut impl StorageV1,
+        accounts: &mut impl KeySpace,
     ) -> Result<bool, tezos_storage::error::Error> {
-        if self.allocated(host)? {
+        if self.allocated(accounts)? {
             return Ok(true);
         }
-        self.set_balance(host, &0_u64.into())?;
+        self.set_balance(accounts, &0_u64.into())?;
         // TODO: use a global counter instead of initializing counter at 0
-        self.set_counter(host, &0u64.into())?;
-        self.set_manager_public_key_hash(host)?;
+        self.set_counter(accounts, &0u64.into())?;
+        self.set_manager_public_key_hash(accounts)?;
         Ok(false)
     }
 }

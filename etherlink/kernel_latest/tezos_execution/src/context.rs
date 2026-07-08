@@ -14,12 +14,20 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, PathError, RefPath};
-use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::Name;
 use tezosx_interfaces::Origin;
 
 /// SafeStorage root for the Michelson account state. Re-exported as
 /// `chains::TEZOS_ACCOUNTS_ROOT`.
 pub const TEZOS_ACCOUNTS_ROOT: RefPath = RefPath::assert_from(b"/tez/tez_accounts");
+
+/// The `/tez/tez_accounts` keyspace [`Name`]: the durable-storage name under
+/// which the account and big-map state is loaded through the KeySpace API.
+/// Its byte content matches [`TEZOS_ACCOUNTS_ROOT`], so relative keys resolve
+/// to the same durable paths as the former `StorageV1` layout.
+pub fn tez_accounts_name() -> Name {
+    Name::from_static("/tez/tez_accounts")
+}
 
 // Account resolution helpers.
 
@@ -70,9 +78,17 @@ pub fn originated_from_contract(
     }
 }
 
-/// Read the origin classification (native / alias) for the given address.
+/// Read the origin classification (native / alias) for the given address from
+/// the `/tez/tez_accounts` keyspace `/origin` record.
+///
+/// Reads through the keyspace handle, never the raw host: under a
+/// [`SafeStorage`](tezos_evm_runtime::safe_storage::SafeStorage) wrap the raw
+/// host redirects reads to the `/tmp` working copy while keyspace writes land
+/// on the live root, so a host read would miss the account state. Callers pass
+/// the `tez_accounts` handle they already hold (see the [`crate::mir_ctx`]
+/// `HasOriginLookup` impls) or load one transiently.
 pub fn read_origin_for_address(
-    host: &impl StorageV1,
+    accounts: &impl tezos_smart_rollup_keyspace::KeySpace,
     address: &AddressHash,
 ) -> Result<Option<Origin>, tezos_storage::error::Error> {
     match address {
@@ -83,7 +99,7 @@ pub fn read_origin_for_address(
         AddressHash::Implicit(_) => Ok(Some(Origin::Native)),
         AddressHash::Kt1(kt1) => {
             let originated = originated_from_kt1(kt1)?;
-            originated.origin(host)
+            originated.origin(accounts)
         }
         AddressHash::Sr1(_) => Ok(None),
     }
@@ -102,8 +118,10 @@ pub mod contracts {
 
     const BALANCE_PATH: RefPath = RefPath::assert_from(b"/balance");
 
+    /// Relative to the `/tez/tez_accounts` keyspace: the account state is now
+    /// addressed by relative [`Key`]s, so this no longer prepends the root.
     pub fn root() -> Result<OwnedPath, PathError> {
-        concat(&TEZOS_ACCOUNTS_ROOT, &ROOT)
+        Ok(OwnedPath::from(&ROOT))
     }
 
     pub fn index() -> Result<OwnedPath, PathError> {
@@ -157,7 +175,7 @@ pub mod big_maps {
     const TOTAL_BYTES_PATH: RefPath = RefPath::assert_from(b"/total_bytes");
 
     fn root() -> Result<OwnedPath, PathError> {
-        concat(&TEZOS_ACCOUNTS_ROOT, &BIG_MAP_PATH)
+        Ok(OwnedPath::from(&BIG_MAP_PATH))
     }
 
     pub fn next_id_path() -> Result<OwnedPath, PathError> {
