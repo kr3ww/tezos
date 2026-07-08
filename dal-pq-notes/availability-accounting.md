@@ -350,6 +350,10 @@ distinct lines honest hold — has two bounds, and this is the real lever:
   `1` (**zero skew: `κ = k` forced**) at the maximal `β = ¼`. So the integral model's
   exact-`k` was *not* eliminated outright; it re-emerges as a hard requirement
   precisely at worst-case `β`. (Lean: `safety_card_real`, threshold `β + ρ·κ/k`.)
+  The mechanism that delivers `κ = k` *exactly* (no skew, so this window stays
+  `[ρ+β, f]` at `β = ¼`) is the stateful minimal-churn committee rebalance of
+  [step-9a-topic-assignment.md](step-9a-topic-assignment.md) (Option B); the
+  stateless top-`ceil` scheme it replaced gives `κ ≈ Poisson(k)`, skewed above `k`.
 - **Un-grindable corner** (adds **(H-ungrind)**: `π` un-grindable, §4 ⚠️): honest
   hold spreads, `distinct_H ≥ cov(g_H)·m` w.h.p. (concentration `λ`), so covering
   `ρ` needs only `g_H ≥ g* = 1−(1−ρ)^{1/k} ≈ ρ/k`. Window `[β+g*, f]`, tolerates

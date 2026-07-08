@@ -70,7 +70,7 @@ let get_published_slot_headers (cctxt : Tezos_rpc.Context.generic) ~level =
    [GET /chains/main/blocks/<block>/context/dal/topic_assignment] rather than
    linking [proto_alpha]. The query and output mirror the plugin's [Dal]
    [topic_assignment] (query [{level; delegates}], output [{delegate; topics}]
-   with [topics] a [list uint16]); the protocol's [Raw_level.rpc_arg] and the
+   with [topics] a [list int31]); the protocol's [Raw_level.rpc_arg] and the
    node's [Tezos_rpc.Arg.int32] agree on the wire (a decimal level). *)
 type topic_assignment = {
   delegate : Signature.Public_key_hash.t;
@@ -84,7 +84,12 @@ let topic_assignment_encoding =
     (fun (delegate, topics) -> {delegate; topics})
     (obj2
        (req "delegate" Signature.Public_key_hash.encoding)
-       (req "topics" (list uint16)))
+       (* [int31] to match the protocol RPC's encoding
+          ([Plugin.RPC.Dal.S.topic_assignment_encoding] /
+          [Dal_committee_repr.assignment_encoding]): a topic/line index ranges
+          over [\[0, number_of_topics)], which can exceed 65535 for large slot
+          geometries. *)
+       (req "topics" (list int31)))
 
 type topic_assignment_query = {
   level : int32 option;

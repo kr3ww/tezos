@@ -1374,6 +1374,22 @@ module Cycle = struct
         let encoding = Raw_context.stake_info_encoding
       end)
 
+  (* Per-cycle ZODA DAL line-topic assignment (step 9-a, Option B): the virtual
+     line-topic indices each delegate owns this cycle. Computed by the stateful
+     min-churn rebalance at the cycle boundary and read back by the committee /
+     accounting / RPC consumers. *)
+  module Dal_committee_assignment =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["dal_committee_assignment"]
+      end)
+      (struct
+        type t = (Implicit_account_repr.t * int list) list
+
+        let encoding = Dal_committee_repr.assignment_encoding
+      end)
+
   module Issuance_bonus =
     Indexed_context.Make_map
       (Registered)
@@ -1576,6 +1592,7 @@ end
 
 module Delegate_sampler_state = Cycle.Delegate_sampler_state
 module Delegate_stake_info = Cycle.Delegate_stake_info
+module Dal_committee_assignment = Cycle.Dal_committee_assignment
 module Issuance_bonus = Cycle.Issuance_bonus
 module Issuance_coeff = Cycle.Issuance_coeff
 

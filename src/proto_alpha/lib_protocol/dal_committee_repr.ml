@@ -101,3 +101,502 @@ let topic_permutation commitment ~number_of_topics =
       order
   in
   fun i -> Option.value (Topic_map.find_opt i perm) ~default:i
+
+(* ── Option B: stateful minimal-churn rebalance ────────────────────────────
+
+   An alternative to the stateless {!assign_topics} above. Instead of each
+   delegate independently taking its top-[ceil] indices (per-index coverage only
+   [≈ Poisson(k)], so some topics get zero owners at small [k]), the committee is
+   a bipartite assignment where every topic is owned by *exactly* [k] distinct
+   delegates (exact coverage — no holes for any [k]) and a delegate owns [t_d]
+   indices, a stake-proportional apportionment of the [k * number_of_topics]
+   owner-slots with a floor of [1] and a cap of [number_of_topics].
+
+   It is stateful: [rebalance_topics ~prev] derives the new assignment from the
+   previous cycle's and the new stakes, moving a (near-)minimal number of
+   (index, delegate) bindings — keep best-ranked owned indices, greedily fill the
+   freed slots, then a successive-shortest-path min-cost-flow repair for whatever
+   the greedy strands. Costs are integer churn counts, so it is deterministic and
+   bit-identical across nodes — required, since it is consensus state. Index-keyed
+   working state uses [FallbackArray] (the native [Array] is a restricted shim in
+   the protocol environment). *)
+
+type error += Dal_topic_rebalance_infeasible of {reason : string}
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"dal.topic_rebalance_infeasible"
+    ~title:"ZODA DAL line-topic rebalance infeasible"
+    ~description:
+      "The per-cycle ZODA line-topic assignment could not be computed for the \
+       given parameters and stake distribution."
+    ~pp:(fun ppf reason ->
+      Format.fprintf ppf "ZODA DAL line-topic rebalance infeasible: %s" reason)
+    Data_encoding.(obj1 (req "reason" (string Plain)))
+    (function
+      | Dal_topic_rebalance_infeasible {reason} -> Some reason | _ -> None)
+    (fun reason -> Dal_topic_rebalance_infeasible {reason})
+
+let infeasible fmt =
+  Format.kasprintf
+    (fun reason ->
+      Result_syntax.tzfail (Dal_topic_rebalance_infeasible {reason}))
+    fmt
+
+(* An internal invariant of {!rebalance_topics} was violated — distinct from the
+   parameter-driven {!Dal_topic_rebalance_infeasible} above. For any input that
+   passes the {!target_sizes} preconditions the instance is always realizable
+   (see dal-pq-notes/step-9a-topic-assignment.md §2.2), so this can only fire on a
+   logic error; the cycle-boundary caller fails-stop on it rather than silently
+   degrading to an empty committee, which would be far harder to diagnose. *)
+type error += Dal_topic_rebalance_internal_error of {reason : string}
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"dal.topic_rebalance_internal_error"
+    ~title:"ZODA DAL line-topic rebalance internal error"
+    ~description:
+      "An internal invariant of the ZODA line-topic rebalance was violated; \
+       this indicates a bug in the assignment algorithm, not a bad parameter."
+    ~pp:(fun ppf reason ->
+      Format.fprintf
+        ppf
+        "ZODA DAL line-topic rebalance internal error: %s"
+        reason)
+    Data_encoding.(obj1 (req "reason" (string Plain)))
+    (function
+      | Dal_topic_rebalance_internal_error {reason} -> Some reason | _ -> None)
+    (fun reason -> Dal_topic_rebalance_internal_error {reason})
+
+let internal_error fmt =
+  Format.kasprintf
+    (fun reason ->
+      Result_syntax.tzfail (Dal_topic_rebalance_internal_error {reason}))
+    fmt
+
+let assignment_encoding =
+  (* [int31], not [uint16]: a topic index ranges over [\[0, number_of_topics)],
+     and [number_of_topics] can exceed 65535 for large slot geometries (design.md
+     §4 discusses 16 MB slots). A [uint16] would raise on the storage write at the
+     cycle boundary — i.e. halt block application — once the geometry grows. *)
+  Data_encoding.(
+    list
+      (obj2
+         (req "delegate" Implicit_account_repr.encoding)
+         (req "topics" (list int31))))
+
+(* Ranking value for [(delegate, index)] (lower = more preferred), reusing the
+   module's [rank_key] with the delegate's encoding as the prefix. *)
+let delegate_topic_rank delegate index =
+  rank_key
+    (Data_encoding.Binary.to_bytes_exn Implicit_account_repr.encoding delegate)
+    index
+
+(* Deterministic per-delegate tie-break key, independent of any index. *)
+let delegate_key delegate =
+  Raw_hashes.blake2b
+    (Data_encoding.Binary.to_bytes_exn Implicit_account_repr.encoding delegate)
+
+(* [take n l] is the first [n] elements of [l] (all of [l] if shorter). *)
+let take n l =
+  let rec aux acc n = function
+    | x :: tl when Compare.Int.(n > 0) -> aux (x :: acc) (n - 1) tl
+    | _ -> List.rev acc
+  in
+  aux [] n l
+
+(* [indices_by_rank delegate indices] sorts [indices] by the delegate's
+   preference order (best first). *)
+let indices_by_rank delegate indices =
+  List.map (fun j -> (j, delegate_topic_rank delegate j)) indices
+  |> List.sort compare_ranked |> List.map fst
+
+(* Working record for the size apportionment. *)
+type apportion = {
+  delegate : Implicit_account_repr.t;
+  stake : int64;
+  rem : Z.t;  (** fractional remainder, for largest-remainder ranking *)
+  key : Bytes.t;  (** [blake2b delegate], deterministic tie-break *)
+  mutable size : int;
+}
+
+let target_sizes ~number_of_topics ~k ~total_stake_weight delegates =
+  let open Result_syntax in
+  if Compare.Int.(number_of_topics <= 0) || Compare.Int.(k <= 0) then
+    infeasible
+      "number_of_topics (%d) and k (%d) must be positive"
+      number_of_topics
+      k
+  else
+    let positive =
+      List.filter (fun (_, sw) -> Compare.Int64.(sw > 0L)) delegates
+    in
+    let v = List.length positive in
+    let slots = k * number_of_topics in
+    if Compare.Int.(v = 0) then return []
+    else if Compare.Int64.(total_stake_weight <= 0L) then
+      infeasible
+        "total stake weight is non-positive (%Ld) with %d positive delegate(s)"
+        total_stake_weight
+        v
+    else if Compare.Int.(v < k) then
+      infeasible
+        "%d positive-stake delegate(s) < coverage factor k = %d: cannot give \
+         every line-topic k distinct owners"
+        v
+        k
+    else if Compare.Int.(v > slots) then
+      infeasible
+        "%d positive-stake delegate(s) > %d owner-slots (k * \
+         number_of_topics): cannot guarantee a topic per delegate; raise \
+         number_of_topics or k"
+        v
+        slots
+    else
+      (* Floor: one slot each. Apportion the [remaining] by largest remainder. *)
+      let remaining = slots - v in
+      let total_z = Z.of_int64 total_stake_weight in
+      let apportions =
+        List.map
+          (fun (delegate, sw) ->
+            let num = Z.mul (Z.of_int remaining) (Z.of_int64 sw) in
+            {
+              delegate;
+              stake = sw;
+              rem = Z.rem num total_z;
+              key = delegate_key delegate;
+              size = 1 + Z.to_int (Z.div num total_z);
+            })
+          positive
+      in
+      let distributed =
+        List.fold_left (fun acc a -> acc + (a.size - 1)) 0 apportions
+      in
+      let leftover = remaining - distributed in
+      let cmp_rem a b =
+        let c = Z.compare b.rem a.rem in
+        if Compare.Int.(c <> 0) then c
+        else
+          let c = Compare.Bytes.compare a.key b.key in
+          if Compare.Int.(c <> 0) then c
+          else Implicit_account_repr.compare a.delegate b.delegate
+      in
+      List.iteri
+        (fun i a -> if Compare.Int.(i < leftover) then a.size <- a.size + 1)
+        (List.sort cmp_rem apportions) ;
+      (* Cap at [number_of_topics]; redistribute the overflow to the
+         largest-stake delegates that still have room ([v >= k] guarantees enough
+         room). *)
+      let overflow = ref 0 in
+      List.iter
+        (fun a ->
+          if Compare.Int.(a.size > number_of_topics) then (
+            overflow := !overflow + (a.size - number_of_topics) ;
+            a.size <- number_of_topics))
+        apportions ;
+      let cmp_stake a b =
+        let c = Compare.Int64.compare b.stake a.stake in
+        if Compare.Int.(c <> 0) then c
+        else
+          let c = Compare.Bytes.compare a.key b.key in
+          if Compare.Int.(c <> 0) then c
+          else Implicit_account_repr.compare a.delegate b.delegate
+      in
+      let by_stake = List.sort cmp_stake apportions in
+      let rec redistribute () =
+        if Compare.Int.(!overflow <= 0) then ()
+        else
+          let progressed = ref false in
+          List.iter
+            (fun a ->
+              if
+                Compare.Int.(!overflow > 0)
+                && Compare.Int.(a.size < number_of_topics)
+              then (
+                a.size <- a.size + 1 ;
+                decr overflow ;
+                progressed := true))
+            by_stake ;
+          if !progressed then redistribute ()
+      in
+      redistribute () ;
+      let final_sum = List.fold_left (fun acc a -> acc + a.size) 0 apportions in
+      if Compare.Int.(!overflow > 0) || Compare.Int.(final_sum <> slots) then
+        infeasible
+          "apportionment failed to place %d owner-slots (sum %d, residual \
+           overflow %d)"
+          slots
+          final_sum
+          !overflow
+      else return (List.map (fun a -> (a.delegate, a.size)) apportions)
+
+(* Working record for the rebalance. [owned] is the delegate's current owner set
+   (warm-started to the kept previous indices, then grown to its target);
+   [prev_owned] is its full previous-cycle set, used to prefer breaking
+   non-previous bindings when a relocation is forced. [id] indexes the
+   min-cost-flow search arrays. *)
+type del = {
+  id : int;
+  delegate : Implicit_account_repr.t;
+  prev_owned : int list;
+  mutable owned : int list;
+  mutable need : int;
+}
+
+let dummy_del =
+  {
+    id = -1;
+    delegate = Implicit_account_repr.zero;
+    prev_owned = [];
+    owned = [];
+    need = 0;
+  }
+
+let rebalance_topics ~number_of_topics ~k ~prev delegates =
+  let open Result_syntax in
+  (* Canonical delegate order. The min-cost search breaks equal-cost ties by the
+     working [id], which is assigned in input order, so a non-canonical input
+     order would make the (consensus-critical, bit-identical-across-nodes)
+     assignment depend on the caller's ordering. Sorting by delegate here makes
+     [rebalance_topics] order-independent by construction. *)
+  let delegates =
+    List.sort
+      (fun (d1, _) (d2, _) -> Implicit_account_repr.compare d1 d2)
+      delegates
+  in
+  let total =
+    List.fold_left
+      (fun acc (_, sw) ->
+        if Compare.Int64.(sw > 0L) then Int64.add acc sw else acc)
+      0L
+      delegates
+  in
+  let* targets =
+    target_sizes ~number_of_topics ~k ~total_stake_weight:total delegates
+  in
+  if List.is_empty targets then return []
+  else
+    let prev_owned_of delegate =
+      match
+        List.find_opt
+          (fun (p, _) -> Implicit_account_repr.equal p delegate)
+          prev
+      with
+      | Some (_, idxs) ->
+          List.filter
+            (fun j -> Compare.Int.(j >= 0 && j < number_of_topics))
+            idxs
+      | None -> []
+    in
+    let cov = FallbackArray.make number_of_topics 0 in
+    let assigned_at = FallbackArray.make number_of_topics [] in
+    (* Keep / shed: warm-start each delegate with the best-ranked [min (t, owned)]
+       of its previous indices. *)
+    let dels =
+      List.mapi
+        (fun id (delegate, t) ->
+          let prev_owned = prev_owned_of delegate in
+          let kept =
+            take
+              (Compare.Int.min t (List.length prev_owned))
+              (indices_by_rank delegate prev_owned)
+          in
+          let d =
+            {
+              id;
+              delegate;
+              prev_owned;
+              owned = kept;
+              need = t - List.length kept;
+            }
+          in
+          List.iter
+            (fun j ->
+              FallbackArray.set cov j (FallbackArray.get cov j + 1) ;
+              FallbackArray.set
+                assigned_at
+                j
+                (d :: FallbackArray.get assigned_at j))
+            kept ;
+          d)
+        targets
+    in
+    let v = List.length dels in
+    let dels_fa = FallbackArray.make v dummy_del in
+    List.iter (fun d -> FallbackArray.set dels_fa d.id d) dels ;
+    if FallbackArray.fold (fun acc c -> acc || Compare.Int.(c > k)) cov false
+    then
+      internal_error "previous assignment over-covers some index (> k = %d)" k
+    else
+      let do_assign d j =
+        FallbackArray.set cov j (FallbackArray.get cov j + 1) ;
+        d.owned <- j :: d.owned ;
+        FallbackArray.set assigned_at j (d :: FallbackArray.get assigned_at j)
+      in
+      let release d j =
+        FallbackArray.set cov j (FallbackArray.get cov j - 1) ;
+        d.owned <- List.filter (fun j' -> Compare.Int.(j' <> j)) d.owned ;
+        FallbackArray.set
+          assigned_at
+          j
+          (List.filter
+             (fun d' ->
+               not (Implicit_account_repr.equal d'.delegate d.delegate))
+             (FallbackArray.get assigned_at j))
+      in
+      (* [d] may take index [j] iff it does not already own it. *)
+      let eligible_for d j =
+        not (List.mem ~equal:Compare.Int.equal j d.owned)
+      in
+      (* Greedy pass, most-constrained delegate first. *)
+      let risers =
+        List.filter (fun d -> Compare.Int.(d.need > 0)) dels
+        |> List.sort (fun d1 d2 ->
+               let c = Compare.Int.compare d2.need d1.need in
+               if Compare.Int.(c <> 0) then c
+               else Implicit_account_repr.compare d1.delegate d2.delegate)
+      in
+      List.iter
+        (fun d ->
+          let eligible = ref [] in
+          for j = number_of_topics - 1 downto 0 do
+            if Compare.Int.(FallbackArray.get cov j < k) && eligible_for d j
+            then
+              eligible :=
+                (j, FallbackArray.get cov j, delegate_topic_rank d.delegate j)
+                :: !eligible
+          done ;
+          let chosen =
+            List.sort
+              (fun (j1, c1, h1) (j2, c2, h2) ->
+                let c = Compare.Int.compare c1 c2 in
+                if Compare.Int.(c <> 0) then c
+                else
+                  let c = Compare.Bytes.compare h1 h2 in
+                  if Compare.Int.(c <> 0) then c else Compare.Int.compare j1 j2)
+              !eligible
+            |> take d.need
+          in
+          List.iter (fun (j, _, _) -> do_assign d j) chosen ;
+          d.need <- d.need - List.length chosen)
+        risers ;
+      (* Min-cost-flow (successive shortest augmenting paths) repair: route each
+         stranded unit to a free slot along a minimum-churn-cost path. Passing
+         through a full index displaces an owner (re-placed recursively) at cost
+         1 if it breaks a previous-cycle binding, 0 otherwise. *)
+      let is_prev d j = List.mem ~equal:Compare.Int.equal j d.prev_owned in
+      (* A path cost is the number of broken previous bindings, at most the total
+         number of bindings [k * number_of_topics]; use one more as "infinity". *)
+      let big = (k * number_of_topics) + 1 in
+      let augment d0 =
+        let dist = FallbackArray.make v big in
+        let pred = FallbackArray.make v None in
+        let settled = FallbackArray.make v false in
+        FallbackArray.set dist d0.id 0 ;
+        let terminal = ref None in
+        let continue = ref true in
+        while !continue do
+          let u = ref (-1) and best = ref big in
+          for i = 0 to v - 1 do
+            if
+              (not (FallbackArray.get settled i))
+              && Compare.Int.(FallbackArray.get dist i < !best)
+            then (
+              best := FallbackArray.get dist i ;
+              u := i)
+          done ;
+          if Compare.Int.(!u < 0) then continue := false
+          else
+            let du = FallbackArray.get dels_fa !u in
+            FallbackArray.set settled !u true ;
+            let free_idx = ref (-1) in
+            for j = 0 to number_of_topics - 1 do
+              if eligible_for du j then
+                if Compare.Int.(FallbackArray.get cov j < k) then (
+                  if Compare.Int.(!free_idx < 0) then free_idx := j)
+                else
+                  List.iter
+                    (fun d' ->
+                      if
+                        not
+                          (Implicit_account_repr.equal d'.delegate du.delegate)
+                      then
+                        let c = if is_prev d' j then 1 else 0 in
+                        let alt = FallbackArray.get dist du.id + c in
+                        if Compare.Int.(alt < FallbackArray.get dist d'.id) then (
+                          FallbackArray.set dist d'.id alt ;
+                          FallbackArray.set pred d'.id (Some (j, du.id))))
+                    (FallbackArray.get assigned_at j)
+            done ;
+            if Compare.Int.(!free_idx >= 0) then (
+              terminal := Some (du, !free_idx) ;
+              continue := false)
+        done ;
+        match !terminal with
+        | None -> false
+        | Some (term, jf) ->
+            do_assign term jf ;
+            let cur = ref term in
+            let stop = ref false in
+            while not !stop do
+              match FallbackArray.get pred !cur.id with
+              | None -> stop := true
+              | Some (j, parent_id) ->
+                  release !cur j ;
+                  let parent = FallbackArray.get dels_fa parent_id in
+                  do_assign parent j ;
+                  cur := parent
+            done ;
+            true
+      in
+      let repair_ok =
+        List.fold_left
+          (fun ok d ->
+            let rec loop ok =
+              if not ok then false
+              else if Compare.Int.(d.need <= 0) then true
+              else if augment d then (
+                d.need <- d.need - 1 ;
+                loop true)
+              else false
+            in
+            loop ok)
+          true
+          dels
+      in
+      if not repair_ok then
+        internal_error
+          "no feasible placement of the freed owner-slots was found (the new \
+           targets are not realizable from the previous assignment)"
+      else
+        let leftover_need = List.fold_left (fun acc d -> acc + d.need) 0 dels in
+        if Compare.Int.(leftover_need <> 0) then
+          internal_error "fill left %d unsatisfied owner-slot(s)" leftover_need
+        else
+          let assignment =
+            List.map
+              (fun d -> (d.delegate, List.sort Compare.Int.compare d.owned))
+              dels
+          in
+          (* Post-condition: every index covered exactly [k] times. *)
+          let check = FallbackArray.make number_of_topics 0 in
+          List.iter
+            (fun (_, idxs) ->
+              List.iter
+                (fun j ->
+                  FallbackArray.set check j (FallbackArray.get check j + 1))
+                idxs)
+            assignment ;
+          if
+            FallbackArray.fold
+              (fun acc c -> acc || Compare.Int.(c <> k))
+              check
+              false
+          then
+            internal_error
+              "post-condition violated: some index is not covered exactly k = \
+               %d times"
+              k
+          else return assignment

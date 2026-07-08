@@ -707,6 +707,14 @@ module Delegate_stake_info :
      and type value = Raw_context.stake_info
      and type t := Raw_context.t
 
+(** Per-cycle ZODA DAL line-topic assignment (step 9-a, Option B): the sorted
+    virtual line-topic indices each delegate owns for the cycle. *)
+module Dal_committee_assignment :
+  Indexed_data_storage
+    with type key = Cycle_repr.t
+     and type value = (Implicit_account_repr.t * int list) list
+     and type t := Raw_context.t
+
 (** Compounding reward bonus for Adaptive Issuance *)
 module Issuance_bonus :
   Indexed_data_storage

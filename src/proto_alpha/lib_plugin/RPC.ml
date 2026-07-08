@@ -3491,7 +3491,11 @@ module Dal = struct
         (fun (delegate, topics) -> {delegate; topics})
         (obj2
            (req "delegate" Signature.Public_key_hash.encoding)
-           (req "topics" (list uint16)))
+           (* [int31], not [uint16]: a topic/line index ranges over
+              [\[0, number_of_topics)], which can exceed 65535 for large slot
+              geometries (matches the stored
+              [Dal_committee_repr.assignment_encoding]). *)
+           (req "topics" (list int31)))
 
     let topic_assignment =
       RPC_service.get_service

@@ -1,8 +1,11 @@
-# Step 9-a — Per-cycle line-topic assignment (`topic_assignment`)
+# Step 9-a — Per-cycle line-topic assignment (`Dal_committee`)
 
 > Capability: **"The protocol assigns each delegate its per-cycle line-topic
-> set."** Protocol-only commit. No node changes, no permutation `π`, no
-> subscribe/unsubscribe — those are 9-b and 9-c.
+> set, moving the minimum number of bindings between cycles."** The assignment is
+> protocol **consensus state**: computed once per cycle at the cycle boundary by
+> a stateful, minimal-churn rebalance, persisted, read back next cycle as the
+> previous assignment, GC'd, and served by an RPC. No permutation `π`, no
+> subscribe/unsubscribe — those are 9-b / 9-c.
 
 ## 1. Where 9-a sits
 
@@ -15,427 +18,314 @@ Step 9 is split into three independently shippable pieces:
 | 9-c | (un)subscribe — `Join`/`Leave` the assigned topics | per cycle / level | node | — |
 
 Subscription (9-c) depends only on 9-a, not on 9-b: a peer subscribes to its
-stable virtual topic set `T_A`; `π` (9-b) only decides which physical line
-flows through each topic and gates message validation — it never changes what
-is joined/left. So 9-a → 9-c is a complete subscription story on its own;
-9-b is orthogonal (routing + validation), and carries the
-producer-grinding randomness debt (`π = H(commitment)` is grindable — see
-[design.md](design.md) §4 "Topic stability & assignment unpredictability").
-**`T_A` does not need to be unpredictable** — sampling-soundness unpredictability
-lives entirely in `π` (design.md:632-634), so `T_A` is allowed to be public and
-stable. That is what makes a seed-free, maximally-stable assignment legitimate.
+per-cycle virtual topic set `T_A`; `π` (9-b) only decides which physical line
+flows through each topic and gates message validation — it never changes what is
+joined/left. **`T_A` need not be unpredictable** — sampling-soundness
+unpredictability lives entirely in `π` (design.md §4), so `T_A` is allowed to be
+public and derived deterministically from the (public) cycle stake distribution.
 
-### Build dependency
+## 2. The chosen scheme — Option B: stateful minimal-churn rebalance
 
-9-a sits directly on **step 6** (a published commitment exists) — it does **not**
-need step 7 or step 8. Step 8 (`verify_line`) is node-side and orthogonal to
-which topics a delegate holds. 9-a touches only
-`src/proto_alpha/{lib_protocol,lib_plugin,lib_parameters}` and is invisible to
-the ZODA node (which does not consume `get_committees`/the committee RPC at all).
-
-## 2. The chosen scheme — independent top-`ceil` ranking
-
-Each delegate picks its **own** topic set independently of every other delegate:
+The committee for a cycle is a bipartite assignment between the `number_of_topics`
+virtual line-topic indices and the delegates:
 
 ```
-stake_fraction_d = stake_weight_d / total_stake_weight       (per cycle)
-s_d              = min(nb_topics, ceil(k · stake_fraction_d · nb_topics))   (≥ 1)
-T_A(d)           = the s_d indices j ∈ {0 .. nb_topics-1} with the
-                   smallest H(pkh_d ‖ j)
+every index j ∈ {0 .. number_of_topics-1} is owned by exactly k distinct
+delegates      (exact coverage — the hard invariant)
+delegate d owns t_d indices                     (a stake-proportional size)
+Σ_d t_d = k · number_of_topics
 ```
 
-`H` is `Blake2B` (available in the protocol env; see `dal_slot_repr.ml:408`).
-The ranking value is the digest of `pkh_d`'s bytes concatenated with the
-big-endian index `j`; "smallest digest" is a fixed total order.
+It is **stateful**: `rebalance_topics ~prev` derives the new assignment from the
+previous cycle's and the new stake distribution, moving (close to) the **minimum**
+number of `(index, delegate)` bindings. (`prev = []` seeds a cycle from scratch.)
 
-Why this scheme (the floor is the deciding factor):
+Why exact coverage rather than the stateless top-`ceil` scheme it replaces (now
+§6-A0): under independent per-delegate selection, per-index coverage is a *random*
+`≈ Poisson(k)`, so at realistic `number_of_topics` some topics are covered by
+**nobody** unless `k ≳ ln(number_of_topics)` — a line on an uncovered topic is
+checked by no one (see the §6 Mainnet simulation: 100 uncovered topics at
+`8192, k=4`). Exact coverage removes that failure mode for **any** `k`, so `k` is
+chosen purely from the `f^k` soundness margin (design.md §4), not to plug holes.
 
-- **Floor ✓** — `ceil(positive) ≥ 1`, so even the minimum-stake baker
-  (~6000 against ~700M total ⇒ `stake_fraction ≈ 8.6e-6`) is assigned **exactly
-  one** topic. Competition-based schemes (rendezvous, §6) cannot guarantee this:
-  a baker too small to win a top-`k` slot anywhere gets zero.
-- **Exact size** — `|T_A(d)| == ceil(k · stake_fraction_d · nb_topics)` by
-  construction (the HLP step-9 property formula holds exactly).
-- **Maximal stability** — `T_A(d)` is a function of `(pkh_d, s_d)` only. Another
-  delegate's stake change **never** churns you (sets are independent — no shared
-  competition). Your own set changes only when `s_d` ticks, and then by exactly
-  one index (top-`s_d` of a fixed ranking is monotone: grow → add one, shrink →
-  drop one). This is *stronger* than rendezvous, which churns at every margin a
-  neighbour crosses.
-- **Stateless / seed-free** — same `(pkh, s_d)` ⇒ same set, recomputed each
-  cycle, no protocol state, no seed.
+Exact coverage `κ = k` is, moreover, not just about the `#zero` holes or the `f^k`
+detection margin — it is the **availability-soundness** requirement of
+[availability-accounting.md](availability-accounting.md) (§"Toward a theorem", the
+deterministic corner). There the safe threshold window is `[ρ+β, f]` for the
+*regular* assignment `κ = max_ℓ coverage(ℓ) = k`; under a coverage **skew**
+`κ > k` it widens to `[β + ρ·κ/k, f]`, non-empty only while `κ/k ≤ (1−2β)/ρ`. At
+rate ½ (`ρ = ½`) and the worst-case Byzantine stake `β = ¼` this collapses to
+`κ/k ≤ 1` — i.e. **`κ = k` is *forced* at the maximal `β` the design tolerates**.
+So the exact-coverage invariant is what keeps the availability predicate sound at
+`β = 25 %`: a skewed assignment (any `κ > k`, as the stateless scheme produces,
+§6-A0) raises the safety threshold above the honest stake and leaves no valid `T`.
+Option B is the mechanism that delivers `κ = k` exactly.
 
-Caveats, documented as known approximations:
+### 2.1 Sizes — stake-proportional apportionment
+`t_d` is a largest-remainder (Hamilton) apportionment of the `k · number_of_topics`
+owner-slots by stake, with:
+- **floor 1** — every positive-stake delegate gets at least one topic;
+- **cap `number_of_topics`** — a delegate owns each index at most once.
 
-- **Coverage is `≥ k`, inflated by the per-delegate ceiling.** Per-index mean
-  coverage `= (Σ_d s_d) / nb_topics`. Since `Σ_d stake_fraction_d = 1` and each
-  `s_d` is a *ceiling*, `Σ_d s_d ≥ k·nb_topics`, so **mean coverage is always
-  `≥ k`** (good for soundness — more checkers, never fewer). The ceiling inflates
-  it above `k` by `< v/nb_topics` (`v` = number of delegates): negligible when
-  `v ≪ nb_topics`, but substantial when many small delegates each round their
-  tiny share up to `1` (e.g. `v=200, nb_topics=64, k=4` ⇒ each `s_d=ceil(1.28)=2`,
-  mean coverage `= 6.25`). This is **over-coverage, not under-coverage** — safe.
-  The residual concern is *variance*, not the mean: per-index coverage is a
-  distribution (concentrated, not exactly its mean), so at large `m` the
-  *least-covered* index can dip toward `k`, and the `f^k` bound keys on the worst
-  index. **Immaterial at shownet params** (small `m`, few delegates — a mechanism
-  demo, not a mainnet soundness margin); the upgrade path if/when exact per-index
-  `k` is needed is rendezvous + floor patch (§6). *(Found while writing the
-  coverage unit test — the original "mean ≈ k" was only the `v ≪ m` regime.)*
-- **`s_d` tracks the *fraction*.** The denominator `total_stake_weight` drifts
-  each cycle, so `s_d` can tick ±1 even with your absolute stake fixed — at most
-  one index moved, and never triggered by *who else* changed. Sizing by fraction
-  is correct: it keeps the coverage budget `Σ s_d ≈ k·nb_topics`. Document the
-  ±1.
-- **Bandwidth is stake-proportional only below `1/k`.** The `min(nb_topics, …)`
-  in `s_d` saturates exactly when `k · stake_fraction_d ≥ 1`, i.e.
-  `stake_fraction_d ≥ 1/k` (`= 12.5%` at `k=8`): such a delegate is assigned
-  **every** topic and holds the whole slot. So `|T_A(d)| ∝ stake_fraction_d`
-  holds in the regime `stake_fraction_d < 1/k`; above it the size caps at the
-  full slot — which is the delegate's *capped* proportional share, since
-  `k · s ≥ 1` would ask for `≥ 100%` of the lines and you cannot hold more than
-  all of them. Two consequences: **(i)** proportionality needs a committee of
-  many sub-`1/k` delegates (`committee_size ≫ k`); a committee with `≤ k`
-  delegates (or a whale `≥ 1/k`) has everyone at the cap — e.g. 3 equal-stake
-  delegates at `k=8` each hold *all* topics. **(ii)** The cap threshold depends
-  only on `k` and the stake distribution, **not** on `nb_topics` /
-  `lines_per_topic` (the inequality is in stake fractions), so finer granularity
-  does not raise it. The only lever is `k`: lowering it raises the proportional
-  ceiling (`1/k`) but shrinks the coverage margin (`~e^{-k}` uncovered), which
-  then needs per-line repair (HLP steps 13/18) to stay sound. `k = dal_topic_coverage`
-  is already a protocol parameter, so a shownet can tune it without code changes.
+Sizes sum to exactly `k · number_of_topics`. Since `Σ ceil(k·frac·m) ≠ k·m`,
+exact size and exact coverage cannot both hold; coverage is the invariant and the
+sizes are apportioned (they still equal `≈ k·frac·m`, matching the old ceil ±1).
 
-### Empirical — Mainnet simulation (cycles 1269–1273)
+**Coverage is clamped to `k' = min(k, v)`** (`v` = number of positive-stake
+delegates): with fewer than `k` delegates, `k` distinct owners per topic is
+impossible, so every topic is owned by all `v` delegates (coverage `v`). This is
+what the stateless cap produced when `v < k`, and it keeps small committees
+(shownet / the tezt sandbox: 5 bootstraps, default `k = 8`) from degenerating to
+an empty assignment. It is a no-op at Mainnet scale (`v ≫ k`).
 
-Ran the real `assign_topics` on the actual Mainnet `selected_stake_distribution`
-for five consecutive cycles (≈219 active bakers, ≈435M ꜩ, stake spread from a
-~9.8%-of-total whale down to ~6.5k ꜩ ≈ 1.5e-5, i.e. ~6500× — the
-`sim_topic/` exe; data fetched via the `…/cycle/<n>/selected_stake_distribution`
-RPC). Sweeping `(nb_topics, k)` (per-index coverage in `[]`):
+### 2.2 The rebalance — keep / greedy / min-cost flow
+Each delegate ranks indices by `blake2b(delegate ‖ index)` (lowest = most
+preferred). Then:
+1. **Keep / shed.** Each delegate keeps its best-ranked `min(t_old, t_new)`
+   previously-owned indices and sheds the rest; a riser keeps all of `t_old`.
+2. **Greedy fill** of the freed owner-slots over free capacity (most-constrained
+   delegate first, into the least-covered indices).
+3. **Min-cost-flow repair** (successive shortest augmenting paths) for whatever
+   the greedy strands: each stranded unit is routed to a free slot along a
+   minimum-churn-cost path — passing through a full index displaces an owner
+   (re-placed recursively) at cost 1 if that breaks a previous-cycle binding, 0
+   otherwise. **Costs are integer churn counts**, so the whole computation is
+   deterministic and bit-identical across nodes — required, since it is consensus
+   state. (Index-keyed working state uses `FallbackArray`; the native `Array` is a
+   restricted shim in the protocol environment.)
 
-| nb_topics | k | floored (=1) | count min/median/max | coverage mean / min / #zero |
-|---|---|---|---|---|
-| 32     | 4 | **86%** | 1 / 1 / 13     | 9.91 / 5 / 0   |
-| 256    | 4 | 67%     | 1 / 1 / 101    | 4.61 / 0 / 1   |
-| 1024   | 4 | 48%     | 1 / 2 / 402    | 4.13 / 0 / 12  |
-| 8192   | 4 | 15%     | 1 / 10 / 3216  | 4.01 / 0 / **100** |
-| 32768  | 4 | 0%      | 2 / 37 / 12862 | 4.00 / 0 / **381** |
-| 8192   | 8 | 2%      | 1 / 19 / 6431  | 8.01 / **1** / 0 |
+The bindings added (= removed) equal the lower bound `Σ_d max(0, t_new − t_old)`
+when a lower-bound placement is realizable, and are **near-minimal** otherwise —
+within a small overhead of the true min-cost optimum (empirically 0–4 on the
+Mainnet fixture, §2.3). The result is *not* proved to be a global min-cost flow:
+the keep/greedy warm-start commits placements that the successive-shortest-path
+(SSP) repair only *partially* revisits (SSP is optimal when augmenting from an
+already-min-cost flow, which the greedy fill is not), so a residual overhead is
+possible in principle. The safeguard is the brute-force ground-truth test on small
+instances (§4, "near-minimality against ground truth"): it pins the algorithm to
+the *exact* min-cost optimum where the optimum is computable, and the Mainnet
+churn-overhead guard bounds it at scale.
 
-Three findings:
+**Why min-cost flow is necessary** (cheaper schemes were built and rejected on
+real Mainnet stake): pure greedy *strands* on real incremental cycles (can't even
+produce a feasible assignment); greedy + a feasibility-only (DFS) augment is
+feasible but moves **7663** bindings where the lower bound is 33 (~230×);
+successive-shortest-path (min-cost) comes back to **near** the optimum (37 there,
+overhead 4 — the lower bound of 33 being unrealizable — and the lower bound
+*exactly* elsewhere). Minimal-churn stateful rebalancing simply *is* a
+min-cost-flow problem; the greedy warm-start trades a proven global optimum for a
+cheap, deterministic near-optimum.
 
-1. **The shownet placeholder `nb_topics=32` is far too small for a Mainnet-scale
-   committee.** With `v=219 ≫ k·nb_topics=128` the floor dominates: 86% of bakers
-   get exactly one topic, stake-proportionality is destroyed, and coverage
-   inflates to ~10 (vs `k=4`). Proportionality only emerges as `nb_topics` grows
-   (at 32768: 0% floored, counts span `2..12862`, tracking the ~6500× stake
-   spread). **This is the concrete argument for the `nb_topics`-from-`m` TODO** —
-   a small constant silently degenerates into "everyone gets one line".
+**Complexity** (worst case; `v` = positive-stake delegates, `m = number_of_topics`,
+`k` = coverage; owner-slots `= k·m`). Derived from the code, not the abstract flow
+model:
 
-2. **At `k=4` and realistic `nb_topics`, some topics are covered by *nobody*
-   (coverage 0)** — 100 uncovered topics at `nb_topics=8192`, 381 at 32768.
-   **`k=8` closes them** (min coverage 1, zero uncovered at `nb_topics=8192`).
+- **`target_sizes`** — `O(v log v)`: a largest-remainder apportionment (two `O(v)`
+  remainder/stake sorts). The over-cap redistribution loop that fires only when a
+  delegate's stake fraction exceeds `1/k` (so its share overflows the `m` cap) adds
+  up to `O(v·m)` in the pathological single-mega-whale corner; a no-op otherwise.
+- **`rebalance_topics`**:
+  - *keep / shed* — sorting each delegate's previous set by rank:
+    `O(Σ_d t_d · log m) = O(k·m log m)`.
+  - *greedy fill* — per riser, scan all `m` indices and sort the eligible set:
+    `O(m log m)`; across risers **`O(v · m log m)`**. (The per-index eligibility
+    check is a linear `List.mem` over the delegate's growing owned set, adding
+    `O(m · t_d)` per riser — dominated at incremental scale, but a real cost for a
+    whale that owns most of `m` on a from-scratch seed.)
+  - *min-cost repair* — each `augment` is a heap-less Dijkstra over the `v`
+    delegate-nodes: `O(v²)` for the repeated min-selection plus `O(v·m·k)` for edge
+    relaxation (every settled node scans `m` indices, each full index has `≤ k`
+    owners), i.e. **`O(v² + v·m·k)` per stranded owner-slot**. `augment` runs once
+    per stranded unit; let `S` be their number.
 
-   ⚠️ **This column conflates two independent things, and only one is a real
-   constraint on `k` — the deciding one is scheme-dependent:**
+  Two regimes, and they differ by orders of magnitude:
 
-   - **(a) Coverage holes (`#zero`, the `k ≳ ln(nb_topics)` rule) are an artifact
-     of the stateless independent-`ceil` ranking, not of `k`.** Because each
-     delegate draws its topics independently, per-index coverage is a *random*
-     `≈ Poisson(k)`, so the uncovered fraction is `≈ e^{-k}` and `k` must exceed
-     `≈ ln(nb_topics)` (coupon-collector) merely to plug the holes. Any
-     **exact-`k`** assignment removes this entirely: rendezvous + floor (§6-C3),
-     or the **stateful min-churn rebalance (Option B, §6-B)**, gives *exactly* `k`
-     distinct owners on *every* topic by construction, so `#zero = 0` for **any**
-     `k` and the `ln(nb_topics)` dependence disappears. Under such a scheme this
-     whole column says nothing about `k`.
-   - **(b) The `f^k` soundness margin is the scheme-independent constraint.** A
-     corrupted line is "safe" for a producer only if *all* `k` of its checkers
-     collude, prob `≈ f^k` (design.md §4). This is the *actual* lower bound on `k`
-     (`f=⅓ ⇒ f^4 ≈ 1.2%`, `f^8 ≈ 1.5e-4`), and it holds regardless of the
-     assignment scheme — it is **not** what this table measures.
+  - **Incremental** (quiet / drift cycle, `prev ≠ []`): *keep* absorbs almost
+    everything, so `S` is small — on the order of the churn lower bound
+    `Σ_d max(0, Δt_d)` (`0` on a quiet cycle, `≤ 725` on the fixture's high-drift
+    transition, §2.3). The rebalance is dominated by the `O(v · m log m)` greedy
+    scan; repair is `O(S·(v² + v·m·k))` on top.
+  - **From-scratch / post-migration** (`prev = []`): *keep* is empty, so all `k·m`
+    owner-slots are placed fresh. Greedy places the bulk in `O(v · m log m)`, but
+    whatever it strands feeds the repair, so the worst-case bound is
+    `O(k·m · (v² + v·m·k))`. Empirically the seed is dominated by greedy (§2.3).
 
-   So "`k` must exceed `ln(nb_topics)`" is a **stateless-only** requirement, not a
-   law of the mechanism. Under exact-`k` (Option B / C3), `k` is chosen purely
-   from the `f^k` target and a **smaller `k` (e.g. 4) may suffice** at the same
-   soundness — one of the concrete motivations for Option B over the stateless
-   scheme.
+- **Per-cycle budget concern.** This runs **synchronously inside
+  `select_distribution_for_cycle`** — i.e. within a single block's *application* at
+  every cycle boundary (and, at genesis, for the whole in-flight cycle window). The
+  cost is therefore paid against block time, not amortised. At Mainnet scale
+  (`v ≈ 219`, `m = 8192`, `k = 8`): `v·m·k ≈ 1.4×10⁷` per augment, `v² ≈ 4.8×10⁴`.
+  The **from-scratch seed is the case to watch**; §2.3 records its measured
+  wall-clock against the block interval.
 
-3. **Stability holds on real stake drift.** Quiet cycle transitions
-   (1269→1270, 1271→1272) move ~0 topics total across all bakers, even at
-   `nb_topics=32768` (avg ≤0.4 topics/baker). The only sizeable churn is
-   1272→1273, where 2 bakers leave and total stake drops ~1%, ticking every
-   baker's fraction — concentrated in the large bakers (avg 13 topics/baker at
-   32768, but that is ~1% of their ~thousands-sized sets). This is exactly the
-   designed behaviour: churn ∝ stake-fraction change, never reshuffling.
+### 2.3 Empirical — Mainnet simulation (cycles 1269–1273)
+`test_dal_committee_rebalance_mainnet.ml` seeds cycle 1269 from scratch on the
+real `selected_stake_distribution` (~219 bakers) then rebalances 1270..1273 at
+`number_of_topics = 8192, k = 8`. Every cycle: exact coverage `k`, the floor,
+exact apportioned sizes; per-transition churn:
 
-## 3. Files & changes
+| transition | lower bound | moved | overhead |
+|---|---|---|---|
+| 1269→1270 | 25  | 25  | 0 |
+| 1270→1271 | 33  | 37  | 4 |
+| 1271→1272 | 14  | 14  | 0 |
+| 1272→1273 | 725 | 725 | 0 |
 
-> **Update — the assignment now lives in the protocol.** The first cut put the
-> computation in `lib_plugin` (mirroring the KZG `shards` precedent); it was then
-> moved into `lib_protocol`, because ZODA's per-dimension attestation accounting
-> (step 10) needs the per-attester line assignment *in consensus*. Current shape:
-> - **`Dal_committee_repr`** (pure): `assign_topics`, `topic_permutation` (9-b),
->   `topics_count`.
-> - **`Dal_committee_storage`** (context): `number_of_topics`, `topic_assignment`,
->   `line_assignment` (9-b) — reads the cycle stake (`Delegate_sampler`), the
->   published commitments (`Dal_slot_storage`), and the cryptobox geometry
->   (`Raw_context.Dal.make_zodal` + env `Dal_zodal.number_of_rows`).
-> - Re-exported via **`Alpha_context.Dal.Committee`**; the plugin RPC handlers are
->   thin wrappers calling it.
-> - **`nb_topics` is no longer a constant.** It is derived:
->   `number_of_topics = number_of_rows / lines_per_topic`, where `number_of_rows`
->   (= m) comes from the cryptobox (env `Dal_zodal.number_of_rows`, newly exposed)
->   and **`lines_per_topic`** (= the bucket size B, default 1) is the constant.
->   So `number_of_topics = m` at B=1 (≈ 1024 for the default mainnet geometry).
->
-> The original plugin-side §§3.1–3.3 below are kept for the design rationale; read
-> "the `nb_topics` constant" as "the `lines_per_topic` constant + derived
-> `number_of_topics`", and "`Dal_services`" as "`Dal_committee_repr/_storage`".
+Churn tracks the stake-fraction change and stays at (or, when the lower bound is
+unrealizable, a few above) the minimum.
 
-### 3.1 Constants — `src/proto_alpha/lib_protocol/constants_parametric_repr.ml`
+**Cost** (the `ci_disabled` `topic_rebalance_mainnet: benchmark` test, same params;
+CPU time, 5-rep average):
 
-Add two fields to the `dal` record (`type dal = {...}`, L48):
+| case | prev | wall-clock |
+|---|---|---|
+| from-scratch seed | `[]` | **~267 ms** |
+| quiet cycle | own assignment | ~41 ms |
+| high-drift 1272→1273 | 1272 assignment | ~76 ms |
 
-```ocaml
-type dal = {
-  ...
-  number_of_slots : int;
-  ...
-  nb_topics : int;            (* m — line indices per dimension *)
-  dal_topic_coverage : int;   (* k — coverage / redundancy factor *)
-  ...
-}
-```
+**Not a concern relative to block time.** The from-scratch seed is the worst case
+(~267 ms) but only runs at genesis and in the post-migration in-flight window
+(§3, "Migration"); *regular* cycle boundaries are incremental (~40–75 ms). Even
+the seed is `< 4 %` of an ~8 s Mainnet block, and it is paid on top of the
+cycle-boundary block's existing sampler/stake work — comfortably within budget,
+with no batching or off-block precompute needed at these params. (The bound scales
+with `k·m` and `v`; a much larger `m` or `k` would warrant re-measuring.)
 
-- Update the `conv`/`obj`/tuple in `dal_encoding` (the encode/decode tuples around
-  L88-119) to carry both fields.
-- **TODO (documented inline):** `nb_topics` is an explicit constant for the
-  shownet; it should eventually be *derived* from `cryptobox_parameters` (`m` is a
-  function of slot geometry) so the assignment math cannot silently disagree with
-  the actual line count.
+## 3. Files
 
-Ripple (all protocol-side, still "purely protocol"):
+The computation lives in `lib_protocol` (it is deterministic block-application
+logic) and the assignment is per-cycle protocol storage. Delegates are keyed by
+`Implicit_account_repr.t` (matching `stake_info` and the step-10 accounting);
+converted to `Signature.Public_key_hash.t` only at the RPC boundary.
 
-- `src/proto_alpha/lib_parameters/default_parameters.ml` — the shared
-  `default_dal` record (also used by `constants_mainnet`/`sandbox`/`test`).
-  Set to **`nb_topics = 8192`, `dal_topic_coverage = 8`** — chosen from the
-  Mainnet simulation above so that on a Mainnet-scale committee the assignment
-  is stake-proportional *and* every topic is covered (`#zero = 0`); `k = 8`
-  clears the `k ≳ ln(nb_topics)` no-holes threshold at `8192` (`ln 8192 ≈ 9`),
-  whereas `32768` would need `k ≳ 11`. (Migration defaults in `raw_context.ml`
-  / `dal_storage.ml` set to the same.)
-- any `Constants.Parametric` accessor surface if one is added for the two fields
-  (mirror `dal_number_of_shards`).
+- **Pure core** — `dal_committee_repr.ml`: `target_sizes` (apportionment +
+  feasibility) and `rebalance_topics` (keep / greedy / SSP min-cost repair), the
+  `Dal_topic_rebalance_infeasible` error, and `assignment_encoding`.
+  `topic_permutation` (9-b) is unchanged; the stateless `assign_topics` /
+  `topics_count` / `topics_of_delegate` remain (still exposed / unit-tested) but
+  no longer drive the committee.
+- **Constants** — `number_of_topics` is *derived*
+  (`= number_of_rows / lines_per_topic`, from the cryptobox geometry), not a
+  standalone constant; `lines_per_topic` (bucket size `B`, default 1) and
+  `dal_topic_coverage` (`k`, default 8) are the parameters.
+- **Storage** — `Storage.Dal_committee_assignment`: per-cycle
+  `Cycle.Indexed_context.Make_map`, value `(Implicit_account_repr.t * int list)
+  list`.
+- **Cycle boundary** — `Delegate_sampler.select_distribution_for_cycle` reads the
+  previous cycle's stored assignment (or `[]`), clamps `k' = min(k, v)`, calls
+  `rebalance_topics`, and stores the result. Covers genesis
+  (`init_first_cycles`) and every cycle-end. Infeasible ⇒ store `[]` (never abort
+  a block). GC in `clear_outdated_sampling_data`.
+- **Consumers read the single stored source of truth** (no independent
+  recompute): `Dal_committee_storage.{topic_assignment, delegate_to_line_count}`
+  and `Dal_slot_storage.delegate_to_topics_for_levels` (step-10 accounting).
+  Exposed via `Alpha_context.Dal.Committee`.
+- **RPC** — `dal/topic_assignment` (`lib_plugin`) reads the stored assignment;
+  `shards` untouched.
+- **Migration** — tolerate-empty: `prepare_first_block` does not recompute the
+  in-flight cycles, so the assignment map is empty for the window right after a
+  protocol migration until the next cycle-ends seed it; consumers treat absent as
+  empty.
 
-### 3.2 Computation — `src/proto_alpha/lib_plugin/dal_services.ml`
+## 4. Tests
 
-Add `topic_assignment` beside `shards` (L33). **Leave `shards` untouched** — it
-is still the day-1 committee stub consumed by the KZG `lib_dal_node`,
-`get_committees`, `test_dal_entrapment`, `dal_helpers`; removing it forces
-shell/node edits and is deferred to 9-c.
+- **Unit** (`test_dal_committee_rebalance.ml`): exact coverage `k`, floor, exact
+  sizes, well-formedness, determinism, from-scratch seeding, **zero churn on a
+  quiet cycle**, **minimal churn on stake drift** (= `Σ max(0,Δ)`), leaver/joiner,
+  infeasible-parameter errors, the **`k' = min(k, v)` clamp** (`v < k` ⇒ coverage
+  `v`, every delegate owns every topic — §2.1), and **near-minimality against
+  brute-force ground truth** on tiny instances (the safeguard behind §2.2: the
+  algorithm's moved-binding count matches, or is a small bounded overhead above,
+  the true min-cost optimum — observed max gap `2`).
+- **Mainnet** (`test_dal_committee_rebalance_mainnet.ml`): the cycle sequence
+  above (exact coverage / floor / sizes every cycle, churn `≥` and near the lower
+  bound, guard tightened to the observed overhead; the fixture is
+  `topic_assignment_mainnet_data.ml`); an **encoding round-trip + zero-churn
+  re-seed** at Mainnet scale (`assignment_encoding` encode→decode is the identity,
+  and re-seeding from the decoded assignment with unchanged stake moves `0`
+  bindings — the consensus-fork hazard); and the `ci_disabled` **benchmark** (§2.3).
+- **Consensus degradation** (`test_dal_committee_rebalance_consensus.ml`): a
+  context test that both an **absent** assignment (migration in-flight window) and
+  an explicitly stored **`[]`** (the infeasible fallback) leave every consumer
+  (`topic_assignment`, `delegate_to_line_count`,
+  `delegate_to_topics_for_levels`) returning empty — no crash, delegates get no
+  topics.
+- **Tezt** (`tezt/tests/zodal.ml`): the full committee / 9-c / attestation suite
+  passes 20/20 under Option B. Two behavioural facts worth remembering when
+  tuning tests: (i) small committees clamp coverage to `v` (§2.1); (ii) exact
+  coverage gives slightly higher inter-delegate topic overlap than the stateless
+  scheme (smaller union), so union-coverage margins are a touch tighter — the
+  two-small-bakers availability threshold was lowered 58%→53% to keep a
+  comfortable margin across the daemon run's cycle boundaries.
 
-```ocaml
-(* pure, unit-testable core *)
-val assign_topics :
-  nb_topics:int ->
-  k:int ->
-  total_stake_weight:int64 ->
-  (Signature.Public_key_hash.t * int64) list ->          (* (pkh, stake_weight) *)
-  (Signature.Public_key_hash.t * int list) list          (* (pkh, sorted topic indices) *)
+## 5. Out of scope / follow-up
 
-(* RPC orchestration: reads the cycle's stake snapshot *)
-val topic_assignment :
-  Raw_context.t ->
-  level:Level.t ->
-  (Raw_context.t * (Signature.Public_key_hash.t * int list) list) tzresult Lwt.t
-```
-
-`topic_assignment` obtains the per-cycle stake snapshot via
-`Delegate_sampler.stake_info ctxt level` (mli L78), which returns
-`Raw_context.stake_info = { total_stake_weight : int64;
-delegates : { consensus_pk; stake_weight : int64 } list }`
-(`raw_context.mli:312-316`) — the cycle-granular distribution, stable across the
-cycle's levels. Map each `delegate_stake_info` to `(consensus_pk.delegate,
-stake_weight)` and feed `assign_topics`. `nb_topics`/`k` come from
-`Constants.Parametric`. Factoring `assign_topics` out as a pure function keeps
-the formula/stability/floor properties unit-testable without an RPC round-trip.
-
-### 3.3 RPC — `src/proto_alpha/lib_plugin/RPC.ml` (`module Dal`, ~L3422)
-
-Mirror the `shards` block (L3457-3480, registration L3561, client L3558):
-
-```ocaml
-type topic_assignment = {
-  delegate : Signature.Public_key_hash.t;
-  topics   : int list;                       (* virtual line-topic indices *)
-}
-
-let topic_assignment_encoding =
-  conv (fun {delegate; topics} -> (delegate, topics))
-       (fun (delegate, topics) -> {delegate; topics})
-       (obj2 (req "delegate" Signature.Public_key_hash.encoding)
-             (req "topics" (list int16)))
-
-let topic_assignment =                         (* RPC_path: dal/topic_assignment *)
-  RPC_service.get_service
-    ~description:"Per-cycle virtual line-topic assignment for the given level \
-                  (default current) and delegates (default all)"
-    ~query:shards_query                        (* {level; delegates} — reuse *)
-    ~output:(Data_encoding.list topic_assignment_encoding)
-    RPC_path.(path / "topic_assignment")
-```
-
-- `register_topic_assignment ()` — same shape as `register_shards`
-  (L3561): resolve `level` from `q.level`/`Level.current`, call
-  `Dal_services.topic_assignment`, filter by `q.delegates`. Add it to the
-  registration list (next to `register_shards ()` ~L3664).
-- `dal_topic_assignment ctxt block ?level ?(delegates=[]) ()` client
-  (mirror `dal_shards`, L3558).
-- `shards_query` (L3449, `{level; delegates}`) is reused verbatim.
-
-## 4. Test layout / harness (HLP "Step 9 — property")
-
-Two layers:
-
-- **Unit (pure `assign_topics`)** — fastest, asserts the algebra directly:
-  - exact size: `|T_A(d)| == ceil(k · stake_fraction_d · nb_topics)` for every `d`;
-  - **floor:** the minimum-stake delegate gets `≥ 1` topic;
-  - stability: perturb one delegate's `stake_weight` → every *other* delegate's
-    set is bit-identical, and the perturbed delegate's set changes by `≤ 1` index
-    when only `s_d` ticks;
-  - coverage: `mean_j cov(j) ≈ k`; assert concentration (and explicitly *not*
-    exact-`k`) — a regression guard, not a hard bound;
-  - determinism: same input ⇒ same output (sorted indices).
-  - **planted fault:** drop the `k` factor (or the `ceil`) → the size/floor
-    assertions must go red.
-- **Integration (RPC)** — a proto integration test (alongside
-  `test/integration/consensus/test_dal_entrapment.ml`, using `dal_helpers.ml`)
-  calls the `topic_assignment` RPC over a bootstrapped chain and re-checks size +
-  floor + determinism end-to-end through the encoding.
-
-## 5. Explicitly out of scope for 9-a
-
-- `π` / `H(commitment)` / per-level rotation (9-b);
-- the `line_assignment` RPC (9-b);
-- the producer-grinding randomness debt note (lands with 9-b, where `π` appears);
-- any node `Join`/`Leave` (9-c);
-- removing the `shards` RPC / reshaping `get_committees` (9-c, when the node stops
-  consuming the shard-shaped committee).
-
----
+- Node `Join`/`Leave` of the assigned topics (9-c) and `π` / per-level rotation /
+  the `line_assignment` RPC (9-b) — both already present on `zodal-poc-publish`
+  and unaffected (they consume `topic_assignment`, whose shape is preserved).
+- Seeding the in-flight cycle window on protocol migration (currently
+  tolerate-empty, §3).
 
 ## 6. Alternatives considered
 
-The chosen scheme (§2) trades *exact per-index coverage* for *exact size + floor
-+ maximal stability*. The alternatives below were evaluated and rejected **for
-9-a / shownet scale**, but several remain live upgrade paths.
+Option B (§2) trades *exact size* for *exact coverage `k` + small-baker floor +
+near-minimal cross-cycle churn (at the cost of protocol state)*.
 
-### A — Stateless recompute each cycle (sampler / partition)
+### A0 — Stateless top-`ceil` ranking (the scheme Option B replaced)
+Each delegate independently takes its `ceil(k·frac·m)` lowest-`blake2b(pkh‖·)`
+indices. Stateless, exact size, floor, maximally stable — but per-index coverage
+is only `≈ Poisson(k)`, so some topics are uncovered unless `k ≳ ln(m)`. The
+Mainnet sweep (real `selected_stake_distribution`, `assign_topics`):
 
-- **A1, sampler-based** (reuse `Delegate_sampler`/`baking_rights_owner` like
-  today's `shards`): for each `(index, replica)` draw a stake-weighted owner.
-  Gives only *expected* size and coverage; `|T_A|` is a random variable, so the
-  exact-size/floor property fails. A new cycle seed reshuffles everything →
-  heavy churn. ❌ floor, ❌ stability.
-- **A2, contiguous partition**: lay `{0..nb_topics-1}` on a ring, give each
-  delegate a stake-proportional arc, repeat `k` times with rotated offsets for
-  coverage `k`. Near-exact sizes and exact coverage, but one delegate's stake
-  change shifts every delegate downstream on the ring → mass GRAFT/PRUNE. ❌
-  stability (defeats the whole reason `T_A` is per-cycle).
+| number_of_topics | k | floored (=1) | count min/med/max | coverage mean / min / #zero |
+|---|---|---|---|---|
+| 256    | 4 | 67% | 1 / 1 / 101    | 4.61 / 0 / 1 |
+| 8192   | 4 | 15% | 1 / 10 / 3216  | 4.01 / 0 / **100** |
+| 32768  | 4 | 0%  | 2 / 37 / 12862 | 4.00 / 0 / **381** |
+| 8192   | 8 | 2%  | 1 / 19 / 6431  | 8.01 / **1** / 0 |
 
-### B — Stateful incremental rebalance
+The `#zero` column (uncovered topics) is the reason it was rejected: a line on an
+uncovered topic is checked by no one. `k=8` only *masks* it at `8192`
+(`ln 8192 ≈ 9`); the hole count is an artifact of the independent-`ceil`
+selection, not a law of the mechanism — which is exactly what Option B's exact
+coverage removes, letting a smaller `k` suffice at the same `f^k` soundness.
 
-Store the previous cycle's assignment as **protocol state**; on a stake change,
-move the *minimum* set of index→delegate bindings to restore proportionality
-(min-cost rebalancing with a deterministic, consensus-agreed rule).
+The holes are only half the cost. Poisson coverage is also **skewed** — the
+maximum per-index coverage `κ = max_ℓ coverage(ℓ)` runs well above `k` (the same
+sweep shows a heavy upper tail) — and per
+[availability-accounting.md](availability-accounting.md) a skew `κ > k` *raises*
+the availability safety threshold to `β + ρ·κ/k`, shrinking the tolerable
+Byzantine stake independently of whether any topic is actually uncovered. So the
+stateless scheme fails availability soundness on two counts (holes *and* skew);
+Option B's exact `κ = k` fixes both.
 
-- ✓ exact on every axis (size, floor, coverage) **and** provably minimal churn.
-- ✗ it is now consensus state: every node must agree on the stored assignment and
-  the rebalancing algorithm, plus initialization/migration. Heavyweight for a
-  subscription hint, and it pulls 9-a out of "thin protocol commit".
-- **When relevant:** if a *future* requirement demands simultaneously exact
-  size, exact per-index coverage `k`, and provably-minimal churn — i.e. the
-  approximations of §2 and §6-C both become unacceptable. Not the shownet.
+### A1/A2 — Stateless sampler / contiguous partition
+Sampler draws give only *expected* size/coverage (size is a random variable; a new
+seed reshuffles everything). A stake-proportional ring partition gives near-exact
+sizes and exact coverage but a single stake change shifts every downstream
+delegate (mass churn). Both ✗ stability and/or floor.
 
-### C — Stateless stability-by-construction hashing
+### C — Stateless rendezvous + floor patch (C3)
+Rendezvous (the `k` highest `u^(1/stake_d)` owners per index → **exactly `k`**)
+plus an additive floor patch for small bakers. Same exact-`k` coverage + floor as
+Option B, **without protocol state** — churn is bounded by construction (it
+re-draws, churning at every margin a neighbour crosses, but never reshuffles).
+The live *stateless* alternative to Option B; its cost is the determinism hazard
+of the weighted score `u^(1/stake)` (floating-point / transcendental), needing an
+integer-exact weighted-rendezvous comparison with a proven precision bound.
 
-Re-run from scratch each cycle, but use an assignment whose output is a
-continuous function of the inputs (small input change ⇒ small output change).
-The chosen scheme (§2, independent top-`ceil` ranking) is the *floor-preserving*
-member of this family. The other variants:
-
-- **C1 — Rendezvous / HRW.** For each index `j`, every delegate scores
-  `u^(1/stake_d)` with `u = H(pkh_d ‖ j) ∈ (0,1)`; the `k` highest-scoring own
-  `j`. **Exactly `k` owners per index** (best coverage / soundness), size ∝ stake
-  in expectation, smooth load, stable at the margins. ✗ **no floor** — a baker
-  too small to win any top-`k` slot gets zero topics. This is exactly why it was
-  rejected for 9-a. `O(nb_topics · v)` per cycle (cache per cycle if `m` ~32K).
-- **C2 — Consistent hashing.** `∝ stake` virtual nodes per delegate on a ring;
-  index `j` → next `k` distinct delegates clockwise from `H(j)`. Same exact-`k`
-  coverage and stability as C1, **cheaper compute** (`O(m log·)`), slightly
-  lumpier load. Same ✗ no floor.
-- **C3 — Rendezvous + additive floor patch.** Start from C1 (every index exactly
-  `k`), then for each delegate with `|T_A| < ceil(...)` (in particular `= 0`),
-  add its best-ranked not-yet-owned indices up to the target. Crucially it only
-  ever **adds** owners, so per-index coverage stays `≥ k` (soundness floor
-  preserved) *and* the small-baker size floor holds. The floor patch is itself
-  stable (a tiny baker's forced index = `argmax_j score(d,j)`, a function of its
-  own hash). ✓ floor, ✓ coverage `≥ k`, ✓ stateless/stable. Cost: sizes are
-  `≥ ceil` rather than `== ceil` (slight over-service), and more machinery than
-  the shownet needs.
-  - **When relevant:** the recommended **upgrade from §2** once large-`m`
-    soundness margins make §2's coverage dip unacceptable. It buys exact-`k`
-    coverage back while keeping the floor, without Family-B state.
-
-#### Implementing C3 — difficulty & comparison harness
-
-How much harder than §2 (for a separate spike, possibly another agent):
-
-- **Cost/shape:** same `O(v·m)` order, inverted — per *index*, score every
-  delegate and take the top-`k` (heap/partial-sort), vs §2's per-*delegate*
-  top-ceil.
-- **The hard part — deterministic weighted scoring (the real risk).** The
-  committee assignment must be **bit-identical across every node** (a `Line` is
-  valid on topic `t` iff its index is in the committed assignment). Rendezvous's
-  weighted score `u^(1/stake)` / `-ln(u)/stake` is floating-point/transcendental,
-  so a naive implementation is a cross-platform determinism hazard. It must be
-  done with an **integer-exact** comparison — e.g. compare
-  `stake_b · ln(u_a)` vs `stake_a · ln(u_b)` in fixed-point with a *proven*
-  precision bound, or another integer-only weighted-rendezvous formulation. This
-  is the main engineering burden; §2's plain `blake2b` integer compare has no
-  such issue.
-- **The floor patch** is straightforward bookkeeping: after rendezvous, any
-  delegate below its `ceil` target (esp. the 0-topic small bakers) gets its
-  best-ranked not-yet-owned indices added; only ever *adds* owners, so coverage
-  stays `≥ k`.
-- **Tradeoff to measure:** C3 buys exact-`k` per index (no holes, no
-  `k ≳ ln(nb_topics)` requirement ⇒ a *smaller* `k` may suffice ⇒ less
-  bandwidth), at the cost of more cross-cycle churn (rendezvous reshuffles at
-  every margin a neighbour crosses, unlike §2's near-zero quiet-cycle churn) and
-  the determinism complexity above.
-- **Comparison harness:** expose the variant as `assign_topics` with the **same
-  signature** (`~nb_topics ~k ~total_stake_weight delegates → (pkh * int list)
-  list`). Then the committed Mainnet fixture + the sweep/metrics in
-  `test_topic_assignment_mainnet.ml` drop in unchanged — apples-to-apples on
-  `cov_min`/`#zero`, count distribution, and especially **churn**. Headline
-  question: does C3's exact-`k` let us run a smaller `k` (e.g. `4`) at the same
-  soundness, beating §2's required `k=8` on total bandwidth — and what does it
-  cost in stability?
+### Option B vs C3
+Option B gives **minimal churn** (a stateful delegate keeps its set across quiet
+cycles → ~0 churn, vs C3's re-draw churn at every margin) and trivially
+deterministic integer arithmetic, at the price of consensus state + a
+cycle-boundary recompute + migration/GC. The project chose Option B.
 
 ### Summary
 
-| scheme | exact size | floor | coverage | stability | state |
+| scheme | exact size | floor | coverage | cross-cycle churn | state |
 |---|---|---|---|---|---|
-| A1 sampler | ✗ (expected) | ✗ | expected `k` | ✗ | none |
-| A2 partition | ≈ | ✗ | exact `k` | ✗ | none |
-| **§2 top-`ceil` (chosen)** | **✓** | **✓** | **≈`k` (concentrated)** | **✓✓** | none |
-| C1 rendezvous | ✗ (expected) | ✗ | exact `k` | ✓ | none |
-| C2 consistent hash | ✗ (expected) | ✗ | exact `k` | ✓ | none |
-| C3 rendezvous + floor | `≥ ceil` | ✓ | `≥ k` | ✓ | none |
-| B stateful | ✓ | ✓ | exact `k` | ✓✓ (minimal) | **protocol state** |
-
-§2 is chosen for 9-a because the **floor for small bakers is a hard
-requirement** and shownet scale makes the coverage approximation immaterial.
-C3 is the documented upgrade path if exact coverage later becomes load-bearing;
-B is the fallback only if exact-everything-plus-minimal-churn is ever required.
+| A0 top-`ceil` | ✓ | ✓ | ≈`k` (holes possible) | minimal | none |
+| A1 sampler | ✗ | ✗ | expected `k` | high | none |
+| A2 partition | ≈ | ✗ | exact `k` | high | none |
+| C3 rendezvous+floor | `≥ ceil` | ✓ | exact `k` | bounded (re-draw) | none |
+| **B stateful (chosen)** | apportioned | **✓** | **exact `k`** (clamped to `v`) | **near-minimal** | **protocol** |
