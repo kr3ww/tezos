@@ -1558,6 +1558,20 @@ mod tests {
     use super::*;
     use tezos_tezlink::operation_result::OperationKind;
 
+    /// Load a fresh `tez_accounts` keyspace handle for a test read/write.
+    /// The handle is host-independent and dropped at the end of the enclosing
+    /// statement, so back-to-back calls never trip the per-name load guard,
+    /// and it is released before `serve`/`ensure_alias` re-load the same name.
+    fn accts(
+        host: &mut tezos_evm_runtime::runtime::MockKernelHost,
+    ) -> impl tezos_smart_rollup_keyspace::KeySpace {
+        tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            host,
+            context::tez_accounts_name(),
+        )
+        .unwrap()
+    }
+
     trait ContentResultExt<M: OperationKind> {
         fn is_failed(&self) -> bool;
     }
@@ -1890,7 +1904,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
         let account = context::implicit_from_public_key_hash(&null_pkh).unwrap();
-        account.allocate(&mut host).unwrap();
+        account.allocate(&mut accts(&mut host)).unwrap();
         host
     }
 
@@ -1955,25 +1969,28 @@ mod tests {
         // code is not charged per alias), and used/paid bytes account for the
         // per-alias storage only. This also pins the receipt's
         // `paid_storage_size_diff`, which derives from these watermarks.
-        let storage_len = account.storage(&host).unwrap().len() as u64;
-        assert_eq!(account.code_size(&host).unwrap(), Zarith::from(0u64));
+        let storage_len = account.storage(&accts(&mut host)).unwrap().len() as u64;
         assert_eq!(
-            account.used_bytes(&host).unwrap(),
+            account.code_size(&accts(&mut host)).unwrap(),
+            Zarith::from(0u64)
+        );
+        assert_eq!(
+            account.used_bytes(&accts(&mut host)).unwrap(),
             Zarith::from(storage_len)
         );
         assert_eq!(
-            account.paid_bytes(&host).unwrap(),
+            account.paid_bytes(&accts(&mut host)).unwrap(),
             Zarith::from(storage_len)
         );
 
         // It is classified as an alias, so once the shared slot is seeded its
         // code resolves to the forwarder.
         assert!(matches!(
-            account.origin(&host).unwrap(),
+            account.origin(&accts(&mut host)).unwrap(),
             Some(Origin::Alias(_))
         ));
-        crate::alias_forwarder::init_alias_implementation(&mut host).unwrap();
-        match account.code(&host).unwrap() {
+        crate::alias_forwarder::init_alias_implementation(&mut accts(&mut host)).unwrap();
+        match account.code(&accts(&mut host)).unwrap() {
             tezos_execution::account_storage::Code::Code(bytes) => assert_eq!(
                 bytes,
                 alias_forwarder::forwarder_code()
@@ -2005,7 +2022,7 @@ mod tests {
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
         let account = context::originated_from_kt1(&kt1).unwrap();
 
-        let storage = account.storage(&host).unwrap();
+        let storage = account.storage(&accts(&mut host)).unwrap();
         let expected =
             alias_forwarder::forwarder_storage(evm_address, &mut Gas::default())
                 .unwrap()
@@ -2033,7 +2050,7 @@ mod tests {
             .expect("ensure_alias should succeed");
 
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
-        let balance = TezosRuntime::get_originated_account_balance(&host, &kt1)
+        let balance = TezosRuntime::get_originated_account_balance(&mut host, &kt1)
             .expect("should read balance");
         assert_eq!(balance, U256::zero());
     }
@@ -2161,7 +2178,8 @@ mod tests {
         // running it again. The second call should restore the
         // classification without redeploying.
         use tezos_execution::context::code::ORIGIN_PATH;
-        use tezos_smart_rollup_host::path::concat;
+        use tezos_smart_rollup_host::path::{concat, Path};
+        use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
         let mut host = test_host();
         let mut journal = TezosXJournal::mock(RuntimeId::Ethereum);
@@ -2184,9 +2202,13 @@ mod tests {
         // simulate a legacy account written before this work.
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
         let account = context::originated_from_kt1(&kt1).unwrap();
+        // The origin record lives in the `tez_accounts` keyspace (at the
+        // `/origin` key under the account path), not at a raw host path, so
+        // delete it through the keyspace to simulate a legacy account.
         let origin_path = concat(account.path(), &ORIGIN_PATH).unwrap();
-        host.store_delete(&origin_path).unwrap();
-        assert!(account.origin(&host).unwrap().is_none());
+        let origin_key = Key::from_bytes(origin_path.as_bytes()).unwrap();
+        accts(&mut host).delete(&origin_key);
+        assert!(account.origin(&accts(&mut host)).unwrap().is_none());
 
         // Run again. The patch branch must re-record the classification.
         runtime
@@ -2201,7 +2223,7 @@ mod tests {
             )
             .unwrap();
 
-        match account.origin(&host).unwrap() {
+        match account.origin(&accts(&mut host)).unwrap() {
             Some(Origin::Alias(info)) => {
                 assert_eq!(info.runtime, RuntimeId::Ethereum);
                 assert_eq!(info.native_address, evm_address.as_bytes().to_vec());
@@ -2222,7 +2244,9 @@ mod tests {
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
         let account = context::originated_from_kt1(&kt1).unwrap();
 
-        account.set_origin(&mut host, &Origin::Native).unwrap();
+        account
+            .set_origin(&mut accts(&mut host), &Origin::Native)
+            .unwrap();
 
         let res = runtime.ensure_alias(
             &NotWiredRegistry,
@@ -2982,7 +3006,7 @@ mod tests {
             )
             .unwrap();
         dest.init(
-            &mut host,
+            &mut accts(&mut host),
             Some(&script.encode(&mut Gas::default()).unwrap().unwrap()),
             &Micheline::from(())
                 .encode(&mut Gas::default())
@@ -3048,7 +3072,7 @@ mod tests {
             )
             .unwrap();
         dest.init(
-            &mut host,
+            &mut accts(&mut host),
             Some(&script.encode(&mut Gas::default()).unwrap().unwrap()),
             &Micheline::from(())
                 .encode(&mut Gas::default())
@@ -3262,7 +3286,7 @@ mod tests {
             .unwrap();
         receiver
             .init(
-                &mut host,
+                &mut accts(&mut host),
                 Some(
                     &receiver_script
                         .encode(&mut Gas::default())
@@ -3304,7 +3328,7 @@ mod tests {
             .unwrap();
         parent
             .init(
-                &mut host,
+                &mut accts(&mut host),
                 Some(&parent_script.encode(&mut Gas::default()).unwrap().unwrap()),
                 &Micheline::from(())
                     .encode(&mut Gas::default())
@@ -3414,7 +3438,7 @@ mod tests {
                 .unwrap();
             receiver
                 .init(
-                    &mut host,
+                    &mut accts(&mut host),
                     Some(
                         &receiver_script
                             .encode(&mut Gas::default())
@@ -3453,7 +3477,7 @@ mod tests {
                 .unwrap();
             parent
                 .init(
-                    &mut host,
+                    &mut accts(&mut host),
                     Some(&parent_script.encode(&mut Gas::default()).unwrap().unwrap()),
                     &Micheline::from(())
                         .encode(&mut Gas::default())
@@ -3569,7 +3593,9 @@ mod tests {
             ));
             let kt1_b58 = kt1.to_base58_check();
             let account = context::originated_from_kt1(&kt1).unwrap();
-            account.set_origin(&mut host, &Origin::Native).unwrap();
+            account
+                .set_origin(&mut accts(&mut host), &Origin::Native)
+                .unwrap();
 
             let budget = 1_000_000;
             let (class, consumed) =

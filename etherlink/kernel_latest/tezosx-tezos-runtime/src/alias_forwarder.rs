@@ -112,6 +112,19 @@ pub fn init_alias_implementation(
 mod tests {
     use super::*;
 
+    /// Load a fresh `tez_accounts` keyspace handle for a test read/write.
+    /// The handle is host-independent and dropped at the end of the enclosing
+    /// statement, so back-to-back calls never trip the per-name load guard.
+    fn accts(
+        host: &mut tezos_evm_runtime::runtime::MockKernelHost,
+    ) -> impl tezos_smart_rollup_keyspace::KeySpace {
+        tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            host,
+            tezos_execution::context::tez_accounts_name(),
+        )
+        .unwrap()
+    }
+
     #[test]
     fn forwarder_code_is_valid_hex() {
         let code = forwarder_code().expect("FORWARDER_CODE_HEX is a valid hex constant");
@@ -148,27 +161,32 @@ mod tests {
         let mut host = MockKernelHost::default();
 
         // Absent before seeding.
-        assert!(read_alias_implementation(&host).unwrap().is_none());
+        assert!(read_alias_implementation(&accts(&mut host))
+            .unwrap()
+            .is_none());
 
         // Seeding installs the canonical forwarder code.
-        init_alias_implementation(&mut host).unwrap();
+        init_alias_implementation(&mut accts(&mut host)).unwrap();
         let forwarder = forwarder_code().unwrap();
         assert_eq!(
-            read_alias_implementation(&host).unwrap(),
+            read_alias_implementation(&accts(&mut host)).unwrap(),
             Some(forwarder.clone())
         );
 
         // Seeding again is a no-op: an already-populated slot is untouched.
-        write_alias_implementation(&mut host, b"already here").unwrap();
-        init_alias_implementation(&mut host).unwrap();
+        write_alias_implementation(&mut accts(&mut host), b"already here").unwrap();
+        init_alias_implementation(&mut accts(&mut host)).unwrap();
         assert_eq!(
-            read_alias_implementation(&host).unwrap(),
+            read_alias_implementation(&accts(&mut host)).unwrap(),
             Some(b"already here".to_vec())
         );
 
         // An explicit write overwrites: the O(1) upgrade primitive.
-        write_alias_implementation(&mut host, &forwarder).unwrap();
-        assert_eq!(read_alias_implementation(&host).unwrap(), Some(forwarder));
+        write_alias_implementation(&mut accts(&mut host), &forwarder).unwrap();
+        assert_eq!(
+            read_alias_implementation(&accts(&mut host)).unwrap(),
+            Some(forwarder)
+        );
     }
 
     /// End-to-end check that the entrypoints RPC (`get_contract_entrypoint`),
@@ -195,14 +213,15 @@ mod tests {
         // mixed layout that never ships.
 
         // Seed the shared slot with the real forwarder code.
-        write_alias_implementation(&mut host, &forwarder_code().unwrap()).unwrap();
+        write_alias_implementation(&mut accts(&mut host), &forwarder_code().unwrap())
+            .unwrap();
 
         // A code-less KT1 classified as an alias (no /data/code written).
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(b"alias-entrypoint-test"));
         originated_from_kt1(&kt1)
             .unwrap()
             .set_origin(
-                &mut host,
+                &mut accts(&mut host),
                 &Origin::Alias(AliasInfo {
                     runtime: RuntimeId::Ethereum,
                     native_address: b"0xabc".to_vec(),
@@ -211,9 +230,12 @@ mod tests {
             .unwrap();
 
         // The entrypoints RPC resolves through code() to the shared forwarder.
-        let entrypoints =
-            get_contract_entrypoint(&host, &AddressHash::Kt1(kt1), &mut Gas::default())
-                .expect("alias entrypoints resolve to the shared forwarder");
+        let entrypoints = get_contract_entrypoint(
+            &accts(&mut host),
+            &AddressHash::Kt1(kt1),
+            &mut Gas::default(),
+        )
+        .expect("alias entrypoints resolve to the shared forwarder");
         assert_eq!(entrypoints.get(&Entrypoint::default()), Some(&Type::Unit));
     }
 
@@ -232,7 +254,8 @@ mod tests {
         use tezos_execution::upgrade_alias_implementation;
 
         let mut host = MockKernelHost::default();
-        write_alias_implementation(&mut host, &forwarder_code().unwrap()).unwrap();
+        write_alias_implementation(&mut accts(&mut host), &forwarder_code().unwrap())
+            .unwrap();
 
         // Keep `default : unit` (annotated `%default`) and `storage string`,
         // add a `foo` entrypoint.
@@ -246,8 +269,15 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        upgrade_alias_implementation(&mut host, &superset, &mut Gas::default())
-            .expect("a superset of the real forwarder must be accepted");
-        assert_eq!(read_alias_implementation(&host).unwrap(), Some(superset));
+        upgrade_alias_implementation(
+            &mut accts(&mut host),
+            &superset,
+            &mut Gas::default(),
+        )
+        .expect("a superset of the real forwarder must be accepted");
+        assert_eq!(
+            read_alias_implementation(&accts(&mut host)).unwrap(),
+            Some(superset)
+        );
     }
 }
