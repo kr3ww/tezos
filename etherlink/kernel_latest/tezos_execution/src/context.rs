@@ -261,7 +261,12 @@ mod tests {
 
     #[test]
     fn read_origin_for_address_implicit_is_native_by_construction() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
+        let accounts = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            tez_accounts_name(),
+        )
+        .unwrap();
         let pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let address = AddressHash::Implicit(pkh);
@@ -269,7 +274,7 @@ mod tests {
         // An implicit account is Native by construction: classification needs
         // no durable read and stores no `/origin` record.
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(&accounts, &address).unwrap(),
             Some(Origin::Native),
         );
     }
@@ -277,19 +282,26 @@ mod tests {
     #[test]
     fn read_origin_for_address_kt1_round_trips_classification() {
         let mut host = MockKernelHost::default();
+        let mut accounts = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            tez_accounts_name(),
+        )
+        .unwrap();
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(b"kt1-test-seed"));
         let address = AddressHash::Kt1(kt1.clone());
 
         // Unrecorded: returns None.
-        assert!(read_origin_for_address(&host, &address).unwrap().is_none());
+        assert!(read_origin_for_address(&accounts, &address)
+            .unwrap()
+            .is_none());
 
-        // Native: returns Native.
+        // Native: written and read back through the `tez_accounts` keyspace.
         originated_from_kt1(&kt1)
             .unwrap()
-            .set_origin(&mut host, &Origin::Native)
+            .set_origin(&mut accounts, &Origin::Native)
             .unwrap();
         assert_eq!(
-            read_origin_for_address(&host, &address).unwrap(),
+            read_origin_for_address(&accounts, &address).unwrap(),
             Some(Origin::Native),
         );
     }

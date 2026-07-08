@@ -1003,6 +1003,11 @@ mod tests {
         use tezos_evm_runtime::runtime::MockKernelHost;
 
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let pkh =
             PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
         let public_key = PublicKey::from_b58check(
@@ -1039,7 +1044,6 @@ mod test {
     use primitive_types::U256;
     use tezos_crypto_rs::PublicKeyWithHash;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_smart_rollup_host::storage::StorageV1;
 
     /// Build the live implicit account for `pkh` (RLP `/info` layout).
     fn implicit(pkh: &PublicKeyHash) -> TezosImplicitAccount {
@@ -1065,7 +1069,7 @@ mod test {
     /// storage helper, bypassing the account API, so the read tests below
     /// verify that the account reads from the right path / layout.
     fn seed_account_info(
-        host: &mut impl StorageV1,
+        host: &mut impl KeySpace,
         pkh: &PublicKeyHash,
         info: TezosAccountInfo,
     ) {
@@ -1078,6 +1082,11 @@ mod test {
     #[test]
     fn test_read_balance() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let balance: Narith = 2944_u64.into();
 
@@ -1106,6 +1115,11 @@ mod test {
     #[test]
     fn test_read_counter() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let counter: Narith = 3u64.into();
 
@@ -1134,6 +1148,11 @@ mod test {
     #[test]
     fn test_set_and_read_balance() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let balance = 4579_u64.into();
 
@@ -1156,6 +1175,11 @@ mod test {
     #[test]
     fn test_set_and_read_counter() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let counter: Narith = 6u64.into();
 
@@ -1178,6 +1202,11 @@ mod test {
     #[test]
     fn test_read_manager() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let pkh = PublicKeyHash::from_b58check(BOOTSTRAP1_PKH)
             .expect("PublicKeyHash base58 conversion should succeeded");
@@ -1210,6 +1239,11 @@ mod test {
     #[test]
     fn test_set_read_manager_public_key() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         // Create an account for bootstrap1
         let contract = Contract::from_b58check(BOOTSTRAP1_PKH)
@@ -1235,6 +1269,11 @@ mod test {
     #[test]
     fn test_set_read_manager_public_key_hash() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         // Create an account for bootstrap1
         let pkh = PublicKeyHash::from_b58check(BOOTSTRAP1_PKH)
@@ -1262,6 +1301,11 @@ mod test {
     #[test]
     fn test_account_initialization() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         // Create an account for bootstrap1
         let pkh = PublicKeyHash::from_b58check(BOOTSTRAP1_PKH)
@@ -1308,6 +1352,11 @@ mod test {
     #[test]
     fn test_set_read_large_code() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         // Create an originated account for KT1
         let contract = Contract::from_b58check(KT1).unwrap();
@@ -1336,6 +1385,11 @@ mod test {
     #[test]
     fn test_update_storage_space_after_grow() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1382,6 +1436,11 @@ mod test {
     #[test]
     fn test_update_storage_space_after_shrink() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1415,6 +1474,11 @@ mod test {
     #[test]
     fn test_set_storage_returns_signed_diff() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1436,6 +1500,11 @@ mod test {
     #[test]
     fn test_set_storage_returns_zero_for_enshrined() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         // Gateway is an enshrined contract; set_storage early-returns on it
         // without touching durable storage.
@@ -1460,8 +1529,8 @@ mod test {
 
         let storage_path = code::storage_path(&account).unwrap();
         let info_path = code::info_path(&account).unwrap();
-        assert_eq!(host.store_has(&storage_path).unwrap(), None);
-        assert_eq!(host.store_has(&info_path).unwrap(), None);
+        assert!(!host.contains(&account_key(&storage_path).unwrap()));
+        assert!(!host.contains(&account_key(&info_path).unwrap()));
     }
 
     /// `exists` is the guard the transfer pipeline uses to reject calls
@@ -1470,7 +1539,12 @@ mod test {
     /// and never written to durable storage.
     #[test]
     fn test_exists_returns_true_for_enshrined() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
+        let host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         const GATEWAY_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
         let contract = Contract::from_b58check(GATEWAY_KT1).unwrap();
@@ -1484,7 +1558,12 @@ mod test {
     /// `ContractDoesNotExist`.
     #[test]
     fn test_exists_returns_false_when_never_originated() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
+        let host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
@@ -1498,6 +1577,11 @@ mod test {
     #[test]
     fn test_exists_returns_true_after_set_code() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
 
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
@@ -1514,7 +1598,12 @@ mod test {
     /// yet been bumped by the storage-payment pass.
     #[test]
     fn test_getters_default_to_zero_on_absent_path() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
+        let host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1525,7 +1614,7 @@ mod test {
     /// Helper: originate a contract with the given main-storage size,
     /// then return the live account.
     fn init_with_storage(
-        host: &mut MockKernelHost,
+        host: &mut impl KeySpace,
         storage_len: usize,
     ) -> TezosOriginatedAccount {
         let contract = Contract::from_b58check(KT1).unwrap();
@@ -1541,6 +1630,11 @@ mod test {
     #[test]
     fn test_update_storage_space_grows_on_positive_lazy_delta() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
         let prev_used = account.used_bytes(&host).unwrap();
 
@@ -1561,6 +1655,11 @@ mod test {
     #[test]
     fn test_update_storage_space_shrinks_on_negative_lazy_delta() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
         let prev_used = account.used_bytes(&host).unwrap();
         let prev_paid = account.paid_bytes(&host).unwrap();
@@ -1589,6 +1688,11 @@ mod test {
     #[test]
     fn test_update_storage_space_unchanged_when_both_diffs_zero() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
         let prev_used = account.used_bytes(&host).unwrap();
         let prev_paid = account.paid_bytes(&host).unwrap();
@@ -1610,6 +1714,11 @@ mod test {
     #[test]
     fn test_update_storage_space_sums_storage_and_lazy_diffs() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
         let prev_used = account.used_bytes(&host).unwrap();
 
@@ -1625,6 +1734,11 @@ mod test {
     #[test]
     fn test_update_storage_space_shrink_below_paid_bytes_no_diff() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
 
         // Push the watermark up by 500 first.
@@ -1651,6 +1765,11 @@ mod test {
     #[test]
     fn test_init_with_initial_lazy_storage() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1676,6 +1795,11 @@ mod test {
     #[test]
     fn test_update_storage_space_enshrined_ignores_diffs() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         const GATEWAY_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
         let contract = Contract::from_b58check(GATEWAY_KT1).unwrap();
         let account = originated(&contract);
@@ -1697,12 +1821,16 @@ mod test {
     #[test]
     fn alias_implementation_path_is_under_the_accounts_root() {
         use tezos_smart_rollup_host::path::Path;
-        assert!(ALIAS_IMPLEMENTATION_PATH
-            .as_bytes()
-            .starts_with(b"/tez/tez_accounts"));
+        // The alias implementation is now stored as a relative key inside the
+        // `/tez/tez_accounts` keyspace, so it lives under the accounts root by
+        // construction. Guard that the keyspace root is what migrations expect.
+        assert_eq!(
+            crate::context::TEZOS_ACCOUNTS_ROOT.as_bytes(),
+            b"/tez/tez_accounts"
+        );
     }
 
-    fn classify_as_alias(host: &mut impl StorageV1, account: &TezosOriginatedAccount) {
+    fn classify_as_alias(host: &mut impl KeySpace, account: &TezosOriginatedAccount) {
         use tezosx_interfaces::{AliasInfo, RuntimeId};
         let origin = Origin::Alias(AliasInfo {
             runtime: RuntimeId::Ethereum,
@@ -1719,6 +1847,11 @@ mod test {
         use tezosx_interfaces::{AliasInfo, RuntimeId};
 
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1743,6 +1876,11 @@ mod test {
     #[test]
     fn alias_code_resolves_to_shared_implementation() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1759,6 +1897,11 @@ mod test {
     #[test]
     fn alias_without_seeded_implementation_errors() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1778,7 +1921,12 @@ mod test {
     /// because `/data/code` is absent — a regular contract never pays for it.
     #[test]
     fn code_less_non_alias_is_missing() {
-        let host = MockKernelHost::default();
+        let mut host = MockKernelHost::default();
+        let host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1801,6 +1949,11 @@ mod test {
     #[test]
     fn code_less_native_classified_is_missing() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1820,6 +1973,11 @@ mod test {
     #[test]
     fn regular_contract_returns_own_code() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1866,6 +2024,11 @@ mod test {
     #[test]
     fn test_bounded_record_read_roundtrips() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let account = init_with_storage(&mut host, 20);
 
         let info = account.read_info(&host).unwrap();
@@ -1880,6 +2043,11 @@ mod test {
     #[test]
     fn test_init_writes_aggregated_record() {
         let mut host = MockKernelHost::default();
+        let mut host = tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+            &mut host,
+            crate::context::tez_accounts_name(),
+        )
+        .unwrap();
         let contract = Contract::from_b58check(KT1).unwrap();
         let account = originated(&contract);
 
@@ -1889,10 +2057,9 @@ mod test {
             .init(&mut host, Some(&code), &storage, 0.into())
             .unwrap();
 
-        let info: OriginatedContractInfo =
-            read_optional_nom_value(&host, &code::info_path(&account).unwrap())
-                .unwrap()
-                .expect("the aggregated record must be present after init");
+        let info: OriginatedContractInfo = account
+            .read_info(&host)
+            .expect("the aggregated record must be present after init");
         assert_eq!(info.code_size, Narith::from(30u64));
         assert_eq!(info.storage_size, Narith::from(20u64));
         assert_eq!(info.used_bytes, Zarith::from(50u64));

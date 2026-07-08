@@ -1719,7 +1719,13 @@ pub mod tests {
         ($ctx:ident, $host: expr) => {
             let mut operation_gas = TezlinkOperationGas::default();
             let mut $ctx = TcCtx {
-                host: $host,
+                tez_accounts: Some(
+                    tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+                        $host,
+                        $crate::context::tez_accounts_name(),
+                    )
+                    .unwrap(),
+                ),
                 operation_gas: &mut operation_gas,
                 big_map_diff: BTreeMap::new(),
                 interpret_context: $crate::mir_ctx::InterpretContext::new(),
@@ -1738,8 +1744,8 @@ pub mod tests {
         };
     }
 
-    pub fn assert_big_map_eq<'a, Host: StorageV1 + KeySpaceLoader>(
-        ctx: &mut TcCtx<'a, Host>,
+    pub fn assert_big_map_eq<'a>(
+        ctx: &mut TcCtx<'a, impl KeySpace>,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
         key_type: Type,
@@ -1755,7 +1761,7 @@ pub mod tests {
         assert_eq!(stored_value_type, value_type);
 
         let nb_passed_keys = content.len();
-        let nb_stored_keys = BigMapKeys::get(ctx.host, id).keys.len();
+        let nb_stored_keys = BigMapKeys::get(ctx.accounts(), id).keys.len();
         // The big_map storage contains the key_type and value_type subkeys followed by the other keys corresponding to values
         assert_eq!(nb_passed_keys, nb_stored_keys);
 
@@ -1768,33 +1774,35 @@ pub mod tests {
         }
     }
 
-    fn assert_big_map_removed<'a, Host: StorageV1 + KeySpaceLoader>(
-        ctx: &TcCtx<'a, Host>,
+    fn assert_big_map_removed<'a>(
+        ctx: &TcCtx<'a, impl KeySpace>,
         id: &BigMapId,
         removed_keys: &BigMapKeys,
     ) {
         let key_type_path = key_type_path(id).unwrap();
         assert!(
-            ctx.host.store_has(&key_type_path).unwrap().is_none(),
+            !ctx.accounts_ref()
+                .contains(&bm_key(&key_type_path).unwrap()),
             "Key type should have been removed",
         );
 
         let value_type_path = value_type_path(id).unwrap();
         assert!(
-            ctx.host.store_has(&value_type_path).unwrap().is_none(),
+            !ctx.accounts_ref()
+                .contains(&bm_key(&value_type_path).unwrap()),
             "Value type should have been removed",
         );
 
         let keys_path = keys_of_big_map(id).unwrap();
         assert!(
-            ctx.host.store_has(&keys_path).unwrap().is_none(),
+            !ctx.accounts_ref().contains(&bm_key(&keys_path).unwrap()),
             "List of keys of the big_map should have been removed",
         );
 
         for key in &removed_keys.keys {
             let value_path = value_path(id, key).unwrap();
             assert!(
-                ctx.host.store_has(&value_path).unwrap().is_none(),
+                !ctx.accounts_ref().contains(&bm_key(&value_path).unwrap()),
                 "{key:?} should have been removed from the storage"
             );
         }
@@ -1857,7 +1865,7 @@ pub mod tests {
             )
             .unwrap();
 
-        let big_map_keys_before = BigMapKeys::get(storage.host, &map_id);
+        let big_map_keys_before = BigMapKeys::get(storage.accounts(), &map_id);
         assert_eq!(
             big_map_keys_before.keys.len(),
             3usize,
@@ -1875,7 +1883,7 @@ pub mod tests {
             )
             .unwrap();
 
-        let big_map_keys_after = BigMapKeys::get(storage.host, &map_id);
+        let big_map_keys_after = BigMapKeys::get(storage.accounts(), &map_id);
         assert_eq!(
             big_map_keys_after.keys.len(),
             2usize,
@@ -1970,7 +1978,7 @@ pub mod tests {
             )
             .unwrap();
 
-        let counter_after_insert = total_bytes(storage.host, &map_id).unwrap();
+        let counter_after_insert = total_bytes(storage.accounts(), &map_id).unwrap();
         assert!(
             counter_after_insert.0 > BigInt::from(0),
             "sanity: counter must be positive after one insert, got {counter_after_insert:?}"
@@ -1981,9 +1989,9 @@ pub mod tests {
         //    Contents. This is exactly the state a kernel predating the counter
         //    leaves behind.
         let tb_path = total_bytes_path(&map_id).unwrap();
-        storage.host.store_delete(&tb_path).unwrap();
+        storage.accounts().delete(&bm_key(&tb_path).unwrap());
         assert!(
-            storage.host.store_has(&tb_path).unwrap().is_none(),
+            !storage.accounts().contains(&bm_key(&tb_path).unwrap()),
             "counter should be absent to model a pre-counter big_map"
         );
 
@@ -1994,7 +2002,7 @@ pub mod tests {
 
         // 4. The big_map is now empty, so its total_bytes counter MUST be 0.
         //    The buggy code persists -(65 + size("a")) instead.
-        let counter_after_delete = total_bytes(storage.host, &map_id).unwrap();
+        let counter_after_delete = total_bytes(storage.accounts(), &map_id).unwrap();
         assert_eq!(
             counter_after_delete.0,
             BigInt::from(0),
@@ -2619,6 +2627,7 @@ pub mod tests {
         let registry = tezosx_interfaces::testing::UnimplementedRegistry;
         let mut ctx = Ctx {
             tc_ctx: &mut tc_ctx,
+            host: &mut host,
             exec_ctx,
             operation_ctx: &mut operation_ctx,
             journal: &mut journal,
@@ -2657,7 +2666,7 @@ pub mod tests {
 
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), 0.into());
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), 0.into());
     }
 
     #[test]
@@ -2667,13 +2676,13 @@ pub mod tests {
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
         let value = TypedValue::String("hello".into());
         let value_size = encoded_size(&value);
-        let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
+        let old_total_bytes = total_bytes(ctx.accounts(), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(1), Some(value))
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.host, &id).unwrap(),
+            total_bytes(ctx.accounts(), &id).unwrap(),
             (old_total_bytes.0 + (BYTES_SIZE_FOR_BIG_MAP_KEY + value_size)).into()
         );
     }
@@ -2689,7 +2698,7 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(small))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
+        let old_total_bytes = total_bytes(ctx.accounts(), &id).unwrap();
 
         let big = TypedValue::String("hello, world".into());
         let big_size = encoded_size(&big);
@@ -2698,7 +2707,7 @@ pub mod tests {
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.host, &id).unwrap(),
+            total_bytes(ctx.accounts(), &id).unwrap(),
             (old_total_bytes.0 + big_size - small_size).into()
         );
     }
@@ -2714,7 +2723,7 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(big))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
+        let old_total_bytes = total_bytes(ctx.accounts(), &id).unwrap();
 
         let small = TypedValue::String("hi".into());
         let small_size = encoded_size(&small);
@@ -2723,7 +2732,7 @@ pub mod tests {
             .unwrap();
 
         assert_eq!(
-            total_bytes(ctx.host, &id).unwrap(),
+            total_bytes(ctx.accounts(), &id).unwrap(),
             (old_total_bytes.0 + small_size - big_size).into()
         );
     }
@@ -2739,12 +2748,12 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(1), Some(value))
             .unwrap();
 
-        let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
+        let old_total_bytes = total_bytes(ctx.accounts(), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
         assert_eq!(
-            total_bytes(ctx.host, &id).unwrap(),
+            total_bytes(ctx.accounts(), &id).unwrap(),
             (old_total_bytes.0 - (BYTES_SIZE_FOR_BIG_MAP_KEY + value_size)).into()
         );
     }
@@ -2754,11 +2763,11 @@ pub mod tests {
         let mut host = MockKernelHost::default();
         make_default_ctx!(ctx, &mut host);
         let id = ctx.big_map_new(&Type::Int, &Type::String, false).unwrap();
-        let old_total_bytes = total_bytes(ctx.host, &id).unwrap();
+        let old_total_bytes = total_bytes(ctx.accounts(), &id).unwrap();
 
         ctx.big_map_update(&id, TypedValue::int(42), None).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), old_total_bytes);
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), old_total_bytes);
     }
 
     #[test]
@@ -2778,11 +2787,11 @@ pub mod tests {
             Some(TypedValue::String("bb".into())),
         )
         .unwrap();
-        let src_total = total_bytes(ctx.host, &src).unwrap();
+        let src_total = total_bytes(ctx.accounts(), &src).unwrap();
 
         let dest = ctx.big_map_copy(&src, false).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &dest).unwrap(), src_total);
+        assert_eq!(total_bytes(ctx.accounts(), &dest).unwrap(), src_total);
     }
 
     #[test]
@@ -2860,7 +2869,7 @@ pub mod tests {
         .unwrap();
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), 0u64.into());
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), 0u64.into());
     }
 
     #[test]
@@ -2883,7 +2892,7 @@ pub mod tests {
             expected += BYTES_SIZE_FOR_BIG_MAP_KEY + size;
         }
 
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), Zarith(expected));
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), Zarith(expected));
     }
 
     #[test]
@@ -2898,7 +2907,7 @@ pub mod tests {
         )
         .unwrap();
         let dest = ctx.big_map_copy(&src, false).unwrap();
-        let dest_total_after_copy = total_bytes(ctx.host, &dest).unwrap();
+        let dest_total_after_copy = total_bytes(ctx.accounts(), &dest).unwrap();
 
         ctx.big_map_update(
             &src,
@@ -2908,7 +2917,10 @@ pub mod tests {
         .unwrap();
         ctx.big_map_update(&src, TypedValue::int(1), None).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &dest).unwrap(), dest_total_after_copy);
+        assert_eq!(
+            total_bytes(ctx.accounts(), &dest).unwrap(),
+            dest_total_after_copy
+        );
     }
 
     #[test]
@@ -2926,7 +2938,7 @@ pub mod tests {
             ctx.big_map_update(&src, TypedValue::int(*k), Some(v.clone()))
                 .unwrap();
         }
-        let src_total_after_inserts = total_bytes(ctx.host, &src).unwrap();
+        let src_total_after_inserts = total_bytes(ctx.accounts(), &src).unwrap();
 
         let dest = ctx.big_map_copy(&src, false).unwrap();
 
@@ -2939,7 +2951,7 @@ pub mod tests {
         let extra = encoded_size(&TypedValue::String("xx".into()))
             - encoded_size(&TypedValue::String("x".into()));
         assert_eq!(
-            total_bytes(ctx.host, &src).unwrap(),
+            total_bytes(ctx.accounts(), &src).unwrap(),
             Zarith(src_total_after_inserts.0.clone() + extra)
         );
 
@@ -2952,15 +2964,15 @@ pub mod tests {
         let added =
             BYTES_SIZE_FOR_BIG_MAP_KEY + encoded_size(&TypedValue::String("wwww".into()));
         assert_eq!(
-            total_bytes(ctx.host, &dest).unwrap(),
+            total_bytes(ctx.accounts(), &dest).unwrap(),
             Zarith(src_total_after_inserts.0 + added)
         );
 
         ctx.big_map_remove(&src).unwrap();
         let src_path = total_bytes_path(&src).unwrap();
-        assert!(ctx.host.store_has(&src_path).unwrap().is_none());
+        assert!(!ctx.accounts().contains(&bm_key(&src_path).unwrap()));
 
-        assert!(total_bytes(ctx.host, &dest).unwrap().0 > 0u64.into());
+        assert!(total_bytes(ctx.accounts(), &dest).unwrap().0 > 0u64.into());
     }
 
     #[test]
@@ -2983,7 +2995,7 @@ pub mod tests {
         .unwrap();
         ctx.big_map_update(&id, TypedValue::int(1), None).unwrap();
 
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), 0u64.into());
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), 0u64.into());
     }
 
     #[test]
@@ -2998,11 +3010,11 @@ pub mod tests {
         )
         .unwrap();
         let path = total_bytes_path(&id).unwrap();
-        assert!(ctx.host.store_has(&path).unwrap().is_some());
+        assert!(ctx.accounts().contains(&bm_key(&path).unwrap()));
 
         ctx.big_map_remove(&id).unwrap();
 
-        assert!(ctx.host.store_has(&path).unwrap().is_none());
+        assert!(!ctx.accounts().contains(&bm_key(&path).unwrap()));
     }
 
     #[test]
@@ -3025,16 +3037,16 @@ pub mod tests {
         // Simulate a pre-counter big-map: drop the `total_bytes` path,
         // leaving the keys list and the values intact.
         let path = total_bytes_path(&id).unwrap();
-        ctx.host.store_delete(&path).unwrap();
-        assert!(ctx.host.store_has(&path).unwrap().is_none());
+        ctx.accounts().delete(&bm_key(&path).unwrap());
+        assert!(!ctx.accounts().contains(&bm_key(&path).unwrap()));
 
         // First read triggers the lazy migration.
-        let migrated = total_bytes(ctx.host, &id).unwrap();
+        let migrated = total_bytes(ctx.accounts(), &id).unwrap();
         assert_eq!(migrated, Zarith(expected_sum.into()));
 
         // Migration persisted the counter so subsequent reads are O(1).
-        assert!(ctx.host.store_has(&path).unwrap().is_some());
-        assert_eq!(total_bytes(ctx.host, &id).unwrap(), migrated);
+        assert!(ctx.accounts().contains(&bm_key(&path).unwrap()));
+        assert_eq!(total_bytes(ctx.accounts(), &id).unwrap(), migrated);
 
         // Maintenance hooks now operate from the correct baseline: an
         // overwrite produces the expected delta against the migrated value.
@@ -3044,7 +3056,7 @@ pub mod tests {
         ctx.big_map_update(&id, TypedValue::int(0), Some(new_value))
             .unwrap();
         assert_eq!(
-            total_bytes(ctx.host, &id).unwrap(),
+            total_bytes(ctx.accounts(), &id).unwrap(),
             Zarith((expected_sum + new_size - old_size).into()),
         );
     }
@@ -3069,13 +3081,14 @@ pub mod tests {
         .unwrap();
         let path1 = total_bytes_path(&temp1).unwrap();
         let path2 = total_bytes_path(&temp2).unwrap();
-        assert!(ctx.host.store_has(&path1).unwrap().is_some());
-        assert!(ctx.host.store_has(&path2).unwrap().is_some());
+        assert!(ctx.accounts().contains(&bm_key(&path1).unwrap()));
+        assert!(ctx.accounts().contains(&bm_key(&path2).unwrap()));
 
-        clear_temporary_big_maps(ctx.host, ctx.next_temporary_id).unwrap();
+        let ks = ctx.tez_accounts.as_mut().unwrap();
+        clear_temporary_big_maps(ks, ctx.next_temporary_id).unwrap();
 
-        assert!(ctx.host.store_has(&path1).unwrap().is_none());
-        assert!(ctx.host.store_has(&path2).unwrap().is_none());
+        assert!(!ctx.accounts().contains(&bm_key(&path1).unwrap()));
+        assert!(!ctx.accounts().contains(&bm_key(&path2).unwrap()));
     }
 
     /// The TezosX gateway exposes three synthetic views today:
@@ -3207,6 +3220,7 @@ pub mod tests {
         let registry = tezosx_interfaces::testing::UnimplementedRegistry;
         let mut ctx = Ctx {
             tc_ctx: &mut tc_ctx,
+            host: &mut host,
             exec_ctx,
             operation_ctx: &mut operation_ctx,
             journal: &mut journal,
@@ -3440,7 +3454,8 @@ pub mod tests {
         .unwrap();
         let _ = ctx.big_map_new(&Type::Int, &Type::String, true).unwrap();
         let before_clear = ctx.interpret_context.lazy_storage_size_diff.clone();
-        clear_temporary_big_maps(ctx.host, ctx.next_temporary_id).unwrap();
+        let ks = ctx.tez_accounts.as_mut().unwrap();
+        clear_temporary_big_maps(ks, ctx.next_temporary_id).unwrap();
         assert_eq!(
             ctx.interpret_context.lazy_storage_size_diff, before_clear,
             "clear_temporary_big_maps must not touch the accumulator",
@@ -3483,6 +3498,7 @@ pub(crate) mod mock {
         R: tezosx_interfaces::Registry,
     > {
         pub host: &'h mut Host,
+        pub accounts: Host::KeySpace,
         pub journal: &'j mut tezosx_journal::TezosXJournal,
         pub registry: &'r R,
         pub sender: AddressHash,
@@ -3513,8 +3529,12 @@ pub(crate) mod mock {
             sender: AddressHash,
             amount: i64,
         ) -> Self {
+            let accounts = host
+                .load_or_create(crate::context::tez_accounts_name())
+                .expect("load tez_accounts for MockCtx");
             Self {
                 host,
+                accounts,
                 journal,
                 registry,
                 sender,
@@ -3532,6 +3552,20 @@ pub(crate) mod mock {
                 crac_origin: None,
                 delegated_storage_cost: 0,
             }
+        }
+    }
+
+    impl<
+            'h,
+            'j,
+            'r,
+            Host: StorageV1 + KeySpaceLoader,
+            R: tezosx_interfaces::Registry,
+        > HasAccounts for MockCtx<'h, 'j, 'r, Host, R>
+    {
+        type KS = Host::KeySpace;
+        fn accounts(&mut self) -> &mut Host::KeySpace {
+            &mut self.accounts
         }
     }
 
@@ -3624,7 +3658,7 @@ pub(crate) mod mock {
             address: &AddressHash,
         ) -> Result<Option<tezosx_interfaces::Origin>, tezos_storage::error::Error>
         {
-            crate::context::read_origin_for_address(&*self.host, address)
+            crate::context::read_origin_for_address(&self.accounts, address)
         }
     }
 
