@@ -446,7 +446,9 @@ pub extern "C" fn tezosx_michelson_entrypoints() {
 #[allow(dead_code)]
 pub fn tezosx_michelson_entrypoints_fn<Host>(host: &mut Host)
 where
-    Host: tezos_smart_rollup_host::runtime::Runtime,
+    Host: tezos_smart_rollup_host::runtime::Runtime
+        + tezos_smart_rollup_host::storage::StorageV1
+        + tezos_smart_rollup_host::storage::CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let input = match host.store_read_all(&TEZOSX_ENTRYPOINTS_INPUT) {
@@ -475,7 +477,9 @@ fn handle_query_entrypoints_to<Host, R>(
     payload: &[u8],
     result_path: &RefPath,
 ) where
-    R: tezos_smart_rollup_host::runtime::Runtime,
+    R: tezos_smart_rollup_host::runtime::Runtime
+        + tezos_smart_rollup_host::storage::StorageV1
+        + tezos_smart_rollup_host::storage::CoreStorage,
     Host: std::borrow::BorrowMut<R> + std::borrow::Borrow<R>,
 {
     let address = match mir::ast::AddressHash::try_from(payload) {
@@ -496,9 +500,25 @@ fn handle_query_entrypoints_to<Host, R>(
     // on the conversion coefficient and is currently larger, so default
     // would reject RPC calls that would succeed in an operation. Use
     // Gas::unmetered() instead.
-    let entrypoints =
-        tezos_execution::get_contract_entrypoint(&*host, &address, &mut Gas::unmetered());
-    let views = tezos_execution::get_enshrined_contract_views(&*host, &address)
+    let accounts = match tezos_smart_rollup_keyspace::KeySpaceLoader::load_or_create(
+        host,
+        tezos_execution::context::tez_accounts_name(),
+    ) {
+        Ok(accounts) => accounts,
+        Err(err) => {
+            log!(
+                Error,
+                "Tezos X entrypoints: failed to load tez_accounts: {err:?}"
+            );
+            return;
+        }
+    };
+    let entrypoints = tezos_execution::get_contract_entrypoint(
+        &accounts,
+        &address,
+        &mut Gas::unmetered(),
+    );
+    let views = tezos_execution::get_enshrined_contract_views(&accounts, &address)
         .unwrap_or_default();
     let result = match encode_entrypoints_result(entrypoints, views) {
         Ok(bytes) => bytes,

@@ -618,11 +618,15 @@ where
     let to_account = tezos_execution::context::implicit_from_contract(&receiver)
         .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
 
-    let _was_allocated = to_account
-        .allocate(host)
+    let mut accounts = host
+        .load_or_create(tezos_execution::context::tez_accounts_name())
         .map_err(|_| TransferError::FailedToAllocateDestination)?;
 
-    match to_account.add_balance(host, amount) {
+    let _was_allocated = to_account
+        .allocate(&mut accounts)
+        .map_err(|_| TransferError::FailedToAllocateDestination)?;
+
+    match to_account.add_balance(&mut accounts, amount) {
         Ok(()) => {
             let mut success = TransferSuccess::default();
             let depositor = Contract::nom_read_exact(&TEZLINK_DEPOSITOR).unwrap();
