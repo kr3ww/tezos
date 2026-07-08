@@ -149,6 +149,12 @@ pub struct ExecCtx {
     pub self_address: AddressHash,
     pub balance: i64,
     pub contract_account: TezosOriginatedAccount,
+    /// Whether this frame is a view execution. Backs
+    /// [`CtxTrait::executing_in_view`], the runtime guard rejecting
+    /// `INDEX_ADDRESS` reached through a lambda EXEC'd in a view. Operation
+    /// frames ([`ExecCtx::create`]) set `false`; the view path
+    /// (`tezosx-tezos-runtime::view`) sets `true`.
+    pub in_view: bool,
 }
 
 pub struct Ctx<'a, 'operation, Host: StorageV1, R: tezosx_interfaces::Registry> {
@@ -215,6 +221,7 @@ impl ExecCtx {
             self_address,
             balance,
             contract_account,
+            in_view: false,
         })
     }
 }
@@ -648,6 +655,10 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> CtxTrait<'a>
         Ok(read_optional_nom_value::<Narith>(self.tc_ctx.host, &entry)
             .map_err(registry_error)?
             .map(|n| n.0))
+    }
+
+    fn executing_in_view(&self) -> bool {
+        self.exec_ctx.in_view
     }
 }
 
@@ -2620,6 +2631,7 @@ pub mod tests {
                 path: RefPath::assert_from(b"/mock_self").into(),
                 kt1: placeholder_kt1,
             },
+            in_view: false,
         };
 
         // The test exercises `lookup_view_storage_balance` directly,
@@ -3207,6 +3219,7 @@ pub mod tests {
                 path: RefPath::assert_from(b"/mock_self").into(),
                 kt1: placeholder_kt1,
             },
+            in_view: false,
         };
 
         let mut journal = tezosx_journal::TezosXJournal::new(

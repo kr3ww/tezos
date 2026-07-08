@@ -121,6 +121,15 @@ pub enum InterpretError<'a> {
     /// [`AddressRegistryError::HostError`]: crate::context::AddressRegistryError::HostError
     #[error("address registry error: {0}")]
     AddressRegistryError(crate::context::AddressRegistryError),
+    /// `INDEX_ADDRESS` reached at runtime during a view execution. The
+    /// typechecker rejects it in view bodies (`TcError::ForbiddenInView`),
+    /// but a lambda typechecked outside a view can smuggle it in via `EXEC`;
+    /// this runtime guard closes that hole. A registry write from a view
+    /// would be uncharged, unreceipted, and dependent on the view host's
+    /// snapshot semantics, so it is rejected outright — as an ordinary,
+    /// catchable script failure (not a storage-consistency abort).
+    #[error("INDEX_ADDRESS is forbidden in view executions")]
+    IndexAddressInView,
 }
 
 impl<'a> From<crate::context::AddressRegistryError> for InterpretError<'a> {
@@ -3465,6 +3474,25 @@ fn interpret_one<'a>(
                 AddressHash::Implicit(keyhash) => Some(TypedValue::KeyHash(keyhash)),
                 _ => None,
             }));
+        }
+        I::IndexAddress => {
+            ctx.gas().consume(interpret_cost::INDEX_ADDRESS)?;
+            // Runtime guard: the typechecker rejects INDEX_ADDRESS in view
+            // bodies, but a lambda typechecked outside a view can reach here
+            // via EXEC during a view execution. Registering would write the
+            // shared registry from a read-only execution, so reject instead.
+            if ctx.executing_in_view() {
+                return Err(InterpretError::IndexAddressInView);
+            }
+            let addr = pop!(V::Address);
+            let index = ctx.index_address(&addr.hash)?;
+            stack.push(TypedValue::Nat(index));
+        }
+        I::GetAddressIndex => {
+            ctx.gas().consume(interpret_cost::GET_ADDRESS_INDEX)?;
+            let addr = pop!(V::Address);
+            let result = ctx.get_address_index(&addr.hash)?;
+            stack.push(TypedValue::new_option(result.map(TypedValue::Nat)));
         }
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
@@ -10654,5 +10682,240 @@ mod interpreter_tests {
 
         // The small-order key/signature is rejected in MIR.
         assert_eq!(stack, stk![V::Bool(false)]);
+    }
+
+    mod address_registry {
+        use super::*;
+        use crate::ast::byte_repr_trait::ByteReprTrait;
+        use crate::gas::interpret_cost;
+
+        fn tz1() -> addr::Address {
+            addr::Address::from_base58_check("tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw")
+                .unwrap()
+        }
+
+        fn kt1() -> addr::Address {
+            addr::Address::from_base58_check("KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi")
+                .unwrap()
+        }
+
+        fn nat(n: u32) -> V<'static> {
+            V::Nat(BigUint::from(n))
+        }
+
+        fn some_nat(n: u32) -> V<'static> {
+            V::new_option(Some(nat(n)))
+        }
+
+        fn none_nat() -> V<'static> {
+            V::new_option(None)
+        }
+
+        #[test]
+        fn index_allocates_sequentially_and_is_idempotent() {
+            // Index 0 is reserved for the pre-registered null address (as on L1),
+            // so the first user-registered address gets index 1 and the next 2.
+            // Re-indexing an address returns its original index.
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(2)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
+
+        #[test]
+        fn get_returns_none_before_and_some_after_indexing() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn null_address_has_index_zero() {
+            // The null address (Contract_repr.zero) is pre-registered at index 0
+            // (as on L1), so GET_ADDRESS_INDEX returns Some 0 for it without any
+            // prior registration.
+            let mut ctx = Ctx::default();
+            let null =
+                addr::Address::from_base58_check("tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU")
+                    .unwrap();
+            let mut s = stk![V::Address(null)];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(0)]);
+        }
+
+        #[test]
+        fn get_does_not_register() {
+            // GET_ADDRESS_INDEX is read-only: a lookup must not allocate an
+            // index, so a subsequent INDEX_ADDRESS still assigns the first one.
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
+
+        #[test]
+        fn entrypoint_is_ignored() {
+            // The registry key is the address hash without the entrypoint, so
+            // addresses differing only in entrypoint (and a bare address) share
+            // one index, for both INDEX_ADDRESS and GET_ADDRESS_INDEX.
+            let with_do = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%do",
+            )
+            .unwrap();
+            let with_other = addr::Address::from_base58_check(
+                "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi%other",
+            )
+            .unwrap();
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(with_do)];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+            let mut s = stk![V::Address(with_other)];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+            let mut s = stk![V::Address(kt1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        #[test]
+        fn index_gas() {
+            // Exact budget succeeds; one milligas short fails with OutOfGas and
+            // leaves the stack untouched.
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS);
+            assert!(
+                interpret_one(&IndexAddress, &mut ctx, &mut stk![V::Address(tz1())])
+                    .is_ok()
+            );
+
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS - 1);
+            let mut s = stk![V::Address(tz1())];
+            let before = s.clone();
+            assert!(matches!(
+                interpret_one(&IndexAddress, &mut ctx, &mut s),
+                Err(InterpretError::OutOfGas)
+            ));
+            assert_eq!(s, before);
+        }
+
+        #[test]
+        fn get_gas() {
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::GET_ADDRESS_INDEX);
+            assert!(interpret_one(
+                &GetAddressIndex,
+                &mut ctx,
+                &mut stk![V::Address(tz1())]
+            )
+            .is_ok());
+
+            let mut ctx = Ctx::default();
+            ctx.gas = Gas::new(interpret_cost::GET_ADDRESS_INDEX - 1);
+            let mut s = stk![V::Address(tz1())];
+            let before = s.clone();
+            assert!(matches!(
+                interpret_one(&GetAddressIndex, &mut ctx, &mut s),
+                Err(InterpretError::OutOfGas)
+            ));
+            assert_eq!(s, before);
+        }
+
+        /// Gas exhaustion while charging registry storage costs is an ordinary
+        /// out-of-gas failure, while host I/O failures keep the dedicated
+        /// (non-catchable) variant.
+        #[test]
+        fn registry_error_routing_into_interpret_error() {
+            use crate::context::AddressRegistryError;
+            use crate::gas::OutOfGas;
+            assert!(matches!(
+                InterpretError::from(AddressRegistryError::OutOfGas(OutOfGas)),
+                InterpretError::OutOfGas
+            ));
+            assert!(matches!(
+                InterpretError::from(AddressRegistryError::HostError("io".into())),
+                InterpretError::AddressRegistryError(_)
+            ));
+        }
+
+        /// Runtime guard: the typechecker rejects INDEX_ADDRESS in view
+        /// bodies, but a lambda typechecked outside a view can reach the
+        /// interpreter arm via EXEC during a view execution. That must fail
+        /// with the dedicated (catchable) error, leave the stack untouched,
+        /// and not register the address.
+        #[test]
+        fn index_address_rejected_at_runtime_in_view() {
+            let mut ctx = Ctx::default();
+            ctx.executing_in_view = true;
+            let mut s = stk![V::Address(tz1())];
+            let before = s.clone();
+            assert_eq!(
+                interpret_one(&IndexAddress, &mut ctx, &mut s),
+                Err(InterpretError::IndexAddressInView)
+            );
+            assert_eq!(s, before);
+            // The address was not registered by the rejected attempt.
+            ctx.executing_in_view = false;
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![none_nat()]);
+        }
+
+        /// GET_ADDRESS_INDEX is read-only and stays legal during view
+        /// executions, including when reached through a lambda.
+        #[test]
+        fn get_address_index_allowed_at_runtime_in_view() {
+            let mut ctx = Ctx::default();
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&IndexAddress, &mut ctx, &mut s).unwrap();
+            ctx.executing_in_view = true;
+            let mut s = stk![V::Address(tz1())];
+            interpret_one(&GetAddressIndex, &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![some_nat(1)]);
+        }
+
+        /// The concrete loophole the runtime guard exists for: a lambda
+        /// containing INDEX_ADDRESS typechecks outside the view restriction
+        /// (pinned by `index_address_in_lambda_in_view_ok`), so it can be
+        /// EXEC'd during a view execution — and must fail there, while the
+        /// same EXEC succeeds outside a view.
+        #[test]
+        fn index_address_lambda_execed_in_view_rejected() {
+            let lambda = || {
+                V::Lambda(Closure::Lambda(Lambda::Lambda {
+                    micheline_code: Micheline::Seq(&[]),
+                    code: vec![IndexAddress].into(),
+                }))
+            };
+
+            let mut ctx = Ctx::default();
+            ctx.executing_in_view = true;
+            let mut s = stk![lambda(), V::Address(tz1())];
+            assert_eq!(
+                interpret(&[Exec], &mut ctx, &mut s),
+                Err(InterpretError::IndexAddressInView)
+            );
+
+            ctx.executing_in_view = false;
+            let mut s = stk![lambda(), V::Address(tz1())];
+            interpret(&[Exec], &mut ctx, &mut s).unwrap();
+            assert_eq!(s, stk![nat(1)]);
+        }
     }
 }

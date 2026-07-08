@@ -302,6 +302,10 @@ where
         self_address: AddressHash::Kt1(destination_kt1.clone()),
         balance,
         contract_account: dest_account,
+        // Marks the frame as a view execution: the interpreter's runtime
+        // guard rejects INDEX_ADDRESS reached through a lambda EXEC'd here
+        // (the typechecker already rejects it in view bodies).
+        in_view: true,
     };
 
     let mut mir_ctx = Ctx {
@@ -659,6 +663,18 @@ mod tests {
                 )
             )),
             TezosXRuntimeError::Custom(_)
+        ));
+    }
+
+    /// The runtime guard rejecting INDEX_ADDRESS reached through a lambda
+    /// EXEC'd in a view is a caller-controllable script fault (the caller
+    /// wrote the lambda), not a kernel-internal storage failure — so it must
+    /// classify as a catchable 4xx, unlike `AddressRegistryError` above.
+    #[test]
+    fn classify_interpret_error_index_address_in_view_is_bad_request() {
+        assert!(matches!(
+            classify_interpret_error(InterpretError::IndexAddressInView),
+            TezosXRuntimeError::BadRequest(_)
         ));
     }
 }

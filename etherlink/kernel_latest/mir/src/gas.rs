@@ -493,6 +493,15 @@ pub mod interpret_cost {
     pub const NOW: u32 = 75;
     pub const IMPLICIT_ACCOUNT: u32 = 65;
     pub const IS_IMPLICIT_ACCOUNT: u32 = 65;
+    /// Cost for `INDEX_ADDRESS` (registry lookup + possible insertion).
+    /// Flat cost, matching L1 which charges `cost_N_IIndex_address`
+    /// regardless of whether the address is newly registered.
+    /// Reference: https://gitlab.com/tezos/tezos/-/blob/5781c10e4e7d/src/proto_024_PtTALLiN/lib_protocol/michelson_v1_gas_costs_generated.ml#L1697
+    pub const INDEX_ADDRESS: u32 = 3480;
+    /// Cost for `GET_ADDRESS_INDEX` (read-only registry lookup, no
+    /// allocation), matching L1's `cost_N_IGet_address_index`.
+    /// Reference: https://gitlab.com/tezos/tezos/-/blob/5781c10e4e7d/src/proto_024_PtTALLiN/lib_protocol/michelson_v1_gas_costs_generated.ml#L1589
+    pub const GET_ADDRESS_INDEX: u32 = 530;
     pub const VOTING_POWER: u32 = 45;
     pub const TOTAL_VOTING_POWER: u32 = 75;
     pub const EMIT: u32 = 75;

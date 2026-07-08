@@ -252,6 +252,18 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         &mut self,
         address: &AddressHash,
     ) -> Result<Option<BigUint>, AddressRegistryError>;
+
+    /// Whether the current execution is a view execution. The typechecker
+    /// already rejects `INDEX_ADDRESS` in view bodies, but a lambda
+    /// typechecked outside a view can smuggle it in via `EXEC`; the
+    /// interpreter consults this flag to reject that at runtime (see
+    /// [`InterpretError::IndexAddressInView`]). Host implementations that
+    /// execute views must override this to return `true` there.
+    ///
+    /// [`InterpretError::IndexAddressInView`]: crate::interpreter::InterpretError::IndexAddressInView
+    fn executing_in_view(&self) -> bool {
+        false
+    }
 }
 
 /// Standalone implementation of the MIR execution context, used for tests,
@@ -342,6 +354,10 @@ pub struct Ctx<'a> {
     /// Indices are assigned contiguously from 0, so the next free index is
     /// simply the current map length — no separate counter is kept.
     address_registry: HashMap<AddressHash, BigUint>,
+    /// Marks this context as executing a view, for the runtime `INDEX_ADDRESS`
+    /// guard (see [`CtxTrait::executing_in_view`]). Defaults to `false`; tests
+    /// set it to exercise the lambda-in-view rejection.
+    pub executing_in_view: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -427,6 +443,7 @@ impl Default for Ctx<'_> {
                 "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU".try_into().unwrap(),
                 BigUint::from(0u32),
             )]),
+            executing_in_view: false,
         }
     }
 }
@@ -588,6 +605,10 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         address: &AddressHash,
     ) -> Result<Option<BigUint>, AddressRegistryError> {
         Ok(self.address_registry.get(address).cloned())
+    }
+
+    fn executing_in_view(&self) -> bool {
+        self.executing_in_view
     }
 }
 
