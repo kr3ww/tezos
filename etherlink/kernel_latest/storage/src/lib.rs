@@ -25,6 +25,7 @@ use tezos_nom::error::DecodeError;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::{RuntimeError, ValueType};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
 /// The size of one 256 bit word. Size in bytes.
 pub const WORD_SIZE: usize = 32usize;
@@ -368,6 +369,64 @@ pub fn read_optional_nom_value_bounded_with_len<T: for<'a> NomReader<'a>>(
         Ok(bytes) => decode_nom_value(&bytes).map(|value| Some((value, bytes.len()))),
         Err(RuntimeError::PathNotFound) => Ok(None),
         Err(err) => Err(err.into()),
+    }
+}
+
+/// KeySpace variant of [`store_bin`]: encode `value` with `BinWriter` and
+/// write it at the relative `key`.
+pub fn ks_store_bin(
+    value: &impl BinWriter,
+    ks: &mut impl KeySpace,
+    key: &Key,
+) -> Result<(), Error> {
+    let mut buffer = vec![];
+    value.bin_write(&mut buffer)?;
+    ks.set(key, &buffer)?;
+    Ok(())
+}
+
+/// KeySpace variant of [`read_nom_value`]: decode the value at `key`, or
+/// `PathNotFound` when absent.
+pub fn ks_read_nom_value<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
+) -> Result<T, Error> {
+    match ks.get(key) {
+        Some(bytes) => decode_nom_value(&bytes),
+        None => Err(RuntimeError::PathNotFound.into()),
+    }
+}
+
+/// KeySpace variant of [`read_optional_nom_value`]: a missing key yields
+/// `Ok(None)`.
+///
+/// Note the KeySpace API collapses a missing key and a read error into
+/// `None` (`KeySpace::get` returns `Option`), so a genuine read error is
+/// reported as absent rather than propagated — matching the KeySpace-native
+/// helpers already used for the world-state roots.
+pub fn ks_read_optional_nom_value<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
+) -> Result<Option<T>, Error> {
+    match ks.get(key) {
+        Some(bytes) => decode_nom_value(&bytes).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Like [`ks_read_optional_nom_value`], but also returns the number of bytes
+/// read, so callers that size gas by the read length do not re-encode the
+/// value (mirrors [`read_optional_nom_value_bounded_with_len`]).
+pub fn ks_read_optional_nom_value_with_len<T: for<'a> NomReader<'a>>(
+    ks: &impl KeySpace,
+    key: &Key,
+) -> Result<Option<(T, usize)>, Error> {
+    match ks.get(key) {
+        Some(bytes) => {
+            let len = bytes.len();
+            decode_nom_value(&bytes).map(|value| Some((value, len)))
+        }
+        None => Ok(None),
     }
 }
 
