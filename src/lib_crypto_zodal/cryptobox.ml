@@ -473,51 +473,79 @@ let verify_proof_vectors _t (pc : publication_commitment) (pv : proof_vectors) :
 
 let reconstruct_from_lines t (lines : line list) :
     (slot, [> `Not_enough_lines of string | `Fail of string]) result =
-  (* Erasure-decode the slot from any [n] distinct rows of [Z] (systematic or
-     parity), via the FFI. Column lines are ignored (row-dimension decode).
-     Wrong-length lines are dropped too: the FFI parses the concatenated rows
-     as fixed-size chunks, so a wrong-length line would misalign every line
-     after it and silently corrupt the decode. *)
+  (* Erasure-decode the slot from any [n] distinct rows OR any [n'] distinct
+     columns of [Z] (systematic or parity), via the FFI — whichever dimension
+     first reaches its threshold (rows preferred on a tie). Wrong-length lines
+     are dropped: the FFI parses the concatenated lines as fixed-size chunks, so
+     a wrong-length line would misalign every line after it and silently corrupt
+     the decode. *)
   let row_bytes = t.m_prime * cell_bytes in
-  let seen = Hashtbl.create t.n in
-  List.iter
-    (fun (line : line) ->
-      match line.kind with
-      | Row
-        when (not (Hashtbl.mem seen line.index))
-             && line.index >= 0 && line.index < t.m
-             && Bytes.length line.cells = row_bytes ->
-          Hashtbl.add seen line.index line.cells
-      | _ -> ())
-    lines ;
-  let chosen = Hashtbl.fold (fun i cells acc -> (i, cells) :: acc) seen [] in
-  if List.compare_length_with chosen t.n < 0 then
-    Error
-      (`Not_enough_lines
-         (Format.sprintf
-            "need %d distinct rows, got %d"
-            t.n
-            (List.length chosen)))
-  else
-    let chosen = List.filteri (fun i _ -> i < t.n) chosen in
-    let indices = Bytes.create (t.n * 4) in
-    let rows = Buffer.create (t.n * t.m_prime * cell_bytes) in
+  let col_bytes = t.m * cell_bytes in
+  (* Distinct, in-range, correctly-sized lines of one [kind]. *)
+  let collect kind ~len ~bound =
+    let seen = Hashtbl.create t.n in
+    List.iter
+      (fun (line : line) ->
+        if
+          line.kind = kind
+          && (not (Hashtbl.mem seen line.index))
+          && line.index >= 0 && line.index < bound
+          && Bytes.length line.cells = len
+        then Hashtbl.add seen line.index line.cells)
+      lines ;
+    Hashtbl.fold (fun i cells acc -> (i, cells) :: acc) seen []
+  in
+  let rows = collect Row ~len:row_bytes ~bound:t.m in
+  let cols = collect Col ~len:col_bytes ~bound:t.m_prime in
+  (* Pack the first [count] chosen lines into (indices, concatenated cells). *)
+  let pack chosen count =
+    let chosen = List.filteri (fun i _ -> i < count) chosen in
+    let indices = Bytes.create (count * 4) in
+    let buf =
+      Buffer.create
+        (count * match chosen with (_, c) :: _ -> Bytes.length c | [] -> 0)
+    in
     List.iteri
       (fun i (idx, cells) ->
         Bytes.set_int32_le indices (i * 4) (Int32.of_int idx) ;
-        Buffer.add_bytes rows cells)
+        Buffer.add_bytes buf cells)
       chosen ;
-    match
-      S.starkdal_decode_rows
-        ~indices
-        ~rows:(Buffer.to_bytes rows)
-        ~n:t.n
-        ~n_prime:t.n_prime
-        ~m:t.m
-        ~m_prime:t.m_prime
-    with
+    (indices, Buffer.to_bytes buf)
+  in
+  let finish = function
     | Error e -> Error (`Fail e)
     | Ok data -> Ok (slot_from_matrix t data)
+  in
+  if List.compare_length_with rows t.n >= 0 then
+    let indices, rows = pack rows t.n in
+    finish
+      (S.starkdal_decode_rows
+         ~indices
+         ~rows
+         ~n:t.n
+         ~n_prime:t.n_prime
+         ~m:t.m
+         ~m_prime:t.m_prime)
+  else if List.compare_length_with cols t.n_prime >= 0 then
+    let indices, cols = pack cols t.n_prime in
+    finish
+      (S.starkdal_decode_cols
+         ~indices
+         ~cols
+         ~n:t.n
+         ~n_prime:t.n_prime
+         ~m:t.m
+         ~m_prime:t.m_prime)
+  else
+    Error
+      (`Not_enough_lines
+         (Format.sprintf
+            "need %d distinct rows or %d distinct columns, got %d rows and %d \
+             columns"
+            t.n
+            t.n_prime
+            (List.length rows)
+            (List.length cols)))
 
 let open_page {handle; geom} ~page_index :
     (page * page_proof, [> `Page_index_out_of_range]) result =

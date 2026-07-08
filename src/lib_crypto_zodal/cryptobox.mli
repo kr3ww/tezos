@@ -292,8 +292,11 @@ val extract_line :
   index:int ->
   (line, [> `Index_out_of_range of string]) result
 
-(** [reconstruct_from_lines t lines] rebuilds the slot from enough lines of one
-    dimension (≈ [n] of them at rate ½). *)
+(** [reconstruct_from_lines t lines] rebuilds the slot from enough lines of
+    {e either} dimension: any [n] distinct rows {b or} any [n'] distinct columns
+    of [Z] (≈ half a dimension at rate ½). Rows are tried first; column-only
+    input decodes through the column-dimension path. Wrong-length, out-of-range
+    or duplicate lines are ignored. *)
 val reconstruct_from_lines :
   t ->
   line list ->

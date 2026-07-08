@@ -993,6 +993,83 @@ pub fn decode_rows(
     data
 }
 
+/// Erasure-decode the data matrix X̃ (`n × n'`, row-major) from ANY `n'` columns
+/// of `Z`, given as `(col_index, full_column_of_m_cells)` pairs. Each row of `Z`
+/// is a degree-`<n'` polynomial (the systematic row encode `G'`) evaluated on the
+/// `m'` column-points; we Lagrange-interpolate that polynomial from the `n'`
+/// provided samples and re-evaluate it on the systematic points `H_{n'}` to
+/// recover the data. Uses the first `n'` columns; the indices must be distinct.
+/// O(n'²·n) — the column-dimension mirror of [`decode_rows`], for a repairer that
+/// holds a column-majority instead of a row-majority (design §6).
+pub fn decode_cols(
+    indices: &[usize],
+    cols: &[Vec<F>],
+    n: usize,
+    n_prime: usize,
+    m_prime: usize,
+) -> Vec<F> {
+    assert!(indices.len() >= n_prime && cols.len() == indices.len());
+    // Column `c` of `Z` sits at the systematic‖coset point of the *row* encoding;
+    // `column_point` is parameterised by (index, data-dim, extended-dim), so it
+    // serves the row dimension unchanged with (n', m').
+    let xs: Vec<F> = (0..n_prime)
+        .map(|i| column_point(indices[i], n_prime, m_prime))
+        .collect();
+
+    // master(X) = ∏ (X − xs[i]), ascending coeffs (length n'+1).
+    let mut master = vec![F::ZERO; n_prime + 1];
+    master[0] = F::ONE;
+    let mut deg = 0usize;
+    for &x in &xs {
+        deg += 1;
+        for k in (1..=deg).rev() {
+            master[k] = master[k - 1] - x * master[k];
+        }
+        master[0] = F::ZERO - x * master[0];
+    }
+
+    // Per sample c: q_c(X) = master(X)/(X − xs[c]) (synthetic division) and the
+    // Lagrange weight w_c = 1/q_c(xs[c]).
+    let mut q = vec![vec![F::ZERO; n_prime]; n_prime];
+    let mut w = vec![F::ZERO; n_prime];
+    for c in 0..n_prime {
+        let x = xs[c];
+        let mut quo = vec![F::ZERO; n_prime];
+        quo[n_prime - 1] = master[n_prime];
+        for k in (1..n_prime).rev() {
+            quo[k - 1] = master[k] + x * quo[k];
+        }
+        let mut qe = F::ZERO;
+        for k in (0..n_prime).rev() {
+            qe = qe * x + quo[k];
+        }
+        w[c] = qe.inverse();
+        q[c] = quo;
+    }
+
+    // Per data row t: interpolate coeffs P_t = Σ_c (y_{c,t}·w_c)·q_c from the n'
+    // column samples cols[c][t] (= Z[t][col_c]), then NTT to evaluate on H_{n'}
+    // (natural order) → the data cells of that row. Output is row-major X̃.
+    let mut data = vec![F::ZERO; n * n_prime];
+    let mut coeffs = vec![F::ZERO; n_prime];
+    for t in 0..n {
+        for cf in coeffs.iter_mut() {
+            *cf = F::ZERO;
+        }
+        for c in 0..n_prime {
+            let scale = cols[c][t] * w[c];
+            for k in 0..n_prime {
+                coeffs[k] += scale * q[c][k];
+            }
+        }
+        ntt_inplace(&mut coeffs, false);
+        for j in 0..n_prime {
+            data[(t * n_prime) + j] = coeffs[j];
+        }
+    }
+    data
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  Sampling helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1630,6 +1707,36 @@ mod tests {
                 let rows: Vec<Vec<F>> = indices.iter().map(|&r| full_row(r)).collect();
                 let recovered = decode_rows(&indices, &rows, n, np, m);
                 assert_eq!(recovered, data, "erasure decode mismatch (n={n}, n'={np})");
+            }
+        }
+    }
+
+    #[test]
+    fn erasure_decode_from_any_n_cols() {
+        let mut rng = Rng::new(13);
+        for &(n, np) in &[(32usize, 32usize), (32, 64), (64, 32)] {
+            let data = rng.data(n * np);
+            let enc = encode(&data, n, np, 4);
+            let m_prime = enc.m_prime;
+            // `z_col_vecs[j]` is already the full column j of Z (length m).
+            let full_col = |j: usize| enc.z_col_vecs[j].clone();
+            // a few random n'-subsets of the m' columns (mixing systematic + parity)
+            for _ in 0..5 {
+                let mut seen = vec![false; m_prime];
+                let mut indices = Vec::with_capacity(np);
+                while indices.len() < np {
+                    let c = rng.below(m_prime);
+                    if !seen[c] {
+                        seen[c] = true;
+                        indices.push(c);
+                    }
+                }
+                let cols: Vec<Vec<F>> = indices.iter().map(|&c| full_col(c)).collect();
+                let recovered = decode_cols(&indices, &cols, n, np, m_prime);
+                assert_eq!(
+                    recovered, data,
+                    "erasure decode-cols mismatch (n={n}, n'={np})"
+                );
             }
         }
     }

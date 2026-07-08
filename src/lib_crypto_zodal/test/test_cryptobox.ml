@@ -171,6 +171,21 @@ let test_reconstruct () =
   | Ok s -> check (Bytes.equal s slot) "reconstruct round-trip"
   | Error _ -> Alcotest.fail "reconstruct"
 
+let test_reconstruct_cols () =
+  (* the column-dimension mirror of {!test_reconstruct}: rebuild from the n'
+     systematic columns alone *)
+  let slot = random_slot () in
+  let enc, _, _ = encode_ok slot in
+  let data_cols =
+    Stdlib.List.init (Cryptobox.data_columns t) (fun j ->
+        match Cryptobox.extract_line enc ~kind:Cryptobox.Col ~index:j with
+        | Ok l -> l
+        | Error _ -> Alcotest.fail "extract")
+  in
+  match Cryptobox.reconstruct_from_lines t data_cols with
+  | Ok s -> check (Bytes.equal s slot) "reconstruct round-trip from columns"
+  | Error _ -> Alcotest.fail "reconstruct from columns"
+
 let test_encodings_roundtrip () =
   let enc, pc, pv = encode_ok (random_slot ()) in
   check (roundtrips Cryptobox.publication_commitment_encoding pc) "pc encoding" ;
@@ -219,6 +234,27 @@ let test_erasure_from_parity () =
   in
   match Cryptobox.reconstruct_from_lines t lines with
   | Ok s -> check (Bytes.equal s slot) "erasure reconstruct from parity rows"
+  | Error _ -> Alcotest.fail "reconstruct"
+
+let test_erasure_from_parity_cols () =
+  (* reconstruct from the n' parity columns only (no systematic data columns) *)
+  let slot = random_slot () in
+  let enc, _, _ = encode_ok slot in
+  let n_prime = Cryptobox.data_columns t
+  and m_prime = Cryptobox.number_of_columns t in
+  let lines =
+    Stdlib.List.init n_prime (fun k ->
+        match
+          Cryptobox.extract_line
+            enc
+            ~kind:Cryptobox.Col
+            ~index:(m_prime - n_prime + k)
+        with
+        | Ok l -> l
+        | Error _ -> Alcotest.fail "extract")
+  in
+  match Cryptobox.reconstruct_from_lines t lines with
+  | Ok s -> check (Bytes.equal s slot) "erasure reconstruct from parity columns"
   | Error _ -> Alcotest.fail "reconstruct"
 
 let test_soundness_tamper_line () =
@@ -336,9 +372,24 @@ let test_reconstruct_requires_distinct_rows () =
   | Ok _ -> Alcotest.fail "duplicates must not count as distinct rows"
   | Error _ -> Alcotest.fail "expected Not_enough_lines"
 
-(* Lines that cannot contribute to a row-dimension decode must not count
-   towards the n needed rows: column lines (documented as ignored), lines with
-   an out-of-range or negative index. *)
+(* Duplicate column indices must not count towards the n' needed columns. *)
+let test_reconstruct_requires_distinct_cols () =
+  let enc, _, _ = encode_ok (random_slot ()) in
+  let n_prime = Cryptobox.data_columns t in
+  let line j =
+    match Cryptobox.extract_line enc ~kind:Cryptobox.Col ~index:j with
+    | Ok l -> l
+    | Error _ -> Alcotest.fail "extract_line"
+  in
+  let lines = line 0 :: Stdlib.List.init (n_prime - 1) line in
+  match Cryptobox.reconstruct_from_lines t lines with
+  | Error (`Not_enough_lines _) -> ()
+  | Ok _ -> Alcotest.fail "duplicates must not count as distinct columns"
+  | Error _ -> Alcotest.fail "expected Not_enough_lines"
+
+(* Neither dimension reaches its threshold, so reconstruction must fail: n-1
+   valid rows (below n), plus two columns (below n') and two rows relabelled to
+   a negative / out-of-range index (dropped entirely). *)
 let test_reconstruct_ignores_unusable_lines () =
   let enc, _, _ = encode_ok (random_slot ()) in
   let n = Cryptobox.data_rows t in
@@ -975,9 +1026,17 @@ let () =
           Alcotest.test_case "proof_digest pair" `Quick test_proof_digest;
           Alcotest.test_case "encode -> reconstruct" `Quick test_reconstruct;
           Alcotest.test_case
+            "encode -> reconstruct from columns"
+            `Quick
+            test_reconstruct_cols;
+          Alcotest.test_case
             "erasure decode from parity rows"
             `Quick
             test_erasure_from_parity;
+          Alcotest.test_case
+            "erasure decode from parity columns"
+            `Quick
+            test_erasure_from_parity_cols;
           Alcotest.test_case
             "tampered line rejected"
             `Quick
@@ -1006,6 +1065,10 @@ let () =
             "reconstruct needs distinct rows"
             `Quick
             test_reconstruct_requires_distinct_rows;
+          Alcotest.test_case
+            "reconstruct needs distinct columns"
+            `Quick
+            test_reconstruct_requires_distinct_cols;
           Alcotest.test_case
             "reconstruct ignores unusable lines"
             `Quick
