@@ -107,6 +107,12 @@ pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 /// `RefPath -> Name` bridge at runtime.
 pub const EVM_ETH_ACCOUNTS_NAME: Name = Name::from_static("/evm/eth_accounts");
 
+/// Keyspace-[`Name`] form of [`TEZOS_ACCOUNTS_ROOT`], for driving the
+/// `Snapshot` snapshotter on the Michelson account state. Mirrors
+/// [`EVM_ETH_ACCOUNTS_NAME`]; see [`tezos_execution::context::tez_accounts_name`]
+/// for the runtime-side counterpart.
+pub const TEZOS_ACCOUNTS_NAME: Name = Name::from_static("/tez/tez_accounts");
+
 /// Choose the SafeStorage roots to snapshot for a single Tezos operation.
 ///
 /// [validate_and_apply_operation] wraps each operation in a transactional
@@ -122,19 +128,21 @@ fn operation_safe_roots(
     operation: &Operation,
     full_roots: &[OwnedPath],
 ) -> Vec<OwnedPath> {
+    // `/tez/tez_accounts` is isolated per-operation by its own `Snapshot`
+    // savepoint (see [tezos_execution::validate_and_apply_operation]), not by
+    // the SafeStorage `/tmp` working copy, so it is never part of this set.
+    let non_accounts: Vec<OwnedPath> = full_roots
+        .iter()
+        .filter(|root| root.as_bytes() != TEZOS_ACCOUNTS_ROOT.as_bytes())
+        .cloned()
+        .collect();
+    // An operation that provably touches nothing but account state
+    // (see [Operation::touches_only_accounts]) needs no SafeStorage snapshot
+    // at all — its only durable writes go through the tez_accounts savepoint.
     if operation.touches_only_accounts() {
-        let narrowed: Vec<OwnedPath> = full_roots
-            .iter()
-            .filter(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
-            .cloned()
-            .collect();
-        // Fall back to the full set if the accounts root is unexpectedly
-        // absent, so we never snapshot fewer roots than the operation needs.
-        if !narrowed.is_empty() {
-            return narrowed;
-        }
+        return vec![];
     }
-    full_roots.to_vec()
+    non_accounts
 }
 
 #[derive(Debug, Default)]

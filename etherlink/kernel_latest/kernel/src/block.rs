@@ -15,7 +15,8 @@ use crate::blueprint_storage::{
 };
 use crate::chains::{
     EvmLimits, TezosXBlockConstants, TezosXChainConfig, ETHERLINK_WORLD_STATE_NAME,
-    EVM_ETH_ACCOUNTS_NAME, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+    EVM_ETH_ACCOUNTS_NAME, EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH, TEZOS_ACCOUNTS_NAME,
+    TEZOS_ACCOUNTS_ROOT,
 };
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -525,6 +526,7 @@ where
                 ![
                     ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes(),
                     EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH.as_bytes(),
+                    TEZOS_ACCOUNTS_ROOT.as_bytes(),
                 ]
                 .contains(&root.as_bytes())
             })
@@ -533,6 +535,7 @@ where
         live_roots: vec![
             OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH),
             OwnedPath::from(EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH),
+            OwnedPath::from(TEZOS_ACCOUNTS_ROOT),
         ],
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
@@ -549,9 +552,14 @@ where
     // paths and in the same fixed order (world_state first, eth_accounts
     // second), so a marker on one always implies a marker on the other. A
     // disagreement is a fatal inconsistency rather than something to half-resume.
+    // The tez_accounts root only exists once the Michelson runtime is active,
+    // so its `Snapshot` is optional and driven in lockstep with the EVM ones
+    // only when enabled (pre-sunrise we must not create /tez/tez_accounts).
+    let tez_runtime_enabled = chain_config.is_tezos_runtime_enabled(next_bip_number);
     let (
         snapshot,
         eth_accounts_snapshot,
+        tez_snapshot_active,
         block_in_progress_provenance,
         block_in_progress,
     ) = match Snapshot::resume(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME) {
@@ -571,6 +579,32 @@ where
                     }
                     Err(e) => return Err(e.into()),
                 };
+            // Same lockstep for tez_accounts, but only when the Michelson
+            // runtime was already enabled for this (interrupted) block. The
+            // handle is released immediately (only the durable in-progress
+            // marker + frame-0 backup are needed): each operation's
+            // `validate_and_apply` re-`resume`s this snapshot to open its own
+            // savepoints, and the per-name load guard forbids the block-level
+            // handle being held across those resumes. It is re-resumed to
+            // commit/revert once the block computation returns.
+            let tez_snapshot_active = if tez_runtime_enabled {
+                match Snapshot::resume(&mut safe_host, &TEZOS_ACCOUNTS_NAME) {
+                    Ok(tez_accounts_snapshot) => {
+                        drop(tez_accounts_snapshot);
+                        true
+                    }
+                    Err(SnapshotError::NothingToResume) => {
+                        return Err(anyhow::anyhow!(
+                            "world_state snapshot in-progress marker present \
+                                 but tez_accounts marker absent: inconsistent \
+                                 snapshot state"
+                        ))
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            } else {
+                false
+            };
             // The marker is written by `Snapshot::start` and cleared by
             // commit/revert in lockstep with the BIP, so an in-progress
             // marker always implies a live BIP.
@@ -584,6 +618,7 @@ where
             (
                 snapshot,
                 eth_accounts_snapshot,
+                tez_snapshot_active,
                 BlockInProgressProvenance::Storage,
                 block_in_progress,
             )
@@ -624,10 +659,23 @@ where
             let snapshot = Snapshot::start(&mut safe_host, &ETHERLINK_WORLD_STATE_NAME)?;
             let eth_accounts_snapshot =
                 Snapshot::start(&mut safe_host, &EVM_ETH_ACCOUNTS_NAME)?;
+            // Start the tez_accounts snapshot (writing its durable in-progress
+            // marker + frame-0 backup) then release the handle: each operation's
+            // `validate_and_apply` re-`resume`s it to open per-operation
+            // savepoints, and the per-name load guard forbids the block-level
+            // handle being held across those resumes. It is re-resumed to
+            // commit/revert once the block computation returns.
+            let tez_snapshot_active = if tez_runtime_enabled {
+                drop(Snapshot::start(&mut safe_host, &TEZOS_ACCOUNTS_NAME)?);
+                true
+            } else {
+                false
+            };
             safe_host.start()?;
             (
                 snapshot,
                 eth_accounts_snapshot,
+                tez_snapshot_active,
                 BlockInProgressProvenance::Blueprint,
                 *block_in_progress,
             )
@@ -672,6 +720,12 @@ where
             // "BIP present"). Same fixed order as start/revert.
             snapshot.commit();
             eth_accounts_snapshot.commit();
+            // Re-`resume` the tez_accounts snapshot (released after start so the
+            // per-operation `validate_and_apply` resumes could run) and commit
+            // it, discarding its frame-0 backup and clearing its marker.
+            if tez_snapshot_active {
+                Snapshot::resume(&mut safe_host, &TEZOS_ACCOUNTS_NAME)?.commit();
+            }
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
@@ -690,8 +744,16 @@ where
                 // the *next* block's Michelson state_root (its content is
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
+                let mut accounts = safe_host
+                    .host
+                    .load_or_create(tezos_execution::context::tez_accounts_name())
+                    .map_err(|e| {
+                        anyhow::anyhow!(
+                            "loading tez_accounts for alias seed failed: {e:?}"
+                        )
+                    })?;
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_host.host,
+                    &mut accounts,
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -711,6 +773,9 @@ where
             // backups and the in-progress markers in place for the resume above.
             drop(snapshot);
             drop(eth_accounts_snapshot);
+            // The tez_accounts snapshot handle was already released after start;
+            // its durable marker + frame-0 backup stay in place for the resume
+            // above. Nothing to drop here.
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
@@ -720,6 +785,13 @@ where
             // remaining roots. Same fixed order as start/commit.
             snapshot.revert(&mut safe_host)?;
             eth_accounts_snapshot.revert(&mut safe_host)?;
+            // Re-`resume` the tez_accounts snapshot (released after start) and
+            // revert it, restoring the live root from its frame-0 backup and
+            // clearing its marker.
+            if tez_snapshot_active {
+                Snapshot::resume(&mut safe_host, &TEZOS_ACCOUNTS_NAME)?
+                    .revert(&mut safe_host)?;
+            }
             revert_block(
                 &mut safe_host,
                 &block_in_progress_provenance,
