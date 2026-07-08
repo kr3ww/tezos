@@ -36,6 +36,11 @@ type state = {
   mutable offset : int;
   mutable remaining_bytes : int;
   mutable allowed_bytes : int option;
+  mutable mu_depth : int;
+      (* Current nesting depth through recursive [Mu] encodings that opted into
+         a [max_depth] bound. Used to reject over-deep input with a decode error
+         instead of overflowing the native stack. Only [Mu] nodes carrying
+         [max_depth = Some _] read or update this field. *)
 }
 
 let check_allowed_bytes state size =
@@ -378,9 +383,20 @@ let rec read_rec : type ret. ret Encoding.t -> state -> ret =
       Atom.with_limit ~limit (read_rec e) state
   | Describe {encoding = e; _} -> read_rec e state
   | Splitted {encoding = e; _} -> read_rec e state
-  | Mu {fix; _} ->
+  | Mu {fix; max_depth; _} -> (
       let e = fix e in
-      read_rec e state
+      match max_depth with
+      | None -> read_rec e state
+      | Some d ->
+          (* Bound the nesting depth of this recursive encoding to avoid a
+             native stack overflow on deeply-nested input. Restore the counter
+             on the way out so the bound measures depth along a single
+             root-to-leaf path, not the total number of nodes. *)
+          if state.mu_depth >= d then raise_read_error Size_limit_exceeded ;
+          state.mu_depth <- state.mu_depth + 1 ;
+          let v = read_rec e state in
+          state.mu_depth <- state.mu_depth - 1 ;
+          v)
   | Delayed f ->
       let e = f () in
       read_rec e state
@@ -459,7 +475,13 @@ let wrap_reader f =
 
 let read_exn encoding buffer ofs len =
   let state =
-    {buffer; offset = ofs; remaining_bytes = len; allowed_bytes = None}
+    {
+      buffer;
+      offset = ofs;
+      remaining_bytes = len;
+      allowed_bytes = None;
+      mu_depth = 0;
+    }
   in
   wrap_reader (fun () ->
       let v = read_rec encoding state in
@@ -474,7 +496,13 @@ let read_opt encoding buffer ofs len =
 let of_string_exn encoding buffer =
   let len = String.length buffer in
   let state =
-    {buffer; offset = 0; remaining_bytes = len; allowed_bytes = None}
+    {
+      buffer;
+      offset = 0;
+      remaining_bytes = len;
+      allowed_bytes = None;
+      mu_depth = 0;
+    }
   in
   wrap_reader (fun () ->
       let v = read_rec encoding state in
