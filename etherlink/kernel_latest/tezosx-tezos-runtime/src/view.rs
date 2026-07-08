@@ -269,6 +269,7 @@ where
         crac_chain_depth: hdrs.crac_depth,
         crac_origin: hdrs.crac_origin_contract.clone(),
         delegated_storage_cost: 0,
+        address_registry_diff: Vec::new(),
     };
 
     // Arena holding all Micheline allocations for typechecking and
