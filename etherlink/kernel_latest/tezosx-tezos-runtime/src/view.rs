@@ -207,7 +207,12 @@ where
     // balance. `lookup_view_storage_balance` below re-reads balance
     // internally; the extra storage read is the price of keeping this
     // ctx initialized in one shot rather than patching a placeholder.
-    let balance_narith = dest_account.balance(host).map_err(|e| {
+    let accounts = host
+        .load_or_create(context::tez_accounts_name())
+        .map_err(|e| {
+            TezosXRuntimeError::Custom(format!("Failed to load tez_accounts: {e:?}"))
+        })?;
+    let balance_narith = dest_account.balance(&accounts).map_err(|e| {
         TezosXRuntimeError::Custom(format!("failed to read destination balance: {e:?}"))
     })?;
     let balance: i64 = balance_narith.0.try_into().map_err(|_| {
@@ -233,7 +238,7 @@ where
         value: Zarith(0.into()),
     };
     let mut tc_ctx = TcCtx {
-        host,
+        tez_accounts: Some(accounts),
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         interpret_context: InterpretContext::new(),
@@ -297,6 +302,7 @@ where
 
     let mut mir_ctx = Ctx {
         tc_ctx: &mut tc_ctx,
+        host,
         exec_ctx,
         operation_ctx: &mut operation_ctx,
         journal: &mut *journal,

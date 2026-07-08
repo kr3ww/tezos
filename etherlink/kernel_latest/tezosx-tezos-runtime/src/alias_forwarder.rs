@@ -43,7 +43,6 @@
 
 use mir::ast::micheline::Micheline;
 use mir::gas::{Gas, OutOfGas};
-use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::TezosXRuntimeError;
 
 /// Micheline-encoded forwarding contract code.
@@ -92,19 +91,19 @@ pub fn forwarder_storage(
 /// wrapper supplies the Michelson-runtime-specific forwarder code, which is why
 /// it lives next to it here rather than in the generic execution layer.
 pub fn init_alias_implementation(
-    host: &mut impl StorageV1,
+    accounts: &mut impl tezos_smart_rollup_keyspace::KeySpace,
 ) -> Result<(), TezosXRuntimeError> {
     use tezos_execution::account_storage::{
         read_alias_implementation, write_alias_implementation,
     };
-    let seeded = read_alias_implementation(host)?;
+    let seeded = read_alias_implementation(accounts)?;
     if seeded.is_none() {
         let code = forwarder_code().map_err(|e| {
             TezosXRuntimeError::Custom(format!(
                 "decoding forwarder code from hex failed: {e}"
             ))
         })?;
-        write_alias_implementation(host, &code)?;
+        write_alias_implementation(accounts, &code)?;
     }
     Ok(())
 }

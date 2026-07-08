@@ -744,8 +744,13 @@ where
     let mut next_temp_id = BigMapId {
         value: Zarith((-1).into()),
     };
+    let tez_accounts =
+        host.load_or_create(context::tez_accounts_name())
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!("Failed to load tez_accounts: {e:?}"))
+            })?;
     let mut tc_ctx = TcCtx {
-        host: &mut *host,
+        tez_accounts: Some(tez_accounts),
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         interpret_context: InterpretContext::new(),
@@ -859,6 +864,7 @@ where
             })?;
             cross_runtime_transfer(
                 &mut tc_ctx,
+                host,
                 &mut operation_ctx,
                 registry,
                 journal,
@@ -879,6 +885,7 @@ where
                 })?;
             cross_runtime_transfer(
                 &mut tc_ctx,
+                host,
                 &mut operation_ctx,
                 registry,
                 journal,
@@ -891,6 +898,15 @@ where
             )
         }
     };
+    // Move the tez_accounts handle out of `tc_ctx` and drop `tc_ctx` so its
+    // `'operation` borrow (shared with `operation_ctx` and thus `nonce`) ends
+    // here, before the journal write-backs read `nonce.index` below. The
+    // handle is reused for the temporary-big-map cleanup on the success path.
+    let mut tez_accounts_handle = tc_ctx
+        .tez_accounts
+        .take()
+        .expect("tez_accounts handle released and not reloaded");
+    drop(tc_ctx);
     let received_delegated_storage_cost = operation_ctx.delegated_storage_cost;
     // Capture the post-execution MIR counter before `operation_ctx`
     // (which borrows the local `counter`) is dropped, so it can be
@@ -1003,7 +1019,8 @@ where
     // `cross_runtime_transfer` reverts the world-state checkpoint,
     // which already removes any temp big-maps written during the
     // reverted execution.
-    if let Err(e) = clear_temporary_big_maps(host, &mut next_temp_id) {
+    if let Err(e) = clear_temporary_big_maps(&mut tez_accounts_handle, &mut next_temp_id)
+    {
         log!(
             Error,
             "Failed to clear temporary big-maps after cross-runtime call: {e}"
@@ -1188,9 +1205,21 @@ impl RuntimeInterface for TezosRuntime {
 
         let account = context::originated_from_kt1(&kt1)?;
 
+        // Load the tez_accounts keyspace once for this alias materialization:
+        // the classification reads/writes below and the forwarder-origination
+        // `TcCtx` in branch 3 all go through it. The CRAC checkpoint still
+        // snapshots the durable subtree through the raw host.
+        let mut accounts =
+            host.load_or_create(context::tez_accounts_name())
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!(
+                        "Failed to load tez_accounts: {e:?}"
+                    ))
+                })?;
+
         // Branch 1: already classified as alias. Returning early
         // preserves the gas budget and performs no durable writes.
-        match account.origin(host)? {
+        match account.origin(&accounts)? {
             Some(Origin::Alias(_)) => {
                 return Ok((kt1_str, AliasResolution::build(remaining)));
             }
@@ -1215,12 +1244,12 @@ impl RuntimeInterface for TezosRuntime {
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. Write the classification only
         // and skip the redeploy. The patch costs one durable write.
-        if account.exists(host).map_err(|e| {
+        if account.exists(&accounts).map_err(|e| {
             TezosXRuntimeError::Custom(format!("Failed to check alias existence: {e}"))
         })? {
             consume(&mut remaining, STORAGE_WRITE_BASE_MILLIGAS)?;
             let new_origin = Origin::Alias(alias_info);
-            account.set_origin(host, &new_origin)?;
+            account.set_origin(&mut accounts, &new_origin)?;
             return Ok((kt1_str, AliasResolution::build(remaining)));
         }
 
@@ -1234,7 +1263,7 @@ impl RuntimeInterface for TezosRuntime {
         // resolution fail). Idempotent — a no-op once the slot exists (seeded
         // at runtime activation / migration). This makes "seed precedes alias"
         // hold by construction, on every network.
-        crate::alias_forwarder::init_alias_implementation(host)?;
+        crate::alias_forwarder::init_alias_implementation(&mut accounts)?;
 
         let code = alias_forwarder::forwarder_code().map_err(|e| {
             TezosXRuntimeError::Custom(format!(
@@ -1291,7 +1320,7 @@ impl RuntimeInterface for TezosRuntime {
                 value: Zarith((-1).into()),
             };
             let mut tc_ctx = TcCtx {
-                host: &mut *host,
+                tez_accounts: Some(accounts),
                 operation_gas: &mut gas,
                 big_map_diff: BTreeMap::new(),
                 interpret_context: InterpretContext::new(),
@@ -1447,7 +1476,17 @@ impl RuntimeInterface for TezosRuntime {
             Contract::Implicit(pkh) => AddressHash::Implicit(pkh),
             Contract::Originated(kt1) => AddressHash::Kt1(kt1),
         };
-        let origin = context::read_origin_for_address(host, &address_hash)?;
+        // Classify through the `tez_accounts` keyspace, not the raw host: a
+        // `SafeStorage` wrap would redirect host reads to `/tmp` while the
+        // account state lives on the live root.
+        let accounts =
+            host.load_or_create(context::tez_accounts_name())
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!(
+                        "Failed to load tez_accounts: {e:?}"
+                    ))
+                })?;
+        let origin = context::read_origin_for_address(&accounts, &address_hash)?;
         Ok((Classification::from(origin), consumed))
     }
 
@@ -1474,25 +1513,39 @@ impl TezosRuntime {
     }
 
     pub fn add_balance(
-        host: &mut impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         pub_key_hash: &PublicKeyHash,
         amount: U256,
     ) -> Result<(), TezosXRuntimeError> {
-        let mut info = get_tezos_account_info_or_init(host, pub_key_hash)?;
+        let mut accounts =
+            host.load_or_create(context::tez_accounts_name())
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!(
+                        "Failed to load tez_accounts: {e:?}"
+                    ))
+                })?;
+        let mut info = get_tezos_account_info_or_init(&accounts, pub_key_hash)?;
         info.balance = info
             .balance
             .checked_add(amount)
             .ok_or(TezosXRuntimeError::Custom("Balance overflow".to_string()))?;
-        set_tezos_account_info(host, pub_key_hash, info)
+        set_tezos_account_info(&mut accounts, pub_key_hash, info)
     }
 
     // Used for debug while we don't have our own originated account implementation.
     pub fn get_originated_account_balance(
-        host: &impl StorageV1,
+        host: &mut (impl StorageV1 + KeySpaceLoader),
         kt1: &ContractKt1Hash,
     ) -> Result<U256, TezosXRuntimeError> {
+        let accounts =
+            host.load_or_create(context::tez_accounts_name())
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!(
+                        "Failed to load tez_accounts: {e:?}"
+                    ))
+                })?;
         let originated_account = context::originated_from_kt1(kt1)?;
-        let balance = originated_account.balance(host)?;
+        let balance = originated_account.balance(&accounts)?;
         narith_to_u256(&balance)
     }
 }
