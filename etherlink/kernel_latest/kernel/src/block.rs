@@ -622,6 +622,17 @@ where
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
                 })?;
+                // L1 parity: pre-register the null address at address-registry
+                // index 0 (mirrors L1's `Address_registry_storage.init`) when the
+                // runtime activates on a fresh network. Migrations only run on
+                // upgrades, so — like the alias seeding above — this is the
+                // genesis seeding point for fresh networks; already-activated
+                // networks are handled by the V62 storage migration. Seeding
+                // here keeps `GET_ADDRESS_INDEX` a pure read (never initializing
+                // the registry itself). Idempotent.
+                tezos_execution::mir_ctx::init_address_registry(safe_host.host).map_err(
+                    |e| anyhow::anyhow!("seeding address registry failed: {e}"),
+                )?;
             }
             upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
 

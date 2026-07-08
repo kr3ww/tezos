@@ -110,6 +110,14 @@ impl From<TransferError> for CracError {
             TransferError::EnshrinedViewDispatchAbort(_) => {
                 CracError::BlockAbort(format!("enshrined view dispatch: {e}"))
             }
+            // Address-registry I/O failures surfaced via MIR
+            // `INDEX_ADDRESS` / `GET_ADDRESS_INDEX` are kernel-internal
+            // storage failures (path encoding, host I/O, decode), same
+            // class as the `FailedTo*` variants above — abort the block
+            // rather than letting a `try/catch` swallow them.
+            TransferError::AddressRegistryAbort(_) => {
+                CracError::BlockAbort(format!("address registry: {e}"))
+            }
             _ => CracError::Operation(e),
         }
     }
