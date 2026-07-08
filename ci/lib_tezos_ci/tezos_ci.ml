@@ -1540,21 +1540,21 @@ module Base_images = struct
   (* All base images below are built together by the [base_images.daily]
      pipeline and share a single version tag. Current version created by
      https://gitlab.com/tezos/tezos/-/pipelines/2660556657 (commit 25648bf0). *)
-  let debian_version = "master-25648bf0"
+  let base_images_tag = "master-25648bf0"
 
-  let debian_bookworm = make_img "debian:bookworm" debian_version
+  let debian_bookworm = make_img "debian:bookworm" base_images_tag
 
-  let debian_trixie = make_img "debian:trixie" debian_version
+  let debian_trixie = make_img "debian:trixie" base_images_tag
 
-  let debian_build_trixie = make_img "debian-build:trixie" debian_version
+  let debian_build_trixie = make_img "debian-build:trixie" base_images_tag
 
-  let ubuntu_22_04 = make_img "ubuntu:22.04" debian_version
+  let ubuntu_22_04 = make_img "ubuntu:22.04" base_images_tag
 
-  let ubuntu_24_04 = make_img "ubuntu:24.04" debian_version
+  let ubuntu_24_04 = make_img "ubuntu:24.04" base_images_tag
 
-  let ubuntu_build_24_04 = make_img "ubuntu-build:24.04" debian_version
+  let ubuntu_build_24_04 = make_img "ubuntu-build:24.04" base_images_tag
 
-  let ubuntu_26_04 = make_img "ubuntu:26.04" debian_version
+  let ubuntu_26_04 = make_img "ubuntu:26.04" base_images_tag
 
   let debian_jsonnet_trixie = make_img "debian-jsonnet:trixie" "master-25648bf0"
 
@@ -1580,7 +1580,7 @@ module Base_images = struct
 
   (* [ci-release] is built on top of the internal [debian] base image (so it
      inherits jq, gcloud, datadog, ...). Since !22370. *)
-  let ci_release = make_img "ci-release:trixie" debian_version
+  let ci_release = make_img "ci-release:trixie" base_images_tag
 
   let pp = Image.pp
 end

@@ -614,7 +614,9 @@ module Images : sig
     (** The prefix of the path of the base images. *)
     val path_prefix : string
 
-    val debian_version : string
+    (** The version tag shared by all CI base images. Also used in
+        [Debian_repository] and [Security_scans]. *)
+    val base_images_tag : string
 
     val debian_bookworm : Image.t
 
