@@ -1533,9 +1533,16 @@ module Base_images = struct
   let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
 
   (* Version tag shared by all base images below (built together by the
-     [base_images.daily] pipeline). Current version created by
-     https://gitlab.com/tezos/tezos/-/pipelines/2660556657 (commit 25648bf0). *)
-  let base_images_tag = "master-25648bf0"
+     [base_images.daily] pipeline). Single source of truth: [base_images_tag]
+     in scripts/version.sh, read from the environment here (version.sh is
+     sourced before the CI generator runs, see ci/Makefile). *)
+  let base_images_tag =
+    match Sys.getenv_opt "base_images_tag" with
+    | Some tag -> tag
+    | None ->
+        failwith
+          "base_images_tag is unset: source scripts/version.sh before running \
+           the CI generator (see ci/Makefile)"
 
   let make_img distro =
     Image.mk_external

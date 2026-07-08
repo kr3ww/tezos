@@ -26,6 +26,14 @@ export recommended_node_version=18.18.2
 ## https://github.com/ocaml/opam-repository
 export opam_repository_tag=9d61e8a449aa2436cbd9b390c4afa6b47e8ed0ba
 
+## Version tag shared by all base images (debian, ubuntu, debian-jsonnet,
+## debian-homebrew, debian-rust, debian-rust-sdk-bindings, alpine-docker-ci,
+## ci-release), built together by the base_images.daily pipeline. Single source
+## of truth for the base-image version: read by the CI generator
+## (ci/lib_tezos_ci/tezos_ci.ml). Current version from pipeline
+## https://gitlab.com/tezos/tezos/-/pipelines/2660556657 (commit 25648bf0).
+export base_images_tag=master-25648bf0
+
 # SHA-256 hashes of the DAL SRSs, as used in 'scripts/install_dal_trusted_setup.sh' to verify
 # integrity of downloaded SRS.
 export dal_srsu_g1_sha=c48ce4add1de2a7561108f17bf0c16bc1e93c0bff24bc7da465c24e0b4b2653e

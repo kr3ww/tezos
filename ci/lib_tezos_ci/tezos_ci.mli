@@ -614,7 +614,8 @@ module Images : sig
     (** The prefix of the path of the base images. *)
     val path_prefix : string
 
-    (** The version tag shared by all CI base images. Also used in
+    (** The version tag shared by all CI base images, read from the
+        [base_images_tag] variable of [scripts/version.sh]. Also used in
         [Debian_repository] and [Security_scans]. *)
     val base_images_tag : string
 
