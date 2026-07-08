@@ -1232,6 +1232,24 @@ let run (config : Configuration.t) =
   in
   let canceler = Lwt_canceler.create () in
   let* store = Store.init ~root_dir:(Filename.concat config.data_dir "lines") in
+  (* Line amplification (step 13): an observer/operator that gathers a whole
+     dimension reconstructs the square and rebroadcasts under-propagated lines. *)
+  let amplificator = Amplificator.create () in
+  (* Mirror the KZG [determine_amplification_delays]: split the propagation
+     window (attestation_lag - 3 blocks) into thirds and enter the amplification
+     window after a random delay in [period, 2·period], so gossip gets a chance
+     to deliver missing lines first and nodes don't all reconstruct at once.
+     Falls back to no delay when the block delay is unknown or the lag is tiny. *)
+  let amplification_delay_range =
+    match minimal_block_delay with
+    | Some block_delay_s when block_delay_s > 0 && attestation_lag > 3 ->
+        let propagation_period =
+          float_of_int ((attestation_lag - 3) * block_delay_s)
+        in
+        let period = propagation_period /. 3. in
+        (period, 2. *. period)
+    | _ -> (0., 0.)
+  in
   (* Broadcast input feeding the [monitor/attestable_slots] RPC subscribers: the
      L1 tracker notifies it (Seam 1), each RPC client gets a stream of it. *)
   let attestable_input = Lwt_watcher.create_input () in
@@ -1423,6 +1441,33 @@ let run (config : Configuration.t) =
           match message with
           | Types.Message.Line line -> Some line
           | Types.Message.Proof_vecs _ -> None
+        in
+        (* Step 13: a served (operator/observer) slot whose lines this node
+           accumulates may reach a reconstruction threshold on this arrival —
+           try to amplify. The publication bundle pins the on-chain commitment
+           the reconstruction must reproduce; if it is not yet known the slot is
+           not amplifiable anyway. *)
+        let* () =
+          match message with
+          | Types.Message.Line _
+            when Controller_profiles.can_publish_on_slot_index
+                   slot_index
+                   (Configuration.controller_profile config) -> (
+              match Published_commitments.find published ~level ~slot_index with
+              | None -> return_unit
+              | Some pc ->
+                  Amplificator.try_amplification
+                    amplificator
+                    ~cryptobox
+                    ~store
+                    ~on_chain_commitment:pc.Cryptobox.commitment
+                    ~level
+                    ~slot_index
+                    ~delay_range:amplification_delay_range
+                    ~broadcast:(fun entry ~level ->
+                      ignore (broadcast_lines gs_worker cryptobox entry ~level))
+                    ())
+          | Types.Message.Line _ | Types.Message.Proof_vecs _ -> return_unit
         in
         notify_attestable
           ~just_arrived

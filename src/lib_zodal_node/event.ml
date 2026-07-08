@@ -437,3 +437,50 @@ let shutting_down =
     ~msg:"shutting down the ZODA DAL node"
     ~level:Notice
     ()
+
+(* Line amplification (step 13). *)
+
+let amplification_started =
+  declare_3
+    ~section
+    ~name:"zodal_amplification_started"
+    ~msg:
+      "amplifying slot {slot_index} at level {level}: reconstructing the \
+       square from {dimension} lines"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("dimension", Data_encoding.string)
+
+let amplification_done =
+  declare_3
+    ~section
+    ~name:"zodal_amplification_done"
+    ~msg:
+      "amplified slot {slot_index} at level {level}: rebroadcast {lines} lines \
+       on their topics"
+    ~level:Notice
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("lines", Data_encoding.int31)
+
+let amplification_failed =
+  declare_3
+    ~section
+    ~name:"zodal_amplification_failed"
+    ~msg:"amplification of slot {slot_index} at level {level} failed: {reason}"
+    ~level:Warning
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+    ("reason", Data_encoding.string)
+
+let amplification_commitment_mismatch =
+  declare_2
+    ~section
+    ~name:"zodal_amplification_commitment_mismatch"
+    ~msg:
+      "amplification of slot {slot_index} at level {level} aborted: the \
+       reconstructed square does not match the on-chain commitment"
+    ~level:Error
+    ("slot_index", Data_encoding.int31)
+    ("level", Data_encoding.int32)
