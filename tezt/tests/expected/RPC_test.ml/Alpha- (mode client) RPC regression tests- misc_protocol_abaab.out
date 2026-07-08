@@ -50,7 +50,7 @@
       "traps_fraction": { "numerator": "1", "denominator": "30000" },
       "lines_per_topic": 1, "dal_topic_coverage": 8,
       "attestation_threshold_rows": 66, "attestation_threshold_cols": 66,
-      "redundancy_factor": 2, "page_size": 3967, "slot_size": 380832,
+      "redundancy_factor": 2, "page_size": 1920, "slot_size": 380832,
       "number_of_shards": 256 }, "smart_rollup_arith_pvm_enable": false,
   "smart_rollup_origination_size": 6314,
   "smart_rollup_challenge_window_in_blocks": 201600,

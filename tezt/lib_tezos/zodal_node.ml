@@ -142,6 +142,23 @@ let post_slot node ?(slot_index = 0) content =
        ["slots"]
        JSON.as_string
 
+(** [get_slot_pages node ~published_level ~slot_index] fetches the published
+    slot as its ordered list of raw pages (hex-encoded), via the
+    [GET /levels/<level>/slots/<index>/pages] RPC — the same endpoint a smart
+    rollup node uses to consume the slot's data. *)
+let get_slot_pages node ~published_level ~slot_index =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make
+       GET
+       [
+         "levels";
+         Int32.to_string published_level;
+         "slots";
+         string_of_int slot_index;
+         "pages";
+       ]
+       JSON.(fun json -> as_list json |> List.map as_string)
+
 (** [wait_for_broadcast_lines node] resolves once the node broadcasts the rows
     and columns of a published slot, returning how many lines it broadcast. *)
 let wait_for_broadcast_lines node =

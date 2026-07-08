@@ -30,7 +30,7 @@ module Dal = Dal_common
    (used by the step-9-c test to make the bootstrap delegates' assignment a
    strict subset of all topics — see {!test_committee_driven_subscription}). *)
 let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
-    ?attestation_threshold ?timestamp protocol =
+    ?attestation_threshold ?(slot_size = 1024) ?timestamp protocol =
   let open Lwt.Syntax in
   let coverage_param =
     match dal_topic_coverage with
@@ -69,7 +69,7 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
             dissemination tests below assume a 64-row/64-column square. The
             proto_alpha default slot is mainnet-scale; pin it small here so the
             tests stay fast and their line counts (128) hold. *)
-         (["dal_parametric"; "slot_size"], `Int 1024);
+         (["dal_parametric"; "slot_size"], `Int slot_size);
          (["dal_parametric"; "page_size"], `Int 15);
          (* The node subscribes to its line topics on {e every} slot (step 9-c),
             so pin a small slot count (default is mainnet-scale, 160) to keep the
@@ -1691,7 +1691,351 @@ let test_two_small_bakers_attest_with_daemons protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_prod
 
+(* ZODA step 14 (node page-serving): the ZODA DAL node serves a produced slot as
+   the ordered list of raw [page_size]-byte pages a rollup consumes, via
+   [GET /levels/<l>/slots/<i>/pages] (each page opened from the cached encoding
+   through [Cryptobox.open_page]). We assert the pages concatenate {e byte-for-
+   byte} to the original slot content — the crux of the rollup↔DAL page path, and
+   a direct check that the raw-page ↔ field-cell packing is transparent (the
+   [page_size*8 = cells_per_page*30] alignment).
+
+   The slot is actually {e published} on L1 and the producer node observes it, so
+   the query goes through the real level-keyed path: [get_slot_pages] resolves
+   [(published_level, slot_index)] to the slot's commitment via the node's
+   published-bundle map (not an ambiguous by-index scan of the cache — the RPC
+   honours the level). This exercises the exact serving path the full rollup
+   end-to-end test below relies on, but with only L1 + one DAL node, so it is
+   robust in the constrained sandbox. *)
+let test_node_serves_slot_pages protocol =
+  let open Lwt.Syntax in
+  (* Square-filling, ZODA-aligned: page_size 15, slot_size 3840 = 256 pages. *)
+  let slot_size = 3840 in
+  let page_size = 15 in
+  let* node, client = init_layer1_with_dal ~slot_size protocol in
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  (* Distinct-per-byte content: a strong check the pages carry the real bytes. *)
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 slot_content
+  in
+  (* Publish the slot on L1 and let A observe it: [get_slot_pages] resolves the
+     queried level through A's published-bundle map, which is filled only once A
+     processes the (finalized) publish block. We wait for A to broadcast the
+     slot's lines — emitted right after that map is populated — before querying. *)
+  let broadcast = Zodal_node.wait_for_broadcast_lines dal_a in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
+  (* Two more blocks so the publish block (at [published_level]) is finalized
+     (finality = head − 2) and A processes it. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* _nb_lines = broadcast in
+  let* pages_hex =
+    Zodal_node.get_slot_pages
+      dal_a
+      ~published_level:(Int32.of_int published_level)
+      ~slot_index:0
+  in
+  Check.(
+    (List.length pages_hex = slot_size / page_size)
+      int
+      ~error_msg:"expected %R pages, got %L") ;
+  let concatenated = String.concat "" pages_hex in
+  let expected = match Hex.of_string slot_content with `Hex s -> s in
+  Check.(
+    (concatenated = expected)
+      string
+      ~error_msg:
+        "get_slot_pages must concatenate to the exact slot content (raw \
+         page↔cell mapping): expected %R, got %L") ;
+  Zodal_node.terminate dal_a
+
+(* End-to-end (ZODA step 14): a smart rollup consumes DAL data. A producer DAL
+   node [dal_a] ZODA-encodes and holds a slot; the slot is published and
+   DAL-attested (step 10, 2-bit); the [dal_echo_kernel] rollup — pointed at
+   [dal_a] via [--dal-node] — reveals every page of the slot (each served by
+   [dal_a]'s [get_slot_pages], opened from the cached encoding via
+   [Cryptobox.open_page]) and writes the reassembled slot to durable storage.
+   We assert the durable value equals the original slot bytes: the raw
+   page↔cell packing is transparent all the way to the rollup. No refutation
+   (that is step 15).
+
+   Attestation is driven with synchronous [bake --dal-node-endpoint] against the
+   attester node [dal_b] (as in {!test_attest_to_available}); the daemon-only
+   monitor-attestable-slots worker is therefore not exercised here (zoda-agents
+   §3) — it is covered by {!test_two_small_bakers_attest_with_daemons}. *)
+let test_rollup_consumes_dal_page protocol =
+  let open Lwt.Syntax in
+  (* Square-filling, ZODA-aligned parameters: page_size 15 (= 4 cells, so
+     15*8 = 4*30) and slot_size 3840 (= 32×32×30/8 ⇒ 256 pages) — the slot fills
+     the 32×32 square exactly, [slot_size mod page_size = 0], and [get_slot_pages]
+     tiles it into whole cell-blocks the echo kernel reassembles byte-for-byte. *)
+  let slot_size = 3840 in
+  let* node, client = init_layer1_with_dal ~slot_size protocol in
+  let* parameters = Dal.Parameters.from_client client in
+  let attestation_lag = parameters.Dal.Parameters.attestation_lag in
+  (* Producer/observer DAL node A: it POSTs and holds the encoded slot, and
+     serves its pages to the rollup. *)
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[0] in
+  let* () = Zodal_node.run dal_a in
+  (* Distinct-per-byte content: a strong check that the reassembled slot is
+     exactly the original (not e.g. all-padding). *)
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index:0 slot_content
+  in
+  Log.info
+    "[step 1] producer node A posted slot 0 (%d bytes) and returned its \
+     publication commitment"
+    slot_size ;
+  (* Attester DAL node B for the baker: at the default committee (k = 8) it holds
+     every bootstrap delegate's full topic set, so a [bake --dal-node] attests
+     the slot in both dimensions. *)
+  let bootstrap_pkhs =
+    List.map
+      (fun (a : Account.key) -> a.public_key_hash)
+      [
+        Constant.bootstrap1;
+        Constant.bootstrap2;
+        Constant.bootstrap3;
+        Constant.bootstrap4;
+        Constant.bootstrap5;
+      ]
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:bootstrap_pkhs
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let all_stored = Zodal_node.wait_for_stored_lines dal_b ~count:128 in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  Log.info "[step 2] attester node B started and connected to A" ;
+  (* Advance heads so B reads its assignment and joins its line topics. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Lwt_unix.sleep 2. in
+  (* Originate the echo-kernel rollup on-chain BEFORE publishing (so its
+     origination level precedes the slot's attestation window), pointed at A
+     which serves the pages — but do {b not} start the node yet. We start it later,
+     after the attester B is gone, so its catch-up runs under low L1 load; it then
+     replays from origination through the max-lag attested block (recording slot
+     0's confirmation) and the reveal block. The kernel, at inbox level [L], calls
+     [reveal_dal_page] for the slot published at [L - attestation_lag - 3] and
+     writes the reassembled slot to [/output/slot-<index>]. *)
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      Sc_rollup_node.Operator
+      node
+      ~base_dir:(Client.base_dir client)
+      ~default_operator:Constant.bootstrap1.public_key_hash
+      ~kind:"wasm_2_0_0"
+      ~dal_node_endpoint:(Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_a))
+  in
+  let* {boot_sector; _} =
+    Sc_rollup_helpers.prepare_installer_kernel
+      ~preimages_dir:
+        (Filename.concat (Sc_rollup_node.data_dir sc_rollup_node) "wasm_2_0_0")
+      Constant.WASM.dal_echo_kernel
+  in
+  let* sc_rollup_address =
+    Client.Sc_rollup.originate
+      ~burn_cap:Tez.(of_int 9999999)
+      ~alias:"dal_echo_kernel"
+      ~src:Constant.bootstrap1.alias
+      ~kind:"wasm_2_0_0"
+      ~boot_sector
+      ~parameters_ty:"unit"
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info
+    "[step 3] originated echo-kernel rollup %s on-chain (node NOT started yet)"
+    sc_rollup_address ;
+  (* Publish the slot and record its published level. *)
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  let dal_node_endpoint =
+    Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
+  in
+  let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+  let* published_level = Client.level client in
+  Log.info "[step 4] published slot 0 at level %d" published_level ;
+  Log.info
+    "[step 5] driving attestation (baking with B's DAL endpoint) until slot 0 \
+     is available AND head > max-lag level %d"
+    (published_level + attestation_lag) ;
+  (* Drive attestation with B as the baker's DAL endpoint (mirrors
+     {!test_attest_to_available}). Bake — advancing the head past the
+     publication's finalization (head − 2), so A broadcasts the lines and B stores
+     them — until slot 0 is available on L1 {e and} the head has passed
+     [published_level + attestation_lag], the attested level at the {b maximum}
+     lag. That max-lag level is where the rollup's page reveal checks confirmation
+     ([dal_pages_request] uses [dal_attestation_lag = attestation_lag]); baking
+     every block in the window [~dal_node_endpoint] attests the slot at all lags,
+     so stopping at the first (smaller-lag) availability would leave the max-lag
+     level unattested and the rollup would read the slot as unconfirmed. We must
+     {b not} block on [all_stored] before this loop: A broadcasts only once
+     [published_level] is finalized, which needs these bakes, so waiting for the
+     lines first would deadlock. *)
+  let attested_at_max_lag = published_level + attestation_lag in
+  let rec attest ~seen_available n =
+    let* level = Client.level client in
+    if seen_available && level > attested_at_max_lag then return ()
+    else if n > 25 then
+      Test.fail
+        "slot 0 never became available on L1 through its max-lag attested \
+         level %d"
+        attested_at_max_lag
+    else
+      let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+      let* seen_available =
+        if seen_available then return true
+        else
+          let* metadata =
+            Node.RPC.call node @@ RPC.get_chain_block_metadata ()
+          in
+          match metadata.RPC.dal_attestation with
+          | Some bitset when not (String.equal bitset "0") ->
+              let* decoded =
+                Dal.Slot_availability.decode
+                  protocol
+                  (Node.as_rpc_endpoint node)
+                  parameters
+                  bitset
+              in
+              if Array.exists (fun availability -> availability.(0)) decoded
+              then (
+                let* l = Client.level client in
+                Log.info
+                  "[step 6] slot 0 reported AVAILABLE on L1 at level %d"
+                  l ;
+                return true)
+              else return false
+          | _ -> return false
+      in
+      attest ~seen_available (n + 1)
+  in
+  let* () = attest ~seen_available:false 1 in
+  (* By the time slot 0 is available, B has received and stored all its lines. *)
+  let* count = all_stored in
+  Log.info "[step 7] attester B stored all %d lines" count ;
+  Check.((count = 128) int) ~error_msg:"expected B to store %R lines, got %L" ;
+  (* Free B (attestation done, and slot 0 is confirmed on-chain permanently)
+     before starting the rollup, so the single-process L1 node's head-monitor is
+     not shared between two DAL nodes and the rollup during the rollup's catch-up
+     (which otherwise starves it). *)
+  let* () = Zodal_node.terminate dal_b in
+  Log.info
+    "[step 8] terminated B; starting the rollup node (catch-up from \
+     origination)" ;
+  (* Start the rollup node now (low load): it catches up from its origination
+     level, processing the max-lag attested block — recording slot 0's
+     confirmation — and then the reveal block. *)
+  let* () =
+    Sc_rollup_node.run
+      sc_rollup_node
+      sc_rollup_address
+      [Sc_rollup_node.Log_kernel_debug]
+  in
+  (* Advance (quiescently) past the reveal level and let the rollup reach it. *)
+  let reveal_level = published_level + attestation_lag + 3 in
+  Log.info
+    "[step 9] baking to reveal level %d (kernel reveals the slot published at \
+     level - attestation_lag - 3 = %d there)"
+    reveal_level
+    published_level ;
+  let rec bake_until () =
+    let* level = Client.level client in
+    if level > reveal_level + 1 then return ()
+    else
+      let* () = Client.bake_for_and_wait client in
+      bake_until ()
+  in
+  let* () = bake_until () in
+  let* _ = Sc_rollup_node.wait_sync ~timeout:180. sc_rollup_node in
+  let* _ =
+    Sc_rollup_node.wait_for_level ~timeout:180. sc_rollup_node reveal_level
+  in
+  Log.info
+    "[step 10] rollup reached reveal level %d; reading /output/slot-0 from its \
+     durable storage"
+    reveal_level ;
+  let* value_written =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind:"wasm_2_0_0"
+         ~operation:Sc_rollup_rpc.Value
+         ~key:"/output/slot-0"
+         ()
+  in
+  let encoded_slot_content =
+    match Hex.of_string slot_content with `Hex s -> s
+  in
+  Check.(
+    (Some encoded_slot_content = value_written)
+      (option string)
+      ~error_msg:
+        "rollup durable /output/slot-0: expected the published slot bytes %L, \
+         got %R") ;
+  (* [dal_b] was terminated once the rollup recorded the confirmation. *)
+  Zodal_node.terminate dal_a
+
 let register ~protocols =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL node serves a slot's raw pages"
+    ~tags:["zodal"; "dal"; "node"; "rollup"; "page"; "serve"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_node_serves_slot_pages
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL rollup consumes a slot page end-to-end"
+      (* [Tag.ci_disabled]: this e2e is blocked on porting the smart-rollup-node's
+         DAL layer from KZG to ZODA. Its steps 1–8 (publish → disseminate → attest
+         → available → store) pass, but when the rollup node processes the publish
+         block it crashes decoding the on-chain ZODA commitment (two BLAKE roots)
+         as a KZG BLS12-381 G1 point:
+           Data_encoding.Read_error(… Bls12_381.G1.Not_on_curve …), exit 1.
+         The rollup node's DAL modules ([lib_smart_rollup_node/dal_injection_queue],
+         [proto_alpha/lib_sc_rollup_node/{dal_slots_tracker,dal_pages_request}]) are
+         still bound to [Tezos_crypto_dal.Cryptobox]; the ZODA cutover repointed the
+         DAL node (Phase 7) but not the rollup node. Until that port lands, the
+         step-14 rollup-consumption path is covered by {!test_node_serves_slot_pages}
+         (the node serves the exact raw pages a rollup would consume). *)
+    ~tags:["zodal"; "dal"; "rollup"; "reveal"; "page"; "e2e"; Tag.ci_disabled]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_zodal_node;
+        Constant.octez_smart_rollup_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.dal_echo_kernel;
+      ])
+    test_rollup_consumes_dal_page
+    protocols ;
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL two small bakers attest a slot to availability"

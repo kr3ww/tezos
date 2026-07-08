@@ -21,6 +21,12 @@
     on L1), and returns the hexadecimal of its publication-commitment bundle —
     ready to pass to [octez-client publish dal commitment].
 
+    [GET /levels/<level>/slots/<index>/pages] serves a published, locally
+    produced slot as its ordered raw pages (opened from [cache] with
+    [cryptobox]), so a rollup can consume its data (ZODA step 14). The
+    [(level, index)] coordinates are resolved to the slot's commitment through
+    [published] (the node's [(level, index) -> bundle] map).
+
     [GET /profiles/<pkh>/monitor/attestable_slots] first replays the node's
     current per-slot verdicts from [attestable_state] (a backfill, so a
     short-lived subscriber such as a one-shot [octez-client bake] sees them at
@@ -35,6 +41,8 @@
 val start :
   Configuration.t ->
   parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
+  cryptobox:Tezos_crypto_zodal.Cryptobox.t ->
+  published:Published_commitments.t ->
   attestable_input:
     (Signature.Public_key_hash.t option * Types.Attestable_event.t)
     Lwt_watcher.input ->

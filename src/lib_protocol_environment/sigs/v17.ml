@@ -12737,7 +12737,10 @@ val publication_commitment_encoding : publication_commitment Data_encoding.t
     attestation). *)
 val verify_publication_commitment : t -> publication_commitment -> bool
 
-(** A rollup page: a contiguous chunk of [X̃] cells from one data row of [Z]. *)
+(** A rollup page: [page_size] contiguous raw slot bytes (the [page_index]-th
+    [page_size]-byte chunk of the slot), exactly as a rollup reveals it. These
+    bytes correspond to an aligned block of cells from one data row of [Z]; the
+    byte↔cell packing is internal to {!val:verify_page}. *)
 type page = bytes
 
 (** A page proof: the in-row Merkle path to the row's inner cell-tree root, plus
@@ -12751,11 +12754,12 @@ val page_proof_encoding : page_proof Data_encoding.t
 val pages_per_slot : t -> int
 
 (** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff [page]
-    is the [page_index]-th page of the slot committed by [commitment] (a Merkle
-    inclusion of [X̃] cells against the row-root; design §2).
+    (the [page_size] raw slot bytes) is the [page_index]-th page of the slot
+    committed by [commitment]: the raw bytes are packed into their cells and
+    Merkle-included against the row-root (design §2).
 
-    Fails if the page index is out of range or the page is not of the expected
-    length. *)
+    Fails if the page index is out of range or [page] is not [page_size] bytes
+    long. *)
 val verify_page :
   t ->
   commitment ->
@@ -12808,7 +12812,7 @@ val line_is_trap :
   traps_fraction:Q.t ->
   (bool, [> `Decoding_error]) result
 end
-# 144 "v17.in.ml"
+# 146 "v17.in.ml"
 
 
   module Skip_list : sig
@@ -13040,7 +13044,7 @@ module Make (_ : sig
   val basis : int
 end) : S
 end
-# 146 "v17.in.ml"
+# 148 "v17.in.ml"
 
 
   module Smart_rollup : sig
@@ -13097,7 +13101,7 @@ module Inbox_hash : S.HASH
 (** Smart rollup merkelized payload hashes' hash *)
 module Merkelized_payload_hashes_hash : S.HASH
 end
-# 148 "v17.in.ml"
+# 150 "v17.in.ml"
 
 
   module Wasm_2_0_0 : sig
@@ -13210,7 +13214,7 @@ val wasm_pvm_machine :
       and type state = wasm_pvm_machine_state
       and type proof = wasm_pvm_machine_proof)
 end
-# 150 "v17.in.ml"
+# 152 "v17.in.ml"
 
 
   module Riscv : sig
@@ -13273,6 +13277,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
 
 val get_current_level : state -> int32 option Lwt.t
 end
-# 152 "v17.in.ml"
+# 154 "v17.in.ml"
 
 end

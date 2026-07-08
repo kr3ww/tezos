@@ -128,6 +128,22 @@ let make (parameters : parameters) : (t, [> `Fail of string]) result =
     in
     if not (is_pow2 cells_per_page && n_prime mod cells_per_page = 0) then
       fail "page size does not yield a power-of-two cell count dividing n'"
+    else if page_size * 8 <> cells_per_page * bits_per_cell then
+      (* A rollup consumes a page as [page_size] contiguous raw slot bytes, but a
+         page Merkle-commits to [cells_per_page] field cells of [bits_per_cell]
+         bits each. The two views coincide byte-for-byte — so a raw page can be
+         mapped losslessly to/from the committed cells (design §2 "page bytes
+         <-> slot bytes") — iff a page's cells hold exactly [page_size] bytes,
+         i.e. [page_size*8 = cells_per_page*bits_per_cell]. Reject a misconfigured
+         [page_size] at init rather than serve pages a rollup cannot verify.
+         Valid page sizes are thus {15, 30, 60, 120, ...}. *)
+      fail
+        "invalid page_size %d: a ZODA page commits to %d field cells of %d \
+         bits, so page_size*8 must equal %d (= cells_per_page*bits_per_cell)"
+        page_size
+        cells_per_page
+        bits_per_cell
+        (cells_per_page * bits_per_cell)
     else
       Ok
         {
@@ -337,6 +353,21 @@ let page_proof_encoding =
     (fun (in_row_path, row_path) -> {in_row_path; row_path})
     (obj2 (req "in_row_path" bytes) (req "row_path" bytes))
 
+(* A page crosses the public API as [page_size] contiguous raw slot bytes — the
+   form a rollup consumes and reveals — but it Merkle-commits to [cells_per_page]
+   field cells (each carrying [bits_per_cell] data bits). The [make] alignment
+   check ([page_size*8 = cells_per_page*bits_per_cell]) makes these two views
+   mutually inverse, so we pack/unpack here and keep the field-cell form internal
+   to the FFI boundary (design §2 "page bytes <-> slot bytes"). *)
+let raw_page_of_field_bytes (geom : t) (field_bytes : bytes) : page =
+  let cells =
+    Array.init geom.cells_per_page (fun i -> field_cell_at field_bytes i)
+  in
+  slot_of_cells ~slot_size:geom.parameters.page_size cells
+
+let field_bytes_of_raw_page (geom : t) (page : page) : bytes =
+  cells_to_field_bytes (cells_of_slot ~n_cells:geom.cells_per_page page)
+
 (* ── encoding (prover side) ───────────────────────────────────────────────*)
 
 type encoding = {handle : S.encoding; geom : t}
@@ -503,7 +534,10 @@ let open_page {handle; geom} ~page_index :
         ~cells_per_page:geom.cells_per_page
     with
     | Error _ -> Error `Page_index_out_of_range
-    | Ok (cells, in_row_path, row_path) -> Ok (cells, {in_row_path; row_path})
+    | Ok (cells, in_row_path, row_path) ->
+        (* [cells] are the page's field cells; expose them as the [page_size] raw
+           slot bytes a rollup consumes (== [slot.[page_index*page_size ..]]). *)
+        Ok (raw_page_of_field_bytes geom cells, {in_row_path; row_path})
 
 (* ── verifier ─────────────────────────────────────────────────────────────*)
 
@@ -533,7 +567,7 @@ let verify_page t commitment ~page_index (page : page) (proof : page_proof) :
     result =
   let pages = t.n * t.blocks_per_row in
   if page_index < 0 || page_index >= pages then Error `Page_index_out_of_range
-  else if Bytes.length page <> t.cells_per_page * cell_bytes then
+  else if Bytes.length page <> t.parameters.page_size then
     Error `Page_length_mismatch
   else
     let row = page_index / t.blocks_per_row in
@@ -544,7 +578,7 @@ let verify_page t commitment ~page_index (page : page) (proof : page_proof) :
         ~row
         ~page_index:block
         ~cells_per_page:t.cells_per_page
-        ~cells:page
+        ~cells:(field_bytes_of_raw_page t page)
         ~in_row_path:proof.in_row_path
         ~row_path:proof.row_path
     with

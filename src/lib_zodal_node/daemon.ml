@@ -1365,6 +1365,8 @@ let run (config : Configuration.t) =
     Rpc_server.start
       config
       ~parameters:dal_parameters
+      ~cryptobox
+      ~published
       ~attestable_input
       ~attestable_state
       cache

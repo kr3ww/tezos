@@ -124,7 +124,10 @@ val publication_commitment_encoding : publication_commitment Data_encoding.t
     attestation). *)
 val verify_publication_commitment : t -> publication_commitment -> bool
 
-(** A rollup page: a contiguous chunk of [X̃] cells from one data row of [Z]. *)
+(** A rollup page: [page_size] contiguous raw slot bytes (the [page_index]-th
+    [page_size]-byte chunk of the slot), exactly as a rollup reveals it. These
+    bytes correspond to an aligned block of cells from one data row of [Z]; the
+    byte↔cell packing is internal to {!val:verify_page}. *)
 type page = bytes
 
 (** A page proof: the in-row Merkle path to the row's inner cell-tree root, plus
@@ -138,11 +141,12 @@ val page_proof_encoding : page_proof Data_encoding.t
 val pages_per_slot : t -> int
 
 (** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff [page]
-    is the [page_index]-th page of the slot committed by [commitment] (a Merkle
-    inclusion of [X̃] cells against the row-root; design §2).
+    (the [page_size] raw slot bytes) is the [page_index]-th page of the slot
+    committed by [commitment]: the raw bytes are packed into their cells and
+    Merkle-included against the row-root (design §2).
 
-    Fails if the page index is out of range or the page is not of the expected
-    length. *)
+    Fails if the page index is out of range or [page] is not [page_size] bytes
+    long. *)
 val verify_page :
   t ->
   commitment ->

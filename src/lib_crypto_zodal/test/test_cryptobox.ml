@@ -95,34 +95,58 @@ let test_encode_verify_line () =
   verify Cryptobox.Col (Cryptobox.number_of_columns t - 1)
 
 let test_open_verify_page () =
-  let enc, pc, _ = encode_ok (random_slot ()) in
-  match Cryptobox.open_page enc ~page_index:0 with
-  | Error _ -> Alcotest.fail "open_page"
-  | Ok (page, proof) ->
-      check
-        (Cryptobox.verify_page
-           t
-           pc.Cryptobox.commitment
-           ~page_index:0
-           page
-           proof
-        = Ok ())
-        "page should verify" ;
-      let bad = Bytes.copy page in
-      Bytes.set bad 0 (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
-      check
-        (Cryptobox.verify_page t pc.Cryptobox.commitment ~page_index:0 bad proof
-        <> Ok ())
-        "tampered page must be rejected" ;
-      check
-        (Cryptobox.verify_page
-           t
-           pc.Cryptobox.commitment
-           ~page_index:1
-           page
-           proof
-        <> Ok ())
-        "page at wrong index must be rejected"
+  let slot = random_slot () in
+  let enc, pc, _ = encode_ok slot in
+  let page_size = params.page_size in
+  (* Pages [0] and [5] both fall within [slot_size] (page p covers
+     [slot.[p*page_size .. +page_size)]), so we can tie the opened raw page to
+     the original slot bytes — the byte↔cell mapping must be transparent. *)
+  List.iter
+    (fun page_index ->
+      match Cryptobox.open_page enc ~page_index with
+      | Error _ -> Alcotest.fail "open_page"
+      | Ok (page, proof) ->
+          check
+            (Bytes.length page = page_size)
+            "opened page must be page_size raw bytes" ;
+          check
+            (Bytes.equal
+               page
+               (Bytes.sub slot (page_index * page_size) page_size))
+            "opened page must equal the matching raw slot slice" ;
+          check
+            (Cryptobox.verify_page
+               t
+               pc.Cryptobox.commitment
+               ~page_index
+               page
+               proof
+            = Ok ())
+            "page should verify" ;
+          let bad = Bytes.copy page in
+          Bytes.set
+            bad
+            0
+            (Char.chr ((Char.code (Bytes.get bad 0) + 1) land 0xff)) ;
+          check
+            (Cryptobox.verify_page
+               t
+               pc.Cryptobox.commitment
+               ~page_index
+               bad
+               proof
+            <> Ok ())
+            "tampered page must be rejected" ;
+          check
+            (Cryptobox.verify_page
+               t
+               pc.Cryptobox.commitment
+               ~page_index:(page_index + 1)
+               page
+               proof
+            <> Ok ())
+            "page at wrong index must be rejected")
+    [0; 5]
 
 let test_proof_digest () =
   let _enc, pc, pv = encode_ok (random_slot ()) in
@@ -174,7 +198,11 @@ let test_make_validity () =
   bad {params with redundancy_factor = 3} ;
   bad {params with redundancy_factor = 4} ;
   bad {params with slot_size = 0} ;
-  bad {params with page_size = 0}
+  bad {params with page_size = 0} ;
+  (* page_size must satisfy page_size*8 = cells_per_page*30 (raw page ↔ cells):
+     16 → cells_per_page=8, 8*30=240≠128; 128 → cells_per_page=64, 64*30≠1024 *)
+  bad {params with page_size = 16} ;
+  bad {params with page_size = 128}
 
 let test_erasure_from_parity () =
   (* reconstruct from the n parity rows only (no systematic data rows) *)
@@ -670,9 +698,11 @@ let pbt =
         match Cryptobox.verify_line t pc.Cryptobox.commitment line with
         | _ -> true);
     Q.Test.make
-      ~name:"make derives consistent geometry for any positive sizes"
+      ~name:"make derives consistent geometry for valid page/slot sizes"
       ~count:100
-      Gen.(pair (int_range 1 4096) (int_range 1 50_000))
+      (* page_size must satisfy page_size*8 = cells_per_page*30 (make's alignment
+         check); {15,30,60,120} = cells_per_page {4,8,16,32}, all ≤ n' for n≥32 *)
+      Gen.(pair (oneofl [15; 30; 60; 120]) (int_range 1 50_000))
       (fun (page_size, slot_size) ->
         let is_pow2 x = x > 0 && x land (x - 1) = 0 in
         match Cryptobox.make {redundancy_factor = 2; page_size; slot_size} with

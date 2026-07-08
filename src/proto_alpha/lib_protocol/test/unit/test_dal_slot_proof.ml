@@ -25,15 +25,17 @@
 
 (** Testing
     -------
-    Component:  Protocol (dal slot proof, dal import level validity)
+    Component:  Protocol (ZODA dal slot proof, dal import level validity)
     Invocation: dune exec src/proto_alpha/lib_protocol/test/unit/main.exe \
                   -- --file test_dal_slot_proof.ml
-    Subject:    Proof-related functions of Dal slots; import-level validity
-                (pre-check/post-check and refutation scenarios).
+    Subject:    Proof-related functions of ZODA DAL slots — a rollup page proof
+                is a Merkle inclusion of the (raw) page against the durable
+                row-root ([Zodal_slot_repr] / [Dal_zodal.verify_page], ZODA step
+                14); plus import-level validity (pre-check/post-check).
 *)
 
 open Protocol
-module S = Dal_slot_repr
+module S = Zodal_slot_repr
 module H = S.Header
 module P = S.Page
 module Hist = S.History
@@ -44,12 +46,8 @@ module Make (Parameters : sig
   val dal_parameters : Alpha_context.Constants.Parametric.dal
 end) =
 struct
-  open Dal_helpers.Make (struct
-    include Parameters
-
-    let cryptobox =
-      Lazy.from_fun @@ fun () ->
-      Dal_helpers.mk_cryptobox Parameters.dal_parameters.cryptobox_parameters
+  open Dal_helpers.Make_zodal (struct
+    let dal_parameters = Parameters.dal_parameters
   end)
 
   let mk_attested =
@@ -64,7 +62,7 @@ struct
   (** Check insertion of a new slot in the given skip list. *)
   let skip_list_ordering skip_list ~mk_level ~mk_slot_index ~check_result =
     let open Lwt_result_wrap_syntax in
-    let id = Hist.content skip_list |> Dal_helpers.content_slot_id in
+    let id = Hist.content skip_list |> Dal_helpers.zodal_content_slot_id in
     let level = mk_level id in
     let index = mk_slot_index id in
     let* _data, _poly, slot = mk_slot ~level ~index () in
@@ -153,8 +151,8 @@ struct
   (** This test attempts to construct a proof to unconfirm a slot page from the
       genesis skip list. Proof production is expected to succeed. *)
   let unconfirmed_page_on_genesis () =
-    let Dal_slot_repr.Header.{published_level; index} =
-      Hist.content genesis_history |> Dal_helpers.content_slot_id
+    let S.Header.{published_level; index} =
+      Hist.content genesis_history |> Dal_helpers.zodal_content_slot_id
     in
     let page_id = mk_page_id published_level index P.Index.zero in
     produce_and_verify_proof
@@ -171,8 +169,8 @@ struct
       genesis skip list. But there is no cell with the page's level in the
       history cache. *)
   let unconfirmed_page_on_genesis_bad_cache () =
-    let Dal_slot_repr.Header.{published_level; index} =
-      Hist.content genesis_history |> Dal_helpers.content_slot_id
+    let S.Header.{published_level; index} =
+      Hist.content genesis_history |> Dal_helpers.zodal_content_slot_id
     in
     let level, sindex =
       if false then (Raw_level_repr.succ published_level, index)
@@ -193,7 +191,7 @@ struct
   let helper_confirmed_slot_on_genesis ~level ~mk_page_info ~check_produce
       ?check_verify ?index () =
     let open Lwt_result_wrap_syntax in
-    let* _slot_data, polynomial, slot = mk_slot ~level ?index () in
+    let* _slot_data, handle, slot = mk_slot ~level ?index () in
     let number_of_slots = Parameters.dal_parameters.number_of_slots in
     (* Add the published slot and fill all other slot indices with
        [Unpublished] entries. This is needed for the search function to find
@@ -209,7 +207,7 @@ struct
           ~slots:[(slot, Contract_repr.zero, Some mk_attested)]
           ~fill_unpublished_gaps:true)
     in
-    let* page_info, page_id = mk_page_info slot polynomial in
+    let* page_info, page_id = mk_page_info slot handle in
     produce_and_verify_proof
       skip_list
       ~get_history:(get_history cache)
@@ -608,7 +606,23 @@ let tests =
   let module Test = Make (struct
     let name = "test"
 
-    let dal_parameters = constants_test.dal
+    (* ZODA-valid DAL parameters: [page_size*8 = cells_per_page*30] (15 →
+       cells_per_page = 4) so [Dal_zodal.make] accepts them and a raw page maps
+       losslessly to its committed cells; a small 32×32 square (slot_size 1024,
+       rate 1/2) keeps test encoding fast. The default chain page_size is tuned
+       for KZG and is not ZODA-aligned, hence the override. *)
+    let dal_parameters =
+      let dal = constants_test.dal in
+      {
+        dal with
+        cryptobox_parameters =
+          {
+            dal.cryptobox_parameters with
+            redundancy_factor = 2;
+            page_size = 15;
+            slot_size = 1024;
+          };
+      }
   end) in
   Test.tests
 

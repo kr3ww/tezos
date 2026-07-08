@@ -75,6 +75,7 @@ type argument =
   | Gc_frequency of int
   | History_mode of history_mode
   | Dal_node of Dal_node.t
+  | Dal_node_endpoint of string
   | Mode of mode
   | Rollup of string
   | Pre_images_endpoint of string
@@ -146,6 +147,7 @@ val create :
   ?operators:(purpose * string) list ->
   ?default_operator:string ->
   ?dal_node:Dal_node.t ->
+  ?dal_node_endpoint:string ->
   ?loser_mode:string ->
   ?allow_degraded:bool ->
   ?gc_frequency:int ->
@@ -174,6 +176,7 @@ val create_with_endpoint :
   ?operators:(purpose * string) list ->
   ?default_operator:string ->
   ?dal_node:Dal_node.t ->
+  ?dal_node_endpoint:string ->
   ?loser_mode:string ->
   ?allow_degraded:bool ->
   ?gc_frequency:int ->

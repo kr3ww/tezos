@@ -57,6 +57,10 @@ val derive_dal_parameters :
 val content_slot_id :
   Dal_slot_repr.History.cell_content -> Dal_slot_repr.Header.id
 
+(** ZODA sibling of {!content_slot_id}, over [Zodal_slot_repr.History]. *)
+val zodal_content_slot_id :
+  Zodal_slot_repr.History.cell_content -> Zodal_slot_repr.Header.id
+
 (** Builds a DAL attestation bitset containing the provided slot indexes. *)
 val dal_attestations :
   Alpha_context.Dal.Slot_index.t list -> Alpha_context.Dal.Attestations.t
@@ -210,6 +214,114 @@ end) : sig
 
   (** Helper for the case where produce_proof is expected to fail because some
       cells are missing in the history cache. *)
+  val bad_history_cache :
+    __LOC__:string -> 'a tzresult -> 'b -> unit tzresult Lwt.t
+end
+
+(** ZODA sibling of {!Make}: the same page-proof / skip-list scenario surface,
+    but over the {b active} [Zodal_slot_repr] path (a page is opened as raw
+    [page_size] bytes via [Cryptobox.open_page] and its proof verified against
+    the durable row-root by [Dal_zodal.verify_page]). The prover "polynomial" of
+    {!Make} is replaced by a ZODA [encoding] handle; there is no KZG cryptobox
+    and no SRS. *)
+module Make_zodal (P : sig
+  val dal_parameters : Alpha_context.Constants.Parametric.dal
+end) : sig
+  val genesis_history : Zodal_slot_repr.History.t
+
+  val genesis_history_cache : Zodal_slot_repr.History.History_cache.t
+
+  val level_one : Raw_level_repr.t
+
+  val get_history :
+    Zodal_slot_repr.History.History_cache.t ->
+    Zodal_slot_repr.History.hash ->
+    Zodal_slot_repr.History.t option Lwt.t
+
+  (** ZODA-encodes an all-[fill_function] slot; returns its data, the prover
+      [encoding] handle, and the header (ID + durable commitment). *)
+  val mk_slot :
+    ?level:Raw_level_repr.t ->
+    ?index:Dal_slot_index_repr.t ->
+    ?fill_function:(int -> char) ->
+    unit ->
+    (bytes * Tezos_crypto_zodal.Cryptobox.encoding * Zodal_slot_repr.Header.t)
+    tzresult
+    Lwt.t
+
+  val mk_page_id :
+    Raw_level_repr.t -> Dal_slot_index_repr.t -> int -> Zodal_slot_repr.Page.t
+
+  val no_data : (default_char:char -> int -> bytes option) option
+
+  (** Opens the page's real raw bytes + proof via [open_page]; [custom_data] may
+      substitute forged/wrong-length page bytes to drive the negative cases. *)
+  val mk_page_info :
+    ?default_char:char ->
+    ?level:Raw_level_repr.t ->
+    ?slot_index:Dal_slot_index_repr.t ->
+    ?page_index:int ->
+    ?custom_data:(default_char:char -> int -> bytes option) option ->
+    Zodal_slot_repr.Header.t ->
+    Tezos_crypto_zodal.Cryptobox.encoding ->
+    ( (bytes * Tezos_crypto_zodal.Cryptobox.page_proof) option
+      * Zodal_slot_repr.Page.t,
+      error trace )
+    result
+    Lwt.t
+
+  val next_char : char -> char
+
+  val succ_slot_index : Dal_slot_index_repr.t -> Dal_slot_index_repr.t
+
+  val produce_and_verify_proof :
+    check_produce:
+      ((Zodal_slot_repr.History.proof * bytes option) tzresult ->
+      (bytes * Tezos_crypto_zodal.Cryptobox.page_proof) option ->
+      (unit, tztrace) result Lwt.t) ->
+    ?check_verify:
+      (bytes option tzresult ->
+      (bytes * Tezos_crypto_zodal.Cryptobox.page_proof) option ->
+      (unit, tztrace) result Lwt.t) ->
+    get_history:
+      (Zodal_slot_repr.History.hash -> Zodal_slot_repr.History.t option Lwt.t) ->
+    Zodal_slot_repr.History.t ->
+    page_info:(bytes * Tezos_crypto_zodal.Cryptobox.page_proof) option ->
+    page_id:Zodal_slot_repr.Page.t ->
+    (unit, tztrace) result Lwt.t
+
+  val eq_page_proof :
+    Tezos_crypto_zodal.Cryptobox.page_proof ->
+    Tezos_crypto_zodal.Cryptobox.page_proof ->
+    bool
+
+  val successful_check_produce_result :
+    __LOC__:string ->
+    [`Confirmed | `Unconfirmed] ->
+    (Zodal_slot_repr.History.proof * bytes option) tzresult ->
+    (bytes * 'a) option ->
+    (unit, tztrace) result Lwt.t
+
+  val successful_check_verify_result :
+    __LOC__:string ->
+    [> `Confirmed] ->
+    bytes option tzresult ->
+    (bytes * 'a) option ->
+    (unit, tztrace) result Lwt.t
+
+  val slot_confirmed_but_page_data_not_provided :
+    __LOC__:string -> 'a tzresult -> 'b -> unit tzresult Lwt.t
+
+  val slot_not_confirmed_but_page_data_provided :
+    __LOC__:string -> 'a tzresult -> 'b -> unit tzresult Lwt.t
+
+  val failing_check_produce_result :
+    __LOC__:string ->
+    expected_error:Environment.Error_monad.error ->
+    'a tzresult ->
+    'b ->
+    unit tzresult Lwt.t
+
   val bad_history_cache :
     __LOC__:string -> 'a tzresult -> 'b -> unit tzresult Lwt.t
 end

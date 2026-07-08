@@ -74,3 +74,27 @@ let patch_profiles :
     ~input:Controller_profiles.encoding
     ~output:Data_encoding.unit
     Tezos_rpc.Path.(open_root / "profiles")
+
+(** [get_slot_pages] serves a published slot as its ordered list of raw pages
+    (each [page_size] bytes, page [i] being [slot.[i*page_size .. +page_size)]),
+    so a rollup can consume the slot's data (ZODA step 14). The {b path and wire
+    encoding are identical to the KZG node's [get_slot_pages]}
+    ([src/lib_dal_node_services/services.ml]) — [GET
+    /levels/<level>/slots/<index>/pages] returning a [bytes list] — so the smart
+    rollup node's existing (crypto-agnostic) [Dal_node_client.get_slot_pages]
+    reaches the ZODA node unchanged. *)
+let get_slot_pages :
+    ( [`GET],
+      unit,
+      (unit * int32) * int,
+      unit,
+      unit,
+      bytes list )
+    Tezos_rpc.Service.service =
+  Tezos_rpc.Service.get_service
+    ~description:"Fetch a published slot as its ordered list of raw pages."
+    ~query:Tezos_rpc.Query.empty
+    ~output:(Data_encoding.list Data_encoding.bytes)
+    Tezos_rpc.Path.(
+      open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
+      / "pages")

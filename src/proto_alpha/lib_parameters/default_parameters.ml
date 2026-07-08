@@ -144,7 +144,13 @@ let make_sc_rollup_parameter ?canonical_rollup ~dal_activation_level
 
 let default_cryptobox_parameters =
   {
-    Dal.Parameters.page_size = 3967;
+    (* ZODA requires a page-byte–aligned [page_size]: [page_size*8 =
+       cells_per_page*30]. For this square (slot_size 380_832 ⇒ n = n' = 512),
+       cells_per_page = 512 gives page_size = 512*30/8 = 1920. A non-aligned
+       page_size (e.g. the former KZG-era 3967) makes [Dal_zodal.make] reject the
+       parameters, since a raw page could not map losslessly to its committed
+       cells (design §2). *)
+    Dal.Parameters.page_size = 1920;
     slot_size = 380_832;
     (* The post-quantum (ZODA) DAL encodes at rate 1/2 only, so the protocol
        requires [redundancy_factor = 2] (checked in [Constants_repr]). *)

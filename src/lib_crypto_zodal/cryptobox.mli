@@ -49,8 +49,11 @@ val parameters_encoding : parameters Data_encoding.t
 
 (** [make parameters] validates [parameters] and derives the square geometry
     ([n], [n'], [m = redundancy_factor·n], [m'], cells-per-page). Fails with
-    [`Fail msg] if the parameters are inconsistent (e.g. the page size does not
-    yield a power-of-two cell count dividing [n']). There is {b no SRS} to load. *)
+    [`Fail msg] if the parameters are inconsistent: e.g. the page size does not
+    yield a power-of-two cell count dividing [n'], or it violates the page-byte
+    alignment [page_size*8 = cells_per_page*30] required for a raw page to map
+    losslessly to its committed cells (so valid page sizes are {15, 30, 60, …}).
+    There is {b no SRS} to load. *)
 val make : parameters -> (t, [> `Fail of string]) result
 
 val parameters : t -> parameters
@@ -250,9 +253,12 @@ val verify_proof_vectors : t -> publication_commitment -> proof_vectors -> bool
 
 (** {2 Pages (rollup refutation) — design §2} *)
 
-(** A page: a contiguous, aligned block of [cells_per_page] [X̃] cells from one
-    data row of [Z], as packed field bytes (4 bytes per cell) — i.e.
-    [cells_per_page * 4] bytes, not [page_size] bytes of raw slot data. *)
+(** A page: [page_size] contiguous raw slot bytes — the [page_index]-th
+    [page_size]-byte chunk of the slot, exactly the form a rollup consumes and
+    reveals. Internally these bytes correspond to an aligned block of
+    [cells_per_page] [X̃] cells of one data row of [Z]; the byte↔cell packing is
+    hidden behind {!val:open_page}/{!val:verify_page} and made lossless by the
+    [make] alignment constraint (design §2 "page bytes <-> slot bytes"). *)
 type page = bytes
 
 (** A page proof: the in-row Merkle path (block node → the row's inner cell-tree
@@ -293,8 +299,9 @@ val reconstruct_from_lines :
   line list ->
   (slot, [> `Not_enough_lines of string | `Fail of string]) result
 
-(** [open_page encoding ~page_index] opens the [page_index]-th rollup page (a
-    contiguous block of [X̃] cells) with its proof against [row_root]. *)
+(** [open_page encoding ~page_index] opens the [page_index]-th rollup page — the
+    [page_size] raw slot bytes [slot.[page_index*page_size .. +page_size)] — with
+    its proof against [row_root]. *)
 val open_page :
   encoding ->
   page_index:int ->
@@ -315,8 +322,10 @@ module type VERIFIER = sig
   type page_proof
 
   (** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff
-      [page] is the [page_index]-th page of the slot committed by [commitment]
-      (a Merkle inclusion of [X̃] cells against [row_root]; design §2). *)
+      [page] (the [page_size] raw slot bytes) is the [page_index]-th page of the
+      slot committed by [commitment]: the raw bytes are packed into their
+      [cells_per_page] cells and Merkle-included against [row_root] (design §2).
+      [`Page_length_mismatch] if [page] is not [page_size] bytes long. *)
   val verify_page :
     t ->
     commitment ->

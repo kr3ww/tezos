@@ -103,7 +103,61 @@ let monitor_attestable_slots_handler attestable_input attestable_state pkh () ()
   let shutdown () = Lwt_watcher.shutdown stopper in
   Tezos_rpc.Answer.return_stream {next; shutdown}
 
-let directory ~profile ~parameters ~attestable_input ~attestable_state cache =
+(* [GET /levels/<level>/slots/<index>/pages] — serve a produced slot as its
+   ordered list of raw [page_size]-byte pages, so a rollup can consume its data
+   (ZODA step 14). Each page is opened from the cached prover [encoding] via
+   {!Cryptobox.open_page}, which returns exactly the raw slot bytes
+   [slot.[i*page_size .. +page_size)] (the page↔cell packing is internal to the
+   crypto lib, made lossless by the [page_size*8 = cells_per_page*30] alignment).
+
+   The RPC is keyed by [(published_level, slot_index)] — the coordinates a rollup
+   reveals against — so we honour [slot_level]: we resolve it to the slot's
+   commitment through {!Published_commitments} (the node's authoritative
+   [(level, index) -> bundle] map, filled from L1 by {!Daemon.track_layer1}) and
+   then fetch the cached prover handle by that commitment. This disambiguates a
+   producer holding several slots at the same index across the attestation
+   window; the KZG node's [get_slot_pages] is keyed the same way.
+
+   {b Divergence from the KZG node} (zoda-agents §1): the KZG node reconstructs
+   the slot from stored shards via [get_slot_content ~reconstruct_if_missing];
+   here we serve directly from the producer's in-memory {!Slot_cache} handle
+   (design/implementation-plan Phase 7 "page serving uses [open_page]"). So only
+   the node that {e produced} the slot serves its pages — sufficient for a rollup
+   consuming a locally-produced slot; reconstruct-from-lines serving (for a node
+   that only received lines) is left to the amplification/repair work. *)
+let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
+    =
+  let open Lwt_result_syntax in
+  match Published_commitments.find published ~level:slot_level ~slot_index with
+  | None ->
+      failwith
+        "ZODA DAL node has seen no slot published at level %ld, index %d"
+        slot_level
+        slot_index
+  | Some pc -> (
+      match Slot_cache.find cache pc.Cryptobox.commitment with
+      | None ->
+          (* Published on L1 but not in the producer cache: this node did not
+             produce the slot, so it holds no prover handle to open its pages. *)
+          failwith
+            "ZODA DAL node did not produce the slot published at level %ld, \
+             index %d, so it cannot serve its pages"
+            slot_level
+            slot_index
+      | Some (entry : Slot_cache.entry) ->
+          let pages_per_slot = Cryptobox.pages_per_slot cryptobox in
+          let rec loop i acc =
+            if i < 0 then return acc
+            else
+              match Cryptobox.open_page entry.encoding ~page_index:i with
+              | Ok (page, _proof) -> loop (i - 1) (page :: acc)
+              | Error `Page_index_out_of_range ->
+                  failwith "open_page: index %d out of range" i
+          in
+          loop (pages_per_slot - 1) [])
+
+let directory ~profile ~parameters ~cryptobox ~published ~attestable_input
+    ~attestable_state cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -160,6 +214,12 @@ let directory ~profile ~parameters ~attestable_input ~attestable_state cache =
       Services.patch_profiles
       (fun () (_profiles : Controller_profiles.t) -> Lwt.return_ok ())
   in
+  let dir =
+    Tezos_rpc.Directory.register2
+      dir
+      Services.get_slot_pages
+      (get_slot_pages_handler cryptobox published cache)
+  in
   Tezos_rpc.Directory.gen_register1
     dir
     Services.monitor_attestable_slots
@@ -178,14 +238,16 @@ let parse_addr addr =
       | None -> invalid ())
   | None -> invalid ()
 
-let start (config : Configuration.t) ~parameters ~attestable_input
-    ~attestable_state cache =
+let start (config : Configuration.t) ~parameters ~cryptobox ~published
+    ~attestable_input ~attestable_state cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
   let dir =
     directory
       ~profile:config.profile
       ~parameters
+      ~cryptobox
+      ~published
       ~attestable_input
       ~attestable_state
       cache
