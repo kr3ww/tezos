@@ -44,11 +44,15 @@ let rpc_server_ready =
     ("addr", Data_encoding.string)
 
 let joined_topic =
+  (* [~pp1:Format.pp_print_string] prints the description in full: without it the
+     default parameter printer clips any inline string past 64 chars with an
+     [[...]] ellipsis (see {!Internal_event}), cutting the message mid-word. *)
   declare_1
     ~section
     ~name:"zodal_joined_topic"
-    ~msg:"joined gossip topic {topic}"
+    ~msg:"joined gossip topics: {topic}"
     ~level:Notice
+    ~pp1:Format.pp_print_string
     ("topic", Data_encoding.string)
 
 let published_commitment =
@@ -69,6 +73,7 @@ let publication_failed =
     ~name:"zodal_publication_failed"
     ~msg:"failed to publish a slot at level {level}: {error}"
     ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
@@ -97,6 +102,7 @@ let trap_denunciation_failed =
       "failed to inject trap denunciation against {delegate} for slot \
        {slot_index}: {error}"
     ~level:Warning
+    ~pp3:Error_monad.pp_print_trace
     ("delegate", Signature.Public_key_hash.encoding)
     ("slot_index", Data_encoding.int31)
     ("error", Error_monad.trace_encoding)
@@ -125,6 +131,7 @@ let accuser_failed =
     ~name:"zodal_accuser_failed"
     ~msg:"the trap accuser could not run for finalized level {level}: {error}"
     ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
@@ -149,6 +156,7 @@ let published_headers_rpc_failed =
       "reading the published slot headers at level {level} failed with a Layer \
        1 RPC error: {error}"
     ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
@@ -176,6 +184,7 @@ let published_commitments_unavailable =
       "could not recover the publication bundles at level {level}: {error}; \
        lines received for slots published here cannot be verified"
     ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
@@ -250,6 +259,7 @@ let lines_pruned_failed =
       "could not prune the line store below level {level}: {error}; disk usage \
        may keep growing until the next successful pass"
     ~level:Error
+    ~pp2:Error_monad.pp_print_trace
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
