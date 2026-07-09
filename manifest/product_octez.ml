@@ -8942,6 +8942,7 @@ let _octez_shell_tests =
       "generators_tree";
       "shell_test_helpers";
       "test_consensus_heuristic";
+      "test_distributed_db_message";
       "test_node";
       "test_peer_validator";
       "test_prevalidator";
