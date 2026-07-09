@@ -102,19 +102,32 @@ per attester, per slot:
 - **Baker mapping (Track C):** the baker accumulates the streamed
   `Attestable_slot` events for the attested level and, per slot, sets
   `row_bit := dimensions.row` and `col_bit := dimensions.col`. No other source.
-- **Accountability + threshold (Track B, protocol):**
+- **Accountability + threshold (Track B, protocol):** the tally is a
+  **stake-weighted sum** of the attesters (mandated by
+  [availability-accounting.md](availability-accounting.md), design §3), *not* a
+  line-count:
 
   ```
-  attested_rows[slot] = Σ_{a : row_bit set} rows_assigned(a, slot)
-  attested_cols[slot] = Σ_{a : col_bit set} cols_assigned(a, slot)
-  slot_available[slot] ⇔ attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'
+  count_rows[slot] = Σ_{a : row_bit set} σ_a
+  count_cols[slot] = Σ_{a : col_bit set} σ_a
+  slot_available[slot] ⇔ count_rows ≥ T_row·Σσ AND count_cols ≥ T_col·Σσ
   ```
 
-  `rows_assigned`/`cols_assigned` come from the step-9 committee. New constants
-  `T_row`, `T_col` (defaults ≈ 80% at rate ½; see new-dal-parameters.md);
-  update `Accountability.attestation_status`, `is_threshold_reached` /
+  where `σ_a` is the delegate's committee stake weight and `Σσ = Σ_a σ_a` the
+  total committee stake (both already held by the protocol via the step-9
+  committee / `Delegate_sampler.stake_info`). New constants `T_row`, `T_col`
+  (defaults ≈ 80% at rate ½; see new-dal-parameters.md); update
+  `Accountability.attestation_status`, `is_threshold_reached` /
   `is_commitment_attested`. Files: `dal_attestations_repr.{ml,mli}`,
   `constants_parametric_repr.ml`.
+
+  > **Implemented as the stake-sum.** An earlier version tallied the **distinct
+  > union** of covered topics (`Accountability.covered_count`, denominator
+  > `number_of_topics`), which [availability-accounting.md](availability-accounting.md)
+  > shows is unsound (a single large staker forges availability); the
+  > `Σ rows_assigned(a)` line-sum first written here was *also* wrong (over-counts
+  > coverage by ≈`k`×). Both were replaced by `Accountability.stake_sum` against
+  > `T·Σσ` (`stake_threshold_reached`, over `Z`).
 
 ---
 

@@ -343,47 +343,55 @@ thresholds, below).
 
 ### Threshold — split per dimension
 
-Slot availability requires both dimensions to clear their thresholds, counting
-**distinct covered lines** — a line counts once, no matter how many attesters
-hold it:
+Slot availability requires **both** dimensions to clear their thresholds, and
+each dimension's tally is a **stake-weighted sum of its attesters**: every
+attesting delegate contributes its committee **stake** `σ_a`, and the threshold is
+a fraction of the total committee stake.
 
 ```
-covered_rows[slot] = ⋃_{a : row_bit set}  rows_assigned(a, slot)
-covered_cols[slot] = ⋃_{a : col_bit set}  cols_assigned(a, slot)
+count_rows[slot] = Σ_{a : row_bit set}  σ_a
+count_cols[slot] = Σ_{a : col_bit set}  σ_a
 
-slot_available[slot] ⇔  |covered_rows| ≥ T_row · m
-                    AND |covered_cols| ≥ T_col · m'
+slot_available[slot] ⇔  count_rows ≥ T_row · Σ_a σ_a
+                    AND count_cols ≥ T_col · Σ_a σ_a
 ```
 
-It must be a **union, not a sum**. The committee assigns each line to ≈ `k`
-delegates (coverage factor `k = dal_topic_coverage`, §4) for dissemination
-resilience, so `Σ_a rows_assigned(a) ≈ k · m` over-counts coverage by ≈ `k`×: a
-sum-based `Σ ≥ T_row · m` would declare a slot available at only ≈ `T_row / k` of
-one dimension actually attested. The union deduplicates the `k`-fold overlap, so
-`|covered_rows| / m` is a true coverage fraction in `[0, 1]`.
+`σ_a` is the delegate's committee stake weight — the same weight the committee
+already uses to size the assignment (`|assigned(a)| = ⌈k·σ_a·m⌉`, §4) — and
+`Σ_a σ_a` is the total committee stake. This is the rule of
+[availability-accounting.md](availability-accounting.md): it counts each delegate
+at **≈ its stake**, so no delegate can vouch for more than its stake, `T ≈ 80 %`
+is sound against a Byzantine minority `β ≤ 25 %` (deterministic window `[ρ+β, f]`,
+no soundness parameter `λ`), and it needs **only the committee stake weights the
+protocol already holds** — no per-line owner map (simpler than the KZG
+single-accountable sibling, [current-dal.md](current-dal.md)).
 
-Computing the union cheaply: a delegate holds the lines of its assigned *topics*
-(a topic is a bucket of `lines_per_topic` consecutive lines, §4), and the
-per-slot line permutation `π` is a bijection on the topic-index space, so
+**Implemented.** `Dal_attestations_repr.Accountability` sums the attesters'
+committee stake (`stake_sum`, per dimension) against `T · Σσ` (`stake_threshold_reached`,
+over `Z`); the per-committee-level stake weights and total flow from
+`Delegate_sampler.stake_info` through `dal_slot_storage.ml`. The skip-list cell's
+`attested_shards`/`total_shards` are repurposed as an informational
+stake-coverage summary in basis points.
 
-```
-|⋃_a rows_assigned(a)| = |π(⋃_a topics(a))| · lines_per_topic
-                       = |⋃_a topics(a)| · lines_per_topic
-```
+> **Not a line-count tally — neither the raw sum nor the distinct union.**
+> [availability-accounting.md](availability-accounting.md) settles why counting
+> *lines* (rather than stake) fails:
+> - the **raw sum** `Σ_a |assigned(a)|` over-counts by ≈`k`× — the committee
+>   assigns each line to ≈`k` delegates (`k = dal_topic_coverage`, §4) — so
+>   `Σ ≥ T·m` would fire at only ≈`T/k` of a dimension actually attested;
+> - the **distinct union** `|⋃_a assigned(a)|` deduplicates that `k`-fold overlap
+>   but is **unsound**: a delegate of stake `σ` is assigned `min(1, k·σ)` of the
+>   lines, so a single Byzantine **whale** (`σ ≥ 1/k`, ≥ 12.5 % at `k = 8`) is
+>   assigned *every* line and forges availability alone — **no `T < 1` is safe**,
+>   and a larger `k` only lowers the whale bar. `k` must stay out of the tally; it
+>   still earns its keep in dissemination, honest liveness and `f^k` fault
+>   detection (§4).
+>
+> Both are avoided: an earlier version of the code (and of this section)
+> implemented the distinct union (`covered_count`, denominator
+> `number_of_topics`); it was replaced by the stake-weighted sum above.
 
-and since `m = number_of_topics · lines_per_topic` the predicate reduces to
-
-```
-|⋃_{a : row_bit set} topics(a)| ≥ T_row · number_of_topics
-```
-
-— accumulate a bitset of covered *topic* indices (from the per-cycle topic
-assignment; no per-slot permutation needed) and compare its cardinality to
-`T_row · number_of_topics`. The protocol stores, per slot per dimension, this
-covered-topics bitset, recovered from the attester set and the committee's
-per-delegate topic sets.
-
-A combined-threshold design (`(|covered_rows| + |covered_cols|)/(m + m') ≥ T`)
+A combined-threshold design (`(count_rows + count_cols)/(2 · Σ_a σ_a) ≥ T`)
 would admit 90 %-rows + 10 %-cols as "available" — reconstruction would be fine
 from the rows alone, but the column dimension is then essentially **unverified**
 (the AND, above), so the slot's encoding correctness isn't established. Split
@@ -411,9 +419,10 @@ Recovery options:
   per-sampler bandwidth scales the same way) at the same `D`. Cleaner to
   keep rate ½ for the shownet and bump the threshold.
 
-**Default for the shownet:** rate ½ with `T_row = T_col ≈ 80 %`. Revisit if
-operational data shows the honest cohort routinely under 80 % for
-legitimate reasons.
+**Default for the shownet:** rate ½ with `T_row = T_col = 80 %` (shipped in
+`default_parameters.ml`; the percentage is a fraction of **stake**, not of covered
+lines). Revisit if operational data shows the honest cohort routinely under 80 %
+for legitimate reasons.
 
 ### Trap mechanism
 

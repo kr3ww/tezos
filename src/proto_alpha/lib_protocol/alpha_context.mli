@@ -3024,14 +3024,13 @@ module Dal : sig
     (** See {!Dal_attestations_repr.Accountability.dimension_status}. *)
     type dimension_status = {
       attesters : Implicit_account_repr.Set.t;
-      attested : int;
+      attested_stake : int64;
     }
 
     (** See {!Dal_attestations_repr.Accountability.attestation_status}. *)
     type attestation_status = {
       rows : dimension_status;
       cols : dimension_status;
-      number_of_topics : int;
       is_proto_attested : bool;
       attesters : Implicit_account_repr.Set.t;
       attested_shards : int;

@@ -609,21 +609,27 @@ let test_accountability_records_per_dimension () =
     (row_attests 2)
 
 (** The split per-dimension threshold: a slot is [is_proto_attested] IFF *both*
-    dimensions clear their threshold. Rows-only or columns-only must NOT flip it
-    (the AND of design §3). This is the step-10 capability test and a
-    planted-fault guard against an OR (or single-dimension) availability rule. *)
+    dimensions clear their stake threshold — the row/column attesters each carry
+    at least [threshold]% of the total committee stake. Rows-only or columns-only
+    must NOT flip it (the AND of design §3). This is the step-10 capability test
+    and a planted-fault guard against an OR (or single-dimension) availability
+    rule. *)
 let test_split_threshold () =
   let open Lwt_result_wrap_syntax in
   let module A = D.Accountability in
-  let number_of_topics = 100 in
+  (* Total committee stake 100, so an [attested_stake] reads directly as a
+     percentage of the committee stake. *)
+  let total_stake = 100L in
   let threshold_rows = 66 and threshold_cols = 66 in
   let status ~rows ~cols =
     A.mk_status
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics
-      ~rows:{A.attesters = Implicit_account_repr.Set.empty; attested = rows}
-      ~cols:{A.attesters = Implicit_account_repr.Set.empty; attested = cols}
+      ~total_stake
+      ~rows:
+        {A.attesters = Implicit_account_repr.Set.empty; attested_stake = rows}
+      ~cols:
+        {A.attesters = Implicit_account_repr.Set.empty; attested_stake = cols}
   in
   let is_attested ~rows ~cols = (status ~rows ~cols).is_proto_attested in
   (* both dimensions above threshold -> available *)
@@ -632,7 +638,7 @@ let test_split_threshold () =
       ~loc:__LOC__
       "both above threshold => available"
       true
-      (is_attested ~rows:80 ~cols:80)
+      (is_attested ~rows:80L ~cols:80L)
   in
   (* both exactly at the (integer) threshold -> available *)
   let* () =
@@ -640,7 +646,7 @@ let test_split_threshold () =
       ~loc:__LOC__
       "both at threshold => available"
       true
-      (is_attested ~rows:66 ~cols:66)
+      (is_attested ~rows:66L ~cols:66L)
   in
   (* rows-only -> NOT available *)
   let* () =
@@ -648,7 +654,7 @@ let test_split_threshold () =
       ~loc:__LOC__
       "rows only => not available"
       false
-      (is_attested ~rows:100 ~cols:0)
+      (is_attested ~rows:100L ~cols:0L)
   in
   (* cols-only -> NOT available *)
   let* () =
@@ -656,7 +662,7 @@ let test_split_threshold () =
       ~loc:__LOC__
       "cols only => not available"
       false
-      (is_attested ~rows:0 ~cols:100)
+      (is_attested ~rows:0L ~cols:100L)
   in
   (* one dimension just below threshold -> NOT available *)
   let* () =
@@ -664,77 +670,122 @@ let test_split_threshold () =
       ~loc:__LOC__
       "row below threshold => not available"
       false
-      (is_attested ~rows:65 ~cols:100)
+      (is_attested ~rows:65L ~cols:100L)
   in
   let* () =
     assert_equal_bool
       ~loc:__LOC__
       "col below threshold => not available"
       false
-      (is_attested ~rows:100 ~cols:65)
+      (is_attested ~rows:100L ~cols:65L)
   in
-  (* a dimension with no topics (number_of_topics = 0) is never attested *)
+  (* a committee with no stake (total_stake = 0) is never attested *)
   let zero_total =
     A.mk_status
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics:0
-      ~rows:{A.attesters = Implicit_account_repr.Set.empty; attested = 0}
-      ~cols:{A.attesters = Implicit_account_repr.Set.empty; attested = 0}
+      ~total_stake:0L
+      ~rows:{A.attesters = Implicit_account_repr.Set.empty; attested_stake = 0L}
+      ~cols:{A.attesters = Implicit_account_repr.Set.empty; attested_stake = 0L}
   in
   assert_equal_bool
     ~loc:__LOC__
-    "number_of_topics = 0 => not available"
+    "total_stake = 0 => not available"
     false
     zero_total.is_proto_attested
 
-(** [covered_count] counts DISTINCT covered topics: overlapping per-delegate
-    topic sets are deduplicated (the union, design §3), never summed — the heart
-    of option A and a planted-fault guard against a sum that would over-count by
-    the committee's coverage factor. *)
-let test_distinct_coverage () =
+(** Planted-fault guard for availability-accounting.md: the tally is the
+    attesters' *stake*, not their covered-line count. A single Byzantine "whale"
+    of stake [σ] with [1/k <= σ < T] is assigned *every* line by the committee
+    (its coverage is [min (1, k·σ) = 1]), so the old distinct-line union would
+    let its lone attestation vouch the whole slot. The stake-weighted sum counts
+    it at only [σ < T], so it must NOT make the slot available. This assertion
+    fails under the (unsound) union rule. *)
+let test_whale_cannot_forge () =
   let open Lwt_result_wrap_syntax in
-  let a = pkh 1 and b = pkh 2 and c = pkh 3 in
-  let delegate_to_topics =
-    Implicit_account_repr.Map.empty
-    |> Implicit_account_repr.Map.add a [0; 1; 2]
-    |> Implicit_account_repr.Map.add b [1; 2; 3] (* overlaps [a] on {1,2} *)
-    |> Implicit_account_repr.Map.add c [3; 4]
+  let module A = D.Accountability in
+  let total_stake = 100L in
+  (* T = 80%; the whale carries 20% of stake — above [1/k = 12.5%] at [k = 8], so
+     it is assigned all lines, yet [20% < 80%]. *)
+  let threshold_rows = 80 and threshold_cols = 80 in
+  let dim attested_stake attesters = A.{attesters; attested_stake} in
+  let whale = Implicit_account_repr.Set.singleton (pkh 1) in
+  let whale_status =
+    A.mk_status
+      ~threshold_rows
+      ~threshold_cols
+      ~total_stake
+      ~rows:(dim 20L whale)
+      ~cols:(dim 20L whale)
   in
-  let covered attesters =
-    D.Accountability.covered_count
-      ~delegate_to_topics
+  let* () =
+    assert_equal_bool
+      ~loc:__LOC__
+      "lone whale (all lines, 20% stake) cannot forge availability"
+      false
+      whale_status.is_proto_attested
+  in
+  (* An honest cohort carrying 80% of stake in both dimensions -> available. *)
+  let honest = Implicit_account_repr.Set.of_list [pkh 2; pkh 3] in
+  let honest_status =
+    A.mk_status
+      ~threshold_rows
+      ~threshold_cols
+      ~total_stake
+      ~rows:(dim 80L honest)
+      ~cols:(dim 80L honest)
+  in
+  assert_equal_bool
+    ~loc:__LOC__
+    "honest cohort with 80% stake makes the slot available"
+    true
+    honest_status.is_proto_attested
+
+(** [stake_sum] adds up the committee stake of the attesters — each delegate
+    counts at its stake, and a delegate absent from the map contributes 0
+    (availability-accounting.md). Contrast the old distinct-line union, which
+    credited a delegate its whole ~k·σ covered-line set. *)
+let test_stake_sum () =
+  let open Lwt_result_wrap_syntax in
+  let assert_equal_int64 ~loc msg expected actual =
+    Assert.equal
+      ~loc
+      Int64.equal
+      msg
+      (fun fmt v -> Format.fprintf fmt "%Ld" v)
+      expected
+      actual
+  in
+  let a = pkh 1 and b = pkh 2 and c = pkh 3 in
+  let delegate_to_stake =
+    Implicit_account_repr.Map.empty
+    |> Implicit_account_repr.Map.add a 10L
+    |> Implicit_account_repr.Map.add b 25L
+    |> Implicit_account_repr.Map.add c 7L
+  in
+  let sum attesters =
+    D.Accountability.stake_sum
+      ~delegate_to_stake
       ~attesters:(Implicit_account_repr.Set.of_list attesters)
   in
-  (* [a] alone covers {0,1,2} = 3 *)
-  let* () = assert_equal_int ~loc:__LOC__ "a covers 3" 3 (covered [a]) in
-  (* [a] and [b] cover the union {0,1,2,3} = 4 (NOT the sum 3+4 = 7) *)
+  let* () = assert_equal_int64 ~loc:__LOC__ "a => 10" 10L (sum [a]) in
+  let* () = assert_equal_int64 ~loc:__LOC__ "a,b => 35" 35L (sum [a; b]) in
+  let* () = assert_equal_int64 ~loc:__LOC__ "a,b,c => 42" 42L (sum [a; b; c]) in
+  (* a delegate absent from the map contributes 0 *)
   let* () =
-    assert_equal_int
-      ~loc:__LOC__
-      "a,b cover 4 distinct (not 7)"
-      4
-      (covered [a; b])
+    assert_equal_int64 ~loc:__LOC__ "unknown delegate => 0" 0L (sum [pkh 9])
   in
-  (* [a], [b], [c] cover {0,1,2,3,4} = 5 (NOT the sum 3+4+2 = 9) *)
-  let* () =
-    assert_equal_int
-      ~loc:__LOC__
-      "a,b,c cover 5 distinct (not 9)"
-      5
-      (covered [a; b; c])
-  in
-  assert_equal_int ~loc:__LOC__ "no attester covers 0" 0 (covered [])
+  assert_equal_int64 ~loc:__LOC__ "no attester => 0" 0L (sum [])
 
 (** [pack_history]/[unpack_history] roundtrip: the doubled accountability storage
     compression (attester sets <-> per-dimension bitsets indexed by
-    stake-distribution position, with the distinct covered-topic count recomputed
-    on unpack). Builds a history with row != col attester sets over two published
-    levels and asserts [unpack_history (pack_history h) = h]. *)
+    stake-distribution position, with the attested stake recomputed on unpack).
+    Builds a history with row != col attester sets over two published levels
+    (with distinct per-level total stake) and asserts
+    [unpack_history (pack_history h) = h]. *)
 let test_pack_unpack_roundtrip () =
   let open Lwt_result_wrap_syntax in
   let module A = D.Accountability in
-  let number_of_topics = 16 in
   let threshold_rows = 50 and threshold_cols = 50 in
   let d0 = pkh 10 and d1 = pkh 11 and d2 = pkh 12 in
   let pub1 = Raw_level_repr.of_int32_exn 100l in
@@ -754,53 +805,61 @@ let test_pack_unpack_roundtrip () =
     then Some ordered
     else None
   in
-  let topics_map l =
+  let stake_map l =
     List.fold_left
-      (fun acc (d, t) -> Implicit_account_repr.Map.add d t acc)
+      (fun acc (d, w) -> Implicit_account_repr.Map.add d w acc)
       Implicit_account_repr.Map.empty
       l
   in
-  let dt1 = topics_map [(d0, [0; 1; 2; 3]); (d1, [2; 3; 4; 5]); (d2, [6; 7])] in
-  let dt2 = topics_map [(d0, [0; 1]); (d1, [8; 9; 10]); (d2, [10; 11; 12])] in
-  let delegate_to_topics =
+  (* Distinct per-level total stake, to exercise the per-committee-level
+     threshold denominator. *)
+  let ds1 = stake_map [(d0, 30L); (d1, 20L); (d2, 10L)] in
+  let ds2 = stake_map [(d0, 40L); (d1, 30L); (d2, 10L)] in
+  let total1 = 60L and total2 = 80L in
+  let delegate_to_stake =
     Raw_level_repr.Map.empty
-    |> Raw_level_repr.Map.add com1 dt1
-    |> Raw_level_repr.Map.add com2 dt2
+    |> Raw_level_repr.Map.add com1 ds1
+    |> Raw_level_repr.Map.add com2 ds2
   in
-  (* Build a status whose [attested] is the distinct covered count, so the
-     recompute on unpack reproduces it exactly. *)
-  let mk dt ~row_attesters ~col_attesters =
+  let total_stake =
+    Raw_level_repr.Map.empty
+    |> Raw_level_repr.Map.add com1 total1
+    |> Raw_level_repr.Map.add com2 total2
+  in
+  (* Build a status whose [attested_stake] is the stake sum, so the recompute on
+     unpack reproduces it exactly. *)
+  let mk ds ~total ~row_attesters ~col_attesters =
     let rs = Implicit_account_repr.Set.of_list row_attesters in
     let cs = Implicit_account_repr.Set.of_list col_attesters in
     A.mk_status
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics
+      ~total_stake:total
       ~rows:
         {
           A.attesters = rs;
-          attested = A.covered_count ~delegate_to_topics:dt ~attesters:rs;
+          attested_stake = A.stake_sum ~delegate_to_stake:ds ~attesters:rs;
         }
       ~cols:
         {
           A.attesters = cs;
-          attested = A.covered_count ~delegate_to_topics:dt ~attesters:cs;
+          attested_stake = A.stake_sum ~delegate_to_stake:ds ~attesters:cs;
         }
   in
   let lvl1 =
     Dal_slot_index_repr.Map.empty
     |> Dal_slot_index_repr.Map.add
          (slot_index_of_int 0)
-         (mk dt1 ~row_attesters:[d0; d1] ~col_attesters:[d2])
+         (mk ds1 ~total:total1 ~row_attesters:[d0; d1] ~col_attesters:[d2])
     |> Dal_slot_index_repr.Map.add
          (slot_index_of_int 3)
-         (mk dt1 ~row_attesters:[d0] ~col_attesters:[d0; d1; d2])
+         (mk ds1 ~total:total1 ~row_attesters:[d0] ~col_attesters:[d0; d1; d2])
   in
   let lvl2 =
     Dal_slot_index_repr.Map.empty
     |> Dal_slot_index_repr.Map.add
          (slot_index_of_int 1)
-         (mk dt2 ~row_attesters:[d1] ~col_attesters:[])
+         (mk ds2 ~total:total2 ~row_attesters:[d1] ~col_attesters:[])
   in
   let history =
     Raw_level_repr.Map.empty
@@ -812,21 +871,20 @@ let test_pack_unpack_roundtrip () =
   in
   let unpacked =
     A.unpack_history
-      ~delegate_to_topics
+      ~delegate_to_stake
+      ~total_stake
       ~ordered_delegates_for_level
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics
       ~committee_level_map
       packed
   in
   let ds_eq (x : A.dimension_status) (y : A.dimension_status) =
     Implicit_account_repr.Set.equal x.attesters y.attesters
-    && Int.equal x.attested y.attested
+    && Int64.equal x.attested_stake y.attested_stake
   in
   let status_eq (a : A.attestation_status) (b : A.attestation_status) =
     ds_eq a.rows b.rows && ds_eq a.cols b.cols
-    && Int.equal a.number_of_topics b.number_of_topics
     && Bool.equal a.is_proto_attested b.is_proto_attested
     && Implicit_account_repr.Set.equal a.attesters b.attesters
     && Int.equal a.attested_shards b.attested_shards
@@ -911,9 +969,10 @@ let tests =
       test_accountability_records_per_dimension;
     Tztest.tztest "split per-dimension threshold" `Quick test_split_threshold;
     Tztest.tztest
-      "distinct topic coverage (union)"
+      "whale cannot forge availability (stake-weighted)"
       `Quick
-      test_distinct_coverage;
+      test_whale_cannot_forge;
+    Tztest.tztest "stake sum" `Quick test_stake_sum;
     Tztest.tztest
       "pack/unpack history roundtrip"
       `Quick

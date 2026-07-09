@@ -732,69 +732,97 @@ module Accountability = struct
     Compare.Int.(attested_shards >= threshold * number_of_shards / 100)
 
   (* The recorded information for one dimension of one slot: who attested that
-     dimension, and the number of *distinct* topics they cover between them
-     (design §3: a topic counts once, however many attesters hold it — the
-     committee assigns each topic to ~k delegates, so a sum would over-count by
-     ~k). [attested] is derived from [attesters] and the committee's per-delegate
-     topic sets; see {!covered_count}. *)
+     dimension, and the total committee *stake* they carry between them
+     ([attested_stake] = Σ σ_a over [attesters]; availability-accounting.md /
+     design §3). Each delegate counts at its stake, never at its ~k·σ
+     assigned-line coverage — so a single large staker cannot vouch beyond its
+     stake (the union of covered lines was unsound: a whale of stake ≥ 1/k is
+     assigned every line). [attested_stake] is derived from [attesters] and the
+     committee's per-delegate stake weights; see {!stake_sum}. *)
   type dimension_status = {
     attesters : Implicit_account_repr.Set.t;
-    attested : int;
+    attested_stake : int64;
   }
 
-  let empty_dimension_status = {attesters = empty_attester_set; attested = 0}
+  let empty_dimension_status =
+    {attesters = empty_attester_set; attested_stake = 0L}
+
+  (* Informational coverage summary stored in the skip-list cell: a dimension's
+     attested-stake fraction in basis points (0..[coverage_bps_denom]). The two
+     dimensions are summed, so the cell's denominator is [2 * coverage_bps_denom]
+     — small enough for the cell's [uint16] fields. It is a human-facing stat
+     only; the availability verdict is [is_proto_attested]. *)
+  let coverage_bps_denom = 10_000
+
+  let stake_coverage_bps ~total_stake ~attested_stake =
+    if Compare.Int64.(total_stake <= 0L) then 0
+    else
+      Z.to_int
+        (Z.div
+           (Z.mul (Z.of_int64 attested_stake) (Z.of_int coverage_bps_denom))
+           (Z.of_int64 total_stake))
+
+  (* [attested_stake] clears a dimension IFF it is at least [threshold]% of the
+     total committee stake: [attested_stake >= threshold * total_stake / 100],
+     rewritten as [100 * attested_stake >= threshold * total_stake] and evaluated
+     over [Z] to avoid Int64 overflow at mutez-scale weights. A committee with no
+     stake ([total_stake <= 0]) is never attested. *)
+  let stake_threshold_reached ~threshold ~total_stake ~attested_stake =
+    Compare.Int64.(total_stake > 0L)
+    && Compare.Z.(
+         Z.mul (Z.of_int64 attested_stake) (Z.of_int 100)
+         >= Z.mul (Z.of_int threshold) (Z.of_int64 total_stake))
 
   type attestation_status = {
     rows : dimension_status;
     cols : dimension_status;
-    number_of_topics : int;
-        (** The per-dimension threshold denominator: the size of the topic-index
-            space. By the symmetric committee assignment the row and column
-            dimensions share it, so a single value is kept. *)
     is_proto_attested : bool;
-        (** [true] IFF *both* dimensions cleared their thresholds (design §3:
+        (** [true] IFF *both* dimensions cleared their stake threshold (design §3:
             availability inherits the AND). *)
     attesters : Implicit_account_repr.Set.t;
         (** Union of the row and column attesters (used for DAL participation
             and the skip-list cell). *)
     attested_shards : int;
-        (** [rows.attested + cols.attested] (skip-list cell, informational). *)
+        (** Informational stake-coverage summary (skip-list cell): the two
+            dimensions' attested-stake fractions in basis points, summed
+            ([stake_coverage_bps rows + stake_coverage_bps cols],
+            0..[2 * coverage_bps_denom]). Name kept from the KZG cell for shape
+            parity; it no longer counts shards. *)
     total_shards : int;
-        (** [2 * number_of_topics] (skip-list cell, informational). *)
+        (** [2 * coverage_bps_denom] — the denominator of [attested_shards]
+            (skip-list cell, informational). *)
   }
 
-  let mk_status ~threshold_rows ~threshold_cols ~number_of_topics ~rows ~cols =
+  let mk_status ~threshold_rows ~threshold_cols ~total_stake ~rows ~cols =
     let is_proto_attested =
-      (* A dimension with no topics cannot be attested. *)
-      Compare.Int.(number_of_topics > 0)
-      && is_threshold_reached
-           ~threshold:threshold_rows
-           ~number_of_shards:number_of_topics
-           ~attested_shards:rows.attested
-      && is_threshold_reached
+      stake_threshold_reached
+        ~threshold:threshold_rows
+        ~total_stake
+        ~attested_stake:rows.attested_stake
+      && stake_threshold_reached
            ~threshold:threshold_cols
-           ~number_of_shards:number_of_topics
-           ~attested_shards:cols.attested
+           ~total_stake
+           ~attested_stake:cols.attested_stake
     in
     {
       rows;
       cols;
-      number_of_topics;
       is_proto_attested;
       attesters = Implicit_account_repr.Set.union rows.attesters cols.attesters;
-      attested_shards = rows.attested + cols.attested;
-      total_shards = 2 * number_of_topics;
+      attested_shards =
+        stake_coverage_bps ~total_stake ~attested_stake:rows.attested_stake
+        + stake_coverage_bps ~total_stake ~attested_stake:cols.attested_stake;
+      total_shards = 2 * coverage_bps_denom;
     }
 
-  let empty_status ~number_of_topics =
+  let empty_status =
     {
       rows = empty_dimension_status;
       cols = empty_dimension_status;
-      number_of_topics;
       is_proto_attested = false;
       attesters = empty_attester_set;
       attested_shards = 0;
-      total_shards = 2 * number_of_topics;
+      total_shards = 2 * coverage_bps_denom;
     }
 
   type history =
@@ -883,37 +911,34 @@ module Accountability = struct
       attesters
       0
 
-  (** [covered_count ~delegate_to_topics ~attesters] is the number of *distinct*
-      topic indices covered by [attesters] together — the union of their
-      per-cycle topic sets, deduplicating the ~k-fold committee overlap (design
-      §3). This is the per-dimension numerator of the availability threshold. *)
-  let covered_count ~delegate_to_topics ~attesters =
-    let covered =
-      Implicit_account_repr.Set.fold
-        (fun delegate acc ->
-          match Implicit_account_repr.Map.find delegate delegate_to_topics with
-          | None -> acc
-          | Some topics -> List.fold_left bitset_add acc topics)
-        attesters
-        Bitset.empty
-    in
-    Bitset.cardinal covered
+  (** [stake_sum ~delegate_to_stake ~attesters] is the total committee stake
+      carried by [attesters]: Σ_{a∈attesters} delegate_to_stake[a] (0 for a
+      delegate absent from the map). This is the per-dimension numerator of the
+      availability threshold (availability-accounting.md): each delegate counts
+      at its stake, so no delegate can vouch beyond its stake. *)
+  let stake_sum ~delegate_to_stake ~attesters =
+    Implicit_account_repr.Set.fold
+      (fun delegate acc ->
+        match Implicit_account_repr.Map.find delegate delegate_to_stake with
+        | None -> acc
+        | Some weight -> Int64.add acc weight)
+      attesters
+      0L
 
-  (** [bitset_to_attestation_status ~threshold_rows ~threshold_cols
-      ~number_of_topics ~row_bitset ~col_bitset ~ordered_delegates
-      ~delegate_to_topics] reconstructs an {!attestation_status} from the
-      per-dimension attester bitsets, recomputing each dimension's distinct
-      covered-topic count from the committee's per-delegate topic sets. *)
-  let bitset_to_attestation_status ~threshold_rows ~threshold_cols
-      ~number_of_topics ~row_bitset ~col_bitset ~ordered_delegates
-      ~delegate_to_topics =
+  (** [bitset_to_attestation_status ~threshold_rows ~threshold_cols ~total_stake
+      ~row_bitset ~col_bitset ~ordered_delegates ~delegate_to_stake] reconstructs
+      an {!attestation_status} from the per-dimension attester bitsets,
+      recomputing each dimension's attested stake from the committee's
+      per-delegate stake weights. *)
+  let bitset_to_attestation_status ~threshold_rows ~threshold_cols ~total_stake
+      ~row_bitset ~col_bitset ~ordered_delegates ~delegate_to_stake =
     let dimension_status bitset =
       let attesters = bitset_to_attesters ~ordered_delegates ~bitset in
-      {attesters; attested = covered_count ~delegate_to_topics ~attesters}
+      {attesters; attested_stake = stake_sum ~delegate_to_stake ~attesters}
     in
     let rows = dimension_status row_bitset in
     let cols = dimension_status col_bitset in
-    mk_status ~threshold_rows ~threshold_cols ~number_of_topics ~rows ~cols
+    mk_status ~threshold_rows ~threshold_cols ~total_stake ~rows ~cols
 
   (** [attestation_status_to_bitsets ~ordered_delegates attestation_status]
       converts an {!attestation_status} to its per-dimension bitset
@@ -938,9 +963,9 @@ module Accountability = struct
   (** Precondition: all published levels in [history] must have an entry in
       [committee_level_map] and the corresponding committee level must have an
       entry in [ordered_delegates_for_level].  *)
-  let unpack_history ~delegate_to_topics ~ordered_delegates_for_level
-      ~threshold_rows ~threshold_cols ~number_of_topics ~committee_level_map
-      stored_history =
+  let unpack_history ~delegate_to_stake ~total_stake
+      ~ordered_delegates_for_level ~threshold_rows ~threshold_cols
+      ~committee_level_map stored_history =
     PublishedLevelMap.(
       fold
         (fun published_level history_of_level decoded_history ->
@@ -962,12 +987,15 @@ module Accountability = struct
                 assert false
             | Some ordered_delegates -> ordered_delegates
           in
-          let delegate_to_topics =
-            match
-              Raw_level_repr.Map.find committee_level delegate_to_topics
-            with
+          let delegate_to_stake =
+            match Raw_level_repr.Map.find committee_level delegate_to_stake with
             | None -> Implicit_account_repr.Map.empty
             | Some map -> map
+          in
+          let total_stake =
+            match Raw_level_repr.Map.find committee_level total_stake with
+            | None -> 0L
+            | Some w -> w
           in
           let decoded_history_of_level =
             Dal_slot_index_repr.Map.(
@@ -977,11 +1005,11 @@ module Accountability = struct
                     bitset_to_attestation_status
                       ~threshold_rows
                       ~threshold_cols
-                      ~number_of_topics
+                      ~total_stake
                       ~row_bitset
                       ~col_bitset
                       ~ordered_delegates
-                      ~delegate_to_topics
+                      ~delegate_to_stake
                   in
                   add slot_index attestation_status acc)
                 history_of_level
@@ -1149,21 +1177,24 @@ module Internal_for_tests = struct
 
   let attested_shards = Accountability.attested_shards
 
-  (* Build an {!Accountability.attestation_status} with the legacy (derived)
-     fields set explicitly — used by skip-list / encoding tests that only read
+  (* Build an {!Accountability.attestation_status} with the derived fields set
+     explicitly — used by skip-list / encoding tests that only read
      [is_proto_attested] / [attested_shards] / [total_shards]. The per-dimension
-     breakdown is set consistently (rows carry the attesters and the count). *)
+     breakdown is set consistently (rows carry the attesters; [attested_shards] is
+     stored verbatim as the informational coverage summary). *)
   let make_attestation_status ~is_proto_attested ~attested_shards:attested_n
       ~total_shards:total_n ~attesters =
-    let rows = Accountability.{attesters; attested = attested_n} in
+    let rows =
+      Accountability.{attesters; attested_stake = Int64.of_int attested_n}
+    in
     let cols =
-      Accountability.{attesters = Implicit_account_repr.Set.empty; attested = 0}
+      Accountability.
+        {attesters = Implicit_account_repr.Set.empty; attested_stake = 0L}
     in
     Accountability.
       {
         rows;
         cols;
-        number_of_topics = total_n / 2;
         is_proto_attested;
         attesters;
         attested_shards = attested_n;

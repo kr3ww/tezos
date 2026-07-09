@@ -382,3 +382,125 @@ Property box's `2⁻λ` for it); single-accountable still carries `δ_λ` on the
 Tight corner: both rules additionally pay the `cov` concentration `λ`. The whale
 bar `1/k = 12.5 %` is **binding** for realistic large stakers, so (H-nocap) is a
 real constraint on `Σ|assigned|` — prefer `Σσ_a` or single-accountable.
+
+## Migrating the implementation to the stake-sum
+
+The tally is the **stake-weighted sum** `count_σ(A) = Σ_{a∈A} σ_a ≥ T` (per
+dimension, each attesting delegate weighted by its committee stake). An earlier
+version of the code implemented the **distinct-topic union** — the `count_∪`
+proven unsound above.
+
+> **Done.** The steps below were applied: `Accountability` now sums the attesters'
+> committee stake (`stake_sum`) against `T·Σσ` (`stake_threshold_reached`, over
+> `Z`); the per-committee-level stake weights and total flow from
+> `Delegate_sampler.stake_info` through `dal_slot_storage.ml`; the default
+> `attestation_threshold_rows`/`_cols` are `80`. The whale negative-control test
+> (`test_whale_cannot_forge` in `test_dal_attestations_repr.ml`) fails on the old
+> union and passes on the stake-sum. The section is kept as a record of the change.
+
+It was faithful-sibling work ([zoda-agents](zoda-agents.md) §1): the committee
+stake weights already flowed through the DAL path, so no new data source was
+needed — only a re-wiring of the tally.
+
+### What the code did before (the union)
+
+Per dimension, per slot (`src/proto_alpha/lib_protocol`):
+
+- `Dal_attestations_repr.Accountability.covered_count ~delegate_to_topics
+  ~attesters` returns `|⋃_{a∈attesters} topics(a)|` — the **distinct union** of the
+  attesters' per-cycle topic sets (the collision-aware coverage; `count_∪`).
+- `bitset_to_attestation_status` sets each dimension's `attested := covered_count …`;
+  `mk_status` clears a dimension iff `is_threshold_reached ~threshold:T_row
+  ~number_of_shards:number_of_topics ~attested_shards:rows.attested`, i.e.
+  `|⋃ topics| ≥ T_row · number_of_topics / 100`. `is_proto_attested` is the **AND**
+  of the two dimensions.
+- `unpack_history` threads `delegate_to_topics` and `number_of_topics`; the
+  per-delegate topic sets and the ordered delegate list are built in
+  `dal_slot_storage.ml` from `Delegate_sampler.stake_info` +
+  `Dal_committee_repr.topics_of_delegate`.
+- `is_proto_attested` (a bool per `(level, slot)`) is consumed in
+  `dal_slot_storage.ml` (`merge_slot` / `update_skip_list`) and stored in the
+  `Zodal_slot_repr` skip-list `Published` cell (with informational
+  `attested_shards` / `total_shards`).
+
+### Target (the stake-sum)
+
+```
+rows.attested := Σ_{a ∈ rows.attesters} σ_a          (Σσ_a, not |⋃ topics|)
+is_proto_attested := rows.attested ≥ T_row · Σσ / 100
+                  AND cols.attested ≥ T_col · Σσ / 100        (Σσ = Σ_a σ_a)
+```
+
+### Steps
+
+1. **Stake source — no new fetch.** `dal_slot_storage.ml` already calls
+   `Delegate_sampler.stake_info ctxt level`, which yields each committee delegate's
+   `stake_weight` and their total — the same numbers the committee uses for
+   `topics_count = ⌈k·σ·number_of_topics / total_stake_weight⌉`. Build, per
+   committee level, a `delegate_to_stake : _ Implicit_account_repr.Map.t` and a
+   `total_stake`, alongside (eventually **instead of**) `delegate_to_topics` /
+   `number_of_topics`.
+   - **Use the direct stake weight, not `delegate_to_shard_count`** (the
+     `Σ|assigned|` proxy already threaded to `record_number_of_attested_shards`):
+     the assigned count is capped at the whale bar `1/k`, so a capped honest whale
+     distorts the Byzantine share — the **(H-nocap)** hazard above. Direct `σ_a`
+     avoids it and is `λ`-free.
+
+2. **New tally function** in `dal_attestations_repr.ml`, replacing `covered_count`
+   on the availability path:
+   `stake_sum ~delegate_to_stake ~attesters = Σ_{a∈attesters} delegate_to_stake[a]`
+   (0 for a delegate absent from the map). Keep `covered_count` only if some other
+   consumer still needs distinct-topic coverage; the availability tally must not
+   use it.
+
+3. **Threshold denominator → total stake.** `mk_status` /
+   `bitset_to_attestation_status` take `total_stake` in place of
+   `number_of_topics`; `is_threshold_reached ~number_of_shards:total_stake
+   ~attested_shards:(stake_sum …)`. **Watch overflow:** the check is
+   `attested · 100 ≥ threshold · total_stake`; if `stake_weight` is mutez-scale
+   (total ~10¹⁵) compute it in the weight's native wide type (`Int64` / `Z`), not
+   a form where `threshold · total_stake` could overflow.
+
+4. **Thread `delegate_to_stake` / `total_stake`** through `unpack_history`,
+   `bitset_to_attestation_status`, `mk_status`, `empty_status` (`.ml` + `.mli`),
+   replacing `delegate_to_topics` / `number_of_topics` on the **protocol**
+   accountability path. Verify no other protocol consumer of `delegate_to_topics`
+   remains (the DAL **node** keeps its own topic-assignment path — unaffected).
+   Update the `dal_slot_storage.ml` callers to pass the stake map they now build.
+
+5. **Skip-list cell** (`Zodal_slot_repr` `Published`): rename `attested_shards` /
+   `total_shards` → `attested_stake` / `total_stake` but **keep the int fields**,
+   so the encoding is unchanged (reinterpret the numbers, don't reshape the cell).
+   Only `is_proto_attested` drives availability; these stay informational.
+
+6. **Threshold defaults / semantics.** After the switch the percentage is a
+   fraction of **stake**, not of covered lines. Realign the defaults from the
+   current `attestation_threshold_rows = attestation_threshold_cols = 66`
+   (`default_parameters.ml`) to the ≈ 80 % shownet target (design §3 "Threshold
+   value"; window `[ρ+β, f]`, `β ≤ 25 %` at rate ½). Update the "attested …
+   coverage" wording in `constants_parametric_repr.ml` to "attested … stake".
+
+### Tests — make the fix observable ([zoda-agents](zoda-agents.md) §2/§3)
+
+- **Negative control (the whale forge).** Build a committee where one Byzantine
+  delegate has stake `1/k ≤ σ < T`: under the *old* union it is assigned every
+  line, so its lone attestation clears the threshold; under the stake-sum its
+  stake alone (`σ < T`) must **not**. Assert the slot is *not* available. This
+  test **fails on the current union code** — exactly the permissive-default
+  trip-wire the agent rules mandate. (Mirrors the Lean `union_unsound` refutation.)
+- **Positive + boundary.** Attesters with summed stake `≥ T·Σσ` in both dimensions
+  ⇒ available; just below in either ⇒ not; a single dimension only ⇒ not (the AND
+  still holds).
+- Update the existing DAL accountability unit tests in
+  `src/proto_alpha/lib_protocol/test/unit/` that assert `covered_count` /
+  distinct-topic numbers, and the ZODA committee tezt (the `k = 4 ⇒ 52 < 64`
+  selection test) to stake fractions.
+- Rebuild + refresh the repo-root `octez-*` binaries and run the zodal tezt + the
+  ZODA unit suites ([zoda-agents](zoda-agents.md) §5).
+
+### Not changing
+
+- The **two-bit, split per-dimension AND** (row/col bits independent, both
+  thresholds must clear) is orthogonal to the tally and stays (design §3).
+- `k` (`dal_topic_coverage`) keeps its role in dissemination, liveness and `f^k`
+  detection — it is removed only from the *tally*.

@@ -65,9 +65,11 @@ type dal = {
   attestation_threshold_rows : int;
       (* T_row: the per-dimension availability threshold (percentage) for the
          row dimension of the ZODA square (design §3). A slot is available IFF
-         the attested row coverage is >= [attestation_threshold_rows]% AND the
-         attested column coverage is >= [attestation_threshold_cols]% — the two
-         dimensions are accounted independently and combined with an AND. *)
+         the row attesters carry >= [attestation_threshold_rows]% of the total
+         committee stake AND the column attesters carry >=
+         [attestation_threshold_cols]% — the two dimensions are accounted
+         independently (stake-weighted sum, availability-accounting.md) and
+         combined with an AND. *)
   attestation_threshold_cols : int; (* T_col: as above, column dimension. *)
   cryptobox_parameters : Dal.parameters;
   minimal_participation_ratio : Q.t;

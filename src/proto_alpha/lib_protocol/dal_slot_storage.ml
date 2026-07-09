@@ -118,21 +118,20 @@ let remove_old_headers ctxt ~published_level =
   | Some level -> Storage.Dal.Slot.Headers.remove ctxt level
 
 (** [merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
-    ~number_of_topics ~get_topics_map current_block_accountability
-    stored_history] merges the current block's accountability data into the
-    stored history.
+    ~get_stake_map current_block_accountability stored_history] merges the
+    current block's accountability data into the stored history.
 
     Data sources:
     - [current_block_accountability]: Data accumulated during THIS block only.
       For each (level, slot), contains the per-dimension sets of attesters who
       attested this block.
     - [stored_history]: Persistent data from PREVIOUS blocks. For each (level,
-      slot), contains the per-dimension attester sets (and their distinct
-      covered-topic counts) accumulated over the current attestation window.
-    - [get_topics_map]: Lookup function returning the committee's per-delegate
-      topic sets for a given committee level (used to count distinct covered
-      topics). Resolved once per published level rather than once per delegate.
-    - [number_of_topics]: the per-dimension threshold denominator.
+      slot), contains the per-dimension attester sets (and their attested-stake
+      totals) accumulated over the current attestation window.
+    - [get_stake_map]: Lookup function returning, for a given committee level, the
+      committee's per-delegate stake weights and total committee stake (the
+      stake-sum tally's numerator source and threshold denominator). Resolved
+      once per published level rather than once per delegate.
 
     Returns [(updated_history, newly_attested_by_level)] where:
     - [updated_history] is the merged history with the newly finalized level
@@ -141,15 +140,14 @@ let remove_old_headers ctxt ~published_level =
       slot_indices for slots that crossed the attestation threshold during
       this merge *)
 let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
-    ~number_of_topics ~get_topics_map current_block_accountability
-    stored_history =
+    ~get_stake_map current_block_accountability stored_history =
   let open Dal_attestations_repr.Accountability in
   (* Accumulate, for one dimension, the new attesters onto the stored dimension
-     status, recomputing the number of *distinct* topics covered by the union
-     (design §3: the committee assigns each topic to ~k delegates, so coverage
-     is a union, not a sum). Returns [(merged_dimension_status, made_progress)]
+     status, recomputing the attested committee stake (Σ σ_a over the attesters;
+     availability-accounting.md — a delegate counts at its stake, not at its ~k·σ
+     assigned-line coverage). Returns [(merged_dimension_status, made_progress)]
      where [made_progress] is [true] iff there was at least one new attester. *)
-  let merge_dimension ~delegate_to_topics ~current_attesters
+  let merge_dimension ~delegate_to_stake ~current_attesters
       (stored_dimension : dimension_status) =
     let new_attesters =
       Implicit_account_repr.Set.diff
@@ -162,7 +160,7 @@ let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
       let attesters =
         Implicit_account_repr.Set.union stored_dimension.attesters new_attesters
       in
-      ( {attesters; attested = covered_count ~delegate_to_topics ~attesters},
+      ( {attesters; attested_stake = stake_sum ~delegate_to_stake ~attesters},
         true )
   in
   (* Merge a single slot's per-dimension attestation data from the current block
@@ -170,22 +168,22 @@ let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
 
      The row and column dimensions are merged independently; a slot becomes
      [is_proto_attested] only when *both* clear their threshold (design §3). *)
-  let merge_slot ~delegate_to_topics slot_index {row_attesters; col_attesters}
-      (level_history, newly_attested_slots) =
+  let merge_slot ~delegate_to_stake ~total_stake slot_index
+      {row_attesters; col_attesters} (level_history, newly_attested_slots) =
     let stored_status =
       match Dal_slot_index_repr.Map.find slot_index level_history with
       | Some status -> status
-      | None -> empty_status ~number_of_topics
+      | None -> empty_status
     in
     let merged_rows, row_progress =
       merge_dimension
-        ~delegate_to_topics
+        ~delegate_to_stake
         ~current_attesters:row_attesters
         stored_status.rows
     in
     let merged_cols, col_progress =
       merge_dimension
-        ~delegate_to_topics
+        ~delegate_to_stake
         ~current_attesters:col_attesters
         stored_status.cols
     in
@@ -197,7 +195,7 @@ let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
         mk_status
           ~threshold_rows
           ~threshold_cols
-          ~number_of_topics
+          ~total_stake
           ~rows:merged_rows
           ~cols:merged_cols
       in
@@ -220,10 +218,10 @@ let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
     let committee_level =
       Raw_level_repr.add published_level (attestation_lag - 1)
     in
-    let delegate_to_topics =
-      match get_topics_map ~committee_level with
-      | None -> Implicit_account_repr.Map.empty
-      | Some map -> map
+    let delegate_to_stake, total_stake =
+      match get_stake_map ~committee_level with
+      | None -> (Implicit_account_repr.Map.empty, 0L)
+      | Some (map, total) -> (map, total)
     in
     let stored_level_history =
       match Raw_level_repr.Map.find published_level history with
@@ -232,7 +230,7 @@ let merge_attestation_history ~attestation_lag ~threshold_rows ~threshold_cols
     in
     let merged_level_history, level_newly_attested_slots =
       Dal_slot_index_repr.Map.fold
-        (merge_slot ~delegate_to_topics)
+        (merge_slot ~delegate_to_stake ~total_stake)
         current_slot_map
         (stored_level_history, [])
     in
@@ -287,7 +285,7 @@ let newly_attested_to_bitset ~number_of_slots ~attestation_lags ~current_level
     Dal_attestations_repr.Slot_availability.empty
 
 let update_skip_list ctxt ~stored_history ~updated_history newly_attested
-    ~current_level ~attestation_lag ~number_of_slots ~number_of_topics =
+    ~current_level ~attestation_lag ~number_of_slots =
   let open Lwt_result_syntax in
   let* slots_history = get_slot_headers_history ctxt in
   (* We expect to put at most [attestation_lag * number_of_slots] cells in the
@@ -352,9 +350,7 @@ let update_skip_list ctxt ~stored_history ~updated_history newly_attested
                         find_slot ~published_level ~slot_index stored_history
                       with
                       | None ->
-                          Some
-                            (Dal_attestations_repr.Accountability.empty_status
-                               ~number_of_topics)
+                          Some Dal_attestations_repr.Accountability.empty_status
                       | Some status -> (
                           if
                             status
@@ -563,85 +559,58 @@ let ordered_delegates_for_levels ctxt ~committee_levels =
     (ctxt, Raw_level_repr.Map.empty)
     committee_levels
 
-(** [number_of_topics ctxt] is the ZODA topic-index space size
-    [number_of_rows / lines_per_topic] (the per-dimension threshold denominator).
-    Inlined here (rather than calling {!Dal_committee_storage}) to avoid a module
-    cycle: {!Dal_committee_storage} depends on this module via
-    {!Dal_committee_storage.line_assignment}. *)
-let number_of_topics ctxt =
-  let open Result_syntax in
-  let* ctxt, cryptobox = Raw_context.Dal.make_zodal ctxt in
-  let number_of_rows = Dal_zodal.number_of_rows cryptobox in
-  let lines_per_topic = Constants_storage.dal_lines_per_topic ctxt in
-  return (ctxt, number_of_rows / Compare.Int.max 1 lines_per_topic)
+(** [delegate_to_stake_for_levels ctxt ~committee_levels] returns, for each
+    committee level, the committee's per-delegate stake weights and the total
+    committee stake — the stake-sum tally's numerator source and threshold
+    denominator (availability-accounting.md). Returns [(delegate_to_stake,
+    total_stake)]: a map from committee level to its [delegate -> stake_weight]
+    map, and a map from committee level to its total committee stake.
 
-(** [delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels]
-    retrieves, for each committee level, the ZODA committee's per-delegate topic
-    sets (used to count distinct covered topics in the per-dimension
-    accountability). Returns a map from committee level to its
-    [delegate -> topic indices] map. Computed from the pure
-    {!Dal_committee_repr} core and the cycle stake distribution (again to avoid
-    the {!Dal_committee_storage} cycle).
-
-    The assignment depends only on the committee level's {e cycle} (the stake
-    distribution is cycle-granular and stable across the cycle's levels), so each
-    distinct cycle's per-delegate topic sets are computed once and reused for
-    every committee level in that cycle. This matters on the block-finalisation
-    hot path: the attestation window spans only a couple of cycles, so the
-    per-delegate [topics_of_delegate] sweep ([O(number_of_topics)] hashes per
-    delegate) runs a couple of times rather than once per level in the window. *)
-let delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels =
+    Computed from the cycle stake distribution ([Delegate_sampler.stake_info]).
+    The distribution is cycle-granular and stable across a cycle's levels, so
+    each distinct cycle's stake is read once and reused for every committee level
+    in that cycle — the attestation window spans only a couple of cycles. *)
+let delegate_to_stake_for_levels ctxt ~committee_levels =
   let open Lwt_result_syntax in
-  let k = Constants_storage.dal_topic_coverage ctxt in
-  let topics_map_of_level ctxt level =
+  let stake_of_level ctxt level =
     let* ctxt, stake_info = Delegate_sampler.stake_info ctxt level in
-    let total_stake_weight = stake_info.Raw_context.total_stake_weight in
-    let topics_map =
+    let total_stake = stake_info.Raw_context.total_stake_weight in
+    let map =
       List.fold_left
         (fun acc {Raw_context.consensus_pk; stake_weight} ->
-          let count =
-            Dal_committee_repr.topics_count
-              ~number_of_topics
-              ~k
-              ~total_stake_weight
-              stake_weight
-          in
-          if Compare.Int.(count > 0) then
-            let pkh =
-              Implicit_account_repr.Forbidden.to_pkh
-                consensus_pk.Raw_context.delegate
-            in
+          if Compare.Int64.(stake_weight > 0L) then
             Implicit_account_repr.Map.add
               consensus_pk.Raw_context.delegate
-              (Dal_committee_repr.topics_of_delegate
-                 ~number_of_topics
-                 ~count
-                 pkh)
+              stake_weight
               acc
           else acc)
         Implicit_account_repr.Map.empty
         stake_info.Raw_context.delegates
     in
-    return (ctxt, topics_map)
+    return (ctxt, (map, total_stake))
   in
-  let* ctxt, _by_cycle, map =
+  let* ctxt, _by_cycle, stake_map, total_map =
     List.fold_left_es
-      (fun (ctxt, by_cycle, map) committee_level ->
+      (fun (ctxt, by_cycle, stake_map, total_map) committee_level ->
         let level = Level_storage.from_raw ctxt committee_level in
         let cycle = level.Level_repr.cycle in
-        let* ctxt, topics_map =
+        let* ctxt, (map, total_stake) =
           match Cycle_repr.Map.find cycle by_cycle with
-          | Some topics_map -> return (ctxt, topics_map)
-          | None -> topics_map_of_level ctxt level
+          | Some v -> return (ctxt, v)
+          | None -> stake_of_level ctxt level
         in
         return
           ( ctxt,
-            Cycle_repr.Map.add cycle topics_map by_cycle,
-            Raw_level_repr.Map.add committee_level topics_map map ))
-      (ctxt, Cycle_repr.Map.empty, Raw_level_repr.Map.empty)
+            Cycle_repr.Map.add cycle (map, total_stake) by_cycle,
+            Raw_level_repr.Map.add committee_level map stake_map,
+            Raw_level_repr.Map.add committee_level total_stake total_map ))
+      ( ctxt,
+        Cycle_repr.Map.empty,
+        Raw_level_repr.Map.empty,
+        Raw_level_repr.Map.empty )
       committee_levels
   in
-  return (ctxt, map)
+  return (ctxt, stake_map, total_map)
 
 (** [committee_level_of_published_levels ctxt published_levels] computes the
     committee level for each published level in [published_levels], using
@@ -658,16 +627,17 @@ let committee_level_of_published_levels ctxt published_levels =
     (ctxt, Raw_level_repr.Map.empty)
     published_levels
 
-(** [unpack_history ctxt ~threshold ~number_of_shards stored_history]
+(** [unpack_history ctxt ~threshold_rows ~threshold_cols stored_history]
     converts a {!Dal_attestations_repr.Accountability.packed_history} into an
     unpacked {!Dal_attestations_repr.Accountability.history} by resolving
     bitsets back into attester sets and computing attestation statuses.
 
     This involves:
     - computing committee levels for each published level,
-    - fetching ordered delegates and shard counts for each committee level,
+    - fetching ordered delegates and per-delegate/total stake for each committee
+      level,
     - delegating to {!Dal_attestations_repr.Accountability.unpack_history}. *)
-let unpack_history ctxt ~threshold_rows ~threshold_cols ~number_of_topics
+let unpack_history ctxt ~threshold_rows ~threshold_cols
     (stored_history : Dal_attestations_repr.Accountability.packed_history) :
     (Raw_context.t * Dal_attestations_repr.Accountability.history) tzresult
     Lwt.t =
@@ -687,19 +657,19 @@ let unpack_history ctxt ~threshold_rows ~threshold_cols ~number_of_topics
   let* ctxt, ordered_delegates_for_level =
     ordered_delegates_for_levels ctxt ~committee_levels
   in
-  let+ ctxt, delegate_to_topics =
-    delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels
+  let+ ctxt, delegate_to_stake, total_stake =
+    delegate_to_stake_for_levels ctxt ~committee_levels
   in
   let ordered_delegates_for_level ~committee_level =
     Raw_level_repr.Map.find committee_level ordered_delegates_for_level
   in
   let history =
     Dal_attestations_repr.Accountability.unpack_history
-      ~delegate_to_topics
+      ~delegate_to_stake
+      ~total_stake
       ~ordered_delegates_for_level
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics
       ~committee_level_map
       stored_history
   in
@@ -750,29 +720,23 @@ let finalize_attestation_history ctxt =
   let {Level_repr.level = current_level; _} = Raw_context.current_level ctxt in
   let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
   let attestation_lag = dal.attestation_lag in
-  (* Split per-dimension thresholds (ZODA, design §3). *)
+  (* Split per-dimension thresholds (ZODA, design §3). Availability is a
+     stake-weighted sum: a slot's dimension clears when its attesters carry at
+     least [threshold]% of the total committee stake (availability-accounting.md,
+     not a distinct-line union nor a per-delegate line-count sum). *)
   let threshold_rows = dal.attestation_threshold_rows in
   let threshold_cols = dal.attestation_threshold_cols in
-  (* The threshold denominator is the topic-index space size; availability
-     counts distinct covered topics (design §3, not a sum of per-delegate
-     line counts). *)
-  let*? ctxt, number_of_topics = number_of_topics ctxt in
   let current_block_accountability = Raw_context.Dal.get_accountability ctxt in
   let* stored_history_opt = Storage.Dal.AttestationHistory.find ctxt in
   let* ctxt, stored_history =
     match stored_history_opt with
     | None -> return (ctxt, Dal_attestations_repr.Accountability.empty_history)
     | Some stored_history ->
-        unpack_history
-          ctxt
-          ~threshold_rows
-          ~threshold_cols
-          ~number_of_topics
-          stored_history
+        unpack_history ctxt ~threshold_rows ~threshold_cols stored_history
   in
-  (* Committee's per-delegate topic sets for every committee level touched by
-     the current block or the stored history — used to count distinct covered
-     topics during the merge. *)
+  (* Committee's per-delegate and total stake for every committee level touched
+     by the current block or the stored history — the stake-sum tally's numerator
+     source and threshold denominator during the merge. *)
   let committee_levels =
     let add m acc =
       Raw_level_repr.Map.fold
@@ -792,19 +756,30 @@ let finalize_attestation_history ctxt =
     |> fun set ->
     Raw_level_repr.Map.fold (fun level () acc -> level :: acc) set []
   in
-  let* ctxt, topics_by_committee_level =
-    delegate_to_topics_for_levels ctxt ~number_of_topics ~committee_levels
+  let* ctxt, stake_by_committee_level, total_stake_by_committee_level =
+    delegate_to_stake_for_levels ctxt ~committee_levels
   in
-  let get_topics_map ~committee_level =
-    Raw_level_repr.Map.find committee_level topics_by_committee_level
+  let get_stake_map ~committee_level =
+    match Raw_level_repr.Map.find committee_level stake_by_committee_level with
+    | None -> None
+    | Some map ->
+        let total =
+          match
+            Raw_level_repr.Map.find
+              committee_level
+              total_stake_by_committee_level
+          with
+          | None -> 0L
+          | Some total -> total
+        in
+        Some (map, total)
   in
   let updated_history, newly_attested =
     merge_attestation_history
       ~attestation_lag
       ~threshold_rows
       ~threshold_cols
-      ~number_of_topics
-      ~get_topics_map
+      ~get_stake_map
       current_block_accountability
       stored_history
   in
@@ -818,7 +793,6 @@ let finalize_attestation_history ctxt =
       ~current_level
       ~attestation_lag
       ~number_of_slots
-      ~number_of_topics
   in
   let finalized_level_opt = Raw_level_repr.sub current_level attestation_lag in
   (* Record participation *)

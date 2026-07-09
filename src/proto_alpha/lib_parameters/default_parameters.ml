@@ -212,13 +212,15 @@ let default_dal =
          Introduced in protocol U. *)
       attestation_threshold = 66;
       (* T_row / T_col: per-dimension availability thresholds (ZODA, design §3).
-         A slot is available IFF the attested row coverage clears
-         [attestation_threshold_rows]% AND the attested column coverage clears
-         [attestation_threshold_cols]%, the two dimensions being accounted
-         independently. Defaults match the legacy single threshold; design §3
-         recommends ~80% at rate 1/2 as a tuning knob. *)
-      attestation_threshold_rows = 66;
-      attestation_threshold_cols = 66;
+         A slot is available IFF its row attesters carry at least
+         [attestation_threshold_rows]% of the total committee stake AND its column
+         attesters carry at least [attestation_threshold_cols]%, the two
+         dimensions being accounted independently (stake-weighted sum,
+         availability-accounting.md — not a covered-line count). 80% at rate 1/2
+         clears the reconstruction floor by ~30pp and tolerates a Byzantine stake
+         minority beta <= 25% (window [rho+beta, f]). *)
+      attestation_threshold_rows = 80;
+      attestation_threshold_cols = 80;
       cryptobox_parameters = default_cryptobox_parameters;
       minimal_participation_ratio = Q.(64 // 100);
       (* Note that other values may make tests in tezt/tests/mockup.ml

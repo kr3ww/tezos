@@ -260,51 +260,52 @@ module Accountability : sig
   }
 
   (** The recorded information for one dimension of one slot: who attested that
-      dimension, and the number of {e distinct} topics they cover between them
-      ([attested]; a topic counts once however many attesters hold it — see
-      {!covered_count}). *)
+      dimension, and the total committee {e stake} they carry between them
+      ([attested_stake] = Σ σ_a over the attesters — see {!stake_sum}). Each
+      delegate counts at its stake, not its ~k·σ assigned-line coverage
+      (availability-accounting.md). *)
   type dimension_status = {
     attesters : Implicit_account_repr.Set.t;
-    attested : int;
+    attested_stake : int64;
   }
 
   type attestation_status = {
     rows : dimension_status;  (** Row dimension. *)
     cols : dimension_status;  (** Column dimension. *)
-    number_of_topics : int;
-        (** The per-dimension threshold denominator (the topic-index space size).
-            The same for both dimensions, by the symmetric committee
-            assignment. *)
     is_proto_attested : bool;
-        (** [true] IFF *both* dimensions cleared their thresholds (the AND of
+        (** [true] IFF *both* dimensions cleared their stake threshold (the AND of
             design §3: availability requires both row and column coverage). *)
     attesters : Implicit_account_repr.Set.t;
         (** Union of the row and column attesters (DAL participation and the
             skip-list cell). *)
     attested_shards : int;
-        (** [rows.attested + cols.attested] (skip-list cell, informational). *)
+        (** Informational stake-coverage summary (skip-list cell): the two
+            dimensions' attested-stake fractions in basis points, summed. Name
+            kept from the KZG cell for shape parity; no longer counts shards. *)
     total_shards : int;
-        (** [2 * number_of_topics] (skip-list cell, informational). *)
+        (** The denominator of [attested_shards] (skip-list cell,
+            informational). *)
   }
 
   val empty_dimension_status : dimension_status
 
-  (** [mk_status ~threshold_rows ~threshold_cols ~number_of_topics ~rows ~cols]
-      builds an {!attestation_status}, computing [is_proto_attested] as
-      [rows.attested >= threshold_rows * number_of_topics / 100 AND
-       cols.attested >= threshold_cols * number_of_topics / 100] and the derived
-      ([attesters], [attested_shards], [total_shards]) fields. *)
+  (** [mk_status ~threshold_rows ~threshold_cols ~total_stake ~rows ~cols] builds
+      an {!attestation_status}, computing [is_proto_attested] as
+      [rows.attested_stake >= threshold_rows * total_stake / 100 AND
+       cols.attested_stake >= threshold_cols * total_stake / 100] and the derived
+      ([attesters], [attested_shards], [total_shards]) fields. [total_stake] is
+      the total committee stake (the threshold denominator). *)
   val mk_status :
     threshold_rows:int ->
     threshold_cols:int ->
-    number_of_topics:int ->
+    total_stake:int64 ->
     rows:dimension_status ->
     cols:dimension_status ->
     attestation_status
 
-  (** [empty_status ~number_of_topics] is the status of a slot no one has
-      attested: [is_proto_attested = false]. *)
-  val empty_status : number_of_topics:int -> attestation_status
+  (** [empty_status] is the status of a slot no one has attested:
+      [is_proto_attested = false]. *)
+  val empty_status : attestation_status
 
   (** [init ~number_of_slots ~number_of_lags] initialises a new accountability
       data-structure with [number_of_slots] slots and [number_of_lags] lags, and
@@ -317,8 +318,8 @@ module Accountability : sig
       that (slot, dimension)'s attesters, gated on the attester having a positive
       line count at the committee level in [line_counts]. The attesters are
       accumulated into per-dimension sets, so calling this more than once for the
-      same attester is idempotent; the distinct covered-topic count is computed
-      later from those sets (see {!covered_count}). *)
+      same attester is idempotent; the attested stake is computed later from those
+      sets (see {!stake_sum}). *)
   val record_number_of_attested_shards :
     t ->
     number_of_slots:int ->
@@ -338,14 +339,15 @@ module Accountability : sig
   val is_threshold_reached :
     threshold:int -> number_of_shards:int -> attested_shards:int -> bool
 
-  (** [covered_count ~delegate_to_topics ~attesters] is the number of {e
-      distinct} topic indices covered by [attesters] together — the union of
-      their per-cycle topic sets, deduplicating the committee's redundant
-      coverage (design §3). The per-dimension threshold numerator. *)
-  val covered_count :
-    delegate_to_topics:int list Implicit_account_repr.Map.t ->
+  (** [stake_sum ~delegate_to_stake ~attesters] is the total committee stake
+      carried by [attesters] together — Σ_{a∈attesters} delegate_to_stake[a] (0
+      for a delegate absent from the map). The per-dimension threshold numerator
+      (availability-accounting.md): each delegate counts at its stake, so no
+      delegate can vouch beyond its stake. *)
+  val stake_sum :
+    delegate_to_stake:int64 Implicit_account_repr.Map.t ->
     attesters:Implicit_account_repr.Set.t ->
-    int
+    int64
 
   (** [get_shard_attestations t] returns the internal level map from the accountability
       data structure. The map is indexed by published level, and for each level
@@ -382,11 +384,12 @@ module Accountability : sig
       relied on. *)
   val levels_of_packed_history : packed_history -> Raw_level_repr.t list
 
-  (** [unpack_history ~delegate_to_topics ~ordered_delegates_for_level
-      ~threshold_rows ~threshold_cols ~number_of_topics ~committee_level_map
-      packed_history] converts a compact bitset-based [packed_history] into the
-      full map-based [history] representation, recomputing each dimension's
-      distinct covered-topic count from the committee's per-delegate topic sets.
+  (** [unpack_history ~delegate_to_stake ~total_stake
+      ~ordered_delegates_for_level ~threshold_rows ~threshold_cols
+      ~committee_level_map packed_history] converts a compact bitset-based
+      [packed_history] into the full map-based [history] representation,
+      recomputing each dimension's attested stake from the committee's
+      per-delegate stake weights.
 
       For each published level in the [packed_history]:
       - Looks up the committee level in [committee_level_map]
@@ -394,24 +397,25 @@ module Accountability : sig
       - Converts each slot's attester bitsets back to a full [attestation_status]
 
       Parameters:
-      - [delegate_to_topics]: Maps committee levels to per-delegate topic sets
+      - [delegate_to_stake]: Maps committee levels to per-delegate stake weights
+      - [total_stake]: Maps committee levels to the total committee stake (the
+        per-dimension threshold denominator; varies per cycle)
       - [ordered_delegates_for_level]: Lookup function returning the ordered
         list of delegates for a given committee level
       - [threshold_rows] / [threshold_cols]: Per-dimension attestation threshold
         percentages (e.g., 50 for 50%)
-      - [number_of_topics]: The per-dimension threshold denominator
       - [committee_level_map]: Map from published levels to the corresponding
         committee levels
 
       Precondition: all levels in [packed_history] must have an entry in
       [ordered_delegates_for_level]. *)
   val unpack_history :
-    delegate_to_topics:int list Implicit_account_repr.Map.t Raw_level_repr.Map.t ->
+    delegate_to_stake:int64 Implicit_account_repr.Map.t Raw_level_repr.Map.t ->
+    total_stake:int64 Raw_level_repr.Map.t ->
     ordered_delegates_for_level:
       (committee_level:Raw_level_repr.t -> Implicit_account_repr.t list option) ->
     threshold_rows:int ->
     threshold_cols:int ->
-    number_of_topics:int ->
     committee_level_map:Raw_level_repr.t Raw_level_repr.Map.t ->
     packed_history ->
     history

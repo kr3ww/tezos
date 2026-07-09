@@ -38,10 +38,12 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
     | Some k -> [(["dal_parametric"; "dal_topic_coverage"], `Int k)]
   in
   let threshold_param =
-    (* Per-dimension availability threshold (percent). Lowered by the
-       two-small-bakers tests so the two bakers' union coverage clears it with a
-       comfortable margin while neither alone does (the default 66% leaves the
-       union right on the boundary). *)
+    (* Per-dimension availability threshold (percent of committee stake — the
+       stake-weighted sum of availability-accounting.md). Lowered by the
+       availability tests so the (limited) DAL-attesting stake reachable without a
+       baker daemon clears it: one delegate's share for {!test_attest_to_available},
+       the two small bakers' combined share for the two-small-bakers tests. The
+       production default is 80% (design §3). *)
     match attestation_threshold with
     | None -> []
     | Some t ->
@@ -594,10 +596,12 @@ let test_monitor_attestable_slots protocol =
    lines, so its [monitor/attestable_slots] vouches {row = true; col = true}.
    We then bake with [octez-client bake --dal-node B] (the dal.ml pattern, no
    baker daemon): each bake's DAL worker subscribes to B, is backfilled with the
-   current verdict, and sets both the row and the column bit (Track C). With the
-   default committee (each delegate assigned every topic at k = 8) the distinct
-   row/column coverage clears the threshold, so the slot's availability bit
-   appears in the block metadata. *)
+   current verdict, and sets both the row and the column bit (Track C). The
+   protocol tally is a *stake-weighted sum* (availability-accounting.md): a
+   dimension clears once its attesters carry >= [attestation_threshold]% of the
+   committee stake. Baking with [~keys:[]] (all delegates, round 0) has every
+   bootstrap attest with DAL content from B, so the whole committee stake vouches
+   the slot and clears the default 80% threshold (design §3). *)
 let test_attest_to_available protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
@@ -671,7 +675,11 @@ let test_attest_to_available protocol =
         "slot 0 never became available on L1 after %d DAL-attesting bakes"
         max_bakes
     else
-      let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+      (* [~keys:[]] bakes with ALL delegates (round 0), so every bootstrap's
+         attestation is included and carries DAL content from [dal_b]: the whole
+         committee stake vouches slot 0, clearing the 80% stake threshold. Baking
+         with a single delegate would muster only its ~20% share. *)
+      let* () = Client.bake_for_and_wait client ~keys:[] ~dal_node_endpoint in
       let* metadata = Node.RPC.call node @@ RPC.get_chain_block_metadata () in
       match metadata.RPC.dal_attestation with
       | Some bitset when not (String.equal bitset "0") ->
@@ -1294,10 +1302,12 @@ let test_line_assignment_committee_level protocol =
    [octez-client bake --dal-node], variant B
    ({!test_two_small_bakers_attest_with_daemons}) with real [octez-baker] daemons.
 
-   The small bakers' stake is sized (low coverage [k = 4]) so that, at the
-   per-dimension line-coverage threshold, each one alone covers fewer than the
-   threshold of the 64 line topics but their union clears it (asserted as a
-   precondition): the availability bit appears only because both vouch. *)
+   The tally is a stake-weighted sum (availability-accounting.md): a dimension
+   clears once its attesters carry >= [attestation_threshold]% of the committee
+   stake. The small bakers' stake is sized (low coverage [k = 4] so each stays
+   below the [1/k] cap) so that each one's stake alone is below the threshold but
+   their combined stake clears it (asserted as a precondition): the availability
+   bit appears only because both vouch. *)
 type two_small_bakers_env = {
   node : Node.t;
   client : Client.t;
@@ -1308,7 +1318,7 @@ type two_small_bakers_env = {
   ta_a : int list;  (** [small_a]'s line assignment [T_A] after activation *)
   ta_b : int list;
   union : int;
-      (** [|T_A(a) ∪ T_A(b)|] — the coverage that clears the threshold *)
+      (** [|T_A(a) ∪ T_A(b)|] — the distinct line topics the attester stores *)
 }
 
 (* Create a fresh delegate funded from [giver], staking a quarter of [giver]'s
@@ -1340,17 +1350,21 @@ let make_small_baker client ~giver =
   let* () = Client.bake_for_and_wait client ~keys:[] in
   return acc
 
-(* Layer 1 + two staked small bakers with active rights + the coverage
+(* Layer 1 + two staked small bakers with active rights + the stake
    precondition. A low coverage factor [k = 4] keeps each delegate below the
    [1/k = 25%] saturation cap, so [T_A] tracks the stake fraction and stays a
    strict subset of all 64 topics. All baking uses [~keys:[]] (round 0) so a
    [Now]-genesis setup does not stall (see {!make_small_baker}). *)
 let setup_two_small_baker_env ?timestamp ~blocks_per_cycle protocol =
   let open Lwt.Syntax in
+  let k = 4 in
+  (* Stake threshold sized to bracket the two small bakers: each carries ~11% of
+     the committee stake (see the precondition below), so 16% sits strictly
+     between one baker's stake and the two combined. *)
   let* node, client =
     init_layer1_with_dal
-      ~dal_topic_coverage:4
-      ~attestation_threshold:58
+      ~dal_topic_coverage:k
+      ~attestation_threshold:16
       ~blocks_per_cycle
       ?timestamp
       protocol
@@ -1369,10 +1383,15 @@ let setup_two_small_baker_env ?timestamp ~blocks_per_cycle protocol =
       proto_params |-> "dal_parametric" |-> "attestation_threshold_rows"
       |> as_int)
   in
-  (* The test square is 32x32 (slot_size 1024, rate 1/2) => 64 line topics; the
-     per-dimension availability needs [threshold_rows%] of them covered. *)
+  (* The test square is 32x32 (slot_size 1024, rate 1/2) => 64 line topics. Below
+     the [1/k] cap a delegate is assigned [ceil (k · σ · number_of_topics)] line
+     topics, so its committee stake fraction is [σ ≈ |T_A| / (k · number_of_topics)]:
+     the topic count is a proxy for the stake the stake-sum tally uses. *)
   let number_of_topics = 64 in
-  let threshold_count = threshold_rows * number_of_topics / 100 in
+  let topic_capacity = k * number_of_topics in
+  (* [σ] of a delegate in per-mille, from its topic count. *)
+  let stake_permille topics = topics * 1000 / topic_capacity in
+  let threshold_permille = threshold_rows * 10 in
   let* small_a = make_small_baker client ~giver:Constant.bootstrap1.alias in
   let* small_b = make_small_baker client ~giver:Constant.bootstrap2.alias in
   (* The staked rights activate [consensus_rights_delay] cycles later. Advance
@@ -1385,28 +1404,34 @@ let setup_two_small_baker_env ?timestamp ~blocks_per_cycle protocol =
       ~keys:[]
       client
   in
-  (* Precondition (line coverage): each small baker alone covers fewer than the
-     threshold of the 64 topics, but their union clears it. *)
+  (* Precondition (stake, via the topic-count proxy): each small baker alone
+     carries less than the threshold of the committee stake, but their combined
+     stake clears it — so availability appears only because both vouch. *)
   let* ta_a = topic_indices node ~delegate:small_a.public_key_hash in
   let* ta_b = topic_indices node ~delegate:small_b.public_key_hash in
   let union = List.sort_uniq compare (ta_a @ ta_b) |> List.length in
   Log.info
-    "coverage: |T_A(a)| = %d, |T_A(b)| = %d, union = %d, threshold = %d of %d"
+    "stake (per-mille, from topics): σ(a) = %d, σ(b) = %d, σ(a)+σ(b) = %d, \
+     threshold = %d; line coverage: |T_A(a)| = %d, |T_A(b)| = %d, union = %d"
+    (stake_permille (List.length ta_a))
+    (stake_permille (List.length ta_b))
+    (stake_permille (List.length ta_a + List.length ta_b))
+    threshold_permille
     (List.length ta_a)
     (List.length ta_b)
-    union
-    threshold_count
-    number_of_topics ;
-  Check.((List.length ta_a < threshold_count) int)
+    union ;
+  Check.((stake_permille (List.length ta_a) < threshold_permille) int)
     ~error_msg:
-      "baker A alone covers %L topics >= threshold %R: lower the small bakers' \
-       stake so one cannot attest by itself" ;
-  Check.((List.length ta_b < threshold_count) int)
-    ~error_msg:"baker B alone covers %L topics >= threshold %R" ;
-  Check.((union >= threshold_count) int)
+      "baker A alone carries %L per-mille stake >= threshold %R: lower the \
+       small bakers' stake so one cannot attest by itself" ;
+  Check.((stake_permille (List.length ta_b) < threshold_permille) int)
+    ~error_msg:"baker B alone carries %L per-mille stake >= threshold %R" ;
+  Check.(
+    (stake_permille (List.length ta_a + List.length ta_b) >= threshold_permille)
+      int)
     ~error_msg:
-      "the two bakers together cover only %L topics < threshold %R: raise \
-       their stake so together they can attest" ;
+      "the two bakers together carry only %L per-mille stake < threshold %R: \
+       raise their stake so together they can attest" ;
   Lwt.return
     {
       node;
@@ -1510,7 +1535,8 @@ let test_two_small_bakers_attest protocol =
     if n > max_bakes then
       Test.fail
         "slot 0 never became available after %d DAL-attesting bakes: the two \
-         small bakers' union did not clear the per-dimension threshold"
+         small bakers' combined stake did not clear the per-dimension \
+         threshold"
         max_bakes
     else
       let* () = Client.bake_for_and_wait client ~keys:[] ~dal_node_endpoint in
@@ -1915,7 +1941,7 @@ let test_rollup_consumes_dal_page protocol =
   let dal_node_endpoint =
     Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
   in
-  let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+  let* () = Client.bake_for_and_wait client ~keys:[] ~dal_node_endpoint in
   let* published_level = Client.level client in
   Log.info "[step 4] published slot 0 at level %d" published_level ;
   Log.info
@@ -1945,7 +1971,9 @@ let test_rollup_consumes_dal_page protocol =
          level %d"
         attested_at_max_lag
     else
-      let* () = Client.bake_for_and_wait client ~dal_node_endpoint in
+      (* [~keys:[]] bakes with ALL delegates so the whole committee stake vouches
+         slot 0 (B serves every bootstrap), clearing the 80% stake threshold. *)
+      let* () = Client.bake_for_and_wait client ~keys:[] ~dal_node_endpoint in
       let* seen_available =
         if seen_available then return true
         else

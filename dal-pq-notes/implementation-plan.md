@@ -420,11 +420,16 @@ History).
    verified), set **independently**. Update `dal_attestations_repr.{ml,mli}`:
    bitset width per slot doubles; `Accountability.attestation_status` tracks
    `attested_rows`/`attested_cols` against `m`/`m'`.
-3. **Split per-dimension threshold (design §3):**
-   `slot_available ⇔ attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`
-   (not a combined ratio — closes the 90%-rows/10%-cols gap). Defaults rate ½,
-   `T_row=T_col≈80%` (from Phase 2). Update `is_threshold_reached` /
-   `is_commitment_attested`.
+3. **Split per-dimension threshold (design §3), stake-weighted:**
+   `slot_available ⇔ Σ_{row-attesters} σ_a ≥ T_row·Σσ AND Σ_{col-attesters} σ_a ≥ T_col·Σσ`
+   — each attester counts at its committee **stake** `σ_a` (not its covered-line
+   count), `Σσ` the total committee stake; a combined ratio is rejected (closes the
+   90%-rows/10%-cols gap). Defaults rate ½, `T_row=T_col=80%`. **Implemented:**
+   `Accountability.stake_sum` / `stake_threshold_reached` (over `Z`), stake fed from
+   `Delegate_sampler.stake_info` via `dal_slot_storage.ml`; see
+   [availability-accounting.md](availability-accounting.md) "Migrating the
+   implementation to the stake-sum". Replaced the unsound distinct-union tally
+   (`covered_count`).
 4. **Trap mechanism → trap rows/columns (design §3):** same predicate as
    today's trap shards (`src/lib_crypto_dal/trap.ml`), lines substituted for
    shards — `hash(pkh ‖ line) ≤ traps_fraction · 2^|hash|` (the serialized `line`

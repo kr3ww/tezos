@@ -337,11 +337,12 @@ module History : sig
       list (as attested, unattested or unpublished ).
 
       Note (ZODA): [attested_shards]/[total_shards] no longer count KZG shards —
-      the names are kept from the KZG cell for shape parity — but the covered and
-      total line counts {e summed over the row and column dimensions} (so
-      [total_shards = 2 * number_of_topics]). They are informational; the
-      availability decision is the per-dimension AND carried by
-      [is_proto_attested]. *)
+      the names are kept from the KZG cell for shape parity. They now hold a
+      stake-coverage summary: each dimension's attested-stake fraction in basis
+      points, summed over the row and column dimensions (so [total_shards =
+      2 * 10_000]; availability-accounting.md). They are informational; the
+      availability decision is the per-dimension AND (a stake-weighted sum per
+      dimension) carried by [is_proto_attested]. *)
   type cell_content = private
     | Unpublished of cell_id
     | Published of {

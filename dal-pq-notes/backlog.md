@@ -37,10 +37,16 @@ it or explicitly deciding against it.
 
 ## Tracked elsewhere (not duplicated here)
 
-- **Availability accounting — union vs. stake-weighted / single-accountable
-  tally.** The verdict currently counts a collision-aware **union of distinct
-  topics** (design §3), which [availability-accounting.md](availability-accounting.md)
-  argues is unsound (forgeable by a single large staker). This is a known,
-  separate work item — see that note (its own "re-audit target"). The default
-  per-dimension threshold (66% in code vs. ≈80% documented as the shownet target)
-  will be revisited **together** with this accounting rework.
+- **Availability accounting — stake-weighted sum (done).** The verdict used to
+  count a collision-aware **union of distinct topics** (`covered_count`), which
+  [availability-accounting.md](availability-accounting.md) shows is **unsound** — a
+  single large staker (`σ ≥ 1/k`) is assigned every line and forges availability
+  alone. It now tallies the **stake-weighted sum** `Σ_{attesters} σ_a` per
+  dimension against `T·Σσ` (`Accountability.stake_sum` / `stake_threshold_reached`;
+  see availability-accounting.md, "Migrating the implementation to the stake-sum").
+  The default per-dimension threshold is `80%` (a fraction of **stake**, not of
+  covered lines). The availability tezt tests bake with `~keys:[]` (all delegates,
+  round 0) so the whole committee stake vouches and the default 80% is asserted
+  directly; the two-small-bakers tests set a lower threshold (16%) only because
+  *there* just the two small bakers are served by the attester node, so only their
+  combined stake can vouch (the bootstraps attest without DAL content).

@@ -81,8 +81,8 @@
         "attestation_lag": 5,
         "attestation_lags": [1, 2, 3, 4, 5],
         "attestation_threshold": 66,
-        "attestation_threshold_rows": 66,
-        "attestation_threshold_cols": 66,
+        "attestation_threshold_rows": 80,
+        "attestation_threshold_cols": 80,
         "minimal_participation_ratio": {
             "numerator": "16",
             "denominator": "25"

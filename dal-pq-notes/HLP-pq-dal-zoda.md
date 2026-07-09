@@ -181,8 +181,9 @@ defence per adversary.*
 
 - [ ] **Step 10 — "A slot becomes 'available' once enough of its rows and columns are attested."**
   - **Attestation → available** — two bits/slot (`row_bit`, `col_bit`) set
-    independently; split per-dimension threshold
-    (`attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`); `History`
+    independently; split per-dimension threshold, **stake-weighted**
+    (`Σ_{row-attesters} σ_a ≥ T_row·Σσ AND Σ_{col-attesters} σ_a ≥ T_col·Σσ`,
+    per availability-accounting.md — not a line-count); `History`
     skip-list accounting over rows/columns.
   - **Node ↔ baker interface** — the two bits originate in the **DAL node**: it
     runs the proximity test over its assigned lines and exposes per-dimension
@@ -381,9 +382,9 @@ Step 19 (sampling-readiness) reuses the same commitment & message format.
 
 - **Step 10 — (c), threshold + negative.** Attesting just below threshold leaves
   the slot unavailable; meeting *both* per-dimension thresholds
-  (`attested_rows ≥ T_row·m AND attested_cols ≥ T_col·m'`) flips it to available;
-  rows-only or cols-only (a single bit set) must *not* — the two bits are
-  independent.
+  (stake-weighted `Σσ_a ≥ T·Σσ` over each dimension's attesters) flips it to
+  available; rows-only or cols-only (a single bit set) must *not* — the two bits
+  are independent.
 
 - **Steps 11–12 — (c), planted trap; positive + negative.** Plant a trap line for a
   known `pkh` (`hash(pkh‖line) < traps_fraction·2^|hash|`): the honest baker
