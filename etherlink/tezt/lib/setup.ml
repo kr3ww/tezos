@@ -31,6 +31,11 @@ type sequencer_setup = {
   boot_sector : string;
   kernel : Kernel.t;
   enable_dal : bool;
+  zodal_node : Zodal_node.t option;
+      (* The post-quantum (ZODA) DAL node, on ZODA protocols (Alpha) with DAL.
+         Exposed so DAL tests can pace baking to it (its per-line attestation
+         verdict is heavy; see {!bake_until_sync}'s [?dal_node]). [None] on frozen
+         protocols (which use the KZG [Dal_node]) or without DAL. *)
   evm_version : Evm_version.t;
   l2_chain : Evm_node.l2_setup;
 }
@@ -373,11 +378,32 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     ?spawn_rpc ?periodic_snapshot_path ?(signatory = false) ?tx_queue
     ?(sequencer_sunset_sec = 0) ?with_runtimes ?enable_michelson_gas_refund
     ?enable_debug_precompiles ?instant_confirmations protocol =
+  (* On ZODA protocols (Alpha) the DAL node's attestation verdict folds every
+     line's proximity proof; at mainnet-scale slot sizes that is far slower than
+     the [bake_for] cadence, so a slot ages out of its attestation-lag window
+     before the node vouches. Pin a small ZODA square (as [zodal.ml] does) so the
+     verdict lands inside the window. The KZG node's attestation is shard-
+     availability only, so frozen protocols keep the default sizing. *)
+  let dal_parameters =
+    if enable_dal && Protocol.(number protocol = number Alpha) then
+      (* 64x64 ZODA square: slot_size = 64*64*30/8 = 15360; the geometry fixes a
+         page at 64 cells, so page_size = 64*30/8 = 240 (64 pages/slot). Big
+         enough for the single-blueprint chunked test, small enough that the
+         per-line attestation verdict stays cheap; the [bake_until_sync] pacing
+         (?dal_node) then keeps a produced slot vouched-for within its window. *)
+      [
+        (["dal_parametric"; "slot_size"], `Int 15360);
+        (["dal_parametric"; "page_size"], `Int 240);
+        (["dal_parametric"; "number_of_slots"], `Int 8);
+      ]
+    else []
+  in
   let* node, client =
     setup_l1
       ?commitment_period
       ?challenge_window
       ?timestamp:genesis_timestamp
+      ~dal_parameters
       protocol
   in
   let* remote_signer, client2 =
@@ -423,15 +449,46 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       in
       return (Some remote_signer, client)
   in
-  let* dal_node =
-    if enable_dal then
+  (* On ZODA protocols (Alpha) the DAL node is the post-quantum ZODA node
+     ([./octez-dal-node]); the legacy KZG node ([./octez-kzgdal-node]) cannot
+     serve the ZODA protocol (it builds a KZG cryptobox from the ZODA DAL
+     parameters and needs an SRS it does not have). Frozen protocols keep the KZG
+     node. The client (for attestation baking) and the rollup node are wired to
+     the DAL node by RPC endpoint, so both node kinds are supported uniformly. *)
+  let* zodal_node, dal_node, dal_node_endpoint =
+    if enable_dal && Protocol.(number protocol = number Alpha) then
+      let zodal_node =
+        Zodal_node.create_from_l1_node
+          ?operators:dal_slots
+          ~attesters:
+            (List.map
+               (fun (a : Account.key) -> a.public_key_hash)
+               [
+                 Constant.bootstrap1;
+                 Constant.bootstrap2;
+                 Constant.bootstrap3;
+                 Constant.bootstrap4;
+                 Constant.bootstrap5;
+               ])
+          node
+      in
+      let* () = Zodal_node.run ~wait_ready:true zodal_node in
+      Lwt.return
+        ( Some zodal_node,
+          None,
+          Some (Endpoint.as_string (Zodal_node.as_rpc_endpoint zodal_node)) )
+    else if enable_dal then
       let dal_node = Dal_node.create ~node () in
       let* () = Dal_node.init_config ?operator_profiles:dal_slots dal_node in
       let* () = Dal_node.run ~wait_ready:true dal_node in
-      some dal_node
-    else none
+      Lwt.return (None, Some dal_node, None)
+    else Lwt.return (None, None, None)
   in
-  let client = Client.with_dal_node client ?dal_node in
+  let client =
+    client
+    |> Client.with_dal_node ?dal_node
+    |> Client.with_dal_node_endpoint ?dal_node_endpoint
+  in
   let* l1_contracts = setup_l1_contracts ~kernel client in
   let sc_rollup_node =
     Sc_rollup_node.create
@@ -441,6 +498,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       ~base_dir:(Client.base_dir client2)
       ~kind:"wasm_2_0_0"
       ?dal_node
+      ?dal_node_endpoint
       ?history_mode:rollup_history_mode
       ?remote_signer
   in
@@ -602,6 +660,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       boot_sector = output;
       kernel;
       enable_dal;
+      zodal_node;
       evm_version;
       l2_chain;
     }
@@ -705,10 +764,16 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
-  let additional_uses =
-    [kernel_use]
-    @ (if enable_dal then [Constant.octez_dal_node] else [])
-    @ additional_uses
+  let additional_uses = [kernel_use] @ additional_uses in
+  (* The DAL binary is protocol-dependent: ZODA protocols (Alpha) use the
+     post-quantum node ([./octez-dal-node]); frozen protocols use the legacy KZG
+     node ([./octez-kzgdal-node]). Declared per-protocol so tezt does not flag the
+     unused one. *)
+  let dal_uses protocol =
+    if not enable_dal then []
+    else if Protocol.(number protocol = number Alpha) then
+      [Constant.octez_zodal_node]
+    else [Constant.octez_dal_node]
   in
   let rpc_server =
     match (rpc_server, kernel) with
@@ -794,7 +859,8 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
   then
     Protocol.register_test
       ~__FILE__
-      ~uses:(fun protocol -> uses protocol @ additional_uses)
+      ~uses:(fun protocol ->
+        uses protocol @ additional_uses @ dal_uses protocol)
       body
       ~title
       ~tags

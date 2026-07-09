@@ -205,6 +205,7 @@ val bake_until_sync :
   ?__LOC__:string ->
   ?timeout_in_blocks:int ->
   ?timeout:float ->
+  ?dal_node:Zodal_node.t ->
   sc_rollup_node:Sc_rollup_node.t ->
   sequencer:Evm_node.t ->
   client:Client.t ->

@@ -334,7 +334,7 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
     ?commitment_period ?challenge_window ?timeout ?whitelist_enable
     ?rpc_external ?(riscv_pvm_enable = false) ?minimal_block_delay
     ?dal_incentives ?dal_rewards_weight ?dal_attested_slots_validity_lag
-    protocol =
+    ?(dal_parameters = []) protocol =
   let parameters =
     make_parameter "smart_rollup_commitment_period_in_blocks" commitment_period
     @ make_parameter "smart_rollup_challenge_window_in_blocks" challenge_window
@@ -361,9 +361,13 @@ let setup_l1 ?timestamp ?bootstrap_smart_rollups ?bootstrap_contracts
           "dal_attested_slots_validity_lag";
         ]
         dal_attested_slots_validity_lag
-    @
-    if riscv_pvm_enable then [(["smart_rollup_riscv_pvm_enable"], `Bool true)]
-    else []
+    @ (if riscv_pvm_enable then
+         [(["smart_rollup_riscv_pvm_enable"], `Bool true)]
+       else [])
+    (* Extra protocol-parameter overrides supplied by the caller (e.g. small DAL
+       [dal_parametric] sizing). Appended last so callers can override or extend
+       the defaults above. *)
+    @ dal_parameters
   in
   let base = Either.right (protocol, None) in
   let* parameter_file =

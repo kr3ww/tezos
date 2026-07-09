@@ -28,6 +28,10 @@ type sequencer_setup = {
   boot_sector : string;
   kernel : Kernel.t;
   enable_dal : bool;
+  zodal_node : Zodal_node.t option;
+      (** The post-quantum (ZODA) DAL node, on ZODA protocols (Alpha) with DAL;
+          [None] on frozen protocols (KZG [Dal_node]) or without DAL. Exposed so
+          DAL tests can pace baking to it (see {!bake_until_sync}'s [?dal_node]). *)
   evm_version : Evm_version.t;
   l2_chain : Evm_node.l2_setup;
 }

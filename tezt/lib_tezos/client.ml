@@ -64,6 +64,10 @@ type t = {
   mutable mode : mode;
   runner : Runner.t option;
   dal_node : Dal_node.t option;
+  dal_node_endpoint : string option;
+      (* A raw DAL-node RPC endpoint, used when the DAL node is not a
+         [Dal_node.t] (e.g. the post-quantum ZODA node). Takes precedence over
+         [dal_node] in [dal_node_arg]. *)
   remote_signer : Uri.t option;
 }
 
@@ -91,6 +95,8 @@ let set_mode mode t = t.mode <- mode
 let get_dal_node t = t.dal_node
 
 let with_dal_node ?dal_node t = {t with dal_node}
+
+let with_dal_node_endpoint ?dal_node_endpoint t = {t with dal_node_endpoint}
 
 let endpoint_wait_for ?where endpoint event filter =
   match endpoint with
@@ -156,6 +162,7 @@ let create_with_mode ?runner ?(path = Uses.path Constant.octez_client)
     mode;
     runner;
     dal_node;
+    dal_node_endpoint = None;
     remote_signer;
   }
 
@@ -833,10 +840,10 @@ let empty_mempool_file ?(filename = "mempool.json") () =
   mempool
 
 let dal_node_arg dal_node_endpoint client =
-  match (dal_node_endpoint, client.dal_node) with
-  | Some endpoint, _ -> ["--dal-node"; endpoint]
-  | None, Some dal_node -> ["--dal-node"; Dal_node.rpc_endpoint dal_node]
-  | None, None -> []
+  match (dal_node_endpoint, client.dal_node_endpoint, client.dal_node) with
+  | Some endpoint, _, _ | None, Some endpoint, _ -> ["--dal-node"; endpoint]
+  | None, None, Some dal_node -> ["--dal-node"; Dal_node.rpc_endpoint dal_node]
+  | None, None, None -> []
 
 let spawn_bake_for ?env ?endpoint ?protocol
     ?(keys = [Constant.bootstrap1.alias]) ?minimal_fees

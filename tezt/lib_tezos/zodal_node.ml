@@ -80,6 +80,15 @@ let wait_for_ready node =
 let wait_for_layer1_head node =
   wait_for node "zodal_layer1_new_head.v0" (fun json -> Some (JSON.as_int json))
 
+(** [wait_for_layer1_head_processed node] resolves once the node has {e finished}
+    processing a Layer 1 head (dissemination, self-storage and the attestation
+    verdict all done), returning its level. Unlike {!wait_for_layer1_head} (which
+    fires at the start of head processing), this lets a test pace baking to the
+    node so a produced slot is vouched for within its attestation-lag window. *)
+let wait_for_layer1_head_processed node =
+  wait_for node "zodal_layer1_head_processed.v0" (fun json ->
+      Some (JSON.as_int json))
+
 (** [wait_for_new_connection node] resolves when the node's gossipsub worker
     processes a new P2P connection. *)
 let wait_for_new_connection node =

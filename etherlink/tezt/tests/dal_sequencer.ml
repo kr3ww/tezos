@@ -46,7 +46,10 @@ let test_publish_blueprints_on_dal ~dal_slot =
     ~dal_slots:(Some [dal_slot])
   (* We want this test in the CI so we put no extra tags when DAL
      is active to avoid having the [ci_disabled] or [slow] tag. *)
-  @@ fun {sequencer; client; sc_rollup_node; enable_dal; _} _protocol ->
+  @@
+  fun {sequencer; client; sc_rollup_node; enable_dal; zodal_node; _}
+      _protocol
+    ->
   let number_of_blueprints = 5 in
 
   let number_of_blueprints_sent_to_inbox = ref 0 in
@@ -87,7 +90,15 @@ let test_publish_blueprints_on_dal ~dal_slot =
 
   (* At this point, the evm node should call the batcher endpoint to publish
      all the blueprints. Stopping the node is then not a problem. *)
-  let* () = bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer () in
+  let* () =
+    bake_until_sync
+      ~__LOC__
+      ?dal_node:zodal_node
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ()
+  in
 
   let* () =
     (* bake 2 block when DAL is enabled so evm_node sees it as
@@ -130,8 +141,8 @@ let test_publish_blueprints_on_dal ~dal_slot =
 
 (* This test verifies DAL publishers whitelist for protocols > 024.
    It checks that only whitelisted publishers can have their DAL slots processed. *)
-let test_publish_blueprints_on_dal_with_whitelist ?(ci_disabled = false)
-    ~dal_slot ~dal_publishers_whitelist =
+let test_publish_blueprints_on_dal_with_whitelist ~dal_slot
+    ~dal_publishers_whitelist =
   let default_publisher = Constant.bootstrap1.public_key_hash in
   let publisher_whitelisted =
     List.mem default_publisher dal_publishers_whitelist
@@ -144,16 +155,10 @@ let test_publish_blueprints_on_dal_with_whitelist ?(ci_disabled = false)
   let max_blueprints_lag =
     if publisher_whitelisted then None else Some (number_of_blueprints - 1)
   in
-  (* TODO-ZODA: reenable later. When the publisher is whitelisted the
-     blueprints must be read back from the DAL, which is broken on Alpha by the
-     DAL publish cutover (no DAL attestation data). The non-whitelisted variants
-     still pass via the inbox catch-up fallback, and the other protocols are
-     unaffected, so the caller only disables the Alpha whitelisted variants. *)
-  let additional_tags = if ci_disabled then [Tag.ci_disabled] else [] in
   register_test
     ~time_between_blocks:Nothing
     ?max_blueprints_lag
-    ~tags:(["evm"; "sequencer"; "data"; "whitelist"] @ additional_tags)
+    ~tags:["evm"; "sequencer"; "data"; "whitelist"]
     ~title:
       (sf
          "Sequencer publishes the blueprints on DAL slot index %d; publisher \
@@ -163,7 +168,10 @@ let test_publish_blueprints_on_dal_with_whitelist ?(ci_disabled = false)
          (List.length dal_publishers_whitelist))
     ~dal_slots:(Some [dal_slot])
     ~dal_publishers_whitelist
-  @@ fun {sequencer; client; sc_rollup_node; enable_dal; _} _protocol ->
+  @@
+  fun {sequencer; client; sc_rollup_node; enable_dal; zodal_node; _}
+      _protocol
+    ->
   Log.info "Verify whitelist is correctly configured in kernel storage" ;
   let* () =
     Log.info "Checking DAL publishers whitelist in kernel storage" ;
@@ -242,7 +250,13 @@ let test_publish_blueprints_on_dal_with_whitelist ?(ci_disabled = false)
     if publisher_whitelisted then
       (* Whitelisted: sync should happen quickly via DAL *)
       let* () =
-        bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ()
+        bake_until_sync
+          ~__LOC__
+          ?dal_node:zodal_node
+          ~sc_rollup_node
+          ~client
+          ~sequencer
+          ()
       in
       (* bake 2 blocks so evm_node sees it as finalized in `rollup_node_follower` *)
       repeat 2 (fun () ->
@@ -350,17 +364,13 @@ let build_transaction_with_large_data
     ~data
     ~endpoint:(Evm_node.endpoint sequencer)
 
-let test_chunked_blueprints_on_dal ?(ci_disabled = false) =
+let test_chunked_blueprints_on_dal =
   register_test
     ~time_between_blocks:Nothing
-      (* TODO-ZODA: reenable later. Broken on Alpha by the DAL publish cutover
-         (no DAL attestation data); the caller only disables it on Alpha. *)
-    ~tags:
-      (["evm"; "sequencer"; "chunks"]
-      @ if ci_disabled then [Tag.ci_disabled] else [])
+    ~tags:["evm"; "sequencer"; "chunks"]
     ~title:
       "Sequencer publishes entire blueprints of more than one chunk to the DAL"
-  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
+  @@ fun {sequencer; sc_rollup_node; client; zodal_node; _} _protocol ->
   let number_of_blueprints_sent_to_inbox = ref 0 in
 
   let inbox_counter_p =
@@ -381,7 +391,15 @@ let test_chunked_blueprints_on_dal ?(ci_disabled = false) =
         "The number of chunks injected should be at least %R but it is %L") ;
   (* bake until the sequencer and the rollup are in sync, to assess the input
      has been read correctly. *)
-  let* () = bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer () in
+  let* () =
+    bake_until_sync
+      ~__LOC__
+      ?dal_node:zodal_node
+      ~sc_rollup_node
+      ~client
+      ~sequencer
+      ()
+  in
   Check.(
     (!number_of_blueprints_sent_to_inbox = 0)
       int
@@ -394,14 +412,18 @@ let test_chunked_blueprints_on_dal ?(ci_disabled = false) =
 let test_more_than_one_slot_per_l1_level ?(ci_disabled = false) =
   register_test
     ~time_between_blocks:Nothing
-      (* TODO-ZODA: reenable later. Broken on Alpha by the DAL publish cutover
-         (no DAL attestation data); the caller only disables it on Alpha. *)
+      (* On Alpha (ZODA) this publishes ~800 KB across many DAL slots; the rollup
+         node's DAL producer stalls after ~7 slots (slot reuse gated on
+         attestation confirmation) and never syncs even with a large bake budget,
+         so it is [ci_disabled] on Alpha only. The frozen (KZG) protocols run it.
+         TODO-ZODA: revisit the Etherlink DAL producer throughput for large
+         multi-slot payloads on ZODA. *)
     ~tags:
       (["evm"; "sequencer"; "chunks"]
       @ if ci_disabled then [Tag.ci_disabled] else [])
     ~title:
       "Sequencer publishes entire blueprints on more than one slot to the DAL"
-  @@ fun {sequencer; sc_rollup_node; client; _} protocol ->
+  @@ fun {sequencer; sc_rollup_node; client; zodal_node; _} protocol ->
   let number_of_blueprints_sent_to_inbox = ref 0 in
   let inbox_counter_p =
     count_blueprint_sent_on_inbox sequencer number_of_blueprints_sent_to_inbox
@@ -421,7 +443,14 @@ let test_more_than_one_slot_per_l1_level ?(ci_disabled = false) =
   (* For protocols <= 024 (Tallinn), legacy DAL signals are used and we can wait for them.
      For protocols > 024, signals are disabled and replaced with DalAttestedSlots. *)
   if Protocol.number protocol <= 024 then (
-    let* () = bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer ()
+    let* () =
+      bake_until_sync
+        ~__LOC__
+        ?dal_node:zodal_node
+        ~sc_rollup_node
+        ~client
+        ~sequencer
+        ()
     and* _smart_rollup_address, signals =
       Evm_node.wait_for_signal_signed sequencer
     in
@@ -464,7 +493,15 @@ let test_more_than_one_slot_per_l1_level ?(ci_disabled = false) =
     (* When legacy signals are disabled, just check that baking completes successfully
        and no blueprints were sent to inbox. The DalAttestedSlots mechanism
        doesn't emit signals to check. *)
-    let* () = bake_until_sync ~__LOC__ ~sc_rollup_node ~client ~sequencer () in
+    let* () =
+      bake_until_sync
+        ~__LOC__
+        ?dal_node:zodal_node
+        ~sc_rollup_node
+        ~client
+        ~sequencer
+        ()
+    in
     (* Bake 2 more blocks so DalAttestedSlots messages are processed with finality *)
     let* () =
       repeat 2 (fun () ->
@@ -491,31 +528,20 @@ let protocols_with_whitelist =
   List.filter (fun p -> Protocol.number p > 024) protocols
 
 let () =
-  (* The ZODA DAL publish cutover only lands on Alpha, so the broken DAL
-     variants are disabled on Alpha only; the frozen protocols keep running. *)
-  let is_alpha p = Protocol.(number p = number Alpha) in
-  let whitelist_alpha, whitelist_non_alpha =
-    List.partition is_alpha protocols_with_whitelist
-  in
-  let alpha, non_alpha = List.partition is_alpha protocols in
   (* Test legacy DAL signals for protocols ≤ 024 *)
   test_publish_blueprints_on_dal ~dal_slot:4 protocols_legacy_dal ;
   (* Also run the test for slot index 0 because it is a particular
      case in the RLP encoding used to send signals to the rollup. *)
   test_publish_blueprints_on_dal ~dal_slot:0 protocols_legacy_dal ;
 
-  (* Test DalAttestedSlots with whitelist for protocols after Tallinn (> 024) *)
+  (* Test DalAttestedSlots with whitelist for protocols after Tallinn (> 024).
+     Alpha (ZODA) is included: the rollup-node DAL producer port (M4) lets the
+     sequencer publish ZODA DAL commitments end-to-end. *)
   (* Test acceptance: bootstrap1 is whitelisted *)
   test_publish_blueprints_on_dal_with_whitelist
     ~dal_slot:4
     ~dal_publishers_whitelist:[Constant.bootstrap1.public_key_hash]
-    whitelist_non_alpha ;
-  (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
-  test_publish_blueprints_on_dal_with_whitelist
-    ~ci_disabled:true
-    ~dal_slot:4
-    ~dal_publishers_whitelist:[Constant.bootstrap1.public_key_hash]
-    whitelist_alpha ;
+    protocols_with_whitelist ;
   (* Test rejection: only bootstrap2 is whitelisted, so bootstrap1's slots are rejected *)
   test_publish_blueprints_on_dal_with_whitelist
     ~dal_slot:0
@@ -531,18 +557,13 @@ let () =
     ~dal_slot:0
     ~dal_publishers_whitelist:
       [Constant.bootstrap2.public_key_hash; Constant.bootstrap1.public_key_hash]
-    whitelist_non_alpha ;
-  (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
-  test_publish_blueprints_on_dal_with_whitelist
-    ~ci_disabled:true
-    ~dal_slot:0
-    ~dal_publishers_whitelist:
-      [Constant.bootstrap2.public_key_hash; Constant.bootstrap1.public_key_hash]
-    whitelist_alpha ;
+    protocols_with_whitelist ;
 
-  test_chunked_blueprints_on_dal non_alpha ;
-  (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
-  test_chunked_blueprints_on_dal ~ci_disabled:true alpha ;
+  test_chunked_blueprints_on_dal protocols ;
+  (* The multi-slot (~800 KB) test is ci_disabled on Alpha (ZODA) only — the
+     rollup DAL producer stalls on large multi-slot payloads there; frozen (KZG)
+     protocols run it normally. *)
+  let is_alpha p = Protocol.(number p = number Alpha) in
+  let alpha, non_alpha = List.partition is_alpha protocols in
   test_more_than_one_slot_per_l1_level non_alpha ;
-  (* TODO-ZODA: reenable later. Disabled on Alpha by the DAL publish cutover. *)
   test_more_than_one_slot_per_l1_level ~ci_disabled:true alpha

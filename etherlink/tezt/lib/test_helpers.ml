@@ -346,9 +346,18 @@ let bake_until ?__LOC__ ?(timeout_in_blocks = 20) ?(timeout = 30.) ~bake
   | Some x -> return x
   | None -> Test.fail ?__LOC__ "Bake until failed with a timeout"
 
-let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node
-    ~sequencer ~client () =
+let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ?dal_node
+    ~sc_rollup_node ~sequencer ~client () =
   let bake () =
+    (* Pace baking to the ZODA DAL node when present: register the "head
+       processed" waiter BEFORE baking so the node cannot fall behind the bake
+       loop. Its per-line attestation verdict is slow, and a produced slot must
+       be vouched for within its attestation-lag window; without this throttle a
+       [bake_for] loop outruns the node and the slot ages out unattested. No-op
+       for the KZG [Dal_node] / no DAL. *)
+    let dal_processed =
+      Option.map Zodal_node.wait_for_layer1_head_processed dal_node
+    in
     (* Open-coded [Rollup.next_rollup_node_level], which hardcodes a 30s
        wait on the rollup node processing the baked level. Processing a
        single level can legitimately exceed 30s (e.g. the level activating
@@ -359,6 +368,13 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ~sc_rollup_node
     let* l1_level = Client.bake_for_and_wait_level ~keys:[] client in
     let* _l1_lvl =
       Sc_rollup_node.wait_for_level ?timeout sc_rollup_node l1_level
+    in
+    let* () =
+      match dal_processed with
+      | None -> unit
+      | Some p ->
+          let* _level = p in
+          unit
     in
     unit
   in
