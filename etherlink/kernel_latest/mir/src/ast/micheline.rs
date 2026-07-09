@@ -185,13 +185,6 @@ impl<'a> Micheline<'a> {
         Ok(Self::Int(i.clone()))
     }
 
-    /// Construct a non-negative Int case by cloning a borrowed natural after
-    /// charging its full size-dependent unparsing cost.
-    pub fn nat_cloned(i: &BigUint, gas: &mut Gas) -> Result<Micheline<'a>, OutOfGas> {
-        gas.consume(unparsing_cost::nat(i).map_err(|_| OutOfGas)?)?;
-        Ok(Self::Int(i.clone().into()))
-    }
-
     /// Construct the String case.
     pub fn string(s: String, gas: &mut Gas) -> Result<Micheline<'a>, OutOfGas> {
         gas.consume(unparsing_cost::string(&s).map_err(|_| OutOfGas)?)?;

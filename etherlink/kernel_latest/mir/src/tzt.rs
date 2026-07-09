@@ -504,7 +504,9 @@ impl<'a> TryFrom<Vec<TztEntity<'a>>> for TztTest<'a> {
                                 AllowForgedLazyStorageId::No,
                             )?;
                             let power = match &mut { typed_val } {
-                                TypedValue::Nat(n) => std::mem::take(n),
+                                // non-negative: `typecheck_value` against
+                                // `Type::Nat` rejects negative literals.
+                                TypedValue::Nat(n) => std::mem::take(n).into_parts().1,
                                 other => {
                                     return Err(format!(
                                         "invalid value in `voting_power`: expected nat, got {other:?}"

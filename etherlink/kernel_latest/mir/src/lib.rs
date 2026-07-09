@@ -1266,7 +1266,7 @@ mod multisig_tests {
     use crate::interpreter::{ContractInterpretError, InterpretError};
     use crate::lexer::Prim;
     use crate::parser::test_helpers::parse_contract_script;
-    use num_bigint::BigUint;
+    use num_bigint::BigInt;
     use typed_arena::Arena;
     use Type as T;
     use TypedValue as TV;
@@ -1301,8 +1301,8 @@ mod multisig_tests {
         ctx
     }
 
-    fn anti_replay_counter() -> BigUint {
-        BigUint::from(111u32)
+    fn anti_replay_counter() -> BigInt {
+        BigInt::from(111u32)
     }
 
     fn arena() -> &'static typed_arena::Arena<Micheline<'static>> {
@@ -1362,7 +1362,7 @@ mod multisig_tests {
         with_big_stack(|| {
             let temp = Arena::new();
             let mut ctx = make_ctx();
-            let threshold = BigUint::from(1u32);
+            let threshold = BigInt::from(1u32);
 
             /*
                 # Pack the parameter we will be sending to the multisig contract.
@@ -1423,7 +1423,7 @@ mod multisig_tests {
                         counter: 0
                     }],
                     TV::new_pair(
-                        TV::Nat(anti_replay_counter() + BigUint::from(1u32)),
+                        TV::Nat(anti_replay_counter() + BigInt::from(1u32)),
                         TV::new_pair(
                             TV::Nat(threshold),
                             TV::List(MichelsonList::from(vec![TV::Key(
@@ -1441,7 +1441,7 @@ mod multisig_tests {
         with_big_stack(|| {
             let temp = Arena::new();
             let mut ctx = make_ctx();
-            let threshold = BigUint::from(1u32);
+            let threshold = BigInt::from(1u32);
 
             /*
                 # Pack the parameter we will be sending to the multisig contract.
@@ -1498,7 +1498,7 @@ mod multisig_tests {
                         counter: 0
                     }],
                     TV::new_pair(
-                        TV::Nat(anti_replay_counter() + BigUint::from(1u32)),
+                        TV::Nat(anti_replay_counter() + BigInt::from(1u32)),
                         TV::new_pair(
                             TV::Nat(threshold),
                             TV::List(MichelsonList::from(vec![TV::Key(

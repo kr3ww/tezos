@@ -59,8 +59,9 @@ pub struct Ticket<'a> {
     pub content_type: Type,
     /// Ticket payload.
     pub content: TypedValue<'a>,
-    /// Ticket amount.
-    pub amount: BigUint,
+    /// Ticket amount. Michelson types it as `nat`, so it is non-negative; the
+    /// typechecker maintains that invariant.
+    pub amount: BigInt,
 }
 
 /// Cheap placeholder ticket (default ticketer/type, `Unit` content, zero
@@ -71,7 +72,7 @@ impl Default for Ticket<'_> {
             ticketer: AddressHash::default(),
             content_type: Type::Unit,
             content: TypedValue::Unit,
-            amount: BigUint::default(),
+            amount: BigInt::default(),
         }
     }
 }
@@ -758,7 +759,11 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
 #[allow(missing_docs)]
 pub enum TypedValue<'a> {
     Int(BigInt),
-    Nat(BigUint),
+    /// Michelson `nat`. Held as a non-negative [BigInt] rather than a
+    /// [BigUint] so that it shares a representation with [Self::Int]: the
+    /// typechecker maintains non-negativity, mirroring L1, where both types
+    /// are a `Z.t` distinguished only by a phantom tag.
+    Nat(BigInt),
     Mutez(i64),
     Bool(bool),
     String(String),
@@ -1218,7 +1223,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                 // `Default`, are cloned), leaving `v` shallow to drop trivially.
                 TvImFrame::Visit(mut v) => match &mut v {
                     TV::Int(i) => results.push(V::int(std::mem::take(i), gas)?),
-                    TV::Nat(u) => results.push(V::int(std::mem::take(u).into(), gas)?),
+                    TV::Nat(u) => results.push(V::int(std::mem::take(u), gas)?),
                     TV::Mutez(u) => results.push(V::int((*u).into(), gas)?),
                     TV::Bool(true) => results.push(V::prim0(Prim::True, gas)?),
                     TV::Bool(false) => results.push(V::prim0(Prim::False, gas)?),
@@ -1564,8 +1569,9 @@ impl<'a> TypedValue<'a> {
                     }
                 }
                 Frame::Visit(value) => match value {
-                    TV::Int(i) | TV::Timestamp(i) => results.push(V::int_cloned(i, gas)?),
-                    TV::Nat(i) => results.push(V::nat_cloned(i, gas)?),
+                    TV::Int(i) | TV::Nat(i) | TV::Timestamp(i) => {
+                        results.push(V::int_cloned(i, gas)?)
+                    }
                     TV::Mutez(i) => results.push(V::int((*i).into(), gas)?),
                     TV::Bool(true) => results.push(V::prim0(Prim::True, gas)?),
                     TV::Bool(false) => results.push(V::prim0(Prim::False, gas)?),

@@ -354,7 +354,7 @@ impl BigIntByteSize for BigUint {
 #[allow(missing_docs)]
 pub mod interpret_cost {
     use checked::Checked;
-    use num_bigint::{BigInt, BigUint};
+    use num_bigint::BigInt;
     use tezos_crypto_rs::public_key::PublicKey;
     use tezos_crypto_rs::CryptoError;
     use thiserror::Error;
@@ -581,8 +581,8 @@ pub mod interpret_cost {
 
     // corresponds to cost_N_ISplit_ticket in the Tezos protocol
     pub fn split_ticket(
-        amount1: &BigUint,
-        amount2: &BigUint,
+        amount1: &impl BigIntByteSize,
+        amount2: &impl BigIntByteSize,
     ) -> Result<u32, CostOverflow> {
         let w = Checked::from(std::cmp::max(amount1.byte_size(), amount2.byte_size()));
         ((w >> 2) + (w >> 7) + 475).as_gas_cost()
@@ -722,7 +722,10 @@ pub mod interpret_cost {
     }
 
     // corresponds to cost_N_IXor_nat in the Tezos protocol
-    pub fn xor_nat(i1: &BigUint, i2: &BigUint) -> Result<u32, CostOverflow> {
+    pub fn xor_nat(
+        i1: &impl BigIntByteSize,
+        i2: &impl BigIntByteSize,
+    ) -> Result<u32, CostOverflow> {
         let w = Checked::from(Ord::max(i1.byte_size(), i2.byte_size()));
         ((w >> 4) + (w >> 5) + (w >> 6) + (w >> 7) + (w >> 8) + (w >> 9) + 70)
             .as_gas_cost()
@@ -1320,7 +1323,7 @@ pub mod interpret_cost {
     }
 
     // corresponds to cost_N_IBytes_nat in the Tezos protocol
-    pub fn bytes_nat(int: &BigUint) -> Result<u32, CostOverflow> {
+    pub fn bytes_nat(int: &impl BigIntByteSize) -> Result<u32, CostOverflow> {
         let size = Checked::from(int.byte_size());
         ((size >> 2) + (size >> 3) + (size >> 4) + size + 90).as_gas_cost()
     }
@@ -1374,7 +1377,7 @@ pub mod interpret_cost {
 /// to cover the cost of allocating the Micheline tree (the memory but
 /// also the time spent to allocate).
 pub mod unparsing_cost {
-    use super::{AsGasCost, BigInt, BigIntByteSize, BigUint, CostOverflow};
+    use super::{AsGasCost, BigInt, BigIntByteSize, CostOverflow};
     use crate::ast::annotations::Annotation;
     use checked::Checked;
 
@@ -1390,12 +1393,6 @@ pub mod unparsing_cost {
     fn int_by_size(size: u64) -> Result<u32, CostOverflow> {
         let size = Checked::from(size);
         (125 + size * 25).as_gas_cost()
-    }
-
-    /// Cost for allocating a non-negative Micheline Int node without first
-    /// converting the source [`BigUint`] into an owned [`BigInt`].
-    pub fn nat(i: &BigUint) -> Result<u32, CostOverflow> {
-        int_by_size(i.byte_size())
     }
 
     /// Cost for allocating a Micheline String node: 125 mg + 10 mg/byte

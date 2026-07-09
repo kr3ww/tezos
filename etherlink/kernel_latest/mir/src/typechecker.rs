@@ -5536,7 +5536,10 @@ fn visit_value<'a, 'b>(
     let invalid = || TcError::InvalidValueForType(format!("{v:?}"), t.clone());
 
     match (&t, v) {
-        (T::Nat, V::Int(n)) => results.push(TV::Nat(BigUint::try_from(n)?)),
+        // This is where `nat`'s non-negativity invariant is established: the
+        // `BigUint` conversion rejects negative literals, and the `BigInt` it
+        // is converted back into reuses the same magnitude.
+        (T::Nat, V::Int(n)) => results.push(TV::Nat(BigUint::try_from(n)?.into())),
         (T::Int, V::Int(n)) => results.push(TV::Int(n.clone())),
         (T::Bool, V::App(Prim::True, [], _)) => results.push(TV::Bool(true)),
         (T::Bool, V::App(Prim::False, [], _)) => results.push(TV::Bool(false)),

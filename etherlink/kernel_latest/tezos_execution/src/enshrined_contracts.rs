@@ -13,7 +13,7 @@ use mir::{
     context::CtxTrait,
     gas::OutOfGas,
 };
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use primitive_types::U256;
 use sha3::{Digest, Keccak256};
@@ -950,7 +950,7 @@ fn build_http_request(
     url: &str,
     headers: &[(String, String)],
     body: &[u8],
-    method: BigUint,
+    method: BigInt,
 ) -> Result<http::Request<Vec<u8>>, TransferError> {
     let http_method = match method.to_u64() {
         Some(0) => http::Method::GET,
@@ -1645,7 +1645,7 @@ pub fn dispatch_origin_of_get<'a, Host, R>(
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
-    source_runtime_nat: &num_bigint::BigUint,
+    source_runtime_nat: &num_bigint::BigInt,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
     Host: StorageV1,
@@ -1680,8 +1680,8 @@ pub fn dispatch_resolve_address_get<'a, Host, R>(
     operation_gas: &mut crate::gas::TezlinkOperationGas,
     registry: &R,
     addr_str: &str,
-    source_runtime_nat: &num_bigint::BigUint,
-    target_runtime_nat: &num_bigint::BigUint,
+    source_runtime_nat: &num_bigint::BigInt,
+    target_runtime_nat: &num_bigint::BigInt,
 ) -> Result<TypedValue<'a>, mir::interpreter::InterpretError<'a>>
 where
     Host: StorageV1,
@@ -1789,7 +1789,7 @@ where
 /// causing the caller's operation to revert with that value on-stack —
 /// standard Michelson FAILWITH semantics.
 fn runtime_id_from_nat<'a>(
-    nat: &num_bigint::BigUint,
+    nat: &num_bigint::BigInt,
 ) -> Result<RuntimeId, mir::interpreter::InterpretError<'a>> {
     use num_traits::ToPrimitive as _;
     let raw = nat
@@ -1804,7 +1804,7 @@ fn runtime_id_from_nat<'a>(
 /// `pair string nat`, consistent with how the EVM precompile's
 /// `InvalidRuntimeId(uint8)` error is displayed to callers.
 fn make_invalid_runtime_id_error<'a>(
-    received: &num_bigint::BigUint,
+    received: &num_bigint::BigInt,
 ) -> mir::interpreter::InterpretError<'a> {
     mir::interpreter::InterpretError::FailedWith(
         mir::ast::Type::new_pair(mir::ast::Type::String, mir::ast::Type::Nat),
@@ -5279,8 +5279,7 @@ pub(crate) mod tests {
                         let TypedValue::Nat(n) = nat.as_ref() else {
                             panic!("expected Nat")
                         };
-                        let runtime_u64 =
-                            if n.is_zero() { 0 } else { n.to_u64_digits()[0] };
+                        let runtime_u64 = n.to_u64().unwrap_or_default();
                         (1, runtime_u64, String::new()) // Native
                     }
                     Or::Right(pair) => {
@@ -5293,7 +5292,7 @@ pub(crate) mod tests {
                         let TypedValue::String(s) = addr_rc.as_ref() else {
                             panic!("expected String")
                         };
-                        let home = if n.is_zero() { 0 } else { n.to_u64_digits()[0] };
+                        let home = n.to_u64().unwrap_or_default();
                         (2, home, s.clone()) // Alias
                     }
                 }
@@ -5317,7 +5316,7 @@ pub(crate) mod tests {
         let TypedValue::String(s) = str_rc.as_ref() else {
             panic!("expected String")
         };
-        let resolution = if n.is_zero() { 0 } else { n.to_u64_digits()[0] };
+        let resolution = n.to_u64().unwrap_or_default();
         Some((resolution, s.clone()))
     }
 
@@ -5333,7 +5332,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
-            &num_bigint::BigUint::from(0u64), // Tezos = 0
+            &num_bigint::BigInt::from(0u64), // Tezos = 0
         );
         let tv = result.expect("should succeed");
         // Expected: Right (Left (Nat 0)) — Native(Tezos)
@@ -5358,7 +5357,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
-            &num_bigint::BigUint::from(0u64),
+            &num_bigint::BigInt::from(0u64),
         );
         let tv = result.expect("should succeed");
         // Expected: Right (Right (Pair(Nat(1), String(evm_addr)))) — Alias(Ethereum, addr)
@@ -5378,7 +5377,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            &num_bigint::BigUint::from(1u64), // Ethereum = 1
+            &num_bigint::BigInt::from(1u64), // Ethereum = 1
         );
         let tv = result.expect("should succeed");
         // Expected: Right (Left (Nat 1)) — Native(Ethereum)
@@ -5397,7 +5396,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            &num_bigint::BigUint::from(1u64),
+            &num_bigint::BigInt::from(1u64),
         );
         let tv = result.expect("should succeed");
         // Expected: Left Unit — Unknown
@@ -5421,7 +5420,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            &num_bigint::BigUint::from(1u64),
+            &num_bigint::BigInt::from(1u64),
         );
         let tv = result.expect("should succeed");
         let (kind, home, _) = decode_origin_of(&tv);
@@ -5445,7 +5444,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            &num_bigint::BigUint::from(1u64),
+            &num_bigint::BigInt::from(1u64),
         );
         let tv = result.expect("should succeed");
         let (kind, home, native_str) = decode_origin_of(&tv);
@@ -5464,7 +5463,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1abc",
-            &num_bigint::BigUint::from(9u64), // 9 is not a valid RuntimeId
+            &num_bigint::BigInt::from(9u64), // 9 is not a valid RuntimeId
         );
         match result {
             Err(mir::interpreter::InterpretError::FailedWith(_, ref tv)) => {
@@ -5476,7 +5475,7 @@ pub(crate) mod tests {
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigUint::from(9u64)),
+                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigInt::from(9u64)),
                     "expected received nat = 9"
                 );
             }
@@ -5497,8 +5496,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             addr,
-            &num_bigint::BigUint::from(0u64), // source = Tezos
-            &num_bigint::BigUint::from(0u64), // target = Tezos (same)
+            &num_bigint::BigInt::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(0u64), // target = Tezos (same)
         );
         let tv = result.expect("should succeed");
         // Expected: Some(Pair(Nat(0 = Recorded), String(addr)))
@@ -5519,8 +5518,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "not-an-address",
-            &num_bigint::BigUint::from(0u64),
-            &num_bigint::BigUint::from(0u64),
+            &num_bigint::BigInt::from(0u64),
+            &num_bigint::BigInt::from(0u64),
         );
         let tv = result.expect("should succeed");
         // Expected: None (malformed)
@@ -5546,8 +5545,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
-            &num_bigint::BigUint::from(0u64), // source = Tezos
-            &num_bigint::BigUint::from(1u64), // target = Ethereum
+            &num_bigint::BigInt::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(1u64), // target = Ethereum
         );
         let tv = result.expect("should succeed");
         let resolved = decode_resolve_address(&tv);
@@ -5579,8 +5578,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             tezos_addr,
-            &num_bigint::BigUint::from(0u64), // source = Tezos
-            &num_bigint::BigUint::from(1u64), // target = Ethereum
+            &num_bigint::BigInt::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(1u64), // target = Ethereum
         );
         let tv = result.expect("should succeed");
         let resolved = decode_resolve_address(&tv);
@@ -5608,8 +5607,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             tezos_addr,
-            &num_bigint::BigUint::from(0u64), // source = Tezos
-            &num_bigint::BigUint::from(1u64), // target = Ethereum
+            &num_bigint::BigInt::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(1u64), // target = Ethereum
         );
         let tv = result.expect("should succeed");
         let resolved = decode_resolve_address(&tv);
@@ -5629,8 +5628,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
-            &num_bigint::BigUint::from(0u64),
-            &num_bigint::BigUint::from(1u64),
+            &num_bigint::BigInt::from(0u64),
+            &num_bigint::BigInt::from(1u64),
         );
         let tv = result.expect("should succeed");
         assert!(
@@ -5653,7 +5652,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
-            &num_bigint::BigUint::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(0u64), // source = Tezos
         );
         let tv = result.expect("should succeed");
         let (kind, _, _) = decode_origin_of(&tv);
@@ -5671,7 +5670,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
-            &num_bigint::BigUint::from(0u64), // source = Tezos
+            &num_bigint::BigInt::from(0u64), // source = Tezos
         );
         let tv = result.expect("should succeed");
         let (kind, _, _) = decode_origin_of(&tv);
@@ -5692,7 +5691,7 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "not_a_valid_address_at_all",
-            &num_bigint::BigUint::from(1u64), // source = Ethereum
+            &num_bigint::BigInt::from(1u64), // source = Ethereum
         );
         let tv = result.expect("should succeed");
         let (kind, _, _) = decode_origin_of(&tv);
@@ -5723,8 +5722,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            &num_bigint::BigUint::from(1u64), // source = Ethereum
-            &num_bigint::BigUint::from(0u64), // target = Tezos
+            &num_bigint::BigInt::from(1u64), // source = Ethereum
+            &num_bigint::BigInt::from(0u64), // target = Tezos
         );
         let tv = result.expect("should succeed");
         let resolved = decode_resolve_address(&tv);
@@ -5761,8 +5760,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             mixed_case,
-            &num_bigint::BigUint::from(1u64), // source = Ethereum
-            &num_bigint::BigUint::from(0u64), // target = Tezos
+            &num_bigint::BigInt::from(1u64), // source = Ethereum
+            &num_bigint::BigInt::from(0u64), // target = Tezos
         );
         let tv = result.expect("should succeed");
         let resolved = decode_resolve_address(&tv);
@@ -5781,8 +5780,8 @@ pub(crate) mod tests {
             &mut gas,
             &registry,
             "tz1abc",
-            &num_bigint::BigUint::from(99u64), // invalid
-            &num_bigint::BigUint::from(1u64),
+            &num_bigint::BigInt::from(99u64), // invalid
+            &num_bigint::BigInt::from(1u64),
         );
         match result {
             Err(mir::interpreter::InterpretError::FailedWith(_, ref tv)) => {
@@ -5794,7 +5793,7 @@ pub(crate) mod tests {
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigUint::from(99u64)),
+                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigInt::from(99u64)),
                     "expected received nat = 99"
                 );
             }
