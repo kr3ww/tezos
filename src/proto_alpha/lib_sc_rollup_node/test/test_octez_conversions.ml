@@ -205,9 +205,20 @@ let gen_page_index =
 
 let gen_slot_header_commitment =
   let open QCheck2.Gen in
+  (* The shell DAL commitment is opaque bytes carrying the protocol's own (ZODA)
+     commitment serialization; the rollup node never interprets it. A ZODA
+     commitment serialises to two fixed-size roots, so a random blob of that size
+     is a valid serialization for the roundtrip. *)
+  let commitment_size =
+    Bytes.length
+      (Data_encoding.Binary.to_bytes_exn
+         Protocol.Alpha_context.Dal.Slot.Commitment.encoding
+         Protocol.Alpha_context.Dal.Slot.Commitment.zero)
+  in
   make_primitive
     ~gen:(fun state ->
-      Tezos_crypto_dal.Cryptobox.Internal_for_tests.dummy_commitment ~state ())
+      Bytes.init commitment_size (fun _ ->
+          Char.chr (Random.State.int state 0x100)))
     ~shrink:(fun _ -> Seq.empty)
 
 let gen_slot_header =
@@ -546,28 +557,16 @@ let tests =
     test_inbox;
     test_slot_index;
     test_page_index;
+    (* Re-enabled by the ZODA rollup-node DAL port (KZG->ZODA, M3): the shell
+       [Octez_smart_rollup.Dal.Commitment] is now a crypto-agnostic opaque byte
+       blob, so these roundtrips no longer choke on the ZODA commitment size. *)
+    test_slot_header;
+    test_slot_history;
+    test_slot_history_cache;
   ]
-
-(* These roundtrips currently fail because the ZODA slot-header commitment (the
-   row-root) does not roundtrip through the [Octez_smart_rollup] external DAL
-   types: [from_octez (to_octez x)] raises [Read_error(Extra bytes)] on the
-   commitment, because that external type has not been updated to the ZODA
-   commitment size. This is a leftover of the KZG->ZODA cutover, independent of
-   the HLP step-10 attestation accounting. They are disabled in the CI (tag
-   [ci_disabled], see {!Tezos_test_helpers.Tag.ci_disabled}) until the
-   Octez_smart_rollup DAL conversion is fixed; they still run locally. *)
-let ci_disabled_tests =
-  [test_slot_header; test_slot_history; test_slot_history_cache]
 
 let () =
   Alcotest.run
     ~__FILE__
     (Protocol.name ^ ": Smart rollup types octez conversions")
     [("roundtrip", qcheck_wrap tests)]
-
-let () =
-  Alcotest.run
-    ~__FILE__
-    ~tags:["ci_disabled"]
-    (Protocol.name ^ ": Smart rollup types octez conversions")
-    [("roundtrip", qcheck_wrap ci_disabled_tests)]

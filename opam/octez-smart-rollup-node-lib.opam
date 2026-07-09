@@ -16,6 +16,7 @@ depends: [
   "tezos-openapi" { = version }
   "octez-node-config" { = version }
   "tezos-dal-node-lib" { = version }
+  "tezos-zodal-node-services" { = version }
   "octez-injector" { = version }
   "octez-version" { = version }
   "octez-l2-libs" { = version }

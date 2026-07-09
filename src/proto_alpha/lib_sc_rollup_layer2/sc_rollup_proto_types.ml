@@ -178,28 +178,18 @@ module Dal = struct
   module Slot_header = struct
     type t = Dal.Slot.Header.t
 
-    (* FIXME: https://gitlab.com/tezos/tezos/-/issues/3389
-       ZODA migration (M2): the protocol slot commitment is now a ZODA record of
-       two roots (row-root and column-root), whereas [Octez_smart_rollup.Dal
-       .Commitment] is still the single KZG commitment. The byte formats differ,
-       so the round-trip below does not actually bridge them; wiring the rollup
-       node's DAL slot tracking to ZODA is the node migration milestone (M3) and
-       is not exercised by the M2 publish path. The conversion mirrors
-       {!Slot_history} (encoding round-trip) to keep the layer-2 types
-       compiling. *)
+    (* The shell [Octez_smart_rollup.Dal.Commitment.t] is a crypto-agnostic
+       opaque byte blob (the rollup node never interprets the commitment
+       cryptographically). It carries this protocol's own commitment
+       serialization, so we simply (de)serialize the ZODA
+       [Dal.Slot.Commitment.encoding] to/from those bytes. *)
     let commitment_of_octez (c : Octez_smart_rollup.Dal.Commitment.t) :
         Dal.Slot.Commitment.t =
-      c
-      |> Data_encoding.Binary.to_bytes_exn
-           Octez_smart_rollup.Dal.Commitment.encoding
-      |> Data_encoding.Binary.of_bytes_exn Dal.Slot.Commitment.encoding
+      Data_encoding.Binary.of_bytes_exn Dal.Slot.Commitment.encoding c
 
     let commitment_to_octez (c : Dal.Slot.Commitment.t) :
         Octez_smart_rollup.Dal.Commitment.t =
-      c
-      |> Data_encoding.Binary.to_bytes_exn Dal.Slot.Commitment.encoding
-      |> Data_encoding.Binary.of_bytes_exn
-           Octez_smart_rollup.Dal.Commitment.encoding
+      Data_encoding.Binary.to_bytes_exn Dal.Slot.Commitment.encoding c
 
     let of_octez ~number_of_slots
         Octez_smart_rollup.Dal.Slot_header.

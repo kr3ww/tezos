@@ -39,29 +39,22 @@ module Page_index : sig
   val encoding : t Data_encoding.t
 end
 
-(** A slot commitment, same as protocol slot commitments through environment. *)
+(** A slot commitment, as an opaque byte blob.
+
+    The rollup node never interprets the DAL commitment cryptographically: it
+    only stores, forwards and compares it. Keeping this shell type crypto-agnostic
+    (raw bytes carrying the active protocol's own commitment serialization) lets
+    the node work with any DAL scheme (KZG {e and} ZODA) without depending on a
+    concrete crypto library. Protocol plugins (de)serialize their own commitment
+    to/from these bytes in [sc_rollup_proto_types.ml]. *)
 module Commitment : sig
-  type t = Tezos_crypto_dal.Cryptobox.Verifier.commitment
+  type t = bytes
 
   val encoding : t Data_encoding.t
+
+  val equal : t -> t -> bool
 
   val pp : Format.formatter -> t -> unit
-
-  val pp_short : Format.formatter -> t -> unit
-
-  val to_b58check : t -> string
-
-  val of_b58check_opt : string -> t option
-
-  val of_b58check : string -> t Error_monad.tzresult
-end
-
-(** A slot commitment proof, same as protocol slot commitments' proofs through
-    environment. *)
-module Commitment_proof : sig
-  type t = Tezos_crypto_dal.Cryptobox.Verifier.commitment_proof
-
-  val encoding : t Data_encoding.t
 end
 
 module Slot_header : sig

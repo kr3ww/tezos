@@ -2013,19 +2013,14 @@ let register ~protocols =
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL rollup consumes a slot page end-to-end"
-      (* [Tag.ci_disabled]: this e2e is blocked on porting the smart-rollup-node's
-         DAL layer from KZG to ZODA. Its steps 1–8 (publish → disseminate → attest
-         → available → store) pass, but when the rollup node processes the publish
-         block it crashes decoding the on-chain ZODA commitment (two BLAKE roots)
-         as a KZG BLS12-381 G1 point:
-           Data_encoding.Read_error(… Bls12_381.G1.Not_on_curve …), exit 1.
-         The rollup node's DAL modules ([lib_smart_rollup_node/dal_injection_queue],
-         [proto_alpha/lib_sc_rollup_node/{dal_slots_tracker,dal_pages_request}]) are
-         still bound to [Tezos_crypto_dal.Cryptobox]; the ZODA cutover repointed the
-         DAL node (Phase 7) but not the rollup node. Until that port lands, the
-         step-14 rollup-consumption path is covered by {!test_node_serves_slot_pages}
-         (the node serves the exact raw pages a rollup would consume). *)
-    ~tags:["zodal"; "dal"; "rollup"; "reveal"; "page"; "e2e"; Tag.ci_disabled]
+      (* Un-gated by the ZODA rollup-node DAL port (KZG->ZODA, M3): the shell
+         [Octez_smart_rollup.Dal.Commitment] is now a crypto-agnostic opaque byte
+         blob, so the rollup node no longer crashes decoding the on-chain ZODA
+         commitment (two BLAKE roots) as a KZG BLS12-381 G1 point. Its full
+         reveal path (publish → disseminate → attest → available → rollup reveals
+         the page) now runs end-to-end. Requires a multiprocess-capable
+         environment (see [dal-pq-notes/rollup-node-dal-port.md]). *)
+    ~tags:["zodal"; "dal"; "rollup"; "reveal"; "page"; "e2e"]
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol ->
       [

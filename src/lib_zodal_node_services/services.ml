@@ -98,3 +98,57 @@ let get_slot_pages :
     Tezos_rpc.Path.(
       open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
       / "pages")
+
+(* Single-character query argument, used for the [post_slot] [padding] byte. *)
+let char_arg =
+  Resto.Arg.make
+    ~name:"char"
+    ~destruct:(fun str ->
+      if String.length str = 1 then Ok (String.get str 0)
+      else Error "a single character is expected")
+    ~construct:(fun c -> String.make 1 c)
+    ()
+
+let slot_query =
+  let open Tezos_rpc.Query in
+  query (fun padding slot_index ->
+      object
+        method padding = padding
+
+        method slot_index = slot_index
+      end)
+  |+ field "padding" char_arg '\000' (fun obj -> obj#padding)
+  |+ field "slot_index" Tezos_rpc.Arg.int 0 (fun obj -> obj#slot_index)
+  |> seal
+
+(** [post_slot] — [POST /slots] — ZODA-encode a posted slot, cache it for
+    dissemination, and return the hexadecimal of its on-chain
+    publication-commitment bundle (row-root, column-root, proof-vector digest),
+    ready to hand to [octez-client publish dal commitment] {e or} to the
+    smart-rollup-node's DAL injector (which forwards the bundle opaquely — ZODA
+    rollup-node producer port, M4). Mirrors the KZG node's [POST /slots]; unlike
+    there, [slot_index] is not routing-only — it keys the cached entry so the node
+    disseminates the slot's proof vectors on that index once it sees the matching
+    publication on L1. *)
+let post_slot :
+    ( [`POST],
+      unit,
+      unit,
+      < padding : char ; slot_index : int >,
+      string,
+      string )
+    Tezos_rpc.Service.service =
+  Tezos_rpc.Service.post_service
+    ~description:
+      "ZODA-encode a slot, cache it, and return the hexadecimal of its \
+       on-chain publication-commitment bundle (row-root, column-root, \
+       proof-vector digest). Data shorter than the slot size is right-padded \
+       with the [padding] query byte (default \\000). The slot is cached under \
+       [slot_index] so its proof vectors are disseminated once the matching \
+       publication is seen on L1."
+    ~query:slot_query
+      (* [Variable.string] keeps the request body to a single length prefix; see
+         the KZG node's [post_slot]. *)
+    ~input:Data_encoding.Variable.string
+    ~output:Data_encoding.string
+    Tezos_rpc.Path.(open_root / "slots")

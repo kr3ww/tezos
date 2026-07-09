@@ -197,11 +197,12 @@ module Types = struct
       ~decode:Protocol_hash.of_b58check
       string
 
+  (* The DAL slot commitment is a crypto-agnostic opaque byte blob (the rollup
+     node never interprets it cryptographically); store it as-is as a BLOB rather
+     than a b58check string, so it works for any DAL scheme (KZG and ZODA). See
+     migration [003_dal_commitment_opaque_bytes.sql]. *)
   let dal_commitment =
-    tzcustom
-      ~encode:Dal.Commitment.to_b58check
-      ~decode:Dal.Commitment.of_b58check
-      string
+    from_encoding ~name:"dal_commitment" Dal.Commitment.encoding
 
   let dal_slot_index : Dal.Slot_index.t Caqti_type.t = int16
 
@@ -306,7 +307,7 @@ end
 module Migration = Sqlite.Migration.Make (struct
   let table_name = "migrations"
 
-  let version = 2
+  let version = 3
 
   let all_migrations = Rollup_node_sqlite_migrations.all
 end)

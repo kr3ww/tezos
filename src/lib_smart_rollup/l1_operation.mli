@@ -43,8 +43,10 @@ type t =
     }
   | Publish_dal_commitment of {
       slot_index : Dal.Slot_index.t;
-      commitment : Dal.Commitment.t;
-      commitment_proof : Dal.Commitment_proof.t;
+      publish_payload : bytes;
+          (** The serialized on-chain publish argument, held opaquely (see the
+              [.ml]); each protocol plugin (de)serializes it to its own DAL
+              publish operation. *)
     }
 
 val encoding : t Data_encoding.t

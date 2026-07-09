@@ -207,7 +207,13 @@ let gen_slot_header_commitment =
   let open QCheck2.Gen in
   make_primitive
     ~gen:(fun state ->
-      Tezos_crypto_dal.Cryptobox.Internal_for_tests.dummy_commitment ~state ())
+      (* The shell DAL commitment is now opaque bytes carrying the protocol's own
+         (KZG) commitment serialization; the rollup node never interprets it. *)
+      Data_encoding.Binary.to_bytes_exn
+        Tezos_crypto_dal.Cryptobox.Commitment.encoding
+        (Tezos_crypto_dal.Cryptobox.Internal_for_tests.dummy_commitment
+           ~state
+           ()))
     ~shrink:(fun _ -> Seq.empty)
 
 let gen_slot_header =

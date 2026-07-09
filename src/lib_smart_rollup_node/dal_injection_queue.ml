@@ -93,16 +93,13 @@ module Events = struct
   let section = "smart_rollup_node" :: Name.base
 
   let injected =
-    declare_3
+    declare_2
       ~section
       ~name:"injected"
       ~msg:
-        "Injected a DAL slot {slot_commitment} at index {slot_index} with hash \
-         {operation_hash}"
+        "Injected a DAL slot at index {slot_index} with hash {operation_hash}"
       ~level:Info
-      ~pp1:Tezos_crypto_dal.Cryptobox.Commitment.pp
-      ~pp3:Injector_sigs.Id.pp
-      ("slot_commitment", Tezos_crypto_dal.Cryptobox.Commitment.encoding)
+      ~pp2:Injector_sigs.Id.pp
       ("slot_index", Data_encoding.uint8)
       ("operation_hash", Injector_sigs.Id.encoding)
 
@@ -279,17 +276,32 @@ type state = {
 let inject_slot state ~slot_index ~slot_content =
   let open Lwt_result_syntax in
   let dal_cctxt = state.dal_node_ctxt in
-  let* commitment, operation =
-    let* commitment, commitment_proof =
-      Tezos_dal_node_lib.Dal_node_client.post_slot
+  let* publish_payload =
+    (* Post the slot to the DAL node and receive the serialized on-chain publish
+       argument. The ZODA node's [POST /slots] returns the hex of the
+       publication_commitment bundle; the rollup node forwards it opaquely and the
+       protocol plugin injector decodes it into that protocol's DAL publish
+       operation (ZODA producer port, M4). Uses the shared
+       [Tezos_zodal_node_services] contract rather than the KZG-typed
+       [Dal_node_client.post_slot]. *)
+    let* hex =
+      Tezos_dal_node_lib.Dal_node_client.call
         dal_cctxt
-        ~slot_index
+        Tezos_zodal_node_services.Services.post_slot
+        ()
+        (object
+           method padding = '\000'
+
+           method slot_index = slot_index
+        end)
         slot_content
     in
-    return
-      ( commitment,
-        L1_operation.Publish_dal_commitment
-          {slot_index; commitment; commitment_proof} )
+    match Hex.to_bytes (`Hex hex) with
+    | Some payload -> return payload
+    | None -> failwith "DAL node returned a non-hexadecimal publish payload"
+  in
+  let operation =
+    L1_operation.Publish_dal_commitment {slot_index; publish_payload}
   in
   let* l1_hash =
     Injector.check_and_add_pending_operation
@@ -303,7 +315,7 @@ let inject_slot state ~slot_index ~slot_content =
         let op = Injector.Inj_operation.make operation in
         return op.id
   in
-  let*! () = Events.(emit injected) (commitment, slot_index, l1_hash) in
+  let*! () = Events.(emit injected) (slot_index, l1_hash) in
   Recent_dal_injections.replace state.recent_dal_injections l1_hash () ;
   Metrics.wrap (fun () ->
       Metrics.DAL_batcher.set_dal_injections_queue_length

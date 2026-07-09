@@ -28,6 +28,13 @@ window sizing.
     `src/lib_dal_node`.
   - Steps 14–15 page proofs / refutation → KZG `Dal_page_proof` + `History`
     through the refutation game (`sc_rollup_*`).
+- **The rollup-node DAL path is ported to ZODA (KZG→ZODA).** The rollup-node stack
+  treats the DAL commitment as a crypto-agnostic opaque byte blob
+  (`Octez_smart_rollup.Dal.Commitment` = `bytes`) and carries the publish argument
+  as an opaque per-protocol payload; each protocol plugin (de)serializes its own
+  commitment/payload in `sc_rollup_proto_types.ml` / `sc_rollup_injector.ml`. Both
+  consuming (`test_rollup_consumes_dal_page` in `zodal.ml`) and publishing
+  (Etherlink `dal_sequencer.ml` on Alpha) run against the ZODA node.
 - The node↔baker↔protocol attestation contract and the two attestability layers
   (per-delegate node verdict vs. protocol aggregate threshold) are pinned in
   [attestation-interface.md](attestation-interface.md) — read it before touching
