@@ -1265,6 +1265,15 @@ let run (config : Configuration.t) =
       (int32, L1_tracker.topic_assignment list) Stdlib.Hashtbl.t =
     Stdlib.Hashtbl.create 16
   in
+  (* De-dup for the [verdict_assignment_unavailable] event, keyed by committee
+     level: the verdict path re-queries the assignment on every gossip line
+     arrival, so a persistently-unresolvable committee level would otherwise log
+     once per arrival. Emit once per committee level, cleared once the level
+     resolves (so a later transient failure is surfaced again). GC'd by
+     [gc_attestability]. *)
+  let verdict_assignment_unavailable_notified : (int32, unit) Stdlib.Hashtbl.t =
+    Stdlib.Hashtbl.create 16
+  in
   let committee_assignment_for ~delegates committee_level =
     match Stdlib.Hashtbl.find_opt committee_assignments committee_level with
     | Some assignment -> Lwt.return_some assignment
@@ -1276,13 +1285,36 @@ let run (config : Configuration.t) =
             ~level:committee_level
             ~delegates
         in
-        (match result with
-        | Ok assignment ->
-            Stdlib.Hashtbl.replace
-              committee_assignments
-              committee_level
-              assignment
-        | Error _ -> ()) ;
+        let* () =
+          match result with
+          | Ok assignment ->
+              Stdlib.Hashtbl.replace
+                committee_assignments
+                committee_level
+                assignment ;
+              Stdlib.Hashtbl.remove
+                verdict_assignment_unavailable_notified
+                committee_level ;
+              return_unit
+          | Error trace ->
+              (* Surface the swallowed failure: a topic-assignment RPC that
+                 resolves the current level but not this future committee level
+                 leaves subscription/line-receipt working while the verdict is
+                 silently never computed. Deduped per committee level. *)
+              if
+                Stdlib.Hashtbl.mem
+                  verdict_assignment_unavailable_notified
+                  committee_level
+              then return_unit
+              else (
+                Stdlib.Hashtbl.replace
+                  verdict_assignment_unavailable_notified
+                  committee_level
+                  () ;
+                Event.emit
+                  Event.verdict_assignment_unavailable
+                  (committee_level, trace))
+        in
         Lwt.return (Result.to_option result)
   in
   (* Re-run the proximity-test verdict for [slot_id] and notify subscribers. A
@@ -1362,7 +1394,11 @@ let run (config : Configuration.t) =
     Stdlib.Hashtbl.filter_map_inplace
       (fun (_delegate, committee_level) () ->
         if Compare.Int32.(committee_level < below_level) then None else Some ())
-      no_assignment_notified
+      no_assignment_notified ;
+    Stdlib.Hashtbl.filter_map_inplace
+      (fun committee_level () ->
+        if Compare.Int32.(committee_level < below_level) then None else Some ())
+      verdict_assignment_unavailable_notified
   in
   let gossip_promise =
     Gossipsub.Transport_layer_hooks.activate

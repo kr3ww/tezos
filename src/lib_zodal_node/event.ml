@@ -176,6 +176,29 @@ let topic_assignment_unavailable =
     ~level:Warning
     ("level", Data_encoding.int32)
 
+(* The verdict-path sibling of {!topic_assignment_unavailable}: the committee
+   assignment that keys the attestability verdict is read at the slot's *committee*
+   level [published_level + attestation_lag - 1] — a *future* level — whereas the
+   subscription reconcile probes a band around the finalized level and survives on
+   its current-level probe. So a topic-assignment RPC that resolves the current
+   level but not the future committee level leaves subscription (and line receipt)
+   working while the verdict is silently never computed: [committee_assignment_for]
+   returns [None] and {!Daemon.notify_attestable} returns before the seam runs.
+   Surface it at Warning (deduped per committee level); carries the underlying
+   trace so the exact failure is visible. *)
+let verdict_assignment_unavailable =
+  declare_2
+    ~section
+    ~name:"zodal_verdict_assignment_unavailable"
+    ~msg:
+      "could not read the DAL committee assignment at committee level {level} \
+       (published_level + attestation_lag - 1): {error}; no attestability \
+       verdict can be computed for slots attested at this level"
+    ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
 let published_commitments_unavailable =
   declare_2
     ~section
