@@ -42,13 +42,10 @@ General
   NAT or load balancer that drops idle flows) are eventually closed and
   their resources released, instead of being retained until restart.
 
-- Fixed a stack overflow when decoding a deeply-nested Micheline expression
-  from its binary form (reachable, for instance, through the Michelson
-  ``UNPACK`` instruction on a runtime-built value). The binary decoder now
-  rejects expressions nested beyond ``50 000`` levels with a normal decode
-  error instead of overflowing the native stack and crashing the process.
-  This bound is at or above the maximum nesting any protocol accepts, so no
-  valid value is affected, and it requires no protocol upgrade.
+- ``data-encoding``: the binary decoder now bounds its recursion depth,
+  rejecting deeply-nested input with a new ``Too_many_recursive_calls`` decode
+  error instead of recursing on the native OCaml stack. The bound is above the
+  maximum nesting any protocol accepts, so no valid value is affected.
 
 Node
 ----
