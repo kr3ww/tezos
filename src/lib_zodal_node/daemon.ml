@@ -117,6 +117,36 @@ let broadcast_lines gs_worker cryptobox (entry : Slot_cache.entry) ~level =
   done ;
   2 * number_of_topics
 
+(* Store a produced slot's own lines locally, exactly as if they had arrived and
+   passed validation over gossip (see {!store_received_message}). Gossipsub does
+   not self-deliver, so a node that is both a producer/operator {e and} an
+   attester never receives the lines it broadcast — without this it could not
+   attest a slot it produced. This mirrors the KZG node, which writes all the
+   shards it produced to its store ([Store.Shards.write_all] in
+   [src/lib_dal_node/slot_manager.ml]) precisely so a single producer+attester
+   node self-attests. Stores every physical line (all rows and columns); the
+   attestation verdict ({!Attestable.collect_verified}) then picks the served
+   delegates' assigned lines out of the store. *)
+let self_store_lines store cryptobox (entry : Slot_cache.entry) ~level =
+  let open Lwt_result_syntax in
+  let slot_id =
+    Store.{published_level = level; slot_index = entry.slot_index}
+  in
+  let number_of_lines = Cryptobox.number_of_rows cryptobox in
+  let save ~kind ~index =
+    match Cryptobox.extract_line entry.encoding ~kind ~index with
+    | Error (`Index_out_of_range _) -> return_unit
+    | Ok line -> Store.save store slot_id line
+  in
+  let rec loop index =
+    if index >= number_of_lines then return_unit
+    else
+      let* () = save ~kind:Cryptobox.Row ~index in
+      let* () = save ~kind:Cryptobox.Col ~index in
+      loop (index + 1)
+  in
+  loop 0
+
 (* Publish a dummy slot: ZODA-encode deterministic content, inject its
    [Publish_commitment] operation on L1, and — on success — cache the encoding
    so its proof vectors and lines are disseminated once the publication is seen
@@ -772,6 +802,18 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
             let nb_lines =
               broadcast_lines gs_worker cryptobox entry ~level:finalized_level
             in
+            (* Cache this slot's proof vectors and self-store its lines, so this
+               node's own attester profiles can vouch for a slot it produced
+               (gossipsub does not self-deliver; KZG parity — see
+               {!self_store_lines}). *)
+            Published_proof_vectors.add
+              proof_vecs
+              ~level:finalized_level
+              ~slot_index:entry.slot_index
+              entry.proof_vectors ;
+            let* () =
+              self_store_lines store cryptobox entry ~level:finalized_level
+            in
             let*! () =
               Event.emit
                 Event.broadcast_proof_vecs
@@ -945,7 +987,12 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
           in
           run_accuser ~finalized_level ~own_delegates
         in
-        maybe_produce ~finalized_level)
+        let* () = maybe_produce ~finalized_level in
+        (* Head fully processed (disseminate + self-store + verdict done): signal
+           it so a test can pace baking to the node (see
+           {!Event.layer1_head_processed}). *)
+        let*! () = Event.emit Event.layer1_head_processed head_level in
+        return_unit)
 
 (* Gossipsub limits for a bootstrap node: every mesh degree is forced to 0 so the
    node never keeps a mesh and answers each received [Graft] with a [Prune]

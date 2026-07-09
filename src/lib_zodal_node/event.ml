@@ -380,6 +380,18 @@ let layer1_new_head =
     ~level:Info
     ("level", Data_encoding.int32)
 
+(* Emitted once a Layer 1 head has been {e fully} processed -- dissemination,
+   self-storage and the attestation verdict all done (unlike {!layer1_new_head},
+   which fires at the {e start} of head processing). Lets a test pace baking to
+   the node so a slot is vouched for within its attestation-lag window. *)
+let layer1_head_processed =
+  declare_1
+    ~section
+    ~name:"zodal_layer1_head_processed"
+    ~msg:"finished processing Layer 1 head at level {level}"
+    ~level:Info
+    ("level", Data_encoding.int32)
+
 let shutting_down =
   declare_0
     ~section
