@@ -3815,6 +3815,70 @@ mod interpreter_tests {
         );
     }
 
+    // ISNAT and INT(nat) are charged a constant, so neither may copy its
+    // operand's magnitude. A DUP leaves the operand shared, which used to send
+    // `pop!` down its `Rc::try_unwrap` fallback and deep-clone the bignum,
+    // yielding O(k*n) host work for O(k) gas. Now that `nat` and `int` share a
+    // representation, ISNAT hands the operand's `Rc` to the `option` it builds
+    // and INT(nat) leaves the stack untouched. The test fails on the cloning
+    // implementation, passes on the sharing one.
+    #[test]
+    fn dup_scalar_conversion_allocates_in_line_with_charged_gas() {
+        // Magnitude of `nbytes` bytes, all ones, negated when `negative`.
+        fn operand(nbytes: usize, negative: bool) -> TypedValue<'static> {
+            let sign = if negative { Sign::Minus } else { Sign::Plus };
+            V::Int(BigInt::from_bytes_be(sign, &vec![0xFFu8; nbytes]))
+        }
+
+        // (bytes allocated, milligas charged) for `prog` run on that operand.
+        // The operand is built before measuring, so only the interpretation is
+        // counted.
+        fn measure(prog: &[Instruction], operand: TypedValue<'static>) -> (u64, u32) {
+            let mut stack = stk![operand];
+            let mut ctx = Ctx::default();
+            let gas_before = ctx.gas().milligas().unwrap();
+            let bytes_before = thread_allocated_bytes();
+            interpret(prog, &mut ctx, &mut stack).unwrap();
+            let bytes = thread_allocated_bytes() - bytes_before;
+            let gas = gas_before - ctx.gas().milligas().unwrap();
+            (bytes, gas)
+        }
+
+        const SMALL: usize = 64;
+        const LARGE: usize = 65536;
+
+        // `DUP; op; DROP`: the DUP shares the operand with the copy the
+        // instruction consumes, and the DROP discards the instruction's result.
+        for (name, prog, negative) in [
+            ("ISNAT (None)", [Dup(None), IsNat, Drop(None)], true),
+            ("ISNAT (Some)", [Dup(None), IsNat, Drop(None)], false),
+            (
+                "INT(nat)",
+                [Dup(None), Int(overloads::Int::Nat), Drop(None)],
+                false,
+            ),
+        ] {
+            let (mem_small, gas_small) = measure(&prog, operand(SMALL, negative));
+            let (mem_large, gas_large) = measure(&prog, operand(LARGE, negative));
+
+            assert_eq!(
+                gas_small, gas_large,
+                "{name} must be charged a constant, independent of operand width",
+            );
+            // Both are constant-work, so the only allocation is the fixed-size
+            // `option` cell ISNAT pushes. Allowing 4x absorbs allocator noise
+            // while still rejecting a copy that scales with the 1024x width
+            // ratio.
+            assert!(
+                mem_large <= mem_small * 4,
+                "DUP; {name}; DROP allocated {mem_large} bytes for a {LARGE}-byte operand \
+                 against {mem_small} bytes for a {SMALL}-byte one, both charged \
+                 {gas_large} milligas: allocation grows with the operand's width, so the \
+                 shared operand is deep-cloned instead of shared.",
+            );
+        }
+    }
+
     fn unparse_type_cost(ty: &Type) -> u32 {
         let arena = Arena::new();
         let mut gas = Gas::default();
