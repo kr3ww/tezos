@@ -886,9 +886,6 @@ pub mod interpret_cost {
         let mut stack: Vec<(&TypedValue, &TypedValue)> = vec![(v1, v2)];
         while let Some((v1, v2)) = stack.pop() {
             let node: u32 = match (v1, v2) {
-                (V::Nat(l), V::Nat(r)) => cmp_bytes(l.byte_size(), r.byte_size())?,
-                (V::Nat(_), _) => return Err(CompareError::Incomparable),
-
                 (V::Int(l), V::Int(r)) => cmp_bytes(l.byte_size(), r.byte_size())?,
                 (V::Int(_), _) => return Err(CompareError::Incomparable),
 
@@ -1021,7 +1018,6 @@ pub mod interpret_cost {
             let sz: u64 = match v {
                 // integer leaves floor, as the protocol's
                 // Gas_comparable_input_size.integer (Z.numbits / 8)
-                V::Nat(n) => n.bits() / 8,
                 V::Int(n) => n.bits() / 8,
                 V::Timestamp(t) => t.bits() / 8,
                 V::Unit => 1,

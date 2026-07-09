@@ -1917,21 +1917,21 @@ fn interpret_one<'a>(
                 stack.push(V::Int(sum));
             }
             overloads::Add::NatNat => {
-                let o1 = pop!(V::Nat);
-                let o2 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::add_num(&o1, &o2)?)?;
                 let sum = o1 + o2;
-                stack.push(V::Nat(sum));
+                stack.push(V::Int(sum));
             }
             overloads::Add::IntNat => {
                 let o1 = pop!(V::Int);
-                let o2 = pop!(V::Nat);
+                let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::add_num(&o1, &o2)?)?;
                 let sum = o1 + o2;
                 stack.push(V::Int(sum));
             }
             overloads::Add::NatInt => {
-                let o1 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
                 let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::add_num(&o1, &o2)?)?;
                 let sum = o1 + o2;
@@ -1987,21 +1987,21 @@ fn interpret_one<'a>(
                 stack.push(V::Int(diff));
             }
             overloads::Sub::NatNat => {
-                let o1 = pop!(V::Nat);
-                let o2 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::sub_num(&o1, &o2)?)?;
                 let diff = o1 - o2;
                 stack.push(V::Int(diff));
             }
             overloads::Sub::IntNat => {
                 let o1 = pop!(V::Int);
-                let o2 = pop!(V::Nat);
+                let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::sub_num(&o1, &o2)?)?;
                 let diff = o1 - o2;
                 stack.push(V::Int(diff));
             }
             overloads::Sub::NatInt => {
-                let o1 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
                 let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::sub_num(&o1, &o2)?)?;
                 let diff = o1 - o2;
@@ -2022,14 +2022,14 @@ fn interpret_one<'a>(
         },
         I::Mul(overload) => match overload {
             overloads::Mul::NatNat => {
-                let x1 = pop!(V::Nat);
-                let x2 = pop!(V::Nat);
+                let x1 = pop!(V::Int);
+                let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::mul_nat(&x1, &x2)?)?;
                 let res = x1 * x2;
-                stack.push(V::Nat(res));
+                stack.push(V::Int(res));
             }
             overloads::Mul::NatInt => {
-                let x1 = pop!(V::Nat);
+                let x1 = pop!(V::Int);
                 let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::mul_int(&x1, &x2)?)?;
                 let res = x1 * x2;
@@ -2037,7 +2037,7 @@ fn interpret_one<'a>(
             }
             overloads::Mul::IntNat => {
                 let x1 = pop!(V::Int);
-                let x2 = pop!(V::Nat);
+                let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::mul_int(&x1, &x2)?)?;
                 let res = x1 * x2;
                 stack.push(V::Int(res));
@@ -2053,14 +2053,14 @@ fn interpret_one<'a>(
                 ctx.gas().consume(interpret_cost::MUL_TEZ_NAT)?;
                 let x1 = pop!(V::Mutez);
                 let x2 =
-                    i64::try_from(pop!(V::Nat)).map_err(|_| InterpretError::Overflow)?;
+                    i64::try_from(pop!(V::Int)).map_err(|_| InterpretError::Overflow)?;
                 let res = x1.checked_mul(x2).ok_or(InterpretError::Overflow)?;
                 stack.push(V::Mutez(res));
             }
             overloads::Mul::NatMutez => {
                 ctx.gas().consume(interpret_cost::MUL_NAT_TEZ)?;
                 let x1 =
-                    i64::try_from(pop!(V::Nat)).map_err(|_| InterpretError::Overflow)?;
+                    i64::try_from(pop!(V::Int)).map_err(|_| InterpretError::Overflow)?;
                 let x2 = pop!(V::Mutez);
                 let res = x1.checked_mul(x2).ok_or(InterpretError::Overflow)?;
                 stack.push(V::Mutez(res));
@@ -2088,7 +2088,7 @@ fn interpret_one<'a>(
             }
             #[cfg(feature = "bls")]
             overloads::Mul::NatBls12381Fr => {
-                let nat = pop!(V::Nat);
+                let nat = pop!(V::Int);
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&nat)?)?;
                 let x1 = bls::Fr::from_big_int(&nat);
@@ -2107,7 +2107,7 @@ fn interpret_one<'a>(
             #[cfg(feature = "bls")]
             overloads::Mul::Bls12381FrNat => {
                 let x1 = pop!(V::Bls12381Fr);
-                let nat = pop!(V::Nat);
+                let nat = pop!(V::Int);
                 ctx.gas()
                     .consume(interpret_cost::mul_bls_fr_big_int(&nat)?)?;
                 let x2 = bls::Fr::from_big_int(&nat);
@@ -2125,21 +2125,21 @@ fn interpret_one<'a>(
         },
         I::EDiv(overload) => match overload {
             overloads::EDiv::NatNat => {
-                let x1 = pop!(V::Nat);
-                let x2 = pop!(V::Nat);
+                let x1 = pop!(V::Int);
+                let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::ediv_nat(&x1, &x2)?)?;
                 if x2.is_zero() {
                     stack.push(V::Option(None));
                 } else {
                     let (quotient, remainder) = Integer::div_rem(&x1, &x2);
                     stack.push(V::new_option(Some(V::new_pair(
-                        V::Nat(quotient),
-                        V::Nat(remainder),
+                        V::Int(quotient),
+                        V::Int(remainder),
                     ))));
                 }
             }
             overloads::EDiv::NatInt => {
-                let x1 = pop!(V::Nat);
+                let x1 = pop!(V::Int);
                 let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::ediv_int(&x1, &x2)?)?;
                 if x2.is_zero() {
@@ -2150,19 +2150,19 @@ fn interpret_one<'a>(
                     if x2.sign() == Sign::Plus {
                         stack.push(V::new_option(Some(V::new_pair(
                             V::Int(BigInt::from_biguint(Sign::Plus, quotient)),
-                            V::Nat(remainder.into()),
+                            V::Int(remainder.into()),
                         ))));
                     } else {
                         stack.push(V::new_option(Some(V::new_pair(
                             V::Int(BigInt::from_biguint(Sign::Minus, quotient)),
-                            V::Nat(remainder.into()),
+                            V::Int(remainder.into()),
                         ))));
                     }
                 }
             }
             overloads::EDiv::IntNat => {
                 let x1 = pop!(V::Int);
-                let x2 = pop!(V::Nat);
+                let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::ediv_int(&x1, &x2)?)?;
                 if x2.is_zero() {
                     stack.push(V::Option(None));
@@ -2172,18 +2172,18 @@ fn interpret_one<'a>(
                     if x1.sign() != Sign::Minus {
                         stack.push(V::new_option(Some(V::new_pair(
                             V::Int(BigInt::from_biguint(Sign::Plus, quotient)),
-                            V::Nat(remainder.into()),
+                            V::Int(remainder.into()),
                         ))));
                     } else {
                         stack.push(V::new_option(Some(if remainder > BigUint::zero() {
                             V::new_pair(
                                 V::Int(BigInt::from_biguint(Sign::Minus, quotient) - 1),
-                                V::Nat(x2 - BigInt::from(remainder)),
+                                V::Int(x2 - BigInt::from(remainder)),
                             )
                         } else {
                             V::new_pair(
                                 V::Int(BigInt::from_biguint(Sign::Minus, quotient)),
-                                V::Nat(remainder.into()),
+                                V::Int(remainder.into()),
                             )
                         })));
                     }
@@ -2207,7 +2207,7 @@ fn interpret_one<'a>(
                                             BigInt::from_biguint(Sign::Plus, quotient)
                                                 + 1,
                                         ),
-                                        V::Nat((x2.magnitude() - remainder).into()),
+                                        V::Int((x2.magnitude() - remainder).into()),
                                     )
                                 } else {
                                     V::new_pair(
@@ -2215,7 +2215,7 @@ fn interpret_one<'a>(
                                             Sign::Plus,
                                             quotient,
                                         )),
-                                        V::Nat(remainder.into()),
+                                        V::Int(remainder.into()),
                                     )
                                 },
                             )));
@@ -2228,7 +2228,7 @@ fn interpret_one<'a>(
                                             BigInt::from_biguint(Sign::Minus, quotient)
                                                 - 1,
                                         ),
-                                        V::Nat((x2.magnitude() - remainder).into()),
+                                        V::Int((x2.magnitude() - remainder).into()),
                                     )
                                 } else {
                                     V::new_pair(
@@ -2236,7 +2236,7 @@ fn interpret_one<'a>(
                                             Sign::Minus,
                                             quotient,
                                         )),
-                                        V::Nat(remainder.into()),
+                                        V::Int(remainder.into()),
                                     )
                                 },
                             )));
@@ -2244,13 +2244,13 @@ fn interpret_one<'a>(
                         (_, Sign::Plus) => {
                             stack.push(V::new_option(Some(V::new_pair(
                                 V::Int(BigInt::from_biguint(Sign::Plus, quotient)),
-                                V::Nat(remainder.into()),
+                                V::Int(remainder.into()),
                             ))));
                         }
                         (_, Sign::Minus) => {
                             stack.push(V::new_option(Some(V::new_pair(
                                 V::Int(BigInt::from_biguint(Sign::Minus, quotient)),
-                                V::Nat(remainder.into()),
+                                V::Int(remainder.into()),
                             ))));
                         }
                         _ => stack.push(V::Option(None)),
@@ -2259,7 +2259,7 @@ fn interpret_one<'a>(
             }
             overloads::EDiv::MutezNat => {
                 let x1 = pop!(V::Mutez);
-                let x2 = pop!(V::Nat);
+                let x2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::EDIV_TEZ_NAT)?;
                 if x2.is_zero() {
                     stack.push(V::Option(None));
@@ -2292,7 +2292,7 @@ fn interpret_one<'a>(
                     let (quotient, remainder) = Integer::div_rem(&x1, &x2);
                     stack.push(V::new_option(Some(V::new_pair(
                         // non-negative: `x1` and `x2` are Mutez, hence non-negative
-                        V::Nat(quotient.into()),
+                        V::Int(quotient.into()),
                         V::Mutez(remainder),
                     ))));
                 }
@@ -2300,7 +2300,7 @@ fn interpret_one<'a>(
         },
         I::Neg(overload) => match overload {
             overloads::Neg::Nat => {
-                let v = pop!(V::Nat);
+                let v = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::neg_int(&v)?)?;
                 stack.push(V::Int(-v));
             }
@@ -2330,8 +2330,8 @@ fn interpret_one<'a>(
         },
         I::Lsl(overload) => match overload {
             overloads::Lsl::Nat => {
-                let o1 = pop!(V::Nat);
-                let o2 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = pop!(V::Int);
 
                 if o2 > BigInt::from(256u16) {
                     return Err(InterpretError::Overflow);
@@ -2339,11 +2339,11 @@ fn interpret_one<'a>(
 
                 let o2_usize = o2.to_usize().ok_or(InterpretError::Overflow)?;
                 ctx.gas().consume(interpret_cost::lsl_nat(&o1)?)?;
-                stack.push(V::Nat(o1.shl(o2_usize)));
+                stack.push(V::Int(o1.shl(o2_usize)));
             }
             overloads::Lsl::Bytes => {
                 let o1 = pop!(V::Bytes);
-                let o2 = pop!(V::Nat);
+                let o2 = pop!(V::Int);
 
                 if o2 > BigInt::from(64000u16) {
                     return Err(InterpretError::Overflow);
@@ -2378,8 +2378,8 @@ fn interpret_one<'a>(
         },
         I::Lsr(overload) => match overload {
             overloads::Lsr::Nat => {
-                let o1 = pop!(V::Nat);
-                let o2 = pop!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = pop!(V::Int);
 
                 if o2 > BigInt::from(256u16) {
                     return Err(InterpretError::Overflow);
@@ -2387,11 +2387,11 @@ fn interpret_one<'a>(
 
                 let o2_usize = o2.to_usize().ok_or(InterpretError::Overflow)?;
                 ctx.gas().consume(interpret_cost::lsr_nat(&o1)?)?;
-                stack.push(V::Nat(o1.shr(o2_usize)));
+                stack.push(V::Int(o1.shr(o2_usize)));
             }
             overloads::Lsr::Bytes => {
                 let o1 = pop!(V::Bytes);
-                let o2 = pop!(V::Nat);
+                let o2 = pop!(V::Int);
 
                 // L1 deliberately leaves `LSR bytes` unbounded on the shift
                 // count: any count too large to address the bit width of `o1`
@@ -2444,17 +2444,17 @@ fn interpret_one<'a>(
                 *o2 &= o1;
             }
             overloads::And::NatNat => {
-                let o1 = pop!(V::Nat);
-                let o2 = top_mut!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = top_mut!(V::Int);
                 ctx.gas().consume(interpret_cost::and_nat(&o1, o2)?)?;
                 *o2 &= o1;
             }
             overloads::And::IntNat => {
                 let o1 = pop!(V::Int);
-                let o2 = pop!(V::Nat);
+                let o2 = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::and_int_nat(&o1, &o2)?)?;
                 // non-negative: `neg` & `pos` = `pos`
-                stack.push(V::Nat(o1 & o2));
+                stack.push(V::Int(o1 & o2));
             }
             overloads::And::Bytes => {
                 let mut o1 = pop!(V::Bytes);
@@ -2481,8 +2481,8 @@ fn interpret_one<'a>(
                 *o2 |= o1;
             }
             overloads::Or::Nat => {
-                let o1 = pop!(V::Nat);
-                let o2 = top_mut!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = top_mut!(V::Int);
                 ctx.gas().consume(interpret_cost::or_num(&o1, o2)?)?;
                 *o2 |= o1;
             }
@@ -2511,8 +2511,8 @@ fn interpret_one<'a>(
                 *o2 ^= o1;
             }
             overloads::Xor::Nat => {
-                let o1 = pop!(V::Nat);
-                let o2 = top_mut!(V::Nat);
+                let o1 = pop!(V::Int);
+                let o2 = top_mut!(V::Int);
                 ctx.gas().consume(interpret_cost::xor_nat(&o1, o2)?)?;
                 *o2 ^= o1;
             }
@@ -2545,7 +2545,7 @@ fn interpret_one<'a>(
                 stack.push(V::Int(!o));
             }
             overloads::Not::Nat => {
-                let o = pop!(V::Nat);
+                let o = pop!(V::Int);
                 ctx.gas().consume(interpret_cost::not_num(&o)?)?;
                 stack.push(V::Int(!o))
             }
@@ -2634,19 +2634,31 @@ fn interpret_one<'a>(
             ctx.gas().consume(interpret_cost::abs(&i)?)?;
             // `into_parts` moves the magnitude out; `Signed::abs` takes `&self`
             // and would copy it.
-            stack.push(V::Nat(i.into_parts().1.into()));
+            stack.push(V::Int(i.into_parts().1.into()));
         }
         I::IsNat => {
-            let i = pop!(V::Int);
+            let i = pop_rc!();
             ctx.gas().consume(interpret_cost::ISNAT)?;
-            stack.push(V::new_option((!i.is_negative()).then(|| V::Nat(i))));
+            let non_negative = match &*i {
+                V::Int(i) => !i.is_negative(),
+                _ => {
+                    return Err(InterpretError::InternalError(
+                        InterpretInvariant::TypeMismatchOnPop { expected: "V::Int" },
+                    ))
+                }
+            };
+            // A non-negative `int` is already a well-formed `nat`, so hand the
+            // operand's allocation to the `option` rather than copying its
+            // magnitude -- `ISNAT` is charged a constant, which would not pay
+            // for a copy proportional to the operand's width (L2-1794).
+            stack.push(V::new_option_rc(non_negative.then_some(i)));
         }
         I::Int(overload) => match overload {
-            overloads::Int::Nat => {
-                let i = pop!(V::Nat);
-                ctx.gas().consume(interpret_cost::INT_NAT)?;
-                stack.push(V::Int(i));
-            }
+            // `nat` and `int` share a representation, so `INT` on a `nat` is
+            // the identity on the value stack; only the static type changes.
+            // Leaving the operand in place keeps this constant-time for a
+            // `DUP`-shared operand, as its constant gas assumes.
+            overloads::Int::Nat => ctx.gas().consume(interpret_cost::INT_NAT)?,
             #[cfg(feature = "bls")]
             overloads::Int::Bls12381Fr => {
                 pop_ref!(i, Bls12381Fr);
@@ -2662,11 +2674,11 @@ fn interpret_one<'a>(
         I::Nat => {
             pop_ref!(i, Bytes);
             ctx.gas().consume(interpret_cost::nat_bytes(i.len())?)?;
-            stack.push(V::Nat(BigInt::from_bytes_be(Sign::Plus, i)))
+            stack.push(V::Int(BigInt::from_bytes_be(Sign::Plus, i)))
         }
         I::Bytes(overload) => match overload {
             overloads::Bytes::Nat => {
-                pop_ref!(i, Nat);
+                pop_ref!(i, Int);
                 ctx.gas().consume(interpret_cost::bytes_nat(i)?)?;
                 stack.push(V::Bytes(if i.is_zero() {
                     Vec::new() // empty
@@ -3046,7 +3058,7 @@ fn interpret_one<'a>(
                     pop_ref!(e, $ctor);
                     ctx.gas().consume(interpret_cost::$gas)?;
                     let res = e.$len();
-                    stack.push(V::Nat(res.into()));
+                    stack.push(V::Int(res.into()));
                 }};
             }
             match overload {
@@ -3179,8 +3191,8 @@ fn interpret_one<'a>(
                 }
             }
 
-            let offset = pop!(V::Nat);
-            let length = pop!(V::Nat);
+            let offset = pop!(V::Int);
+            let length = pop!(V::Int);
             let result = match overload {
                 overloads::Slice::String => {
                     pop_ref!(str, String);
@@ -3260,7 +3272,7 @@ fn interpret_one<'a>(
         }
         I::Ticket(content_type) => {
             let content = pop!();
-            let amount = pop!(V::Nat);
+            let amount = pop!(V::Int);
             ctx.gas().consume(interpret_cost::TICKET)?;
             if amount.is_zero() {
                 // If the amount is zero, then we push a None value
@@ -3295,18 +3307,18 @@ fn interpret_one<'a>(
             let ticket = *pop!(V::Ticket);
             pop!(V::Pair, amount_left, amount_right);
             let amount_left = match &mut TypedValue::unwrap_rc(amount_left) {
-                V::Nat(n) => std::mem::take(n),
+                V::Int(n) => std::mem::take(n),
                 _ => {
                     return Err(InterpretError::InternalError(
-                        InterpretInvariant::TypeMismatch { expected: "V::Nat" },
+                        InterpretInvariant::TypeMismatch { expected: "V::Int" },
                     ))
                 }
             };
             let amount_right = match &mut TypedValue::unwrap_rc(amount_right) {
-                V::Nat(n) => std::mem::take(n),
+                V::Int(n) => std::mem::take(n),
                 _ => {
                     return Err(InterpretError::InternalError(
-                        InterpretInvariant::TypeMismatch { expected: "V::Nat" },
+                        InterpretInvariant::TypeMismatch { expected: "V::Int" },
                     ))
                 }
             };
@@ -3404,11 +3416,11 @@ fn interpret_one<'a>(
         }
         I::Level => {
             ctx.gas().consume(interpret_cost::LEVEL)?;
-            stack.push(TypedValue::Nat(ctx.level().into()));
+            stack.push(TypedValue::Int(ctx.level().into()));
         }
         I::MinBlockTime => {
             ctx.gas().consume(interpret_cost::MIN_BLOCK_TIME)?;
-            stack.push(TypedValue::Nat(ctx.min_block_time().into()));
+            stack.push(TypedValue::Int(ctx.min_block_time().into()));
         }
         I::SelfAddress => {
             ctx.gas().consume(interpret_cost::SELF_ADDRESS)?;
@@ -3454,11 +3466,11 @@ fn interpret_one<'a>(
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
             let keyhash = pop!(V::KeyHash);
-            stack.push(TypedValue::Nat(ctx.voting_power(&keyhash).into()))
+            stack.push(TypedValue::Int(ctx.voting_power(&keyhash).into()))
         }
         I::TotalVotingPower => {
             ctx.gas().consume(interpret_cost::TOTAL_VOTING_POWER)?;
-            stack.push(TypedValue::Nat(ctx.total_voting_power().into()))
+            stack.push(TypedValue::Int(ctx.total_voting_power().into()))
         }
         I::Emit { tag, arg_ty } => {
             let counter = fresh_operation_counter(ctx)?;
@@ -4625,16 +4637,16 @@ mod interpreter_tests {
             // large nats (several "digits" in BigUint)
             check(
                 And(o::And::NatNat),
-                V::Nat("123456789123456789123456789123456789".parse().unwrap()),
-                V::Nat("234567891234567890123456789123456789".parse().unwrap()),
-                V::Nat("26042851674400450614930174457700117".parse().unwrap()),
+                V::Int("123456789123456789123456789123456789".parse().unwrap()),
+                V::Int("234567891234567890123456789123456789".parse().unwrap()),
+                V::Int("26042851674400450614930174457700117".parse().unwrap()),
             );
             // large int & nat (several "digits" in big number)
             check(
                 And(o::And::IntNat),
                 V::Int("-123456789123456789123456789123456789".parse().unwrap()),
-                V::Nat("234567891234567890123456789123456789".parse().unwrap()),
-                V::Nat("208525039560167439508526614665756673".parse().unwrap()),
+                V::Int("234567891234567890123456789123456789".parse().unwrap()),
+                V::Int("208525039560167439508526614665756673".parse().unwrap()),
             );
 
             check(And(o::And::Bytes), mk_0x("05"), mk_0x("06"), mk_0x("04"));
@@ -4683,9 +4695,9 @@ mod interpreter_tests {
             // large numbers (several "digits" in BigInt)
             check(
                 Or(o::Or::Nat),
-                V::Nat("123456789123456789123456789123456789".parse().unwrap()),
-                V::Nat("234567891234567890123456789123456789".parse().unwrap()),
-                V::Nat("331981828683624228631983403789213461".parse().unwrap()),
+                V::Int("123456789123456789123456789123456789".parse().unwrap()),
+                V::Int("234567891234567890123456789123456789".parse().unwrap()),
+                V::Int("331981828683624228631983403789213461".parse().unwrap()),
             );
 
             check(Or(o::Or::Bytes), mk_0x("05"), mk_0x("06"), mk_0x("07"));
@@ -4739,9 +4751,9 @@ mod interpreter_tests {
             // large numbers (several "digits" in BigInt)
             check(
                 Xor(o::Xor::Nat),
-                V::Nat("123456789123456789123456789123456789".parse().unwrap()),
-                V::Nat("234567891234567890123456789123456789".parse().unwrap()),
-                V::Nat("305938977009223778017053229331513344".parse().unwrap()),
+                V::Int("123456789123456789123456789123456789".parse().unwrap()),
+                V::Int("234567891234567890123456789123456789".parse().unwrap()),
+                V::Int("305938977009223778017053229331513344".parse().unwrap()),
             );
 
             check(Xor(o::Xor::Bytes), mk_0x("05"), mk_0x("06"), mk_0x("03"));
@@ -4856,7 +4868,7 @@ mod interpreter_tests {
         check(on::Nat, V::nat(5), V::int(-6));
         check(
             on::Nat,
-            V::Nat(
+            V::Int(
                 BigInt::parse_bytes(b"123456789123456789123456789123456789", 10).unwrap(),
             ),
             V::Int(
@@ -5021,7 +5033,7 @@ mod interpreter_tests {
         #[track_caller]
         fn test(arg: impl Into<BigInt>, res: impl Into<BigInt>) {
             let mut stack = stk![V::nat(20), V::Int(arg.into())];
-            let expected_stack = stk![V::nat(20), V::Nat(res.into())];
+            let expected_stack = stk![V::nat(20), V::Int(res.into())];
             let mut ctx = Ctx::default();
             assert!(interpret_one(&Abs, &mut ctx, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
@@ -5040,7 +5052,7 @@ mod interpreter_tests {
         fn test(arg: impl Into<BigInt>, res: Option<impl Into<BigInt>>) {
             let mut stack = stk![V::nat(20), V::Int(arg.into())];
             let expected_stack =
-                stk![V::nat(20), V::new_option(res.map(|x| V::Nat(x.into())))];
+                stk![V::nat(20), V::new_option(res.map(|x| V::Int(x.into())))];
             let mut ctx = Ctx::default();
             assert!(interpret_one(&IsNat, &mut ctx, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
@@ -5105,7 +5117,7 @@ mod interpreter_tests {
     fn test_nat_bytes() {
         fn test(input: &str, result: impl Into<BigInt>) {
             let mut stack = stk![V::Bytes(hex::decode(input).unwrap())];
-            let expected_stack = stk![V::Nat(result.into())];
+            let expected_stack = stk![V::Int(result.into())];
             let mut ctx = Ctx::default();
             assert!(interpret_one(&Nat, &mut ctx, &mut stack).is_ok());
             assert_eq!(stack, expected_stack);
@@ -5132,7 +5144,7 @@ mod interpreter_tests {
         fn nat() {
             #[track_caller]
             fn test(result: &str, input: impl Into<BigInt>) {
-                let mut stack = stk![V::Nat(input.into())];
+                let mut stack = stk![V::Int(input.into())];
                 let expected_stack = stk![V::Bytes(hex::decode(result).unwrap())];
                 let mut ctx = Ctx::default();
                 assert!(interpret_one(
@@ -7886,7 +7898,7 @@ mod interpreter_tests {
             (Type::Bytes, V::Bytes(vec![0; 4096])),
             (Type::String, V::String("x".repeat(4096))),
             (Type::Int, V::Int(large_int.clone())),
-            (Type::Nat, V::Nat(large_nat)),
+            (Type::Nat, V::Int(large_nat)),
             (Type::Timestamp, V::Timestamp(large_int)),
             (Type::new_list(Type::Unit), list),
             (Type::new_set(Type::Int), set),
@@ -9027,7 +9039,7 @@ mod interpreter_tests {
         #[cfg(feature = "bls")]
         test!(
             NatBls12381Fr,
-            V::Nat(1u8.into()),
+            V::Int(1u8.into()),
             V::Bls12381Fr(Fr::one()),
             V::Bls12381Fr(Fr::one()),
         );
@@ -9044,7 +9056,7 @@ mod interpreter_tests {
         test!(
             Bls12381FrNat,
             V::Bls12381Fr(Fr::one()),
-            V::Nat(1u8.into()),
+            V::Int(1u8.into()),
             V::Bls12381Fr(Fr::one()),
         );
 

@@ -44,7 +44,6 @@ impl PartialOrd for TypedValue<'_> {
         while let Some((a, b)) = stack.pop() {
             let ord = match (a, b) {
                 (Int(x), Int(y)) => leaf!(x, y),
-                (Nat(x), Nat(y)) => leaf!(x, y),
                 (Mutez(x), Mutez(y)) => leaf!(x, y),
                 (Bool(x), Bool(y)) => leaf!(x, y),
                 (String(x), String(y)) => leaf!(x, y),

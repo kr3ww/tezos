@@ -694,7 +694,6 @@ impl<'a> TypedValue<'a> {
         use TypedValue::*;
         match self {
             Int(_) => {}
-            Nat(_) => {}
             Mutez(_) => {}
             Bool(_) => {}
             Unit => {}
@@ -781,7 +780,6 @@ impl<'a> TypedValue<'a> {
         use TypedValue::*;
         match self {
             Int(_) => {}
-            Nat(_) => {}
             Mutez(_) => {}
             Bool(_) => {}
             Unit => {}

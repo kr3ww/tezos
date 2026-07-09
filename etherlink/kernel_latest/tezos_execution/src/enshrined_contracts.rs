@@ -935,7 +935,7 @@ fn extract_http_call_request(
     );
     let method = take_payload!(
         unwrap_rc(method_rc),
-        TypedValue::Nat(method),
+        TypedValue::Int(method),
         return Err(TransferError::GatewayError(
             "http_call: expected nat for method".into(),
         ))
@@ -1621,7 +1621,7 @@ where
     };
 
     Ok(TypedValue::new_option(Some(TypedValue::new_pair(
-        TypedValue::Nat(resolution_nat.into()),
+        TypedValue::Int(resolution_nat.into()),
         TypedValue::String(derived),
     ))))
 }
@@ -1709,7 +1709,7 @@ where
             return Ok(TypedValue::new_option(None));
         }
         return Ok(TypedValue::new_option(Some(TypedValue::new_pair(
-            TypedValue::Nat(RESOLUTION_RECORDED_NAT.into()),
+            TypedValue::Int(RESOLUTION_RECORDED_NAT.into()),
             TypedValue::String(addr_str.to_owned()),
         ))));
     }
@@ -1738,7 +1738,7 @@ where
                 mir::interpreter::EnshrinedViewDispatchError::AliasResolution
             })?;
             TypedValue::new_option(Some(TypedValue::new_pair(
-                TypedValue::Nat(RESOLUTION_RECORDED_NAT.into()),
+                TypedValue::Int(RESOLUTION_RECORDED_NAT.into()),
                 TypedValue::String(native_str),
             )))
         }
@@ -1810,7 +1810,7 @@ fn make_invalid_runtime_id_error<'a>(
         mir::ast::Type::new_pair(mir::ast::Type::String, mir::ast::Type::Nat),
         TypedValue::new_pair(
             TypedValue::String("INVALID_RUNTIME_ID".to_owned()),
-            TypedValue::Nat(received.clone()),
+            TypedValue::Int(received.clone()),
         ),
     )
 }
@@ -1833,12 +1833,12 @@ fn encode_origin_of<'a>(
         }
         Classification::Native => {
             // Native → Right (Left <source_runtime as nat>)
-            let runtime_nat = TypedValue::Nat((u8::from(source_runtime) as u64).into());
+            let runtime_nat = TypedValue::Int((u8::from(source_runtime) as u64).into());
             TypedValue::new_or(Or::Right(TypedValue::new_or(Or::Left(runtime_nat))))
         }
         Classification::Alias(info) => {
             // Alias → Right (Right (Pair (<home_runtime as nat>, <native_str>)))
-            let home_nat = TypedValue::Nat((u8::from(info.runtime) as u64).into());
+            let home_nat = TypedValue::Int((u8::from(info.runtime) as u64).into());
             let native_str =
                 TypedValue::String(info.into_native_address_string().map_err(|_| {
                     mir::interpreter::EnshrinedViewDispatchError::AliasResolution
@@ -5276,7 +5276,7 @@ pub(crate) mod tests {
                 };
                 match inner {
                     Or::Left(nat) => {
-                        let TypedValue::Nat(n) = nat.as_ref() else {
+                        let TypedValue::Int(n) = nat.as_ref() else {
                             panic!("expected Nat")
                         };
                         let runtime_u64 = n.to_u64().unwrap_or_default();
@@ -5286,7 +5286,7 @@ pub(crate) mod tests {
                         let TypedValue::Pair(home_rc, addr_rc) = pair.as_ref() else {
                             panic!("expected Pair")
                         };
-                        let TypedValue::Nat(n) = home_rc.as_ref() else {
+                        let TypedValue::Int(n) = home_rc.as_ref() else {
                             panic!("expected Nat")
                         };
                         let TypedValue::String(s) = addr_rc.as_ref() else {
@@ -5310,7 +5310,7 @@ pub(crate) mod tests {
         let TypedValue::Pair(nat_rc, str_rc) = pair_rc.as_ref() else {
             panic!("expected Pair inside Option")
         };
-        let TypedValue::Nat(n) = nat_rc.as_ref() else {
+        let TypedValue::Int(n) = nat_rc.as_ref() else {
             panic!("expected Nat")
         };
         let TypedValue::String(s) = str_rc.as_ref() else {
@@ -5475,7 +5475,7 @@ pub(crate) mod tests {
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigInt::from(9u64)),
+                    matches!(received.as_ref(), TypedValue::Int(n) if *n == num_bigint::BigInt::from(9u64)),
                     "expected received nat = 9"
                 );
             }
@@ -5793,7 +5793,7 @@ pub(crate) mod tests {
                     "expected INVALID_RUNTIME_ID message"
                 );
                 assert!(
-                    matches!(received.as_ref(), TypedValue::Nat(n) if *n == num_bigint::BigInt::from(99u64)),
+                    matches!(received.as_ref(), TypedValue::Int(n) if *n == num_bigint::BigInt::from(99u64)),
                     "expected received nat = 99"
                 );
             }

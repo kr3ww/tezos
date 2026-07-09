@@ -758,12 +758,12 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
 #[derive(Clone, Eq, PartialEq)]
 #[allow(missing_docs)]
 pub enum TypedValue<'a> {
+    /// Michelson `int` *and* `nat`: the two share a representation, with
+    /// nat-ness carried by the static type rather than the value, and
+    /// non-negativity established by the typechecker. This mirrors L1, where
+    /// both are a `Z.t` distinguished only by a phantom tag, and makes `ISNAT`
+    /// and `INT` share their operand instead of copying it.
     Int(BigInt),
-    /// Michelson `nat`. Held as a non-negative [BigInt] rather than a
-    /// [BigUint] so that it shares a representation with [Self::Int]: the
-    /// typechecker maintains non-negativity, mirroring L1, where both types
-    /// are a `Z.t` distinguished only by a phantom tag.
-    Nat(BigInt),
     Mutez(i64),
     Bool(bool),
     String(String),
@@ -947,7 +947,6 @@ pub(crate) fn debug_fmt_walk<'a, 'b>(
                 // impls walk a `TypedValue` themselves, so they are
                 // iteratively safe.
                 TV::Int(n) => write!(f, "Int({n:?})")?,
-                TV::Nat(n) => write!(f, "Nat({n:?})")?,
                 TV::Mutez(m) => write!(f, "Mutez({m:?})")?,
                 TV::Bool(b) => write!(f, "Bool({b:?})")?,
                 TV::String(s) => write!(f, "String({s:?})")?,
@@ -1223,7 +1222,6 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                 // `Default`, are cloned), leaving `v` shallow to drop trivially.
                 TvImFrame::Visit(mut v) => match &mut v {
                     TV::Int(i) => results.push(V::int(std::mem::take(i), gas)?),
-                    TV::Nat(u) => results.push(V::int(std::mem::take(u), gas)?),
                     TV::Mutez(u) => results.push(V::int((*u).into(), gas)?),
                     TV::Bool(true) => results.push(V::prim0(Prim::True, gas)?),
                     TV::Bool(false) => results.push(V::prim0(Prim::False, gas)?),
@@ -1569,9 +1567,7 @@ impl<'a> TypedValue<'a> {
                     }
                 }
                 Frame::Visit(value) => match value {
-                    TV::Int(i) | TV::Nat(i) | TV::Timestamp(i) => {
-                        results.push(V::int_cloned(i, gas)?)
-                    }
+                    TV::Int(i) | TV::Timestamp(i) => results.push(V::int_cloned(i, gas)?),
                     TV::Mutez(i) => results.push(V::int((*i).into(), gas)?),
                     TV::Bool(true) => results.push(V::prim0(Prim::True, gas)?),
                     TV::Bool(false) => results.push(V::prim0(Prim::False, gas)?),
@@ -1710,7 +1706,7 @@ pub(crate) fn unwrap_ticket(t: Ticket) -> TypedValue {
             hash: t.ticketer,
             entrypoint: Entrypoint::default(),
         }),
-        TV::new_pair(t.content, TV::Nat(t.amount)),
+        TV::new_pair(t.content, TV::Int(t.amount)),
     )
 }
 
@@ -1766,10 +1762,10 @@ impl<'a> TypedValue<'a> {
         Self::Int(n.into())
     }
 
-    /// Helper for more easily constructing `Nat` variant with literals. Mostly
-    /// useful in tests.
+    /// Helper for more easily constructing a `nat`-typed [Self::Int] from
+    /// literals. Mostly useful in tests.
     pub fn nat(n: u64) -> Self {
-        Self::Nat(n.into())
+        Self::Int(n.into())
     }
 
     /// Helper for more easily constructing `Timestamp` variant with literals. Mostly
@@ -2749,7 +2745,7 @@ mod test_untypers {
         let arena = Arena::new();
         let mut gas = Gas::default();
         let mut m = BigMap::empty(Type::Nat, Type::Unit);
-        m.update(TypedValue::Nat(0u32.into()), None);
+        m.update(TypedValue::Int(0u32.into()), None);
         TypedValue::BigMap(m)
             .into_micheline_optimized_legacy(&arena, &mut gas)
             .unwrap();

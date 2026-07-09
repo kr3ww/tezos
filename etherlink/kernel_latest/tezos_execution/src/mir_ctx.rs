@@ -608,7 +608,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
         // Input shape: `pair string nat`.
         let (addr_str, source_runtime_nat) = match input {
             TypedValue::Pair(a, b) => match (a.as_ref(), b.as_ref()) {
-                (TypedValue::String(a), TypedValue::Nat(b)) => (a.as_str(), b),
+                (TypedValue::String(a), TypedValue::Int(b)) => (a.as_str(), b),
                 _ => return Some(Ok(None)),
             },
             _ => return Some(Ok(None)),
@@ -657,7 +657,7 @@ impl<'a, Host: StorageV1, R: tezosx_interfaces::Registry> Ctx<'_, 'a, Host, R> {
             TypedValue::Pair(a, b) => match (a.as_ref(), b.as_ref()) {
                 (TypedValue::String(a), TypedValue::Pair(s, t)) => {
                     match (s.as_ref(), t.as_ref()) {
-                        (TypedValue::Nat(s), TypedValue::Nat(t)) => (a.as_str(), s, t),
+                        (TypedValue::Int(s), TypedValue::Int(t)) => (a.as_str(), s, t),
                         _ => return Some(Ok(None)),
                     }
                 }

@@ -1423,9 +1423,9 @@ mod multisig_tests {
                         counter: 0
                     }],
                     TV::new_pair(
-                        TV::Nat(anti_replay_counter() + BigInt::from(1u32)),
+                        TV::Int(anti_replay_counter() + BigInt::from(1u32)),
                         TV::new_pair(
-                            TV::Nat(threshold),
+                            TV::Int(threshold),
                             TV::List(MichelsonList::from(vec![TV::Key(
                                 PUBLIC_KEY.try_into().unwrap()
                             )]))
@@ -1498,9 +1498,9 @@ mod multisig_tests {
                         counter: 0
                     }],
                     TV::new_pair(
-                        TV::Nat(anti_replay_counter() + BigInt::from(1u32)),
+                        TV::Int(anti_replay_counter() + BigInt::from(1u32)),
                         TV::new_pair(
-                            TV::Nat(threshold),
+                            TV::Int(threshold),
                             TV::List(MichelsonList::from(vec![TV::Key(
                                 PUBLIC_KEY.try_into().unwrap()
                             )]))
