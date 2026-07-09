@@ -117,6 +117,12 @@
 
 ### Michelson Runtime
 
+- **Security fix:** `ISNAT` and `INT` on a `nat` no longer copy their operand.
+  Both are charged a constant, but each deep-cloned a bignum shared by a
+  preceding `DUP`, so a `DUP ; ISNAT ; DROP` loop bought work proportional to
+  the operand's width for constant gas. Michelson's `nat` and `int` now share a
+  representation, as they do on L1, making both instructions constant-time.
+  (!22443)
 - **Bug fix:** A cross-runtime call that runs out of gas after
   materialising its sender's alias forwarder but before serving no longer
   leaks that forwarder's origination into a later sibling cross-runtime
