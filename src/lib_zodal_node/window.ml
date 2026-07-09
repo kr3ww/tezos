@@ -24,10 +24,53 @@ let attestation_slack = 2
    [reconcile_subscription]). *)
 let attestable_window ~attestation_lag = attestation_lag + attestation_slack
 
+(* Gossip-freshness slack (in levels), independent of [attestation_slack]. A line
+   or proof-vec stays gossip-acceptable for [attestation_lag + validation_slack]
+   levels after its publication finalizes; older messages are dropped by
+   [Message_validation.validate] as [`Outdated]. Mirrors the KZG node's
+   [Constants.validation_slack] (= 4, see [src/lib_dal_node/constants.ml]), which
+   governs exactly the same "too old for gossip" decision. Kept deliberately
+   {e separate and much smaller} than [line_retention] below — see the note
+   there. *)
+let validation_slack = 4
+
+(* On-disk line-store retention, in levels — the {e pruning} slack, deliberately
+   decoupled from and far larger than [validation_slack] above. A line the gossip
+   layer still accepts sits within [attestation_lag + validation_slack] of the
+   head; the line store is only pruned below [head - line_retention]. Because
+   [line_retention] dwarfs that acceptance window, a line that is (or was recently)
+   valid can never fall inside the prune range, so on-disk pruning never races a
+   concurrent write of a still-live line — the [rmdir]-vs-[save] hazard this
+   decoupling closes.
+
+   Sized to the KZG node's flat [Constants.shard_retention_period_in_levels]
+   (= 150, see [src/lib_dal_node/constants.ml]): the KZG node keeps received shards
+   ~150 levels for the same reason (serving / reconstruction / refutation) despite
+   only needing them briefly for attestation. Named divergence from the
+   "[attestation_lag + slack], never a hardcoded level count" rule above: this is a
+   long-term {e data-retention} window, not an attestation window, so — like KZG —
+   it is a flat constant, clamped below to never drop under [bundle_retention].
+
+   TODO (ZODA PoC steps 13 and 14-15): make this profile-dependent. Every profile
+   currently retains for the same [line_retention]. The KZG node keeps an
+   operator's attested slots longer still (see [operator_slot_storage_period] in
+   [src/lib_dal_node/node_context.ml], the refutation window). Once
+   amplification/reconstruction (step 13) and page proofs / refutation (steps
+   14-15) land, observer and operator profiles will need a longer floor than an
+   attester. *)
+let shard_retention_period = 150
+
 (* How many levels of publication bundles to retain for line verification. A
-   bundle is only useful during its slot's attestation window, so retention is
-   sized to it ([attestation_lag + attestation_slack]). A line or proof-vec for a
-   slot older than this can no longer be attested, so [Message_validation.validate]
-   drops it ([`Outdated]) rather than keeping it for retry. *)
+   bundle is only useful while its slot's lines are still gossip-acceptable, so
+   retention is sized to that window ([attestation_lag + validation_slack]); a
+   line or proof-vec for a slot older than this can no longer be verified (its
+   bundle is gone), so [Message_validation.validate] drops it ([`Outdated])
+   rather than keeping it for retry. *)
 let bundle_retention ~attestation_lag =
-  Int32.of_int (attestation_lag + attestation_slack)
+  Int32.of_int (attestation_lag + validation_slack)
+
+(* How many levels of a slot's lines the on-disk store retains before pruning
+   (see [shard_retention_period]). Clamped to at least [bundle_retention] so a
+   slot's lines are never pruned while its verification bundle is still kept. *)
+let line_retention ~attestation_lag =
+  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)

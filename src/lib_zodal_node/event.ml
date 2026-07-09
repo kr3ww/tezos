@@ -224,8 +224,9 @@ let line_stored =
     ("index", Data_encoding.int31)
 
 (* On-disk retention of the line store, logged at Notice: it is
-   network-visible operational state (how much disk the node holds), pruned
-   on each finalized head at the same floor as the in-memory bundle GC. *)
+   network-visible operational state (how much disk the node holds), pruned on
+   each finalized head at the [Window.line_retention] floor — deliberately far
+   older than the in-memory bundle GC floor (see {!Window.line_retention}). *)
 let lines_pruned =
   declare_2
     ~section
@@ -237,6 +238,10 @@ let lines_pruned =
     ("count", Data_encoding.int31)
     ("level", Data_encoding.int32)
 
+(* A slot directory could not be removed during pruning. Logged at Error: the
+   [line_retention] floor makes pruning-vs-write races practically impossible
+   (see {!Window.line_retention}), so a failure here is unexpected and warrants
+   attention — the store keeps the directory and retries on the next head. *)
 let lines_pruned_failed =
   declare_2
     ~section
@@ -244,7 +249,7 @@ let lines_pruned_failed =
     ~msg:
       "could not prune the line store below level {level}: {error}; disk usage \
        may keep growing until the next successful pass"
-    ~level:Warning
+    ~level:Error
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 

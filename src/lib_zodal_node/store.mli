@@ -59,14 +59,19 @@ val mem : t -> slot_id -> kind:Cryptobox.line_kind -> index:int -> bool Lwt.t
 val count : t -> slot_id -> kind:Cryptobox.line_kind -> int tzresult Lwt.t
 
 (** [gc store ~below_level] removes from disk every slot's lines whose
-    [published_level] is strictly below [below_level], returning the number of
-    slots pruned. Lines older than the node's retention window can no longer be
-    attested — the gossip validation hook already drops them on arrival
-    ([`Outdated]) — nor are they read by the accuser, so keeping them only wastes
-    disk. This is the on-disk counterpart of the in-memory bundle/verdict GC and
-    should be called with the same floor
-    ([finalized_level - Window.bundle_retention]).
+    [published_level] is strictly below [below_level], returning [(pruned,
+    failures)]: the number of slot directories removed and a [tztrace] per
+    directory whose removal failed. It should be called with the {e line}
+    retention floor ([finalized_level - Window.line_retention]) — deliberately
+    much older than the [Window.bundle_retention] floor at which the in-memory
+    bundle/verdict GC and gossip validation drop data, so pruning never targets a
+    still-gossip-acceptable slot and never races a concurrent {!save}.
+
+    Never raises: [remove_dir] failures (e.g. an [ENOTEMPTY] from a concurrent
+    write repopulating a directory mid-sweep) are caught and returned in
+    [failures] rather than propagated, so a failed removal is retried on the next
+    call instead of aborting head processing.
 
     Idempotent and self-healing: a level skipped while the node was down (or
     several levels at once after downtime) is still collected on the next call. *)
-val gc : t -> below_level:int32 -> int tzresult Lwt.t
+val gc : t -> below_level:int32 -> (int * tztrace list) tzresult Lwt.t

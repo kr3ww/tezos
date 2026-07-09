@@ -45,6 +45,11 @@ let level = 42l
 
 let slot_index = 3
 
+(* The shownet's [dal_attestation_lag]; also the lag the node serves attesters
+   at. A unit test cannot read protocol parameters, so it is hardcoded (an
+   assumption, not a live value). *)
+let attestation_lag = 5
+
 (* A bundle cache holding a single publication bundle at [(level, slot_index)]. *)
 let publish pc =
   let p = Published_commitments.create () in
@@ -67,9 +72,10 @@ let verdict_str = function
 let expect msg expected verdict =
   Alcotest.(check string) msg (verdict_str expected) (verdict_str verdict)
 
-(* GC floor for the common case: [min_int], so no message is ever deemed aged-out
-   (the [`Outdated] path is exercised by its own test below). *)
-let floor = ref Int32.min_int
+(* Finalized level for the common case: [0], so the derived freshness floor
+   ([finalized - bundle_retention]) sits below every message level under test and
+   no message is ever deemed aged-out (the [`Outdated] path has its own test). *)
+let finalized = ref 0l
 
 (* The commitment (both roots) of a publication bundle. *)
 let commitment_of (pc : Cryptobox.publication_commitment) =
@@ -117,7 +123,8 @@ let test_honest_line_valid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -133,7 +140,13 @@ let test_id_only_bundle_known_valid () =
   expect
     "id-only with known bundle is Valid"
     `Valid
-    (Message_validation.validate t published floor ~message_id ())
+    (Message_validation.validate
+       t
+       published
+       ~attestation_lag
+       finalized
+       ~message_id
+       ())
 
 (* No bundle cached for the publication: defer (so it is retried), do not reject. *)
 let test_bundle_absent_unknown () =
@@ -149,7 +162,8 @@ let test_bundle_absent_unknown () =
     (Message_validation.validate
        t
        empty
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -170,7 +184,8 @@ let test_commitment_mismatch_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id
        ())
@@ -201,7 +216,8 @@ let test_tampered_cell_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line tampered)
        ~message_id
        ())
@@ -233,7 +249,8 @@ let test_forged_path_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line tampered)
        ~message_id
        ())
@@ -255,7 +272,8 @@ let test_wrong_coordinates_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id:wrong_index
        ()) ;
@@ -269,7 +287,8 @@ let test_wrong_coordinates_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id:wrong_kind
        ())
@@ -295,7 +314,8 @@ let test_cross_slot_bundle_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line_a)
        ~message_id
        ())
@@ -311,7 +331,8 @@ let test_honest_proof_vecs_valid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Proof_vecs pv)
        ~message_id
        ())
@@ -328,7 +349,8 @@ let test_wrong_proof_vecs_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Proof_vecs pv_b)
        ~message_id
        ())
@@ -346,7 +368,8 @@ let test_kind_content_mismatch_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Line line)
        ~message_id:as_proof_vecs
        ()) ;
@@ -360,19 +383,22 @@ let test_kind_content_mismatch_invalid () =
     (Message_validation.validate
        t
        published
-       floor
+       ~attestation_lag
+       finalized
        ~message:(Types.Message.Proof_vecs pv)
        ~message_id:as_line
        ())
 
-(* A message for a publication below the GC floor is [`Outdated] (its bundle is
-   gone, so it can never be verified), not [`Unknown] (kept for retry). *)
+(* A message for a publication below the derived freshness floor is [`Outdated]
+   (its bundle is gone, so it can never be verified), not [`Unknown] (kept for
+   retry). *)
 let test_aged_out_outdated () =
   let enc, pc, _pv = encode_ok (random_slot ()) in
   let line = honest_line enc pc ~kind:Cryptobox.Row ~topic:0 in
   let empty = Published_commitments.create () in
-  (* Floor strictly above the message's level [level]. *)
-  let aged = ref (Int32.add level 1l) in
+  (* A finalized level far enough ahead that the freshness floor [finalized -
+     bundle_retention] is strictly above the message's level [level]. *)
+  let aged = ref (Int32.add level 100l) in
   let message_id =
     line_mid ~commitment:(commitment_of pc) ~kind:Cryptobox.Row ~index:0
   in
@@ -382,6 +408,7 @@ let test_aged_out_outdated () =
     (Message_validation.validate
        t
        empty
+       ~attestation_lag
        aged
        ~message:(Types.Message.Line line)
        ~message_id
@@ -416,7 +443,7 @@ let heartbeat_s =
     Tezos_zodal_node_gossipsub_lib.Gs_default_parameters.Limits
     .heartbeat_interval
 
-(* The shownet block delay ([minimal_block_delay]) and [attestation_lag] (below)
+(* The shownet block delay ([minimal_block_delay]) and [attestation_lag] (above)
    are protocol parameters the node only learns at runtime via RPC; a unit test
    cannot read them without depending on the protocol, so they are hardcoded as
    the shownet's current values. They are assumptions, not live values: a drift
@@ -426,9 +453,6 @@ let block_delay_s = 6
 
 let seen_window_levels = seen_history_length * heartbeat_s / block_delay_s
 
-(* The shownet's [dal_attestation_lag]; the node serves attesters at this lag. *)
-let attestation_lag = 5
-
 (* The live retention window the daemon uses (= [attestation_lag + slack]).
    Read from the leaf {!Window} module rather than {!Daemon}: pulling [Daemon]
    into the unified tezt runner would link the node's gossip stack (and its
@@ -437,18 +461,19 @@ let attestation_lag = 5
 let bundle_retention = Int32.to_int (Window.bundle_retention ~attestation_lag)
 
 (* The verdict the node returns for [line]/[message_id] when the chain's finalized
-   level is [finalized], with the bundle cache and GC floor set exactly as
-   {!Daemon}'s per-head [cache_bundles_and_gc] leaves them: the bundle is retained
-   iff the slot is within [bundle_retention] of [finalized], and the floor is the
-   same value the validator reads. *)
+   level is [finalized], with the bundle cache GC'd exactly as {!Daemon}'s per-head
+   [cache_bundles_and_gc] leaves it (bundle retained iff the slot is within
+   [bundle_retention] of [finalized]) and the validator handed the same [finalized]
+   level it reads, from which it derives that very floor. *)
 let verdict_at pc line message_id ~finalized =
-  let gc_floor = Int32.sub finalized (Int32.of_int bundle_retention) in
+  let bundle_floor = Int32.sub finalized (Int32.of_int bundle_retention) in
   let published = publish pc in
-  Published_commitments.gc published ~below_level:gc_floor ;
+  Published_commitments.gc published ~below_level:bundle_floor ;
   Message_validation.validate
     t
     published
-    (ref gc_floor)
+    ~attestation_lag
+    (ref finalized)
     ~message:(Types.Message.Line line)
     ~message_id
     ()

@@ -19,6 +19,7 @@ type error +=
       index : int;
     }
   | Cannot_decode_line of {path : string}
+  | Cannot_prune_slot_dir of {path : string; msg : string}
 
 let () =
   register_error_kind
@@ -55,7 +56,18 @@ let () =
       Format.fprintf ppf "Cannot decode the line stored at %s." path)
     Data_encoding.(obj1 (req "path" string))
     (function Cannot_decode_line {path} -> Some path | _ -> None)
-    (fun path -> Cannot_decode_line {path})
+    (fun path -> Cannot_decode_line {path}) ;
+  register_error_kind
+    `Permanent
+    ~id:"zodal_node.store.cannot_prune_slot_dir"
+    ~title:"Cannot prune a ZODA slot directory"
+    ~description:"A slot directory could not be removed during line-store GC."
+    ~pp:(fun ppf (path, msg) ->
+      Format.fprintf ppf "Cannot prune slot directory %s: %s." path msg)
+    Data_encoding.(obj2 (req "path" string) (req "msg" string))
+    (function
+      | Cannot_prune_slot_dir {path; msg} -> Some (path, msg) | _ -> None)
+    (fun (path, msg) -> Cannot_prune_slot_dir {path; msg})
 
 let has_prefix ~prefix s =
   let lp = String.length prefix in
@@ -150,18 +162,35 @@ let level_of_slot_dir name =
   | [] -> None
 
 let gc t ~below_level =
-  let open Lwt_result_syntax in
+  let open Lwt_syntax in
   if not (Sys.file_exists t.root_dir && Sys.is_directory t.root_dir) then
-    return 0
+    Lwt_result_syntax.return (0, [])
   else
-    List.fold_left_es
-      (fun removed name ->
-        match level_of_slot_dir name with
-        | Some level when level < below_level ->
-            let*! () =
-              Lwt_utils_unix.remove_dir (Filename.concat t.root_dir name)
-            in
-            return (removed + 1)
-        | Some _ | None -> return removed)
-      0
-      (Array.to_list (Sys.readdir t.root_dir))
+    (* [remove_dir] is non-atomic (unlink-sweep then [rmdir]) and signals failure
+       by {e raising} [Unix.Unix_error]. A concurrent [save] that repopulates a
+       directory mid-sweep therefore surfaces as an [ENOTEMPTY] exception. Catch
+       it per directory so a single failed removal is reported as a [tztrace]
+       (and retried on the next head) instead of aborting the whole head loop —
+       the [line_retention] floor already makes such a race practically
+       impossible, this is the belt-and-suspenders that keeps it non-fatal if it
+       ever happens. *)
+    let rec loop removed failures = function
+      | [] -> Lwt_result_syntax.return (removed, List.rev failures)
+      | name :: rest -> (
+          match level_of_slot_dir name with
+          | Some level when Compare.Int32.(level < below_level) ->
+              let path = Filename.concat t.root_dir name in
+              Lwt.catch
+                (fun () ->
+                  let* () = Lwt_utils_unix.remove_dir path in
+                  loop (removed + 1) failures rest)
+                (fun exn ->
+                  let failure =
+                    TzTrace.make
+                      (Cannot_prune_slot_dir
+                         {path; msg = Printexc.to_string exn})
+                  in
+                  loop removed (failure :: failures) rest)
+          | Some _ | None -> loop removed failures rest)
+    in
+    loop 0 [] (Array.to_list (Sys.readdir t.root_dir))

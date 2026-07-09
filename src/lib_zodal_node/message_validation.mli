@@ -30,13 +30,16 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
     and the identifier matches it, the message is admitted as [`Valid] so its
     payload is then crypto-checked when gossipsub processes the full message.
 
-    [gc_floor] is the level below which publication bundles have been
-    garbage-collected: a message for a publication below it yields [`Outdated]
-    (no bundle will ever be available again, so drop it) rather than [`Unknown]
-    (kept for retry). *)
+    [finalized_level] is a reference to the node's latest finalized L1 level
+    (updated per head by {!Daemon.track_layer1}). The freshness floor below which
+    a publication's bundle has been garbage-collected is derived from it as
+    [finalized_level - Window.bundle_retention ~attestation_lag]: a message for a
+    publication below that floor yields [`Outdated] (no bundle will ever be
+    available again, so drop it) rather than [`Unknown] (kept for retry). *)
 val validate :
   Cryptobox.t ->
   Published_commitments.t ->
+  attestation_lag:int ->
   int32 ref ->
   ?message:Types.Message.t ->
   message_id:Types.Message_id.t ->

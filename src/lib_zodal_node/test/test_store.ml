@@ -158,8 +158,9 @@ let test_gc () =
       (* Floor strictly between the populated levels, so a proper subset is
          removed: the prune is observable, not a no-op that any floor satisfies.
          Levels 10 and 20 (< 25) go; level 30 (>= 25) stays. *)
-      let* pruned = Store.gc store ~below_level:25l in
+      let* pruned, failures = Store.gc store ~below_level:25l in
       Alcotest.(check int) "prunes every slot dir below the floor" 3 pruned ;
+      Alcotest.(check int) "no removal failed" 0 (List.length failures) ;
       let count sid = Store.count store sid ~kind:Cryptobox.Row in
       let* n10_0 = count (sid 10l 0) in
       let* n10_1 = count (sid 10l 1) in
@@ -170,10 +171,50 @@ let test_gc () =
       Alcotest.(check int) "level 20 pruned" 0 n20 ;
       Alcotest.(check int) "level 30 above floor is kept" 1 n30 ;
       (* Idempotent: a second pass at the same floor removes nothing. *)
-      let* pruned_again = Store.gc store ~below_level:25l in
+      let* pruned_again, _ = Store.gc store ~below_level:25l in
       Alcotest.(check int) "re-running gc is a no-op" 0 pruned_again ;
       return_unit)
   |> ok
+
+(* [gc] must never raise: a slot directory whose removal fails (here made
+   unremovable by dropping write permission on it, so the unlink sweep hits
+   [EACCES]) is reported in [failures] and skipped, while the removable ones are
+   still pruned. This is Fix 1 — the guard that keeps a prune-vs-write race
+   (an [ENOTEMPTY] from a concurrent [save]) non-fatal instead of aborting the
+   daemon's head loop. Skipped when running as root (root ignores the mode). *)
+let test_gc_reports_failure_without_raising () =
+  if Unix.geteuid () = 0 then
+    Printf.eprintf
+      "skipping gc-failure test: running as root bypasses the directory mode\n"
+  else
+    with_temp_store (fun root_dir ->
+        let open Lwt_result_syntax in
+        let* store = Store.init ~root_dir in
+        let row = extract ~kind:Cryptobox.Row ~index:0 in
+        let sid published_level slot_index : Store.slot_id =
+          {published_level; slot_index}
+        in
+        (* Two below-floor slots: one we lock so its removal fails, one that
+           still prunes cleanly. *)
+        let locked = sid 10l 0 in
+        let removable = sid 11l 0 in
+        let* () = Store.save store locked row in
+        let* () = Store.save store removable row in
+        let locked_dir = Filename.concat root_dir "10_0" in
+        (* r-x, no write: readdir/opendir still work, but unlinking the contents
+           raises [EACCES], so [remove_dir] raises mid-sweep. *)
+        Unix.chmod locked_dir 0o500 ;
+        let* pruned, failures = Store.gc store ~below_level:25l in
+        (* Restore write so [with_temp_store] can clean up (only reached because
+           [gc] did not raise — the property under test). *)
+        Unix.chmod locked_dir 0o700 ;
+        Alcotest.(check int) "the removable slot dir is still pruned" 1 pruned ;
+        Alcotest.(check int)
+          "the locked slot dir is reported as a failure, not raised"
+          1
+          (List.length failures) ;
+        return_unit)
+    |> ok
 
 let () =
   Alcotest.run
@@ -191,5 +232,9 @@ let () =
             `Quick
             test_persist_across_reopen;
           Alcotest.test_case "gc prunes below the floor" `Quick test_gc;
+          Alcotest.test_case
+            "gc reports a removal failure without raising"
+            `Quick
+            test_gc_reports_failure_without_raising;
         ] );
     ]

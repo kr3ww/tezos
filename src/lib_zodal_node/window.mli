@@ -23,9 +23,24 @@ val attestation_slack : int
     line-topic subscription band. *)
 val attestable_window : attestation_lag:int -> int
 
+(** Gossip-freshness slack, independent of {!attestation_slack}: a line stays
+    gossip-acceptable for [attestation_lag + validation_slack] levels after
+    publication before [Message_validation.validate] drops it as [`Outdated].
+    Mirrors the KZG node's [Constants.validation_slack]. Kept deliberately
+    separate from — and much smaller than — the on-disk {!line_retention}. *)
+val validation_slack : int
+
 (** [bundle_retention ~attestation_lag] is the number of levels of publication
     bundles the node retains for line verification — i.e. how long a line stays
     gossip-acceptable after publication before [Message_validation.validate]
-    drops it as [`Outdated]. Sized to a slot's attestation window
-    ([attestation_lag + attestation_slack]). *)
+    drops it as [`Outdated]. Sized to [attestation_lag + validation_slack]. *)
 val bundle_retention : attestation_lag:int -> int32
+
+(** [line_retention ~attestation_lag] is how many levels of a slot's lines the
+    on-disk store keeps before pruning them. This is the {e pruning} slack, and
+    it is decoupled from and far larger than {!bundle_retention}: pruning below
+    [head - line_retention] can therefore never target a line the gossip layer
+    still accepts, so it never races a concurrent line write. Sized to the KZG
+    node's flat [Constants.shard_retention_period_in_levels] (150), clamped to at
+    least [bundle_retention]. *)
+val line_retention : attestation_lag:int -> int32

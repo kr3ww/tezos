@@ -627,7 +627,7 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
 let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     l1 store ~(config : Configuration.t) ~number_of_slots ~attestation_lag
     ~attestation_lags ~traps_fraction ~peer_id ~notify_attestable
-    ~gc_attestability ~gc_floor =
+    ~gc_attestability ~finalized_ref =
   let open Lwt_result_syntax in
   (* Step-9-c subscription state (only used when the profile has attesters): the
      set of line-topic indices currently joined for the attesters. It tracks the
@@ -759,35 +759,43 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
             ~slot_index
             pc)
       bundles ;
-    let retention_floor =
+    (* Publish the finalized level as the single source of truth read by the
+       gossip validation hook ([Message_validation.validate] derives its own
+       freshness floor from it). *)
+    finalized_ref := finalized_level ;
+    (* In-memory GC of the publication bundles and proof vectors: drop everything
+       below the {e validation} floor ([finalized_level - bundle_retention]), the
+       same floor at which the gossip hook stops accepting a slot's lines. *)
+    let bundle_floor =
       Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
     in
-    Published_commitments.gc published ~below_level:retention_floor ;
-    Published_proof_vectors.gc proof_vecs ~below_level:retention_floor ;
-    gc_floor := retention_floor ;
-    (* On-disk counterpart of the two in-memory GCs above: drop the lines of
-       slots published before [retention_floor]. Best-effort — a failed sweep is
-       logged and retried on the next head rather than aborting head
-       processing. Runs before [run_accuser] this head, but the accuser only
-       reads slots published at [finalized_level - lag] (lag ≤ attestation_lag),
-       which is [attestation_slack] levels above the floor, so its inputs are
-       never pruned.
-
-       TODO (ZODA PoC steps 13 and 14-15): make this floor profile-dependent.
-       Every profile currently prunes at the same [bundle_retention] floor —
-       a permissive default. The KZG node keeps an operator's attested slots far
-       longer (see [operator_slot_storage_period] in
-       [src/lib_dal_node/node_context.ml], the refutation window). Once
-       amplification/reconstruction (step 13, an observer must retain enough
-       lines to reconstruct) and page proofs / refutation (steps 14-15, an
-       operator must serve pages during a challenge) land, observer and operator
-       profiles will need a longer retention floor than an attester. *)
-    let* prune_result = Store.gc store ~below_level:retention_floor in
+    Published_commitments.gc published ~below_level:bundle_floor ;
+    Published_proof_vectors.gc proof_vecs ~below_level:bundle_floor ;
+    (* On-disk GC of the line store: prune below the {e line-retention} floor,
+       deliberately far older than [bundle_floor] (see {!Window.line_retention}).
+       Because a line the gossip layer still accepts sits at or above
+       [bundle_floor] ≫ [line_floor], pruning never targets a still-live slot and
+       so never races a concurrent [Store.save]. Best-effort: a failed removal is
+       reported (never raised — see {!Store.gc}) and retried on the next head
+       rather than aborting head processing. *)
+    let line_floor =
+      Int32.sub finalized_level (Window.line_retention ~attestation_lag)
+    in
+    let* prune_result = Store.gc store ~below_level:line_floor in
     match prune_result with
-    | Ok 0 -> return_unit
-    | Ok count -> Event.emit Event.lines_pruned (count, retention_floor)
     | Error trace ->
-        Event.emit Event.lines_pruned_failed (retention_floor, trace)
+        (* Non-per-directory failure (should not happen — [Store.gc] collects
+           per-directory failures in [failures]); surface it and move on. *)
+        Event.emit Event.lines_pruned_failed (line_floor, trace)
+    | Ok (count, failures) ->
+        let* () =
+          if count > 0 then Event.emit Event.lines_pruned (count, line_floor)
+          else return_unit
+        in
+        List.iter_s
+          (fun failure ->
+            Event.emit Event.lines_pruned_failed (line_floor, failure))
+          failures
   in
   (* L1-triggered dissemination: for each registered header this node produced
      locally (matched in the cache), broadcast its proof vectors (step 6c-ii) and
@@ -1017,7 +1025,8 @@ let bootstrap_limits =
    step-8 message-validation hook ([verify_line] + proof-digest check) against
    the [published] bundle cache (see {!Message_validation}). A [bootstrap] worker
    uses {!bootstrap_limits} so it behaves as a PX hub. *)
-let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~gc_floor =
+let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~attestation_lag
+    ~finalized_ref =
   let rng =
     let seed =
       Random.self_init () ;
@@ -1038,7 +1047,13 @@ let make_gs_worker ~bootstrap ~self ~cryptobox ~published ~gc_floor =
         Worker_parameters.peer_filter_parameters)
   in
   Gossipsub.Worker.start [] gs_worker ;
-  let validate = Message_validation.validate cryptobox published gc_floor in
+  let validate =
+    Message_validation.validate
+      cryptobox
+      published
+      ~attestation_lag
+      finalized_ref
+  in
   Gossipsub.Worker.Validate_message_hook.set validate ;
   (* Also wire the batch hook: the worker uses it instead of the single hook when
      run with batched message handling. Its default is permissive ([`Unknown] for
@@ -1190,14 +1205,22 @@ let run (config : Configuration.t) =
      attestation proximity test (step 10) can fold a slot's held lines against
      them. Filled by {!store_received_message}, read by {!emit_attestable_event}. *)
   let published_proof_vectors = Published_proof_vectors.create () in
-  (* Level below which publication bundles have been GC'd; read by the gossip
-     validation hook to drop aged-out messages, updated each head by
-     {!track_layer1}. Starts at [min_int] so nothing is deemed outdated before
-     the first head sets the real floor. *)
-  let gc_floor = ref Int32.min_int in
+  (* Latest finalized L1 level — the single source of truth for "where is the
+     chain", updated each head by {!track_layer1} and read by the gossip
+     validation hook, which derives its freshness floor ([_ -
+     Window.bundle_retention]) from it to drop aged-out messages. Starts at [0]
+     so nothing is deemed outdated before the first head (the derived floor is
+     then negative, below any real level). *)
+  let finalized_ref = ref 0l in
   let bootstrap = Configuration.is_bootstrap config in
   let gs_worker =
-    make_gs_worker ~bootstrap ~self ~cryptobox ~published ~gc_floor
+    make_gs_worker
+      ~bootstrap
+      ~self
+      ~cryptobox
+      ~published
+      ~attestation_lag
+      ~finalized_ref
   in
   let* transport_layer =
     Gossipsub.Transport_layer.create
@@ -1483,5 +1506,5 @@ let run (config : Configuration.t) =
         ~peer_id
         ~notify_attestable
         ~gc_attestability
-        ~gc_floor;
+        ~finalized_ref;
     ]

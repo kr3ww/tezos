@@ -382,14 +382,25 @@ let test_subscriber_stores_lines protocol =
   let* () = Zodal_node.terminate dal_b in
   Zodal_node.terminate dal_a
 
-(* The line store is bounded. On each finalized head the node prunes the lines
-   of every slot published before its retention floor
-   ([finalized_level - (attestation_lag + attestation_slack)], the same floor as
-   the in-memory bundle GC): a slot older than that can no longer be attested, so
-   retaining its lines only wastes disk. Producer A publishes a slot and
-   subscriber B stores its 128 lines (as in {!test_subscriber_stores_lines}); we
-   then bake past the retention window and observe B prune the slot, emptying its
-   store — the on-disk counterpart of {!test_subscriber_stores_lines}. *)
+(* The line store is bounded, but the {e pruning} floor is decoupled from — and
+   far older than — the {e validation} floor, and this test pins that separation
+   (see {!Window.line_retention}). Two independent slacks, mirroring the KZG node:
+
+   - validation: a line stays gossip-acceptable (and its bundle cached) for
+     [attestation_lag + Window.validation_slack] levels; older ones are dropped
+     as [`Outdated] and their in-memory bundle GC'd;
+   - pruning: the on-disk line store is only pruned below
+     [finalized_level - Window.line_retention] (~150 levels).
+
+   Because pruning trails validation by ~150 levels, on-disk GC never targets a
+   slot the gossip layer still accepts, so it can never race a concurrent line
+   write (the [rmdir]-vs-[save] crash this decoupling closes). Producer A
+   publishes a slot and subscriber B stores its 128 lines; we then bake {e past
+   the validation floor but well short of the line-retention floor} and check B
+   {e still holds} the slot (pre-fix it was pruned here, at the validation
+   floor); finally we bake past [line_retention] and observe B prune it and empty
+   its store — proving the daemon survives the whole window and prunes without
+   crashing (a crashed node emits no [lines_pruned]). *)
 let test_prune_old_lines protocol =
   let open Lwt.Syntax in
   let* node, client = init_layer1_with_dal protocol in
@@ -398,6 +409,16 @@ let test_prune_old_lines protocol =
   in
   let attestation_lag =
     JSON.(proto_params |-> "dal_parametric" |-> "attestation_lag" |> as_int)
+  in
+  (* Mirror of {!Window} (a tezt cannot read the node's constants): the two
+     independent slacks under test. *)
+  let bundle_retention =
+    attestation_lag + 4
+    (* Window.validation_slack *)
+  in
+  let line_retention =
+    max bundle_retention 150
+    (* shard_retention_period *)
   in
   let dal_a = Zodal_node.create_from_l1_node node ~operators:[0] in
   let* () = Zodal_node.run dal_a in
@@ -423,8 +444,10 @@ let test_prune_old_lines protocol =
       ~slot_index:0
       ~publication_commitment
   in
-  (* Bake the publish block and two more so it becomes finalized (head-2). *)
+  (* Bake the publish block (which carries the operation, so it fixes the slot's
+     published level) and two more so it becomes finalized (head-2). *)
   let* () = Client.bake_for_and_wait client in
+  let* published_level = Client.level client in
   let* () = Client.bake_for_and_wait client in
   let* () = Client.bake_for_and_wait client in
   let* (_ : int) = all_stored in
@@ -436,25 +459,39 @@ let test_prune_old_lines protocol =
   in
   Check.((slot_dir_count () = 1) int)
     ~error_msg:"expected B to hold %R stored slot dir, got %L" ;
-  (* Bake past the retention window. A slot published at level [P] is dropped
-     once [finalized_level - (attestation_lag + attestation_slack) > P]; with
-     [attestation_slack = 2] and three heads already baked since publication,
-     [attestation_lag + 7] more heads clears it with margin. Wait for the prune
-     event rather than a fixed count, so this stays correct if the arithmetic
-     shifts. *)
-  let pruned = Zodal_node.wait_for_lines_pruned dal_b in
-  let rec bake = function
-    | 0 -> Lwt.return_unit
-    | n ->
-        let* () = Client.bake_for_and_wait client in
-        bake (n - 1)
+  (* Bake past the validation floor but well short of the line-retention floor:
+     [published_level + bundle_retention + 5] finalizes at
+     [published_level + bundle_retention + 3], so the slot is below the in-memory
+     bundle floor yet ~[line_retention] levels above the prune floor. Pre-fix
+     (prune floor = bundle floor) B would prune here; post-fix it retains. *)
+  let* () =
+    Client.bake_until_level
+      ~target_level:(published_level + bundle_retention + 5)
+      client
   in
-  let* () = bake (attestation_lag + 7) in
+  (* Give B a moment to process those heads (and run its per-head GC). *)
+  let* () = Lwt_unix.sleep 1. in
+  Check.((slot_dir_count () = 1) int)
+    ~error_msg:
+      "expected B to STILL hold %R slot dir past the validation floor (pruning \
+       must trail by line_retention), got %L" ;
+  (* Now bake past the line-retention floor. The slot published at
+     [published_level] is pruned once [finalized_level - line_retention >
+     published_level], i.e. head [> published_level + line_retention + 2]; target
+     a few levels beyond for margin. Wait for the prune event — its arrival also
+     proves B processed the whole window without crashing. *)
+  let pruned = Zodal_node.wait_for_lines_pruned dal_b in
+  let* () =
+    Client.bake_until_level
+      ~target_level:(published_level + line_retention + 6)
+      client
+  in
   let* pruned_count, _floor = pruned in
   Log.info "Subscriber B pruned %d slot dir(s) from its line store" pruned_count ;
   Check.((pruned_count >= 1) int)
     ~error_msg:"expected B to prune at least %R slot dir, got %L" ;
-  (* The only stored slot fell below the floor, so the store is now empty. *)
+  (* The only stored slot fell below the line-retention floor, so the store is
+     now empty. *)
   Check.((slot_dir_count () = 0) int)
     ~error_msg:"expected B's line store to be empty after pruning, got %L dirs" ;
   let* () = Zodal_node.terminate dal_b in
@@ -2121,7 +2158,9 @@ let register ~protocols =
     protocols ;
   Protocol.register_test
     ~__FILE__
-    ~title:"Testing ZODA DAL node prunes old lines from its store"
+    ~title:
+      "Testing ZODA DAL node prunes old lines on a floor decoupled from \
+       validation"
     ~tags:["zodal"; "dal"; "store"; "prune"; "gc"]
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])

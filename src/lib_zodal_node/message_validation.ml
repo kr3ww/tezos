@@ -14,20 +14,28 @@ module Cryptobox = Tezos_crypto_zodal.Cryptobox
    not have been seen — return [`Unknown] so gossipsub re-evaluates later rather
    than dropping an honest-but-early message.
 
-   [gc_floor] holds the level below which publication bundles have been
-   garbage-collected (see {!Window.bundle_retention}). A
-   message for a publication below it can never be verified again, so it is
-   [`Outdated] (dropped) rather than [`Unknown] (kept for retry) — the gossipsub
-   automaton keeps [`Unknown] messages around expecting them to be from a future
-   level. *)
-let validate cryptobox published gc_floor ?message ~message_id () =
+   [finalized_level] is a reference to the node's latest finalized L1 level,
+   updated once per head by {!Daemon.track_layer1} (the single source of truth
+   for "where is the chain"). The freshness floor below which a publication's
+   bundle has been garbage-collected is derived from it as [finalized_level -
+   Window.bundle_retention]: a message for a publication below that floor can
+   never be verified again, so it is [`Outdated] (dropped) rather than [`Unknown]
+   (kept for retry) — the gossipsub automaton keeps [`Unknown] messages around
+   expecting them to be from a future level. This is the {e validation} slack
+   ([attestation_lag + Window.validation_slack]); it is independent of, and much
+   tighter than, the on-disk [Window.line_retention] used for pruning. *)
+let validate cryptobox published ~attestation_lag finalized_level ?message
+    ~message_id () =
   let Types.Message_id.{commitment; level; slot_index; content} = message_id in
   match Published_commitments.find published ~level ~slot_index with
   | None ->
       (* No bundle cached: either the publication has not been seen yet (defer
-         and retry) or it has aged out below [gc_floor] (its bundle is gone, so
-         drop it). *)
-      if Compare.Int32.(level < !gc_floor) then `Outdated else `Unknown
+         and retry) or it has aged out below the freshness floor (its bundle is
+         gone, so drop it). *)
+      let bundle_floor =
+        Int32.sub !finalized_level (Window.bundle_retention ~attestation_lag)
+      in
+      if Compare.Int32.(level < bundle_floor) then `Outdated else `Unknown
   | Some pc -> (
       if not (Cryptobox.Commitment.equal commitment pc.Cryptobox.commitment)
       then
