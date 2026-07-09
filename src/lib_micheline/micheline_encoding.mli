@@ -23,12 +23,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Maximum nesting depth accepted when decoding a Micheline expression from
-    binary. Beyond this depth, binary decoding fails with a normal decode error
-    instead of overflowing the native stack. Equal to
-    [Constants_repr.max_micheline_node_count]. See L2-1767. *)
-val max_decode_depth : int
-
 (** Encoding for expressions, as their {!canonical} encoding.
     Locations are stored in a side table.
     See {!canonical_encoding} for the [variant] parameter. *)

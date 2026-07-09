@@ -49,10 +49,7 @@ let%expect_test "deeply nested input is rejected without stack overflow" =
 
 (* Boundary: exactly at the limit decodes; one level over is rejected. *)
 let%expect_test "depth boundary is deterministic" =
-  Printf.printf
-    "at_limit=%s over_limit=%s"
-    (decodes Micheline_encoding.max_decode_depth)
-    (decodes (Micheline_encoding.max_decode_depth + 1)) ;
+  Printf.printf "at_limit=%s over_limit=%s" (decodes 50_000) (decodes 50_001) ;
   [%expect {| at_limit=decoded over_limit=rejected |}]
 
 (* In-limit values are decoded exactly as before the guard was added. *)
