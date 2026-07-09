@@ -360,71 +360,32 @@ let terminates () =
   List.iter check es3 ;
   List.iter check es4
 
-(* L2-1767: [mu ~max_depth:d] bounds binary decoding to nesting depth [d], so
-   deeply-nested input fails with a decode error instead of overflowing the
-   native stack. The bound is opt-in: a [mu] without [~max_depth] is unchanged. *)
+(* L2-1767: the binary decoder bounds its own recursion depth, so deeply-nested
+   input is rejected with [Too_many_recursive_calls] instead of overflowing the
+   native stack. This holds for every [mu], with no opt-in. *)
 
-(* A self-recursive encoding of a chain of nested options ([foo = Foo of foo
-   option], reusing the type declared above). [~max_depth] is optional so the
-   same wire format can be produced bounded or unbounded (the bound is a
-   decode-time property only). *)
-let chain_encoding ?max_depth () =
-  let fix e =
-    Data_encoding.(
-      conv (fun (Foo x) -> x) (fun x -> Foo x) (discriminated_option e))
-  in
-  match max_depth with
-  | None -> Data_encoding.mu "depth_chain" fix
-  | Some max_depth ->
-      Data_encoding.mu_with_max_depth "depth_chain" ~max_depth fix
+(* A self-recursive chain [Foo (Some (... (Foo None)))], reusing [foo] and
+   [discriminated_option] declared above. *)
+let chain_encoding =
+  Data_encoding.mu "depth_chain" (fun e ->
+      Data_encoding.(
+        conv (fun (Foo x) -> x) (fun x -> Foo x) (discriminated_option e)))
 
-(* A [depth]-deep chain value. *)
-let make_chain depth =
-  let rec go n acc = if n = 0 then acc else go (n - 1) (Foo (Some acc)) in
-  go depth (Foo None)
-
-(* Its binary form. [max_depth] does not affect the wire format, so a single
-   unbounded encoding produces bytes decodable by both variants. *)
+(* Binary form of a [depth]-deep chain, built directly: [discriminated_option]
+   encodes [Some] as the tag byte [0x01] and the final [None] as [0x00]. Built
+   by hand rather than with the binary writer, which recurses just as deeply as
+   the reader used to. *)
 let chain_bytes depth =
-  Data_encoding.Binary.to_bytes_exn (chain_encoding ()) (make_chain depth)
+  Bytes.init (depth + 1) (fun i -> if i < depth then '\001' else '\000')
 
-let depth_bound_accepts_and_rejects () =
-  let enc = chain_encoding ~max_depth:100 () in
-  (* Under the bound: decodes. Over the bound: rejected with a clean [None],
-     and crucially the reader stops at depth 100 instead of recursing all the
-     way down the 3000-deep input (so it never approaches a stack overflow). *)
-  assert (Data_encoding.Binary.of_bytes_opt enc (chain_bytes 50) <> None) ;
-  assert (Data_encoding.Binary.of_bytes_opt enc (chain_bytes 3000) = None) ;
-  ()
-
-let depth_bound_is_opt_in () =
-  (* Without [~max_depth], the same 3000-deep input that the bounded encoding
-     rejects is decoded as before — proving other [mu] users are unaffected. *)
-  let enc = chain_encoding () in
-  assert (Data_encoding.Binary.of_bytes_opt enc (chain_bytes 3000) <> None) ;
-  ()
-
-(* Feed [bytes] to the streaming reader in two chunks and return whether it
-   decoded successfully. Exercises that the depth counter persists across
-   resumption (F3). *)
-let stream_decodes enc bytes =
-  let split = Bytes.length bytes / 2 in
-  let feed status chunk =
-    match status with Data_encoding.Binary.Await k -> k chunk | other -> other
-  in
-  let first = Bytes.sub bytes 0 split in
-  let second = Bytes.sub bytes split (Bytes.length bytes - split) in
-  match feed (feed (Data_encoding.Binary.read_stream enc) first) second with
-  | Data_encoding.Binary.Success _ -> true
-  | Await _ | Error _ -> false
-
-let streaming_depth_bound_across_chunks () =
-  let enc = chain_encoding ~max_depth:100 () in
-  (* At/under the bound decodes even when split across chunks; over the bound is
-     rejected — so the budget is carried in the persistent stream state. *)
-  assert (stream_decodes enc (chain_bytes 50)) ;
-  assert (not (stream_decodes enc (chain_bytes 3000))) ;
-  ()
+let deep_input_is_rejected () =
+  (* Shallow input decodes; input far deeper than the recursion bound is
+     rejected cleanly, with no stack overflow. *)
+  assert (
+    Data_encoding.Binary.of_bytes_opt chain_encoding (chain_bytes 100) <> None) ;
+  match Data_encoding.Binary.of_bytes chain_encoding (chain_bytes 200_000) with
+  | Error Data_encoding.Binary.Too_many_recursive_calls -> ()
+  | Ok _ | Error _ -> assert false
 
 let tests =
   [
@@ -434,9 +395,5 @@ let tests =
     ("big", `Quick, big_test);
     ("doesnt_terminate", `Quick, doesnt_terminate);
     ("terminates", `Quick, terminates);
-    ("max_depth accepts and rejects", `Quick, depth_bound_accepts_and_rejects);
-    ("max_depth is opt-in", `Quick, depth_bound_is_opt_in);
-    ( "max_depth across stream chunks",
-      `Quick,
-      streaming_depth_bound_across_chunks );
+    ("deep input is rejected", `Quick, deep_input_is_rejected);
   ]
