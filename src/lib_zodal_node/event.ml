@@ -392,7 +392,7 @@ let layer1_new_head =
     ~section
     ~name:"zodal_layer1_new_head"
     ~msg:"new Layer 1 head at level {level}"
-    ~level:Info
+    ~level:Notice
     ("level", Data_encoding.int32)
 
 (* Emitted once a Layer 1 head has been {e fully} processed -- dissemination,
@@ -404,7 +404,7 @@ let layer1_head_processed =
     ~section
     ~name:"zodal_layer1_head_processed"
     ~msg:"finished processing Layer 1 head at level {level}"
-    ~level:Info
+    ~level:Notice
     ("level", Data_encoding.int32)
 
 let shutting_down =
