@@ -43,6 +43,7 @@ val start :
   parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
   cryptobox:Tezos_crypto_zodal.Cryptobox.t ->
   published:Published_commitments.t ->
+  transport_layer:Gossipsub.Transport_layer.t ->
   attestable_input:
     (Signature.Public_key_hash.t option * Types.Attestable_event.t)
     Lwt_watcher.input ->

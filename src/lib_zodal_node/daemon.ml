@@ -1518,6 +1518,7 @@ let run (config : Configuration.t) =
       ~parameters:dal_parameters
       ~cryptobox
       ~published
+      ~transport_layer
       ~attestable_input
       ~attestable_state
       cache

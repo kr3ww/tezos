@@ -114,8 +114,8 @@ let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
           in
           loop (pages_per_slot - 1) [])
 
-let directory ~profile ~parameters ~cryptobox ~published ~attestable_input
-    ~attestable_state cache =
+let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
+    ~attestable_input ~attestable_state cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -177,6 +177,17 @@ let directory ~profile ~parameters ~cryptobox ~published ~attestable_input
       dir
       Services.get_slot_pages
       (get_slot_pages_handler cryptobox published cache)
+    (* [PATCH /p2p/peers/by-id/<peer_id>] — ban/trust/open a peer, delegating to
+     the gossipsub transport layer (mirrors the KZG node's [P2P.patch_peer]).
+     [opt_register1] because a peer the node has never heard of yields [None]
+     (a 404). *)
+  in
+  let dir =
+    Tezos_rpc.Directory.opt_register1
+      dir
+      Services.patch_peer
+      (fun peer () acl ->
+        Gossipsub.Transport_layer.patch_peer transport_layer peer acl)
   in
   Tezos_rpc.Directory.gen_register1
     dir
@@ -197,7 +208,7 @@ let parse_addr addr =
   | None -> invalid ()
 
 let start (config : Configuration.t) ~parameters ~cryptobox ~published
-    ~attestable_input ~attestable_state cache =
+    ~transport_layer ~attestable_input ~attestable_state cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
   let dir =
@@ -206,6 +217,7 @@ let start (config : Configuration.t) ~parameters ~cryptobox ~published
       ~parameters
       ~cryptobox
       ~published
+      ~transport_layer
       ~attestable_input
       ~attestable_state
       cache

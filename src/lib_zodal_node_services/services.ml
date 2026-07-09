@@ -152,3 +152,34 @@ let post_slot :
     ~input:Data_encoding.Variable.string
     ~output:Data_encoding.string
     Tezos_rpc.Path.(open_root / "slots")
+
+(** [patch_peer] changes a peer's P2P permissions ([ban]/[trust]/[open]). The
+    ZODA counterpart of the KZG node's [P2P.Peers.patch_peer] (same path and
+    wire shape, see [src/lib_dal_node_services/services.ml]). Banning a peer
+    disconnects it and blacklists it — used by the step-13 amplification test to
+    withhold part of a slot's lines from an observer, so it must reconstruct the
+    missing dimension and rebroadcast it. *)
+let patch_peer :
+    ( [`PATCH],
+      unit,
+      unit * P2p_peer.Id.t,
+      unit,
+      [`Ban | `Trust | `Open] option,
+      Types.P2P.Peer.Info.t )
+    Tezos_rpc.Service.service =
+  Tezos_rpc.Service.patch_service
+    ~description:
+      "Change the permissions of a given peer. With `{acl: ban}`: blacklist \
+       the peer and disconnect it. With `{acl: open}`: remove it from the \
+       blacklist and whitelist. With `{acl: trust}`: trust it permanently. The \
+       updated peer information is returned."
+    ~query:Tezos_rpc.Query.empty
+    ~input:
+      Data_encoding.(
+        obj1
+          (opt
+             "acl"
+             (string_enum [("ban", `Ban); ("trust", `Trust); ("open", `Open)])))
+    ~output:Data_encoding.(obj1 (req "info" Types.P2P.Peer.Info.encoding))
+    Tezos_rpc.Path.(
+      open_root / "p2p" / "peers" / "by-id" /: P2p_peer.Id.rpc_arg)
