@@ -47,8 +47,8 @@
       "minimal_participation_ratio":
         { "numerator": "16", "denominator": "25" },
       "rewards_ratio": { "numerator": "1", "denominator": "10" },
-      "traps_fraction": { "numerator": "1", "denominator": "30000" },
-      "lines_per_topic": 1, "dal_topic_coverage": 8,
+      "traps_fraction": { "numerator": "1", "denominator": "15000" },
+      "lines_per_topic": 1, "dal_topic_coverage": 4,
       "attestation_threshold_rows": 80, "attestation_threshold_cols": 80,
       "redundancy_factor": 2, "page_size": 1920, "slot_size": 380832,
       "number_of_shards": 256 }, "smart_rollup_arith_pvm_enable": false,

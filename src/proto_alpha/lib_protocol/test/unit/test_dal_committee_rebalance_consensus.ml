@@ -118,7 +118,8 @@ let () =
 
 (* Task 9 (wiring, commit 63941c7a08): [select_distribution_for_cycle] actually
    applies the [k' = min (k, v)] clamp — not just the pure core. With fewer
-   bootstrap delegates ([v = 5]) than the default coverage ([k = 8]) and DAL
+   bootstrap delegates ([v = 5]) than the coverage ([k = 8], set explicitly below
+   so the test does not depend on the default [dal_topic_coverage]) and DAL
    enabled, the cycle boundary must store a *full-coverage* assignment (every
    delegate owns every topic, coverage [v]); without the clamp, [k > v] is
    infeasible and it would store [] (the fallback tested above). Reading the
@@ -130,7 +131,14 @@ let () =
     ~additional_tags:["clamp"; "migration"]
   @@ fun () ->
   let open Lwt_result_wrap_syntax in
-  let* b, _contracts = Context.init_n 5 ~dal_enable:true () in
+  (* [k = 8 > v = 5] regardless of the default, so the clamp is exercised. *)
+  let dal =
+    {
+      Tezos_protocol_alpha_parameters.Default_parameters.constants_test.dal with
+      dal_topic_coverage = 8;
+    }
+  in
+  let* b, _contracts = Context.init_n 5 ~dal_enable:true ~dal () in
   let* inc = Incremental.begin_construction b in
   let ctxt = Incremental.alpha_ctxt inc in
   let ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in

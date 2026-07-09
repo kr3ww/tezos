@@ -96,7 +96,7 @@
             "denominator": "10000"
         },
         "lines_per_topic": 1,
-        "dal_topic_coverage": 8,
+        "dal_topic_coverage": 4,
         "redundancy_factor": 2,
         "page_size": 3967,
         "slot_size": 380832,

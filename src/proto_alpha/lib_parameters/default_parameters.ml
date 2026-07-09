@@ -175,20 +175,26 @@ let default_dal =
          (design §4). *)
       lines_per_topic = 1;
       (* Coverage factor k of the per-cycle line-topic assignment (ZODA DAL,
-         step 9-a). Each delegate is assigned its
-         [s_d = min (number_of_topics, ceil (k * stake_fraction_d *
-         number_of_topics))] best-ranked topics: k times its stake share of the
-         lines, floored at one topic for the smallest baker and capped at the
-         whole slot once [stake_fraction_d >= 1/k] (= 12.5% at k=8). Globally
-         each topic index is then covered by ~Poisson(k) delegates, so the
-         uncovered fraction is ~e^-k and k must exceed ~ln(number_of_topics) to
-         leave no hole (a line on an uncovered topic is checked by nobody — a
-         soundness signal, not cosmetic). At the default geometry
-         ([number_of_topics = number_of_rows = 1024] with B = 1) k = 8 clears
-         that threshold (ln 1024 ~ 6.9), leaving zero uncovered topics —
-         validated on Mainnet stake cycles 1269-1273. See
+         step 9-a, Option B — the stateful min-churn rebalance). Every line-topic
+         is owned by *exactly* k distinct delegates (exact coverage — no holes
+         for any k), and each delegate is apportioned ~k times its stake share of
+         the [k * number_of_topics] owner-slots (largest-remainder, floored at one
+         topic for the smallest baker, capped at the whole slot). k is therefore
+         no longer floored by the stateless scheme's ~ln(number_of_topics)
+         no-holes threshold — that was an artefact of independent per-delegate
+         ~Poisson(k) coverage, which Option B eliminates. It is now chosen purely
+         from the fault-detection margin: a corrupted or withheld line is hidden
+         only if all k of its checkers collude, prob ~beta^k per line (design.md
+         §4; beta = Byzantine stake). With beta = 1/4 that is 6.3% (k=2), 0.39%
+         (k=4), 0.0015% (k=8). k = 4 is a shownet trade-off: it exercises k > 1
+         multi-owner subscription/detection while keeping attester bandwidth
+         (~ k * stake * number_of_rows lines) low; a production value would be set
+         from a stricter beta^k target. k also gates availability reconstruction
+         and dissemination redundancy (availability-accounting.md) and requires
+         v >= k positive-stake delegates (clamped to min (k, v) at the cycle
+         boundary for small committees). See
          dal-pq-notes/step-9a-topic-assignment.md. *)
-      dal_topic_coverage = 8;
+      dal_topic_coverage = 4;
       attestation_lag = 5;
       attestation_lags = [1; 2; 3; 4; 5];
       (* The list of attestation lags at which an attester can attest a DAL
@@ -249,10 +255,10 @@ let default_dal =
          baker-line pairs ([k = dal_topic_coverage], [number_of_rows = m]);
          hence the target is
          [traps_fraction ~= 1 / (4 * dal_topic_coverage * number_of_rows)].
-         With [dal_topic_coverage = 8] and [number_of_rows = 1024] (the default
-         geometry) that is ~1/32768, rounded here to 1/30000. Recompute if [k]
+         With [dal_topic_coverage = 4] and [number_of_rows = 1024] (the default
+         geometry) that is ~1/16384, rounded here to 1/15000. Recompute if [k]
          or the slot geometry (hence [m]) changes. *)
-      traps_fraction = Q.(1 // 30000);
+      traps_fraction = Q.(1 // 15000);
     }
 
 let constants_mainnet : Constants.Parametric.t =
