@@ -156,13 +156,6 @@ type 'a desc =
       title : string option;
       description : string option;
       fix : 'a t -> 'a t;
-      max_depth : int option;
-          (* When [Some d], binary decoding of this recursive encoding is
-             bounded to a nesting depth of [d]: decoding a value nested more
-             deeply than [d] fails with [Read_error Size_limit_exceeded]
-             instead of overflowing the native stack. [None] preserves the
-             historical unbounded behaviour. Opt-in, used by the Micheline
-             expression encoding. See [mu]'s [?max_depth]. *)
     }
       -> 'a desc
   | Conv : {
@@ -1141,7 +1134,7 @@ let option ty =
         (fun () -> None);
     ]
 
-let mu_generic name ?title ?description ~max_depth fix =
+let mu name ?title ?description fix =
   (* The latest application of [fix] is memoized to avoid recomputing
      it each time a value encoded by [mu] is processed. [fix] may
      sometimes be applied to distinct arguments if the encoding is used
@@ -1173,7 +1166,7 @@ let mu_generic name ?title ?description ~max_depth fix =
      misses: the [fix] function might be called multiple times. *)
   try
     let precursor =
-      make @@ Mu {kind = `Dynamic; name; title; description; fix; max_depth}
+      make @@ Mu {kind = `Dynamic; name; title; description; fix}
     in
     let fixed_precursor = fix precursor in
     match classify fixed_precursor with
@@ -1192,18 +1185,12 @@ let mu_generic name ?title ?description ~max_depth fix =
   | (Out_of_memory | Stack_overflow) as e -> raise e
   | Exit | _ (* TODO variability error *) ->
       let precursor =
-        make @@ Mu {kind = `Variable; name; title; description; fix; max_depth}
+        make @@ Mu {kind = `Variable; name; title; description; fix}
       in
       let fixed_precursor = fix precursor in
       ignore (classify fixed_precursor : Kind.t) ;
       (* See comment above about [precursor] versus [fixed_precursor] *)
       precursor
-
-let mu name ?title ?description fix =
-  mu_generic name ?title ?description ~max_depth:None fix
-
-let mu_with_max_depth name ?title ?description ~max_depth fix =
-  mu_generic name ?title ?description ~max_depth:(Some max_depth) fix
 
 let result ok_enc error_enc =
   let ok_enc = obj1 (req "ok" ok_enc) in

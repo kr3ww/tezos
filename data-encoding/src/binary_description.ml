@@ -407,7 +407,7 @@ let describe (type x) (encoding : x Encoding.t) =
            union None recursives references kind tag_size cases
          in
          ([Anonymous_field (kind, Ref name)], references)
-     | Mu {kind; name; title; description; fix; _} as encoding ->
+     | Mu {kind; name; title; description; fix} as encoding ->
          let kind = (kind :> Kind.t) in
          let title = match title with Some title -> title | None -> name in
          if List.mem name recursives then
