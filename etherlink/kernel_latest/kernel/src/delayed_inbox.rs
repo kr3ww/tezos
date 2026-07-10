@@ -221,16 +221,14 @@ impl DelayedInbox {
         Self::from_base(&base)
     }
 
-    pub fn save_transaction<Host>(
+    pub fn save_transaction(
         &mut self,
-        host: &mut Host,
+        host: &(impl StorageV1 + IsEvmNode),
+        base: &mut impl KeySpace,
         tx: TezosXTransaction,
         timestamp: Timestamp,
         level: u32,
-    ) -> Result<()>
-    where
-        Host: StorageV1 + IsEvmNode + KeySpaceLoader,
-    {
+    ) -> Result<()> {
         match tx {
             TezosXTransaction::Ethereum(tx) => {
                 let Transaction { tx_hash, content } = *tx.clone();
@@ -259,10 +257,9 @@ impl DelayedInbox {
                     level,
                 };
 
-                Event::NewDelayedTransaction(tx).store(host)?;
+                Event::NewDelayedTransaction(tx).store(host, base)?;
 
-                let mut base = load_base_keyspace(host)?;
-                self.0.push(&mut base, &Hash(tx_hash), &item)?;
+                self.0.push(base, &Hash(tx_hash), &item)?;
                 log!(
                     Info,
                     "Saved transaction {} in the delayed inbox",
