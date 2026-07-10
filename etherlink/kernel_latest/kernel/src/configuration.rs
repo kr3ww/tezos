@@ -258,9 +258,12 @@ fn fetch_michelson_runtime_chain_id(
     }
 }
 
-pub fn fetch_tezosx_configuration<Host>(host: &mut Host) -> TezosXChainConfig
+pub fn fetch_tezosx_configuration<Host>(
+    host: &mut Host,
+    base: &impl KeySpace,
+) -> TezosXChainConfig
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1,
 {
     // Read both runtime chain ids from storage. The EVM chain id falls back to
     // the default and is persisted on first use; the Michelson runtime chain id
@@ -268,7 +271,7 @@ where
     let evm_chain_id = fetch_evm_chain_id(host);
     let limits = fetch_evm_limits(host);
     let spec_id = read_evm_version(host).into();
-    let experimental_features = ExperimentalFeatures::read_from_storage(host);
+    let experimental_features = ExperimentalFeatures::read_from_storage(host, base);
     let debug_features = DebugFeatures::read_from_storage(host);
     let michelson_chain_id = fetch_michelson_runtime_chain_id(host, evm_chain_id);
     TezosXChainConfig::create_config(

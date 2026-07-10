@@ -542,23 +542,16 @@ where
     .map_err(Error::from)
 }
 
-pub fn read_current_block_header<Host, H: Decodable>(
-    host: &mut Host,
-) -> Result<BlockHeader<H>, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let base = crate::storage::load_base_keyspace(host)?;
-    Ok(keyspace::read_rlp(&base, &EVM_CURRENT_BLOCK_HEADER_KEY)?)
+pub fn read_current_block_header<H: Decodable>(
+    base: &impl KeySpace,
+) -> Result<BlockHeader<H>, Error> {
+    Ok(keyspace::read_rlp(base, &EVM_CURRENT_BLOCK_HEADER_KEY)?)
 }
 
-pub fn read_current_blueprint_header<Host>(
-    host: &mut Host,
-) -> Result<BlueprintHeader, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let block_header = read_current_block_header::<_, rlp_helpers::IgnoredField>(host)?;
+pub fn read_current_blueprint_header(
+    base: &impl KeySpace,
+) -> Result<BlueprintHeader, Error> {
+    let block_header = read_current_block_header::<rlp_helpers::IgnoredField>(base)?;
     Ok(block_header.blueprint_header)
 }
 
