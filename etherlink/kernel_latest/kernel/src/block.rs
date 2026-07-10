@@ -43,7 +43,7 @@ use tezos_smart_rollup_host::path::{OwnedPath, Path};
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -483,22 +483,21 @@ where
     Ok(())
 }
 
-fn clean_delayed_transactions<Host>(
-    host: &mut Host,
+fn clean_delayed_transactions(
+    base: &mut impl KeySpace,
     delayed_inbox: &mut DelayedInbox,
     delayed_txs: Vec<TransactionHash>,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+) -> anyhow::Result<()> {
     for hash in delayed_txs {
-        delayed_inbox.delete(host, hash.into())?;
+        delayed_inbox.delete(base, hash.into())?;
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host>(
     safe_host: &mut SafeStorage<&mut Host>,
+    base: &mut impl KeySpace,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -506,7 +505,7 @@ pub fn promote_block<Host>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + WasmHost + IsEvmNode,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(safe_host)?;
@@ -514,12 +513,12 @@ where
     safe_host.promote()?;
     safe_host.promote_trace()?;
     safe_host.promote_http_trace()?;
-    drop_blueprint(safe_host.host, block_header.blueprint_header.number)?;
-    store_current_block_header(safe_host.host, &block_header)?;
+    drop_blueprint(base, block_header.blueprint_header.number)?;
+    store_current_block_header(base, &block_header)?;
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(safe_host.host)?;
+    event.store(safe_host.host, base)?;
 
     let written = outbox_queue.flush_queue(safe_host.host);
     // Log to Info only if we flushed messages.
@@ -527,7 +526,7 @@ where
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
-        clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
+        clean_delayed_transactions(base, delayed_inbox, delayed_txs)?;
     }
 
     Ok(())

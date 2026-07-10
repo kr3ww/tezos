@@ -35,7 +35,7 @@ use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_installer_config::binary::promote::upgrade_reveal_flow;
-use tezos_smart_rollup_keyspace::KeySpaceLoader;
+use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
 use tezos_storage::read_optional_rlp;
 
 const KERNEL_UPGRADE: RefPath = RefPath::assert_from(b"/base/kernel_upgrade");
@@ -288,16 +288,17 @@ where
 
 pub fn possible_sequencer_key_change<Host>(
     host: &mut Host,
+    base: &mut impl KeySpace,
     evm_timestamp: Timestamp,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1,
 {
     let upgrade = read_sequencer_key_change(host)?;
     if let Some(upgrade) = upgrade {
         if evm_timestamp >= upgrade.activation_timestamp() {
             sequencer_key_change(host, upgrade)?;
-            blueprint_storage::clear_all_blueprints(host)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())

@@ -344,11 +344,12 @@ where
     ];
     __trace_kernel_add_attrs!(__attrs);
 
-    let config = fetch_tezosx_configuration(host);
+    let mut base = crate::storage::load_base_keyspace(host)?;
+    let config = fetch_tezosx_configuration(host, &base);
     let block_constants =
         block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
 
-    let mut configuration = fetch_configuration(host);
+    let mut configuration = fetch_configuration(host, &base);
     let mut safe_host = SafeStorage {
         host,
         world_states: config
@@ -377,13 +378,14 @@ where
     let timestamp = block.timestamp();
     promote_block(
         &mut safe_host,
+        &mut base,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
         block.header(),
         &mut configuration,
         delayed_hashes,
     )?;
-    upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
+    upgrade::possible_sequencer_key_change(safe_host.host, &mut base, timestamp)?;
 
     Ok(())
 }

@@ -241,41 +241,33 @@ fn read_u256_le_or_default(base: &impl KeySpace, key: &Key, default: U256) -> U2
 // The blueprint accessors below route `/base/blueprints` through the `/base`
 // keyspace, each loading the handle transiently.
 
-fn read_current_generation_or_default<Host>(
-    host: &mut Host,
+fn read_current_generation_or_default(
+    base: &impl KeySpace,
     default: U256,
-) -> Result<U256, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let base = crate::storage::load_base_keyspace(host)?;
+) -> Result<U256, Error> {
     Ok(read_u256_le_or_default(
-        &base,
+        base,
         &BLUEPRINT_CURRENT_GENERATION_KEY,
         default,
     ))
 }
 
-fn store_current_generation<Host>(host: &mut Host, generation: U256) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let mut base = crate::storage::load_base_keyspace(host)?;
-    write_u256_le(&mut base, &BLUEPRINT_CURRENT_GENERATION_KEY, generation)
+fn store_current_generation(
+    base: &mut impl KeySpace,
+    generation: U256,
+) -> Result<(), Error> {
+    write_u256_le(base, &BLUEPRINT_CURRENT_GENERATION_KEY, generation)
 }
 
-fn increment_current_generation<Host>(host: &mut Host) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let current_generation = read_current_generation_or_default(host, U256::zero())?;
+fn increment_current_generation(base: &mut impl KeySpace) -> Result<(), Error> {
+    let current_generation = read_current_generation_or_default(base, U256::zero())?;
     let new_generation =
         current_generation
             .checked_add(U256::one())
             .ok_or(Error::Overflow(String::from(
                 "blueprint current generation",
             )))?;
-    store_current_generation(host, new_generation)?;
+    store_current_generation(base, new_generation)?;
     Ok(())
 }
 
@@ -305,13 +297,9 @@ where
     write_u256_le(&mut base, &key, generation)
 }
 
-fn read_blueprint_nb_chunks<Host>(host: &mut Host, number: U256) -> Result<u16, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+fn read_blueprint_nb_chunks(base: &impl KeySpace, number: U256) -> Result<u16, Error> {
     let key = blueprint_nb_chunks_key(number)?;
-    let base = crate::storage::load_base_keyspace(host)?;
-    keyspace::read_u16_le(&base, &key).map_err(Error::from)
+    keyspace::read_u16_le(base, &key).map_err(Error::from)
 }
 
 fn store_blueprint_nb_chunks<Host>(
@@ -526,20 +514,12 @@ impl<H: Decodable> Decodable for BlockHeader<H> {
     }
 }
 
-pub fn store_current_block_header<Host>(
-    host: &mut Host,
+pub fn store_current_block_header(
+    base: &mut impl KeySpace,
     current_block_header: &BlockHeader<ChainHeader>,
-) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let mut base = crate::storage::load_base_keyspace(host)?;
-    keyspace::store_rlp(
-        current_block_header,
-        &mut base,
-        &EVM_CURRENT_BLOCK_HEADER_KEY,
-    )
-    .map_err(Error::from)
+) -> Result<(), Error> {
+    keyspace::store_rlp(current_block_header, base, &EVM_CURRENT_BLOCK_HEADER_KEY)
+        .map_err(Error::from)
 }
 
 pub fn read_current_block_header<H: Decodable>(
@@ -994,27 +974,20 @@ where
     read_blueprint(host, config, number, previous_timestamp, &block_header)
 }
 
-pub fn drop_blueprint<Host>(host: &mut Host, number: U256) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    delete_blueprint(host, number)
+pub fn drop_blueprint(base: &mut impl KeySpace, number: U256) -> Result<(), Error> {
+    delete_blueprint(base, number)
 }
 
-pub fn delete_blueprint<Host>(host: &mut Host, number: U256) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    let exists = blueprint_exists(host, number)?;
+pub fn delete_blueprint(base: &mut impl KeySpace, number: U256) -> Result<(), Error> {
+    let exists = blueprint_exists(base, number)?;
     if !exists {
         return Ok(());
     }
-    let nb_chunks = read_blueprint_nb_chunks(host, number)?;
+    let nb_chunks = read_blueprint_nb_chunks(base, number)?;
     // Delete the whole `/base/blueprints/<n>` subtree through the keyspace.
     // `KeySpace::delete` is infallible (it returns whether the key existed),
     // so absent keys need no special handling — unlike the raw
     // `store_delete` + `allow_path_not_found` it replaces.
-    let mut base = crate::storage::load_base_keyspace(host)?;
     for i in 0..nb_chunks {
         base.delete(&blueprint_chunk_key(number, i)?);
     }
@@ -1023,20 +996,13 @@ where
     Ok(())
 }
 
-pub fn blueprint_exists<Host>(host: &mut Host, number: U256) -> Result<bool, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+pub fn blueprint_exists(base: &impl KeySpace, number: U256) -> Result<bool, Error> {
     let key = blueprint_nb_chunks_key(number)?;
-    let base = crate::storage::load_base_keyspace(host)?;
     Ok(base.contains(&key))
 }
 
-pub fn clear_all_blueprints<Host>(host: &mut Host) -> Result<(), Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    increment_current_generation(host)?;
+pub fn clear_all_blueprints(base: &mut impl KeySpace) -> Result<(), Error> {
+    increment_current_generation(base)?;
     Ok(())
 }
 
