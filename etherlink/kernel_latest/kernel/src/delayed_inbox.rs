@@ -429,17 +429,13 @@ impl DelayedInbox {
     /// a transaction is removed or not. The only property ensured by the
     /// function is that the transaction is not part of the delayed inbox
     /// after the call.
-    pub fn delete<Host>(&mut self, host: &mut Host, tx_hash: Hash) -> Result<()>
-    where
-        Host: KeySpaceLoader,
-    {
+    pub fn delete(&mut self, base: &mut impl KeySpace, tx_hash: Hash) -> Result<()> {
         log!(
             Info,
             "Removing transaction {} from the delayed inbox",
             hex::encode(tx_hash)
         );
-        let mut base = load_base_keyspace(host)?;
-        let _found = self.0.remove(&mut base, &tx_hash)?;
+        let _found = self.0.remove(base, &tx_hash)?;
         Ok(())
     }
 }

@@ -93,9 +93,10 @@ where
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let payload = host.store_read_all(&DELAYED_INPUT_PATH).unwrap();
     let transaction_hash: TransactionHash = decode_tx_hash(Rlp::new(&payload)).unwrap();
-    let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
+    let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
+    let mut delayed_inbox = DelayedInbox::from_base(&base).unwrap();
     delayed_inbox
-        .delete(&mut host, crate::delayed_inbox::Hash(transaction_hash))
+        .delete(&mut base, crate::delayed_inbox::Hash(transaction_hash))
         .unwrap();
 }
 #[cfg(target_arch = "wasm32")]
