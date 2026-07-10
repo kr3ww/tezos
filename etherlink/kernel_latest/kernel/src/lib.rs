@@ -84,11 +84,13 @@ extern crate alloc;
 // This needs to be set to the frozen commit on snapshot time
 const KERNEL_VERSION: &str = env!("GIT_HASH");
 
-fn switch_to_public_rollup<Host>(host: &mut Host) -> Result<(), Error>
+fn switch_to_public_rollup<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> Result<(), Error>
 where
-    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    Host: StorageV1 + WasmHost,
 {
-    let mut base = load_base_keyspace(host)?;
     if base.contains(&PRIVATE_FLAG_KEY) {
         log!(Info, "Submitting outbox message to make the rollup public.");
         let whitelist_update: OutboxMessage<_> =
@@ -103,14 +105,17 @@ where
 }
 
 #[trace_kernel]
-pub fn stage_zero<Host>(host: &mut Host) -> Result<MigrationStatus, Error>
+pub fn stage_zero<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> Result<MigrationStatus, Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + WasmHost + IsEvmNode,
 {
     log!(Debug, "Entering stage zero.");
-    init_storage_versioning(host)?;
-    switch_to_public_rollup(host)?;
-    storage_migration(host)
+    init_storage_versioning(host, base)?;
+    switch_to_public_rollup(host, base)?;
+    storage_migration(host, base)
 }
 
 // DO NOT RENAME: function name is used during benchmark
@@ -120,52 +125,56 @@ where
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn stage_one<Host>(
     host: &mut Host,
+    base: &mut impl KeySpace,
     smart_rollup_address: [u8; 20],
     chain_config: &chains::TezosXChainConfig,
     configuration: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
 {
     log!(Debug, "Entering stage one.");
     log!(Debug, "Chain Configuration: {chain_config:?}");
     log!(Debug, "Configuration: {}", configuration);
 
     enter_stage_one(host)?;
-    let res = fetch_blueprints(host, smart_rollup_address, chain_config, configuration);
+    let res = fetch_blueprints(
+        host,
+        base,
+        smart_rollup_address,
+        chain_config,
+        configuration,
+    );
     leave_stage_one(host)?;
     res
 }
 
-fn set_kernel_version(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<(), Error> {
-    match read_kernel_version(host) {
+fn set_kernel_version(base: &mut impl KeySpace) -> Result<(), Error> {
+    match read_kernel_version(base) {
         Ok(kernel_version) => {
             if kernel_version != KERNEL_VERSION {
-                store_kernel_version(host, KERNEL_VERSION)?
+                store_kernel_version(base, KERNEL_VERSION)?
             };
             Ok(())
         }
-        Err(_) => store_kernel_version(host, KERNEL_VERSION),
+        Err(_) => store_kernel_version(base, KERNEL_VERSION),
     }
 }
 
 fn init_storage_versioning(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
 ) -> Result<(), Error> {
     // Check both the `/base` keyspace and the legacy /evm/ path.
     // If either exists, storage versioning is already initialised and the
     // migration framework will take it from here.
     use crate::storage::{is_storage_version_initialised, LEGACY_STORAGE_VERSION_PATH};
-    let initialised = {
-        let base = load_base_keyspace(host)?;
-        is_storage_version_initialised(&base)
-    };
-    if initialised {
+    if is_storage_version_initialised(base) {
         Ok(())
     } else {
         match host.store_read(&LEGACY_STORAGE_VERSION_PATH, 0, 0) {
             Ok(_) => Ok(()),
-            Err(_) => store_storage_version(host, STORAGE_VERSION),
+            Err(_) => store_storage_version(host, base, STORAGE_VERSION),
         }
     }
 }
@@ -268,15 +277,20 @@ pub fn single_run<Host>(host: &mut Host) -> Result<SingleRunStatus, anyhow::Erro
 where
     Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
 {
+    // Load the `/base` keyspace exactly once for the whole run and thread the
+    // handle through every phase (migration, configuration fetch, stage one,
+    // block production). No other `/base` handle is loaded during the run.
+    let mut base = load_base_keyspace(host)?;
+
     // We always start by doing the migration if needed.
-    match stage_zero(host) {
+    match stage_zero(host, &mut base) {
         Ok(MigrationStatus::None) => {
             // No migration in progress. However as we want to have the kernel
             // version written in the storage, we check for its existence
             // at every kernel run.
             // The alternative is to enforce every new kernels use the
             // installer configuration to initialize this value.
-            set_kernel_version(host)?;
+            set_kernel_version(&mut base)?;
         }
         // If the migration is still in progress or was finished, we abort the
         // current kernel run.
@@ -286,8 +300,8 @@ where
         Ok(MigrationStatus::Done) => {
             // If a migration was finished, we update the kernel version
             // in the storage.
-            set_kernel_version(host)?;
-            let configuration = fetch_configuration(host);
+            set_kernel_version(&mut base)?;
+            let configuration = fetch_configuration(host, &base);
             log!(Info, "Configuration after migration: {}", configuration);
             return Ok(SingleRunStatus::Reboot);
         }
@@ -315,14 +329,14 @@ where
     let smart_rollup_address = host.reveal_metadata().raw_rollup_address;
     // 2. Fetch the per mode configuration of the kernel. Returns the default
     //    configuration if it fails.
-    let chain_configuration = fetch_tezosx_configuration(host);
-    let mut configuration = fetch_configuration(host);
+    let chain_configuration = fetch_tezosx_configuration(host, &base);
+    let mut configuration = fetch_configuration(host, &base);
     let sequencer_pool_address = read_sequencer_pool_address(host);
 
     // Performing health check to recover from a potentially corrupted durable storage. We do it
     // before the stage one because stage one reboots and would clear the flag.
     if !host.is_evm_node() {
-        health_check::<Host>(host, &mut configuration)?;
+        health_check(host, &mut base, &mut configuration)?;
     }
 
     // Initialize custom precompile
@@ -336,6 +350,7 @@ where
     // inbox.
     if let StageOneStatus::Reboot = stage_one(
         host,
+        &mut base,
         smart_rollup_address,
         &chain_configuration,
         &mut configuration,
@@ -354,6 +369,7 @@ where
         log!(Debug, "Entering stage two.");
         if let block::ComputationResult::Finished = block::produce(
             host,
+            &mut base,
             &chain_configuration,
             &mut configuration,
             sequencer_pool_address,

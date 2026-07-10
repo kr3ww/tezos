@@ -137,6 +137,28 @@ pub fn load_base_keyspace<L: KeySpaceLoader>(
         .map_err(StorageError::KeySpaceLoad)
 }
 
+/// Read the raw bytes stored at [key] through the `/base` keyspace, falling
+/// back to the raw absolute [legacy_path] (which lives outside `/base`) when
+/// the keyspace key is absent.
+///
+/// Threads both the already-live `/base` handle and the host: the keyspace
+/// handle serves the canonical location while the host reaches the historical
+/// absolute path for state written before the value moved under `/base`.
+/// Only the keyspace miss is swallowed; a genuine failure reading the legacy
+/// path is propagated so callers keep the original error instead of an opaque
+/// "not found".
+pub fn read_base_or_legacy(
+    host: &impl StorageV1,
+    base: &impl KeySpace,
+    key: &Key,
+    legacy_path: &impl Path,
+) -> Result<Vec<u8>, RuntimeError> {
+    match base.get(key) {
+        Some(bytes) => Ok(bytes),
+        None => host.store_read_all(legacy_path),
+    }
+}
+
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
 
 // Canonical durable path of the storage version. The reader/writer go through
@@ -357,13 +379,12 @@ const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS_KEY: Key =
     Key::from_static(b"/max_blueprint_lookahead_in_seconds");
 
 pub fn store_simulation_result<T>(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &mut impl KeySpace,
     result: SimulationResult<T, String>,
 ) -> Result<(), anyhow::Error>
 where
     T: Decodable + Encodable,
 {
-    let mut base = load_base_keyspace(host)?;
     let encoded = result.to_bytes();
     base.set(&SIMULATION_RESULT_KEY, encoded)
         .context("Failed to write the simulation result.")
@@ -809,34 +830,27 @@ pub fn store_sequencer_pool_address(
 }
 
 #[allow(dead_code)]
-pub fn read_l1_level(host: &mut (impl StorageV1 + KeySpaceLoader)) -> Result<u32, Error> {
-    let base = load_base_keyspace(host)?;
-    Ok(keyspace::read_u32_le(&base, &L1_LEVEL_KEY)?)
+pub fn read_l1_level(base: &impl KeySpace) -> Result<u32, Error> {
+    Ok(keyspace::read_u32_le(base, &L1_LEVEL_KEY)?)
 }
 
-pub fn store_l1_level(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
-    level: u32,
-) -> Result<(), Error> {
-    let mut base = load_base_keyspace(host)?;
-    keyspace::write_u32_le(&mut base, &L1_LEVEL_KEY, level)?;
+pub fn store_l1_level(base: &mut impl KeySpace, level: u32) -> Result<(), Error> {
+    keyspace::write_u32_le(base, &L1_LEVEL_KEY, level)?;
     Ok(())
 }
 
 pub fn store_last_info_per_level_timestamp(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &mut impl KeySpace,
     timestamp: Timestamp,
 ) -> Result<(), Error> {
-    let mut base = load_base_keyspace(host)?;
-    keyspace::write_i64_le(&mut base, &INFO_PER_LEVEL_TIMESTAMP_KEY, timestamp.i64())?;
+    keyspace::write_i64_le(base, &INFO_PER_LEVEL_TIMESTAMP_KEY, timestamp.i64())?;
     Ok(())
 }
 
 pub fn read_last_info_per_level_timestamp(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &impl KeySpace,
 ) -> Result<Timestamp, Error> {
-    let base = load_base_keyspace(host)?;
-    let timestamp = keyspace::read_i64_le(&base, &INFO_PER_LEVEL_TIMESTAMP_KEY)?;
+    let timestamp = keyspace::read_i64_le(base, &INFO_PER_LEVEL_TIMESTAMP_KEY)?;
     Ok(timestamp.into())
 }
 
@@ -899,40 +913,35 @@ pub fn read_or_set_maximum_gas_per_transaction(
 }
 
 pub fn store_storage_version(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    host: &mut impl StorageV1,
+    base: &mut impl KeySpace,
     storage_version: StorageVersion,
 ) -> Result<(), Error> {
     let storage_version = u64::from(storage_version);
-    {
-        let mut base = load_base_keyspace(host)?;
-        base.set(&STORAGE_VERSION_KEY, storage_version.to_le_bytes())?;
-    }
+    base.set(&STORAGE_VERSION_KEY, storage_version.to_le_bytes())?;
     // Clean up the legacy /evm/ path (outside `/base`) so only
     // /base/storage_version remains.
     let _ = host.store_delete(&LEGACY_STORAGE_VERSION_PATH);
     Ok(())
 }
 
-pub fn read_storage_version<Host>(host: &mut Host) -> Result<StorageVersion, Error>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+pub fn read_storage_version(
+    host: &impl StorageV1,
+    base: &impl KeySpace,
+) -> Result<StorageVersion, Error> {
     // Try the `/base` keyspace first, falling back to the legacy /evm/ path
     // (outside `/base`) only when the new key does not exist yet.
-    let from_base = {
-        let base = load_base_keyspace(host)?;
-        keyspace::read_u64_le(&base, &STORAGE_VERSION_KEY).ok()
-    };
-    let version_u64 = match from_base {
-        Some(version_u64) => version_u64,
-        None => {
-            let size = std::mem::size_of::<u64>();
-            let bytes = host.store_read(&LEGACY_STORAGE_VERSION_PATH, 0, size)?;
-            let slice_of_bytes: [u8; 8] =
-                bytes[..].try_into().map_err(|_| Error::InvalidConversion)?;
-            u64::from_le_bytes(slice_of_bytes)
-        }
-    };
+    let bytes = read_base_or_legacy(
+        host,
+        base,
+        &STORAGE_VERSION_KEY,
+        &LEGACY_STORAGE_VERSION_PATH,
+    )?;
+    let slice_of_bytes: [u8; 8] = bytes
+        .get(..std::mem::size_of::<u64>())
+        .and_then(|slice| slice.try_into().ok())
+        .ok_or(Error::InvalidConversion)?;
+    let version_u64 = u64::from_le_bytes(slice_of_bytes);
     let version = FromPrimitive::from_u64(version_u64).ok_or(Error::InvalidConversion)?;
     log!(Debug, "Current storage version: {:?}", version);
     Ok(version)
@@ -945,10 +954,7 @@ pub fn is_storage_version_initialised(base: &impl KeySpace) -> bool {
     base.contains(&STORAGE_VERSION_KEY)
 }
 
-pub fn read_kernel_version(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
-) -> Result<String, Error> {
-    let base = load_base_keyspace(host)?;
+pub fn read_kernel_version(base: &impl KeySpace) -> Result<String, Error> {
     match base.get(&KERNEL_VERSION_KEY) {
         Some(bytes) => {
             let kernel_version =
@@ -960,10 +966,9 @@ pub fn read_kernel_version(
 }
 
 pub fn store_kernel_version(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &mut impl KeySpace,
     kernel_version: &str,
 ) -> Result<(), Error> {
-    let mut base = load_base_keyspace(host)?;
     base.set(&KERNEL_VERSION_KEY, kernel_version.as_bytes())
         .map_err(Error::from)
 }
@@ -1076,12 +1081,11 @@ pub fn enable_michelson_gas_refund(base: &impl KeySpace) -> bool {
 }
 
 pub fn tweak_dal_activation(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &mut impl KeySpace,
     activate_dal: bool,
 ) -> anyhow::Result<()> {
     // The reader (`enable_dal`) tests key presence, so an empty value enables
     // the flag and deleting it disables it.
-    let mut base = load_base_keyspace(host)?;
     if activate_dal {
         base.set(&ENABLE_DAL_KEY, b"")?;
     } else {
@@ -1090,11 +1094,7 @@ pub fn tweak_dal_activation(
     Ok(())
 }
 
-pub fn store_dal_slots(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
-    slots: &[u8],
-) -> anyhow::Result<()> {
-    let mut base = load_base_keyspace(host)?;
+pub fn store_dal_slots(base: &mut impl KeySpace, slots: &[u8]) -> anyhow::Result<()> {
     base.set(&DAL_SLOTS_KEY, slots)?;
     Ok(())
 }
@@ -1155,13 +1155,9 @@ pub fn store_sequencer(
         .map_err(Into::into)
 }
 
-pub fn clear_events<Host>(host: &mut Host) -> anyhow::Result<()>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
-    // Load `/base` once: the `keep_rollup_events` flag and the events index
-    // both live under it, so a single handle covers the whole operation.
-    let mut base = load_base_keyspace(host)?;
+pub fn clear_events(base: &mut impl KeySpace) -> anyhow::Result<()> {
+    // The `keep_rollup_events` flag and the events index both live under the
+    // `/base` keyspace, so the threaded handle covers the whole operation.
     if base.contains(&KEEP_EVENTS_KEY) {
         // One-shot flag: keep this run's events and consume the flag so they
         // are cleared on the next call.
@@ -1169,7 +1165,7 @@ where
         Ok(())
     } else {
         let index = KeyspaceIndexableStorage::new(EVENTS_KEY);
-        index.clear(&mut base).map_err(Into::into)
+        index.clear(base).map_err(Into::into)
     }
 }
 
@@ -1180,18 +1176,11 @@ pub fn store_event(base: &mut impl KeySpace, event: &Event) -> anyhow::Result<()
         .map_err(Into::into)
 }
 
-pub fn delayed_inbox_timeout<Host>(host: &mut Host) -> anyhow::Result<u64>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+pub fn delayed_inbox_timeout(base: &impl KeySpace) -> anyhow::Result<u64> {
     // The default timeout is 12 hours
     let default_timeout = 43200;
-    let base = load_base_keyspace(host)?;
-    let timeout = keyspace::read_u64_le_default(
-        &base,
-        &DELAYED_INBOX_TIMEOUT_KEY,
-        default_timeout,
-    )?;
+    let timeout =
+        keyspace::read_u64_le_default(base, &DELAYED_INBOX_TIMEOUT_KEY, default_timeout)?;
     if timeout == default_timeout {
         log!(
             Debug,
@@ -1210,14 +1199,10 @@ where
     Ok(timeout)
 }
 
-pub fn delayed_inbox_min_levels<Host>(host: &mut Host) -> anyhow::Result<u32>
-where
-    Host: StorageV1 + KeySpaceLoader,
-{
+pub fn delayed_inbox_min_levels(base: &impl KeySpace) -> anyhow::Result<u32> {
     let default_min_levels = 720;
-    let base = load_base_keyspace(host)?;
     let min_levels = keyspace::read_u32_le_default(
-        &base,
+        base,
         &DELAYED_INBOX_MIN_LEVELS_KEY,
         default_min_levels,
     )?;
@@ -1416,9 +1401,10 @@ mod tests {
         use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
 
-        super::store_l1_level(&mut host, 99).unwrap();
-        assert_eq!(super::read_l1_level(&mut host).unwrap(), 99);
+        super::store_l1_level(&mut base, 99).unwrap();
+        assert_eq!(super::read_l1_level(&base).unwrap(), 99);
         // The keyspace writer must land at the historical absolute path.
         assert_eq!(
             host.store_read_all(&RefPath::assert_from(b"/base/l1_level"))
@@ -1426,10 +1412,10 @@ mod tests {
             99u32.to_le_bytes()
         );
 
-        super::store_last_info_per_level_timestamp(&mut host, Timestamp::from(123))
+        super::store_last_info_per_level_timestamp(&mut base, Timestamp::from(123))
             .unwrap();
         assert_eq!(
-            super::read_last_info_per_level_timestamp(&mut host).unwrap(),
+            super::read_last_info_per_level_timestamp(&base).unwrap(),
             Timestamp::from(123)
         );
         assert_eq!(
@@ -1446,27 +1432,21 @@ mod tests {
     #[test]
     fn base_keyspace_dal_writers_resolve_to_absolute_paths() {
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
 
         let enable_dal_path = RefPath::assert_from(b"/base/feature_flags/enable_dal");
         let dal_slots_path = RefPath::assert_from(b"/base/dal_slots");
 
-        super::tweak_dal_activation(&mut host, true).unwrap();
+        super::tweak_dal_activation(&mut base, true).unwrap();
         assert!(host.store_read_all(&enable_dal_path).is_ok());
-        {
-            let base = super::load_base_keyspace(&mut host).unwrap();
-            assert!(super::enable_dal(&base, false));
-        }
+        assert!(super::enable_dal(&base, false));
 
-        super::tweak_dal_activation(&mut host, false).unwrap();
+        super::tweak_dal_activation(&mut base, false).unwrap();
         assert!(host.store_read_all(&enable_dal_path).is_err());
-        {
-            let base = super::load_base_keyspace(&mut host).unwrap();
-            assert!(!super::enable_dal(&base, false));
-        }
+        assert!(!super::enable_dal(&base, false));
 
-        super::store_dal_slots(&mut host, &[0, 1, 2]).unwrap();
+        super::store_dal_slots(&mut base, &[0, 1, 2]).unwrap();
         assert_eq!(host.store_read_all(&dal_slots_path).unwrap(), vec![0, 1, 2]);
-        let base = super::load_base_keyspace(&mut host).unwrap();
         assert_eq!(super::dal_slots(&base), Some(vec![0, 1, 2]));
     }
 
@@ -1499,13 +1479,11 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(super::delayed_inbox_timeout(&mut host).unwrap(), 3600);
-        assert_eq!(super::delayed_inbox_min_levels(&mut host).unwrap(), 120);
-        {
-            let base = super::load_base_keyspace(&mut host).unwrap();
-            assert!(super::enable_tezos_runtime(&base));
-            assert!(super::enable_michelson_gas_refund(&base));
-        }
+        let base = super::load_base_keyspace(&mut host).unwrap();
+        assert_eq!(super::delayed_inbox_timeout(&base).unwrap(), 3600);
+        assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 120);
+        assert!(super::enable_tezos_runtime(&base));
+        assert!(super::enable_michelson_gas_refund(&base));
     }
 
     // On a fresh `/base`, the delayed-inbox scalars fall back to their
@@ -1515,9 +1493,9 @@ mod tests {
     fn base_keyspace_config_readers_on_empty_base_use_defaults() {
         let mut host = MockKernelHost::default();
 
-        assert_eq!(super::delayed_inbox_timeout(&mut host).unwrap(), 43200);
-        assert_eq!(super::delayed_inbox_min_levels(&mut host).unwrap(), 720);
         let base = super::load_base_keyspace(&mut host).unwrap();
+        assert_eq!(super::delayed_inbox_timeout(&base).unwrap(), 43200);
+        assert_eq!(super::delayed_inbox_min_levels(&base).unwrap(), 720);
         assert!(!super::enable_tezos_runtime(&base));
         assert!(!super::enable_michelson_gas_refund(&base));
     }
@@ -1527,17 +1505,18 @@ mod tests {
     #[test]
     fn clear_events_consumes_keep_flag_through_keyspace() {
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
         let keep_path = RefPath::assert_from(b"/base/keep_rollup_events");
 
         // Flag set at its historical absolute path: clear_events keeps the
         // events and consumes the flag.
         host.store_write_all(&keep_path, &[]).unwrap();
-        super::clear_events(&mut host).unwrap();
+        super::clear_events(&mut base).unwrap();
         assert!(host.store_read_all(&keep_path).is_err());
 
         // Flag absent: clear_events takes the index-clearing branch and
         // succeeds (no events to clear on a fresh base).
-        super::clear_events(&mut host).unwrap();
+        super::clear_events(&mut base).unwrap();
     }
 
     // Storage and kernel version now go through the `/base` keyspace on both
@@ -1546,16 +1525,15 @@ mod tests {
     #[test]
     fn base_keyspace_version_writers_resolve_to_absolute_paths() {
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
 
         // On a fresh base, versioning is not yet initialised.
-        {
-            let base = super::load_base_keyspace(&mut host).unwrap();
-            assert!(!super::is_storage_version_initialised(&base));
-        }
+        assert!(!super::is_storage_version_initialised(&base));
 
-        super::store_storage_version(&mut host, super::STORAGE_VERSION).unwrap();
+        super::store_storage_version(&mut host, &mut base, super::STORAGE_VERSION)
+            .unwrap();
         assert_eq!(
-            super::read_storage_version(&mut host).unwrap(),
+            super::read_storage_version(&host, &base).unwrap(),
             super::STORAGE_VERSION
         );
         // The keyspace writer must land at the historical absolute path.
@@ -1563,16 +1541,10 @@ mod tests {
             host.store_read_all(&super::STORAGE_VERSION_PATH).unwrap(),
             u64::from(super::STORAGE_VERSION).to_le_bytes()
         );
-        {
-            let base = super::load_base_keyspace(&mut host).unwrap();
-            assert!(super::is_storage_version_initialised(&base));
-        }
+        assert!(super::is_storage_version_initialised(&base));
 
-        super::store_kernel_version(&mut host, "kernel-test").unwrap();
-        assert_eq!(
-            super::read_kernel_version(&mut host).unwrap(),
-            "kernel-test"
-        );
+        super::store_kernel_version(&mut base, "kernel-test").unwrap();
+        assert_eq!(super::read_kernel_version(&base).unwrap(), "kernel-test");
         assert_eq!(
             host.store_read_all(&RefPath::assert_from(b"/base/kernel_version"))
                 .unwrap(),
@@ -1590,13 +1562,14 @@ mod tests {
         use tezos_ethereum::rlp_helpers::VersionedEncoding;
 
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
 
         // The simulation result is RLP-encoded with a leading version byte
         // (`VersionedEncoding`). The keyspace writer must store exactly those
         // bytes at `/base/evm_simulation_result`.
         let result: SimulationResult<u64, String> = SimulationResult::Ok(42);
         let expected = result.to_bytes();
-        super::store_simulation_result(&mut host, result).unwrap();
+        super::store_simulation_result(&mut base, result).unwrap();
         assert_eq!(
             host.store_read_all(&super::SIMULATION_RESULT).unwrap(),
             expected
@@ -1605,7 +1578,7 @@ mod tests {
         // The HTTP traces are stored as an RLP list. An empty capture is the
         // common case (no cross-runtime HTTP call); it must resolve to the
         // empty-list encoding at `/base/simulation_http_traces`.
-        super::store_simulation_http_traces(&mut host, &[]).unwrap();
+        super::store_simulation_http_traces(&mut base, &[]).unwrap();
         assert_eq!(
             host.store_read_all(&super::SIMULATION_HTTP_TRACES).unwrap(),
             rlp::RlpStream::new_list(0).out().to_vec()
@@ -1618,18 +1591,20 @@ mod tests {
     #[test]
     fn storage_version_legacy_fallback_and_cleanup() {
         let mut host = MockKernelHost::default();
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
         let version_bytes = u64::from(super::STORAGE_VERSION).to_le_bytes();
 
         // Only the legacy /evm/ path is set: the reader falls back to it.
         host.store_write_all(&super::LEGACY_STORAGE_VERSION_PATH, &version_bytes)
             .unwrap();
         assert_eq!(
-            super::read_storage_version(&mut host).unwrap(),
+            super::read_storage_version(&host, &base).unwrap(),
             super::STORAGE_VERSION
         );
 
         // Writing through the keyspace removes the legacy path.
-        super::store_storage_version(&mut host, super::STORAGE_VERSION).unwrap();
+        super::store_storage_version(&mut host, &mut base, super::STORAGE_VERSION)
+            .unwrap();
         assert!(host
             .store_read_all(&super::LEGACY_STORAGE_VERSION_PATH)
             .is_err());

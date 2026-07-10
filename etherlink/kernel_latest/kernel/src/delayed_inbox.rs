@@ -22,10 +22,9 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_storage::keyspace;
 
-use crate::storage::load_base_keyspace;
 use tezos_tezlink::operation::Operation;
 
 pub struct DelayedInbox(LinkedList<Hash, DelayedInboxItem>);
@@ -204,21 +203,10 @@ impl Decodable for DelayedInboxItem {
 }
 
 impl DelayedInbox {
-    /// Construct from an already-live `/base` handle (e.g. inside the
-    /// configuration fetch).
+    /// Construct from an already-live `/base` handle.
     pub fn from_base(base: &impl KeySpace) -> Result<Self> {
         let linked_list = LinkedList::new(&DELAYED_INBOX_KEY, base)?;
         Ok(Self(linked_list))
-    }
-
-    /// Transient-load constructor for isolated callers that do not already
-    /// hold a `/base` handle.
-    pub fn new<Host>(host: &mut Host) -> Result<Self>
-    where
-        Host: KeySpaceLoader,
-    {
-        let base = load_base_keyspace(host)?;
-        Self::from_base(&base)
     }
 
     pub fn save_transaction(
@@ -299,11 +287,10 @@ impl DelayedInbox {
 
     pub fn find_transaction(
         &self,
-        host: &mut impl KeySpaceLoader,
+        base: &impl KeySpace,
         tx_hash: Hash,
     ) -> Result<Option<(Transaction, Timestamp)>> {
-        let base = load_base_keyspace(host)?;
-        let tx = self.0.find(&base, &tx_hash)?.map(
+        let tx = self.0.find(base, &tx_hash)?.map(
             |DelayedInboxItem {
                  transaction,
                  timestamp,
@@ -356,9 +343,8 @@ impl DelayedInbox {
     }
 
     #[cfg(test)]
-    pub fn is_empty(&self, host: &mut impl KeySpaceLoader) -> Result<bool> {
-        let base = load_base_keyspace(host)?;
-        let first = self.0.first_with_id(&base)?;
+    pub fn is_empty(&self, base: &impl KeySpace) -> Result<bool> {
+        let first = self.0.first_with_id(base)?;
         Ok(first.is_none())
     }
 
@@ -376,19 +362,14 @@ impl DelayedInbox {
     }
 
     /// Returns whether the oldest tx in the delayed inbox has timed out.
-    pub fn first_has_timed_out<Host>(&mut self, host: &mut Host) -> Result<bool>
-    where
-        Host: StorageV1 + KeySpaceLoader,
-    {
-        // The scalar reads load and drop their own `/base` handle (or read a
-        // raw path), so none is alive when we load `/base` for the list below.
-        let now = read_last_info_per_level_timestamp(host)?;
-        let timeout = storage::delayed_inbox_timeout(host)?;
-        let current_level = storage::read_l1_level(host)?;
-        let min_levels = storage::delayed_inbox_min_levels(host)?;
-        let base = load_base_keyspace(host)?;
+    pub fn first_has_timed_out(&mut self, base: &impl KeySpace) -> Result<bool> {
+        // Every read below resolves against the threaded `/base` handle.
+        let now = read_last_info_per_level_timestamp(base)?;
+        let timeout = storage::delayed_inbox_timeout(base)?;
+        let current_level = storage::read_l1_level(base)?;
+        let min_levels = storage::delayed_inbox_min_levels(base)?;
         let popped =
-            self.first_if_timed_out(&base, now, timeout, current_level, min_levels)?;
+            self.first_if_timed_out(base, now, timeout, current_level, min_levels)?;
         Ok(popped.is_some())
     }
 
@@ -399,18 +380,17 @@ impl DelayedInbox {
     /// which should be checked before calling it.
     pub fn next_delayed_inbox_blueprint(
         &mut self,
-        host: &mut (impl StorageV1 + KeySpaceLoader),
+        base: &mut impl KeySpace,
     ) -> Result<Option<Vec<Transaction>>> {
-        // Load `/base` once and read the override plus pop the whole batch
-        // against the same handle.
-        let mut base = load_base_keyspace(host)?;
+        // Read the override plus pop the whole batch against the threaded
+        // `/base` handle.
         let max_delayed_inbox_blueprint_length = keyspace::read_u16_le_default(
-            &base,
+            base,
             &MAX_DELAYED_INBOX_BLUEPRINT_LENGTH_KEY,
             DEFAULT_MAX_DELAYED_INBOX_BLUEPRINT_LENGTH,
         )?;
         let mut popped: Vec<Transaction> = vec![];
-        while let Some(tx) = self.pop_first(&mut base)? {
+        while let Some(tx) = self.pop_first(base)? {
             popped.push(tx);
             // Check if the number of transactions has reached the limit per
             // blueprint
@@ -507,22 +487,23 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let tx: Transaction = dummy_transaction(0);
 
         let timestamp: Timestamp =
-            read_last_info_per_level_timestamp(&mut host).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         delayed_inbox
-            .save_transaction(&mut host, tx.clone().into(), timestamp, 0)
+            .save_transaction(&host, &mut base, tx.clone().into(), timestamp, 0)
             .expect("Tx should be saved in the delayed inbox");
 
         let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(&mut host, Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)
@@ -531,8 +512,9 @@ mod tests {
     #[test]
     fn test_delayed_inbox_tezos_roundtrip() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let op = make_test_operation();
         // Register the branch as live so the entry check accepts the operation.
@@ -548,16 +530,16 @@ mod tests {
         };
 
         let timestamp =
-            read_last_info_per_level_timestamp(&mut host).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         delayed_inbox
-            .save_transaction(&mut host, tx.clone().into(), timestamp, 0)
+            .save_transaction(&host, &mut base, tx.clone().into(), timestamp, 0)
             .expect("Tezos operation should be saved in the delayed inbox");
 
         let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
 
         let read = delayed_inbox
-            .find_transaction(&mut host, Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work")
             .expect("Transaction should be in the delayed inbox");
         assert_eq!((tx, timestamp), read)
@@ -567,8 +549,9 @@ mod tests {
     #[test]
     fn test_delayed_inbox_tezos_dropped_on_stale_branch() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         // A branch neither in live_blocks nor covered by the genesis fallback: must be rejected.
         let mut op = make_test_operation();
@@ -579,16 +562,16 @@ mod tests {
         };
 
         let timestamp =
-            read_last_info_per_level_timestamp(&mut host).unwrap_or(Timestamp::from(0));
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
         // Dropping is not an error: the call succeeds but nothing is stored.
         delayed_inbox
-            .save_transaction(&mut host, tx.clone().into(), timestamp, 0)
+            .save_transaction(&host, &mut base, tx.clone().into(), timestamp, 0)
             .expect("save_transaction should drop, not fail");
 
         let delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should exist");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should exist");
         let read = delayed_inbox
-            .find_transaction(&mut host, Hash(tx.tx_hash))
+            .find_transaction(&base, Hash(tx.tx_hash))
             .expect("Reading from the delayed inbox should work");
         assert!(
             read.is_none(),
@@ -599,8 +582,9 @@ mod tests {
     #[test]
     fn test_delayed_inbox_roundtrip_error_non_delayed() {
         let mut host = MockKernelHost::default();
+        let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
         let mut delayed_inbox =
-            DelayedInbox::new(&mut host).expect("Delayed inbox should be created");
+            DelayedInbox::from_base(&base).expect("Delayed inbox should be created");
 
         let tx: Transaction = Transaction {
             tx_hash: [12; TRANSACTION_HASH_SIZE],
@@ -608,8 +592,9 @@ mod tests {
         };
 
         let timestamp: Timestamp =
-            read_last_info_per_level_timestamp(&mut host).unwrap_or(Timestamp::from(0));
-        let res = delayed_inbox.save_transaction(&mut host, tx.into(), timestamp, 0);
+            read_last_info_per_level_timestamp(&base).unwrap_or(Timestamp::from(0));
+        let res =
+            delayed_inbox.save_transaction(&host, &mut base, tx.into(), timestamp, 0);
 
         assert!(res.is_err());
     }
