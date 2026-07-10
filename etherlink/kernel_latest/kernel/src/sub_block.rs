@@ -216,7 +216,8 @@ where
     ];
     __trace_kernel_add_attrs!(__attrs);
 
-    let config = fetch_tezosx_configuration(host);
+    let base = crate::storage::load_base_keyspace(host)?;
+    let config = fetch_tezosx_configuration(host, &base);
     let block_constants =
         block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
     let sequencer_pool_address = (block_constants.evm_runtime_block_constants.coinbase
