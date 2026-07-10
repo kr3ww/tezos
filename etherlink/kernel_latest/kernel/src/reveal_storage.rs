@@ -110,8 +110,10 @@ pub fn reveal_storage<Host>(
 
     log!(Info, "Done revealing");
 
-    let chain_config = fetch_tezosx_configuration(host);
-    let configuration = fetch_configuration(host);
+    let base = crate::storage::load_base_keyspace(host)
+        .expect("Failed to load the `/base` keyspace");
+    let chain_config = fetch_tezosx_configuration(host, &base);
+    let configuration = fetch_configuration(host, &base);
     log!(Info, "Chain Configuration {chain_config:?}");
     log!(Info, "Configuration {}", configuration);
 }
