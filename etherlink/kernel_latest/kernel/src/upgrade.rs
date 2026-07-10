@@ -35,7 +35,7 @@ use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_installer_config::binary::promote::upgrade_reveal_flow;
-use tezos_smart_rollup_keyspace::{KeySpace, KeySpaceLoader};
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_storage::read_optional_rlp;
 
 const KERNEL_UPGRADE: RefPath = RefPath::assert_from(b"/base/kernel_upgrade");
@@ -86,10 +86,11 @@ impl Encodable for KernelUpgrade {
 
 pub fn store_kernel_upgrade<Host>(
     host: &mut Host,
+    base: &mut impl KeySpace,
     kernel_upgrade: &KernelUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + IsEvmNode,
 {
     log!(
         Info,
@@ -97,7 +98,7 @@ where
         hex::encode(kernel_upgrade.preimage_hash),
         kernel_upgrade.activation_timestamp
     );
-    Event::Upgrade(kernel_upgrade.clone()).store(host)?;
+    Event::Upgrade(kernel_upgrade.clone()).store(host, base)?;
     let path = OwnedPath::from(KERNEL_UPGRADE);
     let bytes = &kernel_upgrade.rlp_bytes();
     host.store_write_all(&path, bytes)
@@ -193,10 +194,11 @@ impl Encodable for SequencerUpgrade {
 
 pub fn store_sequencer_upgrade<Host>(
     host: &mut Host,
+    base: &mut impl KeySpace,
     sequencer_upgrade: SequencerUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode + KeySpaceLoader,
+    Host: StorageV1 + IsEvmNode,
 {
     log!(
         Info,
@@ -205,7 +207,7 @@ where
         sequencer_upgrade.activation_timestamp
     );
     let bytes = &sequencer_upgrade.rlp_bytes();
-    Event::SequencerUpgrade(sequencer_upgrade).store(host)?;
+    Event::SequencerUpgrade(sequencer_upgrade).store(host, base)?;
     let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
     host.store_write_all(&path, bytes)
         .context("Failed to store sequencer upgrade")
@@ -241,16 +243,19 @@ where
     Ok(())
 }
 
-pub fn possible_sequencer_upgrade<Host>(host: &mut Host) -> anyhow::Result<()>
+pub fn possible_sequencer_upgrade<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> anyhow::Result<()>
 where
-    Host: StorageV1 + KeySpaceLoader,
+    Host: StorageV1,
 {
     let upgrade = read_sequencer_upgrade(host)?;
     if let Some(upgrade) = upgrade {
-        let ipl_timestamp = storage::read_last_info_per_level_timestamp(host)?;
+        let ipl_timestamp = storage::read_last_info_per_level_timestamp(base)?;
         if ipl_timestamp >= upgrade.activation_timestamp {
             sequencer_upgrade(host, upgrade.pool_address, &upgrade.sequencer)?;
-            blueprint_storage::clear_all_blueprints(host)?;
+            blueprint_storage::clear_all_blueprints(base)?;
         }
     }
     Ok(())
