@@ -186,6 +186,50 @@ let wait_for_lines_pruned node =
     [data_dir/lines]. *)
 let data_dir node = node.persistent_state.data_dir
 
+(** [read_identity node] reads the node's P2P [peer_id] from its
+    [data_dir/identity.json] (written at startup — call after {!run}). *)
+let read_identity node =
+  let filename = Filename.concat (data_dir node) "identity.json" in
+  match node.persistent_state.runner with
+  | None -> Lwt.return JSON.(parse_file filename |-> "peer_id" |> as_string)
+  | Some runner ->
+      let* content =
+        Process.spawn ~runner "cat" [filename] |> Process.check_and_read_stdout
+      in
+      JSON.(
+        parse ~origin:"Zodal_node.read_identity" content
+        |-> "peer_id" |> as_string)
+      |> Lwt.return
+
+(** [ban_peer node ~peer_id] bans [peer_id] on [node] via
+    [PATCH /p2p/peers/by-id/<peer_id>] (acl [ban]): the node disconnects it and
+    blacklists it, so it cannot reconnect. Used to withhold part of a slot's
+    lines from an observer so it must amplify (step 13). *)
+let ban_peer node ~peer_id =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make
+       ~data:(Data (`O [("acl", `String "ban")]))
+       PATCH
+       ["p2p"; "peers"; "by-id"; peer_id]
+       (fun _json -> ())
+
+(** [wait_for_disconnection node ~peer_id] resolves once [node]'s gossipsub layer
+    processes the disconnection of [peer_id]. *)
+let wait_for_disconnection node ~peer_id =
+  (* The event's [Types.Peer] payload is an [obj2], so its fields are inlined at
+     the top level (there is no ["peer"] wrapper). *)
+  wait_for node "dal_gs_disconnection.v0" (fun json ->
+      if String.equal JSON.(json |-> "peer_id" |> as_string) peer_id then
+        Some ()
+      else None)
+
+(** [wait_for_amplification_done node] resolves once [node] reconstructs a slot's
+    square and rebroadcasts its lines (step 13), returning
+    [(slot_index, lines)]. *)
+let wait_for_amplification_done node =
+  wait_for node "zodal_amplification_done.v0" (fun json ->
+      Some JSON.(json |-> "slot_index" |> as_int, json |-> "lines" |> as_int))
+
 (** [collect_stored_lines node] accumulates the [(kind, index)] of every line the
     node persists (over its [zodal_line_stored] events), where [kind] is ["row"]
     or ["col"] and [index] is the {e physical} line index. Returns a ref to read

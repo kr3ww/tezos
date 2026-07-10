@@ -2038,6 +2038,172 @@ let test_rollup_consumes_dal_page protocol =
   (* [dal_b] was terminated once the rollup recorded the confirmation. *)
   Zodal_node.terminate dal_a
 
+(* Step 13 — line amplification. An observer that receives only part of a slot's
+   square reconstructs the whole square from the ~half a dimension it holds and
+   rebroadcasts the missing lines on their topics.
+
+   Topology (mirrors the KZG [dal_amplification.ml] shape, adapted to ZODA's
+   pkh-free line topics):
+
+     producer ──▶ 3 attesters ──▶ observer
+
+   - the producer (operator of slot 0) holds the whole square and broadcasts all
+     128 lines;
+   - each attester peers the producer and, at [dal_topic_coverage = 2],
+     subscribes to ~26 of the 64 line topics (rows + columns of its assigned
+     indices); relayed to the observer, their union is a strict subset of the 64
+     — enough to reconstruct (≥ n = 32 indices ⇒ ≥ 32 rows and ≥ 32 columns) but
+     incomplete;
+   - the observer peers the attesters (its data source) and the producer *only so
+     the producer learns its peer id*; the producer then {b bans} it. The ban
+     (blacklist + disconnect) is what makes the topology hold under gossipsub peer
+     exchange — without it PX would let the observer discover and connect to the
+     producer directly and receive the whole square, needing no reconstruction.
+     So the ban is the decisive mechanism the test exercises.
+
+   With the producer unreachable, the observer's only source is the attesters (a
+   strict subset), and nothing else holds the missing indices (the producer is
+   banned; no other node holds them), so the observer stays incomplete and must
+   reconstruct. The [zodal_amplification_done] event is emitted only after the
+   re-encoded square matches the on-chain commitment (see [Amplificator]), so it
+   attests a correct reconstruction; that the rebroadcast lines then verify is
+   covered by the crypto unit tests (`reconstruct` round-trip + `verify_line`).
+
+   Deliberately a *single* reconstructing node: a downstream observer would also
+   reconstruct and rebroadcast its result back, completing this observer and
+   racing its own amplification away — a second reconstructor makes the outcome
+   nondeterministic, so it is left out.
+
+   CI-flakiness guard (read-verify): the committee assignment is pseudo-random
+   per pkh, so we read the three attesters' topic assignments and assert their
+   union is in [n, 63] — reconstructable yet incomplete. At k = 2 the union is
+   ~50 of 64, so this holds with overwhelming probability (P(< 32) ~ 1e-9,
+   P(= 64) ~ 1e-7); the assertion fails loudly rather than hanging in the
+   astronomically rare bad draw, keeping induced CI flakiness well under the
+   ~1/1000 bar. *)
+let test_amplification protocol =
+  let open Lwt.Syntax in
+  let* node, client = init_layer1_with_dal ~dal_topic_coverage:2 protocol in
+  let attesters =
+    [Constant.bootstrap1; Constant.bootstrap2; Constant.bootstrap3]
+  in
+  (* Read-verify: the attesters' assigned line-topic indices, unioned, must be a
+     strict subset of the 64 of size ≥ n — what the observer can receive over the
+     relay, which must be reconstructable (≥ 32) and incomplete (< 64). *)
+  let module IS = Set.Make (Int) in
+  let n = 32 in
+  let* union =
+    Lwt_list.fold_left_s
+      (fun acc (a : Account.key) ->
+        let* json =
+          Node.RPC.call node
+          @@ RPC.get_chain_block_context_dal_topic_assignment
+               ~delegates:[a.public_key_hash]
+               ()
+        in
+        let topics =
+          match JSON.as_list json with
+          | [entry] -> JSON.(entry |-> "topics" |> as_list |> List.map as_int)
+          | l ->
+              Test.fail
+                "expected one topic_assignment entry per delegate, got %d"
+                (List.length l)
+        in
+        Lwt.return (IS.union acc (IS.of_list topics)))
+      IS.empty
+      attesters
+  in
+  let union_size = IS.cardinal union in
+  Log.info
+    "the 3 attesters cover %d of the 64 line indices (observer receives that \
+     many rows and columns over the relay)"
+    union_size ;
+  Check.((union_size >= n) int)
+    ~error_msg:
+      "the attesters cover only %L indices (< %R): the observer could not \
+       reconstruct — assignments too sparse (astronomically rare at k = 2)" ;
+  Check.((union_size < 64) int)
+    ~error_msg:
+      "the attesters cover all %R indices: the observer would be complete and \
+       need no amplification — assignments too dense (astronomically rare at k \
+       = 2)" ;
+  (* Producer: holds the whole square, broadcasts all 128 lines. *)
+  let producer =
+    Zodal_node.create_from_l1_node node ~name:"producer" ~operators:[0]
+  in
+  let* () = Zodal_node.run producer in
+  let* publication_commitment =
+    Zodal_node.post_slot producer ~slot_index:0 "hello zoda amplification"
+  in
+  let producer_point = Zodal_node.point producer in
+  (* Attesters: each peers the producer, so it feeds them their assigned lines. *)
+  let attester_nodes =
+    List.map
+      (fun (a : Account.key) ->
+        Zodal_node.create_from_l1_node
+          node
+          ~name:("attester-" ^ a.alias)
+          ~peers:[producer_point]
+          ~attesters:[a.public_key_hash])
+      attesters
+  in
+  let* () = Lwt_list.iter_s Zodal_node.run attester_nodes in
+  (* Observer peers the attesters (its data source) and the producer (only so the
+     producer learns its peer id, to ban it below). *)
+  let observer =
+    Zodal_node.create_from_l1_node
+      node
+      ~name:"observer"
+      ~observers:[0]
+      ~peers:(producer_point :: List.map Zodal_node.point attester_nodes)
+  in
+  let amplified = Zodal_node.wait_for_amplification_done observer in
+  let* () = Zodal_node.run observer in
+  (* Let the observer↔producer connection establish, so the producer knows the
+     peer and the ban below hits a live connection (banning a never-seen peer id
+     would 404). *)
+  let* () = Lwt_unix.sleep 2. in
+  (* Ban the observer *on the producer*, so peer exchange cannot give it the whole
+     square directly — the ban both disconnects the current connection and
+     blacklists the peer id against reconnection. Done before any slot is
+     published, so no line has been disseminated yet. *)
+  let* observer_id = Zodal_node.read_identity observer in
+  let observer_banned =
+    Zodal_node.wait_for_disconnection producer ~peer_id:observer_id
+  in
+  let* () = Zodal_node.ban_peer producer ~peer_id:observer_id in
+  let* () = observer_banned in
+  Log.info "producer banned the observer" ;
+  (* Advance heads so the attesters read their assignment, join their line
+     topics, and the meshes graft — all before the broadcast. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Lwt_unix.sleep 2. in
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index:0
+      ~publication_commitment
+  in
+  (* Bake the publish block and two more so it finalizes (head-2) and the
+     producer broadcasts the slot's lines to the attesters. *)
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* () = Client.bake_for_and_wait client in
+  let* slot_index, lines = amplified in
+  Log.info
+    "observer reconstructed slot %d and rebroadcast %d lines"
+    slot_index
+    lines ;
+  Check.((slot_index = 0) int) ~error_msg:"amplified slot %L, expected %R" ;
+  Check.((lines = 128) int)
+    ~error_msg:"observer rebroadcast %L lines, expected %R (2 * 64)" ;
+  let* () = Zodal_node.terminate observer in
+  let* () = Lwt_list.iter_s Zodal_node.terminate attester_nodes in
+  Zodal_node.terminate producer
+
 let register ~protocols =
   Protocol.register_test
     ~__FILE__
@@ -2231,4 +2397,12 @@ let register ~protocols =
     ~supports:(Protocol.From_protocol 026)
     ~uses:(fun _protocol -> [Constant.octez_zodal_node])
     test_line_assignment_committee_level
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL line amplification (observer reconstructs)"
+    ~tags:["zodal"; "dal"; "amplification"; "observer"; "reconstruct"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol -> [Constant.octez_zodal_node])
+    test_amplification
     protocols

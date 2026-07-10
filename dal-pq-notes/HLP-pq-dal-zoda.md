@@ -206,10 +206,25 @@ defence per adversary.*
     `validate.ml` stub. Encoding correctness now rests on the quorum + this
     slashing path.
 
-- [ ] **Step 13 — "An observer holding ≈ half a dimension rebuilds the square and re-publishes the missing lines."**
+- [x] **Step 13 — "An observer holding ≈ half a dimension rebuilds the square and re-publishes the missing lines."**
   - **Amplification (line-level)** — *branches off step 8, independent of the
     attest steps*: an observer holding ≈ half a dimension's lines reconstructs
     the square and re-publishes under-propagated lines.
+  - **Divergences from the KZG anchor (named per zoda-agents §1):**
+    - Crypto: `reconstruct_from_lines` now decodes from *either* dimension — a
+      new `decode_cols` was added to the vendored `zoda` crate rather than
+      assuming the square's row/column symmetry stays stable as the proto evolves.
+    - Node: the amplificator runs **in-process** (a single erasure-decode), not
+      in the KZG's separate reconstruction process; noted for a later move if the
+      decode latency ever blocks the daemon on large squares.
+    - Retention: unlike the KZG operator's long refutation-window storage, no
+      profile-dependent GC floor is needed — reconstruction fires on line arrival,
+      within the existing `bundle_retention` window (the `daemon.ml` TODO's floor
+      is for steps 14-15, not 13).
+  - **Test infra:** a P2P ban RPC (`PATCH /p2p/peers/by-id/<peer_id>`) was added
+    to the ZODA node so the amplification tezt can withhold part of a slot from
+    an observer under gossipsub peer-exchange; it also serves the repair steps
+    (16-18).
 
 - [ ] **Step 14 — "A rollup can open a page of a slot and prove it against the on-chain root."**
   - `open_page` / `verify_page` — contiguous data-row page, Merkle inclusion
