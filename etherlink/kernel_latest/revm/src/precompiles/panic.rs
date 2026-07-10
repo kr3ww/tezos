@@ -19,7 +19,16 @@ sol! {
     contract Panic {
         function panic() external;
         function oom() external;
+        function stack_overflow() external;
     }
+}
+
+#[allow(unconditional_recursion)]
+fn stack_overflow(depth: u64) -> u64 {
+    let mut frame = [0u8; 256];
+    std::hint::black_box(&mut frame);
+    let deeper = stack_overflow(std::hint::black_box(depth) + 1);
+    std::hint::black_box(deeper).wrapping_add(frame[0] as u64)
 }
 
 pub(crate) fn panic_precompile(
@@ -46,6 +55,13 @@ pub(crate) fn panic_precompile(
                 blocks.push(vec![0u8; 1 << 28]);
                 std::hint::black_box(&blocks);
             }
+        }
+        Panic::PanicCalls::stack_overflow(Panic::stack_overflowCall {}) => {
+            let _ = stack_overflow(0);
+            Err(CustomPrecompileError::Revert(
+                "stack_overflow precompile returned without trapping".to_string(),
+                gas,
+            ))
         }
     }
 }

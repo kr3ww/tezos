@@ -1,0 +1,16 @@
+[package]
+name = "tezos-smart-rollup-instrument"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "smart-rollup-instrument"
+path = "src/main.rs"
+
+[dependencies]
+# Modern wasm-tools stack: decodes the real current binary format (bulk-memory,
+# reference-types, etc.) that parity-wasm/wasm-instrument choke on.
+wasmparser = "0.253"
+# `wasmparser` feature enables the `reencode` module (RoundtripReencoder + the
+# Reencode trait) used by the instrumentation pass.
+wasm-encoder = { version = "0.253", features = ["wasmparser"] }

@@ -17,9 +17,15 @@
 open Test_helpers
 open Rpc.Syntax
 
+type fault = Panic | Stack_overflow
+
+let string_of_fault = function
+  | Panic -> "panic"
+  | Stack_overflow -> "stack_overflow"
+
 (** [craft_panic_tx ~sequencer ~nonce] builds a signed transaction from the
     first bootstrap account that calls [panic()] on the debug precompile. *)
-let craft_panic_tx ~sequencer ~nonce =
+let craft_tx ~fault ~sequencer ~nonce =
   let*@ chain_id = Rpc.get_chain_id sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   Cast.craft_tx
@@ -30,7 +36,7 @@ let craft_panic_tx ~sequencer ~nonce =
     ~gas:1_000_000
     ~gas_price:1_000_000_000
     ~address:Solidity_contracts.Precompile.panic
-    ~signature:"panic()"
+    ~signature:(sf "%s()" (string_of_fault fault))
     ()
 
 module Self_tests = struct
@@ -44,7 +50,7 @@ module Self_tests = struct
       ~tags:["evm"; "precompile"; "panic"; "fault"; "debug"]
       ~title:"Panic debug precompile is inert when the flag is unset"
     @@ fun sequencer ->
-    let* raw_tx = craft_panic_tx ~sequencer ~nonce:0 in
+    let* raw_tx = craft_tx ~sequencer ~nonce:0 ~fault:Panic in
     let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
     let*@ _ = Rpc.produce_block sequencer in
     let* receipt =
@@ -76,7 +82,7 @@ module Self_tests = struct
       ~tags:["evm"; "precompile"; "panic"; "fault"; "debug"]
       ~title:"Panic debug precompile crashes the sequencer at block production"
     @@ fun sequencer ->
-    let* raw_tx = craft_panic_tx ~sequencer ~nonce:0 in
+    let* raw_tx = craft_tx ~sequencer ~nonce:0 ~fault:Panic in
     (* Wait for the transaction to reach the queue before producing the block,
      so the block that triggers the crash actually contains it. *)
     let added =
@@ -121,7 +127,7 @@ let send_raw_tx_to_delayed_inbox ~sc_rollup_node ~client ~l1_contracts
    with [--force] publishes a blueprint the kernel drops on the trap,
    unblocking the rollup node so the sequencer can be restarted and able to
    produce blocks again.  *)
-let test_recover_crashing_delayed_transaction =
+let test_recover_crashing_delayed_transaction fault =
   Setup.register_test
     ~__FILE__
     ~time_between_blocks:Nothing
@@ -130,13 +136,16 @@ let test_recover_crashing_delayed_transaction =
     ~enable_debug_precompiles:true
     ~da_fee:Wei.zero
     ~tags:["evm"; "precompile"; "panic"; "fault"; "debug"; "delayed_inbox"]
-    ~title:"Recover from a delayed panic() transaction with a forced flush"
+    ~title:
+      (sf
+         "Recover from a delayed %s() transaction with a forced flush"
+         (string_of_fault fault))
   @@
   fun {sequencer; sc_rollup_node; client; l1_contracts; sc_rollup_address; _}
       _protocol
     ->
   (* Submit a panic() transaction through the delayed inbox. *)
-  let* raw_tx = craft_panic_tx ~sequencer ~nonce:0 in
+  let* raw_tx = craft_tx ~fault ~sequencer ~nonce:0 in
   let* () =
     send_raw_tx_to_delayed_inbox
       ~sc_rollup_node
@@ -198,4 +207,6 @@ let test_recover_crashing_delayed_transaction =
 
 let () =
   Self_tests.register () ;
-  test_recover_crashing_delayed_transaction [Alpha]
+  List.iter
+    (fun fault -> test_recover_crashing_delayed_transaction fault [Alpha])
+    [Panic; Stack_overflow]

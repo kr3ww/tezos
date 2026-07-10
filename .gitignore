@@ -122,6 +122,7 @@ evm_kernel_debug.wasm
 evm-evaluation-assessor
 revm-evaluation-assessor
 smart-rollup-installer
+smart-rollup-instrument
 _evm_installer_preimages/
 tx_kernel.wasm
 tx_kernel_dal.wasm

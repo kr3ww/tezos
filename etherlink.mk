@@ -39,6 +39,8 @@ evm_kernel_unstripped.wasm::
 evm_kernel.wasm:: evm_kernel_unstripped.wasm
 	@cp evm_kernel_unstripped.wasm $@
 	@wasm-strip $@
+	@./smart-rollup-instrument $@
+	@mv evm_kernel.instr.wasm $@
 
 .PHONY: kernel_sdk
 kernel_sdk:
