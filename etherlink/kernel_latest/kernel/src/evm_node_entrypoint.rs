@@ -190,6 +190,13 @@ where
         + tezos_smart_rollup_host::storage::CoreStorage,
 {
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let mut base = match crate::storage::load_base_keyspace(&mut host) {
+        Ok(base) => base,
+        Err(err) => {
+            log!(Error, "Error loading the `/base` keyspace: {:?}", err);
+            return;
+        }
+    };
     let input = match host.store_read_all(&TEZOSX_SIMULATION_INPUT) {
         Ok(bytes) => bytes,
         Err(err) => {
@@ -240,8 +247,8 @@ where
         transaction_bytes.len()
     );
 
-    let chain_config = fetch_tezosx_configuration(&mut host);
-    let blueprint_header = match read_current_blueprint_header(&mut host) {
+    let chain_config = fetch_tezosx_configuration(&mut host, &base);
+    let blueprint_header = match read_current_blueprint_header(&base) {
         Ok(h) => h,
         Err(err) => {
             log!(
@@ -415,7 +422,7 @@ where
 
     // Store captured HTTP traces.
     let traces = trace_journal.into_http_traces();
-    if let Err(err) = crate::storage::store_simulation_http_traces(&mut host, &traces) {
+    if let Err(err) = crate::storage::store_simulation_http_traces(&mut base, &traces) {
         log!(
             Error,
             "Tezos X simulation: failed to store HTTP traces: {:?}",

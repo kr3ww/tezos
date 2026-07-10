@@ -370,7 +370,7 @@ where
 }
 
 pub fn store_simulation_http_traces(
-    host: &mut (impl StorageV1 + KeySpaceLoader),
+    base: &mut impl KeySpace,
     traces: &[tezosx_journal::HttpTrace],
 ) -> Result<(), anyhow::Error> {
     let mut stream = rlp::RlpStream::new_list(traces.len());
@@ -378,7 +378,6 @@ pub fn store_simulation_http_traces(
         stream.append(trace);
     }
     let encoded = stream.out();
-    let mut base = load_base_keyspace(host)?;
     base.set(&SIMULATION_HTTP_TRACES_KEY, encoded)
         .context("Failed to write the simulation HTTP traces.")
 }
