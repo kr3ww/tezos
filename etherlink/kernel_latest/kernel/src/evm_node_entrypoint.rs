@@ -70,9 +70,10 @@ where
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let payload = host.store_read_all(&DELAYED_INPUT_PATH).unwrap();
     let transaction = Transaction::from_rlp_bytes(&payload).unwrap().into();
-    let mut delayed_inbox = DelayedInbox::new(&mut host).unwrap();
+    let mut base = crate::storage::load_base_keyspace(&mut host).unwrap();
+    let mut delayed_inbox = DelayedInbox::from_base(&base).unwrap();
     delayed_inbox
-        .save_transaction(&mut host, transaction, 0.into(), 0u32)
+        .save_transaction(&host, &mut base, transaction, 0.into(), 0u32)
         .unwrap();
 }
 
