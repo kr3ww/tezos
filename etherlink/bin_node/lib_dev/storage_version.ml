@@ -47,3 +47,44 @@ let evm_config_moved_to_world_state ~storage_version = storage_version >= 58
 let evm_accounts_isolated ~storage_version = storage_version >= 59
 
 let simulation_trace_ipc_moved_to_base ~storage_version = storage_version >= 60
+
+(** Highest kernel storage version this binary has been validated
+    against. Mirror of [STORAGE_VERSION] in
+    [etherlink/kernel_latest/kernel/src/storage.rs]. Bump whenever the
+    latest kernel's [STORAGE_VERSION] is incremented and the new
+    version's behaviour has been reviewed for node compatibility. *)
+let max_supported_storage_version = 56
+
+type error += Unsupported_kernel_storage_version of {found : int; max : int}
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.unsupported_kernel_storage_version"
+    ~title:"Unsupported kernel storage version"
+    ~description:
+      "The kernel exposes a storage version that this binary has not been \
+       validated against."
+    ~pp:(fun ppf (found, max) ->
+      Format.fprintf
+        ppf
+        "Kernel storage version %d is higher than the maximum supported by \
+         this binary (%d). Upgrade the EVM node to a release that knows about \
+         this kernel."
+        found
+        max)
+    Data_encoding.(
+      obj2 (req "found_storage_version" int31) (req "max_storage_version" int31))
+    (function
+      | Unsupported_kernel_storage_version {found; max} -> Some (found, max)
+      | _ -> None)
+    (fun (found, max) -> Unsupported_kernel_storage_version {found; max})
+
+let check ~storage_version =
+  let open Lwt_result_syntax in
+  if Compare.Int.(storage_version <= max_supported_storage_version) then
+    return_unit
+  else
+    tzfail
+      (Unsupported_kernel_storage_version
+         {found = storage_version; max = max_supported_storage_version})
