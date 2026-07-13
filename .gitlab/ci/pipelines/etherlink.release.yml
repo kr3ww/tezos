@@ -160,6 +160,11 @@ etherlink.docker:amd64:
   environment:
     name: docker-publish
     action: access
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 etherlink.docker:arm64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
@@ -193,6 +198,11 @@ etherlink.docker:arm64:
   environment:
     name: docker-publish
     action: access
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 etherlink.docker:merge_manifests:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
