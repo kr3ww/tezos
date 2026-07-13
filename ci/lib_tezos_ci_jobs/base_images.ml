@@ -586,11 +586,39 @@ let job_alpine_ci_merge =
       ]
     "images.alpine-ci-all.merge"
 
+(* ── TEMP diagnostic (#8351) — DROP before merge ──────────────────────────
+   Probe whether the GCE metadata preemption endpoint is reachable from a job
+   pod on the spot [gcp_very_high_cpu] pool (the pool where the observed
+   evictions happened). Runs a normal (non-preempted) node, so [preempted] is
+   expected to be FALSE; the point is to see whether the curl SUCCEEDS at all
+   (reachable under Workload Identity) vs is blocked/empty. *)
+let job_metadata_probe =
+  CI.job
+    "images.metadata-probe"
+    ~__POS__
+    ~description:"TEMP: probe instance/preempted metadata reachability on spot"
+    ~stage:Cacio.Build
+    ~image:Images.Base_images.alpine_docker_ci
+    ~tag:Gcp_very_high_cpu
+    ~only_if_changed:Files.debian_base
+    ~script:
+      [
+        "echo \"host=$(hostname)\"";
+        "command -v curl || echo 'NO curl in image'";
+        "rc=0; out=$(curl -sS -m 5 -H 'Metadata-Flavor: Google' \
+         http://metadata.google.internal/computeMetadata/v1/instance/preempted \
+         2>&1) || rc=$?; echo \"instance/preempted=[$out] curl_rc=$rc\"";
+        "rc=0; out=$(curl -sS -m 5 -H 'Metadata-Flavor: Google' \
+         http://metadata.google.internal/computeMetadata/v1/instance/scheduling/preemptible \
+         2>&1) || rc=$?; echo \"scheduling/preemptible=[$out] curl_rc=$rc\"";
+      ]
+
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 
 let () =
   let jobs =
     [
+      (Cacio.Auto, job_metadata_probe);
       (Cacio.Auto, job_ci_release_based_images);
       (Cacio.Auto, job_docker_ci_based_images);
       (Cacio.Auto, job_debian_homebrew_based_images);

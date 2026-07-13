@@ -552,6 +552,30 @@ images.debian-systemd:
       - bookworm
       - trixie
 
+images.metadata-probe:
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
+  stage: build
+  tags:
+  - gcp_very_high_cpu
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: false
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - echo "host=$(hostname)"
+  - command -v curl || echo 'NO curl in image'
+  - 'rc=0; out=$(curl -sS -m 5 -H ''Metadata-Flavor: Google'' http://metadata.google.internal/computeMetadata/v1/instance/preempted
+    2>&1) || rc=$?; echo "instance/preempted=[$out] curl_rc=$rc"'
+  - 'rc=0; out=$(curl -sS -m 5 -H ''Metadata-Flavor: Google'' http://metadata.google.internal/computeMetadata/v1/instance/scheduling/preemptible
+    2>&1) || rc=$?; echo "scheduling/preemptible=[$out] curl_rc=$rc"'
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+
 images.ubuntu:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
