@@ -392,6 +392,14 @@ val job :
   string list ->
   tezos_job
 
+(** Retry policy for jobs that run a Docker-in-Docker service.
+
+    Retries once on both [Script_failure] and [Runner_system_failure], so that
+    GCP runner preemptions — which surface as [Script_failure] when the dind
+    child container dies mid-build — are recovered.
+    See {{:https://gitlab.com/tezos/tezos/-/issues/8351}issue #8351}. *)
+val dind_retry : Gitlab_ci.Types.retry
+
 (** Define a trigger job for a child pipeline.
 
     The trigger job will be named [trigger:CHILD_PIPELINE_NAME].

@@ -4194,6 +4194,11 @@ oc.docker:ci:amd64:
   artifacts:
     reports:
       dotenv: ci_image_tag.env
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.docker:ci:arm64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
@@ -4225,6 +4230,7 @@ oc.docker:ci:arm64:
   retry:
     max: 1
     when:
+    - script_failure
     - runner_system_failure
 
 oc.docker:rust-toolchain:amd64:
@@ -4253,6 +4259,11 @@ oc.docker:rust-toolchain:amd64:
   artifacts:
     reports:
       dotenv: rust_toolchain_image_tag.env
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.install_bin_debian_trixie:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-100afa6d
@@ -4604,6 +4615,11 @@ oc.script.docker_verify_image_amd64:
   variables:
     DOCKER_VERSION: 28.5.1
     IMAGE_ARCH_PREFIX: amd64_
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.script.docker_verify_image_arm64:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
@@ -4650,6 +4666,11 @@ oc.script.docker_verify_image_arm64:
   variables:
     DOCKER_VERSION: 28.5.1
     IMAGE_ARCH_PREFIX: arm64_
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.script:b58_prefix:
   image: ${ci_image_name}/test:${ci_image_tag}

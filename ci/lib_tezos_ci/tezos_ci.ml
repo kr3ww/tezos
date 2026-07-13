@@ -1155,6 +1155,22 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     template;
   }
 
+(* Retry policy for jobs that run a Docker-in-Docker service.
+
+   These jobs run on preemptible GCP runners. When the underlying node is
+   preempted mid-build, the dind child container is torn down first, so the
+   build command (e.g. [docker build], [apt-get]) fails with an EOF/network
+   error and the job exits nonzero *before* the runner observes a clean pod
+   eviction. GitLab therefore classifies the failure as [Script_failure]
+   rather than [Runner_system_failure], and a retry restricted to the latter
+   never fires (see https://gitlab.com/tezos/tezos/-/issues/8351).
+
+   We retry on both causes so that preemptions are recovered. Retrying on
+   [Script_failure] also re-runs genuine build failures once, which is an
+   accepted trade-off for these flaky jobs. *)
+let dind_retry =
+  Gitlab_ci.Types.{max = 1; when_ = [Script_failure; Runner_system_failure]}
+
 (* helper function to merge two list of variables, giving the precedence
    to the values in [variables] over the [default_variables] *)
 let merge_variables ~default_variables variables =
@@ -1580,8 +1596,8 @@ let opt_var name f = function Some value -> [(name, f value)] | None -> []
     [CI_DOCKER_AUTH] contains the appropriate credentials. *)
 let job_docker_authenticated ?ci_docker_hub ?artifacts ?(variables = []) ?rules
     ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
-    ?allow_failure ?parallel ?environment ?timeout ?retry ?description
-    ?dev_infra ~__POS__ ~stage ~name script : tezos_job =
+    ?allow_failure ?parallel ?environment ?timeout ?(retry = dind_retry)
+    ?description ?dev_infra ~__POS__ ~stage ~name script : tezos_job =
   let docker_version = Base_images.docker_version in
   job
     ?rules
@@ -1595,7 +1611,7 @@ let job_docker_authenticated ?ci_docker_hub ?artifacts ?(variables = []) ?rules
     ?parallel
     ?environment
     ?timeout
-    ?retry
+    ~retry
     ?description
     ?dev_infra
     ~__POS__
@@ -1751,16 +1767,8 @@ module Images = struct
             ("GCLOUD_VERSION", "543.0.0");
           ]
       in
-      let retry =
-        match arch with
-        | Amd64 -> None
-        (* We're currently seeing flakiness in the arm64 jobs *)
-        | Arm64 ->
-            Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
-      in
       job_docker_authenticated
         ?variables
-        ?retry
         ~__POS__
         ~arch
         ?storage
