@@ -4436,6 +4436,11 @@ oc.install_bin_debian_trixie_systemd:
     DOCKER_VERSION: 28.5.1
     PREFIX: ""
     RELEASE: trixie
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.integration:compiler-rejections:
   image: ${ci_image_name}/build:${ci_image_tag}
@@ -5038,6 +5043,11 @@ oc.test_keyring_debian_trixie:
     DOCKER_VERSION: 28.5.1
     PREFIX: ""
     RELEASE: trixie
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc.unit:non-proto-arm64:
   image: ${ci_image_name}/test:${ci_image_tag}
@@ -5558,6 +5568,11 @@ oc.upgrade_bin_debian_trixie_systemd:
     DOCKER_VERSION: 28.5.1
     PREFIX: ""
     RELEASE: trixie
+  retry:
+    max: 1
+    when:
+    - script_failure
+    - runner_system_failure
 
 oc:scripts:release_script_values:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
