@@ -514,7 +514,13 @@ let job_rust_sdk_bindings_based_images =
 
    [--allow=fs.read=/tmp/npm_token.txt] grants the filesystem entitlement that
    recent buildx requires to read the npm_token secret declared on the e2etest
-   target (its src is outside the build context). *)
+   target (its src is outside the build context).
+
+   CACHE_TAG and CACHE_TAG_FALLBACK configure the registry layer cache
+   (cache-from/cache-to) of the bake targets: builds read from and refresh
+   their per-branch/per-arch cache, falling back to the cache refreshed by
+   the scheduled [base_images.daily] pipeline on the protected
+   'master-ci-images' branch (cf. issue #8368). *)
 let job_alpine_ci =
   Cacio.parameterize @@ fun arch ->
   let arch_str = Runner.Arch.show_uniform arch in
@@ -526,6 +532,9 @@ let job_alpine_ci =
           Format.sprintf
             "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-%s"
             arch_str );
+        ("CACHE_TAG", Format.sprintf "${CI_COMMIT_REF_SLUG}-%s-cache" arch_str);
+        ( "CACHE_TAG_FALLBACK",
+          Format.sprintf "master-ci-images-%s-cache" arch_str );
       ]
     ~script:
       [
