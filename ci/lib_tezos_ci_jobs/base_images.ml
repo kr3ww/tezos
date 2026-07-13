@@ -520,7 +520,14 @@ let job_rust_sdk_bindings_based_images =
    (cache-from/cache-to) of the bake targets: builds read from and refresh
    their per-branch/per-arch cache, falling back to the cache refreshed by
    the scheduled [base_images.daily] pipeline on the protected
-   'master-ci-images' branch (cf. issue #8368). *)
+   'master-ci-images' branch (cf. issue #8368).
+
+   When the operator sets [DOCKER_FORCE_BUILD=true] (e.g. in the scheduled
+   [base_images.daily] pipeline), pass [--no-cache] to bake so that the images
+   are rebuilt from scratch with fresh packages, as
+   [scripts/ci/build-base-images.sh] does for the other base images:
+   [--no-cache] skips reading the caches but still refreshes them, so the
+   fallback cache is rebuilt daily from scratch. *)
 let job_alpine_ci =
   Cacio.parameterize @@ fun arch ->
   let arch_str = Runner.Arch.show_uniform arch in
@@ -541,7 +548,9 @@ let job_alpine_ci =
         "docker buildx create --driver docker-container --use --name tezos";
         Format.sprintf
           "docker buildx bake --allow=fs.read=/tmp/npm_token.txt --push --set \
-           \"*.platform=linux/%s\" -f images/ci/ci-images.hcl"
+           \"*.platform=linux/%s\" $(if [ \"${DOCKER_FORCE_BUILD:-false}\" = \
+           \"true\" ]; then echo \"--no-cache\"; fi) -f \
+           images/ci/ci-images.hcl"
           arch_str;
       ]
     ~__POS__

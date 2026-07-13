@@ -27,7 +27,10 @@ variable "TAG" { default = "latest" }
 # CACHE_TAG is the per-branch/per-arch cache: read as cache-from and
 # refreshed as cache-to on every build. CACHE_TAG_FALLBACK is read-only;
 # it points to the cache refreshed by the scheduled [base_images.daily]
-# pipeline on the protected 'master-ci-images' branch.
+# pipeline on the protected 'master-ci-images' branch. That pipeline runs
+# with DOCKER_FORCE_BUILD=true (--no-cache), which ignores cache-from but
+# still exports cache-to — so the fallback cache is rebuilt from scratch
+# daily and everyone else starts from fresh layers.
 variable "CACHE_TAG" { default = "" }
 variable "CACHE_TAG_FALLBACK" { default = "" }
 
