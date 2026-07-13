@@ -601,17 +601,7 @@ let job_metadata_probe =
     ~image:Images.Base_images.alpine_docker_ci
     ~tag:Gcp_very_high_cpu
     ~only_if_changed:Files.debian_base
-    ~script:
-      [
-        "echo \"host=$(hostname)\"";
-        "command -v curl || echo 'NO curl in image'";
-        "rc=0; out=$(curl -sS -m 5 -H 'Metadata-Flavor: Google' \
-         http://metadata.google.internal/computeMetadata/v1/instance/preempted \
-         2>&1) || rc=$?; echo \"instance/preempted=[$out] curl_rc=$rc\"";
-        "rc=0; out=$(curl -sS -m 5 -H 'Metadata-Flavor: Google' \
-         http://metadata.google.internal/computeMetadata/v1/instance/scheduling/preemptible \
-         2>&1) || rc=$?; echo \"scheduling/preemptible=[$out] curl_rc=$rc\"";
-      ]
+    ~script:["sh scripts/ci/metadata_probe.sh"]
 
 (* ── Cacio pipeline registrations ───────────────────────────────────────── *)
 

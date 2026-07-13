@@ -2177,12 +2177,7 @@ images.metadata-probe:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - echo "host=$(hostname)"
-  - command -v curl || echo 'NO curl in image'
-  - 'rc=0; out=$(curl -sS -m 5 -H ''Metadata-Flavor: Google'' http://metadata.google.internal/computeMetadata/v1/instance/preempted
-    2>&1) || rc=$?; echo "instance/preempted=[$out] curl_rc=$rc"'
-  - 'rc=0; out=$(curl -sS -m 5 -H ''Metadata-Flavor: Google'' http://metadata.google.internal/computeMetadata/v1/instance/scheduling/preemptible
-    2>&1) || rc=$?; echo "scheduling/preemptible=[$out] curl_rc=$rc"'
+  - sh scripts/ci/metadata_probe.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
