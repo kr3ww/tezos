@@ -1012,14 +1012,14 @@ module Actions = struct
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let block_injected =
-    declare_5
+    declare_6
       ~alternative_color:Internal_event.Blue
       ~section
       ~name:"block_injected"
       ~level:Notice
       ~msg:
         "block {block} at level {level}, round {round} \
-         injected{delegate}{manager_operations_infos}"
+         injected{delegate}{manager_operations_infos}{timestamp}"
       ~pp1:Block_hash.pp
       ~pp2:pp_int32
       ~pp3:Round.pp
@@ -1037,12 +1037,14 @@ module Actions = struct
                manager_operation_number
                pp_int64
                total_fees))
+      ~pp6:(fun fmt -> Format.fprintf fmt "@ at %a" Timestamp.pp)
       ("block", Block_hash.encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
       ( "manager_operations_infos",
         Data_encoding.option manager_operations_infos_encoding )
+      ("timestamp", Timestamp.encoding)
 
   let block_injection_failed =
     declare_2

@@ -1188,7 +1188,8 @@ let inject_block ?(force_injection = false) ?(asynchronous = true) state
             signed_block_header.shell.level,
             round,
             delegate,
-            manager_operations_infos ))
+            manager_operations_infos,
+            signed_block_header.shell.timestamp ))
     in
     return_unit
   in
