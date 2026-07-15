@@ -36,6 +36,7 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
+use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
@@ -563,34 +564,34 @@ where
 
     let (next_bip_number, timestamp, chain_header) = get_next_bip_info(base);
 
-    let mut safe_host = SafeStorage {
+    let mut rk = RuntimeKeyspaces::new(SafeStorage {
         host,
         world_states: chain_config
             .storage_root_paths(next_bip_number)
             .iter()
             .map(OwnedPath::from)
             .collect(),
-    };
+    });
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
     let registry = chain_config.init_registry();
 
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =
-        match read_block_in_progress(&safe_host)? {
+        match read_block_in_progress(&rk.safe)? {
             Some(block_in_progress) => {
                 log!(Debug, "Restauring BIP from storage.");
                 (BlockInProgressProvenance::Storage, block_in_progress)
             }
             None => {
-                // Using `safe_host.host` allows to escape from the failsafe storage, which is necessary
+                // Using `rk.safe.host` allows to escape from the failsafe storage, which is necessary
                 // because the sequencer pool address is located outside of `/evm/world_state`.
-                upgrade::possible_sequencer_upgrade(safe_host.host, base)?;
+                upgrade::possible_sequencer_upgrade(rk.safe.host, base)?;
 
                 log!(Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
                 let block_in_progress = match build_next_bip_from_blueprints(
-                    safe_host.host,
+                    rk.safe.host,
                     base,
                     chain_config,
                     next_bip_number,
@@ -618,14 +619,14 @@ where
 
                 // We are going to execute a new block, we copy the storage to allow
                 // to revert if the block fails.
-                safe_host.start()?;
+                rk.safe.start()?;
                 (BlockInProgressProvenance::Blueprint, *block_in_progress)
             }
         };
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut safe_host,
+        &mut rk.safe,
         &registry,
         chain_config,
         &outbox_queue,
@@ -645,7 +646,7 @@ where
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut safe_host,
+                &mut rk.safe,
                 base,
                 &outbox_queue,
                 &block_in_progress_provenance,
@@ -656,11 +657,11 @@ where
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
-                && crate::storage::read_michelson_runtime_sunrise_level(safe_host.host)
+                && crate::storage::read_michelson_runtime_sunrise_level(rk.safe.host)
                     .is_none()
             {
                 crate::storage::store_michelson_runtime_sunrise_level(
-                    safe_host.host,
+                    rk.safe.host,
                     processed_blueprint,
                 )?;
                 // L2-1526: seed the shared Michelson alias implementation
@@ -672,7 +673,7 @@ where
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_host.host,
+                    rk.safe.host,
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -680,13 +681,13 @@ where
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(safe_host.host).map_err(
+                tezos_execution::mir_ctx::init_address_registry(rk.safe.host).map_err(
                     |e| anyhow::anyhow!("seeding address registry failed: {e}"),
                 )?;
             }
-            upgrade::possible_sequencer_key_change(safe_host.host, base, timestamp)?;
+            upgrade::possible_sequencer_key_change(rk.safe.host, base, timestamp)?;
 
-            if safe_host.is_evm_node() {
+            if rk.safe.is_evm_node() {
                 Ok(ComputationResult::Finished)
             } else {
                 Ok(ComputationResult::RebootNeeded)
@@ -699,7 +700,7 @@ where
         }
         Err(err) => {
             revert_block(
-                &mut safe_host,
+                &mut rk.safe,
                 base,
                 &block_in_progress_provenance,
                 processed_blueprint,
