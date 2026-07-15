@@ -112,6 +112,18 @@ Smart Rollup node
   not available in the node's storage (e.g. after a snapshot import in
   full mode). (MR :gl:`!22415`)
 
+- Added a ``sandbox`` mode (command ``octez-smart-rollup-node sandbox``) that
+  runs the node without any Layer 1 connection. The inbox is built from
+  messages injected through the new ``POST /sandbox/inbox/injection`` RPC, and
+  blocks are forged on demand through the new ``POST /sandbox/block/forge`` RPC.
+  Useful for testing kernels locally. Requires ``--rollup`` and
+  ``--boot-sector-file``. (MR :gl:`!22465`)
+
+- In ``sandbox`` mode, messages can now also be injected through the standard
+  batcher RPC ``POST /local/batcher/injection`` (the same path a client uses):
+  they are buffered and included in the next forged block, so existing
+  batcher-based tooling works unchanged against a sandbox node. (MR :gl:`!22465`)
+
 Smart Rollup WASM Debugger
 --------------------------
 

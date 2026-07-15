@@ -991,6 +991,79 @@ LLVM-based compiler, Octez does not currently ship with it.
 
 When the environment variable is undefined, Cranelift is used by default.
 
+.. _rollup_sandbox_mode:
+
+Sandbox mode
+------------
+
+The rollup node can be run in a **sandbox mode** that does not connect to any
+Layer 1 node. Instead of reconstructing its inbox from Layer 1 blocks, the node
+builds it from messages injected through an RPC, and forges Layer 1 blocks on
+demand, also through an RPC. This is convenient for testing a kernel locally
+without setting up a Layer 1 network.
+
+.. warning::
+
+   Sandbox mode is a testing and development tool. The inbox it builds is local
+   and does not correspond to any Layer 1 chain, so the commitments it computes
+   are meaningful only within the sandbox.
+
+To start a sandbox node::
+
+    octez-smart-rollup-node sandbox \
+      --rollup <smart_rollup_address> \
+      --boot-sector-file <path_to_boot_sector> \
+      --pvm-kind wasm_2_0_0 \
+      --data-dir <data_dir> \
+      --rpc-addr 127.0.0.1 --rpc-port 8932
+
+On a **fresh** data directory, ``--rollup`` and ``--boot-sector-file`` are
+required: there is no Layer 1 to fetch the rollup metadata or the boot sector
+from, so the node uses them to bootstrap a genesis block. On an **existing**
+sandbox data directory both can be omitted — the rollup address is read from the
+stored configuration and the boot sector is already committed — and the node
+resumes from the last forged block. The optional ``--pvm-kind`` (default
+``wasm_2_0_0``), ``--block-time`` (seconds between forged blocks, default 1),
+``--genesis-timestamp`` and ``--protocol`` flags control the sandbox parameters.
+
+.. warning::
+
+   Running a node in sandbox mode writes synthetic Layer 1 blocks into its data
+   directory. This cannot be easily reverted, and such a data directory can no
+   longer be used against a real Layer 1 chain. If you need to keep using a data
+   directory after experimenting with sandbox mode, work on a copy.
+
+.. note::
+
+   Sandbox mode currently implements only Layer 1 inbox creation and processing
+   (building the inbox from injected messages and evaluating the PVM on it). The
+   commitment life cycle — commitment publication, cementation and refutation —
+   is not run in sandbox mode.
+
+Two RPCs drive the node:
+
+- ``POST /sandbox/inbox/injection`` buffers messages for the next forged block.
+  Each message is either ``{"external": "<hex>"}`` (an external payload,
+  serialized by the node) or ``{"serialized": "<hex>"}`` (an already-serialized
+  inbox message, added as-is). It returns the number of buffered messages.
+- ``POST /sandbox/block/forge`` forges the next block, building its inbox from
+  the buffered messages, evaluating the PVM and storing the resulting L2 block.
+  Its (optional) body is a timestamp for the forged block; otherwise the
+  predecessor timestamp plus the configured block time is used. It returns the
+  forged block's level, hash and number of messages.
+
+Messages can also be injected through the standard batcher RPC ``POST
+/local/batcher/injection`` — the same path a client uses in a regular
+deployment. In sandbox mode the batched messages are appended to the same inbox
+buffer instead of being sent to Layer 1, so they are included in the next block
+forged with ``POST /sandbox/block/forge``. This lets existing batcher-based
+tooling run unchanged against a sandbox node. The batcher inspection and
+administration RPCs (``GET /local/batcher/queue``, ``DELETE
+/admin/batcher/queue``, …) behave as usual.
+
+All other (read-only) RPCs of the rollup node are available as usual to inspect
+the resulting state.
+
 Developing WASM Kernels
 -----------------------
 
