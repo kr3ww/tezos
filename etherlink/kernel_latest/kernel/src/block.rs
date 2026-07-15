@@ -330,7 +330,7 @@ where
 
 #[allow(clippy::too_many_arguments)]
 pub fn compute_bip<Host>(
-    host: &mut Host,
+    rk: &mut RuntimeKeyspaces<'_, Host>,
     registry: &impl Registry,
     chain_config: &TezosXChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -343,12 +343,16 @@ pub fn compute_bip<Host>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + KeySpaceLoader + WithGas,
 {
-    let constants =
-        chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;
+    let constants = chain_config.constants(
+        &mut rk.safe,
+        &block_in_progress,
+        da_fee_per_byte,
+        coinbase,
+    )?;
     let result = compute(
-        host,
+        &mut rk.safe,
         registry,
         chain_config,
         outbox_queue,
@@ -361,20 +365,28 @@ where
     match result {
         BlockInProgressComputationResult::RebootNeeded => {
             log!(Info, "Ask for reboot.");
-            storage::store_block_in_progress(host, &block_in_progress)?;
+            storage::store_block_in_progress(
+                &mut rk.evm_world_state,
+                &block_in_progress,
+            )?;
             Ok(BlockComputationResult::RebootNeeded)
         }
         BlockInProgressComputationResult::Finished {
             included_delayed_transactions,
         } => {
             crate::gas_price::register_block(
-                host,
+                &mut rk.safe,
                 block_in_progress.cumulative_execution_gas,
                 block_in_progress.timestamp,
                 block_in_progress.queue_length(),
             )?;
             let new_block = chain_config
-                .finalize_and_store(host, block_in_progress, &constants, chain_header)
+                .finalize_and_store(
+                    &mut rk.safe,
+                    block_in_progress,
+                    &constants,
+                    chain_header,
+                )
                 .context("Failed to finalize the block in progress")?;
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions,
@@ -498,7 +510,7 @@ fn clean_delayed_transactions(
 
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host>(
-    safe_host: &mut SafeStorage<&mut Host>,
+    rk: &mut RuntimeKeyspaces<'_, Host>,
     base: &mut impl KeySpace,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
@@ -507,22 +519,22 @@ pub fn promote_block<Host>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + KeySpaceLoader + WasmHost + IsEvmNode,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
-        storage::delete_block_in_progress(safe_host)?;
+        storage::delete_block_in_progress(&mut rk.evm_world_state)?;
     }
-    safe_host.promote()?;
-    safe_host.promote_trace()?;
-    safe_host.promote_http_trace()?;
+    rk.safe.promote()?;
+    rk.safe.promote_trace()?;
+    rk.safe.promote_http_trace()?;
     drop_blueprint(base, block_header.blueprint_header.number)?;
     store_current_block_header(base, &block_header)?;
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(safe_host.host, base)?;
+    event.store(rk.safe.host, base)?;
 
-    let written = outbox_queue.flush_queue(safe_host.host);
+    let written = outbox_queue.flush_queue(rk.safe.host);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
     log!(level, "Flushed outbox queue messages ({} flushed)", written);
@@ -588,8 +600,8 @@ where
         match Snapshot::resume(rk.safe.host, &EVM_WORLD_STATE_NAME) {
             Ok(snapshot) => {
                 log!(Debug, "Restoring BIP from storage.");
-                let block_in_progress =
-                    read_block_in_progress(&rk.safe)?.ok_or_else(|| {
+                let block_in_progress = read_block_in_progress(&rk.evm_world_state)?
+                    .ok_or_else(|| {
                         anyhow::anyhow!(
                             "snapshot in-progress marker present but no \
                              block-in-progress found in storage"
@@ -657,7 +669,7 @@ where
 
     let processed_blueprint = block_in_progress.number;
     let computation_result = compute_bip(
-        &mut rk.safe,
+        &mut rk,
         &registry,
         chain_config,
         &outbox_queue,
@@ -677,7 +689,7 @@ where
         }) => {
             let timestamp = block.timestamp();
             promote_block(
-                &mut rk.safe,
+                &mut rk,
                 base,
                 &outbox_queue,
                 &block_in_progress_provenance,
@@ -805,6 +817,7 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_evm_runtime::runtime_keyspaces::EVM_WORLD_STATE_NAME;
     use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
     use tezos_execution::context;
     use tezos_smart_rollup_keyspace::KeySpaceLoader;
@@ -2963,16 +2976,11 @@ mod tests {
         // test reboot is set
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // The block is in progress; it lives in the /evm/world_state keyspace.
+        let ws = host
+            .load_or_create(EVM_WORLD_STATE_NAME)
+            .expect("Should load the world_state keyspace");
+        let bip = read_block_in_progress(&ws)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 
@@ -3078,16 +3086,11 @@ mod tests {
         // test reboot is set again
         matches!(computation_result, ComputationResult::RebootNeeded);
 
-        // The block is in progress, therefore it is in the safe storage.
-        let safe_host = SafeStorage {
-            host: &mut host,
-            world_states: chain_config
-                .storage_root_paths(U256::zero())
-                .iter()
-                .map(OwnedPath::from)
-                .collect(),
-        };
-        let bip = read_block_in_progress(&safe_host)
+        // The block is in progress; it lives in the /evm/world_state keyspace.
+        let ws = host
+            .load_or_create(EVM_WORLD_STATE_NAME)
+            .expect("Should load the world_state keyspace");
+        let bip = read_block_in_progress(&ws)
             .expect("Should be able to read the block in progress")
             .expect("The reboot context should have a block in progress");
 

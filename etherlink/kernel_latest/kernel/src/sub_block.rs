@@ -240,47 +240,49 @@ where
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut block_in_progress = match crate::storage::read_block_in_progress(&rk.safe)? {
-        Some(bip) => {
-            if input_data.block_number != bip.number {
-                return Err(anyhow!(
-                    "Critical: Transaction and BIP block numbers do not match"
-                ));
+    let mut block_in_progress =
+        match crate::storage::read_block_in_progress(&rk.evm_world_state)? {
+            Some(bip) => {
+                if input_data.block_number != bip.number {
+                    return Err(anyhow!(
+                        "Critical: Transaction and BIP block numbers do not match"
+                    ));
+                }
+                bip
             }
-            bip
-        }
-        None => {
-            rk.safe.start()?;
+            None => {
+                rk.safe.start()?;
 
-            BlockInProgress {
-                number: input_data.block_number,
-                tx_queue: VecDeque::new(),
-                valid_txs: Vec::new(),
-                delayed_txs: Vec::new(),
-                cumulative_gas: U256::zero(),
-                index: 0,
-                michelson_index: 0,
-                ethereum_parent_hash: read_current_block_hash(&rk.safe)?,
-                logs_bloom: Bloom::default(),
-                logs_offset: 0,
-                timestamp: input_data.timestamp,
-                base_fee_per_gas: block_constants
-                    .evm_runtime_block_constants
-                    .base_fee_per_gas(),
-                cumulative_execution_gas: U256::zero(),
-                cumulative_receipts: Vec::new(),
-                cumulative_tx_objects: Vec::new(),
-                cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
-                tezos_parent_hash: crate::block_storage::read_current_hash(
-                    &rk.safe,
-                    &crate::chains::TEZ_BLOCKS_PATH,
-                )
-                .unwrap_or_else(|_| {
-                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
-                }),
+                BlockInProgress {
+                    number: input_data.block_number,
+                    tx_queue: VecDeque::new(),
+                    valid_txs: Vec::new(),
+                    delayed_txs: Vec::new(),
+                    cumulative_gas: U256::zero(),
+                    index: 0,
+                    michelson_index: 0,
+                    ethereum_parent_hash: read_current_block_hash(&rk.safe)?,
+                    logs_bloom: Bloom::default(),
+                    logs_offset: 0,
+                    timestamp: input_data.timestamp,
+                    base_fee_per_gas: block_constants
+                        .evm_runtime_block_constants
+                        .base_fee_per_gas(),
+                    cumulative_execution_gas: U256::zero(),
+                    cumulative_receipts: Vec::new(),
+                    cumulative_tx_objects: Vec::new(),
+                    cumulative_tezos_operation_receipts: OperationsWithReceipts::default(
+                    ),
+                    tezos_parent_hash: crate::block_storage::read_current_hash(
+                        &rk.safe,
+                        &crate::chains::TEZ_BLOCKS_PATH,
+                    )
+                    .unwrap_or_else(|_| {
+                        H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                    }),
+                }
             }
-        }
-    };
+        };
 
     block_in_progress.repush_tx(input_data.tx);
 
@@ -301,7 +303,10 @@ where
             "Critical: Reboot is required by a single transaction execution"
         )),
         BlockInProgressComputationResult::Finished { .. } => {
-            storage::store_block_in_progress(&mut rk.safe, &block_in_progress)?;
+            storage::store_block_in_progress(
+                &mut rk.evm_world_state,
+                &block_in_progress,
+            )?;
             block_storage::store_current_transactions_receipts(
                 &mut rk.safe,
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
@@ -359,7 +364,7 @@ where
             .collect(),
     })?;
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
-    let block_in_progress = crate::storage::read_block_in_progress(&rk.safe)?
+    let block_in_progress = crate::storage::read_block_in_progress(&rk.evm_world_state)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
     let delayed_hashes = block_in_progress.delayed_txs.clone();
     crate::gas_price::register_block(
@@ -377,7 +382,7 @@ where
 
     let timestamp = block.timestamp();
     promote_block(
-        &mut rk.safe,
+        &mut rk,
         &mut base,
         &outbox_queue,
         &BlockInProgressProvenance::Storage,
