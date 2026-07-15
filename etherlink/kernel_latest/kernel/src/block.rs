@@ -36,8 +36,9 @@ use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
-use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::runtime_keyspaces::{RuntimeKeyspaces, EVM_WORLD_STATE_NAME};
 use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::snapshot::{Snapshot, SnapshotError};
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
@@ -576,14 +577,31 @@ where
 
     let registry = chain_config.init_registry();
 
-    // Check if there's a BIP in storage to resume its execution
-    let (block_in_progress_provenance, block_in_progress) =
-        match read_block_in_progress(&rk.safe)? {
-            Some(block_in_progress) => {
-                log!(Debug, "Restauring BIP from storage.");
-                (BlockInProgressProvenance::Storage, block_in_progress)
+    // Decide resume-vs-start from the `Snapshot` in-progress marker rather
+    // than from a `/tmp` BIP probe: `resume` re-attaches to the existing
+    // depth-0 backup of an interrupted block (the live `/evm/world_state`
+    // already carries its partial work), while `NothingToResume` means a
+    // fresh block. The marker is written by `Snapshot::start` and cleared by
+    // commit/revert in lockstep with the BIP, so an in-progress marker always
+    // implies a live BIP.
+    let (snapshot, block_in_progress_provenance, block_in_progress) =
+        match Snapshot::resume(rk.safe.host, &EVM_WORLD_STATE_NAME) {
+            Ok(snapshot) => {
+                log!(Debug, "Restoring BIP from storage.");
+                let block_in_progress =
+                    read_block_in_progress(&rk.safe)?.ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "snapshot in-progress marker present but no \
+                             block-in-progress found in storage"
+                        )
+                    })?;
+                (
+                    snapshot,
+                    BlockInProgressProvenance::Storage,
+                    block_in_progress,
+                )
             }
-            None => {
+            Err(SnapshotError::NothingToResume) => {
                 // Using `rk.safe.host` allows to escape from the failsafe storage, which is necessary
                 // because the sequencer pool address is located outside of `/evm/world_state`.
                 upgrade::possible_sequencer_upgrade(rk.safe.host, base)?;
@@ -617,11 +635,24 @@ where
                     }
                 };
 
-                // We are going to execute a new block, we copy the storage to allow
-                // to revert if the block fails.
+                // We are going to execute a new block. Snapshot the live
+                // `/evm/world_state` (taken *after* the pre-block writes above,
+                // so a revert restores to exactly this point, matching the old
+                // `SafeStorage::start` boundary) and copy the remaining roots
+                // into `/tmp`.
+                let snapshot = Snapshot::start(
+                    rk.safe.host,
+                    &EVM_WORLD_STATE_NAME,
+                    &rk.evm_world_state,
+                )?;
                 rk.safe.start()?;
-                (BlockInProgressProvenance::Blueprint, *block_in_progress)
+                (
+                    snapshot,
+                    BlockInProgressProvenance::Blueprint,
+                    *block_in_progress,
+                )
             }
+            Err(e) => return Err(e.into()),
         };
 
     let processed_blueprint = block_in_progress.number;
@@ -654,6 +685,11 @@ where
                 config,
                 included_delayed_transactions,
             )?;
+            // Commit the `/evm/world_state` snapshot next to the `SafeStorage`
+            // promote done by `promote_block`: the live root already holds the
+            // block's writes, so this just discards the backup and clears the
+            // in-progress marker.
+            snapshot.commit();
             // Write sunrise_level only after the block has been committed, so
             // it is atomic with the Tezos genesis block existing in storage.
             if chain_config.is_tezos_runtime_enabled(processed_blueprint)
@@ -694,11 +730,17 @@ where
             }
         }
         Ok(BlockComputationResult::RebootNeeded) => {
-            // The computation will resume at next reboot, we leave the
-            // storage untouched.
+            // The computation will resume at next reboot, we leave the storage
+            // untouched: dropping `snapshot` keeps the depth-0 backup and the
+            // in-progress marker in place for the `Snapshot::resume` above.
+            drop(snapshot);
             Ok(ComputationResult::RebootNeeded)
         }
         Err(err) => {
+            // Restore the live `/evm/world_state` from its depth-0 backup (and
+            // clear the marker) next to the `SafeStorage` `/tmp` revert done by
+            // `revert_block` for the remaining roots.
+            snapshot.revert(&mut rk.evm_world_state);
             revert_block(
                 &mut rk.safe,
                 base,

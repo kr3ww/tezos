@@ -730,18 +730,18 @@ impl TezosXChainConfig {
     }
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
+        // `/evm/world_state` is intentionally absent: it no longer rides the
+        // SafeStorage `/tmp` working-copy scheme. It is held live on
+        // `RuntimeKeyspaces::evm_world_state` and rolled back by the `Snapshot`
+        // snapshotter (see `block::produce`).
         if self.is_tezos_runtime_enabled(block_number) {
             vec![
-                ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
                 TEZ_SAFE_STORAGE_ROOT_PATH,
                 TEZOS_ACCOUNTS_ROOT,
             ]
         } else {
-            vec![
-                ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
-            ]
+            vec![EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH]
         }
     }
 }
