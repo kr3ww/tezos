@@ -450,7 +450,7 @@ let get_validators cctxt ~chain ?(block = `Head 0) ?(levels = []) ?delegates
         ~levels
         ?delegates
         ?consensus_keys
-      [@profiler.record_s {verbosity = Debug} "RPC: get attesting rights"])
+      [@profiler.record_s {verbosity = Info} "RPC: get attesting rights"])
 
 let current_level cctxt ~chain ?(block = `Head 0) ?offset () =
   warn_on_stalling_rpc ~rpc_name:"current_level"

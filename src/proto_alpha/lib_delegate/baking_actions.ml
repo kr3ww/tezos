@@ -962,13 +962,14 @@ let forge_and_sign_consensus_vote (automaton_state : automaton_state)
           emit
             stalling_signature
             (signing_request, Raw_level.to_int32 level, round, sum)))
-    @@ sign
-         ?timeout:global_state.config.remote_calls_timeout
-         ~signing_request
-         automaton_state.cctxt
-         ~watermark
-         sk_consensus_uri
-         unsigned_operation_bytes
+    @@ (sign
+          ?timeout:global_state.config.remote_calls_timeout
+          ~signing_request
+          automaton_state.cctxt
+          ~watermark
+          sk_consensus_uri
+          unsigned_operation_bytes
+        [@profiler.record_s {verbosity = Info} "sign consensus vote"])
   in
   let* signature =
     match (dal_content, companion_key_opt) with
