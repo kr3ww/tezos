@@ -7,21 +7,19 @@
 //!
 //! It wraps that `SafeStorage` and forwards [`StorageV1`] to it, so the roots
 //! still on the `/tmp` working-copy scheme (`/evm/eth_accounts`, the Michelson
-//! roots) keep their block-level rollback. It does not implement
-//! [`KeySpaceLoader`]: the (upcoming) `/evm/world_state` handle is loaded
-//! **once**, inside [`RuntimeKeyspaces::new`], from the *raw* host
-//! ([`SafeStorage::host`]) — i.e. against the real durable tree, never through
-//! the `/tmp` redirection. Anything else that needs to load a keyspace (the
-//! `Snapshot` backups) does so through `self.safe.host` directly.
+//! roots) keep their block-level rollback. It also holds the
+//! [`/evm/world_state`](EVM_WORLD_STATE_NAME) keyspace handle, loaded **once**
+//! in [`RuntimeKeyspaces::new`] from the *raw* host ([`SafeStorage::host`]) —
+//! i.e. against the real durable tree, never through the `/tmp` redirection.
+//! Block code addresses the EVM world state through
+//! [`Self::evm_world_state`](RuntimeKeyspaces::evm_world_state). Anything else
+//! that needs to load a keyspace (the `Snapshot` backups) does so through
+//! `self.safe.host` directly.
 //!
-//! The orchestration layer that also needs [`WithGas`]/[`IsEvmNode`] keeps
-//! reaching them through [`RuntimeKeyspaces::safe`] (the `SafeStorage` already
-//! implements them), and `WasmHost`/reveal through `self.safe.host`.
-//!
-//! This first step wraps nothing but the `SafeStorage`, so `safe_host` can be
-//! replaced by `RuntimeKeyspaces` along the world-state cone with no
-//! behavioural change. A follow-up adds the held `/evm/world_state` keyspace
-//! handle and flips the world-state accessors onto it.
+//! It does not itself implement [`KeySpaceLoader`]: loading only happens in
+//! `new`. The orchestration layer that also needs [`WithGas`]/[`IsEvmNode`]
+//! keeps reaching them through [`RuntimeKeyspaces::safe`] (the `SafeStorage`
+//! already implements them), and `WasmHost`/reveal through `self.safe.host`.
 //!
 //! [`SafeStorage`]: crate::safe_storage::SafeStorage
 //! [`KeySpaceLoader`]: tezos_smart_rollup_keyspace::KeySpaceLoader
@@ -33,25 +31,46 @@ use tezos_smart_rollup_core::STORE_HASH_SIZE;
 use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::runtime::{RuntimeError, ValueType};
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::{KeySpaceLoader, KeySpaceLoaderError, Name};
+
+/// Keyspace [`Name`] of the EVM world-state root.
+///
+/// Must stay byte-equal to
+/// [`ETHERLINK_SAFE_STORAGE_ROOT_PATH`](crate::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH)
+/// (guarded by a test below), so KeySpace reads/writes land at the historical
+/// durable path.
+pub const EVM_WORLD_STATE_NAME: Name = Name::from_static("/evm/world_state");
 
 /// The storage handle threaded through block execution. See the module
 /// documentation.
-pub struct RuntimeKeyspaces<Runtime> {
+pub struct RuntimeKeyspaces<'a, Host: StorageV1 + KeySpaceLoader> {
     /// The wrapped runtimes' `SafeStorage`. Reached directly for the
     /// capabilities `RuntimeKeyspaces` does not forward (`WithGas`,
-    /// `IsEvmNode`) and for the raw host (`self.safe.host`, `WasmHost`/reveal
-    /// and keyspace loading).
-    pub safe: SafeStorage<Runtime>,
+    /// `IsEvmNode`) and for the raw host (`self.safe.host`, `WasmHost`/reveal).
+    pub safe: SafeStorage<&'a mut Host>,
+    /// The `/evm/world_state` keyspace, loaded once from the raw host in
+    /// [`Self::new`] and held for the whole block. Block code addresses the EVM
+    /// world state through this handle rather than the `/tmp` working copy.
+    pub evm_world_state: Host::KeySpace,
 }
 
-impl<'a, Host: StorageV1> RuntimeKeyspaces<&'a mut Host> {
-    /// Wrap the runtimes' `SafeStorage`.
-    pub fn new(safe: SafeStorage<&'a mut Host>) -> Self {
-        Self { safe }
+impl<'a, Host: StorageV1 + KeySpaceLoader> RuntimeKeyspaces<'a, Host> {
+    /// Wrap the runtimes' `SafeStorage` and load the `/evm/world_state`
+    /// keyspace once, from the raw host (bypassing the `/tmp` redirection).
+    ///
+    /// Loading cannot fail in correct operation: `/evm/world_state` is loaded
+    /// before any other handle to it is taken and does not overlap another
+    /// live keyspace. An error is a programming error, not a runtime condition.
+    pub fn new(safe: SafeStorage<&'a mut Host>) -> Result<Self, KeySpaceLoaderError> {
+        let evm_world_state = safe.host.load_or_create(EVM_WORLD_STATE_NAME)?;
+        Ok(Self {
+            safe,
+            evm_world_state,
+        })
     }
 }
 
-impl<Host: StorageV1> StorageV1 for RuntimeKeyspaces<&mut Host> {
+impl<'a, Host: StorageV1 + KeySpaceLoader> StorageV1 for RuntimeKeyspaces<'a, Host> {
     #[inline(always)]
     fn store_has<T: Path>(&self, path: &T) -> Result<Option<ValueType>, RuntimeError> {
         self.safe.store_has(path)
@@ -152,17 +171,34 @@ impl<Host: StorageV1> StorageV1 for RuntimeKeyspaces<&mut Host> {
 mod tests {
     use super::*;
     use crate::runtime::MockKernelHost;
-    use crate::safe_storage::safe_path;
+    use crate::safe_storage::{safe_path, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
     use tezos_smart_rollup_host::path::RefPath;
-    use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader};
+    use tezos_smart_rollup_keyspace::{Key, KeySpace};
+
+    fn runtime_keyspaces(
+        host: &mut MockKernelHost,
+    ) -> RuntimeKeyspaces<'_, MockKernelHost> {
+        RuntimeKeyspaces::new(SafeStorage {
+            host,
+            world_states: vec![],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn name_matches_safe_storage_root_path() {
+        // KeySpace resolves name + key by path concatenation, so the held
+        // handle's writes must land at the historical absolute path.
+        assert_eq!(
+            EVM_WORLD_STATE_NAME.as_ref().as_bytes(),
+            ETHERLINK_SAFE_STORAGE_ROOT_PATH.as_bytes()
+        );
+    }
 
     #[test]
     fn storage_v1_is_forwarded_through_safe_storage_to_tmp() {
         let mut host = MockKernelHost::default();
-        let mut rk = RuntimeKeyspaces::new(SafeStorage {
-            host: &mut host,
-            world_states: vec![],
-        });
+        let mut rk = runtime_keyspaces(&mut host);
 
         // A `StorageV1` write through `rk` is redirected to `/tmp` by the
         // wrapped `SafeStorage`, exactly like a write through `safe_host`.
@@ -181,23 +217,15 @@ mod tests {
     }
 
     #[test]
-    fn keyspaces_are_loaded_from_the_raw_host_not_tmp() {
+    fn world_state_handle_targets_the_live_path_not_tmp() {
         let mut host = MockKernelHost::default();
-        let rk = RuntimeKeyspaces::new(SafeStorage {
-            host: &mut host,
-            world_states: vec![],
-        });
+        let mut rk = runtime_keyspaces(&mut host);
 
-        // The raw host inside the `SafeStorage` is what loads keyspaces (this is
-        // what `new` will use for the world-state handle): the write lands on
-        // the live durable tree, bypassing the `/tmp` redirection.
-        let mut ks = rk
-            .safe
-            .host
-            .load_or_create("/evm/world_state".parse().unwrap())
+        // The held `/evm/world_state` handle writes to the live durable tree,
+        // bypassing the `/tmp` redirection the `StorageV1` path would apply.
+        rk.evm_world_state
+            .set(&Key::from_static(b"/k"), b"v")
             .unwrap();
-        ks.set(&Key::from_static(b"/k"), b"v").unwrap();
-        drop(ks);
         assert_eq!(
             rk.safe
                 .host
@@ -205,5 +233,12 @@ mod tests {
                 .unwrap(),
             b"v"
         );
+        // Nothing lands under `/tmp` for it.
+        assert!(rk
+            .safe
+            .host
+            .store_has(&RefPath::assert_from(b"/tmp/evm/world_state/k"))
+            .unwrap()
+            .is_none());
     }
 }

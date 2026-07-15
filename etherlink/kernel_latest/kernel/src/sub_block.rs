@@ -236,7 +236,7 @@ where
             .into_iter()
             .map(OwnedPath::from)
             .collect(),
-    });
+    })?;
     let registry = config.init_registry();
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
@@ -357,7 +357,7 @@ where
             .into_iter()
             .map(OwnedPath::from)
             .collect(),
-    });
+    })?;
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
     let block_in_progress = crate::storage::read_block_in_progress(&rk.safe)?
         .ok_or_else(|| anyhow!("Critical: BIP is not available for assemble block"))?;
