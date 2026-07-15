@@ -673,6 +673,25 @@ val manager_pass : int
    when defines and None when [op] is [Failing_noop]. *)
 val acceptable_pass : packed_operation -> int option
 
+(** [is_xmss_aggregate_tag tag] holds for the operation-kind tags of the
+    [Xmss_attestations_aggregate] and [Xmss_preattestations_aggregate]
+    operations. These carry a large aggregated proof and, together with the
+    double-consensus evidence that may embed them, are subject to
+    {!Constants_repr.max_xmss_aggregate_operation_data_length}; see
+    {!max_operation_data_length_of_bytes}. *)
+val is_xmss_aggregate_tag : int -> bool
+
+(** [max_operation_data_length_of_bytes proto] is the maximum size in bytes
+    allowed for an operation whose serialised protocol data (the [proto] field
+    of {!Operation.t}) is [proto]. It returns
+    {!Constants_repr.max_xmss_aggregate_operation_data_length} for XMSS
+    (pre)attestation aggregates and for double-consensus evidence (which may
+    embed such aggregates), and {!Constants_repr.max_operation_data_length}
+    otherwise. The kind is read from the leading tag of [proto], so it is O(1)
+    and tolerates arbitrary, possibly truncated input. This is the protocol
+    counterpart the shell consults through [Main.max_operation_data_length_of_bytes]. *)
+val max_operation_data_length_of_bytes : bytes -> int
+
 (** [compare_by_passes] orders two operations in the reverse order of
    their acceptable passes. *)
 val compare_by_passes : packed_operation -> packed_operation -> int

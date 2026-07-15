@@ -845,6 +845,8 @@ module Constants : sig
 
   val max_operation_data_length : int
 
+  val max_xmss_aggregate_operation_data_length : int
+
   val max_proposals_per_delegate : int
 
   val michelson_maximum_type_size : int
@@ -5416,6 +5418,10 @@ module Operation : sig
   val hash_packed : packed_operation -> Operation_hash.t
 
   val acceptable_pass : packed_operation -> int option
+
+  val is_xmss_aggregate_tag : int -> bool
+
+  val max_operation_data_length_of_bytes : bytes -> int
 
   val compare_by_passes : packed_operation -> packed_operation -> int
 

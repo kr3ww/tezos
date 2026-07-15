@@ -49,11 +49,11 @@ open Environment_context
    environment ([module type Vx_T]).
 
    If you want to mock this module type, see {!Environment_protocol_T_test}. *)
-module type T = Environment_protocol_T_V15.T
+module type T = Environment_protocol_T_V17.T
 (* Documentation for this interface may be found in
    module type [PROTOCOL] of [sigs/v6/updater.mli]. *)
 
-module V0toV15
+module V0toV17
     (E :
       Environment_protocol_T_V0.T
         with type context := Context.t
@@ -62,7 +62,7 @@ module V0toV15
          and type rpc_context := rpc_context
          and type tztrace := Error_monad.tztrace
          and type 'a tzresult := 'a Error_monad.tzresult) :
-  Environment_protocol_T_V15.T
+  Environment_protocol_T_V17.T
     with type context := Context.t
      and type quota := quota
      and type validation_result := validation_result
@@ -80,6 +80,10 @@ module V0toV15
      and type cache_key = Context.Cache.key
      and type cache_value = Context.Cache.value = struct
   include E
+
+  (* Protocols on environments < V17 expose a single uniform per-operation
+     size cap, so the per-operation function defaults to that constant. *)
+  let max_operation_data_length_of_bytes _ = max_operation_data_length
 
   type application_state = validation_state
 

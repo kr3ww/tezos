@@ -482,12 +482,12 @@ module Make (Proto : Protocol_plugin.T) = struct
     List.iter_ep
       (fun {hash; operation; _} ->
         let size = Data_encoding.Binary.length Operation.encoding operation in
+        let max = Proto.max_operation_data_length_of_bytes operation.proto in
         fail_unless
-          (size <= Proto.max_operation_data_length)
+          (size <= max)
           (invalid_block
              block_hash
-             (Oversized_operation
-                {operation = hash; size; max = Proto.max_operation_data_length})))
+             (Oversized_operation {operation = hash; size; max})))
       ops
 
   let check_operation_quota block_hash operations =
@@ -1065,8 +1065,8 @@ module Make (Proto : Protocol_plugin.T) = struct
   let parse {hash; operation = raw; check_signature} =
     let open Result_syntax in
     let size = Data_encoding.Binary.length Operation.encoding raw in
-    if size > Proto.max_operation_data_length then
-      tzfail (Oversized_operation {size; max = Proto.max_operation_data_length})
+    let max = Proto.max_operation_data_length_of_bytes raw.proto in
+    if size > max then tzfail (Oversized_operation {size; max})
     else
       let* protocol_data = parse_operation_data raw.proto in
       return {hash; check_signature; raw; protocol_data}

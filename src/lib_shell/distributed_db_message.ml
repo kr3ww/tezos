@@ -122,10 +122,34 @@ module Bounded_encoding = struct
 
   let block_locator_max_length, set_block_locator_max_length = M.create 1000
 
+  (* Per-operation cap for the standalone [Operation] message (the mempool
+     flooding path). Operations advertised and fetched individually stay small;
+     XMSS (pre)attestation aggregates never travel this path (they are refused
+     from the mempool and only ever appear in blocks), so this bound does not
+     need to accommodate them. *)
   let operation_max_size, set_operation_max_size = M.create (Some (128 * 1024))
 
+  (* Whole-list cap for the [Operations_for_blocks] message, i.e. all
+     operations of a single validation pass of a block. The heaviest pass is the
+     consensus one, which now carries the XMSS aggregate(s). A block holds at
+     most one attestations aggregate and one preattestations aggregate (the
+     latter only on reproposal), each capped at 512kB, plus any non-aggregated
+     individual (pre)attestations. 2MB comfortably fits that; it is sized from
+     what a valid block can actually contain rather than the much looser
+     [2048 * 2048] consensus-pass quota (see [Main.validation_passes]). *)
   let operation_list_max_size, set_operation_list_max_size =
-    M.create (Some (1024 * 1024))
+    M.create (Some (2 * 1024 * 1024))
+
+  (* Per-operation cap for operations carried inside an [Operations_for_blocks]
+     message (the block-propagation path). Unlike [operation_max_size], this
+     must cover the largest single operation a block may legitimately contain,
+     which is an XMSS (pre)attestation aggregate: Alpha caps those at
+     [Constants_repr.max_xmss_aggregate_operation_data_length] = 512kB. This is
+     the shell-side counterpart of that protocol cap; the protocol still
+     enforces the precise per-kind limit during block validation, so this bound
+     only has to be permissive enough not to reject a valid block. *)
+  let operation_list_operation_max_size, set_operation_list_operation_max_size =
+    M.create (Some (512 * 1024))
 
   let operation_list_max_length, set_operation_list_max_length = M.create None
 
@@ -164,7 +188,7 @@ module Bounded_encoding = struct
     map4
       operation_list_max_length
       operation_list_max_size
-      operation_max_size
+      operation_list_operation_max_size
       operation_max_pass
       (fun max_length max_size max_operation_size max_pass ->
         Operation.bounded_list_encoding

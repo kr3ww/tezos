@@ -60,10 +60,9 @@ module MakeParser (Proto : Tezos_protocol_environment.PROTOCOL) :
   let parse hash (raw : Operation.t) =
     let open Result_syntax in
     let size = Data_encoding.Binary.length Operation.encoding raw in
-    if size > Proto.max_operation_data_length then
-      tzfail
-        (Validation_errors.Oversized_operation
-           {size; max = Proto.max_operation_data_length})
+    let max = Proto.max_operation_data_length_of_bytes raw.proto in
+    if size > max then
+      tzfail (Validation_errors.Oversized_operation {size; max})
     else
       let+ protocol_data = parse_unsafe raw.proto in
       {

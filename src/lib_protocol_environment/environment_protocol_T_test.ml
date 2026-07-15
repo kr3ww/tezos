@@ -112,6 +112,8 @@ module Mock_all_unit :
      (unit, i.e. 0). *)
   let max_operation_data_length = 32
 
+  let max_operation_data_length_of_bytes _ = max_operation_data_length
+
   let max_block_length = 0
 
   let value_of_key ~chain_id:_ ~predecessor_context:_ ~predecessor_timestamp:_

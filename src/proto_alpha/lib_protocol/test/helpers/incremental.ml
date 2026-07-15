@@ -209,14 +209,24 @@ let detect_script_failure : type kind.
 let check_operation_size ?(check_size = true) op =
   if check_size then
     let operation_size = Data_encoding.Binary.length Operation.encoding op in
-    if operation_size > Constants_repr.max_operation_data_length then
+    (* Apply the shell's per-operation cap, which depends on the operation kind
+       (XMSS aggregates and double-consensus evidence are granted a larger cap).
+       Using the protocol function directly keeps this in sync with what the
+       shell enforces in [Block_validation]. *)
+    let max_operation_data_length =
+      Operation.max_operation_data_length_of_bytes
+        (Data_encoding.Binary.to_bytes_exn
+           Operation.protocol_data_encoding
+           op.protocol_data)
+    in
+    if operation_size > max_operation_data_length then
       raise
         (invalid_arg
            (Format.sprintf
               "The operation size is %d: it exceeds the constant maximum size \
                %d."
               operation_size
-              Constants_repr.max_operation_data_length))
+              max_operation_data_length))
 
 let validate_operation ?expect_failure ?check_size st op =
   let open Lwt_result_wrap_syntax in

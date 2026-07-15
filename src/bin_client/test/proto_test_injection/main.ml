@@ -43,6 +43,8 @@ let max_block_length = 42
 
 let max_operation_data_length = 42
 
+let max_operation_data_length_of_bytes _ = max_operation_data_length
+
 let validation_passes = []
 
 let compare_operations _ _ = 0

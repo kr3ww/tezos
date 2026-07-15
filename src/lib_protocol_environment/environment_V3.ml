@@ -1044,6 +1044,9 @@ struct
 
     include P
 
+    (* V3 protocols expose a single uniform per-operation size cap. *)
+    let max_operation_data_length_of_bytes _ = max_operation_data_length
+
     let value_of_key ~chain_id ~predecessor_context ~predecessor_timestamp
         ~predecessor_level ~predecessor_fitness ~predecessor ~timestamp =
       let open Lwt_result_syntax in

@@ -1,5 +1,5 @@
 diff --git a/src/proto_alpha/lib_protocol/main.ml b/src/proto_alpha/lib_protocol/main.ml
-index b226dc5417..cef4feef6e 100644
+index b7ca9074d0..e3df8786b0 100644
 --- a/src/proto_alpha/lib_protocol/main.ml
 +++ b/src/proto_alpha/lib_protocol/main.ml
 @@ -64,10 +64,9 @@ type operation = Alpha_context.packed_operation = {
@@ -13,9 +13,9 @@ index b226dc5417..cef4feef6e 100644
 -  Alpha_context.Constants.max_operation_data_length
 +let max_operation_data_length = max_int
  
- let validation_passes =
-   let open Alpha_context.Constants in
-@@ -83,7 +82,7 @@ let validation_passes =
+ (* The shell calls this on the serialised protocol data of an operation
+    ([Operation.t.proto]) to obtain its per-operation size cap, before paying the
+@@ -92,7 +91,7 @@ let validation_passes =
          max_op = Some max_anon_ops_per_block;
        };
        (* 512kB *)

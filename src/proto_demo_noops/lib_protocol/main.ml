@@ -27,6 +27,8 @@ let max_block_length = 100
 
 let max_operation_data_length = 0
 
+let max_operation_data_length_of_bytes _ = max_operation_data_length
+
 let validation_passes = []
 
 let acceptable_pass _op = None

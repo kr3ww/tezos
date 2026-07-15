@@ -60,6 +60,17 @@ module type PROTOCOL = sig
       for the shell header. *)
   val max_operation_data_length : int
 
+  (** [max_operation_data_length_of_bytes proto] is the maximum size in bytes
+      allowed for an operation whose serialised protocol data (the [proto]
+      field of {!Operation.t}) is [proto]. The shell calls this {e before}
+      decoding the operation, so the protocol must decide cheaply from the raw
+      bytes (e.g. by reading the leading operation-kind tag) and must tolerate
+      arbitrary, possibly truncated input. It lets the protocol grant specific
+      operation kinds a different cap than {!max_operation_data_length}; a
+      protocol with a single uniform cap simply returns
+      {!max_operation_data_length}. *)
+  val max_operation_data_length_of_bytes : bytes -> int
+
   (** Operations quota for each validation pass. The length of the
      list denotes the number of validation passes. *)
   val validation_passes : quota list
