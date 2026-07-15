@@ -518,6 +518,17 @@ module Make (Proto : Protocol_plugin.T) = struct
               Data_encoding.Binary.of_bytes_opt
                 Proto.operation_data_encoding
                 operation.Operation.proto
+              [@profiler.span_f
+                {verbosity = Info}
+                  (* Isolate the decode of large operations (typically an
+                     XMSS (pre)attestations aggregate, whose zkVM proof is
+                     ~200kB) from ordinary sub-kB operations, so their parse
+                     cost shows up as its own bucket under "parse_operations". *)
+                  [
+                    (if Bytes.length operation.Operation.proto > 50_000 then
+                       "parse large operation"
+                     else "parse operation");
+                  ]]
             with
             | None ->
                 tzfail (invalid_block block_hash (Cannot_parse_operation hash))
