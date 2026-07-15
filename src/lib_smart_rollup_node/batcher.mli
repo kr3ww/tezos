@@ -34,9 +34,17 @@ type status =
     [signer].  [plugin] is the protocol plugin with which the batcher
     is started, but it will automatically change plugins on protocol
     migrations. The batcher worker is launched only if the current
-    rollup node mode supports batching L2 operations. *)
+    rollup node mode supports batching L2 operations.
+
+    If [sandbox_sink] is provided, the node runs in sandbox mode: the worker is
+    started unconditionally and, instead of queuing batches for injection on
+    Layer 1, each batch is handed to [sandbox_sink] (which appends the messages
+    to the sandbox inbox buffer). *)
 val init :
-  (module Protocol_plugin_sig.S) -> _ Node_context.t -> unit tzresult Lwt.t
+  ?sandbox_sink:(string list -> unit tzresult Lwt.t) ->
+  (module Protocol_plugin_sig.S) ->
+  _ Node_context.t ->
+  unit tzresult Lwt.t
 
 (** Create L2 batches of operations from the queue and pack each batch
     in an L1 operation. The L1 operations (i.e. L2 batches) are queued

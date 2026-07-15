@@ -1238,6 +1238,11 @@ let bootstrap_sandbox_genesis ({node_ctxt; _} as state) sandbox =
 
 let forge_sandbox_block ({node_ctxt; _} as state) sandbox timestamp =
   let open Lwt_result_syntax in
+  (* Flush any messages queued through the standard batcher into the sandbox
+     inbox buffer before forging. This is done outside the forge lock on purpose:
+     the batcher's sandbox sink acquires that same lock when appending, so
+     flushing while holding it would deadlock. *)
+  let* () = Batcher.produce_batches () in
   Sandbox.with_forge_lock sandbox @@ fun () ->
   let params = Sandbox.params sandbox in
   let* last = Node_context.last_processed_head_opt node_ctxt in
@@ -1339,6 +1344,20 @@ let run_sandbox ~data_dir ~irmin_cache_size (configuration : Configuration.t)
   in
   let* sandbox = Sandbox.create ~data_dir sandbox_params in
   let current_ctxt = Reference.new_ None in
+  (* Append already-serialized messages to the sandbox buffer while holding the
+     forge lock: this serializes injection against [forge_sandbox_block], which
+     drains the whole buffer. Without it, an injection landing mid-forge would be
+     swept into the block being forged and skew its reported message count. *)
+  (* Read [pending_count] while still holding the forge lock and return it, so
+     the count reflects the buffer state at append time. Reading it after the
+     lock is released would race with [forge_sandbox_block] draining the buffer,
+     and could report a count that understates (or even zeroes) messages that
+     were correctly buffered. *)
+  let append_serialized serialized =
+    Sandbox.with_forge_lock sandbox @@ fun () ->
+    Sandbox.add_messages sandbox serialized ;
+    return (Sandbox.pending_count sandbox)
+  in
   let inject messages =
     let*? serialized =
       List.map_e
@@ -1348,14 +1367,18 @@ let run_sandbox ~data_dir ~irmin_cache_size (configuration : Configuration.t)
           | Rollup_node_services.Sandbox.Serialized s -> Ok s)
         messages
     in
-    (* Hold the forge lock while appending: this serializes injection against
-       [forge_sandbox_block], which drains the whole buffer. Without it, an
-       injection landing mid-forge would be swept into the block being forged
-       and skew its reported message count. *)
-    Sandbox.with_forge_lock sandbox @@ fun () ->
-    Sandbox.add_messages sandbox serialized ;
-    return (Sandbox.pending_count sandbox)
+    append_serialized serialized
   in
+  (* Sink used by the standard batcher in sandbox mode: batched messages are
+     external payloads, serialized like the [External] case above. *)
+  let sandbox_sink messages =
+    let*? serialized =
+      List.map_e Plugin.Inbox.serialize_external_message messages
+    in
+    let* (_ : int) = append_serialized serialized in
+    return_unit
+  in
+  let* () = Batcher.init ~sandbox_sink (module Plugin) node_ctxt in
   (* The forge handler needs the daemon [state], which is built below, and must
      not run before genesis is bootstrapped; route it through a reference that
      starts as a well-defined "not ready" response and is set to the real

@@ -43,6 +43,11 @@ type state = {
   messages_heap : Message_heap.t;
   batched : Batched_messages.t;
   mutable plugin : (module Protocol_plugin_sig.S);
+  sandbox_sink : (string list -> unit tzresult Lwt.t) option;
+      (** When set, the node runs in sandbox mode and there is no Layer 1
+          injector: batched messages are handed to this sink (which appends them
+          to the sandbox inbox buffer) instead of being queued for injection on
+          Layer 1. *)
 }
 
 let message_size s =
@@ -104,24 +109,34 @@ let inject_batch ?order state (l2_messages : L2_message.t list) =
   let messages = List.map L2_message.content l2_messages in
   let operation = L1_operation.Add_messages {messages} in
   let* l1_id =
-    Injector.check_and_add_pending_operation
-      ?order
-      state.node_ctxt.config.mode
-      operation
-  in
-  let+ l1_id =
-    match l1_id with
-    | Some l1_id -> return l1_id
-    | None ->
+    match state.sandbox_sink with
+    | Some sink ->
+        (* Sandbox mode: there is no Layer 1 injector. Hand the batch to the
+           sandbox sink (which buffers it for the next forged inbox) and
+           fabricate an operation id so the messages can still be tracked. *)
+        let* () = sink messages in
         let op = Injector.Inj_operation.make operation in
         return op.id
+    | None -> (
+        let* l1_id =
+          Injector.check_and_add_pending_operation
+            ?order
+            state.node_ctxt.config.mode
+            operation
+        in
+        match l1_id with
+        | Some l1_id -> return l1_id
+        | None ->
+            let op = Injector.Inj_operation.make operation in
+            return op.id)
   in
   List.iter
     (fun msg ->
       let content = L2_message.content msg in
       let id = L2_message.id msg in
       Batched_messages.replace state.batched id {content; l1_id})
-    l2_messages
+    l2_messages ;
+  return_unit
 
 let inject_batches state =
   List.iter_es (fun (min_order, batch) ->
@@ -313,12 +328,13 @@ let remove_messages
   let _ids = Message_heap.remove_predicate predicate_f messages_heap in
   ()
 
-let init_batcher_state plugin node_ctxt =
+let init_batcher_state ?sandbox_sink plugin node_ctxt =
   {
     node_ctxt;
     messages_heap = Message_heap.create 100_000 (* ~ 400MB *);
     batched = Batched_messages.create 100_000 (* ~ 400MB *);
     plugin;
+    sandbox_sink;
   }
 
 module Types = struct
@@ -327,6 +343,7 @@ module Types = struct
   type parameters = {
     node_ctxt : Node_context.ro;
     plugin : (module Protocol_plugin_sig.S);
+    sandbox_sink : (string list -> unit tzresult Lwt.t) option;
   }
 end
 
@@ -370,9 +387,9 @@ module Handlers = struct
 
   type launch_error = error trace
 
-  let on_launch _w () Types.{node_ctxt; plugin} =
+  let on_launch _w () Types.{node_ctxt; plugin; sandbox_sink} =
     let open Lwt_result_syntax in
-    let state = init_batcher_state plugin node_ctxt in
+    let state = init_batcher_state ?sandbox_sink plugin node_ctxt in
     return state
 
   let on_error (type a b) _w st (r : (a, b) Request.t) (errs : b) :
@@ -415,13 +432,15 @@ let check_batcher_config (module Plugin : Protocol_plugin_sig.S)
         Plugin.Batcher_constants.protocol_max_batch_size
   | _ -> Ok ()
 
-let start plugin node_ctxt =
+let start ?sandbox_sink plugin node_ctxt =
   let open Lwt_result_syntax in
   let*? () =
     check_batcher_config plugin node_ctxt.Node_context.config.batcher
   in
   let node_ctxt = Node_context.readonly node_ctxt in
-  let+ worker = Worker.launch table () {node_ctxt; plugin} (module Handlers) in
+  let+ worker =
+    Worker.launch table () {node_ctxt; plugin; sandbox_sink} (module Handlers)
+  in
   Lwt.wakeup worker_waker worker
 
 let start_in_mode mode =
@@ -431,7 +450,7 @@ let start_in_mode mode =
   | Observer | Accuser | Bailout | Maintenance -> false
   | Custom ops -> purposes_matches_mode (Custom ops) [Batching]
 
-let init plugin (node_ctxt : _ Node_context.t) =
+let init ?sandbox_sink plugin (node_ctxt : _ Node_context.t) =
   let open Lwt_result_syntax in
   match Lwt.state worker_promise with
   | Lwt.Return _ ->
@@ -441,8 +460,11 @@ let init plugin (node_ctxt : _ Node_context.t) =
       (* Worker crashed, not recoverable. *)
       fail [Rollup_node_errors.No_batcher; Exn exn]
   | Lwt.Sleep ->
-      (* Never started, start it. *)
-      if start_in_mode node_ctxt.config.mode then start plugin node_ctxt
+      (* Never started, start it. In sandbox mode ([sandbox_sink] set) the
+         batcher is always started, regardless of the node mode, so the standard
+         batcher RPCs feed the sandbox inbox. *)
+      if Option.is_some sandbox_sink || start_in_mode node_ctxt.config.mode then
+        start ?sandbox_sink plugin node_ctxt
       else return_unit
 
 (* This is a batcher worker for a single scoru *)
