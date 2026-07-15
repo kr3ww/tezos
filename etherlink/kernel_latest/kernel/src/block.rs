@@ -110,7 +110,7 @@ pub fn can_fit_in_reboot(
 
 #[allow(clippy::too_many_arguments)]
 pub fn compute<Host>(
-    host: &mut Host,
+    rk: &mut RuntimeKeyspaces<'_, Host>,
     registry: &impl Registry,
     chain_config: &TezosXChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
@@ -127,7 +127,7 @@ pub fn compute<Host>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + KeySpaceLoader + WithGas,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
@@ -140,7 +140,7 @@ where
         log!(Benchmarking, "Transaction data size: {}", data_size);
 
         if !chain_config.can_fit_in_reboot(
-            host.executed_gas().into(),
+            rk.safe.executed_gas().into(),
             &transaction,
             block_constants,
         )? {
@@ -162,7 +162,7 @@ where
             "apply_transaction",
             chain_config.apply_transaction(
                 block_in_progress,
-                host,
+                &mut rk.safe,
                 registry,
                 outbox_queue,
                 block_constants,
@@ -216,7 +216,7 @@ where
                     chain_config.michelson_to_evm_gas_multiplier(block_constants);
                 block_in_progress.register_valid_transaction(
                     execution_info,
-                    host,
+                    &mut rk.safe,
                     multiplier,
                     tracer_input,
                 )?;
@@ -352,7 +352,7 @@ where
         coinbase,
     )?;
     let result = compute(
-        &mut rk.safe,
+        rk,
         registry,
         chain_config,
         outbox_queue,
@@ -2538,8 +2538,18 @@ mod tests {
         let chain_config = dummy_tezosx_config(SpecId::default());
 
         // act
+        let mut rk = RuntimeKeyspaces::new(SafeStorage {
+            host: &mut host,
+            world_states: chain_config
+                .storage_root_paths(block_in_progress.number)
+                .iter()
+                .map(OwnedPath::from)
+                .collect(),
+        })
+        .unwrap();
+        rk.safe.start().unwrap();
         let result = compute(
-            &mut host,
+            &mut rk,
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
@@ -2550,6 +2560,7 @@ mod tests {
             false,
         )
         .expect("Should safely ask for a reboot");
+        drop(rk);
 
         // assert
 
@@ -2681,8 +2692,18 @@ mod tests {
         let cumulative_gas_in_run = max_gas_per_reboot(&limits) - evm_gas_limit_per_op;
         host.add_execution_gas(cumulative_gas_in_run);
 
+        let mut rk = RuntimeKeyspaces::new(SafeStorage {
+            host: &mut host,
+            world_states: chain_config
+                .storage_root_paths(block_in_progress.number)
+                .iter()
+                .map(OwnedPath::from)
+                .collect(),
+        })
+        .unwrap();
+        rk.safe.start().unwrap();
         let result = compute(
-            &mut host,
+            &mut rk,
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),
@@ -2693,6 +2714,7 @@ mod tests {
             false,
         )
         .expect("compute should not error");
+        drop(rk);
 
         assert_eq!(
             result,
@@ -3408,8 +3430,18 @@ mod tests {
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut host, &base);
 
+        let mut rk = RuntimeKeyspaces::new(SafeStorage {
+            host: &mut host,
+            world_states: chain_config
+                .storage_root_paths(block_in_progress.number)
+                .iter()
+                .map(OwnedPath::from)
+                .collect(),
+        })
+        .unwrap();
+        rk.safe.start().unwrap();
         let result = compute(
-            &mut host,
+            &mut rk,
             &registry,
             &chain_config,
             &OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX).unwrap(),

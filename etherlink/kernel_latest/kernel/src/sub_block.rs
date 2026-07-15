@@ -287,7 +287,7 @@ where
     block_in_progress.repush_tx(input_data.tx);
 
     let result = compute(
-        &mut rk.safe,
+        &mut rk,
         &registry,
         &config,
         &outbox_queue,
