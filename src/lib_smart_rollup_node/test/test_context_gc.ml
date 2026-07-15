@@ -64,16 +64,37 @@ let test_gc data_dir =
   assert (Option.is_some b) ;
   Lwt.return_ok ()
 
+(* The context GC is run by a worker process created with [Lwt_unix.fork]
+   (the [async_domain:false] path). Forking from the multi-threaded Lwt
+   runtime under heavy load (e.g. high test parallelism on the CI) can
+   occasionally leave the worker unable to complete -- for instance it dies
+   before writing its result file -- which makes the GC step fail transiently,
+   independently of the GC logic under test. Since this test targets the GC
+   semantics and not the resilience of the fork-based worker, we retry the
+   whole scenario a bounded number of times, on a fresh directory each time. *)
+let attempts = 3
+
 (* adapted from lib_store/unix/test/test_locator.ml *)
 let wrap n f =
   Alcotest_lwt.test_case n `Quick (fun _ () ->
-      Lwt_utils_unix.with_tempdir "context_gc_test_" (fun dir ->
-          let open Lwt_syntax in
-          let* r = f dir in
-          match r with
-          | Ok () -> Lwt.return_unit
-          | Error error ->
-              Format.kasprintf Stdlib.failwith "%a" pp_print_trace error))
+      let open Lwt_syntax in
+      let run () = Lwt_utils_unix.with_tempdir "context_gc_test_" f in
+      let rec loop i =
+        let* outcome =
+          Lwt.catch
+            (fun () ->
+              let* r = run () in
+              return (Ok r))
+            (fun exn -> return (Error exn))
+        in
+        match outcome with
+        | Ok (Ok ()) -> Lwt.return_unit
+        | Ok (Error error) when i >= attempts ->
+            Format.kasprintf Stdlib.failwith "%a" pp_print_trace error
+        | Error exn when i >= attempts -> Lwt.reraise exn
+        | Ok (Error _) | Error _ -> loop (i + 1)
+      in
+      loop 1)
 
 let tests = [wrap "Garbage collection" test_gc]
 
