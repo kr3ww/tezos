@@ -10,6 +10,7 @@ use revm::{
     interpreter::{CallInputs, Gas, InstructionResult, InterpreterResult},
     primitives::Bytes,
 };
+use tezos_smart_rollup_keyspace::KeySpace;
 
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
@@ -39,7 +40,7 @@ pub(crate) fn global_counter_precompile<'j, CTX, Host, KS, R>(
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
     Host: StorageV1 + 'j,
-    KS: 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,

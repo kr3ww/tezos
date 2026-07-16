@@ -33,7 +33,9 @@ use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotOps;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
 
@@ -249,7 +251,8 @@ fn etherlink_origin<'a, Host, KS, R>(
         EthInterpreter,
     >,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     use crate::journal::CrossRuntimeCall;
@@ -270,10 +273,16 @@ fn etherlink_origin<'a, Host, KS, R>(
 /// [`EvmInspection`] as the type alias for the etherlink-shaped `Evm`;
 /// the non-inspector [`EvmContext`] is just `EvmInspection` with
 /// `INSP = ()`, so the same function covers both call sites.
-fn install_etherlink_origin<'a, Host, KS, R, INSP>(
+fn install_etherlink_origin<
+    'a,
+    Host,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
+    R,
+    INSP,
+>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -306,14 +315,14 @@ const GASPRICE_STATIC_GAS: u64 = 2;
 /// `TxEnv.gas_price` stays `0`, so the caller debit and basefee burn
 /// (role: accounting) are untouched. Mirrors the `ORIGIN` override,
 /// which likewise reports a value distinct from what the `TxEnv` drives.
-fn etherlink_gasprice<'a, Host, KS, R>(
+fn etherlink_gasprice<'a, Host, KS: SnapshotOps<KeySpace = Host::KeySpace>, R>(
     context: revm::interpreter::InstructionContext<
         '_,
         EVMInnerContext<'a, Host, KS, R>,
         EthInterpreter,
     >,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     use revm::interpreter::Host as InterpHost;
@@ -327,10 +336,16 @@ fn etherlink_gasprice<'a, Host, KS, R>(
 /// the context builders only for cross-runtime origins, so a native EVM
 /// transaction keeps the stock handler (reading the real
 /// `TxEnv.gas_price`) and is left completely untouched.
-fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
+fn install_etherlink_gasprice<
+    'a,
+    Host,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
+    R,
+    INSP,
+>(
     evm: &mut EvmInspection<'a, Host, KS, INSP, R>,
 ) where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     evm.instruction.insert_instruction(
@@ -344,7 +359,7 @@ fn install_etherlink_gasprice<'a, Host, KS, R, INSP>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_inspector_context<'a, Host, KS, R>(
+fn build_evm_inspector_context<'a, Host, KS: SnapshotOps<KeySpace = Host::KeySpace>, R>(
     db: EtherlinkVMDB<'a, Host, KS, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -358,7 +373,7 @@ fn build_evm_inspector_context<'a, Host, KS, R>(
     alias_delegation: Option<Address>,
 ) -> Result<EvmInspection<'a, Host, KS, TracerInspector, R>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 {
     let mut cfg = CfgEnv::new()
@@ -405,7 +420,12 @@ where
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJournal>>(
+fn build_evm_context<
+    'a,
+    Host,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
+    R: Registry<Journal = tezosx_journal::TezosXJournal>,
+>(
     db: EtherlinkVMDB<'a, Host, KS, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -419,7 +439,7 @@ fn build_evm_context<'a, Host, KS, R: Registry<Journal = tezosx_journal::TezosXJ
     alias_delegation: Option<Address>,
 ) -> Result<EvmContext<'a, Host, KS, R>, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -464,7 +484,7 @@ where
 fn execute_transaction<
     'a,
     Host,
-    KS,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     evm_context: &mut EvmContext<'a, Host, KS, R>,
@@ -474,7 +494,7 @@ fn execute_transaction<
     call_depth: usize,
 ) -> Result<ExecutionResult, EVMError<EvmDbError>>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
         if transaction_hash.is_some() && cfg!(feature = "tracing") {
@@ -510,8 +530,8 @@ where
 /// alias-init sub-call resolves it. The write commits with the
 /// transaction and reverts with the frame.
 fn install_alias_delegation<
-    Host: StorageV1,
-    KS,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     journaled_state: &mut Journal<'_, Host, KS, R>,
@@ -535,7 +555,7 @@ fn install_alias_delegation<
 pub fn run_transaction<
     'a,
     Host,
-    KS,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
     R: Registry<Journal = tezosx_journal::TezosXJournal>,
 >(
     rk: &'a mut RuntimeKeyspaces<Host, KS>,
@@ -553,7 +573,7 @@ pub fn run_transaction<
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
 {
     // Consume the pending alias delegation before any fallible step
     // so an early return cannot leave it dangling for the next
@@ -802,10 +822,13 @@ mod test {
         use primitive_types::U256 as PU256;
         use revm::primitives::{hardfork::SpecId, Address, U256};
         use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+        use tezos_evm_runtime::snapshot::SnapshotOps;
         use tezos_smart_rollup_host::{
             path::{concat, OwnedPath, RefPath},
             storage::StorageV1,
         };
+        use tezos_smart_rollup_keyspace::KeySpace;
+        use tezos_smart_rollup_keyspace::KeySpaceLoader;
         use tezosx_ethereum_runtime::EthereumRuntime;
         use tezosx_interfaces::{
             AliasInfo, CrossRuntimeContext, Registry as RegistryTrait, RuntimeId,
@@ -887,7 +910,8 @@ mod test {
                 gas_remaining: u64,
             ) -> Result<(String, tezosx_interfaces::AliasResolution), TezosXRuntimeError>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
+                KS: SnapshotOps<KeySpace = Host::KeySpace>,
             {
                 match target_runtime {
                     RuntimeId::Tezos => self.mock_tezos.ensure_alias(
@@ -938,19 +962,20 @@ mod test {
                 }
             }
 
-            fn read_origin<Host>(
+            fn read_origin<Host, KS>(
                 &self,
-                host: &Host,
+                rk: &RuntimeKeyspaces<Host, KS>,
                 addr_runtime: RuntimeId,
                 addr: &str,
                 budget: u64,
             ) -> Result<(tezosx_interfaces::Classification, u64), TezosXRuntimeError>
             where
                 Host: StorageV1,
+                KS: KeySpace,
             {
                 match addr_runtime {
-                    RuntimeId::Tezos => self.mock_tezos.read_origin(host, addr, budget),
-                    RuntimeId::Ethereum => self.ethereum.read_origin(host, addr, budget),
+                    RuntimeId::Tezos => self.mock_tezos.read_origin(rk, addr, budget),
+                    RuntimeId::Ethereum => self.ethereum.read_origin(rk, addr, budget),
                 }
             }
 
@@ -961,7 +986,8 @@ mod test {
                 request: http::Request<Vec<u8>>,
             ) -> http::Response<Vec<u8>>
             where
-                Host: StorageV1,
+                Host: StorageV1 + KeySpaceLoader,
+                KS: SnapshotOps<KeySpace = Host::KeySpace>,
             {
                 match request.uri().host() {
                     Some("tezos") | Some("stub") => {
@@ -1164,14 +1190,15 @@ mod test {
                     .map_err(|e| TezosXRuntimeError::ConversionError(format!("{e}")))
             }
 
-            fn read_origin<Host>(
+            fn read_origin<Host, KS>(
                 &self,
-                _host: &Host,
+                _rk: &RuntimeKeyspaces<Host, KS>,
                 _addr: &str,
                 _budget: u64,
             ) -> Result<(tezosx_interfaces::Classification, u64), TezosXRuntimeError>
             where
                 Host: StorageV1,
+                KS: KeySpace,
             {
                 // Mock: always return Unknown with no consumption.
                 Ok((tezosx_interfaces::Classification::Unknown, 0))
@@ -5430,18 +5457,16 @@ mod test {
     fn create_frame_revert_drops_michelson_alias_snapshot() {
         use revm::context_interface::journaled_state::JournalTr;
         use revm::primitives::U256;
-        use tezos_smart_rollup_host::path::OwnedPath;
-        use tezos_smart_rollup_host::storage::StorageV1;
+        use tezos_smart_rollup_keyspace::{Key, KeySpace};
 
         let mut rk = RuntimeKeyspaces::default();
         let registry = Registry::new();
         let block_constants = BlockConstants::test_block_with_no_fees();
 
-        // A durable Michelson path standing in for the alias forwarder
-        // under /tez/tez_accounts. v0 = pre-forwarder state.
-        let world =
-            OwnedPath::try_from("/tez/tez_accounts/forwarder".to_string()).unwrap();
-        rk.host_mut().store_write_all(&world, b"v0").unwrap();
+        // A key of the accounts keyspace standing in for the alias
+        // forwarder. v0 = pre-forwarder state.
+        let forwarder = Key::from_static(b"/forwarder");
+        rk.tez_accounts_mut().set(&forwarder, b"v0").unwrap();
 
         let mut tjournal = TezosXJournal::mock(RuntimeId::Ethereum);
         let db = crate::database::EtherlinkVMDB::new(
@@ -5466,19 +5491,20 @@ mod test {
         // 2) Constructor CALLs the gateway precompile: CALL frame opens.
         let _gateway_call_cp = journal.checkpoint();
 
-        // 3) The gateway resolves an alias: ensure_alias snapshots the
-        //    world state, then writes the forwarder (v1).
-        journal
-            .journal
-            .michelson
-            .checkpoint(journal.database.rk.host_mut(), &world)
-            .expect("michelson world-state snapshot");
+        // 3) The gateway resolves an alias: ensure_alias opens its accounts
+        //    savepoint, then writes the forwarder (v1).
         journal
             .database
             .rk
-            .host_mut()
-            .store_write_all(&world, b"v1")
+            .tez_accounts_savepoint()
+            .expect("accounts savepoint");
+        journal
+            .database
+            .rk
+            .tez_accounts_mut()
+            .set(&forwarder, b"v1")
             .unwrap();
+        journal.database.rk.tez_accounts_mut().release();
 
         // 4) The CRAC and the gateway CALL frame commit successfully.
         journal.checkpoint_commit();
@@ -5496,12 +5522,13 @@ mod test {
 
         // The forwarder write MUST be rolled back with the reverted
         // constructor.
-        let after = journal.database.rk.host().store_read_all(&world).unwrap();
+        let after = journal.database.rk.tez_accounts().get(&forwarder);
         assert_eq!(
-            after, b"v0",
+            after.as_deref(),
+            Some(b"v0".as_slice()),
             "BLOCKER: alias forwarder write survived the enclosing CREATE-frame \
              revert — create_account_checkpoint omits push_external_checkpoint, \
-             so the nested CRAC commit prematurely drops the snapshot"
+             so the nested savepoint is dropped instead of rolled back"
         );
     }
 

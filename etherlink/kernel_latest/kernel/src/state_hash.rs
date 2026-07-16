@@ -51,9 +51,8 @@ use tezos_smart_rollup_core::STORE_HASH_SIZE;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::Path;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::AppliedOperation;
-
-use crate::chains::TEZOS_ACCOUNTS_ROOT;
 
 /// Sentinel returned by `safe_store_get_hash` when the input path is absent.
 const EMPTY_STORE_HASH: [u8; STORE_HASH_SIZE] = [b'0'; STORE_HASH_SIZE];
@@ -121,17 +120,26 @@ pub fn evm_state_hash<Host: StorageV1>(
 
 /// Compute `keccak256(h(/tez/tez_accounts) || blueprint_hash)` and return
 /// it as a byte vector suitable for the Michelson block `state_root`.
-pub fn tez_accounts_state_hash<Host: StorageV1>(
-    host: &mut Host,
+///
+/// Reads the hash off the keyspace rather than the host: the accounts root
+/// is no longer mirrored, so a host reached through the mirror would hash
+/// the `/tmp` shadow it never populates and commit the empty-tree sentinel
+/// into every block.
+pub fn tez_accounts_state_hash(
+    tez_accounts: &impl KeySpace,
     blueprint_hash: &[u8; 32],
 ) -> Vec<u8> {
-    runtime_state_hash(host, &TEZOS_ACCOUNTS_ROOT, blueprint_hash)
+    let mut hasher = Keccak256::new();
+    hasher.update(tez_accounts.hash());
+    hasher.update(blueprint_hash);
+    hasher.finalize().to_vec()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tezos_smart_rollup_mock::MockHost;
+    use tezos_evm_runtime::runtime_keyspaces::MockRuntimeKeyspaces;
+    use tezos_smart_rollup_keyspace::Key;
 
     fn fixture_inputs() -> (
         [TransactionHash; 2],
@@ -191,17 +199,21 @@ mod tests {
     #[test]
     fn evm_and_tez_accounts_state_hashes_are_independent() {
         let (valid, delayed, michelson, ts) = fixture_inputs();
-        let mut host = MockHost::default();
+        let mut rk = MockRuntimeKeyspaces::default();
 
         // Write something distinct under each accounts path so the
         // subtree hashes differ. An empty subtree maps to the same
         // sentinel for both and would trivially match.
-        host.store_write_all(&EVM_ACCOUNTS_PATH, b"evm").unwrap();
-        host.store_write_all(&TEZOS_ACCOUNTS_ROOT, b"tez").unwrap();
+        rk.host_mut()
+            .store_write_all(&EVM_ACCOUNTS_PATH, b"evm")
+            .unwrap();
+        rk.tez_accounts_mut()
+            .set(&Key::from_static(b"/probe"), b"tez")
+            .unwrap();
 
         let bh = blueprint_hash(&valid, &delayed, &michelson, ts);
-        let evm = evm_state_hash(&mut host, &bh);
-        let tez = tez_accounts_state_hash(&mut host, &bh);
+        let evm = evm_state_hash(rk.host_mut(), &bh);
+        let tez = tez_accounts_state_hash(rk.tez_accounts(), &bh);
 
         assert_ne!(evm, tez);
     }

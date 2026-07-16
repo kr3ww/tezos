@@ -48,6 +48,8 @@ use tezos_ethereum::{
     wei::{eth_from_mutez, michelson_gas_to_mutez, mutez_from_wei},
 };
 use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::snapshot::SnapshotOps;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tezlink::operation::ManagerOperationField;
 
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
@@ -116,27 +118,18 @@ pub const EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH: RefPath =
 /// [validate_and_apply_operation] wraps each operation in a transactional
 /// snapshot of every root in `full_roots` (one `store_copy` + `store_move`
 /// per root, twice — once for validation, once for application). Most
-/// operations only read or write account state under
-/// [TEZOS_ACCOUNTS_ROOT]; snapshotting the EVM roots and
-/// the Tez block/global-state root just to roll them back on failure is pure
-/// overhead. For batches that provably touch nothing else (see
-/// [Operation::touches_only_accounts]), narrow the snapshot to the accounts
-/// root alone; otherwise keep the full conservative set.
+/// operations only read or write account state, which lives in the accounts
+/// keyspace and is rolled back by its own savepoints; mirroring the EVM roots
+/// and the Tez block/global-state root just to roll them back on failure is
+/// pure overhead. For batches that provably touch nothing else (see
+/// [Operation::touches_only_accounts]), mirror nothing; otherwise keep the
+/// full conservative set.
 fn operation_safe_roots(
     operation: &Operation,
     full_roots: &[OwnedPath],
 ) -> Vec<OwnedPath> {
     if operation.touches_only_accounts() {
-        let narrowed: Vec<OwnedPath> = full_roots
-            .iter()
-            .filter(|root| root.as_bytes() == TEZOS_ACCOUNTS_ROOT.as_bytes())
-            .cloned()
-            .collect();
-        // Fall back to the full set if the accounts root is unexpectedly
-        // absent, so we never snapshot fewer roots than the operation needs.
-        if !narrowed.is_empty() {
-            return narrowed;
-        }
+        return vec![];
     }
     full_roots.to_vec()
 }
@@ -634,7 +627,8 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         match transaction {
             TezosXTransaction::Ethereum(transaction) => {
@@ -714,6 +708,7 @@ impl TezosXChainConfig {
     ) -> anyhow::Result<L2Block>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         let current_level = block_in_progress.number;
         block_in_progress.finalize_and_store(
@@ -729,8 +724,8 @@ impl TezosXChainConfig {
         registry: &impl Registry<Journal = tezosx_journal::TezosXJournal>,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + WasmHost,
-        KS: KeySpace,
+        Host: StorageV1 + WasmHost + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         start_simulation_mode(rk, registry, &self.spec_id)
     }
@@ -746,11 +741,14 @@ impl TezosXChainConfig {
 
     pub fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
         if self.is_tezos_runtime_enabled(block_number) {
+            // `/tez/tez_accounts` is absent on purpose: it is a keyspace
+            // now, protected by its own transaction rather than by the
+            // mirror, and listing it here would shadow the live root the
+            // keyspace writes.
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 EVM_ETH_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
                 TEZ_SAFE_STORAGE_ROOT_PATH,
-                TEZOS_ACCOUNTS_ROOT,
             ]
         } else {
             vec![
@@ -780,7 +778,8 @@ impl TezosXChainConfig {
         http_trace_enabled: bool,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         let tx_hash = operation.tx_hash;
         let crac_id = tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
@@ -1146,7 +1145,8 @@ pub fn apply_tezos_operation<Host, KS>(
     enable_da_fees: bool,
 ) -> Result<crate::apply::ExecutionResult<TezosExecutionInfo>, anyhow::Error>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let level = block_constants.level;
     let now = block_in_progress.timestamp;
@@ -1291,7 +1291,8 @@ where
         TezlinkContent::Deposit(deposit) => {
             log!(Debug, "Execute Tezlink deposit: {deposit:?}");
 
-            let deposit_result = execute_tezlink_deposit(rk.host_mut(), &deposit)?;
+            let deposit_result =
+                execute_tezlink_deposit(rk.tez_accounts_mut(), &deposit)?;
 
             let source = PublicKeyHash::nom_read_exact(&TEZLINK_DEPOSITOR[1..]).unwrap();
 

@@ -42,6 +42,7 @@ use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
 use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 
@@ -518,6 +519,7 @@ impl BlockInProgress {
     ) -> Result<L2Block, anyhow::Error>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         let michelson_commitment = crate::state_hash::michelson_ops_commitment(
             &self.cumulative_tezos_operation_receipts.list,
@@ -563,7 +565,7 @@ impl BlockInProgress {
                 )
             })?;
             let tez_state_root = crate::state_hash::tez_accounts_state_hash(
-                rk.host_mut(),
+                rk.tez_accounts(),
                 &blueprint_hash,
             )
             .try_into()

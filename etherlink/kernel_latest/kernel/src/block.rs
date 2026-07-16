@@ -37,6 +37,7 @@ use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
 use tezos_evm_runtime::safe_storage::{SafeStorage, TMP_PATH};
+use tezos_evm_runtime::snapshot::SnapshotOps;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::Path;
@@ -44,6 +45,7 @@ use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -125,7 +127,8 @@ pub fn compute<Host, KS>(
     http_trace_enabled: bool,
 ) -> Result<BlockInProgressComputationResult, anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
@@ -289,8 +292,8 @@ fn build_next_bip_from_blueprints<Host, KS>(
     kernel_upgrade: &Option<KernelUpgrade>,
 ) -> anyhow::Result<BlueprintParsing<BlockInProgress>>
 where
-    Host: HostReveal + StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: HostReveal + StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     log!(Debug, "Next blueprint number: {:?}", next_bip_number);
     let (blueprint, size) =
@@ -342,7 +345,8 @@ pub fn compute_bip<Host, KS>(
     http_trace_enabled: bool,
 ) -> anyhow::Result<BlockComputationResult>
 where
-    Host: StorageV1 + WithGas,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let constants = chain_config.constants(
         rk.host_mut(),
@@ -394,8 +398,8 @@ fn revert_block<Host, KS>(
     error: anyhow::Error,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1,
-    KS: KeySpace,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     log!(
         Error,
@@ -412,6 +416,7 @@ where
         error
     );
     rk.host_mut().revert()?;
+    rk.tez_accounts_mut().revert();
     drop_blueprint(rk.base_mut(), number)?;
     Ok(())
 }
@@ -421,8 +426,8 @@ pub fn health_check<Host, KS>(
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     if rk.host().last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
@@ -433,6 +438,13 @@ where
 
             allow_path_not_found(rk.host_mut().store_delete(&TMP_PATH))?;
             allow_path_not_found(rk.host_mut().store_delete(&EVM_BLOCK_IN_PROGRESS))?;
+            // Deleting `/tmp` discards what the interrupted block wrote
+            // through the mirror, but the accounts keyspace wrote live: undo
+            // its transaction too, or the next block would back up the
+            // half-applied state as if it were the state before it.
+            if rk.tez_accounts_resume().is_ok() {
+                rk.tez_accounts_mut().revert();
+            }
 
             let (number, previous_timestamp, ref previous_chain_header) =
                 get_next_bip_info(rk.base());
@@ -509,8 +521,8 @@ pub fn promote_block<Host, KS>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(rk.host_mut())?;
@@ -518,6 +530,7 @@ where
     rk.host_mut().promote()?;
     rk.host_mut().promote_trace()?;
     rk.host_mut().promote_http_trace()?;
+    rk.tez_accounts_mut().commit();
     drop_blueprint(rk.base_mut(), block_header.blueprint_header.number)?;
     store_current_block_header(rk.base_mut(), &block_header)?;
 
@@ -549,8 +562,8 @@ pub fn produce<Host, KS>(
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas,
-    KS: KeySpace,
+    Host: HostReveal + StorageV1 + WasmHost + WithGas + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(rk.host_mut())?;
 
@@ -629,10 +642,18 @@ where
     };
 
     let mut safe_rk = rk.to_safe_host(world_states);
-    if let BlockInProgressProvenance::Blueprint = block_in_progress_provenance {
-        // We are going to execute a new block, we copy the storage to allow
-        // to revert if the block fails.
-        safe_rk.host_mut().start()?;
+    match block_in_progress_provenance {
+        BlockInProgressProvenance::Blueprint => {
+            // We are going to execute a new block, we copy the storage to allow
+            // to revert if the block fails.
+            safe_rk.host_mut().start()?;
+            safe_rk.tez_accounts_start()?;
+        }
+        // The mirror keeps the interrupted block's work in `/tmp`; the
+        // accounts keyspace keeps it live, behind the backup its marker
+        // still points at, so re-attach to that transaction instead of
+        // opening a second one over the partial state.
+        BlockInProgressProvenance::Storage => safe_rk.tez_accounts_resume()?,
     }
 
     let processed_blueprint = block_in_progress.number;
@@ -685,7 +706,7 @@ where
                 // rooted under /tez/tez_accounts). It is identical across all
                 // replicas and idempotent.
                 tezosx_tezos_runtime::alias_forwarder::init_alias_implementation(
-                    safe_rk.host_mut().host,
+                    safe_rk.tez_accounts_mut(),
                 )
                 .map_err(|e| {
                     anyhow::anyhow!("seeding alias implementation failed: {e}")
@@ -693,10 +714,10 @@ where
                 // Seed the address registry (null address at index 0) when
                 // the runtime activates on a fresh network. Activation is the
                 // only seeding point.
-                tezos_execution::mir_ctx::init_address_registry(safe_rk.host_mut().host)
-                    .map_err(|e| {
-                        anyhow::anyhow!("seeding address registry failed: {e}")
-                    })?;
+                tezos_execution::mir_ctx::init_address_registry(
+                    safe_rk.tez_accounts_mut(),
+                )
+                .map_err(|e| anyhow::anyhow!("seeding address registry failed: {e}"))?;
             }
             // The mirror is promoted, so its `/tmp` copy is gone: the
             // sequencer key change runs on the live host.
@@ -1192,7 +1213,7 @@ mod tests {
     fn produce_block_with_several_valid_txs<Host, KS>(rk: &mut RuntimeKeyspaces<Host, KS>)
     where
         Host: HostReveal + StorageV1 + WasmHost + WithGas + KeySpaceLoader,
-        KS: KeySpace,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
@@ -1269,7 +1290,7 @@ mod tests {
         // Tezlink context is not empty and can thus be backed up
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeed");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1284,7 +1305,7 @@ mod tests {
             nonce: 0,
             pub_key: None,
         };
-        set_tezos_account_info(rk.host_mut(), &bootstrap.pkh, account_info)
+        set_tezos_account_info(rk.tez_accounts_mut(), &bootstrap.pkh, account_info)
             .expect("Should have set account info");
 
         // Create a Tezos reveal operation wrapped as TezosDelayed for EVM chain
@@ -1331,7 +1352,7 @@ mod tests {
         // Tezlink context is not empty and can thus be backed up
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeed");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1344,7 +1365,7 @@ mod tests {
             nonce: 0,
             pub_key: None,
         };
-        set_tezos_account_info(rk.host_mut(), &bootstrap.pkh, account_info)
+        set_tezos_account_info(rk.tez_accounts_mut(), &bootstrap.pkh, account_info)
             .expect("Should have set account info");
 
         // Block 0: reveal operation
@@ -1473,7 +1494,7 @@ mod tests {
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1486,7 +1507,7 @@ mod tests {
         // Seed bootstrap1 in the TezosX storage with a small balance and no
         // revealed public key.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &pkh,
             TezosAccountInfo {
                 balance: U256::from(10000),
@@ -1497,7 +1518,7 @@ mod tests {
         .expect("Should have set bootstrap1 account info");
 
         // Before the reveal, the manager is not revealed.
-        let info_before = get_tezos_account_info(rk.host(), &pkh)
+        let info_before = get_tezos_account_info(rk.tez_accounts(), &pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(
@@ -1519,7 +1540,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // After the reveal, the manager is the bootstrap's public key.
-        let info_after = get_tezos_account_info(rk.host(), &pkh)
+        let info_after = get_tezos_account_info(rk.tez_accounts(), &pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should still be allocated");
         assert_eq!(
@@ -1559,7 +1580,7 @@ mod tests {
         // (bootstrap2's TezosX balance is established below.)
         context::implicit_from_public_key_hash(&dst_pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         // Seed bootstrap1 with enough mutez to cover both fees and the
@@ -1568,7 +1589,7 @@ mod tests {
         // bootstrap1 pays 1000 (reveal fee) + 1000 (transfer fee) + 35 (transfer).
         let initial_balance = 10000_u64;
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(initial_balance),
@@ -1580,7 +1601,7 @@ mod tests {
 
         // bootstrap2 starts with a zero balance.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &dst_pkh,
             TezosAccountInfo {
                 balance: U256::zero(),
@@ -1591,7 +1612,7 @@ mod tests {
         .expect("Should have set bootstrap2 account info");
 
         // bootstrap1 is not revealed yet.
-        let info_before = get_tezos_account_info(rk.host(), &src_pkh)
+        let info_before = get_tezos_account_info(rk.tez_accounts(), &src_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(info_before.pub_key, None);
@@ -1628,7 +1649,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // bootstrap1 should be revealed.
-        let src_info = get_tezos_account_info(rk.host(), &src_pkh)
+        let src_info = get_tezos_account_info(rk.tez_accounts(), &src_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap1 should be allocated");
         assert_eq!(
@@ -1647,7 +1668,7 @@ mod tests {
         );
 
         // bootstrap2 received exactly the transferred amount.
-        let dst_info = get_tezos_account_info(rk.host(), &dst_pkh)
+        let dst_info = get_tezos_account_info(rk.tez_accounts(), &dst_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap2 should be allocated");
         assert_eq!(
@@ -1682,12 +1703,12 @@ mod tests {
 
         context::implicit_from_public_key_hash(&dst_pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let initial_balance = 10000_u64;
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(initial_balance),
@@ -1697,7 +1718,7 @@ mod tests {
         )
         .expect("Should have set bootstrap1 account info");
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &dst_pkh,
             TezosAccountInfo {
                 balance: U256::zero(),
@@ -1742,7 +1763,7 @@ mod tests {
         assert_eq!(ComputationResult::Finished, computation);
 
         // The foreign-branch transfer was force-included and applied.
-        let dst_info = get_tezos_account_info(rk.host(), &dst_pkh)
+        let dst_info = get_tezos_account_info(rk.tez_accounts(), &dst_pkh)
             .expect("account info read should succeed")
             .expect("bootstrap2 should be allocated");
         assert_eq!(
@@ -1775,7 +1796,7 @@ mod tests {
         // backup of TEZOS_ACCOUNTS_ROOT succeeds.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1809,7 +1830,7 @@ mod tests {
         // Seed bootstrap1 with mutez and a revealed manager so it can
         // originate and call without a separate reveal operation.
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &src_pkh,
             TezosAccountInfo {
                 balance: U256::from(500_000u64),
@@ -1881,7 +1902,7 @@ mod tests {
 
         let stored = context::originated_from_contract(&generated_contract)
             .expect("originated account interface should be correct")
-            .storage(rk.host())
+            .storage(rk.tez_accounts())
             .expect("contract storage should be readable");
 
         assert_eq!(
@@ -1933,7 +1954,7 @@ mod tests {
             // accounts root succeeds.
             context::implicit_from_public_key_hash(&bootstrap2().pkh)
                 .unwrap()
-                .allocate(rk.host_mut())
+                .allocate(rk.tez_accounts_mut())
                 .unwrap();
 
             let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -1941,7 +1962,7 @@ mod tests {
 
             let bootstrap = bootstrap1();
             set_tezos_account_info(
-                rk.host_mut(),
+                rk.tez_accounts_mut(),
                 &bootstrap.pkh,
                 TezosAccountInfo {
                     balance: U256::from(500_000u64),
@@ -2536,7 +2557,7 @@ mod tests {
         // mirroring `test_tezblock_stored_after_tezos_operation`.
         context::implicit_from_public_key_hash(&bootstrap2().pkh)
             .expect("Account interface should be correct")
-            .allocate(rk.host_mut())
+            .allocate(rk.tez_accounts_mut())
             .expect("Contract initialization should have succeeded");
 
         let chain_config = dummy_tezosx_config_with_tezos_runtime(&mut rk);
@@ -2553,7 +2574,7 @@ mod tests {
         // cover fees for both ops.
         let bootstrap = bootstrap1();
         set_tezos_account_info(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             &bootstrap.pkh,
             TezosAccountInfo {
                 balance: U256::from(1_000_000),

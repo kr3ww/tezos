@@ -18,6 +18,8 @@
 
 use std::collections::BTreeMap;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotOps;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use mir::ast::big_map::BigMapId;
 use mir::ast::{AddressHash, BorrowedUnparseError, Micheline, Type, TypedValue};
@@ -184,7 +186,8 @@ pub(crate) fn execute_view_call<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let parsed = url::parse_tezos_view_url(request.uri())?;
     let hdrs = headers::parse_request_headers(request.headers())?;
@@ -212,7 +215,7 @@ where
     // balance. `lookup_view_storage_balance` below re-reads balance
     // internally; the extra storage read is the price of keeping this
     // ctx initialized in one shot rather than patching a placeholder.
-    let balance_narith = dest_account.balance(rk.host()).map_err(|e| {
+    let balance_narith = dest_account.balance(rk.tez_accounts()).map_err(|e| {
         TezosXRuntimeError::Custom(format!("failed to read destination balance: {e:?}"))
     })?;
     let balance: i64 = balance_narith.0.try_into().map_err(|_| {

@@ -16,6 +16,8 @@ use crate::parsing::{
     Input, InputResult, Parsable, ProxyInput, SequencerBlueprintRes::*, SequencerInput,
     SequencerParsingContext, MAX_SIZE_PER_CHUNK,
 };
+use tezos_evm_runtime::snapshot::SnapshotOps;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use crate::storage::{
@@ -570,8 +572,8 @@ fn read_and_dispatch_input<Host, KS, Mode>(
     chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: StorageV1 + HostReveal + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + HostReveal + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
     Mode: Parsable + InputHandler,
 {
     let input: InputResult<Mode> = read_input(
@@ -620,8 +622,8 @@ pub fn read_proxy_inbox<Host, KS>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + HostReveal + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -688,8 +690,8 @@ pub fn read_sequencer_inbox<Host, KS>(
     config_sequencer: &mut SequencerConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + HostReveal + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the

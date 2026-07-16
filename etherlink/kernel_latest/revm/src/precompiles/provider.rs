@@ -10,6 +10,8 @@ use revm::{
     interpreter::{CallInput, CallInputs, Gas, InstructionResult, InterpreterResult},
     primitives::{Address, Bytes},
 };
+use tezos_evm_runtime::snapshot::SnapshotOps;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
@@ -86,8 +88,8 @@ impl EtherlinkPrecompiles {
         inputs: &CallInputs,
     ) -> Result<Option<InterpreterResult>, CustomPrecompileAbort>
     where
-        Host: StorageV1 + 'j,
-        KS: 'j,
+        Host: StorageV1 + KeySpaceLoader + 'j,
+        KS: SnapshotOps<KeySpace = Host::KeySpace> + 'j,
         R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
         CTX: ContextTr<
             Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -158,8 +160,8 @@ impl EtherlinkPrecompiles {
 
 impl<'j, CTX, Host, KS, R> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
-    Host: StorageV1 + 'j,
-    KS: 'j,
+    Host: StorageV1 + KeySpaceLoader + 'j,
+    KS: SnapshotOps<KeySpace = Host::KeySpace> + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,

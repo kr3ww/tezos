@@ -16,6 +16,7 @@ use revm_etherlink::{
 use tezos_ethereum::access_list::AccessList;
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_runtime::runtime_keyspaces::{MockRuntimeKeyspaces, RuntimeKeyspaces};
+use tezos_evm_runtime::snapshot::SnapshotOps;
 use tezosx_journal::{RuntimeId, TezosXJournal};
 use thiserror::Error;
 
@@ -207,7 +208,10 @@ fn u256_to_u128(value: U256) -> u128 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn execute_transaction<KS>(
+fn execute_transaction<
+    KS: SnapshotOps<KeySpace = <MockKernelHost as tezos_smart_rollup_keyspace::KeySpaceLoader>::KeySpace,
+    >,
+>(
     rk: &mut RuntimeKeyspaces<MockKernelHost, KS>,
     unit: &TestUnit,
     env: &mut Env,
@@ -215,7 +219,7 @@ fn execute_transaction<KS>(
     test: &Test,
     data: bytes::Bytes,
     access_list: AccessList,
-) -> Result<ExecutionOutcome, EvmRunError> {
+) -> Result<ExecutionOutcome, EvmRunError>{
     let gas_limit = *unit.transaction.gas_limit.get(test.indexes.gas).unwrap();
     let gas_limit = u64::try_from(gas_limit).unwrap_or(u64::MAX);
     env.tx.gas_limit = gas_limit;

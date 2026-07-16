@@ -39,9 +39,11 @@ use tezos_ethereum::{
 use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotOps;
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_smart_rollup_keyspace::{Key, KeySpace};
 use tezos_tezlink::block::OperationsWithReceipts;
 use tezos_tracing::trace_kernel;
@@ -190,8 +192,8 @@ pub fn handle_run_transaction<Host, KS>(
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WithGas,
-    KS: KeySpace,
+    Host: StorageV1 + WithGas + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let __attrs = [
         (
@@ -322,8 +324,8 @@ pub fn assemble_block<Host, KS>(
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost,
-    KS: KeySpace,
+    Host: StorageV1 + WasmHost + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     let __attrs = [
         (

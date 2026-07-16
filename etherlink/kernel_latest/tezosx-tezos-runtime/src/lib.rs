@@ -12,6 +12,9 @@ use tezos_crypto_rs::{
     hash::{BlockHash, ChainId, ContractKt1Hash, OperationHash, UnknownSignature},
 };
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotOps;
+use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 // UnknownSignature has a private constructor; use try_from to build one.
 const ZERO_SIGNATURE: [u8; 64] = [0u8; 64];
 use tezos_data_encoding::{
@@ -54,8 +57,6 @@ use tezosx_interfaces::{
     X_TEZOS_GAS_LIMIT, X_TEZOS_STORAGE_COST,
 };
 use tezosx_journal::{DispatchSlotError, TezosXJournal};
-
-use tezos_smart_rollup_host::path::OwnedPath;
 
 /// Re-export the canonical null PKH from `tezos_execution` so the rest
 /// of this crate can keep its short name.  Both the synthetic CRAC
@@ -634,7 +635,8 @@ fn execute_request<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     match *request.method() {
         http::Method::POST => {
@@ -671,7 +673,8 @@ fn execute_entrypoint_call<Host, KS>(
     request: http::Request<Vec<u8>>,
 ) -> Result<ExecuteRequestOutcome, RequestFailure>
 where
-    Host: StorageV1,
+    Host: StorageV1 + KeySpaceLoader,
+    KS: SnapshotOps<KeySpace = Host::KeySpace>,
 {
     // Drain on entry, NOT on exit: pending alias-origination
     // internal ops in the journal at this point can only belong
@@ -1000,7 +1003,7 @@ where
     // `cross_runtime_transfer` reverts the world-state checkpoint,
     // which already removes any temp big-maps written during the
     // reverted execution.
-    if let Err(e) = clear_temporary_big_maps(rk.host_mut(), &mut next_temp_id) {
+    if let Err(e) = clear_temporary_big_maps(rk.tez_accounts_mut(), &mut next_temp_id) {
         log!(
             Error,
             "Failed to clear temporary big-maps after cross-runtime call: {e}"
@@ -1149,7 +1152,8 @@ impl RuntimeInterface for TezosRuntime {
         gas_remaining: u64,
     ) -> Result<(String, AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         // The native address is stored in `alias_info` as the UTF-8
         // bytes of the canonical address string. Decode once for the
@@ -1189,7 +1193,7 @@ impl RuntimeInterface for TezosRuntime {
 
         // Branch 1: already classified as alias. Returning early
         // preserves the gas budget and performs no durable writes.
-        match account.origin(rk.host())? {
+        match account.origin(rk.tez_accounts())? {
             Some(Origin::Alias(_)) => {
                 return Ok((kt1_str, AliasResolution::build(remaining)));
             }
@@ -1201,25 +1205,21 @@ impl RuntimeInterface for TezosRuntime {
             None => {}
         }
 
-        let world_state = OwnedPath::from(&context::TEZOS_ACCOUNTS_ROOT);
-        journal
-            .michelson
-            .checkpoint(rk.host_mut(), &world_state)
-            .map_err(|e| {
-                TezosXRuntimeError::Custom(format!(
-                    "Failed to snapshot world state for alias: {e:?}"
-                ))
-            })?;
+        rk.tez_accounts_savepoint().map_err(|e| {
+            TezosXRuntimeError::Custom(format!(
+                "Failed to snapshot world state for alias: {e}"
+            ))
+        })?;
 
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. Write the classification only
         // and skip the redeploy. The patch costs one durable write.
-        if account.exists(rk.host()).map_err(|e| {
+        if account.exists(rk.tez_accounts()).map_err(|e| {
             TezosXRuntimeError::Custom(format!("Failed to check alias existence: {e}"))
         })? {
             consume(&mut remaining, STORAGE_WRITE_BASE_MILLIGAS)?;
             let new_origin = Origin::Alias(alias_info);
-            account.set_origin(rk.host_mut(), &new_origin)?;
+            account.set_origin(rk.tez_accounts_mut(), &new_origin)?;
             return Ok((kt1_str, AliasResolution::build(remaining)));
         }
 
@@ -1233,7 +1233,7 @@ impl RuntimeInterface for TezosRuntime {
         // resolution fail). Idempotent — a no-op once the slot exists (seeded
         // at runtime activation / migration). This makes "seed precedes alias"
         // hold by construction, on every network.
-        crate::alias_forwarder::init_alias_implementation(rk.host_mut())?;
+        crate::alias_forwarder::init_alias_implementation(rk.tez_accounts_mut())?;
 
         let code = alias_forwarder::forwarder_code().map_err(|e| {
             TezosXRuntimeError::Custom(format!(
@@ -1382,7 +1382,8 @@ impl RuntimeInterface for TezosRuntime {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         // Open a dispatch slot for this CRAC entry so that any inner
         // %collect_result deposits land here. The slot is owned by
@@ -1423,14 +1424,15 @@ impl RuntimeInterface for TezosRuntime {
         })
     }
 
-    fn read_origin<Host>(
+    fn read_origin<Host, KS>(
         &self,
-        host: &Host,
+        rk: &RuntimeKeyspaces<Host, KS>,
         addr: &str,
         budget: u64,
     ) -> Result<(Classification, u64), TezosXRuntimeError>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         // Malformed → Unknown, no charge.
         let contract = match Contract::from_b58check(addr) {
@@ -1446,7 +1448,7 @@ impl RuntimeInterface for TezosRuntime {
             Contract::Implicit(pkh) => AddressHash::Implicit(pkh),
             Contract::Originated(kt1) => AddressHash::Kt1(kt1),
         };
-        let origin = context::read_origin_for_address(host, &address_hash)?;
+        let origin = context::read_origin_for_address(rk.tez_accounts(), &address_hash)?;
         Ok((Classification::from(origin), consumed))
     }
 
@@ -1473,25 +1475,25 @@ impl TezosRuntime {
     }
 
     pub fn add_balance(
-        host: &mut impl StorageV1,
+        tez_accounts: &mut impl KeySpace,
         pub_key_hash: &PublicKeyHash,
         amount: U256,
     ) -> Result<(), TezosXRuntimeError> {
-        let mut info = get_tezos_account_info_or_init(host, pub_key_hash)?;
+        let mut info = get_tezos_account_info_or_init(tez_accounts, pub_key_hash)?;
         info.balance = info
             .balance
             .checked_add(amount)
             .ok_or(TezosXRuntimeError::Custom("Balance overflow".to_string()))?;
-        set_tezos_account_info(host, pub_key_hash, info)
+        set_tezos_account_info(tez_accounts, pub_key_hash, info)
     }
 
     // Used for debug while we don't have our own originated account implementation.
     pub fn get_originated_account_balance(
-        host: &impl StorageV1,
+        tez_accounts: &impl KeySpace,
         kt1: &ContractKt1Hash,
     ) -> Result<U256, TezosXRuntimeError> {
         let originated_account = context::originated_from_kt1(kt1)?;
-        let balance = originated_account.balance(host)?;
+        let balance = originated_account.balance(tez_accounts)?;
         narith_to_u256(&balance)
     }
 }
@@ -1836,7 +1838,7 @@ mod tests {
         let mut rk = RuntimeKeyspaces::default();
         let null_pkh = PublicKeyHash::from_b58check(NULL_PKH).unwrap();
         let account = context::implicit_from_public_key_hash(&null_pkh).unwrap();
-        account.allocate(rk.host_mut()).unwrap();
+        account.allocate(rk.tez_accounts_mut()).unwrap();
         rk
     }
 
@@ -1901,25 +1903,28 @@ mod tests {
         // code is not charged per alias), and used/paid bytes account for the
         // per-alias storage only. This also pins the receipt's
         // `paid_storage_size_diff`, which derives from these watermarks.
-        let storage_len = account.storage(rk.host()).unwrap().len() as u64;
-        assert_eq!(account.code_size(rk.host()).unwrap(), Zarith::from(0u64));
+        let storage_len = account.storage(rk.tez_accounts()).unwrap().len() as u64;
         assert_eq!(
-            account.used_bytes(rk.host()).unwrap(),
+            account.code_size(rk.tez_accounts()).unwrap(),
+            Zarith::from(0u64)
+        );
+        assert_eq!(
+            account.used_bytes(rk.tez_accounts()).unwrap(),
             Zarith::from(storage_len)
         );
         assert_eq!(
-            account.paid_bytes(rk.host()).unwrap(),
+            account.paid_bytes(rk.tez_accounts()).unwrap(),
             Zarith::from(storage_len)
         );
 
         // It is classified as an alias, so once the shared slot is seeded its
         // code resolves to the forwarder.
         assert!(matches!(
-            account.origin(rk.host()).unwrap(),
+            account.origin(rk.tez_accounts()).unwrap(),
             Some(Origin::Alias(_))
         ));
-        crate::alias_forwarder::init_alias_implementation(rk.host_mut()).unwrap();
-        match account.code(rk.host()).unwrap() {
+        crate::alias_forwarder::init_alias_implementation(rk.tez_accounts_mut()).unwrap();
+        match account.code(rk.tez_accounts()).unwrap() {
             tezos_execution::account_storage::Code::Code(bytes) => assert_eq!(
                 bytes,
                 alias_forwarder::forwarder_code()
@@ -1951,7 +1956,7 @@ mod tests {
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
         let account = context::originated_from_kt1(&kt1).unwrap();
 
-        let storage = account.storage(rk.host()).unwrap();
+        let storage = account.storage(rk.tez_accounts()).unwrap();
         let expected =
             alias_forwarder::forwarder_storage(evm_address, &mut Gas::default())
                 .unwrap()
@@ -1979,8 +1984,9 @@ mod tests {
             .expect("ensure_alias should succeed");
 
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
-        let balance = TezosRuntime::get_originated_account_balance(rk.host(), &kt1)
-            .expect("should read balance");
+        let balance =
+            TezosRuntime::get_originated_account_balance(rk.tez_accounts(), &kt1)
+                .expect("should read balance");
         assert_eq!(balance, U256::zero());
     }
 
@@ -2132,7 +2138,7 @@ mod tests {
         let account = context::originated_from_kt1(&kt1).unwrap();
         let origin_path = concat(account.path(), &ORIGIN_PATH).unwrap();
         rk.host_mut().store_delete(&origin_path).unwrap();
-        assert!(account.origin(rk.host()).unwrap().is_none());
+        assert!(account.origin(rk.tez_accounts()).unwrap().is_none());
 
         // Run again. The patch branch must re-record the classification.
         runtime
@@ -2147,7 +2153,7 @@ mod tests {
             )
             .unwrap();
 
-        match account.origin(rk.host()).unwrap() {
+        match account.origin(rk.tez_accounts()).unwrap() {
             Some(Origin::Alias(info)) => {
                 assert_eq!(info.runtime, RuntimeId::Ethereum);
                 assert_eq!(info.native_address, evm_address.as_bytes().to_vec());
@@ -2168,7 +2174,9 @@ mod tests {
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
         let account = context::originated_from_kt1(&kt1).unwrap();
 
-        account.set_origin(rk.host_mut(), &Origin::Native).unwrap();
+        account
+            .set_origin(rk.tez_accounts_mut(), &Origin::Native)
+            .unwrap();
 
         let res = runtime.ensure_alias(
             &NotWiredRegistry,
@@ -2928,7 +2936,7 @@ mod tests {
             )
             .unwrap();
         dest.init(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             Some(&script.encode(&mut Gas::default()).unwrap().unwrap()),
             &Micheline::from(())
                 .encode(&mut Gas::default())
@@ -2994,7 +3002,7 @@ mod tests {
             )
             .unwrap();
         dest.init(
-            rk.host_mut(),
+            rk.tez_accounts_mut(),
             Some(&script.encode(&mut Gas::default()).unwrap().unwrap()),
             &Micheline::from(())
                 .encode(&mut Gas::default())
@@ -3208,7 +3216,7 @@ mod tests {
             .unwrap();
         receiver
             .init(
-                rk.host_mut(),
+                rk.tez_accounts_mut(),
                 Some(
                     &receiver_script
                         .encode(&mut Gas::default())
@@ -3250,7 +3258,7 @@ mod tests {
             .unwrap();
         parent
             .init(
-                rk.host_mut(),
+                rk.tez_accounts_mut(),
                 Some(&parent_script.encode(&mut Gas::default()).unwrap().unwrap()),
                 &Micheline::from(())
                     .encode(&mut Gas::default())
@@ -3360,7 +3368,7 @@ mod tests {
                 .unwrap();
             receiver
                 .init(
-                    rk.host_mut(),
+                    rk.tez_accounts_mut(),
                     Some(
                         &receiver_script
                             .encode(&mut Gas::default())
@@ -3399,7 +3407,7 @@ mod tests {
                 .unwrap();
             parent
                 .init(
-                    rk.host_mut(),
+                    rk.tez_accounts_mut(),
                     Some(&parent_script.encode(&mut Gas::default()).unwrap().unwrap()),
                     &Micheline::from(())
                         .encode(&mut Gas::default())
@@ -3463,7 +3471,6 @@ mod tests {
     mod read_origin_tests {
         use super::*;
         use tezos_crypto_rs::hash::ChainId;
-        use tezos_evm_runtime::runtime::MockKernelHost;
         use tezosx_interfaces::{
             Classification, Origin, RuntimeInterface, ALIAS_LOOKUP_MILLIGAS,
         };
@@ -3476,12 +3483,12 @@ mod tests {
         //     no stored `/origin`), even when unrecorded. Charges ALIAS_LOOKUP_MILLIGAS.
         #[test]
         fn read_origin_implicit_returns_native() {
-            let host = MockKernelHost::default();
+            let rk = MockRuntimeKeyspaces::default();
             let runtime = test_runtime();
 
             let budget = 1_000_000;
             let (class, consumed) = runtime
-                .read_origin(&host, "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx", budget)
+                .read_origin(&rk, "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx", budget)
                 .unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_MILLIGAS);
@@ -3490,12 +3497,12 @@ mod tests {
         // (d) Malformed address → Unknown, no charge
         #[test]
         fn read_origin_malformed_address_returns_unknown_no_charge() {
-            let host = MockKernelHost::default();
+            let rk = MockRuntimeKeyspaces::default();
             let runtime = test_runtime();
 
             let budget = 1_000_000;
             let (class, consumed) = runtime
-                .read_origin(&host, "not-a-tezos-address", budget)
+                .read_origin(&rk, "not-a-tezos-address", budget)
                 .unwrap();
             assert_eq!(class, Classification::Unknown);
             assert_eq!(consumed, 0); // malformed → no charge
@@ -3506,7 +3513,7 @@ mod tests {
         fn read_origin_kt1_address_returns_native() {
             use tezos_crypto_rs::hash::ContractKt1Hash;
 
-            let mut host = MockKernelHost::default();
+            let mut rk = MockRuntimeKeyspaces::default();
             let runtime = test_runtime();
 
             // Use a real-looking KT1 derived from blake2b to avoid parse errors.
@@ -3515,10 +3522,12 @@ mod tests {
             ));
             let kt1_b58 = kt1.to_base58_check();
             let account = context::originated_from_kt1(&kt1).unwrap();
-            account.set_origin(&mut host, &Origin::Native).unwrap();
+            account
+                .set_origin(rk.tez_accounts_mut(), &Origin::Native)
+                .unwrap();
 
             let budget = 1_000_000;
-            let (class, consumed) = runtime.read_origin(&host, &kt1_b58, budget).unwrap();
+            let (class, consumed) = runtime.read_origin(&rk, &kt1_b58, budget).unwrap();
             assert_eq!(class, Classification::Native);
             assert_eq!(consumed, ALIAS_LOOKUP_MILLIGAS);
         }

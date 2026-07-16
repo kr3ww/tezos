@@ -11,7 +11,10 @@
 
 use std::cell::{Cell, RefCell};
 use tezos_evm_runtime::runtime_keyspaces::RuntimeKeyspaces;
+use tezos_evm_runtime::snapshot::SnapshotOps;
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_keyspace::KeySpace;
+use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezosx_journal::TezosXJournal;
 
 use crate::{
@@ -57,15 +60,16 @@ impl Registry for UnimplementedRegistry {
         unimplemented!("UnimplementedRegistry::address_from_string")
     }
 
-    fn read_origin<Host>(
+    fn read_origin<Host, KS>(
         &self,
-        _host: &Host,
+        _rk: &RuntimeKeyspaces<Host, KS>,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _gas: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         unimplemented!("UnimplementedRegistry::read_origin")
     }
@@ -120,15 +124,16 @@ impl Registry for NotWiredRegistry {
         Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
     }
 
-    fn read_origin<Host>(
+    fn read_origin<Host, KS>(
         &self,
-        _host: &Host,
+        _rk: &RuntimeKeyspaces<Host, KS>,
         addr_runtime: RuntimeId,
         _addr: &str,
         _gas: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         Err(TezosXRuntimeError::RuntimeNotFound(addr_runtime))
     }
@@ -259,15 +264,16 @@ impl Registry for MockRegistry {
         Ok(address_str.as_bytes().to_vec())
     }
 
-    fn read_origin<Host>(
+    fn read_origin<Host, KS>(
         &self,
-        _host: &Host,
+        _rk: &RuntimeKeyspaces<Host, KS>,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _budget: u64,
     ) -> Result<(crate::Classification, u64), TezosXRuntimeError>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         Ok((crate::Classification::Unknown, 0))
     }
@@ -370,7 +376,8 @@ impl Registry for StubRegistry {
         gas_remaining: u64,
     ) -> Result<(String, crate::AliasResolution), TezosXRuntimeError>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         self.inner.ensure_alias(
             rk,
@@ -419,15 +426,16 @@ impl Registry for StubRegistry {
         }
     }
 
-    fn read_origin<Host>(
+    fn read_origin<Host, KS>(
         &self,
-        _host: &Host,
+        _rk: &RuntimeKeyspaces<Host, KS>,
         _addr_runtime: RuntimeId,
         _addr: &str,
         _budget: u64,
     ) -> Result<(Classification, u64), TezosXRuntimeError>
     where
         Host: StorageV1,
+        KS: KeySpace,
     {
         let count = self.read_count.get();
         self.read_count.set(count + 1);
@@ -448,7 +456,8 @@ impl Registry for StubRegistry {
         request: http::Request<Vec<u8>>,
     ) -> http::Response<Vec<u8>>
     where
-        Host: StorageV1,
+        Host: StorageV1 + KeySpaceLoader,
+        KS: SnapshotOps<KeySpace = Host::KeySpace>,
     {
         self.inner.serve(rk, journal, request)
     }

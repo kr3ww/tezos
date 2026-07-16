@@ -27,6 +27,7 @@ use tezos_smart_rollup_encoding::{
     entrypoint::Entrypoint, michelson::ticket::FA2_1Ticket,
     outbox::OutboxMessageTransaction,
 };
+use tezos_smart_rollup_keyspace::KeySpace;
 
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
@@ -280,7 +281,7 @@ fn send_outbox_methods<'j, CTX, Host, KS, R>(
 ) -> Result<Bytes, SendOutboxRevertReason>
 where
     Host: StorageV1 + 'j,
-    KS: 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
@@ -472,7 +473,7 @@ pub(crate) fn send_outbox_message_precompile<'j, CTX, Host, KS, R>(
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
     Host: StorageV1 + 'j,
-    KS: 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,

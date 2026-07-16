@@ -15,6 +15,7 @@ use tezos_crypto_rs::{
 };
 use tezos_data_encoding::nom::NomReader;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
+use tezos_smart_rollup_keyspace::KeySpace;
 
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::Registry;
@@ -55,7 +56,7 @@ pub(crate) fn change_sequencer_key_precompile<'j, CTX, Host, KS, R>(
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
     Host: StorageV1 + 'j,
-    KS: 'j,
+    KS: KeySpace + 'j,
     R: Registry<Journal = tezosx_journal::TezosXJournal> + 'j,
     CTX: ContextTr<
         Db = EtherlinkVMDB<'j, Host, KS, R>,
