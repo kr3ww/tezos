@@ -27,6 +27,17 @@
 open Baking_state_types
 module Cache = Dal_included_attestations_cache
 module Internal = Cache.Internal_for_tests
+module Attestations = Protocol.Alpha_context.Dal.Attestations
+
+let both_dimensions = [Attestations.Row; Attestations.Col]
+
+(** Expand a list of slot indices into [(slot, dimension)] pairs covering both
+    dimensions. The generic tests below attest every slot in both dimensions
+    together, so the per-(slot, dimension) cache behaves per-slot and their
+    slot-index assertions still hold; the dedicated regression test
+    [test_column_not_suppressed_by_row] exercises a single dimension. *)
+let slots_to_pairs slots =
+  List.concat_map (fun s -> List.map (fun d -> (s, d)) both_dimensions) slots
 
 let default_published_level = 10l
 
@@ -50,16 +61,30 @@ let make_block_hash n =
   Bytes.set_int8 bytes 1 ((n lsr 8) land 0xFF) ;
   Block_hash.of_bytes_exn bytes
 
+(** Filter [attestable_slots] (both dimensions) and project the surviving pairs
+    back to slot indices. Since these tests keep both dimensions of a slot in
+    lockstep, a slot is either fully kept or fully filtered, so the projection
+    is lossless. *)
 let filter_attestable_slots cache ~attestable_slots ~head_level ~head_hash
     ~predecessor_hash =
-  Cache.filter_attestable_slots
-    cache
-    ~delegate_id:default_delegate_id
-    ~published_level:default_published_level
-    ~attestable_slots:(Cache.SlotSet.of_list attestable_slots)
-    ~head_level
-    ~head_hash
-    ~predecessor_hash
+  match
+    Cache.filter_attestable_pairs
+      cache
+      ~delegate_id:default_delegate_id
+      ~published_level:default_published_level
+      ~attestable_pairs:
+        (Cache.SlotDimSet.of_list (slots_to_pairs attestable_slots))
+      ~head_level
+      ~head_hash
+      ~predecessor_hash
+  with
+  | Error _ as e -> e
+  | Ok pairs ->
+      Ok
+        (Cache.SlotDimSet.fold
+           (fun (s, _d) acc -> Cache.SlotSet.add s acc)
+           pairs
+           Cache.SlotSet.empty)
 
 let update_from_attested_slots t ~attested_level ~block_hash ~predecessor_hash
     ~grandparent ~slots =
@@ -70,7 +95,7 @@ let update_from_attested_slots t ~attested_level ~block_hash ~predecessor_hash
     ~block_hash
     ~predecessor_hash
     ~grandparent
-    ~attested_slots:[(default_published_level, slots)]
+    ~attested_slots:[(default_published_level, slots_to_pairs slots)]
 
 (** Helper: call [filter_attestable_slots], then assert expected set of slots. *)
 let assert_filter cache ~attestable_slots ~head_level ~head_hash
@@ -587,6 +612,87 @@ let test_multiple_slots_mixed () =
     ~expected_slots:[1; 2; 3] ;
   Lwt.return_unit
 
+(** Regression test: dimension-aware dedup.
+
+    A slot attested in the [Row] dimension only, then included on the canonical
+    chain, must not suppress a later [Col] attestation of the same slot (and
+    vice-versa the already-included [Row] must still be deduplicated).
+
+    Chain: A(11) -- B(12) -- C(13). Slot 0 attested [Row]-only at A (h_a).
+    Processing C(13) with grandparent h_a keeps the (0, Row) entry canonical at
+    depth 2. Filtering {(0, Row); (0, Col)} at head C:
+    - (0, Row) is already on-chain      -> filtered out;
+    - (0, Col) was never attested       -> still returned. *)
+let test_column_not_suppressed_by_row () =
+  let cache = make_cache () in
+  let h_0 = make_block_hash 0 in
+  let h_1 = make_block_hash 1 in
+  let h_a = make_block_hash 2 in
+  let h_b = make_block_hash 3 in
+  let h_c = make_block_hash 4 in
+  let update ~attested_level ~block_hash ~predecessor_hash ~grandparent pairs =
+    Internal.update_from_attested_slots
+      cache
+      ~delegate_id:default_delegate_id
+      ~attested_level
+      ~block_hash
+      ~predecessor_hash
+      ~grandparent
+      ~attested_slots:[(default_published_level, pairs)]
+  in
+  (* Row-only attestation of slot 0 at level 11. *)
+  update
+    ~attested_level:11l
+    ~block_hash:h_a
+    ~predecessor_hash:h_1
+    ~grandparent:h_0
+    [(0, Attestations.Row)] ;
+  update
+    ~attested_level:12l
+    ~block_hash:h_b
+    ~predecessor_hash:h_a
+    ~grandparent:h_1
+    [] ;
+  update
+    ~attested_level:13l
+    ~block_hash:h_c
+    ~predecessor_hash:h_b
+    ~grandparent:h_a
+    [] ;
+  let pp_pair (s, d) =
+    Format.sprintf
+      "(%d,%s)"
+      s
+      (match d with Attestations.Row -> "Row" | Attestations.Col -> "Col")
+  in
+  let string_of_pairs set =
+    String.concat "," (List.map pp_pair (Cache.SlotDimSet.elements set))
+  in
+  match
+    Cache.filter_attestable_pairs
+      cache
+      ~delegate_id:default_delegate_id
+      ~published_level:default_published_level
+      ~attestable_pairs:
+        (Cache.SlotDimSet.of_list
+           [(0, Attestations.Row); (0, Attestations.Col)])
+      ~head_level:13l
+      ~head_hash:h_c
+      ~predecessor_hash:h_b
+  with
+  | Error trace ->
+      Test.fail
+        "filter_attestable_pairs returned error: %a"
+        Error_monad.pp_print_trace
+        trace
+  | Ok pairs ->
+      let expected = Cache.SlotDimSet.of_list [(0, Attestations.Col)] in
+      if not (Cache.SlotDimSet.equal pairs expected) then
+        Test.fail
+          "Expected only [(0,Col)] to survive, got [%s]"
+          (string_of_pairs pairs) ;
+      Lwt.return_unit
+
 let num_test_slots = 8
 
 let max_test_level = 20
@@ -896,6 +1002,13 @@ let () =
     ~title:(Protocol.name ^ ": multiple slots mixed depths")
     ~tags:[proto_tag; "baker"; "dal"; "attestation_cache"]
     test_multiple_slots_mixed ;
+  Test.register
+    ~__FILE__
+    ~title:
+      (Protocol.name
+     ^ ": column not suppressed by an already-included row (dimension dedup)")
+    ~tags:[proto_tag; "baker"; "dal"; "attestation_cache"; "dimension"]
+    test_column_not_suppressed_by_row ;
   Qcheck_tezt.register
     ~__FILE__
     ~tags:[proto_tag; "baker"; "dal"; "attestation_cache"]

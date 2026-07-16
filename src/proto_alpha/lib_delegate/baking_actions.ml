@@ -542,31 +542,40 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
   let number_of_slots =
     state.global_state.constants.parametric.dal.number_of_slots
   in
-  (* Slots the node vouches for in at least one dimension; the precise
-     per-dimension verdict is looked up from [slots] (indexed by slot index)
-     when building the attestation below. *)
-  let attestable_slots =
+  (* The (slot, dimension) pairs the node currently vouches for. The dedup
+     cache tracks inclusion per (slot, dimension) (design §3): the two
+     dimensions clear their stake thresholds independently, so a column must
+     still be attestable at a later lag even when the row of the same slot was
+     already included on-chain. *)
+  let desired_pairs =
     List.fold_left_i
       (fun i acc status ->
         match (Dal.Slot_index.of_int_opt ~number_of_slots i, status) with
-        | Some _, Dal_attestable_slots_worker.Attestable _ -> SlotSet.add i acc
+        | Some _, Dal_attestable_slots_worker.Attestable dimensions ->
+            let acc =
+              if dimensions.row then
+                SlotDimSet.add (i, Dal.Attestations.Row) acc
+              else acc
+            in
+            if dimensions.col then SlotDimSet.add (i, Dal.Attestations.Col) acc
+            else acc
         | _ -> acc)
-      SlotSet.empty
+      SlotDimSet.empty
       slots
   in
-  let+ slots_to_attest =
+  let+ pairs_to_attest =
     match
-      filter_attestable_slots
+      filter_attestable_pairs
         state.global_state.dal_included_attestations_cache
         ~delegate_id
         ~published_level
-        ~attestable_slots
+        ~attestable_pairs:desired_pairs
         ~head_level:current_level
         ~head_hash:block_hash
         ~predecessor_hash
       [@profiler.record_f
         {verbosity = Debug}
-          (Format.asprintf "filter_attestable_slots (PL : %ld)" published_level)]
+          (Format.asprintf "filter_attestable_pairs (PL : %ld)" published_level)]
     with
     | Ok filtered -> return filtered
     | Error trace ->
@@ -576,33 +585,25 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
               dal_attestation_deduplication_error
               (delegate_id, published_level, trace))
         in
-        return attestable_slots
+        return desired_pairs
   in
   (* ZODA (HLP step 10, Track C): set the row bit and/or the column bit
-     independently, per the node's per-dimension verdict (design §3). *)
-  SlotSet.fold
-    (fun slot_index acc' ->
-      match
-        ( Dal.Slot_index.of_int_opt ~number_of_slots slot_index,
-          List.nth_opt slots slot_index )
-      with
-      | Some index, Some (Dal_attestable_slots_worker.Attestable dimensions) ->
-          let commit_if cond dimension acc' =
-            if cond then
-              Dal.Attestations.commit
-                acc'
-                ~number_of_slots
-                ~number_of_lags
-                ~lag_index
-                ~dimension
-                index
-            else acc'
-          in
-          acc'
-          |> commit_if dimensions.row Dal.Attestations.Row
-          |> commit_if dimensions.col Dal.Attestations.Col
-      | _ -> acc')
-    slots_to_attest
+     independently, per the node's per-dimension verdict (design §3). A pair
+     survives [filter_attestable_pairs] iff the node vouches that dimension and
+     it has not already been included on-chain. *)
+  SlotDimSet.fold
+    (fun (slot_index, dimension) acc' ->
+      match Dal.Slot_index.of_int_opt ~number_of_slots slot_index with
+      | Some index ->
+          Dal.Attestations.commit
+            acc'
+            ~number_of_slots
+            ~number_of_lags
+            ~lag_index
+            ~dimension
+            index
+      | None -> acc')
+    pairs_to_attest
     acc
 
 let attested_slot_indices slots =
