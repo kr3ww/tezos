@@ -23,8 +23,9 @@ let string_of_fault = function
   | Panic -> "panic"
   | Stack_overflow -> "stack_overflow"
 
-(** [craft_panic_tx ~sequencer ~nonce] builds a signed transaction from the
-    first bootstrap account that calls [panic()] on the debug precompile. *)
+(** [craft_tx ~fault ~sequencer ~nonce] builds a signed transaction from the
+    first bootstrap account that calls the [fault] method of the debug
+    precompile. *)
 let craft_tx ~fault ~sequencer ~nonce =
   let*@ chain_id = Rpc.get_chain_id sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -121,12 +122,19 @@ let send_raw_tx_to_delayed_inbox ~sc_rollup_node ~client ~l1_contracts
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   unit
 
-(* A panic() transaction reaching the block producer through the delayed inbox
+(* A faulty transaction reaching the block producer through the delayed inbox
    takes the sequencer down, exactly like one submitted directly. This
    exercises the operator's recovery path: manually flushing the delayed inbox
    with [--force] publishes a blueprint the kernel drops on the trap,
    unblocking the rollup node so the sequencer can be restarted and able to
-   produce blocks again.  *)
+   produce blocks again.
+
+   The [Stack_overflow] variant additionally pins the call-depth guard injected
+   by [smart-rollup-instrument]: its recursion spills only a scalar per frame,
+   so the host stack — not the kernel's 1 MiB shadow stack — is what runs out
+   first. Without the guard that is not a WASM trap, the PVM has nothing to
+   absorb, and it goes Stuck: the flush never drains the delayed inbox and this
+   test times out. See [stack_overflow] in the debug precompile. *)
 let test_recover_crashing_delayed_transaction fault =
   Setup.register_test
     ~__FILE__
@@ -135,7 +143,15 @@ let test_recover_crashing_delayed_transaction fault =
     ~enable_dal:false
     ~enable_debug_precompiles:true
     ~da_fee:Wei.zero
-    ~tags:["evm"; "precompile"; "panic"; "fault"; "debug"; "delayed_inbox"]
+    ~tags:
+      [
+        "evm";
+        "precompile";
+        string_of_fault fault;
+        "fault";
+        "debug";
+        "delayed_inbox";
+      ]
     ~title:
       (sf
          "Recover from a delayed %s() transaction with a forced flush"
@@ -144,7 +160,7 @@ let test_recover_crashing_delayed_transaction fault =
   fun {sequencer; sc_rollup_node; client; l1_contracts; sc_rollup_address; _}
       _protocol
     ->
-  (* Submit a panic() transaction through the delayed inbox. *)
+  (* Submit the faulty transaction through the delayed inbox. *)
   let* raw_tx = craft_tx ~fault ~sequencer ~nonce:0 in
   let* () =
     send_raw_tx_to_delayed_inbox
