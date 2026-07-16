@@ -81,17 +81,15 @@ fn load_live<L: KeySpaceLoader>(
     })
 }
 
-/// Copy the live `root` into a fresh `backup_name` keyspace and return that
-/// backup handle. Overwrites any stale backup; drops the live handle.
+/// Copy the live keyspace into a fresh `backup_name` keyspace and return that
+/// backup handle. Overwrites any stale backup.
 fn snapshot_root<L: KeySpaceLoader>(
     loader: &mut L,
-    root: &Name,
+    live: &L::KeySpace,
     backup_name: Name,
 ) -> Result<L::KeySpace, SnapshotError> {
-    let live = load_live(loader, root)?;
     let mut backup = loader.load_or_create(backup_name)?;
-    backup.copy_from(&live);
-    drop(live);
+    backup.copy_from(live);
     Ok(backup)
 }
 
@@ -122,9 +120,10 @@ impl<KS: KeySpace> Snapshot<KS> {
     /// in-progress marker.
     pub fn start(
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
-        root: &Name,
+        live: &KS,
     ) -> Result<Self, SnapshotError> {
-        let backup = snapshot_root(loader, root, frame_name(root, 0)?)?;
+        let root = live.name();
+        let backup = snapshot_root(loader, live, frame_name(root, 0)?)?;
         let mut meta = loader.load_or_create(meta_name(root)?)?;
         meta.set(IN_PROGRESS_KEY, IN_PROGRESS_MARKER)
             .expect("the in-progress marker is a tiny value");
@@ -159,9 +158,10 @@ impl<KS: KeySpace> Snapshot<KS> {
     pub fn savepoint(
         &mut self,
         loader: &mut impl KeySpaceLoader<KeySpace = KS>,
+        live: &KS,
     ) -> Result<(), SnapshotError> {
         let depth = self.frames.len();
-        let backup = snapshot_root(loader, &self.root, frame_name(&self.root, depth)?)?;
+        let backup = snapshot_root(loader, live, frame_name(live.name(), depth)?)?;
         self.frames.push(backup);
         Ok(())
     }
@@ -241,6 +241,27 @@ mod tests {
         Key::from_bytes(k).unwrap()
     }
 
+    /// Begin a block-level snapshot, loading the live `root` transiently to
+    /// pass it by borrow (block execution normally holds it across the block).
+    fn snapshot_start<L: KeySpaceLoader>(
+        loader: &mut L,
+        root: &Name,
+    ) -> Snapshot<L::KeySpace> {
+        let live = loader.load_or_create(root.clone()).unwrap();
+        Snapshot::start(loader, &live).unwrap()
+    }
+
+    /// Open a savepoint, loading the live `root` transiently to pass it by
+    /// borrow.
+    fn snapshot_savepoint<L: KeySpaceLoader>(
+        snapshot: &mut Snapshot<L::KeySpace>,
+        loader: &mut L,
+        root: &Name,
+    ) {
+        let live = loader.load_or_create(root.clone()).unwrap();
+        snapshot.savepoint(loader, &live).unwrap();
+    }
+
     /// Write `value` at `k` inside the keyspace `name`, through the KeySpace
     /// API. The handle is loaded and dropped within the call, mirroring how a
     /// consumer touches a root transiently between transaction boundaries.
@@ -295,7 +316,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
 
         // Mutate the live root directly, as block execution would.
         write(&mut host, ROOT_A, b"/balance", b"updated");
@@ -317,7 +338,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
 
         // Mutate the live root.
         write(&mut host, ROOT_A, b"/balance", b"updated");
@@ -337,7 +358,7 @@ mod tests {
     fn revert_clears_root_that_started_empty() {
         let mut host = MockKernelHost::default();
         // ROOT_A starts empty (no writes before the snapshot).
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
 
         write(&mut host, ROOT_A, b"/created", b"during-block");
 
@@ -355,7 +376,7 @@ mod tests {
         // First reboot: take a snapshot and accumulate partial work, then
         // drop the snapshot without committing (simulating a reboot).
         {
-            let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+            let snapshot = snapshot_start(&mut host, &root_a());
             write(&mut host, ROOT_A, b"/balance", b"partial");
             drop(snapshot);
         }
@@ -387,7 +408,7 @@ mod tests {
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
         {
-            let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+            let snapshot = snapshot_start(&mut host, &root_a());
             write(&mut host, ROOT_A, b"/balance", b"reboot1");
             drop(snapshot);
         }
@@ -414,7 +435,7 @@ mod tests {
 
         // `start` must *replace* the stale backup with a clean copy of the live
         // root, not merge into it.
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
 
         write(&mut host, ROOT_A, b"/balance", b"updated");
         snapshot.revert(&mut host).unwrap();
@@ -453,7 +474,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
         write(&mut host, ROOT_A, b"/balance", b"committed");
         snapshot.commit();
 
@@ -474,7 +495,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
-        let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let snapshot = snapshot_start(&mut host, &root_a());
         write(&mut host, ROOT_A, b"/balance", b"aborted");
         snapshot.revert(&mut host).unwrap();
 
@@ -489,7 +510,7 @@ mod tests {
 
         // Start over ROOT_A only, accumulate partial work, then drop (reboot).
         {
-            let snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+            let snapshot = snapshot_start(&mut host, &root_a());
             write(&mut host, ROOT_A, b"/balance", b"partial");
             drop(snapshot);
         }
@@ -510,26 +531,6 @@ mod tests {
         );
     }
 
-    // ----- Transient-handle precondition (descriptive error + helper) -----
-
-    #[test]
-    fn start_reports_root_held_across_boundary() {
-        let mut host = MockKernelHost::default();
-
-        // A consumer holds a live handle to a safe root across `start`.
-        let _held = host
-            .load_or_create("/evm/world_state".parse().unwrap())
-            .unwrap();
-
-        match Snapshot::start(&mut host, &root_a()) {
-            Err(SnapshotError::RootHeldAcrossBoundary(name)) => {
-                assert_eq!(name.as_ref(), "/evm/world_state");
-            }
-            Err(other) => panic!("expected RootHeldAcrossBoundary, got {other:?}"),
-            Ok(_) => panic!("expected RootHeldAcrossBoundary, got Ok"),
-        }
-    }
-
     // ----- Savepoints (nested per-operation transactions) -----
 
     /// The first savepoint (depth 1, above the block at depth 0) backup of ROOT_B.
@@ -540,8 +541,8 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_B, b"/balance", b"initial");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
-        snapshot.savepoint(&mut host).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/balance", b"updated");
         snapshot.release();
 
@@ -559,8 +560,8 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_B, b"/balance", b"initial");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
-        snapshot.savepoint(&mut host).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/balance", b"updated");
         write(&mut host, ROOT_B, b"/new", b"value");
         snapshot.rollback(&mut host).unwrap();
@@ -578,8 +579,8 @@ mod tests {
     fn rollback_clears_root_empty_at_savepoint() {
         let mut host = MockKernelHost::default();
         // ROOT_B is empty when the savepoint is taken.
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
-        snapshot.savepoint(&mut host).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/created", b"during-op");
         snapshot.rollback(&mut host).unwrap();
 
@@ -595,15 +596,15 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_B, b"/balance", b"initial");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
 
         // Phase 1: validation succeeds and is released (kept).
-        snapshot.savepoint(&mut host).unwrap();
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/balance", b"fee-debited");
         snapshot.release();
 
         // Phase 2: application fails and is rolled back.
-        snapshot.savepoint(&mut host).unwrap();
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/balance", b"applied");
         write(&mut host, ROOT_B, b"/storage", b"junk");
         snapshot.rollback(&mut host).unwrap();
@@ -622,12 +623,12 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_B, b"/v", b"0");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
 
-        snapshot.savepoint(&mut host).unwrap(); // depth 1
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b()); // depth 1
         write(&mut host, ROOT_B, b"/v", b"1");
 
-        snapshot.savepoint(&mut host).unwrap(); // depth 2
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b()); // depth 2
         write(&mut host, ROOT_B, b"/v", b"2");
 
         // Roll back the inner savepoint: back to "1".
@@ -648,11 +649,11 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_B, b"/account", b"pre-block");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_b()).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_b());
         write(&mut host, ROOT_B, b"/account", b"mid-block");
 
         // Nested savepoint + rollback: restores mid-block, not pre-block.
-        snapshot.savepoint(&mut host).unwrap();
+        snapshot_savepoint(&mut snapshot, &mut host, &root_b());
         write(&mut host, ROOT_B, b"/account", b"in-op");
         snapshot.rollback(&mut host).unwrap();
         assert_eq!(
@@ -674,7 +675,7 @@ mod tests {
         let mut host = MockKernelHost::default();
         write(&mut host, ROOT_A, b"/balance", b"initial");
 
-        let mut snapshot = Snapshot::start(&mut host, &root_a()).unwrap();
+        let mut snapshot = snapshot_start(&mut host, &root_a());
         snapshot.release();
         snapshot.rollback(&mut host).unwrap();
 
