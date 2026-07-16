@@ -36,7 +36,7 @@ evm_kernel_unstripped.wasm::
 	@$(MAKE) -C ${KERNEL_DIR} build
 	@cp ${KERNEL_DIR}/target/wasm32-unknown-unknown/release/evm_kernel.wasm $@
 
-evm_kernel.wasm:: evm_kernel_unstripped.wasm
+evm_kernel.wasm:: kernel_sdk evm_kernel_unstripped.wasm
 	@cp evm_kernel_unstripped.wasm $@
 	@wasm-strip $@
 	@./smart-rollup-instrument $@
