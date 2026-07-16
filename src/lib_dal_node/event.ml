@@ -509,6 +509,20 @@ open struct
       ~pp3:Types.pp_header_status
       ~pp4:Types.pp_header_status
 
+  let reconciled_slot_status_from_skip_list =
+    declare_3
+      ~section
+      ~prefix_name_with_section:true
+      ~name:"reconciled_slot_status_from_skip_list"
+      ~msg:
+        "reconciled stale status of slot at published level {published_level} \
+         and index {slot_index} with the skip-list store: the slot is {status}"
+      ~level:Warning
+      ("published_level", Data_encoding.int32)
+      ("slot_index", Data_encoding.int31)
+      ("status", Types.header_status_encoding)
+      ~pp3:Types.pp_header_status
+
   let removed_skip_list_cells =
     declare_1
       ~section
@@ -1672,6 +1686,12 @@ let emit_unexpected_slot_header_status ~published_level ~slot_index
   emit
     unexpected_slot_header_status
     (published_level, slot_index, expected_status, got_status)
+
+let emit_reconciled_slot_status_from_skip_list ~published_level ~slot_index
+    ~status =
+  emit
+    reconciled_slot_status_from_skip_list
+    (published_level, slot_index, status)
 
 let emit_removed_skip_list_cells ~level = emit removed_skip_list_cells level
 
