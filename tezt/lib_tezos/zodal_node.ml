@@ -168,6 +168,27 @@ let get_slot_pages node ~published_level ~slot_index =
        ]
        JSON.(fun json -> as_list json |> List.map as_string)
 
+(** [get_slot_page_proof node ~published_level ~slot_index ~page_index] fetches
+    the ZODA proof that page [page_index] belongs to the published slot, via the
+    [GET /levels/<level>/slots/<index>/pages/<page_index>/proof] RPC — the same
+    endpoint the smart rollup node calls to defend an imported DAL page in a
+    refutation game (ZODA step 14). Returns the raw JSON so the caller can assert
+    on the served proof. *)
+let get_slot_page_proof node ~published_level ~slot_index ~page_index =
+  RPC_core.call (as_rpc_endpoint node)
+  @@ RPC_core.make
+       GET
+       [
+         "levels";
+         Int32.to_string published_level;
+         "slots";
+         string_of_int slot_index;
+         "pages";
+         string_of_int page_index;
+         "proof";
+       ]
+       Fun.id
+
 (** [wait_for_broadcast_lines node] resolves once the node broadcasts the rows
     and columns of a published slot, returning how many lines it broadcast. *)
 let wait_for_broadcast_lines node =

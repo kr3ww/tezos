@@ -7,6 +7,8 @@
 
 (** RPC services served by the post-quantum (ZODA) DAL node. *)
 
+module Cryptobox = Tezos_crypto_zodal.Cryptobox
+
 (** [monitor_attestable_slots] is the streaming
     [GET /profiles/<pkh>/monitor/attestable_slots] of Seam 1
     ([dal-pq-notes/attestation-interface.md]): the node streams a
@@ -98,6 +100,33 @@ let get_slot_pages :
     Tezos_rpc.Path.(
       open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
       / "pages")
+
+(** [get_slot_page_proof] computes the ZODA page proof for page [page_index] of
+    the slot published at [(level, index)] — the in-square Merkle path opening
+    that page against the slot's [row_root], which a smart rollup reveals to
+    defend an imported DAL page during a refutation game (ZODA step 14).
+    Mirrors the KZG node's [get_slot_page_proof]
+    ([src/lib_dal_node_services/services.ml]): same path shape [GET
+    /levels/<level>/slots/<index>/pages/<page_index>/proof], but with the ZODA
+    {!Cryptobox.page_proof} as output. Unlike the crypto-agnostic
+    {!get_slot_pages}, the proof is ZODA-typed, so the smart rollup node needs a
+    ZODA-typed client to call it (see
+    [src/lib_zodal_node_client/dal_node_client.ml]). *)
+let get_slot_page_proof :
+    ( [`GET],
+      unit,
+      ((unit * int32) * int) * int,
+      unit,
+      unit,
+      Cryptobox.page_proof )
+    Tezos_rpc.Service.service =
+  Tezos_rpc.Service.get_service
+    ~description:"Compute the ZODA proof of a page of a given published slot."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Cryptobox.page_proof_encoding
+    Tezos_rpc.Path.(
+      open_root / "levels" /: Tezos_rpc.Arg.int32 / "slots" /: Tezos_rpc.Arg.int
+      / "pages" /: Tezos_rpc.Arg.int / "proof")
 
 (* Single-character query argument, used for the [post_slot] [padding] byte. *)
 let char_arg =

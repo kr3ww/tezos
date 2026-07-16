@@ -2063,6 +2063,40 @@ let test_rollup_consumes_dal_page protocol =
       ~error_msg:
         "rollup durable /output/slot-0: expected the published slot bytes %L, \
          got %R") ;
+  (* M5 (step 14): exercise the {e producer} side of the rollup refutation page
+     proof over the wire. The rollup node's [refutation_game_helpers] fetches a
+     ZODA page proof from its DAL node through the new
+     [GET .../pages/<page_index>/proof] RPC; drive that same RPC directly against
+     [dal_a] (the producer serving the slot). We fetch two distinct pages and
+     assert their proofs differ: this proves the handler computes a real
+     per-page proof from the cached encoding via [Cryptobox.open_page] (a canned
+     stub would return identical proofs) and that it round-trips the ZODA
+     [page_proof] wire encoding. The proof's cryptographic validity and the
+     protocol verifier are covered by unit tests ([test_cryptobox.ml]
+     open/verify round-trip, [test_dal_slot_proof.ml]); the full refutation game
+     is step 15. *)
+  let published_level32 = Int32.of_int published_level in
+  let* proof_page_0 =
+    Zodal_node.get_slot_page_proof
+      dal_a
+      ~published_level:published_level32
+      ~slot_index:0
+      ~page_index:0
+  in
+  let* proof_page_1 =
+    Zodal_node.get_slot_page_proof
+      dal_a
+      ~published_level:published_level32
+      ~slot_index:0
+      ~page_index:1
+  in
+  Log.info "[step 11] producer node A served ZODA page proofs for pages 0 and 1" ;
+  Check.(
+    (JSON.encode proof_page_0 <> JSON.encode proof_page_1)
+      string
+      ~error_msg:
+        "get_slot_page_proof must return distinct proofs for distinct pages \
+         (per-page [open_page] proof, not a canned value)") ;
   (* [dal_b] was terminated once the rollup recorded the confirmation. *)
   Zodal_node.terminate dal_a
 

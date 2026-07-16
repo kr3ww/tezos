@@ -223,6 +223,7 @@ tezos-smart-rollup-node-lib-test: src/lib_smart_rollup_node/test/
 tezos-tooling: devtools/benchmarks-tools/occupy_memory, devtools/benchmarks-tools/purge_disk_cache, devtools/gas_parameter_diff/bin, devtools/git-gas-diff/bin, src/tooling
 tezos-tps-evaluation: src/bin_tps_evaluation
 tezos-tree-encoding-test: src/lib_tree_encoding/test
+tezos-zodal-node-client: src/lib_zodal_node_client
 tezos-zodal-node-lib: src/lib_zodal_node, src/lib_zodal_node/gossipsub, src/lib_zodal_node/test
 tezos-zodal-node-services: src/lib_zodal_node_services, src/lib_zodal_node_services/test
 tezos_internal_brassaia_eio_tests: brassaia-eio/test, brassaia-eio/test/brassaia, brassaia-eio/test/brassaia-mem, brassaia-eio/test/brassaia-pack, brassaia-eio/test/brassaia-tezos, brassaia-eio/test/brassaia/data, brassaia-eio/test/brassaia/generic-key

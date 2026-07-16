@@ -6052,6 +6052,31 @@ let _octez_zodal_node_services_tests =
         octez_base |> open_ ~m:"TzPervasives";
       ]
 
+(* Minimal RPC client for the ZODA DAL node, consumed by the smart rollup node
+   to fetch a ZODA page proof for a refutation reveal (ZODA step 14). Kept
+   separate from [tezos-zodal-node-lib] on purpose: that lib links the ZODA
+   gossipsub, whose internal-event names ([dal.gs]) are a faithful sibling of —
+   and therefore collide with — the KZG DAL gossipsub already linked into the
+   rollup node. The client needs only the RPC surface (services + crypto), so it
+   links neither gossipsub nor p2p. *)
+let octez_zodal_node_client =
+  public_lib
+    "tezos-zodal-node-client"
+    ~internal_name:"tezos_zodal_node_client"
+    ~path:"src/lib_zodal_node_client"
+    ~opam:"tezos-zodal-node-client"
+    ~synopsis:
+      "Tezos: RPC client for the post-quantum (ZODA) DAL node (rollup consumer)"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_zodal_node_services |> open_;
+        octez_crypto_zodal;
+        octez_rpc;
+        octez_rpc_http;
+        octez_rpc_http_client_unix;
+      ]
+
 let octez_zodal_node_gossipsub_lib =
   public_lib
     "tezos-zodal-node-lib.gossipsub"
@@ -8693,6 +8718,18 @@ module Xmss = Tezos_crypto.Signature.Xmss|})
             octez_workers |> open_;
             octez_dal_node_services;
             octez_dal_node_lib |> open_;
+            (* ZODA DAL node client, used by alpha's [refutation_game_helpers]
+               to fetch a ZODA page proof for a rollup refutation reveal (M5,
+               dal-pq-notes/step-14-rollup-page-proof.md). Alpha-only, like the
+               ZODA protocol. The dedicated client lib (not the full
+               [tezos-zodal-node-lib]) is deliberate: that lib links the ZODA
+               gossipsub, whose internal-event names ([dal.gs]) are a faithful
+               sibling of — and so collide with — the KZG DAL gossipsub already
+               linked here (duplicate [Internal_event] registration crashes the
+               rollup node at startup). The client links no gossipsub. Left
+               unopened so its [Dal_node_client] does not shadow the KZG one. *)
+            octez_zodal_node_client
+            |> if_ (String.equal name_underscore "alpha");
             octez_shell_services |> open_;
             octez_smart_rollup_lib |> open_;
             octez_sc_rollup |> if_some |> open_;

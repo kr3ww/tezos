@@ -114,6 +114,49 @@ let get_slot_pages_handler cryptobox published cache slot_level slot_index () ()
           in
           loop (pages_per_slot - 1) [])
 
+(* [GET /levels/<level>/slots/<index>/pages/<page_index>/proof] — compute the
+   ZODA proof that page [page_index] belongs to the slot published at
+   [(slot_level, slot_index)], so a smart rollup can reveal-and-defend an
+   imported DAL page during a refutation game (ZODA step 14). The proof is the
+   second component of {!Cryptobox.open_page} — the in-square Merkle path opening
+   the page against the slot's [row_root] — which {!get_slot_pages_handler}
+   discards. Faithful sibling of the KZG node's [get_slot_page_proof]
+   ([src/lib_dal_node/RPC_server.ml]); mirrors {!get_slot_pages_handler}'s
+   [Published_commitments.find] + [Slot_cache.find] resolution exactly.
+
+   {b Divergence to book} (zoda-agents §2, permissive-scope limit): like
+   {!get_slot_pages_handler}, this serves only from the {e producer}'s in-memory
+   {!Slot_cache} handle — a node that merely received the slot's lines holds no
+   prover handle and cannot open its page proofs until reconstruct-from-lines
+   serving (step 13 / amplification) is wired. Sufficient for the
+   producer-node/rollup case exercised by [test_rollup_consumes_dal_page]; must
+   be revisited for a plain rollup operator's DAL node. *)
+let get_slot_page_proof_handler published cache slot_level slot_index page_index
+    () () =
+  let open Lwt_result_syntax in
+  match Published_commitments.find published ~level:slot_level ~slot_index with
+  | None ->
+      failwith
+        "ZODA DAL node has seen no slot published at level %ld, index %d"
+        slot_level
+        slot_index
+  | Some pc -> (
+      match Slot_cache.find cache pc.Cryptobox.commitment with
+      | None ->
+          (* Published on L1 but not in the producer cache: this node did not
+             produce the slot, so it holds no prover handle to open its page
+             proofs. *)
+          failwith
+            "ZODA DAL node did not produce the slot published at level %ld, \
+             index %d, so it cannot serve its page proofs"
+            slot_level
+            slot_index
+      | Some (entry : Slot_cache.entry) -> (
+          match Cryptobox.open_page entry.encoding ~page_index with
+          | Ok (_page, proof) -> return proof
+          | Error `Page_index_out_of_range ->
+              failwith "open_page: index %d out of range" page_index))
+
 let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
     ~attestable_input ~attestable_state cache =
   let dir =
@@ -177,6 +220,12 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
       dir
       Services.get_slot_pages
       (get_slot_pages_handler cryptobox published cache)
+  in
+  let dir =
+    Tezos_rpc.Directory.register3
+      dir
+      Services.get_slot_page_proof
+      (get_slot_page_proof_handler published cache)
     (* [PATCH /p2p/peers/by-id/<peer_id>] — ban/trust/open a peer, delegating to
      the gossipsub transport layer (mirrors the KZG node's [P2P.patch_peer]).
      [opt_register1] because a peer the node has never heard of yields [None]
