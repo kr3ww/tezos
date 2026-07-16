@@ -2817,12 +2817,19 @@ module Anonymous = struct
   let check_seed_nonce_revelation vi
       (operation : Kind.seed_nonce_revelation operation) =
     let open Lwt_result_syntax in
-    let (Single (Seed_nonce_revelation {level = commitment_raw_level; nonce})) =
-      operation.protocol_data.contents
-    in
-    let commitment_level = Level.from_raw vi.ctxt commitment_raw_level in
-    let* () = Nonce.check_unrevealed vi.ctxt commitment_level nonce in
-    return_unit
+    if Constants.swrr_new_baker_lottery_enable vi.ctxt then
+      (* TODO: reject the operation with a validation error: if swrr is activated,
+         we do not expect a seed nonce revelation (this implies that the baker
+         is also updated to stop sending these operations) *)
+      return_unit
+    else
+      let (Single (Seed_nonce_revelation {level = commitment_raw_level; nonce}))
+          =
+        operation.protocol_data.contents
+      in
+      let commitment_level = Level.from_raw vi.ctxt commitment_raw_level in
+      let* () = Nonce.check_unrevealed vi.ctxt commitment_level nonce in
+      return_unit
 
   let check_seed_nonce_revelation_conflict vs oph
       (operation : Kind.seed_nonce_revelation operation) =
@@ -2871,11 +2878,17 @@ module Anonymous = struct
 
   let check_vdf_revelation vi (operation : Kind.vdf_revelation operation) =
     let open Lwt_result_syntax in
-    let (Single (Vdf_revelation {solution})) =
-      operation.protocol_data.contents
-    in
-    let* () = Seed.check_vdf vi.ctxt solution in
-    return_unit
+    if Constants.swrr_new_baker_lottery_enable vi.ctxt then
+      (* TODO: reject the operation with a validation error: if swrr is activated,
+         we do not expect a vdf revelation (this implies that the baker
+         is also updated to stop sending these operations) *)
+      return_unit
+    else
+      let (Single (Vdf_revelation {solution})) =
+        operation.protocol_data.contents
+      in
+      let* () = Seed.check_vdf vi.ctxt solution in
+      return_unit
 
   let check_vdf_revelation_conflict vs oph =
     match vs.anonymous_state.vdf_solution_seen with

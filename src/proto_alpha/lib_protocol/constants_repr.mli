@@ -161,7 +161,11 @@ module Generated : sig
 
   (* This function is meant to be used just in lib_parameters and in the
      migration code to be sure that the parameters are consistent. *)
-  val generate : consensus_committee_size:int -> dal_rewards_ratio:Q.t -> t
+  val generate :
+    consensus_committee_size:int ->
+    dal_rewards_ratio:Q.t ->
+    swrr_new_baker_lottery_enable:bool ->
+    t
 end
 
 (** Pseudo-constants that are neither fixed as the ones defined above,

@@ -119,11 +119,15 @@ let get_unrevealed ctxt (level : Level_repr.t) =
         | Unrevealed status -> return (unrevealed_of_storage status))
 
 let record_hash ctxt unrevealed =
-  let level = Level_storage.current ctxt in
-  Storage.Seed.Nonce.init
-    ctxt
-    level
-    (Unrevealed (unrevealed_to_storage unrevealed))
+  if Constants_storage.swrr_new_baker_lottery_enable ctxt then
+    (* NOOP, the hash does not need to be recorded. *)
+    return ctxt
+  else
+    let level = Level_storage.current ctxt in
+    Storage.Seed.Nonce.init
+      ctxt
+      level
+      (Unrevealed (unrevealed_to_storage unrevealed))
 
 let check_unrevealed ctxt (level : Level_repr.t) nonce =
   let open Lwt_result_syntax in

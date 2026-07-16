@@ -78,7 +78,7 @@ let change_seed ?initial_seed ctxt =
     List.fold_left_es
       (fun (c, ctxt) seed ->
         let cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
-        let* ctxt = Storage.Seed.For_cycle.remove_existing ctxt cycle in
+        let*! ctxt = Storage.Seed.For_cycle.remove ctxt cycle in
         let+ ctxt = Storage.Seed.For_cycle.init ctxt cycle seed in
         (c + 1, ctxt))
       (0, ctxt)

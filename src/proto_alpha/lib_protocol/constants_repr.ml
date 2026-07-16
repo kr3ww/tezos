@@ -459,7 +459,8 @@ module Generated = struct
     issuance_weights : Constants_parametric_repr.issuance_weights;
   }
 
-  let generate ~consensus_committee_size ~dal_rewards_ratio =
+  let generate ~consensus_committee_size ~dal_rewards_ratio
+      ~swrr_new_baker_lottery_enable =
     (* The weights are expressed in [(256 * 80)]th of the total
        reward, because it is the smallest proportion used so far *)
     (* let f = consensus_committee_size / 3 in *)
@@ -497,8 +498,12 @@ module Generated = struct
       reward_parts_half
     in
     (* All block (baking + attesting) rewards sum to 1 ( *256*80 ) *)
-    let seed_nonce_revelation_tip_weight = (* 1/20480 *) 1 in
-    let vdf_revelation_tip_weight = (* 1/20480 *) 1 in
+    let seed_nonce_revelation_tip_weight =
+      if swrr_new_baker_lottery_enable then 0 else (* 1/20480 *) 1
+    in
+    let vdf_revelation_tip_weight =
+      if swrr_new_baker_lottery_enable then 0 else (* 1/20480 *) 1
+    in
     let sum_non_dal_weights =
       reward_parts_whole + seed_nonce_revelation_tip_weight
       + vdf_revelation_tip_weight

@@ -226,6 +226,11 @@ let cycle_end ctxt last_cycle =
   let open Lwt_result_syntax in
   (* attributing attesting rewards   *)
   let* ctxt, unrevealed_nonces = Seed_storage.cycle_end ctxt last_cycle in
+  let unrevealed_nonces =
+    (* If swrr enabled, we don't punish unrevealed nonces (since they are not used) *)
+    if Constants_storage.swrr_new_baker_lottery_enable ctxt then []
+    else unrevealed_nonces
+  in
   let* ctxt, attesting_balance_updates =
     distribute_attesting_rewards ctxt last_cycle unrevealed_nonces
   in
