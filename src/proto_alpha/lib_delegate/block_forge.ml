@@ -586,42 +586,42 @@ let aggregate_xmss_attestations ~chain_id
       child_entries
   in
   let* acc =
-    List.fold_left_e
-      (fun acc ({shell; protocol_data} : Kind.attestation Operation.t) ->
-        let (Single (Attestation {consensus_content; dal_content})) =
-          protocol_data.contents
-        in
-        let {slot; level; round; block_payload_hash} = consensus_content in
-        if SlotSet.mem slot aggregated_slots then
-          (* Already covered by a pre-existing aggregate child; skip to keep the
+    (List.fold_left_e
+       (fun acc ({shell; protocol_data} : Kind.attestation Operation.t) ->
+         let (Single (Attestation {consensus_content; dal_content})) =
+           protocol_data.contents
+         in
+         let {slot; level; round; block_payload_hash} = consensus_content in
+         if SlotSet.mem slot aggregated_slots then
+           (* Already covered by a pre-existing aggregate child; skip to keep the
              committee duplicate-free. *)
-          return acc
-        else
-          match (protocol_data.signature, xmss_pk_of_slot level slot) with
-          | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
-              let message =
-                Operation.attestation_signing_message
-                  shell
-                  consensus_content
-                  dal_content
-              in
-              let entry = (slot, dal_content) in
-              let triple = (pk, signature, message) in
-              return
-                (match acc with
-                | None ->
-                    let consensus_content =
-                      {level; round; block_payload_hash}
-                    in
-                    Some (shell, consensus_content, [entry], [triple])
-                | Some (shell, consensus_content, committee, triples) ->
-                    Some
-                      ( shell,
-                        consensus_content,
-                        entry :: committee,
-                        triple :: triples ))
-          | _ ->
-              (* Cannot resolve this attester's XMSS public key — e.g. the
+           return acc
+         else
+           match (protocol_data.signature, xmss_pk_of_slot level slot) with
+           | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+               let message =
+                 Operation.attestation_signing_message
+                   shell
+                   consensus_content
+                   dal_content
+               in
+               let entry = (slot, dal_content) in
+               let triple = (pk, signature, message) in
+               return
+                 (match acc with
+                 | None ->
+                     let consensus_content =
+                       {level; round; block_payload_hash}
+                     in
+                     Some (shell, consensus_content, [entry], [triple])
+                 | Some (shell, consensus_content, committee, triples) ->
+                     Some
+                       ( shell,
+                         consensus_content,
+                         entry :: committee,
+                         triple :: triples ))
+           | _ ->
+               (* Cannot resolve this attester's XMSS public key — e.g. the
                  [get_validators] fetch failed, so [xmss_pk_of_slot] returns
                  [None] for every slot. Drop this attestation from the
                  aggregate: it was already removed from the block's other
@@ -629,9 +629,11 @@ let aggregate_xmss_attestations ~chain_id
                  (smaller) block instead of failing the whole forge. The
                  committee entry and its proof triple are dropped together to
                  keep them in 1-to-1 correspondence. *)
-              return acc)
-      None
-      eligible_attestations
+               return acc)
+       None
+       eligible_attestations
+     [@profiler.record_f
+       {verbosity = Info} "build xmss attestation (pk,msg,sig) triples"])
   in
   match acc with
   | None ->
@@ -639,7 +641,11 @@ let aggregate_xmss_attestations ~chain_id
       return_none
   | Some (shell, consensus_content, committee, triples) -> (
       match
-        Signature.Xmss.aggregate ~watermark ~children:child_proofs triples
+        Signature.Xmss.aggregate
+          ~watermark
+          ~children:child_proofs
+          triples
+        [@profiler.record_f {verbosity = Info} "aggregate xmss attestations"]
       with
       | Some proof ->
           let contents =
@@ -716,42 +722,46 @@ let aggregate_xmss_preattestations ~chain_id
       child_entries
   in
   let* acc =
-    List.fold_left_e
-      (fun acc ({shell; protocol_data} : Kind.preattestation Operation.t) ->
-        let (Single (Preattestation consensus_content)) =
-          protocol_data.contents
-        in
-        let {slot; level; round; block_payload_hash} = consensus_content in
-        if SlotSet.mem slot aggregated_slots then
-          (* Already covered by a pre-existing aggregate child; skip. *)
-          return acc
-        else
-          match (protocol_data.signature, xmss_pk_of_slot level slot) with
-          | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
-              let message =
-                Operation.preattestation_signing_message shell consensus_content
-              in
-              let triple = (pk, signature, message) in
-              return
-                (match acc with
-                | None ->
-                    let consensus_content =
-                      {level; round; block_payload_hash}
-                    in
-                    Some (shell, consensus_content, [slot], [triple])
-                | Some (shell, consensus_content, committee, triples) ->
-                    Some
-                      ( shell,
-                        consensus_content,
-                        slot :: committee,
-                        triple :: triples ))
-          | _ ->
-              (* See [aggregate_xmss_attestations]: drop preattestations whose
+    (List.fold_left_e
+       (fun acc ({shell; protocol_data} : Kind.preattestation Operation.t) ->
+         let (Single (Preattestation consensus_content)) =
+           protocol_data.contents
+         in
+         let {slot; level; round; block_payload_hash} = consensus_content in
+         if SlotSet.mem slot aggregated_slots then
+           (* Already covered by a pre-existing aggregate child; skip. *)
+           return acc
+         else
+           match (protocol_data.signature, xmss_pk_of_slot level slot) with
+           | Some (Signature.Xmss signature), Some (Signature.Xmss pk) ->
+               let message =
+                 Operation.preattestation_signing_message
+                   shell
+                   consensus_content
+               in
+               let triple = (pk, signature, message) in
+               return
+                 (match acc with
+                 | None ->
+                     let consensus_content =
+                       {level; round; block_payload_hash}
+                     in
+                     Some (shell, consensus_content, [slot], [triple])
+                 | Some (shell, consensus_content, committee, triples) ->
+                     Some
+                       ( shell,
+                         consensus_content,
+                         slot :: committee,
+                         triple :: triples ))
+           | _ ->
+               (* See [aggregate_xmss_attestations]: drop preattestations whose
                  XMSS public key cannot be resolved rather than failing the
                  whole forge. *)
-              return acc)
-      None
-      eligible_preattestations
+               return acc)
+       None
+       eligible_preattestations
+     [@profiler.record_f
+       {verbosity = Info} "build xmss preattestation (pk,msg,sig) triples"])
   in
   match acc with
   | None ->
@@ -759,7 +769,11 @@ let aggregate_xmss_preattestations ~chain_id
       return_none
   | Some (shell, consensus_content, committee, triples) -> (
       match
-        Signature.Xmss.aggregate ~watermark ~children:child_proofs triples
+        Signature.Xmss.aggregate
+          ~watermark
+          ~children:child_proofs
+          triples
+        [@profiler.record_f {verbosity = Info} "aggregate xmss preattestations"]
       with
       | Some proof ->
           let contents =

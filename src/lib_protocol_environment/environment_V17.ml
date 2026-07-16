@@ -354,7 +354,16 @@ struct
   module P256 = Tezos_crypto.Signature.P256
   module Bls = Tezos_crypto.Signature.Bls
   module Mldsa44 = Tezos_crypto.Signature.Mldsa44
-  module Xmss = Tezos_crypto.Signature.Xmss
+
+  module Xmss = struct
+    include Tezos_crypto.Signature.Xmss
+
+    let verify_aggregate ?watermark pk_msg_pairs proof =
+      Tezos_crypto.Signature.Xmss.verify_aggregate
+        ?watermark
+        pk_msg_pairs
+        proof [@profiler.span_f {verbosity = Notice} ["verify_aggregate_xmss"]]
+  end
 
   module Signature = struct
     include Tezos_crypto.Signature.V4

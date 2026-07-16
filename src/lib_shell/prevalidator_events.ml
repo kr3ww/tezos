@@ -120,6 +120,15 @@ let operation_classified =
     ~pp1:Operation_hash.pp
     ("oph", Operation_hash.encoding)
 
+let operation_prefiltered =
+  declare_1
+    ~section
+    ~name:"operation_prefiltered"
+    ~msg:"operation {oph} prefiltered"
+    ~level:Info
+    ~pp1:Operation_hash.pp
+    ("oph", Operation_hash.encoding)
+
 let operation_injected =
   declare_1
     ~section

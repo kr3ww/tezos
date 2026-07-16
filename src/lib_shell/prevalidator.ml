@@ -370,7 +370,7 @@ module Make_s
     | (`Branch_delayed _ | `Branch_refused _ | `Refused _ | `Outdated _) as errs
       ->
         handle_classification ~notifier pv.shell (parsed_op, errs) ;
-        Events.(emit__dont_wait__use_with_care operation_classified)
+        Events.(emit__dont_wait__use_with_care operation_prefiltered)
           parsed_op.hash ;
         Drop
     | `Passed_prefilter priority -> Priority priority

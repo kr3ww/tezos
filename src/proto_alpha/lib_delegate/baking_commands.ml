@@ -27,6 +27,7 @@ open Client_proto_args
 open Baking_errors
 module Events = Baking_events.Commands
 module Command_run = Octez_agnostic_baker.Command_run
+module Profiler = Baking_profiler.Baker_profiler
 
 let minimal_nanotez_per_gas_unit_arg =
   Tezos_clic.default_arg
@@ -241,7 +242,13 @@ let warm_xmss_keys (cctxt : Protocol_client_context.full)
   List.iter_p
     (fun (key : Baking_state_types.Key.t) ->
       if Client_keys.is_xmss_sk_uri key.secret_key_uri then
-        let* r = Client_keys.neuterize key.secret_key_uri in
+        (* [neuterize] forces the (cached) XMSS Merkle-tree reconstruction; the
+           span measures the one-time secret-key load cost per key. *)
+        let* r =
+          (Client_keys.neuterize
+             key.secret_key_uri
+           [@profiler.record_s {verbosity = Info} "warm xmss secret key"])
+        in
         match r with
         | Ok _ -> return_unit
         | Error _ ->
