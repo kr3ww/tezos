@@ -415,11 +415,11 @@ where
 
 pub fn health_check<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     config: &mut Configuration,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost,
 {
     if host.last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
@@ -469,7 +469,7 @@ where
 
                         for hash in potential_culprits {
                             delayed_inbox.delete(base, Hash(hash))?;
-                            Event::DroppedDelayedTransaction(hash).store(host, base)?;
+                            Event::DroppedDelayedTransaction(hash).store(base)?;
                         }
                     }
                 }
@@ -499,7 +499,7 @@ fn clean_delayed_transactions(
 #[allow(clippy::too_many_arguments)]
 pub fn promote_block<Host>(
     safe_host: &mut SafeStorage<&mut Host>,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
@@ -507,7 +507,7 @@ pub fn promote_block<Host>(
     delayed_txs: Vec<TransactionHash>,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost,
 {
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(safe_host)?;
@@ -520,7 +520,7 @@ where
 
     let event = Event::blueprint_applied(block_header);
 
-    event.store(safe_host.host, base)?;
+    event.store(base)?;
 
     let written = outbox_queue.flush_queue(safe_host.host);
     // Log to Info only if we flushed messages.
@@ -538,14 +538,14 @@ where
 #[allow(clippy::too_many_arguments)]
 pub fn produce<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     chain_config: &TezosXChainConfig,
     config: &mut Configuration,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
 ) -> Result<ComputationResult, anyhow::Error>
 where
-    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+    Host: HostReveal + StorageV1 + WasmHost + WithGas,
 {
     let da_fee_per_byte = crate::retrieve_da_fee(host)?;
 
@@ -688,7 +688,7 @@ where
             }
             upgrade::possible_sequencer_key_change(safe_host.host, base, timestamp)?;
 
-            if safe_host.is_evm_node() {
+            if base.is_evm_node() {
                 Ok(ComputationResult::Finished)
             } else {
                 Ok(ComputationResult::RebootNeeded)
@@ -1178,9 +1178,9 @@ mod tests {
 
     fn produce_block_with_several_valid_txs<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
     ) where
-        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode + KeySpaceLoader,
+        Host: HostReveal + StorageV1 + WasmHost + WithGas + KeySpaceLoader,
     {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];

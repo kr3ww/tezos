@@ -84,12 +84,8 @@ impl Encodable for Event<'_> {
 }
 
 impl Event<'_> {
-    pub fn store(
-        &self,
-        host: &impl IsEvmNode,
-        base: &mut impl KeySpace,
-    ) -> anyhow::Result<()> {
-        if !host.is_evm_node() {
+    pub fn store(&self, base: &mut (impl KeySpace + IsEvmNode)) -> anyhow::Result<()> {
+        if !base.is_evm_node() {
             storage::store_event(base, self)?;
         }
 

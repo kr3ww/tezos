@@ -192,7 +192,7 @@ where
 #[trace_kernel]
 pub fn handle_run_transaction<Host>(
     host: &mut Host,
-    base: &impl KeySpace,
+    base: &(impl KeySpace + IsEvmNode),
     input_data: SingleTxExecutionInput,
 ) -> Result<(), anyhow::Error>
 where
@@ -327,11 +327,11 @@ fn read_current_block_hash(host: &impl StorageV1) -> Result<H256, Error> {
 #[trace_kernel]
 pub fn assemble_block<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     input_data: AssembleBlockInput,
 ) -> Result<(), anyhow::Error>
 where
-    Host: StorageV1 + WasmHost + IsEvmNode,
+    Host: StorageV1 + WasmHost,
 {
     let __attrs = [
         (

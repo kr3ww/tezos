@@ -64,11 +64,11 @@ pub fn is_revealed_storage(base: &impl KeySpace) -> bool {
 
 pub fn reveal_storage<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     sequencer: Option<PublicKey>,
     admin: Option<ContractKt1Hash>,
 ) where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1,
 {
     log!(Info, "Starting the reveal dump");
 

@@ -211,8 +211,8 @@ impl DelayedInbox {
 
     pub fn save_transaction(
         &mut self,
-        host: &(impl StorageV1 + IsEvmNode),
-        base: &mut impl KeySpace,
+        host: &impl StorageV1,
+        base: &mut (impl KeySpace + IsEvmNode),
         tx: TezosXTransaction,
         timestamp: Timestamp,
         level: u32,
@@ -245,7 +245,7 @@ impl DelayedInbox {
                     level,
                 };
 
-                Event::NewDelayedTransaction(tx).store(host, base)?;
+                Event::NewDelayedTransaction(tx).store(base)?;
 
                 self.0.push(base, &Hash(tx_hash), &item)?;
                 log!(

@@ -88,32 +88,32 @@ where
 
     fn handle_input<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         input: Self,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + HostReveal;
 
     fn handle_deposit<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         deposit: Deposit,
         chain_id: Option<U256>,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + HostReveal;
 
     fn handle_fa_deposit<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         fa_deposit: FaDeposit,
         chain_id: Option<U256>,
         inbox_content: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode;
+        Host: StorageV1 + HostReveal;
 }
 
 impl InputHandler for ProxyInput {
@@ -205,12 +205,12 @@ impl InputHandler for SequencerInput {
 
     fn handle_input<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         input: Self,
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + HostReveal,
     {
         log!(Debug, "Handling input in sequencer mode: {:?}", input);
         match input {
@@ -283,13 +283,13 @@ impl InputHandler for SequencerInput {
 
     fn handle_deposit<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         deposit: Deposit,
         _chain_id: Option<U256>,
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + HostReveal,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(base)?;
         let level = read_l1_level(base)?;
@@ -300,13 +300,13 @@ impl InputHandler for SequencerInput {
     #[cfg_attr(feature = "benchmark", inline(never))]
     fn handle_fa_deposit<Host>(
         host: &mut Host,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         fa_deposit: FaDeposit,
         _chain_id: Option<U256>,
         delayed_inbox: &mut Self::Inbox,
     ) -> anyhow::Result<()>
     where
-        Host: StorageV1 + HostReveal + IsEvmNode,
+        Host: StorageV1 + HostReveal,
     {
         let previous_timestamp = read_last_info_per_level_timestamp(base)?;
         let level = read_l1_level(base)?;
@@ -489,21 +489,19 @@ where
 
 pub fn handle_input<Host, Mode>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     input: Input<Mode>,
     inbox_content: &mut Mode::Inbox,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
     Mode: Parsable + InputHandler,
 {
     match input {
         Input::ModeSpecific(input) => {
             Mode::handle_input(host, base, input, inbox_content)?
         }
-        Input::Upgrade(kernel_upgrade) => {
-            store_kernel_upgrade(host, base, &kernel_upgrade)?
-        }
+        Input::Upgrade(kernel_upgrade) => store_kernel_upgrade(base, &kernel_upgrade)?,
         Input::SequencerUpgrade(sequencer_upgrade) => {
             store_sequencer_upgrade(host, base, sequencer_upgrade)?
         }
@@ -549,7 +547,7 @@ enum ReadStatus {
 #[allow(clippy::too_many_arguments)]
 fn read_and_dispatch_input<Host, Mode>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     parsing_context: &mut Mode::Context,
@@ -559,7 +557,7 @@ fn read_and_dispatch_input<Host, Mode>(
     chain_configuration: &TezosXChainConfig,
 ) -> anyhow::Result<ReadStatus>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
     Mode: Parsable + InputHandler,
 {
     let input: InputResult<Mode> = read_input(
@@ -603,14 +601,14 @@ where
 
 pub fn read_proxy_inbox<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     chain_configuration: &TezosXChainConfig,
 ) -> Result<Option<ProxyInboxContent>, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     let mut res = ProxyInboxContent {
         transactions: vec![],
@@ -673,7 +671,7 @@ pub enum StageOneStatus {
 #[allow(clippy::too_many_arguments)]
 pub fn read_sequencer_inbox<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; 20],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
@@ -685,7 +683,7 @@ pub fn read_sequencer_inbox<Host>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     // The mutable variable is used to retrieve the information of whether the
     // inbox was empty or not. As we consume all the inbox in one go, if the

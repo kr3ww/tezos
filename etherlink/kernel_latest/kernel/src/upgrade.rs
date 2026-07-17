@@ -83,21 +83,17 @@ impl Encodable for KernelUpgrade {
     }
 }
 
-pub fn store_kernel_upgrade<Host>(
-    host: &mut Host,
-    base: &mut impl KeySpace,
+pub fn store_kernel_upgrade(
+    base: &mut (impl KeySpace + IsEvmNode),
     kernel_upgrade: &KernelUpgrade,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1 + IsEvmNode,
-{
+) -> anyhow::Result<()> {
     log!(
         Info,
         "An upgrade to {} is planned for {}",
         hex::encode(kernel_upgrade.preimage_hash),
         kernel_upgrade.activation_timestamp
     );
-    Event::Upgrade(kernel_upgrade.clone()).store(host, base)?;
+    Event::Upgrade(kernel_upgrade.clone()).store(base)?;
     keyspace::store_rlp(kernel_upgrade, base, &KERNEL_UPGRADE_KEY)
         .context("Failed to store kernel upgrade")
 }
@@ -191,11 +187,11 @@ impl Encodable for SequencerUpgrade {
 
 pub fn store_sequencer_upgrade<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     sequencer_upgrade: SequencerUpgrade,
 ) -> anyhow::Result<()>
 where
-    Host: StorageV1 + IsEvmNode,
+    Host: StorageV1,
 {
     log!(
         Info,
@@ -204,7 +200,7 @@ where
         sequencer_upgrade.activation_timestamp
     );
     let bytes = &sequencer_upgrade.rlp_bytes();
-    Event::SequencerUpgrade(sequencer_upgrade).store(host, base)?;
+    Event::SequencerUpgrade(sequencer_upgrade).store(base)?;
     let path = OwnedPath::from(GOVERNANCE_SEQUENCER_UPGRADE_PATH);
     host.store_write_all(&path, bytes)
         .context("Failed to store sequencer upgrade")

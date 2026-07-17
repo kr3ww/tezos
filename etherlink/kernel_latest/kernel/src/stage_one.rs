@@ -33,14 +33,14 @@ use tezos_smart_rollup_keyspace::KeySpace;
 
 pub fn fetch_proxy_blueprints<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     enable_fa_bridge: bool,
     chain_configuration: &TezosXChainConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     if let Some(ProxyInboxContent { transactions }) = read_proxy_inbox(
         host,
@@ -64,14 +64,10 @@ where
     }
 }
 
-fn fetch_delayed_transactions<Host>(
-    host: &mut Host,
-    base: &mut impl KeySpace,
+fn fetch_delayed_transactions(
+    base: &mut (impl KeySpace + IsEvmNode),
     delayed_inbox: &mut DelayedInbox,
-) -> anyhow::Result<()>
-where
-    Host: StorageV1 + IsEvmNode,
-{
+) -> anyhow::Result<()> {
     let timestamp = read_last_info_per_level_timestamp(base)?;
     // Number and minimal timestamp for the first forced blueprint
     let (base_number, minimal_timestamp) = match read_current_blueprint_header(base) {
@@ -100,7 +96,7 @@ where
             timestamp,
             level,
         }
-        .store(host, base)?;
+        .store(base)?;
 
         // Clean existing blueprints
         if offset == 0 {
@@ -124,7 +120,7 @@ where
 #[allow(clippy::too_many_arguments)]
 fn fetch_sequencer_blueprints<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     tezos_contracts: &TezosContracts,
     delayed_bridge: ContractKt1Hash,
@@ -136,7 +132,7 @@ fn fetch_sequencer_blueprints<Host>(
     chain_configuration: &TezosXChainConfig,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     match read_sequencer_inbox(
         host,
@@ -156,7 +152,7 @@ where
             // Check if there are timed-out transactions in the delayed inbox
             let timed_out = delayed_inbox.first_has_timed_out(base)?;
             if timed_out {
-                fetch_delayed_transactions(host, base, delayed_inbox)?
+                fetch_delayed_transactions(base, delayed_inbox)?
             };
             // Force the kernel to reboot, so that the first blueprint will have
             // the maximum tick capacity
@@ -172,13 +168,13 @@ where
 #[cfg_attr(feature = "benchmark", inline(never))]
 pub fn fetch_blueprints<Host>(
     host: &mut Host,
-    base: &mut impl KeySpace,
+    base: &mut (impl KeySpace + IsEvmNode),
     smart_rollup_address: [u8; RAW_ROLLUP_ADDRESS_SIZE],
     chain_config: &crate::chains::TezosXChainConfig,
     config: &mut Configuration,
 ) -> Result<StageOneStatus, anyhow::Error>
 where
-    Host: StorageV1 + HostReveal + WasmHost + IsEvmNode,
+    Host: StorageV1 + HostReveal + WasmHost,
 {
     match &mut config.mode {
         ConfigurationMode::Sequencer {
@@ -929,7 +925,7 @@ mod tests {
 
     fn setup_dal_signal(
         host: &mut MockKernelHost,
-        base: &mut impl KeySpace,
+        base: &mut (impl KeySpace + IsEvmNode),
         conf: &mut Configuration,
         signal_slots: Option<Vec<u8>>,
         filled_slots: Option<Vec<u8>>,
