@@ -62,6 +62,7 @@ let register_protocol_independent_tests () =
   Snoop_codegen.register_protocol_independent () ;
   Snoop_protocol_codegen.register_protocol_independent () ;
   Sc_rollup.register_protocol_independent () ;
+  Kernel_sdk_regressions.register () ;
   Storage_snapshots.register_protocol_independent ()
 
 (* Tests related to protocol migration. *)

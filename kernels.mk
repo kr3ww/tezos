@@ -8,7 +8,7 @@ RISCV_KERNELS_DIR=src/lib_riscv/kernels
 RISCV_KERNELS=riscv-echo
 RISCV_KERNELS_ARTIFACTS=$(RISCV_KERNELS) $(addsuffix .checksum, $(RISCV_KERNELS))
 
-KERNELS=tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm dal_echo_kernel_bandwidth.wasm
+KERNELS=tx_kernel.wasm tx_kernel_dal.wasm dal_echo_kernel.wasm dal_echo_kernel_bandwidth.wasm storage_v1_regression.wasm
 SDK_DIR=src/kernel_sdk
 DEMO_DIR=src/kernel_tx_demo
 
@@ -46,6 +46,10 @@ dal_echo_kernel_bandwidth.wasm:
 	@make -C src/kernel_dal_echo dal_echo_kernel_bandwidth
 	@cp src/kernel_dal_echo/target/wasm32-unknown-unknown/release/dal_echo_kernel_bandwidth.wasm $@
 	@wasm-strip $@
+
+storage_v1_regression.wasm:
+	@make -C ${SDK_DIR} storage-v1-regression-kernel
+	@cp ${SDK_DIR}/target/wasm32-unknown-unknown/release/storage_v1_regression.wasm $@
 
 riscv-echo riscv-echo.checksum:
 	@ make -C ${RISCV_KERNELS_DIR} build

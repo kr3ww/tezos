@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 TriliTech <contact@trili.tech>
+#
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "storage-v1-regression"
+version = "0.0.0"
+edition = "2021"
+authors = ["TriliTech <contact@trili.tech>"]
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = ["std"]
+std = ["tezos-smart-rollup/std"]
+# When compiling to WASM, the kernel needs a global allocator and the
+# `kernel_run` export shim. Both come from the SDK's `entrypoint` feature
+# stack: `dlmalloc` for the allocator and `panic-hook` for the WASM
+# panic-handler glue.
+entrypoint = [
+    "tezos-smart-rollup/dlmalloc",
+    "tezos-smart-rollup/panic-hook",
+    "tezos-smart-rollup/debug_alloc",
+]
+
+[dependencies.tezos-smart-rollup]
+path = "../../sdk"
+version = "0.2.2"
+default-features = false
+features = ["alloc", "data-encoding"]
+
+# The SDK's `alloc` feature implicitly relies on `tezos-smart-rollup-host`
+# being built with its own `alloc` feature (it imports `host::input::Message`
+# under the same cfg gate), but doesn't propagate it. Pull host in directly
+# with the right feature so cargo unifies it across the build.
+[dependencies.tezos-smart-rollup-host]
+path = "../../host"
+version = "0.2.2"
+default-features = false
+features = ["alloc"]
+
+[dev-dependencies.goldenfile]
+version = "1.11.0"
+
+[dev-dependencies.tezos-smart-rollup-mock]
+path = "../../mock"
+version = "0.2.2"
+
+[build-dependencies.tezos-smart-rollup-build-utils]
+path = "../../build-utils"
