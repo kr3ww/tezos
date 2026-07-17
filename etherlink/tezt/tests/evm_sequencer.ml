@@ -8527,25 +8527,77 @@ let test_trace_transaction_call_tracer_with_logs =
     (topic_value = add_0x @@ hex_256_of_int value)
       string
       ~error_msg:"Wrong topic value, expected %R but got %L") ;
+  (* The single log is emitted directly in the top-level frame, before any
+     sub-call, so its geth [position] must be exactly "0x0". *)
+  let position = JSON.(log |-> "position" |> as_string) in
+  Check.(
+    (position = "0x0")
+      string
+      ~error_msg:"Wrong log position, expected %R but got %L") ;
   unit
+
+(* Extract the geth [position] of a trace log object as an int. *)
+let trace_log_position log =
+  JSON.(log |-> "position" |> as_string |> int_of_string)
+
+(* The (address, topics, data) triple of a trace log object, lowercased so it
+   can be compared with the output of [eth_getLogs]. *)
+let trace_log_body log =
+  let open JSON in
+  ( String.lowercase_ascii (log |-> "address" |> as_string),
+    List.map
+      (fun t -> String.lowercase_ascii (as_string t))
+      (log |-> "topics" |> as_list),
+    String.lowercase_ascii (log |-> "data" |> as_string) )
+
+(* Flatten the logs of a whole callTracer trace tree into execution order.
+
+   Within a frame, a log with [position] p was emitted after p of that frame's
+   child calls had already returned. So the execution order of a frame is:
+   logs at position 0, then child call 0, then logs at position 1, then child
+   call 1, ... and finally the logs whose position equals the number of calls
+   (emitted after the last sub-call returned). *)
+let rec flatten_trace_logs frame =
+  let open JSON in
+  let logs =
+    match frame |-> "logs" |> as_opt with None -> [] | Some j -> as_list j
+  in
+  let calls =
+    match frame |-> "calls" |> as_opt with None -> [] | Some j -> as_list j
+  in
+  let num_calls = List.length calls in
+  let logs_at p = List.filter (fun l -> trace_log_position l = p) logs in
+  let rec build i acc =
+    if i > num_calls then List.rev acc
+    else
+      let acc = List.rev_append (logs_at i) acc in
+      let acc =
+        if i < num_calls then
+          List.rev_append (flatten_trace_logs (List.nth calls i)) acc
+        else acc
+      in
+      build (i + 1) acc
+  in
+  build 0 []
 
 (* Example D of the cross-runtime tracing RFC
    (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1):
    an EOA calls E_1, which emits Transfer, calls E_2 (which emits Swap), then
    emits Second AFTER the sub-call returned. Expected callTracer (withLog)
    shape:
-     root (E_1): logs = [Transfer; Second]
-                 calls = [E_2: logs = [Swap]]
-   i.e. each log is attributed to its emitting frame only (geth semantics),
-   instead of every frame duplicating the whole transaction's logs. *)
+     root (E_1): logs = [Transfer at position 0; Second at position 1]
+                 calls = [E_2: logs = [Swap at position 0]]
+   Checks per-frame log attribution, the geth [position] field, and that the
+   flattened trace logs match [eth_getLogs] for the transaction (same logs,
+   same order). *)
 let test_trace_transaction_call_tracer_logs_attribution =
   register_all
     ~__FILE__
     ~kernels:[Latest]
-    ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"]
+    ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"; "position"]
     ~title:
-      "debug_traceTransaction callTracer attributes logs to their emitting \
-       frame"
+      "debug_traceTransaction callTracer attributes logs per-frame with \
+       positions"
     ~da_fee:Wei.zero
     ~time_between_blocks:Nothing
   @@ fun {sequencer; evm_version; _} _protocol ->
@@ -8594,6 +8646,14 @@ let test_trace_transaction_call_tracer_logs_attribution =
       ~error_msg:"Wrong root logs size, expected %R but got %L") ;
   let root_transfer = List.nth root_logs 0 in
   let root_second = List.nth root_logs 1 in
+  Check.(
+    (trace_log_position root_transfer = 0)
+      int
+      ~error_msg:"Wrong Transfer position, expected %R but got %L") ;
+  Check.(
+    (trace_log_position root_second = 1)
+      int
+      ~error_msg:"Wrong Second position, expected %R but got %L") ;
   let topic_value log =
     JSON.(log |-> "topics" |> as_list |> fun l -> List.nth l 1 |> as_string)
   in
@@ -8605,7 +8665,7 @@ let test_trace_transaction_call_tracer_logs_attribution =
     (topic_value root_second = add_0x @@ hex_256_of_int last)
       string
       ~error_msg:"Wrong Second topic, expected %R but got %L") ;
-  (* The single child frame E_2 must carry exactly the Swap log. *)
+  (* The single child frame E_2 must carry exactly the Swap log at position 0. *)
   let calls = JSON.(trace_result |-> "calls" |> as_list) in
   Check.(
     (List.length calls = 1)
@@ -8619,14 +8679,41 @@ let test_trace_transaction_call_tracer_logs_attribution =
       ~error_msg:"Wrong child logs size, expected %R but got %L") ;
   let swap = List.hd child_logs in
   Check.(
+    (trace_log_position swap = 0)
+      int
+      ~error_msg:"Wrong Swap position, expected %R but got %L") ;
+  Check.(
     (topic_value swap = add_0x @@ hex_256_of_int mid)
       string
       ~error_msg:"Wrong Swap topic, expected %R but got %L") ;
+  (* The flattened trace logs must match eth_getLogs, in execution order. Only
+     this transaction emits logs on the chain, so [from_block:0] returns exactly
+     [Transfer; Swap; Second]. *)
+  let flattened = List.map trace_log_body (flatten_trace_logs trace_result) in
+  let*@ chain_logs = Rpc.get_logs ~from_block:(Number 0) sequencer in
+  let chain_bodies =
+    List.map
+      (fun l ->
+        let a, t, d = Transaction.extract_log_body l in
+        ( String.lowercase_ascii a,
+          List.map String.lowercase_ascii t,
+          String.lowercase_ascii d ))
+      chain_logs
+  in
+  Check.(
+    (List.length flattened = 3)
+      int
+      ~error_msg:"Wrong flattened trace logs size, expected %R but got %L") ;
+  Check.(
+    (flattened = chain_bodies)
+      (list (tuple3 string (list string) string))
+      ~error_msg:"Trace logs differ from eth_getLogs: %L vs %R") ;
   unit
 
 (* [onlyTopCall: true] with [withLog: true] must still return the logs the top
    frame emitted itself (geth keeps top-frame logs and drops only sub-call
-   logs). *)
+   logs). Because no child frame is rendered, geth positions every kept log at
+   the size of the (empty) [calls] array, i.e. 0. *)
 let test_trace_transaction_call_tracer_only_top_call_logs =
   register_all
     ~__FILE__
@@ -8679,7 +8766,7 @@ let test_trace_transaction_call_tracer_only_top_call_logs =
       int
       ~error_msg:"onlyTopCall must suppress children, got %L") ;
   (* The top frame keeps its own two logs (Transfer, Second) — not the
-     sub-call's Swap. *)
+     sub-call's Swap — each positioned at 0 since no child is rendered. *)
   let root_logs = JSON.(trace_result |-> "logs" |> as_list) in
   Check.(
     (List.length root_logs = 2)
@@ -8690,6 +8777,13 @@ let test_trace_transaction_call_tracer_only_top_call_logs =
   in
   List.iteri
     (fun i (log, expected_topic) ->
+      Check.(
+        (trace_log_position log = 0)
+          int
+          ~error_msg:
+            (Format.sprintf
+               "Wrong position for top-frame log %d, expected %%R but got %%L"
+               i)) ;
       Check.(
         (topic_value log = add_0x @@ hex_256_of_int expected_topic)
           string
@@ -8749,13 +8843,18 @@ let test_trace_transaction_call_tracer_reverted_logs_dropped =
       ~tracer_config:[("withLog", `Bool true)]
       sequencer
   in
-  (* The parent's own Ok log survives: it is emitted after the reverted child
-     closed, outside the reverted subtree. *)
+  (* The parent emits its own Ok log after the reverted child closed, so its
+     position is 1. *)
   let root_logs = JSON.(trace_result |-> "logs" |> as_list) in
   Check.(
     (List.length root_logs = 1)
       int
       ~error_msg:"Wrong root logs size, expected %R but got %L") ;
+  let ok_log = List.hd root_logs in
+  Check.(
+    (trace_log_position ok_log = 1)
+      int
+      ~error_msg:"Wrong Ok position, expected %R but got %L") ;
   (* The reverted child frame is present, with its error set, and no logs. *)
   let calls = JSON.(trace_result |-> "calls" |> as_list) in
   Check.(
@@ -8793,6 +8892,20 @@ let test_trace_transaction_call_tracer_reverted_logs_dropped =
     (List.length chain_logs = 1)
       int
       ~error_msg:"Wrong eth_getLogs size, expected %R but got %L") ;
+  let flattened = List.map trace_log_body (flatten_trace_logs trace_result) in
+  let chain_bodies =
+    List.map
+      (fun l ->
+        let a, t, d = Transaction.extract_log_body l in
+        ( String.lowercase_ascii a,
+          List.map String.lowercase_ascii t,
+          String.lowercase_ascii d ))
+      chain_logs
+  in
+  Check.(
+    (flattened = chain_bodies)
+      (list (tuple3 string (list string) string))
+      ~error_msg:"Trace logs differ from eth_getLogs: %L vs %R") ;
   unit
 
 let test_trace_transaction_call_trace_certain_depth =

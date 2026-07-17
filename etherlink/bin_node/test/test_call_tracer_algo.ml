@@ -533,6 +533,97 @@ let test_decoding_rlp_truncated_revert_reason =
                  (CallTracer.to_string call)) ;
           Lwt.return_unit)
 
+(* Directly exercises [CallTracer.decode_logs] on both wire shapes:
+   - the legacy 3-item list [address; topics; data] -> position = None;
+   - the current 4-item list [address; topics; data; position] where position
+     is a little-endian u32 -> position = Some.
+   This mirrors the Rust encoder (see
+   [etherlink/kernel_latest/revm/src/inspectors/call_tracer.rs]).
+
+   PAIRED TEST: the 4-item case below uses the position value 258 (LE bytes
+   [0x02; 0x01; 0x00; 0x00]), the SAME value and bytes asserted by the Rust
+   encode test [call_trace_log_encodes_position_le] in
+   [etherlink/kernel_latest/revm/src/inspectors/call_tracer.rs]. Keeping the
+   value in sync means a future divergence in the u32 endianness convention
+   (this decoder vs. the Rust encoder) is caught on at least one side. *)
+let test_decode_logs_arities =
+  register_unit_test
+    ~title:"CallTracer: Test decode_logs on 3-item and 4-item logs"
+    ~tags:["call_tracer"; "debug"; "encoding"; "rlp"; "position"]
+    (fun _protocol ->
+      let open Evm_node_lib_dev_encoding.Tracer_types in
+      let open Evm_node_lib_dev_encoding.Ethereum_types in
+      let module Rlp = Evm_node_lib_dev_encoding.Rlp in
+      let address_bytes = Bytes.make 20 '\x19' in
+      let topic0 = Bytes.make 32 '\x19' in
+      let topic1 = Bytes.make 32 '\x0d' in
+      let data = Bytes.of_string "\000\001\002" in
+      let topics_item = Rlp.List [Rlp.Value topic0; Rlp.Value topic1] in
+      let expected_address = Address (Hex (make_string 20 "19")) in
+      let expected_topics = [make_hex 32 "19"; make_hex 32 "0d"] in
+      let expected_data = Hex "000102" in
+      (* 3-item (legacy) -> position None *)
+      let legacy_item =
+        Rlp.List [Rlp.Value address_bytes; topics_item; Rlp.Value data]
+      in
+      let* () =
+        match CallTracer.decode_logs legacy_item with
+        | Error e ->
+            Test.fail
+              "Failed to decode 3-item log: %a"
+              (Format.pp_print_list pp)
+              e
+        | Ok log ->
+            Check.is_true
+              (log
+              = CallTracer.
+                  {
+                    address = expected_address;
+                    topics = expected_topics;
+                    data = expected_data;
+                    position = None;
+                  })
+              ~error_msg:"3-item log should decode with position = None" ;
+            Lwt.return_unit
+      in
+      (* 4-item -> position (Some 258) ; 258 = 0x00000102 encoded LE as the u32
+         bytes [02; 01; 00; 00] (matching the Rust encoder). *)
+      let position_le = Bytes.of_string "\002\001\000\000" in
+      let new_item =
+        Rlp.List
+          [
+            Rlp.Value address_bytes;
+            topics_item;
+            Rlp.Value data;
+            Rlp.Value position_le;
+          ]
+      in
+      let* () =
+        match CallTracer.decode_logs new_item with
+        | Error e ->
+            Test.fail
+              "Failed to decode 4-item log: %a"
+              (Format.pp_print_list pp)
+              e
+        | Ok log ->
+            Check.is_true
+              (log
+              = CallTracer.
+                  {
+                    address = expected_address;
+                    topics = expected_topics;
+                    data = expected_data;
+                    position = Some (Qty (Z.of_int 258));
+                  })
+              ~error_msg:"4-item log should decode with position = Some 0x102" ;
+            Lwt.return_unit
+      in
+      (* Negative: a 2-item list is not a valid log encoding. *)
+      let bad_item = Rlp.List [Rlp.Value address_bytes; topics_item] in
+      match CallTracer.decode_logs bad_item with
+      | Ok _ -> Test.fail "2-item list should not decode as a log"
+      | Error _ -> Lwt.return_unit)
+
 let protocols = Protocol.all
 
 let () =
@@ -548,6 +639,7 @@ let () =
   test_decoding_rlp protocols ;
   test_decoding_rlp_revert_reason protocols ;
   test_decoding_rlp_truncated_revert_reason protocols ;
+  test_decode_logs_arities protocols ;
   ()
 
 let () = Test.run ()
