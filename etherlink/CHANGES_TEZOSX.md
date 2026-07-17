@@ -4,6 +4,9 @@
 
 ### EVM Runtime
 
+- `callTracer` now attributes each log to its emitting call frame (instead of
+  duplicating every log onto every frame) and drops the logs of
+  reverted/halted subtrees, following geth semantics. (!22382)
 - The `verify_tezos_signature` precompile (reached through an alias
   forwarder's EIP-1271 `isValidSignature`) now rejects non-canonical
   high-S P-256 (tz3) signatures. ECDSA is malleable: for any valid

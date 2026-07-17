@@ -82,9 +82,16 @@ pub struct CallTrace {
     /// `output` will also be used in revert reason, if there's any.
     output: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
+    /// Logs emitted directly by this frame, attributed by the
+    /// [Inspector::log] hook.
     logs: Option<Vec<Log>>,
     /// `depth` is helpful to reconstruct the tree of call on the EVM node's side.
     depth: u16,
+    /// Length of `pending_traces` when this frame opened. On revert/halt, the
+    /// logs of every trace pushed at or after this watermark (this frame's
+    /// already-closed descendants) are dropped. Inspector bookkeeping, not
+    /// encoded.
+    log_watermark: usize,
 }
 
 impl Encodable for CallTrace {
@@ -154,6 +161,7 @@ impl CallTrace {
             error: None,
             logs: None,
             depth,
+            log_watermark: 0,
         }
     }
 
@@ -177,14 +185,27 @@ impl CallTrace {
         self.error = error;
     }
 
+    /// Whether the frame terminated successfully (not revert / halt / error).
+    fn is_success_instruction_result(instruction_result: &InstructionResult) -> bool {
+        matches!(
+            instruction_result,
+            InstructionResult::Stop
+                | InstructionResult::Return
+                | InstructionResult::SelfDestruct
+        )
+    }
+
     fn add_error_from_instruction_result(
         &mut self,
         instruction_result: &InstructionResult,
     ) {
+        // Defer the success/failure classification to
+        // [is_success_instruction_result] so the two stay in sync: this match
+        // only has to enumerate the *error* cases.
+        if Self::is_success_instruction_result(instruction_result) {
+            return;
+        }
         match instruction_result {
-            InstructionResult::Stop
-            | InstructionResult::Return
-            | InstructionResult::SelfDestruct => (),
             InstructionResult::Revert => {
                 // NB:
                 // Strong dependency towards:
@@ -201,6 +222,25 @@ impl CallTrace {
 
     pub fn add_logs(&mut self, logs: Option<Vec<Log>>) {
         self.logs = logs;
+    }
+
+    /// Drop every log collected by this frame (used on revert/halt).
+    fn drop_logs(&mut self) {
+        self.logs = None;
+    }
+
+    /// On revert/halt, geth drops the logs of the reverting frame and its whole
+    /// subtree. Descendants have already closed and been pushed to
+    /// `pending_traces` at or after this frame's [log_watermark]; traces before
+    /// the watermark closed before this frame opened and keep their logs.
+    ///
+    /// Driven entirely by our own bookkeeping, so it does not depend on when
+    /// revm truncates the journal's log vector on `checkpoint_revert`.
+    fn drop_reverted_subtree_logs(&mut self, pending_traces: &mut [CallTrace]) {
+        self.drop_logs();
+        for descendant in pending_traces.iter_mut().skip(self.log_watermark) {
+            descendant.drop_logs();
+        }
     }
 }
 
@@ -270,12 +310,17 @@ impl CallTracer {
         }
 
         if let Some(mut call_trace) = self.call_trace.remove(&depth) {
-            if self.config.with_logs {
-                call_trace.add_logs(Some(context.journal_mut().take_logs()));
-            }
+            // Logs were already attributed to this frame by the
+            // [Inspector::log] hook.
             call_trace.add_gas_used(gas_spent + self.initial_gas);
             call_trace.add_output(Some(output.to_vec()));
             call_trace.add_error_from_instruction_result(instruction_result);
+
+            // On revert/halt, drop the logs of the reverting frame and of its
+            // whole already-closed subtree (see [drop_reverted_subtree_logs]).
+            if !CallTrace::is_success_instruction_result(instruction_result) {
+                call_trace.drop_reverted_subtree_logs(&mut self.pending_traces);
+            }
 
             self.pending_traces.push(call_trace);
         }
@@ -300,6 +345,32 @@ where
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     INTR: InterpreterTypes<Stack: StackTr, ReturnData = ReturnDataImpl>,
 {
+    fn log(&mut self, context: &mut CTX, log: Log) {
+        if !self.config.with_logs {
+            return;
+        }
+
+        // Unlike the `call`/`call_end` hooks — which observe the journal depth
+        // from *outside* the frame (the top-level frame reads 0) — this hook
+        // fires mid-instruction, after the executing frame's `checkpoint()`
+        // incremented the journal depth, so a log emitted directly by the
+        // top-level frame arrives with `depth == 1`. Under `onlyTopCall` geth
+        // keeps the top frame's own logs and drops everything deeper, so drop
+        // only `depth > 1` (logs emitted inside a sub-call).
+        let depth = context.journal().depth() as u16;
+        if self.config.only_top_call && depth > 1 {
+            return;
+        }
+
+        // Attribute the log to the deepest currently-open frame (the frame that
+        // emitted it).
+        if let Some(max_depth) = self.call_trace.keys().copied().max() {
+            if let Some(call_trace) = self.call_trace.get_mut(&max_depth) {
+                call_trace.logs.get_or_insert_with(Vec::new).push(log);
+            }
+        }
+    }
+
     fn call(
         &mut self,
         context: &mut CTX,
@@ -332,6 +403,7 @@ where
 
         call_trace.add_to(Some(inputs.bytecode_address));
         call_trace.add_gas(Some(inputs.gas_limit + self.initial_gas));
+        call_trace.log_watermark = self.pending_traces.len();
 
         self.set_call_trace(depth, call_trace);
 
@@ -422,6 +494,7 @@ where
         );
 
         call_trace.add_gas(Some(inputs.gas_limit() + self.initial_gas));
+        call_trace.log_watermark = self.pending_traces.len();
 
         self.set_call_trace(depth, call_trace);
 
@@ -445,5 +518,52 @@ where
             outcome.output(),
             outcome.instruction_result(),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use revm::primitives::LogData;
+
+    // A frame carrying a single log and the given `log_watermark` (the length
+    // of `pending_traces` when the frame opened).
+    fn frame_with_log(log_watermark: usize) -> CallTrace {
+        let mut trace = CallTrace::new_minimal_trace(
+            b"CALL".to_vec(),
+            Address::ZERO,
+            U256::ZERO,
+            vec![],
+            1,
+        );
+        trace.log_watermark = log_watermark;
+        let log = Log {
+            address: Address::ZERO,
+            data: LogData::new_unchecked(vec![], Bytes::new()),
+        };
+        trace.logs = Some(vec![log]);
+        trace
+    }
+
+    // A frame that reverts after one of its sub-calls already succeeded and
+    // emitted a log: the sub-call's logs are dropped with the rest of the
+    // reverted subtree, while a frame that closed before the reverting frame
+    // opened keeps its logs.
+    #[test]
+    fn revert_drops_succeeded_subchild_logs() {
+        // index 0: closed before the reverting frame opened (below watermark).
+        let sibling = frame_with_log(0);
+        // index 1: succeeded sub-call of the reverting frame (at watermark).
+        let succeeded_subchild = frame_with_log(1);
+        let mut pending_traces = vec![sibling, succeeded_subchild];
+
+        // The reverting frame opened when `pending_traces` held only the
+        // sibling, so its watermark is 1.
+        let mut reverting = frame_with_log(1);
+        reverting.drop_reverted_subtree_logs(&mut pending_traces);
+
+        assert!(reverting.logs.is_none());
+        assert!(pending_traces[0].logs.is_some());
+        assert!(pending_traces[1].logs.is_none());
     }
 }
