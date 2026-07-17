@@ -730,7 +730,8 @@ where
 
     let mut tracer = tracer_input.map(|input| {
         input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                .builtins,
             *spec_id,
         )
     });
@@ -857,7 +858,8 @@ where
     );
     let mut tracer = tracer_input.map(|input| {
         input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                .builtins,
             *spec_id,
         )
     });
@@ -1002,7 +1004,8 @@ where
     );
     let mut tracer = tracer_input.map(|input| {
         input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                .builtins,
             *spec_id,
         )
     });
