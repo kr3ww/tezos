@@ -1,7 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>
+#
+# SPDX-License-Identifier: MIT
+
 [package]
 name = "tezos-smart-rollup-instrument"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+# Build-time host tool, not SDK surface. The name matches the
+# `tezos-smart-rollup-` prefix that `make publish` globs over, so opt out
+# explicitly rather than relying on --aligned-versions-only skipping it.
+publish = false
 
 [lib]
 name = "tezos_smart_rollup_instrument"
