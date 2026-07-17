@@ -1490,7 +1490,17 @@ module History = struct
              and the skip-list cell no longer retains the per-dimension
              breakdown needed to evaluate it. A ZODA proof always carries
              [attestation_threshold_percent = None]; a [Some] denotes an ADAL
-             proof, which is unsupported. *)
+             proof, which is unsupported.
+
+             Step 15 decision (dal-pq-notes/step-15-refutation-game.md, Gap 3):
+             this [assert false] is deliberately LEFT AS-IS for the PoC, and the
+             guarantee that no [Request_adal_page] carrying a [Some] threshold can
+             reach this cell on the ZODA path is deliberately NOT audited. A
+             [Sc_rollup.Proof.valid] still has a live [Request_adal_page] branch
+             ([sc_rollup_proof_repr.ml]) that plumbs [Some threshold] through, so a
+             crafted proof could in principle trip this. That is accepted for now:
+             if it ever fires, that is OK at the PoC stage. Harden it into a clean
+             proof-rejection error before any non-PoC use. *)
           assert false
 
     (** The [produce_proof_repr] function assumes that some invariants hold, such as:
