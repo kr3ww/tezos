@@ -48,6 +48,26 @@ evm_kernel.wasm:: kernel_sdk evm_kernel_unstripped.wasm
 	@mv $@.instr.wasm $@
 	@rm -f $@.tmp
 
+# A measurement kernel, not a shippable one: it records the highest call depth
+# reached instead of trapping past the ceiling, and exports it as
+# `__max_call_depth_reached`. Nothing bounds the depth, so a runaway recursion
+# exhausts a real stack rather than trapping -- which is the point, since that
+# is the quantity being measured.
+#
+#   make -f etherlink.mk evm_kernel_watermark.wasm
+#   octez-evm-node replay many --kernel evm_kernel_watermark.wasm \
+#       --native-execution-policy never --data-dir <dir> <from> <upto>
+#
+# then grep `max_call_depth_reached` out of the node's logs: one line per block.
+# Native execution must be off, or replay runs the Rust kernel and never touches
+# the instrumented WASM.
+evm_kernel_watermark.wasm:: kernel_sdk evm_kernel_unstripped.wasm
+	@cp evm_kernel_unstripped.wasm $@.tmp
+	@wasm-strip $@.tmp
+	@./smart-rollup-instrument --watermark $@.tmp
+	@mv $@.instr.wasm $@
+	@rm -f $@.tmp
+
 .PHONY: kernel_sdk
 kernel_sdk:
 	@$(MAKE) -f kernels.mk kernel_sdk
@@ -123,7 +143,7 @@ check: build-dev-deps
 .PHONY: clean
 clean:
 	@$(MAKE) -f kernels.mk clean
-	@rm -f evm_kernel_unstripped.wasm evm_kernel.wasm evm_kernel.wasm.tmp evm_kernel.wasm.instr.wasm evm_installer.wasm evm_unstripped_installer.wasm evm_installer.wasm evm_installer_dev.wasm evm_benchmark_kernel.wasm sequencer.wasm
+	@rm -f evm_kernel_unstripped.wasm evm_kernel.wasm evm_kernel.wasm.tmp evm_kernel.wasm.instr.wasm evm_kernel_watermark.wasm evm_kernel_watermark.wasm.tmp evm_kernel_watermark.wasm.instr.wasm evm_installer.wasm evm_unstripped_installer.wasm evm_installer.wasm evm_installer_dev.wasm evm_benchmark_kernel.wasm sequencer.wasm
 	@$(MAKE) -C ${KERNEL_DIR} clean
 	@rm -rf ${EVM_KERNEL_PREIMAGES} ${EVM_UNSTRIPPED_KERNEL_PREIMAGES}
 
