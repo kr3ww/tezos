@@ -395,11 +395,14 @@ fn handle_fa_deposit(
     .into())
 }
 
-fn force_kernel_upgrade<Host>(host: &mut Host, base: &impl KeySpace) -> anyhow::Result<()>
+fn force_kernel_upgrade<Host>(
+    host: &mut Host,
+    base: &mut impl KeySpace,
+) -> anyhow::Result<()>
 where
     Host: StorageV1 + HostReveal + WasmHost,
 {
-    match upgrade::read_kernel_upgrade(host)? {
+    match upgrade::read_kernel_upgrade(base)? {
         Some(kernel_upgrade) => {
             let current_timestamp = read_last_info_per_level_timestamp(base)?.i64();
             let activation_timestamp = kernel_upgrade.activation_timestamp.i64();
@@ -407,7 +410,7 @@ where
             if current_timestamp >= (activation_timestamp + 86400i64) {
                 // If the kernel upgrade still exist 1 day after it was supposed
                 // to be activated. It is possible to force its execution.
-                upgrade::upgrade(host, kernel_upgrade.preimage_hash)?
+                upgrade::upgrade(host, base, kernel_upgrade.preimage_hash)?
             };
             Ok(())
         }
@@ -1022,7 +1025,7 @@ mod tests {
             activation_timestamp,
         });
 
-        let stored_kernel_upgrade = crate::upgrade::read_kernel_upgrade(&host).unwrap();
+        let stored_kernel_upgrade = crate::upgrade::read_kernel_upgrade(&base).unwrap();
         assert_eq!(stored_kernel_upgrade, expected_upgrade);
     }
 

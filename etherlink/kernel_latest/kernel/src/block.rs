@@ -301,7 +301,7 @@ where
         Some(blueprint) => {
             if let Some(kernel_upgrade) = kernel_upgrade {
                 if blueprint.timestamp >= kernel_upgrade.activation_timestamp {
-                    upgrade::upgrade(host, kernel_upgrade.preimage_hash)?;
+                    upgrade::upgrade(host, base, kernel_upgrade.preimage_hash)?;
                     // We abort the call, as there is no blueprint to execute,
                     // the kernel will reboot.
                     return Ok(BlueprintParsing::Postponed);
@@ -424,7 +424,7 @@ where
     if host.last_run_aborted()? {
         log!(Error, "Something went wrong during previous kernel_run");
 
-        if !inside_stage_one(host) {
+        if !inside_stage_one(base) {
             // Something went wrong outside stage one, leading us to assume this is most certainly
             // related to stage 2. We clean-up potential leftovers of the interrupted execution.
 
@@ -555,9 +555,9 @@ where
     // the [SafeStorage]-mirrored world state subtree, and the common
     // (unset) case costs a single [store_has] per block instead of one
     // per transaction.
-    let http_trace_enabled = crate::storage::is_http_trace_enabled(host);
+    let http_trace_enabled = crate::storage::is_http_trace_enabled(base);
 
-    let kernel_upgrade = upgrade::read_kernel_upgrade(host)?;
+    let kernel_upgrade = upgrade::read_kernel_upgrade(base)?;
 
     // If there's a pool address, the coinbase in block constants and miner
     // in blocks is set to the pool address.
@@ -1230,7 +1230,7 @@ mod tests {
             .expect("Should have written feature flag");
         init_safe_storage_roots(host);
         let experimental_features = ExperimentalFeatures::read_from_storage(host, base);
-        let debug_features = DebugFeatures::read_from_storage(host);
+        let debug_features = DebugFeatures::read_from_storage(base);
         TezosXChainConfig::create_config(
             DUMMY_CHAIN_ID,
             EvmLimits::default(),

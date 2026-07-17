@@ -272,7 +272,7 @@ where
     let limits = fetch_evm_limits(host);
     let spec_id = read_evm_version(host).into();
     let experimental_features = ExperimentalFeatures::read_from_storage(host, base);
-    let debug_features = DebugFeatures::read_from_storage(host);
+    let debug_features = DebugFeatures::read_from_storage(base);
     let michelson_chain_id = fetch_michelson_runtime_chain_id(host, evm_chain_id);
     TezosXChainConfig::create_config(
         evm_chain_id,

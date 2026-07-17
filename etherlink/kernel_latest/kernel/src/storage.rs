@@ -179,11 +179,10 @@ const STORAGE_VERSION_KEY: Key = Key::from_static(b"/storage_version");
 // durable path `/base/kernel_version`.
 const KERNEL_VERSION_KEY: Key = Key::from_static(b"/kernel_version");
 
-// `/base/admin` keeps an absolute form next to the relative key: the
-// reveal-storage bootstrap writes it through the raw host while readers go
+// Key to the admin, inside the `/base` keyspace. Resolves to the durable path
+// `/base/admin`. Both the reveal-storage bootstrap writer and the readers go
 // through the `/base` keyspace.
-pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
-const ADMIN_KEY: Key = Key::from_static(b"/admin");
+pub(crate) const ADMIN_KEY: Key = Key::from_static(b"/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_governance");
 const KERNEL_GOVERNANCE_KEY: Key = Key::from_static(b"/kernel_governance");
@@ -193,8 +192,7 @@ const DELAYED_BRIDGE_KEY: Key = Key::from_static(b"/delayed_bridge");
 
 const MAXIMUM_ALLOWED_TICKS_KEY: Key = Key::from_static(b"/maximum_allowed_ticks");
 
-pub const STAGE_ONE_WITNESS_PATH: RefPath =
-    RefPath::assert_from(b"/base/stage_one_witness");
+const STAGE_ONE_WITNESS_KEY: Key = Key::from_static(b"/stage_one_witness");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
@@ -250,8 +248,8 @@ const ENABLE_MICHELSON_GAS_REFUND_KEY: Key =
     Key::from_static(b"/feature_flags/enable_michelson_gas_refund");
 
 // Debug Features
-pub const ENABLE_DEBUG_PRECOMPILES: RefPath =
-    RefPath::assert_from(b"/base/debug_features_flags/enable_debug_precompiles");
+const ENABLE_DEBUG_PRECOMPILES_KEY: Key =
+    Key::from_static(b"/debug_features_flags/enable_debug_precompiles");
 // EOF Debug Features
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
@@ -281,16 +279,6 @@ const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/bu
 /// keyspace. Resolves to the durable path `/base/info_per_level/timestamp`.
 const INFO_PER_LEVEL_TIMESTAMP_KEY: Key = Key::from_static(b"/info_per_level/timestamp");
 
-// Canonical durable paths of the simulation outputs. The writers go through
-// the `/base` keyspace via the relative keys below; these absolute forms are
-// kept for documentation and tests asserting the resolved path.
-#[allow(dead_code)]
-pub const SIMULATION_RESULT: RefPath =
-    RefPath::assert_from(b"/base/evm_simulation_result");
-#[allow(dead_code)]
-pub const SIMULATION_HTTP_TRACES: RefPath =
-    RefPath::assert_from(b"/base/simulation_http_traces");
-
 // Key to the simulation result, inside the `/base` keyspace. Resolves to the
 // durable path `/base/evm_simulation_result`.
 const SIMULATION_RESULT_KEY: Key = Key::from_static(b"/evm_simulation_result");
@@ -307,9 +295,9 @@ const SIMULATION_HTTP_TRACES_KEY: Key = Key::from_static(b"/simulation_http_trac
 /// the resulting boolean through `compute_bip` → `compute` →
 /// `TezosXChainConfig::apply_transaction` → the three apply sites. The
 /// flag therefore has no lifetime beyond a single replay and nothing
-/// else in the kernel touches this path.
-pub const HTTP_TRACE_ENABLED: RefPath =
-    RefPath::assert_from(b"/base/__http_trace_enabled");
+/// else in the kernel touches this path. Resolves to the durable path
+/// `/base/__http_trace_enabled`.
+const HTTP_TRACE_ENABLED_KEY: Key = Key::from_static(b"/__http_trace_enabled");
 
 /// Storage root under which traces are persisted per transaction.
 ///
@@ -321,7 +309,7 @@ pub const HTTP_TRACE_ENABLED: RefPath =
 /// add `/base/__http_trace` to the SafeStorage roots — it would force a
 /// `store_copy` of the subtree on every block, while HTTP traces only
 /// exist during the dedicated per-tx replay driven by
-/// [`HTTP_TRACE_ENABLED`].
+/// [`HTTP_TRACE_ENABLED_KEY`].
 const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/base/__http_trace/traces");
 
 // Key to the number of seconds until delayed txs are timed out, inside the
@@ -365,8 +353,9 @@ const DAL_SLOTS_KEY: Key = Key::from_static(b"/dal_slots");
 // NOTE: Empty whitelist means reject all publishers (therefore all slots).
 const DAL_PUBLISHERS_WHITELIST_KEY: Key = Key::from_static(b"/dal_publishers_whitelist");
 
-// Path where the input for the tracer is stored by the sequencer.
-const TRACER_INPUT: RefPath = RefPath::assert_from(b"/base/trace/input");
+// Key to the tracer input, inside the `/base` keyspace. Written by the
+// sequencer/node. Resolves to the durable path `/base/trace/input`.
+const TRACER_INPUT_KEY: Key = Key::from_static(b"/trace/input");
 
 // If this path contains a value, the fa bridge is enabled in the kernel.
 // The absolute form remains for its writers (migration, tests); the reader
@@ -411,8 +400,8 @@ pub fn store_simulation_http_traces(
 /// plain boolean. A missing key (the common case) returns `false`; an
 /// error is treated as "flag absent" so a transient storage failure
 /// cannot crash the replay.
-pub fn is_http_trace_enabled(host: &impl StorageV1) -> bool {
-    matches!(host.store_has(&HTTP_TRACE_ENABLED), Ok(Some(_)))
+pub fn is_http_trace_enabled(base: &impl KeySpace) -> bool {
+    base.contains(&HTTP_TRACE_ENABLED_KEY)
 }
 
 /// Returns the durable storage path under which the HTTP traces for the
@@ -444,7 +433,7 @@ pub fn store_http_traces_for_tx(
 
 /// When `enabled` is set and the journal captured at least one HTTP
 /// exchange, persist the traces for `tx_hash`. `enabled` comes from a
-/// single read of [`HTTP_TRACE_ENABLED`] done once per block outside the
+/// single read of [`HTTP_TRACE_ENABLED_KEY`] done once per block outside the
 /// `SafeStorage` wrap (see `block::produce`), so the apply sites do not
 /// re-read the flag per transaction and the flag itself does not need
 /// to live inside the world-state subtree.
@@ -874,27 +863,17 @@ pub fn read_maximum_allowed_ticks(base: &impl KeySpace) -> Option<u64> {
     keyspace::read_u64_le(base, &MAXIMUM_ALLOWED_TICKS_KEY).ok()
 }
 
-pub fn enter_stage_one<Host>(host: &mut Host) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    Ok(host.store_write(&STAGE_ONE_WITNESS_PATH, b"", 0)?)
+pub fn enter_stage_one(base: &mut impl KeySpace) -> Result<(), Error> {
+    base.set(&STAGE_ONE_WITNESS_KEY, b"").map_err(Error::from)
 }
 
-pub fn leave_stage_one<Host>(host: &mut Host) -> Result<(), Error>
-where
-    Host: StorageV1,
-{
-    Ok(host.store_delete_value(&STAGE_ONE_WITNESS_PATH)?)
+pub fn leave_stage_one(base: &mut impl KeySpace) -> Result<(), Error> {
+    base.delete(&STAGE_ONE_WITNESS_KEY);
+    Ok(())
 }
 
-pub fn inside_stage_one<Host>(host: &Host) -> bool
-where
-    Host: StorageV1,
-{
-    host.store_has(&STAGE_ONE_WITNESS_PATH)
-        .unwrap_or(None)
-        .is_some()
+pub fn inside_stage_one(base: &impl KeySpace) -> bool {
+    base.contains(&STAGE_ONE_WITNESS_KEY)
 }
 
 /// Reads the maximum gas per transaction. If the value cannot found in the storage,
@@ -1072,8 +1051,8 @@ pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<U25
     read_u256_le(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL).ok()
 }
 
-pub fn enable_debug_precompiles(host: &impl StorageV1) -> bool {
-    Ok(Some(ValueType::Value)) == host.store_has(&ENABLE_DEBUG_PRECOMPILES)
+pub fn enable_debug_precompiles(base: &impl KeySpace) -> bool {
+    base.contains(&ENABLE_DEBUG_PRECOMPILES_KEY)
 }
 
 pub fn enable_michelson_gas_refund(base: &impl KeySpace) -> bool {
@@ -1218,29 +1197,23 @@ pub fn delayed_inbox_min_levels(base: &impl KeySpace) -> anyhow::Result<u32> {
     Ok(min_levels)
 }
 
-pub fn read_tracer_input<Host>(host: &mut Host) -> anyhow::Result<Option<TracerInput>>
-where
-    Host: StorageV1,
-{
-    if let Some(ValueType::Value) = host.store_has(&TRACER_INPUT).map_err(Error::from)? {
-        let bytes = host
-            .store_read_all(&TRACER_INPUT)
-            .context("Cannot read tracer input")?;
+pub fn read_tracer_input(base: &impl KeySpace) -> anyhow::Result<Option<TracerInput>> {
+    match base.get(&TRACER_INPUT_KEY) {
+        Some(bytes) => {
+            let tracer = if bytes[0] == CALL_TRACER_CONFIG_PREFIX {
+                let call_tracer_input: CallTracerInput =
+                    FromRlpBytes::from_rlp_bytes(&bytes[1..])?;
+                TracerInput::CallTracer(call_tracer_input)
+            } else {
+                let struct_logger_input: StructLoggerInput =
+                    FromRlpBytes::from_rlp_bytes(&bytes)?;
+                TracerInput::StructLogger(struct_logger_input)
+            };
+            log!(Debug, "Tracer input found: {:?}", tracer);
 
-        let tracer = if bytes[0] == CALL_TRACER_CONFIG_PREFIX {
-            let call_tracer_input: CallTracerInput =
-                FromRlpBytes::from_rlp_bytes(&bytes[1..])?;
-            TracerInput::CallTracer(call_tracer_input)
-        } else {
-            let struct_logger_input: StructLoggerInput =
-                FromRlpBytes::from_rlp_bytes(&bytes)?;
-            TracerInput::StructLogger(struct_logger_input)
-        };
-        log!(Debug, "Tracer input found: {:?}", tracer);
-
-        Ok(Some(tracer))
-    } else {
-        Ok(None)
+            Ok(Some(tracer))
+        }
+        None => Ok(None),
     }
 }
 
@@ -1270,6 +1243,7 @@ mod tests {
     use tezos_smart_rollup_encoding::public_key_hash::PublicKeyHash;
     use tezos_smart_rollup_host::path::RefPath;
     use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_smart_rollup_keyspace::KeySpace;
     use tezosx_journal::{CracId, TezosXJournal};
 
     // RLP-encode a list of public key hashes the way the DAL publishers
@@ -1552,12 +1526,12 @@ mod tests {
         );
     }
 
-    // The simulation-output writers now go through the `/base` keyspace.
-    // Each writer must land its bytes at the historical absolute path with
-    // the exact same encoding as before, so the EVM-node-side decoders that
-    // read these values across the kernel↔node ABI are unaffected.
+    // The simulation-output writers go through the `/base` keyspace. Each
+    // writer must store its bytes with the exact same encoding as before, so
+    // the EVM-node-side decoders that read these values across the kernel↔node
+    // ABI are unaffected.
     #[test]
-    fn base_keyspace_simulation_writers_resolve_to_absolute_paths() {
+    fn base_keyspace_simulation_writers_roundtrip_through_base() {
         use crate::simulation::SimulationResult;
         use tezos_ethereum::rlp_helpers::VersionedEncoding;
 
@@ -1566,21 +1540,18 @@ mod tests {
 
         // The simulation result is RLP-encoded with a leading version byte
         // (`VersionedEncoding`). The keyspace writer must store exactly those
-        // bytes at `/base/evm_simulation_result`.
+        // bytes under `SIMULATION_RESULT_KEY`.
         let result: SimulationResult<u64, String> = SimulationResult::Ok(42);
         let expected = result.to_bytes();
         super::store_simulation_result(&mut base, result).unwrap();
-        assert_eq!(
-            host.store_read_all(&super::SIMULATION_RESULT).unwrap(),
-            expected
-        );
+        assert_eq!(base.get(&super::SIMULATION_RESULT_KEY).unwrap(), expected);
 
         // The HTTP traces are stored as an RLP list. An empty capture is the
         // common case (no cross-runtime HTTP call); it must resolve to the
-        // empty-list encoding at `/base/simulation_http_traces`.
+        // empty-list encoding under `SIMULATION_HTTP_TRACES_KEY`.
         super::store_simulation_http_traces(&mut base, &[]).unwrap();
         assert_eq!(
-            host.store_read_all(&super::SIMULATION_HTTP_TRACES).unwrap(),
+            base.get(&super::SIMULATION_HTTP_TRACES_KEY).unwrap(),
             rlp::RlpStream::new_list(0).out().to_vec()
         );
     }
@@ -1636,16 +1607,17 @@ mod tests {
 
     #[test]
     fn http_trace_flag_default_off() {
-        let host = MockKernelHost::default();
-        assert!(!super::is_http_trace_enabled(&host));
+        let mut host = MockKernelHost::default();
+        let base = super::load_base_keyspace(&mut host).unwrap();
+        assert!(!super::is_http_trace_enabled(&base));
     }
 
     #[test]
     fn http_trace_flag_on_once_written() {
         let mut host = MockKernelHost::default();
-        host.store_write_all(&super::HTTP_TRACE_ENABLED, &[1u8])
-            .unwrap();
-        assert!(super::is_http_trace_enabled(&host));
+        let mut base = super::load_base_keyspace(&mut host).unwrap();
+        base.set(&super::HTTP_TRACE_ENABLED_KEY, [1u8]).unwrap();
+        assert!(super::is_http_trace_enabled(&base));
     }
 
     #[test]

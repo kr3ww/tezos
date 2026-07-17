@@ -401,7 +401,7 @@ impl Evaluation {
         let da_fee = crate::retrieve_da_fee(host)?;
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
         let experimental_features = ExperimentalFeatures::read_from_storage(host, base);
-        let debug_features = DebugFeatures::read_from_storage(host);
+        let debug_features = DebugFeatures::read_from_storage(base);
 
         let constants = match block_storage::read_current_etherlink_block(host) {
             Ok(block) => {
@@ -524,7 +524,7 @@ impl Evaluation {
         // the flag before an `http_traceCall`). Plain `eth_call` /
         // `eth_estimateGas` — which share this path and are called a lot —
         // leave the flag unset and pay no trace clone.
-        journal.set_http_trace_enabled(crate::storage::is_http_trace_enabled(host));
+        journal.set_http_trace_enabled(crate::storage::is_http_trace_enabled(base));
         if debug_features.enable_debug_precompiles {
             journal.enable_debug_precompiles();
         }
@@ -711,7 +711,7 @@ where
     let simulation = parse_inbox(host)?;
     match simulation {
         Message::Evaluation(simulation) => {
-            let tracer_input = read_tracer_input(host)?;
+            let tracer_input = read_tracer_input(base)?;
             let (outcome, traces) =
                 simulation.run(host, base, registry, tracer_input, spec_id)?;
             storage::store_simulation_http_traces(base, &traces)?;

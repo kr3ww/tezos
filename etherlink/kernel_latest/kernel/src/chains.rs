@@ -139,11 +139,8 @@ pub struct DebugFeatures {
 }
 
 impl DebugFeatures {
-    pub fn read_from_storage<Host>(host: &mut Host) -> Self
-    where
-        Host: StorageV1,
-    {
-        let enable_debug_precompiles = crate::storage::enable_debug_precompiles(host);
+    pub fn read_from_storage(base: &impl KeySpace) -> Self {
+        let enable_debug_precompiles = crate::storage::enable_debug_precompiles(base);
 
         DebugFeatures {
             enable_debug_precompiles,
