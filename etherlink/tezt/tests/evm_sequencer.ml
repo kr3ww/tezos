@@ -8529,6 +8529,272 @@ let test_trace_transaction_call_tracer_with_logs =
       ~error_msg:"Wrong topic value, expected %R but got %L") ;
   unit
 
+(* Example D of the cross-runtime tracing RFC
+   (https://linear.app/tezos/document/rfc-debug-tracetransaction-and-debug-traceblockbynumber-with-17e28d426ee1):
+   an EOA calls E_1, which emits Transfer, calls E_2 (which emits Swap), then
+   emits Second AFTER the sub-call returned. Expected callTracer (withLog)
+   shape:
+     root (E_1): logs = [Transfer; Second]
+                 calls = [E_2: logs = [Swap]]
+   i.e. each log is attributed to its emitting frame only (geth semantics),
+   instead of every frame duplicating the whole transaction's logs. *)
+let test_trace_transaction_call_tracer_logs_attribution =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"]
+    ~title:
+      "debug_traceTransaction callTracer attributes logs to their emitting \
+       frame"
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* orchestrator =
+    Solidity_contracts.call_tracer_logs_orchestrator evm_version
+  in
+  let* () =
+    Eth_cli.add_abi ~label:orchestrator.label ~abi:orchestrator.abi ()
+  in
+  let* contract_address, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:sender.Eth_account.private_key
+         ~endpoint
+         ~abi:orchestrator.label
+         ~bin:orchestrator.bin)
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let first = 111 and mid = 222 and last = 333 in
+  let* tx_hash =
+    send_transaction_to_sequencer
+      (Eth_cli.contract_send
+         ~source_private_key:sender.private_key
+         ~endpoint
+         ~abi_label:orchestrator.label
+         ~address:contract_address
+         ~method_call:(Format.sprintf "exampleD(%d,%d,%d)" first mid last))
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let*@ trace_result =
+    Rpc.trace_transaction
+      ~tracer:"callTracer"
+      ~transaction_hash:tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* Root frame E_1 must carry exactly the two logs it emits itself. *)
+  let root_logs = JSON.(trace_result |-> "logs" |> as_list) in
+  Check.(
+    (List.length root_logs = 2)
+      int
+      ~error_msg:"Wrong root logs size, expected %R but got %L") ;
+  let root_transfer = List.nth root_logs 0 in
+  let root_second = List.nth root_logs 1 in
+  let topic_value log =
+    JSON.(log |-> "topics" |> as_list |> fun l -> List.nth l 1 |> as_string)
+  in
+  Check.(
+    (topic_value root_transfer = add_0x @@ hex_256_of_int first)
+      string
+      ~error_msg:"Wrong Transfer topic, expected %R but got %L") ;
+  Check.(
+    (topic_value root_second = add_0x @@ hex_256_of_int last)
+      string
+      ~error_msg:"Wrong Second topic, expected %R but got %L") ;
+  (* The single child frame E_2 must carry exactly the Swap log. *)
+  let calls = JSON.(trace_result |-> "calls" |> as_list) in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:"Wrong number of child calls, expected %R but got %L") ;
+  let child = List.hd calls in
+  let child_logs = JSON.(child |-> "logs" |> as_list) in
+  Check.(
+    (List.length child_logs = 1)
+      int
+      ~error_msg:"Wrong child logs size, expected %R but got %L") ;
+  let swap = List.hd child_logs in
+  Check.(
+    (topic_value swap = add_0x @@ hex_256_of_int mid)
+      string
+      ~error_msg:"Wrong Swap topic, expected %R but got %L") ;
+  unit
+
+(* [onlyTopCall: true] with [withLog: true] must still return the logs the top
+   frame emitted itself (geth keeps top-frame logs and drops only sub-call
+   logs). *)
+let test_trace_transaction_call_tracer_only_top_call_logs =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"; "only_top_call"]
+    ~title:"debug_traceTransaction callTracer onlyTopCall keeps top-frame logs"
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* orchestrator =
+    Solidity_contracts.call_tracer_logs_orchestrator evm_version
+  in
+  let* () =
+    Eth_cli.add_abi ~label:orchestrator.label ~abi:orchestrator.abi ()
+  in
+  let* contract_address, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:sender.Eth_account.private_key
+         ~endpoint
+         ~abi:orchestrator.label
+         ~bin:orchestrator.bin)
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let first = 111 and mid = 222 and last = 333 in
+  let* tx_hash =
+    send_transaction_to_sequencer
+      (Eth_cli.contract_send
+         ~source_private_key:sender.private_key
+         ~endpoint
+         ~abi_label:orchestrator.label
+         ~address:contract_address
+         ~method_call:(Format.sprintf "exampleD(%d,%d,%d)" first mid last))
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let*@ trace_result =
+    Rpc.trace_transaction
+      ~tracer:"callTracer"
+      ~transaction_hash:tx_hash
+      ~tracer_config:[("withLog", `Bool true); ("onlyTopCall", `Bool true)]
+      sequencer
+  in
+  (* Only the top frame is returned: no children. *)
+  Check.(
+    (JSON.(trace_result |-> "calls" |> as_list |> List.length) = 0)
+      int
+      ~error_msg:"onlyTopCall must suppress children, got %L") ;
+  (* The top frame keeps its own two logs (Transfer, Second) — not the
+     sub-call's Swap. *)
+  let root_logs = JSON.(trace_result |-> "logs" |> as_list) in
+  Check.(
+    (List.length root_logs = 2)
+      int
+      ~error_msg:"Wrong root logs size, expected %R but got %L") ;
+  let topic_value log =
+    JSON.(log |-> "topics" |> as_list |> fun l -> List.nth l 1 |> as_string)
+  in
+  List.iteri
+    (fun i (log, expected_topic) ->
+      Check.(
+        (topic_value log = add_0x @@ hex_256_of_int expected_topic)
+          string
+          ~error_msg:
+            (Format.sprintf
+               "Wrong topic for top-frame log %d, expected %%R but got %%L"
+               i)))
+    [(List.nth root_logs 0, first); (List.nth root_logs 1, last)] ;
+  unit
+
+(* Negative case: a child frame emits a log then reverts; the parent swallows
+   the revert (low-level call) and the outer tx succeeds. The reverted child
+   frame must be present with its [error] set, but its logs must be dropped
+   from both the trace and eth_getLogs. *)
+let test_trace_transaction_call_tracer_reverted_logs_dropped =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"; "revert"]
+    ~title:
+      "debug_traceTransaction callTracer drops logs of a reverted sub-frame"
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* swallower =
+    Solidity_contracts.call_tracer_logs_revert_swallower evm_version
+  in
+  let* () = Eth_cli.add_abi ~label:swallower.label ~abi:swallower.abi () in
+  let* contract_address, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:sender.Eth_account.private_key
+         ~endpoint
+         ~abi:swallower.label
+         ~bin:swallower.bin)
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let value = 777 in
+  let* tx_hash =
+    send_transaction_to_sequencer
+      (Eth_cli.contract_send
+         ~source_private_key:sender.private_key
+         ~endpoint
+         ~abi_label:swallower.label
+         ~address:contract_address
+         ~method_call:(Format.sprintf "run(%d)" value))
+      sequencer
+  in
+  let* _ = produce_block sequencer in
+  let*@ trace_result =
+    Rpc.trace_transaction
+      ~tracer:"callTracer"
+      ~transaction_hash:tx_hash
+      ~tracer_config:[("withLog", `Bool true)]
+      sequencer
+  in
+  (* The parent's own Ok log survives: it is emitted after the reverted child
+     closed, outside the reverted subtree. *)
+  let root_logs = JSON.(trace_result |-> "logs" |> as_list) in
+  Check.(
+    (List.length root_logs = 1)
+      int
+      ~error_msg:"Wrong root logs size, expected %R but got %L") ;
+  (* The reverted child frame is present, with its error set, and no logs. *)
+  let calls = JSON.(trace_result |-> "calls" |> as_list) in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:"Wrong number of child calls, expected %R but got %L") ;
+  let child = List.hd calls in
+  (* The child performs [revert("reverting on purpose")]. The node decodes the
+     Solidity revert selector, so the frame's [error] is exactly the string
+     "execution reverted" and [revertReason] carries the message. Asserting the
+     exact strings (rather than "an error is present") makes the test fail if the
+     revert/error attribution regresses. *)
+  let child_error = JSON.(child |-> "error" |> as_string_opt) in
+  Check.(
+    (child_error = Some "execution reverted")
+      (option string)
+      ~error_msg:"Reverted child frame error must be %R but got %L") ;
+  let child_revert_reason = JSON.(child |-> "revertReason" |> as_string_opt) in
+  Check.(
+    (child_revert_reason = Some "reverting on purpose")
+      (option string)
+      ~error_msg:"Reverted child revertReason must be %R but got %L") ;
+  let child_logs_present =
+    match JSON.(child |-> "logs" |> as_opt) with
+    | None -> false
+    | Some j -> JSON.as_list j <> []
+  in
+  Check.(
+    (child_logs_present = false)
+      bool
+      ~error_msg:"Reverted child logs must be dropped, present = %L") ;
+  (* eth_getLogs for the chain must contain only the surviving Ok log. *)
+  let*@ chain_logs = Rpc.get_logs ~from_block:(Number 0) sequencer in
+  Check.(
+    (List.length chain_logs = 1)
+      int
+      ~error_msg:"Wrong eth_getLogs size, expected %R but got %L") ;
+  unit
+
 let test_trace_transaction_call_trace_certain_depth =
   register_all
     ~__FILE__
@@ -16876,6 +17142,9 @@ let () =
   test_trace_transaction_calltracer_all_types protocols ;
   test_trace_transaction_calltracer_create_to_field protocols ;
   test_trace_transaction_call_tracer_with_logs protocols ;
+  test_trace_transaction_call_tracer_logs_attribution protocols ;
+  test_trace_transaction_call_tracer_only_top_call_logs protocols ;
+  test_trace_transaction_call_tracer_reverted_logs_dropped protocols ;
   test_trace_transaction_call_revert protocols ;
   test_trace_transaction_call_trace_certain_depth protocols ;
   test_trace_transaction_call_trace_revert protocols ;

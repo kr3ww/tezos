@@ -382,6 +382,24 @@ let call_tracer_revert =
     ~label:"call_tracer_revert"
     ~contract:"ErrorContract"
 
+(** The info for the "call_tracer_logs.sol" [LogOrchestrator] contract, used to
+    check per-frame callTracer log attribution.
+    See [etherlink/kernel_latest/solidity_examples/call_tracer_logs.sol] *)
+let call_tracer_logs_orchestrator =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/call_tracer_logs.sol")
+    ~label:"call_tracer_logs_orchestrator"
+    ~contract:"LogOrchestrator"
+
+(** The info for the "call_tracer_logs.sol" [RevertSwallower] contract, used to
+    check that logs of a reverted sub-frame are dropped from the trace.
+    See [etherlink/kernel_latest/solidity_examples/call_tracer_logs.sol] *)
+let call_tracer_logs_revert_swallower =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/call_tracer_logs.sol")
+    ~label:"call_tracer_logs_revert_swallower"
+    ~contract:"RevertSwallower"
+
 let call_revert =
   compile_contract
     ~source:(solidity_contracts_path ^ "/call_revert.sol")
