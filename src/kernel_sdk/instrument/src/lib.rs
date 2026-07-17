@@ -50,7 +50,14 @@ impl CallDepthGuard {
         f.instruction(&Instruction::GlobalSet(self.depth));
         f.instruction(&Instruction::GlobalGet(self.depth));
         f.instruction(&Instruction::I32Const(self.max_call_depth as i32));
-        f.instruction(&Instruction::I32GeU);
+        // Signed: the counter is a small non-negative int, and the question is
+        // "has depth grown past the ceiling", not a bit-pattern test. Unsigned
+        // would read a counter that had somehow gone negative as ~4.29e9, i.e.
+        // always >= the ceiling, so the very next call anywhere in the module
+        // would trap with an `unreachable` indistinguishable from a real
+        // depth-limit hit. Signed fails safe: a negative counter is < the
+        // ceiling, so drift stays observable instead of bricking the run.
+        f.instruction(&Instruction::I32GeS);
         f.instruction(&Instruction::If(BlockType::Empty));
         f.instruction(&Instruction::Unreachable);
         f.instruction(&Instruction::End);
@@ -422,7 +429,7 @@ mod tests {
             assert_eq!(count(&a, op), count(&b, op), "{op} count changed");
         }
         // Exactly one guard per function.
-        for op in ["Block", "If", "Unreachable", "I32GeU"] {
+        for op in ["Block", "If", "Unreachable", "I32GeS"] {
             assert_eq!(
                 count(&b, op) - count(&a, op),
                 funcs,
