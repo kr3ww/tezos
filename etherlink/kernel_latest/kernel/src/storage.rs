@@ -20,6 +20,7 @@ use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::nom::NomReader;
 use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_indexable_storage::KeyspaceIndexableStorage;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup_core::MAX_FILE_CHUNK_SIZE;
@@ -29,7 +30,9 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::ValueType;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_smart_rollup_keyspace::{Key, KeySpace, KeySpaceLoader, Name};
+use tezos_smart_rollup_keyspace::{
+    Key, KeySpace, KeySpaceLoader, KeySpaceWriteError, Name,
+};
 use tezos_storage::{
     keyspace, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
     store_bin, store_read_slice, write_u256_le, write_u64_le,
@@ -101,10 +104,100 @@ pub const BASE_KEYSPACE_NAME: Name = Name::from_static("/base");
 /// was loaded earlier in the run), never a normal runtime condition.
 pub fn load_base_keyspace<L: KeySpaceLoader>(
     loader: &mut L,
-) -> Result<L::KeySpace, StorageError> {
-    loader
+) -> Result<Base<L::KeySpace>, StorageError> {
+    let keyspace = loader
         .load_or_create(BASE_KEYSPACE_NAME)
-        .map_err(StorageError::KeySpaceLoad)
+        .map_err(StorageError::KeySpaceLoad)?;
+    // Read the EVM-node flag once, through the freshly loaded handle, and
+    // carry it alongside the keyspace.
+    let is_evm_node = keyspace.contains(&EVM_NODE_FLAG_KEY);
+    Ok(Base {
+        keyspace,
+        is_evm_node,
+    })
+}
+
+// Key to the EVM-node flag, inside the `/base` keyspace. Resolves to the
+// durable path `/base/__evm_node`.
+const EVM_NODE_FLAG_KEY: Key = Key::from_static(b"/__evm_node");
+
+/// The `/base` keyspace handle, augmented with the EVM-node flag.
+///
+/// The flag lives at `/base/__evm_node` and is read once when the handle is
+/// created (see [`load_base_keyspace`]); it is then carried alongside the
+/// keyspace so any phase holding the handle can consult it via
+/// [`IsEvmNode::is_evm_node`] without touching durable storage again.
+///
+/// [`Base`] delegates the whole [`KeySpace`] API to its inner `keyspace`, so it
+/// is a drop-in wherever a `/base` handle is expected.
+pub struct Base<K> {
+    keyspace: K,
+    is_evm_node: bool,
+}
+
+impl<K> IsEvmNode for Base<K> {
+    fn is_evm_node(&self) -> bool {
+        self.is_evm_node
+    }
+}
+
+impl<K: KeySpace> KeySpace for Base<K> {
+    fn name(&self) -> &Name {
+        self.keyspace.name()
+    }
+
+    fn get(&self, key: &Key) -> Option<Vec<u8>> {
+        self.keyspace.get(key)
+    }
+
+    fn read(&self, key: &Key, offset: usize, buffer: &mut [u8]) -> Option<usize> {
+        self.keyspace.read(key, offset, buffer)
+    }
+
+    fn set(
+        &mut self,
+        key: &Key,
+        value: impl AsRef<[u8]>,
+    ) -> Result<(), KeySpaceWriteError> {
+        self.keyspace.set(key, value)
+    }
+
+    fn write(
+        &mut self,
+        key: &Key,
+        offset: usize,
+        data: impl AsRef<[u8]>,
+    ) -> Result<usize, KeySpaceWriteError> {
+        self.keyspace.write(key, offset, data)
+    }
+
+    fn value_length(&self, key: &Key) -> Option<usize> {
+        self.keyspace.value_length(key)
+    }
+
+    fn contains(&self, key: &Key) -> bool {
+        self.keyspace.contains(key)
+    }
+
+    fn delete(&mut self, key: &Key) -> bool {
+        self.keyspace.delete(key)
+    }
+
+    fn clear(&mut self) {
+        self.keyspace.clear()
+    }
+
+    fn copy_from(&mut self, other: &Self) {
+        self.keyspace.copy_from(&other.keyspace)
+    }
+
+    fn move_from(&mut self, other: &mut Self) {
+        self.keyspace.move_from(&mut other.keyspace)
+    }
+
+    fn hash(&self) -> Vec<u8> {
+        self.keyspace.hash()
+    }
 }
 
 pub const PRIVATE_FLAG_KEY: Key = Key::from_static(b"/remove_whitelist");
