@@ -9,7 +9,6 @@ use crate::{
         append_address, append_option_address, append_option_canonical,
         append_option_u64_le, append_u16_le, append_u256_le, append_u64_le,
     },
-    inspectors::EtherlinkInspector,
     precompiles::provider::EtherlinkPrecompiles,
 };
 
@@ -117,20 +116,6 @@ impl Encodable for CallTrace {
         });
         append_option_canonical(stream, &logs, |s, logs| s.append_list(logs));
         append_u16_le(stream, &self.depth);
-    }
-}
-
-impl<'a, Host, R> EtherlinkInspector<'a, Host, R> for CallTracer
-where
-    Host: StorageV1 + 'a,
-    R: Registry + 'a,
-{
-    fn is_struct_logger(&self) -> bool {
-        false
-    }
-
-    fn get_transaction_hash(&self) -> Option<B256> {
-        self.transaction_hash
     }
 }
 
