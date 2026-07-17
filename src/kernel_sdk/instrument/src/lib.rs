@@ -29,12 +29,34 @@ enum RetType {
     NotAFunction,
 }
 
+/// Name the watermark global is exported under, so an embedder can read it
+/// after a run and reset it between blocks.
+pub const WATERMARK_EXPORT: &str = "__max_call_depth_reached";
+
+/// What the injected prologue does once it has bumped the counter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Trap with `unreachable` once the depth reaches the ceiling. This is what
+    /// ships in the kernel.
+    Guard { max_call_depth: u32 },
+    /// Never trap; keep the high-water mark of the depth in a second global,
+    /// exported as [`WATERMARK_EXPORT`].
+    ///
+    /// For measuring how deep real workloads actually recurse — the floor the
+    /// ceiling has to clear. Not for production: nothing bounds the depth, so a
+    /// runaway recursion exhausts a real stack rather than trapping.
+    Watermark,
+}
+
 pub struct CallDepthGuard {
     /// Index of the injected `call_depth` global in the module's global index space.
     depth: u32,
+    /// Index of the injected watermark global. Only present in [`Mode::Watermark`],
+    /// where it immediately follows `depth`.
+    watermark: u32,
     /// Number of functions instrumented (for reporting / self-check).
     pub instrumented: u32,
-    max_call_depth: u32,
+    mode: Mode,
     /// Result types of every defined function, in code-section order. Used to
     /// give the per-function wrapper block the right result type.
     func_results: Vec<RetType>,
@@ -44,23 +66,40 @@ pub struct CallDepthGuard {
 
 impl CallDepthGuard {
     fn inject_prologue(&self, f: &mut Function) {
+        // ++call_depth
         f.instruction(&Instruction::GlobalGet(self.depth));
         f.instruction(&Instruction::I32Const(1));
         f.instruction(&Instruction::I32Add);
         f.instruction(&Instruction::GlobalSet(self.depth));
-        f.instruction(&Instruction::GlobalGet(self.depth));
-        f.instruction(&Instruction::I32Const(self.max_call_depth as i32));
-        // Signed: the counter is a small non-negative int, and the question is
-        // "has depth grown past the ceiling", not a bit-pattern test. Unsigned
-        // would read a counter that had somehow gone negative as ~4.29e9, i.e.
-        // always >= the ceiling, so the very next call anywhere in the module
-        // would trap with an `unreachable` indistinguishable from a real
-        // depth-limit hit. Signed fails safe: a negative counter is < the
-        // ceiling, so drift stays observable instead of bricking the run.
-        f.instruction(&Instruction::I32GeS);
-        f.instruction(&Instruction::If(BlockType::Empty));
-        f.instruction(&Instruction::Unreachable);
-        f.instruction(&Instruction::End);
+
+        match self.mode {
+            Mode::Guard { max_call_depth } => {
+                f.instruction(&Instruction::GlobalGet(self.depth));
+                f.instruction(&Instruction::I32Const(max_call_depth as i32));
+                // Signed: the counter is a small non-negative int, and the
+                // question is "has depth grown past the ceiling", not a
+                // bit-pattern test. Unsigned would read a counter that had
+                // somehow gone negative as ~4.29e9, i.e. always >= the ceiling,
+                // so the very next call anywhere in the module would trap with
+                // an `unreachable` indistinguishable from a real depth-limit
+                // hit. Signed fails safe: a negative counter is < the ceiling,
+                // so drift stays observable instead of bricking the run.
+                f.instruction(&Instruction::I32GeS);
+                f.instruction(&Instruction::If(BlockType::Empty));
+                f.instruction(&Instruction::Unreachable);
+                f.instruction(&Instruction::End);
+            }
+            Mode::Watermark => {
+                // if call_depth > max_reached { max_reached = call_depth }
+                f.instruction(&Instruction::GlobalGet(self.depth));
+                f.instruction(&Instruction::GlobalGet(self.watermark));
+                f.instruction(&Instruction::I32GtS);
+                f.instruction(&Instruction::If(BlockType::Empty));
+                f.instruction(&Instruction::GlobalGet(self.depth));
+                f.instruction(&Instruction::GlobalSet(self.watermark));
+                f.instruction(&Instruction::End);
+            }
+        }
     }
 
     /// Increment the stack depth global counter, and check it remains within the targeted limit
@@ -129,21 +168,42 @@ impl CallDepthGuard {
 impl Reencode for CallDepthGuard {
     type Error = Infallible;
 
-    /// Copy the existing globals, then append our mutable `call_depth = 0`.
+    /// Copy the existing globals, then append our mutable `call_depth = 0` and,
+    /// in [`Mode::Watermark`], the `max_call_depth_reached = 0` that follows it.
     fn parse_global_section(
         &mut self,
         globals: &mut GlobalSection,
         reader: GlobalSectionReader<'_>,
     ) -> Result<(), wasm_encoder::reencode::Error<Self::Error>> {
+        let counter = GlobalType {
+            val_type: ValType::I32,
+            mutable: true,
+            shared: false,
+        };
         utils::parse_global_section(self, globals, reader)?;
-        globals.global(
-            GlobalType {
-                val_type: ValType::I32,
-                mutable: true,
-                shared: false,
-            },
-            &ConstExpr::i32_const(0),
-        );
+        globals.global(counter, &ConstExpr::i32_const(0));
+        if self.mode == Mode::Watermark {
+            globals.global(counter, &ConstExpr::i32_const(0));
+        }
+        Ok(())
+    }
+
+    /// Export the watermark so an embedder can read it after a run and reset it
+    /// between blocks. Mutable-globals export is part of core WASM 2.0 and the
+    /// kernel already declares `+mutable-globals`.
+    fn parse_export_section(
+        &mut self,
+        exports: &mut wasm_encoder::ExportSection,
+        reader: wasmparser::ExportSectionReader<'_>,
+    ) -> Result<(), wasm_encoder::reencode::Error<Self::Error>> {
+        utils::parse_export_section(self, exports, reader)?;
+        if self.mode == Mode::Watermark {
+            exports.export(
+                WATERMARK_EXPORT,
+                wasm_encoder::ExportKind::Global,
+                self.watermark,
+            );
+        }
         Ok(())
     }
 
@@ -177,10 +237,7 @@ impl Reencode for CallDepthGuard {
     }
 }
 
-pub fn prepare_pass(
-    bytes: &[u8],
-    max_call_depth: u32,
-) -> Result<CallDepthGuard, Box<dyn Error>> {
+pub fn prepare_pass(bytes: &[u8], mode: Mode) -> Result<CallDepthGuard, Box<dyn Error>> {
     let mut has_global = false;
     let mut imported = 0u32;
     let mut defined = 0u32;
@@ -251,10 +308,15 @@ pub fn prepare_pass(
         .map(|&ti| type_results[ti as usize].clone())
         .collect();
 
+    // Both injected globals are appended after every existing one, so their
+    // indices are stable: the counter first, the watermark (if any) after it.
+    let depth = imported + defined;
+
     Ok(CallDepthGuard {
-        depth: imported + defined,
+        depth,
+        watermark: depth + 1,
         instrumented: 0,
-        max_call_depth,
+        mode,
         func_results,
         current_func: 0,
     })
@@ -287,15 +349,13 @@ pub struct Instrumented {
     pub functions: u32,
 }
 
-/// Instrument every function of `bytes` with the call-depth guard.
+/// Instrument every function of `bytes` with the call-depth counter, and either
+/// guard it or record its high-water mark, per `mode`.
 ///
 /// The output is validated before being returned, and the pass self-checks that
 /// it rewrote exactly as many functions as the module declares.
-pub fn instrument(
-    bytes: &[u8],
-    max_call_depth: u32,
-) -> Result<Instrumented, Box<dyn Error>> {
-    let mut pass = prepare_pass(bytes, max_call_depth)?;
+pub fn instrument(bytes: &[u8], mode: Mode) -> Result<Instrumented, Box<dyn Error>> {
+    let mut pass = prepare_pass(bytes, mode)?;
     let mut module = Module::new();
     pass.parse_core_module(&mut module, Parser::new(0), bytes)?;
     let out_bytes = module.finish();
@@ -325,6 +385,10 @@ pub fn instrument(
 mod tests {
     use super::*;
     use wasmi::{Engine, Linker, Store, TrapCode};
+
+    fn guard(max_call_depth: u32) -> Mode {
+        Mode::Guard { max_call_depth }
+    }
 
     /// Count occurrences of each operator name in every function body.
     fn census(wasm: &[u8]) -> std::collections::HashMap<String, usize> {
@@ -412,7 +476,7 @@ mod tests {
     #[test]
     fn every_return_is_retargeted_and_nothing_else_changes() {
         let orig = wat::parse_str(RETURNS).unwrap();
-        let instr = instrument(&orig, DEFAULT_MAX_CALL_DEPTH).unwrap();
+        let instr = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
 
         let (a, b) = (census(&orig), census(&instr.module));
         let funcs = instr.functions as usize;
@@ -441,7 +505,7 @@ mod tests {
     #[test]
     fn semantics_are_preserved() {
         let orig = wat::parse_str(RETURNS).unwrap();
-        let instr = instrument(&orig, DEFAULT_MAX_CALL_DEPTH).unwrap();
+        let instr = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
 
         for (func, args) in [
             ("top", vec![0, 1, -5]),
@@ -460,7 +524,7 @@ mod tests {
     #[test]
     fn void_function_side_effect_is_preserved() {
         let orig = wat::parse_str(RETURNS).unwrap();
-        let instr = instrument(&orig, DEFAULT_MAX_CALL_DEPTH).unwrap();
+        let instr = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
 
         // `void_fn(0)` returns early and leaves the global at 7;
         // `void_fn(5)` falls through and sets it to 5.
@@ -504,7 +568,7 @@ mod tests {
     fn guard_traps_beyond_the_limit_and_not_below_it() {
         const LIMIT: u32 = 20;
         let orig = wat::parse_str(RECURSE).unwrap();
-        let instr = instrument(&orig, LIMIT).unwrap();
+        let instr = instrument(&orig, guard(LIMIT)).unwrap();
 
         // Uninstrumented, deep recursion is fine — proving the trap below is
         // the guard firing and not an artefact of the fixture.
@@ -529,7 +593,7 @@ mod tests {
     #[test]
     fn counter_does_not_leak_across_calls() {
         const LIMIT: u32 = 20;
-        let instr = instrument(&wat::parse_str(RECURSE).unwrap(), LIMIT).unwrap();
+        let instr = instrument(&wat::parse_str(RECURSE).unwrap(), guard(LIMIT)).unwrap();
 
         let engine = Engine::default();
         let module = wasmi::Module::new(&engine, &instr.module[..]).unwrap();
@@ -563,7 +627,8 @@ mod tests {
           (func (export "id") (param i32) (result i32) (local.get 0)))
         "#;
         let instr =
-            instrument(&wat::parse_str(src).unwrap(), DEFAULT_MAX_CALL_DEPTH).unwrap();
+            instrument(&wat::parse_str(src).unwrap(), guard(DEFAULT_MAX_CALL_DEPTH))
+                .unwrap();
 
         let c = census(&instr.module);
         // The guard uses GlobalGet/GlobalSet on the injected index only.
@@ -582,15 +647,140 @@ mod tests {
 
         // Index space: 2 imported + 1 defined => injected index 3.
         let pass =
-            prepare_pass(&wat::parse_str(src).unwrap(), DEFAULT_MAX_CALL_DEPTH).unwrap();
+            prepare_pass(&wat::parse_str(src).unwrap(), guard(DEFAULT_MAX_CALL_DEPTH))
+                .unwrap();
         assert_eq!(pass.depth(), 3);
     }
 
     #[test]
     fn output_is_deterministic() {
         let orig = wat::parse_str(RETURNS).unwrap();
-        let a = instrument(&orig, DEFAULT_MAX_CALL_DEPTH).unwrap();
-        let b = instrument(&orig, DEFAULT_MAX_CALL_DEPTH).unwrap();
+        let a = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
+        let b = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
         assert_eq!(a.module, b.module, "instrumentation must be reproducible");
+    }
+
+    /// Read the exported watermark after calling `func(arg)`.
+    fn run_watermark(wasm: &[u8], func: &str, arg: i32) -> (i32, i32) {
+        let engine = Engine::default();
+        let module = wasmi::Module::new(&engine, wasm).unwrap();
+        let mut store = Store::new(&engine, ());
+        let linker = <Linker<()>>::new(&engine);
+        let inst = linker.instantiate_and_start(&mut store, &module).unwrap();
+        let r = inst
+            .get_typed_func::<i32, i32>(&store, func)
+            .unwrap()
+            .call(&mut store, arg)
+            .unwrap();
+        let wm = inst
+            .get_global(&store, WATERMARK_EXPORT)
+            .expect("watermark must be exported")
+            .get(&store)
+            .i32()
+            .expect("watermark must be an i32");
+        (r, wm)
+    }
+
+    #[test]
+    fn watermark_records_the_true_maximum_depth() {
+        let instr =
+            instrument(&wat::parse_str(RECURSE).unwrap(), Mode::Watermark).unwrap();
+
+        // `rec(n)` bottoms out at n == 0, so the entry call plus n recursive
+        // calls means the deepest frame is at depth n + 1.
+        for n in [0, 1, 5, 50, 500] {
+            let (r, wm) = run_watermark(&instr.module, "rec", n);
+            assert_eq!(r, n, "rec({n}) must still compute its result");
+            assert_eq!(wm, n + 1, "watermark for rec({n})");
+        }
+    }
+
+    #[test]
+    fn watermark_never_traps_where_the_guard_would() {
+        // 500 is far past the ceiling below, yet still within what the test
+        // engine's own stack takes. Watermark mode bounds nothing, so the depth
+        // it tolerates is whatever the host engine allows -- the very quantity
+        // this mode exists to help measure. Raising this to 5000 does not
+        // exercise the guard, it exhausts wasmi's stack: TrapCode(StackOverflow).
+        const DEEP: i32 = 500;
+        let src = wat::parse_str(RECURSE).unwrap();
+        let guarded = instrument(&src, guard(20)).unwrap();
+        let marked = instrument(&src, Mode::Watermark).unwrap();
+
+        assert_eq!(
+            trap_code(&run(&guarded.module, "rec", DEEP).unwrap_err()),
+            Some(TrapCode::UnreachableCodeReached),
+            "the guard must trap at this depth"
+        );
+        let (r, wm) = run_watermark(&marked.module, "rec", DEEP);
+        assert_eq!(
+            (r, wm),
+            (DEEP, DEEP + 1),
+            "watermark mode must run to completion where the guard trapped"
+        );
+    }
+
+    #[test]
+    fn watermark_is_a_high_water_mark_not_a_last_value() {
+        let instr =
+            instrument(&wat::parse_str(RECURSE).unwrap(), Mode::Watermark).unwrap();
+
+        let engine = Engine::default();
+        let module = wasmi::Module::new(&engine, &instr.module[..]).unwrap();
+        let mut store = Store::new(&engine, ());
+        let linker = <Linker<()>>::new(&engine);
+        let inst = linker.instantiate_and_start(&mut store, &module).unwrap();
+        let rec = inst.get_typed_func::<i32, i32>(&store, "rec").unwrap();
+        let wm = inst.get_global(&store, WATERMARK_EXPORT).unwrap();
+
+        // A deep call followed by shallow ones must not lower the mark.
+        rec.call(&mut store, 100).unwrap();
+        rec.call(&mut store, 2).unwrap();
+        assert_eq!(
+            wm.get(&store).i32(),
+            Some(101),
+            "a shallow call lowered the mark"
+        );
+
+        // ...and the host can reset it, which is what makes per-block series
+        // possible when replaying history.
+        wm.set(&mut store, wasmi::Val::I32(0)).unwrap();
+        rec.call(&mut store, 7).unwrap();
+        assert_eq!(
+            wm.get(&store).i32(),
+            Some(8),
+            "mark must resume from the reset"
+        );
+    }
+
+    #[test]
+    fn guard_mode_exports_no_watermark_and_adds_one_global() {
+        let orig = wat::parse_str(RECURSE).unwrap();
+        let g = instrument(&orig, guard(DEFAULT_MAX_CALL_DEPTH)).unwrap();
+        let w = instrument(&orig, Mode::Watermark).unwrap();
+
+        let globals = |m: &[u8]| {
+            let mut n = 0;
+            for p in Parser::new(0).parse_all(m) {
+                if let Payload::GlobalSection(r) = p.unwrap() {
+                    n = r.count();
+                }
+            }
+            n
+        };
+        // RECURSE declares one global of its own.
+        assert_eq!(globals(&g.module), 2, "guard mode: counter only");
+        assert_eq!(globals(&w.module), 3, "watermark mode: counter + mark");
+
+        let engine = Engine::default();
+        let module = wasmi::Module::new(&engine, &g.module[..]).unwrap();
+        let mut store = Store::new(&engine, ());
+        let inst = <Linker<()>>::new(&engine)
+            .instantiate_and_start(&mut store, &module)
+            .unwrap();
+        assert!(
+            inst.get_global(&store, WATERMARK_EXPORT).is_none(),
+            "guard mode must not export a watermark"
+        );
     }
 }
