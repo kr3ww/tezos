@@ -9,7 +9,7 @@ pub use error::{EvmDbError, EvmKernelError, EvmRunError};
 use handler::EtherlinkHandler;
 use helpers::storage::u256_to_le_bytes;
 use inspectors::struct_logger::StructLogger;
-use inspectors::{EvmInspection, Tracer, TracerInput};
+use inspectors::{EvmInspection, Tracer};
 pub use michelson_types::Withdrawal;
 use precompiles::constants::{
     alias_forwarder_delegation, alias_forwarder_delegation_code_hash,
@@ -533,7 +533,7 @@ pub fn run_transaction<'a, Host, R: Registry>(
     gas_data: GasData,
     value: U256,
     authorization_list: Option<Vec<SignedAuthorization>>,
-    tracer_input: Option<TracerInput>,
+    tracer: Option<&'a mut Tracer>,
     is_simulation: bool,
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
@@ -570,11 +570,7 @@ where
     let classify_native = (!is_cross_runtime).then_some(caller);
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
-    if let Some(tracer_input) = tracer_input {
-        let mut tracer = tracer_input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
-            spec_id,
-        );
+    if let Some(tracer) = tracer {
         let mut evm_context = build_evm_inspector_context(
             db,
             journal,
@@ -584,7 +580,7 @@ where
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
             block_constants.chain_id.as_u64(),
             spec_id,
-            &mut tracer,
+            tracer,
             is_simulation,
             is_cross_runtime,
             alias_delegation,

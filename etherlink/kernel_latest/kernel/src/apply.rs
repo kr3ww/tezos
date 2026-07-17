@@ -10,15 +10,14 @@ use alloy_sol_types::{sol, SolCall};
 use primitive_types::{H160, U256};
 use revm::primitives::alloy_primitives::IntoLogData;
 use revm::primitives::hardfork::SpecId;
-use revm::primitives::{Address, Bytes, B256};
+use revm::primitives::{Address, Bytes};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
-use revm_etherlink::inspectors::call_tracer::CallTracerInput;
-use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
-use revm_etherlink::inspectors::{get_tracer_configuration, TracerInput};
+use revm_etherlink::inspectors::{get_tracer_configuration, Tracer, TracerInput};
 use revm_etherlink::precompiles::constants::{
     FA_BRIDGE_SOL_ADDR, FA_DEPOSIT_EXECUTION_COST, FEED_DEPOSIT_ADDR,
     RUNTIME_GATEWAY_PRECOMPILE_ADDRESS, XTZ_BRIDGE_SOL_ADDR, XTZ_DEPOSIT_EXECUTION_COST,
 };
+use revm_etherlink::precompiles::provider::EtherlinkPrecompiles;
 use revm_etherlink::precompiles::send_outbox_message::{
     FastWithdrawalInterface, RouterInterface, Withdrawal,
 };
@@ -582,7 +581,7 @@ pub fn revm_run_transaction<Host>(
     maximum_gas_per_transaction: u64,
     authorization_list: Option<AuthorizationList>,
     spec_id: &SpecId,
-    tracer_input: Option<TracerInput>,
+    tracer: Option<&mut Tracer>,
     is_simulation: bool,
     origin: revm_etherlink::TransactionOrigin,
 ) -> Result<ExecutionOutcome, Error>
@@ -627,35 +626,7 @@ where
         gas_data,
         revm::primitives::U256::from_le_slice(&bytes),
         authorization_list.map(signed_authorization),
-        tracer_input.map(|tracer_input| match tracer_input {
-            TracerInput::CallTracer(CallTracerInput {
-                transaction_hash,
-                config,
-            }) => revm_etherlink::inspectors::TracerInput::CallTracer(
-                revm_etherlink::inspectors::call_tracer::CallTracerInput {
-                    config: revm_etherlink::inspectors::call_tracer::CallTracerConfig {
-                        only_top_call: config.only_top_call,
-                        with_logs: config.with_logs,
-                    },
-                    transaction_hash: transaction_hash.map(|hash| B256::from(hash.0)),
-                },
-            ),
-            TracerInput::StructLogger(StructLoggerInput {
-                transaction_hash,
-                config,
-            }) => revm_etherlink::inspectors::TracerInput::StructLogger(
-                revm_etherlink::inspectors::struct_logger::StructLoggerInput {
-                    config:
-                        revm_etherlink::inspectors::struct_logger::StructLoggerConfig {
-                            enable_memory: config.enable_memory,
-                            enable_return_data: config.enable_return_data,
-                            disable_stack: config.disable_stack,
-                            disable_storage: config.disable_storage,
-                        },
-                    transaction_hash: transaction_hash.map(|hash| B256::from(hash.0)),
-                },
-            ),
-        }),
+        tracer,
         is_simulation,
         origin,
     )
@@ -757,6 +728,13 @@ where
         journal.enable_debug_precompiles();
     }
 
+    let mut tracer = tracer_input.map(|input| {
+        input.tracer(
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            *spec_id,
+        )
+    });
+
     let run_result = revm_run_transaction(
         host,
         registry,
@@ -772,7 +750,7 @@ where
         limits.maximum_gas_limit,
         transaction.authorization_list.clone(),
         spec_id,
-        tracer_input,
+        tracer.as_mut(),
         false,
         TransactionOrigin::UserInput {
             access_list: revm_etherlink::helpers::legacy::access_list_to_revm(
@@ -877,6 +855,13 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
+    let mut tracer = tracer_input.map(|input| {
+        input.tracer(
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            *spec_id,
+        )
+    });
+
     match revm_run_transaction(
         host,
         registry,
@@ -892,7 +877,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer_input,
+        tracer.as_mut(),
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
@@ -1015,6 +1000,13 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
+    let mut tracer = tracer_input.map(|input| {
+        input.tracer(
+            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+            *spec_id,
+        )
+    });
+
     revm_run_transaction(
         host,
         registry,
@@ -1030,7 +1022,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer_input,
+        tracer.as_mut(),
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),

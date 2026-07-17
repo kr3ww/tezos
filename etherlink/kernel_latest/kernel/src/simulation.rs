@@ -25,6 +25,7 @@ use crate::{parsable, parsing};
 use primitive_types::{H160, U256};
 use revm::primitives::hardfork::SpecId;
 use revm::{context::result::ExecutionResult as VMResult, primitives::Address};
+use revm_etherlink::precompiles::provider::EtherlinkPrecompiles;
 use revm_etherlink::{
     helpers::legacy::u256_to_alloy, inspectors::TracerInput, EvmKernelError as RevmError,
     ExecutionOutcome, TransactionOrigin,
@@ -519,6 +520,13 @@ impl Evaluation {
             Default::default(),
             constants.clone(),
         );
+        let mut tracer = tracer_input.map(|input_tracer| {
+            input_tracer.tracer(
+                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
+                *spec_id,
+            )
+        });
+
         // Capture HTTP traces only when the node requested them (it writes
         // the flag before an `http_traceCall`). Plain `eth_call` /
         // `eth_estimateGas` — which share this path and are called a lot —
@@ -542,7 +550,7 @@ impl Evaluation {
             max_gas_limit,
             None,
             spec_id,
-            tracer_input,
+            tracer.as_mut(),
             true,
             // TODO: Replace this by the decoded access lists if any.
             TransactionOrigin::UserInput {
@@ -710,6 +718,7 @@ where
     match simulation {
         Message::Evaluation(simulation) => {
             let tracer_input = read_tracer_input(host)?;
+
             let (outcome, traces) =
                 simulation.run(host, registry, tracer_input, spec_id)?;
             storage::store_simulation_http_traces(host, &traces)?;
