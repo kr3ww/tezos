@@ -124,6 +124,7 @@ module CallTracer : sig
     address : Ethereum_types.address;
     topics : Ethereum_types.hex list;
     data : Ethereum_types.hex;
+    position : Ethereum_types.quantity option;
   }
 
   type output = {
@@ -142,6 +143,12 @@ module CallTracer : sig
   }
 
   val logs_encoding : logs Data_encoding.t
+
+  (** [decode_logs item] decodes a single RLP-encoded log. It accepts both the
+      legacy 3-item shape [\[address; topics; data\]] (yielding [position = None])
+      and the current 4-item shape [\[address; topics; data; position\]] where
+      [position] is a little-endian [u32]. *)
+  val decode_logs : Rlp.item -> logs tzresult
 
   val output_encoding : output Data_encoding.t
 
