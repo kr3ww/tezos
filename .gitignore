@@ -116,6 +116,9 @@ tezt/lib_cloud/dockerfiles/*.Dockerfile.dockerignore
 target
 
 evm_kernel.wasm
+# intermediates of the strip+instrument step, left behind if it fails
+evm_kernel.wasm.tmp
+evm_kernel.wasm.instr.wasm
 evm_installer.wasm
 evm_kernel_unstripped.wasm
 evm_kernel_debug.wasm

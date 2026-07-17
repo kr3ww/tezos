@@ -91,6 +91,8 @@ courier
 **/target
 
 evm_kernel.wasm
+evm_kernel.wasm.tmp
+evm_kernel.wasm.instr.wasm
 evm_installer.wasm
 evm_kernel_unstripped.wasm
 evm_kernel_debug.wasm

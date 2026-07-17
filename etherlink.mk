@@ -36,11 +36,17 @@ evm_kernel_unstripped.wasm::
 	@$(MAKE) -C ${KERNEL_DIR} build
 	@cp ${KERNEL_DIR}/target/wasm32-unknown-unknown/release/evm_kernel.wasm $@
 
+# Built through a temporary so $@ only ever appears complete: stripping and
+# instrumenting both rewrite the kernel, and a failure between them used to
+# leave a stripped but uninstrumented evm_kernel.wasm on disk, which tezt
+# consumes as-is and which is newer than its prerequisite -- so the next make
+# run considered it up to date and the guard was silently absent.
 evm_kernel.wasm:: kernel_sdk evm_kernel_unstripped.wasm
-	@cp evm_kernel_unstripped.wasm $@
-	@wasm-strip $@
-	@./smart-rollup-instrument $@
-	@mv evm_kernel.instr.wasm $@
+	@cp evm_kernel_unstripped.wasm $@.tmp
+	@wasm-strip $@.tmp
+	@./smart-rollup-instrument $@.tmp
+	@mv $@.instr.wasm $@
+	@rm -f $@.tmp
 
 .PHONY: kernel_sdk
 kernel_sdk:
@@ -117,7 +123,7 @@ check: build-dev-deps
 .PHONY: clean
 clean:
 	@$(MAKE) -f kernels.mk clean
-	@rm -f evm_kernel_unstripped.wasm evm_kernel.wasm evm_installer.wasm evm_unstripped_installer.wasm evm_installer.wasm evm_installer_dev.wasm evm_benchmark_kernel.wasm sequencer.wasm
+	@rm -f evm_kernel_unstripped.wasm evm_kernel.wasm evm_kernel.wasm.tmp evm_kernel.wasm.instr.wasm evm_installer.wasm evm_unstripped_installer.wasm evm_installer.wasm evm_installer_dev.wasm evm_benchmark_kernel.wasm sequencer.wasm
 	@$(MAKE) -C ${KERNEL_DIR} clean
 	@rm -rf ${EVM_KERNEL_PREIMAGES} ${EVM_UNSTRIPPED_KERNEL_PREIMAGES}
 
