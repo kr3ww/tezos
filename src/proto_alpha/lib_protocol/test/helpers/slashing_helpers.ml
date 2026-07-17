@@ -48,10 +48,15 @@ module Misbehaviour_repr = struct
           (level, round, Double_attesting)
       | Single
           (Preattestations_aggregate {consensus_content = {level; round; _}; _})
-        ->
+      | Single
+          (Xmss_preattestations_aggregate
+             {consensus_content = {level; round; _}; _}) ->
           (level, round, Double_preattesting)
       | Single
-          (Attestations_aggregate {consensus_content = {level; round; _}; _}) ->
+          (Attestations_aggregate {consensus_content = {level; round; _}; _})
+      | Single
+          (Xmss_attestations_aggregate
+             {consensus_content = {level; round; _}; _}) ->
           (level, round, Double_attesting)
     in
     let level =

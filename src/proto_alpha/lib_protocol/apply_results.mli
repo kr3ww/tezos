@@ -91,6 +91,18 @@ and 'kind contents_result =
       total_consensus_power : Attesting_power.result;
     }
       -> Kind.attestations_aggregate contents_result
+  | Xmss_preattestations_aggregate_result : {
+      balance_updates : Receipt.balance_updates;
+      committee : (Consensus_key.t * Attesting_power.result) list;
+      total_consensus_power : Attesting_power.result;
+    }
+      -> Kind.xmss_preattestations_aggregate contents_result
+  | Xmss_attestations_aggregate_result : {
+      balance_updates : Receipt.balance_updates;
+      committee : (Consensus_key.t * Attesting_power.result) list;
+      total_consensus_power : Attesting_power.result;
+    }
+      -> Kind.xmss_attestations_aggregate contents_result
   | Seed_nonce_revelation_result :
       Receipt.balance_updates
       -> Kind.seed_nonce_revelation contents_result

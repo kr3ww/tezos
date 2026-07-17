@@ -185,6 +185,7 @@ module Delegate = struct
   let of_validator ~known_keys
       {
         Plugin.RPC.Validators.consensus_key = consensus_pkh;
+        consensus_pk = _;
         companion_key = companion_bls_pkh_opt;
         delegate = manager_pkh;
         rounds = _;

@@ -113,7 +113,7 @@ let injector_operation_of_manager : type kind.
       in
       (* FIXME-PA *)
       let opponent =
-        Tezos_crypto.Signature.Of_V3.public_key_hash
+        Tezos_crypto.Signature.Of_V4.public_key_hash
           (Protocol.Implicit_account_repr.Forbidden.to_pkh opponent)
       in
       Some (Refute {rollup; opponent; refutation})
@@ -224,6 +224,8 @@ module Proto_client = struct
     | Attestation_result _ -> Successful
     | Preattestations_aggregate_result _ -> Successful
     | Attestations_aggregate_result _ -> Successful
+    | Xmss_preattestations_aggregate_result _ -> Successful
+    | Xmss_attestations_aggregate_result _ -> Successful
     | Seed_nonce_revelation_result _ -> Successful
     | Vdf_revelation_result _ -> Successful
     | Double_consensus_operation_evidence_result _ -> Successful

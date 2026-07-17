@@ -1,0 +1,27 @@
+# The upstream lean_multisig prover relies on SIMD-width-dependent buffer
+# layouts and panics with an out-of-range slice index when compiled for too
+# low a baseline, so it was pinned to `target-cpu=native`. Cargo discovers
+# `.cargo/config.toml` by walking up from the build directory and stops at the
+# first match, so the vendored library's own flag is not picked up when dune
+# builds this FFI crate; the flags are re-declared here.
+#
+# But `native` targets the *build host*, not the deploy host. pqpark builds
+# these binaries on modern CPUs (e.g. Lunar Lake, which has GFNI) and deploys
+# them to older GKE E2 Xeons that lack GFNI, so native-emitted GFNI
+# (vgf2p8affineqb) traps as an invalid opcode -> SIGILL in the baker pods.
+# For the deployed Linux x86_64 binaries, build to the x86-64-v3 baseline
+# instead: it keeps 256-bit AVX2 (the same SIMD width `native` selects on our
+# build hosts, so the prover's width assumption still holds) but excludes
+# GFNI/VAES/VPCLMULQDQ/AVX-VNNI/SHA-NI (none belong to any x86-64-vN level) --
+# exactly the extensions the deploy CPUs may not implement.
+[target.'cfg(all(target_arch = "x86_64", target_os = "linux"))']
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# Other targets (macOS, aarch64, ...) build and run on the same machine, so
+# `native` is both safe and optimal there -- and `x86-64-v3` is not even a
+# valid CPU name off x86_64.
+[target.'cfg(not(all(target_arch = "x86_64", target_os = "linux")))']
+rustflags = ["-C", "target-cpu=native"]
+
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup", "-C", "target-cpu=native"]

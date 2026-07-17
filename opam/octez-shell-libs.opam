@@ -31,13 +31,13 @@ depends: [
   "octez-tar-helpers" { = version }
   "ppx_expect"
   "octez-rust-deps" { with-test & = version }
+  "lwt" { >= "5.7.0" & < "5.9.0" }
   "ocplib-endian"
   "fmt" { >= "0.8.7" }
   "tezos-benchmark" { = version }
   "octez-rustzcash-deps" { with-test & = version }
   "qcheck-alcotest" { with-test & >= "0.20" }
   "qcheck-core" {with-test}
-  "lwt" { with-test & >= "5.7.0" & < "5.9.0" }
 ]
 depopts: [
   "ledgerwallet-tezos"

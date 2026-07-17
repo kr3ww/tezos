@@ -56,12 +56,16 @@ etherlink/lib_wasm_runtime/ocaml-api/wasm_runtime_gen.ml
 etherlink/lib_wasm_runtime/ocaml-api/wasm_runtime_gen.mli
 src/rust_deps/rust_igd_next/ocaml-api/igd_next_gen.ml
 src/rust_deps/rust_igd_next/ocaml-api/igd_next_gen.mli
+src/rust_deps/rust_starkdal/ocaml-api/starkdal_gen.ml
+src/rust_deps/rust_starkdal/ocaml-api/starkdal_gen.mli
 src/rust_deps/rust_tezos_context/ocaml-api/rust_tezedge_gen.ml
 src/rust_deps/rust_tezos_context/ocaml-api/rust_tezedge_gen.mli
 etherlink/lwt_domain/lwt_domain.ml
 etherlink/lwt_domain/lwt_domain.mli
 src/rust_libcrux/src/octez_libcrux_ml_dsa.ml
 src/rust_libcrux/src/octez_libcrux_ml_dsa.mli
+src/rust_lean_multisig/src/octez_rust_lean_multisig.ml
+src/rust_lean_multisig/src/octez_rust_lean_multisig.mli
 EOF
 )
 

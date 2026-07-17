@@ -1,0 +1,16 @@
+[package]
+name = "mt-koala-bear"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+field = { path = "../field", package = "mt-field" }
+utils = { path = "../utils", package = "mt-utils" }
+
+rand = "0.10.0"
+rayon = "1.11.0"
+serde = { version = "1.0.228", features = ["derive"] }
+itertools = "0.14.0"
+tracing = "0.1.26"
+num-bigint = "0.4"
+paste = "1"

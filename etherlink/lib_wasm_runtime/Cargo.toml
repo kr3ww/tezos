@@ -27,6 +27,10 @@ log = "0.4"
 env_logger = "0.11"
 octez-riscv-api = { path = "../../src/riscv/api" }
 librustzcash = { path = "../../src/rustzcash_deps" }
+# ZODA DAL FFI symbols (starkdal_*). The protocol environment links
+# [octez_crypto_zodal], so every executable that links this archive needs the
+# starkdal symbols bundled here too (mirrors src/rust_deps re-exporting it).
+rust_starkdal = { path = "../../src/rust_deps/rust_starkdal" }
 tezos-smart-rollup-core-v1 = { package = "tezos-smart-rollup-core", git = "https://gitlab.com/tezos/tezos.git", rev = "bf6400411c8e74fbd75e2e9500df99993aa124b2" }
 tezos-smart-rollup-host-v1 = { package = "tezos-smart-rollup-host", git = "https://gitlab.com/tezos/tezos.git", rev = "bf6400411c8e74fbd75e2e9500df99993aa124b2" }
 tezos-smart-rollup-core-v2 = { package = "tezos-smart-rollup-core", git = "https://gitlab.com/tezos/tezos.git", rev = "c0e4170342cc7c62ced920ecc25af36745447f22" }

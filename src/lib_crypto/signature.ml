@@ -25,37 +25,45 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type version = Version_0 | Version_1 | Version_2 | Version_3
+type version = Version_0 | Version_1 | Version_2 | Version_3 | Version_4
 
 let version_encoding =
   let open Data_encoding in
   conv_with_guard
     (function
-      | Version_0 -> 0 | Version_1 -> 1 | Version_2 -> 2 | Version_3 -> 3)
+      | Version_0 -> 0
+      | Version_1 -> 1
+      | Version_2 -> 2
+      | Version_3 -> 3
+      | Version_4 -> 4)
     (function
       | 0 -> Ok Version_0
       | 1 -> Ok Version_1
       | 2 -> Ok Version_2
       | 3 -> Ok Version_3
+      | 4 -> Ok Version_4
       | _ -> Error "Invalid signature version")
     int8
 
 let version_arg =
   let open Tezos_rpc.Arg in
   make
-    ~descr:"Supported signature version are version '0','1' and '2'(default)"
+    ~descr:
+      "Supported signature versions are '0', '1', '2', '3' and '4' (default)"
     ~name:"version"
     ~destruct:(function
       | "0" -> Ok Version_0
       | "1" -> Ok Version_1
       | "2" -> Ok Version_2
       | "3" -> Ok Version_3
+      | "4" -> Ok Version_4
       | _ -> Error "Invalid signature version")
     ~construct:(function
       | Version_0 -> "0"
       | Version_1 -> "1"
       | Version_2 -> "2"
-      | Version_3 -> "3")
+      | Version_3 -> "3"
+      | Version_4 -> "4")
     ()
 
 module type CONV = sig
@@ -108,9 +116,9 @@ module type CONV_OPT = sig
 end
 
 module V_latest = struct
-  let version = Version_3
+  let version = Version_4
 
-  include Signature_v3
+  include Signature_v4
 end
 
 module V0 = struct
@@ -128,6 +136,7 @@ module V0 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls _ -> None
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let public_key : V_latest.Public_key.t -> Public_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -135,6 +144,7 @@ module V0 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls _ -> None
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let secret_key : V_latest.Secret_key.t -> Secret_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -142,6 +152,7 @@ module V0 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls _ -> None
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let signature : V_latest.t -> t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -150,6 +161,7 @@ module V0 = struct
       | V_latest.Unknown k -> Some (Unknown k)
       | V_latest.Bls _ -> None
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let get_public_key pk =
       match public_key pk with
@@ -232,6 +244,7 @@ module V1 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let public_key : V_latest.Public_key.t -> Public_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -239,6 +252,7 @@ module V1 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let secret_key : V_latest.Secret_key.t -> Secret_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -246,6 +260,7 @@ module V1 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let signature : V_latest.t -> t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -254,6 +269,7 @@ module V1 = struct
       | V_latest.Unknown k -> Some (Unknown k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let get_public_key pk =
       match public_key pk with
@@ -336,6 +352,7 @@ module V2 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let public_key : V_latest.Public_key.t -> Public_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -343,6 +360,7 @@ module V2 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let secret_key : V_latest.Secret_key.t -> Secret_key.t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -350,6 +368,7 @@ module V2 = struct
       | V_latest.P256 k -> Some (P256 k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let signature : V_latest.t -> t option = function
       | V_latest.Ed25519 k -> Some (Ed25519 k)
@@ -358,6 +377,7 @@ module V2 = struct
       | V_latest.Unknown k -> Some (Unknown k)
       | V_latest.Bls k -> Some (Bls k)
       | V_latest.Mldsa44 _ -> None
+      | V_latest.Xmss _ -> None
 
     let get_public_key pk =
       match public_key pk with
@@ -433,13 +453,39 @@ module V3 = struct
   module Of_V_latest :
     CONV_OPT with module V_from := V_latest and module V_to := Signature_v3 =
   struct
-    let public_key_hash = Option.some
+    let public_key_hash : V_latest.Public_key_hash.t -> Public_key_hash.t option
+        = function
+      | V_latest.Ed25519 k -> Some (Ed25519 k)
+      | V_latest.Secp256k1 k -> Some (Secp256k1 k)
+      | V_latest.P256 k -> Some (P256 k)
+      | V_latest.Bls k -> Some (Bls k)
+      | V_latest.Mldsa44 k -> Some (Mldsa44 k)
+      | V_latest.Xmss _ -> None
 
-    let public_key = Option.some
+    let public_key : V_latest.Public_key.t -> Public_key.t option = function
+      | V_latest.Ed25519 k -> Some (Ed25519 k)
+      | V_latest.Secp256k1 k -> Some (Secp256k1 k)
+      | V_latest.P256 k -> Some (P256 k)
+      | V_latest.Bls k -> Some (Bls k)
+      | V_latest.Mldsa44 k -> Some (Mldsa44 k)
+      | V_latest.Xmss _ -> None
 
-    let secret_key = Option.some
+    let secret_key : V_latest.Secret_key.t -> Secret_key.t option = function
+      | V_latest.Ed25519 k -> Some (Ed25519 k)
+      | V_latest.Secp256k1 k -> Some (Secp256k1 k)
+      | V_latest.P256 k -> Some (P256 k)
+      | V_latest.Bls k -> Some (Bls k)
+      | V_latest.Mldsa44 k -> Some (Mldsa44 k)
+      | V_latest.Xmss _ -> None
 
-    let signature = Option.some
+    let signature : V_latest.t -> t option = function
+      | V_latest.Ed25519 k -> Some (Ed25519 k)
+      | V_latest.Secp256k1 k -> Some (Secp256k1 k)
+      | V_latest.P256 k -> Some (P256 k)
+      | V_latest.Unknown k -> Some (Unknown k)
+      | V_latest.Bls k -> Some (Bls k)
+      | V_latest.Mldsa44 k -> Some (Mldsa44 k)
+      | V_latest.Xmss _ -> None
 
     let get_public_key pk =
       match public_key pk with
@@ -507,10 +553,103 @@ module V3 = struct
   end
 end
 
+module V4 = struct
+  include Signature_v4
+
+  let version = Version_4
+
+  module Of_V_latest :
+    CONV_OPT with module V_from := V_latest and module V_to := Signature_v4 =
+  struct
+    let public_key_hash = Option.some
+
+    let public_key = Option.some
+
+    let secret_key = Option.some
+
+    let signature = Option.some
+
+    let get_public_key pk =
+      match public_key pk with
+      | Some pk -> Ok pk
+      | None ->
+          Error_monad.error_with
+            "Conversion of public key from latest signature version to V4 \
+             impossible."
+
+    let get_public_key_exn pk =
+      match public_key pk with
+      | Some pk -> pk
+      | None ->
+          Stdlib.failwith
+            "Conversion of public key hash from latest signature version to V4 \
+             impossible."
+
+    let get_public_key_hash pkh =
+      match public_key_hash pkh with
+      | Some pkh -> Ok pkh
+      | None ->
+          Error_monad.error_with
+            "Conversion of public key hash from latest signature version to V4 \
+             impossible."
+
+    let get_public_key_hash_exn pkh =
+      match public_key_hash pkh with
+      | Some pkh -> pkh
+      | None ->
+          Stdlib.failwith
+            "Conversion of public key hash from latest signature version to V4 \
+             impossible."
+
+    let get_secret_key s =
+      match secret_key s with
+      | Some s -> Ok s
+      | None ->
+          Error_monad.error_with
+            "Conversion of secret key from latest signature version to V4 \
+             impossible."
+
+    let get_secret_key_exn s =
+      match secret_key s with
+      | Some s -> s
+      | None ->
+          Stdlib.failwith
+            "Conversion of secret key from latest signature version to V4 \
+             impossible."
+
+    let get_signature s =
+      match signature s with
+      | Some s -> Ok s
+      | None ->
+          Error_monad.error_with
+            "Conversion of signature from latest signature version to V4 \
+             impossible."
+
+    let get_signature_exn s =
+      match signature s with
+      | Some s -> s
+      | None ->
+          Stdlib.failwith
+            "Conversion of signature from latest signature version to V4 \
+             impossible."
+  end
+end
+
 include V_latest
-module Of_V_latest = V3.Of_V_latest
+module Of_V_latest = V4.Of_V_latest
 
 module Of_V3 : CONV with module V_from := V3 and module V_to := V_latest =
+struct
+  let public_key_hash = Signature_v4.Of_V3.public_key_hash
+
+  let public_key = Signature_v4.Of_V3.public_key
+
+  let secret_key = Signature_v4.Of_V3.secret_key
+
+  let signature = Signature_v4.Of_V3.signature
+end
+
+module Of_V4 : CONV with module V_from := V4 and module V_to := V_latest =
 struct
   let public_key_hash = Fun.id
 

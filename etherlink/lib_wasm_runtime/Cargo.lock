@@ -4449,6 +4449,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7843ec2de400bcbc6a6328c958dc38e5359da6e93e72e37bc5246bf1ae776389"
 
 [[package]]
+name = "mt-field"
+version = "0.1.0"
+dependencies = [
+ "itertools 0.14.0",
+ "mt-utils",
+ "num-bigint",
+ "paste",
+ "rand 0.10.1",
+ "rayon",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "mt-koala-bear"
+version = "0.1.0"
+dependencies = [
+ "itertools 0.14.0",
+ "mt-field",
+ "mt-utils",
+ "num-bigint",
+ "paste",
+ "rand 0.10.1",
+ "rayon",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "mt-utils"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4735,6 +4771,7 @@ dependencies = [
  "ocaml",
  "ocaml-build",
  "octez-riscv-api",
+ "rust_starkdal",
  "tezos-evm-runtime-bifrost",
  "tezos-evm-runtime-calypso",
  "tezos-evm-runtime-calypso2",
@@ -6424,6 +6461,16 @@ name = "ruint-macro"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48fd7bd8a6377e15ad9d42a8ec25371b94ddc67abe7c8b9127bec79bebaaae18"
+
+[[package]]
+name = "rust_starkdal"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "ocaml",
+ "ocaml-build",
+ "zoda",
+]
 
 [[package]]
 name = "rustc-demangle"
@@ -10228,3 +10275,13 @@ name = "zmij"
 version = "1.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+
+[[package]]
+name = "zoda"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "mt-field",
+ "mt-koala-bear",
+ "rayon",
+]

@@ -22,6 +22,7 @@
   tezos-protocol-alpha.protocol
   tezt_self_tests_tezt_lib
   src_rust_libcrux_test_tezt_lib
+  src_rust_lean_multisig_test_tezt_lib
   src_proto_alpha_lib_sc_rollup_node_test_tezt_lib
   src_proto_alpha_lib_protocol_test_unit_tezt_lib
   src_proto_alpha_lib_protocol_test_regression_tezt_lib
@@ -103,6 +104,7 @@
   src_lib_mockup_test_tezt_lib
   src_lib_mec_test_tezt_lib
   src_lib_lwt_result_stdlib_test_tezt_lib
+  src_lib_lean_multisig_test_tezt_lib
   src_lib_lazy_containers_test_tezt_lib
   src_lib_layer2_store_test__tezt_lib
   src_lib_hacl_test_tezt_lib
@@ -110,6 +112,7 @@
   src_lib_event_logging_test_tezt_lib
   src_lib_error_monad_test_tezt_lib
   src_lib_dal_node_test__tezt_lib
+  src_lib_crypto_zodal_test_tezt_lib
   src_lib_crypto_dal_test_tezt_lib
   src_lib_crypto_test_unix_tezt_lib
   src_lib_crypto_test_tezt_lib

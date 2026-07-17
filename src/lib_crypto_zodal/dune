@@ -1,0 +1,15 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezos_crypto_zodal)
+ (public_name octez-libs.crypto-zodal)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-libs.data-encoding
+  octez-libs.crypto-zodal.dal-config
+  octez-starkdal)
+ (flags
+  (:standard)
+  -open Data_encoding
+  -open Tezos_crypto_zodal_dal_config))

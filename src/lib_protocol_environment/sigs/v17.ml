@@ -9743,6 +9743,41 @@ end
 # 88 "v17.in.ml"
 
 
+  module Xmss : sig
+# 1 "v17/xmss.mli"
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Tezos - XMSS cryptography *)
+
+include S.SIGNATURE with type watermark := bytes
+
+(** {1 XMSS Aggregate Signature Scheme} *)
+
+module Aggregated_proof : sig
+  type t
+
+  val to_bytes : t -> bytes
+
+  val of_bytes_opt : bytes -> t option
+
+  val encoding : t Data_encoding.t
+
+  include Compare.S with type t := t
+
+  val pp : Format.formatter -> t -> unit
+end
+
+val verify_aggregate :
+  ?watermark:bytes -> (Public_key.t * bytes) list -> Aggregated_proof.t -> bool
+end
+# 90 "v17.in.ml"
+
+
   module Bls : sig
 # 1 "v17/bls.mli"
 (*****************************************************************************)
@@ -9786,7 +9821,7 @@ module Primitive : sig
   val pairing_check : (G1.t * G2.t) list -> bool
 end
 end
-# 90 "v17.in.ml"
+# 92 "v17.in.ml"
 
 
   module Ed25519 : sig
@@ -9820,7 +9855,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 92 "v17.in.ml"
+# 94 "v17.in.ml"
 
 
   module Secp256k1 : sig
@@ -9854,7 +9889,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 94 "v17.in.ml"
+# 96 "v17.in.ml"
 
 
   module P256 : sig
@@ -9888,7 +9923,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 96 "v17.in.ml"
+# 98 "v17.in.ml"
 
 
   module Chain_id : sig
@@ -9920,7 +9955,7 @@ end
 
 include S.HASH
 end
-# 98 "v17.in.ml"
+# 100 "v17.in.ml"
 
 
   module Signature : sig
@@ -9957,6 +9992,7 @@ type public_key_hash =
   | P256 of P256.Public_key_hash.t
   | Bls of Bls.Public_key_hash.t
   | Mldsa44 of Mldsa44.Public_key_hash.t
+  | Xmss of Xmss.Public_key_hash.t
 
 type public_key =
   | Ed25519 of Ed25519.Public_key.t
@@ -9964,6 +10000,7 @@ type public_key =
   | P256 of P256.Public_key.t
   | Bls of Bls.Public_key.t
   | Mldsa44 of Mldsa44.Public_key.t
+  | Xmss of Xmss.Public_key.t
 
 type watermark =
   | Block_header of Chain_id.t
@@ -9977,9 +10014,13 @@ type signature =
   | P256 of P256.t
   | Bls of Bls.t
   | Mldsa44 of Mldsa44.t
+  | Xmss of Xmss.t
   | Unknown of Bytes.t
 
-type prefix = Bls_prefix of Bytes.t | Mldsa44_prefix of Bytes.t
+type prefix =
+  | Bls_prefix of Bytes.t
+  | Mldsa44_prefix of Bytes.t
+  | Xmss_prefix of Bytes.t
 
 include
   S.SPLIT_SIGNATURE
@@ -9993,7 +10034,7 @@ val size : t -> int
 
 val pop_verify : Bls.Public_key.t -> Bytes.t -> bool
 end
-# 100 "v17.in.ml"
+# 102 "v17.in.ml"
 
 
   module Block_hash : sig
@@ -10026,7 +10067,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.HASH
 end
-# 102 "v17.in.ml"
+# 104 "v17.in.ml"
 
 
   module Operation_hash : sig
@@ -10059,7 +10100,7 @@ end
 (** Operations hashes / IDs. *)
 include S.HASH
 end
-# 104 "v17.in.ml"
+# 106 "v17.in.ml"
 
 
   module Operation_list_hash : sig
@@ -10092,7 +10133,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.MERKLE_TREE with type elt = Operation_hash.t
 end
-# 106 "v17.in.ml"
+# 108 "v17.in.ml"
 
 
   module Operation_list_list_hash : sig
@@ -10125,7 +10166,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.MERKLE_TREE with type elt = Operation_list_hash.t
 end
-# 108 "v17.in.ml"
+# 110 "v17.in.ml"
 
 
   module Protocol_hash : sig
@@ -10158,7 +10199,7 @@ end
 (** Protocol hashes / IDs. *)
 include S.HASH
 end
-# 110 "v17.in.ml"
+# 112 "v17.in.ml"
 
 
   module Context_hash : sig
@@ -10211,7 +10252,7 @@ end
 
 type version = Version.t
 end
-# 112 "v17.in.ml"
+# 114 "v17.in.ml"
 
 
   module Account_hash : sig
@@ -10248,6 +10289,8 @@ val zero : t
 
 val is_tz5 : t -> bool
 
+val is_xmss : t -> bool
+
 type error += Account_hash_invalid_notation of string (* `Permanent *)
 
 module Map : sig
@@ -10282,7 +10325,7 @@ module Path : sig
   val to_path : t -> string list -> string list
 end
 end
-# 114 "v17.in.ml"
+# 116 "v17.in.ml"
 
 
   module Sapling : sig
@@ -10430,7 +10473,7 @@ module Verification : sig
   val final_check : t -> UTXO.transaction -> string -> bool
 end
 end
-# 116 "v17.in.ml"
+# 118 "v17.in.ml"
 
 
   module Timelock : sig
@@ -10487,7 +10530,7 @@ val open_chest : chest -> chest_key -> time:int -> opening_result
     Used for gas accounting*)
 val get_plaintext_size : chest -> int
 end
-# 118 "v17.in.ml"
+# 120 "v17.in.ml"
 
 
   module Vdf : sig
@@ -10575,7 +10618,7 @@ val prove : discriminant -> challenge -> difficulty -> result * proof
     @raise Invalid_argument when inputs are invalid *)
 val verify : discriminant -> challenge -> difficulty -> result -> proof -> bool
 end
-# 120 "v17.in.ml"
+# 122 "v17.in.ml"
 
 
   module Micheline : sig
@@ -10635,7 +10678,7 @@ val annotations : ('l, 'p) node -> string list
 
 val strip_locations : (_, 'p) node -> 'p canonical
 end
-# 122 "v17.in.ml"
+# 124 "v17.in.ml"
 
 
   module Block_header : sig
@@ -10692,7 +10735,7 @@ type t = {shell : shell_header; protocol_data : bytes}
 
 include S.HASHABLE with type t := t and type hash := Block_hash.t
 end
-# 124 "v17.in.ml"
+# 126 "v17.in.ml"
 
 
   module Bounded : sig
@@ -10841,7 +10884,7 @@ module Int8 (B : BOUNDS with type ocaml_type := int) :
 module Uint8 (B : BOUNDS with type ocaml_type := int) :
   S with type ocaml_type := int
 end
-# 126 "v17.in.ml"
+# 128 "v17.in.ml"
 
 
   module Fitness : sig
@@ -10875,7 +10918,7 @@ end
     compared in a lexicographical order (longer list are greater). *)
 include S.T with type t = bytes list
 end
-# 128 "v17.in.ml"
+# 130 "v17.in.ml"
 
 
   module Operation : sig
@@ -10919,7 +10962,7 @@ type t = {shell : shell_header; proto : bytes}
 
 include S.HASHABLE with type t := t and type hash := Operation_hash.t
 end
-# 130 "v17.in.ml"
+# 132 "v17.in.ml"
 
 
   module Context : sig
@@ -11556,7 +11599,7 @@ module Cache :
      and type key = cache_key
      and type value = cache_value
 end
-# 132 "v17.in.ml"
+# 134 "v17.in.ml"
 
 
   module Updater : sig
@@ -12092,7 +12135,7 @@ end
     not complete until [init] in invoked. *)
 val activate : Context.t -> Protocol_hash.t -> Context.t Lwt.t
 end
-# 134 "v17.in.ml"
+# 136 "v17.in.ml"
 
 
   module RPC_context : sig
@@ -12246,7 +12289,7 @@ val make_opt_call3 :
   'i ->
   'o option shell_tzresult Lwt.t
 end
-# 136 "v17.in.ml"
+# 138 "v17.in.ml"
 
 
   module Context_binary : sig
@@ -12289,7 +12332,7 @@ module Tree :
 
 val make_empty_context : ?root:string -> unit -> t
 end
-# 138 "v17.in.ml"
+# 140 "v17.in.ml"
 
 
   module Plonk : sig
@@ -12408,7 +12451,7 @@ val scalar_array_encoding : scalar array Data_encoding.t
     on the given [inputs] according to the [public_parameters]. *)
 val verify : public_parameters -> verifier_inputs -> proof -> bool
 end
-# 140 "v17.in.ml"
+# 142 "v17.in.ml"
 
 
   module Dal : sig
@@ -12563,7 +12606,143 @@ val share_is_trap :
   traps_fraction:Q.t ->
   (bool, [> `Decoding_error]) Result.t
 end
-# 142 "v17.in.ml"
+# 144 "v17.in.ml"
+
+
+  module Dal_zodal : sig
+# 1 "v17/dal_zodal.mli"
+(*****************************************************************************)
+(*                                                                           *)
+(* Open Source License                                                       *)
+(* Copyright (c) 2026 Nomadic Labs <contact@nomadic-labs.com>                *)
+(*                                                                           *)
+(* Permission is hereby granted, free of charge, to any person obtaining a   *)
+(* copy of this software and associated documentation files (the "Software"),*)
+(* to deal in the Software without restriction, including without limitation *)
+(* the rights to use, copy, modify, merge, publish, distribute, sublicense,  *)
+(* and/or sell copies of the Software, and to permit persons to whom the     *)
+(* Software is furnished to do so, subject to the following conditions:      *)
+(*                                                                           *)
+(* The above copyright notice and this permission notice shall be included   *)
+(* in all copies or substantial portions of the Software.                    *)
+(*                                                                           *)
+(* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR*)
+(* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,  *)
+(* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL   *)
+(* THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER*)
+(* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING   *)
+(* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER       *)
+(* DEALINGS IN THE SOFTWARE.                                                 *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Post-quantum (ZODA) DAL — the verifier-side type vocabulary exposed to the
+    protocol, a sibling of {!Dal} (the KZG verifier).
+
+    This module is purely {b additive}: {!Dal} and every protocol consumer of it
+    are unchanged, and the protocol does not yet use this module. It establishes
+    the ZODA crypto seam in the environment so the protocol's DAL can be migrated
+    onto it in later milestones (publish, attest, refute), after which the legacy
+    {!Dal} is removed and this module takes its place.
+
+    Backed by [Tezos_crypto_zodal.Cryptobox] (the [starkdal] FFI is the only
+    implementation: no re-implemented Merkle walk, no new hash primitive in the
+    environment). There is no trusted setup and no shard/SRS vocabulary; the
+    commitment is the row-root of the extended square [Z] (design §1). *)
+
+(** A precomputed set of constants. *)
+type t
+
+(** Parameters to build a value of type {!t}: [redundancy_factor], [page_size]
+    and [slot_size]. Unlike the KZG {!Dal.parameters} there is no
+    [number_of_shards] (ZODA disseminates rows/columns, not shards). Manifested
+    to the concrete record by the environment. *)
+type parameters
+
+(** An encoding for values of type {!type-parameters}. *)
+val parameters_encoding : parameters Data_encoding.t
+
+(** [make parameters] precomputes the values needed by the cryptographic
+    primitives of this module. *)
+val make : parameters -> (t, [> `Fail of string]) result
+
+(** [parameters t] returns the parameters [t] was initialised with. *)
+val parameters : t -> parameters
+
+(** The durable commitment: the row-root of [Z]. This is the only part of a
+    published commitment that durable (post-attestation) code retains. *)
+type commitment
+
+module Commitment : sig
+  (** An encoding for a commitment. *)
+  val encoding : commitment Data_encoding.t
+
+  val to_bytes : commitment -> bytes
+
+  val of_bytes_opt : bytes -> commitment option
+
+  val zero : commitment
+
+  val equal : commitment -> commitment -> bool
+
+  val compare : commitment -> commitment -> int
+
+  val pp : Format.formatter -> commitment -> unit
+end
+
+(** The column-root of [Z] (transient; attestation window only). *)
+type col_root
+
+(** [proof_digest = H(u ‖ u')], pinning the off-chain proof vectors on-chain so
+    the encoder cannot equivocate (transient; attestation window only). *)
+type proof_digest
+
+(** The on-chain bundle carried by the publish operation during the attestation
+    window — a record [{commitment; col_root; proof_digest}] (the [commitment] is
+    the row-root). Durable code never holds this; only its [commitment] field
+    survives. Manifested to the concrete record by the environment. *)
+type publication_commitment
+
+(** An encoding for a {!type-publication_commitment}. *)
+val publication_commitment_encoding : publication_commitment Data_encoding.t
+
+(** [verify_publication_commitment t pc] is the {b structural} validity check
+    (design §1: no on-chain encoding check at publish) — it confirms the bundle
+    parses as two Merkle roots and a digest of the right sizes. It does {b not}
+    check encoding correctness (that is the proximity test, established at
+    attestation). *)
+val verify_publication_commitment : t -> publication_commitment -> bool
+
+(** A rollup page: a contiguous chunk of [X̃] cells from one data row of [Z]. *)
+type page = bytes
+
+(** A page proof: the in-row Merkle path to the row's inner cell-tree root, plus
+    the row-to-[Z] path to the durable [commitment] (row-root). *)
+type page_proof
+
+(** An encoding for a {!type-page_proof}. *)
+val page_proof_encoding : page_proof Data_encoding.t
+
+(** [pages_per_slot t] returns the number of pages per slot. *)
+val pages_per_slot : t -> int
+
+(** [verify_page t commitment ~page_index page page_proof] is [Ok ()] iff [page]
+    is the [page_index]-th page of the slot committed by [commitment] (a Merkle
+    inclusion of [X̃] cells against the row-root; design §2).
+
+    Fails if the page index is out of range or the page is not of the expected
+    length. *)
+val verify_page :
+  t ->
+  commitment ->
+  page_index:int ->
+  page ->
+  page_proof ->
+  ( unit,
+    [> `Invalid_page | `Page_index_out_of_range | `Page_length_mismatch] )
+  result
+end
+# 144 "v17.in.ml"
 
 
   module Skip_list : sig
@@ -12795,7 +12974,7 @@ module Make (_ : sig
   val basis : int
 end) : S
 end
-# 144 "v17.in.ml"
+# 146 "v17.in.ml"
 
 
   module Smart_rollup : sig
@@ -12852,7 +13031,7 @@ module Inbox_hash : S.HASH
 (** Smart rollup merkelized payload hashes' hash *)
 module Merkelized_payload_hashes_hash : S.HASH
 end
-# 146 "v17.in.ml"
+# 148 "v17.in.ml"
 
 
   module Wasm_2_0_0 : sig
@@ -12965,7 +13144,7 @@ val wasm_pvm_machine :
       and type state = wasm_pvm_machine_state
       and type proof = wasm_pvm_machine_proof)
 end
-# 148 "v17.in.ml"
+# 150 "v17.in.ml"
 
 
   module Riscv : sig
@@ -13028,6 +13207,6 @@ val bytes_to_output_proof : bytes -> (output_proof, string) result
 
 val get_current_level : state -> int32 option Lwt.t
 end
-# 150 "v17.in.ml"
+# 152 "v17.in.ml"
 
 end

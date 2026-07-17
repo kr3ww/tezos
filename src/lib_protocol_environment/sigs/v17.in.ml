@@ -87,6 +87,8 @@ module type T = sig
 
   module Mldsa44 : [%sig "v17/mldsa44.mli"]
 
+  module Xmss : [%sig "v17/xmss.mli"]
+
   module Bls : [%sig "v17/bls.mli"]
 
   module Ed25519 : [%sig "v17/ed25519.mli"]
@@ -140,6 +142,8 @@ module type T = sig
   module Plonk : [%sig "v17/plonk.mli"]
 
   module Dal : [%sig "v17/dal.mli"]
+
+  module Dal_zodal : [%sig "v17/dal_zodal.mli"]
 
   module Skip_list : [%sig "v17/skip_list.mli"]
 

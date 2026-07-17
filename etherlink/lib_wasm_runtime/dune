@@ -32,6 +32,8 @@
   (source_tree ../kernel_farfadet_r5_su)
   (source_tree ../../src/rustzcash_deps)
   (source_tree ../../src/rust_deps/wasmer-3.3.0)
+  (source_tree ../../src/rust_deps/rust_starkdal)
+  (source_tree ../../src/rust_deps/starkdal)
   (source_tree ../../src/riscv)
   (source_tree ../../src/kernel_sdk)
   (source_tree ../../sdk/rust)

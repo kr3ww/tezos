@@ -1,0 +1,14 @@
+[package]
+name = "zoda"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "zoda"
+path = "src/lib.rs"
+
+[dependencies]
+mt-koala-bear = { path = "../koala-bear", package = "mt-koala-bear" }
+mt-field = { path = "../field", package = "mt-field" }
+blake3 = "1"
+rayon = "1.11"

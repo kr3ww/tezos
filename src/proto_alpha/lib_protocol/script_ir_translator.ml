@@ -1686,6 +1686,13 @@ let parse_address ctxt : Script.node -> (address * context) tzresult =
       when Implicit_account_repr.is_tz5 pkh
            && not (Constants.tz5_account_enable ctxt) ->
         tzfail @@ Tz5_account_disabled loc
+    | Destination.Contract (Implicit pkh) when Implicit_account_repr.is_xmss pkh
+      ->
+        (* tz6 XMSS accounts cannot hold or spend funds (see
+           {!Validate.check_xmss_account_forbidden}); reject XMSS
+           destinations in scripts so internal transfers cannot lock
+           funds in them either. *)
+        tzfail @@ Xmss_account_forbidden loc
     | _ -> Ok ({destination; entrypoint}, ctxt)
   in
   function

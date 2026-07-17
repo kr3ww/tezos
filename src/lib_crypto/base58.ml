@@ -476,4 +476,18 @@ module Prefix = struct
 
   (* 2420 *)
   let mldsa44_signature = "\001\156\045\210\003" (* mdsig(3316) *)
+
+  let xmss_public_key_hash = "\006\161\171" (* tz6(36) *)
+
+  (* 31 *)
+  let xmss_public_key = "\001\121\006\180" (* xmpk(52) *)
+
+  (* 59 *)
+  let xmss_secret_key = "\032\113\056\113" (* xmsk(91) *)
+
+  (* 83 *)
+  let xmss_encrypted_secret_key = "\080\158\223\198" (* xmesk(124) *)
+
+  (* 2329 *)
+  let xmss_signature = "\006\036\134\190\013" (* xmsig(3192) *)
 end

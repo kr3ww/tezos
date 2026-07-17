@@ -1,0 +1,25 @@
+# Coverage-guided fuzzing harness for the ZODA verify FFI boundary.
+# Standalone (its own [workspace]); NOT part of octez-rust-deps, so it never
+# affects the consensus build or lockfile. Run with a recent nightly + cargo-fuzz:
+#   cargo +nightly fuzz run verify_lines
+[package]
+name = "zoda-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+zoda = { path = ".." }
+
+[[bin]]
+name = "verify_lines"
+path = "fuzz_targets/verify_lines.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

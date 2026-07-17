@@ -43,6 +43,7 @@ depends: [
   "bls12-381" { = version }
   "octez-alcotezt" { = version }
   "octez-ml-dsa" { = version }
+  "octez-lean-multisig" { = version }
   "secp256k1-internal" { >= "0.4.0" }
   "bigarray-compat"
   "eqaf"
@@ -70,6 +71,7 @@ depends: [
   "opentelemetry" { >= "0.12" }
   "ambient-context-lwt" { = "0.1.1" }
   "opentelemetry-client-cohttp-lwt"
+  "octez-starkdal" { = version }
   "bheap" { >= "2.0.0" }
   "digestif" { >= "0.9.0" }
   "jsonm"
@@ -89,8 +91,8 @@ depends: [
   "tezos-sapling-parameters" { >= "1.1.0" }
   "octez-rust-tezos-context" { = version }
   "opentelemetry-lwt"
-  "octez-rustzcash-deps" { with-test & = version }
   "octez-rust-deps" { with-test & = version }
+  "octez-rustzcash-deps" { with-test & = version }
   "bigstring" {with-test}
   "tezt-bam" { with-test & >= "0.3" }
 ]

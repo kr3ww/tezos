@@ -87,12 +87,18 @@ module type T = sig
        and type Mldsa44.Public_key.t =
         Tezos_crypto.Signature.Mldsa44.Public_key.t
        and type Mldsa44.t = Tezos_crypto.Signature.Mldsa44.t
+       and type Xmss.Public_key_hash.t =
+        Tezos_crypto.Signature.Xmss.Public_key_hash.t
+       and type Xmss.Public_key.t = Tezos_crypto.Signature.Xmss.Public_key.t
+       and type Xmss.t = Tezos_crypto.Signature.Xmss.t
+       and type Xmss.Aggregated_proof.t =
+        Tezos_crypto.Signature.Xmss.Aggregated_proof.t
        and type Signature.public_key_hash =
-        Tezos_crypto.Signature.V3.public_key_hash
-       and type Signature.public_key = Tezos_crypto.Signature.V3.public_key
-       and type Signature.signature = Tezos_crypto.Signature.V3.signature
-       and type Signature.t = Tezos_crypto.Signature.V3.t
-       and type Signature.watermark = Tezos_crypto.Signature.V3.watermark
+        Tezos_crypto.Signature.V4.public_key_hash
+       and type Signature.public_key = Tezos_crypto.Signature.V4.public_key
+       and type Signature.signature = Tezos_crypto.Signature.V4.signature
+       and type Signature.t = Tezos_crypto.Signature.V4.t
+       and type Signature.watermark = Tezos_crypto.Signature.V4.watermark
        and type Micheline.canonical_location = Micheline.canonical_location
        and type 'a Micheline.canonical = 'a Micheline.canonical
        and type Z.t = Z.t
@@ -124,6 +130,14 @@ module type T = sig
        and type Dal.shard = Tezos_crypto_dal.Cryptobox.Verifier.shard
        and type Dal.shard_proof =
         Tezos_crypto_dal.Cryptobox.Verifier.shard_proof
+       and type Dal_zodal.parameters = Tezos_crypto_zodal.Cryptobox.parameters
+       and type Dal_zodal.commitment = Tezos_crypto_zodal.Cryptobox.commitment
+       and type Dal_zodal.col_root = Tezos_crypto_zodal.Cryptobox.col_root
+       and type Dal_zodal.proof_digest =
+        Tezos_crypto_zodal.Cryptobox.proof_digest
+       and type Dal_zodal.publication_commitment =
+        Tezos_crypto_zodal.Cryptobox.publication_commitment
+       and type Dal_zodal.page_proof = Tezos_crypto_zodal.Cryptobox.page_proof
        and type Bounded.Non_negative_int32.t =
         Tezos_base.Bounded.Non_negative_int32.t
        and type Wasm_2_0_0.version = Tezos_scoru_wasm.Wasm_pvm_state.version
@@ -348,9 +362,10 @@ struct
   module P256 = Tezos_crypto.Signature.P256
   module Bls = Tezos_crypto.Signature.Bls
   module Mldsa44 = Tezos_crypto.Signature.Mldsa44
+  module Xmss = Tezos_crypto.Signature.Xmss
 
   module Signature = struct
-    include Tezos_crypto.Signature.V3
+    include Tezos_crypto.Signature.V4
 
     let pop_verify pk proof = Bls.pop_verify pk proof
 
@@ -368,7 +383,8 @@ struct
             | Secp256k1 _ -> "check_signature_secp256k1"
             | P256 _ -> "check_signature_p256"
             | Bls _ -> "check_signature_bls"
-            | Mldsa44 _ -> "check_signature_mldsa44");
+            | Mldsa44 _ -> "check_signature_mldsa44"
+            | Xmss _ -> "check_signature_xmss");
           ]]
   end
 
@@ -1719,6 +1735,15 @@ struct
       with
       | Error _e -> Error `Decoding_error
       | Ok b -> Ok b
+  end
+
+  (* Post-quantum (ZODA) DAL verifier seam, additive alongside the KZG [Dal]
+     above (which is untouched). The protocol does not use this yet; it is wired
+     in so the DAL can be migrated onto ZODA in later milestones. The exposed
+     [dal_zodal.mli] surface restricts [Cryptobox] to its verifier-side API
+     (commitment split, publication-commitment structural check, page proofs). *)
+  module Dal_zodal = struct
+    include Tezos_crypto_zodal.Cryptobox
   end
 
   module Skip_list = Skip_list

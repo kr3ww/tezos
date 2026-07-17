@@ -423,6 +423,25 @@ let job_test_sdk_rust =
     ~sccache:(Cacio.sccache ~policy:Pull_push ())
     ~script:["make -C sdk/rust check"; "make -C sdk/rust test"]
 
+(* Run the Rust unit tests of the vendored [zoda] crate (the ZODA DAL crypto;
+   see [src/rust_deps/starkdal/]). These tests live in the vendored crate
+   (#[cfg(test)] modules) and are not exercised by the OCaml [dune runtest]
+   jobs, so they need their own [cargo test] job. *)
+let job_zodal_unit =
+  CI.job
+    "zodal_unit"
+    ~__POS__
+    ~description:"Run the Rust unit tests of the vendored zoda crate."
+    ~image:Tezos_ci.Images.Base_images.debian_rust_trixie
+    ~stage:Test
+    ~only_if_changed:
+      (Tezos_ci.Changeset.encode Changesets.changeset_images_rust_toolchain
+      @ ["src/rust_deps/starkdal/**/*"])
+    ~cargo_cache:true
+    ~sccache:(Cacio.sccache ~policy:Pull_push ())
+    ~script:
+      ["cargo test --manifest-path src/rust_deps/starkdal/zoda/Cargo.toml"]
+
 let register () =
   Cacio.register_merge_request_jobs
     [
@@ -447,6 +466,7 @@ let register () =
       (Auto, job_oc_unit_other_x86_64);
       (Auto, job_ocaml_check);
       (Auto, job_test_sdk_rust);
+      (Auto, job_zodal_unit);
     ] ;
   Cacio.register_jobs
     Schedule_extended_test
@@ -472,5 +492,6 @@ let register () =
       (Auto, job_oc_unit_other_x86_64);
       (Auto, job_ocaml_check);
       (Auto, job_test_sdk_rust);
+      (Auto, job_zodal_unit);
     ] ;
   ()

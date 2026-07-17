@@ -49,7 +49,14 @@ let test_operation_size =
     aux n ;
     Buffer.contents buf
   in
-  let* _node, client = Client.init_with_protocol ~protocol `Client () in
+  let* node, client = Client.init_with_protocol ~protocol `Client () in
+  (* The maximum operation size is a protocol constant
+     ([max_operation_data_length]) that differs between protocols, so the
+     oversized case below is derived from it rather than hard-coded. *)
+  let* constants =
+    Client.RPC.call client @@ RPC.get_chain_block_context_constants ()
+  in
+  let max_size = JSON.(constants |-> "max_operation_data_length" |> as_int) in
   let* munch, _contract_address_munch =
     Client.originate_contract_at
       ~burn_cap:Tez.one
@@ -60,7 +67,7 @@ let test_operation_size =
       protocol
   in
   let* () = Client.bake_for_and_wait client in
-  let* bytes, _contract_address_bytes =
+  let* bytes, bytes_address =
     Client.originate_contract_at
       ~burn_cap:Tez.one
       ~amount:Tez.zero
@@ -88,100 +95,105 @@ let test_operation_size =
         Client.bake_for_and_wait client
     | Some msg -> Process.check_error transfer_process ~msg:(rex msg)
   in
-  Lwt_list.iter_s
-    test
-    [
-      (* Operations that fit *)
-      ( bytes,
-        None,
-        (* 6 KB of data. *)
-        "0x" ^ repeat_s (6 * 1024) "00",
-        None );
-      (* Test that operations between 16KB and 32KB can be injected in the node. *)
-      ( bytes,
-        None,
-        (* 24 KB of data. *)
-        "0x" ^ repeat_s (24 * 1024) "00",
-        None );
-      (* Test that an operation of exactly 32KB can be injected in the node. *)
-      ( bytes,
-        None,
-        (* 32 KB of data. The operation has a fixed overhead of 162 bytes *)
-        (let overhead = 162 in
-         "0x" ^ repeat_s ((32 * 1024) - overhead) "00"),
-        None );
-      (* Test that a large operation under 32KB can be injected in the node
+  let* () =
+    Lwt_list.iter_s
+      test
+      [
+        (* Operations that fit *)
+        ( bytes,
+          None,
+          (* 6 KB of data. *)
+          "0x" ^ repeat_s (6 * 1024) "00",
+          None );
+        (* Test that operations between 16KB and 32KB can be injected in the node. *)
+        ( bytes,
+          None,
+          (* 24 KB of data. *)
+          "0x" ^ repeat_s (24 * 1024) "00",
+          None );
+        (* Test that a 32KB operation (the smallest [max_operation_data_length]
+         across protocols) can be injected in the node. *)
+        ( bytes,
+          None,
+          (* 32 KB of data. The operation has a fixed overhead of 162 bytes *)
+          (let overhead = 162 in
+           "0x" ^ repeat_s ((32 * 1024) - overhead) "00"),
+          None );
+        (* Test that a large operation under 32KB can be injected in the node
          (variant using a big nat). *)
-      ( munch,
-        Some "nat",
-        (* The encoding for nat uses a byte to encode 7 bits of the number so
+        ( munch,
+          Some "nat",
+          (* The encoding for nat uses a byte to encode 7 bits of the number so
            the size of 2 ** (7 * n) is about n bytes *)
-        (let exp = 7 * 30 * 1024 in
-         Z.(pow (of_int 2) exp |> to_string)),
-        None );
-      (* (variant using a lambda with deep nesting). *)
-      ( munch,
-        Some "lambda",
-        (* Each pair of braces is encoded on 5 bytes so this takes
+          (let exp = 7 * 30 * 1024 in
+           Z.(pow (of_int 2) exp |> to_string)),
+          None );
+        (* (variant using a lambda with deep nesting). *)
+        ( munch,
+          Some "lambda",
+          (* Each pair of braces is encoded on 5 bytes so this takes
            5 * 6 * 1024 = 30 KB < 32KB *)
-        (let n = 6 * 1024 in
-         String.(make n '{' ^ make n '}')),
-        None );
-      (* (variant using a long list) *)
-      ( munch,
-        Some "list_nat",
-        (* Each element in the list takes 2 bytes so about 30KB in total *)
-        (let n = 15 * 1024 in
-         "{" ^ repeat_s n "0; " ^ "}"),
-        None );
-      (* Over-sized operations *)
-      (* Test that an operation of exactly 32KB + 1 byte cannot be injected in
-         the node. *)
-      ( bytes,
-        None,
-        (* 32 KB + 1 byte of data. The operation has a fixed overhead of 162 bytes. *)
-        (let overhead = 162 in
-         "0x" ^ repeat_s ((32 * 1024) - overhead + 1) "00"),
-        Some "Oversized operation" );
-      (* Test that a large operation over 32KB cannot be injected in the
-         node, and the error is not a stack overflow *)
-      ( bytes,
-        None,
-        (* 36 KB of data. *)
-        "0x" ^ repeat_s (36 * 1024) "00",
-        Some "Oversized operation" );
-      (* (variant using a big nat). *)
-      ( munch,
-        Some "nat",
-        (let exp = 7 * 33 * 1024 in
-         Z.(pow (of_int 2) exp |> to_string)),
-        Some "Oversized operation" );
-      (* (variant using a lambda). *)
-      ( munch,
-        Some "lambda",
-        (* Each pair of braces is encoded on 5 bytes so this takes
-           5 * 6 * 1024 = 35 KB > 32KB *)
-        (let n = 7 * 1024 in
-         String.(make n '{' ^ make n '}')),
-        Some "Oversized operation" );
-      (* (variant using a long list) *)
-      ( munch,
-        Some "list_nat",
-        (let n = 17 * 1024 in
-         "{" ^ repeat_s n "0; " ^ "}"),
-        Some "Oversized operation" );
-      (* Syntax error *)
-      ( munch,
-        Some "list_nat",
-        (let n = 15 * 1024 in
-         "{" ^ repeat_s n "0; " ^ "'foo;'" ^ "}"),
-        Some "transfer simulation failed" );
-      (* Ill-typed *)
-      ( munch,
-        Some "list_nat",
-        (let n = 15 * 1024 in
-         "{" ^ repeat_s n "0; " ^ "Unit;" ^ "}"),
-        Some "transfer simulation failed" );
-    ]
+          (let n = 6 * 1024 in
+           String.(make n '{' ^ make n '}')),
+          None );
+        (* (variant using a long list) *)
+        ( munch,
+          Some "list_nat",
+          (* Each element in the list takes 2 bytes so about 30KB in total *)
+          (let n = 15 * 1024 in
+           "{" ^ repeat_s n "0; " ^ "}"),
+          None );
+        (* Note: over-sized operations are tested separately below, because for
+         recent protocols [max_operation_data_length] (512KB) exceeds the
+         operating system's per-argument limit, so the payload cannot be passed
+         on [octez-client]'s command line. *)
+        (* Syntax error *)
+        ( munch,
+          Some "list_nat",
+          (let n = 15 * 1024 in
+           "{" ^ repeat_s n "0; " ^ "'foo;'" ^ "}"),
+          Some "transfer simulation failed" );
+        (* Ill-typed *)
+        ( munch,
+          Some "list_nat",
+          (let n = 15 * 1024 in
+           "{" ^ repeat_s n "0; " ^ "Unit;" ^ "}"),
+          Some "transfer simulation failed" );
+      ]
+  in
+  (* Test that an operation larger than [max_size] is rejected by the node.
+
+     The payload exceeds the OS command-line argument limit, so we cannot use
+     [octez-client transfer --arg]. Instead we forge and sign the operation
+     locally (using the protocol encoding, no RPC), then inject it through the
+     node's HTTP RPC, which carries the body in the request rather than on a
+     command line. The node rejects the operation while parsing it, before any
+     protocol-level validation, with an [Oversized_operation] error. *)
+  let* () =
+    let data = String.make ((max_size + 1024) * 2) '0' in
+    let arg = `O [("bytes", `String data)] in
+    let* op =
+      Operation.Manager.(
+        operation
+          ~signer:Constant.bootstrap1
+          [make ~source:Constant.bootstrap1 @@ call ~dest:bytes_address ~arg ()])
+        client
+    in
+    let* signature = Operation.sign ~protocol op client in
+    let* (`Hex signed_op) = Operation.hex ~protocol ~signature op client in
+    let* response =
+      Node.RPC.call_raw node
+      @@ RPC.post_injection_operation (Data (`String signed_op))
+    in
+    Check.is_true
+      (response.RPC_core.body =~ rex "Oversized operation")
+      ~error_msg:
+        (sf
+           "Expected the injection of an over-sized operation to fail with \
+            'Oversized operation', but got: %s"
+           response.RPC_core.body) ;
+    unit
+  in
+  unit
 
 let register ~protocols = test_operation_size protocols
