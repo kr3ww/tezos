@@ -9,6 +9,10 @@ pub fn append_u16_le<'a>(stream: &'a mut RlpStream, v: &u16) -> &'a mut RlpStrea
     stream.append(&v.to_le_bytes().to_vec())
 }
 
+pub fn append_u32_le<'a>(stream: &'a mut RlpStream, v: &u32) -> &'a mut RlpStream {
+    stream.append(&v.to_le_bytes().to_vec())
+}
+
 pub fn append_u64_le<'a>(stream: &'a mut RlpStream, v: &u64) -> &'a mut RlpStream {
     stream.append(&v.to_le_bytes().to_vec())
 }

@@ -7,7 +7,8 @@ use crate::{
     database::EtherlinkVMDB,
     helpers::rlp::{
         append_address, append_option_address, append_option_canonical,
-        append_option_u64_le, append_u16_le, append_u256_le, append_u64_le,
+        append_option_u64_le, append_u16_le, append_u256_le, append_u32_le,
+        append_u64_le,
     },
     inspectors::EtherlinkInspector,
     precompiles::provider::EtherlinkPrecompiles,
@@ -82,11 +83,18 @@ pub struct CallTrace {
     /// `output` will also be used in revert reason, if there's any.
     output: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
-    /// Logs emitted directly by this frame, attributed by the
-    /// [Inspector::log] hook.
-    logs: Option<Vec<Log>>,
+    /// Logs emitted directly by this frame, each paired with its geth-style
+    /// `position`: the number of this frame's direct sub-calls that had
+    /// already returned when the log was emitted (`len(frame.calls)`). `u32`
+    /// because `position` is a width bounded only by gas, not by the 1024
+    /// call-depth cap, so a `u16` could overflow on a large enough call.
+    logs: Option<Vec<(Log, u32)>>,
     /// `depth` is helpful to reconstruct the tree of call on the EVM node's side.
     depth: u16,
+    /// Number of direct sub-calls of this frame that have already returned.
+    /// Used to compute the `position` of logs emitted by this frame. This is
+    /// inspector bookkeeping and is not part of the encoded trace.
+    closed_children: u32,
     /// Length of `pending_traces` when this frame opened. On revert/halt, the
     /// logs of every trace pushed at or after this watermark (this frame's
     /// already-closed descendants) are dropped. Inspector bookkeeping, not
@@ -108,21 +116,38 @@ impl Encodable for CallTrace {
         stream.append(&self.error);
         let logs = self.logs.as_ref().map(|logs| {
             logs.iter()
-                .map(|Log { address, data }| {
+                .map(|(Log { address, data }, position)| {
                     let topics = data
                         .topics()
                         .iter()
                         .map(|topic| primitive_types::H256(topic.0))
                         .collect();
-                    RlpLog {
-                        address: primitive_types::H160(*address.0),
-                        topics,
-                        data: data.data.to_vec(),
-                    }
+                    (
+                        RlpLog {
+                            address: primitive_types::H160(*address.0),
+                            topics,
+                            data: data.data.to_vec(),
+                        },
+                        *position,
+                    )
                 })
-                .collect::<Vec<RlpLog>>()
+                .collect::<Vec<(RlpLog, u32)>>()
         });
-        append_option_canonical(stream, &logs, |s, logs| s.append_list(logs));
+        // Each log is encoded as a 4-item list `[address, topics, data,
+        // position]`. `position` is a `u32` little-endian, appended after the
+        // 3 fields that `RlpLog`'s derived encoding would produce. The EVM node
+        // decoder accepts both the legacy 3-item and this 4-item shape.
+        append_option_canonical(stream, &logs, |s, logs| {
+            s.begin_list(logs.len());
+            for (log, position) in logs {
+                s.begin_list(4);
+                s.append(&log.address);
+                s.append_list(&log.topics);
+                s.append(&log.data);
+                append_u32_le(s, position);
+            }
+            s
+        });
         append_u16_le(stream, &self.depth);
     }
 }
@@ -161,6 +186,7 @@ impl CallTrace {
             error: None,
             logs: None,
             depth,
+            closed_children: 0,
             log_watermark: 0,
         }
     }
@@ -220,8 +246,11 @@ impl CallTrace {
         }
     }
 
+    /// Attach a batch of logs to this frame, all at `position` 0. Used for
+    /// synthetic cross-runtime traces whose single top-level frame has no
+    /// sub-calls, so every log's geth `position` is 0.
     pub fn add_logs(&mut self, logs: Option<Vec<Log>>) {
-        self.logs = logs;
+        self.logs = logs.map(|logs| logs.into_iter().map(|log| (log, 0)).collect());
     }
 
     /// Drop every log collected by this frame (used on revert/halt).
@@ -310,8 +339,8 @@ impl CallTracer {
         }
 
         if let Some(mut call_trace) = self.call_trace.remove(&depth) {
-            // Logs were already attributed to this frame by the
-            // [Inspector::log] hook.
+            // Logs were already attributed to this frame (with their
+            // `position`) by the [Inspector::log] hook.
             call_trace.add_gas_used(gas_spent + self.initial_gas);
             call_trace.add_output(Some(output.to_vec()));
             call_trace.add_error_from_instruction_result(instruction_result);
@@ -320,6 +349,15 @@ impl CallTracer {
             // whole already-closed subtree (see [drop_reverted_subtree_logs]).
             if !CallTrace::is_success_instruction_result(instruction_result) {
                 call_trace.drop_reverted_subtree_logs(&mut self.pending_traces);
+            }
+
+            // Count this frame as a closed child of its parent, so that logs
+            // emitted by the parent after this point get the right `position`.
+            // Reverted children still count (they remain in the parent's `calls`).
+            if depth > 0 {
+                if let Some(parent) = self.call_trace.get_mut(&(depth - 1)) {
+                    parent.closed_children = parent.closed_children.saturating_add(1);
+                }
             }
 
             self.pending_traces.push(call_trace);
@@ -363,10 +401,15 @@ where
         }
 
         // Attribute the log to the deepest currently-open frame (the frame that
-        // emitted it).
+        // emitted it). `position` is that frame's count of already-closed direct
+        // children, i.e. geth's `len(frame.calls)` at emission time.
         if let Some(max_depth) = self.call_trace.keys().copied().max() {
             if let Some(call_trace) = self.call_trace.get_mut(&max_depth) {
-                call_trace.logs.get_or_insert_with(Vec::new).push(log);
+                let position = call_trace.closed_children;
+                call_trace
+                    .logs
+                    .get_or_insert_with(Vec::new)
+                    .push((log, position));
             }
         }
     }
@@ -526,6 +569,66 @@ mod tests {
     use super::*;
     use revm::primitives::LogData;
 
+    // PAIRED TEST: this shares the position value 258 with the OCaml decode test
+    // `test_decode_logs_arities` in
+    // `etherlink/bin_node/test/test_call_tracer_algo.ml`. 258 = 0x00000102
+    // encodes as the little-endian bytes [0x02, 0x01, 0x00, 0x00]. Keeping the
+    // same value on both sides means a future divergence in the u32 endianness
+    // convention (this encoder vs. the OCaml `From_rlp.decode_z` little-endian
+    // decoder) is caught on at least one side.
+    #[test]
+    fn call_trace_log_encodes_position_le() {
+        let position: u32 = 258;
+
+        let address = Address::from([0x19u8; 20]);
+        let topic0 = B256::from([0x19u8; 32]);
+        let topic1 = B256::from([0x0du8; 32]);
+        let data = Bytes::from(vec![0x00u8, 0x01, 0x02]);
+        let log = Log {
+            address,
+            data: LogData::new_unchecked(vec![topic0, topic1], data),
+        };
+
+        let mut trace = CallTrace::new_minimal_trace(
+            b"CALL".to_vec(),
+            address,
+            U256::ZERO,
+            vec![],
+            0,
+        );
+        // Set the (log, position) pair directly: `add_logs` would force position
+        // to 0, but we want to exercise a distinctive non-zero position.
+        trace.logs = Some(vec![(log, position)]);
+
+        let mut stream = RlpStream::new();
+        trace.rlp_append(&mut stream);
+        let encoded = stream.out();
+
+        // The `CallTrace` is an 11-item list; `logs` is item index 9, wrapped by
+        // `append_option_canonical` in a 1-item option list.
+        let rlp = Rlp::new(&encoded);
+        assert_eq!(rlp.item_count().unwrap(), 11);
+        let logs_option = rlp.at(9).unwrap();
+        assert_eq!(logs_option.item_count().unwrap(), 1);
+        let logs = logs_option.at(0).unwrap();
+        assert_eq!(logs.item_count().unwrap(), 1);
+
+        // Each log is the 4-item list `[address, topics, data, position]`.
+        let log_item = logs.at(0).unwrap();
+        assert_eq!(log_item.item_count().unwrap(), 4);
+
+        let address_bytes = log_item.at(0).unwrap().data().unwrap().to_vec();
+        assert_eq!(address_bytes, vec![0x19u8; 20]);
+
+        let data_bytes = log_item.at(2).unwrap().data().unwrap().to_vec();
+        assert_eq!(data_bytes, vec![0x00u8, 0x01, 0x02]);
+
+        // The trailing `position` field is the u32 258 little-endian, i.e. the
+        // 4 bytes [02, 01, 00, 00].
+        let position_bytes = log_item.at(3).unwrap().data().unwrap().to_vec();
+        assert_eq!(position_bytes, vec![0x02u8, 0x01u8, 0x00u8, 0x00u8]);
+    }
+
     // A frame carrying a single log and the given `log_watermark` (the length
     // of `pending_traces` when the frame opened).
     fn frame_with_log(log_watermark: usize) -> CallTrace {
@@ -541,7 +644,7 @@ mod tests {
             address: Address::ZERO,
             data: LogData::new_unchecked(vec![], Bytes::new()),
         };
-        trace.logs = Some(vec![log]);
+        trace.logs = Some(vec![(log, 0)]);
         trace
     }
 
