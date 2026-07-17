@@ -6,16 +6,15 @@
 use crate::{journal::Journal, storage::world_state_handler::StorageAccount};
 use database::EtherlinkVMDB;
 pub use error::{EvmDbError, EvmKernelError, EvmRunError};
+use handler::EtherlinkHandler;
 use helpers::storage::u256_to_le_bytes;
 use inspectors::struct_logger::StructLogger;
-use inspectors::{EtherlinkHandler, EvmInspection, TracerInput};
+use inspectors::{EvmInspection, Tracer, TracerInput};
 pub use michelson_types::Withdrawal;
 use precompiles::constants::{
     alias_forwarder_delegation, alias_forwarder_delegation_code_hash,
 };
 use precompiles::provider::EtherlinkPrecompiles;
-use revm::interpreter::InterpreterTypes;
-use revm::Inspector;
 use revm::{
     context::{
         result::{EVMError, ExecutionResult},
@@ -40,6 +39,7 @@ use tezosx_journal::TezosXJournal;
 
 pub mod database;
 mod error;
+pub mod handler;
 pub mod helpers;
 pub mod inspectors;
 pub mod journal;
@@ -340,7 +340,7 @@ fn install_etherlink_gasprice<'a, Host, R, INSP>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn build_evm_inspector_context<'a, Host, R, CTX, INTR, INSP>(
+fn build_evm_inspector_context<'a, Host, R>(
     db: EtherlinkVMDB<'a, Host, R>,
     journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
@@ -349,17 +349,14 @@ fn build_evm_inspector_context<'a, Host, R, CTX, INTR, INSP>(
     precompiles: EtherlinkPrecompiles,
     chain_id: u64,
     spec_id: SpecId,
-    inspector: INSP,
+    inspector: &'a mut Tracer,
     is_simulation: bool,
     is_cross_runtime: bool,
     alias_delegation: Option<Address>,
-) -> Result<EvmInspection<'a, Host, INSP, R>, EvmRunError>
+) -> Result<EvmInspection<'a, Host, &'a mut Tracer, R>, EvmRunError>
 where
     Host: StorageV1,
     R: Registry,
-    CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
-    INTR: InterpreterTypes,
-    INSP: Inspector<CTX, INTR>,
 {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -574,7 +571,7 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
     if let Some(tracer_input) = tracer_input {
-        let tracer = tracer_input.tracer(
+        let mut tracer = tracer_input.tracer(
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
             spec_id,
         );
@@ -587,7 +584,7 @@ where
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled()),
             block_constants.chain_id.as_u64(),
             spec_id,
-            tracer.inspector(),
+            &mut tracer,
             is_simulation,
             is_cross_runtime,
             alias_delegation,
@@ -633,13 +630,13 @@ where
             }
         }
 
-        if tracer_input.is_struct_logger() {
+        if evm_context.inspector.is_struct_logger() {
             StructLogger::store_outcome(
                 evm_context.ctx.db_mut().host,
                 result.is_success(),
                 result.output(),
                 result.gas_used(),
-                tracer_input.transaction_hash(),
+                evm_context.inspector.transaction_hash(),
             )?
         }
 

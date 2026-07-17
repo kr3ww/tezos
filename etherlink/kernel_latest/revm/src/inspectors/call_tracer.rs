@@ -15,10 +15,9 @@ use crate::{
 use revm::{
     context::{ContextTr, CreateScheme, JournalTr, Transaction},
     interpreter::{
-        gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl,
-        interpreter_types::StackTr, CallInputs, CallOutcome, CallScheme, CreateInputs,
-        CreateOutcome, Gas, InitialAndFloorGas, InstructionResult, InterpreterResult,
-        InterpreterTypes,
+        gas::calculate_initial_tx_gas_for_tx, interpreter::ReturnDataImpl, CallInputs,
+        CallOutcome, CallScheme, CreateInputs, CreateOutcome, Gas, InitialAndFloorGas,
+        InstructionResult, InterpreterResult, InterpreterTypes,
     },
     primitives::{hardfork::SpecId, hash_map::HashMap, Address, Bytes, Log, B256, U256},
     Inspector,
@@ -282,7 +281,7 @@ where
     Host: StorageV1 + 'a,
     R: 'a,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
-    INTR: InterpreterTypes<Stack: StackTr, ReturnData = ReturnDataImpl>,
+    INTR: InterpreterTypes<ReturnData = ReturnDataImpl>,
 {
     fn call(
         &mut self,
