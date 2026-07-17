@@ -23,6 +23,12 @@ Smart Rollups
   ``WASM_PVM_ENABLE_NEW_DURABLE_STORAGE``, enables the WASM PVM to use
   a new backend for its durable storage. (MR :gl:`!21634`)
 
+- The validity of a DAL page referenced in a refutation-game proof is
+  now checked with an overflow-safe level computation: a proof whose
+  DAL page targets a ``published_level`` too far in the future is
+  rejected as invalid instead of aborting block application. (MR
+  :gl:`!22203`)
+
 Data Availability Layer
 -----------------------
 
