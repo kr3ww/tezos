@@ -55,12 +55,17 @@ evm_kernel.wasm:: kernel_sdk evm_kernel_unstripped.wasm
 # is the quantity being measured.
 #
 #   make -f etherlink.mk evm_kernel_watermark.wasm
-#   octez-evm-node replay many --kernel evm_kernel_watermark.wasm \
-#       --native-execution-policy never --data-dir <dir> <from> <upto>
+#   RUST_LOG=octez_evm_node_wasm_runtime=info                \
+#   octez-evm-node replay blueprint <level>                  \
+#       --kernel evm_kernel_watermark.wasm                   \
+#       --native-execution-policy never --data-dir <dir>
 #
 # then grep `max_call_depth_reached` out of the node's logs: one line per block.
-# Native execution must be off, or replay runs the Rust kernel and never touches
-# the instrumented WASM.
+# Three ways to get a silent wrong answer, all documented in
+# etherlink/docs/src/call_depth_watermark.md: RUST_LOG gates the line and
+# defaults to error; native execution bypasses the instrumented WASM entirely;
+# and the ranged `replay blueprints from .. to ..` chains state, which a patched
+# kernel makes diverge, so replay one blueprint at a time.
 evm_kernel_watermark.wasm:: kernel_sdk evm_kernel_unstripped.wasm
 	@cp evm_kernel_unstripped.wasm $@.tmp
 	@wasm-strip $@.tmp
