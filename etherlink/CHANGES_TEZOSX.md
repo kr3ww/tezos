@@ -621,6 +621,15 @@
 
 ### Internals
 
+- The kernel is now instrumented after it is built: every function bumps a
+  call-depth counter on entry and traps once the depth reaches 2000. Deep
+  recursion previously exhausted the host engine's stack, which is not a WASM
+  trap, so the PVM had nothing to catch and went `Stuck`; it now raises a trap
+  the kernel already knows how to recover from. **Behaviour change:** a call
+  chain deeper than 2000 WASM frames now traps and its block is dropped, where
+  it previously ran to completion. Recursion whose frames are large enough to
+  exhaust the kernel's 1 MiB stack in fewer than 2000 frames is unaffected: it
+  already trapped out of bounds, and still does. (!22447)
 - The cross-runtime gateway no longer clones each leg's request body and
   full response into the journal's in-memory HTTP-trace stack unless HTTP
   trace capture is requested. The clone is gated on the `http_trace_enabled`
