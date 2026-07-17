@@ -37,7 +37,13 @@
     Verdicts are tagged with a [pkh option]: [None] is node-global (legacy
     full-subscription mode) and streamed to every subscriber; [Some served] is
     for the served delegate [served] (step 9-c) and streamed only to that
-    delegate's [pkh]. *)
+    delegate's [pkh].
+
+    [GET /plugin/<proto>/commitments_history/hash/<hash>] serves a DAL
+    confirmed-slots skip-list cell by its [Pointer_hash] from [cell_store] (the
+    cells tracked from L1 by {!Daemon.track_layer1}), so a smart-rollup node can
+    walk the skip list while producing a DAL-page refutation proof (step 15, Gap
+    1a). The cell is served as opaque JSON, exactly as L1 produced it. *)
 val start :
   Configuration.t ->
   parameters:Tezos_crypto_zodal.Cryptobox.parameters ->
@@ -51,6 +57,7 @@ val start :
     ( Signature.Public_key_hash.t option * int32 * int,
       Types.Attestable_event.t )
     Stdlib.Hashtbl.t ->
+  cell_store:Skip_list_cell_store.t ->
   Slot_cache.t ->
   Tezos_rpc_http_server.RPC_server.server tzresult Lwt.t
 

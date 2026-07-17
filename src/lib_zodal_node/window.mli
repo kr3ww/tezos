@@ -44,3 +44,13 @@ val bundle_retention : attestation_lag:int -> int32
     node's flat [Constants.shard_retention_period_in_levels] (150), clamped to at
     least [bundle_retention]. *)
 val line_retention : attestation_lag:int -> int32
+
+(** [skip_list_cell_retention ~attestation_lag] is how many finalized levels of
+    DAL skip-list cells the node keeps in memory for serving the rollup's
+    DAL-page refutation walk (step 15, Gap 1a). Sized like {!line_retention}
+    (flat data-retention window ≈ 150 levels): a refutation game may open long
+    after a slot was confirmed, and its proof walk reaches back across the
+    confirmed history, so cells must outlive attestation. Booked PoC limit: a
+    rollup [challenge_window] longer than this ages out cells the walk still
+    needs. *)
+val skip_list_cell_retention : attestation_lag:int -> int32

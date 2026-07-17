@@ -551,3 +551,55 @@ let get_dal_constants (cctxt : Tezos_rpc.Context.generic) =
             "L1 constants: [dal_parametric] is missing a required field \
              (redundancy_factor / page_size / slot_size / number_of_slots / \
              attestation_lag)")
+
+(* ── DAL skip-list cells (HLP step 15, Gap 1a) ────────────────────────────────
+
+   A smart-rollup node producing a DAL-page refutation proof walks the protocol's
+   confirmed-slots skip list, requesting each cell {e by its [Pointer_hash]} from
+   the DAL node (see [refutation_game_helpers.ml]'s [get_cell_from_hash]). To serve
+   that walk, the ZODA node tracks — at each finalized block — the cells the
+   protocol pushed into the skip list, read here from L1's [skip_list_cells_of_level]
+   RPC and cached by {!Skip_list_cell_store}.
+
+   Staying decoupled from [proto_alpha] (cf. the header/constants replicas above),
+   the RPC is read as raw JSON. Its protocol output is
+   [list (tup2 Pointer_hash.encoding Slots_history.encoding)], i.e. a JSON array of
+   [[hash_b58, cell_obj]] pairs (a data-encoding tuple is a JSON array, and a
+   [Pointer_hash] is a b58check string in JSON). The node keeps each [cell_obj]
+   verbatim, keyed by its [hash_b58] — precisely the JSON the rollup's
+   [Dal_proto_client] decodes back with [Slots_history.encoding]. The cell is never
+   decoded here (opaque JSON), per the 1a strategy in
+   [dal-pq-notes/step-15-refutation-game.md]. *)
+let skip_list_cells_of_level_service =
+  Tezos_rpc.Service.get_service
+    ~description:
+      "ZODA DAL confirmed-slots skip-list cells constructed at a given block \
+       (raw JSON)."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "chains" / "main" / "blocks" /: Tezos_rpc.Arg.string
+      / "context" / "dal" / "skip_list_cells_of_level")
+
+(* Extract the [(hash_b58, cell_json)] of one [[hash, cell]] JSON tuple; [None] on
+   an unexpected shape (a [Pointer_hash] renders as a JSON string — drift from that
+   is guarded by the e2e tezt, like the other replicas above). *)
+let cell_pair_of_json = function
+  | `A [`String hash; cell] -> Some (hash, cell)
+  | _ -> None
+
+(** [get_skip_list_cells cctxt ~level] reads the DAL confirmed-slots skip-list
+    cells constructed at the block at [level] and returns, for each, its
+    [Pointer_hash] (b58check string) paired with the cell's opaque JSON. Empty if
+    the level has no cells (DAL not active yet / the context bucket is not
+    initialised). [cctxt] must use the JSON media type (see
+    {!Rpc_context.make_json}). *)
+let get_skip_list_cells (cctxt : Tezos_rpc.Context.generic) ~level =
+  let open Lwt_result_syntax in
+  let block = Int32.to_string level in
+  let* json =
+    cctxt#call_service skip_list_cells_of_level_service ((), block) () ()
+  in
+  match json with
+  | `A pairs -> return (List.filter_map cell_pair_of_json pairs)
+  | _ -> return []

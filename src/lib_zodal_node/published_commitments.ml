@@ -26,9 +26,22 @@ let find t ~level ~slot_index = Stdlib.Hashtbl.find_opt t (level, slot_index)
 
 (* Drop every bundle published strictly below [below_level]: once a slot's
    attestation window has closed, its lines are no longer disseminated or
-   verified and the transient bundle is dead weight. *)
-let gc t ~below_level =
+   verified and the transient bundle is dead weight.
+
+   Exception — [keep]: a bundle for which [keep bundle] holds is retained past the
+   floor. The producer passes [keep = "this node still holds the slot's prover
+   handle in its Slot_cache"] so a slot it {e produced} keeps its
+   [(level, index) -> bundle] mapping for as long as it can serve the slot's
+   pages/proofs (i.e. indefinitely). Without this, the page-proof serving path
+   ([Rpc_server.get_slot_page_proof_handler]) — which resolves the commitment
+   through this map — stops finding a produced slot ~[attestation_lag] levels after
+   publication, long before a DAL-page {e refutation game} (step 15) reaches back
+   for its proof. This is the ZODA counterpart of the KZG node's
+   [operator_slot_storage_period] (the refutation-window retention an operator
+   keeps its attested slots for); see the retention note in {!Window}. *)
+let gc ?(keep = fun _ -> false) t ~below_level =
   Stdlib.Hashtbl.filter_map_inplace
     (fun (level, _slot_index) bundle ->
-      if Int32.compare level below_level < 0 then None else Some bundle)
+      if Int32.compare level below_level < 0 && not (keep bundle) then None
+      else Some bundle)
     t

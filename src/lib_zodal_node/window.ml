@@ -74,3 +74,19 @@ let bundle_retention ~attestation_lag =
    slot's lines are never pruned while its verification bundle is still kept. *)
 let line_retention ~attestation_lag =
   Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)
+
+(* How many finalized levels of DAL skip-list cells the node keeps in memory for
+   serving the rollup's DAL-page refutation walk (step 15, Gap 1a — see
+   [dal-pq-notes/step-15-refutation-game.md]). A refutation game may open long
+   after a slot was confirmed, and its proof walk reaches back across the confirmed
+   history, so cells must outlive attestation: sized like [line_retention] (the KZG
+   node keeps received shards ~150 levels for the same serving/reconstruction/
+   refutation reason).
+
+   PoC limit (booked, zoda-agents §2): a rollup [challenge_window] longer than this
+   would age out cells the honest node's walk still needs. The retention is a flat
+   data-retention window, not an attestation window — hence the deliberate reuse of
+   the [shard_retention_period] magnitude rather than an [attestation_lag]-derived
+   size. *)
+let skip_list_cell_retention ~attestation_lag =
+  Int32.of_int (max (attestation_lag + validation_slack) shard_retention_period)

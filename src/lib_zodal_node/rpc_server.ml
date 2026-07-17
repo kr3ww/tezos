@@ -157,8 +157,43 @@ let get_slot_page_proof_handler published cache slot_level slot_index page_index
           | Error `Page_index_out_of_range ->
               failwith "open_page: index %d out of range" page_index))
 
+(* [GET /plugin/<proto_hash>/commitments_history/hash/<cell_hash>] — serve a DAL
+   confirmed-slots skip-list cell by its [Pointer_hash], so a smart-rollup node
+   producing a DAL-page refutation proof can walk the skip list by hash (step 15,
+   Gap 1a). Faithful sibling of the KZG DAL node's plugin RPC
+   ([src/proto_alpha/lib_dal/dal_services.ml] [Commitments_history.hash_content] +
+   [RPC_directory.ml], mounted under [/plugin] by the KZG node's [register_plugin]).
+
+   {b Divergence from the KZG node} (zoda-agents §1): the ZODA node does not link
+   [proto_alpha], so it neither decodes nor re-encodes the cell — it stores and
+   serves the opaque cell JSON exactly as L1's [skip_list_cells_of_level] produced
+   it (see {!Skip_list_cell_store} / {!L1_tracker.get_skip_list_cells}). Content
+   negotiation lands on JSON (its media type carries the highest quality value),
+   and that JSON is precisely [Slots_history.encoding]'s JSON form, so the rollup's
+   [Dal_proto_client] decodes it natively. The [<proto_hash>] path segment is
+   matched as an opaque string (the rollup builds it from its linked
+   [Protocol.hash]); the node ignores it, which also keeps the route stable across
+   proto-hash changes on the demo-net.
+
+   {b Producer/serving limit} (booked, zoda-agents §2): the cell is served for any
+   confirmed slot the node tracked from L1 — unlike page {e content}/proof serving,
+   this does not require the node to have produced the slot. So the honest node can
+   produce the layer-(b) skip-list proof for any slot; the producer-only limit
+   remains only on the layer-(a) page content/proof (see
+   {!get_slot_page_proof_handler}). *)
+let commitments_history_hash_content =
+  Tezos_rpc.Service.get_service
+    ~description:
+      "Serve a DAL confirmed-slots skip-list cell by its Pointer_hash (opaque \
+       JSON), for a rollup's DAL-page refutation walk."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Data_encoding.json
+    Tezos_rpc.Path.(
+      open_root / "plugin" /: Tezos_rpc.Arg.string / "commitments_history"
+      / "hash" /: Tezos_rpc.Arg.string)
+
 let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
-    ~attestable_input ~attestable_state cache =
+    ~attestable_input ~attestable_state ~cell_store cache =
   let dir =
     Tezos_rpc.Directory.register0
       Tezos_rpc.Directory.empty
@@ -226,6 +261,18 @@ let directory ~profile ~parameters ~transport_layer ~cryptobox ~published
       dir
       Services.get_slot_page_proof
       (get_slot_page_proof_handler published cache)
+  in
+  (* [GET /plugin/<proto>/commitments_history/hash/<hash>] — the refutation
+     skip-list cell walk (step 15, Gap 1a). [opt_register2]: an unknown/aged-out
+     cell hash yields [None] (a 404), which the rollup's [Dal_proto_client] maps
+     back to [None] via [Result.to_option]. The [proto_hash] path segment is
+     ignored (see {!commitments_history_hash_content}). *)
+  let dir =
+    Tezos_rpc.Directory.opt_register2
+      dir
+      commitments_history_hash_content
+      (fun _proto_hash hash () () ->
+        Lwt.return_ok (Skip_list_cell_store.find cell_store hash))
     (* [PATCH /p2p/peers/by-id/<peer_id>] — ban/trust/open a peer, delegating to
      the gossipsub transport layer (mirrors the KZG node's [P2P.patch_peer]).
      [opt_register1] because a peer the node has never heard of yields [None]
@@ -257,7 +304,7 @@ let parse_addr addr =
   | None -> invalid ()
 
 let start (config : Configuration.t) ~parameters ~cryptobox ~published
-    ~transport_layer ~attestable_input ~attestable_state cache =
+    ~transport_layer ~attestable_input ~attestable_state ~cell_store cache =
   let open Lwt_result_syntax in
   let host, port = parse_addr config.rpc_addr in
   let dir =
@@ -269,6 +316,7 @@ let start (config : Configuration.t) ~parameters ~cryptobox ~published
       ~transport_layer
       ~attestable_input
       ~attestable_state
+      ~cell_store
       cache
   in
   let server =

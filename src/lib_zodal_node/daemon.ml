@@ -625,9 +625,9 @@ let topics_union (assignment : L1_tracker.topic_assignment list) =
    [app_out_callback]). It also GCs the verdict/assignment caches past the
    retention window ([gc_attestability]). *)
 let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
-    l1 store ~(config : Configuration.t) ~number_of_slots ~attestation_lag
-    ~attestation_lags ~traps_fraction ~peer_id ~notify_attestable
-    ~gc_attestability ~finalized_ref =
+    l1 store ~cell_store ~(config : Configuration.t) ~number_of_slots
+    ~attestation_lag ~attestation_lags ~traps_fraction ~peer_id
+    ~notify_attestable ~gc_attestability ~finalized_ref =
   let open Lwt_result_syntax in
   (* Step-9-c subscription state (only used when the profile has attesters): the
      set of line-topic indices currently joined for the attesters. It tracks the
@@ -769,7 +769,16 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
     let bundle_floor =
       Int32.sub finalized_level (Window.bundle_retention ~attestation_lag)
     in
-    Published_commitments.gc published ~below_level:bundle_floor ;
+    (* Keep a bundle for a slot this node {e produced} (its commitment is still in
+       the {!Slot_cache}, which is never GC'd) past the short gossip floor, so the
+       producer can still resolve [(level, index) -> commitment] and serve the
+       slot's page proof when a DAL-page refutation game reaches back for it (step
+       15). See {!Published_commitments.gc} / {!Window.skip_list_cell_retention}. *)
+    Published_commitments.gc
+      published
+      ~below_level:bundle_floor
+      ~keep:(fun (bundle : Cryptobox.publication_commitment) ->
+        Option.is_some (Slot_cache.find cache bundle.Cryptobox.commitment)) ;
     Published_proof_vectors.gc proof_vecs ~below_level:bundle_floor ;
     (* On-disk GC of the line store: prune below the {e line-retention} floor,
        deliberately far older than [bundle_floor] (see {!Window.line_retention}).
@@ -796,6 +805,42 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
           (fun failure ->
             Event.emit Event.lines_pruned_failed (line_floor, failure))
           failures
+  in
+  (* Step 15 (Gap 1a): track this finalized block's DAL confirmed-slots skip-list
+     cells into [cell_store], keyed by hash, so the [commitments_history/hash_content]
+     RPC can serve the rollup node's DAL-page refutation walk. Best-effort: a read
+     failure is warned and retried next head (a level with no cells returns an empty
+     list, not an error). Then GC the store past the [skip_list_cell_retention]
+     floor — deliberately far older than attestation, since a game may open long
+     after confirmation. *)
+  let track_skip_list_cells ~finalized_level =
+    let open Lwt_syntax in
+    let* result =
+      L1_tracker.get_skip_list_cells json_cctxt ~level:finalized_level
+    in
+    match result with
+    | Error trace ->
+        Event.emit Event.skip_list_cells_unavailable (finalized_level, trace)
+    | Ok cells ->
+        List.iter
+          (fun (hash, cell) ->
+            Skip_list_cell_store.add
+              cell_store
+              ~level:finalized_level
+              ~hash
+              ~cell)
+          cells ;
+        let cell_floor =
+          Int32.sub
+            finalized_level
+            (Window.skip_list_cell_retention ~attestation_lag)
+        in
+        Skip_list_cell_store.gc cell_store ~below_level:cell_floor ;
+        if List.is_empty cells then return_unit
+        else
+          Event.emit
+            Event.skip_list_cells_tracked
+            (List.length cells, finalized_level)
   in
   (* L1-triggered dissemination: for each registered header this node produced
      locally (matched in the cache), broadcast its proof vectors (step 6c-ii) and
@@ -962,6 +1007,7 @@ let track_layer1 cctxt json_cctxt gs_worker cryptobox cache published proof_vecs
         in
         let*! headers = read_published_headers ~finalized_level in
         let*! () = cache_bundles_and_gc ~finalized_level ~headers in
+        let*! () = track_skip_list_cells ~finalized_level in
         let* () = disseminate_local ~finalized_level ~headers in
         (* Event-driven attestability replaces the per-head poll: the gossip
            [app_out_callback] re-evaluates a slot the moment its data arrives;
@@ -1232,6 +1278,11 @@ let run (config : Configuration.t) =
   in
   let canceler = Lwt_canceler.create () in
   let* store = Store.init ~root_dir:(Filename.concat config.data_dir "lines") in
+  (* Step 15 (Gap 1a): in-memory cache of DAL confirmed-slots skip-list cells,
+     keyed by hash, filled each finalized head by {!track_layer1} and read by the
+     [commitments_history/hash_content] RPC to serve a rollup node's DAL-page
+     refutation walk. *)
+  let cell_store = Skip_list_cell_store.create () in
   (* Line amplification (step 13): an observer/operator that gathers a whole
      dimension reconstructs the square and rebroadcasts under-propagated lines. *)
   let amplificator = Amplificator.create () in
@@ -1521,6 +1572,7 @@ let run (config : Configuration.t) =
       ~transport_layer
       ~attestable_input
       ~attestable_state
+      ~cell_store
       cache
   in
   let (_ : Lwt_exit.clean_up_callback_id) =
@@ -1580,6 +1632,7 @@ let run (config : Configuration.t) =
         published_proof_vectors
         l1
         store
+        ~cell_store
         ~config
         ~number_of_slots
         ~attestation_lag

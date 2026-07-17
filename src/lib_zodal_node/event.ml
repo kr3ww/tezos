@@ -211,6 +211,37 @@ let published_commitments_unavailable =
     ("level", Data_encoding.int32)
     ("error", Error_monad.trace_encoding)
 
+(* DAL skip-list cells tracked at a finalized head (step 15, Gap 1a): how many
+   confirmed-slots cells the node cached from L1 for serving the rollup's
+   page-refutation walk. Debug — internal plumbing, one line per head with DAL
+   activity; the network-visible refutation events live in the rollup node. *)
+let skip_list_cells_tracked =
+  declare_2
+    ~section
+    ~name:"zodal_skip_list_cells_tracked"
+    ~msg:
+      "tracked {count} DAL skip-list cell(s) from the finalized block at level \
+       {level} (for refutation-proof serving)"
+    ~level:Debug
+    ("count", Data_encoding.int31)
+    ("level", Data_encoding.int32)
+
+(* The [skip_list_cells_of_level] read failed at a finalized head. Warning: the
+   node cannot cache that level's cells, so a refutation walk crossing this level
+   could be under-served; retried on the next head. A level with no cells returns
+   an empty list, not an error, so an error here is a genuine L1 RPC failure. *)
+let skip_list_cells_unavailable =
+  declare_2
+    ~section
+    ~name:"zodal_skip_list_cells_unavailable"
+    ~msg:
+      "could not read the DAL skip-list cells at level {level}: {error}; a \
+       refutation walk crossing this level may be under-served"
+    ~level:Warning
+    ~pp2:Error_monad.pp_print_trace
+    ("level", Data_encoding.int32)
+    ("error", Error_monad.trace_encoding)
+
 let invalid_proof_vectors =
   declare_2
     ~section
