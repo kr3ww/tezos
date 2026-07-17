@@ -4,6 +4,10 @@
 
 ### EVM Runtime
 
+- `callTracer` logs now carry geth's per-log `position`: the index in the
+  emitting frame's `calls` array at which the log was emitted. The per-log RLP
+  gains a trailing little-endian `u32` `position` field (4-item list). Storage
+  version bumped to 63. (!22491)
 - `callTracer` now attributes each log to its emitting call frame (instead of
   duplicating every log onto every frame) and drops the logs of
   reverted/halted subtrees, following geth semantics. (!22382)
