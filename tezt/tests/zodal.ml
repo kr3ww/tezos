@@ -30,12 +30,27 @@ module Dal = Dal_common
    (used by the step-9-c test to make the bootstrap delegates' assignment a
    strict subset of all topics — see {!test_committee_driven_subscription}). *)
 let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
-    ?attestation_threshold ?(slot_size = 1024) ?timestamp protocol =
+    ?attestation_threshold ?commitment_period ?challenge_window ?timeout
+    ?(slot_size = 1024) ?timestamp protocol =
   let open Lwt.Syntax in
   let coverage_param =
     match dal_topic_coverage with
     | None -> []
     | Some k -> [(["dal_parametric"; "dal_topic_coverage"], `Int k)]
+  in
+  (* Smart-rollup game parameters. The sandbox defaults are mainnet-scale
+     (challenge window 201600, commitment period 150, timeout 100800) — far too
+     large for a test that must drive a refutation game to resolution — so the
+     ZODA refutation test overrides them (mirroring [Sc_rollup_helpers.setup_l1]).
+     Absent for every other caller, which keeps the sandbox defaults. *)
+  let sc_rollup_param name = function
+    | None -> []
+    | Some n -> [(["smart_rollup_" ^ name], `Int n)]
+  in
+  let sc_rollup_params =
+    sc_rollup_param "commitment_period_in_blocks" commitment_period
+    @ sc_rollup_param "challenge_window_in_blocks" challenge_window
+    @ sc_rollup_param "timeout_period_in_blocks" timeout
   in
   let threshold_param =
     (* Per-dimension availability threshold (percent of committee stake — the
@@ -79,7 +94,8 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
             see {!test_serves_multiple_slots}. *)
          (["dal_parametric"; "number_of_slots"], `Int 4);
        ]
-      @ coverage_param @ threshold_param @ blocks_per_cycle_param)
+      @ coverage_param @ threshold_param @ blocks_per_cycle_param
+      @ sc_rollup_params)
   in
   Client.init_with_protocol `Client ~protocol ~parameter_file ?timestamp ()
 
@@ -2100,6 +2116,318 @@ let test_rollup_consumes_dal_page protocol =
   (* [dal_b] was terminated once the rollup recorded the confirmation. *)
   Zodal_node.terminate dal_a
 
+(* Step 15 — DAL-page refutation game (dal-pq-notes/step-15-refutation-game.md).
+   Two rollup nodes disagree on a [reveal_dal_page] import: the honest node builds
+   the correct state from the real DAL page, the loser flips that page. Their
+   commitments conflict on L1, a refutation game opens, the honest node produces a
+   ZODA [Dal_page_proof] — layer (a) page↔commitment proof AND the layer (b)
+   confirmed-slots skip-list walk — the on-chain verifier accepts it, and the loser
+   is slashed. This is the end-to-end validation of the step-15 Gap-1a plumbing: the
+   honest node's layer-(b) walk resolves each skip-list cell {e by hash} through the
+   ZODA DAL node's new [/plugin/<proto>/commitments_history/hash/<hash>] RPC (served
+   from the cells the node tracked from L1 — see [Skip_list_cell_store]).
+
+   Faithful sibling of the KZG [test_refutation_with_dal_page_import]
+   ([tezt/tests/sc_rollup.ml]). Divergences, all booked:
+
+   - {b Own game driver, not [Sc_rollup_helpers.test_refutation_scenario_aux].}
+     That engine wires its rollup nodes to a KZG [Dal_node.t] and builds its L1 via
+     the KZG [setup_l1]; the ZODA DAL node is a [Zodal_node.t] served over its RPC
+     endpoint, and the L1 needs the ZODA square geometry ([From_protocol 026]).
+     Rather than generalise the shared engine, both rollup nodes are created here
+     and the game is driven and asserted inline — the {e same} assertions the engine
+     makes: a conflict appears in [staker_games], the honest participant keeps its
+     full stake, the loser's frozen bond → 0, and the honest node still serves its
+     state hash. The kernel is the KZG anchor's own [echo_dal_reveal_pages] (its DAL
+     reveal is crypto-agnostic), kept tiny so the dissection stays shallow.
+
+   - {b Producer = honest} (zoda-agents §2): the honest rollup's DAL node is the
+     slot {e producer}, so it serves the layer-(a) page content/proof from its
+     in-memory {!Slot_cache}. A refutation between independent operators (whose DAL
+     node only {e received} lines and must reconstruct-from-lines to serve) is tied
+     to step 13 / amplification and is out of scope here. The layer-(b) cell RPC has
+     no such limit — it serves any confirmed slot the node tracked from L1.
+
+   - {b Single flip case, not the KZG dimension grid.} The KZG anchor sweeps
+     inbox_level around publish/attest/TTL boundaries × attested/unattested ×
+     starting player. Here we run the canonical winning case (attested slot, honest
+     starts, flip at the real import level); the boundary grid is left for later. *)
+let test_refutation_dal_page protocol =
+  let open Lwt.Syntax in
+  (* The tiny [echo_dal_reveal_pages] kernel (the KZG anchor's kernel; its DAL
+     reveal is crypto-agnostic) reveals a single hardcoded page — [page_index 2] of
+     [slot_index 1] published at level 15 — appending it to [/dal/page] on every
+     level. A single small page keeps the refutation dissection shallow so the game
+     resolves fast (the general [dal_echo_kernel] reveals all 256 pages of a slot,
+     making the tick range — hence the dissection — far too deep for a test). It is
+     a 470-byte raw boot sector: no installer, no per-node reveal preimages. *)
+  let published_level = 15 in
+  let slot_index = 1 in
+  let page_index = 2 in
+  let slot_size = 3840 in
+  (* Small game params so the game resolves fast; challenge window kept large
+     (like the KZG anchor's 150) and above [final_level] so the honest commitment
+     is never cemented/recovered within the test — its bond must stay frozen at
+     [stake_amount] for the final assertion. The loser is slashed by losing the
+     game (the honest [Dal_page_proof]), not by cementation or timeout. *)
+  let commitment_period = 10 in
+  let challenge_window = 150 in
+  let* node, client =
+    init_layer1_with_dal
+      ~slot_size
+      ~commitment_period
+      ~challenge_window
+      ~timeout:120
+      protocol
+  in
+  let* parameters = Dal.Parameters.from_client client in
+  let attestation_lag = parameters.Dal.Parameters.attestation_lag in
+  (* Producer DAL node A: it POSTs and holds slot [slot_index], and serves — to
+     BOTH rollup nodes — its pages and page proofs (layer (a)) and, tracked from L1
+     each head, its confirmed-slots skip-list cells (layer (b), the step-15
+     addition). *)
+  let dal_a = Zodal_node.create_from_l1_node node ~observers:[slot_index] in
+  let* () = Zodal_node.run dal_a in
+  let slot_content =
+    String.init slot_size (fun i -> Char.chr (((i * 7) + 13) land 0xff))
+  in
+  let* publication_commitment =
+    Zodal_node.post_slot dal_a ~slot_index slot_content
+  in
+  Log.info
+    "[step 1] producer node A posted slot %d (%d bytes)"
+    slot_index
+    slot_size ;
+  (* Attester node B drives the baker's attestation of the slot (as in
+     {!test_rollup_consumes_dal_page}): it peers A, receives the lines and, at the
+     default committee, holds every bootstrap delegate's full topic set. *)
+  let bootstrap_pkhs =
+    List.map
+      (fun (a : Account.key) -> a.public_key_hash)
+      [
+        Constant.bootstrap1;
+        Constant.bootstrap2;
+        Constant.bootstrap3;
+        Constant.bootstrap4;
+        Constant.bootstrap5;
+      ]
+  in
+  let dal_b =
+    Zodal_node.create_from_l1_node
+      node
+      ~peers:[Zodal_node.point dal_a]
+      ~attesters:bootstrap_pkhs
+  in
+  let connected = Zodal_node.wait_for_new_connection dal_a in
+  let* () = Zodal_node.run dal_b in
+  let* () = connected in
+  Log.info "[step 2] attester node B started and connected to A" ;
+  (* Raw boot sector (470 bytes) — no installer, no reveal preimages — so both
+     rollup nodes share the same kernel directly from origination. *)
+  let boot_sector =
+    Sc_rollup_helpers.read_kernel
+      ~base:""
+      ~suffix:""
+      (Uses.path Constant.WASM.echo_dal_reveal_pages)
+  in
+  let make_rollup_node ~name ~operator ?loser_mode () =
+    Sc_rollup_node.create
+      Sc_rollup_node.Operator
+      node
+      ~base_dir:(Client.base_dir client)
+      ~default_operator:operator
+      ~kind:"wasm_2_0_0"
+      ~name
+      ?loser_mode
+      ~dal_node_endpoint:(Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_a))
+  in
+  let honest_node =
+    make_rollup_node
+      ~name:"honest"
+      ~operator:Constant.bootstrap1.public_key_hash
+      ()
+  in
+  (* Bake up to [published_level - 2], then originate so the rollup's origination
+     lands at [published_level - 1] and the publish operation at [published_level]
+     (the level hardcoded in the kernel's [reveal_dal_page]). Originating this late
+     keeps the rollup nodes' catch-up on startup short: a long catch-up over the
+     single-process sandbox L1 node is flaky (it fails resolving an old block's
+     predecessor). {!test_rollup_consumes_dal_page} likewise starts its rollup a
+     few blocks behind the head. Origination must still precede the slot's
+     publication — a slot published at or before origination can never be imported. *)
+  let rec bake_until_level target =
+    let* level = Client.level client in
+    if level >= target then return ()
+    else
+      let* () = Client.bake_for_and_wait client in
+      bake_until_level target
+  in
+  let* () = bake_until_level (published_level - 2) in
+  let* sc_rollup_address =
+    Client.Sc_rollup.originate
+      ~burn_cap:Tez.(of_int 9999999)
+      ~alias:"echo_dal_reveal_pages"
+      ~src:Constant.bootstrap1.alias
+      ~kind:"wasm_2_0_0"
+      ~boot_sector
+      ~parameters_ty:"unit"
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "[step 3] originated echo-reveal rollup %s" sc_rollup_address ;
+  (* Publish the slot; it lands at [published_level]. *)
+  let* () =
+    Zodal_common.Helpers.publish_commitment
+      client
+      ~source:Constant.bootstrap1.alias
+      ~slot_index
+      ~publication_commitment
+  in
+  let dal_node_endpoint_b =
+    Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
+  in
+  let* () =
+    Client.bake_for_and_wait client ~dal_node_endpoint:dal_node_endpoint_b
+  in
+  let* level = Client.level client in
+  Check.((level = published_level) int)
+    ~error_msg:"expected the slot to be published at level %R, got %L" ;
+  Log.info "[step 4] published slot %d at level %d" slot_index published_level ;
+  (* Drive attestation with B as the baker's DAL endpoint until the slot is
+     available on L1 through its max-lag attested level [published_level +
+     attestation_lag] (mirrors {!test_rollup_consumes_dal_page}). *)
+  let attested_at_max_lag = published_level + attestation_lag in
+  let rec attest ~seen_available n =
+    let* level = Client.level client in
+    if seen_available && level > attested_at_max_lag then return ()
+    else if n > 25 then
+      Test.fail
+        "slot %d never became available on L1 through its max-lag attested \
+         level %d"
+        slot_index
+        attested_at_max_lag
+    else
+      let* () =
+        Client.bake_for_and_wait client ~dal_node_endpoint:dal_node_endpoint_b
+      in
+      let* seen_available =
+        if seen_available then return true
+        else
+          let* metadata =
+            Node.RPC.call node @@ RPC.get_chain_block_metadata ()
+          in
+          match metadata.RPC.dal_attestation with
+          | Some bitset when not (String.equal bitset "0") ->
+              let* decoded =
+                Dal.Slot_availability.decode
+                  protocol
+                  (Node.as_rpc_endpoint node)
+                  parameters
+                  bitset
+              in
+              return
+                (Array.exists
+                   (fun availability -> availability.(slot_index))
+                   decoded)
+          | _ -> return false
+      in
+      attest ~seen_available (n + 1)
+  in
+  let* () = attest ~seen_available:false 1 in
+  Log.info
+    "[step 5] slot %d attested through its max-lag level %d"
+    slot_index
+    attested_at_max_lag ;
+  (* Free B (attestation done; the slot is confirmed on-chain permanently) so the
+     single-process L1 node's head-monitor is not shared during the game. A keeps
+     running: it serves both rollup nodes and keeps tracking skip-list cells. *)
+  let* () = Zodal_node.terminate dal_b in
+  (* The loser flips the imported page a few levels after the slot's max-lag
+     attested level — where the page is confirmed and importable, so the honest
+     node imports the {e real} page and the two diverge. *)
+  let import_inbox_level = published_level + attestation_lag + 3 in
+  let loser_mode =
+    Format.sprintf
+      "reveal_dal_page published_level:%d slot_index:%d page_index:%d \
+       strategy:flip inbox_level:%d"
+      published_level
+      slot_index
+      page_index
+      import_inbox_level
+  in
+  let loser_node =
+    make_rollup_node
+      ~name:"loser"
+      ~operator:Constant.bootstrap2.public_key_hash
+      ~loser_mode
+      ()
+  in
+  let* () =
+    Sc_rollup_node.run ~event_level:`Debug honest_node sc_rollup_address []
+  in
+  let* () = Sc_rollup_node.run loser_node sc_rollup_address [] in
+  Log.info
+    "[step 6] honest + loser rollup nodes running; loser flips page %d at \
+     inbox level %d"
+    page_index
+    import_inbox_level ;
+  (* Drive the game: bake past the import level and through the refutation, polling
+     [staker_games] to record that a conflict was detected. Stop once the loser's
+     bond is slashed to zero after a game appeared, or at [final_level]. *)
+  let honest_key = Constant.bootstrap1.public_key_hash in
+  let loser_key = Constant.bootstrap2.public_key_hash in
+  let final_level = import_inbox_level + 90 in
+  let conflict_detected = ref false in
+  let frozen_bond id =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_frozen_bonds ~id ()
+  in
+  let rec drive () =
+    let* level = Client.level client in
+    let* games =
+      Client.RPC.call client
+      @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_staker_games
+           ~staker:honest_key
+           sc_rollup_address
+           ()
+    in
+    if JSON.as_list games <> [] then conflict_detected := true ;
+    let* loser_bond = frozen_bond loser_key in
+    if !conflict_detected && Tez.(loser_bond = zero) then return ()
+    else if level > final_level then return ()
+    else
+      let* () = Client.bake_for_and_wait client in
+      let* () = Lwt_unix.sleep 0.1 in
+      drive ()
+  in
+  let* () = drive () in
+  if not !conflict_detected then
+    Test.fail "Honest node did not detect the conflict over the DAL page import" ;
+  Log.info "[step 7] conflict detected; checking stake outcomes" ;
+  (* Crime does not pay: the honest participant keeps its full stake, the loser's
+     frozen bond is slashed to zero. *)
+  let* {stake_amount; _} = Sc_rollup_helpers.get_sc_rollup_constants client in
+  let* honest_bond = frozen_bond honest_key in
+  let* loser_bond = frozen_bond loser_key in
+  Check.(
+    (honest_bond = stake_amount)
+      Tez.typ
+      ~error_msg:"expecting the honest participant's stake = %R, got %L") ;
+  Check.(
+    (loser_bond = Tez.zero)
+      Tez.typ
+      ~error_msg:"expecting the loser's bond to be slashed to %R, got %L") ;
+  (* The honest node did not crash: it still answers a state-hash query. *)
+  let* _state_hash =
+    Sc_rollup_node.RPC.call honest_node
+    @@ Sc_rollup_rpc.get_global_block_state_hash ()
+  in
+  Log.info
+    "[step 8] honest kept its stake, loser was slashed, honest node alive" ;
+  let* () = Sc_rollup_node.terminate honest_node in
+  let* () = Sc_rollup_node.terminate loser_node in
+  Zodal_node.terminate dal_a
+
 (* Step 13 — line amplification. An observer that receives only part of a slot's
    square reconstructs the whole square from the ~half a dimension it holds and
    rebroadcasts the missing lines on their topics.
@@ -2295,6 +2623,19 @@ let register ~protocols =
         Constant.WASM.dal_echo_kernel;
       ])
     test_rollup_consumes_dal_page
+    protocols ;
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Testing ZODA DAL-page refutation game (honest wins, loser slashed)"
+    ~tags:["zodal"; "dal"; "rollup"; "refutation"; "page"; "e2e"]
+    ~supports:(Protocol.From_protocol 026)
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_zodal_node;
+        Constant.octez_smart_rollup_node;
+        Constant.WASM.echo_dal_reveal_pages;
+      ])
+    test_refutation_dal_page
     protocols ;
   Protocol.register_test
     ~__FILE__
