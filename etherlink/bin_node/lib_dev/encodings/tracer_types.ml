@@ -953,6 +953,10 @@ module CallTracer = struct
     address : Ethereum_types.address;
     topics : Ethereum_types.hex list;
     data : Ethereum_types.hex;
+    (* geth's [position]: the index in the emitting frame's [calls] array at
+       which the log was emitted. [None] for logs produced by pre-position
+       kernels (legacy 3-item RLP encoding). *)
+    position : Ethereum_types.quantity option;
   }
 
   type output = {
@@ -978,12 +982,15 @@ module CallTracer = struct
   let logs_encoding =
     let open Data_encoding in
     conv
-      (fun {address; topics; data} -> (address, topics, data))
-      (fun (address, topics, data) -> {address; topics; data})
-      (obj3
+      (fun {address; topics; data; position} ->
+        (address, topics, data, position))
+      (fun (address, topics, data, position) ->
+        {address; topics; data; position})
+      (obj4
          (req "address" Ethereum_types.address_encoding)
          (req "topics" (list Ethereum_types.hex_encoding))
-         (req "data" Ethereum_types.hex_encoding))
+         (req "data" Ethereum_types.hex_encoding)
+         (opt "position" Ethereum_types.quantity_encoding))
 
   (* Bytes.sub, but returns an error. *)
   let sub_bytes ?error bytes offset length =
@@ -1105,10 +1112,20 @@ module CallTracer = struct
     let open Ethereum_types in
     match item with
     | Rlp.List [address; topics; data] ->
+        (* Legacy encoding produced by pre-position kernels: no [position]. *)
         let* address = From_rlp.decode_address address in
         let* topics = Rlp.decode_list From_rlp.decode_hex topics in
         let* data = From_rlp.decode_hex data in
-        return {address; topics; data}
+        return {address; topics; data; position = None}
+    | Rlp.List [address; topics; data; position] ->
+        (* Current encoding: [position] is a little-endian [u32]. Decoded here
+           as a variable-length little-endian integer, so a narrower encoding
+           produced by an older kernel still decodes correctly. *)
+        let* address = From_rlp.decode_address address in
+        let* topics = Rlp.decode_list From_rlp.decode_hex topics in
+        let* data = From_rlp.decode_hex data in
+        let* position = From_rlp.decode_z position in
+        return {address; topics; data; position = Some (quantity_of_z position)}
     | _ -> tzfail (error_of_fmt "Invalid RLP encoding for the logs")
 
   let decode_call bytes =

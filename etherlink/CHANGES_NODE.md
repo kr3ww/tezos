@@ -12,6 +12,12 @@
 
 ### RPCs changes
 
+- `debug_traceTransaction` / `debug_traceCall` with the `callTracer` and
+  `withLog: true` now return, for each log, a geth-style `position` field
+  (hex quantity, e.g. `"0x0"`) giving the index in the frame's `calls` array at
+  which the log was emitted. The field is omitted for traces produced by
+  kernels predating the position wire format. (L2-1779)
+
 ### Monitoring changes
 
 - Emit a `gc_scheduled` event at startup reporting the configured daily
