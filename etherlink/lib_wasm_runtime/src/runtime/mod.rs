@@ -17,11 +17,11 @@ use crate::{
     types::{ContextHash, EvmTree},
 };
 pub use env::Env;
-use log::trace;
+use log::{info, trace};
 use ocaml::Error;
 use runtime_ebisu::internal_runtime::InternalRuntime as EbisuInternalRuntime;
 use runtime_farfadet::internal_runtime::InternalRuntime as FarfadetInternalRuntime;
-use wasmer::{Engine, Function, FunctionEnv, Instance, Store};
+use wasmer::{Engine, Function, FunctionEnv, Global, Instance, Store};
 
 pub enum RunStatus {
     Done(EvmTree),
@@ -34,6 +34,16 @@ pub trait Runtime {
     fn mut_host(&mut self) -> &mut Host;
 
     fn call(&mut self) -> Result<(), Error>;
+
+    /// Highest call depth reached since this runtime was built, for a kernel
+    /// instrumented with `smart-rollup-instrument --watermark`. `None` for an
+    /// ordinary kernel, which does not carry the counter.
+    ///
+    /// One runtime is built per `run`, so this is scoped to a single block and
+    /// spans that block's whole reboot loop.
+    fn call_depth_watermark(&mut self) -> Option<i32> {
+        None
+    }
 
     fn run(&mut self) -> Result<RunStatus, Error> {
         // If the initial state was computed by the WASM PVM, then the reboot flag is set (because
@@ -61,16 +71,28 @@ pub trait Runtime {
                 // We do that to be compatible with the WASM PVM, which creates it in the collect
                 // stage.
                 self.mut_host().create_reboot_flag()?;
+                // Only ever Some for a watermark kernel, so this is silent for
+                // ordinary ones. One line per block: `octez-evm-node replay`
+                // turns a history replay into a depth series.
+                if let Some(depth) = self.call_depth_watermark() {
+                    info!("max_call_depth_reached {depth}");
+                }
                 return Ok(RunStatus::Done(self.host().tree().clone()));
             }
         }
     }
 }
 
+/// Global a kernel built with `smart-rollup-instrument --watermark` exports,
+/// holding the highest call depth reached. Absent from ordinary kernels.
+const WATERMARK_EXPORT: &str = "__max_call_depth_reached";
+
 struct WasmRuntime {
     store: Store,
     env: FunctionEnv<Env>,
     entrypoint: Function,
+    /// Present only for a watermark kernel. See [`WATERMARK_EXPORT`].
+    watermark: Option<Global>,
 }
 
 impl WasmRuntime {
@@ -88,11 +110,14 @@ impl WasmRuntime {
         let memory = instance.exports.get_memory("memory")?.clone();
         env.as_mut(&mut store).set_memory(&memory);
         let entrypoint = instance.exports.get_function(entrypoint)?.clone();
+        // Ordinary kernels do not export this; absence is not an error.
+        let watermark = instance.exports.get_global(WATERMARK_EXPORT).ok().cloned();
 
         Ok(Self {
             store,
             env,
             entrypoint,
+            watermark,
         })
     }
 }
@@ -110,6 +135,11 @@ impl Runtime for WasmRuntime {
         trace!("WasmRuntime::call()");
         let _result = self.entrypoint.call(&mut self.store, &[])?;
         Ok(())
+    }
+
+    fn call_depth_watermark(&mut self) -> Option<i32> {
+        let global = self.watermark.clone()?;
+        global.get(&mut self.store).i32()
     }
 }
 
