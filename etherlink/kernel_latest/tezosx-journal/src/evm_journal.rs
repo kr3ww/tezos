@@ -10,6 +10,7 @@ use revm::{
     JournalEntry,
 };
 use tezos_ethereum::block::BlockConstants;
+use tezosx_evm_inspectors::SharedTracer;
 
 use crate::LayeredState;
 
@@ -73,6 +74,7 @@ pub struct EvmJournal {
     /// block-invariant, so the value set at the top is correct for every
     /// re-entrant frame (L2-1417).
     outer_block: BlockConstants,
+    tracer: Option<SharedTracer>,
 }
 
 impl EvmJournal {
@@ -93,6 +95,7 @@ impl EvmJournal {
             cross_runtime_originator: None,
             outer_block,
             pending_alias_delegation: None,
+            tracer: None,
         }
     }
 }
@@ -215,6 +218,14 @@ impl EvmJournal {
     /// Whether an incoming CRAC has been received.
     pub fn has_crac_data(&self) -> bool {
         self.crac_tx_info.is_some()
+    }
+
+    pub fn set_tracer(&mut self, tracer: &SharedTracer) {
+        self.tracer = Some(tracer.clone())
+    }
+
+    pub fn tracer(&self) -> Option<SharedTracer> {
+        self.tracer.clone()
     }
 }
 

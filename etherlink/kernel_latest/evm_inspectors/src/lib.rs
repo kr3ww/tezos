@@ -72,7 +72,21 @@ pub enum Tracer {
     StructLogger(StructLogger),
 }
 
+#[derive(Clone)]
 pub struct SharedTracer(Rc<RefCell<Tracer>>);
+
+impl core::fmt::Debug for SharedTracer {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("SharedTracer(..)")
+    }
+}
+// tracer handle is transient, irrelevant to journal-state equality
+impl PartialEq for SharedTracer {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for SharedTracer {}
 
 impl SharedTracer {
     pub fn is_struct_logger(&self) -> bool {

@@ -42,7 +42,7 @@ use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, OperationDataAndMetadata, OperationResultSum,
 };
 use tezos_tracing::trace_kernel;
-use tezosx_evm_inspectors::{get_tracer_configuration, SharedTracer, TracerInput};
+use tezosx_evm_inspectors::{get_tracer_configuration, TracerInput};
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
 
@@ -581,7 +581,6 @@ pub fn revm_run_transaction<Host>(
     maximum_gas_per_transaction: u64,
     authorization_list: Option<AuthorizationList>,
     spec_id: &SpecId,
-    tracer: Option<SharedTracer>,
     is_simulation: bool,
     origin: revm_etherlink::TransactionOrigin,
 ) -> Result<ExecutionOutcome, Error>
@@ -626,7 +625,6 @@ where
         gas_data,
         revm::primitives::U256::from_le_slice(&bytes),
         authorization_list.map(signed_authorization),
-        tracer,
         is_simulation,
         origin,
     )
@@ -727,14 +725,15 @@ where
     if debug_features.enable_debug_precompiles {
         journal.enable_debug_precompiles();
     }
-
-    let tracer = tracer_input.map(|input| {
-        input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
-                .builtins,
-            *spec_id,
-        )
-    });
+    if let Some(input) = tracer_input {
+        journal.evm.set_tracer(
+            &input.tracer(
+                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                    .builtins,
+                *spec_id,
+            ),
+        );
+    }
 
     let run_result = revm_run_transaction(
         host,
@@ -751,7 +750,6 @@ where
         limits.maximum_gas_limit,
         transaction.authorization_list.clone(),
         spec_id,
-        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm_etherlink::helpers::legacy::access_list_to_revm(
@@ -856,13 +854,15 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
-    let tracer = tracer_input.map(|input| {
-        input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
-                .builtins,
-            *spec_id,
-        )
-    });
+    if let Some(input) = tracer_input {
+        journal.evm.set_tracer(
+            &input.tracer(
+                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                    .builtins,
+                *spec_id,
+            ),
+        );
+    }
 
     match revm_run_transaction(
         host,
@@ -879,7 +879,6 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
@@ -1002,13 +1001,15 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
-    let tracer = tracer_input.map(|input| {
-        input.tracer(
-            EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
-                .builtins,
-            *spec_id,
-        )
-    });
+    if let Some(input) = tracer_input {
+        journal.evm.set_tracer(
+            &input.tracer(
+                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+                    .builtins,
+                *spec_id,
+            ),
+        );
+    }
 
     revm_run_transaction(
         host,
@@ -1025,7 +1026,6 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),

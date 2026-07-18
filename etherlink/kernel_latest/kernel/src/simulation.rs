@@ -521,13 +521,17 @@ impl Evaluation {
             Default::default(),
             constants.clone(),
         );
-        let tracer = tracer_input.map(|input_tracer| {
-            input_tracer.tracer(
-                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
+        if let Some(input) = tracer_input {
+            journal.evm.set_tracer(
+                &input.tracer(
+                    EtherlinkPrecompiles::new(
+                        journal.evm.debug_precompiles_are_enabled(),
+                    )
                     .builtins,
-                *spec_id,
-            )
-        });
+                    *spec_id,
+                ),
+            );
+        }
 
         // Capture HTTP traces only when the node requested them (it writes
         // the flag before an `http_traceCall`). Plain `eth_call` /
@@ -552,7 +556,6 @@ impl Evaluation {
             max_gas_limit,
             None,
             spec_id,
-            tracer,
             true,
             // TODO: Replace this by the decoded access lists if any.
             TransactionOrigin::UserInput {
@@ -859,7 +862,6 @@ mod tests {
             call_data.into(),
             GasData::new(gas_limit, gas_price.try_into().unwrap(), gas_limit),
             revm::primitives::U256::ZERO,
-            None,
             None,
             false,
             TransactionOrigin::UserInput {
