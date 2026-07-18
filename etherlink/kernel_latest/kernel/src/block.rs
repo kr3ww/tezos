@@ -31,7 +31,6 @@ use crate::Configuration;
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
 use primitive_types::{H160, H256, U256};
-use revm_etherlink::inspectors::TracerInput;
 use tezos_ethereum::transaction::TransactionHash;
 use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
@@ -45,6 +44,7 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_smart_rollup_keyspace::KeySpaceLoader;
 use tezos_tracing::trace_kernel;
+use tezosx_evm_inspectors::TracerInput;
 use tezosx_interfaces::Registry;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);

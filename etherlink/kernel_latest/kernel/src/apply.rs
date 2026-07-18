@@ -12,7 +12,6 @@ use revm::primitives::alloy_primitives::IntoLogData;
 use revm::primitives::hardfork::SpecId;
 use revm::primitives::{Address, Bytes};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
-use revm_etherlink::inspectors::{get_tracer_configuration, Tracer, TracerInput};
 use revm_etherlink::precompiles::constants::{
     FA_BRIDGE_SOL_ADDR, FA_DEPOSIT_EXECUTION_COST, FEED_DEPOSIT_ADDR,
     RUNTIME_GATEWAY_PRECOMPILE_ADDRESS, XTZ_BRIDGE_SOL_ADDR, XTZ_DEPOSIT_EXECUTION_COST,
@@ -43,6 +42,7 @@ use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, OperationDataAndMetadata, OperationResultSum,
 };
 use tezos_tracing::trace_kernel;
+use tezosx_evm_inspectors::{get_tracer_configuration, Tracer, TracerInput};
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
 

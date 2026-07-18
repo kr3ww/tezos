@@ -33,6 +33,24 @@ use tezos_smart_rollup_host::storage::StorageV1;
 
 const CALL_TRACER_CONFIG_SIZE: usize = 3;
 
+// RESP: DONE — extracted into crate `tezosx-evm-inspectors` (etherlink/kernel_latest/evm_inspectors).
+//   - `git mv`'d all 6 files (mod.rs -> lib.rs, error/storage/struct_logger/call_tracer/rlp_helpers);
+//     git tracks them as renames, so history is preserved.
+//   - New Cargo.toml deps: revm, rlp, hex, primitive-types, tezos_ethereum, tezos-evm-logging,
+//     tezos-smart-rollup-host, tezos-indexable-storage, thiserror (+ optional `tracing` feature).
+//   - Workspace: added member `evm_inspectors` + [workspace.dependencies] `tezosx-evm-inspectors`.
+//   - revm/Cargo.toml: added the dep + forwarded its `tracing` feature to tezosx-evm-inspectors/tracing.
+//   - revm/src/lib.rs: `pub mod inspectors;` -> `pub use tezosx_evm_inspectors as inspectors;`, so every
+//     existing crate::inspectors::* / inspectors::* path (database.rs HasHost, error.rs InspectorError,
+//     lib.rs StructLogger/Tracer) resolves unchanged — ZERO use-site churn.
+//   - From<InspectorError> for EvmKernelError/EvmRunError stay in revm's error.rs (referencing the now
+//     external type via the re-export). Flattened the error.rs doc-link that would have dangled.
+// Verified: `cargo build --workspace` green, revm-etherlink tests compile, new crate builds+tests, fmt clean.
+// The crate has NO dep on revm-etherlink or tezosx-journal -> tezosx-journal can now depend on it (no cycle).
+// NB: `--features tracing` fails workspace-wide, but that's a PRE-EXISTING bug in tezos-evm-runtime's
+// feature wiring (its unconditional #[instrument] needs its own tracing feature, which parents don't
+// forward) — reproduces independently of this change, so I left it alone. Say if you want it fixed.
+
 #[derive(Debug, Clone, Copy)]
 pub struct CallTracerConfig {
     pub only_top_call: bool,

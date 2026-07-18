@@ -8,8 +8,6 @@ use database::EtherlinkVMDB;
 pub use error::{EvmDbError, EvmKernelError, EvmRunError};
 use handler::EtherlinkHandler;
 use helpers::storage::u256_to_le_bytes;
-use inspectors::struct_logger::StructLogger;
-use inspectors::Tracer;
 pub use michelson_types::Withdrawal;
 use precompiles::constants::{
     alias_forwarder_delegation, alias_forwarder_delegation_code_hash,
@@ -34,6 +32,8 @@ use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
 use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_evm_inspectors::struct_logger::StructLogger;
+use tezosx_evm_inspectors::Tracer;
 use tezosx_interfaces::Registry;
 use tezosx_journal::TezosXJournal;
 
@@ -41,7 +41,6 @@ pub mod database;
 mod error;
 pub mod handler;
 pub mod helpers;
-pub mod inspectors;
 pub mod journal;
 pub mod precompiles;
 pub mod storage;

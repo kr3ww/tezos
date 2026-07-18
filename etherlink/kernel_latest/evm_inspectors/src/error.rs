@@ -9,13 +9,10 @@ use thiserror::Error;
 /// Failures raised while the inspectors (call tracer, struct logger) persist
 /// their output to durable storage.
 ///
-/// This is intentionally separate from the kernel-wide [`EvmKernelError`] so the
-/// inspectors module can be extracted into its own crate (a dependency of
-/// `tezosx-journal`) without pulling in the rest of `revm-etherlink`. The
-/// `From<InspectorError>` conversions into the kernel error types live in
-/// `crate::error`.
-///
-/// [`EvmKernelError`]: crate::error::EvmKernelError
+/// This is intentionally separate from the kernel-wide `EvmKernelError` so the
+/// inspectors live in this leaf crate (a dependency of `tezosx-journal`) without
+/// pulling in the rest of `revm-etherlink`. The `From<InspectorError>` conversions
+/// into the kernel error types live in `revm-etherlink`'s `error` module.
 #[derive(Error, Debug, PartialEq, Eq, Clone)]
 pub enum InspectorError {
     #[error("Runtime error: {0}")]

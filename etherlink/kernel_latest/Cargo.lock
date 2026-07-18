@@ -1272,6 +1272,7 @@ dependencies = [
  "tezos_tezlink_latest",
  "tezosx-constants",
  "tezosx-ethereum-runtime",
+ "tezosx-evm-inspectors",
  "tezosx-interfaces",
  "tezosx-journal",
  "tezosx-tezos-runtime",
@@ -2642,6 +2643,7 @@ dependencies = [
  "tezos_ethereum_latest",
  "tezosx-constants",
  "tezosx-ethereum-runtime",
+ "tezosx-evm-inspectors",
  "tezosx-interfaces",
  "tezosx-journal",
  "thiserror 1.0.69",
@@ -3662,6 +3664,22 @@ dependencies = [
  "tezos_ethereum_latest",
  "tezosx-interfaces",
  "tezosx-journal",
+]
+
+[[package]]
+name = "tezosx-evm-inspectors"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "primitive-types",
+ "revm",
+ "rlp",
+ "tezos-evm-logging-latest",
+ "tezos-indexable-storage-latest",
+ "tezos-smart-rollup-host",
+ "tezos_ethereum_latest",
+ "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]

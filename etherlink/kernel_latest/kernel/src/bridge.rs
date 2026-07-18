@@ -12,7 +12,6 @@ use primitive_types::{H160, H256, U256};
 use revm::primitives::hardfork::SpecId;
 use revm::primitives::{Address, Log, LogData, B256};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, h160_to_alloy, u256_to_alloy};
-use revm_etherlink::inspectors::TracerInput;
 use revm_etherlink::precompiles::constants::FEED_DEPOSIT_ADDR;
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpEncodable};
 use sha3::{Digest, Keccak256};
@@ -44,6 +43,7 @@ use tezos_tezlink::operation_result::{
     TransferError, TransferSuccess, TransferTarget,
 };
 use tezos_tracing::trace_kernel;
+use tezosx_evm_inspectors::TracerInput;
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_tezos_runtime::TezosRuntime;
 

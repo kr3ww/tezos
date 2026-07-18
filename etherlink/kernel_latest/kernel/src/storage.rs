@@ -12,9 +12,6 @@ use crate::tick_model::constants::MAXIMUM_GAS_LIMIT;
 use anyhow::Context;
 use num_derive::{FromPrimitive, ToPrimitive};
 use num_traits::{FromPrimitive, ToPrimitive};
-use revm_etherlink::inspectors::call_tracer::CallTracerInput;
-use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
-use revm_etherlink::inspectors::{TracerInput, CALL_TRACER_CONFIG_PREFIX};
 use tezos_crypto_rs::hash::ChainId;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_data_encoding::nom::NomReader;
@@ -33,6 +30,10 @@ use tezos_storage::{
     keyspace, read_b58_kt1, read_optional_nom_value, read_u256_le, read_u64_le,
     store_bin, store_read_slice, write_u256_le, write_u64_le,
 };
+use tezosx_evm_inspectors::call_tracer::CallTracerInput;
+use tezosx_evm_inspectors::struct_logger::StructLoggerInput;
+use tezosx_evm_inspectors::TracerInput;
+use tezosx_evm_inspectors::CALL_TRACER_CONFIG_PREFIX;
 
 use crate::error::{Error, StorageError};
 use rlp::{Decodable, Encodable, Rlp};
