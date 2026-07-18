@@ -515,7 +515,7 @@ impl Evaluation {
         // EVM-entered applied path so a gateway crossing captures the EVM
         // caller as Ethereum-native. The operation-hash seed is left zero
         // (simulated KT1s are non-authoritative, see above).
-        let (mut journal, mut tracer) = journal::prepare_tezosx_journal(
+        let (mut journal, tracer) = journal::prepare_tezosx_journal(
             CracId::mock(RuntimeId::Ethereum),
             &Default::default(),
             &constants,
@@ -541,7 +541,7 @@ impl Evaluation {
             max_gas_limit,
             None,
             spec_id,
-            tracer.as_mut(),
+            tracer,
             true,
             // TODO: Replace this by the decoded access lists if any.
             TransactionOrigin::UserInput {

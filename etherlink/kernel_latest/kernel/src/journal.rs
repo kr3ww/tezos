@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_inspectors::{Tracer, TracerInput};
+use evm_inspectors::{SharedTracer, TracerInput};
 use revm::primitives::hardfork::SpecId;
 use revm_etherlink::precompiles::provider::EtherlinkPrecompiles;
 use tezos_crypto_rs::hash::OperationHash;
@@ -21,7 +21,7 @@ pub fn prepare_tezosx_journal(
     debug_features: &DebugFeatures,
     internal_operations_base: u128,
     tracer_input: Option<TracerInput>,
-) -> (TezosXJournal, Option<Tracer>) {
+) -> (TezosXJournal, Option<SharedTracer>) {
     let mut journal =
         TezosXJournal::new(crac_id, operation_hash.clone(), block_constants.clone());
     // Fold the block's prior internal ops into this op's cap (anti-DoS).

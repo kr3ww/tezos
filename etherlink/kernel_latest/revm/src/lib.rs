@@ -7,7 +7,7 @@ use crate::{journal::Journal, storage::world_state_handler::StorageAccount};
 use database::EtherlinkVMDB;
 pub use error::{EvmDbError, EvmKernelError, EvmRunError};
 use evm_inspectors::struct_logger::StructLogger;
-use evm_inspectors::Tracer;
+use evm_inspectors::SharedTracer;
 use handler::EtherlinkHandler;
 use helpers::storage::u256_to_le_bytes;
 pub use michelson_types::Withdrawal;
@@ -356,11 +356,11 @@ fn build_evm_inspector_context<'a, Host, R>(
     precompiles: EtherlinkPrecompiles,
     chain_id: u64,
     spec_id: SpecId,
-    inspector: &'a mut Tracer,
+    inspector: SharedTracer,
     is_simulation: bool,
     is_cross_runtime: bool,
     alias_delegation: Option<Address>,
-) -> Result<EvmInspection<'a, Host, &'a mut Tracer, R>, EvmRunError>
+) -> Result<EvmInspection<'a, Host, SharedTracer, R>, EvmRunError>
 where
     Host: StorageV1,
     R: Registry,
@@ -540,7 +540,7 @@ pub fn run_transaction<'a, Host, R: Registry>(
     gas_data: GasData,
     value: U256,
     authorization_list: Option<Vec<SignedAuthorization>>,
-    tracer: Option<&'a mut Tracer>,
+    tracer: Option<SharedTracer>,
     is_simulation: bool,
     mut origin: TransactionOrigin,
 ) -> Result<ExecutionOutcome, EvmRunError>
