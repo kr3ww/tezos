@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::{cell::RefCell, rc::Rc};
+
 use call_tracer::{CallTracer, CallTracerInput};
 use revm::{
     context::ContextTr,
@@ -37,8 +39,8 @@ pub enum TracerInput {
 }
 
 impl TracerInput {
-    pub fn tracer(&self, precompiles: EthPrecompiles, spec_id: SpecId) -> Tracer {
-        match self {
+    pub fn tracer(&self, precompiles: EthPrecompiles, spec_id: SpecId) -> SharedTracer {
+        SharedTracer(Rc::new(RefCell::new(match self {
             TracerInput::CallTracer(CallTracerInput {
                 config,
                 transaction_hash,
@@ -52,7 +54,7 @@ impl TracerInput {
                 config,
                 transaction_hash,
             }) => Tracer::StructLogger(StructLogger::new(*config, *transaction_hash)),
-        }
+        })))
     }
 }
 
@@ -70,13 +72,15 @@ pub enum Tracer {
     StructLogger(StructLogger),
 }
 
-impl Tracer {
+pub struct SharedTracer(Rc<RefCell<Tracer>>);
+
+impl SharedTracer {
     pub fn is_struct_logger(&self) -> bool {
-        matches!(self, Tracer::StructLogger(_))
+        matches!(&*self.0.borrow(), Tracer::StructLogger(_))
     }
 
     pub fn transaction_hash(&self) -> Option<B256> {
-        match self {
+        match &*self.0.borrow() {
             Tracer::CallTracer(CallTracer {
                 transaction_hash, ..
             }) => *transaction_hash,
@@ -87,27 +91,27 @@ impl Tracer {
     }
 }
 
-impl<CTX, INTR> Inspector<CTX, INTR> for Tracer
+impl<CTX, INTR> Inspector<CTX, INTR> for SharedTracer
 where
     CTX: ContextTr<Db: HasHost<H: StorageV1>>,
     INTR: InterpreterTypes<Stack = Stack, ReturnData = ReturnDataImpl>,
 {
     fn initialize_interp(&mut self, interp: &mut Interpreter<INTR>, context: &mut CTX) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => t.initialize_interp(interp, context),
             Tracer::StructLogger(t) => t.initialize_interp(interp, context),
         }
     }
 
     fn step(&mut self, interp: &mut Interpreter<INTR>, context: &mut CTX) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => t.step(interp, context),
             Tracer::StructLogger(t) => t.step(interp, context),
         }
     }
 
     fn step_end(&mut self, interp: &mut Interpreter<INTR>, context: &mut CTX) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => t.step_end(interp, context),
             Tracer::StructLogger(t) => t.step_end(interp, context),
         }
@@ -118,7 +122,7 @@ where
         context: &mut CTX,
         inputs: &mut CallInputs,
     ) -> Option<CallOutcome> {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => {
                 <CallTracer as Inspector<CTX, INTR>>::call(t, context, inputs)
             }
@@ -134,7 +138,7 @@ where
         inputs: &CallInputs,
         outcome: &mut CallOutcome,
     ) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => <CallTracer as Inspector<CTX, INTR>>::call_end(
                 t, context, inputs, outcome,
             ),
@@ -149,7 +153,7 @@ where
         context: &mut CTX,
         inputs: &mut CreateInputs,
     ) -> Option<CreateOutcome> {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => {
                 <CallTracer as Inspector<CTX, INTR>>::create(t, context, inputs)
             }
@@ -165,7 +169,7 @@ where
         inputs: &CreateInputs,
         outcome: &mut CreateOutcome,
     ) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => <CallTracer as Inspector<CTX, INTR>>::create_end(
                 t, context, inputs, outcome,
             ),
@@ -179,7 +183,7 @@ where
 
     #[inline]
     fn log(&mut self, context: &mut CTX, log: Log) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => {
                 <CallTracer as Inspector<CTX, INTR>>::log(t, context, log)
             }
@@ -195,7 +199,7 @@ where
         context: &mut CTX,
         log: Log,
     ) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => <CallTracer as Inspector<CTX, INTR>>::log_full(
                 t,
                 interpreter,
@@ -213,7 +217,7 @@ where
 
     #[inline]
     fn selfdestruct(&mut self, contract: Address, target: Address, value: U256) {
-        match self {
+        match &mut *self.0.borrow_mut() {
             Tracer::CallTracer(t) => <CallTracer as Inspector<CTX, INTR>>::selfdestruct(
                 t, contract, target, value,
             ),
