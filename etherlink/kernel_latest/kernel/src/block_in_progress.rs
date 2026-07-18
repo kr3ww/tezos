@@ -27,11 +27,6 @@ use alloy_consensus::EMPTY_ROOT_HASH;
 use anyhow::Context;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::helpers::legacy::alloy_to_log;
-use revm_etherlink::inspectors::call_tracer::CallTrace;
-use revm_etherlink::inspectors::storage::{
-    flush_call_traces, store_return_value, store_trace_failed, store_trace_gas,
-};
-use revm_etherlink::inspectors::TracerInput;
 use rlp::{Decodable, DecoderError, Encodable};
 use std::collections::VecDeque;
 use tezos_ethereum::block::{BlockConstants, BlockFees, EthBlock};
@@ -47,6 +42,11 @@ use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
 use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
+use tezosx_evm_inspectors::call_tracer::CallTrace;
+use tezosx_evm_inspectors::storage::{
+    flush_call_traces, store_return_value, store_trace_failed, store_trace_gas,
+};
+use tezosx_evm_inspectors::TracerInput;
 
 #[derive(Debug, PartialEq)]
 /// Container for all data needed during block computation
