@@ -42,7 +42,7 @@ use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, OperationDataAndMetadata, OperationResultSum,
 };
 use tezos_tracing::trace_kernel;
-use tezosx_evm_inspectors::{get_tracer_configuration, Tracer, TracerInput};
+use tezosx_evm_inspectors::{get_tracer_configuration, SharedTracer, TracerInput};
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
 
@@ -581,7 +581,7 @@ pub fn revm_run_transaction<Host>(
     maximum_gas_per_transaction: u64,
     authorization_list: Option<AuthorizationList>,
     spec_id: &SpecId,
-    tracer: Option<&mut Tracer>,
+    tracer: Option<SharedTracer>,
     is_simulation: bool,
     origin: revm_etherlink::TransactionOrigin,
 ) -> Result<ExecutionOutcome, Error>
@@ -728,7 +728,7 @@ where
         journal.enable_debug_precompiles();
     }
 
-    let mut tracer = tracer_input.map(|input| {
+    let tracer = tracer_input.map(|input| {
         input.tracer(
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
                 .builtins,
@@ -751,7 +751,7 @@ where
         limits.maximum_gas_limit,
         transaction.authorization_list.clone(),
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm_etherlink::helpers::legacy::access_list_to_revm(
@@ -856,7 +856,7 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
-    let mut tracer = tracer_input.map(|input| {
+    let tracer = tracer_input.map(|input| {
         input.tracer(
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
                 .builtins,
@@ -879,7 +879,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
@@ -1002,7 +1002,7 @@ where
         tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         block_constants.clone(),
     );
-    let mut tracer = tracer_input.map(|input| {
+    let tracer = tracer_input.map(|input| {
         input.tracer(
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
                 .builtins,
@@ -1025,7 +1025,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),

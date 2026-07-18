@@ -521,7 +521,7 @@ impl Evaluation {
             Default::default(),
             constants.clone(),
         );
-        let mut tracer = tracer_input.map(|input_tracer| {
+        let tracer = tracer_input.map(|input_tracer| {
             input_tracer.tracer(
                 EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
                     .builtins,
@@ -552,7 +552,7 @@ impl Evaluation {
             max_gas_limit,
             None,
             spec_id,
-            tracer.as_mut(),
+            tracer,
             true,
             // TODO: Replace this by the decoded access lists if any.
             TransactionOrigin::UserInput {
