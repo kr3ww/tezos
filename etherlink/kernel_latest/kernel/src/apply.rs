@@ -41,7 +41,7 @@ use tezos_tezlink::operation_result::{
     ApplyOperationError, ContentResult, OperationDataAndMetadata, OperationResultSum,
 };
 use tezos_tracing::trace_kernel;
-use tezosx_evm_inspectors::{get_tracer_configuration, Tracer, TracerInput};
+use tezosx_evm_inspectors::{get_tracer_configuration, SharedTracer, TracerInput};
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_journal::{CracId, TezosXJournal};
 
@@ -581,7 +581,7 @@ pub fn revm_run_transaction<Host>(
     maximum_gas_per_transaction: u64,
     authorization_list: Option<AuthorizationList>,
     spec_id: &SpecId,
-    tracer: Option<&mut Tracer>,
+    tracer: Option<SharedTracer>,
     is_simulation: bool,
     origin: revm_etherlink::TransactionOrigin,
 ) -> Result<ExecutionOutcome, Error>
@@ -717,7 +717,7 @@ where
         block_constants.number.low_u64(),
     );
 
-    let (mut journal, mut tracer) = journal::prepare_tezosx_journal(
+    let (mut journal, tracer) = journal::prepare_tezosx_journal(
         crac_id,
         &operation_hash,
         block_constants,
@@ -743,7 +743,7 @@ where
         limits.maximum_gas_limit,
         transaction.authorization_list.clone(),
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm_etherlink::helpers::legacy::access_list_to_revm(
@@ -843,7 +843,7 @@ where
     // Seed the journal with the deposit's own transaction hash so any
     // origination nonce stays deterministic and unique even though the
     // kernel-managed XTZ bridge does not NAC into Michelson today.
-    let (mut journal, mut tracer) = journal::prepare_tezosx_journal(
+    let (mut journal, tracer) = journal::prepare_tezosx_journal(
         CracId::mock(RuntimeId::Ethereum),
         &tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         &block_constants,
@@ -869,7 +869,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
@@ -987,7 +987,7 @@ where
     // Seed the journal with the deposit's own transaction hash so any
     // origination nonce stays deterministic and unique even though the
     // kernel-managed FA bridge does not NAC into Michelson today.
-    let (mut journal, mut tracer) = journal::prepare_tezosx_journal(
+    let (mut journal, tracer) = journal::prepare_tezosx_journal(
         CracId::mock(RuntimeId::Ethereum),
         &tezos_crypto_rs::hash::OperationHash::from(transaction_hash),
         &block_constants,
@@ -1013,7 +1013,7 @@ where
         maximum_gas_limit,
         None,
         spec_id,
-        tracer.as_mut(),
+        tracer,
         false,
         TransactionOrigin::UserInput {
             access_list: revm::context::transaction::AccessList::default(),
