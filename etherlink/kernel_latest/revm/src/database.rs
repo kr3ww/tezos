@@ -5,7 +5,6 @@
 
 use crate::error::EvmDbError;
 use crate::helpers::storage::read_u256_le_default;
-use crate::inspectors::HasHost;
 use crate::storage::{
     block::{get_block_hash, BLOCKS_STORED},
     code::CodeStorage,
@@ -37,6 +36,7 @@ use tezos_crypto_rs::{
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_smart_rollup_host::{runtime::RuntimeError, storage::StorageV1};
+use tezosx_evm_inspectors::HasHost;
 use tezosx_interfaces::{AliasInfo, Origin, Registry};
 
 pub struct EtherlinkVMDB<'a, Host, R> {

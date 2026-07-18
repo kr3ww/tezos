@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::inspectors::error::InspectorError;
 use evm_types::{CustomPrecompileError, IntoWithRemainder};
 use revm::{
     bytecode::BytecodeDecodeError,
@@ -14,6 +13,7 @@ use revm::{
 };
 use tezos_indexable_storage::IndexableStorageError;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
+use tezosx_evm_inspectors::error::InspectorError;
 use tezosx_interfaces::{KernelStorageError, TezosXRuntimeError};
 use thiserror::Error;
 

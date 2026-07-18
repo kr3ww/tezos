@@ -26,7 +26,6 @@ use primitive_types::{H160, H256, U256};
 use revm::primitives::hardfork::SpecId;
 use revm_etherlink::{
     helpers::legacy::{h160_to_alloy, u256_to_alloy},
-    inspectors::TracerInput,
     storage::{block::BLOCKS_STORED, world_state_handler::StorageAccount},
 };
 use rlp::{Decodable, DecoderError, Encodable};
@@ -42,6 +41,7 @@ use tezos_ethereum::{
 };
 use tezos_evm_logging::{log, Level::*};
 use tezos_tezlink::operation::ManagerOperationField;
+use tezosx_evm_inspectors::TracerInput;
 
 use tezos_execution::{
     get_required_da_fees, mir_ctx::BlockCtx, FeeRefundConfig, ProcessedOperation,
