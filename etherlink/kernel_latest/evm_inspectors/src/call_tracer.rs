@@ -187,6 +187,7 @@ impl CallTrace {
     }
 }
 
+#[derive(Debug)]
 pub struct CallTracer {
     config: CallTracerConfig,
     precompiles: EthPrecompiles,
