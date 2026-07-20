@@ -31,7 +31,7 @@ module Dal = Dal_common
    strict subset of all topics — see {!test_committee_driven_subscription}). *)
 let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
     ?attestation_threshold ?commitment_period ?challenge_window ?timeout
-    ?(slot_size = 1024) ?timestamp protocol =
+    ?dal_attested_slots_validity_lag ?(slot_size = 1024) ?timestamp protocol =
   let open Lwt.Syntax in
   let coverage_param =
     match dal_topic_coverage with
@@ -51,6 +51,21 @@ let init_layer1_with_dal ?dal_topic_coverage ?blocks_per_cycle
     sc_rollup_param "commitment_period_in_blocks" commitment_period
     @ sc_rollup_param "challenge_window_in_blocks" challenge_window
     @ sc_rollup_param "timeout_period_in_blocks" timeout
+    (* The DAL-attested-slot import-validity TTL lives under
+       [smart_rollup_reveal_activation_level] (see [dal_helpers.ml]); the
+       inbox-level sweep of {!test_refutation_dal_page} shrinks it so the
+       post-TTL-expiry flip positions are reachable in a test's block budget. *)
+    @
+    match dal_attested_slots_validity_lag with
+    | None -> []
+    | Some n ->
+        [
+          ( [
+              "smart_rollup_reveal_activation_level";
+              "dal_attested_slots_validity_lag";
+            ],
+            `Int n );
+        ]
   in
   let threshold_param =
     (* Per-dimension availability threshold (percent of committee stake — the
@@ -2166,20 +2181,27 @@ let test_rollup_consumes_dal_page protocol =
      to step 13 / amplification and is out of scope here. The layer-(b) cell RPC has
      no such limit — it serves any confirmed slot the node tracked from L1.
 
-   - {b Attested/unattested × priority covered; inbox-level sweep still deferred.}
-     The KZG anchor sweeps inbox_level around publish/attest/TTL boundaries ×
-     attested/unattested × starting player. We cover the [attestation_status]
-     dimension — [`Attested] (honest imports the real page, Page_confirmed proof)
-     and [`Unattested] (honest imports nothing, {e non-confirmation} proof over the
-     layer-(b) skip-list walk) — and the [priority] dimension, which player's
-     refutation moves are fee-prioritized ([`Priority_honest] / [`Priority_loser],
-     via {!Sc_rollup_helpers.prioritize_refute_operations}). The inbox-level sweep
-     is deferred because ZODA attests at a {e dynamic} lag < max, making the
-     publish/attest boundary cases non-deterministic in which proof branch they hit
-     (needs precise lag control + the TTL param). In every covered case the loser
-     flips, so the two always diverge and the honest always wins — the assertions
-     are uniform. *)
-let test_refutation_dal_page ~attestation_status ~priority protocol =
+   - {b Full KZG grid: inbox-level sweep × attestation_status × priority.} Three
+     dimensions, matching the KZG anchor:
+     - [import_position] — the inbox level at which the loser flips, relative to the
+       publish / attest / TTL boundaries (nine positions). It selects which proof
+       the honest produces: [Page_confirmed] inside the import-validity window
+       [[published + lag, published + lag + TTL]], [Invalid_page_id] outside it (too
+       recent or TTL-expired), [Page_unconfirmed] for an unattested slot.
+     - [attestation_status] — [`Attested] vs [`Unattested] (the latter exercises the
+       layer-(b) {e non-confirmation} walk).
+     - [priority] — which player's refutation moves are fee-prioritized
+       ([`Priority_honest] / [`Priority_loser], via
+       {!Sc_rollup_helpers.prioritize_refute_operations}).
+     The attest boundary is meaningful only because the attestation lag is pinned to
+     the MAX (see the attestation phase): ZODA otherwise attests at a {e dynamic}
+     lag < max (as soon as the stake threshold is met), which would move
+     [attested_level] run-to-run and make the boundary positions non-deterministic
+     in which branch they hit. In every case the loser [Flip]s (toggles page
+     presence), so honest and loser always diverge and the honest always wins — the
+     assertions are uniform across the whole grid. *)
+let test_refutation_dal_page ~attestation_status ~import_position ~priority
+    protocol =
   let open Lwt.Syntax in
   (* The tiny [echo_dal_reveal_pages] kernel (the KZG anchor's kernel; its DAL
      reveal is crypto-agnostic) reveals a single hardcoded page — [page_index 2] of
@@ -2199,16 +2221,44 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
      game (the honest [Dal_page_proof]), not by cementation or timeout. *)
   let commitment_period = 10 in
   let challenge_window = 150 in
+  (* Small import-validity TTL so the post-expiry sweep positions
+     ([`Before_ttl] / [`At_ttl] / [`After_ttl] below) land within a test's block
+     budget: an attested page is importable only in [[published + lag, published +
+     lag + dal_ttl]] (Dal_helpers.import_level_is_valid). *)
+  let dal_ttl = 6 in
   let* node, client =
     init_layer1_with_dal
       ~slot_size
       ~commitment_period
       ~challenge_window
       ~timeout:120
+      ~dal_attested_slots_validity_lag:dal_ttl
       protocol
   in
   let* parameters = Dal.Parameters.from_client client in
+  (* Pin the attestation lag to the MAXIMUM (below) so [attested_level =
+     published_level + attestation_lag] is deterministic and the sweep positions
+     are meaningful; ZODA otherwise attests at a dynamic lag < max (as soon as the
+     stake threshold is met), which would make the publish/attest boundary cases
+     non-deterministic in which proof branch they hit. *)
   let attestation_lag = parameters.Dal.Parameters.attestation_lag in
+  (* The inbox level at which the loser flips the page, relative to the three
+     import-validity boundaries. The honest node always wins (the loser's [Flip]
+     toggles page presence, so the two always diverge); the position determines
+     which proof the honest produces — [Page_confirmed] inside the validity window,
+     [Invalid_page_id] outside it, [Page_unconfirmed] for an unattested slot. *)
+  let import_inbox_level =
+    match import_position with
+    | `Before_publish -> published_level - 1
+    | `At_publish -> published_level
+    | `After_publish -> published_level + 1
+    | `Before_attest -> published_level + attestation_lag - 1
+    | `At_attest -> published_level + attestation_lag
+    | `After_attest -> published_level + attestation_lag + 1
+    | `Before_ttl -> published_level + attestation_lag + dal_ttl - 1
+    | `At_ttl -> published_level + attestation_lag + dal_ttl
+    | `After_ttl -> published_level + attestation_lag + dal_ttl + 1
+  in
   (* Producer DAL node A: it POSTs and holds slot [slot_index], and serves — to
      BOTH rollup nodes — its pages and page proofs (layer (a)) and, tracked from L1
      each head, its confirmed-slots skip-list cells (layer (b), the step-15
@@ -2297,7 +2347,7 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
       let* () = Client.bake_for_and_wait client in
       bake_until_level target
   in
-  let* () = bake_until_level (published_level - 2) in
+  let* () = bake_until_level (published_level - 3) in
   let* sc_rollup_address =
     Client.Sc_rollup.originate
       ~burn_cap:Tez.(of_int 9999999)
@@ -2309,8 +2359,18 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
       client
   in
   let* () = Client.bake_for_and_wait client in
-  Log.info "[step 3] originated echo-reveal rollup %s" sc_rollup_address ;
-  (* Publish the slot; it lands at [published_level]. *)
+  Log.info
+    "[step 3] originated echo-reveal rollup %s at level %d"
+    sc_rollup_address
+    (published_level - 2) ;
+  (* Advance to one level before publication, then publish so the slot lands at
+     [published_level]. Origination at [published_level - 2] keeps the rollup
+     nodes' start-up catch-up short (as {!test_rollup_consumes_dal_page}) while
+     leaving [published_level - 1] — the earliest sweep flip position — a normal
+     post-origination inbox level. The publish bake is plain: attestation is pinned
+     deterministically to the max lag in the attestation phase below, so no DAL
+     attestation must be included before then. *)
+  let* () = bake_until_level (published_level - 1) in
   let* () =
     Zodal_common.Helpers.publish_commitment
       client
@@ -2318,32 +2378,26 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
       ~slot_index
       ~publication_commitment
   in
-  let* () =
-    match dal_b_opt with
-    | Some dal_b ->
-        Client.bake_for_and_wait
-          client
-          ~keys:[]
-          ~dal_node_endpoint:
-            (Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b))
-    | None -> Client.bake_for_and_wait client
-  in
+  let* () = Client.bake_for_and_wait client in
   let* level = Client.level client in
   Check.((level = published_level) int)
     ~error_msg:"expected the slot to be published at level %R, got %L" ;
   Log.info "[step 4] published slot %d at level %d" slot_index published_level ;
-  (* Attestation phase. [`Attested]: drive attestation with B as the baker's DAL
-     endpoint until the slot is available on L1 through its max-lag attested level
-     [published_level + attestation_lag] (mirrors {!test_rollup_consumes_dal_page}).
-     [~keys:[]] bakes with ALL delegates so the whole committee stake vouches (B
-     serves every bootstrap), clearing the stake-weighted availability threshold
-     (80% by default); a single delegate would contribute only its ~20% and the
-     slot would never become available. [`Unattested]: advance past the attestation
-     window with plain bakes (no DAL endpoint) so the slot's skip-list cell stays
-     Published-but-unattested — node A still tracks those cells from L1 for the
-     honest node's {e non-confirmation} proof. Then free B (if any): the single-
-     process L1 node's head-monitor is not shared during the game; A keeps running
-     to serve both rollup nodes and track skip-list cells. *)
+  (* Attestation phase. [`Attested]: pin the attestation to the MAX lag so
+     [attested_level = published_level + attestation_lag] is deterministic — bake
+     PLAIN (no DAL endpoint) through the attestation window up to just before the
+     max lag, so the slot cannot attest early, then bake WITH B as the baker's DAL
+     endpoint, landing the first (and only, since larger lags fall outside
+     [attestation_lags]) attestation at exactly the max lag. [~keys:[]] bakes with
+     ALL delegates so the whole committee stake vouches (B serves every bootstrap),
+     clearing the stake-weighted availability threshold (80% by default); a single
+     delegate would contribute only its ~20% and the slot would never become
+     available. [`Unattested]: advance past the attestation window with plain bakes
+     (no DAL endpoint) so the slot's skip-list cell stays Published-but-unattested —
+     node A still tracks those cells from L1 for the honest node's {e
+     non-confirmation} proof. Then free B (if any): the single-process L1 node's
+     head-monitor is not shared during the game; A keeps running to serve both
+     rollup nodes and track skip-list cells. *)
   let* () =
     match dal_b_opt with
     | None ->
@@ -2355,6 +2409,9 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
           target ;
         return ()
     | Some dal_b ->
+        (* Plain bakes up to [published + attestation_lag - 1]: no DAL attestation
+           is included, so the slot cannot attest before the max lag. *)
+        let* () = bake_until_level (published_level + attestation_lag - 1) in
         let dal_node_endpoint_b =
           Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
         in
@@ -2405,11 +2462,8 @@ let test_refutation_dal_page ~attestation_status ~priority protocol =
           attested_at_max_lag ;
         Zodal_node.terminate dal_b
   in
-  (* The loser flips the imported page a few levels after the slot's max-lag
-     attested level. In [`Attested] the page is confirmed and importable there, so
-     the honest node imports the {e real} page; in [`Unattested] the honest imports
-     nothing. Either way the loser's flip makes the two diverge. *)
-  let import_inbox_level = published_level + attestation_lag + 3 in
+  (* [import_inbox_level] (the loser's flip level) was computed from
+     [import_position] above, relative to the now-deterministic attested level. *)
   let loser_mode =
     Format.sprintf
       "reveal_dal_page published_level:%d slot_index:%d page_index:%d \
@@ -2699,43 +2753,78 @@ let register ~protocols =
       ])
     test_rollup_consumes_dal_page
     protocols ;
-  List.iter
-    (fun (att_label, attestation_status) ->
-      List.iter
-        (fun (prio_label, priority) ->
-          Protocol.register_test
-            ~__FILE__
-            ~title:
-              (Format.sprintf
-                 "Testing ZODA DAL-page refutation game, %s slot, %s (honest \
-                  wins, loser slashed)"
-                 att_label
-                 prio_label)
-            ~tags:
-              [
-                "zodal";
-                "dal";
-                "rollup";
-                "refutation";
-                "page";
-                "e2e";
-                att_label;
-                prio_label;
-              ]
-            ~supports:(Protocol.From_protocol 026)
-            ~uses:(fun _protocol ->
-              [
-                Constant.octez_zodal_node;
-                Constant.octez_smart_rollup_node;
-                Constant.WASM.echo_dal_reveal_pages;
-              ])
-            (test_refutation_dal_page ~attestation_status ~priority)
-            protocols)
+  let register_refutation ~att_label ~attestation_status ~pos_label
+      ~import_position ~prio_label ~priority =
+    Protocol.register_test
+      ~__FILE__
+      ~title:
+        (Format.sprintf
+           "Testing ZODA DAL-page refutation game (%s, %s, %s; honest wins, \
+            loser slashed)"
+           att_label
+           pos_label
+           prio_label)
+      ~tags:
         [
-          ("honest_priority", `Priority_honest);
-          ("loser_priority", `Priority_loser);
+          "zodal";
+          "dal";
+          "rollup";
+          "refutation";
+          "page";
+          "e2e";
+          att_label;
+          pos_label;
+          prio_label;
+        ]
+      ~supports:(Protocol.From_protocol 026)
+      ~uses:(fun _protocol ->
+        [
+          Constant.octez_zodal_node;
+          Constant.octez_smart_rollup_node;
+          Constant.WASM.echo_dal_reveal_pages;
         ])
-    [("attested", `Attested); ("unattested", `Unattested)] ;
+      (test_refutation_dal_page ~attestation_status ~import_position ~priority)
+      protocols
+  in
+  (* Inbox-level sweep — attested slot, honest priority, nine flip positions
+     around the publish / attest / TTL import-validity boundaries (the KZG
+     anchor's inbox dimension). *)
+  List.iter
+    (fun (pos_label, import_position) ->
+      register_refutation
+        ~att_label:"attested"
+        ~attestation_status:`Attested
+        ~pos_label
+        ~import_position
+        ~prio_label:"honest_priority"
+        ~priority:`Priority_honest)
+    [
+      ("before_publish", `Before_publish);
+      ("at_publish", `At_publish);
+      ("after_publish", `After_publish);
+      ("before_attest", `Before_attest);
+      ("at_attest", `At_attest);
+      ("after_attest", `After_attest);
+      ("before_ttl", `Before_ttl);
+      ("at_ttl", `At_ttl);
+      ("after_ttl", `After_ttl);
+    ] ;
+  (* Remaining dimensions at the canonical [at_attest] position: the unattested
+     non-confirmation case, and both attestation statuses under loser priority. *)
+  List.iter
+    (fun (att_label, attestation_status, prio_label, priority) ->
+      register_refutation
+        ~att_label
+        ~attestation_status
+        ~pos_label:"at_attest"
+        ~import_position:`At_attest
+        ~prio_label
+        ~priority)
+    [
+      ("unattested", `Unattested, "honest_priority", `Priority_honest);
+      ("attested", `Attested, "loser_priority", `Priority_loser);
+      ("unattested", `Unattested, "loser_priority", `Priority_loser);
+    ] ;
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL two small bakers attest a slot to availability"

@@ -320,15 +320,27 @@ DAL-page refutation game test`.
   pages, making the PVM tick range, and hence the refutation dissection, far too
   deep to resolve in a test's block budget.
 
-  Parameterized over `attestation_status`, registered as two variants and both
-  green: **`attested`** (honest imports the real page → `Page_confirmed` proof) and
-  **`unattested`** (honest imports nothing → the layer-(b) **non-confirmation**
-  proof). The loser always flips, so honest always wins and the assertions are
-  uniform. Still deferred vs. the KZG grid (own follow-up): the inbox-level sweep —
-  fragile under ZODA's *dynamic* attestation lag < max, so the publish/attest
-  boundary cases need precise lag control + the TTL param
-  (`dal_attested_slots_validity_lag`) — and the starting-player `priority` dimension
-  (a `prioritize_refute_operations` wiring).
+  Now covers the **full KZG grid** across three dimensions (parameterized
+  `~attestation_status ~import_position ~priority`):
+  - **inbox-level sweep** — nine `import_position`s around the publish / attest /
+    TTL import-validity boundaries, selecting the honest proof branch:
+    `Page_confirmed` inside `[published+lag, published+lag+TTL]`, `Invalid_page_id`
+    outside it, `Page_unconfirmed` for an unattested slot;
+  - **`attestation_status`** — `attested` / `unattested`;
+  - **`priority`** — `Priority_honest` / `Priority_loser`.
+  Registered as 9 sweep variants (attested, honest) + 3 covering the other
+  dimensions at the `at_attest` position. The attest boundary is meaningful only
+  because the lag is **pinned to the max**: plain bakes through the attestation
+  window up to `published+lag-1`, then bake-with-DAL, so the first (and only, larger
+  lags being out of `attestation_lags`) attestation lands at exactly the max lag —
+  ZODA otherwise attests at a *dynamic* lag < max, moving `attested_level`
+  run-to-run. The TTL is shrunk via `~dal_attested_slots_validity_lag` so the
+  post-expiry positions are reachable, and origination is at `published-2` so the
+  earliest flip (`published-1`) is a clean post-origination inbox level. Validated
+  green: the three boundary positions (`before_publish` / `at_attest` /
+  `after_ttl`, each hitting a distinct branch) and the priority + unattested
+  variants; the loser always `Flip`s, so honest always wins and the assertions are
+  uniform across the grid.
 
   **Test bug fixed (this pass):** the attestation-driving bakes lacked `~keys:[]`,
   so only bootstrap1 (~20% stake) attested and the 80% stake-weighted threshold was
