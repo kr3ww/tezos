@@ -137,7 +137,14 @@ impl EthereumRuntime {
         // below resolves it and the write commits or reverts with the tx.
         journal.evm.set_pending_alias_delegation(alias);
 
-        // Run the EVM transaction to call init_tezosx_alias
+        // Run the EVM transaction to call init_tezosx_alias.
+        //
+        // Priming the alias forwarder is kernel-internal bookkeeping, not
+        // user EVM activity: suspend the shared call tracer for its
+        // duration so the frame does not appear in `callTracer` output
+        // (the trace only shows the re-entrant legs themselves, cf. the
+        // NAC callTracer RFC).
+        let tracer = journal.evm.take_tracer();
         let outcome = run_transaction(
             host,
             registry,
@@ -153,8 +160,10 @@ impl EthereumRuntime {
             None,            // no authorization list
             false,           // not a simulation
             TransactionOrigin::CrossRuntime { credit: None },
-        )
-        .map_err(|e| classify_evm_run_error("EVM execution failed", e))?;
+        );
+        journal.evm.restore_tracer(tracer);
+        let outcome =
+            outcome.map_err(|e| classify_evm_run_error("EVM execution failed", e))?;
 
         // Check that the call succeeded; return remaining EVM gas.
         let gas_used = outcome.result.gas_used();
