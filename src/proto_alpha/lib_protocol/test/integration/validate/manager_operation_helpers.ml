@@ -413,9 +413,13 @@ let init_ctxt_only ctxtreq =
     Tezos_protocol_alpha_parameters.Default_parameters.parameters_of_constants
       {Context.default_test_constants with consensus_threshold_size = 0}
   in
-  let* _cryptobox =
-    Dal_helpers.mk_cryptobox initial_params.constants.dal.cryptobox_parameters
-  in
+  (* ZODA divergence from the KZG node: master builds (and discards) a KZG
+     cryptobox here via [Dal_helpers.mk_cryptobox] purely to validate the DAL
+     [cryptobox_parameters] against the KZG SRS. The ZODA cutover retuned those
+     parameters, so the KZG verifier SRS no longer covers them and the check
+     fails in CI. DAL is ZODA on this branch -- publish operations build their
+     commitment through [Dal_helpers.mk_zodal_publication_commitment]
+     ([Zodal.make]/[Zodal.encode]) -- so no KZG cryptobox is needed at setup. *)
   let* block, contracts =
     Context.init_with_parameters_n (manager_parameters initial_params ctxtreq) 7
   in
