@@ -627,8 +627,9 @@ let test_attest_to_available protocol =
     Zodal_node.post_slot dal_a ~slot_index:0 "hello zoda"
   in
   (* B is the baker's DAL node: an attester for every bootstrap delegate, so
-     whichever delegate bakes, its per-pkh verdict is available. At the default
-     committee (k = 8) each is assigned all 64 topics, so B holds the full slot. *)
+     whichever delegate bakes, its per-pkh verdict is available. B subscribes to
+     the union of all five delegates' topic assignments, which covers the full
+     slot (every topic index is held by some delegate). *)
   let bootstrap_pkhs =
     List.map
       (fun (a : Account.key) -> a.public_key_hash)
@@ -1879,9 +1880,9 @@ let test_rollup_consumes_dal_page protocol =
     "[step 1] producer node A posted slot 0 (%d bytes) and returned its \
      publication commitment"
     slot_size ;
-  (* Attester DAL node B for the baker: at the default committee (k = 8) it holds
-     every bootstrap delegate's full topic set, so a [bake --dal-node] attests
-     the slot in both dimensions. *)
+  (* Attester DAL node B for the baker: an attester for every bootstrap delegate,
+     so it subscribes to the union of their topic assignments, which covers the
+     full slot; a [bake --dal-node] therefore attests it in both dimensions. *)
   let bootstrap_pkhs =
     List.map
       (fun (a : Account.key) -> a.public_key_hash)
