@@ -320,6 +320,22 @@ DAL-page refutation game test`.
   pages, making the PVM tick range, and hence the refutation dissection, far too
   deep to resolve in a test's block budget.
 
+  Parameterized over `attestation_status`, registered as two variants and both
+  green: **`attested`** (honest imports the real page → `Page_confirmed` proof) and
+  **`unattested`** (honest imports nothing → the layer-(b) **non-confirmation**
+  proof). The loser always flips, so honest always wins and the assertions are
+  uniform. Still deferred vs. the KZG grid (own follow-up): the inbox-level sweep —
+  fragile under ZODA's *dynamic* attestation lag < max, so the publish/attest
+  boundary cases need precise lag control + the TTL param
+  (`dal_attested_slots_validity_lag`) — and the starting-player `priority` dimension
+  (a `prioritize_refute_operations` wiring).
+
+  **Test bug fixed (this pass):** the attestation-driving bakes lacked `~keys:[]`,
+  so only bootstrap1 (~20% stake) attested and the 80% stake-weighted threshold was
+  never cleared — the slot never became available and the test aborted before the
+  game. Baking with all delegates (as `test_rollup_consumes_dal_page` does) fixes
+  it.
+
 ### New finding surfaced while implementing (a real bug, fixed)
 
 - **Producer retention.** The honest node's refutation move first failed with

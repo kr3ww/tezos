@@ -2149,11 +2149,19 @@ let test_rollup_consumes_dal_page protocol =
      to step 13 / amplification and is out of scope here. The layer-(b) cell RPC has
      no such limit — it serves any confirmed slot the node tracked from L1.
 
-   - {b Single flip case, not the KZG dimension grid.} The KZG anchor sweeps
-     inbox_level around publish/attest/TTL boundaries × attested/unattested ×
-     starting player. Here we run the canonical winning case (attested slot, honest
-     starts, flip at the real import level); the boundary grid is left for later. *)
-let test_refutation_dal_page protocol =
+   - {b Attested and unattested covered; inbox-level sweep and starting-player
+     priority still deferred.} The KZG anchor sweeps inbox_level around
+     publish/attest/TTL boundaries × attested/unattested × starting player. We cover
+     the [attestation_status] dimension — [`Attested] (honest imports the real page,
+     Page_confirmed proof) and [`Unattested] (honest imports nothing, {e
+     non-confirmation} proof over the layer-(b) skip-list walk). The inbox-level
+     sweep is deferred because ZODA attests at a {e dynamic} lag < max, making the
+     publish/attest boundary cases non-deterministic in which proof branch they hit
+     (needs precise lag control + the TTL param); starting-player priority is
+     deferred (a [prioritize_refute_operations] follow-up). In both covered cases
+     the loser flips, so the two always diverge and the honest always wins — the
+     assertions are uniform. *)
+let test_refutation_dal_page ~attestation_status protocol =
   let open Lwt.Syntax in
   (* The tiny [echo_dal_reveal_pages] kernel (the KZG anchor's kernel; its DAL
      reveal is crypto-agnostic) reveals a single hardcoded page — [page_index 2] of
@@ -2200,8 +2208,10 @@ let test_refutation_dal_page protocol =
     slot_index
     slot_size ;
   (* Attester node B drives the baker's attestation of the slot (as in
-     {!test_rollup_consumes_dal_page}): it peers A, receives the lines and, at the
-     default committee, holds every bootstrap delegate's full topic set. *)
+     {!test_rollup_consumes_dal_page}): it peers A, receives the lines and
+     subscribes to the union of all bootstrap delegates' assignments (the full
+     slot). Only needed for [`Attested]; in [`Unattested] no attestation is driven
+     so B is not created. *)
   let bootstrap_pkhs =
     List.map
       (fun (a : Account.key) -> a.public_key_hash)
@@ -2213,16 +2223,22 @@ let test_refutation_dal_page protocol =
         Constant.bootstrap5;
       ]
   in
-  let dal_b =
-    Zodal_node.create_from_l1_node
-      node
-      ~peers:[Zodal_node.point dal_a]
-      ~attesters:bootstrap_pkhs
+  let* dal_b_opt =
+    match attestation_status with
+    | `Unattested -> return None
+    | `Attested ->
+        let dal_b =
+          Zodal_node.create_from_l1_node
+            node
+            ~peers:[Zodal_node.point dal_a]
+            ~attesters:bootstrap_pkhs
+        in
+        let connected = Zodal_node.wait_for_new_connection dal_a in
+        let* () = Zodal_node.run dal_b in
+        let* () = connected in
+        Log.info "[step 2] attester node B started and connected to A" ;
+        return (Some dal_b)
   in
-  let connected = Zodal_node.wait_for_new_connection dal_a in
-  let* () = Zodal_node.run dal_b in
-  let* () = connected in
-  Log.info "[step 2] attester node B started and connected to A" ;
   (* Raw boot sector (470 bytes) — no installer, no reveal preimages — so both
      rollup nodes share the same kernel directly from origination. *)
   let boot_sector =
@@ -2284,78 +2300,97 @@ let test_refutation_dal_page protocol =
       ~slot_index
       ~publication_commitment
   in
-  let dal_node_endpoint_b =
-    Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
-  in
   let* () =
-    Client.bake_for_and_wait
-      client
-      ~keys:[]
-      ~dal_node_endpoint:dal_node_endpoint_b
+    match dal_b_opt with
+    | Some dal_b ->
+        Client.bake_for_and_wait
+          client
+          ~keys:[]
+          ~dal_node_endpoint:
+            (Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b))
+    | None -> Client.bake_for_and_wait client
   in
   let* level = Client.level client in
   Check.((level = published_level) int)
     ~error_msg:"expected the slot to be published at level %R, got %L" ;
   Log.info "[step 4] published slot %d at level %d" slot_index published_level ;
-  (* Drive attestation with B as the baker's DAL endpoint until the slot is
-     available on L1 through its max-lag attested level [published_level +
-     attestation_lag] (mirrors {!test_rollup_consumes_dal_page}). [~keys:[]] bakes
-     with ALL delegates so the whole committee stake vouches (B serves every
-     bootstrap), clearing the stake-weighted availability threshold (80% by
-     default); baking with a single delegate would contribute only its ~20% and
-     the slot would never become available. *)
-  let attested_at_max_lag = published_level + attestation_lag in
-  let rec attest ~seen_available n =
-    let* level = Client.level client in
-    if seen_available && level > attested_at_max_lag then return ()
-    else if n > 25 then
-      Test.fail
-        "slot %d never became available on L1 through its max-lag attested \
-         level %d"
-        slot_index
-        attested_at_max_lag
-    else
-      let* () =
-        Client.bake_for_and_wait
-          client
-          ~keys:[]
-          ~dal_node_endpoint:dal_node_endpoint_b
-      in
-      let* seen_available =
-        if seen_available then return true
-        else
-          let* metadata =
-            Node.RPC.call node @@ RPC.get_chain_block_metadata ()
-          in
-          match metadata.RPC.dal_attestation with
-          | Some bitset when not (String.equal bitset "0") ->
-              let* decoded =
-                Dal.Slot_availability.decode
-                  protocol
-                  (Node.as_rpc_endpoint node)
-                  parameters
-                  bitset
-              in
-              return
-                (Array.exists
-                   (fun availability -> availability.(slot_index))
-                   decoded)
-          | _ -> return false
-      in
-      attest ~seen_available (n + 1)
+  (* Attestation phase. [`Attested]: drive attestation with B as the baker's DAL
+     endpoint until the slot is available on L1 through its max-lag attested level
+     [published_level + attestation_lag] (mirrors {!test_rollup_consumes_dal_page}).
+     [~keys:[]] bakes with ALL delegates so the whole committee stake vouches (B
+     serves every bootstrap), clearing the stake-weighted availability threshold
+     (80% by default); a single delegate would contribute only its ~20% and the
+     slot would never become available. [`Unattested]: advance past the attestation
+     window with plain bakes (no DAL endpoint) so the slot's skip-list cell stays
+     Published-but-unattested — node A still tracks those cells from L1 for the
+     honest node's {e non-confirmation} proof. Then free B (if any): the single-
+     process L1 node's head-monitor is not shared during the game; A keeps running
+     to serve both rollup nodes and track skip-list cells. *)
+  let* () =
+    match dal_b_opt with
+    | None ->
+        let target = published_level + attestation_lag + 1 in
+        let* () = bake_until_level target in
+        Log.info
+          "[step 5] slot %d left unattested through level %d"
+          slot_index
+          target ;
+        return ()
+    | Some dal_b ->
+        let dal_node_endpoint_b =
+          Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
+        in
+        let attested_at_max_lag = published_level + attestation_lag in
+        let rec attest ~seen_available n =
+          let* level = Client.level client in
+          if seen_available && level > attested_at_max_lag then return ()
+          else if n > 25 then
+            Test.fail
+              "slot %d never became available on L1 through its max-lag \
+               attested level %d"
+              slot_index
+              attested_at_max_lag
+          else
+            let* () =
+              Client.bake_for_and_wait
+                client
+                ~keys:[]
+                ~dal_node_endpoint:dal_node_endpoint_b
+            in
+            let* seen_available =
+              if seen_available then return true
+              else
+                let* metadata =
+                  Node.RPC.call node @@ RPC.get_chain_block_metadata ()
+                in
+                match metadata.RPC.dal_attestation with
+                | Some bitset when not (String.equal bitset "0") ->
+                    let* decoded =
+                      Dal.Slot_availability.decode
+                        protocol
+                        (Node.as_rpc_endpoint node)
+                        parameters
+                        bitset
+                    in
+                    return
+                      (Array.exists
+                         (fun availability -> availability.(slot_index))
+                         decoded)
+                | _ -> return false
+            in
+            attest ~seen_available (n + 1)
+        in
+        let* () = attest ~seen_available:false 1 in
+        Log.info
+          "[step 5] slot %d attested through its max-lag level %d"
+          slot_index
+          attested_at_max_lag ;
+        Zodal_node.terminate dal_b
   in
-  let* () = attest ~seen_available:false 1 in
-  Log.info
-    "[step 5] slot %d attested through its max-lag level %d"
-    slot_index
-    attested_at_max_lag ;
-  (* Free B (attestation done; the slot is confirmed on-chain permanently) so the
-     single-process L1 node's head-monitor is not shared during the game. A keeps
-     running: it serves both rollup nodes and keeps tracking skip-list cells. *)
-  let* () = Zodal_node.terminate dal_b in
   (* The loser flips the imported page a few levels after the slot's max-lag
-     attested level — where the page is confirmed and importable, so the honest
-     node imports the {e real} page and the two diverge. *)
+     attested level. In [`Attested] the page is confirmed and importable there, so
+     the honest node imports the {e real} page; in [`Unattested] the honest imports
+     nothing. Either way the loser's flip makes the two diverge. *)
   let import_inbox_level = published_level + attestation_lag + 3 in
   let loser_mode =
     Format.sprintf
@@ -2635,19 +2670,26 @@ let register ~protocols =
       ])
     test_rollup_consumes_dal_page
     protocols ;
-  Protocol.register_test
-    ~__FILE__
-    ~title:"Testing ZODA DAL-page refutation game (honest wins, loser slashed)"
-    ~tags:["zodal"; "dal"; "rollup"; "refutation"; "page"; "e2e"]
-    ~supports:(Protocol.From_protocol 026)
-    ~uses:(fun _protocol ->
-      [
-        Constant.octez_zodal_node;
-        Constant.octez_smart_rollup_node;
-        Constant.WASM.echo_dal_reveal_pages;
-      ])
-    test_refutation_dal_page
-    protocols ;
+  List.iter
+    (fun (label, attestation_status) ->
+      Protocol.register_test
+        ~__FILE__
+        ~title:
+          (Format.sprintf
+             "Testing ZODA DAL-page refutation game, %s slot (honest wins, \
+              loser slashed)"
+             label)
+        ~tags:["zodal"; "dal"; "rollup"; "refutation"; "page"; "e2e"; label]
+        ~supports:(Protocol.From_protocol 026)
+        ~uses:(fun _protocol ->
+          [
+            Constant.octez_zodal_node;
+            Constant.octez_smart_rollup_node;
+            Constant.WASM.echo_dal_reveal_pages;
+          ])
+        (test_refutation_dal_page ~attestation_status)
+        protocols)
+    [("attested", `Attested); ("unattested", `Unattested)] ;
   Protocol.register_test
     ~__FILE__
     ~title:"Testing ZODA DAL two small bakers attest a slot to availability"
