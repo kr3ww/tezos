@@ -195,7 +195,7 @@ a thorough review.
     single giant commit doing several things. If the history mixes a refactor
     with feature/bug-fix work, suggest splitting it (refactor first, then one
     commit per fix) — unless splitting is impractical (mechanical sweep across
-    many files, or the code wouldn't compile split). See the `write-code-and-mr`
+    many files, or the code wouldn't compile split). See the `mr-create`
     skill for producing well-split commits.
 
 ## Apply metadata (labels, priority, assignees, reviewers, draft)
