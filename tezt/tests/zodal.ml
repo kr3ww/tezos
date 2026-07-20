@@ -2287,7 +2287,10 @@ let test_refutation_dal_page protocol =
     Endpoint.as_string (Zodal_node.as_rpc_endpoint dal_b)
   in
   let* () =
-    Client.bake_for_and_wait client ~dal_node_endpoint:dal_node_endpoint_b
+    Client.bake_for_and_wait
+      client
+      ~keys:[]
+      ~dal_node_endpoint:dal_node_endpoint_b
   in
   let* level = Client.level client in
   Check.((level = published_level) int)
@@ -2295,7 +2298,11 @@ let test_refutation_dal_page protocol =
   Log.info "[step 4] published slot %d at level %d" slot_index published_level ;
   (* Drive attestation with B as the baker's DAL endpoint until the slot is
      available on L1 through its max-lag attested level [published_level +
-     attestation_lag] (mirrors {!test_rollup_consumes_dal_page}). *)
+     attestation_lag] (mirrors {!test_rollup_consumes_dal_page}). [~keys:[]] bakes
+     with ALL delegates so the whole committee stake vouches (B serves every
+     bootstrap), clearing the stake-weighted availability threshold (80% by
+     default); baking with a single delegate would contribute only its ~20% and
+     the slot would never become available. *)
   let attested_at_max_lag = published_level + attestation_lag in
   let rec attest ~seen_available n =
     let* level = Client.level client in
@@ -2308,7 +2315,10 @@ let test_refutation_dal_page protocol =
         attested_at_max_lag
     else
       let* () =
-        Client.bake_for_and_wait client ~dal_node_endpoint:dal_node_endpoint_b
+        Client.bake_for_and_wait
+          client
+          ~keys:[]
+          ~dal_node_endpoint:dal_node_endpoint_b
       in
       let* seen_available =
         if seen_available then return true
