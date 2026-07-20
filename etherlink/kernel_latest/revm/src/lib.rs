@@ -576,13 +576,18 @@ where
     let db = EtherlinkVMDB::new(host, registry, block_constants, classify_native)?;
 
     if journal.evm.has_tracer() {
-        // Capture the struct logger's identity up front: the `Evm` context
-        // borrows the journal (which owns the tracer) for the whole run.
+        // Capture the struct logger's identity and the frame watermark up
+        // front: the `Evm` context borrows the journal (which owns the
+        // tracer) for the whole run.
         let struct_logger_tx_hash = journal
             .evm
             .tracer()
             .filter(|tracer| tracer.is_struct_logger())
             .map(|tracer| tracer.transaction_hash());
+        let open_frames_watermark = journal
+            .evm
+            .tracer()
+            .map_or(0, |tracer| tracer.open_frame_count());
         let precompiles =
             EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled());
         let mut evm_context = build_evm_inspector_context(
@@ -625,7 +630,21 @@ where
                 EtherlinkHandler::default()
             }
             .with_call_depth(call_depth);
-        let result = handler.inspect_run(&mut evm_context)?;
+        let result = match handler.inspect_run(&mut evm_context) {
+            Ok(result) => result,
+            Err(err) => {
+                // A fatal error skips the `*_end` inspector hooks. Discard
+                // the partially-recorded frames so a tracer surviving the
+                // failed run (e.g. across a cross-runtime leg) keeps its
+                // frame stack balanced.
+                if let Some(tracer) =
+                    evm_context.ctx.journaled_state.journal.evm.tracer_mut()
+                {
+                    tracer.truncate_open_frames(open_frames_watermark);
+                }
+                return Err(err.into());
+            }
+        };
 
         if let Some(err) = evm_context.ctx.journaled_state.take_deferred_error() {
             return Err(EvmKernelError::Runtime(err).into());

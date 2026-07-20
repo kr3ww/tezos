@@ -253,6 +253,16 @@ impl CallTracer {
     }
 
     #[inline]
+    pub fn open_frame_count(&self) -> usize {
+        self.open_frames.len()
+    }
+
+    /// Drop open frames above `count`, discarding a partially-recorded
+    /// subtree after a fatal execution error skipped the `*_end` hooks.
+    pub fn truncate_open_frames(&mut self, count: usize) {
+        self.open_frames.truncate(count);
+    }
+
     fn flush(&mut self, host: &mut impl StorageV1, trace_hash: &Option<B256>) {
         self.attributed_logs.clear();
         let traces = std::mem::take(&mut self.pending_traces);

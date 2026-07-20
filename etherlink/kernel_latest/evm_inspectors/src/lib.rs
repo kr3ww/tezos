@@ -81,6 +81,24 @@ impl Tracer {
             }) => *transaction_hash,
         }
     }
+
+    /// Number of currently-open call-tracer frames (0 for the struct logger).
+    pub fn open_frame_count(&self) -> usize {
+        match self {
+            Tracer::CallTracer(t) => t.open_frame_count(),
+            Tracer::StructLogger(_) => 0,
+        }
+    }
+
+    /// Drop open call-tracer frames above `count`. A fatal execution error
+    /// skips the `*_end` inspector hooks, so a tracer surviving the failed
+    /// run (e.g. across a cross-runtime leg) must discard the
+    /// partially-recorded subtree to keep its frame stack balanced.
+    pub fn truncate_open_frames(&mut self, count: usize) {
+        if let Tracer::CallTracer(t) = self {
+            t.truncate_open_frames(count)
+        }
+    }
 }
 
 impl<CTX, INTR> Inspector<CTX, INTR> for Tracer
