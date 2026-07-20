@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 
 use revm::primitives::hardfork::SpecId;
-use revm_etherlink::precompiles::provider::EtherlinkPrecompiles;
 use tezos_crypto_rs::hash::OperationHash;
 use tezos_ethereum::block::BlockConstants;
 use tezosx_evm_inspectors::TracerInput;
@@ -34,13 +33,7 @@ pub fn prepare_tezosx_journal(
     }
 
     if let Some(input) = tracer_input {
-        journal.evm.set_tracer(
-            input.tracer(
-                EtherlinkPrecompiles::new(journal.evm.debug_precompiles_are_enabled())
-                    .builtins,
-                *spec_id,
-            ),
-        );
+        journal.evm.set_tracer(input.tracer(*spec_id));
     }
 
     journal
